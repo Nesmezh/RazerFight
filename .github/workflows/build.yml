@@ -1,5 +1,5 @@
-name: Build RazerFight Rust ARM64 (Preview 39 FIX 4)
-run-name: Preview 39 FIX 4 - ${{ github.event_name }} - ${{ github.ref_name }}
+name: Build RazerFight Rust ARM64 (Preview 39 FIX 5)
+run-name: Preview 39 FIX 5 - ${{ github.event_name }} - ${{ github.ref_name }}
 
 on:
   release:
@@ -247,13 +247,13 @@ jobs:
           python tools/verify_combat.py
           python tools/verify_ai.py
           python tools/verify_auto_tactics.py
-      - name: Rust unit tests (host) - FIX 4 with mandatory source patches
+      - name: Rust unit tests (host) - FIX 5 with mandatory source patches
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
-          echo "FIX 4 | workflow=$GITHUB_WORKFLOW_REF | commit=$GITHUB_SHA | project=$PWD"
+          echo "FIX 5 | workflow=$GITHUB_WORKFLOW_REF | commit=$GITHUB_SHA | project=$PWD"
           python3 - <<'PY'
           from pathlib import Path
           p = Path('src/profile.rs')
@@ -263,12 +263,12 @@ jobs:
           if s.count(old) == 1 and new not in s:
               p.write_text(s.replace(old, new, 1), encoding='utf-8')
           elif s.count(new) != 1 or old in s:
-              raise SystemExit('FIX 4: unexpected profile.rs; refusing to compile')
+              raise SystemExit('FIX 5: unexpected profile.rs; refusing to compile')
           s = p.read_text(encoding='utf-8')
           if old in s or s.count(new) != 1:
-              raise SystemExit('FIX 4: patch verification failed')
-          print('FIX 4: verified E0507 patch in', p.resolve())
-          print('FIX 4: ' + new)
+              raise SystemExit('FIX 5: patch verification failed')
+          print('FIX 5: verified E0507 patch in', p.resolve())
+          print('FIX 5: ' + new)
           p = Path('src/menu_fidelity.rs')
           old_fit = 'fn fit(w:f32,h:f32,aspect:f32)->(f32,f32){if w<=0.||h<=0.||aspect<=0.{return (0.,0.);}let width=w.min(h*aspect);(width/w,width/aspect/h)}'
           new_fit = """fn fit(w:f32,h:f32,aspect:f32)->(f32,f32){
@@ -281,11 +281,11 @@ jobs:
           if s.count(old_fit) == 1 and new_fit not in s:
               p.write_text(s.replace(old_fit, new_fit, 1), encoding='utf-8')
           elif s.count(new_fit) != 1 or old_fit in s:
-              raise SystemExit('FIX 4: unexpected menu_fidelity.rs; refusing to compile')
+              raise SystemExit('FIX 5: unexpected menu_fidelity.rs; refusing to compile')
           s = p.read_text(encoding='utf-8')
           if old_fit in s or s.count(new_fit) != 1:
-              raise SystemExit('FIX 4: map fit patch verification failed')
-          print('FIX 4: verified map aspect ratio patch in', p.resolve())
+              raise SystemExit('FIX 5: map fit patch verification failed')
+          print('FIX 5: verified map aspect ratio patch in', p.resolve())
           PY
           cargo test --lib
           # Host artifacts cannot be reused for ARM64 and consume several GB.
@@ -330,21 +330,96 @@ jobs:
           set -euo pipefail
           grep -Fq 'p.control_layout=p.control_layout.clone().normalized();' src/profile.rs
           if grep -Fq 'p.control_layout=p.control_layout.normalized();' src/profile.rs; then
-            echo 'FIX 4: unpatched profile.rs; refusing Android compilation' >&2
+            echo 'FIX 5: unpatched profile.rs; refusing Android compilation' >&2
             exit 1
           fi
           grep -Fq 'let viewport=w as f64/h as f64;' src/menu_fidelity.rs
-          echo 'FIX 4: source patches verified before Android build'
+          echo 'FIX 5: source patches verified before Android build'
           # Reserve room for ARM64 dependencies, linking, APK packaging and signing.
           df -h "$PWD" "$RUNNER_TEMP"
           for path in "$PWD" "$RUNNER_TEMP"; do
             available=$(df -PB1 "$path" | awk 'NR==2 {print $4}')
             if (( available < 8 * 1024 * 1024 * 1024 )); then
-              echo "::error::FIX 4: Less than 8 GiB available before ARM64 build on $path: $available bytes"
+              echo "::error::FIX 5: Less than 8 GiB available before ARM64 build on $path: $available bytes"
               exit 1
             fi
           done
+          # Link the C++ ABI from the same NDK used to build the APK.
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CPP_RUNTIME="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          test -f "$CPP_RUNTIME"
+          test -x "$NDK_BIN/llvm-readelf"
+          mkdir -p android_runtime/arm64-v8a
+          cp "$CPP_RUNTIME" android_runtime/arm64-v8a/libc++_shared.so
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('Cargo.toml')
+          s = p.read_text(encoding='utf-8')
+          header = '[package.metadata.android]'
+          setting = 'runtime_libs = "android_runtime"'
+          assert s.count(header) == 1, 'Android metadata missing or duplicated'
+          if setting not in s:
+              assert 'runtime_libs' not in s, 'Unexpected runtime_libs setting'
+              p.write_text(s.replace(header, header+'\n'+setting, 1), encoding='utf-8')
+          p = Path('build.rs')
+          s = p.read_text(encoding='utf-8')
+          marker = '    // FIX5_ANDROID_CPP_ABI'
+          if marker not in s:
+              assert s.count('fn main() {') == 1, 'Unexpected build.rs entry point'
+              patch = """
+              // FIX5_ANDROID_CPP_ABI
+              if std::env::var("TARGET").as_deref() == Ok("aarch64-linux-android") {
+                  println!("cargo:rerun-if-env-changed=ANDROID_NDK_HOME");
+                  let ndk = std::env::var("ANDROID_NDK_HOME").expect("ANDROID_NDK_HOME is required");
+                  let cpp = std::path::Path::new(&ndk).join("toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so");
+                  assert!(cpp.is_file(), "Missing NDK C++ runtime: {}", cpp.display());
+                  println!("cargo:rustc-link-arg-cdylib=-Wl,--no-as-needed");
+                  println!("cargo:rustc-link-arg-cdylib={}", cpp.display());
+                  println!("cargo:rustc-link-arg-cdylib=-Wl,--as-needed");
+                  println!("cargo:rustc-link-arg-cdylib=-Wl,--no-undefined");
+                  println!("cargo:rustc-link-arg-cdylib=-Wl,-z,max-page-size=16384");
+              }
+          """
+              p.write_text(s.replace('fn main() {', 'fn main() {\n'+patch, 1), encoding='utf-8')
+          assert marker in p.read_text(encoding='utf-8')
+          print('FIX 5: Android C++ ABI link patch and runtime packaging configured')
+          PY
+          # Inspect the actual ELF files inside the APK, not only the ZIP/manifest.
+          cat > "$RUNNER_TEMP/rf-check-native.py" <<'PY'
+          import os, re, subprocess, sys, tempfile, zipfile
+          from pathlib import Path
+          reader = Path(os.environ['ANDROID_NDK_HOME']) / 'toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf'
+          def inspect(path, *args):
+              return subprocess.check_output([str(reader), *args, str(path)], text=True)
+          def exported(table, symbol):
+              for line in table.splitlines():
+                  fields = line.split()
+                  if len(fields) >= 8 and fields[0].endswith(':') and fields[7].split('@')[0] == symbol:
+                      if fields[6] != 'UND' and fields[4] in ('GLOBAL','WEAK') and fields[5] in ('DEFAULT','PROTECTED'):
+                          return True
+              return False
+          with zipfile.ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as tmp:
+              paths = {}
+              for name in ('librazerfight_port.so', 'libc++_shared.so'):
+                  entry = 'lib/arm64-v8a/' + name
+                  assert apk.namelist().count(entry) == 1, f'Missing or duplicate {entry}'
+                  path = Path(apk.extract(entry, tmp))
+                  paths[name] = path
+                  h = inspect(path, '-h')
+                  assert 'AArch64' in h and 'ELF64' in h, f'Wrong architecture: {name}'
+              game = paths['librazerfight_port.so']
+              runtime = paths['libc++_shared.so']
+              assert re.search(r'\(NEEDED\).*\[libc\+\+_shared\.so\]', inspect(game, '-d')), 'Missing DT_NEEDED libc++_shared.so'
+              assert re.search(r'\(SONAME\).*\[libc\+\+_shared\.so\]', inspect(runtime, '-d')), 'Incorrect C++ runtime SONAME'
+              assert exported(inspect(runtime, '--dyn-syms', '--wide'), '__cxa_pure_virtual'), 'C++ ABI symbol not exported'
+              assert exported(inspect(game, '--dyn-syms', '--wide'), 'ANativeActivity_onCreate'), 'NativeActivity entry point missing'
+              print('FIX 5: ARM64 ELF, C++ runtime dependency, ABI symbol and NativeActivity entry point verified')
+          PY
           cargo apk build --release --lib
+          APK="$(find target -type f -name 'RazerFight-Rust.apk' -print -quit)"
+          if [[ -z "$APK" ]]; then APK="$(find target -type f -name '*.apk' -print -quit)"; fi
+          test -n "$APK"
+          python3 "$RUNNER_TEMP/rf-check-native.py" "$APK"
       - name: Align, sign, verify and inspect the APK and bundled audio
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
@@ -367,7 +442,7 @@ jobs:
             free=$(df -PB1 "$output_dir" | awk 'NR==2 {print $4}')
             # Two input-sized copies plus 512 MiB headroom for signer scratch.
             if (( free < 2 * bytes + 512 * 1024 * 1024 )); then
-              echo "::error::FIX 4: Insufficient space for APK transformation: $output_dir ($free bytes free, input $bytes bytes)"
+              echo "::error::FIX 5: Insufficient space for APK transformation: $output_dir ($free bytes free, input $bytes bytes)"
               exit 1
             fi
           }
@@ -395,6 +470,7 @@ jobs:
           "$BT/aapt" dump permissions dist/RazerFight-Rust-arm64.apk | tee dist/permissions.txt
           if grep -q 'android.permission.INTERNET' dist/permissions.txt; then echo 'Unexpected network permission'; exit 1; fi
           python tools/verify_apk.py dist/RazerFight-Rust-arm64.apk
+          python3 "$RUNNER_TEMP/rf-check-native.py" dist/RazerFight-Rust-arm64.apk | tee dist/native-linkage.txt
           (cd dist && sha256sum RazerFight-Rust-arm64.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         if: steps.prepare.outputs.ready == 'true'
