@@ -1,6 +1,5 @@
-
-name: Build RazerFight Rust ARM64 (Preview 39 FIX 2)
-run-name: Preview 39 FIX 2 - ${{ github.event_name }} - ${{ github.ref_name }}
+name: Build RazerFight Rust ARM64 (Preview 39 FIX 3)
+run-name: Preview 39 FIX 3 - ${{ github.event_name }} - ${{ github.ref_name }}
 
 on:
   release:
@@ -26,6 +25,7 @@ on:
 
 permissions:
   contents: read
+
 concurrency:
   group: razerfight-${{ github.ref }}
   cancel-in-progress: true
@@ -43,8 +43,10 @@ jobs:
       CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
       PACK_PREFIX: RazerFight_Rust_0.20.0-preview39_Full_Offline.zip
       PACK_MANIFEST: RazerFight_Rust_0.20.0-preview39_SHA256SUMS.txt
+
     steps:
       - uses: actions/checkout@v4
+
       - name: Fetch and automatically extract complete source package
         id: prepare
         env:
@@ -54,29 +56,36 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # A direct checkout of the already extracted full project is also supported.
+
           if [[ -z "$RELEASE_TAG" && ! -f "payload/$PACK_MANIFEST" && -f Cargo.toml && -f assets/data/audio_complete.json ]]; then
             echo "dir=$GITHUB_WORKSPACE" >> "$GITHUB_OUTPUT"
             echo "ready=true" >> "$GITHUB_OUTPUT"
             echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
             exit 0
           fi
+
           PACK_DIR="$RUNNER_TEMP/rf-payload"
           export PACK_DIR
           mkdir -p "$PACK_DIR"
+
           if [[ -n "$RELEASE_TAG" ]]; then
             gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$PACK_PREFIX.*" --pattern "$PACK_MANIFEST" --dir "$PACK_DIR" --clobber
           elif [[ -d payload ]]; then
             cp -a payload/. "$PACK_DIR/"
           fi
+
           if [[ ! -f "$PACK_DIR/$PACK_MANIFEST" ]]; then
             if [[ "$EVENT_NAME" == push ]]; then
               echo 'Waiting for the complete payload or a published release.' >> "$GITHUB_STEP_SUMMARY"
-              echo 'ready=false' >> "$GITHUB_OUTPUT"; exit 0
+              echo 'ready=false' >> "$GITHUB_OUTPUT"
+              exit 0
             fi
-            echo 'Missing SHA256 manifest. Publish all full-source parts and the manifest in one release.' >&2; exit 1
+            echo 'Missing SHA256 manifest. Publish all full-source parts and the manifest in one release.' >&2
+            exit 1
           fi
+
           export GAME_DIR="$GITHUB_WORKSPACE/game"
+
           python3 - <<'PY'
           import os, sys, re, hashlib, shutil, zipfile, stat
           from pathlib import Path, PurePosixPath
@@ -127,41 +136,49 @@ jobs:
           with open(os.environ['GITHUB_ENV'],'a') as f:f.write(f'PROJECT_DIR={game}\n')
           print(f'Verified and extracted {len(names)} parts to {game}')
           PY
+
       - uses: actions/setup-java@v4
         if: steps.prepare.outputs.ready == 'true'
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: actions/setup-python@v5
         if: steps.prepare.outputs.ready == 'true'
         with:
           python-version: '3.12'
+
       - uses: android-actions/setup-android@v4
         if: steps.prepare.outputs.ready == 'true'
         with:
           packages: 'platform-tools'
           accept-android-sdk-licenses: 'true'
           log-accepted-android-sdk-licenses: 'false'
+
       - name: Android SDK 35 and NDK 27
         if: steps.prepare.outputs.ready == 'true'
         run: |
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+
       - uses: dtolnay/rust-toolchain@stable
         if: steps.prepare.outputs.ready == 'true'
         with:
           targets: aarch64-linux-android
+
       - uses: Swatinem/rust-cache@v2
         if: steps.prepare.outputs.ready == 'true'
         with:
           workspaces: ${{ steps.prepare.outputs.dir }} -> target
+
       - name: Install build and test dependencies (no resource conversion)
         if: steps.prepare.outputs.ready == 'true'
         run: |
           python -m pip install 'Pillow==11.3.0' 'lz4==4.4.4' 'cryptography>=44,<49' 'numpy>=2,<2.3' 'numba>=0.61,<0.62'
           sudo apt-get update
           sudo apt-get install -y libegl1 libgl1 libgl1-mesa-dri libx11-dev libxi-dev libxkbcommon-dev libudev-dev libasound2-dev
+
       - name: Verify the already packaged resources (no APK or audio import)
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
@@ -230,33 +247,68 @@ jobs:
           python tools/verify_combat.py
           python tools/verify_ai.py
           python tools/verify_auto_tactics.py
-      - name: Rust unit tests (host) - FIX 2 with mandatory E0507 patch
+
+      - name: Rust unit tests (host) - FIX 3 with mandatory source patches
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
-          echo "FIX 2 | workflow=$GITHUB_WORKFLOW_REF | commit=$GITHUB_SHA | project=$PWD"
+          echo "FIX 3 | workflow=$GITHUB_WORKFLOW_REF | commit=$GITHUB_SHA | project=$PWD"
+
           python3 - <<'PY'
           from pathlib import Path
+
           p = Path('src/profile.rs')
           old = 'p.control_layout=p.control_layout.normalized();'
           new = 'p.control_layout=p.control_layout.clone().normalized();'
           s = p.read_text(encoding='utf-8')
+
           if s.count(old) == 1 and new not in s:
               p.write_text(s.replace(old, new, 1), encoding='utf-8')
           elif s.count(new) != 1 or old in s:
-              raise SystemExit('FIX 2: unexpected profile.rs; refusing to compile')
+              raise SystemExit('FIX 3: unexpected profile.rs; refusing to compile')
+
           s = p.read_text(encoding='utf-8')
+
           if old in s or s.count(new) != 1:
-              raise SystemExit('FIX 2: patch verification failed')
-          print('FIX 2: verified E0507 patch in', p.resolve())
-          print('FIX 2: ' + new)
+              raise SystemExit('FIX 3: patch verification failed')
+
+          print('FIX 3: verified E0507 patch in', p.resolve())
+          print('FIX 3: ' + new)
+
+          p = Path('src/menu_fidelity.rs')
+
+          old_fit = 'fn fit(w:f32,h:f32,aspect:f32)->(f32,f32){if w<=0.||h<=0.||aspect<=0.{return (0.,0.);}let width=w.min(h*aspect);(width/w,width/aspect/h)}'
+
+          new_fit = """fn fit(w:f32,h:f32,aspect:f32)->(f32,f32){
+              if !w.is_finite()||!h.is_finite()||!aspect.is_finite()||w<=0.||h<=0.||aspect<=0.{return (0.,0.);}
+              let viewport=w as f64/h as f64;
+              let aspect=aspect as f64;
+              if aspect>=viewport{(1.,(viewport/aspect) as f32)}else{((aspect/viewport) as f32,1.)}
+          }"""
+
+          s = p.read_text(encoding='utf-8')
+
+          if s.count(old_fit) == 1 and new_fit not in s:
+              p.write_text(s.replace(old_fit, new_fit, 1), encoding='utf-8')
+          elif s.count(new_fit) != 1 or old_fit in s:
+              raise SystemExit('FIX 3: unexpected menu_fidelity.rs; refusing to compile')
+
+          s = p.read_text(encoding='utf-8')
+
+          if old_fit in s or s.count(new_fit) != 1:
+              raise SystemExit('FIX 3: map fit patch verification failed')
+
+          print('FIX 3: verified map aspect ratio patch in', p.resolve())
           PY
+
           cargo test --lib
+
       - name: Install cargo-apk
         if: steps.prepare.outputs.ready == 'true'
         run: cargo install cargo-apk --version 0.10.0 --locked
+
       - name: Create test signing key or use repository secret
         if: steps.prepare.outputs.ready == 'true'
         env:
@@ -265,6 +317,7 @@ jobs:
         run: |
           set -euo pipefail
           key="$RUNNER_TEMP/razerfight.jks"
+
           if [[ -n "$KEYSTORE_B64" && -n "$SIGN_PASSWORD" ]]; then
             printf '%s' "$KEYSTORE_B64" | base64 -d > "$key"
             pass="$SIGN_PASSWORD"
@@ -273,53 +326,89 @@ jobs:
             keytool -genkeypair -keystore "$key" -storepass "$pass" -keypass "$pass" -alias razerfight -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=RazerFight local development' -storetype JKS
             echo 'Test key regenerated each run: updates require a persistent key.' >> "$GITHUB_STEP_SUMMARY"
           else
-            echo 'Set both signing secrets or neither.' >&2; exit 1
+            echo 'Set both signing secrets or neither.' >&2
+            exit 1
           fi
+
           echo "CARGO_APK_RELEASE_KEYSTORE=$key" >> "$GITHUB_ENV"
           echo "CARGO_APK_RELEASE_KEYSTORE_PASSWORD=$pass" >> "$GITHUB_ENV"
           echo "SIGN_KEY=$key" >> "$GITHUB_ENV"
           echo "SIGN_PASS=$pass" >> "$GITHUB_ENV"
+
       - name: Compile native Android ARM64
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         shell: bash
         run: |
           set -euo pipefail
+
           grep -Fq 'p.control_layout=p.control_layout.clone().normalized();' src/profile.rs
+
           if grep -Fq 'p.control_layout=p.control_layout.normalized();' src/profile.rs; then
-            echo 'FIX 2: unpatched profile.rs; refusing Android compilation' >&2
+            echo 'FIX 3: unpatched profile.rs; refusing Android compilation' >&2
             exit 1
           fi
-          echo 'FIX 2: E0507 patch verified before Android build'
+
+          grep -Fq 'let viewport=w as f64/h as f64;' src/menu_fidelity.rs
+
+          echo 'FIX 3: source patches verified before Android build'
+
           cargo apk build --release --lib
+
       - name: Align, sign, verify and inspect the APK and bundled audio
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: |
           set -euo pipefail
+
           BT="$ANDROID_HOME/build-tools/35.0.0"
           APK="$(find target -type f -name 'RazerFight-Rust.apk' -print -quit)"
-          if [[ -z "$APK" ]]; then APK="$(find target -type f -name '*.apk' -print -quit)"; fi
+
+          if [[ -z "$APK" ]]; then
+            APK="$(find target -type f -name '*.apk' -print -quit)"
+          fi
+
           test -n "$APK"
+
           mkdir -p dist
-          # NativeActivity stays the entry point; a small Java Fragment only handles SAF.
+
           mkdir -p "$RUNNER_TEMP/rf-java" "$RUNNER_TEMP/rf-dex"
+
           javac --release 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/rf-java" android_bridge/com/razerfight/bridge/SaveBridge.java
+
           jar cf "$RUNNER_TEMP/rf-bridge.jar" -C "$RUNNER_TEMP/rf-java" .
+
           "$BT/d8" --min-api 24 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output "$RUNNER_TEMP/rf-dex" "$RUNNER_TEMP/rf-bridge.jar"
+
           python tools/add_save_bridge.py "$APK" "$RUNNER_TEMP/rf-dex/classes.dex" "$RUNNER_TEMP/with-bridge.apk"
+
           "$BT/zipalign" -P 16 -f 4 "$RUNNER_TEMP/with-bridge.apk" "$RUNNER_TEMP/aligned.apk"
+
           "$BT/apksigner" sign --ks "$SIGN_KEY" --ks-key-alias razerfight --ks-pass env:SIGN_PASS --key-pass env:SIGN_PASS --out dist/RazerFight-Rust-arm64.apk "$RUNNER_TEMP/aligned.apk"
+
           "$BT/apksigner" verify --verbose --print-certs dist/RazerFight-Rust-arm64.apk | tee dist/signature.txt
+
           "$BT/zipalign" -c -P 16 4 dist/RazerFight-Rust-arm64.apk
+
           unzip -tq dist/RazerFight-Rust-arm64.apk
+
           "$BT/aapt" dump badging dist/RazerFight-Rust-arm64.apk | tee dist/badging.txt
+
           "$BT/aapt" dump xmltree dist/RazerFight-Rust-arm64.apk AndroidManifest.xml > dist/manifest.txt
+
           grep -Eq 'android:hasCode.*0xffffffff' dist/manifest.txt
+
           "$BT/aapt" dump permissions dist/RazerFight-Rust-arm64.apk | tee dist/permissions.txt
-          if grep -q 'android.permission.INTERNET' dist/permissions.txt; then echo 'Unexpected network permission'; exit 1; fi
+
+          if grep -q 'android.permission.INTERNET' dist/permissions.txt; then
+            echo 'Unexpected network permission'
+            exit 1
+          fi
+
           python tools/verify_apk.py dist/RazerFight-Rust-arm64.apk
+
           (cd dist && sha256sum RazerFight-Rust-arm64.apk > SHA256SUMS)
+
       - uses: actions/upload-artifact@v4
         if: steps.prepare.outputs.ready == 'true'
         with:
