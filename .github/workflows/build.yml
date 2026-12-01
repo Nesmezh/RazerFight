@@ -1,5 +1,5 @@
-name: Build RazerFight Rust ARM64 (Preview 39 FIX 5)
-run-name: Preview 39 FIX 5 - ${{ github.event_name }} - ${{ github.ref_name }}
+name: Build RazerFight Rust ARM64 (Preview 39 UI3 Combat Timing FIX)
+run-name: Preview 39 UI3 Combat Timing FIX - ${{ github.event_name }} - ${{ github.ref_name }}
 
 on:
   release:
@@ -184,6 +184,16 @@ jobs:
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: |
           set -euo pipefail
+          python3 - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          m=json.loads(Path('analysis/ui3_update_manifest.json').read_text())
+          assert m['version']=='preview39-ui3'
+          for name,meta in m['files'].items():
+              p=Path(name)
+              assert p.is_file() and p.stat().st_size==meta['bytes'] and hashlib.sha256(p.read_bytes()).hexdigest()==meta['sha256'],name
+          print('UI3 cumulative source and asset manifest verified:',len(m['files']))
+          PY
           python tools/verify_audio.py
           python tools/verify_coverage.py
           python tools/verify_assets.py
@@ -239,6 +249,11 @@ jobs:
           python tools/verify_ui20_preview16.py
           python tools/verify_equipment.py
           python tools/verify_ui.py
+          python tools/verify_original_ui_scene.py
+          python tools/verify_ui2_layout.py
+          python tools/verify_ui3.py
+          python tools/verify_weapon_preview_fix.py
+          python tools/verify_combat_timing.py
           python tools/verify_fonts.py
           python tools/verify_physics.py
           python tools/verify_ragdoll.py
