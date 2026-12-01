@@ -1,5 +1,5 @@
-name: Build RazerFight Rust ARM64 (Preview 39 UI3 Combat Timing FIX)
-run-name: Preview 39 UI3 Combat Timing FIX - ${{ github.event_name }} - ${{ github.ref_name }}
+name: Build RazerFight Rust ARM64 (Preview 39 UI3 Camera FIX)
+run-name: Preview 39 UI3 Camera FIX - ${{ github.event_name }} - ${{ github.ref_name }}
 
 on:
   release:
