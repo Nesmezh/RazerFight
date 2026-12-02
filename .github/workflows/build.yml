@@ -1,5 +1,5 @@
-name: Build RazerFight Rust ARM64 (Preview 39 VS and Boss Damage FIX)
-run-name: Preview 39 VS and Boss Damage FIX - ${{ github.event_name }} - ${{ github.ref_name }}
+name: Build RazerFight Rust ARM64 (Preview 39 Original Map)
+run-name: Preview 39 Original Map - ${{ github.event_name }} - ${{ github.ref_name }}
 
 on:
   release:
@@ -270,6 +270,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_vs_boss.py"
+      - name: Apply source-bound original map interface
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_map.py"
       - name: Rust unit tests (host) - FIX 5 with mandatory source patches
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
