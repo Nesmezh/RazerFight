@@ -300,6 +300,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_russian_localization.py"
+      - name: Apply original shared scroll and adaptive viewport
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_scroll.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -309,6 +313,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/original_map_port_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_font_binding_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/russian_localization_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_menu_scroll_report.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
