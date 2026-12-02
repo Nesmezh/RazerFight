@@ -1,5 +1,5 @@
-name: Build RazerFight Rust ARM64 (Preview 39 UI3 Camera FIX)
-run-name: Preview 39 UI3 Camera FIX - ${{ github.event_name }} - ${{ github.ref_name }}
+name: Build RazerFight Rust ARM64 (Preview 39 Physics 60 Hz)
+run-name: Preview 39 Physics 60 Hz - ${{ github.event_name }} - ${{ github.ref_name }}
 
 on:
   release:
@@ -262,6 +262,10 @@ jobs:
           python tools/verify_combat.py
           python tools/verify_ai.py
           python tools/verify_auto_tactics.py
+      - name: Apply version-locked 60 Hz simulation overlay
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_physics60.py"
       - name: Rust unit tests (host) - FIX 5 with mandatory source patches
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
