@@ -1,0 +1,88 @@
+name: Export Preview 39 physics sources
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rf-physics-parts" "$RUNNER_TEMP/rf-physics-export"
+          gh release download v0.20.0-preview39 --repo "$GITHUB_REPOSITORY" --pattern 'RazerFight_Rust_0.20.0-preview39_Full_Offline.zip.*' --pattern 'RazerFight_Rust_0.20.0-preview39_SHA256SUMS.txt' --dir "$RUNNER_TEMP/rf-physics-parts"
+          python3 - <<'PY'
+          import os, hashlib, re, zipfile, stat, json, shutil
+          from pathlib import Path, PurePosixPath
+          tmp = Path(os.environ['RUNNER_TEMP'])
+          parts = tmp / 'rf-physics-parts'
+          dest = tmp / 'rf-physics-export'
+          prefix = 'RazerFight_Rust_0.20.0-preview39_Full_Offline.zip'
+          manifest = parts / 'RazerFight_Rust_0.20.0-preview39_SHA256SUMS.txt'
+          rows = {}
+          for line in manifest.read_text(encoding='ascii').splitlines():
+              digest, name = line.split(maxsplit=1)
+              name = name.lstrip('*')
+              assert re.fullmatch(r'[0-9a-f]{64}', digest) and name not in rows
+              assert name == prefix or re.fullmatch(re.escape(prefix)+r'\.[0-9]{3}', name)
+              rows[name] = digest
+          names = sorted(n for n in rows if n != prefix)
+          assert prefix in rows and len(names) == 14
+          assert names == [f'{prefix}.{i:03d}' for i in range(1, 15)]
+          archive = tmp / prefix
+          full = hashlib.sha256()
+          with archive.open('wb') as out:
+              for name in names:
+                  h = hashlib.sha256()
+                  with (parts/name).open('rb') as src:
+                      while chunk := src.read(1024*1024):
+                          h.update(chunk); full.update(chunk); out.write(chunk)
+                  assert h.hexdigest() == rows[name], name
+          assert full.hexdigest() == rows[prefix], 'Full archive SHA256 mismatch'
+          exported = []
+          omitted = []
+          seen = set()
+          allowed_roots = {'src', 'tools', 'analysis', 'source_data', 'android_bridge'}
+          allowed_asset_exts = {'.json', '.xml', '.zml', '.ron', '.toml', '.wgsl', '.txt', '.csv', '.yaml', '.yml', '.bin', '.bytes'}
+          with zipfile.ZipFile(archive) as z:
+              for info in z.infolist():
+                  p = PurePosixPath(info.filename)
+                  assert p.parts and not p.is_absolute() and '..' not in p.parts and '\\' not in info.filename and ':' not in info.filename
+                  assert not stat.S_ISLNK(info.external_attr >> 16)
+                  assert info.filename not in seen; seen.add(info.filename)
+                  if info.is_dir(): continue
+                  root = p.parts[0]
+                  root_file = len(p.parts) == 1 and (p.name in {'Cargo.toml', 'Cargo.lock', 'build.rs'} or p.name.startswith('README'))
+                  physics_asset = root == 'assets' and len(p.parts) > 2 and p.parts[1] in {'data', 'equipment'} and p.suffix.lower() in allowed_asset_exts
+                  if not (root_file or root in allowed_roots or physics_asset): continue
+                  if info.file_size > 8*1024*1024:
+                      omitted.append({'path': str(p), 'bytes': info.file_size}); continue
+                  target = dest.joinpath(*p.parts)
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with z.open(info) as inp, target.open('wb') as out:
+                      shutil.copyfileobj(inp, out)
+                  exported.append(str(p))
+          assert (dest/'Cargo.toml').is_file() and (dest/'src/physics.rs').is_file()
+          (dest/'PHYSICS_EXPORT.json').write_text(json.dumps({'release':'v0.20.0-preview39','archive_sha256':rows[prefix],'exported':exported,'omitted_large_files':omitted,'purpose':'Source inspection only; not a complete APK build tree'},indent=2),encoding='utf-8')
+          shutil.copyfile(manifest, dest/manifest.name)
+          print(f'Exported {len(exported)} files; omitted {len(omitted)} large files')
+          PY
+      - name: Publish isolated source snapshot to private repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch="physics-source-preview39-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --orphan "$branch"
+          cp -a "$RUNNER_TEMP/rf-physics-export/." .
+          git add -f -- .
+          git commit -m 'Export verified Preview 39 sources for physics comparison'
+          git push origin "HEAD:refs/heads/$branch"
+          echo "Source branch: $branch" >> "$GITHUB_STEP_SUMMARY"
