@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Overlay original APK sprites and recovered source geometry on Preview 39.
+Never paint replacement art; preserve earlier map, fonts, localization and scroll patches.
+Dynamic open-panel placement is a native port, not recovered Unity animator bytecode.
+"""
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import zipfile
+
+R=Path.cwd()
+report={"source":"Original APK retained scene and sprite catalog", "changes":[], "unresolved":[], "source_checks":{}}
+def load(path): return json.loads((R/path).read_text(encoding="utf-8"))
+def save(path,value): (R/path).write_text(json.dumps(value,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+def replace(text,old,new):
+    if text.count(old)!=1:
+        raise RuntimeError("Unexpected Preview39 patch anchor: "+old[:160])
+    return text.replace(old,new,1)
+def source(path): return (R/path).read_text(encoding="utf-8")
+def write(path,text): (R/path).write_text(text,encoding="utf-8")
+def sha(b): return hashlib.sha256(b).hexdigest()
+
+# These hashes are from the supplied original APK, not from screenshots.
+expected={
+"07851c4b523724daeac4af964d0b84df":"dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+"level4":"bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+"level7":"bc72db1e790faed17ea15f03f216ed64a7a9c09fb5759fde052374f81b912b78",
+"90663fbf9fbb4ac428a716c16b8364d9":"263957396106604bc3be8d11f9ad12fe9c1776a86425758460c26529004a3000",
+"c22211b9cbb2f4a33ac081fe52a48d9a":"0593bc746fcd189e30ddbce3d1ecc17613ae93b9d0a3f505c66b55b517dbf6ed"}
+apk=Path(os.environ.get("RF_ORIGINAL_APK",""))
+if apk.is_dir():
+    candidates=sorted(apk.glob("*.apk"))
+    if len(candidates)==1: apk=candidates[0]
+if apk.is_file():
+    with zipfile.ZipFile(apk) as z:
+        for name,digest in expected.items():
+            entry="assets/bin/Data/"+name
+            try: actual=sha(z.read(entry))
+            except KeyError: actual=None
+            report["source_checks"][name]={"expected":digest,"release_entry_sha256":actual,"matches":actual==digest}
+else: report["unresolved"].append("Original APK release unavailable for entry comparison; using retained source catalog.")
+# Use exact retained source sprite identity. No synthetic image generation.
+def art_exists(name):
+    f=R/"assets/original_ui"/(name+".png")
+    if not f.is_file(): return False
+    report.setdefault("sprite_sha256",{})[name]=sha(f.read_bytes())
+    return True
+def require_art(*names):
+    for name in names:
+        if not art_exists(name): raise RuntimeError("Missing original sprite: "+name)
+require_art("CommonButtons.BtnWhite","CommonButtons.BtnGreen","ShopPieces.Info_Panel","MiscSprites.star")
+plans=load("assets/data/original_ui3_plans.json")
+settings=plans["settings"]
+by={x["id"]:x for x in settings}
+# Original prefab has dormant service controls. Expose their original sprites
+# in the same row/column arrangement visible in the user's original APK.
+dy=by[108]["rect"][1]-by[113]["rect"][1]
+for i in [118,95]: by[i]["rect"][1]-=dy
+settings[:]=[x for x in settings if x["id"]!=84] # original Russian credits alias is empty
+def add_icon(i,name,base,rows):
+    if not art_exists(name):
+        report["unresolved"].append(name)
+        return
+    e=copy.deepcopy(by[base])
+    e["id"]=i
+    e["rect"][1]+=rows*dy
+    e["image"]["resource_name"]=name
+    e["image"]["file"]="original_ui/"+name+".png"
+    e.pop("action",None)
+    settings.append(e)
+add_icon(109,"SettingsButtons.gamecenter",118,1)
+add_icon(86,"SettingsButtons.itunes",118,2)
+add_icon(116,"SettingsButtons.support",113,3)
+# Retain the original back/more buttons, revealing the third original green button.
+gap=by[99]["rect"][0]-by[102]["rect"][0]
+if art_exists("CommonButtons.BtnGreen"):
+    cloud=copy.deepcopy(by[99])
+    cloud["id"]=117
+    cloud["rect"][0]+=gap/2
+    cloud["image"]["resource_name"]="CommonButtons.BtnGreen"
+    cloud["image"]["file"]="original_ui/CommonButtons.BtnGreen.png"
+    cloud["action"]="local_save"
+    for i in [102,98,99,96]: by[i]["rect"][0]-=gap/2
+    settings.append(cloud)
+save("assets/data/original_ui3_plans.json",plans)
+
+p="src/source_ui.rs";s=source(p)
+s=replace(s,'"more"=>Act::SettingsAdvanced(true),','"more"=>Act::SettingsAdvanced(true),"local_save"=>Act::Go(Screen::SaveSettings),')
+s=replace(s,'let root=c.spawn((node([0.,0.,1.,1.]),GlobalZIndex(25))).id();add(c,p,root);draw(c,root,s,"settings",profile,None);',
+'let overlay=c.spawn((Node{justify_content:JustifyContent::Center,align_items:AlignItems::Center,..node([0.,0.,1.,1.])},BackgroundColor(Color::srgba(0.,0.,0.,0.50)),GlobalZIndex(25))).id();add(c,p,overlay);let root=c.spawn((Node{width:Val::Px(2730.*360./1536.),height:Val::Px(360.),flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass)).id();add(c,overlay,root);draw(c,root,s,"settings",profile,None);')
+write(p,s)
+report["changes"].append("Settings: original sprite controls, original centered reference canvas, original Russian button labels and local save action.")
+
+p="src/menu_equipment.rs";s=source(p)
+s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
+'''let screen_root=root;
+ let root=c.spawn((Node{position_type:PositionType::Absolute,width:Val::Percent(100.),height:Val::Percent(100.),justify_content:JustifyContent::Center,align_items:AlignItems::Center,..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,screen_root,root);
+ let canvas=c.spawn((Node{width:Val::Px(2730.*360./1536.),height:Val::Px(360.),flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,root,canvas);let root=canvas;
+ let [_,cat_h]=dimensions("category_bar");''')
+s=replace(s,'let list_y=list_y.max(13.);let list_h=list_h.min(100.-cat_h-list_y-1.);','let normal_x=list_x;let list_x=if is_forge{list_x+dimensions("info")[0]}else{list_x};')
+s=replace(s,'let chosen=selected==Some(i);','let _chosen=selected==Some(i);')
+s=replace(s,'BackgroundColor(if chosen{Color::srgba(1.,0.82,0.39,0.42)}else{Color::srgba(0.,0.,0.,0.)})','BackgroundColor(Color::NONE)')
+s=replace(s,'let heading=c.spawn((rect(1.,0.,98.,23.),bevy::ui::FocusPolicy::Pass)).id();attach(c,e,heading);text(c,heading,content.tr(&it.id),12.,ink());','// Item names belong to the separate original info panel, not the table cell.')
+s=replace(s,'text(c,lvl,format!("Lv {}",val(&it.attrs,"Level")),12.,ink());',
+'c.entity(lvl).insert(Node{flex_direction:FlexDirection::Row,align_items:AlignItems::Center,column_gap:Val::Px(2.),..crate::control_layout::node(lr)});let star=c.spawn((ImageNode::new(server.load("original_ui/MiscSprites.star.png")),Node{height:Val::Percent(85.),aspect_ratio:Some(1.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,lvl,star);text(c,lvl,val(&it.attrs,"Level").to_string(),15.,ink());')
+a=s.index(' let left=8.;let pw=')
+b=s.index(' if let Some(i)=selected',a)
+s=s[:a]+''' let left=7.;let pw=normal_x-left-1.;preview(c,root,pv,left,46.,pw,38.);
+ let [detail_w,detail_h]=dimensions("info");
+ let detail_x=if is_forge{list_x-detail_w}else{list_x+list_w};
+ let detail_y=(100.-cat_h-detail_h)/2.+5.;
+ let detail=panel(c,root,server,"ShopPieces.Info_Panel",detail_x,detail_y,detail_w,detail_h);
+ let [bw,bh]=dimensions("try");
+ let controls=c.spawn(Node{flex_direction:FlexDirection::Column,row_gap:Val::Px(5.),..rect(normal_x-bw-1.5,20.2,bw,2.*bh+4.)}).id();attach(c,root,controls);
+ let recipes=if is_forge{let [fw,fh]=dimensions("forge");let frame=c.spawn((rect(detail_x-fw,detail_y-(fh-detail_h)/2.,fw,fh),bevy::ui::FocusPolicy::Pass)).id();attach(c,root,frame);crate::menu_fidelity::shop_paper(c,frame,server);let content=c.spawn(Node{flex_direction:FlexDirection::Column,row_gap:Val::Px(5.),padding:UiRect::all(Val::Px(4.)),..rect(8.,12.,84.,76.)}).id();attach(c,frame,content);content}else{detail};
+'''+s[b:]
+s=replace(s,'visual(c,detail,server,it);info_stat(c,detail,"Level",val(&it.attrs,"Level"));','// The selected item is shown on the central original scroll only.')
+# Keep actual forge economy and tier actions; route the recipe choices to their own scroll.
+s=replace(s,'if is_forge{text(c,detail,format!("Materials: {} / {} / {}",','if is_forge{text(c,recipes,format!("Materials: {} / {} / {}",')
+s=replace(s,'attach(c,detail,row);let img=c.spawn','attach(c,recipes,row);let img=c.spawn')
+# Only the equipment actions move; existing economics and profile state remain intact.
+s=replace(s,'action(c,detail,"Equip",Act::Equip(i),true,server);','action(c,controls,"Equip",Act::Equip(i),false,server);')
+s=replace(s,'action(c,detail,"Forge",Act::ForgeItem(i),false,server);','action(c,controls,"Forge",Act::ForgeItem(i),true,server);')
+s=replace(s,'else{text(c,detail,"EQUIPPED",12.,ink());}','else{text(c,controls,"EQUIPPED",12.,ink());}')
+s=replace(s,'action(c,detail,format!("Upgrade {}",','action(c,controls,format!("Upgrade {}",')
+s=replace(s,'action(c,detail,format!("Buy {}",','action(c,controls,format!("Buy {}",')
+# The source white and green button sprites, not a drawn substitute.
+s=replace(s,'let skin=if green{"CommonButtons.BtnGreen"}else{"CommonButtons.BtnDark"};','let skin=if green{"CommonButtons.BtnGreen"}else{"CommonButtons.BtnWhite"};')
+s=replace(s,'if green{ink()}else{Color::WHITE}','ink()')
+s=replace(s,'if s.screen==Screen::Shop{let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,root,bg);}','let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,root,bg);')
+# Sixth source category is displayed only; no fabricated payment service.
+if art_exists("ShopButtons2.Payment"):
+    anchor='attach(c,tabs,e);}\n}'
+    s=replace(s,anchor,'attach(c,tabs,e);}\n let payment=c.spawn((ImageNode::new(server.load("original_ui/ShopButtons2.Payment.png")),Node{height:Val::Percent(100.*crate::menu_fidelity::shop_tab_ratio().min(1.)),aspect_ratio:Some(1.),max_width:Val::Percent(16.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,tabs,payment);\n}')
+    s=s.replace('max_width:Val::Percent(19.)','max_width:Val::Percent(16.)')
+write(p,s)
+report["changes"].append("Equipment: original reference canvas and panel dimensions, no invented yellow cell background or duplicate name, original star and scroll sprites, separate actions and detail panel, six category graphics if retained.")
+report["changes"].append("Forge: original recipe scroll and separate properties/item panels; existing recipe costs and effects unchanged.")
+report["unresolved"] += ["Original Unity runtime animator and dynamic open state not fully recovered; native placement uses original panel sizes and reference screenshots.","Native service controllers, payment, and exact forge recipe selector/stat bar are not ported in this overlay.","No on-device pixel comparison yet."]
+save("analysis/original_equipment_ui_report.json",report)
+print("Original equipment UI overlay applied:",json.dumps(report,ensure_ascii=False))
