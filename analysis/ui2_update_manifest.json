@@ -1,0 +1,529 @@
+{
+  "version": "preview39-ui2",
+  "files": {
+    "Cargo.toml": {
+      "bytes": 1302,
+      "sha256": "486c7e8b93ee45b0cf5f34118444d89a6e240a0c33e37121ccffb32746271b12"
+    },
+    "README_PREVIEW39_UI1_RU.md": {
+      "bytes": 4343,
+      "sha256": "3b83d64977b278b76500d82c442602d992bed091775bb2e72e21a3cb224819cb"
+    },
+    "README_PREVIEW39_UI2_RU.md": {
+      "bytes": 5261,
+      "sha256": "263bcc61fc65ed1c9fb35a6d41be2ed5b138532b41b65d150496a80b5df19f0d"
+    },
+    "analysis/original_ui_scene_graph.json": {
+      "bytes": 6527416,
+      "sha256": "3464008b142893888a1c2a01880cdb0c3bbe2ef9c6ec1f566c87656c7c1257be"
+    },
+    "analysis/ui_import_report.json": {
+      "bytes": 1128242,
+      "sha256": "95a7420f4f247f0a9713052e6ba21a34f55553550f9a1cf6c7bc82b47f97e6bd"
+    },
+    "assets/data/original_dojo_ui.json": {
+      "bytes": 16898,
+      "sha256": "2ee748481ee9f448350e001b488948f12326b6d121e09db983e725eda645dc62"
+    },
+    "assets/data/original_menu_wheel.json": {
+      "bytes": 1162,
+      "sha256": "cd74143aef9aaa39b2dfb487c7d72d0c967184451a8460d9c56310b4c84ab370"
+    },
+    "assets/data/original_ui2_layout.json": {
+      "bytes": 26450,
+      "sha256": "1ca586f919ee159c3675228f98b21a4b50abf08c33b5e92d92106ea48ce5e2ae"
+    },
+    "assets/original_dojo/background_1.png": {
+      "bytes": 26867,
+      "sha256": "aee6636650e71f069110b354cc5b1b294a745abf827c0ddb6f33eaaa604593e2"
+    },
+    "assets/original_dojo/dojo_floor_1.png": {
+      "bytes": 1194,
+      "sha256": "d9ff8a838a7508179b59240000b1c7c132cbd8058c3e00f0c2f00a6f7d3443e9"
+    },
+    "assets/original_dojo/dojo_floor_2.png": {
+      "bytes": 323,
+      "sha256": "c28659b0627e993c577d48a3667664a1a1265b48111b898648e5460fc2c60f09"
+    },
+    "assets/original_dojo/dojo_punch_bag_holder.png": {
+      "bytes": 810,
+      "sha256": "28d467acec6834eee3477fe4404ab755edf1dde43b9634704789ae6a26775010"
+    },
+    "assets/original_dojo/layer_1_1.png": {
+      "bytes": 116457,
+      "sha256": "7ad3fa55d5e4e8b90dfee2725251e4624deb2d665ef769b5c1fac97dc3d18eb5"
+    },
+    "assets/original_dojo/layer_1_2.png": {
+      "bytes": 62793,
+      "sha256": "7bd90ae79e61a646cf63b27e42304119dcf7983d56f82a2aee6629c2244b6b9f"
+    },
+    "assets/original_dojo/layer_2_1.png": {
+      "bytes": 514125,
+      "sha256": "d5c1ada3bd7efebd0be0527f9c829117ab54731871c2a468504dbd0ec5aa1c79"
+    },
+    "assets/original_dojo/layer_4.png": {
+      "bytes": 155884,
+      "sha256": "449c30418997a0f06218cab9a0f773878f531b3741adf768f2e673657ad0f85b"
+    },
+    "assets/original_dojo/left_wall.png": {
+      "bytes": 2336,
+      "sha256": "cabc6bb9b94d9187f7fbff2ffef6bfbebb248d5c789526ed62696803bbd31afd"
+    },
+    "assets/original_dojo/pixel_1.png": {
+      "bytes": 70,
+      "sha256": "d5a51b6aed15684ec8c123e30fe5703155359d6543b6d7b47cb5766ef44939de"
+    },
+    "assets/original_dojo/right_wall.png": {
+      "bytes": 1413,
+      "sha256": "782c302a593e31d1963c4ed352d6e3c16670eeea0542977dda99a5b901365f57"
+    },
+    "assets/original_ui/ClanLogo.big_square.png": {
+      "bytes": 1095,
+      "sha256": "467e2d488e808b45e204f9c1076a099fc716c3943a5df2ef0ea9ad12555f9d63"
+    },
+    "assets/original_ui/ClanLogo.big_square_shadow.png": {
+      "bytes": 3930,
+      "sha256": "78d18e858a26bbdbd140469ef398ff78feafbd396f5004e9151b1defe4ed8469"
+    },
+    "assets/original_ui/ClanLogo.default_icon.png": {
+      "bytes": 26627,
+      "sha256": "6326c7fc64ac8a5c00bd10a10c8cff98fc39076379b9e04c38406ad27e9374b2"
+    },
+    "assets/original_ui/ClanLogo.small_square.png": {
+      "bytes": 1180,
+      "sha256": "0bd46899ed3f9a19bfc63a3a8818000cecf5c98238fbaa439aa8b8e4b2586775"
+    },
+    "assets/original_ui/ComboButtons.icon_kick.png": {
+      "bytes": 2963,
+      "sha256": "a06c729fed9ec2934dc46f94527e12252dadc486596dba70c7ff63246b354f56"
+    },
+    "assets/original_ui/Enchantments.EnchantmentBleeding.png": {
+      "bytes": 13248,
+      "sha256": "0a9cc0248663032db03372b9197be93fc672a2e94c09c421f9482796a34852b4"
+    },
+    "assets/original_ui/ImmunityBars.black.png": {
+      "bytes": 1046,
+      "sha256": "661b4ef77b7e80d6d15c292e3f71320a5ab979c968437449b8bcdc1644f3e4c4"
+    },
+    "assets/original_ui/ImmunityBars.white.png": {
+      "bytes": 1128,
+      "sha256": "47b2577b74a1fd3483475ae839568446312a011b9889cfca8c693831ecadeaef"
+    },
+    "assets/original_ui/ImmunityBars.yellow.png": {
+      "bytes": 7621,
+      "sha256": "d1ad5b0d71b51e52c7145effbbad92098fb993a3c3984d2a9a2ae5bc0ca72e88"
+    },
+    "assets/original_ui/Lottery.PointerGold.png": {
+      "bytes": 28312,
+      "sha256": "b328925d2a1d78bccf4666f551f90cce48cfe33fc31b7fc217a851185a0fb358"
+    },
+    "assets/original_ui/Lottery.ScrollGold.Left.png": {
+      "bytes": 275380,
+      "sha256": "93c31b7759b12b47dd7379934a03bbda3931a6a00c0a1dd1754f6ce632e27638"
+    },
+    "assets/original_ui/Lottery.ScrollGold.Right.png": {
+      "bytes": 269769,
+      "sha256": "c7182878441c54c170a4ced426d25f43c6826cdaa5915eb3e0ef235a9b100886"
+    },
+    "assets/original_ui/Lottery.ScrollShadow.png": {
+      "bytes": 18256,
+      "sha256": "93e1ac3a1bc67e6d03a475f87a8f07cc87c6ba6cd5c46de4a1fc124e29588a3a"
+    },
+    "assets/original_ui/ProfileButtons.Inactive_Achiev.png": {
+      "bytes": 25571,
+      "sha256": "ede45a81125edbbafab0a322bd461a01be5ce8a131a22638168fa5e821c3c77f"
+    },
+    "assets/original_ui/ProfileButtons.Inactive_Progress.png": {
+      "bytes": 5210,
+      "sha256": "d40f9ecf6b4b203b44cea346d214e1c587311566874dffda2c1700579e1e9508"
+    },
+    "assets/original_ui/ProfileButtons.Inactive_Seal.png": {
+      "bytes": 17900,
+      "sha256": "b42af952f9ffb3139d0c4bf8d25bf75c409b4ef0109efe51326c0e5052498fd8"
+    },
+    "assets/original_ui/ProfileButtons.Inactive_Strikes.png": {
+      "bytes": 15257,
+      "sha256": "b531bf24da8f3f265ef84fdf1877da88c9045c8544a9e9c85bf396f6e1ca9e75"
+    },
+    "assets/original_ui/RaidBars.bronze.png": {
+      "bytes": 189,
+      "sha256": "e1cc488ceac3f8a5e9dbe9ae53e4ced1333e15465f5b699b16e6efec81593997"
+    },
+    "assets/original_ui/RaidBars.gold.png": {
+      "bytes": 208,
+      "sha256": "3d0daceb01b2cd51f88716e080f1ebe989ddb83a90ed6547cf9568c7c09aa201"
+    },
+    "assets/original_ui/RaidBars.raid_bar_blue.png": {
+      "bytes": 209,
+      "sha256": "f1a624b9b3802c15845378880da0f78ef169de69adf3c485cd71e2c6593ea9f0"
+    },
+    "assets/original_ui/RaidBars.raid_bar_brown.png": {
+      "bytes": 97,
+      "sha256": "2066aea2ea4965c6e84d8246080ab96cedaaf026d72d7a308282bbf21d3d1d42"
+    },
+    "assets/original_ui/RaidBars.silver.png": {
+      "bytes": 183,
+      "sha256": "fc25591e74457b64fbe3222ea6c3a9d37fdd93cc4c01de5c6d2d3cecc177991e"
+    },
+    "assets/original_ui/RaidChat.button_chat-2.png": {
+      "bytes": 10266,
+      "sha256": "ab56669c602201bec64285408be614ddb8f47621af02fc22720239c0b8f8defe"
+    },
+    "assets/original_ui/RaidChat.button_send_0.png": {
+      "bytes": 4136,
+      "sha256": "0416f0118cdec7420e5c181bd489f1879fcadf213f4e1ccfd7f550dec1d34ce0"
+    },
+    "assets/original_ui/RaidChat.chat_new_msg.png": {
+      "bytes": 4995,
+      "sha256": "adc8ea1f3bcdc614f342b1b866844944d99a9d9a24eebaecb9577795413af0a4"
+    },
+    "assets/original_ui/RaidChat.editbox.png": {
+      "bytes": 2793,
+      "sha256": "f23498eafbc93025cdee1a4b36f2fd48a35bd04465fb2a752890dc9280cae039"
+    },
+    "assets/original_ui/RaidChat.tab_dark.png": {
+      "bytes": 32908,
+      "sha256": "e83d105f7e347b14a9bc8b5c86ecd1acbf9a04da8ac5b100802233f9cefb234d"
+    },
+    "assets/original_ui/RaidConsumables.amount_back.png": {
+      "bytes": 4288,
+      "sha256": "c95a487dfad575723809199051f00fc83e0b550770871685f02aec9b64105d2f"
+    },
+    "assets/original_ui/RaidConsumables.consumableGlow.png": {
+      "bytes": 140092,
+      "sha256": "5f265350059f2c6d1831afd619ed830f14972ceb0f1477ac94825b607317987f"
+    },
+    "assets/original_ui/RaidCurrencyForge.forge_green.png": {
+      "bytes": 122742,
+      "sha256": "b6cc3ecb4856ddc1e38ca2f91dc8671e61f07bb721ee3f7596f683f11f8b8114"
+    },
+    "assets/original_ui/RaidDailyDialog.left.png": {
+      "bytes": 3923,
+      "sha256": "0ef392c606b95111b5c1ddcac9e17b9eba0b825edad9ad8b2f8fc27c5a077ce6"
+    },
+    "assets/original_ui/RaidDailyDialog.refresh.png": {
+      "bytes": 2705,
+      "sha256": "ab9d46335420f5793008212d3b078daf0f3bf43b2f50d5cdf6629d8f54814904"
+    },
+    "assets/original_ui/RaidDailyDialog.up.png": {
+      "bytes": 240,
+      "sha256": "809da19003c12f5fa8cb4c003640c875cce4a09ea54087e19b3041243c4c6f49"
+    },
+    "assets/original_ui/RaidDailyMap.fire_active.png": {
+      "bytes": 21947,
+      "sha256": "51f36aa3ec7fb614f169db38ec6d67248d8f3b3ab9ac8cfa7e4a35c99befeb64"
+    },
+    "assets/original_ui/RaidGiantChests.chest_bronze.png": {
+      "bytes": 250314,
+      "sha256": "0a4581d3a6675bfd52ed0dbaa7b75c777fcf3e61c52b6a2540a76cf2e92c3e31"
+    },
+    "assets/original_ui/RaidGiantChests.chest_raid.png": {
+      "bytes": 257514,
+      "sha256": "059ad3cc055a0f2b409f2870a7e070a26f8dc3aae02745b504eea123487a1994"
+    },
+    "assets/original_ui/RaidGiantChests.effect_chest_back_light.png": {
+      "bytes": 579654,
+      "sha256": "937f0da354b3612f8d7e9683385740def58cdaecaf1f1b3e7862f52b9b1ec8db"
+    },
+    "assets/original_ui/RaidHardmodeUI.checkboxGray.png": {
+      "bytes": 77297,
+      "sha256": "c3d2f037f0a9ef21dd5e36391b1bc5dad6701b307f0e2ee9b88048d2a57f8050"
+    },
+    "assets/original_ui/RaidHardmodeUI.checkboxOn.png": {
+      "bytes": 46986,
+      "sha256": "2b8830652bae8056abf72a9da3bdce6de965322ab17a48846c98caa43a765aaf"
+    },
+    "assets/original_ui/RaidHardmodeUI.checkboxRed.png": {
+      "bytes": 105865,
+      "sha256": "9eaac22b14c1aff55b4f2417722484b8c8c6c835f81603ce51fbe8fe3fdb9567"
+    },
+    "assets/original_ui/RaidHardmodeUI.glow.png": {
+      "bytes": 49409,
+      "sha256": "2ed33903f178b61e2551f8ea56e7e913a073732091e439de7a772cddd28d33f3"
+    },
+    "assets/original_ui/RaidHardmodeUI.help.png": {
+      "bytes": 32465,
+      "sha256": "c5f59c7df7879ae0a11d99c88e434c1ea7d27d089de80b7a7251b8b7abacc564"
+    },
+    "assets/original_ui/RaidInfo.raid_info_panel_bottom.png": {
+      "bytes": 1076,
+      "sha256": "a33f5a31df7c908b8764dfd86a0d3645b7b397be98b376614c235e25f2cca554"
+    },
+    "assets/original_ui/RaidInfo.raid_info_panel_center.png": {
+      "bytes": 70,
+      "sha256": "db0a94e892bd240b288f76aa0bf69ca403e270940aa96711d2784bf88cf21ab0"
+    },
+    "assets/original_ui/RaidInfo.raid_info_panel_left.png": {
+      "bytes": 936,
+      "sha256": "e00ff822a69583de22cf89c2e53e8d3053bf17031868605c8c5d939c645f9d9a"
+    },
+    "assets/original_ui/RaidInfo.raid_info_panel_top.png": {
+      "bytes": 984,
+      "sha256": "7224ca82c92829ed0f662ab25cf77d9b91d583aa2963c644178184e450a0ceb8"
+    },
+    "assets/original_ui/RaidInfo.select_me.png": {
+      "bytes": 11083,
+      "sha256": "00b347ddab872030c0764a523e8ca3283ffb76598f28200a3882bc8721ce8ce3"
+    },
+    "assets/original_ui/RaidInfoIcons.badge_top100.png": {
+      "bytes": 32349,
+      "sha256": "0d810e27085bb45a091c450e7360941e14fffb278f23541a251d5d00f461dbae"
+    },
+    "assets/original_ui/RaidInfoIcons.medal_gold.png": {
+      "bytes": 133552,
+      "sha256": "d4e89e4474a5998647d76674cbcdbe0ab41cab99c3947b40b8bbdf6a7804c3d8"
+    },
+    "assets/original_ui/RaidInfoIcons.medal_silver.png": {
+      "bytes": 150228,
+      "sha256": "35329668da19666edf6fcc244965d02ffb5f02bccaea4035ec30c00c5833fef2"
+    },
+    "assets/original_ui/RaidInfoIcons.raid_best_rating.png": {
+      "bytes": 4645,
+      "sha256": "c7e262ebc3cab6154db7043f3aaadb4b214cbfbe09e32c9d053f58c7307e2c5b"
+    },
+    "assets/original_ui/RaidInfoIcons.tab_stat1_0.png": {
+      "bytes": 17077,
+      "sha256": "03bcfd9d3a8019f6770489a27eee8dd47ed0075f28be6cc45692ff29e3563077"
+    },
+    "assets/original_ui/RaidLeaderboard.danBgNew.png": {
+      "bytes": 553248,
+      "sha256": "9fc19f399425f94b36a78bb9ec1c63b13557d13316b90469afaa87cdd709519d"
+    },
+    "assets/original_ui/RaidLeaderboard.leaderboard_pos_1.png": {
+      "bytes": 317397,
+      "sha256": "896cd476f26ca9336133c8fa261ee3e558b221f22ee9364a56b8fee5032747a0"
+    },
+    "assets/original_ui/RaidLeaderboard.leaderboard_pos_4.png": {
+      "bytes": 261540,
+      "sha256": "0f745592fc527e85864761852e6e6cac4c9e5a294db1c8aea218ff6c730355e7"
+    },
+    "assets/original_ui/RaidMisc.arrow_dark_simple.png": {
+      "bytes": 1077,
+      "sha256": "fcb716d519ff60f7effc85cd509da7e26d7e9b83dd2d21becf98928df76c0f1e"
+    },
+    "assets/original_ui/RaidMisc.button_cross.png": {
+      "bytes": 6160,
+      "sha256": "3946dfda158315857fb0794965ecb613f40b3e894d7127ac9506074dea519adb"
+    },
+    "assets/original_ui/RaidMisc.button_down.png": {
+      "bytes": 6295,
+      "sha256": "75915d8d04147a504ed06383c240a5351ebec4806977803ab85bde0768569b59"
+    },
+    "assets/original_ui/RaidMisc.button_up.png": {
+      "bytes": 6636,
+      "sha256": "7541c0c7ddaf6a6f393faacdff1df974af5668bda25d1decff70fee6b7474f46"
+    },
+    "assets/original_ui/RaidMisc.chest_bronze.png": {
+      "bytes": 25322,
+      "sha256": "c6876e2b30dba88d9120ac5aabfd3c33d27381c3fc3b1ba5ce7f3bf277156264"
+    },
+    "assets/original_ui/RaidMisc.chest_raid.png": {
+      "bytes": 17567,
+      "sha256": "6ce496a25eb0a32e89235b468e6704cbb14af6c57809948e70c72d997f2553cc"
+    },
+    "assets/original_ui/RaidMisc.clocks.png": {
+      "bytes": 9254,
+      "sha256": "93df35dd55815f64a1514d4fb968aabdea8bb448f0f206e5a2ec1083fecc8068"
+    },
+    "assets/original_ui/RaidMisc.clocks2.png": {
+      "bytes": 22264,
+      "sha256": "e38ddc2943a785ee18e267aa0be4904adc02edddb7781139a6398c91d1284b00"
+    },
+    "assets/original_ui/RaidMisc.crown.png": {
+      "bytes": 5371,
+      "sha256": "3e228a57e79352a630d972fbaf9ea7009773d54add625dfeba24dcf98326e01d"
+    },
+    "assets/original_ui/RaidMisc.dan.png": {
+      "bytes": 13012,
+      "sha256": "7882c1d8cc11665892b5a4f37935eabf6e074480f22d82de806f8a23269700dd"
+    },
+    "assets/original_ui/RaidMisc.lock_closed.png": {
+      "bytes": 5148,
+      "sha256": "a8c37aece1563d9a516a7c0fd067a730039fe08f1df105439fa134cd9c5de6d8"
+    },
+    "assets/original_ui/RaidMisc.locked_dan.png": {
+      "bytes": 33485,
+      "sha256": "e43665977e0b0721df05f24ebfe13c731d8da38fb107b543cf1b94abcebbd83c"
+    },
+    "assets/original_ui/RaidMisc.players.png": {
+      "bytes": 1686,
+      "sha256": "cfa7f79d731647cf4e0b6f2c5f212c7e51bdd3ee28f668a163c877166c64ccb4"
+    },
+    "assets/original_ui/RaidMisc.progress_down.png": {
+      "bytes": 1051,
+      "sha256": "685a40f8d8ba72255a46dc560a360f6ff9b851ed14356acca2bdd4e6b2173d64"
+    },
+    "assets/original_ui/RaidMisc.progress_equal.png": {
+      "bytes": 618,
+      "sha256": "af163b7fbb562e98e9a57456dff4d26283a92e95ee6901f233328161b9b6f9f8"
+    },
+    "assets/original_ui/RaidMisc.progress_up.png": {
+      "bytes": 831,
+      "sha256": "c2151ec3170ae91d181ec98826f85027d3bb134ae11557e3452bbde522198351"
+    },
+    "assets/original_ui/RaidMisc.rating_icon.png": {
+      "bytes": 9079,
+      "sha256": "d28ddcf65cf06886b5b2578be45f096beae69ace23c5955a06a9269b98b2091f"
+    },
+    "assets/original_ui/RaidMisc.report_btn.png": {
+      "bytes": 1635,
+      "sha256": "65b41c9f140a2a533fb5c003a80f9c8b4ea300e0512ecf11d4eba301c03e71fc"
+    },
+    "assets/original_ui/RaidMisc.shield.png": {
+      "bytes": 7859,
+      "sha256": "8f3de208d698cd85f9528d3b70f201882e8a8809355957ffc7c8ba9153d49445"
+    },
+    "assets/original_ui/RaidMisc.shield2.png": {
+      "bytes": 35118,
+      "sha256": "3c376a8725625f351e82e2792611f04a0cfa0ad7232049f8c55544469fc5f616"
+    },
+    "assets/original_ui/RaidMisc.swords.png": {
+      "bytes": 2568,
+      "sha256": "9335c5307400e5393642dee378701a90c50a4891fd16a66854747e26bbd35cc2"
+    },
+    "assets/original_ui/RaidTop100Dialog.arrow_active.png": {
+      "bytes": 5894,
+      "sha256": "6e02161eb1e1f7a0b80d097017ee96d58be06e91fb5dfd0058a06ad6f5c22fda"
+    },
+    "assets/original_ui/RaidTop100Dialog.roll_border_dark.png": {
+      "bytes": 33615,
+      "sha256": "d16547fb56ddd63ef862af1a0601733cc69eb22441033f94cdae85d13ce391fd"
+    },
+    "assets/original_ui/RaidTop100Dialog.roll_border_light.png": {
+      "bytes": 29569,
+      "sha256": "466f5097a6fec61ad63e7c1728f9c0a6db89dded93a4c0c28e5cb8746e84358c"
+    },
+    "assets/original_ui/RaidTop100Dialog.roll_frame_bronze.png": {
+      "bytes": 3193,
+      "sha256": "3b4c603100e45fd42e1d18acbda9f5e1ce47376f8767ad53546db05d72912f1a"
+    },
+    "assets/original_ui/RaidTop100Dialog.roll_top_center.png": {
+      "bytes": 435541,
+      "sha256": "c5fa60391e354ecd54ff93083e70bb2a2d34978a27f67fcf652b8bdf421b378c"
+    },
+    "assets/original_ui/RaidTop100Dialog.roll_top_left.png": {
+      "bytes": 42048,
+      "sha256": "0c3688ee08169152223ed424bf9fbf9ce0546b258694dc60f544f6f8d98821ac"
+    },
+    "assets/original_ui/RaidTop100Dialog.roll_top_part_dark.png": {
+      "bytes": 23715,
+      "sha256": "7ee0bc442ea0f9d6a60ad6d7710f403c30d170d2dcbd36dfa8a5be4b0ebbd40c"
+    },
+    "assets/original_ui/RaidTop100Dialog.roll_top_part_light.png": {
+      "bytes": 15136,
+      "sha256": "3033e67a388481772ac39f6bc06c7898bb1723c9688095f2a6b81e22cf5d6b94"
+    },
+    "assets/original_ui/RaidTop100Dialog.roll_tracery_left.png": {
+      "bytes": 1941,
+      "sha256": "740925ae0555b7ed54f56020162277128946a5151747c5a6f290df6c6135dfce"
+    },
+    "assets/original_ui/RaidTop100Dialog.roll_tracery_right.png": {
+      "bytes": 3280,
+      "sha256": "b633fda9c98a6e24da7541ed94d9d988fb00ff968f0b410b4db36bee689a672a"
+    },
+    "assets/original_ui/RaidTop100Dialog.tab_top100_inactive.png": {
+      "bytes": 24455,
+      "sha256": "f0d01c5f8147a38b24be9b9574688a62dfeaf9760eb75d660e0cd16c87164adb"
+    },
+    "assets/original_ui/SettingsButtons.controller.png": {
+      "bytes": 26625,
+      "sha256": "8a1cc4520f4e1c8fd685046f6d3f2c47f7865f3d4173142dddfab4231def3a03"
+    },
+    "assets/original_ui/SettingsButtons.credits.png": {
+      "bytes": 26216,
+      "sha256": "599757e9c10f68586f68c5b029ae1579e20773fe634ee3a4f585c54b1bcec7ef"
+    },
+    "assets/original_ui/SettingsButtons.facebook.png": {
+      "bytes": 17449,
+      "sha256": "568132bb28761386b4e7da2ab15bf3b9631131f74605acc2308635055381bed3"
+    },
+    "assets/original_ui/SettingsButtons.gamecenter.png": {
+      "bytes": 39316,
+      "sha256": "d5ce110aed34e1e97c90da44111b0d3ce24c04e6e168954750f97bbd9de0f73f"
+    },
+    "assets/original_ui/SettingsButtons.graphics.png": {
+      "bytes": 27644,
+      "sha256": "bee78f9b084fc44ff3c3d0b03b2f98061ab7778f5b64a63363d9ea6fdb8eb5d3"
+    },
+    "assets/original_ui/SettingsButtons.itunes.png": {
+      "bytes": 32013,
+      "sha256": "9cdde268327dc005999a1a8d53c32d303e73963d2ad5f6f69306f7aa14892bc1"
+    },
+    "assets/original_ui/SettingsButtons.location.png": {
+      "bytes": 30751,
+      "sha256": "d272049c4b59ac5e90060c409b3890c9271a9bf544f65df51cbaa3aa2a6e4677"
+    },
+    "assets/original_ui/SettingsButtons.privacy_settings.png": {
+      "bytes": 26941,
+      "sha256": "928e441a243bb047e94c407feb747e04609d2c09638c8059a579737e435e0cc7"
+    },
+    "assets/original_ui/SettingsButtons.rus.png": {
+      "bytes": 14186,
+      "sha256": "e8bdff4ebf07324263145348f516bfa41ca18f2a4c45306f5f0c4095e45ec2a7"
+    },
+    "assets/original_ui/SettingsButtons.support.png": {
+      "bytes": 26166,
+      "sha256": "45329adc4c69b8a8102a0054a74fb16ab5e57ff4f177dd19ffc0b86154d93662"
+    },
+    "assets/original_ui/SettingsButtons.withdraw_consent.png": {
+      "bytes": 22080,
+      "sha256": "da14917c9fe36e126a3f6966ded51d53923366680a6f9afe6cfba12e442077f7"
+    },
+    "source_data/original_ui_scene_files.zip": {
+      "bytes": 1284535,
+      "sha256": "5d24a7ce6cc04604f96c388d201610f496fb0bfa98f95ba1d92279746d665845"
+    },
+    "src/campaign.rs": {
+      "bytes": 6906,
+      "sha256": "8d96fe017c2d27c7aabb35cb166797b0aaf95a99d898a1129ea4685bc7a12aa9"
+    },
+    "src/equipment_scroll.rs": {
+      "bytes": 6051,
+      "sha256": "5cca3c34478dcd0cf1adbf3f78ea8dc67cd2c3b2558baac385d7d3b7cda631bd"
+    },
+    "src/lib.rs": {
+      "bytes": 3901,
+      "sha256": "e2bc3a3bdcb25ae84c9a9a14aec5e15a09c5969c72eb88ffe3f9d18b77aa541e"
+    },
+    "src/menu.rs": {
+      "bytes": 27777,
+      "sha256": "30aff55aaa52ad244b90d6fe3fda1b59e7ef37edaae83bd546bfc5b29cd62216"
+    },
+    "src/menu_equipment.rs": {
+      "bytes": 14114,
+      "sha256": "c5a647f71e282a43f7085778dc04455e67356d4d5c7f1fa2578bfe774a04a90c"
+    },
+    "src/menu_fidelity.rs": {
+      "bytes": 15000,
+      "sha256": "232c94d0c4394d965633ac6bc2529e1a585f1cc626151c55212aef5666c3ca66"
+    },
+    "src/menu_preview.rs": {
+      "bytes": 9617,
+      "sha256": "4609a53d3ccc4297d723f93ca6b8524630c72de11fb934f6e46614101c00c25b"
+    },
+    "src/original_dojo.rs": {
+      "bytes": 5175,
+      "sha256": "f42408102b39dd7e620ee52a6a861f735468de561147c146d94c1d113074b9cc"
+    },
+    "tools/import_original_ui_scene.py": {
+      "bytes": 10097,
+      "sha256": "230374adb5baadd600453fb5f2381527927c20eec5cf2ebf1e3ba6ce96bc687e"
+    },
+    "tools/import_ui2_layout.py": {
+      "bytes": 4512,
+      "sha256": "7a1b46c63129d96a99ebdb2c7c5f909e851e4c7cf7e3175f8ce527587cab3111"
+    },
+    "tools/verify_apk.py": {
+      "bytes": 6261,
+      "sha256": "ec88392e397740681a2c66dfcdf568849780d4a2e7aaf5d3cd63f7958510cc63"
+    },
+    "tools/verify_original_ui_scene.py": {
+      "bytes": 5041,
+      "sha256": "504544a2b8cc3fc29a05894b78717c805e272e5434a161f5f1391f597c1c7511"
+    },
+    "tools/verify_ui2_layout.py": {
+      "bytes": 3589,
+      "sha256": "a00ca77e3f24456b4346682bd962cf98034079b62f6e6ed4a805e47544b052fa"
+    }
+  }
+}

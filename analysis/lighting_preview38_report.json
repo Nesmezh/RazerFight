@@ -1,0 +1,503 @@
+{
+  "sources": [
+    {
+      "category": "combat",
+      "file": "vfx/e1600d1d2da25f04d014.png",
+      "sha256": "3c193d3f227eabec77158039652d092dfc534c7b1d9e52de466c30a9abf2d9fb",
+      "source": "effect_energy_ray_1_brown",
+      "frames": 8
+    },
+    {
+      "category": "combat",
+      "file": "vfx/a1c4824d0a041af760ca.png",
+      "sha256": "260dbb026fd9c5f884e364edce54d375265ff91e5bfd377aabaa804199da97f2",
+      "source": "effect_energy_ray_2_brown",
+      "frames": 8
+    },
+    {
+      "category": "combat",
+      "file": "vfx/3aeabed83519c6a4b835.png",
+      "sha256": "1eedfa019233b35e9366da18b02d5316588443cf5dec77b6760f8232b1dc9550",
+      "source": "effect_energy_ray_3_brown",
+      "frames": 8
+    },
+    {
+      "category": "combat",
+      "file": "vfx/9a0966d5c77fbd1938ab.png",
+      "sha256": "b0a8d215295255ffa4f6568bc56d08a2ebe5b5565cb9c0ff109494e7989df41c",
+      "source": "effect_energy_ray_4_brown",
+      "frames": 8
+    },
+    {
+      "category": "combat",
+      "file": "vfx/9c2d7867b46198a82e84.png",
+      "sha256": "f6d46a0963a4cbeaa2b0b4cab6d69808b3cf0a7f9a18476751c4ea2ad141cae2",
+      "source": "effect_energy_ray_5_brown",
+      "frames": 8
+    },
+    {
+      "category": "combat",
+      "file": "vfx/8eb5c33f550264829115.png",
+      "sha256": "1d6add12e5f07e83376da97d666391efbe3ea39600af5da1cf09159fb802ea59",
+      "source": "effect_energy_ray_6_brown",
+      "frames": 4
+    },
+    {
+      "category": "combat",
+      "file": "vfx/485a674f016abd5caf16.png",
+      "sha256": "825d053f90b1ecd893fbe8b7bd76b87489291e4ab164d1efb3fd47c8f6868064",
+      "source": "effect_rage_line_end",
+      "frames": 6
+    },
+    {
+      "category": "combat",
+      "file": "vfx/4a310cd1224d67857629.png",
+      "sha256": "7b8abc85841596223bc539bb4ff61e91b76fab1c1e5ec1721e00672e2796a805",
+      "source": "effect_rage_line_loop",
+      "frames": 12
+    },
+    {
+      "category": "combat",
+      "file": "vfx/dab9337a59e8d88ea20b.png",
+      "sha256": "6a52a1b4e1bfde4def1c970cdc7cc678600e47db4288f142453192bf7cece6f2",
+      "source": "effect_rage_line_start",
+      "frames": 4
+    },
+    {
+      "category": "combat",
+      "file": "vfx/f95bcf50b35c6e7ee8b4.png",
+      "sha256": "c591f5900d0f1224d440f65054c41b0e3529b70b3a2abfa6b2861496f367078c",
+      "source": "itu_teleport_sparkle",
+      "frames": 12
+    },
+    {
+      "category": "combat",
+      "file": "vfx/b57d48e60d0ae60128df.png",
+      "sha256": "06cb1dadcde49cd6b421dab83265d641b4303f455ca9a2b5204dadfcde006073",
+      "source": "mgc_Assassin_lightning_up_vfx",
+      "frames": 37
+    },
+    {
+      "category": "combat",
+      "file": "vfx/ea7c33d07e636a58d170.png",
+      "sha256": "51539493e85d2e90260c93579fed6793ddaab91d48cf8ccfae4ac94072e504c7",
+      "source": "mgc_cosmic_bomb_2",
+      "frames": 51
+    },
+    {
+      "category": "combat",
+      "file": "vfx/5b37e536d19e51218f72.png",
+      "sha256": "7779e01545cd0db46e4b1eb0e912a83d97093eafbdb89eafb8f9a84747b5f665",
+      "source": "mgc_cosmic_bomb_fist",
+      "frames": 18
+    },
+    {
+      "category": "combat",
+      "file": "vfx/59d23e1db2de845c20a4.png",
+      "sha256": "021d1f2ed746c4fc31dfa9ef3aef77220a817532c1ba7aee8dba641eded56880",
+      "source": "mgc_cosmic_bomb_hit",
+      "frames": 25
+    },
+    {
+      "category": "combat",
+      "file": "vfx/f6ade54f7fc9a004572d.png",
+      "sha256": "d1c55ad038cdd3cb9e4dd78fa1803f4ef9051ead646a998e1c8b9d4eee25c7a6",
+      "source": "mgc_death_aura_fire",
+      "frames": 12
+    },
+    {
+      "category": "combat",
+      "file": "vfx/d866afd6d5671e71eded.png",
+      "sha256": "dd9c0ee80c458cc3084bca52e536fc04ece1ba0073ec6fa9ca8c784542d0585c",
+      "source": "mgc_death_aura_fire_2",
+      "frames": 12
+    },
+    {
+      "category": "combat",
+      "file": "vfx/e2b868ae4602a53eb6d8.png",
+      "sha256": "9a4263251e4175084dec95900d17168afce2e3b3a505fb3a736c3f2711cd1c66",
+      "source": "mgc_effect_energy_pillar_end",
+      "frames": 22
+    },
+    {
+      "category": "combat",
+      "file": "vfx/64a362b252c402ac8da0.png",
+      "sha256": "8d9db665fa9a6114aeef6dde0b017da574acadcb0d54bf906e04d600ce362b57",
+      "source": "mgc_effect_energy_pillar_start",
+      "frames": 38
+    },
+    {
+      "category": "combat",
+      "file": "vfx/f210af24fc9259133de6.png",
+      "sha256": "3ee5baf36cf72663df009db329d0267bd8320600034b0f5015834d7214f0c290",
+      "source": "mgc_effect_energy_ray_1",
+      "frames": 8
+    },
+    {
+      "category": "combat",
+      "file": "vfx/5ec2eafdfede4ca88f76.png",
+      "sha256": "43cbe320557a6da81d716ca20cb8696aa71cd94806f0c5681e2e79abf82fa76e",
+      "source": "mgc_effect_energy_ray_2",
+      "frames": 8
+    },
+    {
+      "category": "combat",
+      "file": "vfx/2f28952409b40d7f3b5d.png",
+      "sha256": "73f3c9c95b2e5ab6a9a3b31eb595eac83391040668ed15427048a019fddf2c33",
+      "source": "mgc_effect_energy_ray_3",
+      "frames": 8
+    },
+    {
+      "category": "combat",
+      "file": "vfx/7009bb3cbb9ec1356b33.png",
+      "sha256": "f5eaa2173b029551e3250bb7ec950aed3e17c074b93fd31b58039328c3040ce6",
+      "source": "mgc_effect_energy_ray_4",
+      "frames": 8
+    },
+    {
+      "category": "combat",
+      "file": "vfx/6275d72a6b715f1ed73e.png",
+      "sha256": "6bc176180864c8613842c92c65f1463bd4e1b146a59256ecb071a62bc01153db",
+      "source": "mgc_effect_energy_ray_5",
+      "frames": 8
+    },
+    {
+      "category": "combat",
+      "file": "vfx/1dac451244ca330cb985.png",
+      "sha256": "4e2cd66eac3505046b5f1ea9e081f5b40e604068af4aecfec79054f5ce226a4c",
+      "source": "mgc_effect_energy_ray_6",
+      "frames": 4
+    },
+    {
+      "category": "combat",
+      "file": "vfx/9de1247df86bae19ce47.png",
+      "sha256": "ad91f0fd40dc7c30df9a2605c33c0004f318a0183e4ae648f75a79e94b91cfb4",
+      "source": "mgc_effect_fireball_Kanade_throw_aura",
+      "frames": 10
+    },
+    {
+      "category": "combat",
+      "file": "vfx/b1c6aa25daa74ddd4e24.png",
+      "sha256": "d52bf5a42d545f65320a8f93fce34a811c311203e77e90cb569c06aff96ba139",
+      "source": "mgc_effect_lightning_end",
+      "frames": 26
+    },
+    {
+      "category": "combat",
+      "file": "vfx/27c85e8303ad61b2435b.png",
+      "sha256": "ea1e60171e848902b7fa67b93426cef4a02a05ca05b67c97c6b3795d5740221b",
+      "source": "mgc_glow",
+      "frames": 48
+    },
+    {
+      "category": "combat",
+      "file": "vfx/71693a46ad8f7150c092.png",
+      "sha256": "b0b988eef4ef42c1fda9214a38559ab4b94d1a7dd9670f462715c8dee288ae46",
+      "source": "mgc_magic_energy_ball1_end",
+      "frames": 17
+    },
+    {
+      "category": "combat",
+      "file": "vfx/3a95d66d775623b164f1.png",
+      "sha256": "c31b1b4f13cff2fe015b07dc5364cdc9ec93177949f205ff232178f9e36883a2",
+      "source": "mgc_magic_energy_ball2_end",
+      "frames": 15
+    },
+    {
+      "category": "combat",
+      "file": "vfx/292ecf0b19923651db7a.png",
+      "sha256": "9ed013b1aa8f0b6bd91e84d3d22efc393914a504878e65507b00cbc26fd027cb",
+      "source": "mgc_magic_energy_ball_middle",
+      "frames": 15
+    },
+    {
+      "category": "combat",
+      "file": "vfx/dde9db68948a778b3fde.png",
+      "sha256": "62af8b9ca5d54fc38ebc99a5ad30e842963e594333efb0c90b4bed5fc3fd229d",
+      "source": "mgc_magic_energy_ball_start",
+      "frames": 25
+    },
+    {
+      "category": "combat",
+      "file": "vfx/b4cbbe1113673900b563.png",
+      "sha256": "b7dba30f84aecc663cddec6f2df1dc8b636c1afa1a64418ed6afe9650c1c06e4",
+      "source": "mgc_magic_lightning_arrow_end",
+      "frames": 28
+    },
+    {
+      "category": "combat",
+      "file": "vfx/76db3a34e03359e2032a.png",
+      "sha256": "86ba2ed5a26c3e23ed13a55f1fa3bf1b5844b1dd46f1c16844a2551ee2ca7483",
+      "source": "mgc_magic_lightning_arrow_middle",
+      "frames": 5
+    },
+    {
+      "category": "combat",
+      "file": "vfx/857faa66dad64eb073a2.png",
+      "sha256": "338e4b051186b0a050872c7d182548624fe753fa5dda8f80f45c9932061252b1",
+      "source": "mgc_magic_lightning_arrow_start",
+      "frames": 24
+    },
+    {
+      "category": "combat",
+      "file": "vfx/7a8c93ceb42cdbd092d7.png",
+      "sha256": "a4abd1b687c2be779c6d5666ba24aa70d05e69481f28e171d749d1062d0a6497",
+      "source": "mgc_pneumofist_electrical_energy",
+      "frames": 11
+    },
+    {
+      "category": "combat",
+      "file": "vfx/2f0b65d04778eed8815e.png",
+      "sha256": "57b59b161b48a4d64c0bb9a521c4070ec3b526b6d23bcc99f00804c2fa680197",
+      "source": "mgc_pneumofist_electrical_sparks",
+      "frames": 30
+    },
+    {
+      "category": "combat",
+      "file": "vfx/23e8b29269b017b28fe7.png",
+      "sha256": "80f2b70d55dbc3c42ecc2097ded6f61c6870a521c436802ff47eaeb8f8230ef7",
+      "source": "mgc_sparks_explosion",
+      "frames": 36
+    },
+    {
+      "category": "combat",
+      "file": "vfx/4ca32a3eba99fcb40c0e.png",
+      "sha256": "f75b8e65bcaa1efda4b6c3b132cceb8946b89dcb984006b3f0dc3e8448c161e7",
+      "source": "mgc_white_lightning_location_1",
+      "frames": 9
+    },
+    {
+      "category": "combat",
+      "file": "vfx/1ca4820808e0677b396e.png",
+      "sha256": "c044b578e8926473a6278f7e31665b4f3361c926d79fe995b99928b70514a37b",
+      "source": "mgc_white_lightning_location_2",
+      "frames": 10
+    },
+    {
+      "category": "combat",
+      "file": "vfx/0b657c6fc69d38192650.png",
+      "sha256": "2ac68d75fcbedce7048e99e47956855767f3cf74f48e864a6ebc85eb28555848",
+      "source": "mgc_white_lightning_location_3",
+      "frames": 9
+    },
+    {
+      "category": "combat",
+      "file": "vfx/a35fff7974e6af78f601.png",
+      "sha256": "bd07605e5e0007f8d29d1daa3ba5cffbccffbe437e400115cbbfb9b90538dbe0",
+      "source": "mgc_white_lightning_location_4",
+      "frames": 13
+    },
+    {
+      "category": "combat",
+      "file": "vfx/03dd75fed2f2ce6cddc5.png",
+      "sha256": "afc8bd5930e03fad826d5925b3051d9818085e254a1759b57865c2576d8a2f28",
+      "source": "mgc_widow_teleportation_end",
+      "frames": 33
+    },
+    {
+      "category": "combat",
+      "file": "vfx/ef64e039ca22f825528f.png",
+      "sha256": "5d0cf5054207ce5e3e6a6783fa9e987db086595421defeba685ce25e0c8ed7f2",
+      "source": "mgc_widow_teleportation_start",
+      "frames": 29
+    },
+    {
+      "category": "combat",
+      "file": "vfx/9b1e64fa15e5aa55255e.png",
+      "sha256": "32d3d4dc9b99e5e9479f61b5357bb20add11a3278c21790bb6cdeb49044325e2",
+      "source": "mod/magic/mgc_glow/mgc_glow",
+      "frames": 48
+    },
+    {
+      "category": "combat",
+      "file": "vfx/7a6dddef8d12a7bfdc83.png",
+      "sha256": "28209b0b6e4f0b1ef4d74924e08a719ba8a80a7e7edcadf38f7b91c3610e3aee",
+      "source": "mod/magic/mgc_sparks_explosion/mgc_sparks_explosion",
+      "frames": 36
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/cbae2483fd16bfae366f56dd.png",
+      "sha256": "69978cb64358ed7db422acd36730ab6ae9ef0e3239c65c31aeb9a835a4967a3e",
+      "source": "burning_town:1:0",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/cbae2483fd16bfae366f56dd.png",
+      "sha256": "69978cb64358ed7db422acd36730ab6ae9ef0e3239c65c31aeb9a835a4967a3e",
+      "source": "burning_town:1:6",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/cbae2483fd16bfae366f56dd.png",
+      "sha256": "69978cb64358ed7db422acd36730ab6ae9ef0e3239c65c31aeb9a835a4967a3e",
+      "source": "burning_town:3:0",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/388d0656e2ddb0071ca0f204.png",
+      "sha256": "5d84ab1f513d237e71cb6da15c709918e61b23e691ba95d50e6631f949677620",
+      "source": "eggs:3:3",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/388d0656e2ddb0071ca0f204.png",
+      "sha256": "5d84ab1f513d237e71cb6da15c709918e61b23e691ba95d50e6631f949677620",
+      "source": "eggs:3:4",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/388d0656e2ddb0071ca0f204.png",
+      "sha256": "5d84ab1f513d237e71cb6da15c709918e61b23e691ba95d50e6631f949677620",
+      "source": "eggs:3:5",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/4eb6aa7320b21895ddc13089.png",
+      "sha256": "9379dfaf6031c4940948d687724ca14b4e7d5d8b3a75d2839970538cb8bdf584",
+      "source": "ice_cave:0:1",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/ec6453c2207dc22867aa95aa.png",
+      "sha256": "2898b6d4ee93d51456e2237d33280994f801a6cd8ed25c7681348b532713a488",
+      "source": "magic_rocks:3:0",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/ec6453c2207dc22867aa95aa.png",
+      "sha256": "2898b6d4ee93d51456e2237d33280994f801a6cd8ed25c7681348b532713a488",
+      "source": "magic_rocks:3:1",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/ec6453c2207dc22867aa95aa.png",
+      "sha256": "2898b6d4ee93d51456e2237d33280994f801a6cd8ed25c7681348b532713a488",
+      "source": "magic_rocks:3:2",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/ec6453c2207dc22867aa95aa.png",
+      "sha256": "2898b6d4ee93d51456e2237d33280994f801a6cd8ed25c7681348b532713a488",
+      "source": "magic_rocks:3:9",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/ec6453c2207dc22867aa95aa.png",
+      "sha256": "2898b6d4ee93d51456e2237d33280994f801a6cd8ed25c7681348b532713a488",
+      "source": "magic_rocks:3:10",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/594363e1d01270b00cf94420.png",
+      "sha256": "1b12095e4c09520b276f6ba559727c68864833b3ac46ce56747ec01866c798af",
+      "source": "neural_network:2:12",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/341d02b8d7f8a2cd2602c30b.png",
+      "sha256": "691da6f44be5f9b9b463250a97b9b0a4cec9310fb94804837a9ace8d9db6cba0",
+      "source": "night_bridge:3:4",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/341d02b8d7f8a2cd2602c30b.png",
+      "sha256": "691da6f44be5f9b9b463250a97b9b0a4cec9310fb94804837a9ace8d9db6cba0",
+      "source": "night_bridge:3:5",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/04ffbfa7ab5186c1be10c60d.png",
+      "sha256": "ccb042d6409fd1b591fc847c5d9a3f465e4f4a1ec2ff36fa1b6a98a0e3239c4b",
+      "source": "spaceship:3:0",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/04ffbfa7ab5186c1be10c60d.png",
+      "sha256": "ccb042d6409fd1b591fc847c5d9a3f465e4f4a1ec2ff36fa1b6a98a0e3239c4b",
+      "source": "spaceship:3:1",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/04ffbfa7ab5186c1be10c60d.png",
+      "sha256": "ccb042d6409fd1b591fc847c5d9a3f465e4f4a1ec2ff36fa1b6a98a0e3239c4b",
+      "source": "spaceship_thorny:3:0",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/04ffbfa7ab5186c1be10c60d.png",
+      "sha256": "ccb042d6409fd1b591fc847c5d9a3f465e4f4a1ec2ff36fa1b6a98a0e3239c4b",
+      "source": "spaceship_thorny:3:1",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/c2b4ab9a439ca6a14bef46ba.png",
+      "sha256": "09587ba5292396743afd2fb792cb101cf7ba6acead8650bdf57faa2eb453999d",
+      "source": "vulcan_raid:2:0",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/3a817f66367a923c0cf8b156.png",
+      "sha256": "b31eb51940cf4b8be9603a2ee05ec47441525c806e7da0489f630cfde1cf79c3",
+      "source": "war_raid:2:3",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/3a817f66367a923c0cf8b156.png",
+      "sha256": "b31eb51940cf4b8be9603a2ee05ec47441525c806e7da0489f630cfde1cf79c3",
+      "source": "war_raid:2:4",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/3a817f66367a923c0cf8b156.png",
+      "sha256": "b31eb51940cf4b8be9603a2ee05ec47441525c806e7da0489f630cfde1cf79c3",
+      "source": "war_raid:2:5",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/3a817f66367a923c0cf8b156.png",
+      "sha256": "b31eb51940cf4b8be9603a2ee05ec47441525c806e7da0489f630cfde1cf79c3",
+      "source": "war_raid:2:6",
+      "frames": 1
+    },
+    {
+      "category": "arena",
+      "file": "live_arenas/3a817f66367a923c0cf8b156.png",
+      "sha256": "b31eb51940cf4b8be9603a2ee05ec47441525c806e7da0489f630cfde1cf79c3",
+      "source": "war_raid:2:7",
+      "frames": 1
+    }
+  ],
+  "combat_atlases": 45,
+  "arena_placements": 25,
+  "arenas": 10,
+  "arena_textures": 9,
+  "combat_frames": 737,
+  "arena_frames": 17,
+  "max_lights": 8,
+  "original_native_light_parameters_recovered": false,
+  "method": "Per-frame alpha-weighted linear texture radiance; bounded reconstructed screen-plane light radius and strength. No shadows or HDR changes."
+}

@@ -1,0 +1,15 @@
+{
+  "range_percent": [
+    0,
+    200
+  ],
+  "step_percent": 10,
+  "default_percent": 100,
+  "normalized_input_values": 65536,
+  "cpu_scenarios": 120,
+  "cpu_output_pixels": 737280,
+  "off_gpu_passes": 0,
+  "history_color_weight": 0,
+  "original_intensity_at_100_percent": true,
+  "rust_gpu_android_executed": false
+}

@@ -1,0 +1,7107 @@
+{
+  "ash2": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1240.7320556640625,
+      300.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "396f3de5b41486542d71d3326947941a475ef5c55bfc5d3fb19ba338c9c523a9"
+  },
+  "ash": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1240.7320556640625,
+      300.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "e2cd9c1bb17f0a3ce008a24a17b634e334095b48ee69ce864737ec02006c3acc"
+  },
+  "dust2": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1240.7320556640625,
+      60.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "826a13d79d1dbed18eab3f342b05d9204988f6f9e9d39d5d10b814db52f1373a"
+  },
+  "dust3": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1240.7320556640625,
+      60.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "76d63cad054e27f558bf9d3218113be933309bcc4035d89870a4e81fcc73ddfe"
+  },
+  "dust": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1240.7320556640625,
+      60.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "d1bd9ea3550852f5e248a1679c22f915e1d8f5c819d4cd9f2d8df126953e8e22"
+  },
+  "factory_particles": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      250.0,
+      1.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "d27eee462537e400b6e99aacb67eff6a64ed567073bdf9bc6cc48b75b9668c55"
+  },
+  "factory_smoke": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      9.0,
+      0.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3032
+      },
+      {
+        "mode": 0,
+        "max": 1.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3076
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3120
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3028,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "b954b6847f01a5ccfff7974a1aed50921f1a9b3658eae678d165a1a4b24cbf12"
+  },
+  "factory_smoke_small": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      5.0,
+      0.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3032
+      },
+      {
+        "mode": 0,
+        "max": 1.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3076
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3120
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3028,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "b2fa2df89c9079f1aa54267d0f78ab1d4db6d73b1619072f0f6e915ae754a3e9"
+  },
+  "flowers_dust_red": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1500.0,
+      1.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "74dc44e0d4ada9d4a767d55b8411df6563696e1d6f8179be64de718f874e3352"
+  },
+  "flowers_dust_yellow": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1500.0,
+      1.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "ef4c011baa86cc1c9e5ce33903340c86c1cc58cb07c85f05c4feda1403dd6b63"
+  },
+  "ice_cave_snow": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1240.7320556640625,
+      140.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "596a3963c1e8e2cb14e8b6b1756eb93b143a96026ac3a86e064604d7fd0e4386"
+  },
+  "leafs": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1562.199951171875,
+      1.0,
+      1.0
+    ],
+    "force_enabled": true,
+    "force": [
+      {
+        "mode": 3,
+        "max": -20.0,
+        "min": 20.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 6.0,
+        "min": 40.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "24211b31077f894bbf1fcb60f7ff05c93f19c06bd8264c38e92f45c6486de459"
+  },
+  "leafs_orange": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1562.199951171875,
+      1.0,
+      1.0
+    ],
+    "force_enabled": true,
+    "force": [
+      {
+        "mode": 3,
+        "max": -20.0,
+        "min": 20.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 6.0,
+        "min": 40.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "24211b31077f894bbf1fcb60f7ff05c93f19c06bd8264c38e92f45c6486de459"
+  },
+  "leafs_orange_small": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1562.199951171875,
+      1.0,
+      1.0
+    ],
+    "force_enabled": true,
+    "force": [
+      {
+        "mode": 3,
+        "max": -20.0,
+        "min": 20.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 6.0,
+        "min": 40.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "14431773869ad31dcab4185bc469ce99d1143a5b53d28646e3270ef00a0d03cf"
+  },
+  "leafs_red": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1562.199951171875,
+      1.0,
+      1.0
+    ],
+    "force_enabled": true,
+    "force": [
+      {
+        "mode": 3,
+        "max": -20.0,
+        "min": 20.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 6.0,
+        "min": 40.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "24211b31077f894bbf1fcb60f7ff05c93f19c06bd8264c38e92f45c6486de459"
+  },
+  "leafs_red_small": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1562.199951171875,
+      1.0,
+      1.0
+    ],
+    "force_enabled": true,
+    "force": [
+      {
+        "mode": 3,
+        "max": -20.0,
+        "min": 20.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 6.0,
+        "min": 40.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "14431773869ad31dcab4185bc469ce99d1143a5b53d28646e3270ef00a0d03cf"
+  },
+  "leafs_s": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1562.199951171875,
+      1.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": -20.0,
+        "min": 20.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 6.0,
+        "min": 30.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 256,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "a8c6d2d2882e70da95fc587b74905f837687d0dabc84cffe113db9019396cf19"
+  },
+  "leafs_small": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1562.199951171875,
+      1.0,
+      1.0
+    ],
+    "force_enabled": true,
+    "force": [
+      {
+        "mode": 3,
+        "max": -20.0,
+        "min": 20.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 6.0,
+        "min": 40.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "14431773869ad31dcab4185bc469ce99d1143a5b53d28646e3270ef00a0d03cf"
+  },
+  "moth2": {
+    "shape_type": 15,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      20.0,
+      30.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": 1.0,
+        "min": -1.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3704
+      },
+      {
+        "mode": 3,
+        "max": -1.0,
+        "min": 1.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3748
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3792
+      }
+    ],
+    "force_flags": 257,
+    "force_offset": 3700,
+    "noise": {
+      "enabled": true,
+      "separate_axes": false,
+      "frequency": 0.30000001192092896,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 1,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 2.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4136
+        },
+        {
+          "mode": 0,
+          "max": 2.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4180
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4224
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.10000000149011612,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 4296
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 0.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 4340
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 0.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 4440
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 0.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 4540
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4644
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4688
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4732
+        }
+      ],
+      "offset": 4132
+    },
+    "component_sha256": "8654390379b86e39a663d8d854565c8c076c5bc57ee1fa998de3a1f47049ad9c"
+  },
+  "moth": {
+    "shape_type": 15,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      30.0,
+      50.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": 1.0,
+        "min": -1.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3704
+      },
+      {
+        "mode": 3,
+        "max": -1.0,
+        "min": 1.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3748
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3792
+      }
+    ],
+    "force_flags": 257,
+    "force_offset": 3700,
+    "noise": {
+      "enabled": true,
+      "separate_axes": false,
+      "frequency": 0.30000001192092896,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 1,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 3.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4136
+        },
+        {
+          "mode": 0,
+          "max": 2.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4180
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4224
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.10000000149011612,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 4296
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 0.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 4340
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 0.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 4440
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 0.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 4540
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4644
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4688
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4732
+        }
+      ],
+      "offset": 4132
+    },
+    "component_sha256": "b1b3756b8961baac8b398dd374b6af684ec029286dbacfcc3864df88b217c23f"
+  },
+  "rain4": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1562.199951171875,
+      1.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "52839687f64a760f91b7d0c48d01e9a5bd2eb7ed4ddaeb8bce151995cb3c437f"
+  },
+  "smoke": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      15.0,
+      20.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3256
+      },
+      {
+        "mode": 0,
+        "max": 1.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3300
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3344
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3252,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3716
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3760
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3804
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3876
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3920
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 4020
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 4120
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4224
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4268
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4312
+        }
+      ],
+      "offset": 3712
+    },
+    "component_sha256": "9b9857178931d714d4604ead1ecfed0fccd464cbe710996329ca65ce7373239a"
+  },
+  "smoke_battlefield2": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      20.0,
+      20.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3256
+      },
+      {
+        "mode": 0,
+        "max": 1.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3300
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3344
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3252,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3716
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3760
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3804
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3876
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3920
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 4020
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 4120
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4224
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4268
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4312
+        }
+      ],
+      "offset": 3712
+    },
+    "component_sha256": "d0dcfffeae2764502af28cd36569c6fa3656c7589b18d1860a5cdd3a1dad270a"
+  },
+  "smoke_battlefield": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      15.0,
+      20.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3256
+      },
+      {
+        "mode": 0,
+        "max": 1.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3300
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3344
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3252,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3716
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3760
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3804
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3876
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3920
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 4020
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 4120
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4224
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4268
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4312
+        }
+      ],
+      "offset": 3712
+    },
+    "component_sha256": "70beecb5f6209b9c75c3a1d2ae32c0e5cd08eed09071182c803706075ea70a80"
+  },
+  "snow": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1562.199951171875,
+      1.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "95b2d5c9a18699469ddf1b90e829bc0e38b6e688e462dc29be532dc82a9488d0"
+  },
+  "snow_peak": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1562.199951171875,
+      1.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "95b2d5c9a18699469ddf1b90e829bc0e38b6e688e462dc29be532dc82a9488d0"
+  },
+  "spark_fire1": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1200.0,
+      1.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "624b113d51c800e3afc8031c8829d25852fc1686b2ae1536844d70aa938bee64"
+  },
+  "spark_fire2": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1200.0,
+      1.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              1.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              1.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              0.0,
+              0.0,
+              1.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              1.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "9b841d2a01f116bd46792eac7a854cece26e685701a4560923cf063b5d68a18b"
+  },
+  "stars": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1500.0,
+      152.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "e3a521ceafb7c498a0a0cc51dab9d018a309fc816781236fd76e3aac19f73cda"
+  },
+  "stone_dragon_ash1": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      600.0,
+      500.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "b8b6990e17db9849d9661c2e89c9edd9695bc33c43db689ee5dac918b78988a3"
+  },
+  "stone_dragon_ash2": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1240.7320556640625,
+      60.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "aa922e0dec2f41f5d292326c8b61309e342f26f86113360aafe02e45691b2d1a"
+  },
+  "village_foliage": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      10.0,
+      120.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "df4831353eb443b8392fa763ceb870f004c346ca09c4a722948f091c4f63755c"
+  },
+  "village_garbage": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      10.0,
+      120.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "df4831353eb443b8392fa763ceb870f004c346ca09c4a722948f091c4f63755c"
+  },
+  "volcano_garbage": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      10.0,
+      120.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "c3c658c533c5e72d74ca5774dac63f67ef728543f053581db528e2943845573b"
+  },
+  "water_sparkles": {
+    "shape_type": 5,
+    "shape_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_rotation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "shape_scale": [
+      1500.0,
+      152.0,
+      1.0
+    ],
+    "force_enabled": false,
+    "force": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3060
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3104
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3148
+      }
+    ],
+    "force_flags": 0,
+    "force_offset": 3056,
+    "noise": {
+      "enabled": false,
+      "separate_axes": false,
+      "frequency": 0.5,
+      "damping": true,
+      "octaves": 1,
+      "multiplier": 0.5,
+      "scale_factor": 2.0,
+      "quality": 2,
+      "strength": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3492
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3536
+        },
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 3580
+        }
+      ],
+      "scroll": {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3652
+      },
+      "remap": [
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3696
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3796
+        },
+        {
+          "mode": 1,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [
+            [
+              0.0,
+              -1.0,
+              0.0,
+              2.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ],
+            [
+              1.0,
+              1.0,
+              2.0,
+              0.0,
+              0,
+              0.3333333432674408,
+              0.3333333432674408
+            ]
+          ],
+          "min_keys": [],
+          "offset": 3896
+        }
+      ],
+      "remap_enabled": false,
+      "amounts": [
+        {
+          "mode": 0,
+          "max": 1.0,
+          "min": 1.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4000
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4044
+        },
+        {
+          "mode": 0,
+          "max": 0.0,
+          "min": 0.0,
+          "max_keys": [],
+          "min_keys": [],
+          "offset": 4088
+        }
+      ],
+      "offset": 3488
+    },
+    "component_sha256": "9b6c9a6047a35632ae0552334b11b3c76a9953d5125d7232efe12895ce916906"
+  }
+}

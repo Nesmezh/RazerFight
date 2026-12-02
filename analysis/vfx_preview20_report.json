@@ -1,0 +1,248 @@
+{
+  "shader_objects": 3,
+  "material_objects": 22,
+  "decoded_program_blobs": 6,
+  "glsl_programs": 10,
+  "dojo_presets": 9,
+  "active_exact_matches": [
+    "dojo_hw21",
+    "dojo_hw22"
+  ],
+  "additive_profiles": 45,
+  "blend_reference_cases": 1024,
+  "silhouette_reference_cases": 22869,
+  "shader_names": [
+    "TextMeshPro/Distance Field",
+    "TextMeshPro/Mobile/Distance Field",
+    "Mesh/Colored"
+  ],
+  "profiles": [
+    {
+      "sequence": "effect_energy_ray_1_brown",
+      "file": "vfx/e1600d1d2da25f04d014.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "effect_energy_ray_2_brown",
+      "file": "vfx/a1c4824d0a041af760ca.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "effect_energy_ray_3_brown",
+      "file": "vfx/3aeabed83519c6a4b835.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "effect_energy_ray_4_brown",
+      "file": "vfx/9a0966d5c77fbd1938ab.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "effect_energy_ray_5_brown",
+      "file": "vfx/9c2d7867b46198a82e84.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "effect_energy_ray_6_brown",
+      "file": "vfx/8eb5c33f550264829115.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "effect_rage_line_end",
+      "file": "vfx/485a674f016abd5caf16.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "effect_rage_line_loop",
+      "file": "vfx/4a310cd1224d67857629.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "effect_rage_line_start",
+      "file": "vfx/dab9337a59e8d88ea20b.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "itu_teleport_sparkle",
+      "file": "vfx/f95bcf50b35c6e7ee8b4.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_Assassin_lightning_up_vfx",
+      "file": "vfx/b57d48e60d0ae60128df.png",
+      "gain": 0.85
+    },
+    {
+      "sequence": "mgc_cosmic_bomb_2",
+      "file": "vfx/ea7c33d07e636a58d170.png",
+      "gain": 0.65
+    },
+    {
+      "sequence": "mgc_cosmic_bomb_fist",
+      "file": "vfx/5b37e536d19e51218f72.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_cosmic_bomb_hit",
+      "file": "vfx/59d23e1db2de845c20a4.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_death_aura_fire",
+      "file": "vfx/f6ade54f7fc9a004572d.png",
+      "gain": 0.7
+    },
+    {
+      "sequence": "mgc_death_aura_fire_2",
+      "file": "vfx/d866afd6d5671e71eded.png",
+      "gain": 0.7
+    },
+    {
+      "sequence": "mgc_effect_energy_pillar_end",
+      "file": "vfx/e2b868ae4602a53eb6d8.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_effect_energy_pillar_start",
+      "file": "vfx/64a362b252c402ac8da0.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_effect_energy_ray_1",
+      "file": "vfx/f210af24fc9259133de6.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_effect_energy_ray_2",
+      "file": "vfx/5ec2eafdfede4ca88f76.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_effect_energy_ray_3",
+      "file": "vfx/2f28952409b40d7f3b5d.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_effect_energy_ray_4",
+      "file": "vfx/7009bb3cbb9ec1356b33.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_effect_energy_ray_5",
+      "file": "vfx/6275d72a6b715f1ed73e.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_effect_energy_ray_6",
+      "file": "vfx/1dac451244ca330cb985.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_effect_fireball_Kanade_throw_aura",
+      "file": "vfx/9de1247df86bae19ce47.png",
+      "gain": 0.75
+    },
+    {
+      "sequence": "mgc_effect_lightning_end",
+      "file": "vfx/b1c6aa25daa74ddd4e24.png",
+      "gain": 0.85
+    },
+    {
+      "sequence": "mgc_glow",
+      "file": "vfx/27c85e8303ad61b2435b.png",
+      "gain": 0.7
+    },
+    {
+      "sequence": "mgc_magic_energy_ball1_end",
+      "file": "vfx/71693a46ad8f7150c092.png",
+      "gain": 0.85
+    },
+    {
+      "sequence": "mgc_magic_energy_ball2_end",
+      "file": "vfx/3a95d66d775623b164f1.png",
+      "gain": 0.85
+    },
+    {
+      "sequence": "mgc_magic_energy_ball_middle",
+      "file": "vfx/292ecf0b19923651db7a.png",
+      "gain": 0.85
+    },
+    {
+      "sequence": "mgc_magic_energy_ball_start",
+      "file": "vfx/dde9db68948a778b3fde.png",
+      "gain": 0.85
+    },
+    {
+      "sequence": "mgc_magic_lightning_arrow_end",
+      "file": "vfx/b4cbbe1113673900b563.png",
+      "gain": 0.85
+    },
+    {
+      "sequence": "mgc_magic_lightning_arrow_middle",
+      "file": "vfx/76db3a34e03359e2032a.png",
+      "gain": 0.85
+    },
+    {
+      "sequence": "mgc_magic_lightning_arrow_start",
+      "file": "vfx/857faa66dad64eb073a2.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_pneumofist_electrical_energy",
+      "file": "vfx/7a8c93ceb42cdbd092d7.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_pneumofist_electrical_sparks",
+      "file": "vfx/2f0b65d04778eed8815e.png",
+      "gain": 0.9
+    },
+    {
+      "sequence": "mgc_sparks_explosion",
+      "file": "vfx/23e8b29269b017b28fe7.png",
+      "gain": 0.85
+    },
+    {
+      "sequence": "mgc_white_lightning_location_1",
+      "file": "vfx/4ca32a3eba99fcb40c0e.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_white_lightning_location_2",
+      "file": "vfx/1ca4820808e0677b396e.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_white_lightning_location_3",
+      "file": "vfx/0b657c6fc69d38192650.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_white_lightning_location_4",
+      "file": "vfx/a35fff7974e6af78f601.png",
+      "gain": 0.8
+    },
+    {
+      "sequence": "mgc_widow_teleportation_end",
+      "file": "vfx/03dd75fed2f2ce6cddc5.png",
+      "gain": 0.85
+    },
+    {
+      "sequence": "mgc_widow_teleportation_start",
+      "file": "vfx/ef64e039ca22f825528f.png",
+      "gain": 0.85
+    },
+    {
+      "sequence": "mod/magic/mgc_glow/mgc_glow",
+      "file": "vfx/9b1e64fa15e5aa55255e.png",
+      "gain": 0.7
+    },
+    {
+      "sequence": "mod/magic/mgc_sparks_explosion/mgc_sparks_explosion",
+      "file": "vfx/7a6dddef8d12a7bfdc83.png",
+      "gain": 0.85
+    }
+  ],
+  "original_shader_report": "analysis/original_shaders_preview20.json",
+  "limits": "Mesh/Colored formula translated; planar normals limit rim shading. TMP originals archived only. VFX additive reconstructed; no compiled Rust, WGSL or Android test in this environment."
+}

@@ -1,0 +1,22 @@
+{
+  "cpu_scenarios": 248,
+  "cpu_output_pixels": 1498704,
+  "visibly_changed_synthetic_scenarios": 192,
+  "positive_direction_scenarios": 198,
+  "max_synthetic_pixel_change": 0.21638399999999994,
+  "history_color_weight": 0,
+  "motion_source": "half-resolution screen-space optical flow, per-pixel reprojection confidence",
+  "depth_buffer": false,
+  "true_object_motion_vectors": false,
+  "gpu_passes": 2,
+  "additional_texture_bytes_1080p": 12441600,
+  "rust_gpu_android_executed": false,
+  "previous_shader_preserved_as_reference": true,
+  "exposure_seconds": 0.011111111111111112,
+  "max_radius_at_720p_before_exposure": 9,
+  "samples_per_moving_pixel": [
+    5,
+    12
+  ],
+  "scene_cut_reset": "screen, arena, stage, camera, size, render gap >85ms"
+}

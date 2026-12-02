@@ -1,0 +1,530 @@
+{
+  "source_hashes": {
+    "chest_laser_ray_player": {
+      "source": "assets/bin/Data/fe312d3164c7f9f4ca6fbdb1d0ee277d",
+      "path_id": 1,
+      "sha256": "6f380c94d9906d68fe58d01800d5837370a097323a0699023d70dbc2aa0b565c"
+    },
+    "water_ball_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": -7342903057198689620,
+      "sha256": "d0003cf11d9e54b23ccbf92c7df83f9f373878ae89ae91846ed1082c98345a40"
+    },
+    "fire_pillar_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": -4352781792270808793,
+      "sha256": "1abece2a323384c9a0001288c008e11694aaaa276200f2189bc0bb8c0ea3febb"
+    },
+    "lightning_arrow_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": -4035946482478640727,
+      "sha256": "1814f8c61145351603b055ae79a1716c3213612f20fdb80890d7bd830dac46b7"
+    },
+    "mass_bomb_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": -1506882399483050076,
+      "sha256": "54b107aa940c0c1d5dc71516d76a0beaf44225e84e70be5be949e28a4d1deb93"
+    },
+    "fireball_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": -92482562388271182,
+      "sha256": "98b748c9382dd2ccbaf13752d9635f28791afc185e2e7360f3fec9d1ebe9a5bf"
+    },
+    "hermit_super_attack": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": 3867547709740804518,
+      "sha256": "12435e46c1a20610783eff69ba6b7b1e4b0982ff1b9cbc368605202fecf0f808"
+    },
+    "magic_fire_aura": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": 8028812878038809975,
+      "sha256": "2e1c1576b276ab909c94d7d8c1a91b6fd820566c9db7486253a5d540ef291348"
+    },
+    "magic_water_wave_player": {
+      "source": "assets/sfml_data/gamedata/bundles/SETS/AZTEC_24",
+      "path_id": -6935904950270892844,
+      "sha256": "6b2f47e33290291c578974dcee4a16b10f968a89fad054564c7aa483225d78d3"
+    },
+    "mind_throw_1": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_3",
+      "path_id": -1447614858771279230,
+      "sha256": "8bb887ea9d22cc9bf5ebd3a29302f985411489370aa0def850bf00d24a673d02"
+    },
+    "mind_throw_2": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_3",
+      "path_id": 9004685035224705125,
+      "sha256": "7f56dc123d13759d2aae51e8ac3f273e06ef528c2b11a260dd07678382a85230"
+    },
+    "boss_fear_ability": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -8707627463137732699,
+      "sha256": "0828cc8662fb29996d97b3ef23660b23ee02d97212899c429b7e6f7b217bade4"
+    },
+    "boss_war_ability": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -7830397862612492887,
+      "sha256": "87c6c407ed67f0f22ad95b11a9bb94faede62cd5f983f7a0d614512498cf7584"
+    },
+    "big_sphere_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -7739388216424718225,
+      "sha256": "817daf98fed61a81e22685ac48c057228aab15f2dfa830e4fbdddc963566299c"
+    },
+    "ice_pins_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -5817152367477786798,
+      "sha256": "198003ed5c0da2e8ca4dea8cf720f80acf241162e199682473e3a191185dfc0d"
+    },
+    "magic_wave_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -5587879875315734671,
+      "sha256": "32a049e248f31d3a418f424f84ebb19354380d059e8fe5a7f06fa3f36ec30dae"
+    },
+    "root_stun_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -5488364570841153677,
+      "sha256": "5f0b76ff4f25c8dc8615a7324eff115312715ef23f3172037d7a78f40c9a7943"
+    },
+    "magic_circular_saw": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -4653371380275062273,
+      "sha256": "dfa07907c17a0ef3bb4824c3f48aef6370c6ab456bc3d4e9a24fb800cc8bf2a4"
+    },
+    "boss_hunger_ability": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -4419784685139279520,
+      "sha256": "4103b4a0c3ce45f178ac29872f647037b221b319b1e1e6d80fa298249e471998"
+    },
+    "widow_teleportation_start": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -4310292625375980363,
+      "sha256": "25587b27bee0e26120ad0192de036ba22d505010137ba28f44c17e1c4f2a9587"
+    },
+    "magic_asteroid_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -3595862182306675438,
+      "sha256": "a19fccd1172d0ab691a4184682f445385acb6e26ce1a78b9213d17c092148677"
+    },
+    "rats_wave": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -1976903625831419220,
+      "sha256": "37d7bbebe8284a3aec53af9170c7e929bb5d6027dfc2801ef8eaa2f0393e212c"
+    },
+    "magic_death_ray_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -910021896412410913,
+      "sha256": "1850cd2a6dd6af2a7960d3b31b390b5d379477dcaed6fb01b155800623b98e8f"
+    },
+    "super_kick": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 4555561109173596523,
+      "sha256": "39ee029369f00457abc0ebc740efd8d7f53ca2fe486079e4be1cdf81e7fa1e27"
+    },
+    "butcher_super_attack": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 6758526269771621826,
+      "sha256": "eba38c9612ed0625837458cbfdd26bee025d3cfa68062c34f9f51de76f6fa07e"
+    },
+    "magic_toxic_cloud": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 7722243350949454570,
+      "sha256": "3d52b746df778a203f590198f9f27dbb95fcecec38aab5ca28fd5d6e05069268"
+    },
+    "ability_gatekeeper_power_field": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 8985857008993075168,
+      "sha256": "df779bd65a07c842972c3e78eb666ded15a70ea303f9236d58abc8966a8223b9"
+    }
+  },
+  "casts": {
+    "Snowball": {
+      "clip": "cast14_fireball_player",
+      "move": "FireballPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "IceBall": {
+      "clip": "cast14_fireball_player",
+      "move": "FireballPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "EnergyBall": {
+      "clip": "cast14_fireball_player",
+      "move": "FireballPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "FireBall": {
+      "clip": "cast14_fireball_player",
+      "move": "FireballPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "VodooMagic": {
+      "clip": "cast14_fireball_player",
+      "move": "FireballPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "Windball": {
+      "clip": "cast14_fireball_player",
+      "move": "FireballPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "PinkBall": {
+      "clip": "cast14_fireball_player",
+      "move": "FireballPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "MassBomb": {
+      "clip": "cast14_mass_bomb_player",
+      "move": "MassBombPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "MassBombSeedOfCreation": {
+      "clip": "cast14_mass_bomb_player",
+      "move": "MassBombPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "MagicBomb": {
+      "clip": "cast14_fireball_player",
+      "move": "MagicBombPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "LightningArrow": {
+      "clip": "cast14_lightning_arrow_player",
+      "move": "LightningArrowPlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "IcePins": {
+      "clip": "cast14_ice_pins_player",
+      "move": "IcePinsPlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "FirePillar": {
+      "clip": "cast14_fire_pillar_player",
+      "move": "FirePillarPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "SpiritPillar": {
+      "clip": "cast14_fire_pillar_player",
+      "move": "FirePillarPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "MagicWave": {
+      "clip": "cast14_magic_wave_player",
+      "move": "MagicWavePlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "MagicWindWave": {
+      "clip": "cast14_magic_wave_player",
+      "move": "MagicWavePlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "MagicDarkWave": {
+      "clip": "cast14_magic_wave_player",
+      "move": "MagicWavePlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "PinkWave": {
+      "clip": "cast14_magic_wave_player",
+      "move": "MagicWavePlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "WaterBall": {
+      "clip": "cast14_water_ball_player",
+      "move": "WaterBallPlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "TigerBall": {
+      "clip": "cast14_water_ball_player",
+      "move": "WaterBallPlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "WaterBallTide": {
+      "clip": "cast14_water_ball_player",
+      "move": "WaterBallPlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "RootStun": {
+      "clip": "cast14_root_stun_player",
+      "move": "RootStunPlayer",
+      "spawn_frame": 10,
+      "first_frame": 1
+    },
+    "FireSplash": {
+      "clip": "cast14_mass_bomb_player",
+      "move": "FireSplashPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "MagicAsteroid": {
+      "clip": "cast14_magic_asteroid_player",
+      "move": "MagicAsteroidPlayer",
+      "spawn_frame": 4,
+      "first_frame": 1
+    },
+    "MagicDeathRay": {
+      "clip": "cast14_magic_death_ray_player",
+      "move": "MagicDeathRayPlayer",
+      "spawn_frame": 4,
+      "first_frame": 1
+    },
+    "MagicHeliosRay": {
+      "clip": "cast14_magic_death_ray_player",
+      "move": "MagicDeathRayPlayer",
+      "spawn_frame": 4,
+      "first_frame": 1
+    },
+    "MagicCyberDragonRay": {
+      "clip": "cast14_magic_death_ray_player",
+      "move": "MagicDeathRayPlayer",
+      "spawn_frame": 4,
+      "first_frame": 1
+    },
+    "MagicAcidCloud": {
+      "clip": "cast14_magic_toxic_cloud",
+      "move": "MagicAcidCloudPlayer",
+      "spawn_frame": 18,
+      "first_frame": 1
+    },
+    "MagicSnowCloud": {
+      "clip": "cast14_magic_toxic_cloud",
+      "move": "MagicAcidCloudPlayer",
+      "spawn_frame": 18,
+      "first_frame": 1
+    },
+    "MagicSaw": {
+      "clip": "cast14_magic_circular_saw",
+      "move": "MagicSawPlayer",
+      "spawn_frame": 8,
+      "first_frame": 1
+    },
+    "MagicFireAura": {
+      "clip": "cast14_magic_fire_aura",
+      "move": "MagicFireAuraPlayer",
+      "spawn_frame": 9,
+      "first_frame": 1
+    },
+    "MagicColdAura": {
+      "clip": "cast14_magic_fire_aura",
+      "move": "MagicFireAuraPlayer",
+      "spawn_frame": 9,
+      "first_frame": 1
+    },
+    "MagicRevenantAura": {
+      "clip": "cast14_magic_fire_aura",
+      "move": "MagicFireAuraPlayer",
+      "spawn_frame": 9,
+      "first_frame": 1
+    },
+    "MindThrow": {
+      "clip": "cast14_mind_throw_1",
+      "move": "MindThrowPlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "MagicDragon": {
+      "clip": "cast14_magic_toxic_cloud",
+      "move": "MagicDragonSentinelPlayer",
+      "spawn_frame": 8,
+      "first_frame": 1
+    },
+    "MagicKick": {
+      "clip": "cast14_super_kick",
+      "move": "MagicArcaneMartialArtMagicKickPlayer",
+      "spawn_frame": 10,
+      "first_frame": 2
+    },
+    "GroundPunch": {
+      "clip": "cast14_mass_bomb_player",
+      "move": "GroundPunchPlayer",
+      "spawn_frame": 13,
+      "first_frame": 2
+    },
+    "SunBall": {
+      "clip": "cast14_fireball_player",
+      "move": "SunBallPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "FlowerRootStun": {
+      "clip": "cast14_root_stun_player",
+      "move": "FlowerRootStunPlayer",
+      "spawn_frame": 10,
+      "first_frame": 1
+    },
+    "MagicScythe": {
+      "clip": "cast14_magic_asteroid_player",
+      "move": "MagicScythePlayer",
+      "spawn_frame": 9,
+      "first_frame": 1
+    },
+    "Mushroom": {
+      "clip": "cast14_root_stun_player",
+      "move": "MushroomPlayer",
+      "spawn_frame": 10,
+      "first_frame": 1
+    },
+    "Cards": {
+      "clip": "cast14_lightning_arrow_player",
+      "move": "MagicCardsPlayer",
+      "spawn_frame": 11,
+      "first_frame": 1
+    },
+    "WaterWave": {
+      "clip": "cast14_magic_water_wave_player",
+      "move": "WaterWavePlayer",
+      "spawn_frame": 18,
+      "first_frame": 2
+    },
+    "MagicVolcano": {
+      "clip": "cast14_root_stun_player",
+      "move": "MagicVolcanoPlayer",
+      "spawn_frame": 10,
+      "first_frame": 1
+    },
+    "MagicThorns": {
+      "clip": "cast14_magic_toxic_cloud",
+      "move": "MagicThornsPlayer",
+      "spawn_frame": 16,
+      "first_frame": 1
+    },
+    "FuturistChestRayMagic": {
+      "clip": "cast14_chest_laser_ray_player",
+      "move": "MagicFuturistPlayer",
+      "spawn_frame": 21,
+      "first_frame": 1
+    },
+    "MagicHungerClaws": {
+      "clip": "cast14_boss_hunger_ability",
+      "move": "MagicHungerClawsPlayer",
+      "spawn_frame": 27,
+      "first_frame": 1
+    },
+    "LagoonBall": {
+      "clip": "cast14_water_ball_player",
+      "move": "LagoonBallPlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "HermitStorm": {
+      "clip": "cast14_hermit_super_attack",
+      "move": "HermitStormPlayer",
+      "spawn_frame": 25,
+      "first_frame": 1
+    },
+    "Earthquake": {
+      "clip": "cast14_butcher_super_attack",
+      "move": "ButcherEarthquakePlayer",
+      "spawn_frame": 22,
+      "first_frame": 1
+    },
+    "FearRay": {
+      "clip": "cast14_boss_fear_ability",
+      "move": "PerkFearRayPlayer",
+      "spawn_frame": 21,
+      "first_frame": 1
+    },
+    "RatWave": {
+      "clip": "cast14_rats_wave",
+      "move": "RatWavePlayer",
+      "spawn_frame": 21,
+      "first_frame": 2
+    },
+    "WarWhirl": {
+      "clip": "cast14_boss_war_ability",
+      "move": "MagicWarAbilityPlayer",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "SporeOfDecay": {
+      "clip": "cast14_magic_wave_player",
+      "move": "AbilitySporeOfDecayPlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "HungerClaws": {
+      "clip": "cast14_boss_hunger_ability",
+      "move": "PerkHungerClawsPlayer",
+      "spawn_frame": 27,
+      "first_frame": 1
+    },
+    "Sphere1": {
+      "clip": "cast14_fireball_player",
+      "move": "RaidChargeSphere1Player",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "Sphere2": {
+      "clip": "cast14_fireball_player",
+      "move": "RaidChargeSphere2Player",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "Sphere3": {
+      "clip": "cast14_big_sphere_player",
+      "move": "RaidChargeSphere3Player",
+      "spawn_frame": 12,
+      "first_frame": 1
+    },
+    "MindThrowNormal": {
+      "clip": "cast14_mind_throw_2",
+      "move": "MindThrowPlayer2",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "TenebrisMagic": {
+      "clip": "cast14_fireball_player",
+      "move": "TenebrisMagicPlayer",
+      "spawn_frame": 2,
+      "first_frame": 2
+    },
+    "BossTeleport": {
+      "clip": "cast14_widow_teleportation_start",
+      "move": "WidowTeleportationStart",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "BossPowerField": {
+      "clip": "cast14_ability_gatekeeper_power_field",
+      "move": "GateKeeperPowerField",
+      "spawn_frame": 20,
+      "first_frame": 1
+    },
+    "BossLightningChain": {
+      "clip": "cast14_magic_death_ray_player",
+      "move": "LightingChainPlayer",
+      "spawn_frame": 20,
+      "first_frame": 2
+    }
+  },
+  "missing_subtypes": [
+    "ArcaneBall",
+    "Bomb",
+    "ComboSphere3",
+    "EnergyPillar",
+    "HitBox",
+    "Lightning",
+    "Projectile",
+    "VerticalTrigger"
+  ],
+  "frames": 1263
+}

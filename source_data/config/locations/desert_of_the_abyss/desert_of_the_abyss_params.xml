@@ -1,0 +1,96 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Root Color="0x000000" Wall="160" Floor="80" Width="1512" Height="512">
+  <Layer Scaling="1" Type="1" Factor="0" Atlas="desert_of_the_abyss_3">
+    <Image X="-29" Y="3" ClassName="_0032_sky" Width="1922" Height="652" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.05" Atlas="desert_of_the_abyss_3">
+    <Image X="0" Y="53" ClassName="_0031_mountains" Width="1512" Height="64" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.1" Atlas="desert_of_the_abyss_3">
+    <Image X="0" Y="118" ClassName="_0030_salt_desert" Width="1528" Height="256" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.15" Atlas="desert_of_the_abyss_3">
+    <Image X="-573" Y="-77" ClassName="_0029_shadow_rift_1" Width="416" Height="180" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.2" Atlas="desert_of_the_abyss_3">
+    <Image X="-220" Y="-70" ClassName="_0028_flying_stones_in_the_distance" Width="600" Height="174" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.25" Atlas="desert_of_the_abyss_3">
+    <Image X="422" Y="06" ClassName="_0023_salt_derricks" Width="520" Height="179" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.3" Atlas="desert_of_the_abyss_3">
+    <Image X="-384" Y="-79" ClassName="_0024_flying_stone_4" Width="135" Height="374" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.35" Atlas="desert_of_the_abyss_3">
+    <Image X="-456" Y="-226" ClassName="_0025_flying_stone_3" Width="76" Height="80" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.4" Atlas="desert_of_the_abyss_3">
+    <Image X="-506" Y="-233" ClassName="_0026_flying_stone_2" Width="72" Height="66" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.45" Atlas="desert_of_the_abyss_3">
+    <Image X="-557" Y="-220" ClassName="_0027_flying_stone_1" Width="101" Height="110" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.5" Atlas="desert_of_the_abyss_3">
+    <Image X="-417" Y="63" ClassName="_0022_stone_arch" Width="295" Height="219" />
+    <Image X="-394" Y="50" ClassName="_0021_shadow_rift_2" Width="373" Height="401" />
+    <Image X="70" Y="113" ClassName="_0016_tentacles" Width="993" Height="178" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.55" Atlas="desert_of_the_abyss_3">
+    <Image X="-617" Y="-14" ClassName="_0020_stone_left" Width="612" Height="503" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.6" Atlas="desert_of_the_abyss_3">
+    <Image X="599" Y="-180" ClassName="_0019_flying_stones_on_the_right" Width="313" Height="171" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.6" Atlas="desert_of_the_abyss_3">
+    <Image X="526" Y="-266" ClassName="_0018_shadow_rift_3" Width="486" Height="169" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.6" Atlas="desert_of_the_abyss_3">
+    <Image X="590" Y="-56" ClassName="_0017_waterfall" Width="198" Height="352" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.65" Atlas="desert_of_the_abyss_2">
+    <Image X="0" Y="-10" ClassName="_0015_haze" Width="1512" Height="512" Color="0xffffff40" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.7" Atlas="desert_of_the_abyss_2">
+    <Image X="298" Y="13" ClassName="_0014_arch_right" Width="1013" Height="467" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.75" Atlas="desert_of_the_abyss_2">
+    <Image X="-27" Y="15" ClassName="_0008_arch_left" Width="1473" Height="462" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.775" Atlas="desert_of_the_abyss_2">
+    <Image X="218" Y="23" ClassName="_0013_haze_2" Width="975" Height="451" Color="0xffffff40" />
+    <Image X="211" Y="42" ClassName="_0012_merchant's_shop" Width="555" Height="380" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.8" Atlas="desert_of_the_abyss_2">
+    <Image X="198" Y="141" ClassName="_0011_haze_3" Width="238" Height="215" Color="0xffffff40" />
+    <Image X="198" Y="89" ClassName="_0010_monger" Width="151" Height="183" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.825" Atlas="desert_of_the_abyss_2">
+    <Image X="168" Y="146" ClassName="_0009_product" Width="400" Height="184" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.85" Atlas="desert_of_the_abyss_2">
+    <Image X="0" Y="143" ClassName="_0007_haze_4" Width="1512" Height="194" Color="0xffffff40" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.85" Atlas="desert_of_the_abyss_1">
+    <Image X="241" Y="157" ClassName="_0006_stones_near" Width="766" Height="155" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.9" Atlas="desert_of_the_abyss_1">
+    <Image X="650" Y="79" ClassName="_0005_shadow_rift_4" Width="223" Height="115" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.95" Atlas="desert_of_the_abyss_1">
+    <Image X="0" Y="101" ClassName="_0004_haze_5" Width="1512" Height="284" Color="0xffffff40" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.95" Atlas="desert_of_the_abyss_1">
+    <Image X="0" Y="44" ClassName="_0003_haze_6" Width="1512" Height="396" Color="0xffffff40" />
+  </Layer>
+  <Layer Type="2" Factor="1">
+    <ModelsViewer PlayerPositionX="668" PlayerPositionY="-94" EnemyPositionX="868" EnemyPositionY="-94" />
+  </Layer>
+  <Layer Type="1" Factor="1" Scaling="1" Atlas="desert_of_the_abyss_1">
+    <Image X="-2" Y="81" ClassName="_0002_arena" Width="1516" Height="343" />
+    <Image X="0" Y="460" ClassName="pix" Width="2000" Height="540" Color="0x000000" IsOpaque="1" />
+    <Image X="0" Y="-535" ClassName="pix" Width="2000" Height="540" Color="0x000000" IsOpaque="1" />
+  </Layer>
+  <Layer Type="1" Factor="1.5" Atlas="desert_of_the_abyss_1">
+    <Image X="212" Y="-5" ClassName="_0000_blur" Width="1843" Height="768" />
+  </Layer>
+</Root>

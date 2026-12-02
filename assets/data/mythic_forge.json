@@ -1,0 +1,4743 @@
+{
+  "groups": [
+    {
+      "id": "Complex",
+      "alias": "forgeRecipeComplex",
+      "perks": [
+        "PERK_MONK_SET_WHIRL",
+        "PERK_SENTINEL_SET_SUPER_RETURN",
+        "PERK_WARLOCK_SET_CURSE",
+        "PERK_GUARDIAN_SET_PROTECTION"
+      ],
+      "slots": [
+        "Weapon",
+        "Armor",
+        "Helm",
+        "Ranged",
+        "Magic"
+      ],
+      "prices": {
+        "Prices_Ranged": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "17",
+            "ForgeMaterial2": "5",
+            "ForgeMaterial3": "2"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "21",
+            "ForgeMaterial2": "7",
+            "ForgeMaterial3": "3"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "25",
+            "ForgeMaterial2": "7",
+            "ForgeMaterial3": "3"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "30",
+            "ForgeMaterial2": "9",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "36",
+            "ForgeMaterial2": "11",
+            "ForgeMaterial3": "5"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "43",
+            "ForgeMaterial2": "13",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "52",
+            "ForgeMaterial2": "15",
+            "ForgeMaterial3": "7"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "62",
+            "ForgeMaterial2": "19",
+            "ForgeMaterial3": "9"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "75",
+            "ForgeMaterial2": "22",
+            "ForgeMaterial3": "10"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "90",
+            "ForgeMaterial2": "27",
+            "ForgeMaterial3": "12"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "108",
+            "ForgeMaterial2": "33",
+            "ForgeMaterial3": "15"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "129",
+            "ForgeMaterial2": "38",
+            "ForgeMaterial3": "18"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "155",
+            "ForgeMaterial2": "46",
+            "ForgeMaterial3": "21"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "186",
+            "ForgeMaterial2": "56",
+            "ForgeMaterial3": "26"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "223",
+            "ForgeMaterial2": "67",
+            "ForgeMaterial3": "31"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "268",
+            "ForgeMaterial2": "80",
+            "ForgeMaterial3": "37"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "322",
+            "ForgeMaterial2": "96",
+            "ForgeMaterial3": "44"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "386",
+            "ForgeMaterial2": "116",
+            "ForgeMaterial3": "53"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "463",
+            "ForgeMaterial2": "139",
+            "ForgeMaterial3": "64"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "556",
+            "ForgeMaterial2": "167",
+            "ForgeMaterial3": "76"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "667",
+            "ForgeMaterial2": "200",
+            "ForgeMaterial3": "91"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "800",
+            "ForgeMaterial2": "240",
+            "ForgeMaterial3": "109"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "960",
+            "ForgeMaterial2": "288",
+            "ForgeMaterial3": "131"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "1152",
+            "ForgeMaterial2": "346",
+            "ForgeMaterial3": "158"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "1383",
+            "ForgeMaterial2": "414",
+            "ForgeMaterial3": "190"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "1659",
+            "ForgeMaterial2": "498",
+            "ForgeMaterial3": "227"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "1991",
+            "ForgeMaterial2": "597",
+            "ForgeMaterial3": "273"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "2389",
+            "ForgeMaterial2": "717",
+            "ForgeMaterial3": "328"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "2867",
+            "ForgeMaterial2": "860",
+            "ForgeMaterial3": "393"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "3441",
+            "ForgeMaterial2": "1032",
+            "ForgeMaterial3": "472"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "4128",
+            "ForgeMaterial2": "1238",
+            "ForgeMaterial3": "566"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "4954",
+            "ForgeMaterial2": "1486",
+            "ForgeMaterial3": "679"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "5945",
+            "ForgeMaterial2": "1783",
+            "ForgeMaterial3": "814"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "7133",
+            "ForgeMaterial2": "2140",
+            "ForgeMaterial3": "977"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "8560",
+            "ForgeMaterial2": "2568",
+            "ForgeMaterial3": "1172"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "10272",
+            "ForgeMaterial2": "3082",
+            "ForgeMaterial3": "1408"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "12327",
+            "ForgeMaterial2": "3698",
+            "ForgeMaterial3": "1689"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "14792",
+            "ForgeMaterial2": "4438",
+            "ForgeMaterial3": "2026"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "17751",
+            "ForgeMaterial2": "5325",
+            "ForgeMaterial3": "2432"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "21301",
+            "ForgeMaterial2": "6391",
+            "ForgeMaterial3": "2919"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "25562",
+            "ForgeMaterial2": "7668",
+            "ForgeMaterial3": "3501"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "30673",
+            "ForgeMaterial2": "9202",
+            "ForgeMaterial3": "4202"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "36232",
+            "ForgeMaterial2": "10870",
+            "ForgeMaterial3": "4964"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "43478",
+            "ForgeMaterial2": "13043",
+            "ForgeMaterial3": "5957"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "52174",
+            "ForgeMaterial2": "15652",
+            "ForgeMaterial3": "7148"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "62609",
+            "ForgeMaterial2": "18783",
+            "ForgeMaterial3": "8577"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "75130",
+            "ForgeMaterial2": "22539",
+            "ForgeMaterial3": "10293"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "90157",
+            "ForgeMaterial2": "27047",
+            "ForgeMaterial3": "12352"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "108188",
+            "ForgeMaterial2": "32457",
+            "ForgeMaterial3": "14822"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "129825",
+            "ForgeMaterial2": "38948",
+            "ForgeMaterial3": "17786"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "155791",
+            "ForgeMaterial2": "46737",
+            "ForgeMaterial3": "21343"
+          }
+        ],
+        "Prices_Magic": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "19",
+            "ForgeMaterial2": "6",
+            "ForgeMaterial3": "2"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "23",
+            "ForgeMaterial2": "7",
+            "ForgeMaterial3": "3"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "28",
+            "ForgeMaterial2": "8",
+            "ForgeMaterial3": "3"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "33",
+            "ForgeMaterial2": "10",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "40",
+            "ForgeMaterial2": "12",
+            "ForgeMaterial3": "5"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "48",
+            "ForgeMaterial2": "14",
+            "ForgeMaterial3": "7"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "57",
+            "ForgeMaterial2": "17",
+            "ForgeMaterial3": "8"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "69",
+            "ForgeMaterial2": "21",
+            "ForgeMaterial3": "10"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "82",
+            "ForgeMaterial2": "25",
+            "ForgeMaterial3": "11"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "99",
+            "ForgeMaterial2": "29",
+            "ForgeMaterial3": "13"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "119",
+            "ForgeMaterial2": "36",
+            "ForgeMaterial3": "16"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "142",
+            "ForgeMaterial2": "42",
+            "ForgeMaterial3": "20"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "171",
+            "ForgeMaterial2": "51",
+            "ForgeMaterial3": "23"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "205",
+            "ForgeMaterial2": "61",
+            "ForgeMaterial3": "28"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "246",
+            "ForgeMaterial2": "73",
+            "ForgeMaterial3": "34"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "295",
+            "ForgeMaterial2": "88",
+            "ForgeMaterial3": "40"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "354",
+            "ForgeMaterial2": "106",
+            "ForgeMaterial3": "48"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "424",
+            "ForgeMaterial2": "128",
+            "ForgeMaterial3": "58"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "509",
+            "ForgeMaterial2": "153",
+            "ForgeMaterial3": "70"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "611",
+            "ForgeMaterial2": "183",
+            "ForgeMaterial3": "84"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "733",
+            "ForgeMaterial2": "220",
+            "ForgeMaterial3": "100"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "880",
+            "ForgeMaterial2": "264",
+            "ForgeMaterial3": "120"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "1056",
+            "ForgeMaterial2": "316",
+            "ForgeMaterial3": "144"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "1267",
+            "ForgeMaterial2": "380",
+            "ForgeMaterial3": "174"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "1521",
+            "ForgeMaterial2": "456",
+            "ForgeMaterial3": "209"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "1825",
+            "ForgeMaterial2": "548",
+            "ForgeMaterial3": "250"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "2190",
+            "ForgeMaterial2": "657",
+            "ForgeMaterial3": "300"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "2628",
+            "ForgeMaterial2": "788",
+            "ForgeMaterial3": "360"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "3153",
+            "ForgeMaterial2": "946",
+            "ForgeMaterial3": "432"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "3785",
+            "ForgeMaterial2": "1135",
+            "ForgeMaterial3": "519"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "4541",
+            "ForgeMaterial2": "1362",
+            "ForgeMaterial3": "622"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "5449",
+            "ForgeMaterial2": "1635",
+            "ForgeMaterial3": "747"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "6539",
+            "ForgeMaterial2": "1962",
+            "ForgeMaterial3": "895"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "7847",
+            "ForgeMaterial2": "2354",
+            "ForgeMaterial3": "1075"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "9416",
+            "ForgeMaterial2": "2825",
+            "ForgeMaterial3": "1290"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "11300",
+            "ForgeMaterial2": "3390",
+            "ForgeMaterial3": "1548"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "13559",
+            "ForgeMaterial2": "4068",
+            "ForgeMaterial3": "1858"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "16271",
+            "ForgeMaterial2": "4881",
+            "ForgeMaterial3": "2229"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "19526",
+            "ForgeMaterial2": "5858",
+            "ForgeMaterial3": "2675"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "23431",
+            "ForgeMaterial2": "7030",
+            "ForgeMaterial3": "3211"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "28118",
+            "ForgeMaterial2": "8435",
+            "ForgeMaterial3": "3852"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "33741",
+            "ForgeMaterial2": "10122",
+            "ForgeMaterial3": "4623"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "39855",
+            "ForgeMaterial2": "11957",
+            "ForgeMaterial3": "5460"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "47826",
+            "ForgeMaterial2": "14348",
+            "ForgeMaterial3": "6552"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "57391",
+            "ForgeMaterial2": "17217",
+            "ForgeMaterial3": "7863"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "68870",
+            "ForgeMaterial2": "20661",
+            "ForgeMaterial3": "9435"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "82643",
+            "ForgeMaterial2": "24793",
+            "ForgeMaterial3": "11322"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "99172",
+            "ForgeMaterial2": "29752",
+            "ForgeMaterial3": "13587"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "119006",
+            "ForgeMaterial2": "35702",
+            "ForgeMaterial3": "16304"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "142808",
+            "ForgeMaterial2": "42843",
+            "ForgeMaterial3": "19565"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "171370",
+            "ForgeMaterial2": "51411",
+            "ForgeMaterial3": "23478"
+          }
+        ],
+        "Prices_Weapon": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "42",
+            "ForgeMaterial2": "12",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "50",
+            "ForgeMaterial2": "16",
+            "ForgeMaterial3": "9"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "61",
+            "ForgeMaterial2": "17",
+            "ForgeMaterial3": "9"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "71",
+            "ForgeMaterial2": "21",
+            "ForgeMaterial3": "13"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "87",
+            "ForgeMaterial2": "26",
+            "ForgeMaterial3": "16"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "104",
+            "ForgeMaterial2": "31",
+            "ForgeMaterial3": "19"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "125",
+            "ForgeMaterial2": "37",
+            "ForgeMaterial3": "22"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "150",
+            "ForgeMaterial2": "45",
+            "ForgeMaterial3": "28"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "179",
+            "ForgeMaterial2": "54",
+            "ForgeMaterial3": "31"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "216",
+            "ForgeMaterial2": "64",
+            "ForgeMaterial3": "38"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "259",
+            "ForgeMaterial2": "78",
+            "ForgeMaterial3": "47"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "310",
+            "ForgeMaterial2": "92",
+            "ForgeMaterial3": "56"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "372",
+            "ForgeMaterial2": "111",
+            "ForgeMaterial3": "66"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "447",
+            "ForgeMaterial2": "134",
+            "ForgeMaterial3": "81"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "536",
+            "ForgeMaterial2": "160",
+            "ForgeMaterial3": "97"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "643",
+            "ForgeMaterial2": "193",
+            "ForgeMaterial3": "116"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "772",
+            "ForgeMaterial2": "231",
+            "ForgeMaterial3": "138"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "925",
+            "ForgeMaterial2": "278",
+            "ForgeMaterial3": "166"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "1111",
+            "ForgeMaterial2": "334",
+            "ForgeMaterial3": "200"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "1334",
+            "ForgeMaterial2": "400",
+            "ForgeMaterial3": "241"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "1600",
+            "ForgeMaterial2": "480",
+            "ForgeMaterial3": "288"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "1920",
+            "ForgeMaterial2": "576",
+            "ForgeMaterial3": "344"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "2304",
+            "ForgeMaterial2": "690",
+            "ForgeMaterial3": "413"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "2765",
+            "ForgeMaterial2": "830",
+            "ForgeMaterial3": "498"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "3318",
+            "ForgeMaterial2": "995",
+            "ForgeMaterial3": "598"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "3983",
+            "ForgeMaterial2": "1195",
+            "ForgeMaterial3": "717"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "4777",
+            "ForgeMaterial2": "1433",
+            "ForgeMaterial3": "861"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "5734",
+            "ForgeMaterial2": "1720",
+            "ForgeMaterial3": "1033"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "6880",
+            "ForgeMaterial2": "2064",
+            "ForgeMaterial3": "1240"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "8257",
+            "ForgeMaterial2": "2477",
+            "ForgeMaterial3": "1487"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "9908",
+            "ForgeMaterial2": "2972",
+            "ForgeMaterial3": "1784"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "11889",
+            "ForgeMaterial2": "3567",
+            "ForgeMaterial3": "2141"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "14268",
+            "ForgeMaterial2": "4280",
+            "ForgeMaterial3": "2567"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "17120",
+            "ForgeMaterial2": "5136",
+            "ForgeMaterial3": "3080"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "20544",
+            "ForgeMaterial2": "6163",
+            "ForgeMaterial3": "3697"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "24654",
+            "ForgeMaterial2": "7397",
+            "ForgeMaterial3": "4439"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "29584",
+            "ForgeMaterial2": "8875",
+            "ForgeMaterial3": "5325"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "35501",
+            "ForgeMaterial2": "10650",
+            "ForgeMaterial3": "6389"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "42602",
+            "ForgeMaterial2": "12781",
+            "ForgeMaterial3": "7670"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "51122",
+            "ForgeMaterial2": "15337",
+            "ForgeMaterial3": "9203"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "61348",
+            "ForgeMaterial2": "18403",
+            "ForgeMaterial3": "11041"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "73616",
+            "ForgeMaterial2": "22085",
+            "ForgeMaterial3": "13251"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "86957",
+            "ForgeMaterial2": "26087",
+            "ForgeMaterial3": "15652"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "104348",
+            "ForgeMaterial2": "31304",
+            "ForgeMaterial3": "18783"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "125217",
+            "ForgeMaterial2": "37565",
+            "ForgeMaterial3": "22539"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "150261",
+            "ForgeMaterial2": "45078",
+            "ForgeMaterial3": "27047"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "180313",
+            "ForgeMaterial2": "54094",
+            "ForgeMaterial3": "32456"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "216376",
+            "ForgeMaterial2": "64913",
+            "ForgeMaterial3": "38949"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "259650",
+            "ForgeMaterial2": "77896",
+            "ForgeMaterial3": "46737"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "311581",
+            "ForgeMaterial2": "93475",
+            "ForgeMaterial3": "56085"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "373897",
+            "ForgeMaterial2": "112169",
+            "ForgeMaterial3": "67301"
+          }
+        ],
+        "Prices_Armor": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "35",
+            "ForgeMaterial2": "10",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "42",
+            "ForgeMaterial2": "13",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "51",
+            "ForgeMaterial2": "14",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "59",
+            "ForgeMaterial2": "17",
+            "ForgeMaterial3": "8"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "72",
+            "ForgeMaterial2": "22",
+            "ForgeMaterial3": "10"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "87",
+            "ForgeMaterial2": "26",
+            "ForgeMaterial3": "12"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "104",
+            "ForgeMaterial2": "30",
+            "ForgeMaterial3": "14"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "125",
+            "ForgeMaterial2": "38",
+            "ForgeMaterial3": "18"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "149",
+            "ForgeMaterial2": "45",
+            "ForgeMaterial3": "20"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "180",
+            "ForgeMaterial2": "54",
+            "ForgeMaterial3": "24"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "216",
+            "ForgeMaterial2": "65",
+            "ForgeMaterial3": "30"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "258",
+            "ForgeMaterial2": "77",
+            "ForgeMaterial3": "36"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "310",
+            "ForgeMaterial2": "93",
+            "ForgeMaterial3": "42"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "372",
+            "ForgeMaterial2": "112",
+            "ForgeMaterial3": "52"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "446",
+            "ForgeMaterial2": "133",
+            "ForgeMaterial3": "62"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "536",
+            "ForgeMaterial2": "161",
+            "ForgeMaterial3": "73"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "643",
+            "ForgeMaterial2": "193",
+            "ForgeMaterial3": "87"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "771",
+            "ForgeMaterial2": "232",
+            "ForgeMaterial3": "105"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "926",
+            "ForgeMaterial2": "278",
+            "ForgeMaterial3": "127"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "1112",
+            "ForgeMaterial2": "333",
+            "ForgeMaterial3": "153"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "1333",
+            "ForgeMaterial2": "400",
+            "ForgeMaterial3": "183"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "1600",
+            "ForgeMaterial2": "480",
+            "ForgeMaterial3": "218"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "1920",
+            "ForgeMaterial2": "575",
+            "ForgeMaterial3": "262"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "2304",
+            "ForgeMaterial2": "691",
+            "ForgeMaterial3": "316"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "2765",
+            "ForgeMaterial2": "829",
+            "ForgeMaterial3": "379"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "3319",
+            "ForgeMaterial2": "996",
+            "ForgeMaterial3": "455"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "3981",
+            "ForgeMaterial2": "1194",
+            "ForgeMaterial3": "546"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "4778",
+            "ForgeMaterial2": "1433",
+            "ForgeMaterial3": "655"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "5733",
+            "ForgeMaterial2": "1720",
+            "ForgeMaterial3": "786"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "6881",
+            "ForgeMaterial2": "2064",
+            "ForgeMaterial3": "943"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "8257",
+            "ForgeMaterial2": "2477",
+            "ForgeMaterial3": "1132"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "9907",
+            "ForgeMaterial2": "2972",
+            "ForgeMaterial3": "1358"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "11890",
+            "ForgeMaterial2": "3567",
+            "ForgeMaterial3": "1628"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "14267",
+            "ForgeMaterial2": "4280",
+            "ForgeMaterial3": "1954"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "17120",
+            "ForgeMaterial2": "5136",
+            "ForgeMaterial3": "2345"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "20545",
+            "ForgeMaterial2": "6164",
+            "ForgeMaterial3": "2815"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "24654",
+            "ForgeMaterial2": "7396",
+            "ForgeMaterial3": "3377"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "29584",
+            "ForgeMaterial2": "8875",
+            "ForgeMaterial3": "4052"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "35501",
+            "ForgeMaterial2": "10651",
+            "ForgeMaterial3": "4864"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "42601",
+            "ForgeMaterial2": "12781",
+            "ForgeMaterial3": "5837"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "51123",
+            "ForgeMaterial2": "15336",
+            "ForgeMaterial3": "7003"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "61346",
+            "ForgeMaterial2": "18404",
+            "ForgeMaterial3": "8405"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "72464",
+            "ForgeMaterial2": "21739",
+            "ForgeMaterial3": "9928"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "86957",
+            "ForgeMaterial2": "26087",
+            "ForgeMaterial3": "11913"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "104348",
+            "ForgeMaterial2": "31304",
+            "ForgeMaterial3": "14296"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "125217",
+            "ForgeMaterial2": "37565",
+            "ForgeMaterial3": "17155"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "150261",
+            "ForgeMaterial2": "45078",
+            "ForgeMaterial3": "20586"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "180313",
+            "ForgeMaterial2": "54094",
+            "ForgeMaterial3": "24704"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "216375",
+            "ForgeMaterial2": "64913",
+            "ForgeMaterial3": "29644"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "259651",
+            "ForgeMaterial2": "77896",
+            "ForgeMaterial3": "35572"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "311581",
+            "ForgeMaterial2": "93474",
+            "ForgeMaterial3": "42686"
+          }
+        ],
+        "Prices_Helm": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "21",
+            "ForgeMaterial2": "6",
+            "ForgeMaterial3": "2"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "25",
+            "ForgeMaterial2": "8",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "30",
+            "ForgeMaterial2": "9",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "36",
+            "ForgeMaterial2": "10",
+            "ForgeMaterial3": "5"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "43",
+            "ForgeMaterial2": "13",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "52",
+            "ForgeMaterial2": "16",
+            "ForgeMaterial3": "7"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "63",
+            "ForgeMaterial2": "18",
+            "ForgeMaterial3": "8"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "75",
+            "ForgeMaterial2": "23",
+            "ForgeMaterial3": "11"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "90",
+            "ForgeMaterial2": "27",
+            "ForgeMaterial3": "12"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "108",
+            "ForgeMaterial2": "32",
+            "ForgeMaterial3": "14"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "130",
+            "ForgeMaterial2": "39",
+            "ForgeMaterial3": "18"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "155",
+            "ForgeMaterial2": "46",
+            "ForgeMaterial3": "21"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "186",
+            "ForgeMaterial2": "56",
+            "ForgeMaterial3": "25"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "223",
+            "ForgeMaterial2": "67",
+            "ForgeMaterial3": "31"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "268",
+            "ForgeMaterial2": "80",
+            "ForgeMaterial3": "37"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "322",
+            "ForgeMaterial2": "97",
+            "ForgeMaterial3": "44"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "386",
+            "ForgeMaterial2": "116",
+            "ForgeMaterial3": "52"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "463",
+            "ForgeMaterial2": "139",
+            "ForgeMaterial3": "63"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "556",
+            "ForgeMaterial2": "167",
+            "ForgeMaterial3": "76"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "667",
+            "ForgeMaterial2": "200",
+            "ForgeMaterial3": "92"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "800",
+            "ForgeMaterial2": "240",
+            "ForgeMaterial3": "110"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "960",
+            "ForgeMaterial2": "288",
+            "ForgeMaterial3": "131"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "1152",
+            "ForgeMaterial2": "345",
+            "ForgeMaterial3": "157"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "1383",
+            "ForgeMaterial2": "415",
+            "ForgeMaterial3": "189"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "1659",
+            "ForgeMaterial2": "497",
+            "ForgeMaterial3": "228"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "1991",
+            "ForgeMaterial2": "597",
+            "ForgeMaterial3": "273"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "2389",
+            "ForgeMaterial2": "717",
+            "ForgeMaterial3": "328"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "2867",
+            "ForgeMaterial2": "860",
+            "ForgeMaterial3": "393"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "3440",
+            "ForgeMaterial2": "1032",
+            "ForgeMaterial3": "472"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "4129",
+            "ForgeMaterial2": "1238",
+            "ForgeMaterial3": "566"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "4954",
+            "ForgeMaterial2": "1486",
+            "ForgeMaterial3": "679"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "5944",
+            "ForgeMaterial2": "1783",
+            "ForgeMaterial3": "815"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "7134",
+            "ForgeMaterial2": "2140",
+            "ForgeMaterial3": "977"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "8560",
+            "ForgeMaterial2": "2568",
+            "ForgeMaterial3": "1172"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "10272",
+            "ForgeMaterial2": "3082",
+            "ForgeMaterial3": "1407"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "12327",
+            "ForgeMaterial2": "3698",
+            "ForgeMaterial3": "1689"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "14792",
+            "ForgeMaterial2": "4437",
+            "ForgeMaterial3": "2026"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "17750",
+            "ForgeMaterial2": "5325",
+            "ForgeMaterial3": "2431"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "21301",
+            "ForgeMaterial2": "6390",
+            "ForgeMaterial3": "2919"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "25561",
+            "ForgeMaterial2": "7669",
+            "ForgeMaterial3": "3502"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "30674",
+            "ForgeMaterial2": "9202",
+            "ForgeMaterial3": "4202"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "36808",
+            "ForgeMaterial2": "11043",
+            "ForgeMaterial3": "5043"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "43478",
+            "ForgeMaterial2": "13043",
+            "ForgeMaterial3": "5957"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "52174",
+            "ForgeMaterial2": "15652",
+            "ForgeMaterial3": "7148"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "62609",
+            "ForgeMaterial2": "18783",
+            "ForgeMaterial3": "8577"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "75130",
+            "ForgeMaterial2": "22539",
+            "ForgeMaterial3": "10293"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "90157",
+            "ForgeMaterial2": "27047",
+            "ForgeMaterial3": "12351"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "108188",
+            "ForgeMaterial2": "32457",
+            "ForgeMaterial3": "14822"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "129825",
+            "ForgeMaterial2": "38948",
+            "ForgeMaterial3": "17786"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "155790",
+            "ForgeMaterial2": "46737",
+            "ForgeMaterial3": "21343"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "186949",
+            "ForgeMaterial2": "56084",
+            "ForgeMaterial3": "25612"
+          }
+        ]
+      }
+    },
+    {
+      "id": "Complex2",
+      "alias": "forgeRecipeComplex2",
+      "perks": [
+        "PERK_SKANDA_SET_KARMA",
+        "PERK_GUST_SET_WIND_MAKER",
+        "PERK_DIRECTOR_SET_PLOT_TWIST",
+        "PERK_TIME_SHIFT_SET_TIME_SHIFTER"
+      ],
+      "slots": [
+        "Weapon",
+        "Armor",
+        "Helm",
+        "Ranged",
+        "Magic"
+      ],
+      "prices": {
+        "Prices_Ranged": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "17",
+            "ForgeMaterial2": "5",
+            "ForgeMaterial3": "2"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "21",
+            "ForgeMaterial2": "7",
+            "ForgeMaterial3": "3"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "25",
+            "ForgeMaterial2": "7",
+            "ForgeMaterial3": "3"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "30",
+            "ForgeMaterial2": "9",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "36",
+            "ForgeMaterial2": "11",
+            "ForgeMaterial3": "5"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "43",
+            "ForgeMaterial2": "13",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "52",
+            "ForgeMaterial2": "15",
+            "ForgeMaterial3": "7"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "62",
+            "ForgeMaterial2": "19",
+            "ForgeMaterial3": "9"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "75",
+            "ForgeMaterial2": "22",
+            "ForgeMaterial3": "10"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "90",
+            "ForgeMaterial2": "27",
+            "ForgeMaterial3": "12"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "108",
+            "ForgeMaterial2": "33",
+            "ForgeMaterial3": "15"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "129",
+            "ForgeMaterial2": "38",
+            "ForgeMaterial3": "18"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "155",
+            "ForgeMaterial2": "46",
+            "ForgeMaterial3": "21"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "186",
+            "ForgeMaterial2": "56",
+            "ForgeMaterial3": "26"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "223",
+            "ForgeMaterial2": "67",
+            "ForgeMaterial3": "31"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "268",
+            "ForgeMaterial2": "80",
+            "ForgeMaterial3": "37"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "322",
+            "ForgeMaterial2": "96",
+            "ForgeMaterial3": "44"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "386",
+            "ForgeMaterial2": "116",
+            "ForgeMaterial3": "53"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "463",
+            "ForgeMaterial2": "139",
+            "ForgeMaterial3": "64"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "556",
+            "ForgeMaterial2": "167",
+            "ForgeMaterial3": "76"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "667",
+            "ForgeMaterial2": "200",
+            "ForgeMaterial3": "91"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "800",
+            "ForgeMaterial2": "240",
+            "ForgeMaterial3": "109"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "960",
+            "ForgeMaterial2": "288",
+            "ForgeMaterial3": "131"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "1152",
+            "ForgeMaterial2": "346",
+            "ForgeMaterial3": "158"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "1383",
+            "ForgeMaterial2": "414",
+            "ForgeMaterial3": "190"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "1659",
+            "ForgeMaterial2": "498",
+            "ForgeMaterial3": "227"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "1991",
+            "ForgeMaterial2": "597",
+            "ForgeMaterial3": "273"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "2389",
+            "ForgeMaterial2": "717",
+            "ForgeMaterial3": "328"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "2867",
+            "ForgeMaterial2": "860",
+            "ForgeMaterial3": "393"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "3441",
+            "ForgeMaterial2": "1032",
+            "ForgeMaterial3": "472"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "4128",
+            "ForgeMaterial2": "1238",
+            "ForgeMaterial3": "566"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "4954",
+            "ForgeMaterial2": "1486",
+            "ForgeMaterial3": "679"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "5945",
+            "ForgeMaterial2": "1783",
+            "ForgeMaterial3": "814"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "7133",
+            "ForgeMaterial2": "2140",
+            "ForgeMaterial3": "977"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "8560",
+            "ForgeMaterial2": "2568",
+            "ForgeMaterial3": "1172"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "10272",
+            "ForgeMaterial2": "3082",
+            "ForgeMaterial3": "1408"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "12327",
+            "ForgeMaterial2": "3698",
+            "ForgeMaterial3": "1689"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "14792",
+            "ForgeMaterial2": "4438",
+            "ForgeMaterial3": "2026"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "17751",
+            "ForgeMaterial2": "5325",
+            "ForgeMaterial3": "2432"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "21301",
+            "ForgeMaterial2": "6391",
+            "ForgeMaterial3": "2919"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "25562",
+            "ForgeMaterial2": "7668",
+            "ForgeMaterial3": "3501"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "30673",
+            "ForgeMaterial2": "9202",
+            "ForgeMaterial3": "4202"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "36232",
+            "ForgeMaterial2": "10870",
+            "ForgeMaterial3": "4964"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "43478",
+            "ForgeMaterial2": "13043",
+            "ForgeMaterial3": "5957"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "52174",
+            "ForgeMaterial2": "15652",
+            "ForgeMaterial3": "7148"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "62609",
+            "ForgeMaterial2": "18783",
+            "ForgeMaterial3": "8577"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "75130",
+            "ForgeMaterial2": "22539",
+            "ForgeMaterial3": "10293"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "90157",
+            "ForgeMaterial2": "27047",
+            "ForgeMaterial3": "12352"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "108188",
+            "ForgeMaterial2": "32457",
+            "ForgeMaterial3": "14822"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "129825",
+            "ForgeMaterial2": "38948",
+            "ForgeMaterial3": "17786"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "155791",
+            "ForgeMaterial2": "46737",
+            "ForgeMaterial3": "21343"
+          }
+        ],
+        "Prices_Magic": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "19",
+            "ForgeMaterial2": "6",
+            "ForgeMaterial3": "2"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "23",
+            "ForgeMaterial2": "7",
+            "ForgeMaterial3": "3"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "28",
+            "ForgeMaterial2": "8",
+            "ForgeMaterial3": "3"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "33",
+            "ForgeMaterial2": "10",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "40",
+            "ForgeMaterial2": "12",
+            "ForgeMaterial3": "5"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "48",
+            "ForgeMaterial2": "14",
+            "ForgeMaterial3": "7"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "57",
+            "ForgeMaterial2": "17",
+            "ForgeMaterial3": "8"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "69",
+            "ForgeMaterial2": "21",
+            "ForgeMaterial3": "10"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "82",
+            "ForgeMaterial2": "25",
+            "ForgeMaterial3": "11"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "99",
+            "ForgeMaterial2": "29",
+            "ForgeMaterial3": "13"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "119",
+            "ForgeMaterial2": "36",
+            "ForgeMaterial3": "16"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "142",
+            "ForgeMaterial2": "42",
+            "ForgeMaterial3": "20"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "171",
+            "ForgeMaterial2": "51",
+            "ForgeMaterial3": "23"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "205",
+            "ForgeMaterial2": "61",
+            "ForgeMaterial3": "28"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "246",
+            "ForgeMaterial2": "73",
+            "ForgeMaterial3": "34"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "295",
+            "ForgeMaterial2": "88",
+            "ForgeMaterial3": "40"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "354",
+            "ForgeMaterial2": "106",
+            "ForgeMaterial3": "48"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "424",
+            "ForgeMaterial2": "128",
+            "ForgeMaterial3": "58"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "509",
+            "ForgeMaterial2": "153",
+            "ForgeMaterial3": "70"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "611",
+            "ForgeMaterial2": "183",
+            "ForgeMaterial3": "84"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "733",
+            "ForgeMaterial2": "220",
+            "ForgeMaterial3": "100"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "880",
+            "ForgeMaterial2": "264",
+            "ForgeMaterial3": "120"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "1056",
+            "ForgeMaterial2": "316",
+            "ForgeMaterial3": "144"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "1267",
+            "ForgeMaterial2": "380",
+            "ForgeMaterial3": "174"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "1521",
+            "ForgeMaterial2": "456",
+            "ForgeMaterial3": "209"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "1825",
+            "ForgeMaterial2": "548",
+            "ForgeMaterial3": "250"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "2190",
+            "ForgeMaterial2": "657",
+            "ForgeMaterial3": "300"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "2628",
+            "ForgeMaterial2": "788",
+            "ForgeMaterial3": "360"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "3153",
+            "ForgeMaterial2": "946",
+            "ForgeMaterial3": "432"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "3785",
+            "ForgeMaterial2": "1135",
+            "ForgeMaterial3": "519"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "4541",
+            "ForgeMaterial2": "1362",
+            "ForgeMaterial3": "622"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "5449",
+            "ForgeMaterial2": "1635",
+            "ForgeMaterial3": "747"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "6539",
+            "ForgeMaterial2": "1962",
+            "ForgeMaterial3": "895"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "7847",
+            "ForgeMaterial2": "2354",
+            "ForgeMaterial3": "1075"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "9416",
+            "ForgeMaterial2": "2825",
+            "ForgeMaterial3": "1290"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "11300",
+            "ForgeMaterial2": "3390",
+            "ForgeMaterial3": "1548"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "13559",
+            "ForgeMaterial2": "4068",
+            "ForgeMaterial3": "1858"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "16271",
+            "ForgeMaterial2": "4881",
+            "ForgeMaterial3": "2229"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "19526",
+            "ForgeMaterial2": "5858",
+            "ForgeMaterial3": "2675"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "23431",
+            "ForgeMaterial2": "7030",
+            "ForgeMaterial3": "3211"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "28118",
+            "ForgeMaterial2": "8435",
+            "ForgeMaterial3": "3852"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "33741",
+            "ForgeMaterial2": "10122",
+            "ForgeMaterial3": "4623"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "39855",
+            "ForgeMaterial2": "11957",
+            "ForgeMaterial3": "5460"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "47826",
+            "ForgeMaterial2": "14348",
+            "ForgeMaterial3": "6552"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "57391",
+            "ForgeMaterial2": "17217",
+            "ForgeMaterial3": "7863"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "68870",
+            "ForgeMaterial2": "20661",
+            "ForgeMaterial3": "9435"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "82643",
+            "ForgeMaterial2": "24793",
+            "ForgeMaterial3": "11322"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "99172",
+            "ForgeMaterial2": "29752",
+            "ForgeMaterial3": "13587"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "119006",
+            "ForgeMaterial2": "35702",
+            "ForgeMaterial3": "16304"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "142808",
+            "ForgeMaterial2": "42843",
+            "ForgeMaterial3": "19565"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "171370",
+            "ForgeMaterial2": "51411",
+            "ForgeMaterial3": "23478"
+          }
+        ],
+        "Prices_Weapon": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "42",
+            "ForgeMaterial2": "12",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "50",
+            "ForgeMaterial2": "16",
+            "ForgeMaterial3": "9"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "61",
+            "ForgeMaterial2": "17",
+            "ForgeMaterial3": "9"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "71",
+            "ForgeMaterial2": "21",
+            "ForgeMaterial3": "13"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "87",
+            "ForgeMaterial2": "26",
+            "ForgeMaterial3": "16"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "104",
+            "ForgeMaterial2": "31",
+            "ForgeMaterial3": "19"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "125",
+            "ForgeMaterial2": "37",
+            "ForgeMaterial3": "22"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "150",
+            "ForgeMaterial2": "45",
+            "ForgeMaterial3": "28"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "179",
+            "ForgeMaterial2": "54",
+            "ForgeMaterial3": "31"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "216",
+            "ForgeMaterial2": "64",
+            "ForgeMaterial3": "38"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "259",
+            "ForgeMaterial2": "78",
+            "ForgeMaterial3": "47"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "310",
+            "ForgeMaterial2": "92",
+            "ForgeMaterial3": "56"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "372",
+            "ForgeMaterial2": "111",
+            "ForgeMaterial3": "66"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "447",
+            "ForgeMaterial2": "134",
+            "ForgeMaterial3": "81"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "536",
+            "ForgeMaterial2": "160",
+            "ForgeMaterial3": "97"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "643",
+            "ForgeMaterial2": "193",
+            "ForgeMaterial3": "116"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "772",
+            "ForgeMaterial2": "231",
+            "ForgeMaterial3": "138"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "925",
+            "ForgeMaterial2": "278",
+            "ForgeMaterial3": "166"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "1111",
+            "ForgeMaterial2": "334",
+            "ForgeMaterial3": "200"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "1334",
+            "ForgeMaterial2": "400",
+            "ForgeMaterial3": "241"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "1600",
+            "ForgeMaterial2": "480",
+            "ForgeMaterial3": "288"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "1920",
+            "ForgeMaterial2": "576",
+            "ForgeMaterial3": "344"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "2304",
+            "ForgeMaterial2": "690",
+            "ForgeMaterial3": "413"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "2765",
+            "ForgeMaterial2": "830",
+            "ForgeMaterial3": "498"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "3318",
+            "ForgeMaterial2": "995",
+            "ForgeMaterial3": "598"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "3983",
+            "ForgeMaterial2": "1195",
+            "ForgeMaterial3": "717"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "4777",
+            "ForgeMaterial2": "1433",
+            "ForgeMaterial3": "861"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "5734",
+            "ForgeMaterial2": "1720",
+            "ForgeMaterial3": "1033"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "6880",
+            "ForgeMaterial2": "2064",
+            "ForgeMaterial3": "1240"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "8257",
+            "ForgeMaterial2": "2477",
+            "ForgeMaterial3": "1487"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "9908",
+            "ForgeMaterial2": "2972",
+            "ForgeMaterial3": "1784"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "11889",
+            "ForgeMaterial2": "3567",
+            "ForgeMaterial3": "2141"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "14268",
+            "ForgeMaterial2": "4280",
+            "ForgeMaterial3": "2567"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "17120",
+            "ForgeMaterial2": "5136",
+            "ForgeMaterial3": "3080"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "20544",
+            "ForgeMaterial2": "6163",
+            "ForgeMaterial3": "3697"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "24654",
+            "ForgeMaterial2": "7397",
+            "ForgeMaterial3": "4439"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "29584",
+            "ForgeMaterial2": "8875",
+            "ForgeMaterial3": "5325"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "35501",
+            "ForgeMaterial2": "10650",
+            "ForgeMaterial3": "6389"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "42602",
+            "ForgeMaterial2": "12781",
+            "ForgeMaterial3": "7670"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "51122",
+            "ForgeMaterial2": "15337",
+            "ForgeMaterial3": "9203"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "61348",
+            "ForgeMaterial2": "18403",
+            "ForgeMaterial3": "11041"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "73616",
+            "ForgeMaterial2": "22085",
+            "ForgeMaterial3": "13251"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "86957",
+            "ForgeMaterial2": "26087",
+            "ForgeMaterial3": "15652"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "104348",
+            "ForgeMaterial2": "31304",
+            "ForgeMaterial3": "18783"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "125217",
+            "ForgeMaterial2": "37565",
+            "ForgeMaterial3": "22539"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "150261",
+            "ForgeMaterial2": "45078",
+            "ForgeMaterial3": "27047"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "180313",
+            "ForgeMaterial2": "54094",
+            "ForgeMaterial3": "32456"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "216376",
+            "ForgeMaterial2": "64913",
+            "ForgeMaterial3": "38949"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "259650",
+            "ForgeMaterial2": "77896",
+            "ForgeMaterial3": "46737"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "311581",
+            "ForgeMaterial2": "93475",
+            "ForgeMaterial3": "56085"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "373897",
+            "ForgeMaterial2": "112169",
+            "ForgeMaterial3": "67301"
+          }
+        ],
+        "Prices_Armor": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "35",
+            "ForgeMaterial2": "10",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "42",
+            "ForgeMaterial2": "13",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "51",
+            "ForgeMaterial2": "14",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "59",
+            "ForgeMaterial2": "17",
+            "ForgeMaterial3": "8"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "72",
+            "ForgeMaterial2": "22",
+            "ForgeMaterial3": "10"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "87",
+            "ForgeMaterial2": "26",
+            "ForgeMaterial3": "12"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "104",
+            "ForgeMaterial2": "30",
+            "ForgeMaterial3": "14"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "125",
+            "ForgeMaterial2": "38",
+            "ForgeMaterial3": "18"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "149",
+            "ForgeMaterial2": "45",
+            "ForgeMaterial3": "20"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "180",
+            "ForgeMaterial2": "54",
+            "ForgeMaterial3": "24"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "216",
+            "ForgeMaterial2": "65",
+            "ForgeMaterial3": "30"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "258",
+            "ForgeMaterial2": "77",
+            "ForgeMaterial3": "36"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "310",
+            "ForgeMaterial2": "93",
+            "ForgeMaterial3": "42"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "372",
+            "ForgeMaterial2": "112",
+            "ForgeMaterial3": "52"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "446",
+            "ForgeMaterial2": "133",
+            "ForgeMaterial3": "62"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "536",
+            "ForgeMaterial2": "161",
+            "ForgeMaterial3": "73"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "643",
+            "ForgeMaterial2": "193",
+            "ForgeMaterial3": "87"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "771",
+            "ForgeMaterial2": "232",
+            "ForgeMaterial3": "105"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "926",
+            "ForgeMaterial2": "278",
+            "ForgeMaterial3": "127"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "1112",
+            "ForgeMaterial2": "333",
+            "ForgeMaterial3": "153"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "1333",
+            "ForgeMaterial2": "400",
+            "ForgeMaterial3": "183"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "1600",
+            "ForgeMaterial2": "480",
+            "ForgeMaterial3": "218"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "1920",
+            "ForgeMaterial2": "575",
+            "ForgeMaterial3": "262"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "2304",
+            "ForgeMaterial2": "691",
+            "ForgeMaterial3": "316"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "2765",
+            "ForgeMaterial2": "829",
+            "ForgeMaterial3": "379"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "3319",
+            "ForgeMaterial2": "996",
+            "ForgeMaterial3": "455"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "3981",
+            "ForgeMaterial2": "1194",
+            "ForgeMaterial3": "546"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "4778",
+            "ForgeMaterial2": "1433",
+            "ForgeMaterial3": "655"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "5733",
+            "ForgeMaterial2": "1720",
+            "ForgeMaterial3": "786"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "6881",
+            "ForgeMaterial2": "2064",
+            "ForgeMaterial3": "943"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "8257",
+            "ForgeMaterial2": "2477",
+            "ForgeMaterial3": "1132"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "9907",
+            "ForgeMaterial2": "2972",
+            "ForgeMaterial3": "1358"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "11890",
+            "ForgeMaterial2": "3567",
+            "ForgeMaterial3": "1628"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "14267",
+            "ForgeMaterial2": "4280",
+            "ForgeMaterial3": "1954"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "17120",
+            "ForgeMaterial2": "5136",
+            "ForgeMaterial3": "2345"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "20545",
+            "ForgeMaterial2": "6164",
+            "ForgeMaterial3": "2815"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "24654",
+            "ForgeMaterial2": "7396",
+            "ForgeMaterial3": "3377"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "29584",
+            "ForgeMaterial2": "8875",
+            "ForgeMaterial3": "4052"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "35501",
+            "ForgeMaterial2": "10651",
+            "ForgeMaterial3": "4864"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "42601",
+            "ForgeMaterial2": "12781",
+            "ForgeMaterial3": "5837"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "51123",
+            "ForgeMaterial2": "15336",
+            "ForgeMaterial3": "7003"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "61346",
+            "ForgeMaterial2": "18404",
+            "ForgeMaterial3": "8405"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "72464",
+            "ForgeMaterial2": "21739",
+            "ForgeMaterial3": "9928"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "86957",
+            "ForgeMaterial2": "26087",
+            "ForgeMaterial3": "11913"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "104348",
+            "ForgeMaterial2": "31304",
+            "ForgeMaterial3": "14296"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "125217",
+            "ForgeMaterial2": "37565",
+            "ForgeMaterial3": "17155"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "150261",
+            "ForgeMaterial2": "45078",
+            "ForgeMaterial3": "20586"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "180313",
+            "ForgeMaterial2": "54094",
+            "ForgeMaterial3": "24704"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "216375",
+            "ForgeMaterial2": "64913",
+            "ForgeMaterial3": "29644"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "259651",
+            "ForgeMaterial2": "77896",
+            "ForgeMaterial3": "35572"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "311581",
+            "ForgeMaterial2": "93474",
+            "ForgeMaterial3": "42686"
+          }
+        ],
+        "Prices_Helm": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "21",
+            "ForgeMaterial2": "6",
+            "ForgeMaterial3": "2"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "25",
+            "ForgeMaterial2": "8",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "30",
+            "ForgeMaterial2": "9",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "36",
+            "ForgeMaterial2": "10",
+            "ForgeMaterial3": "5"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "43",
+            "ForgeMaterial2": "13",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "52",
+            "ForgeMaterial2": "16",
+            "ForgeMaterial3": "7"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "63",
+            "ForgeMaterial2": "18",
+            "ForgeMaterial3": "8"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "75",
+            "ForgeMaterial2": "23",
+            "ForgeMaterial3": "11"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "90",
+            "ForgeMaterial2": "27",
+            "ForgeMaterial3": "12"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "108",
+            "ForgeMaterial2": "32",
+            "ForgeMaterial3": "14"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "130",
+            "ForgeMaterial2": "39",
+            "ForgeMaterial3": "18"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "155",
+            "ForgeMaterial2": "46",
+            "ForgeMaterial3": "21"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "186",
+            "ForgeMaterial2": "56",
+            "ForgeMaterial3": "25"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "223",
+            "ForgeMaterial2": "67",
+            "ForgeMaterial3": "31"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "268",
+            "ForgeMaterial2": "80",
+            "ForgeMaterial3": "37"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "322",
+            "ForgeMaterial2": "97",
+            "ForgeMaterial3": "44"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "386",
+            "ForgeMaterial2": "116",
+            "ForgeMaterial3": "52"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "463",
+            "ForgeMaterial2": "139",
+            "ForgeMaterial3": "63"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "556",
+            "ForgeMaterial2": "167",
+            "ForgeMaterial3": "76"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "667",
+            "ForgeMaterial2": "200",
+            "ForgeMaterial3": "92"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "800",
+            "ForgeMaterial2": "240",
+            "ForgeMaterial3": "110"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "960",
+            "ForgeMaterial2": "288",
+            "ForgeMaterial3": "131"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "1152",
+            "ForgeMaterial2": "345",
+            "ForgeMaterial3": "157"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "1383",
+            "ForgeMaterial2": "415",
+            "ForgeMaterial3": "189"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "1659",
+            "ForgeMaterial2": "497",
+            "ForgeMaterial3": "228"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "1991",
+            "ForgeMaterial2": "597",
+            "ForgeMaterial3": "273"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "2389",
+            "ForgeMaterial2": "717",
+            "ForgeMaterial3": "328"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "2867",
+            "ForgeMaterial2": "860",
+            "ForgeMaterial3": "393"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "3440",
+            "ForgeMaterial2": "1032",
+            "ForgeMaterial3": "472"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "4129",
+            "ForgeMaterial2": "1238",
+            "ForgeMaterial3": "566"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "4954",
+            "ForgeMaterial2": "1486",
+            "ForgeMaterial3": "679"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "5944",
+            "ForgeMaterial2": "1783",
+            "ForgeMaterial3": "815"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "7134",
+            "ForgeMaterial2": "2140",
+            "ForgeMaterial3": "977"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "8560",
+            "ForgeMaterial2": "2568",
+            "ForgeMaterial3": "1172"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "10272",
+            "ForgeMaterial2": "3082",
+            "ForgeMaterial3": "1407"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "12327",
+            "ForgeMaterial2": "3698",
+            "ForgeMaterial3": "1689"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "14792",
+            "ForgeMaterial2": "4437",
+            "ForgeMaterial3": "2026"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "17750",
+            "ForgeMaterial2": "5325",
+            "ForgeMaterial3": "2431"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "21301",
+            "ForgeMaterial2": "6390",
+            "ForgeMaterial3": "2919"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "25561",
+            "ForgeMaterial2": "7669",
+            "ForgeMaterial3": "3502"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "30674",
+            "ForgeMaterial2": "9202",
+            "ForgeMaterial3": "4202"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "36808",
+            "ForgeMaterial2": "11043",
+            "ForgeMaterial3": "5043"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "43478",
+            "ForgeMaterial2": "13043",
+            "ForgeMaterial3": "5957"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "52174",
+            "ForgeMaterial2": "15652",
+            "ForgeMaterial3": "7148"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "62609",
+            "ForgeMaterial2": "18783",
+            "ForgeMaterial3": "8577"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "75130",
+            "ForgeMaterial2": "22539",
+            "ForgeMaterial3": "10293"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "90157",
+            "ForgeMaterial2": "27047",
+            "ForgeMaterial3": "12351"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "108188",
+            "ForgeMaterial2": "32457",
+            "ForgeMaterial3": "14822"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "129825",
+            "ForgeMaterial2": "38948",
+            "ForgeMaterial3": "17786"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "155790",
+            "ForgeMaterial2": "46737",
+            "ForgeMaterial3": "21343"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "186949",
+            "ForgeMaterial2": "56084",
+            "ForgeMaterial3": "25612"
+          }
+        ]
+      }
+    },
+    {
+      "id": "Complex3",
+      "alias": "forgeRecipeComplex3",
+      "perks": [
+        "PERK_ARCANE_MARTIAL_ART_SET_NEO_WANDERER",
+        "PERK_CORDYCEPS_FUNGUS_SET",
+        "PERK_MAGMA_VOLCANO_SET",
+        "PERK_KARCER_HUNGER_SET"
+      ],
+      "slots": [
+        "Weapon",
+        "Armor",
+        "Helm",
+        "Ranged",
+        "Magic"
+      ],
+      "prices": {
+        "Prices_Ranged": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "17",
+            "ForgeMaterial2": "5",
+            "ForgeMaterial3": "2"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "21",
+            "ForgeMaterial2": "7",
+            "ForgeMaterial3": "3"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "25",
+            "ForgeMaterial2": "7",
+            "ForgeMaterial3": "3"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "30",
+            "ForgeMaterial2": "9",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "36",
+            "ForgeMaterial2": "11",
+            "ForgeMaterial3": "5"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "43",
+            "ForgeMaterial2": "13",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "52",
+            "ForgeMaterial2": "15",
+            "ForgeMaterial3": "7"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "62",
+            "ForgeMaterial2": "19",
+            "ForgeMaterial3": "9"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "75",
+            "ForgeMaterial2": "22",
+            "ForgeMaterial3": "10"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "90",
+            "ForgeMaterial2": "27",
+            "ForgeMaterial3": "12"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "108",
+            "ForgeMaterial2": "33",
+            "ForgeMaterial3": "15"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "129",
+            "ForgeMaterial2": "38",
+            "ForgeMaterial3": "18"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "155",
+            "ForgeMaterial2": "46",
+            "ForgeMaterial3": "21"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "186",
+            "ForgeMaterial2": "56",
+            "ForgeMaterial3": "26"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "223",
+            "ForgeMaterial2": "67",
+            "ForgeMaterial3": "31"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "268",
+            "ForgeMaterial2": "80",
+            "ForgeMaterial3": "37"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "322",
+            "ForgeMaterial2": "96",
+            "ForgeMaterial3": "44"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "386",
+            "ForgeMaterial2": "116",
+            "ForgeMaterial3": "53"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "463",
+            "ForgeMaterial2": "139",
+            "ForgeMaterial3": "64"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "556",
+            "ForgeMaterial2": "167",
+            "ForgeMaterial3": "76"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "667",
+            "ForgeMaterial2": "200",
+            "ForgeMaterial3": "91"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "800",
+            "ForgeMaterial2": "240",
+            "ForgeMaterial3": "109"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "960",
+            "ForgeMaterial2": "288",
+            "ForgeMaterial3": "131"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "1152",
+            "ForgeMaterial2": "346",
+            "ForgeMaterial3": "158"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "1383",
+            "ForgeMaterial2": "414",
+            "ForgeMaterial3": "190"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "1659",
+            "ForgeMaterial2": "498",
+            "ForgeMaterial3": "227"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "1991",
+            "ForgeMaterial2": "597",
+            "ForgeMaterial3": "273"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "2389",
+            "ForgeMaterial2": "717",
+            "ForgeMaterial3": "328"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "2867",
+            "ForgeMaterial2": "860",
+            "ForgeMaterial3": "393"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "3441",
+            "ForgeMaterial2": "1032",
+            "ForgeMaterial3": "472"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "4128",
+            "ForgeMaterial2": "1238",
+            "ForgeMaterial3": "566"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "4954",
+            "ForgeMaterial2": "1486",
+            "ForgeMaterial3": "679"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "5945",
+            "ForgeMaterial2": "1783",
+            "ForgeMaterial3": "814"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "7133",
+            "ForgeMaterial2": "2140",
+            "ForgeMaterial3": "977"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "8560",
+            "ForgeMaterial2": "2568",
+            "ForgeMaterial3": "1172"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "10272",
+            "ForgeMaterial2": "3082",
+            "ForgeMaterial3": "1408"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "12327",
+            "ForgeMaterial2": "3698",
+            "ForgeMaterial3": "1689"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "14792",
+            "ForgeMaterial2": "4438",
+            "ForgeMaterial3": "2026"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "17751",
+            "ForgeMaterial2": "5325",
+            "ForgeMaterial3": "2432"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "21301",
+            "ForgeMaterial2": "6391",
+            "ForgeMaterial3": "2919"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "25562",
+            "ForgeMaterial2": "7668",
+            "ForgeMaterial3": "3501"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "30673",
+            "ForgeMaterial2": "9202",
+            "ForgeMaterial3": "4202"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "36232",
+            "ForgeMaterial2": "10870",
+            "ForgeMaterial3": "4964"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "43478",
+            "ForgeMaterial2": "13043",
+            "ForgeMaterial3": "5957"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "52174",
+            "ForgeMaterial2": "15652",
+            "ForgeMaterial3": "7148"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "62609",
+            "ForgeMaterial2": "18783",
+            "ForgeMaterial3": "8577"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "75130",
+            "ForgeMaterial2": "22539",
+            "ForgeMaterial3": "10293"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "90157",
+            "ForgeMaterial2": "27047",
+            "ForgeMaterial3": "12352"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "108188",
+            "ForgeMaterial2": "32457",
+            "ForgeMaterial3": "14822"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "129825",
+            "ForgeMaterial2": "38948",
+            "ForgeMaterial3": "17786"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "155791",
+            "ForgeMaterial2": "46737",
+            "ForgeMaterial3": "21343"
+          }
+        ],
+        "Prices_Magic": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "19",
+            "ForgeMaterial2": "6",
+            "ForgeMaterial3": "2"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "23",
+            "ForgeMaterial2": "7",
+            "ForgeMaterial3": "3"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "28",
+            "ForgeMaterial2": "8",
+            "ForgeMaterial3": "3"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "33",
+            "ForgeMaterial2": "10",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "40",
+            "ForgeMaterial2": "12",
+            "ForgeMaterial3": "5"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "48",
+            "ForgeMaterial2": "14",
+            "ForgeMaterial3": "7"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "57",
+            "ForgeMaterial2": "17",
+            "ForgeMaterial3": "8"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "69",
+            "ForgeMaterial2": "21",
+            "ForgeMaterial3": "10"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "82",
+            "ForgeMaterial2": "25",
+            "ForgeMaterial3": "11"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "99",
+            "ForgeMaterial2": "29",
+            "ForgeMaterial3": "13"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "119",
+            "ForgeMaterial2": "36",
+            "ForgeMaterial3": "16"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "142",
+            "ForgeMaterial2": "42",
+            "ForgeMaterial3": "20"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "171",
+            "ForgeMaterial2": "51",
+            "ForgeMaterial3": "23"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "205",
+            "ForgeMaterial2": "61",
+            "ForgeMaterial3": "28"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "246",
+            "ForgeMaterial2": "73",
+            "ForgeMaterial3": "34"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "295",
+            "ForgeMaterial2": "88",
+            "ForgeMaterial3": "40"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "354",
+            "ForgeMaterial2": "106",
+            "ForgeMaterial3": "48"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "424",
+            "ForgeMaterial2": "128",
+            "ForgeMaterial3": "58"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "509",
+            "ForgeMaterial2": "153",
+            "ForgeMaterial3": "70"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "611",
+            "ForgeMaterial2": "183",
+            "ForgeMaterial3": "84"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "733",
+            "ForgeMaterial2": "220",
+            "ForgeMaterial3": "100"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "880",
+            "ForgeMaterial2": "264",
+            "ForgeMaterial3": "120"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "1056",
+            "ForgeMaterial2": "316",
+            "ForgeMaterial3": "144"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "1267",
+            "ForgeMaterial2": "380",
+            "ForgeMaterial3": "174"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "1521",
+            "ForgeMaterial2": "456",
+            "ForgeMaterial3": "209"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "1825",
+            "ForgeMaterial2": "548",
+            "ForgeMaterial3": "250"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "2190",
+            "ForgeMaterial2": "657",
+            "ForgeMaterial3": "300"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "2628",
+            "ForgeMaterial2": "788",
+            "ForgeMaterial3": "360"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "3153",
+            "ForgeMaterial2": "946",
+            "ForgeMaterial3": "432"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "3785",
+            "ForgeMaterial2": "1135",
+            "ForgeMaterial3": "519"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "4541",
+            "ForgeMaterial2": "1362",
+            "ForgeMaterial3": "622"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "5449",
+            "ForgeMaterial2": "1635",
+            "ForgeMaterial3": "747"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "6539",
+            "ForgeMaterial2": "1962",
+            "ForgeMaterial3": "895"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "7847",
+            "ForgeMaterial2": "2354",
+            "ForgeMaterial3": "1075"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "9416",
+            "ForgeMaterial2": "2825",
+            "ForgeMaterial3": "1290"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "11300",
+            "ForgeMaterial2": "3390",
+            "ForgeMaterial3": "1548"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "13559",
+            "ForgeMaterial2": "4068",
+            "ForgeMaterial3": "1858"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "16271",
+            "ForgeMaterial2": "4881",
+            "ForgeMaterial3": "2229"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "19526",
+            "ForgeMaterial2": "5858",
+            "ForgeMaterial3": "2675"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "23431",
+            "ForgeMaterial2": "7030",
+            "ForgeMaterial3": "3211"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "28118",
+            "ForgeMaterial2": "8435",
+            "ForgeMaterial3": "3852"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "33741",
+            "ForgeMaterial2": "10122",
+            "ForgeMaterial3": "4623"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "39855",
+            "ForgeMaterial2": "11957",
+            "ForgeMaterial3": "5460"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "47826",
+            "ForgeMaterial2": "14348",
+            "ForgeMaterial3": "6552"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "57391",
+            "ForgeMaterial2": "17217",
+            "ForgeMaterial3": "7863"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "68870",
+            "ForgeMaterial2": "20661",
+            "ForgeMaterial3": "9435"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "82643",
+            "ForgeMaterial2": "24793",
+            "ForgeMaterial3": "11322"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "99172",
+            "ForgeMaterial2": "29752",
+            "ForgeMaterial3": "13587"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "119006",
+            "ForgeMaterial2": "35702",
+            "ForgeMaterial3": "16304"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "142808",
+            "ForgeMaterial2": "42843",
+            "ForgeMaterial3": "19565"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "171370",
+            "ForgeMaterial2": "51411",
+            "ForgeMaterial3": "23478"
+          }
+        ],
+        "Prices_Weapon": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "42",
+            "ForgeMaterial2": "12",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "50",
+            "ForgeMaterial2": "16",
+            "ForgeMaterial3": "9"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "61",
+            "ForgeMaterial2": "17",
+            "ForgeMaterial3": "9"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "71",
+            "ForgeMaterial2": "21",
+            "ForgeMaterial3": "13"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "87",
+            "ForgeMaterial2": "26",
+            "ForgeMaterial3": "16"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "104",
+            "ForgeMaterial2": "31",
+            "ForgeMaterial3": "19"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "125",
+            "ForgeMaterial2": "37",
+            "ForgeMaterial3": "22"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "150",
+            "ForgeMaterial2": "45",
+            "ForgeMaterial3": "28"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "179",
+            "ForgeMaterial2": "54",
+            "ForgeMaterial3": "31"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "216",
+            "ForgeMaterial2": "64",
+            "ForgeMaterial3": "38"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "259",
+            "ForgeMaterial2": "78",
+            "ForgeMaterial3": "47"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "310",
+            "ForgeMaterial2": "92",
+            "ForgeMaterial3": "56"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "372",
+            "ForgeMaterial2": "111",
+            "ForgeMaterial3": "66"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "447",
+            "ForgeMaterial2": "134",
+            "ForgeMaterial3": "81"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "536",
+            "ForgeMaterial2": "160",
+            "ForgeMaterial3": "97"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "643",
+            "ForgeMaterial2": "193",
+            "ForgeMaterial3": "116"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "772",
+            "ForgeMaterial2": "231",
+            "ForgeMaterial3": "138"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "925",
+            "ForgeMaterial2": "278",
+            "ForgeMaterial3": "166"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "1111",
+            "ForgeMaterial2": "334",
+            "ForgeMaterial3": "200"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "1334",
+            "ForgeMaterial2": "400",
+            "ForgeMaterial3": "241"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "1600",
+            "ForgeMaterial2": "480",
+            "ForgeMaterial3": "288"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "1920",
+            "ForgeMaterial2": "576",
+            "ForgeMaterial3": "344"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "2304",
+            "ForgeMaterial2": "690",
+            "ForgeMaterial3": "413"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "2765",
+            "ForgeMaterial2": "830",
+            "ForgeMaterial3": "498"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "3318",
+            "ForgeMaterial2": "995",
+            "ForgeMaterial3": "598"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "3983",
+            "ForgeMaterial2": "1195",
+            "ForgeMaterial3": "717"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "4777",
+            "ForgeMaterial2": "1433",
+            "ForgeMaterial3": "861"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "5734",
+            "ForgeMaterial2": "1720",
+            "ForgeMaterial3": "1033"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "6880",
+            "ForgeMaterial2": "2064",
+            "ForgeMaterial3": "1240"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "8257",
+            "ForgeMaterial2": "2477",
+            "ForgeMaterial3": "1487"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "9908",
+            "ForgeMaterial2": "2972",
+            "ForgeMaterial3": "1784"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "11889",
+            "ForgeMaterial2": "3567",
+            "ForgeMaterial3": "2141"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "14268",
+            "ForgeMaterial2": "4280",
+            "ForgeMaterial3": "2567"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "17120",
+            "ForgeMaterial2": "5136",
+            "ForgeMaterial3": "3080"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "20544",
+            "ForgeMaterial2": "6163",
+            "ForgeMaterial3": "3697"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "24654",
+            "ForgeMaterial2": "7397",
+            "ForgeMaterial3": "4439"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "29584",
+            "ForgeMaterial2": "8875",
+            "ForgeMaterial3": "5325"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "35501",
+            "ForgeMaterial2": "10650",
+            "ForgeMaterial3": "6389"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "42602",
+            "ForgeMaterial2": "12781",
+            "ForgeMaterial3": "7670"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "51122",
+            "ForgeMaterial2": "15337",
+            "ForgeMaterial3": "9203"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "61348",
+            "ForgeMaterial2": "18403",
+            "ForgeMaterial3": "11041"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "73616",
+            "ForgeMaterial2": "22085",
+            "ForgeMaterial3": "13251"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "86957",
+            "ForgeMaterial2": "26087",
+            "ForgeMaterial3": "15652"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "104348",
+            "ForgeMaterial2": "31304",
+            "ForgeMaterial3": "18783"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "125217",
+            "ForgeMaterial2": "37565",
+            "ForgeMaterial3": "22539"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "150261",
+            "ForgeMaterial2": "45078",
+            "ForgeMaterial3": "27047"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "180313",
+            "ForgeMaterial2": "54094",
+            "ForgeMaterial3": "32456"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "216376",
+            "ForgeMaterial2": "64913",
+            "ForgeMaterial3": "38949"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "259650",
+            "ForgeMaterial2": "77896",
+            "ForgeMaterial3": "46737"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "311581",
+            "ForgeMaterial2": "93475",
+            "ForgeMaterial3": "56085"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "373897",
+            "ForgeMaterial2": "112169",
+            "ForgeMaterial3": "67301"
+          }
+        ],
+        "Prices_Armor": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "35",
+            "ForgeMaterial2": "10",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "42",
+            "ForgeMaterial2": "13",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "51",
+            "ForgeMaterial2": "14",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "59",
+            "ForgeMaterial2": "17",
+            "ForgeMaterial3": "8"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "72",
+            "ForgeMaterial2": "22",
+            "ForgeMaterial3": "10"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "87",
+            "ForgeMaterial2": "26",
+            "ForgeMaterial3": "12"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "104",
+            "ForgeMaterial2": "30",
+            "ForgeMaterial3": "14"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "125",
+            "ForgeMaterial2": "38",
+            "ForgeMaterial3": "18"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "149",
+            "ForgeMaterial2": "45",
+            "ForgeMaterial3": "20"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "180",
+            "ForgeMaterial2": "54",
+            "ForgeMaterial3": "24"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "216",
+            "ForgeMaterial2": "65",
+            "ForgeMaterial3": "30"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "258",
+            "ForgeMaterial2": "77",
+            "ForgeMaterial3": "36"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "310",
+            "ForgeMaterial2": "93",
+            "ForgeMaterial3": "42"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "372",
+            "ForgeMaterial2": "112",
+            "ForgeMaterial3": "52"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "446",
+            "ForgeMaterial2": "133",
+            "ForgeMaterial3": "62"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "536",
+            "ForgeMaterial2": "161",
+            "ForgeMaterial3": "73"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "643",
+            "ForgeMaterial2": "193",
+            "ForgeMaterial3": "87"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "771",
+            "ForgeMaterial2": "232",
+            "ForgeMaterial3": "105"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "926",
+            "ForgeMaterial2": "278",
+            "ForgeMaterial3": "127"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "1112",
+            "ForgeMaterial2": "333",
+            "ForgeMaterial3": "153"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "1333",
+            "ForgeMaterial2": "400",
+            "ForgeMaterial3": "183"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "1600",
+            "ForgeMaterial2": "480",
+            "ForgeMaterial3": "218"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "1920",
+            "ForgeMaterial2": "575",
+            "ForgeMaterial3": "262"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "2304",
+            "ForgeMaterial2": "691",
+            "ForgeMaterial3": "316"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "2765",
+            "ForgeMaterial2": "829",
+            "ForgeMaterial3": "379"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "3319",
+            "ForgeMaterial2": "996",
+            "ForgeMaterial3": "455"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "3981",
+            "ForgeMaterial2": "1194",
+            "ForgeMaterial3": "546"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "4778",
+            "ForgeMaterial2": "1433",
+            "ForgeMaterial3": "655"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "5733",
+            "ForgeMaterial2": "1720",
+            "ForgeMaterial3": "786"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "6881",
+            "ForgeMaterial2": "2064",
+            "ForgeMaterial3": "943"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "8257",
+            "ForgeMaterial2": "2477",
+            "ForgeMaterial3": "1132"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "9907",
+            "ForgeMaterial2": "2972",
+            "ForgeMaterial3": "1358"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "11890",
+            "ForgeMaterial2": "3567",
+            "ForgeMaterial3": "1628"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "14267",
+            "ForgeMaterial2": "4280",
+            "ForgeMaterial3": "1954"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "17120",
+            "ForgeMaterial2": "5136",
+            "ForgeMaterial3": "2345"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "20545",
+            "ForgeMaterial2": "6164",
+            "ForgeMaterial3": "2815"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "24654",
+            "ForgeMaterial2": "7396",
+            "ForgeMaterial3": "3377"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "29584",
+            "ForgeMaterial2": "8875",
+            "ForgeMaterial3": "4052"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "35501",
+            "ForgeMaterial2": "10651",
+            "ForgeMaterial3": "4864"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "42601",
+            "ForgeMaterial2": "12781",
+            "ForgeMaterial3": "5837"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "51123",
+            "ForgeMaterial2": "15336",
+            "ForgeMaterial3": "7003"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "61346",
+            "ForgeMaterial2": "18404",
+            "ForgeMaterial3": "8405"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "72464",
+            "ForgeMaterial2": "21739",
+            "ForgeMaterial3": "9928"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "86957",
+            "ForgeMaterial2": "26087",
+            "ForgeMaterial3": "11913"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "104348",
+            "ForgeMaterial2": "31304",
+            "ForgeMaterial3": "14296"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "125217",
+            "ForgeMaterial2": "37565",
+            "ForgeMaterial3": "17155"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "150261",
+            "ForgeMaterial2": "45078",
+            "ForgeMaterial3": "20586"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "180313",
+            "ForgeMaterial2": "54094",
+            "ForgeMaterial3": "24704"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "216375",
+            "ForgeMaterial2": "64913",
+            "ForgeMaterial3": "29644"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "259651",
+            "ForgeMaterial2": "77896",
+            "ForgeMaterial3": "35572"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "311581",
+            "ForgeMaterial2": "93474",
+            "ForgeMaterial3": "42686"
+          }
+        ],
+        "Prices_Helm": [
+          {
+            "MaxLevel": "2",
+            "ForgeMaterial1": "21",
+            "ForgeMaterial2": "6",
+            "ForgeMaterial3": "2"
+          },
+          {
+            "Level": "3",
+            "ForgeMaterial1": "25",
+            "ForgeMaterial2": "8",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "4",
+            "ForgeMaterial1": "30",
+            "ForgeMaterial2": "9",
+            "ForgeMaterial3": "4"
+          },
+          {
+            "Level": "5",
+            "ForgeMaterial1": "36",
+            "ForgeMaterial2": "10",
+            "ForgeMaterial3": "5"
+          },
+          {
+            "Level": "6",
+            "ForgeMaterial1": "43",
+            "ForgeMaterial2": "13",
+            "ForgeMaterial3": "6"
+          },
+          {
+            "Level": "7",
+            "ForgeMaterial1": "52",
+            "ForgeMaterial2": "16",
+            "ForgeMaterial3": "7"
+          },
+          {
+            "Level": "8",
+            "ForgeMaterial1": "63",
+            "ForgeMaterial2": "18",
+            "ForgeMaterial3": "8"
+          },
+          {
+            "Level": "9",
+            "ForgeMaterial1": "75",
+            "ForgeMaterial2": "23",
+            "ForgeMaterial3": "11"
+          },
+          {
+            "Level": "10",
+            "ForgeMaterial1": "90",
+            "ForgeMaterial2": "27",
+            "ForgeMaterial3": "12"
+          },
+          {
+            "Level": "11",
+            "ForgeMaterial1": "108",
+            "ForgeMaterial2": "32",
+            "ForgeMaterial3": "14"
+          },
+          {
+            "Level": "12",
+            "ForgeMaterial1": "130",
+            "ForgeMaterial2": "39",
+            "ForgeMaterial3": "18"
+          },
+          {
+            "Level": "13",
+            "ForgeMaterial1": "155",
+            "ForgeMaterial2": "46",
+            "ForgeMaterial3": "21"
+          },
+          {
+            "Level": "14",
+            "ForgeMaterial1": "186",
+            "ForgeMaterial2": "56",
+            "ForgeMaterial3": "25"
+          },
+          {
+            "Level": "15",
+            "ForgeMaterial1": "223",
+            "ForgeMaterial2": "67",
+            "ForgeMaterial3": "31"
+          },
+          {
+            "Level": "16",
+            "ForgeMaterial1": "268",
+            "ForgeMaterial2": "80",
+            "ForgeMaterial3": "37"
+          },
+          {
+            "Level": "17",
+            "ForgeMaterial1": "322",
+            "ForgeMaterial2": "97",
+            "ForgeMaterial3": "44"
+          },
+          {
+            "Level": "18",
+            "ForgeMaterial1": "386",
+            "ForgeMaterial2": "116",
+            "ForgeMaterial3": "52"
+          },
+          {
+            "Level": "19",
+            "ForgeMaterial1": "463",
+            "ForgeMaterial2": "139",
+            "ForgeMaterial3": "63"
+          },
+          {
+            "Level": "20",
+            "ForgeMaterial1": "556",
+            "ForgeMaterial2": "167",
+            "ForgeMaterial3": "76"
+          },
+          {
+            "Level": "21",
+            "ForgeMaterial1": "667",
+            "ForgeMaterial2": "200",
+            "ForgeMaterial3": "92"
+          },
+          {
+            "Level": "22",
+            "ForgeMaterial1": "800",
+            "ForgeMaterial2": "240",
+            "ForgeMaterial3": "110"
+          },
+          {
+            "Level": "23",
+            "ForgeMaterial1": "960",
+            "ForgeMaterial2": "288",
+            "ForgeMaterial3": "131"
+          },
+          {
+            "Level": "24",
+            "ForgeMaterial1": "1152",
+            "ForgeMaterial2": "345",
+            "ForgeMaterial3": "157"
+          },
+          {
+            "Level": "25",
+            "ForgeMaterial1": "1383",
+            "ForgeMaterial2": "415",
+            "ForgeMaterial3": "189"
+          },
+          {
+            "Level": "26",
+            "ForgeMaterial1": "1659",
+            "ForgeMaterial2": "497",
+            "ForgeMaterial3": "228"
+          },
+          {
+            "Level": "27",
+            "ForgeMaterial1": "1991",
+            "ForgeMaterial2": "597",
+            "ForgeMaterial3": "273"
+          },
+          {
+            "Level": "28",
+            "ForgeMaterial1": "2389",
+            "ForgeMaterial2": "717",
+            "ForgeMaterial3": "328"
+          },
+          {
+            "Level": "29",
+            "ForgeMaterial1": "2867",
+            "ForgeMaterial2": "860",
+            "ForgeMaterial3": "393"
+          },
+          {
+            "Level": "30",
+            "ForgeMaterial1": "3440",
+            "ForgeMaterial2": "1032",
+            "ForgeMaterial3": "472"
+          },
+          {
+            "Level": "31",
+            "ForgeMaterial1": "4129",
+            "ForgeMaterial2": "1238",
+            "ForgeMaterial3": "566"
+          },
+          {
+            "Level": "32",
+            "ForgeMaterial1": "4954",
+            "ForgeMaterial2": "1486",
+            "ForgeMaterial3": "679"
+          },
+          {
+            "Level": "33",
+            "ForgeMaterial1": "5944",
+            "ForgeMaterial2": "1783",
+            "ForgeMaterial3": "815"
+          },
+          {
+            "Level": "34",
+            "ForgeMaterial1": "7134",
+            "ForgeMaterial2": "2140",
+            "ForgeMaterial3": "977"
+          },
+          {
+            "Level": "35",
+            "ForgeMaterial1": "8560",
+            "ForgeMaterial2": "2568",
+            "ForgeMaterial3": "1172"
+          },
+          {
+            "Level": "36",
+            "ForgeMaterial1": "10272",
+            "ForgeMaterial2": "3082",
+            "ForgeMaterial3": "1407"
+          },
+          {
+            "Level": "37",
+            "ForgeMaterial1": "12327",
+            "ForgeMaterial2": "3698",
+            "ForgeMaterial3": "1689"
+          },
+          {
+            "Level": "38",
+            "ForgeMaterial1": "14792",
+            "ForgeMaterial2": "4437",
+            "ForgeMaterial3": "2026"
+          },
+          {
+            "Level": "39",
+            "ForgeMaterial1": "17750",
+            "ForgeMaterial2": "5325",
+            "ForgeMaterial3": "2431"
+          },
+          {
+            "Level": "40",
+            "ForgeMaterial1": "21301",
+            "ForgeMaterial2": "6390",
+            "ForgeMaterial3": "2919"
+          },
+          {
+            "Level": "41",
+            "ForgeMaterial1": "25561",
+            "ForgeMaterial2": "7669",
+            "ForgeMaterial3": "3502"
+          },
+          {
+            "Level": "42",
+            "ForgeMaterial1": "30674",
+            "ForgeMaterial2": "9202",
+            "ForgeMaterial3": "4202"
+          },
+          {
+            "Level": "43",
+            "ForgeMaterial1": "36808",
+            "ForgeMaterial2": "11043",
+            "ForgeMaterial3": "5043"
+          },
+          {
+            "Level": "44",
+            "ForgeMaterial1": "43478",
+            "ForgeMaterial2": "13043",
+            "ForgeMaterial3": "5957"
+          },
+          {
+            "Level": "45",
+            "ForgeMaterial1": "52174",
+            "ForgeMaterial2": "15652",
+            "ForgeMaterial3": "7148"
+          },
+          {
+            "Level": "46",
+            "ForgeMaterial1": "62609",
+            "ForgeMaterial2": "18783",
+            "ForgeMaterial3": "8577"
+          },
+          {
+            "Level": "47",
+            "ForgeMaterial1": "75130",
+            "ForgeMaterial2": "22539",
+            "ForgeMaterial3": "10293"
+          },
+          {
+            "Level": "48",
+            "ForgeMaterial1": "90157",
+            "ForgeMaterial2": "27047",
+            "ForgeMaterial3": "12351"
+          },
+          {
+            "Level": "49",
+            "ForgeMaterial1": "108188",
+            "ForgeMaterial2": "32457",
+            "ForgeMaterial3": "14822"
+          },
+          {
+            "Level": "50",
+            "ForgeMaterial1": "129825",
+            "ForgeMaterial2": "38948",
+            "ForgeMaterial3": "17786"
+          },
+          {
+            "Level": "51",
+            "ForgeMaterial1": "155790",
+            "ForgeMaterial2": "46737",
+            "ForgeMaterial3": "21343"
+          },
+          {
+            "MinLevel": "52",
+            "ForgeMaterial1": "186949",
+            "ForgeMaterial2": "56084",
+            "ForgeMaterial3": "25612"
+          }
+        ]
+      }
+    }
+  ],
+  "effects": [
+    {
+      "id": "PERK_MONK_SET_WHIRL",
+      "name": "ENCHANTMENT_WHIRL",
+      "description": "SetUiMonk_Brief"
+    },
+    {
+      "id": "PERK_SENTINEL_SET_SUPER_RETURN",
+      "name": "ENCHANTMENT_SUPER_RETURN",
+      "description": "SetUiSentinel_Brief"
+    },
+    {
+      "id": "PERK_WARLOCK_SET_CURSE",
+      "name": "ENCHANTMENT_CORRUPTION",
+      "description": "SetUiWarlock_Brief"
+    },
+    {
+      "id": "PERK_GUARDIAN_SET_PROTECTION",
+      "name": "ENCHANTMENT_BLIZZARD",
+      "description": "SetUiGuardian_Brief"
+    },
+    {
+      "id": "PERK_SKANDA_SET_KARMA",
+      "name": "ENCHANTMEN_KARMA",
+      "description": "SetUi_SKANDA_Brief"
+    },
+    {
+      "id": "PERK_GUST_SET_WIND_MAKER",
+      "name": "ENCHANTMENT_SQUALL",
+      "description": "SetUi_WIND_MAKER_Brief"
+    },
+    {
+      "id": "PERK_DIRECTOR_SET_PLOT_TWIST",
+      "name": "ENCHANTMENT_PLOT_TWIST",
+      "description": "SetUi_DIRECTOR_Brief"
+    },
+    {
+      "id": "PERK_TIME_SHIFT_SET_TIME_SHIFTER",
+      "name": "ENCHANTMENT_TIME_SHIFT",
+      "description": "SetUi_TIME_SHIFTER_Brief"
+    },
+    {
+      "id": "PERK_ARCANE_MARTIAL_ART_SET_NEO_WANDERER",
+      "name": "ENCHANTMENT_ARCANE_MARTIAL_ART",
+      "description": "SetUi_NEO_WANDERER_Brief"
+    },
+    {
+      "id": "PERK_CORDYCEPS_FUNGUS_SET",
+      "name": "ENCHANTMENT_CORDYCEPS",
+      "description": "SetUi_FUNGUS_SET_Brief"
+    },
+    {
+      "id": "PERK_MAGMA_VOLCANO_SET",
+      "name": "ENCHANTMENT_MAGMA",
+      "description": "SetUi_VOLCANO_SET_Brief"
+    },
+    {
+      "id": "PERK_KARCER_HUNGER_SET",
+      "name": "ENCHANTMENT_HUNGER",
+      "description": "SetUi_KARCER_SET_Brief"
+    }
+  ]
+}

@@ -1,0 +1,291 @@
+{
+  "profiles": 35,
+  "velocity_enabled_profiles": 24,
+  "velocity_enabled_placements": 44,
+  "velocity_arenas": 20,
+  "size_enabled_profiles": [
+    "moth2",
+    "moth"
+  ],
+  "rotation_enabled_profiles": [
+    "leafs",
+    "leafs_orange",
+    "leafs_orange_small",
+    "leafs_red",
+    "leafs_red_small",
+    "leafs_s",
+    "leafs_small"
+  ],
+  "linear_curve_profiles": [
+    "smoke",
+    "smoke_battlefield2",
+    "smoke_battlefield"
+  ],
+  "bindings": [
+    {
+      "arena": "abundant_factory",
+      "layer": 2,
+      "index": 1,
+      "name": "dust3"
+    },
+    {
+      "arena": "abundant_factory",
+      "layer": 3,
+      "index": 1,
+      "name": "village_garbage"
+    },
+    {
+      "arena": "battlefield",
+      "layer": 2,
+      "index": 0,
+      "name": "smoke_battlefield"
+    },
+    {
+      "arena": "battlefield",
+      "layer": 2,
+      "index": 2,
+      "name": "smoke_battlefield2"
+    },
+    {
+      "arena": "burning_town",
+      "layer": 3,
+      "index": 1,
+      "name": "spark_fire1"
+    },
+    {
+      "arena": "dark_room",
+      "layer": 2,
+      "index": 0,
+      "name": "dust2"
+    },
+    {
+      "arena": "dark_room",
+      "layer": 3,
+      "index": 0,
+      "name": "dust2"
+    },
+    {
+      "arena": "emerald_forest",
+      "layer": 2,
+      "index": 1,
+      "name": "dust"
+    },
+    {
+      "arena": "factory",
+      "layer": 1,
+      "index": 0,
+      "name": "factory_smoke"
+    },
+    {
+      "arena": "factory",
+      "layer": 1,
+      "index": 1,
+      "name": "factory_smoke_small"
+    },
+    {
+      "arena": "factory",
+      "layer": 3,
+      "index": 3,
+      "name": "factory_particles"
+    },
+    {
+      "arena": "flowers_field",
+      "layer": 3,
+      "index": 1,
+      "name": "flowers_dust_yellow"
+    },
+    {
+      "arena": "flowers_field",
+      "layer": 3,
+      "index": 2,
+      "name": "flowers_dust_red"
+    },
+    {
+      "arena": "freeze_raid",
+      "layer": 4,
+      "index": 0,
+      "name": "snow"
+    },
+    {
+      "arena": "freeze_raid",
+      "layer": 4,
+      "index": 1,
+      "name": "snow"
+    },
+    {
+      "arena": "freeze_raid",
+      "layer": 4,
+      "index": 2,
+      "name": "snow"
+    },
+    {
+      "arena": "freeze_raid",
+      "layer": 4,
+      "index": 3,
+      "name": "snow"
+    },
+    {
+      "arena": "freeze_raid0",
+      "layer": 4,
+      "index": 0,
+      "name": "snow"
+    },
+    {
+      "arena": "freeze_raid0",
+      "layer": 4,
+      "index": 1,
+      "name": "snow"
+    },
+    {
+      "arena": "freeze_raid0",
+      "layer": 4,
+      "index": 2,
+      "name": "snow"
+    },
+    {
+      "arena": "freeze_raid0",
+      "layer": 4,
+      "index": 3,
+      "name": "snow"
+    },
+    {
+      "arena": "fuji",
+      "layer": 3,
+      "index": 2,
+      "name": "snow"
+    },
+    {
+      "arena": "ice_cave",
+      "layer": 1,
+      "index": 1,
+      "name": "ice_cave_snow"
+    },
+    {
+      "arena": "ice_cave",
+      "layer": 2,
+      "index": 1,
+      "name": "ice_cave_snow"
+    },
+    {
+      "arena": "new_year_dojo",
+      "layer": 0,
+      "index": 1,
+      "name": "snow"
+    },
+    {
+      "arena": "ruins_village",
+      "layer": 0,
+      "index": 1,
+      "name": "dust3"
+    },
+    {
+      "arena": "ruins_village",
+      "layer": 2,
+      "index": 1,
+      "name": "dust3"
+    },
+    {
+      "arena": "ruins_village_small",
+      "layer": 0,
+      "index": 1,
+      "name": "dust3"
+    },
+    {
+      "arena": "ruins_village_small",
+      "layer": 2,
+      "index": 1,
+      "name": "dust3"
+    },
+    {
+      "arena": "sakura",
+      "layer": 2,
+      "index": 1,
+      "name": "leafs_s"
+    },
+    {
+      "arena": "sakura",
+      "layer": 3,
+      "index": 0,
+      "name": "leafs_s"
+    },
+    {
+      "arena": "sakura",
+      "layer": 3,
+      "index": 1,
+      "name": "leafs_s"
+    },
+    {
+      "arena": "snowy_peak",
+      "layer": 4,
+      "index": 2,
+      "name": "snow_peak"
+    },
+    {
+      "arena": "stone_dragon",
+      "layer": 2,
+      "index": 1,
+      "name": "stone_dragon_ash1"
+    },
+    {
+      "arena": "stone_dragon",
+      "layer": 2,
+      "index": 2,
+      "name": "stone_dragon_ash2"
+    },
+    {
+      "arena": "village",
+      "layer": 3,
+      "index": 3,
+      "name": "village_garbage"
+    },
+    {
+      "arena": "village",
+      "layer": 3,
+      "index": 4,
+      "name": "village_foliage"
+    },
+    {
+      "arena": "volcano",
+      "layer": 1,
+      "index": 0,
+      "name": "smoke"
+    },
+    {
+      "arena": "volcano",
+      "layer": 3,
+      "index": 1,
+      "name": "ash"
+    },
+    {
+      "arena": "volcano",
+      "layer": 3,
+      "index": 2,
+      "name": "ash2"
+    },
+    {
+      "arena": "volcano",
+      "layer": 4,
+      "index": 1,
+      "name": "ash"
+    },
+    {
+      "arena": "volcano",
+      "layer": 4,
+      "index": 2,
+      "name": "ash2"
+    },
+    {
+      "arena": "volcano",
+      "layer": 4,
+      "index": 3,
+      "name": "volcano_garbage"
+    },
+    {
+      "arena": "vulcan_raid",
+      "layer": 3,
+      "index": 3,
+      "name": "spark_fire2"
+    }
+  ],
+  "notes": "Offsets inferred from stripped source data; validated 11-curve block, seven zero orbital/offset/radial curves and constant unit speed modifier for all 35. Original XYZ linear values preserved. Runtime uses analytical unweighted Hermite integral, x / -y projection; nonzero start speed direction and disabled-velocity drift remain reconstructed. Noise, shape direction, Unity RNG, full 3D and Android validation pending."
+}

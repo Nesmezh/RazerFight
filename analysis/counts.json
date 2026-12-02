@@ -1,0 +1,13 @@
+{
+  "zones": 3,
+  "battles": 4,
+  "fights": 6,
+  "items": 938,
+  "moves": 1548,
+  "quests": 312,
+  "xml_parsed": 229,
+  "bundle_objects": 37463,
+  "bundle_texture2d": 3650,
+  "bundle_audio_clip": 1502,
+  "bundle_textassets": 3480
+}

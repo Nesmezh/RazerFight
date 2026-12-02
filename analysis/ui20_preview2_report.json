@@ -1,0 +1,10 @@
+{
+  "source_panel_records": 14,
+  "original_equipment_screen_sprites_checked": 22,
+  "normalized_layout_checks": 9,
+  "source_animation_curves_restored": false,
+  "rust_compilation_tested": false,
+  "android_tested": false,
+  "layout": "reconstructed open states from recovered dimensions",
+  "forge": "local deterministic test; not original economy"
+}

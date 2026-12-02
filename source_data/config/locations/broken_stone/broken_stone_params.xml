@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Root Music="6|7" Color="0x00000B" Wall="200" Floor="80" Width="1936" Height="512">
+    <Layer Type="1" Factor="0.40" Atlas="background_1">
+    <Image X="0" Y="-15" ClassName="background_1" Width="1424" Height="512" IsOpaque="1"/>
+  </Layer>
+  <Layer Type="1" Factor="0.50" Atlas="layer1_1">
+    <Image X="0" Y="-15" ClassName="layer1_1" Width="1450" Height="512"/>
+  </Layer>
+  <Layer Type="1" Factor="0.60" Atlas="layer_2_1">
+    <Image X="0" Y="-15" ClassName="layer_2_1" Width="1650" Height="500"/>
+  </Layer>
+    <Layer Type="2" Factor="1">
+        <ModelsViewer PlayerPositionX="868" PlayerPositionY="-94" EnemyPositionX="1068" EnemyPositionY="-94"/>
+        </Layer>
+        <Layer Type="1" Factor="1" Atlas="no" Scaling="1">
+        <Image X="-896" Y="210" ClassName="floor1" Width="256" Height="120"/>
+        <Image X="-640" Y="210" ClassName="floor1" Width="256" Height="120"/>
+        <Image X="-384" Y="210" ClassName="floor2" Width="256" Height="120"/>
+        <Image X="-128" Y="210" ClassName="floor1" Width="256" Height="120"/>
+        <Image X="128" Y="210" ClassName="floor2" Width="256" Height="120"/>
+        <Image X="384" Y="210" ClassName="floor1" Width="256" Height="120"/>
+        <Image X="640" Y="210" ClassName="floor2" Width="256" Height="120"/>
+        <Image X="896" Y="210" ClassName="floor2" Width="256" Height="120"/>
+        <Image X="-774" Y="-65" ClassName="left" Width="400" Height="680" />
+        <Image X="773" Y="-65" ClassName="right" Width="400" Height="680" />
+        <Image X="0" Y="752" ClassName="pixel_1" Width="20" Height="4" Color="0x000000" IsOpaque="1" />
+      </Layer>
+</Root>

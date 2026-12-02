@@ -1,0 +1,26 @@
+{
+  "shop": {
+    "source": "level4",
+    "path_id": 215,
+    "parent": 209,
+    "relative": [
+      0.058823529411764705,
+      0.07,
+      0.8823529411764706,
+      0.86
+    ],
+    "source_name": "TableView"
+  },
+  "inventory": {
+    "source": "level7",
+    "path_id": 215,
+    "parent": 246,
+    "relative": [
+      0.057736720554272515,
+      0.07403846153846154,
+      0.8845265588914549,
+      0.8519230769230769
+    ],
+    "source_name": "SealsTableView"
+  }
+}

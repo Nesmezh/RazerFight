@@ -1,0 +1,36 @@
+{
+  "moves": 1495,
+  "moves_with_sound": 1132,
+  "cues": 5028,
+  "mapped_references": 8809,
+  "references": 8841,
+  "missing_names": {
+    "sfx_wpn_axe_hit_06": 7,
+    "sfx_vo_june_dark_heavy_attack_04": 4,
+    "sfx_vo_june_dark_heavy_attack_05": 4,
+    "snd_m_pl_attack8": 1,
+    "snd_sf8_m_pl_attack8": 1,
+    "snd_f_pl_attack8": 1,
+    "snd_sf8_f_pl_attack8": 1,
+    "snd_low_pl_attack8": 1,
+    "snd_sf8_low_pl_attack8": 1,
+    "snd_ability_root_start": 1,
+    "       ": 1,
+    "snd_super_hit3": 4,
+    "snd_multibow_hit": 2,
+    "snd_swish_nunchaku1": 1,
+    "snd_swish_nunchaku2": 1,
+    "snd_swish_nunchaku3": 1
+  },
+  "duplicate_moves": [
+    "LynxStartStance-Left",
+    "LynxToyingWithFoodPlayer",
+    "Win_Lynx"
+  ],
+  "stage_tracks": 56,
+  "unresolved_music": [
+    "rf2"
+  ],
+  "arena_tracks": 84,
+  "available_arenas_with_music": 52
+}

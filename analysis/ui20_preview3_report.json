@@ -1,0 +1,12 @@
+{
+  "recipe_groups": 3,
+  "mythic_ids": 12,
+  "native_equipment_slots": 60,
+  "original_price_rows": 765,
+  "localization_languages_checked": 2,
+  "source_geometry_records": 18,
+  "original_pause_settings_sprite_hashes": 10,
+  "panel_bounds_checks": 9,
+  "vfx_sequence_references": 12,
+  "limitations": "Data/static checks only; original economy and dynamic UI not reproduced; Rust and Android runtime untested."
+}

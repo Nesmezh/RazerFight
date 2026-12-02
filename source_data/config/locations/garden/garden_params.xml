@@ -1,0 +1,44 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Root Color="0x000000" Wall="135" Floor="82" Width="1537" Height="512">
+  <Layer Scaling="1" Type="1" Factor="0.10" Atlas="garden_1">
+    <Image X="0" Y="-50" ClassName="bg" Width="3074" Height="1090" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.22" Atlas="garden_3">
+    <Image X="-60" Y="-11" ClassName="trees_behind" Width="2866" Height="1024" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.36" Atlas="garden_3">
+    <Image X="-170" Y="181" ClassName="river" Width="3074" Height="360" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.3" Atlas="garden_3">
+    <Image X="390" Y="-50" ClassName="trees_behind_2" Width="1546" Height="1024" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.36" Atlas="garden_2">
+    <Image X="-74" Y="28" ClassName="bridge_mountains" Width="2688" Height="850" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.39" Atlas="garden_2">
+    <Image X="376" Y="-9" ClassName="distant_bushes" Width="1686" Height="1024" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.43" Atlas="garden_2">
+    <Image X="490" Y="-22" ClassName="near_building" Width="1300" Height="806" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.48" Atlas="garden_2">
+    <Image X="-543" Y="50" ClassName="bush_left" Width="1400" Height="964" />
+    <Image X="488" Y="4" ClassName="bush_right" Width="1232" Height="1024" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.55" Atlas="garden_2">
+    <Image X="-373" Y="-85" ClassName="tree_left" Width="1400" Height="964" />
+    <Image X="491" Y="-85" ClassName="tree_right" Width="1236" Height="1000" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="1">
+    <NewParticleEffect X="-220" Y="-280" ClassName="leafs_dojo" />
+  </Layer>
+  <Layer Type="2" Factor="1">
+    <ModelsViewer PlayerPositionX="668" PlayerPositionY="-94" EnemyPositionX="868" EnemyPositionY="-94" />
+  </Layer>
+  <Layer Type="1" Factor="1" Atlas="garden_1" Scaling="1">
+    <Image X="0" Y="77" ClassName="arena" Width="3074" Height="868" />
+  </Layer>
+  <Layer Type="1" Factor="1.1" Atlas="garden_3" Scaling="1">
+    <Image X="0" Y="245" ClassName="blur" Width="3074" Height="1024" />
+  </Layer>
+</Root>

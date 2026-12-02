@@ -1,0 +1,757 @@
+{
+  "textures": {
+    "mgc_magic_arcane_martial_art_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": -8781649136683144349,
+      "size": [
+        512,
+        1024
+      ],
+      "file": "magic/mgc_magic_arcane_martial_art_low_preview.png",
+      "sha256": "f2b95dd3c14ba5a66f47bf9cf28c0a3904555260492b0fcadcdc37807e4420cc",
+      "atlas_sha256": "f773654ff420f8963654b01882a9b4636e044e6e1a9e8f84e172f2c49c849ab3"
+    },
+    "effect_electricity_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": -7644053472420552329,
+      "size": [
+        1024,
+        1024
+      ],
+      "file": "magic/effect_electricity_low_preview.png",
+      "sha256": "30882d88082118f64461b28de79d9aecb99c9c183c8017f378410e4ca9a2aa5e",
+      "atlas_sha256": "05e1ec8ceb5afcfee01d36581e84368b411e2bf4deb6a9985464c2dee72c28cb"
+    },
+    "mgc_magic_nrtyu_scythe_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": -6718979338811777714,
+      "size": [
+        1024,
+        1024
+      ],
+      "file": "magic/mgc_magic_nrtyu_scythe_low_preview.png",
+      "sha256": "dd98f384e38cab1fffdb7ef9c714e33a92264e1f86dca9a17ea8cd303308c1da",
+      "atlas_sha256": "d16caf0e322d311879232aa1db7e62cb911214d28b64b7426e1d0d346f173599"
+    },
+    "mgc_magic_fire_splash_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": -5919123892087237731,
+      "size": [
+        128,
+        1024
+      ],
+      "file": "magic/mgc_magic_fire_splash_middle_low_preview.png",
+      "sha256": "664331695f28db72f042c830168f92a3757974a7759b595194484b09e706194b",
+      "atlas_sha256": "d5b74ff2b70fd609dacbba2b299ab1ba627b2f0439fb3dc82859ffe03a236322"
+    },
+    "mgc_effect_cold_aura_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": -4870333143818917245,
+      "size": [
+        512,
+        1024
+      ],
+      "file": "magic/mgc_effect_cold_aura_low_preview.png",
+      "sha256": "00a52c9fe042e016fae676ddd2b3ee68c9c352f2da8040b2463679ea096f3223",
+      "atlas_sha256": "54e6bff94e8107ffb99ce2f11fd02836068cb1f2feaf6ae24469b6fb5d48c1fd"
+    },
+    "mgc_magic_tiger_ball_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": -4778980440903133804,
+      "size": [
+        128,
+        128
+      ],
+      "file": "magic/mgc_magic_tiger_ball_middle_low_preview.png",
+      "sha256": "038bdd2bc4897074c1f014dbe6e4b14cd7e31c866530afd3e4adc763002a5fb1",
+      "atlas_sha256": "96ca074c667475e92744a81df7c549878f0f4d088cb92847fc83856ea4fa24ea"
+    },
+    "magic_windball_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": -4242427250062429906,
+      "size": [
+        512,
+        512
+      ],
+      "file": "magic/magic_windball_middle_low_preview.png",
+      "sha256": "243f694e4a30d807057f4e0841efb576ff534fce73d24c0f69e495bf900f3720",
+      "atlas_sha256": "571e7fb46bee09f7aaabf1df605c4a5a09f32af67a8974140cc41a9201ddb81e"
+    },
+    "mgc_effect_fire_aura_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": -2582142773755433173,
+      "size": [
+        512,
+        1024
+      ],
+      "file": "magic/mgc_effect_fire_aura_low_preview.png",
+      "sha256": "e98dedca519f05044226f893390c575483b31700a0246c54a97ab9e63210af52",
+      "atlas_sha256": "bce2c2a2f6151bda63c8ed7fcf90c2117873369230dfd8e07b23fe235d4ac5a5"
+    },
+    "mgc_magic_bomb_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": -1828081917181308632,
+      "size": [
+        128,
+        128
+      ],
+      "file": "magic/mgc_magic_bomb_middle_low_preview.png",
+      "sha256": "3a3e2c9bbd45798de25bdadbf8c1d783240a9cdc1164f7a7817c75e77dd59386",
+      "atlas_sha256": "5293ea10bb9018dd2387f42c3925cd488de78fe2a3600e842e27275f445e14b4"
+    },
+    "mgc_magic_flower_stun_middle_1_vfx_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": -1679360904214598228,
+      "size": [
+        128,
+        128
+      ],
+      "file": "magic/mgc_magic_flower_stun_middle_1_vfx_low_preview.png",
+      "sha256": "098e78ddcf5013ddec0fe72a11769dc39a3910ef1d8097fd8214f3c59b07c618",
+      "atlas_sha256": "a9d965ee692ddd54b94d6f77af666f890e97502c0944bf34d14b79a980bc97af"
+    },
+    "mgc_magic_ice_ball_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": -354996421203886282,
+      "size": [
+        512,
+        512
+      ],
+      "file": "magic/mgc_magic_ice_ball_middle_low_preview.png",
+      "sha256": "c4858140e9977e20006685eb9d754625f21ce5941d3a5cff20aa9e3540eafb91",
+      "atlas_sha256": "0e8c024f04925e030640a73f9270f04d3e7225ce036ce4682dadd4382601e6bf"
+    },
+    "mgc_effect_lightning_end_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": 1553250612804849104,
+      "size": [
+        256,
+        1024
+      ],
+      "file": "magic/mgc_effect_lightning_end_low_preview.png",
+      "sha256": "eeef88bf14010271245c4e5a7b116e9fbbab44802f6ace2e039d7945cac61ab1",
+      "atlas_sha256": "94d9ad2293f5b352da819e3e5385a0ad1fe04f42f7f36d17e0e8d57de2bcc1de"
+    },
+    "magic_vodoo_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": 3251312674276797175,
+      "size": [
+        512,
+        128
+      ],
+      "file": "magic/magic_vodoo_middle_low_preview.png",
+      "sha256": "9efaafd01f84483e2a1e1b2f04c5918cecf13e76df489783dd00759df7830958",
+      "atlas_sha256": "d77ec664533069db66e89833abaff5339d7b25a75b49de0228b781261b9cf17a"
+    },
+    "mgc_magic_wind_wave_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": 3554177877578498178,
+      "size": [
+        256,
+        64
+      ],
+      "file": "magic/mgc_magic_wind_wave_middle_low_preview.png",
+      "sha256": "77101e925c1654633b72a3fe5233a1144650a4d46732af06b3525d0875f7e9be",
+      "atlas_sha256": "f788e0efe7359776e8f060d4f9b2d4f6f391ec8eca487d53765acb34e56a9563"
+    },
+    "mgc_magic_spirit_pillar_start_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": 4576353612487097028,
+      "size": [
+        1024,
+        1024
+      ],
+      "file": "magic/mgc_magic_spirit_pillar_start_low_preview.png",
+      "sha256": "c052c5f9f36c5da112d919a5e5fddac4d945cce9980e99d84ce4ba207c673cc7",
+      "atlas_sha256": "57b891d31db0527ec14929b5ea29785b346d1ee8f54583676d67d19257b2eaa6"
+    },
+    "mgc_effect_black_hand_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": 4646399450975692135,
+      "size": [
+        1024,
+        1024
+      ],
+      "file": "magic/mgc_effect_black_hand_low_preview.png",
+      "sha256": "854826448d26b02ece222957d287b8cf90c8ab3ee59151e9052115007bd57f94",
+      "atlas_sha256": "cfbb914af278effca6faac0170b1d1e97ef573e84753bf91f224e78af629f95c"
+    },
+    "mgc_magic_sun_loop_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": 5506345729965221103,
+      "size": [
+        512,
+        512
+      ],
+      "file": "magic/mgc_magic_sun_loop_low_preview.png",
+      "sha256": "5400ea99790e4315bbe5a772dc766578fd568e8311ff19618ff6b23dd6e2f43c",
+      "atlas_sha256": "a734dc9930b5e6946a502b93e92f46ac3cf3ec8a687fd6adeb03598701e6ce06"
+    },
+    "magic_snowball_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": 7522399352468700614,
+      "size": [
+        256,
+        1024
+      ],
+      "file": "magic/magic_snowball_middle_low_preview.png",
+      "sha256": "3cad6cf9cf9623299618eeb16c7ee18d214ef699a0ef5ea6bff24a04612931dd",
+      "atlas_sha256": "8776a0e8c2e3bd2ef6cc3160b4381407a51fb3dac9fac58e1a476b0e5d4417dd"
+    },
+    "mgc_magic_snow_cloud_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": 8360135152437056080,
+      "size": [
+        512,
+        512
+      ],
+      "file": "magic/mgc_magic_snow_cloud_low_preview.png",
+      "sha256": "dd1cfd65fb7cbd4682aee881b59eb830bba5d98867e30cecad503f87882838d7",
+      "atlas_sha256": "418cd9f9d96984d730ee6b306b9de44110d4321eddfd565144b331765c9db8cc"
+    },
+    "mgc_arcane_ball_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS",
+      "path_id": 8664161940828685802,
+      "size": [
+        512,
+        512
+      ],
+      "file": "magic/mgc_arcane_ball_low_preview.png",
+      "sha256": "12e339b928fd3e583124a10d87a6e583d38af3a6ffc4f4fb04e0104d8aa15399",
+      "atlas_sha256": "da24ade70f42346a379eb2c441eb29ffea611ac9616311848a52098e0bbebc1f"
+    },
+    "mgc_volcano_magma_loop_vfx_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/VOLCANO_SET",
+      "path_id": -1773586653839187111,
+      "size": [
+        512,
+        1024
+      ],
+      "file": "magic/mgc_volcano_magma_loop_vfx_low_preview.png",
+      "sha256": "ce32be97c2118212e41d1b0406093f4f70612886b987aee487d10c0d8dcfd921",
+      "atlas_sha256": "b883dfafaaf980c1c013d1691db66c8830bb45a2fcb20416ae743352e15350d7"
+    },
+    "effect_heal_loop": {
+      "source": "assets/sfml_data/gamedata/bundles/EVENTS/BERSTUUK",
+      "path_id": 3083802059634969219,
+      "size": [
+        800,
+        1200
+      ],
+      "file": "magic/effect_heal_loop_preview.png",
+      "sha256": "11a899a22eec678ead60012d8e85d3e801012617d5013527906e24de2e6360f2",
+      "atlas_sha256": "7197b8cf178635450f88a4bec5a40b7c6e4661fe1ab180a0d0cdc51134a79aed"
+    },
+    "mgc_death_aura_idle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/EVENTS/MA_FEST_26",
+      "path_id": 6361771531505300174,
+      "size": [
+        512,
+        1024
+      ],
+      "file": "magic/mgc_death_aura_idle_low_preview.png",
+      "sha256": "94570b1b4420f9870961d555385a7bc750ac2b82dd0bfced7e4df52788e9dbc3",
+      "atlas_sha256": "c3f7ea080f315acb1ff4e92286b24257d90a997ce3a5678defcc1ad5fd3552b4"
+    },
+    "mgc_effect_hitting_the_ground_loop_low": {
+      "source": "assets/sfml_data/gamedata/bundles/EVENTS/MA_FEST_26",
+      "path_id": 7645346023381948966,
+      "size": [
+        512,
+        1024
+      ],
+      "file": "magic/mgc_effect_hitting_the_ground_loop_low_preview.png",
+      "sha256": "6929e867464b7209579e23cb4396b851fe57be7354a28a5a7213b4e668b06a98",
+      "atlas_sha256": "a9551031c477ee9a7147ff0ffd6f1ae487bf8d9fbb54cdfce2510ccb89e2d77f"
+    },
+    "mgc_ray_loop_low": {
+      "source": "assets/sfml_data/gamedata/bundles/OFFERS/WEEKLY_OFFER_20_FUTURIST_MAGIC",
+      "path_id": -4605146010014435204,
+      "size": [
+        1024,
+        1024
+      ],
+      "file": "magic/mgc_ray_loop_low_preview.png",
+      "sha256": "a1d3a7c26a73920232ec68186d443c5ed9e9a3c6148461bf723c4534bdfd6750",
+      "atlas_sha256": "cf24fb752f559189c5c6e5837df9077a8589c90d943b1a983a8d5a536b82637e"
+    },
+    "mgc_effect_fireball_Kanade_loop_low": {
+      "source": "assets/sfml_data/gamedata/bundles/OFFERS/WEEKLY_OFFER_23_PINK_ENERGYBALL_MAGIC",
+      "path_id": 6630862913967929840,
+      "size": [
+        512,
+        512
+      ],
+      "file": "magic/mgc_effect_fireball_Kanade_loop_low_preview.png",
+      "sha256": "48d9872426dda6c2fed65576d336e03b6f0d18b8ff7c90ec4c096f9f9f2d5b85",
+      "atlas_sha256": "3e423086b0d6156bc1024910449fc812520d6e3db864a8c40b7e6fb28220222f"
+    },
+    "mgc_Helios_magic_beam_low": {
+      "source": "assets/sfml_data/gamedata/bundles/OFFERS/WEEKLY_OFFER_28_MAGIC_GAZEOFTHEVOID",
+      "path_id": -6439032543822900194,
+      "size": [
+        1024,
+        1024
+      ],
+      "file": "magic/mgc_Helios_magic_beam_low_preview.png",
+      "sha256": "66c3be30ec5cb6bd52fc209fa1f5aa6d8a7ad838dc4ea3e6b6dff05582055c93",
+      "atlas_sha256": "f4faddd667d9e24943aec63e4fca32e166bd951f395557f05418786b58462ee8"
+    },
+    "mgc_cosmic_bomb_low": {
+      "source": "assets/sfml_data/gamedata/bundles/OFFERS/WEEKLY_OFFER_31_MAGIC_BOMB_SEED_OF_CREATION",
+      "path_id": -1186307524230315216,
+      "size": [
+        1024,
+        1024
+      ],
+      "file": "magic/mgc_cosmic_bomb_low_preview.png",
+      "sha256": "dc4cd1bd027d79f197a2285ac70369d32b56a443daeda35d796ea1f903aef9a1",
+      "atlas_sha256": "89c3eb822694d46a2e672a9a2f6b856133fe0fadfee048cb39b24116789f7cf5"
+    },
+    "mgc_magic_songofthetide_idle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/OFFERS/WEEKLY_OFFER_36_MAGIC_SONG_OF_THE_TIDE_25",
+      "path_id": -2613908635059142831,
+      "size": [
+        512,
+        256
+      ],
+      "file": "magic/mgc_magic_songofthetide_idle_low_preview.png",
+      "sha256": "d5273626b08baa79929657160cbee2fde68b056888d7e45e365217170ebb6e7a",
+      "atlas_sha256": "4fbda5e24c826fc4f0b325838e2e8567087acf167037d9c59a23d2d647ab890b"
+    },
+    "magic_lagoon_ball_middle": {
+      "source": "assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/EXTRAS",
+      "path_id": 1837705200737875985,
+      "size": [
+        256,
+        256
+      ],
+      "file": "magic/magic_lagoon_ball_middle_preview.png",
+      "sha256": "f8fccacdef58d27a4d32a8191f75ec9e3707a232504f4e478c2775867c0923ce",
+      "atlas_sha256": "5629453122ec98df821a76ba6c7387911df8dd3c55b0fb67f3ad237c70775c8a"
+    },
+    "magic_wave_pink_middle": {
+      "source": "assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/EXTRAS_3",
+      "path_id": -5344593865955119999,
+      "size": [
+        256,
+        128
+      ],
+      "file": "magic/magic_wave_pink_middle_preview.png",
+      "sha256": "d963151a690e9119ce9e3f42eb53e7aebeffa2ab56c50f2b99527f8e08802d7b",
+      "atlas_sha256": "5e9ba6adc9158ca297ad4cadcd117c851a57151a382fb9a1826caa1aad94bf45"
+    },
+    "mgc_water_wave_loop_low": {
+      "source": "assets/sfml_data/gamedata/bundles/SETS/AZTEC_24",
+      "path_id": -4417389376214611288,
+      "size": [
+        512,
+        256
+      ],
+      "file": "magic/mgc_water_wave_loop_low_preview.png",
+      "sha256": "d4109189cd5f78f12fee7c5651dba3cdf5cfa2183f4e000807b386bdb48aad75",
+      "atlas_sha256": "23b1a39fc12dcf39a2a6c7838dcf98088f046a1707230c57d14ed0d9b20f436a"
+    },
+    "mgc_forest_magic_loop_vfx_low": {
+      "source": "assets/sfml_data/gamedata/bundles/SETS/FOREST_DEMON_25",
+      "path_id": 7973657427479323966,
+      "size": [
+        256,
+        256
+      ],
+      "file": "magic/mgc_forest_magic_loop_vfx_low_preview.png",
+      "sha256": "32f2036211f0d3803dbba32c6b6ecb27fcc0bfe754bd372ca7940d69573c4107",
+      "atlas_sha256": "c18a7c518e7cdda526521e48fa31761cbbb735b5d9ae9b6ad65c951e05d7ff24"
+    },
+    "mgc_mushroom_loop_static_low": {
+      "source": "assets/sfml_data/gamedata/bundles/SETS/FUNGUS_SET",
+      "path_id": 672227410702677240,
+      "size": [
+        512,
+        1024
+      ],
+      "file": "magic/mgc_mushroom_loop_static_low_preview.png",
+      "sha256": "2dceb0d367dae04e123d13a99128886859c05668880b1add71b6d4a442ee0176",
+      "atlas_sha256": "13f66b31468e63869959ac9d377fdc8d58e43b3ad3bffc1e4e3a56e8a0d240b4"
+    },
+    "mgc_hw24_cards_tower_vfx_low": {
+      "source": "assets/sfml_data/gamedata/bundles/SETS/HW_24",
+      "path_id": 6191257842938656905,
+      "size": [
+        128,
+        64
+      ],
+      "file": "magic/mgc_hw24_cards_tower_vfx_low_preview.png",
+      "sha256": "4a98543292933bf75827635544b6cb48b16d1a4c9d91efd53f2b8ca14528f33d",
+      "atlas_sha256": "076526e101026d4eaadc498b6eb8210edbdde96b024b2d8fd265a073904c7eb0"
+    },
+    "mgc_effect_bomb_low": {
+      "source": "assets/sfml_data/gamedata/bundles/SF3/nekki_fest_26_17_47_17_12_11_2026_509f1837ca1ee02b5df6bc6d2f9759fc",
+      "path_id": 3793737955825355999,
+      "size": [
+        512,
+        512
+      ],
+      "file": "magic/mgc_effect_bomb_low_preview.png",
+      "sha256": "fead9862daae00ac4b307f2f4d577cefe871896c7ea68cc86bc750951542d3ba",
+      "atlas_sha256": "3e919409383d866c54625a178b7c5a8f2cda8a66e86b8e9e4321066d7189d15c"
+    },
+    "mgc_magic_lightning_arrow_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_2",
+      "path_id": 8456831260116418868,
+      "size": [
+        256,
+        64
+      ],
+      "file": "magic/mgc_magic_lightning_arrow_middle_low_preview.png",
+      "sha256": "59707fe88db689a6fc2e7a18e7d35ffc5cbe397694b5636d061be69efbd68dd8",
+      "atlas_sha256": "1554f309a76af17e68132804e4efb5bbf3a23cf96c394cb24655dbfeb6c7648e"
+    },
+    "mgc_magic_mass_bomb_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_3",
+      "path_id": -8651064970620653041,
+      "size": [
+        256,
+        1024
+      ],
+      "file": "magic/mgc_magic_mass_bomb_middle_low_preview.png",
+      "sha256": "2498b0d8cac5688b5007693d8aef24650d79207a301e2af3f99b0fa4fadf1390",
+      "atlas_sha256": "40407d722333b8c3948d00cff79c71897247c7780b80a33cb43f565df216d996"
+    },
+    "mgc_magic_fireball_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_3",
+      "path_id": -6473964039692328221,
+      "size": [
+        512,
+        256
+      ],
+      "file": "magic/mgc_magic_fireball_middle_low_preview.png",
+      "sha256": "9ca9e768df3b4ab00173292ea3aa51108cd77d708b7855a262c5f0043aeceb7e",
+      "atlas_sha256": "c710ee5c10fb350cdae1b1e900a89a91856f92efbe80f7527f8ec59984f64c56"
+    },
+    "mgc_magic_wave_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_6",
+      "path_id": 237780993594513804,
+      "size": [
+        128,
+        64
+      ],
+      "file": "magic/mgc_magic_wave_middle_low_preview.png",
+      "sha256": "e5f97b4ad15b652a24dfcffd62e4abb48665e1daeb1fee46cdf879c5300c94e5",
+      "atlas_sha256": "4efa55fc732b2b0a5c642f2ab89a5ca4b49450607d4e2661fb7ddcf853b76033"
+    },
+    "mgc_effect_energy_pillar_start_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_3",
+      "path_id": -1749630855413970723,
+      "size": [
+        512,
+        256
+      ],
+      "file": "magic/mgc_effect_energy_pillar_start_low_preview.png",
+      "sha256": "97023eef425cf34dd6010a2cffb8653ebf974b5684072889b84cc3424b8338ad",
+      "atlas_sha256": "9735a46e55c11f276a4a2be000f6c0f313685e44ac7dec028b8d003192891b1b"
+    },
+    "mgc_magic_mind_throw_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_3",
+      "path_id": 8614234950414336805,
+      "size": [
+        1024,
+        512
+      ],
+      "file": "magic/mgc_magic_mind_throw_middle_low_preview.png",
+      "sha256": "0a800213e8c0cf083e5fda3bf45e1064d9f797e38ce37ad8df20c091f1bc9e49",
+      "atlas_sha256": "084b5ab1304c59a516c5370b6225aa70b2a09cb76df5837772d32b522b9dd92f"
+    },
+    "mgc_saturn_projectile_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -8755617137996564478,
+      "size": [
+        1024,
+        128
+      ],
+      "file": "magic/mgc_saturn_projectile_low_preview.png",
+      "sha256": "f74497f95655acb1086c2b7a9881fd8f179746d336ba2d72a5fd495bd3dd8d31",
+      "atlas_sha256": "ef643e3a7860d73d9f6d3c206a018fe46b9726d98d060cfddd1ca53845d23851"
+    },
+    "mgc_magic_earth_quake_end_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -8642615659289548037,
+      "size": [
+        512,
+        128
+      ],
+      "file": "magic/mgc_magic_earth_quake_end_low_preview.png",
+      "sha256": "7ae25bb3e53374cb9201451d90f26565639234aca4bc8a49bde1aa405014b79d",
+      "atlas_sha256": "8a76e0f8f5e5a27a4bbb960bcffa2276062b840c61e30a9a6128dd44e52ce233"
+    },
+    "mgc_war_ability_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -8535295740334633785,
+      "size": [
+        512,
+        2048
+      ],
+      "file": "magic/mgc_war_ability_middle_low_preview.png",
+      "sha256": "814720b940dd178ab3511795530f33a9fe3790982bf39cc99956ceea191bf9fa",
+      "atlas_sha256": "9477a9f5a851f1f9e8d6a1e4a3c1d59de6f010f1d8b51775811a81f97d98714f"
+    },
+    "mgc_magic_cyber_dragon_ray_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -6767249813653525865,
+      "size": [
+        1024,
+        1024
+      ],
+      "file": "magic/mgc_magic_cyber_dragon_ray_low_preview.png",
+      "sha256": "8de6ec0f073a2b0c73c8ec932ab9cbe754b167bdebab030712f55ae8b208b0bc",
+      "atlas_sha256": "de1dd513d476e2d2fbacd1d8446e0d80fd97bdb7256556f2047b6882974d1069"
+    },
+    "mgc_magic_fire_pillar_start_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -6442950841091232972,
+      "size": [
+        512,
+        1024
+      ],
+      "file": "magic/mgc_magic_fire_pillar_start_low_preview.png",
+      "sha256": "c9c9ee30bcf186bfebfe5c0d83bf3aea9d912dedbee1e9a8287d430fa8982250",
+      "atlas_sha256": "984020648816c5c51a1773b544e7a320bc16f37b8d8c2421e82bedcac6a0d16e"
+    },
+    "mgc_rat_wave_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -5772150408281905215,
+      "size": [
+        512,
+        256
+      ],
+      "file": "magic/mgc_rat_wave_middle_low_preview.png",
+      "sha256": "2cd5744a8bcdf39e51e36ad29d64478ecaaee2d22225ffc36db2c81c145246ea",
+      "atlas_sha256": "fafc73068cee571f104f68fb8b36ed0cc54c85530651d39e511425841dec530f"
+    },
+    "mgc_magic_dragon_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -4656153042650212190,
+      "size": [
+        512,
+        2048
+      ],
+      "file": "magic/mgc_magic_dragon_low_preview.png",
+      "sha256": "9930e4ce4f6a6ecf022ee90b5145ef043e22fbcbfa9749ca3c5d3b438c8923ab",
+      "atlas_sha256": "d406341bd3966278b21f0d02c9df997da32710d9247b8d1f7445bb97941de57d"
+    },
+    "mgc_magic_water_ball_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -4549867901518223908,
+      "size": [
+        128,
+        128
+      ],
+      "file": "magic/mgc_magic_water_ball_middle_low_preview.png",
+      "sha256": "553b1ff96f75579afe0af66930feedde49a562ed93553adb77d7f4a9199258f9",
+      "atlas_sha256": "d7bdd0000572b0cbafccd5dbecf2bb7da58532e5b6bc06940b49d83ab8828f16"
+    },
+    "mgc_magic_asteroid_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -2470306567307579244,
+      "size": [
+        512,
+        1024
+      ],
+      "file": "magic/mgc_magic_asteroid_middle_low_preview.png",
+      "sha256": "9a2960ef85446fc0893ef952fbaee5bd473696f82d50885aa578e4c89079d214",
+      "atlas_sha256": "dc6c8860eaab49281ddfdcfce5e0990891506f55ffef13d347a0be14379b4be8"
+    },
+    "mgc_effect_round_knife_big_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -1542522865355359482,
+      "size": [
+        512,
+        1024
+      ],
+      "file": "magic/mgc_effect_round_knife_big_low_preview.png",
+      "sha256": "bc8b341854f5025b6dee065c78663affad2921f829596aa16e9942bd6d639581",
+      "atlas_sha256": "5717895e11ffb4fd277e635b9e108bc2401952c0ecdd2d3bf917213a33dcfd9b"
+    },
+    "mgc_magic_energy_ball_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -443073491321889306,
+      "size": [
+        256,
+        512
+      ],
+      "file": "magic/mgc_magic_energy_ball_middle_low_preview.png",
+      "sha256": "876e35d84dde0b3c640a3602bb4f42a524ae208d4c08e1ee604404602851895e",
+      "atlas_sha256": "f92f205725c4b413d618d0d54c8bc581127e437caa0f5819045b8e9e16fd5dfe"
+    },
+    "mgc_magic_dark_wave_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -385355288123159069,
+      "size": [
+        128,
+        64
+      ],
+      "file": "magic/mgc_magic_dark_wave_middle_low_preview.png",
+      "sha256": "d91dd2c2b7f1f1956d795585e2c7ef6471416076f268c9bc6ec0dcd18bff561a",
+      "atlas_sha256": "ede691e5a1b64f307cd2571c0eeadb9d1e40965e6282070e53385911f9ada0e5"
+    },
+    "mgc_magic_root_stun_middle_1_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 185902504619566226,
+      "size": [
+        64,
+        64
+      ],
+      "file": "magic/mgc_magic_root_stun_middle_1_low_preview.png",
+      "sha256": "528afbe8146d8d221edc253068a84186df730bc1d86009781d70d83be02a31e8",
+      "atlas_sha256": "83293c9cd70d6ba373dc42878c75eec4b115d554c5ac1662d60cabfa97dd7592"
+    },
+    "mgc_magic_mid_sphere_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 2372647304550749789,
+      "size": [
+        512,
+        128
+      ],
+      "file": "magic/mgc_magic_mid_sphere_middle_low_preview.png",
+      "sha256": "5e7250c69a8c9594824d6f39b4484f41db36cd63a1b38cee3614802a7f936022",
+      "atlas_sha256": "bd8b123fa62baf3c3531dcad77f106a3ff2fab48d0745683fe4635450357190e"
+    },
+    "mgc_magic_ice_pins_middle_1_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 3757316607630653268,
+      "size": [
+        512,
+        256
+      ],
+      "file": "magic/mgc_magic_ice_pins_middle_1_low_preview.png",
+      "sha256": "001157965b5d1177a4335a9f0bbf13231afc6466bc7ab3097020edf8e156f6a5",
+      "atlas_sha256": "e1099dbf452bd185a72c80bed1cfa2162b89d621cfad3823e2c881e4ef81c08b"
+    },
+    "mgc_magic_big_sphere_start_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 3893540134011946975,
+      "size": [
+        512,
+        256
+      ],
+      "file": "magic/mgc_magic_big_sphere_start_low_preview.png",
+      "sha256": "1577e1416543457a7df606508ed87a691dc7646fa0ba65e99ec038c841673ed1",
+      "atlas_sha256": "2ae9c7def7e7820ea0829840f8a6bbab09236b8fe9e29476fb510ce37f0aefb0"
+    },
+    "mgc_magic_small_sphere_middle_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 4564584625127395978,
+      "size": [
+        512,
+        256
+      ],
+      "file": "magic/mgc_magic_small_sphere_middle_low_preview.png",
+      "sha256": "44a917bf6c64e14fff12d4c09bf043f97cd5af4a26f817f079a2124639cc4415",
+      "atlas_sha256": "6364906067208cffeda699604c8cabd67682015f5daccea6c8fbe6653dc1499c"
+    },
+    "mgc_perk_hunger_claws_start_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 5193652595955980753,
+      "size": [
+        1024,
+        512
+      ],
+      "file": "magic/mgc_perk_hunger_claws_start_low_preview.png",
+      "sha256": "994c466d9a778b6f9d94353c0124e39ea27f0aa8d4e787e230b96b6d260c4a86",
+      "atlas_sha256": "f8abb1fe70bcb838f700d920abb79fa732aa538f3e9f88f2ccdae8264313b2c2"
+    },
+    "mgc_magic_death_ray_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 6966660546281140149,
+      "size": [
+        512,
+        1024
+      ],
+      "file": "magic/mgc_magic_death_ray_low_preview.png",
+      "sha256": "7b79b1bf6cf0ab5757faf01122a4cff03e5a499e34f0be94b70fad2f102d0e31",
+      "atlas_sha256": "22cb718271ad4ec0794928913e122cd85c088d54b2461a13c023b68f2333c1b3"
+    },
+    "mgc_magic_acid_cloud_low": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 7082984727041987883,
+      "size": [
+        512,
+        256
+      ],
+      "file": "magic/mgc_magic_acid_cloud_low_preview.png",
+      "sha256": "bac4844a9b9948d41c04016c269d2e3e71b039c5ae0092c6c5b2204182a13451",
+      "atlas_sha256": "48d278436997b7162b67385ef8de09298a5ed3626d20fe8116537a91fc0f7030"
+    }
+  },
+  "errors": [],
+  "mapped": {
+    "FireBall": "magic/mgc_magic_fireball_middle_low_preview.png",
+    "EnergyBall": "magic/mgc_magic_energy_ball_middle_low_preview.png",
+    "IceBall": "magic/mgc_magic_ice_ball_middle_low_preview.png",
+    "LightningArrow": "magic/mgc_magic_lightning_arrow_middle_low_preview.png",
+    "MagicBomb": "magic/mgc_magic_bomb_middle_low_preview.png",
+    "FireSplash": "magic/mgc_magic_fire_splash_middle_low_preview.png",
+    "FirePillar": "magic/mgc_magic_fire_pillar_start_low_preview.png",
+    "MagicWave": "magic/mgc_magic_wave_middle_low_preview.png",
+    "MagicDarkWave": "magic/mgc_magic_dark_wave_middle_low_preview.png",
+    "MagicWindWave": "magic/mgc_magic_wind_wave_middle_low_preview.png",
+    "MassBomb": "magic/mgc_magic_mass_bomb_middle_low_preview.png",
+    "MagicAcidCloud": "magic/mgc_magic_acid_cloud_low_preview.png",
+    "MagicFireAura": "magic/mgc_effect_fire_aura_low_preview.png",
+    "MagicColdAura": "magic/mgc_effect_cold_aura_low_preview.png",
+    "RootStun": "magic/mgc_magic_root_stun_middle_1_low_preview.png",
+    "MindThrow": "magic/mgc_magic_mind_throw_middle_low_preview.png",
+    "Snowball": "magic/magic_snowball_middle_low_preview.png",
+    "Windball": "magic/magic_windball_middle_low_preview.png",
+    "WaterBall": "magic/mgc_magic_water_ball_middle_low_preview.png",
+    "TigerBall": "magic/mgc_magic_tiger_ball_middle_low_preview.png",
+    "SunBall": "magic/mgc_magic_sun_loop_low_preview.png",
+    "MagicDragon": "magic/mgc_magic_dragon_low_preview.png",
+    "MagicDeathRay": "magic/mgc_magic_death_ray_low_preview.png",
+    "MagicCyberDragonRay": "magic/mgc_magic_cyber_dragon_ray_low_preview.png",
+    "SpiritPillar": "magic/mgc_magic_spirit_pillar_start_low_preview.png",
+    "MagicAsteroid": "magic/mgc_magic_asteroid_middle_low_preview.png",
+    "IcePins": "magic/mgc_magic_ice_pins_middle_1_low_preview.png",
+    "Earthquake": "magic/mgc_magic_earth_quake_end_low_preview.png",
+    "RatWave": "magic/mgc_rat_wave_middle_low_preview.png",
+    "WaterWave": "magic/mgc_water_wave_loop_low_preview.png",
+    "Mushroom": "magic/mgc_mushroom_loop_static_low_preview.png",
+    "MagicSnowCloud": "magic/mgc_magic_snow_cloud_low_preview.png",
+    "MagicHeliosRay": "magic/mgc_Helios_magic_beam_low_preview.png",
+    "MagicScythe": "magic/mgc_magic_nrtyu_scythe_low_preview.png",
+    "MagicKick": "magic/mgc_magic_arcane_martial_art_low_preview.png",
+    "ArcaneBall": "magic/mgc_arcane_ball_low_preview.png",
+    "Cards": "magic/mgc_hw24_cards_tower_vfx_low_preview.png",
+    "EnergyPillar": "magic/mgc_effect_energy_pillar_start_low_preview.png",
+    "FearRay": "magic/mgc_ray_loop_low_preview.png",
+    "FlowerRootStun": "magic/mgc_magic_flower_stun_middle_1_vfx_low_preview.png",
+    "GroundPunch": "magic/mgc_effect_hitting_the_ground_loop_low_preview.png",
+    "HungerClaws": "magic/mgc_perk_hunger_claws_start_low_preview.png",
+    "MagicHungerClaws": "magic/mgc_perk_hunger_claws_start_low_preview.png",
+    "MagicRevenantAura": "magic/mgc_death_aura_idle_low_preview.png",
+    "MagicSaw": "magic/mgc_effect_round_knife_big_low_preview.png",
+    "MagicVolcano": "magic/mgc_volcano_magma_loop_vfx_low_preview.png",
+    "MindThrowNormal": "magic/mgc_magic_mind_throw_middle_low_preview.png",
+    "Sphere1": "magic/mgc_magic_small_sphere_middle_low_preview.png",
+    "Sphere2": "magic/mgc_magic_mid_sphere_middle_low_preview.png",
+    "Sphere3": "magic/mgc_magic_big_sphere_start_low_preview.png",
+    "VodooMagic": "magic/magic_vodoo_middle_low_preview.png",
+    "WarWhirl": "magic/mgc_war_ability_middle_low_preview.png",
+    "WaterBallTide": "magic/mgc_magic_songofthetide_idle_low_preview.png",
+    "Bomb": "magic/mgc_effect_bomb_low_preview.png",
+    "Lightning": "magic/mgc_effect_lightning_end_low_preview.png",
+    "LagoonBall": "magic/magic_lagoon_ball_middle_preview.png",
+    "PinkWave": "magic/magic_wave_pink_middle_preview.png",
+    "PinkBall": "magic/mgc_effect_fireball_Kanade_loop_low_preview.png",
+    "MassBombSeedOfCreation": "magic/mgc_cosmic_bomb_low_preview.png",
+    "MagicThorns": "magic/mgc_forest_magic_loop_vfx_low_preview.png",
+    "FuturistChestRayMagic": "magic/mgc_ray_loop_low_preview.png",
+    "HermitStorm": "magic/mgc_effect_lightning_end_low_preview.png",
+    "SporeOfDecay": "magic/effect_heal_loop_preview.png",
+    "Projectile": "magic/mgc_saturn_projectile_low_preview.png",
+    "TenebrisMagic": "magic/mgc_magic_mid_sphere_middle_low_preview.png",
+    "BossPowerField": "magic/effect_electricity_low_preview.png",
+    "BossLightningChain": "magic/mgc_effect_lightning_end_low_preview.png",
+    "BossGrasp": "magic/mgc_effect_black_hand_low_preview.png"
+  }
+}

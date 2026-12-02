@@ -1,0 +1,227 @@
+[
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ASIAN",
+    "cab": "CAB-eb1a994658e567f51b268b39b37778f2",
+    "class": 21,
+    "path_id": -9170901326007326858,
+    "name": "Font Material",
+    "bytes": 148,
+    "sha256": "279d6091830fcc3fcfcf716c9ff1a6c99480f985727ebde2cbee533730410870"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ASIAN",
+    "cab": "CAB-eb1a994658e567f51b268b39b37778f2",
+    "class": 21,
+    "path_id": 8387651969314098297,
+    "name": "Font Material",
+    "bytes": 148,
+    "sha256": "a661ae79d209a03c0f3e368f58badafbf1e9e2b5c5cc06aa1d0639c0777df64d"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+    "class": 21,
+    "path_id": -8492644816882262331,
+    "name": "UTM Americana EB Bold_TMP Material",
+    "bytes": 1764,
+    "sha256": "521f8cd8ebb5a9d6cdab691a46b415c260dcb473dcda66bddd0d3f1c556b16db"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+    "class": 21,
+    "path_id": -7563569773716951901,
+    "name": "Font Material",
+    "bytes": 148,
+    "sha256": "b57f62d3fad7cdb70625333686e86523561abeabaab5a28935d1597e7daaba21"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+    "class": 21,
+    "path_id": -7116002816897778141,
+    "name": "Arial Regular_TMP Material",
+    "bytes": 1756,
+    "sha256": "c6c931afe03e81ee23a410bba7b3df0614e80f2bf656280e20b705dba6b52f00"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+    "class": 21,
+    "path_id": -7105297895182830129,
+    "name": "NotoSans-Regular_TMP Material",
+    "bytes": 1760,
+    "sha256": "da5a589b85d4d72c5819eb6ad4dfd251a5172023acacb0eaa3926a26c93edd21"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+    "class": 21,
+    "path_id": -5830331751371824497,
+    "name": "Font Material",
+    "bytes": 148,
+    "sha256": "533d689f9b75a8d0d471dd31a0b3f49c0c311e7449cbd128f7695fa567a68cc1"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+    "class": 21,
+    "path_id": -5385991598406466364,
+    "name": "Font Material",
+    "bytes": 148,
+    "sha256": "357b2eb11cd3addbcb2288e52f0b3900cfa75af91eaee081f7999933df6f0b25"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+    "class": 21,
+    "path_id": -3548040648085239666,
+    "name": "Times New Roman Regular_TMP Material",
+    "bytes": 1764,
+    "sha256": "3cbd401c6a5203af75e3a3cb057a4d702580af25ff879c178390110766651dec"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+    "class": 21,
+    "path_id": -2190612908582736257,
+    "name": "Font Material",
+    "bytes": 148,
+    "sha256": "18f75483c05cef1ea63b3c32e55987d1973a3505586041f052d494595d8e5c4b"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+    "class": 21,
+    "path_id": 62824097584480805,
+    "name": "Font Material",
+    "bytes": 148,
+    "sha256": "b822b80a5c593cf3e36b5f6ff97ca5877e9d9c617625248ec4cb23654c173e6a"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+    "class": 48,
+    "path_id": 683148379888368288,
+    "name": null,
+    "bytes": 17824,
+    "sha256": "66c28f6de23d421fabfac7b5ab4ffac5e0d1a85f1639068aa538491b4f31981e"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+    "class": 21,
+    "path_id": 1254264904939963176,
+    "name": "BeVietnamPro-Bold_TMP Material",
+    "bytes": 1760,
+    "sha256": "39e1719d94920a4058325c2490d2cfaf2ae1a3c90755d5305e7a399a79f98113"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+    "class": 48,
+    "path_id": 7030032868776217633,
+    "name": null,
+    "bytes": 13732,
+    "sha256": "6dd489bb9f3d8556f77cb89be0abea1ad69f893cb2009caf9e0d273416775346"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+    "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+    "class": 21,
+    "path_id": -7157200661376454887,
+    "name": "dojo_hw",
+    "bytes": 388,
+    "sha256": "7c4497111f7a4753eb7e2c02ffa6cad588bc2036f74e2fec94e6c1efc3860527"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+    "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+    "class": 21,
+    "path_id": -4472186480827740442,
+    "name": "dojo_hw21",
+    "bytes": 392,
+    "sha256": "1c9b31fb472f8717e31d4f8cfdd60575cbd006e35fcdaf8b0b2cd2a309adf883"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+    "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+    "class": 21,
+    "path_id": -4407448725676168304,
+    "name": "dojo_hw22",
+    "bytes": 392,
+    "sha256": "b71f5a377745c4224cb8aa12d39d4951275ef27202535a1caba3277780c63a85"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+    "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+    "class": 21,
+    "path_id": -3415651412144645065,
+    "name": "dojo_blood_moon",
+    "bytes": 396,
+    "sha256": "e75eaaccc89ae78df3fc64de167e7bb58c387a3d1b49df1a510fa91da3cd7517"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+    "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+    "class": 48,
+    "path_id": -2565322298054266513,
+    "name": null,
+    "bytes": 7724,
+    "sha256": "4969ea17a941e6aa2a4284f9cb966c83ff16ac12a5c803b55c0156e0ccc95f9e"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+    "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+    "class": 21,
+    "path_id": 2322101192341989048,
+    "name": "dojo_hw17",
+    "bytes": 392,
+    "sha256": "ea5a622fc1a7e6cc1b0c294302c283514bb7222a06be5ab3e5e1f08ee0eb231c"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+    "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+    "class": 21,
+    "path_id": 3339592071306698852,
+    "name": "dojo_hw19",
+    "bytes": 392,
+    "sha256": "e5b2b8405494ed6343f38f094dba88d17cb8fd318be07dbe0c392896936456e4"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+    "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+    "class": 21,
+    "path_id": 6022003689923689535,
+    "name": "dojo_new",
+    "bytes": 388,
+    "sha256": "872f37a6a3e7860109b690b71a7b0b8a4d3b38f71653741fd3439e3e77362be6"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+    "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+    "class": 21,
+    "path_id": 8539423661932113873,
+    "name": "dojo_hw24",
+    "bytes": 392,
+    "sha256": "865bc35c16f85e3a59facf369bcea56bf9fc7410c1cb080c13cf6528dc9551eb"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+    "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+    "class": 21,
+    "path_id": 8619152976247417300,
+    "name": "dojo_hw26",
+    "bytes": 392,
+    "sha256": "62a0b8b8587dfd82ecf297687f6ccf937cd51d00fbf687b566b74ba8f8dfe06f"
+  },
+  {
+    "bundle": "assets/sfml_data/gamedata/bundles/SF3/fight_ui_remaster",
+    "cab": "CAB-d8c6899b05b347f3db65a319bb350416",
+    "class": 21,
+    "path_id": -7699536925703996786,
+    "name": "Font Material",
+    "bytes": 148,
+    "sha256": "321a06b97ca14d5d74027df3aff1500c3387f83303799244db2e0777c89609e0"
+  }
+]

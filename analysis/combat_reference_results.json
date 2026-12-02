@@ -1,0 +1,70 @@
+{
+  "coverage": {
+    "catalog_weapons": 235,
+    "renderable_weapons": 228,
+    "weapon_items_with_motion": 228,
+    "weapon_item_attack_intervals": 2355,
+    "intervals_with_weapon_edge": 2289,
+    "intervals_with_missing_weapon_edge": 1086,
+    "intervals_all_named_weapon_edges_missing": 38
+  },
+  "unavailable_weapon_models": [
+    "WEAPON_SHADOW_SF3",
+    "BlasterBullet",
+    "BlasterRedBullet",
+    "Fists",
+    "MAGIC_MINE",
+    "SkeletonCircularSaw",
+    "SkeletonTonfa"
+  ],
+  "weapon_items_without_motion": [],
+  "original_surface_regressions": [
+    {
+      "item": "WEAPON_TITAN_GIANT_SWORD",
+      "move": "TitanGiantSwordSlash",
+      "frame": 11,
+      "distance": 45,
+      "triangle": 10,
+      "body_edge": "EPelvis_1",
+      "mirrored_contact": true
+    },
+    {
+      "item": "WEAPON_TWO_HANDED_SWORD",
+      "move": "TwoHandedSlash",
+      "frame": 15,
+      "distance": 45,
+      "triangle": 0,
+      "body_edge": "EHead",
+      "mirrored_contact": true
+    },
+    {
+      "item": "WEAPON_NONNA",
+      "move": "TwoHandedAxeSlash",
+      "frame": 11,
+      "distance": 60,
+      "triangle": 151,
+      "body_edge": "EHead",
+      "mirrored_contact": true
+    },
+    {
+      "item": "WEAPON_ADMIRAL_SABERS",
+      "move": "ChineseSabersSuperSlash",
+      "frame": 8,
+      "distance": 45,
+      "triangle": 276,
+      "body_edge": "EHead",
+      "mirrored_contact": true
+    },
+    {
+      "item": "WEAPON_CHINESE_SWORDS",
+      "move": "ChineseSwordsSuperSlash",
+      "frame": 10,
+      "distance": 45,
+      "triangle": 20,
+      "body_edge": "EThigh_1",
+      "mirrored_contact": true
+    }
+  ],
+  "independent_numeric_checks": 529,
+  "rust_compiled": false
+}

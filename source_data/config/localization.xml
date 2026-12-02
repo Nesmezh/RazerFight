@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Localization>
+  <DefaultFonts ContentFont="majallab" TitleFont="majallab" ButtonFont="majallab" />
+  <AlignedTextExcludedSymbols Value="`ğjJ_" />
+  <AlignedAscentTextExcludedSymbols Value="!? İî khlifdt ÕõÃãÍí Ññ ЁёЙй ÄäÖöÜü Ğ Ёё Éé ËëÏïÜüŸÿ ÀàÈèÙù ÂâÊêÎîÔôÛû áéèìíîòóùú ÁÉÈÌÍÎÒÓÙÚ" />
+  <AlignedDescentTextExcludedSymbols Value="Qдруфцщ ,; ¡¿qpyg ŞşÇç" />
+  <SpecialBestFitFactor Value="1" />
+  <AllowAsianForcedAlignByGeom Value="1" />
+  <Languages Default="eng">
+    <Language Name="eng" FileIcon="gbr" FileIconSelected="gbr_selected" LanguageID="en_gb" Locale="en" Alias="English" LoaderImage="Logo" PreloaderImage="startLoading">
+      <Fonts ContentFont="majallab" TitleFont="majallab" ButtonFont="majallab" LineSpacing="0.7" CustomLineSpacingScale="1.0" />
+    </Language>   
+    <Language Name="rus" FileIcon="rus" FileIconSelected="rus_selected" LanguageID="ru_ru" Locale="ru" Alias="Russian" LoaderImage="Logo" PreloaderImage="startLoading">
+      <Fonts ContentFont="AGOpusBold" TitleFont="AGOpusBold" ButtonFont="AGOpusBold" FontSizeScale="0.69" LineSpacing="1.15" CustomLineSpacingScale="1.64" />
+    </Language>
+  </Languages>
+</Localization>

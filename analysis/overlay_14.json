@@ -1,0 +1,27 @@
+{
+  "archive_sequence": [
+    "RazerFight_Rust_0.6.0_Original_UI_Experimental.zip",
+    "RazerFight_Rust_0.7.0_Fonts_Physics_Update.zip",
+    "RazerFight_Rust_0.8.0_Ragdoll_Update.zip",
+    "RazerFight_Rust_0.9.0_120Hz_Smooth_Ragdoll_Update.zip",
+    "RazerFight_Rust_0.10.0_Flex_SelfCollision_FPS_Update.zip",
+    "RazerFight_Rust_0.11.0_CCD_Cloth_Chain_Update.zip",
+    "RazerFight_Rust_0.12.0_Combat_CCD_Update.zip",
+    "RazerFight_Rust_0.13.0_Coverage_Update.zip"
+  ],
+  "overlay_entries": 3488,
+  "baseline_differences": [
+    [
+      "UPDATE_07_MANIFEST.json",
+      "missing"
+    ],
+    [
+      "README_012_RU.md",
+      "missing"
+    ],
+    [
+      "analysis/UPDATE_012_SHA256SUMS.txt",
+      "missing"
+    ]
+  ]
+}

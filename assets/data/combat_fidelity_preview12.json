@@ -1,0 +1,729 @@
+{
+  "aspect": {
+    "DoublingRange": 108.0,
+    "Limit": 1.2,
+    "Antilimit": 0.0
+  },
+  "resistance_doubling": 500.0,
+  "chance": {
+    "PERK_ITEM_SPECIAL_LIFESTEAL": {
+      "kind": "fixed",
+      "expressions": [
+        "_Chance * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_BLEEDING": {
+      "kind": "converted",
+      "expressions": [
+        "?Hit[].Damage / ?PlayerParameter[Me].DamageConverter * _ChanceFactor * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_INTOXICATION": {
+      "kind": "converted",
+      "expressions": [
+        "?Hit[].Damage / ?PlayerParameter[Me].DamageConverter * _ChanceFactor * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_SHIELDING": {
+      "kind": "adaptive",
+      "expressions": [
+        "?Variable[EffectChanceFactor] * ?Hit[].BaseDamage * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_REGENERATION": {
+      "kind": "converted",
+      "expressions": [
+        "?Hit[].Damage / ?PlayerParameter[Enemy].DamageConverter * _ChanceFactor * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_REJUVENATION": {
+      "kind": "converted",
+      "expressions": [
+        "?Hit[].Damage / ?PlayerParameter[Enemy].DamageConverter * _ChanceFactor * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_DAMAGE_RETURN": {
+      "kind": "fixed",
+      "expressions": [
+        "_Chance * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_PRECISION": {
+      "kind": "fixed",
+      "expressions": [
+        "_Chance * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_MAGIC_DAMAGE_RECHARGE": {
+      "kind": "fixed",
+      "expressions": [
+        "_Chance * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_MAGIC_PAIN_RECHARGE": {
+      "kind": "fixed",
+      "expressions": [
+        "_Chance * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_STUN": {
+      "kind": "authored",
+      "expressions": [
+        "_ChanceFactor * ?Hit[].BaseDamage * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_FRENZY": {
+      "kind": "adaptive",
+      "expressions": [
+        "?Variable[EffectChanceFactor] * ?Hit[].BaseDamage * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_FRENZY_DEFENSE": {
+      "kind": "adaptive",
+      "expressions": [
+        "?Variable[EffectChanceFactor] * ?Hit[].BaseDamage * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_OVERHEAT": {
+      "kind": "authored",
+      "expressions": [
+        "_ChanceFactor * ?Hit[].BaseDamage * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_OVERHEAT_DEFENSE": {
+      "kind": "authored",
+      "expressions": [
+        "_ChanceFactor * ?Hit[].BaseDamage * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_TIME_BOMB": {
+      "kind": "converted",
+      "expressions": [
+        "?Hit[].Damage / ?PlayerParameter[Me].DamageConverter * _ChanceFactor * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_ENFEEBLE": {
+      "kind": "adaptive",
+      "expressions": [
+        "?Variable[EffectChanceFactor] * ?Hit[].BaseDamage * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_WEAKNESS": {
+      "kind": "adaptive",
+      "expressions": [
+        "?Variable[EffectChanceFactor] * ?Hit[].BaseDamage * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_DAMAGE_ABSORPTION_HEAD": {
+      "kind": "fixed",
+      "expressions": [
+        "_Chance * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_DAMAGE_ABSORPTION_BODY": {
+      "kind": "fixed",
+      "expressions": [
+        "_Chance * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    },
+    "PERK_ITEM_SPECIAL_BLOODRAGE": {
+      "kind": "fixed",
+      "expressions": [
+        "_Chance * ?Aspect[_Aspect * ( 1 - ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer ) + ?PlayerParameter[Me].DefaultPerksAspect * ?CurrentFight[].isRaid * ?PlayerParameter[Me].isPlayer - ?PlayerAttribute[Enemy].EnchantmentResistance]"
+      ]
+    }
+  },
+  "magic_stages": {
+    "Snowball": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "FireballStart",
+          "attack_id": "455",
+          "clip": "fireball_start",
+          "duration": 30,
+          "active_from": 22,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "FireballMiddle",
+          "attack_id": "456",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "IceBall": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "FireballStart",
+          "attack_id": "455",
+          "clip": "fireball_start",
+          "duration": 30,
+          "active_from": 22,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "FireballMiddle",
+          "attack_id": "456",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "EnergyBall": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "FireballStart",
+          "attack_id": "455",
+          "clip": "fireball_start",
+          "duration": 30,
+          "active_from": 22,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "FireballMiddle",
+          "attack_id": "456",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "FireBall": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "FireballStart",
+          "attack_id": "455",
+          "clip": "fireball_start",
+          "duration": 30,
+          "active_from": 22,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "FireballMiddle",
+          "attack_id": "456",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "VodooMagic": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "FireballStart",
+          "attack_id": "455",
+          "clip": "fireball_start",
+          "duration": 30,
+          "active_from": 22,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "FireballMiddle",
+          "attack_id": "456",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "Windball": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "FireballStart",
+          "attack_id": "455",
+          "clip": "fireball_start",
+          "duration": 30,
+          "active_from": 22,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "FireballMiddle",
+          "attack_id": "456",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "PinkBall": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "FireballStart",
+          "attack_id": "455",
+          "clip": "fireball_start",
+          "duration": 30,
+          "active_from": 22,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "FireballMiddle",
+          "attack_id": "456",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "MagicBomb": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "MagicBombStart",
+          "attack_id": "460",
+          "clip": "fireball_start",
+          "duration": 30,
+          "active_from": 22,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "MagicBombMiddle",
+          "attack_id": "461",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "LightningArrow": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "LightningArrowStart",
+          "attack_id": "462",
+          "clip": "lightning_arrow_start",
+          "duration": 34,
+          "active_from": 24,
+          "active_until": 34,
+          "velocity_x": null
+        },
+        {
+          "movement": "LightningArrowMiddle",
+          "attack_id": "463",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "IcePins": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "IcePinsMiddle_1",
+          "attack_id": "464",
+          "clip": "ice_pins_middle",
+          "duration": 8,
+          "active_from": 0,
+          "active_until": 8,
+          "velocity_x": 8.0
+        },
+        {
+          "movement": "IcePinsMiddle_2",
+          "attack_id": "465",
+          "clip": "ice_pins_middle",
+          "duration": 8,
+          "active_from": 0,
+          "active_until": 8,
+          "velocity_x": 8.0
+        }
+      ],
+      "repeat_from": 0
+    },
+    "MagicWave": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "MagicWaveStart",
+          "attack_id": "468",
+          "clip": "magic_wave_start",
+          "duration": 24,
+          "active_from": 16,
+          "active_until": 24,
+          "velocity_x": null
+        },
+        {
+          "movement": "MagicWaveMiddle",
+          "attack_id": "469",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "MagicWindWave": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "MagicWaveStart",
+          "attack_id": "468",
+          "clip": "magic_wave_start",
+          "duration": 24,
+          "active_from": 16,
+          "active_until": 24,
+          "velocity_x": null
+        },
+        {
+          "movement": "MagicWaveMiddle",
+          "attack_id": "469",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "MagicDarkWave": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "MagicWaveStart",
+          "attack_id": "468",
+          "clip": "magic_wave_start",
+          "duration": 24,
+          "active_from": 16,
+          "active_until": 24,
+          "velocity_x": null
+        },
+        {
+          "movement": "MagicWaveMiddle",
+          "attack_id": "469",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "PinkWave": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "MagicWaveStart",
+          "attack_id": "468",
+          "clip": "magic_wave_start",
+          "duration": 24,
+          "active_from": 16,
+          "active_until": 24,
+          "velocity_x": null
+        },
+        {
+          "movement": "MagicWaveMiddle",
+          "attack_id": "469",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "WaterBall": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "WaterBallStart",
+          "attack_id": "470",
+          "clip": "water_ball_start",
+          "duration": 30,
+          "active_from": 24,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "WaterBallMiddle",
+          "attack_id": "471",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "TigerBall": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "WaterBallStart",
+          "attack_id": "470",
+          "clip": "water_ball_start",
+          "duration": 30,
+          "active_from": 24,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "WaterBallMiddle",
+          "attack_id": "471",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "WaterBallTide": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "WaterBallStart",
+          "attack_id": "470",
+          "clip": "water_ball_start",
+          "duration": 30,
+          "active_from": 24,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "WaterBallMiddle",
+          "attack_id": "471",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "SunBall": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "SunBallStart",
+          "attack_id": "594",
+          "clip": "fireball_start",
+          "duration": 26,
+          "active_from": 22,
+          "active_until": 26,
+          "velocity_x": null
+        },
+        {
+          "movement": "SunBallMiddle",
+          "attack_id": "595",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "LagoonBall": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "LagoonBallStart",
+          "attack_id": "621",
+          "clip": "water_ball_start",
+          "duration": 30,
+          "active_from": 24,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "LagoonBallMiddle",
+          "attack_id": "622",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "SporeOfDecay": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "AbilitySporeOfDecayStart",
+          "attack_id": "615",
+          "clip": "magic_wave_start",
+          "duration": 24,
+          "active_from": 16,
+          "active_until": 24,
+          "velocity_x": null
+        },
+        {
+          "movement": "AbilitySporeOfDecayMiddle",
+          "attack_id": "616",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 15.0
+        }
+      ],
+      "repeat_from": 1
+    },
+    "TenebrisMagic": {
+      "spawn_delay": 1,
+      "stages": [
+        {
+          "movement": "TenebrisMagicStart",
+          "attack_id": "529",
+          "clip": "fireball_start",
+          "duration": 30,
+          "active_from": 22,
+          "active_until": 30,
+          "velocity_x": null
+        },
+        {
+          "movement": "TenebrisMagicMiddle",
+          "attack_id": "530",
+          "clip": "fireball_middle",
+          "duration": 22,
+          "active_from": 0,
+          "active_until": 22,
+          "velocity_x": 30.0
+        }
+      ],
+      "repeat_from": 1
+    }
+  },
+  "source_clips": {
+    "lightning_arrow_start": {
+      "frames": 17,
+      "nodes": [
+        4
+      ],
+      "sha256": "d5f9abb991a4a8d43dff74d50ecc598fc91721bf897dadfbe93fee4c9fff607f",
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": -8089394203800735922
+    },
+    "fireball_middle": {
+      "frames": 11,
+      "nodes": [
+        6
+      ],
+      "sha256": "f97bea7937673aa9dc2aa046d4361dcfc4fcf83b096a29248fbd8c2fe480a711",
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": -1695128762114870975
+    },
+    "fireball_start": {
+      "frames": 16,
+      "nodes": [
+        4
+      ],
+      "sha256": "70e13d8fccc8bd5a52a7d9b83e34b9a69462148317e11a01b173c7d35a639216",
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": 6765309281808371779
+    },
+    "water_ball_start": {
+      "frames": 15,
+      "nodes": [
+        4
+      ],
+      "sha256": "d15a8d7b8b0ce4615d99b259a75ce90d261ee9be6417c5eeed01dc692105e358",
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": 7358572986073334444
+    },
+    "magic_wave_start": {
+      "frames": 12,
+      "nodes": [
+        6
+      ],
+      "sha256": "b47179a5794c32c7e1ed01842f4084dbd3ba81ca0b64b935d60f88d3fb7cd9c9",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -8820002204261811580
+    },
+    "ice_pins_middle": {
+      "frames": 4,
+      "nodes": [
+        6
+      ],
+      "sha256": "f03440ecc014bcf247e76615d995ec5bece4037746863db0612d5dac3477cfc7",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -3020441014932296928
+    }
+  },
+  "native": {
+    "metadata": {
+      "path": "assets/bin/Data/Managed/Metadata/global-metadata.dat",
+      "sha256": "2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2",
+      "bytes": 13760628,
+      "version": 31,
+      "exact_identifier_names": {
+        "DamageConverter": false,
+        "RandomAspect": false,
+        "Aspect": false,
+        "EnchantmentResistance": false,
+        "SetPerkAspect": true,
+        "RuleResistance": true
+      },
+      "literal_occurrences": {
+        "DamageConverter": 2,
+        "RandomAspect": 1,
+        "EnchantmentResistance": 0
+      }
+    },
+    "il2cpp": {
+      "path": "lib/arm64-v8a/libil2cpp.so",
+      "sha256": "867371a7fb9cd8dfac18a29a949f74b2cb7a1f3de421e626e65b57e689d175aa",
+      "bytes": 71159185
+    }
+  },
+  "source_sha256": {
+    "internalSettings.xml": "c69865a003630d71feae3959c6bf741361c0e943abe43602a41a5bddd4d65148",
+    "perks.xml": "53c569f799cb162dc59bc81a5600b2976f0b1bac96d0cb836f73fff5a8044bec",
+    "animations/moves.xml": "9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
+  }
+}

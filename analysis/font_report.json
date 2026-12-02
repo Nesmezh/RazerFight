@@ -1,0 +1,91 @@
+{
+  "CarterOne": {
+    "source": "assets/bin/Data/75bd5dfb98fe58f46b1e51477446e27f",
+    "unity_name": "CarterOne",
+    "path_id": 3,
+    "file": "assets/fonts/CarterOne.ttf",
+    "sha256": "9267b32e571924b5977a3bfb068726603a1eecf2af8dadbc4262e943b53959c8",
+    "bytes": 66532
+  },
+  "NotoSans-Regular": {
+    "source": "assets/bin/Data/bfc4c22ee422314459309c4b687507b6",
+    "unity_name": "NotoSans-Regular",
+    "path_id": 3,
+    "file": "assets/fonts/NotoSans-Regular.ttf",
+    "sha256": "371924e7480d3d01807fdc1bd30442d0a6651e6b5ea546482f5883d613cf0419",
+    "bytes": 201644
+  },
+  "majallab": {
+    "source": "assets/bin/Data/sharedassets0.assets",
+    "unity_name": "majallab",
+    "path_id": 6,
+    "file": "assets/fonts/majallab.ttf",
+    "sha256": "f34a7167cdb5d329735c8ea9791e212936bbda186d8720ae637b51603e43eb4c",
+    "bytes": 297372
+  },
+  "AGOpusBold": {
+    "source": "assets/bin/Data/sharedassets0.assets",
+    "unity_name": "AGOpusBold",
+    "path_id": 7,
+    "file": "assets/fonts/AGOpusBold.ttf",
+    "sha256": "f8416e968218951d1117a64b5ba13d08761205757b07309f1ba08e32a553c54c",
+    "bytes": 57466
+  },
+  "Arial-Regular": {
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "unity_name": "Arial Regular",
+    "path_id": -2988632922238800733,
+    "file": "assets/fonts/Arial-Regular.ttf",
+    "sha256": "82afb35eda3a52edb10106bcc04af93646384421ded538d38792c1444d816022",
+    "bytes": 311636
+  },
+  "BeVietnamPro-Bold": {
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "unity_name": "BeVietnamPro-Bold",
+    "path_id": 430433951855111807,
+    "file": "assets/fonts/BeVietnamPro-Bold.ttf",
+    "sha256": "2fe6c3f9dbb65f61554d530c16b2eb4ec32ca437dc8f9999a6ec0f6403b30bfe",
+    "bytes": 139012
+  },
+  "TimesNewRoman-Regular": {
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "unity_name": "Times New Roman Regular",
+    "path_id": 3153669823087477956,
+    "file": "assets/fonts/TimesNewRoman-Regular.ttf",
+    "sha256": "51966b27ce9d5a3f58bc4890b98bdd08efd9683b9265251ddaf09b8965a849ea",
+    "bytes": 347988
+  },
+  "UTM-Americana-EB-Bold": {
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "unity_name": "UTM Americana EB Bold",
+    "path_id": 6090474555563934245,
+    "file": "assets/fonts/UTM-Americana-EB-Bold.ttf",
+    "sha256": "65aea95d1a0b33a3eab77d59d4e368cc544f4218e25c415839cd5ff21c1ded74",
+    "bytes": 52580
+  },
+  "NotoSans-Extended": {
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+    "unity_name": "NotoSans-Regular",
+    "path_id": 8376393515804992143,
+    "file": "assets/fonts/NotoSans-Extended.ttf",
+    "sha256": "fe8c022f48d8dd29f17b744d16f9346f4357e16f7d4f7be58b000ae7c291b614",
+    "bytes": 629024
+  },
+  "NotoSansMonoCJKsc-Regular": {
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ASIAN",
+    "unity_name": "NotoSansMonoCJKsc-Regular",
+    "path_id": -4638338804942264458,
+    "file": "assets/fonts/NotoSansMonoCJKsc-Regular.otf",
+    "sha256": "2b1dbdc50df666a00c50ecd77377e2394c6babd35a71e37505ab411ff55c7906",
+    "bytes": 16412712,
+    "duplicate_path_id": -2525702624435794823
+  },
+  "CarterOneMultiCyr": {
+    "source": "assets/sfml_data/gamedata/bundles/SF3/fight_ui_remaster",
+    "unity_name": "carteronemulticyr",
+    "path_id": -1126463012786568033,
+    "file": "assets/fonts/CarterOneMultiCyr.ttf",
+    "sha256": "ce68e2e8d966f2053f743ddc8a174f99b668201042ae58c1b32e788d4bb90d16",
+    "bytes": 92820
+  }
+}

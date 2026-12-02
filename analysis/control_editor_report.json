@@ -1,0 +1,36 @@
+{
+  "version": "0.20.0-preview6",
+  "feature": "in-game combat control layout editor",
+  "reference_geometry": {
+    "control_types": 8,
+    "cases": 1960,
+    "viewport_mappings": 7840,
+    "source_sprites_verified": 10
+  },
+  "python_checks": {
+    "verify_auto_tactics": 0,
+    "verify_boss19": 0,
+    "verify_boss191": 0,
+    "verify_ccd": 0,
+    "verify_combat": 0,
+    "verify_control_editor": 0,
+    "verify_equipment": 0,
+    "verify_flex": 0,
+    "verify_magic": 0,
+    "verify_magic14": 0,
+    "verify_physics": 0,
+    "verify_ragdoll": 0,
+    "verify_ui": 0,
+    "verify_ui20": 0,
+    "verify_ui20_preview2": 0,
+    "verify_ui20_preview3": 0,
+    "verify_ui20_preview4": 0,
+    "verify_ui20_preview5": 0,
+    "verify_vfx_fps": 0
+  },
+  "rust_unit_tests_added": 8,
+  "rust_unit_tests_executed": false,
+  "android_tested": false,
+  "full_archive_created": false,
+  "note": "Source and reference-data checks, not a compiled UI test. Local working tree lacks full audio, fonts and VFX assets."
+}

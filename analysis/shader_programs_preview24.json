@@ -1,0 +1,469 @@
+[
+  {
+    "name": "UI/Default",
+    "shader": {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 10770,
+      "class": 48,
+      "sha256": "e3c802e6344b9cd6314911a05c74d49878a3286f477800ebb7d4e344a1a4ee8b",
+      "name": "UI/Default",
+      "file": "shader_e3c802e6344b9cd6314911a05c74d49878a3286f477800ebb7d4e344a1a4ee8b.bin"
+    },
+    "programs": [
+      {
+        "platform": 5,
+        "file": "e3c802e6344b9cd63149_5_0.bin",
+        "sha256": "583f7937a818d16fbf7534a42154f047a18f2c2913a32450576f0f5fcfba5d6d",
+        "bytes": 14840,
+        "glsl": [
+          {
+            "file": "e3c802e6344b9cd63149_5_0_0.glsl",
+            "sha256": "74dc38b98bdfbbb5fdde4e687a98c60d18a6562c144a9c0862cbaf96f60b1f41",
+            "bytes": 3355
+          },
+          {
+            "file": "e3c802e6344b9cd63149_5_0_1.glsl",
+            "sha256": "85b93b50507f1ee48fadf74fac6bb65d8679c684cfcfe7ca82c46c4eb27eb31f",
+            "bytes": 3514
+          },
+          {
+            "file": "e3c802e6344b9cd63149_5_0_2.glsl",
+            "sha256": "84931ef0f4b3d76e335765fc2d75884b6446656dd8a7c4235abcf9f34eabf555",
+            "bytes": 3739
+          },
+          {
+            "file": "e3c802e6344b9cd63149_5_0_3.glsl",
+            "sha256": "60e7d3a56f8471d5690a5ea721b19a97245fe57a3a5bcd4ced879647770addb0",
+            "bytes": 3878
+          }
+        ]
+      },
+      {
+        "platform": 9,
+        "file": "e3c802e6344b9cd63149_9_0.bin",
+        "sha256": "e1a338a675adc38f62f319544c4e987d516b6bc83b698d360da90f9b1bf9819c",
+        "bytes": 16664,
+        "glsl": [
+          {
+            "file": "e3c802e6344b9cd63149_9_0_0.glsl",
+            "sha256": "23e56577679923d4e76434da22277eddd1ef0dc40daa89682ca6fb0cac2be9de",
+            "bytes": 3567
+          },
+          {
+            "file": "e3c802e6344b9cd63149_9_0_1.glsl",
+            "sha256": "874129697aab9aee5f3170bf13bfcacc070925db72e936742eb9b01238095908",
+            "bytes": 3726
+          },
+          {
+            "file": "e3c802e6344b9cd63149_9_0_2.glsl",
+            "sha256": "be6a8cb8eb12ea1e0ca2da97d7329ec93a4f7c3c35505846a6bf8f7ff4b96978",
+            "bytes": 3946
+          },
+          {
+            "file": "e3c802e6344b9cd63149_9_0_3.glsl",
+            "sha256": "b875c005045cb4b3732d47272a7cfc463db6bb91acdcc62f197eea11b0612e6b",
+            "bytes": 4085
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Custom/SimpleGrabPassBlur",
+    "shader": {
+      "source": "assets/bin/Data/d5fc5374ffbf4fb44b8448281a683b88",
+      "path_id": 1,
+      "class": 48,
+      "sha256": "b828ef8fb24f0408f0da31fa480d6ec26fc427285fe1ff4230a74f823334ce00",
+      "name": "Custom/SimpleGrabPassBlur",
+      "file": "shader_b828ef8fb24f0408f0da31fa480d6ec26fc427285fe1ff4230a74f823334ce00.bin"
+    },
+    "programs": [
+      {
+        "platform": 5,
+        "file": "b828ef8fb24f0408f0da_5_0.bin",
+        "sha256": "4b963178645c1fafbd1199f117c570d5618cf8b9ead6f78dd59003dfcd9ecc91",
+        "bytes": 10176,
+        "glsl": [
+          {
+            "file": "b828ef8fb24f0408f0da_5_0_0.glsl",
+            "sha256": "7b8b62f87a55b0c70268947a557ea3b8d3c159235b17b64e810b0362bf88fd10",
+            "bytes": 3769
+          },
+          {
+            "file": "b828ef8fb24f0408f0da_5_0_1.glsl",
+            "sha256": "22b0afba79f32c1824050f16db04c57704f3556ea977f3952c6849ceebdac526",
+            "bytes": 3769
+          },
+          {
+            "file": "b828ef8fb24f0408f0da_5_0_2.glsl",
+            "sha256": "9cefeae5e75efd3482bf6e677b8ab84708bf902f09d2e3eb5c0bb09a76ad61ec",
+            "bytes": 2429
+          }
+        ]
+      },
+      {
+        "platform": 9,
+        "file": "b828ef8fb24f0408f0da_9_0.bin",
+        "sha256": "0983b4a9b7edff48f0d005fb1a756300ca1f417a15efe443ad5cd84b90902b50",
+        "bytes": 13012,
+        "glsl": [
+          {
+            "file": "b828ef8fb24f0408f0da_9_0_0.glsl",
+            "sha256": "f7e3135aa9d331dffbc6783b7a87cc177a9ba360e55833c671eaae3f49ddb229",
+            "bytes": 4505
+          },
+          {
+            "file": "b828ef8fb24f0408f0da_9_0_1.glsl",
+            "sha256": "c793e76653ef5427e7476d6fd9d5b73a4068cc2b642b3b2031ba2fd7e8f51195",
+            "bytes": 4505
+          },
+          {
+            "file": "b828ef8fb24f0408f0da_9_0_2.glsl",
+            "sha256": "cb0f7abb901662072b2d5a777aaeff9a7294e3c1476ff43af8691dc971f1e9c1",
+            "bytes": 3160
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Custom/SimpleQuadGradient",
+    "shader": {
+      "source": "assets/bin/Data/5cb6393538764e840b99e1fafabefde0",
+      "path_id": 1,
+      "class": 48,
+      "sha256": "c57c68b5cb8204bdf0fd4d1dd06ad0f85d851e1aea00f00350187f36cab28ecc",
+      "name": "Custom/SimpleQuadGradient",
+      "file": "shader_c57c68b5cb8204bdf0fd4d1dd06ad0f85d851e1aea00f00350187f36cab28ecc.bin"
+    },
+    "programs": [
+      {
+        "platform": 5,
+        "file": "c57c68b5cb8204bdf0fd_5_0.bin",
+        "sha256": "fcd21af6477ec80d33b315b88185e376383120e13874efc031305f47f6e99b39",
+        "bytes": 2240,
+        "glsl": [
+          {
+            "file": "c57c68b5cb8204bdf0fd_5_0_0.glsl",
+            "sha256": "c8da02dd57f9adf457f350118a4d5095222aeb44428c2821968aa083f3f0d2ef",
+            "bytes": 2141
+          }
+        ]
+      },
+      {
+        "platform": 9,
+        "file": "c57c68b5cb8204bdf0fd_9_0.bin",
+        "sha256": "17b5337d22cb382fcaf8fcc63deb2fb5725a9ebfeca4be84098029ad8e94ebab",
+        "bytes": 3292,
+        "glsl": [
+          {
+            "file": "c57c68b5cb8204bdf0fd_9_0_0.glsl",
+            "sha256": "35ad6bc50d136816930cee0a4a75dd5d8e3acd9281e102d4106752c00ed2ff60",
+            "bytes": 2833
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "GUI/Text Shader",
+    "shader": {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 10101,
+      "class": 48,
+      "sha256": "d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1",
+      "name": "GUI/Text Shader",
+      "file": "shader_d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1.bin"
+    },
+    "programs": [
+      {
+        "platform": 5,
+        "file": "d85b9760b677ddd70bc3_5_0.bin",
+        "sha256": "d64d9a74f9968e2371024322eb4b29e878216f210e28c4b59dc4b1353cc3dc90",
+        "bytes": 4020,
+        "glsl": [
+          {
+            "file": "d85b9760b677ddd70bc3_5_0_0.glsl",
+            "sha256": "3085eacc98024d7aeb14bbaa834eced1ba525129a8beeda17e8e9264fecf86e2",
+            "bytes": 1617
+          },
+          {
+            "file": "d85b9760b677ddd70bc3_5_0_1.glsl",
+            "sha256": "247c387f1a9122b0c0fcd1b19591335d43196917ffd2f5e8d7c78d4c766a78e4",
+            "bytes": 2221
+          }
+        ]
+      },
+      {
+        "platform": 9,
+        "file": "d85b9760b677ddd70bc3_9_0.bin",
+        "sha256": "8dafa74cdacf8c0d829f4f3e89cb8aba7eda3fe1d7df18fbe965902fecf24976",
+        "bytes": 13824,
+        "glsl": [
+          {
+            "file": "d85b9760b677ddd70bc3_9_0_0.glsl",
+            "sha256": "43b6807ea873e4b8e6673d84ae2edbaaad40596d002f1085ee2a4f20cae88243",
+            "bytes": 2195
+          },
+          {
+            "file": "d85b9760b677ddd70bc3_9_0_1.glsl",
+            "sha256": "6f5e341efde2c7516616d0030fb218444a07674ed809d50a51719823f85291dd",
+            "bytes": 3360
+          },
+          {
+            "file": "d85b9760b677ddd70bc3_9_0_2.glsl",
+            "sha256": "1d0a83f7f8a8487120b9e122726cf2b83802e3978167ec9f5885df3d22db9e25",
+            "bytes": 3542
+          },
+          {
+            "file": "d85b9760b677ddd70bc3_9_0_3.glsl",
+            "sha256": "41336ffb7937b02e0f528f61e3387ddc7ac5571ce55159a05204b822268ba995",
+            "bytes": 3311
+          }
+        ]
+      },
+      {
+        "platform": 18,
+        "file": "d85b9760b677ddd70bc3_18_0.bin",
+        "sha256": "0ac27e858ff64c40247c2e4230f81e8cb1c7d1e212216bb8c35b8c57c544b163",
+        "bytes": 7756,
+        "glsl": []
+      }
+    ]
+  },
+  {
+    "name": "Custom/Unlit/Hole",
+    "shader": {
+      "source": "assets/bin/Data/d7e2a3e5438ca67429e5686e59670b6c",
+      "path_id": 1,
+      "class": 48,
+      "sha256": "9eb68aaf65e0f4fa73ce48c9f3dd7600ad226cefcc91053c0752d933c92fba7b",
+      "name": "Custom/Unlit/Hole",
+      "file": "shader_9eb68aaf65e0f4fa73ce48c9f3dd7600ad226cefcc91053c0752d933c92fba7b.bin"
+    },
+    "programs": [
+      {
+        "platform": 5,
+        "file": "9eb68aaf65e0f4fa73ce_5_0.bin",
+        "sha256": "73726614e506c00e4eebb1b74257818036cceb1380b825f533d1c6f8810ef0b7",
+        "bytes": 2072,
+        "glsl": [
+          {
+            "file": "9eb68aaf65e0f4fa73ce_5_0_0.glsl",
+            "sha256": "56a0d0e7c27d53e963daa8fa50589f398c18a8579992edde056eb243813ec862",
+            "bytes": 1974
+          }
+        ]
+      },
+      {
+        "platform": 9,
+        "file": "9eb68aaf65e0f4fa73ce_9_0.bin",
+        "sha256": "25d8894a8de3920256e7465f18172325907107689f292813dcc7432777e1bf84",
+        "bytes": 3108,
+        "glsl": [
+          {
+            "file": "9eb68aaf65e0f4fa73ce_9_0_0.glsl",
+            "sha256": "74d2047a127f97de44af5f0cc974943eadf3a019dd099ece507fb0b1a7b0d37f",
+            "bytes": 2707
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Sprites/Default",
+    "shader": {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 10753,
+      "class": 48,
+      "sha256": "227b3092b59e70f859120156b715a557feb2b57e6db83545997710ed988d9ba7",
+      "name": "Sprites/Default",
+      "file": "shader_227b3092b59e70f859120156b715a557feb2b57e6db83545997710ed988d9ba7.bin"
+    },
+    "programs": [
+      {
+        "platform": 5,
+        "file": "227b3092b59e70f85912_5_0.bin",
+        "sha256": "d23e2e32fdf0b694483537bafb1555b593ee5a10c2a6d25b134e464b2396754c",
+        "bytes": 9532,
+        "glsl": [
+          {
+            "file": "227b3092b59e70f85912_5_0_0.glsl",
+            "sha256": "fc53215692fbc75829107ee0d6f4b364180f4727f8f9c07e102e89a2fd15bb4f",
+            "bytes": 1750
+          },
+          {
+            "file": "227b3092b59e70f85912_5_0_1.glsl",
+            "sha256": "6d9669ecc3ae6e9103e33738d288d438f695fe0428f5a37d84b07083c8dd8cca",
+            "bytes": 2569
+          },
+          {
+            "file": "227b3092b59e70f85912_5_0_2.glsl",
+            "sha256": "7e724922c9c9ac7790a690bca9292ab407c1ff1f3ab819db532faa13fd0ae93c",
+            "bytes": 2027
+          },
+          {
+            "file": "227b3092b59e70f85912_5_0_3.glsl",
+            "sha256": "df90e60a96356bd96ae8c0a9296eb5e3aff9b5465811aec8fa2bbfb7e9a646ce",
+            "bytes": 2846
+          }
+        ]
+      },
+      {
+        "platform": 9,
+        "file": "227b3092b59e70f85912_9_0.bin",
+        "sha256": "6d3d24fe0f3455bbfa932071f19d3b32dc35cd0e4adbcd458c86d68df46ad4e9",
+        "bytes": 12488,
+        "glsl": [
+          {
+            "file": "227b3092b59e70f85912_9_0_0.glsl",
+            "sha256": "469d4a8e5a8c41fbf02e97b1e37421a43452a448612dd76aa5aed086d51fed55",
+            "bytes": 2303
+          },
+          {
+            "file": "227b3092b59e70f85912_9_0_1.glsl",
+            "sha256": "9b2eae5a9ef7e26bf4cd9ac294d61ef00fc44a31fba44c37df67e893c4486c8a",
+            "bytes": 2625
+          },
+          {
+            "file": "227b3092b59e70f85912_9_0_2.glsl",
+            "sha256": "80ef5fbded5e3d056b47d638ecce461d05004f985fb6c0ad4b668b72f24f4824",
+            "bytes": 2744
+          },
+          {
+            "file": "227b3092b59e70f85912_9_0_3.glsl",
+            "sha256": "3390e8252c8f586eaad76f0bc120e9a39c7f97debb7dc9ed60055e13f88226f9",
+            "bytes": 3066
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Hidden/FrameDebuggerRenderTargetDisplay",
+    "shader": {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 10755,
+      "class": 48,
+      "sha256": "f080b35daf4ebc5349f6f1b3aba78b8578d6b2c6261dd7509271e61a2f1ab3f8",
+      "name": "Hidden/FrameDebuggerRenderTargetDisplay",
+      "file": "shader_f080b35daf4ebc5349f6f1b3aba78b8578d6b2c6261dd7509271e61a2f1ab3f8.bin"
+    },
+    "programs": [
+      {
+        "platform": 5,
+        "file": "f080b35daf4ebc5349f6_5_0.bin",
+        "sha256": "7169a681bcd46d26f4b432f623ac92e60a116a7c5626bb6cdedeee4ce109f447",
+        "bytes": 26360,
+        "glsl": [
+          {
+            "file": "f080b35daf4ebc5349f6_5_0_0.glsl",
+            "sha256": "6440d9ff9f146ccad93770b30128dbca5916ce5a1614358f434b19cdeac5bc5e",
+            "bytes": 2668
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_5_0_1.glsl",
+            "sha256": "75e90080e29cecde9e7dbb6456274cff1e628e3d2ec08901728d7239629275a7",
+            "bytes": 2978
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_5_0_2.glsl",
+            "sha256": "62dd2e75c10621012c182a959ad1b7059e2680c74d2ad02b1015f0c0b900a147",
+            "bytes": 2982
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_5_0_3.glsl",
+            "sha256": "5101a5500fcf7121da1e9ff08c2c40c2b559b2561f53e30f3e5b18c5b18eaae8",
+            "bytes": 2986
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_5_0_4.glsl",
+            "sha256": "9d12085757010e16eae84206728eb0631579d4af08dd0563d957aaa19b56f387",
+            "bytes": 2437
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_5_0_5.glsl",
+            "sha256": "136bc791e854d3ef75e812b52766c98d0f3ea12266c241d6acfdca54ad48d433",
+            "bytes": 3070
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_5_0_6.glsl",
+            "sha256": "734baef628ddbc253c0a86430f58f71bc2b0fd6033fb9e4e9e2d65398ce072cc",
+            "bytes": 3074
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_5_0_7.glsl",
+            "sha256": "bd94fcfd4c92ab7ca0a034c0bc9d58bc30a6c4d597151127fdb0f061bd288eb1",
+            "bytes": 3078
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_5_0_8.glsl",
+            "sha256": "75a95786951ed013815ffe8a2cb05f126c31527f14996671ae543fe8d34fe29e",
+            "bytes": 2411
+          }
+        ]
+      },
+      {
+        "platform": 9,
+        "file": "f080b35daf4ebc5349f6_9_0.bin",
+        "sha256": "2996f71373d165b9c46fb42821a5dc2aba8119de937eb3d357de9c64553d5e3e",
+        "bytes": 34860,
+        "glsl": [
+          {
+            "file": "f080b35daf4ebc5349f6_9_0_0.glsl",
+            "sha256": "d7b803bbbe6168830a7e17bf16ea3d84b31ec87440bfc8791dbc9053e322ebc9",
+            "bytes": 3414
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_9_0_1.glsl",
+            "sha256": "8f044b9d589156fe3945458649ebd16bcaecc8adcfcc9407f92953762b21d4cd",
+            "bytes": 3721
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_9_0_2.glsl",
+            "sha256": "3e7e4ff19d7bcaddf65476afc231578578da525bd449527ce607c701b84c8d0c",
+            "bytes": 3725
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_9_0_3.glsl",
+            "sha256": "bbb3a43830676c88dd103f2e8c19cb9c265240e9dbb537b169cd4c7254ac5834",
+            "bytes": 3729
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_9_0_4.glsl",
+            "sha256": "245d0ca2eac9beae54609d1e8da282d94e3c49bff528e513974c946a6cc75bcd",
+            "bytes": 3170
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_9_0_5.glsl",
+            "sha256": "546a32e4c375042700974d9167ed0c05d32932f3b9a83654155db3dfbaae7b79",
+            "bytes": 3804
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_9_0_6.glsl",
+            "sha256": "e407de39939150fcd50fa66db16a75107a6d5b1fbcab3703a807411aed99beba",
+            "bytes": 3808
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_9_0_7.glsl",
+            "sha256": "42c9902c9352f3ca598e3791091dcb66500a4a6cc21f592b42f10a2a025b7ef6",
+            "bytes": 3812
+          },
+          {
+            "file": "f080b35daf4ebc5349f6_9_0_8.glsl",
+            "sha256": "ebbaa763c3459253a5b204655a00ff6a584b67d4966b258df949fa90576fc142",
+            "bytes": 3134
+          }
+        ]
+      },
+      {
+        "platform": 18,
+        "file": "f080b35daf4ebc5349f6_18_0.bin",
+        "sha256": "94c05758e71c7b79666c6d38039194d682caed554c95138d77e132d347abe038",
+        "bytes": 26140,
+        "glsl": []
+      }
+    ]
+  }
+]

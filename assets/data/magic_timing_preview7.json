@@ -1,0 +1,69 @@
+{
+  "MagicFireAura": {
+    "delay": 25,
+    "ttl": 13,
+    "interval": 0,
+    "caster": "MagicFireAuraPlayer",
+    "child": "MagicFireAuraMiddle",
+    "attack_start": 9,
+    "attack_end": 21,
+    "child_midframes": 1
+  },
+  "MagicColdAura": {
+    "delay": 25,
+    "ttl": 13,
+    "interval": 0,
+    "caster": "MagicFireAuraPlayer",
+    "child": "MagicFireAuraMiddle",
+    "attack_start": 9,
+    "attack_end": 21,
+    "child_midframes": 1
+  },
+  "MagicRevenantAura": {
+    "delay": 25,
+    "ttl": 13,
+    "interval": 0,
+    "caster": "MagicFireAuraPlayer",
+    "child": "MagicFireAuraMiddle",
+    "attack_start": 9,
+    "attack_end": 21,
+    "child_midframes": 1
+  },
+  "MagicAcidCloud": {
+    "delay": 50,
+    "ttl": 15,
+    "interval": 0,
+    "caster": "MagicAcidCloudPlayer",
+    "child": "MagicAcidCloud",
+    "attack_start": 6,
+    "attack_end": 10,
+    "child_midframes": 3
+  },
+  "MagicSnowCloud": {
+    "delay": 50,
+    "ttl": 15,
+    "interval": 0,
+    "caster": "MagicAcidCloudPlayer",
+    "child": "MagicAcidCloud",
+    "attack_start": 6,
+    "attack_end": 10,
+    "child_midframes": 3
+  },
+  "MagicThorns": {
+    "delay": 79,
+    "ttl": 300,
+    "interval": 1,
+    "caster": "MagicThornsPlayer",
+    "source_end": 40,
+    "impact_delay": 31,
+    "impact_ttl": 48
+  },
+  "Mushroom": {
+    "delay": 37,
+    "ttl": 750,
+    "interval": 240,
+    "caster": "MushroomPlayer",
+    "child": "MushroomStart",
+    "source_end": 10
+  }
+}

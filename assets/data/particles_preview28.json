@@ -1,0 +1,2533 @@
+{
+  "factory_smoke": {
+    "file": "materials_preview24/659022b3bb026cc410d0c20c.png",
+    "texture_size": [
+      32,
+      32
+    ],
+    "additive": false,
+    "life": [
+      2.0,
+      7.0
+    ],
+    "size": [
+      10.0,
+      10.0
+    ],
+    "speed": [
+      5.0,
+      5.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 25.0,
+    "max_particles": 240,
+    "spread": [
+      9.0,
+      0.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 7.0,
+      "min": 2.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.008819714656290532,
+          0.5254902243614197,
+          0.5843137502670288,
+          0.5333333611488342
+        ],
+        [
+          1.0,
+          0.5254902243614197,
+          0.5843137502670288,
+          0.5333333611488342
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "leafs_red": {
+    "file": "materials_preview24/c5c397cb3fa3135c763c4f76.png",
+    "texture_size": [
+      64,
+      64
+    ],
+    "additive": false,
+    "life": [
+      5.0,
+      5.0
+    ],
+    "size": [
+      15.000000953674316,
+      29.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      3.141592502593994
+    ],
+    "gravity": [
+      -2.0,
+      -2.0
+    ],
+    "rate": 3.0,
+    "max_particles": 1000,
+    "spread": [
+      1562.199951171875,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 2.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.7853981256484985
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "flowers_dust_red": {
+    "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png",
+    "texture_size": [
+      30,
+      30
+    ],
+    "additive": false,
+    "life": [
+      3.0,
+      7.0
+    ],
+    "size": [
+      3.0,
+      10.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 30.0,
+    "max_particles": 1000,
+    "spread": [
+      1500.0,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 7.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          0.7568627595901489,
+          0.10588235408067703,
+          0.054901961237192154
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "stars": {
+    "file": "materials_preview24/851fc5da92a7e7f3ae520b75.png",
+    "texture_size": [
+      50,
+      16
+    ],
+    "additive": false,
+    "life": [
+      5.0,
+      5.0
+    ],
+    "size": [
+      10.0,
+      15.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 20.0,
+    "max_particles": 100,
+    "spread": [
+      1500.0,
+      152.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 5.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "factory_smoke_small": {
+    "file": "materials_preview24/659022b3bb026cc410d0c20c.png",
+    "texture_size": [
+      32,
+      32
+    ],
+    "additive": false,
+    "life": [
+      1.0,
+      6.0
+    ],
+    "size": [
+      10.0,
+      10.0
+    ],
+    "speed": [
+      5.0,
+      5.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 20.0,
+    "max_particles": 240,
+    "spread": [
+      5.0,
+      0.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 6.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.008819714656290532,
+          0.5254902243614197,
+          0.5843137502670288,
+          0.5333333611488342
+        ],
+        [
+          1.0,
+          0.5254902243614197,
+          0.5843137502670288,
+          0.5333333611488342
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "dust3": {
+    "file": "materials_preview24/c350539e9543990202f0dc70.png",
+    "texture_size": [
+      40,
+      40
+    ],
+    "additive": true,
+    "life": [
+      10.0,
+      20.0
+    ],
+    "size": [
+      3.0,
+      10.0
+    ],
+    "speed": [
+      30.0,
+      30.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 3.0,
+    "max_particles": 150,
+    "spread": [
+      1240.7320556640625,
+      60.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 20.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 30.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          0.5254902243614197,
+          0.5686274766921997,
+          0.6039215922355652
+        ],
+        [
+          1.0,
+          0.5254902243614197,
+          0.5686274766921997,
+          0.6039215922355652
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          0.7019608020782471
+        ],
+        [
+          1.0,
+          0.7019608020782471
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "snow": {
+    "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png",
+    "texture_size": [
+      30,
+      30
+    ],
+    "additive": false,
+    "life": [
+      5.0,
+      10.0
+    ],
+    "size": [
+      5.0,
+      10.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 30.0,
+    "max_particles": 1000,
+    "spread": [
+      1562.199951171875,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "leafs_small": {
+    "file": "materials_preview24/21dc27bbbb07496514ed18ec.png",
+    "texture_size": [
+      64,
+      64
+    ],
+    "additive": false,
+    "life": [
+      5.0,
+      5.0
+    ],
+    "size": [
+      10.0,
+      15.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      3.141592502593994
+    ],
+    "gravity": [
+      -2.0,
+      -2.0
+    ],
+    "rate": 3.0,
+    "max_particles": 1000,
+    "spread": [
+      1562.199951171875,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 2.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.7853981256484985
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "snow_peak": {
+    "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png",
+    "texture_size": [
+      30,
+      30
+    ],
+    "additive": false,
+    "life": [
+      5.0,
+      10.0
+    ],
+    "size": [
+      5.0,
+      10.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 30.0,
+    "max_particles": 1000,
+    "spread": [
+      1562.199951171875,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "leafs_orange_small": {
+    "file": "materials_preview24/10949c6cc9db8e3ec56313d7.png",
+    "texture_size": [
+      64,
+      64
+    ],
+    "additive": false,
+    "life": [
+      5.0,
+      5.0
+    ],
+    "size": [
+      10.0,
+      15.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      3.141592502593994
+    ],
+    "gravity": [
+      -2.0,
+      -2.0
+    ],
+    "rate": 3.0,
+    "max_particles": 1000,
+    "spread": [
+      1562.199951171875,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 2.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.7853981256484985
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "factory_particles": {
+    "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png",
+    "texture_size": [
+      30,
+      30
+    ],
+    "additive": false,
+    "life": [
+      10.0,
+      10.0
+    ],
+    "size": [
+      3.0,
+      10.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 3.0,
+    "max_particles": 1000,
+    "spread": [
+      250.0,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 10.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        [
+          0.5000076295109483,
+          0.4000000059604645,
+          0.8352941274642944,
+          0.8352941274642944
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.5000076295109483,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "dust2": {
+    "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png",
+    "texture_size": [
+      30,
+      30
+    ],
+    "additive": false,
+    "life": [
+      10.0,
+      20.0
+    ],
+    "size": [
+      3.0,
+      10.0
+    ],
+    "speed": [
+      30.0,
+      30.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 3.0,
+    "max_particles": 150,
+    "spread": [
+      1240.7320556640625,
+      60.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 20.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 30.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "volcano_garbage": {
+    "file": "materials_preview24/31bb72b771d6787c90d83ada.png",
+    "texture_size": [
+      40,
+      40
+    ],
+    "additive": false,
+    "life": [
+      10.0,
+      10.0
+    ],
+    "size": [
+      5.0,
+      20.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      3.141592502593994
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 5.0,
+    "max_particles": 1000,
+    "spread": [
+      10.0,
+      120.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 10.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "village_garbage": {
+    "file": "materials_preview24/31bb72b771d6787c90d83ada.png",
+    "texture_size": [
+      40,
+      40
+    ],
+    "additive": false,
+    "life": [
+      10.0,
+      10.0
+    ],
+    "size": [
+      5.0,
+      20.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      3.141592502593994
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 5.0,
+    "max_particles": 1000,
+    "spread": [
+      10.0,
+      120.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 10.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "leafs_orange": {
+    "file": "materials_preview24/10949c6cc9db8e3ec56313d7.png",
+    "texture_size": [
+      64,
+      64
+    ],
+    "additive": false,
+    "life": [
+      5.0,
+      5.0
+    ],
+    "size": [
+      15.000000953674316,
+      29.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      3.141592502593994
+    ],
+    "gravity": [
+      -2.0,
+      -2.0
+    ],
+    "rate": 3.0,
+    "max_particles": 1000,
+    "spread": [
+      1562.199951171875,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 2.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.7853981256484985
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "rain4": {
+    "file": "materials_preview24/4f84344bb226ed1f32b12941.png",
+    "texture_size": [
+      64,
+      64
+    ],
+    "additive": false,
+    "life": [
+      1.5,
+      1.5
+    ],
+    "size": [
+      10.0,
+      15.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      -90.0,
+      -90.0
+    ],
+    "rate": 150.0,
+    "max_particles": 1000,
+    "spread": [
+      1562.199951171875,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 1.5,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "leafs": {
+    "file": "materials_preview24/21dc27bbbb07496514ed18ec.png",
+    "texture_size": [
+      64,
+      64
+    ],
+    "additive": false,
+    "life": [
+      5.0,
+      5.0
+    ],
+    "size": [
+      15.000000953674316,
+      29.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      3.141592502593994
+    ],
+    "gravity": [
+      -2.0,
+      -2.0
+    ],
+    "rate": 3.0,
+    "max_particles": 1000,
+    "spread": [
+      1562.199951171875,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 2.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.7853981256484985
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "smoke_battlefield2": {
+    "file": "materials_preview24/659022b3bb026cc410d0c20c.png",
+    "texture_size": [
+      32,
+      32
+    ],
+    "additive": false,
+    "life": [
+      3.847535014152527,
+      11.0
+    ],
+    "size": [
+      36.0,
+      36.0
+    ],
+    "speed": [
+      5.0,
+      5.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 20.0,
+    "max_particles": 240,
+    "spread": [
+      20.0,
+      20.0
+    ],
+    "lifetime_curve": {
+      "mode": 1,
+      "max": 11.0,
+      "min": 5.0,
+      "max_keys": [
+        [
+          0.0,
+          0.34977591037750244,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.5294581055641174,
+          0.3617268204689026,
+          0.011562741361558437,
+          0.011562741361558437,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.8461538553237915,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          0.3607843220233917,
+          0.239215686917305,
+          0.16470588743686676
+        ],
+        [
+          1.0,
+          0.3607843220233917,
+          0.239215686917305,
+          0.16470588743686676
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "stone_dragon_ash2": {
+    "file": "materials_preview24/94032581550db203093218ed.png",
+    "texture_size": [
+      64,
+      64
+    ],
+    "additive": false,
+    "life": [
+      10.0,
+      20.0
+    ],
+    "size": [
+      3.0,
+      10.0
+    ],
+    "speed": [
+      30.0,
+      30.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 3.0,
+    "max_particles": 150,
+    "spread": [
+      1240.7320556640625,
+      60.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 20.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 30.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          0.5254902243614197,
+          0.5686274766921997,
+          0.6039215922355652
+        ],
+        [
+          1.0,
+          0.5254902243614197,
+          0.5686274766921997,
+          0.6039215922355652
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "village_foliage": {
+    "file": "materials_preview24/68a3ce541f95b1ccd22cecc4.png",
+    "texture_size": [
+      40,
+      40
+    ],
+    "additive": false,
+    "life": [
+      10.0,
+      10.0
+    ],
+    "size": [
+      5.0,
+      20.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      3.141592502593994
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 5.0,
+    "max_particles": 1000,
+    "spread": [
+      10.0,
+      120.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 10.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "moth2": {
+    "file": "materials_preview24/659022b3bb026cc410d0c20c.png",
+    "texture_size": [
+      32,
+      32
+    ],
+    "additive": false,
+    "life": [
+      7.0,
+      7.0
+    ],
+    "size": [
+      1.0,
+      3.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 5.0,
+    "max_particles": 10,
+    "spread": [
+      20.0,
+      30.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 7.0,
+      "min": 9.999999747378752e-05,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 2.0
+  },
+  "smoke_battlefield": {
+    "file": "materials_preview24/659022b3bb026cc410d0c20c.png",
+    "texture_size": [
+      32,
+      32
+    ],
+    "additive": false,
+    "life": [
+      2.6444442868232727,
+      7.0
+    ],
+    "size": [
+      36.0,
+      36.0
+    ],
+    "speed": [
+      5.0,
+      5.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 20.0,
+    "max_particles": 240,
+    "spread": [
+      15.0,
+      20.0
+    ],
+    "lifetime_curve": {
+      "mode": 1,
+      "max": 7.0,
+      "min": 5.0,
+      "max_keys": [
+        [
+          0.0,
+          0.37777775526046753,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.5589851140975952,
+          0.3910914361476898,
+          0.011602581478655338,
+          0.011602581478655338,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.6758241653442383,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          0.3607843220233917,
+          0.239215686917305,
+          0.16470588743686676
+        ],
+        [
+          1.0,
+          0.3607843220233917,
+          0.239215686917305,
+          0.16470588743686676
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "moth": {
+    "file": "materials_preview24/659022b3bb026cc410d0c20c.png",
+    "texture_size": [
+      32,
+      32
+    ],
+    "additive": false,
+    "life": [
+      7.0,
+      7.0
+    ],
+    "size": [
+      2.0,
+      5.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 5.0,
+    "max_particles": 10,
+    "spread": [
+      30.0,
+      50.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 7.0,
+      "min": 9.999999747378752e-05,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 2.0
+  },
+  "stone_dragon_ash1": {
+    "file": "materials_preview24/0c4f35ae0f2326e983e3a83c.png",
+    "texture_size": [
+      32,
+      32
+    ],
+    "additive": false,
+    "life": [
+      10.0,
+      20.0
+    ],
+    "size": [
+      10.0,
+      30.0
+    ],
+    "speed": [
+      30.0,
+      30.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 3.0,
+    "max_particles": 150,
+    "spread": [
+      600.0,
+      500.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 20.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 30.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          0.5254902243614197,
+          0.5686274766921997,
+          0.6039215922355652
+        ],
+        [
+          1.0,
+          0.5254902243614197,
+          0.5686274766921997,
+          0.6039215922355652
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "spark_fire2": {
+    "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png",
+    "texture_size": [
+      30,
+      30
+    ],
+    "additive": true,
+    "life": [
+      3.0,
+      4.0
+    ],
+    "size": [
+      3.0,
+      10.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 12.0,
+    "max_particles": 1000,
+    "spread": [
+      1200.0,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 4.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          0.886274516582489,
+          0.47058823704719543,
+          0.29019609093666077
+        ],
+        [
+          1.0,
+          0.886274516582489,
+          0.47058823704719543,
+          0.29019609093666077
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.05000381475547418,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "water_sparkles": {
+    "file": "materials_preview24/851fc5da92a7e7f3ae520b75.png",
+    "texture_size": [
+      50,
+      16
+    ],
+    "additive": false,
+    "life": [
+      5.0,
+      5.0
+    ],
+    "size": [
+      10.0,
+      15.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 70.0,
+    "max_particles": 1000,
+    "spread": [
+      1500.0,
+      152.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 5.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "ice_cave_snow": {
+    "file": "materials_preview24/d04936d766c5a5ce967554a8.png",
+    "texture_size": [
+      32,
+      32
+    ],
+    "additive": false,
+    "life": [
+      10.0,
+      20.0
+    ],
+    "size": [
+      4.0,
+      7.0
+    ],
+    "speed": [
+      30.0,
+      30.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 20.0,
+    "max_particles": 30,
+    "spread": [
+      1240.7320556640625,
+      140.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 20.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 30.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          0.5254902243614197,
+          0.5686274766921997,
+          0.6039215922355652
+        ],
+        [
+          0.5000076295109483,
+          0.6039215922355652,
+          0.5686274766921997,
+          0.5254902243614197
+        ],
+        [
+          1.0,
+          0.5254902243614197,
+          0.5686274766921997,
+          0.6039215922355652
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.5000076295109483,
+          0.7058823704719543
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "spark_fire1": {
+    "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png",
+    "texture_size": [
+      30,
+      30
+    ],
+    "additive": true,
+    "life": [
+      5.0,
+      6.0
+    ],
+    "size": [
+      3.0,
+      10.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 12.0,
+    "max_particles": 1000,
+    "spread": [
+      1200.0,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 6.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          0.886274516582489,
+          0.47058823704719543,
+          0.29019609093666077
+        ],
+        [
+          1.0,
+          0.886274516582489,
+          0.47058823704719543,
+          0.29019609093666077
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.05000381475547418,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "leafs_red_small": {
+    "file": "materials_preview24/c5c397cb3fa3135c763c4f76.png",
+    "texture_size": [
+      64,
+      64
+    ],
+    "additive": false,
+    "life": [
+      5.0,
+      5.0
+    ],
+    "size": [
+      10.0,
+      15.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      3.141592502593994
+    ],
+    "gravity": [
+      -2.0,
+      -2.0
+    ],
+    "rate": 3.0,
+    "max_particles": 1000,
+    "spread": [
+      1562.199951171875,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 2.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.7853981256484985
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "flowers_dust_yellow": {
+    "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png",
+    "texture_size": [
+      30,
+      30
+    ],
+    "additive": false,
+    "life": [
+      3.0,
+      7.0
+    ],
+    "size": [
+      3.0,
+      10.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 30.0,
+    "max_particles": 1000,
+    "spread": [
+      1500.0,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 7.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          1.0,
+          1.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "ash": {
+    "file": "materials_preview24/3dd9592749f0630c017257e1.png",
+    "texture_size": [
+      40,
+      40
+    ],
+    "additive": true,
+    "life": [
+      10.0,
+      20.0
+    ],
+    "size": [
+      18.0,
+      25.0
+    ],
+    "speed": [
+      30.0,
+      30.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 3.0,
+    "max_particles": 30,
+    "spread": [
+      1240.7320556640625,
+      300.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 20.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 30.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          0.3019607961177826,
+          0.3019607961177826,
+          0.3019607961177826
+        ],
+        [
+          0.9970550087739376,
+          0.3019607961177826,
+          0.3019607961177826,
+          0.3019607961177826
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          0.8627451062202454
+        ],
+        [
+          1.0,
+          0.8627451062202454
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "leafs_s": {
+    "file": "materials_preview24/5df43e5bb6fe6c0fdded7a71.png",
+    "texture_size": [
+      64,
+      64
+    ],
+    "additive": false,
+    "life": [
+      8.0,
+      8.0
+    ],
+    "size": [
+      15.000000953674316,
+      20.0
+    ],
+    "speed": [
+      0.0,
+      0.0
+    ],
+    "rotation": [
+      0.0,
+      3.141592502593994
+    ],
+    "gravity": [
+      -2.0,
+      -2.0
+    ],
+    "rate": 3.0,
+    "max_particles": 1000,
+    "spread": [
+      1562.199951171875,
+      1.0
+    ],
+    "lifetime_curve": {
+      "mode": 0,
+      "max": 8.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 2.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": null,
+    "angular_speed": [
+      0.0,
+      0.7853981256484985
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "dust": {
+    "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png",
+    "texture_size": [
+      30,
+      30
+    ],
+    "additive": false,
+    "life": [
+      10.0,
+      20.0
+    ],
+    "size": [
+      3.0,
+      10.0
+    ],
+    "speed": [
+      30.0,
+      30.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 14.0,
+    "max_particles": 200,
+    "spread": [
+      1240.7320556640625,
+      60.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 20.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 30.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          1.0,
+          1.0,
+          0.0
+        ],
+        [
+          1.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "smoke": {
+    "file": "materials_preview24/659022b3bb026cc410d0c20c.png",
+    "texture_size": [
+      32,
+      32
+    ],
+    "additive": false,
+    "life": [
+      4.04937840201773,
+      20.0
+    ],
+    "size": [
+      36.0,
+      36.0
+    ],
+    "speed": [
+      5.0,
+      5.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 20.0,
+    "max_particles": 240,
+    "spread": [
+      15.0,
+      20.0
+    ],
+    "lifetime_curve": {
+      "mode": 1,
+      "max": 20.0,
+      "min": 5.0,
+      "max_keys": [
+        [
+          0.0,
+          0.21777775883674622,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.8201272487640381,
+          0.7197261452674866,
+          2.3922183513641357,
+          2.3922183513641357,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.9093406796455383,
+          1.0,
+          1.8628945350646973,
+          1.8628945350646973,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 1.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          0.48627451062202454,
+          0.1764705926179886,
+          0.1764705926179886
+        ],
+        [
+          1.0,
+          0.3607843220233917,
+          0.239215686917305,
+          0.16470588743686676
+        ]
+      ],
+      "alpha": [
+        [
+          0.0,
+          1.0
+        ],
+        [
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  },
+  "ash2": {
+    "file": "materials_preview24/c350539e9543990202f0dc70.png",
+    "texture_size": [
+      40,
+      40
+    ],
+    "additive": true,
+    "life": [
+      10.0,
+      20.0
+    ],
+    "size": [
+      3.0,
+      10.0
+    ],
+    "speed": [
+      30.0,
+      30.0
+    ],
+    "rotation": [
+      0.0,
+      0.0
+    ],
+    "gravity": [
+      0.0,
+      0.0
+    ],
+    "rate": 3.0,
+    "max_particles": 50,
+    "spread": [
+      1240.7320556640625,
+      300.0
+    ],
+    "lifetime_curve": {
+      "mode": 3,
+      "max": 20.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 124
+    },
+    "duration": 30.0,
+    "start_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "color_over": {
+      "mode": 0,
+      "color_space": 255,
+      "rgb": [
+        [
+          0.0,
+          0.3019607961177826,
+          0.3019607961177826,
+          0.3019607961177826
+        ],
+        [
+          0.9970550087739376,
+          0.3019607961177826,
+          0.3019607961177826,
+          0.3019607961177826
+        ]
+      ],
+      "alpha": [
+        [
+          0.011764705882352941,
+          0.8627451062202454
+        ],
+        [
+          1.0,
+          0.8627451062202454
+        ]
+      ]
+    },
+    "angular_speed": [
+      0.0,
+      0.0
+    ],
+    "size_over": null,
+    "simulation_speed": 1.0
+  }
+}

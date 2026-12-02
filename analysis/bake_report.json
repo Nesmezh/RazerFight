@@ -1,0 +1,305 @@
+{
+  "frames": {
+    "back_roll": 31,
+    "armed_back_roll": 31,
+    "fireball_player": 36,
+    "armed_fireball_player": 36,
+    "forward_roll": 26,
+    "armed_forward_roll": 26,
+    "front_jump_kick": 31,
+    "armed_front_jump_kick": 31,
+    "front_kick": 26,
+    "armed_front_kick": 26,
+    "heavy_punch": 24,
+    "high_kick": 21,
+    "armed_high_kick": 21,
+    "high_punch": 12,
+    "jump": 29,
+    "armed_jump": 29,
+    "low_kick": 18,
+    "armed_low_kick": 18,
+    "magic_fire_aura": 47,
+    "armed_magic_fire_aura": 47,
+    "magic_fire_splash_player": 53,
+    "armed_magic_fire_splash_player": 53,
+    "middle_block": 20,
+    "armed_middle_block": 20,
+    "middle_hit": 20,
+    "armed_middle_hit": 20,
+    "middle_hit_fall": 40,
+    "armed_middle_hit_fall": 40,
+    "one_handed_sword_heavy_slash": 29,
+    "one_handed_sword_idle": 42,
+    "one_handed_sword_slash": 23,
+    "one_handed_sword_step_back": 18,
+    "one_handed_sword_step_forward": 16,
+    "ranged_light_player": 36,
+    "armed_ranged_light_player": 36,
+    "stance_idle": 79,
+    "step_back": 16,
+    "step_forward": 16,
+    "throw_forward_a": 55,
+    "armed_throw_forward_a": 55,
+    "throw_forward_v": 51,
+    "armed_throw_forward_v": 51,
+    "throw_through_the_back_a": 48,
+    "armed_throw_through_the_back_a": 48,
+    "throw_through_the_back_v": 48,
+    "armed_throw_through_the_back_v": 48
+  },
+  "geometry_figures": {
+    "back_roll": 267,
+    "armed_back_roll": 275,
+    "fireball_player": 267,
+    "armed_fireball_player": 275,
+    "forward_roll": 267,
+    "armed_forward_roll": 275,
+    "front_jump_kick": 267,
+    "armed_front_jump_kick": 275,
+    "front_kick": 267,
+    "armed_front_kick": 275,
+    "heavy_punch": 267,
+    "high_kick": 267,
+    "armed_high_kick": 275,
+    "high_punch": 267,
+    "jump": 267,
+    "armed_jump": 275,
+    "low_kick": 267,
+    "armed_low_kick": 275,
+    "magic_fire_aura": 267,
+    "armed_magic_fire_aura": 275,
+    "magic_fire_splash_player": 267,
+    "armed_magic_fire_splash_player": 275,
+    "middle_block": 267,
+    "armed_middle_block": 275,
+    "middle_hit": 267,
+    "armed_middle_hit": 275,
+    "middle_hit_fall": 267,
+    "armed_middle_hit_fall": 275,
+    "one_handed_sword_heavy_slash": 275,
+    "one_handed_sword_idle": 275,
+    "one_handed_sword_slash": 275,
+    "one_handed_sword_step_back": 275,
+    "one_handed_sword_step_forward": 275,
+    "ranged_light_player": 267,
+    "armed_ranged_light_player": 275,
+    "stance_idle": 267,
+    "step_back": 267,
+    "step_forward": 267,
+    "throw_forward_a": 267,
+    "armed_throw_forward_a": 275,
+    "throw_forward_v": 267,
+    "armed_throw_forward_v": 275,
+    "throw_through_the_back_a": 267,
+    "armed_throw_through_the_back_a": 275,
+    "throw_through_the_back_v": 267,
+    "armed_throw_through_the_back_v": 275
+  },
+  "mapping": {
+    "NTop": 0,
+    "NHeadF": 53,
+    "NHeadS_1": 51,
+    "NHeadS_2": 52,
+    "NHeel_1": 30,
+    "NHeel_2": 31,
+    "NToe_1": 29,
+    "NToe_2": 33,
+    "NToeS_1": 32,
+    "NToeS_2": 34,
+    "NAnkle_1": 14,
+    "NAnkle_2": 15,
+    "NKnee_1": 12,
+    "NKnee_2": 13,
+    "NHip_1": 10,
+    "NHip_2": 11,
+    "NStomach": 28,
+    "NPelvisF": 50,
+    "NFingertipsSS_2": 65,
+    "NFingertipsS_2": 42,
+    "NFingertips_2": 40,
+    "Weapon-Node1_1": 23,
+    "Weapon-Node2_1": 24,
+    "Weapon-Node3_1": 25,
+    "Weapon-Node4_1": 26
+  },
+  "edge_mapping": {
+    "EHead": [
+      43,
+      0
+    ],
+    "ENeck": [
+      1,
+      43
+    ],
+    "EChest": [
+      1,
+      28
+    ],
+    "EStomach": [
+      28,
+      18
+    ],
+    "EGroin": [
+      10,
+      11
+    ],
+    "EPelvisM": [
+      18,
+      50
+    ],
+    "EArm_1": [
+      2,
+      4
+    ],
+    "EForearm_1": [
+      4,
+      6
+    ],
+    "EClavicle_1": [
+      1,
+      2
+    ],
+    "EThigh_1": [
+      10,
+      12
+    ],
+    "ECalf_1": [
+      12,
+      14
+    ],
+    "EHand_1": [
+      6,
+      8
+    ],
+    "EHandS_1": [
+      6,
+      35
+    ],
+    "EHandC_1": [
+      8,
+      39
+    ],
+    "EFingers_1": [
+      8,
+      39
+    ],
+    "EFingersS_1": [
+      35,
+      41
+    ],
+    "EFoot_1": [
+      14,
+      16
+    ],
+    "EFootS_1": [
+      14,
+      30
+    ],
+    "EHeel_1": [
+      30,
+      16
+    ],
+    "EHeep_1": [
+      30,
+      16
+    ],
+    "EInstep_1": [
+      14,
+      29
+    ],
+    "EInstepS_1": [
+      14,
+      32
+    ],
+    "EToe_1": [
+      16,
+      29
+    ],
+    "EToeC_1": [
+      29,
+      32
+    ],
+    "EToeS_1": [
+      16,
+      32
+    ],
+    "EArm_2": [
+      3,
+      5
+    ],
+    "EForearm_2": [
+      5,
+      7
+    ],
+    "EClavicle_2": [
+      1,
+      3
+    ],
+    "EThigh_2": [
+      11,
+      13
+    ],
+    "ECalf_2": [
+      13,
+      15
+    ],
+    "EHand_2": [
+      7,
+      9
+    ],
+    "EHandS_2": [
+      7,
+      37
+    ],
+    "EHandC_2": [
+      9,
+      40
+    ],
+    "EFingers_2": [
+      9,
+      40
+    ],
+    "EFingersS_2": [
+      37,
+      42
+    ],
+    "EFoot_2": [
+      15,
+      17
+    ],
+    "EFootS_2": [
+      15,
+      31
+    ],
+    "EHeel_2": [
+      31,
+      17
+    ],
+    "EHeep_2": [
+      31,
+      17
+    ],
+    "EInstep_2": [
+      15,
+      33
+    ],
+    "EInstepS_2": [
+      15,
+      34
+    ],
+    "EToe_2": [
+      17,
+      33
+    ],
+    "EToeC_2": [
+      33,
+      34
+    ],
+    "EToeS_2": [
+      17,
+      34
+    ]
+  },
+  "atlas_pages": 6,
+  "fps_assumed": 30
+}

@@ -1,0 +1,332 @@
+{
+  "clips": {
+    "stance_2": {
+      "entry": "assets/bin/Data/167f23a2e60762b47ad814cd258d430d",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "3fa8443e65bea3190f9c1a591a24c6c55e5be0422c1d406ac84f692c8a4ae9b6",
+      "frames": 52
+    },
+    "knives_stance": {
+      "entry": "assets/bin/Data/3df49aed6189f0f428ef09a03391f4b4",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "14c324f987635ee115eb1e66404ce1a6047e54974a5a82d2bffb3ac5e9ca0771",
+      "frames": 34
+    },
+    "stance_idle": {
+      "entry": "assets/bin/Data/b36e9bc6962f1cd498eec48828be6d0a",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "798450158864ac4bb1388e0bec1dda7bc97bc7eff4cedae11be9e9d0eb898513",
+      "frames": 79
+    },
+    "stance_1": {
+      "entry": "assets/bin/Data/d68b7be87637ddd49a5f394c35699aa7",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "d640a244c62749c7d1dd655fe7218a4734bce9b13c26b505882c8c6fe07f91b9",
+      "frames": 46
+    },
+    "glaive_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": -7868462117933515329,
+      "sha256": "a348106f57ffd39c5957fbdc1f826812aaad1ac4cc3820775ab58536eda8407e",
+      "frames": 21
+    },
+    "composite_sword_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": -7056913225000770139,
+      "sha256": "33aab6e0ac1093e21241831ff7493ff392a9ff8a5fbc91ba26a8e6c25f485d61",
+      "frames": 46
+    },
+    "composite_spear_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": -5133301514850229098,
+      "sha256": "79e221c9be8bd2fb7afebfee1e6ccebf1483f6e0618fa6033e2a3c6df71d14c9",
+      "frames": 39
+    },
+    "composite_sword_win": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": -3906023468627644556,
+      "sha256": "2cfac93a2917ba211780a8df34ae931e401760d7844b782c1bfa98fe656d3187",
+      "frames": 24
+    },
+    "axe_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": -3817778337978455163,
+      "sha256": "ddb656de2ab6d42cbc8997bd8a4e51015f768ce126cc8d1cf2fbd2becc30b53a",
+      "frames": 36
+    },
+    "fans_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": -3195043777510116092,
+      "sha256": "5223582e488b7ba383ca643513fcf1ea851ca65c18c0717814e80b758836756c",
+      "frames": 34
+    },
+    "staff_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": -3018496080268430361,
+      "sha256": "e48d73fa7251bf3d097f58ec26b962d475ce15b4d5b8ac3163808bcdca1a601e",
+      "frames": 69
+    },
+    "composite_staff_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": -2976197068557928542,
+      "sha256": "9f08d0958a717e3f142f53fb9b0c4b69b565a3ca58b84a3d9246b976c53dfefe",
+      "frames": 54
+    },
+    "one_handed_sword_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": -2820307859220489892,
+      "sha256": "0c51a728b4a213ced175c34ae6367a79635a3eab6f06a55a2fb7046814f7e0fc",
+      "frames": 30
+    },
+    "composite_scythe_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": -108344940698911242,
+      "sha256": "b64c2c664e2e96376cdbafb127028d2ea153a6b9b86efbc532a8e593231ae421",
+      "frames": 44
+    },
+    "knobstick_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": -69366766287389274,
+      "sha256": "6d6d7d1fc5344d9988acd9127ce682eae18c2fe35976bdffb50bbaa9a6970958",
+      "frames": 52
+    },
+    "glaivebow_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": 2964635689204074128,
+      "sha256": "ba23f0184d15bf784fb27a03979afee7bf6dcfd5a39fc30d622769600c6ed037",
+      "frames": 57
+    },
+    "spear_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": 3882299903146820042,
+      "sha256": "f01afa7b84d1b3c5df4fc8e91fc7719ce15cb74e98c5d2ede52932fa525ed32c",
+      "frames": 28
+    },
+    "two_hand_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": 7176683050029317435,
+      "sha256": "8c8c460bc322ff18b74c131510ba06bda0b9ad154253c8fec11051ec880a30ae",
+      "frames": 41
+    },
+    "giant_sword_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS_OLD",
+      "cab": "CAB-bae252048f8dbeab7308e8951e84a571",
+      "path_id": -6021227697438543107,
+      "sha256": "b74b716253de2bf921b625aaaed39fcf002d0f0c5ab311209f06cd1afe178fe7",
+      "frames": 100
+    },
+    "laido_katana_win_e": {
+      "entry": "assets/sfml_data/gamedata/bundles/ITU PACK/ITU_ANIMS",
+      "cab": "CAB-f6b43bc05357df3f82152d524b5c45ba",
+      "path_id": 229803159118598716,
+      "sha256": "a3f7d083e40a68eb98fa51dc0a5b429031281bb4eaf2581e0b2b53ba8e1809ea",
+      "frames": 144
+    },
+    "laido_katana_stance_e": {
+      "entry": "assets/sfml_data/gamedata/bundles/ITU PACK/ITU_ANIMS",
+      "cab": "CAB-f6b43bc05357df3f82152d524b5c45ba",
+      "path_id": 3525350954524764165,
+      "sha256": "35c16baca11fdc91a9d92a70d7d2da04d8abdebcd5e13cdab98a8cf63db04a49",
+      "frames": 96
+    },
+    "lynx_st": {
+      "entry": "assets/sfml_data/gamedata/bundles/JUNE PACK/ANIMATIONS_JUNE",
+      "cab": "CAB-9b0822b9bbb60d615d60a4d846f98966",
+      "path_id": -7108187958662031798,
+      "sha256": "2bb1e355b0eb25170d6b6ac020c5e6cf7c93d427aca60372527264c3bdd652ce",
+      "frames": 99
+    },
+    "june_start": {
+      "entry": "assets/sfml_data/gamedata/bundles/JUNE PACK/ANIMATIONS_JUNE",
+      "cab": "CAB-9b0822b9bbb60d615d60a4d846f98966",
+      "path_id": -1915745259502798894,
+      "sha256": "3f91dad343dd04a89e05ad3bd6f6868d57fffd07c34872d3525735b5bd034b3c",
+      "frames": 118
+    },
+    "lynx_win": {
+      "entry": "assets/sfml_data/gamedata/bundles/JUNE PACK/ANIMATIONS_JUNE",
+      "cab": "CAB-9b0822b9bbb60d615d60a4d846f98966",
+      "path_id": 6153799584371464867,
+      "sha256": "1dbc067e061f9f2f5cd576759361c1ef5c52d3a28d3a1d37ab57035207672cd3",
+      "frames": 35
+    },
+    "june_win": {
+      "entry": "assets/sfml_data/gamedata/bundles/JUNE PACK/ANIMATIONS_JUNE",
+      "cab": "CAB-9b0822b9bbb60d615d60a4d846f98966",
+      "path_id": 7888012721329663863,
+      "sha256": "b742761db7d6b9069934b3cbbbb505273c446689588b49060e5e35de733ba438",
+      "frames": 102
+    },
+    "nonna_win": {
+      "entry": "assets/sfml_data/gamedata/bundles/NONNA PACK/viking_animations",
+      "cab": "CAB-ceff3ef56ba4154fd84c20dcef538fc8",
+      "path_id": -5638222539821171160,
+      "sha256": "0c60d1494fcebf049874439a4f7e27a93e15b9620f25eb8176c0449b96874913",
+      "frames": 182
+    },
+    "nonna_start": {
+      "entry": "assets/sfml_data/gamedata/bundles/NONNA PACK/viking_animations",
+      "cab": "CAB-ceff3ef56ba4154fd84c20dcef538fc8",
+      "path_id": -924782164412819552,
+      "sha256": "97945ce16927bdd91d5d510d6498f1eff24cd92b73dac251cd3dec3d7c465fe4",
+      "frames": 73
+    },
+    "ninja_start": {
+      "entry": "assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/COMMUNITY_STUFF",
+      "cab": "CAB-fea16c476bc1835dab380592e0aeb454",
+      "path_id": -2637979184233705521,
+      "sha256": "12c064427a79a5ea1b63764f9b7a845a49d6b44bc5661c18ff82b88ed59bcaf0",
+      "frames": 50
+    },
+    "deer_win": {
+      "entry": "assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/EXTRAS_3",
+      "cab": "CAB-cf2e61ed7f5d3d6895421407d9bf85f9",
+      "path_id": 9205538896877351820,
+      "sha256": "569905b86f06316bd30c322d9fce726414b32936aa6386d9231feadbec11427b",
+      "frames": 140
+    },
+    "composite_glaive_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/EXTRAS_4",
+      "cab": "CAB-2b3d58bac1cfef9f746e32fce6bf99a0",
+      "path_id": -5064258698743853872,
+      "sha256": "38db896caf37cf2626960e8ef1a1505c8c41176c8746301b4d6022180122c78e",
+      "frames": 100
+    },
+    "reverse_jump_away": {
+      "entry": "assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/WORLD_VOID_EXTRA",
+      "cab": "CAB-4f158441bd6617b5be0a238d4d022836",
+      "path_id": -641617297470304521,
+      "sha256": "5634fe972b9a9d5aa3bb93060ce54414cacd573f157ed648524e70b7b6741f00",
+      "frames": 25
+    },
+    "real_win": {
+      "entry": "assets/sfml_data/gamedata/bundles/SHADOW/shadow_most_anims",
+      "cab": "CAB-199b7e42466b3c43ed03dead4b21d93d",
+      "path_id": -5524184295016513053,
+      "sha256": "641f6216c8ec0174b244c31b74764edc8620fe7de2f9eb515d6647a93e0e6a00",
+      "frames": 74
+    },
+    "shadow_real_start": {
+      "entry": "assets/sfml_data/gamedata/bundles/SHADOW/shadow_most_anims",
+      "cab": "CAB-199b7e42466b3c43ed03dead4b21d93d",
+      "path_id": -5307943433146040912,
+      "sha256": "789343ade36b79229c1a118f8a695fe557872dc20830717bb2d9f4cd5642e4c6",
+      "frames": 123
+    },
+    "claws_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1",
+      "cab": "CAB-32492c2d324e19c2fa77a3ed32571f5f",
+      "path_id": -6713566973143464243,
+      "sha256": "79581e38346345bbe72471e94b85562b7351a644efe747e9c42b2ee33c8426f6",
+      "frames": 47
+    },
+    "tonfa_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1",
+      "cab": "CAB-32492c2d324e19c2fa77a3ed32571f5f",
+      "path_id": -3852814562458438178,
+      "sha256": "389f35c8a398ac7eb614bc194ab303c7420ea965b69da05724d90e72d2cc34ce",
+      "frames": 64
+    },
+    "kusarigama_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1",
+      "cab": "CAB-32492c2d324e19c2fa77a3ed32571f5f",
+      "path_id": -3817302647875256291,
+      "sha256": "ce6e691b1fa10c4f3388781740b2d3151bbd75608c75b235267bc2444fa9b558",
+      "frames": 61
+    },
+    "stance_weapon_1": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1",
+      "cab": "CAB-32492c2d324e19c2fa77a3ed32571f5f",
+      "path_id": -1213777424001999298,
+      "sha256": "199fbe7f631909531ea0ca9b8e48f690ffcc641c615da34fcc4a59ca7dbfdcdf",
+      "frames": 53
+    },
+    "katana_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1",
+      "cab": "CAB-32492c2d324e19c2fa77a3ed32571f5f",
+      "path_id": 3546252440930473135,
+      "sha256": "60e7b02be78f13083dfe320867740d533d2e63c3c2e96ddea2ee4a6f68113328",
+      "frames": 32
+    },
+    "nunchaku_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1",
+      "cab": "CAB-32492c2d324e19c2fa77a3ed32571f5f",
+      "path_id": 5111787321678479350,
+      "sha256": "e585d828caa72a8fbb89338b00f749ffcff328400fa02cbcb1c858ab19270544",
+      "frames": 68
+    },
+    "knuckles_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1",
+      "cab": "CAB-32492c2d324e19c2fa77a3ed32571f5f",
+      "path_id": 5179715750663062965,
+      "sha256": "5b1373311bb9981af42bec8f925a81c44ece7ae64c7fab50c650773064842de1",
+      "frames": 40
+    },
+    "sai_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1",
+      "cab": "CAB-32492c2d324e19c2fa77a3ed32571f5f",
+      "path_id": 9101971007921590732,
+      "sha256": "92c850c8014c4b94b6fb78831ad81e837b07dd70e3ac7dd49f803324ce3d2615",
+      "frames": 40
+    },
+    "titan_giant_sword_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_3",
+      "cab": "CAB-1e8d16b46aa7bc03781693883ccfb75f",
+      "path_id": 5528494684857235378,
+      "sha256": "2bf2108694f871d754e0710bdffa3eae7b27f8a977fa76e4a7d67297d3d79135",
+      "frames": 100
+    },
+    "titan_giant_sword_win_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_3",
+      "cab": "CAB-1e8d16b46aa7bc03781693883ccfb75f",
+      "path_id": 6756469868484703635,
+      "sha256": "8d3c37808b6d7538fa2977d6cd507d6bef64d6cf5af853203134e0bdfc179e4e",
+      "frames": 81
+    },
+    "scythe_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "cab": "CAB-0b9435a0db93d6d20a9b7ecc63f9b542",
+      "path_id": 576493094694053412,
+      "sha256": "b9449640b60144c07d066fd09fbdfe9986634a2420f57683988750a5f5df7f61",
+      "frames": 53
+    },
+    "power_fists_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "cab": "CAB-0b9435a0db93d6d20a9b7ecc63f9b542",
+      "path_id": 7771160824279573520,
+      "sha256": "c8c1ccd6c11bb1181db3c58a74b4ff338dd36265025ceb121f68deb775360ce4",
+      "frames": 55
+    },
+    "rifle_stance": {
+      "entry": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "cab": "CAB-0b9435a0db93d6d20a9b7ecc63f9b542",
+      "path_id": 8417641427367755023,
+      "sha256": "f3e0dd438c6e5484db8d5d71a310785fc201ebd00d32f9e766092b2913d707be",
+      "frames": 57
+    }
+  },
+  "missing_clips": [],
+  "rejected": [],
+  "families": 76,
+  "mappings": 220,
+  "frames": 2998,
+  "data_sha256": "9446d5d848fc8e4852c34623d911177eba8d830538df6b188a8141226d6d61a7"
+}

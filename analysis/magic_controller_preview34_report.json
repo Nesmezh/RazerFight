@@ -1,0 +1,354 @@
+{
+  "aliases": {
+    "chest_laser/mgc_ray_end": "mgc_ray_end",
+    "chest_laser/mgc_ray_loop": "mgc_ray_loop",
+    "chest_laser/mgc_ray_start": "mgc_ray_start",
+    "magic_wave_pink_start": "magic_wave_start"
+  },
+  "cast_coverage": {
+    "BossLightningChain": {
+      "actor": false,
+      "child": false,
+      "move": "LightingChainPlayer"
+    },
+    "BossPowerField": {
+      "actor": true,
+      "child": false,
+      "move": "GateKeeperPowerField"
+    },
+    "BossTeleport": {
+      "actor": true,
+      "child": false,
+      "move": "WidowTeleportationStart"
+    },
+    "Cards": {
+      "actor": true,
+      "child": false,
+      "move": "MagicCardsPlayer"
+    },
+    "Earthquake": {
+      "actor": true,
+      "child": false,
+      "move": "ButcherEarthquakePlayer"
+    },
+    "EnergyBall": {
+      "actor": false,
+      "child": true,
+      "move": "FireballPlayer"
+    },
+    "FearRay": {
+      "actor": false,
+      "child": false,
+      "move": "PerkFearRayPlayer"
+    },
+    "FireBall": {
+      "actor": false,
+      "child": true,
+      "move": "FireballPlayer"
+    },
+    "FirePillar": {
+      "actor": false,
+      "child": true,
+      "move": "FirePillarPlayer"
+    },
+    "FireSplash": {
+      "actor": false,
+      "child": true,
+      "move": "FireSplashPlayer"
+    },
+    "FlowerRootStun": {
+      "actor": false,
+      "child": true,
+      "move": "FlowerRootStunPlayer"
+    },
+    "FuturistChestRayMagic": {
+      "actor": false,
+      "child": true,
+      "move": "MagicFuturistPlayer"
+    },
+    "GroundPunch": {
+      "actor": true,
+      "child": false,
+      "move": "GroundPunchPlayer"
+    },
+    "HermitStorm": {
+      "actor": true,
+      "child": false,
+      "move": "HermitStormPlayer"
+    },
+    "HungerClaws": {
+      "actor": false,
+      "child": true,
+      "move": "PerkHungerClawsPlayer"
+    },
+    "IceBall": {
+      "actor": false,
+      "child": true,
+      "move": "FireballPlayer"
+    },
+    "IcePins": {
+      "actor": false,
+      "child": true,
+      "move": "IcePinsPlayer"
+    },
+    "LagoonBall": {
+      "actor": false,
+      "child": true,
+      "move": "LagoonBallPlayer"
+    },
+    "LightningArrow": {
+      "actor": false,
+      "child": true,
+      "move": "LightningArrowPlayer"
+    },
+    "MagicAcidCloud": {
+      "actor": false,
+      "child": true,
+      "move": "MagicAcidCloudPlayer"
+    },
+    "MagicAsteroid": {
+      "actor": false,
+      "child": true,
+      "move": "MagicAsteroidPlayer"
+    },
+    "MagicBomb": {
+      "actor": false,
+      "child": true,
+      "move": "MagicBombPlayer"
+    },
+    "MagicColdAura": {
+      "actor": false,
+      "child": true,
+      "move": "MagicFireAuraPlayer"
+    },
+    "MagicCyberDragonRay": {
+      "actor": false,
+      "child": true,
+      "move": "MagicDeathRayPlayer"
+    },
+    "MagicDarkWave": {
+      "actor": false,
+      "child": true,
+      "move": "MagicWavePlayer"
+    },
+    "MagicDeathRay": {
+      "actor": false,
+      "child": true,
+      "move": "MagicDeathRayPlayer"
+    },
+    "MagicDragon": {
+      "actor": false,
+      "child": true,
+      "move": "MagicDragonSentinelPlayer"
+    },
+    "MagicFireAura": {
+      "actor": false,
+      "child": true,
+      "move": "MagicFireAuraPlayer"
+    },
+    "MagicHeliosRay": {
+      "actor": false,
+      "child": true,
+      "move": "MagicDeathRayPlayer"
+    },
+    "MagicHungerClaws": {
+      "actor": false,
+      "child": true,
+      "move": "MagicHungerClawsPlayer"
+    },
+    "MagicKick": {
+      "actor": true,
+      "child": false,
+      "move": "MagicArcaneMartialArtMagicKickPlayer"
+    },
+    "MagicRevenantAura": {
+      "actor": false,
+      "child": true,
+      "move": "MagicFireAuraPlayer"
+    },
+    "MagicSaw": {
+      "actor": false,
+      "child": true,
+      "move": "MagicSawPlayer"
+    },
+    "MagicScythe": {
+      "actor": false,
+      "child": true,
+      "move": "MagicScythePlayer"
+    },
+    "MagicSnowCloud": {
+      "actor": false,
+      "child": true,
+      "move": "MagicAcidCloudPlayer"
+    },
+    "MagicThorns": {
+      "actor": true,
+      "child": false,
+      "move": "MagicThornsPlayer"
+    },
+    "MagicVolcano": {
+      "actor": false,
+      "child": false,
+      "move": "MagicVolcanoPlayer"
+    },
+    "MagicWave": {
+      "actor": false,
+      "child": true,
+      "move": "MagicWavePlayer"
+    },
+    "MagicWindWave": {
+      "actor": false,
+      "child": true,
+      "move": "MagicWavePlayer"
+    },
+    "MassBomb": {
+      "actor": false,
+      "child": true,
+      "move": "MassBombPlayer"
+    },
+    "MassBombSeedOfCreation": {
+      "actor": false,
+      "child": true,
+      "move": "MassBombPlayer"
+    },
+    "MindThrow": {
+      "actor": true,
+      "child": false,
+      "move": "MindThrowPlayer"
+    },
+    "MindThrowNormal": {
+      "actor": true,
+      "child": false,
+      "move": "MindThrowPlayer2"
+    },
+    "Mushroom": {
+      "actor": false,
+      "child": false,
+      "move": "MushroomPlayer"
+    },
+    "PinkBall": {
+      "actor": false,
+      "child": true,
+      "move": "FireballPlayer"
+    },
+    "PinkWave": {
+      "actor": false,
+      "child": true,
+      "move": "MagicWavePlayer"
+    },
+    "RatWave": {
+      "actor": true,
+      "child": true,
+      "move": "RatWavePlayer"
+    },
+    "RootStun": {
+      "actor": false,
+      "child": true,
+      "move": "RootStunPlayer"
+    },
+    "Snowball": {
+      "actor": false,
+      "child": true,
+      "move": "FireballPlayer"
+    },
+    "Sphere1": {
+      "actor": false,
+      "child": true,
+      "move": "RaidChargeSphere1Player"
+    },
+    "Sphere2": {
+      "actor": false,
+      "child": true,
+      "move": "RaidChargeSphere2Player"
+    },
+    "Sphere3": {
+      "actor": true,
+      "child": true,
+      "move": "RaidChargeSphere3Player"
+    },
+    "SpiritPillar": {
+      "actor": false,
+      "child": true,
+      "move": "FirePillarPlayer"
+    },
+    "SporeOfDecay": {
+      "actor": false,
+      "child": true,
+      "move": "AbilitySporeOfDecayPlayer"
+    },
+    "SunBall": {
+      "actor": false,
+      "child": true,
+      "move": "SunBallPlayer"
+    },
+    "TenebrisMagic": {
+      "actor": false,
+      "child": true,
+      "move": "TenebrisMagicPlayer"
+    },
+    "TigerBall": {
+      "actor": false,
+      "child": true,
+      "move": "WaterBallPlayer"
+    },
+    "VodooMagic": {
+      "actor": false,
+      "child": true,
+      "move": "FireballPlayer"
+    },
+    "WarWhirl": {
+      "actor": true,
+      "child": false,
+      "move": "MagicWarAbilityPlayer"
+    },
+    "WaterBall": {
+      "actor": false,
+      "child": true,
+      "move": "WaterBallPlayer"
+    },
+    "WaterBallTide": {
+      "actor": false,
+      "child": true,
+      "move": "WaterBallPlayer"
+    },
+    "WaterWave": {
+      "actor": false,
+      "child": true,
+      "move": "WaterWavePlayer"
+    },
+    "Windball": {
+      "actor": false,
+      "child": true,
+      "move": "FireballPlayer"
+    }
+  },
+  "frame_samples": 855,
+  "limitations": [
+    "Frame+AnimationEnd interpreted as frame trigger with natural-end fallback; IL2CPP semantics unverified",
+    "MidFrames used as 60 Hz ticks per frame; exact source engine cadence not proven",
+    "child nodes projected onto reconstructed shot center; asteroid model-node order inferred from serialized order and first-frame Z",
+    "finite visual tails independent of gameplay collision; exact template destruction semantics unknown",
+    "ComboSphere3 has item/localization but no confirmed source controller; no Sphere3 substitution",
+    "other multi-player and conditional graphs, template inheritance and shop child scheduling not complete; Futurist invisible damage extender not modified; duplicate MagicDarkWave start commands use the existing name replacement convention"
+  ],
+  "new_actor_commands": 5,
+  "new_actor_subtypes": 1,
+  "new_child_commands": 89,
+  "new_child_stages": 50,
+  "new_child_subtypes": 30,
+  "new_clips": 19,
+  "new_models": 5,
+  "rejected": [],
+  "remaining_no_controller": [
+    "BossLightningChain",
+    "FearRay",
+    "MagicVolcano",
+    "Mushroom"
+  ],
+  "source_commands": 1042,
+  "source_sha256": "9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14",
+  "total_actor_subtypes": 22,
+  "total_child_subtypes": 48,
+  "total_unique_subtypes": 68,
+  "unique_source_action_bindings": 212
+}

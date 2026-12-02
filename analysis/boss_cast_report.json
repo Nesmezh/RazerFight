@@ -1,0 +1,198 @@
+{
+  "source_hashes": {
+    "mass_bomb_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": -1506882399483050076,
+      "sha256": "54b107aa940c0c1d5dc71516d76a0beaf44225e84e70be5be949e28a4d1deb93",
+      "frame_tags": {
+        "1": 26,
+        "5": 18
+      }
+    },
+    "jaguar_roar": {
+      "source": "assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/EXTRAS",
+      "path_id": 6404839432173759645,
+      "sha256": "c7e9f757d6021c2a57c6e44d385af719ba5ee01ef5c99fafa9bfc4aa246aa43c",
+      "frame_tags": {
+        "0": 131
+      }
+    },
+    "smoke_bomb": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1",
+      "path_id": -6539108667673870984,
+      "sha256": "8722dac32a25a4f703a445f46f7c9788ca511940977aea8cc5247efb916cd2e1",
+      "frame_tags": {
+        "1": 15,
+        "3": 5,
+        "6": 5
+      }
+    },
+    "darkness_hug_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -7774471007658293678,
+      "sha256": "6082d513ecab8573ea8e55bb1c7377613926d66153aa5de3a4ffaa9b58e6b3df",
+      "frame_tags": {
+        "255": 42
+      }
+    },
+    "saturn_blaster_shot_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -7256622171659878744,
+      "sha256": "e2bfc915dad170ea37fbdf7ccb201e4f96dccffdb7d13737f7b300071b7585d6",
+      "frame_tags": {
+        "1": 41
+      }
+    },
+    "ability_fly_forward_370": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -6783565087468444841,
+      "sha256": "96cbd23fe282a71ed86388e4d83c822820effc2bb39948cb1d37d40e141a310d",
+      "frame_tags": {
+        "1": 65
+      }
+    },
+    "naginata_boss_3": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -80434843980696203,
+      "sha256": "5c8367dfb956dbf5fb84d5c6b3e9133e6ed6defc06603b11689cac2840318f33",
+      "frame_tags": {
+        "1": 39,
+        "5": 26
+      }
+    },
+    "naginata_boss": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 172046570341974643,
+      "sha256": "5b3248289fd0d8ad81298aea515087e7564ebbbbe23558c9c338a5ed92c0c08b",
+      "frame_tags": {
+        "1": 35,
+        "5": 23
+      }
+    },
+    "ability_fly_forward_150": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 2782814463651299406,
+      "sha256": "a8f14073a8d985982fb4a1ce719b80c9bfa1fa716333e5517c4134b59f385dd7",
+      "frame_tags": {
+        "1": 54,
+        "5": 4
+      }
+    },
+    "ability_fly_forward_300": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 3173153531482093445,
+      "sha256": "4255e8c20971d2efe78aab7292c23bab63cbbd2c5303d575460186e0034df985",
+      "frame_tags": {
+        "1": 58
+      }
+    },
+    "naginata_boss_2": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 3547535936495464445,
+      "sha256": "c07af0a2b3b88a4eadfb102edf6915139bff60fe21be5a502bc7ccf176d30c4f",
+      "frame_tags": {
+        "1": 35,
+        "5": 23
+      }
+    },
+    "ability_fly_forward_200": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 3623780302167440643,
+      "sha256": "e17445da40cd2c21454909c951dbbc81aa4ee06bd7eddf1169c08155230a6fb8",
+      "frame_tags": {
+        "1": 58
+      }
+    },
+    "naginata_boss_1": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 3755229170840628645,
+      "sha256": "6eb11c95218f17855f7c321cb6c7e868e4917126c3da9b689c55ec23717cab3c",
+      "frame_tags": {
+        "1": 35,
+        "5": 23
+      }
+    }
+  },
+  "casts": {
+    "BossInvisibility": {
+      "clip": "boss19_smoke_bomb",
+      "move": "InvisibilityCloakPlayer",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "BossJaguarRay": {
+      "clip": "boss19_jaguar_roar",
+      "move": "PerkJaguarRayPlayer",
+      "spawn_frame": 42,
+      "first_frame": 1
+    },
+    "BossGrasp": {
+      "clip": "boss19_darkness_hug_player",
+      "move": "BlacknessGraspAbilityPlayer",
+      "spawn_frame": 9,
+      "first_frame": 2
+    },
+    "BossBlaster": {
+      "clip": "boss19_saturn_blaster_shot_player",
+      "move": "SaturnBlasterAbilityPlayer",
+      "spawn_frame": 4,
+      "first_frame": 3
+    },
+    "BossCannons": {
+      "clip": "boss19_mass_bomb_player",
+      "move": "CannoneerPlayer",
+      "spawn_frame": 15,
+      "first_frame": 2
+    },
+    "BossWasp150": {
+      "clip": "boss19_naginata_boss_1",
+      "move": "WaspFly_150",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "BossWasp200": {
+      "clip": "boss19_naginata_boss",
+      "move": "WaspFly_200",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "BossWasp300": {
+      "clip": "boss19_naginata_boss_2",
+      "move": "WaspFly_300",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "BossWasp370": {
+      "clip": "boss19_naginata_boss_3",
+      "move": "WaspFly_370",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "BossHunter150": {
+      "clip": "boss19_ability_fly_forward_150",
+      "move": "HunterFly_150",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "BossHunter200": {
+      "clip": "boss19_ability_fly_forward_200",
+      "move": "HunterFly_200",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "BossHunter300": {
+      "clip": "boss19_ability_fly_forward_300",
+      "move": "HunterFly_300",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "BossHunter370": {
+      "clip": "boss19_ability_fly_forward_370",
+      "move": "HunterFly_370",
+      "spawn_frame": null,
+      "first_frame": 1
+    }
+  },
+  "missing_subtypes": [],
+  "frames": 761
+}

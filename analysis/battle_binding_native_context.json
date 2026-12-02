@@ -1,0 +1,272 @@
+{
+  "il2cpp_sha256": "867371a7fb9cd8dfac18a29a949f74b2cb7a1f3de421e626e65b57e689d175aa",
+  "slices": {
+    "role_to_alignment": {
+      "va": "0x33a0714",
+      "words": [
+        "aa1503e0",
+        "4ea01c0a",
+        "97ffdc50",
+        "f940a6a1",
+        "f940a6c2",
+        "12000000",
+        "aa1903e3",
+        "aa1a03e4",
+        "aa1f03e5",
+        "94008301"
+      ]
+    },
+    "role_getter": {
+      "va": "0x339785c",
+      "words": [
+        "f81f0ffe",
+        "f940a408",
+        "b40000c8",
+        "f845c100",
+        "b9406501",
+        "aa1f03e2",
+        "f84107fe",
+        "179f6693",
+        "979b7762"
+      ]
+    },
+    "extra_base_setter": {
+      "va": "0x339b540",
+      "words": [
+        "d10143ff",
+        "a9044ffe",
+        "aa0003f3",
+        "910023e8",
+        "aa1f03e0",
+        "979fd7fd",
+        "b9401be8",
+        "3cc083e0",
+        "91109269",
+        "a9444ffe",
+        "b90033e8",
+        "3d800be0",
+        "b9001128",
+        "3d800120",
+        "910143ff",
+        "d65f03c0"
+      ]
+    },
+    "extra_base_clear": {
+      "va": "0x33a4ecc",
+      "words": [
+        "d10143ff",
+        "a9044ffe",
+        "aa0003f3",
+        "910023e8",
+        "1e2703e0",
+        "aa1f03e0",
+        "979fb199",
+        "b9401be8",
+        "3cc083e0",
+        "91109269",
+        "a9444ffe",
+        "b90033e8",
+        "3d800be0",
+        "b9001128",
+        "3d800120",
+        "910143ff",
+        "d65f03c0"
+      ]
+    },
+    "actor_factor_setter": {
+      "va": "0x339a4b8",
+      "words": [
+        "d101c3ff",
+        "fd0023e8",
+        "a90557fe",
+        "a9064ff4",
+        "90008274",
+        "395c0288",
+        "4ea01c08",
+        "aa0003f3",
+        "37000128",
+        "90006900",
+        "f9428000",
+        "979b6ba2",
+        "90006900",
+        "f9428400",
+        "979b6b9f",
+        "52800028",
+        "391c0288",
+        "910023e8",
+        "4ea81d00",
+        "aa1f03e0",
+        "979fdc10",
+        "b9401be8",
+        "3cc083e0",
+        "910bd269",
+        "b90033e8",
+        "3d800be0"
+      ]
+    },
+    "actor_factor_callers": {
+      "va": "0x31ccb30",
+      "words": [
+        "f94002e1",
+        "910083e0",
+        "97c6f21f",
+        "b4000293",
+        "aa1303e0",
+        "4ea91d20",
+        "aa1f03e1",
+        "9407365b",
+        "b40001f4",
+        "aa1403e0",
+        "4ea81d00",
+        "aa1f03e1",
+        "94073656"
+      ]
+    }
+  },
+  "additional_damage_actions": [
+    {
+      "perk": "PERK_MONK_SET_WHIRL",
+      "action": {
+        "Player": "Me",
+        "Value": "0.45",
+        "Frames": "1"
+      },
+      "events": [
+        {
+          "Player": "Enemy",
+          "Animation": "Weapon",
+          "Block": "0",
+          "tag": "HitPreCrit"
+        },
+        {
+          "Player": "Enemy",
+          "Animation": "Unarmed",
+          "Block": "0",
+          "tag": "HitPreCrit"
+        }
+      ],
+      "conditions_xml": "<Conditions>\n                <GreaterEqual Value1=\"?Variable[EffectStep]\" Value2=\"3\" />\n                <ModExists Player=\"Enemy\" Name=\"ShieldIcon\" Namespace=\"Titans_namespace\" Not=\"1\" />\n            </Conditions>\n            "
+    },
+    {
+      "perk": "PERK_REVIVAL_SET_REGEN",
+      "action": {
+        "Player": "Me",
+        "Value": "0.175",
+        "Frames": "1"
+      },
+      "events": [
+        {
+          "Player": "Enemy",
+          "Animation": "Weapon",
+          "Block": "0",
+          "tag": "HitPreCrit"
+        },
+        {
+          "Player": "Enemy",
+          "Animation": "Unarmed",
+          "Block": "0",
+          "tag": "HitPreCrit"
+        }
+      ],
+      "conditions_xml": "<Conditions>\n                <ModExists Name=\"_StartIcon\" />\n            </Conditions>\n            "
+    },
+    {
+      "perk": "PERK_REVIVAL_SET_REGEN",
+      "action": {
+        "Player": "Me",
+        "Value": "0.225",
+        "Frames": "1"
+      },
+      "events": [
+        {
+          "Player": "Enemy",
+          "Animation": "Weapon",
+          "Block": "0",
+          "tag": "HitPreCrit"
+        },
+        {
+          "Player": "Enemy",
+          "Animation": "Unarmed",
+          "Block": "0",
+          "tag": "HitPreCrit"
+        }
+      ],
+      "conditions_xml": "<Conditions>\n                <ModExists Name=\"_StartIcon\" />\n            </Conditions>\n            "
+    },
+    {
+      "perk": "PERK_REVIVAL_SET_REGEN",
+      "action": {
+        "Player": "Me",
+        "Value": "0.275",
+        "Frames": "1"
+      },
+      "events": [
+        {
+          "Player": "Enemy",
+          "Animation": "Weapon",
+          "Block": "0",
+          "tag": "HitPreCrit"
+        },
+        {
+          "Player": "Enemy",
+          "Animation": "Unarmed",
+          "Block": "0",
+          "tag": "HitPreCrit"
+        }
+      ],
+      "conditions_xml": "<Conditions>\n                <ModExists Name=\"_StartIcon\" />\n            </Conditions>\n            "
+    },
+    {
+      "perk": "PERK_GUST_SET_WIND_MAKER",
+      "action": {
+        "Player": "Me",
+        "Value": "0.3",
+        "Frames": "1"
+      },
+      "events": [
+        {
+          "Player": "Enemy",
+          "Animation": "Weapon",
+          "tag": "HitPreCrit"
+        },
+        {
+          "Player": "Enemy",
+          "Animation": "Unarmed",
+          "tag": "HitPreCrit"
+        }
+      ],
+      "conditions_xml": "<Conditions>\n                <ModExists Name=\"_FlyFlag\" />\n                <ModExists Name=\"JustLaunched\" Not=\"1\" />\n            </Conditions>\n            "
+    },
+    {
+      "perk": "PERK_MAGMA_VOLCANO_SET",
+      "action": {
+        "Player": "Me",
+        "Value": "0.1",
+        "Frames": "1"
+      },
+      "events": [
+        {
+          "Player": "Enemy",
+          "tag": "HitPreCrit"
+        }
+      ],
+      "conditions_xml": "<Conditions>\n                <ModExists Player=\"Enemy\" Name=\"MagmaVurnerable\" />\n            </Conditions>\n            "
+    },
+    {
+      "perk": "PERK_KARCER_HUNGER_SET",
+      "action": {
+        "Player": "Me",
+        "Value": "_AdditionalHungerDamage",
+        "Frames": "1"
+      },
+      "events": [
+        {
+          "Player": "Enemy",
+          "tag": "HitPostCrit"
+        }
+      ],
+      "conditions_xml": "<Conditions>\n                <PerkStart />\n                <ModExists Name=\"OrbBuffActive\" />\n                <ModExists Name=\"OrbOfHungerEffectOn\" Not=\"1\" />\n            </Conditions>\n            "
+    }
+  ],
+  "note": "The association between these XML actions and the native setter has not been fully resolved. No unverified effect state is wired to it."
+}

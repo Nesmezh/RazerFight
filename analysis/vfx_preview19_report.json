@@ -1,0 +1,94 @@
+{
+  "recipe_count": 11,
+  "overlay_count": 9,
+  "emitter_count": 3,
+  "pairs": [
+    {
+      "primary": "mgc_magic_energy_ball1_end",
+      "secondary": "mgc_magic_energy_ball2_end",
+      "mode": "overlay",
+      "source_bundle": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "secondary_sha256": "c31b1b4f13cff2fe015b07dc5364cdc9ec93177949f205ff232178f9e36883a2"
+    },
+    {
+      "primary": "mgc_magic_ice_pins_middle_1",
+      "secondary": "mgc_magic_ice_pins_middle_2",
+      "mode": "overlay",
+      "source_bundle": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "secondary_sha256": "687eaf3045168d26fab732be0759a7503081e03c6a2def2309e942c413c05096"
+    },
+    {
+      "primary": "mgc_magic_asteroid_end_1",
+      "secondary": "mgc_magic_asteroid_end_2",
+      "mode": "overlay",
+      "source_bundle": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "secondary_sha256": "aa4b1b1b46316c778037af2bbc375767c2ff85d78991990b08244c3c692211bb"
+    },
+    {
+      "primary": "mgc_cosmic_bomb",
+      "secondary": "mgc_cosmic_bomb_2",
+      "mode": "overlay",
+      "source_bundle": "assets/sfml_data/gamedata/bundles/OFFERS/WEEKLY_OFFER_31_MAGIC_BOMB_SEED_OF_CREATION",
+      "secondary_sha256": "51539493e85d2e90260c93579fed6793ddaab91d48cf8ccfae4ac94072e504c7"
+    },
+    {
+      "primary": "effect_rage_back_start",
+      "secondary": "effect_rage_line_start",
+      "mode": "overlay",
+      "source_bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/baron",
+      "secondary_sha256": "6a52a1b4e1bfde4def1c970cdc7cc678600e47db4288f142453192bf7cece6f2"
+    },
+    {
+      "primary": "effect_rage_back_loop",
+      "secondary": "effect_rage_line_loop",
+      "mode": "overlay",
+      "source_bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/baron",
+      "secondary_sha256": "7b8abc85841596223bc539bb4ff61e91b76fab1c1e5ec1721e00672e2796a805"
+    },
+    {
+      "primary": "effect_rage_back_end",
+      "secondary": "effect_rage_line_end",
+      "mode": "overlay",
+      "source_bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/baron",
+      "secondary_sha256": "825d053f90b1ecd893fbe8b7bd76b87489291e4ab164d1efb3fd47c8f6868064"
+    },
+    {
+      "primary": "mgc_death_aura_idle",
+      "secondary": "mgc_death_aura_fire",
+      "mode": "emitter",
+      "source_bundle": "assets/sfml_data/gamedata/bundles/EVENTS/MA_FEST_26",
+      "secondary_sha256": "d1c55ad038cdd3cb9e4dd78fa1803f4ef9051ead646a998e1c8b9d4eee25c7a6"
+    },
+    {
+      "primary": "mgc_death_aura_idle",
+      "secondary": "mgc_death_aura_fire_2",
+      "mode": "emitter",
+      "source_bundle": "assets/sfml_data/gamedata/bundles/EVENTS/MA_FEST_26",
+      "secondary_sha256": "dd9c0ee80c458cc3084bca52e536fc04ece1ba0073ec6fa9ca8c784542d0585c"
+    },
+    {
+      "primary": "mgc_death_aura_end",
+      "secondary": "mgc_death_aura_explosion",
+      "mode": "overlay",
+      "source_bundle": "assets/sfml_data/gamedata/bundles/EVENTS/MA_FEST_26",
+      "secondary_sha256": "a056918d7ac627ddeed0fae7ba8e635da1e1d939915a506973d4775226d5a4df"
+    },
+    {
+      "primary": "mgc_effect_fireball_Kanade_loop",
+      "secondary": "mgc_effect_fireball_Kanade_throw_aura",
+      "mode": "overlay",
+      "source_bundle": "assets/sfml_data/gamedata/bundles/OFFERS/WEEKLY_OFFER_23_PINK_ENERGYBALL_MAGIC",
+      "secondary_sha256": "ad91f0fd40dc7c30df9a2605c33c0004f318a0183e4ae648f75a79e94b91cfb4"
+    },
+    {
+      "primary": "itu_teleport_sparkle",
+      "secondary": "itu_teleport_sparkle",
+      "mode": "emitter",
+      "source_bundle": "assets/sfml_data/gamedata/bundles/ITU PACK/ITU_SFML",
+      "secondary_sha256": "c591f5900d0f1224d440f65054c41b0e3529b70b3a2abfa6b2861496f367078c"
+    }
+  ],
+  "provenance": "Original atlas bytes and same-bundle evidence. Layer order, alpha, scale, motion, and emitter timing reconstructed; original Unity blend modes, shaders and controller graphs not recovered.",
+  "particle_budget": "Only spare slots after primary VFX and primary interpolation; max 192 total sprites.",
+  "material_inventory": "analysis/vfx_preview19_material_inventory.json"
+}

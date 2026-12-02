@@ -1,0 +1,20 @@
+{
+  "scope": "Original XML values, decoded animation geometry and independent numerical references. Not runtime parity.",
+  "magic_attack_subtypes": 48,
+  "source_attack_moves": 30,
+  "timing_rules": 7,
+  "status_clips": 2,
+  "status_active_frames": 63,
+  "source_sha256": {
+    "perks.xml": "53c569f799cb162dc59bc81a5600b2976f0b1bac96d0cb836f73fff5a8044bec",
+    "internalSettings.xml": "c69865a003630d71feae3959c6bf741361c0e943abe43602a41a5bddd4d65148",
+    "animations/moves.xml": "9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14",
+    "list.xml": "eb33d512189061b396068b286b33479b6dc1b30200cec235746cad31e92342b4"
+  },
+  "limitations": [
+    "native damage/Aspect converter",
+    "multi-stage child controllers",
+    "interpretation of MidFrames",
+    "actual Rust/Android execution"
+  ]
+}

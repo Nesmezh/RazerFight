@@ -1,0 +1,83 @@
+{
+  "profiles": 35,
+  "box_profiles": 33,
+  "rectangle_profiles": 2,
+  "shape_placements": 65,
+  "force_profiles": [
+    "leafs",
+    "leafs_orange",
+    "leafs_orange_small",
+    "leafs_red",
+    "leafs_red_small",
+    "leafs_small"
+  ],
+  "force_placements": [
+    {
+      "arena": "autumn",
+      "layer": 0,
+      "index": 1,
+      "name": "leafs_red_small"
+    },
+    {
+      "arena": "autumn",
+      "layer": 0,
+      "index": 2,
+      "name": "leafs_orange_small"
+    },
+    {
+      "arena": "autumn",
+      "layer": 1,
+      "index": 1,
+      "name": "leafs_red"
+    },
+    {
+      "arena": "autumn",
+      "layer": 1,
+      "index": 2,
+      "name": "leafs_orange"
+    },
+    {
+      "arena": "bamboo_grove",
+      "layer": 2,
+      "index": 3,
+      "name": "leafs_small"
+    },
+    {
+      "arena": "bamboo_grove",
+      "layer": 3,
+      "index": 0,
+      "name": "leafs"
+    },
+    {
+      "arena": "bamboo_grove",
+      "layer": 3,
+      "index": 1,
+      "name": "leafs"
+    },
+    {
+      "arena": "bamboo_grove_old",
+      "layer": 3,
+      "index": 0,
+      "name": "leafs"
+    },
+    {
+      "arena": "bamboo_grove_old",
+      "layer": 3,
+      "index": 1,
+      "name": "leafs"
+    },
+    {
+      "arena": "statue",
+      "layer": 3,
+      "index": 1,
+      "name": "leafs_orange"
+    }
+  ],
+  "force_arenas": 4,
+  "noise_profiles": [
+    "moth2",
+    "moth"
+  ],
+  "noise_placements": [],
+  "notes": "Inferred stripped ShapeModule, ForceModule, NoiseModule fields. Active force uses constant per-particle acceleration and signed existing gravity projection. Noise only enabled on unplaced moth profiles; reconstructed smooth value noise rather than native Unity noise. Z birth extent and original linear Z preserved in local trajectory, rendered depth remains XML layer. Initial +Z emission direction for box/rectangle is a reconstructed convention. Native RNG, limit velocity, precise scene gravity, renderer mesh and Android validation remain pending."
+}

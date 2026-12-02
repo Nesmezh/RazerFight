@@ -1,0 +1,180 @@
+{
+  "fixed_top_level": [
+    {
+      "location": "haloween_dojo",
+      "layer": 2,
+      "index": 3,
+      "xml_name": "light_left",
+      "texture": "haloween_dojo_atlas_layer3",
+      "sprite": "light_left",
+      "evidence": "exact sprite name in same location"
+    },
+    {
+      "location": "haloween_dojo",
+      "layer": 2,
+      "index": 4,
+      "xml_name": "light_right",
+      "texture": "haloween_dojo_atlas_layer3",
+      "sprite": "light_right",
+      "evidence": "exact sprite name in same location"
+    },
+    {
+      "location": "road",
+      "layer": 4,
+      "index": 0,
+      "xml_name": "light",
+      "texture": "road_light",
+      "sprite": "light",
+      "evidence": "exact sprite name in road atlas"
+    },
+    {
+      "location": "road",
+      "layer": 5,
+      "index": 26,
+      "xml_name": "Pink_leafs",
+      "texture": "road_pink_leaves",
+      "sprite": "road_pink_leaves",
+      "evidence": "reconstructed name alias; original pink-leaf art"
+    }
+  ],
+  "nested_cave": {
+    "resolved": 5,
+    "total": 5,
+    "timing": "reconstructed from XML EndAnimChildLaunch/ReappearChildLaunch and source frame counts; not original controller code"
+  },
+  "new_textures": {
+    "road_light": "1995828d3f52e8db225d1083",
+    "road_pink_leaves": "614c4914785d60961a847605",
+    "cave_atlas_layer4_low": "3d7439523cf069e5e10240c5",
+    "drop_low": "942ac90cbc0e0b8a111445ca",
+    "drop2_low": "b5308f2baf4c38f76a55ee92"
+  },
+  "unresolved_top_level": [
+    {
+      "location": "dojo_new_year_22",
+      "entry": [
+        9,
+        0,
+        "SimpleEffect",
+        "dojo_new_year_22_dojo",
+        "layer_4"
+      ]
+    },
+    {
+      "location": "road",
+      "entry": [
+        5,
+        23,
+        "SimpleEffect",
+        "",
+        "Green_leafs"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        0,
+        1,
+        "SimpleEffect",
+        "suspension_bridges4",
+        "cloud_01"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        0,
+        2,
+        "SimpleEffect",
+        "suspension_bridges4",
+        "cloud_02"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        1,
+        0,
+        "SimpleEffect",
+        "suspension_bridges4",
+        "cloud_01"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        1,
+        1,
+        "SimpleEffect",
+        "suspension_bridges4",
+        "cloud_02"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        6,
+        0,
+        "SimpleEffect",
+        "suspension_bridges3",
+        "warm_glow"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        6,
+        1,
+        "SimpleEffect",
+        "suspension_bridges3",
+        "rays"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        7,
+        0,
+        "SimpleEffect",
+        "suspension_bridges2",
+        "haze_03"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        10,
+        0,
+        "SimpleEffect",
+        "suspension_bridges2",
+        "haze_02"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        14,
+        0,
+        "SimpleEffect",
+        "suspension_bridges2",
+        "haze"
+      ]
+    }
+  ],
+  "magic_binding": {
+    "ComboSphere3": {
+      "basis": "Subtype name and shared mdl_acid_cloud model with Sphere3; exact controller not recovered",
+      "mapping": {
+        "end": "mgc_magic_big_sphere_end",
+        "loop": "mgc_magic_big_sphere_start",
+        "start": "mgc_magic_big_sphere_start"
+      }
+    }
+  },
+  "limitations": [
+    "Original trigger/controller timing not recovered",
+    "Pink_leafs alias and ComboSphere3 mapping reconstructed",
+    "No original named assets identified for remaining effects",
+    "SpriteMask, Unity shaders and original particle controllers not implemented"
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "fire_pillar_end": {
+    "file": "fire_pillar_end.bytes",
+    "frames": 15,
+    "path_id": -3846957107612106977,
+    "sha256": "c2319efc13913e2378af68780bbae51160ffa3faee2f629f11d073b4eeeccaa7",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS"
+  },
+  "hermit_storm_middle": {
+    "file": "hermit_storm_middle.bytes",
+    "frames": 16,
+    "path_id": -7159731655544688662,
+    "sha256": "69d6ec377d53c460068dde465bb0d70229d575cf5366ea95fb5b1d6e1dc5a5dc",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS"
+  },
+  "hermit_storm_start": {
+    "file": "hermit_storm_start.bytes",
+    "frames": 16,
+    "path_id": -508894761114694201,
+    "sha256": "b6e17a93e34948df68a973c8b99ef29fcff11703136aa6c9f55b5169c1a8b633",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS"
+  },
+  "volcano_stone_fall": {
+    "file": "volcano_stone_fall.bytes",
+    "frames": 15,
+    "path_id": 8503165501283729406,
+    "sha256": "76b0d47759ec702a3c8a3f81baadd62199765922569f9b9a83cecfe81337b903",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/VOLCANO_SET"
+  }
+}

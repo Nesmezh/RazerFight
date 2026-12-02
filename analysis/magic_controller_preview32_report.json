@@ -1,0 +1,134 @@
+{
+  "actor_commands": 40,
+  "actor_subtypes": 21,
+  "aliases": {
+    "forest_demon/mgc_forest_magic_background_vfx": "mgc_forest_magic_background_vfx",
+    "forest_demon/mgc_forest_magic_loop_vfx": "mgc_forest_magic_loop_vfx",
+    "forest_demon/mgc_forest_magic_start_vfx": "mgc_forest_magic_start_vfx",
+    "mgc_magic_lagoon_ball_end": "magic_lagoon_ball_end"
+  },
+  "all_original_commands": 1042,
+  "child_anchor_adapter": "projectile pivot, child macro transforms not decoded",
+  "child_commands": 84,
+  "child_subtypes": 18,
+  "not_reconstructed": [
+    "native TimeScale semantics",
+    "template inheritance",
+    "combined Frame/Event triggers",
+    "all non-staged child players",
+    "source child local transforms",
+    "other effects outside cast scope"
+  ],
+  "rejected": [
+    {
+      "index": 1,
+      "move": "MagicArcaneMartialArtMagicKickPlayer",
+      "reason": "combined Frame/Event semantics not recovered",
+      "source": {
+        "Event": "AnimationEnd",
+        "Frame": "10",
+        "Looped": "0",
+        "Name": "AcranePunch",
+        "PackName": "CLANS",
+        "Scale": "0.45",
+        "ScaleX": "0.35",
+        "Sequence": "mgc_magic_arcane_martial_art",
+        "TimeScale": "1.0"
+      },
+      "subtype": "MagicKick"
+    },
+    {
+      "index": 2,
+      "move": "MagicArcaneMartialArtMagicKickPlayer",
+      "reason": "combined Frame/Event semantics not recovered",
+      "source": {
+        "Event": "AnimationEnd",
+        "Frame": "9",
+        "Looped": "0",
+        "Name": "DashEffect0",
+        "OnBackground": "1",
+        "PackName": "ZONE_RAID",
+        "ScaleX": "0.07",
+        "ScaleY": "0.07",
+        "Sequence": "mgc_effect_energy_ray_3",
+        "StartRotation": "180",
+        "TimeScale": "1.4"
+      },
+      "subtype": "MagicKick"
+    },
+    {
+      "index": 3,
+      "move": "MagicArcaneMartialArtMagicKickPlayer",
+      "reason": "combined Frame/Event semantics not recovered",
+      "source": {
+        "Event": "AnimationEnd",
+        "Frame": "9",
+        "Looped": "0",
+        "Name": "DashEffect1",
+        "OnBackground": "1",
+        "PackName": "ZONE_RAID",
+        "ScaleX": "0.07",
+        "ScaleY": "0.07",
+        "Sequence": "mgc_effect_energy_ray_3",
+        "StartRotation": "180",
+        "TimeScale": "1.4"
+      },
+      "subtype": "MagicKick"
+    },
+    {
+      "index": 4,
+      "move": "MagicArcaneMartialArtMagicKickPlayer",
+      "reason": "combined Frame/Event semantics not recovered",
+      "source": {
+        "Event": "AnimationEnd",
+        "Frame": "9",
+        "Looped": "0",
+        "Name": "DashEffect2",
+        "OnBackground": "1",
+        "PackName": "ZONE_RAID",
+        "ScaleX": "0.10",
+        "ScaleY": "0.07",
+        "Sequence": "mgc_effect_energy_ray_3",
+        "StartRotation": "180",
+        "TimeScale": "1.4"
+      },
+      "subtype": "MagicKick"
+    },
+    {
+      "index": 5,
+      "move": "MagicArcaneMartialArtMagicKickPlayer",
+      "reason": "combined Frame/Event semantics not recovered",
+      "source": {
+        "Event": "AnimationEnd",
+        "Frame": "9",
+        "Looped": "0",
+        "Name": "DashEffect3",
+        "OnBackground": "1",
+        "PackName": "ZONE_RAID",
+        "ScaleX": "0.07",
+        "ScaleY": "0.07",
+        "Sequence": "mgc_effect_energy_ray_3",
+        "StartRotation": "180",
+        "TimeScale": "1.4"
+      },
+      "subtype": "MagicKick"
+    },
+    {
+      "index": 13,
+      "move": "MagicWaveStart",
+      "reason": "sequence not recovered",
+      "source": {
+        "Frame": "6",
+        "Looped": "0",
+        "Name": "MagicWaveStart",
+        "PackName": "ZONE_RAID",
+        "Scale": "1.0",
+        "Sequence": "magic_wave_pink_start",
+        "TimeScale": "2.0"
+      },
+      "subtype": "MagicDarkWave"
+    }
+  ],
+  "source_sha256": "9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14",
+  "unmapped_combo": "ComboSphere3 item exists but no exact controller; Sphere3 raid controller distinct"
+}

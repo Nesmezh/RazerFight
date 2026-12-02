@@ -1,0 +1,358 @@
+{
+  "reference_canvas": [
+    2730,
+    1536
+  ],
+  "panels": {
+    "items": {
+      "source": "level4",
+      "path_id": 209,
+      "name": "ItemsPanel",
+      "size_delta": [
+        850.0,
+        1100.0
+      ],
+      "anchored_position": [
+        -2.0,
+        41.400001525878906
+      ],
+      "anchor_min": [
+        0.5,
+        0.5
+      ],
+      "anchor_max": [
+        0.5,
+        0.5
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    "table": {
+      "source": "level4",
+      "path_id": 215,
+      "name": "TableView",
+      "size_delta": [
+        -100.0,
+        -154.0
+      ],
+      "anchored_position": [
+        0.0,
+        0.0
+      ],
+      "anchor_min": [
+        0.0,
+        0.0
+      ],
+      "anchor_max": [
+        1.0,
+        1.0
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    "properties": {
+      "source": "level4",
+      "path_id": 242,
+      "name": "ItemPropertiesPanel",
+      "size_delta": [
+        608.0,
+        866.0
+      ],
+      "anchored_position": [
+        -100.0,
+        43.0
+      ],
+      "anchor_min": [
+        0.5,
+        0.5
+      ],
+      "anchor_max": [
+        0.5,
+        0.5
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    "info": {
+      "source": "level4",
+      "path_id": 241,
+      "name": "ItemInfoPanel",
+      "size_delta": [
+        608.0,
+        866.0
+      ],
+      "anchored_position": [
+        100.0,
+        43.0
+      ],
+      "anchor_min": [
+        0.5,
+        0.5
+      ],
+      "anchor_max": [
+        0.5,
+        0.5
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    "forge": {
+      "source": "level4",
+      "path_id": 174,
+      "name": "ForgePanel",
+      "size_delta": [
+        670.0,
+        902.0
+      ],
+      "anchored_position": [
+        -670.0,
+        42.0
+      ],
+      "anchor_min": [
+        0.0,
+        0.5
+      ],
+      "anchor_max": [
+        0.0,
+        0.5
+      ],
+      "pivot": [
+        0.0,
+        0.5
+      ]
+    },
+    "forge_content": {
+      "source": "level4",
+      "path_id": 234,
+      "name": "TableView",
+      "size_delta": [
+        -104.0,
+        -144.0
+      ],
+      "anchored_position": [
+        0.0001220703125,
+        0.0
+      ],
+      "anchor_min": [
+        0.0,
+        0.0
+      ],
+      "anchor_max": [
+        1.0,
+        1.0
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    "try": {
+      "source": "level4",
+      "path_id": 173,
+      "name": "TryItemButton",
+      "size_delta": [
+        486.0,
+        112.0
+      ],
+      "anchored_position": [
+        0.0,
+        0.0
+      ],
+      "anchor_min": [
+        0.0,
+        0.0
+      ],
+      "anchor_max": [
+        0.0,
+        0.0
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    "categories": {
+      "source": "90663fbf9fbb4ac428a716c16b8364d9",
+      "path_id": 116,
+      "name": "SimpleScroll",
+      "size_delta": [
+        1800.0,
+        236.0
+      ],
+      "anchored_position": [
+        0.0,
+        0.0
+      ],
+      "anchor_min": [
+        0.5,
+        0.5
+      ],
+      "anchor_max": [
+        0.5,
+        0.5
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    "category_bar": {
+      "source": "90663fbf9fbb4ac428a716c16b8364d9",
+      "path_id": 88,
+      "name": "ShopBottomPanel",
+      "size_delta": [
+        0.0,
+        235.0
+      ],
+      "anchored_position": [
+        0.0,
+        118.0
+      ],
+      "anchor_min": [
+        0.0,
+        0.0
+      ],
+      "anchor_max": [
+        1.0,
+        0.0
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    "profile_items": {
+      "source": "level7",
+      "path_id": 246,
+      "name": "ItemsPanel",
+      "size_delta": [
+        866.0,
+        1040.0
+      ],
+      "anchored_position": [
+        -2.0,
+        42.29999923706055
+      ],
+      "anchor_min": [
+        0.5,
+        0.5
+      ],
+      "anchor_max": [
+        0.5,
+        0.5
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    "profile_info": {
+      "source": "level7",
+      "path_id": 222,
+      "name": "InfoPanel",
+      "size_delta": [
+        608.0,
+        866.0
+      ],
+      "anchored_position": [
+        688.0,
+        0.0
+      ],
+      "anchor_min": [
+        0.5,
+        0.5
+      ],
+      "anchor_max": [
+        0.5,
+        0.5
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    "profile_perks": {
+      "source": "level7",
+      "path_id": 282,
+      "name": "UserPerksPanel",
+      "size_delta": [
+        608.0,
+        866.0
+      ],
+      "anchored_position": [
+        -703.0,
+        0.0
+      ],
+      "anchor_min": [
+        0.5,
+        0.5
+      ],
+      "anchor_max": [
+        0.5,
+        0.5
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    "forge_properties": {
+      "source": "fe41db34f8e003c47889c70756134c6c",
+      "path_id": 58,
+      "name": "PropertiesPanel",
+      "size_delta": [
+        515.0,
+        260.4354248046875
+      ],
+      "anchored_position": [
+        257.5,
+        -365.34686279296875
+      ],
+      "anchor_min": [
+        0.0,
+        1.0
+      ],
+      "anchor_max": [
+        0.0,
+        1.0
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    "forge_open": {
+      "source": "fe41db34f8e003c47889c70756134c6c",
+      "path_id": 71,
+      "name": "ForgeOpenButton",
+      "size_delta": [
+        515.0,
+        112.0
+      ],
+      "anchored_position": [
+        257.5,
+        -100.04000854492188
+      ],
+      "anchor_min": [
+        0.0,
+        1.0
+      ],
+      "anchor_max": [
+        0.0,
+        1.0
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    }
+  }
+}

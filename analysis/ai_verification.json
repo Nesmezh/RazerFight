@@ -1,0 +1,92 @@
+{
+  "profiles": 13,
+  "source_tactic_records": 14,
+  "source_move_records": 493,
+  "source_move_keys": 483,
+  "matched_equipment_action_records": 516,
+  "equipment_action_records": 595,
+  "assigned_warriors": 59,
+  "bzip2_tables": 1573,
+  "decompressed_bytes": 523439906,
+  "numeric_checks": 800,
+  "original_model_predictions": [
+    {
+      "item": "WEAPON_TITAN_GIANT_SWORD",
+      "move": "TitanGiantSwordSlash",
+      "candidate_distances": [
+        45,
+        60,
+        90,
+        120,
+        180,
+        240,
+        350,
+        500
+      ],
+      "far_min_gap": 1961.753675593427,
+      "mirrored_predictions": 27
+    },
+    {
+      "item": "WEAPON_TWO_HANDED_SWORD",
+      "move": "TwoHandedSlash",
+      "candidate_distances": [
+        45,
+        60,
+        90,
+        120,
+        180,
+        240,
+        350
+      ],
+      "far_min_gap": 2111.078456424444,
+      "mirrored_predictions": 27
+    },
+    {
+      "item": "WEAPON_NONNA",
+      "move": "TwoHandedAxeSlash",
+      "candidate_distances": [
+        45,
+        60,
+        90,
+        120,
+        180,
+        240,
+        350
+      ],
+      "far_min_gap": 2085.251300231934,
+      "mirrored_predictions": 45
+    },
+    {
+      "item": "WEAPON_ADMIRAL_SABERS",
+      "move": "SwordsSlash",
+      "candidate_distances": [
+        45,
+        60,
+        90,
+        120,
+        180,
+        240,
+        350
+      ],
+      "far_min_gap": 2110.872851864764,
+      "mirrored_predictions": 27
+    },
+    {
+      "item": "WEAPON_CHINESE_SWORDS",
+      "move": "SaiSpit",
+      "candidate_distances": [
+        45,
+        60,
+        90,
+        120,
+        180,
+        240,
+        350
+      ],
+      "far_min_gap": 2100.2018489149414,
+      "mirrored_predictions": 27
+    }
+  ],
+  "rust_executed": false,
+  "original_table_semantics_recovered": false
+}

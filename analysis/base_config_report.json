@@ -1,0 +1,1557 @@
+{
+  "files": [
+    {
+      "name": "list",
+      "root": "List",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/009af2796f7e45644b7bd7d98db32483",
+      "path_id": 1,
+      "file": "source_data/base_config/list_009af2796f7e45644b7bd7d98db32483_1.xml",
+      "sha256": "6e060969ab42c17bb55d441a2c0b6c23e151f548ff27c15445ace0eeab7a4c05",
+      "elements": 6704
+    },
+    {
+      "name": "mountain_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/047ee668e4b3f42489bd9ccf33082307",
+      "path_id": 1,
+      "file": "source_data/base_config/mountain_params_047ee668e4b3f42489bd9ccf33082307_1.xml",
+      "sha256": "adc2e8a6813c7aa11770477cfb63ab7ab94ae052350b7e1147b81090e58d6345",
+      "elements": 81
+    },
+    {
+      "name": "chn",
+      "root": "Localization",
+      "mode": "plain",
+      "source": "assets/bin/Data/05140ddb3c320d9449a9994611046675",
+      "path_id": 1,
+      "file": "source_data/base_config/chn_05140ddb3c320d9449a9994611046675_1.xml",
+      "sha256": "c9f63a402b0fe64c4390fbe352757688adcb882c01f137809baba605f4d0075d",
+      "elements": 5146
+    },
+    {
+      "name": "arena_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/05ae67cd2bfccff438f792f2f13b9e82",
+      "path_id": 1,
+      "file": "source_data/base_config/arena_params_05ae67cd2bfccff438f792f2f13b9e82_1.xml",
+      "sha256": "a860a91f50647b02e7f88c4e7339912de7d45a28105fbc76755f1d865924e0bd",
+      "elements": 127
+    },
+    {
+      "name": "new_year_dojo_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/06597b9bb1e5a7c45acc001c56f8a7ab",
+      "path_id": 1,
+      "file": "source_data/base_config/new_year_dojo_params_06597b9bb1e5a7c45acc001c56f8a7ab_1.xml",
+      "sha256": "98ee9e3252bf328d60834f6cab4fb2e139c1cedf52b1d0afe9df931dd2fb5b7b",
+      "elements": 22
+    },
+    {
+      "name": "ComputerSettings",
+      "root": "Settings",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/094ae9e4031539c41b893a0483f20ba1",
+      "path_id": 1,
+      "file": "source_data/base_config/ComputerSettings_094ae9e4031539c41b893a0483f20ba1_1.xml",
+      "sha256": "bce0e3988a73e9bde70305fc1e0a39fb96ea59005826da277c69d42be81808d9",
+      "elements": 192
+    },
+    {
+      "name": "RBLoggerSettings",
+      "root": "Root",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/0f32908f4c6a5344da5acd065c8a3010",
+      "path_id": 1,
+      "file": "source_data/base_config/RBLoggerSettings_0f32908f4c6a5344da5acd065c8a3010_1.xml",
+      "sha256": "a739be2440e536ff2fee96a5714425ed15811b09b218dcff3b9736a1b3d6e70c",
+      "elements": 10
+    },
+    {
+      "name": "road_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/10712f7f2a0ace04193538949e6308d8",
+      "path_id": 1,
+      "file": "source_data/base_config/road_params_10712f7f2a0ace04193538949e6308d8_1.xml",
+      "sha256": "47621434362b6961d5fd5871e627b4a76227f6490f2422f93e4e5b043791938c",
+      "elements": 57
+    },
+    {
+      "name": "stone_forest_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/108b019fa3bc5fd41984c77702069b8b",
+      "path_id": 1,
+      "file": "source_data/base_config/stone_forest_params_108b019fa3bc5fd41984c77702069b8b_1.xml",
+      "sha256": "babd32ee3e2ab33ce38a7f1fe70ded92fcbc9024a15e0f9e5a5dfac1cc321cc3",
+      "elements": 52
+    },
+    {
+      "name": "dojo_new_year_22_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/10bb41cb4c435ac4d9ee90d06599aa47",
+      "path_id": 1,
+      "file": "source_data/base_config/dojo_new_year_22_params_10bb41cb4c435ac4d9ee90d06599aa47_1.xml",
+      "sha256": "74144c872700c9212b437ec2b2115f89779fa000f85295e5fdc6ce6bf969f855",
+      "elements": 39
+    },
+    {
+      "name": "eng",
+      "root": "Localization",
+      "mode": "plain",
+      "source": "assets/bin/Data/1107e1faa4023a246a44f764c10074ac",
+      "path_id": 1,
+      "file": "source_data/base_config/eng_1107e1faa4023a246a44f764c10074ac_1.xml",
+      "sha256": "dc56765f4b3c70ae315784aeeed46a592cea96312e8ad7c5529eae190dba23c7",
+      "elements": 5144
+    },
+    {
+      "name": "tur",
+      "root": "Localization",
+      "mode": "plain",
+      "source": "assets/bin/Data/1297d1be33784d64aba7cde49230f341",
+      "path_id": 1,
+      "file": "source_data/base_config/tur_1297d1be33784d64aba7cde49230f341_1.xml",
+      "sha256": "2cfa17d70277b1dd44e4ec9a208ea28867ce026bd79604e19552cab07a3b1337",
+      "elements": 5121
+    },
+    {
+      "name": "forge",
+      "root": "Forge",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/13590c4d3a2114a568d6ab70f321c29b",
+      "path_id": 1,
+      "file": "source_data/base_config/forge_13590c4d3a2114a568d6ab70f321c29b_1.xml",
+      "sha256": "e80e17008270cca3003450b2538eba262b536274b8d9720b9c76e526646a9336",
+      "elements": 1116
+    },
+    {
+      "name": "raid_stages_default",
+      "root": "Stages",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/14979fbf541488c4abc32f0ed94e4687",
+      "path_id": 1,
+      "file": "source_data/base_config/raid_stages_default_14979fbf541488c4abc32f0ed94e4687_1.xml",
+      "sha256": "99a5bc779723a2281897d496698d14733a19e11ccdffadd3cac50f9e38d24031",
+      "elements": 72
+    },
+    {
+      "name": "arkhos_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/14a0008609baf484e9aab1011ab8cf12",
+      "path_id": 1,
+      "file": "source_data/base_config/arkhos_raid_params_14a0008609baf484e9aab1011ab8cf12_1.xml",
+      "sha256": "15be9d6489bc142499ea4c0361f568908dd2250682eb0a339c90b72282995094",
+      "elements": 31
+    },
+    {
+      "name": "story",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/14fc56391e46d4049818287898629252",
+      "path_id": 1,
+      "file": "source_data/base_config/story_14fc56391e46d4049818287898629252_1.xml",
+      "sha256": "56eef0703e9c3301a9cf4d1530b4be1604e03bdad54aed841c62a40a1f8b3de8",
+      "elements": 649
+    },
+    {
+      "name": "story",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/18b9563efac0fc940adfec929b1f8838",
+      "path_id": 1,
+      "file": "source_data/base_config/story_18b9563efac0fc940adfec929b1f8838_1.xml",
+      "sha256": "cdeee8b6f2476f1f176a84c8a3b8dc52d5b4f3c9ed0936648b8b1a021163e6c4",
+      "elements": 650
+    },
+    {
+      "name": "snowy_peak_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/1d5209fba4ab4b74d9df1e1c72e7b461",
+      "path_id": 1,
+      "file": "source_data/base_config/snowy_peak_params_1d5209fba4ab4b74d9df1e1c72e7b461_1.xml",
+      "sha256": "8221668bc9d70f065c9e4c6490148820d9a0a544d6393f44363f7ca369be78d9",
+      "elements": 30
+    },
+    {
+      "name": "battle_pass_base",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/202860e004e7a074d9706be5204f410a",
+      "path_id": 1,
+      "file": "source_data/base_config/battle_pass_base_202860e004e7a074d9706be5204f410a_1.xml",
+      "sha256": "54e1f424144c646864a24661daf4b07fdc0cd8e6a0c595d818a081ae2484dc3a",
+      "elements": 146
+    },
+    {
+      "name": "emerald_forest_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/20b5e90fb88c8f14b80dfb787cc9dfb6",
+      "path_id": 1,
+      "file": "source_data/base_config/emerald_forest_params_20b5e90fb88c8f14b80dfb787cc9dfb6_1.xml",
+      "sha256": "12cfafd290c7bbbeb96b4de14fd6d42eb0328d5eeb090880b261f98922bc0335",
+      "elements": 38
+    },
+    {
+      "name": "swamp_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/22c6f6e01015d0445820bf23e16a2148",
+      "path_id": 1,
+      "file": "source_data/base_config/swamp_params_22c6f6e01015d0445820bf23e16a2148_1.xml",
+      "sha256": "6c8d9ad0089793f82778cbbbf3495210f5ec49e8f93677e452ed60bbd9b1f6ec",
+      "elements": 74
+    },
+    {
+      "name": "cashback_quests",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/2515287948a24c349af9e2f226242b10",
+      "path_id": 1,
+      "file": "source_data/base_config/cashback_quests_2515287948a24c349af9e2f226242b10_1.xml",
+      "sha256": "be51ccda02c05fa420cd1423cc9b25d0f65c7c78ea0c09691f935caabee181a0",
+      "elements": 112
+    },
+    {
+      "name": "megalith_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/26237bd76579ff54fa75342d69e56a8d",
+      "path_id": 1,
+      "file": "source_data/base_config/megalith_raid_params_26237bd76579ff54fa75342d69e56a8d_1.xml",
+      "sha256": "9e19fc323bbabe7b0edd7fe2ae0a36a4dd907180d6f023082aeb646d9004eb11",
+      "elements": 25
+    },
+    {
+      "name": "dark_room_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/2a3045d82fcf97e4994ca3a896a32713",
+      "path_id": 1,
+      "file": "source_data/base_config/dark_room_params_2a3045d82fcf97e4994ca3a896a32713_1.xml",
+      "sha256": "7e3ad085bd2ec88a584da56c985c7be6aa0822a5e90f4261008a1d28c108f75e",
+      "elements": 21
+    },
+    {
+      "name": "starter_packs",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/2af89e789642b475dba7e91315d2a9a2",
+      "path_id": 1,
+      "file": "source_data/base_config/starter_packs_2af89e789642b475dba7e91315d2a9a2_1.xml",
+      "sha256": "25fce75f15234ab22e04b013b9ae6715d1c7d544114951c8cbe07554005b70da",
+      "elements": 423
+    },
+    {
+      "name": "story",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/2b9f14e00eba1d64abcbea80a9b32006",
+      "path_id": 1,
+      "file": "source_data/base_config/story_2b9f14e00eba1d64abcbea80a9b32006_1.xml",
+      "sha256": "5f2c0e3931ef42084f0cc89bd1dd4ec2c6017af0d3d70bab402ed7d8d87af681",
+      "elements": 633
+    },
+    {
+      "name": "lamps_on_water_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/2efe56acd5cdd184d892820aabd99e4e",
+      "path_id": 1,
+      "file": "source_data/base_config/lamps_on_water_params_2efe56acd5cdd184d892820aabd99e4e_1.xml",
+      "sha256": "b6599b183dc0c1b9e92c1249c68fdd27749fd8e1357c21b79640ef132416136f",
+      "elements": 57
+    },
+    {
+      "name": "config_cdn",
+      "root": "data",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/2ff409d732f664176acd6aa5aaa2f7c5",
+      "path_id": 1,
+      "file": "source_data/base_config/config_cdn_2ff409d732f664176acd6aa5aaa2f7c5_1.xml",
+      "sha256": "b3b682a53b28dba4adefe5ed5adca54f83cd0bd31ce5a0e1306f525b25c9e098",
+      "elements": 2213
+    },
+    {
+      "name": "capsules_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/3084eda8f9cdfca40b986caf120b676a",
+      "path_id": 1,
+      "file": "source_data/base_config/capsules_params_3084eda8f9cdfca40b986caf120b676a_1.xml",
+      "sha256": "401107fe414533199f4f64ba99788abc8e30401e78add9d0beda27ee2f1f22b7",
+      "elements": 29
+    },
+    {
+      "name": "heaven_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/328067572a048314f88b63d437e724c0",
+      "path_id": 1,
+      "file": "source_data/base_config/heaven_params_328067572a048314f88b63d437e724c0_1.xml",
+      "sha256": "7297e0d01a3f66f19a8c03270e178280c007b571b812edf0a5af19a09e4edebc",
+      "elements": 56
+    },
+    {
+      "name": "graveyard_ships_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/33d46b189d4abe1439ff3787e3e522bc",
+      "path_id": 1,
+      "file": "source_data/base_config/graveyard_ships_params_33d46b189d4abe1439ff3787e3e522bc_1.xml",
+      "sha256": "682983eba3d518115ad34663dbdd20f7754067019553350994854909de95b9f4",
+      "elements": 94
+    },
+    {
+      "name": "waterfall_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/34ec571605e97904f9798a76300ab393",
+      "path_id": 1,
+      "file": "source_data/base_config/waterfall_params_34ec571605e97904f9798a76300ab393_1.xml",
+      "sha256": "5cc9218fd0f4c4c5d8ab09d142400d1f0b2b2a25335ee073002c1532b0b1d328",
+      "elements": 76
+    },
+    {
+      "name": "offers",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/357d3a5bd8b3142baa33d9a75d47f451",
+      "path_id": 1,
+      "file": "source_data/base_config/offers_357d3a5bd8b3142baa33d9a75d47f451_1.xml",
+      "sha256": "3aa7738cf7e4ee17f20fc9f62e18182b9e1ffd6e1d04286ca240b5b3742739dc",
+      "elements": 201
+    },
+    {
+      "name": "tacticSettings",
+      "root": "TacticsSettings",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/35c0dc8b0a821c34bbe3ba2082b08165",
+      "path_id": 1,
+      "file": "source_data/base_config/tacticSettings_35c0dc8b0a821c34bbe3ba2082b08165_1.xml",
+      "sha256": "f3beb1957178fdc7de70c62b2a8e2bcfa7d7928b77412b7c0105d70965f81d76",
+      "elements": 347
+    },
+    {
+      "name": "magic_rocks_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/373e3e85076da8244b31cfd556047676",
+      "path_id": 1,
+      "file": "source_data/base_config/magic_rocks_params_373e3e85076da8244b31cfd556047676_1.xml",
+      "sha256": "4a97c657cb8b50a9decbaa85bd89c2d73815b1bd55dcce6f7ca613ca22ce9ce0",
+      "elements": 60
+    },
+    {
+      "name": "fatum_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/37ede5805c6f43c4092cf69d2d317af9",
+      "path_id": 1,
+      "file": "source_data/base_config/fatum_raid_params_37ede5805c6f43c4092cf69d2d317af9_1.xml",
+      "sha256": "59f15d0f4ee804145dafcc3dee1c62e3fa05d3bfdda675eef7d42beee77b97c1",
+      "elements": 23
+    },
+    {
+      "name": "restore_items_temp_quest",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/386cdcc61d18b104ba4cb27bf272889d",
+      "path_id": 1,
+      "file": "source_data/base_config/restore_items_temp_quest_386cdcc61d18b104ba4cb27bf272889d_1.xml",
+      "sha256": "1307c192ad7189ca43a19a766b470a6ad78d579a9a8652ffc5fe84849a9058d8",
+      "elements": 80
+    },
+    {
+      "name": "story",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/3895a6d841bae004ea73f69b81b87c3a",
+      "path_id": 1,
+      "file": "source_data/base_config/story_3895a6d841bae004ea73f69b81b87c3a_1.xml",
+      "sha256": "23cc78e09c9a20cd8ca9f7d2e507d847727728f60eb6d7407e38b1c25c55d826",
+      "elements": 765
+    },
+    {
+      "name": "dock_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/3b06a5f09f1deff43b29390ac1699ef8",
+      "path_id": 1,
+      "file": "source_data/base_config/dock_params_3b06a5f09f1deff43b29390ac1699ef8_1.xml",
+      "sha256": "40e8b10bf40f0bae92c242d9b1d16db70dd767211984324bf573d54dfe775665",
+      "elements": 37
+    },
+    {
+      "name": "kor",
+      "root": "Localization",
+      "mode": "plain",
+      "source": "assets/bin/Data/3fae713b448f6c14f8021e8315a357e0",
+      "path_id": 1,
+      "file": "source_data/base_config/kor_3fae713b448f6c14f8021e8315a357e0_1.xml",
+      "sha256": "f78b1aba4888987a5568b2203b7fbd0f5df0fa3969597b604265141024c12463",
+      "elements": 5125
+    },
+    {
+      "name": "eggs_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/434007310f2293441ab5cc9d02c2b03a",
+      "path_id": 1,
+      "file": "source_data/base_config/eggs_params_434007310f2293441ab5cc9d02c2b03a_1.xml",
+      "sha256": "15424d643670b51cf659e6ba867d7ade58c70a0fb479c020cb92cee62124af83",
+      "elements": 42
+    },
+    {
+      "name": "stone_forest_thorny_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/44fe4cde29d76a64081aa75b39a9ac5b",
+      "path_id": 1,
+      "file": "source_data/base_config/stone_forest_thorny_params_44fe4cde29d76a64081aa75b39a9ac5b_1.xml",
+      "sha256": "bc7b664231c89297f97723b9f8d80cf2a53e04eead3a13ffc9cdd1dfe45da883",
+      "elements": 42
+    },
+    {
+      "name": "ger",
+      "root": "Localization",
+      "mode": "plain",
+      "source": "assets/bin/Data/45314891600b2c24b86a9ff25db082c8",
+      "path_id": 1,
+      "file": "source_data/base_config/ger_45314891600b2c24b86a9ff25db082c8_1.xml",
+      "sha256": "ff7758d736dad4b0d3132f5ec5ad73351903d8480d2ee2d5caa384dc80239382",
+      "elements": 5121
+    },
+    {
+      "name": "shadow_gate_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/466d0b461d1c06f4fbf1d77556af93f6",
+      "path_id": 1,
+      "file": "source_data/base_config/shadow_gate_params_466d0b461d1c06f4fbf1d77556af93f6_1.xml",
+      "sha256": "3fee522cd6bd9681431f9bc1a94ac74e7341102968ff9a17358a5e8f1d37046b",
+      "elements": 78
+    },
+    {
+      "name": "skyport_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/481e5bc57f62c2741a380cb74ea0f4dd",
+      "path_id": 1,
+      "file": "source_data/base_config/skyport_params_481e5bc57f62c2741a380cb74ea0f4dd_1.xml",
+      "sha256": "c1843c9d302cbac6547a03c1798ae6c708ac69ec4c12605d876a97116e9d3fe5",
+      "elements": 32
+    },
+    {
+      "name": "haloween_dojo_2019_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/4825afab21fc0e84681ce1ce66d55557",
+      "path_id": 1,
+      "file": "source_data/base_config/haloween_dojo_2019_params_4825afab21fc0e84681ce1ce66d55557_1.xml",
+      "sha256": "df2e65bcb5362d95d8835c42954aebdb08740eb4c24c8ac60d4ba95891cf47af",
+      "elements": 54
+    },
+    {
+      "name": "dojo_indian_event_22_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/48910173a73131246bf6537f814b0b95",
+      "path_id": 1,
+      "file": "source_data/base_config/dojo_indian_event_22_params_48910173a73131246bf6537f814b0b95_1.xml",
+      "sha256": "db3c7d6413a312d31485c012ab4778bae7bebf707ca461ac5b6a3ce575ec906b",
+      "elements": 29
+    },
+    {
+      "name": "fuji_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/4bf58d9df0ae5d249bc64a85920c49f8",
+      "path_id": 1,
+      "file": "source_data/base_config/fuji_params_4bf58d9df0ae5d249bc64a85920c49f8_1.xml",
+      "sha256": "dab79163ec915c5f488d3af9a8e4dfcd8b0cfc6038f62e61ff56210e27246c29",
+      "elements": 32
+    },
+    {
+      "name": "rus",
+      "root": "Credits",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/4ca81ce24d1fcec4d8853fc887a4feb0",
+      "path_id": 1,
+      "file": "source_data/base_config/rus_4ca81ce24d1fcec4d8853fc887a4feb0_1.xml",
+      "sha256": "22295847246685d9a1d88cf2f260c627e02c165f0c7b98c357a63460b8297c0b",
+      "elements": 17
+    },
+    {
+      "name": "new_year_china_dojo_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/4d02952e70908e04ca4ccb94c6c6f14b",
+      "path_id": 1,
+      "file": "source_data/base_config/new_year_china_dojo_params_4d02952e70908e04ca4ccb94c6c6f14b_1.xml",
+      "sha256": "207db1ce9af6e8891afe195ff9205bd27a295eb733e02f5ef488809c2a0e864e",
+      "elements": 40
+    },
+    {
+      "name": "perks",
+      "root": "Perks",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/514283102aff8d04db3423dd377f897b",
+      "path_id": 1,
+      "file": "source_data/base_config/perks_514283102aff8d04db3423dd377f897b_1.xml",
+      "sha256": "588bb51b17482142ffff58e695f64df4622fbf934d9d21fdff2b124e05b731e6",
+      "elements": 4361
+    },
+    {
+      "name": "stages",
+      "root": "Stages",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/53cf0be55e216684b9fc32e436d0d2b5",
+      "path_id": 1,
+      "file": "source_data/base_config/stages_53cf0be55e216684b9fc32e436d0d2b5_1.xml",
+      "sha256": "062531868592119ae1a9e43b4d8704ab3efd52eb04115ec67937cade82162abe",
+      "elements": 24997
+    },
+    {
+      "name": "haloween_dojo_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/558cc0916c0b976459a39388294d6970",
+      "path_id": 1,
+      "file": "source_data/base_config/haloween_dojo_params_558cc0916c0b976459a39388294d6970_1.xml",
+      "sha256": "dcc465b125e7a60c8c82ba89a460bd5335785867e0e396cf67751d9620af43d0",
+      "elements": 54
+    },
+    {
+      "name": "story",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/58595979a46864c4ab09149d89d25813",
+      "path_id": 1,
+      "file": "source_data/base_config/story_58595979a46864c4ab09149d89d25813_1.xml",
+      "sha256": "a8f201e5f5df03e5b356ec3e060b697c7323435793d05fd1b6b55fb2071884eb",
+      "elements": 739
+    },
+    {
+      "name": "battles",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/5b4545143ad583440b08c611f89d8be3",
+      "path_id": 1,
+      "file": "source_data/base_config/battles_5b4545143ad583440b08c611f89d8be3_1.xml",
+      "sha256": "6789cdb196208ce581ca3cebb0be09185ad48f42933ebd4fffbf2b40c979b6d6",
+      "elements": 278
+    },
+    {
+      "name": "ice_cave_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/5c440928b1588fd46b1f9978b8f26792",
+      "path_id": 1,
+      "file": "source_data/base_config/ice_cave_params_5c440928b1588fd46b1f9978b8f26792_1.xml",
+      "sha256": "ce2a74da5e29ce48d34f54c9ba99e9ac507fd3a7fd094e783198b150ad2ee20c",
+      "elements": 29
+    },
+    {
+      "name": "eng",
+      "root": "Credits",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/5e7ea132be7e4d5468bcea39ab64c9f1",
+      "path_id": 1,
+      "file": "source_data/base_config/eng_5e7ea132be7e4d5468bcea39ab64c9f1_1.xml",
+      "sha256": "428a4503e5ec26dac4f5e4622aaf006676e5ff785315b4eaf15af7fb56b19935",
+      "elements": 17
+    },
+    {
+      "name": "f2p_quests",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/5ed597ce609c741f6988c9e883155204",
+      "path_id": 1,
+      "file": "source_data/base_config/f2p_quests_5ed597ce609c741f6988c9e883155204_1.xml",
+      "sha256": "3120e2f67eca216f46c133010f6f9a0663ee0a3fceb32543fc5938f5c291864e",
+      "elements": 72
+    },
+    {
+      "name": "spaceship_thorny_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/6312e3000af31db4cb070b413e7e1935",
+      "path_id": 1,
+      "file": "source_data/base_config/spaceship_thorny_params_6312e3000af31db4cb070b413e7e1935_1.xml",
+      "sha256": "dceacc8ed0adf87bfcd6ef297277c932e5a9f479c753bef70122a7ce615a1825",
+      "elements": 79
+    },
+    {
+      "name": "moves",
+      "root": "Movesxml",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/6658ab22e2b82c44a966538bc87c6deb",
+      "path_id": 1,
+      "file": "source_data/base_config/moves_6658ab22e2b82c44a966538bc87c6deb_1.xml",
+      "sha256": "c90b6e9135edc42255e2388733716ffdeea81f259f27f8a2086427323e7abe5a",
+      "elements": 48774
+    },
+    {
+      "name": "local_daily",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/6a7ad51e527f7dc4486164ec4f776662",
+      "path_id": 1,
+      "file": "source_data/base_config/local_daily_6a7ad51e527f7dc4486164ec4f776662_1.xml",
+      "sha256": "ed6a30209893a78f5d16219cf4847f3d001f71df3ecae59a6c8348bcfdfaffa6",
+      "elements": 18
+    },
+    {
+      "name": "hunger_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/6c6a1bfb87a384d429f243d896fdef84",
+      "path_id": 1,
+      "file": "source_data/base_config/hunger_raid_params_6c6a1bfb87a384d429f243d896fdef84_1.xml",
+      "sha256": "e2326fc9dcf524feaa0b708a29174b37c5ad054b2889bcf6c82772e9b12b94bf",
+      "elements": 90
+    },
+    {
+      "name": "flowers_field_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/6cd6a9ec3494d724c992933c226d50c6",
+      "path_id": 1,
+      "file": "source_data/base_config/flowers_field_params_6cd6a9ec3494d724c992933c226d50c6_1.xml",
+      "sha256": "cd62fd50f9c9a036b15f5a5dae2aa5f624cdca6d7b4b3349da5628f9aaccf68d",
+      "elements": 50
+    },
+    {
+      "name": "facebook",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/6d553c53dafe44d519f56741117ab2b0",
+      "path_id": 1,
+      "file": "source_data/base_config/facebook_6d553c53dafe44d519f56741117ab2b0_1.xml",
+      "sha256": "c1d9c630e09a8387e001b21665cc526175b5331ba4896eb94ab61b104e7aecf9",
+      "elements": 147
+    },
+    {
+      "name": "ritual_battle_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/6f2cc3e290ae7094f96fce3060f55d69",
+      "path_id": 1,
+      "file": "source_data/base_config/ritual_battle_raid_params_6f2cc3e290ae7094f96fce3060f55d69_1.xml",
+      "sha256": "9ea5ea3a39206480134620a99d93c1877268e8a4cbd2b83ffe94212956809abb",
+      "elements": 28
+    },
+    {
+      "name": "energy",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/72ed42d64b65b4b969ec554b6296dd55",
+      "path_id": 1,
+      "file": "source_data/base_config/energy_72ed42d64b65b4b969ec554b6296dd55_1.xml",
+      "sha256": "4e990b3b3fc13df7fc1875bef3109ff99e7edd959b7af887d76514fa978b67a8",
+      "elements": 108
+    },
+    {
+      "name": "core",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/759c40f4822fd6d4f954ceca03e2b678",
+      "path_id": 1,
+      "file": "source_data/base_config/core_759c40f4822fd6d4f954ceca03e2b678_1.xml",
+      "sha256": "8a6f09802ba6adeed79b7c743027938c28201edcc6f1276f40099e06caf605a9",
+      "elements": 22
+    },
+    {
+      "name": "new_year_24_china_dojo_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/764b2b1a518150e48b10b6d367a385f5",
+      "path_id": 1,
+      "file": "source_data/base_config/new_year_24_china_dojo_params_764b2b1a518150e48b10b6d367a385f5_1.xml",
+      "sha256": "30240fdcce98184b23efd10c86a6fe1bf1b5624745603c20761b86ab7d19b9e0",
+      "elements": 40
+    },
+    {
+      "name": "login_notify",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/7a086fc0bfebe492b96e053bf0690f69",
+      "path_id": 1,
+      "file": "source_data/base_config/login_notify_7a086fc0bfebe492b96e053bf0690f69_1.xml",
+      "sha256": "0d35a2c92a3aedc98564856a210e3456b1191272c63329fa97d1cb4a2b77d281",
+      "elements": 52
+    },
+    {
+      "name": "pink_lake_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/7a2073a50f55a1843a19f4478905e45b",
+      "path_id": 1,
+      "file": "source_data/base_config/pink_lake_params_7a2073a50f55a1843a19f4478905e45b_1.xml",
+      "sha256": "e7935a48661c460f93dffeefaa84736a3e4af43bdd1deb5a263d8ee12f8b49a1",
+      "elements": 45
+    },
+    {
+      "name": "update_quests_start",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/7af952cb655c744e184e9291145eab63",
+      "path_id": 1,
+      "file": "source_data/base_config/update_quests_start_7af952cb655c744e184e9291145eab63_1.xml",
+      "sha256": "62384e745ffe6ec241fa9d2a10b527ad57ef9a7644d07cfc3506f0bc91829083",
+      "elements": 9
+    },
+    {
+      "name": "rus",
+      "root": "Localization",
+      "mode": "plain",
+      "source": "assets/bin/Data/7e9d91934a6e5f649ac05219dcc2794e",
+      "path_id": 1,
+      "file": "source_data/base_config/rus_7e9d91934a6e5f649ac05219dcc2794e_1.xml",
+      "sha256": "0476c8d146e3f2881ea656e8d2d9cb02936ed98bd644f5cf4fcd167cc8c20603",
+      "elements": 5137
+    },
+    {
+      "name": "chess_yard_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/7fb6431ebeb27b04c889dac48650420d",
+      "path_id": 1,
+      "file": "source_data/base_config/chess_yard_params_7fb6431ebeb27b04c889dac48650420d_1.xml",
+      "sha256": "cea0e9518dd5d1356dbedb331cddffe23e46f26d234dee9a35b6bd96fd9cf021",
+      "elements": 30
+    },
+    {
+      "name": "ita",
+      "root": "Localization",
+      "mode": "plain",
+      "source": "assets/bin/Data/8256ca5b08d1e8e4d80615615f45f357",
+      "path_id": 1,
+      "file": "source_data/base_config/ita_8256ca5b08d1e8e4d80615615f45f357_1.xml",
+      "sha256": "6c6505c50425916514c4bbf076ce1cc25251f4b3b81f6ebf11d3d633b3daf0a5",
+      "elements": 5121
+    },
+    {
+      "name": "battlefield_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/84358d56b50ea0e4a8011f8505873b93",
+      "path_id": 1,
+      "file": "source_data/base_config/battlefield_params_84358d56b50ea0e4a8011f8505873b93_1.xml",
+      "sha256": "669283d8cbf86f3ae53992cac8d55f7f51856a36b45fd83cb92f85d42b8593dc",
+      "elements": 68
+    },
+    {
+      "name": "fear_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/843b1d126ccf96342b19d7337eadcead",
+      "path_id": 1,
+      "file": "source_data/base_config/fear_raid_params_843b1d126ccf96342b19d7337eadcead_1.xml",
+      "sha256": "06d8810825ab09008f8dc5e87afee84a2ea3a125f1d65aa4b4efbc0bec95c9d5",
+      "elements": 161
+    },
+    {
+      "name": "story",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/845c378ead27d2c459b661f5557b8cae",
+      "path_id": 1,
+      "file": "source_data/base_config/story_845c378ead27d2c459b661f5557b8cae_1.xml",
+      "sha256": "8f1ab491eb77f632d7f1ac01c679a75d3f0b97645798962e5295e38a278e335b",
+      "elements": 1141
+    },
+    {
+      "name": "dojo_hw21_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/8b52f42e011a4fe45982b30d4de71cdc",
+      "path_id": 1,
+      "file": "source_data/base_config/dojo_hw21_params_8b52f42e011a4fe45982b30d4de71cdc_1.xml",
+      "sha256": "f4e8d75f56b844b6317717c329b13f7eb1d08e1878209519b9439813d972291e",
+      "elements": 28
+    },
+    {
+      "name": "localization",
+      "root": "Localization",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/8bd41a17918f3d34b9369249b306e205",
+      "path_id": 1,
+      "file": "source_data/base_config/localization_8bd41a17918f3d34b9369249b306e205_1.xml",
+      "sha256": "1a788fcc997a66eb20efea13508a70959f2814fc42065874774e85c91f26d045",
+      "elements": 32
+    },
+    {
+      "name": "event_offers",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/8d768f25f03d25042ad83a73b008c839",
+      "path_id": 1,
+      "file": "source_data/base_config/event_offers_8d768f25f03d25042ad83a73b008c839_1.xml",
+      "sha256": "bad7e23de70754944a5493d715ca7b5a46f2845f953424d79535965af5205752",
+      "elements": 341
+    },
+    {
+      "name": "factory_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/8e01d0247c7708640a8f87b0fdb0b42d",
+      "path_id": 1,
+      "file": "source_data/base_config/factory_params_8e01d0247c7708640a8f87b0fdb0b42d_1.xml",
+      "sha256": "0ae5b54be9a3e2a2541cd96dce981506a19139b2d1c6387a5e45c29e9d961a56",
+      "elements": 35
+    },
+    {
+      "name": "ships_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/8f812454e12bed74ba204702f57315a3",
+      "path_id": 1,
+      "file": "source_data/base_config/ships_params_8f812454e12bed74ba204702f57315a3_1.xml",
+      "sha256": "0db335d48ba11e9b8ac99b56d5409fa9f479d92c5cdad102851e4df609ecbe04",
+      "elements": 94
+    },
+    {
+      "name": "story",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/909a5e33d47e0e4449ddfccf1960e270",
+      "path_id": 1,
+      "file": "source_data/base_config/story_909a5e33d47e0e4449ddfccf1960e270_1.xml",
+      "sha256": "f717d4dffe1801a20e09eb95506ac736fecbc1d15df8be5d28b816566d4267de",
+      "elements": 1057
+    },
+    {
+      "name": "dojo_summer_event_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/90eecdc147d4cd0499e1f4451fa8184d",
+      "path_id": 1,
+      "file": "source_data/base_config/dojo_summer_event_params_90eecdc147d4cd0499e1f4451fa8184d_1.xml",
+      "sha256": "65d15b1507dcf086dcdcf81b0d5fed55a5c0db2fb6aaf4554cb248601cb11de9",
+      "elements": 25
+    },
+    {
+      "name": "moon_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/92791fa31d5c3c44b85f32d93e572144",
+      "path_id": 1,
+      "file": "source_data/base_config/moon_params_92791fa31d5c3c44b85f32d93e572144_1.xml",
+      "sha256": "9e608cd84ad93640d3008203e19e36b70b89457abf935d5cb55c1ec9f690a5f9",
+      "elements": 61
+    },
+    {
+      "name": "usersDefault",
+      "root": "Root",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/935eed30f0b795f438bc0f860d6f6bf5",
+      "path_id": 1,
+      "file": "source_data/base_config/usersDefault_935eed30f0b795f438bc0f860d6f6bf5_1.xml",
+      "sha256": "3ddb7f69708050c77b3bb8232984156b83bde3d69de95c3c7ae769805da3902e",
+      "elements": 20
+    },
+    {
+      "name": "bamboo_grove_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/953119f50bf936c45b1fa2612f7fc6bb",
+      "path_id": 1,
+      "file": "source_data/base_config/bamboo_grove_params_953119f50bf936c45b1fa2612f7fc6bb_1.xml",
+      "sha256": "395d18303bdf4265d82cc1fcb2b47847ebb60bbb2dd5580f8fd9933b525fe61d",
+      "elements": 54
+    },
+    {
+      "name": "burning_town_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/95829f3f4f13b444eb6d61f8ef1392e7",
+      "path_id": 1,
+      "file": "source_data/base_config/burning_town_params_95829f3f4f13b444eb6d61f8ef1392e7_1.xml",
+      "sha256": "1cf3f2f50c22731011905ce9353700790d439d9a6654850ff48047ce4cdddfb4",
+      "elements": 54
+    },
+    {
+      "name": "core",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/95985acd064a2704aa851b06e64c8d6a",
+      "path_id": 1,
+      "file": "source_data/base_config/core_95985acd064a2704aa851b06e64c8d6a_1.xml",
+      "sha256": "e99d291002389173b1706167a9c209f8cb59a1997ccdf96644e9cbb8481f67e0",
+      "elements": 13
+    },
+    {
+      "name": "raid_offers",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/95ac03f036f4a3846a5448bf25b83366",
+      "path_id": 1,
+      "file": "source_data/base_config/raid_offers_95ac03f036f4a3846a5448bf25b83366_1.xml",
+      "sha256": "9bb30eb50ca1b831e96ff8d3650e96e8398489202fe6cdf74351dcec0705df47",
+      "elements": 168
+    },
+    {
+      "name": "internalSettings",
+      "root": "Settings",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/9702a1e1743fc124aa411a655207ba99",
+      "path_id": 1,
+      "file": "source_data/base_config/internalSettings_9702a1e1743fc124aa411a655207ba99_1.xml",
+      "sha256": "c21e0a7fd9ed4c45a4524513409fb44e393b333e81697ebc2e6778a8f0c5e13f",
+      "elements": 659
+    },
+    {
+      "name": "CharacterProgress",
+      "root": "Progress",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/9949b0376f1e685439d157a49d2a4ee9",
+      "path_id": 1,
+      "file": "source_data/base_config/CharacterProgress_9949b0376f1e685439d157a49d2a4ee9_1.xml",
+      "sha256": "b27eb8cf280fe68f735f81875b2399b2957d3fa92b3f2dad71c9ac0f76dfcf24",
+      "elements": 829
+    },
+    {
+      "name": "devices",
+      "root": "Root",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/995cbcea24a9f460eaf25b6a902b9925",
+      "path_id": 1,
+      "file": "source_data/base_config/devices_995cbcea24a9f460eaf25b6a902b9925_1.xml",
+      "sha256": "e533c214eaf9d40805f4e3029c170dc43f39ab4ce46f2264fc4b7486061d067f",
+      "elements": 168
+    },
+    {
+      "name": "promotions",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/9bef20c13f1258f43985b240f9e80f6b",
+      "path_id": 1,
+      "file": "source_data/base_config/promotions_9bef20c13f1258f43985b240f9e80f6b_1.xml",
+      "sha256": "411a6bac477e42e036f96e4e4ef6a3ab02c263e6d4eee6c9ac292ba78e9fc0e3",
+      "elements": 740
+    },
+    {
+      "name": "packs",
+      "root": "Packs",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/9d219987ce02242a6a16a89eb813699f",
+      "path_id": 1,
+      "file": "source_data/base_config/packs_9d219987ce02242a6a16a89eb813699f_1.xml",
+      "sha256": "58b7b3f8b5b430f9c4e973d22ca3e813c3c36be89e04bb2997c29c4d5052183d",
+      "elements": 241
+    },
+    {
+      "name": "dynamic_discounts",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/9f293d0ce15f8e94582c3ae8b5d9bbe5",
+      "path_id": 1,
+      "file": "source_data/base_config/dynamic_discounts_9f293d0ce15f8e94582c3ae8b5d9bbe5_1.xml",
+      "sha256": "006323f5337a675315f0db5b5a54938535e9c78a9fd0643cb94b5beba9c13c4f",
+      "elements": 1544
+    },
+    {
+      "name": "freeze_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/a07973c7f42a3dd40ac1d658667c98ff",
+      "path_id": 1,
+      "file": "source_data/base_config/freeze_raid_params_a07973c7f42a3dd40ac1d658667c98ff_1.xml",
+      "sha256": "d8c4ebfa7c0bb98146f7325bbc6c9cf2f300b0d9ffc32e93682eacaa3d31cc16",
+      "elements": 102
+    },
+    {
+      "name": "war_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/a0bbbbd6bae7d0447b5e2cc76f6e2ea0",
+      "path_id": 1,
+      "file": "source_data/base_config/war_raid_params_a0bbbbd6bae7d0447b5e2cc76f6e2ea0_1.xml",
+      "sha256": "79de2f516b908b2e2c1c92b603228b93c53ee7f304e2cc7293874314b92d5820",
+      "elements": 74
+    },
+    {
+      "name": "vulcan_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/a1c3f7d4084d1374eac5f2c278b3f5ea",
+      "path_id": 1,
+      "file": "source_data/base_config/vulcan_raid_params_a1c3f7d4084d1374eac5f2c278b3f5ea_1.xml",
+      "sha256": "07dfeb3d1696f1af5d8286ab539c51b6dc142646c5d01c5eb986b1277720adb2",
+      "elements": 36
+    },
+    {
+      "name": "chn_tr",
+      "root": "Localization",
+      "mode": "plain",
+      "source": "assets/bin/Data/a21c2eb357dbe2d4e80c428791bd54dc",
+      "path_id": 1,
+      "file": "source_data/base_config/chn_tr_a21c2eb357dbe2d4e80c428791bd54dc_1.xml",
+      "sha256": "093bfc09ad96ac00bceb53904cc6ae928cf793707651269f8a3ea610dcaf94e4",
+      "elements": 5121
+    },
+    {
+      "name": "cave_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/a30746d5d6e5112498d6e5e713c7eb5b",
+      "path_id": 1,
+      "file": "source_data/base_config/cave_params_a30746d5d6e5112498d6e5e713c7eb5b_1.xml",
+      "sha256": "b48b966fa31e683492eaff1dcae26959b3eb96e78de22350e071abe4e7baf473",
+      "elements": 46
+    },
+    {
+      "name": "flying_rocks_small_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/a3f45865e95fa894fbf3fe3d047a0b5d",
+      "path_id": 1,
+      "file": "source_data/base_config/flying_rocks_small_params_a3f45865e95fa894fbf3fe3d047a0b5d_1.xml",
+      "sha256": "aad09fedf3cb34486e191f27c48b30ae2fc7e7edd0556b289a4e3340e6b6461e",
+      "elements": 67
+    },
+    {
+      "name": "gatekeeper_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/a40ce8a30b41367488e80eb8d6076747",
+      "path_id": 1,
+      "file": "source_data/base_config/gatekeeper_raid_params_a40ce8a30b41367488e80eb8d6076747_1.xml",
+      "sha256": "21cfba027b2c510ead631e68d62afb801de400dc845e1f7f52eac750b4a4a598",
+      "elements": 25
+    },
+    {
+      "name": "new_year_china_dojo_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/a49983ae7970d854dafec8a7b12b1f8d",
+      "path_id": 1,
+      "file": "source_data/base_config/new_year_china_dojo_raid_params_a49983ae7970d854dafec8a7b12b1f8d_1.xml",
+      "sha256": "cdd4666f6cae0f35cdec9457c79dad2481af4177099c1fa65e9650e46f922c94",
+      "elements": 40
+    },
+    {
+      "name": "advertising",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/a4ce9130c370e4f99b19b1577d43c4cf",
+      "path_id": 1,
+      "file": "source_data/base_config/advertising_a4ce9130c370e4f99b19b1577d43c4cf_1.xml",
+      "sha256": "69f385a5b616979fda8193713374366dd758b6e81214ca6b92e381cd763241db",
+      "elements": 251
+    },
+    {
+      "name": "whisper_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/a756ee147737bb84f94ce05817e9d38f",
+      "path_id": 1,
+      "file": "source_data/base_config/whisper_raid_params_a756ee147737bb84f94ce05817e9d38f_1.xml",
+      "sha256": "4d2303940fd7a714c4525c173ad14db1920f0bfa489a6b066e47fce004ea2c6d",
+      "elements": 80
+    },
+    {
+      "name": "fungus_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/aa011aa987fd06b41963dc6dd1bd431e",
+      "path_id": 1,
+      "file": "source_data/base_config/fungus_raid_params_aa011aa987fd06b41963dc6dd1bd431e_1.xml",
+      "sha256": "1b4955f942d96440aa028db00c0d4e62a85102b02b76aa0b01e9f8ec13bc9498",
+      "elements": 33
+    },
+    {
+      "name": "por",
+      "root": "Localization",
+      "mode": "plain",
+      "source": "assets/bin/Data/aa6ac67ca379cb2479aa652c4ed9a516",
+      "path_id": 1,
+      "file": "source_data/base_config/por_aa6ac67ca379cb2479aa652c4ed9a516_1.xml",
+      "sha256": "4b079a7d0a817c1d8edb8555f2adc5735133c0e1bce0b0d26e70c36f5bd618ca",
+      "elements": 5121
+    },
+    {
+      "name": "quests",
+      "root": "Root",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/ad47006909018454b8e104f5b4282a53",
+      "path_id": 1,
+      "file": "source_data/base_config/quests_ad47006909018454b8e104f5b4282a53_1.xml",
+      "sha256": "493cc86e25fe8cb785d796865beca250059f89645ffa169ddd9b562e567a02e9",
+      "elements": 1475
+    },
+    {
+      "name": "jpn",
+      "root": "Localization",
+      "mode": "plain",
+      "source": "assets/bin/Data/b1d26f9789f948f499dfb090882e853f",
+      "path_id": 1,
+      "file": "source_data/base_config/jpn_b1d26f9789f948f499dfb090882e853f_1.xml",
+      "sha256": "228befa483be9db6ee0e981e39c56be4d5c9dc6f5dee33057406cc0d0b74d2f7",
+      "elements": 5119
+    },
+    {
+      "name": "freeze_raid0_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/b5c54b3978add5a4e80bd60e0f7cc972",
+      "path_id": 1,
+      "file": "source_data/base_config/freeze_raid0_params_b5c54b3978add5a4e80bd60e0f7cc972_1.xml",
+      "sha256": "8b17695dc0f31c9ba8979a679eb08b7a22f5fbd9701f628fe83ea08952aab500",
+      "elements": 102
+    },
+    {
+      "name": "gdpr",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/b5d98410d57ed474593ca19841e9afaf",
+      "path_id": 1,
+      "file": "source_data/base_config/gdpr_b5d98410d57ed474593ca19841e9afaf_1.xml",
+      "sha256": "2df3f81828eab8069c6887ebdc2a8136b9b0a81f68b669d3478213bb381209e0",
+      "elements": 64
+    },
+    {
+      "name": "utils",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/b7b716e9a13f845259db316a7d0921f1",
+      "path_id": 1,
+      "file": "source_data/base_config/utils_b7b716e9a13f845259db316a7d0921f1_1.xml",
+      "sha256": "db5c4cb2f348bf571edde74d18b0bfeab8ce85412548ed1a8b320cc22725e4df",
+      "elements": 60
+    },
+    {
+      "name": "hoaxen_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/ba49ea1e032e4184f9e657c3be43eb0d",
+      "path_id": 1,
+      "file": "source_data/base_config/hoaxen_raid_params_ba49ea1e032e4184f9e657c3be43eb0d_1.xml",
+      "sha256": "05bb7d7e1c1ce9c34cd63224478a57e76d99de1e1abf8885cf920579488907a1",
+      "elements": 42
+    },
+    {
+      "name": "dojo_american_event_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/bc77d493ebf7aaf4ead66ec8aff7cb1d",
+      "path_id": 1,
+      "file": "source_data/base_config/dojo_american_event_params_bc77d493ebf7aaf4ead66ec8aff7cb1d_1.xml",
+      "sha256": "d34d36d0db10bc760abdbfb45b745c94444a33a3b59ffbd54885c3f68a5e14b1",
+      "elements": 27
+    },
+    {
+      "name": "waterfall_small_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/be937caeb5265854a9f83cf68a68b171",
+      "path_id": 1,
+      "file": "source_data/base_config/waterfall_small_params_be937caeb5265854a9f83cf68a68b171_1.xml",
+      "sha256": "56f001d758071dc972331f18c71ea50950514ef4b949bcae9392eb30960b2193",
+      "elements": 76
+    },
+    {
+      "name": "promotions_from_first_session",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/c17ecfa6082a9f345bc620e58a66ae7f",
+      "path_id": 1,
+      "file": "source_data/base_config/promotions_from_first_session_c17ecfa6082a9f345bc620e58a66ae7f_1.xml",
+      "sha256": "202718cfa2631a86598c68d6cece77a9966494953a0297a60840535ce253949d",
+      "elements": 36
+    },
+    {
+      "name": "eclipse",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/c1e1dd089ca1443a896b37ee389b8ca8",
+      "path_id": 1,
+      "file": "source_data/base_config/eclipse_c1e1dd089ca1443a896b37ee389b8ca8_1.xml",
+      "sha256": "5e301efec89e2a40e4f3fcda766bdb4586b66e6393cfc7ba5ac471344f522de9",
+      "elements": 314
+    },
+    {
+      "name": "Achievements",
+      "root": "Achievements",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/c1e7b9ee9e102dc418f995cefece71bc",
+      "path_id": 1,
+      "file": "source_data/base_config/Achievements_c1e7b9ee9e102dc418f995cefece71bc_1.xml",
+      "sha256": "f9b9f915295368452ac101e1a67174c34b4cc26a98f63db6009a1cd4141b312f",
+      "elements": 215
+    },
+    {
+      "name": "ambrush",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/c3577dea29226454badc17c4c2119104",
+      "path_id": 1,
+      "file": "source_data/base_config/ambrush_c3577dea29226454badc17c4c2119104_1.xml",
+      "sha256": "59c7f03c1653c708dc3627b114f23e460c884106c5e30b651bb9c13053ec4e49",
+      "elements": 140
+    },
+    {
+      "name": "update_quests",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/c44b12ca4223245a3a246345b01635e6",
+      "path_id": 1,
+      "file": "source_data/base_config/update_quests_c44b12ca4223245a3a246345b01635e6_1.xml",
+      "sha256": "f8d84baa211f494a429825261fbb877b8b4955890427206f25b09944e0733658",
+      "elements": 1045
+    },
+    {
+      "name": "ruins_village_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/c4de4f1d70f903548a291498b9970bcc",
+      "path_id": 1,
+      "file": "source_data/base_config/ruins_village_params_c4de4f1d70f903548a291498b9970bcc_1.xml",
+      "sha256": "13a1d3ad975104d74937debac63ca2d772a77e6122972b5135440c0693af89d8",
+      "elements": 25
+    },
+    {
+      "name": "dojo_cny25_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/c844f05c423ddfa4fb3ee3779a87032f",
+      "path_id": 1,
+      "file": "source_data/base_config/dojo_cny25_params_c844f05c423ddfa4fb3ee3779a87032f_1.xml",
+      "sha256": "5280fe1f232790a38116f98bdb156fbcb73ef95f87f1d21a3235d9b62b92440f",
+      "elements": 23
+    },
+    {
+      "name": "fra",
+      "root": "Localization",
+      "mode": "plain",
+      "source": "assets/bin/Data/ca1d30243d791044a8dfd2fc52c2c47c",
+      "path_id": 1,
+      "file": "source_data/base_config/fra_ca1d30243d791044a8dfd2fc52c2c47c_1.xml",
+      "sha256": "916580c5b99fb7d59e19f0a3618b224404f028e78f677a6d3ce45a5e471ce0be",
+      "elements": 5122
+    },
+    {
+      "name": "ruins_village_small_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/cad7fd902c943164cb4c0566afb68ba2",
+      "path_id": 1,
+      "file": "source_data/base_config/ruins_village_small_params_cad7fd902c943164cb4c0566afb68ba2_1.xml",
+      "sha256": "463cee292e9af50a9705a89e79bccb9c77c9e0450348c839c056714244e77131",
+      "elements": 25
+    },
+    {
+      "name": "spaceship_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/cc5b91294bea70f4f995ce9f4ff51713",
+      "path_id": 1,
+      "file": "source_data/base_config/spaceship_params_cc5b91294bea70f4f995ce9f4ff51713_1.xml",
+      "sha256": "3d2dc0b26d25775ea4353b721ef8013ddcb901adc913f5100f3056950721aba8",
+      "elements": 78
+    },
+    {
+      "name": "forge_quests",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/cf116e63219774848a3af06dd7962431",
+      "path_id": 1,
+      "file": "source_data/base_config/forge_quests_cf116e63219774848a3af06dd7962431_1.xml",
+      "sha256": "9311a0299d923df95720b6fabef68717efba6756f10d30400378d0ec46b61f73",
+      "elements": 192
+    },
+    {
+      "name": "autumn_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/cf60f4384ef0ac74cab7e1fbeab5c88a",
+      "path_id": 1,
+      "file": "source_data/base_config/autumn_params_cf60f4384ef0ac74cab7e1fbeab5c88a_1.xml",
+      "sha256": "9781c5ef8a87ab7a643bc4327d2b9854faf10e2f85be673a09bf5b3a5bce8567",
+      "elements": 33
+    },
+    {
+      "name": "castle_and_bridge_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/d1d17e779bf470741b411121437f0b9d",
+      "path_id": 1,
+      "file": "source_data/base_config/castle_and_bridge_params_d1d17e779bf470741b411121437f0b9d_1.xml",
+      "sha256": "85f838395a54ae7c185875946070a40c6cac572a25add4252284dcc4232401eb",
+      "elements": 87
+    },
+    {
+      "name": "village_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/d4c1144a6a88f7d4b802394be7308520",
+      "path_id": 1,
+      "file": "source_data/base_config/village_params_d4c1144a6a88f7d4b802394be7308520_1.xml",
+      "sha256": "04765d137c83e19a42838e6cae9a29ff52310abe48e9cfd5aba3f56e6e77de68",
+      "elements": 72
+    },
+    {
+      "name": "server_quests",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/d4c87c2374c47ef47874f49be3e17a2b",
+      "path_id": 1,
+      "file": "source_data/base_config/server_quests_d4c87c2374c47ef47874f49be3e17a2b_1.xml",
+      "sha256": "a38dd57af9c8ef976631bd36ac3d6debda3f512b520b271cfcd00d06052df52c",
+      "elements": 245
+    },
+    {
+      "name": "flooded_village_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/d5134f4077abc45418a4cbd85fcb7c8f",
+      "path_id": 1,
+      "file": "source_data/base_config/flooded_village_params_d5134f4077abc45418a4cbd85fcb7c8f_1.xml",
+      "sha256": "be23e3de48240411e73d794f4660e834f0a9fe859e032b08c8c3208b2ac58e52",
+      "elements": 63
+    },
+    {
+      "name": "dojo_india24_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/d67713dff2611b74c8aab554289a557d",
+      "path_id": 1,
+      "file": "source_data/base_config/dojo_india24_params_d67713dff2611b74c8aab554289a557d_1.xml",
+      "sha256": "1b63fe4b77642a653969372da7d1d1003fbbbf5ca03c7a611277b27adebfed73",
+      "elements": 33
+    },
+    {
+      "name": "hardmode",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/ddd81012dff684d23ae8a0941535dfeb",
+      "path_id": 1,
+      "file": "source_data/base_config/hardmode_ddd81012dff684d23ae8a0941535dfeb_1.xml",
+      "sha256": "3a89d8e8a81a86faa107ddd2ffa2f99fa9513d710561cb9572d70e072e14b6c9",
+      "elements": 47
+    },
+    {
+      "name": "raid_quests",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/de9f8736e435ff241b8fc4c3d51ba329",
+      "path_id": 1,
+      "file": "source_data/base_config/raid_quests_de9f8736e435ff241b8fc4c3d51ba329_1.xml",
+      "sha256": "14b04f34fa7d8f775655b6daace1882f84fef9771c5e6ea3b7825da2e7265f0d",
+      "elements": 2027
+    },
+    {
+      "name": "vortex_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/dfe6c6599fe6ee7409611e92df800e8f",
+      "path_id": 1,
+      "file": "source_data/base_config/vortex_raid_params_dfe6c6599fe6ee7409611e92df800e8f_1.xml",
+      "sha256": "8de6eaffca7841ef152d44eafdf1abab581ba32754c6db52068573b473eeadb9",
+      "elements": 24
+    },
+    {
+      "name": "hunter_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/e107c5ea9f857af4ca988499200cd37d",
+      "path_id": 1,
+      "file": "source_data/base_config/hunter_raid_params_e107c5ea9f857af4ca988499200cd37d_1.xml",
+      "sha256": "42edfe363a2e814aeb1017a00cd5241668ef8d6bade8aa9cc76b78baa3b8b399",
+      "elements": 34
+    },
+    {
+      "name": "premium_packs",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/e294494d273da6243b1edcda31bdc87f",
+      "path_id": 1,
+      "file": "source_data/base_config/premium_packs_e294494d273da6243b1edcda31bdc87f_1.xml",
+      "sha256": "aec8c8a3d515b191742492356e17b43e51801f0c2a6357b502cc7b76019f34a9",
+      "elements": 1431
+    },
+    {
+      "name": "sakura_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/e4ef6f733113db445bca14084ca0f337",
+      "path_id": 1,
+      "file": "source_data/base_config/sakura_params_e4ef6f733113db445bca14084ca0f337_1.xml",
+      "sha256": "43d5d8a4ec116774d6efdd14ddae60a9e3fb517e81ab4190611a77f9829e6236",
+      "elements": 28
+    },
+    {
+      "name": "saturn_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/e56c1e66776613e4699f4e16941ecdb4",
+      "path_id": 1,
+      "file": "source_data/base_config/saturn_raid_params_e56c1e66776613e4699f4e16941ecdb4_1.xml",
+      "sha256": "4548642687b505e791767c32590c34c04a598adf7bc28ad9d0a4a472cdcacb5b",
+      "elements": 64
+    },
+    {
+      "name": "story",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/e58b10bb72db9b6468b498c70e4fe901",
+      "path_id": 1,
+      "file": "source_data/base_config/story_e58b10bb72db9b6468b498c70e4fe901_1.xml",
+      "sha256": "0700cc57c81e646ce2f5e6d81aec9c0e17f206a1a23092af3daf80778bcd1c00",
+      "elements": 650
+    },
+    {
+      "name": "night_bridge_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/e71ef3e357578e64c9b7615c3511ceec",
+      "path_id": 1,
+      "file": "source_data/base_config/night_bridge_params_e71ef3e357578e64c9b7615c3511ceec_1.xml",
+      "sha256": "9ed40d5255b1b1538892efe11151a0f931ab0c7c97d6263b71ae75bd4a221676",
+      "elements": 38
+    },
+    {
+      "name": "dojo_indian_event_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/e8713730e9f0cbf44b8748edf9f08439",
+      "path_id": 1,
+      "file": "source_data/base_config/dojo_indian_event_params_e8713730e9f0cbf44b8748edf9f08439_1.xml",
+      "sha256": "a8462e1e8e2c0b335e4d07e1be5a2a78eee07c79dfcb7515fac2461f0e46d4b5",
+      "elements": 27
+    },
+    {
+      "name": "blackness_raid_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/ea21f0f73b6cec54fabe17551a8a50e1",
+      "path_id": 1,
+      "file": "source_data/base_config/blackness_raid_params_ea21f0f73b6cec54fabe17551a8a50e1_1.xml",
+      "sha256": "a8bf81fac32c6a55a096376012129f470f9184712f7343b0e97f9eb1cac28afb",
+      "elements": 41
+    },
+    {
+      "name": "packs",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/eb09ea4c9751d40f38579b6a4c7e9a97",
+      "path_id": 1,
+      "file": "source_data/base_config/packs_eb09ea4c9751d40f38579b6a4c7e9a97_1.xml",
+      "sha256": "8adc3c50916b15be7f5457fa0406cb71a75e7c80e46da379b66892a1ba900d1d",
+      "elements": 88
+    },
+    {
+      "name": "flying_rocks_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/eb2ae9551d05d6043ba12899a115e084",
+      "path_id": 1,
+      "file": "source_data/base_config/flying_rocks_params_eb2ae9551d05d6043ba12899a115e084_1.xml",
+      "sha256": "bb32da66d93d8ff691b89a711ec100329518e2505224e8c83e2dc46953b57062",
+      "elements": 67
+    },
+    {
+      "name": "item_restore_quests",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/ec6a95816ac58b04ebe6e20c0d490e12",
+      "path_id": 1,
+      "file": "source_data/base_config/item_restore_quests_ec6a95816ac58b04ebe6e20c0d490e12_1.xml",
+      "sha256": "5150febc70333ee9bb32a92667cab3c198b7443a5a631ed5fc0914aa60bd3df9",
+      "elements": 194
+    },
+    {
+      "name": "spa",
+      "root": "Localization",
+      "mode": "plain",
+      "source": "assets/bin/Data/ed9b77905b173c7469e7f5ba7ce75f39",
+      "path_id": 1,
+      "file": "source_data/base_config/spa_ed9b77905b173c7469e7f5ba7ce75f39_1.xml",
+      "sha256": "88fffbab8b33c13896cfd49559051fe7133666691ac09cd84f581f81bee716e7",
+      "elements": 5121
+    },
+    {
+      "name": "dojo_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/edc2d8f27c8832c42a625112628083e4",
+      "path_id": 1,
+      "file": "source_data/base_config/dojo_params_edc2d8f27c8832c42a625112628083e4_1.xml",
+      "sha256": "5898428d6bd9e852cb0515101455faa9f08bd9c59e14ed4e3012624efc8b9351",
+      "elements": 30
+    },
+    {
+      "name": "neural_network_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/efb0d235b32bafb4a82c35265e203218",
+      "path_id": 1,
+      "file": "source_data/base_config/neural_network_params_efb0d235b32bafb4a82c35265e203218_1.xml",
+      "sha256": "d5f6ff703933253465aadc88a4fb43dc4f7800dd4e29c78b6b70b701e9997886",
+      "elements": 133
+    },
+    {
+      "name": "tutorial_quests",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/f0971de73c4c4d449ad1efcabf16a32a",
+      "path_id": 1,
+      "file": "source_data/base_config/tutorial_quests_f0971de73c4c4d449ad1efcabf16a32a_1.xml",
+      "sha256": "304b55c06e95337fea87271799bcb928a331d59392ad46d0a791dd7305eb4de3",
+      "elements": 256
+    },
+    {
+      "name": "usersDefaultWarrior",
+      "root": "Warrior",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/f4b9f98aa3033964bb849d129aa899b4",
+      "path_id": 1,
+      "file": "source_data/base_config/usersDefaultWarrior_f4b9f98aa3033964bb849d129aa899b4_1.xml",
+      "sha256": "cfdd7d7e117e95a88cc8c7343a59aebabca78d711e19e25766e2d96f98501b2d",
+      "elements": 12
+    },
+    {
+      "name": "offers_quests",
+      "root": "Quests",
+      "mode": "AES-256-CBC",
+      "source": "assets/bin/Data/f99ec806e710c95448fe40c7879061a5",
+      "path_id": 1,
+      "file": "source_data/base_config/offers_quests_f99ec806e710c95448fe40c7879061a5_1.xml",
+      "sha256": "6137c3770e8af14e0d26ec93783fc4cfe437fe1f71dcacae2e4f1a9d59b2f37a",
+      "elements": 164
+    },
+    {
+      "name": "stone_dragon_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/fa0906fa31acf9d48b672df7acf6303c",
+      "path_id": 1,
+      "file": "source_data/base_config/stone_dragon_params_fa0906fa31acf9d48b672df7acf6303c_1.xml",
+      "sha256": "ca9fa20d1966d46eaf7f2bc57efbdc72a625d958aaa96531c3e18185aed07283",
+      "elements": 25
+    },
+    {
+      "name": "volcano_params",
+      "root": "Root",
+      "mode": "plain",
+      "source": "assets/bin/Data/fad89312e519e2e4c8fa94cf3b9d9201",
+      "path_id": 1,
+      "file": "source_data/base_config/volcano_params_fad89312e519e2e4c8fa94cf3b9d9201_1.xml",
+      "sha256": "e9434504c4ea5532a746dcc9a328f8996e520007c067065c7ee41bd5060f66cd",
+      "elements": 36
+    }
+  ],
+  "layouts": 223,
+  "rect_transforms": 3558,
+  "errors": []
+}

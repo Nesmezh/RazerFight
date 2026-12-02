@@ -1,0 +1,274 @@
+{
+  "method": "independent float64 NumPy/Numba reference, not Rust execution",
+  "outer_hz": 120,
+  "inner_hz": 240,
+  "steps_per_case": 720,
+  "cases": [
+    {
+      "case": "center",
+      "ground_tick": 47,
+      "lying_tick": 59,
+      "ready_tick": 82,
+      "settled_tick": 94,
+      "sleeping": false,
+      "com_y": 8.253,
+      "max_edge_error": 0.119,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "right_wall",
+      "ground_tick": 47,
+      "lying_tick": 65,
+      "ready_tick": 88,
+      "settled_tick": 88,
+      "sleeping": true,
+      "com_y": 8.249,
+      "max_edge_error": 0.429,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "left_wall",
+      "ground_tick": 47,
+      "lying_tick": 65,
+      "ready_tick": 88,
+      "settled_tick": 88,
+      "sleeping": true,
+      "com_y": 8.249,
+      "max_edge_error": 0.429,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "airborne",
+      "ground_tick": 78,
+      "lying_tick": 91,
+      "ready_tick": 114,
+      "settled_tick": 134,
+      "sleeping": false,
+      "com_y": 8.486,
+      "max_edge_error": 0.119,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "poison_ko",
+      "ground_tick": 43,
+      "lying_tick": 62,
+      "ready_tick": 85,
+      "settled_tick": 85,
+      "sleeping": true,
+      "com_y": 8.248,
+      "max_edge_error": 0.437,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "heavy_down",
+      "ground_tick": 14,
+      "lying_tick": 25,
+      "ready_tick": 48,
+      "settled_tick": 83,
+      "sleeping": true,
+      "com_y": 8.298,
+      "max_edge_error": 0.429,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    }
+  ],
+  "transitions": [
+    {
+      "case": "center",
+      "clips": [
+        {
+          "clip": "standup",
+          "duration_ticks": 34,
+          "endpoint_error": 0.0,
+          "max_step_displacement": 14.823,
+          "max_body_step": 11.974,
+          "worst": [
+            18,
+            "Weapon-Node1_1",
+            12.38
+          ],
+          "max_correction": 8.0
+        },
+        {
+          "clip": "standup_back",
+          "duration_ticks": 34,
+          "endpoint_error": 0.0,
+          "max_step_displacement": 14.867,
+          "max_body_step": 12.865,
+          "worst": [
+            18,
+            "Weapon-Node3_1",
+            14.18
+          ],
+          "max_correction": 8.0
+        }
+      ]
+    },
+    {
+      "case": "right_wall",
+      "clips": [
+        {
+          "clip": "standup",
+          "duration_ticks": 38,
+          "endpoint_error": 0.0,
+          "max_step_displacement": 19.59,
+          "max_body_step": 10.857,
+          "worst": [
+            20,
+            "Weapon-Node1_2",
+            15.28
+          ],
+          "max_correction": 8.0
+        },
+        {
+          "clip": "standup_back",
+          "duration_ticks": 26,
+          "endpoint_error": 0.0,
+          "max_step_displacement": 22.124,
+          "max_body_step": 22.124,
+          "worst": [
+            14,
+            "NElbow_2",
+            15.17
+          ],
+          "max_correction": 8.0
+        }
+      ]
+    },
+    {
+      "case": "left_wall",
+      "clips": [
+        {
+          "clip": "standup",
+          "duration_ticks": 38,
+          "endpoint_error": 0.0,
+          "max_step_displacement": 19.59,
+          "max_body_step": 10.857,
+          "worst": [
+            20,
+            "Weapon-Node1_2",
+            15.28
+          ],
+          "max_correction": 8.0
+        },
+        {
+          "clip": "standup_back",
+          "duration_ticks": 26,
+          "endpoint_error": 0.0,
+          "max_step_displacement": 22.124,
+          "max_body_step": 22.124,
+          "worst": [
+            14,
+            "NElbow_2",
+            15.17
+          ],
+          "max_correction": 8.0
+        }
+      ]
+    },
+    {
+      "case": "airborne",
+      "clips": [
+        {
+          "clip": "standup",
+          "duration_ticks": 34,
+          "endpoint_error": 0.0,
+          "max_step_displacement": 14.981,
+          "max_body_step": 14.506,
+          "worst": [
+            18,
+            "NToeS_2",
+            12.23
+          ],
+          "max_correction": 8.0
+        },
+        {
+          "clip": "standup_back",
+          "duration_ticks": 40,
+          "endpoint_error": 0.0,
+          "max_step_displacement": 13.489,
+          "max_body_step": 12.031,
+          "worst": [
+            40,
+            "Weapon-Node1_2",
+            13.49
+          ],
+          "max_correction": 8.0
+        }
+      ]
+    },
+    {
+      "case": "poison_ko",
+      "clips": [
+        {
+          "clip": "standup",
+          "duration_ticks": 38,
+          "endpoint_error": 0.0,
+          "max_step_displacement": 12.176,
+          "max_body_step": 10.214,
+          "worst": [
+            19,
+            "Weapon-Node1_1",
+            8.53
+          ],
+          "max_correction": 8.0
+        },
+        {
+          "clip": "standup_back",
+          "duration_ticks": 38,
+          "endpoint_error": 0.0,
+          "max_step_displacement": 13.497,
+          "max_body_step": 9.91,
+          "worst": [
+            38,
+            "Weapon-Node1_1",
+            13.5
+          ],
+          "max_correction": 8.0
+        }
+      ]
+    },
+    {
+      "case": "heavy_down",
+      "clips": [
+        {
+          "clip": "standup",
+          "duration_ticks": 38,
+          "endpoint_error": 0.0,
+          "max_step_displacement": 12.683,
+          "max_body_step": 12.683,
+          "worst": [
+            19,
+            "NToe_2",
+            14.51
+          ],
+          "max_correction": 8.0
+        },
+        {
+          "clip": "standup_back",
+          "duration_ticks": 40,
+          "endpoint_error": 0.0,
+          "max_step_displacement": 18.72,
+          "max_body_step": 12.911,
+          "worst": [
+            20,
+            "Weapon-Node3_1",
+            16.69
+          ],
+          "max_correction": 8.0
+        }
+      ]
+    }
+  ]
+}

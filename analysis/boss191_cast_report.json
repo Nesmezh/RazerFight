@@ -1,0 +1,403 @@
+{
+  "source_hashes": {
+    "back_roll": {
+      "source": "assets/bin/Data/28c8c0c0336fa2245af31d17a3df3c5f",
+      "path_id": 1,
+      "sha256": "8b8d47155c00136ba8e93aaf01d397e4e8b635944c82baa29d6665b656de3de6",
+      "frame_tags": {
+        "1": 14,
+        "5": 17
+      },
+      "frames": 31,
+      "node_counts": [
+        67
+      ]
+    },
+    "front_flip": {
+      "source": "assets/bin/Data/34e0759da58eb53488c76b3a634c80b4",
+      "path_id": 1,
+      "sha256": "72117533f3041f6bdded6e7cd51437070f307ccf391613b6d06bf120d494cc66",
+      "frame_tags": {
+        "1": 16,
+        "5": 15,
+        "3": 4
+      },
+      "frames": 35,
+      "node_counts": [
+        67
+      ]
+    },
+    "back_flip": {
+      "source": "assets/bin/Data/8858b8fd7f8a3aa4ba7eb215e8ef025f",
+      "path_id": 1,
+      "sha256": "c7f2646c2a4d21b2fe954fa478089b5c24a7e9f671f84c97b781749d89d8c389",
+      "frame_tags": {
+        "1": 12,
+        "5": 16
+      },
+      "frames": 28,
+      "node_counts": [
+        67
+      ]
+    },
+    "forward_roll": {
+      "source": "assets/bin/Data/f479b814974c71047a30a028fd69f8d4",
+      "path_id": 1,
+      "sha256": "0266ab9506e5f8db2ef86b96391bc3521f09262ec0d55a47819738588e31f507",
+      "frame_tags": {
+        "1": 14,
+        "5": 12
+      },
+      "frames": 26,
+      "node_counts": [
+        67
+      ]
+    },
+    "glaive_spinning_slash": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": -8788351592477061968,
+      "sha256": "a8a8c3a78f1ea6fcbc1b80da15fc4fc85dcc3d86b26a23c21a7a61c36846edf4",
+      "frame_tags": {
+        "1": 15,
+        "5": 14
+      },
+      "frames": 29,
+      "node_counts": [
+        67
+      ]
+    },
+    "two_hand_low_slash": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": 4061426608679735342,
+      "sha256": "43fc0e1fdd953f6e5678f2013edb9c58a1e3aba0c9459aa7edec57306643f91e",
+      "frame_tags": {
+        "1": 20,
+        "5": 18
+      },
+      "frames": 38,
+      "node_counts": [
+        67
+      ]
+    },
+    "spear_super_split": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": 5595776516790456931,
+      "sha256": "78b34953f9355d4df05f4658a358645926ccd6e6430bd799480ad25edb59dc39",
+      "frame_tags": {
+        "1": 26,
+        "5": 27
+      },
+      "frames": 53,
+      "node_counts": [
+        67
+      ]
+    },
+    "spear_heavy_split": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "path_id": 8104676596007219235,
+      "sha256": "da120d6b5e60e675e9907a4b6a8590c1d34b598c415e5cf59e84a02b3ce0cddf",
+      "frame_tags": {
+        "1": 20,
+        "5": 21
+      },
+      "frames": 41,
+      "node_counts": [
+        67
+      ]
+    },
+    "hoaxen_ability_hit": {
+      "source": "assets/sfml_data/gamedata/bundles/ITU PACK/ITU_ANIMS",
+      "path_id": 2513762129673122576,
+      "sha256": "5d6e3a07f6679c6856ac069e4769b9ced0b78a7619207e44edd49aa1310f1c15",
+      "frame_tags": {
+        "1": 44,
+        "5": 27
+      },
+      "frames": 71,
+      "node_counts": [
+        67
+      ]
+    },
+    "ability_kibo_hit": {
+      "source": "assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/EXTRAS_4",
+      "path_id": -1153135199082537215,
+      "sha256": "0d1e2a355ace12c594eabd4f2f2736aef04bccb7f74977ec982c0e2db49f2ace",
+      "frame_tags": {
+        "1": 77
+      },
+      "frames": 77,
+      "node_counts": [
+        67
+      ]
+    },
+    "ability_kibo_player_active": {
+      "source": "assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/EXTRAS_4",
+      "path_id": 4636835842962185813,
+      "sha256": "2c339f4c74f8fc2a5413d0c2c7304473628123d3a637a31c3844013ff7db07dc",
+      "frame_tags": {
+        "1": 98
+      },
+      "frames": 98,
+      "node_counts": [
+        67
+      ]
+    },
+    "ability_kibo_player_miss": {
+      "source": "assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/EXTRAS_4",
+      "path_id": 8648957980605535652,
+      "sha256": "1cb87c59e2eac66b06d50259a80b15a6323f66d8e837bec6f168126199d856e0",
+      "frame_tags": {
+        "1": 35
+      },
+      "frames": 35,
+      "node_counts": [
+        67
+      ]
+    },
+    "katana_idle": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1",
+      "path_id": 7487117470238317577,
+      "sha256": "9167870d33005bd9a30b091e7bbda719334ba81c9a5a3f6708047f0e0820e0f7",
+      "frame_tags": {
+        "1": 7,
+        "3": 35
+      },
+      "frames": 42,
+      "node_counts": [
+        67
+      ]
+    },
+    "mine_player": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7",
+      "path_id": -6905950505449343873,
+      "sha256": "bf4d09838b985791843d639ba8a307cf5edbbd62297147cfad31489e0989f0d8",
+      "frame_tags": {
+        "1": 17,
+        "5": 17
+      },
+      "frames": 34,
+      "node_counts": [
+        67
+      ]
+    },
+    "mine_start": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7",
+      "path_id": -987056683785718260,
+      "sha256": "f6db9cc0b36526d62e21137c9f4c919fa9364eb59096193f9fc39bfe826d452a",
+      "frame_tags": {
+        "1": 16,
+        "5": 10
+      },
+      "frames": 26,
+      "node_counts": [
+        4
+      ]
+    },
+    "titan_throw_forward_v": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_3",
+      "path_id": -4995385293531627351,
+      "sha256": "7a2419a688251be6180063b164601fea073d4b045664140b57c7d4b9d4b1cfdd",
+      "frame_tags": {
+        "1": 84,
+        "5": 25
+      },
+      "frames": 109,
+      "node_counts": [
+        67
+      ]
+    },
+    "titan_throw_forward_a": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_3",
+      "path_id": -2201125604256131800,
+      "sha256": "13907e8be98b46674405b6cf984809e097df775c5103b4d14fcd3e35750881c2",
+      "frame_tags": {
+        "1": 35,
+        "5": 53
+      },
+      "frames": 88,
+      "node_counts": [
+        67
+      ]
+    },
+    "tentacle_ability": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -8500685826606137388,
+      "sha256": "056b646f1f2e741b7d938879e280e3a7fb5f0ba4aed5c82b447a0e1acf50cde6",
+      "frame_tags": {
+        "1": 22,
+        "5": 29
+      },
+      "frames": 51,
+      "node_counts": [
+        91
+      ]
+    },
+    "hoaxen_ability": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 8746791306235340838,
+      "sha256": "6c0b04ef81a47aa0f2a91516cdb0ca23aef9c5d4eeba19566505803055855fb3",
+      "frame_tags": {
+        "1": 22,
+        "5": 29
+      },
+      "frames": 51,
+      "node_counts": [
+        279
+      ]
+    },
+    "titan_rifle_super_slash": {
+      "source": "assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/EXTRAS_3",
+      "path_id": 4546572438909127663,
+      "sha256": "1f11b52c4c873669ebefb26b4b636c48b6a80cc138b4df76e8750d8f33d3a12a",
+      "frame_tags": {
+        "1": 40,
+        "5": 10
+      },
+      "frames": 50,
+      "node_counts": [
+        67
+      ]
+    }
+  },
+  "casts": {
+    "TitanThrowForward": {
+      "clip": "boss191_titan_throw_forward_a",
+      "move": "TitanThrowForward",
+      "spawn_frame": null,
+      "first_frame": 2
+    },
+    "TitanThrowForwardV": {
+      "clip": "boss191_titan_throw_forward_v",
+      "move": "TitanThrowForwardV",
+      "spawn_frame": null,
+      "first_frame": 2
+    },
+    "KiboAbilityStartPlayer": {
+      "clip": "boss191_ability_kibo_player_miss",
+      "move": "KiboAbilityStartPlayer",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "KiboAbilityStartPlayerHit": {
+      "clip": "boss191_ability_kibo_player_active",
+      "move": "KiboAbilityStartPlayerHit",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "KiboHit": {
+      "clip": "boss191_ability_kibo_hit",
+      "move": "KiboHit",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "MinePlayerBot": {
+      "clip": "boss191_mine_player",
+      "move": "MinePlayerBot",
+      "spawn_frame": 3,
+      "first_frame": 1
+    },
+    "HoaxenPierceHit": {
+      "clip": "boss191_hoaxen_ability_hit",
+      "move": "HoaxenPierceHit",
+      "spawn_frame": null,
+      "first_frame": 3
+    },
+    "AssistantLongKatanaPlayer": {
+      "clip": "boss191_back_roll",
+      "move": "AssistantLongKatanaPlayer",
+      "spawn_frame": 3,
+      "first_frame": 1
+    },
+    "AssistantLongKatanaStart": {
+      "clip": "boss191_front_flip",
+      "move": "AssistantLongKatanaStart",
+      "spawn_frame": null,
+      "first_frame": 2
+    },
+    "AssistantLongKatanaEnd": {
+      "clip": "boss191_two_hand_low_slash",
+      "move": "AssistantLongKatanaEnd",
+      "spawn_frame": null,
+      "first_frame": 5
+    },
+    "AssistantBigNaginataPlayer": {
+      "clip": "boss191_back_roll",
+      "move": "AssistantBigNaginataPlayer",
+      "spawn_frame": 1,
+      "first_frame": 1
+    },
+    "AssistantBigNaginataStart": {
+      "clip": "boss191_spear_heavy_split",
+      "move": "AssistantBigNaginataStart",
+      "spawn_frame": null,
+      "first_frame": 2
+    },
+    "AssistantBigMagariYariPlayer": {
+      "clip": "boss191_back_flip",
+      "move": "AssistantBigMagariYariPlayer",
+      "spawn_frame": 3,
+      "first_frame": 1
+    },
+    "AssistantBigMagariYariStart": {
+      "clip": "boss191_spear_super_split",
+      "move": "AssistantBigMagariYariStart",
+      "spawn_frame": null,
+      "first_frame": 20
+    },
+    "AssistantUniqGlaivePlayer": {
+      "clip": "boss191_katana_idle",
+      "move": "AssistantUniqGlaivePlayer",
+      "spawn_frame": 3,
+      "first_frame": 1
+    },
+    "AssistantUniqGlaiveStart": {
+      "clip": "boss191_forward_roll",
+      "move": "AssistantUniqGlaiveStart",
+      "spawn_frame": null,
+      "first_frame": 2
+    },
+    "AssistantUniqGlaiveEnd": {
+      "clip": "boss191_glaive_spinning_slash",
+      "move": "AssistantUniqGlaiveEnd",
+      "spawn_frame": null,
+      "first_frame": 4
+    },
+    "HoaxenSpikeStrikePlayer": {
+      "clip": "boss191_hoaxen_ability",
+      "move": "HoaxenSpikeStrikePlayer",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "DirectorHoaxenSpikeStrikePlayer": {
+      "clip": "boss191_tentacle_ability",
+      "move": "DirectorHoaxenSpikeStrikePlayer",
+      "spawn_frame": null,
+      "first_frame": 1
+    },
+    "AssistantTitanRiflePlayer": {
+      "clip": "boss191_back_roll",
+      "move": "AssistantTitanRiflePlayer",
+      "spawn_frame": 3,
+      "first_frame": 1
+    },
+    "AssistantTitanRifleStart": {
+      "clip": "boss191_front_flip",
+      "move": "AssistantTitanRifleStart",
+      "spawn_frame": null,
+      "first_frame": 2
+    },
+    "AssistantTitanRifleEnd": {
+      "clip": "boss191_titan_rifle_super_slash",
+      "move": "AssistantTitanRifleEnd",
+      "spawn_frame": 17,
+      "first_frame": 2
+    }
+  },
+  "missing_subtypes": [
+    "DirectorHoaxenSpikeStrikePlayer",
+    "HoaxenSpikeStrikePlayer",
+    "MineIdleBot",
+    "MineStartBot"
+  ],
+  "frames": 1013
+}

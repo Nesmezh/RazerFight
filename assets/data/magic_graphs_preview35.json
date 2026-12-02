@@ -1,0 +1,4124 @@
+{
+  "actor": {},
+  "child": {
+    "BossLightningChain": {
+      "repeat_from": 1,
+      "spawn_delay": 36,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 38,
+              "index": 1,
+              "kind": "Effect",
+              "motion": {
+                "start": 14,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    399.395263671875
+                  ],
+                  [
+                    0.0,
+                    399.395263671875
+                  ],
+                  [
+                    0.0,
+                    399.395263671875
+                  ],
+                  [
+                    0.0,
+                    399.395263671875
+                  ],
+                  [
+                    0.0,
+                    399.395263671875
+                  ],
+                  [
+                    0.0,
+                    399.395263671875
+                  ],
+                  [
+                    0.0,
+                    399.395263671875
+                  ],
+                  [
+                    0.0,
+                    399.395263671875
+                  ],
+                  [
+                    0.0,
+                    265.06195068359375
+                  ],
+                  [
+                    0.0,
+                    90.72860717773438
+                  ],
+                  [
+                    0.0,
+                    5.395263671875
+                  ],
+                  [
+                    0.0,
+                    5.395263671875
+                  ],
+                  [
+                    0.0,
+                    5.395263671875
+                  ]
+                ]
+              },
+              "name": "chain/HermitStormMiddle",
+              "origin_mode": "parent_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.2,
+                  1.2
+                ],
+                "sequence": "mgc_effect_lightning_end"
+              },
+              "rotation": 0.0,
+              "scope": "chain",
+              "shift": [
+                0.0,
+                -230.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 10,
+              "source_move": "LightingChain50",
+              "ttl": 104
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 90,
+              "index": 1,
+              "kind": "Effect",
+              "motion": {
+                "start": 66,
+                "step": 4,
+                "values": [
+                  [
+                    150.0,
+                    399.395263671875
+                  ],
+                  [
+                    150.0,
+                    399.395263671875
+                  ],
+                  [
+                    150.0,
+                    399.395263671875
+                  ],
+                  [
+                    150.0,
+                    399.395263671875
+                  ],
+                  [
+                    150.0,
+                    399.395263671875
+                  ],
+                  [
+                    150.0,
+                    399.395263671875
+                  ],
+                  [
+                    150.0,
+                    399.395263671875
+                  ],
+                  [
+                    150.0,
+                    399.395263671875
+                  ],
+                  [
+                    150.0,
+                    265.06195068359375
+                  ],
+                  [
+                    150.0,
+                    90.72860717773438
+                  ],
+                  [
+                    150.0,
+                    5.395263671875
+                  ],
+                  [
+                    150.0,
+                    5.395263671875
+                  ],
+                  [
+                    150.0,
+                    5.395263671875
+                  ]
+                ]
+              },
+              "name": "chain/HermitStormMiddle",
+              "origin_mode": "parent_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.2,
+                  1.2
+                ],
+                "sequence": "mgc_effect_lightning_end"
+              },
+              "rotation": 0.0,
+              "scope": "chain",
+              "shift": [
+                0.0,
+                -230.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 10,
+              "source_move": "LightingChain150",
+              "ttl": 104
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 142,
+              "index": 1,
+              "kind": "Effect",
+              "motion": {
+                "start": 118,
+                "step": 4,
+                "values": [
+                  [
+                    300.0,
+                    399.395263671875
+                  ],
+                  [
+                    300.0,
+                    399.395263671875
+                  ],
+                  [
+                    300.0,
+                    399.395263671875
+                  ],
+                  [
+                    300.0,
+                    399.395263671875
+                  ],
+                  [
+                    300.0,
+                    399.395263671875
+                  ],
+                  [
+                    300.0,
+                    399.395263671875
+                  ],
+                  [
+                    300.0,
+                    399.395263671875
+                  ],
+                  [
+                    300.0,
+                    399.395263671875
+                  ],
+                  [
+                    300.0,
+                    265.06195068359375
+                  ],
+                  [
+                    300.0,
+                    90.72860717773438
+                  ],
+                  [
+                    300.0,
+                    5.395263671875
+                  ],
+                  [
+                    300.0,
+                    5.395263671875
+                  ],
+                  [
+                    300.0,
+                    5.395263671875
+                  ]
+                ]
+              },
+              "name": "chain/HermitStormMiddle",
+              "origin_mode": "parent_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.2,
+                  1.2
+                ],
+                "sequence": "mgc_effect_lightning_end"
+              },
+              "rotation": 0.0,
+              "scope": "chain",
+              "shift": [
+                0.0,
+                -230.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 10,
+              "source_move": "LightingChain300",
+              "ttl": 104
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 194,
+              "index": 1,
+              "kind": "Effect",
+              "motion": {
+                "start": 170,
+                "step": 4,
+                "values": [
+                  [
+                    450.0,
+                    399.395263671875
+                  ],
+                  [
+                    450.0,
+                    399.395263671875
+                  ],
+                  [
+                    450.0,
+                    399.395263671875
+                  ],
+                  [
+                    450.0,
+                    399.395263671875
+                  ],
+                  [
+                    450.0,
+                    399.395263671875
+                  ],
+                  [
+                    450.0,
+                    399.395263671875
+                  ],
+                  [
+                    450.0,
+                    399.395263671875
+                  ],
+                  [
+                    450.0,
+                    399.395263671875
+                  ],
+                  [
+                    450.0,
+                    265.06195068359375
+                  ],
+                  [
+                    450.0,
+                    90.72860717773438
+                  ],
+                  [
+                    450.0,
+                    5.395263671875
+                  ],
+                  [
+                    450.0,
+                    5.395263671875
+                  ],
+                  [
+                    450.0,
+                    5.395263671875
+                  ]
+                ]
+              },
+              "name": "chain/HermitStormMiddle",
+              "origin_mode": "parent_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.2,
+                  1.2
+                ],
+                "sequence": "mgc_effect_lightning_end"
+              },
+              "rotation": 0.0,
+              "scope": "chain",
+              "shift": [
+                0.0,
+                -230.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 10,
+              "source_move": "LightingChain400",
+              "ttl": 104
+            }
+          ],
+          "duration": 223,
+          "first": 0,
+          "frame_step": 1,
+          "move": "LightingChainStart",
+          "terminal": true
+        }
+      ]
+    },
+    "FearRay": {
+      "repeat_from": 1,
+      "spawn_delay": 40,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 0,
+              "index": 0,
+              "kind": "Effect",
+              "name": "fear/EnergyRay1",
+              "origin_mode": "",
+              "part": "NPivot",
+              "player": "Parent",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  0.8,
+                  0.8
+                ],
+                "sequence": "mgc_effect_energy_ray_1"
+              },
+              "rotation": 0.0,
+              "scope": "fear",
+              "shift": [
+                490.0,
+                30.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 2,
+              "source_move": "MagicFearRayStart",
+              "ttl": 32
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 6,
+              "index": 1,
+              "kind": "Effect",
+              "name": "fear/EnergyRay2",
+              "origin_mode": "",
+              "part": "NPivot",
+              "player": "Parent",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  0.8,
+                  0.8
+                ],
+                "sequence": "mgc_effect_energy_ray_2"
+              },
+              "rotation": 0.0,
+              "scope": "fear",
+              "shift": [
+                490.0,
+                30.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 5,
+              "source_move": "MagicFearRayStart",
+              "ttl": 32
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 12,
+              "index": 2,
+              "kind": "Effect",
+              "name": "fear/EnergyRay3",
+              "origin_mode": "",
+              "part": "NPivot",
+              "player": "Parent",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  0.8,
+                  0.8
+                ],
+                "sequence": "mgc_effect_energy_ray_3"
+              },
+              "rotation": 0.0,
+              "scope": "fear",
+              "shift": [
+                490.0,
+                30.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 8,
+              "source_move": "MagicFearRayStart",
+              "ttl": 32
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 18,
+              "index": 3,
+              "kind": "Effect",
+              "name": "fear/EnergyRay4",
+              "origin_mode": "",
+              "part": "NPivot",
+              "player": "Parent",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  0.8,
+                  0.8
+                ],
+                "sequence": "mgc_effect_energy_ray_4"
+              },
+              "rotation": 0.0,
+              "scope": "fear",
+              "shift": [
+                490.0,
+                30.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 11,
+              "source_move": "MagicFearRayStart",
+              "ttl": 32
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 24,
+              "index": 4,
+              "kind": "Effect",
+              "name": "fear/EnergyRay5",
+              "origin_mode": "",
+              "part": "NPivot",
+              "player": "Parent",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  0.8,
+                  0.8
+                ],
+                "sequence": "mgc_effect_energy_ray_5"
+              },
+              "rotation": 0.0,
+              "scope": "fear",
+              "shift": [
+                490.0,
+                30.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 14,
+              "source_move": "MagicFearRayStart",
+              "ttl": 32
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 30,
+              "index": 5,
+              "kind": "Effect",
+              "name": "fear/EnergyRay6",
+              "origin_mode": "",
+              "part": "NPivot",
+              "player": "Parent",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  0.8,
+                  0.8
+                ],
+                "sequence": "mgc_effect_energy_ray_6"
+              },
+              "rotation": 0.0,
+              "scope": "fear",
+              "shift": [
+                490.0,
+                30.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 17,
+              "source_move": "MagicFearRayStart",
+              "ttl": 16
+            }
+          ],
+          "duration": 33,
+          "first": 0,
+          "frame_step": 1,
+          "move": "MagicFearRayStart",
+          "terminal": true
+        }
+      ]
+    },
+    "MagicVolcano": {
+      "repeat_from": 1,
+      "spawn_delay": 18,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 0,
+              "background": true,
+              "event": "Frame",
+              "follow": false,
+              "frame": 0,
+              "index": 0,
+              "kind": "Effect",
+              "motion": {
+                "start": 0,
+                "step": 2,
+                "values": [
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ]
+                ]
+              },
+              "name": "volcano/VolcanoStart",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 0.6666666666666666,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "mgc_volcano_start_vfx"
+              },
+              "rotation": 0.0,
+              "scope": "volcano",
+              "shift": [
+                0.0,
+                80.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 1,
+              "source_move": "MagicVolcanoStart",
+              "ttl": 180
+            },
+            {
+              "anchor": 0,
+              "background": true,
+              "event": "Frame",
+              "follow": false,
+              "frame": 56,
+              "index": 2,
+              "kind": "Effect",
+              "motion": {
+                "start": 0,
+                "step": 2,
+                "values": [
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ]
+                ]
+              },
+              "name": "volcano/VolcanoBurst",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "mgc_volcano_lava_burst_vfx"
+              },
+              "rotation": 0.0,
+              "scope": "volcano",
+              "shift": [
+                0.0,
+                82.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 29,
+              "source_move": "MagicVolcanoStart",
+              "ttl": 96
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 58,
+              "index": 0,
+              "kind": "Effect",
+              "motion": {
+                "start": 56,
+                "step": 2,
+                "values": [
+                  [
+                    0.0,
+                    257.1595764160156
+                  ],
+                  [
+                    0.0,
+                    237.15957641601562
+                  ],
+                  [
+                    0.0,
+                    217.15957641601562
+                  ],
+                  [
+                    0.0,
+                    197.15957641601562
+                  ],
+                  [
+                    0.0,
+                    177.15957641601562
+                  ],
+                  [
+                    0.0,
+                    157.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    117.15957641601562
+                  ],
+                  [
+                    0.0,
+                    97.15957641601562
+                  ],
+                  [
+                    0.0,
+                    77.15957641601562
+                  ],
+                  [
+                    0.0,
+                    57.159576416015625
+                  ],
+                  [
+                    0.0,
+                    37.159576416015625
+                  ],
+                  [
+                    0.0,
+                    17.159576416015625
+                  ],
+                  [
+                    0.0,
+                    -2.840423583984375
+                  ],
+                  [
+                    0.0,
+                    -22.840423583984375
+                  ],
+                  [
+                    0.0,
+                    -42.840423583984375
+                  ],
+                  [
+                    0.0,
+                    -62.840423583984375
+                  ],
+                  [
+                    0.0,
+                    -82.84042358398438
+                  ],
+                  [
+                    0.0,
+                    -102.84042358398438
+                  ],
+                  [
+                    0.0,
+                    -122.84042358398438
+                  ],
+                  [
+                    0.0,
+                    -142.84042358398438
+                  ],
+                  [
+                    0.0,
+                    -162.84042358398438
+                  ],
+                  [
+                    0.0,
+                    -182.84042358398438
+                  ],
+                  [
+                    0.0,
+                    -202.84042358398438
+                  ],
+                  [
+                    0.0,
+                    -222.84042358398438
+                  ]
+                ]
+              },
+              "name": "stone/VolcanoStoneStart",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  0.6,
+                  -0.6
+                ],
+                "sequence": "mgc_volcano_stone_vfx"
+              },
+              "rotation": 0.0,
+              "scope": "stone",
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 2,
+              "source_move": "MagicVolcanoStoneStart",
+              "ttl": 56
+            },
+            {
+              "anchor": 0,
+              "background": true,
+              "event": "Frame",
+              "follow": false,
+              "frame": 90,
+              "index": 4,
+              "kind": "Effect",
+              "motion": {
+                "start": 0,
+                "step": 2,
+                "values": [
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ]
+                ]
+              },
+              "name": "volcano/VolcanoEnd",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 0.6666666666666666,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "mgc_volcano_end_vfx"
+              },
+              "rotation": 0.0,
+              "scope": "volcano",
+              "shift": [
+                0.0,
+                80.0
+              ],
+              "source_event": "AnimationEnd",
+              "source_frame": null,
+              "source_move": "MagicVolcanoStart",
+              "ttl": 174
+            },
+            {
+              "event": "Frame",
+              "frame": 106,
+              "index": 1,
+              "kind": "StopEffect",
+              "name": "",
+              "scope": "stone",
+              "source_event": "AnimationEnd",
+              "source_frame": null,
+              "source_move": "MagicVolcanoStoneStart"
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 109,
+              "index": 0,
+              "kind": "Effect",
+              "motion": {
+                "start": 106,
+                "step": 3,
+                "values": [
+                  [
+                    0.0,
+                    469.80218505859375
+                  ],
+                  [
+                    0.0,
+                    469.80218505859375
+                  ],
+                  [
+                    0.0,
+                    410.80218505859375
+                  ],
+                  [
+                    0.0,
+                    332.80218505859375
+                  ],
+                  [
+                    0.0,
+                    254.80218505859375
+                  ],
+                  [
+                    0.0,
+                    175.80218505859375
+                  ],
+                  [
+                    0.0,
+                    97.80218505859375
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ]
+                ]
+              },
+              "name": "stone/VolcanoStoneEnd",
+              "origin_mode": "enemy_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  0.6,
+                  0.6
+                ],
+                "sequence": "mgc_volcano_stone_vfx"
+              },
+              "rotation": 0.0,
+              "scope": "stone",
+              "shift": [
+                0.0,
+                90.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 2,
+              "source_move": "MagicVolcanoStoneEnd",
+              "ttl": 56
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 127,
+              "index": 1,
+              "kind": "Effect",
+              "motion": {
+                "start": 106,
+                "step": 3,
+                "values": [
+                  [
+                    0.0,
+                    469.80218505859375
+                  ],
+                  [
+                    0.0,
+                    469.80218505859375
+                  ],
+                  [
+                    0.0,
+                    410.80218505859375
+                  ],
+                  [
+                    0.0,
+                    332.80218505859375
+                  ],
+                  [
+                    0.0,
+                    254.80218505859375
+                  ],
+                  [
+                    0.0,
+                    175.80218505859375
+                  ],
+                  [
+                    0.0,
+                    97.80218505859375
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ],
+                  [
+                    0.0,
+                    -1.19781494140625
+                  ]
+                ]
+              },
+              "name": "stone/VolcanoStoneBoom",
+              "origin_mode": "enemy_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_volcano_explosion_2_vfx"
+              },
+              "rotation": 0.0,
+              "scope": "stone",
+              "shift": [
+                0.0,
+                100.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 8,
+              "source_move": "MagicVolcanoStoneEnd",
+              "ttl": 92
+            },
+            {
+              "event": "Frame",
+              "frame": 127,
+              "index": 2,
+              "kind": "StopEffect",
+              "name": "stone/VolcanoStoneEnd",
+              "scope": "stone",
+              "source_event": "Frame",
+              "source_frame": 8,
+              "source_move": "MagicVolcanoStoneEnd"
+            }
+          ],
+          "duration": 152,
+          "first": 0,
+          "frame_step": 1,
+          "move": "MagicVolcanoStart",
+          "terminal": true
+        }
+      ]
+    },
+    "Mushroom": {
+      "repeat_from": 1,
+      "spawn_delay": 18,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 0,
+              "background": true,
+              "event": "Frame",
+              "follow": false,
+              "frame": 0,
+              "index": 1,
+              "kind": "Effect",
+              "motion": {
+                "start": 0,
+                "step": 2,
+                "values": [
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ]
+                ]
+              },
+              "name": "mushroom/MushroomStart",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_mushroom_start"
+              },
+              "rotation": 0.0,
+              "scope": "mushroom",
+              "shift": [
+                0.0,
+                -60.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 1,
+              "source_move": "MushroomStart",
+              "ttl": 56
+            },
+            {
+              "anchor": 0,
+              "background": true,
+              "event": "Frame",
+              "follow": false,
+              "frame": 16,
+              "index": 2,
+              "kind": "Effect",
+              "motion": {
+                "start": 0,
+                "step": 2,
+                "values": [
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ]
+                ]
+              },
+              "name": "mushroom/MushroomLoop",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_mushroom_loop_static"
+              },
+              "rotation": 0.0,
+              "scope": "mushroom",
+              "shift": [
+                0.0,
+                -60.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 9,
+              "source_move": "MushroomStart",
+              "ttl": 56
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 28,
+              "index": 1,
+              "kind": "Effect",
+              "motion": {
+                "start": 24,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ]
+                ]
+              },
+              "name": "cloud0/AcidCloudStart",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 0.8,
+                "looped": false,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_smoke_start"
+              },
+              "rotation": 0.0,
+              "scope": "cloud0",
+              "shift": [
+                10.0,
+                65.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 2,
+              "source_move": "MushroomCloudAttack",
+              "ttl": 20
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 36,
+              "index": 2,
+              "kind": "Effect",
+              "motion": {
+                "start": 24,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ]
+                ]
+              },
+              "name": "cloud0/AcidCloudLoop",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_smoke_loop"
+              },
+              "rotation": 0.0,
+              "scope": "cloud0",
+              "shift": [
+                10.0,
+                65.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 4,
+              "source_move": "MushroomCloudAttack",
+              "ttl": 56
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 80,
+              "index": 3,
+              "kind": "Effect",
+              "motion": {
+                "start": 24,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ]
+                ]
+              },
+              "name": "cloud0/AcidCloudEnd",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_smoke_end"
+              },
+              "rotation": 0.0,
+              "scope": "cloud0",
+              "shift": [
+                10.0,
+                65.0
+              ],
+              "source_event": "AnimationEnd",
+              "source_frame": null,
+              "source_move": "MushroomCloudAttack",
+              "ttl": 16
+            },
+            {
+              "event": "Frame",
+              "frame": 80,
+              "index": 4,
+              "kind": "StopEffect",
+              "name": "cloud0/AcidCloudLoop",
+              "scope": "cloud0",
+              "source_event": "AnimationEnd",
+              "source_frame": null,
+              "source_move": "MushroomCloudAttack"
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 268,
+              "index": 1,
+              "kind": "Effect",
+              "motion": {
+                "start": 264,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ]
+                ]
+              },
+              "name": "cloud1/AcidCloudStart",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 0.8,
+                "looped": false,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_smoke_start"
+              },
+              "rotation": 0.0,
+              "scope": "cloud1",
+              "shift": [
+                10.0,
+                65.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 2,
+              "source_move": "MushroomCloudAttack",
+              "ttl": 20
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 276,
+              "index": 2,
+              "kind": "Effect",
+              "motion": {
+                "start": 264,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ]
+                ]
+              },
+              "name": "cloud1/AcidCloudLoop",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_smoke_loop"
+              },
+              "rotation": 0.0,
+              "scope": "cloud1",
+              "shift": [
+                10.0,
+                65.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 4,
+              "source_move": "MushroomCloudAttack",
+              "ttl": 56
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 320,
+              "index": 3,
+              "kind": "Effect",
+              "motion": {
+                "start": 264,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ]
+                ]
+              },
+              "name": "cloud1/AcidCloudEnd",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_smoke_end"
+              },
+              "rotation": 0.0,
+              "scope": "cloud1",
+              "shift": [
+                10.0,
+                65.0
+              ],
+              "source_event": "AnimationEnd",
+              "source_frame": null,
+              "source_move": "MushroomCloudAttack",
+              "ttl": 16
+            },
+            {
+              "event": "Frame",
+              "frame": 320,
+              "index": 4,
+              "kind": "StopEffect",
+              "name": "cloud1/AcidCloudLoop",
+              "scope": "cloud1",
+              "source_event": "AnimationEnd",
+              "source_frame": null,
+              "source_move": "MushroomCloudAttack"
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 508,
+              "index": 1,
+              "kind": "Effect",
+              "motion": {
+                "start": 504,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ]
+                ]
+              },
+              "name": "cloud2/AcidCloudStart",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 0.8,
+                "looped": false,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_smoke_start"
+              },
+              "rotation": 0.0,
+              "scope": "cloud2",
+              "shift": [
+                10.0,
+                65.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 2,
+              "source_move": "MushroomCloudAttack",
+              "ttl": 20
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 516,
+              "index": 2,
+              "kind": "Effect",
+              "motion": {
+                "start": 504,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ]
+                ]
+              },
+              "name": "cloud2/AcidCloudLoop",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_smoke_loop"
+              },
+              "rotation": 0.0,
+              "scope": "cloud2",
+              "shift": [
+                10.0,
+                65.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 4,
+              "source_move": "MushroomCloudAttack",
+              "ttl": 56
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 560,
+              "index": 3,
+              "kind": "Effect",
+              "motion": {
+                "start": 504,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ]
+                ]
+              },
+              "name": "cloud2/AcidCloudEnd",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_smoke_end"
+              },
+              "rotation": 0.0,
+              "scope": "cloud2",
+              "shift": [
+                10.0,
+                65.0
+              ],
+              "source_event": "AnimationEnd",
+              "source_frame": null,
+              "source_move": "MushroomCloudAttack",
+              "ttl": 16
+            },
+            {
+              "event": "Frame",
+              "frame": 560,
+              "index": 4,
+              "kind": "StopEffect",
+              "name": "cloud2/AcidCloudLoop",
+              "scope": "cloud2",
+              "source_event": "AnimationEnd",
+              "source_frame": null,
+              "source_move": "MushroomCloudAttack"
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 748,
+              "index": 1,
+              "kind": "Effect",
+              "motion": {
+                "start": 744,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ]
+                ]
+              },
+              "name": "cloud3/AcidCloudStart",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 0.8,
+                "looped": false,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_smoke_start"
+              },
+              "rotation": 0.0,
+              "scope": "cloud3",
+              "shift": [
+                10.0,
+                65.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 2,
+              "source_move": "MushroomCloudAttack",
+              "ttl": 20
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 756,
+              "index": 2,
+              "kind": "Effect",
+              "motion": {
+                "start": 744,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ]
+                ]
+              },
+              "name": "cloud3/AcidCloudLoop",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_smoke_loop"
+              },
+              "rotation": 0.0,
+              "scope": "cloud3",
+              "shift": [
+                10.0,
+                65.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 4,
+              "source_move": "MushroomCloudAttack",
+              "ttl": 56
+            },
+            {
+              "anchor": 0,
+              "background": true,
+              "event": "Frame",
+              "follow": false,
+              "frame": 771,
+              "index": 2,
+              "kind": "Effect",
+              "motion": {
+                "start": 771,
+                "step": 2,
+                "values": [
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ],
+                  [
+                    0.0,
+                    137.15957641601562
+                  ]
+                ]
+              },
+              "name": "mushroom/MushroomEnd",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 0.6666666666666666,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_mushroom_end"
+              },
+              "rotation": 0.0,
+              "scope": "mushroom",
+              "shift": [
+                0.0,
+                -60.0
+              ],
+              "source_event": "Frame",
+              "source_frame": 1,
+              "source_move": "MushroomEnd",
+              "ttl": 90
+            },
+            {
+              "event": "Frame",
+              "frame": 773,
+              "index": 1,
+              "kind": "StopEffect",
+              "name": "mushroom/MushroomLoop",
+              "scope": "mushroom",
+              "source_event": "Frame",
+              "source_frame": 2,
+              "source_move": "MushroomEnd"
+            },
+            {
+              "anchor": 0,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 800,
+              "index": 3,
+              "kind": "Effect",
+              "motion": {
+                "start": 744,
+                "step": 4,
+                "values": [
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ],
+                  [
+                    0.0,
+                    150.0
+                  ]
+                ]
+              },
+              "name": "cloud3/AcidCloudEnd",
+              "origin_mode": "enemy_birth_x",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_smoke_end"
+              },
+              "rotation": 0.0,
+              "scope": "cloud3",
+              "shift": [
+                10.0,
+                65.0
+              ],
+              "source_event": "AnimationEnd",
+              "source_frame": null,
+              "source_move": "MushroomCloudAttack",
+              "ttl": 16
+            },
+            {
+              "event": "Frame",
+              "frame": 800,
+              "index": 4,
+              "kind": "StopEffect",
+              "name": "cloud3/AcidCloudLoop",
+              "scope": "cloud3",
+              "source_event": "AnimationEnd",
+              "source_frame": null,
+              "source_move": "MushroomCloudAttack"
+            }
+          ],
+          "duration": 806,
+          "first": 0,
+          "frame_step": 1,
+          "move": "MushroomStart",
+          "terminal": true
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,218 @@
+{
+  "scale": [
+    {
+      "MaxLevel": "1",
+      "Value": "55"
+    },
+    {
+      "Level": "2",
+      "Value": "60"
+    },
+    {
+      "Level": "3",
+      "Value": "90"
+    },
+    {
+      "Level": "4",
+      "Value": "115"
+    },
+    {
+      "Level": "5",
+      "Value": "150"
+    },
+    {
+      "Level": "6",
+      "Value": "185"
+    },
+    {
+      "Level": "7",
+      "Value": "226"
+    },
+    {
+      "Level": "8",
+      "Value": "261"
+    },
+    {
+      "Level": "9",
+      "Value": "296"
+    },
+    {
+      "Level": "10",
+      "Value": "331"
+    },
+    {
+      "Level": "11",
+      "Value": "366"
+    },
+    {
+      "Level": "12",
+      "Value": "401"
+    },
+    {
+      "Level": "13",
+      "Value": "442"
+    },
+    {
+      "Level": "14",
+      "Value": "477"
+    },
+    {
+      "Level": "15",
+      "Value": "512"
+    },
+    {
+      "Level": "16",
+      "Value": "547"
+    },
+    {
+      "Level": "17",
+      "Value": "582"
+    },
+    {
+      "Level": "18",
+      "Value": "617"
+    },
+    {
+      "Level": "19",
+      "Value": "658"
+    },
+    {
+      "Level": "20",
+      "Value": "693"
+    },
+    {
+      "Level": "21",
+      "Value": "728"
+    },
+    {
+      "Level": "22",
+      "Value": "763"
+    },
+    {
+      "Level": "23",
+      "Value": "798"
+    },
+    {
+      "Level": "24",
+      "Value": "833"
+    },
+    {
+      "Level": "25",
+      "Value": "874"
+    },
+    {
+      "Level": "26",
+      "Value": "909"
+    },
+    {
+      "Level": "27",
+      "Value": "944"
+    },
+    {
+      "Level": "28",
+      "Value": "979"
+    },
+    {
+      "Level": "29",
+      "Value": "1014"
+    },
+    {
+      "Level": "30",
+      "Value": "1049"
+    },
+    {
+      "Level": "31",
+      "Value": "1090"
+    },
+    {
+      "Level": "32",
+      "Value": "1125"
+    },
+    {
+      "Level": "33",
+      "Value": "1160"
+    },
+    {
+      "Level": "34",
+      "Value": "1195"
+    },
+    {
+      "Level": "35",
+      "Value": "1230"
+    },
+    {
+      "Level": "36",
+      "Value": "1265"
+    },
+    {
+      "Level": "37",
+      "Value": "1306"
+    },
+    {
+      "Level": "38",
+      "Value": "1347"
+    },
+    {
+      "Level": "39",
+      "Value": "1388"
+    },
+    {
+      "Level": "40",
+      "Value": "1429"
+    },
+    {
+      "Level": "41",
+      "Value": "1470"
+    },
+    {
+      "Level": "42",
+      "Value": "1511"
+    },
+    {
+      "Level": "43",
+      "Value": "1552"
+    },
+    {
+      "Level": "44",
+      "Value": "1587"
+    },
+    {
+      "Level": "45",
+      "Value": "1622"
+    },
+    {
+      "Level": "46",
+      "Value": "1657"
+    },
+    {
+      "Level": "47",
+      "Value": "1692"
+    },
+    {
+      "Level": "48",
+      "Value": "1727"
+    },
+    {
+      "Level": "49",
+      "Value": "1762"
+    },
+    {
+      "Level": "50",
+      "Value": "1797"
+    },
+    {
+      "Level": "51",
+      "Value": "1832"
+    },
+    {
+      "MinLevel": "52",
+      "Value": "1867"
+    }
+  ],
+  "expression": "?RandomAspect[-30,30]",
+  "relative_range": [
+    -30,
+    30
+  ],
+  "interpretation": "Local additive integer deviation around source level scale. Original RandomAspect implementation not recovered."
+}

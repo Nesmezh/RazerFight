@@ -1,0 +1,6251 @@
+{
+  "ash2": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 30.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "396f3de5b41486542d71d3326947941a475ef5c55bfc5d3fb19ba338c9c523a9"
+  },
+  "ash": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 30.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 25.0,
+      "min": 18.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "e2cd9c1bb17f0a3ce008a24a17b634e334095b48ee69ce864737ec02006c3acc"
+  },
+  "dust2": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -40.0,
+        "min": 40.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 30.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "826a13d79d1dbed18eab3f342b05d9204988f6f9e9d39d5d10b814db52f1373a"
+  },
+  "dust3": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 30.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "76d63cad054e27f558bf9d3218113be933309bcc4035d89870a4e81fcc73ddfe"
+  },
+  "dust": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 30.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "d1bd9ea3550852f5e248a1679c22f915e1d8f5c819d4cd9f2d8df126953e8e22"
+  },
+  "factory_particles": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": 5.0,
+        "min": -5.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -30.0,
+        "min": -25.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "d27eee462537e400b6e99aacb67eff6a64ed567073bdf9bc6cc48b75b9668c55"
+  },
+  "factory_smoke": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": 0.10000000149011612,
+        "min": -0.10000000149011612,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2376
+      },
+      {
+        "mode": 3,
+        "max": -8.0,
+        "min": -10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2420
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2464
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2508
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2552
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2596
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2640
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2684
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2728
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2772
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2816
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.04395604133605957,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1736
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 0,
+      "max": 10.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2372,
+    "component_sha256": "b954b6847f01a5ccfff7974a1aed50921f1a9b3658eae678d165a1a4b24cbf12"
+  },
+  "factory_smoke_small": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": 0.10000000149011612,
+        "min": -0.10000000149011612,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2376
+      },
+      {
+        "mode": 3,
+        "max": -8.0,
+        "min": -10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2420
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2464
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2508
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2552
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2596
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2640
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2684
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2728
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2772
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2816
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.04395604133605957,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1736
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 0,
+      "max": 10.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2372,
+    "component_sha256": "b2fa2df89c9079f1aa54267d0f78ab1d4db6d73b1619072f0f6e915ae754a3e9"
+  },
+  "flowers_dust_red": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": 5.0,
+        "min": -5.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -30.0,
+        "min": -25.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "74dc44e0d4ada9d4a767d55b8411df6563696e1d6f8179be64de718f874e3352"
+  },
+  "flowers_dust_yellow": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": 5.0,
+        "min": -5.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -30.0,
+        "min": -25.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "ef4c011baa86cc1c9e5ce33903340c86c1cc58cb07c85f05c4feda1403dd6b63"
+  },
+  "ice_cave_snow": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -5.0,
+        "min": 5.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -5.0,
+        "min": 5.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 30.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 7.0,
+      "min": 4.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "596a3963c1e8e2cb14e8b6b1756eb93b143a96026ac3a86e064604d7fd0e4386"
+  },
+  "leafs": {
+    "velocity_enabled": false,
+    "linear": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": true,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 29.0,
+      "min": 15.000000953674316,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 3.141592502593994,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": -2.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "24211b31077f894bbf1fcb60f7ff05c93f19c06bd8264c38e92f45c6486de459"
+  },
+  "leafs_orange": {
+    "velocity_enabled": false,
+    "linear": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": true,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 29.0,
+      "min": 15.000000953674316,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 3.141592502593994,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": -2.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "24211b31077f894bbf1fcb60f7ff05c93f19c06bd8264c38e92f45c6486de459"
+  },
+  "leafs_orange_small": {
+    "velocity_enabled": false,
+    "linear": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": true,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 15.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 3.141592502593994,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": -2.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "14431773869ad31dcab4185bc469ce99d1143a5b53d28646e3270ef00a0d03cf"
+  },
+  "leafs_red": {
+    "velocity_enabled": false,
+    "linear": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": true,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 29.0,
+      "min": 15.000000953674316,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 3.141592502593994,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": -2.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "24211b31077f894bbf1fcb60f7ff05c93f19c06bd8264c38e92f45c6486de459"
+  },
+  "leafs_red_small": {
+    "velocity_enabled": false,
+    "linear": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": true,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 15.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 3.141592502593994,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": -2.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "14431773869ad31dcab4185bc469ce99d1143a5b53d28646e3270ef00a0d03cf"
+  },
+  "leafs_s": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -20.0,
+        "min": 20.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 30.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": true,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 20.0,
+      "min": 15.000000953674316,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 3.141592502593994,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": -2.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "a8c6d2d2882e70da95fc587b74905f837687d0dabc84cffe113db9019396cf19"
+  },
+  "leafs_small": {
+    "velocity_enabled": false,
+    "linear": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": true,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 15.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 3.141592502593994,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": -2.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "14431773869ad31dcab4185bc469ce99d1143a5b53d28646e3270ef00a0d03cf"
+  },
+  "moth2": {
+    "velocity_enabled": false,
+    "linear": [
+      {
+        "mode": 2,
+        "max": 0.5,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            1.0,
+            -1.0,
+            -2.387765884399414,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [
+          [
+            0.0,
+            -1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            1.0,
+            1.0,
+            2.921152114868164,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "offset": 2712
+      },
+      {
+        "mode": 2,
+        "max": 0.5,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.006389617919921875,
+            1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            1.0,
+            -1.0,
+            -2.387765884399414,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [
+          [
+            0.0,
+            -1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            1.0,
+            1.0,
+            2.921152114868164,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "offset": 2868
+      },
+      {
+        "mode": 2,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            1.0,
+            1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [
+          [
+            0.0,
+            -1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            1.0,
+            -1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "offset": 3024
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3180
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3224
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3268
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3312
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3356
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3400
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3444
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 3488
+    },
+    "size_enabled": true,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 0.0,
+      "max_keys": [
+        [
+          0.0,
+          0.0,
+          13.451781272888184,
+          13.451781272888184,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.10498297959566116,
+          1.0,
+          -0.01668757200241089,
+          -0.01668757200241089,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.9015325307846069,
+          1.0,
+          -0.0,
+          -0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          0.0,
+          -13.287717819213867,
+          -13.287717819213867,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 2,
+      "max": 0.1745329201221466,
+      "min": 0.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.75,
+          0.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [
+        [
+          0.0,
+          -1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.75,
+          0.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "offset": 1960
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 50.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 3.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2708,
+    "component_sha256": "8654390379b86e39a663d8d854565c8c076c5bc57ee1fa998de3a1f47049ad9c"
+  },
+  "moth": {
+    "velocity_enabled": false,
+    "linear": [
+      {
+        "mode": 2,
+        "max": 0.5,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            1.0,
+            -1.0,
+            -2.387765884399414,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [
+          [
+            0.0,
+            -1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            1.0,
+            1.0,
+            2.921152114868164,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "offset": 2712
+      },
+      {
+        "mode": 2,
+        "max": 0.5,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.006389617919921875,
+            1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            1.0,
+            -1.0,
+            -2.387765884399414,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [
+          [
+            0.0,
+            -1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            1.0,
+            1.0,
+            2.921152114868164,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "offset": 2868
+      },
+      {
+        "mode": 2,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            1.0,
+            1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [
+          [
+            0.0,
+            -1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            1.0,
+            -1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "offset": 3024
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3180
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3224
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3268
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3312
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3356
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3400
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 3444
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 3488
+    },
+    "size_enabled": true,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 0.0,
+      "max_keys": [
+        [
+          0.0,
+          0.0,
+          13.451781272888184,
+          13.451781272888184,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.10498297959566116,
+          1.0,
+          -0.01668757200241089,
+          -0.01668757200241089,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.9015325307846069,
+          1.0,
+          -0.0,
+          -0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          0.0,
+          -13.287717819213867,
+          -13.287717819213867,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 2,
+      "max": 0.1745329201221466,
+      "min": 0.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.75,
+          0.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [
+        [
+          0.0,
+          -1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          0.75,
+          0.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "offset": 1960
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 50.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 5.0,
+      "min": 2.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2708,
+    "component_sha256": "b1b3756b8961baac8b398dd374b6af684ec029286dbacfcc3864df88b217c23f"
+  },
+  "rain4": {
+    "velocity_enabled": false,
+    "linear": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 15.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": -90.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "52839687f64a760f91b7d0c48d01e9a5bd2eb7ed4ddaeb8bce151995cb3c437f"
+  },
+  "smoke": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 1,
+        "max": 15.0,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            -0.004444427788257599,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            0.15934069454669952,
+            1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [],
+        "offset": 2460
+      },
+      {
+        "mode": 1,
+        "max": 16.0,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            -0.875,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            0.5329670310020447,
+            -0.23500001430511475,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [],
+        "offset": 2560
+      },
+      {
+        "mode": 1,
+        "max": 1.0,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [],
+        "offset": 2660
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2732
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2776
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2820
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2864
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2908
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2952
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2996
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 3040
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.04395604133605957,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1452
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1820
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 252
+    },
+    "start_size": {
+      "mode": 0,
+      "max": 36.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 660
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 880
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 952
+    },
+    "module_offset": 2456,
+    "component_sha256": "9b9857178931d714d4604ead1ecfed0fccd464cbe710996329ca65ce7373239a"
+  },
+  "smoke_battlefield2": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 1,
+        "max": 15.0,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            -0.004444427788257599,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            0.2774725556373596,
+            1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [],
+        "offset": 2460
+      },
+      {
+        "mode": 1,
+        "max": 16.0,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            -0.875,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            0.5329670310020447,
+            -0.23500001430511475,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [],
+        "offset": 2560
+      },
+      {
+        "mode": 1,
+        "max": 1.0,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [],
+        "offset": 2660
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2732
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2776
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2820
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2864
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2908
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2952
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2996
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 3040
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.04395604133605957,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1452
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1820
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 252
+    },
+    "start_size": {
+      "mode": 0,
+      "max": 36.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 660
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 880
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 952
+    },
+    "module_offset": 2456,
+    "component_sha256": "d0dcfffeae2764502af28cd36569c6fa3656c7589b18d1860a5cdd3a1dad270a"
+  },
+  "smoke_battlefield": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 1,
+        "max": 15.0,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            -0.004444427788257599,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            0.2774725556373596,
+            1.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [],
+        "offset": 2460
+      },
+      {
+        "mode": 1,
+        "max": 16.0,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            -0.875,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ],
+          [
+            0.5329670310020447,
+            -0.23500001430511475,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [],
+        "offset": 2560
+      },
+      {
+        "mode": 1,
+        "max": 1.0,
+        "min": 0.0,
+        "max_keys": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0,
+            0.3333333432674408,
+            0.3333333432674408
+          ]
+        ],
+        "min_keys": [],
+        "offset": 2660
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2732
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2776
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2820
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2864
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2908
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2952
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2996
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 3040
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.04395604133605957,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1452
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1820
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 5.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 252
+    },
+    "start_size": {
+      "mode": 0,
+      "max": 36.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 660
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 880
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 952
+    },
+    "module_offset": 2456,
+    "component_sha256": "70beecb5f6209b9c75c3a1d2ae32c0e5cd08eed09071182c803706075ea70a80"
+  },
+  "snow": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": 5.0,
+        "min": 30.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": 40.0,
+        "min": 80.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "95b2d5c9a18699469ddf1b90e829bc0e38b6e688e462dc29be532dc82a9488d0"
+  },
+  "snow_peak": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": 5.0,
+        "min": 30.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": 40.0,
+        "min": 80.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "95b2d5c9a18699469ddf1b90e829bc0e38b6e688e462dc29be532dc82a9488d0"
+  },
+  "spark_fire1": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -50.0,
+        "min": -100.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -100.0,
+        "min": -100.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "624b113d51c800e3afc8031c8829d25852fc1686b2ae1536844d70aa938bee64"
+  },
+  "spark_fire2": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -50.0,
+        "min": -100.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -100.0,
+        "min": -100.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          1.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "9b841d2a01f116bd46792eac7a854cece26e685701a4560923cf063b5d68a18b"
+  },
+  "stars": {
+    "velocity_enabled": false,
+    "linear": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 15.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "e3a521ceafb7c498a0a0cc51dab9d018a309fc816781236fd76e3aac19f73cda"
+  },
+  "stone_dragon_ash1": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 30.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 30.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "b8b6990e17db9849d9661c2e89c9edd9695bc33c43db689ee5dac918b78988a3"
+  },
+  "stone_dragon_ash2": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": -10.0,
+        "min": 10.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 30.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 10.0,
+      "min": 3.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "aa922e0dec2f41f5d292326c8b61309e342f26f86113360aafe02e45691b2d1a"
+  },
+  "village_foliage": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -400.0,
+        "min": -400.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": 10.0,
+        "min": 100.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 20.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 3.141592502593994,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "df4831353eb443b8392fa763ceb870f004c346ca09c4a722948f091c4f63755c"
+  },
+  "village_garbage": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -400.0,
+        "min": -400.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": 10.0,
+        "min": 100.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 20.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 3.141592502593994,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "df4831353eb443b8392fa763ceb870f004c346ca09c4a722948f091c4f63755c"
+  },
+  "volcano_garbage": {
+    "velocity_enabled": true,
+    "linear": [
+      {
+        "mode": 3,
+        "max": -50.0,
+        "min": -400.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 3,
+        "max": 10.0,
+        "min": 100.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 3,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.7853981256484985,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 20.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 3.141592502593994,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 3,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "c3c658c533c5e72d74ca5774dac63f67ef728543f053581db528e2943845573b"
+  },
+  "water_sparkles": {
+    "velocity_enabled": false,
+    "linear": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2404
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2448
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2492
+      }
+    ],
+    "orbital_and_offset": [
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2536
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2580
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2624
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2668
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2712
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2756
+      },
+      {
+        "mode": 0,
+        "max": 0.0,
+        "min": 0.0,
+        "max_keys": [],
+        "min_keys": [],
+        "offset": 2800
+      }
+    ],
+    "speed_modifier": {
+      "mode": 0,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 2844
+    },
+    "size_enabled": false,
+    "size_curve": {
+      "mode": 1,
+      "max": 1.0,
+      "min": 1.0,
+      "max_keys": [
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ],
+        [
+          1.0,
+          1.0,
+          0.0,
+          0.0,
+          0,
+          0.3333333432674408,
+          0.3333333432674408
+        ]
+      ],
+      "min_keys": [],
+      "offset": 1368
+    },
+    "rotation_enabled": false,
+    "rotation_curve": {
+      "mode": 0,
+      "max": 0.7853981852531433,
+      "min": 0.7853981852531433,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 1764
+    },
+    "start_speed": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 5.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 168
+    },
+    "start_size": {
+      "mode": 3,
+      "max": 15.0,
+      "min": 10.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 576
+    },
+    "start_rotation": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 796
+    },
+    "gravity": {
+      "mode": 0,
+      "max": 0.0,
+      "min": 0.0,
+      "max_keys": [],
+      "min_keys": [],
+      "offset": 868
+    },
+    "module_offset": 2400,
+    "component_sha256": "9b6c9a6047a35632ae0552334b11b3c76a9953d5125d7232efe12895ce916906"
+  }
+}

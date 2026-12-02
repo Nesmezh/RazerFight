@@ -1,0 +1,159 @@
+{
+  "perks": {
+    "PERK_MIRROR": {
+      "base": "BOSS19_PASSIVE",
+      "params": {
+        "DamageFactor": "5850",
+        "Chance": "0.2",
+        "Frames": "120"
+      }
+    },
+    "PERK_NO_PHYSICAL_FALL": {
+      "base": "BOSS19_PASSIVE",
+      "params": {
+        "Frames": "120"
+      }
+    },
+    "PERK_INVISIBILITY": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "300",
+        "InitialFrames": "300",
+        "FlagName": "InvisibilityRecharge"
+      }
+    },
+    "PERK_WASPFLY": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "300",
+        "InitialFrames": "300",
+        "FlagName": "WaspFlyRecharge",
+        "AnimationName": "WaspFly"
+      }
+    },
+    "PERK_TITAN": {
+      "base": "BOSS19_PASSIVE",
+      "params": {}
+    },
+    "PERK_JAGUAR_RAY": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "250",
+        "InitialFrames": "300",
+        "FlagName": "JaguarRecharge",
+        "AnimationName": "PerkJaguarRayPlayer",
+        "JaguarHexColor": "#964B00"
+      }
+    },
+    "PERK_ITU_PURPLE_CUT": {
+      "base": "BOSS19_PASSIVE",
+      "params": {
+        "ActiveIcon": "SkillsEnch02.TimeShift_active",
+        "SlowFrames": "240",
+        "SlowColorHex": "#8A2BE2",
+        "Chance": "1"
+      }
+    },
+    "PERK_SHADOW_SHIELD": {
+      "base": "BOSS19_PASSIVE",
+      "params": {
+        "StepFrames": "300",
+        "ColorFrames": "36000",
+        "RefreshDelay": "8",
+        "ColorFull": "#7A6800",
+        "ColorTwo": "#3A3200",
+        "ColorOne": "#402E00",
+        "ColorFlash": "#FFFAE4"
+      }
+    },
+    "PERK_GATEKEEPER": {
+      "base": "BOSS19_PASSIVE",
+      "params": {
+        "Frames": "300"
+      }
+    },
+    "PERK_SUPER_BLASTER": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "300",
+        "InitialFrames": "300",
+        "FlagName": "SuperBlasterCD",
+        "AnimationName": "SaturnBlasterAbilityPlayer"
+      }
+    },
+    "PERK_GRASP_OF_DARKNESS": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "300",
+        "InitialFrames": "300",
+        "FlagName": "GraspOfDarknessCD",
+        "AnimationName": "BlacknessHugAbilityPlayer"
+      }
+    },
+    "PERK_HUNTERFLY": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "300",
+        "InitialFrames": "300",
+        "FlagName": "HunterFlyRecharge",
+        "AnimationName": "HunterFly"
+      }
+    },
+    "BOSS_PERK_ADMIRAL_CANNONS": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "300",
+        "InitialFrames": "300",
+        "FlagName": "BossAbilityRecharge",
+        "AnimationName": "BossAbility",
+        "Cooldown": "600",
+        "Dispersion": "250",
+        "Waves": "4",
+        "WaveDelay": "80"
+      }
+    }
+  },
+  "items": {
+    "WPN_ITU_IPRAXHIM_MADE": [
+      {
+        "id": "PERK_ITU_PURPLE_CUT",
+        "params": {}
+      }
+    ],
+    "WEAPON_SHADOW_SF3": [
+      {
+        "id": "PERK_SHADOW_SHIELD",
+        "params": {}
+      }
+    ],
+    "WEAPON_BURNING_PROMISES_ABILITY": [
+      {
+        "id": "PERK_NO_PHYSICAL_FALL",
+        "params": {}
+      }
+    ],
+    "WEAPON_TITAN_GIANT_SWORD": [
+      {
+        "id": "PERK_TITAN",
+        "params": {}
+      }
+    ],
+    "ARMOR_LYNX": [
+      {
+        "id": "PERK_INVISIBILITY",
+        "params": {}
+      }
+    ],
+    "BODY_GATEKEEPER": [
+      {
+        "id": "PERK_GATEKEEPER",
+        "params": {}
+      }
+    ]
+  },
+  "sources": {
+    "source_data/config/perks.xml": "53c569f799cb162dc59bc81a5600b2976f0b1bac96d0cb836f73fff5a8044bec",
+    "source_data/config/list.xml": "eb33d512189061b396068b286b33479b6dc1b30200cec235746cad31e92342b4",
+    "source_data/config/animations/moves.xml": "9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
+  }
+}

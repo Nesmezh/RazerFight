@@ -1,0 +1,862 @@
+{
+  "combat": [
+    {
+      "sequence": "effect_energy_ray_1_brown",
+      "file": "vfx/e1600d1d2da25f04d014.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 14916,
+      "sha256": "3c193d3f227eabec77158039652d092dfc534c7b1d9e52de466c30a9abf2d9fb"
+    },
+    {
+      "sequence": "effect_energy_ray_2_brown",
+      "file": "vfx/a1c4824d0a041af760ca.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 33546,
+      "sha256": "260dbb026fd9c5f884e364edce54d375265ff91e5bfd377aabaa804199da97f2"
+    },
+    {
+      "sequence": "effect_energy_ray_3_brown",
+      "file": "vfx/3aeabed83519c6a4b835.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 34152,
+      "sha256": "1eedfa019233b35e9366da18b02d5316588443cf5dec77b6760f8232b1dc9550"
+    },
+    {
+      "sequence": "effect_energy_ray_4_brown",
+      "file": "vfx/9a0966d5c77fbd1938ab.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 32359,
+      "sha256": "b0a8d215295255ffa4f6568bc56d08a2ebe5b5565cb9c0ff109494e7989df41c"
+    },
+    {
+      "sequence": "effect_energy_ray_5_brown",
+      "file": "vfx/9c2d7867b46198a82e84.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 26023,
+      "sha256": "f6d46a0963a4cbeaa2b0b4cab6d69808b3cf0a7f9a18476751c4ea2ad141cae2"
+    },
+    {
+      "sequence": "effect_energy_ray_6_brown",
+      "file": "vfx/8eb5c33f550264829115.png",
+      "old_gain": 0.8,
+      "gain": 0.72569,
+      "p95": 0.992157,
+      "samples": 4330,
+      "sha256": "1d6add12e5f07e83376da97d666391efbe3ea39600af5da1cf09159fb802ea59"
+    },
+    {
+      "sequence": "effect_rage_line_end",
+      "file": "vfx/485a674f016abd5caf16.png",
+      "old_gain": 0.8,
+      "gain": 0.864,
+      "p95": 0.443137,
+      "samples": 4150,
+      "sha256": "825d053f90b1ecd893fbe8b7bd76b87489291e4ab164d1efb3fd47c8f6868064"
+    },
+    {
+      "sequence": "effect_rage_line_loop",
+      "file": "vfx/4a310cd1224d67857629.png",
+      "old_gain": 0.8,
+      "gain": 0.864,
+      "p95": 0.45098,
+      "samples": 15019,
+      "sha256": "7b8abc85841596223bc539bb4ff61e91b76fab1c1e5ec1721e00672e2796a805"
+    },
+    {
+      "sequence": "effect_rage_line_start",
+      "file": "vfx/dab9337a59e8d88ea20b.png",
+      "old_gain": 0.8,
+      "gain": 0.864,
+      "p95": 0.47451,
+      "samples": 2945,
+      "sha256": "6a52a1b4e1bfde4def1c970cdc7cc678600e47db4288f142453192bf7cece6f2"
+    },
+    {
+      "sequence": "itu_teleport_sparkle",
+      "file": "vfx/f95bcf50b35c6e7ee8b4.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 21708,
+      "sha256": "c591f5900d0f1224d440f65054c41b0e3529b70b3a2abfa6b2861496f367078c"
+    },
+    {
+      "sequence": "mgc_Assassin_lightning_up_vfx",
+      "file": "vfx/b57d48e60d0ae60128df.png",
+      "old_gain": 0.85,
+      "gain": 0.765,
+      "p95": 1.0,
+      "samples": 64214,
+      "sha256": "06cb1dadcde49cd6b421dab83265d641b4303f455ca9a2b5204dadfcde006073"
+    },
+    {
+      "sequence": "mgc_cosmic_bomb_2",
+      "file": "vfx/ea7c33d07e636a58d170.png",
+      "old_gain": 0.65,
+      "gain": 0.5967,
+      "p95": 0.980392,
+      "samples": 111278,
+      "sha256": "51539493e85d2e90260c93579fed6793ddaab91d48cf8ccfae4ac94072e504c7"
+    },
+    {
+      "sequence": "mgc_cosmic_bomb_fist",
+      "file": "vfx/5b37e536d19e51218f72.png",
+      "old_gain": 0.8,
+      "gain": 0.72569,
+      "p95": 0.992157,
+      "samples": 41123,
+      "sha256": "7779e01545cd0db46e4b1eb0e912a83d97093eafbdb89eafb8f9a84747b5f665"
+    },
+    {
+      "sequence": "mgc_cosmic_bomb_hit",
+      "file": "vfx/59d23e1db2de845c20a4.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 39233,
+      "sha256": "021d1f2ed746c4fc31dfa9ef3aef77220a817532c1ba7aee8dba641eded56880"
+    },
+    {
+      "sequence": "mgc_death_aura_fire",
+      "file": "vfx/f6ade54f7fc9a004572d.png",
+      "old_gain": 0.7,
+      "gain": 0.756,
+      "p95": 0.211765,
+      "samples": 3781,
+      "sha256": "d1c55ad038cdd3cb9e4dd78fa1803f4ef9051ead646a998e1c8b9d4eee25c7a6"
+    },
+    {
+      "sequence": "mgc_death_aura_fire_2",
+      "file": "vfx/d866afd6d5671e71eded.png",
+      "old_gain": 0.7,
+      "gain": 0.756,
+      "p95": 0.207843,
+      "samples": 6161,
+      "sha256": "dd9c0ee80c458cc3084bca52e536fc04ece1ba0073ec6fa9ca8c784542d0585c"
+    },
+    {
+      "sequence": "mgc_effect_energy_pillar_end",
+      "file": "vfx/e2b868ae4602a53eb6d8.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 138537,
+      "sha256": "9a4263251e4175084dec95900d17168afce2e3b3a505fb3a736c3f2711cd1c66"
+    },
+    {
+      "sequence": "mgc_effect_energy_pillar_start",
+      "file": "vfx/64a362b252c402ac8da0.png",
+      "old_gain": 0.8,
+      "gain": 0.765,
+      "p95": 0.941176,
+      "samples": 32521,
+      "sha256": "8d9db665fa9a6114aeef6dde0b017da574acadcb0d54bf906e04d600ce362b57"
+    },
+    {
+      "sequence": "mgc_effect_energy_ray_1",
+      "file": "vfx/f210af24fc9259133de6.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 61407,
+      "sha256": "3ee5baf36cf72663df009db329d0267bd8320600034b0f5015834d7214f0c290"
+    },
+    {
+      "sequence": "mgc_effect_energy_ray_2",
+      "file": "vfx/5ec2eafdfede4ca88f76.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 137278,
+      "sha256": "43cbe320557a6da81d716ca20cb8696aa71cd94806f0c5681e2e79abf82fa76e"
+    },
+    {
+      "sequence": "mgc_effect_energy_ray_3",
+      "file": "vfx/2f28952409b40d7f3b5d.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 139561,
+      "sha256": "73f3c9c95b2e5ab6a9a3b31eb595eac83391040668ed15427048a019fddf2c33"
+    },
+    {
+      "sequence": "mgc_effect_energy_ray_4",
+      "file": "vfx/7009bb3cbb9ec1356b33.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 131195,
+      "sha256": "f5eaa2173b029551e3250bb7ec950aed3e17c074b93fd31b58039328c3040ce6"
+    },
+    {
+      "sequence": "mgc_effect_energy_ray_5",
+      "file": "vfx/6275d72a6b715f1ed73e.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 105885,
+      "sha256": "6bc176180864c8613842c92c65f1463bd4e1b146a59256ecb071a62bc01153db"
+    },
+    {
+      "sequence": "mgc_effect_energy_ray_6",
+      "file": "vfx/1dac451244ca330cb985.png",
+      "old_gain": 0.8,
+      "gain": 0.73147,
+      "p95": 0.984314,
+      "samples": 17731,
+      "sha256": "4e2cd66eac3505046b5f1ea9e081f5b40e604068af4aecfec79054f5ce226a4c"
+    },
+    {
+      "sequence": "mgc_effect_fireball_Kanade_throw_aura",
+      "file": "vfx/9de1247df86bae19ce47.png",
+      "old_gain": 0.75,
+      "gain": 0.675,
+      "p95": 1.0,
+      "samples": 47736,
+      "sha256": "ad91f0fd40dc7c30df9a2605c33c0004f318a0183e4ae648f75a79e94b91cfb4"
+    },
+    {
+      "sequence": "mgc_effect_lightning_end",
+      "file": "vfx/b1c6aa25daa74ddd4e24.png",
+      "old_gain": 0.85,
+      "gain": 0.765,
+      "p95": 1.0,
+      "samples": 47054,
+      "sha256": "d52bf5a42d545f65320a8f93fce34a811c311203e77e90cb569c06aff96ba139"
+    },
+    {
+      "sequence": "mgc_glow",
+      "file": "vfx/27c85e8303ad61b2435b.png",
+      "old_gain": 0.7,
+      "gain": 0.756,
+      "p95": 0.337255,
+      "samples": 235227,
+      "sha256": "ea1e60171e848902b7fa67b93426cef4a02a05ca05b67c97c6b3795d5740221b"
+    },
+    {
+      "sequence": "mgc_magic_energy_ball1_end",
+      "file": "vfx/71693a46ad8f7150c092.png",
+      "old_gain": 0.85,
+      "gain": 0.765,
+      "p95": 1.0,
+      "samples": 27428,
+      "sha256": "b0b988eef4ef42c1fda9214a38559ab4b94d1a7dd9670f462715c8dee288ae46"
+    },
+    {
+      "sequence": "mgc_magic_energy_ball2_end",
+      "file": "vfx/3a95d66d775623b164f1.png",
+      "old_gain": 0.85,
+      "gain": 0.765,
+      "p95": 1.0,
+      "samples": 48014,
+      "sha256": "c31b1b4f13cff2fe015b07dc5364cdc9ec93177949f205ff232178f9e36883a2"
+    },
+    {
+      "sequence": "mgc_magic_energy_ball_middle",
+      "file": "vfx/292ecf0b19923651db7a.png",
+      "old_gain": 0.85,
+      "gain": 0.765,
+      "p95": 1.0,
+      "samples": 24637,
+      "sha256": "9ed013b1aa8f0b6bd91e84d3d22efc393914a504878e65507b00cbc26fd027cb"
+    },
+    {
+      "sequence": "mgc_magic_energy_ball_start",
+      "file": "vfx/dde9db68948a778b3fde.png",
+      "old_gain": 0.85,
+      "gain": 0.765,
+      "p95": 1.0,
+      "samples": 65349,
+      "sha256": "62af8b9ca5d54fc38ebc99a5ad30e842963e594333efb0c90b4bed5fc3fd229d"
+    },
+    {
+      "sequence": "mgc_magic_lightning_arrow_end",
+      "file": "vfx/b4cbbe1113673900b563.png",
+      "old_gain": 0.85,
+      "gain": 0.918,
+      "p95": 0.792157,
+      "samples": 50900,
+      "sha256": "b7dba30f84aecc663cddec6f2df1dc8b636c1afa1a64418ed6afe9650c1c06e4"
+    },
+    {
+      "sequence": "mgc_magic_lightning_arrow_middle",
+      "file": "vfx/76db3a34e03359e2032a.png",
+      "old_gain": 0.85,
+      "gain": 0.79949,
+      "p95": 0.956863,
+      "samples": 2029,
+      "sha256": "86ba2ed5a26c3e23ed13a55f1fa3bf1b5844b1dd46f1c16844a2551ee2ca7483"
+    },
+    {
+      "sequence": "mgc_magic_lightning_arrow_start",
+      "file": "vfx/857faa66dad64eb073a2.png",
+      "old_gain": 0.8,
+      "gain": 0.76183,
+      "p95": 0.945098,
+      "samples": 27593,
+      "sha256": "338e4b051186b0a050872c7d182548624fe753fa5dda8f80f45c9932061252b1"
+    },
+    {
+      "sequence": "mgc_pneumofist_electrical_energy",
+      "file": "vfx/7a8c93ceb42cdbd092d7.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 24787,
+      "sha256": "a4abd1b687c2be779c6d5666ba24aa70d05e69481f28e171d749d1062d0a6497"
+    },
+    {
+      "sequence": "mgc_pneumofist_electrical_sparks",
+      "file": "vfx/2f0b65d04778eed8815e.png",
+      "old_gain": 0.9,
+      "gain": 0.84652,
+      "p95": 0.956863,
+      "samples": 15853,
+      "sha256": "57b59b161b48a4d64c0bb9a521c4070ec3b526b6d23bcc99f00804c2fa680197"
+    },
+    {
+      "sequence": "mgc_sparks_explosion",
+      "file": "vfx/23e8b29269b017b28fe7.png",
+      "old_gain": 0.85,
+      "gain": 0.765,
+      "p95": 1.0,
+      "samples": 47625,
+      "sha256": "80f2b70d55dbc3c42ecc2097ded6f61c6870a521c436802ff47eaeb8f8230ef7"
+    },
+    {
+      "sequence": "mgc_white_lightning_location_1",
+      "file": "vfx/4ca32a3eba99fcb40c0e.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 5090,
+      "sha256": "f75b8e65bcaa1efda4b6c3b132cceb8946b89dcb984006b3f0dc3e8448c161e7"
+    },
+    {
+      "sequence": "mgc_white_lightning_location_2",
+      "file": "vfx/1ca4820808e0677b396e.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 7961,
+      "sha256": "c044b578e8926473a6278f7e31665b4f3361c926d79fe995b99928b70514a37b"
+    },
+    {
+      "sequence": "mgc_white_lightning_location_3",
+      "file": "vfx/0b657c6fc69d38192650.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 7557,
+      "sha256": "2ac68d75fcbedce7048e99e47956855767f3cf74f48e864a6ebc85eb28555848"
+    },
+    {
+      "sequence": "mgc_white_lightning_location_4",
+      "file": "vfx/a35fff7974e6af78f601.png",
+      "old_gain": 0.8,
+      "gain": 0.72,
+      "p95": 1.0,
+      "samples": 7882,
+      "sha256": "bd07605e5e0007f8d29d1daa3ba5cffbccffbe437e400115cbbfb9b90538dbe0"
+    },
+    {
+      "sequence": "mgc_widow_teleportation_end",
+      "file": "vfx/03dd75fed2f2ce6cddc5.png",
+      "old_gain": 0.85,
+      "gain": 0.765,
+      "p95": 1.0,
+      "samples": 19505,
+      "sha256": "afc8bd5930e03fad826d5925b3051d9818085e254a1759b57865c2576d8a2f28"
+    },
+    {
+      "sequence": "mgc_widow_teleportation_start",
+      "file": "vfx/ef64e039ca22f825528f.png",
+      "old_gain": 0.85,
+      "gain": 0.765,
+      "p95": 1.0,
+      "samples": 10765,
+      "sha256": "5d0cf5054207ce5e3e6a6783fa9e987db086595421defeba685ce25e0c8ed7f2"
+    },
+    {
+      "sequence": "mod/magic/mgc_glow/mgc_glow",
+      "file": "vfx/9b1e64fa15e5aa55255e.png",
+      "old_gain": 0.7,
+      "gain": 0.756,
+      "p95": 0.333333,
+      "samples": 235808,
+      "sha256": "32d3d4dc9b99e5e9479f61b5357bb20add11a3278c21790bb6cdeb49044325e2"
+    },
+    {
+      "sequence": "mod/magic/mgc_sparks_explosion/mgc_sparks_explosion",
+      "file": "vfx/7a6dddef8d12a7bfdc83.png",
+      "old_gain": 0.85,
+      "gain": 0.765,
+      "p95": 1.0,
+      "samples": 47453,
+      "sha256": "28209b0b6e4f0b1ef4d74924e08a719ba8a80a7e7edcadf38f7b91c3610e3aee"
+    }
+  ],
+  "arena": [
+    {
+      "key": "burning_town:1:0",
+      "name": "flame_glow3",
+      "file": "live_arenas/cbae2483fd16bfae366f56dd.png",
+      "attrs": {
+        "X": "0",
+        "Y": "-360",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "flame_glow3",
+        "Width": "1424",
+        "Height": "1024"
+      },
+      "gain": 0.57375,
+      "p95": 0.941176,
+      "samples": 10264,
+      "sha256": "69978cb64358ed7db422acd36730ab6ae9ef0e3239c65c31aeb9a835a4967a3e"
+    },
+    {
+      "key": "burning_town:1:6",
+      "name": "flame_glow3",
+      "file": "live_arenas/cbae2483fd16bfae366f56dd.png",
+      "attrs": {
+        "X": "-0",
+        "Y": "-340",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "flame_glow3",
+        "Width": "1024",
+        "Height": "1024"
+      },
+      "gain": 0.57375,
+      "p95": 0.941176,
+      "samples": 10264,
+      "sha256": "69978cb64358ed7db422acd36730ab6ae9ef0e3239c65c31aeb9a835a4967a3e"
+    },
+    {
+      "key": "burning_town:3:0",
+      "name": "flame_glow3",
+      "file": "live_arenas/cbae2483fd16bfae366f56dd.png",
+      "attrs": {
+        "X": "0",
+        "Y": "-200",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "flame_glow3",
+        "Width": "1424",
+        "Height": "1024"
+      },
+      "gain": 0.57375,
+      "p95": 0.941176,
+      "samples": 10264,
+      "sha256": "69978cb64358ed7db422acd36730ab6ae9ef0e3239c65c31aeb9a835a4967a3e"
+    },
+    {
+      "key": "eggs:3:3",
+      "name": "spot_light2",
+      "file": "live_arenas/388d0656e2ddb0071ca0f204.png",
+      "attrs": {
+        "X": "20",
+        "Y": "-20",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "spot_light2",
+        "Width": "254",
+        "Height": "134"
+      },
+      "gain": 0.648,
+      "p95": 0.603922,
+      "samples": 651,
+      "sha256": "5d84ab1f513d237e71cb6da15c709918e61b23e691ba95d50e6631f949677620"
+    },
+    {
+      "key": "eggs:3:4",
+      "name": "spot_light",
+      "file": "live_arenas/388d0656e2ddb0071ca0f204.png",
+      "attrs": {
+        "X": "-20",
+        "Y": "90",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "spot_light",
+        "Width": "254",
+        "Height": "134"
+      },
+      "gain": 0.648,
+      "p95": 0.392157,
+      "samples": 244,
+      "sha256": "5d84ab1f513d237e71cb6da15c709918e61b23e691ba95d50e6631f949677620"
+    },
+    {
+      "key": "eggs:3:5",
+      "name": "spot_light2",
+      "file": "live_arenas/388d0656e2ddb0071ca0f204.png",
+      "attrs": {
+        "X": "70",
+        "Y": "90",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "spot_light2",
+        "Width": "254",
+        "Height": "134"
+      },
+      "gain": 0.648,
+      "p95": 0.603922,
+      "samples": 651,
+      "sha256": "5d84ab1f513d237e71cb6da15c709918e61b23e691ba95d50e6631f949677620"
+    },
+    {
+      "key": "ice_cave:0:1",
+      "name": "glow_1",
+      "file": "live_arenas/4eb6aa7320b21895ddc13089.png",
+      "attrs": {
+        "X": "0",
+        "Y": "-30",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "glow_1",
+        "Width": "1024",
+        "Height": "512"
+      },
+      "gain": 0.56434,
+      "p95": 0.956863,
+      "samples": 6037,
+      "sha256": "9379dfaf6031c4940948d687724ca14b4e7d5d8b3a75d2839970538cb8bdf584"
+    },
+    {
+      "key": "magic_rocks:3:0",
+      "name": "blue_glow",
+      "file": "live_arenas/ec6453c2207dc22867aa95aa.png",
+      "attrs": {
+        "X": "-187",
+        "Y": "-50",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "blue_glow",
+        "Width": "190",
+        "Height": "285"
+      },
+      "gain": 0.648,
+      "p95": 0.415686,
+      "samples": 1814,
+      "sha256": "2898b6d4ee93d51456e2237d33280994f801a6cd8ed25c7681348b532713a488"
+    },
+    {
+      "key": "magic_rocks:3:1",
+      "name": "blue_glow",
+      "file": "live_arenas/ec6453c2207dc22867aa95aa.png",
+      "attrs": {
+        "X": "223",
+        "Y": "-170",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "blue_glow",
+        "Width": "240",
+        "Height": "285"
+      },
+      "gain": 0.648,
+      "p95": 0.415686,
+      "samples": 1814,
+      "sha256": "2898b6d4ee93d51456e2237d33280994f801a6cd8ed25c7681348b532713a488"
+    },
+    {
+      "key": "magic_rocks:3:2",
+      "name": "blue_glow",
+      "file": "live_arenas/ec6453c2207dc22867aa95aa.png",
+      "attrs": {
+        "X": "376",
+        "Y": "-170",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "blue_glow",
+        "Width": "240",
+        "Height": "285"
+      },
+      "gain": 0.648,
+      "p95": 0.415686,
+      "samples": 1814,
+      "sha256": "2898b6d4ee93d51456e2237d33280994f801a6cd8ed25c7681348b532713a488"
+    },
+    {
+      "key": "magic_rocks:3:9",
+      "name": "glow_red",
+      "file": "live_arenas/ec6453c2207dc22867aa95aa.png",
+      "attrs": {
+        "X": "-206",
+        "Y": "118",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "glow_red",
+        "Width": "217",
+        "Height": "253"
+      },
+      "gain": 0.5961,
+      "p95": 0.905882,
+      "samples": 3844,
+      "sha256": "2898b6d4ee93d51456e2237d33280994f801a6cd8ed25c7681348b532713a488"
+    },
+    {
+      "key": "magic_rocks:3:10",
+      "name": "glow_red2",
+      "file": "live_arenas/ec6453c2207dc22867aa95aa.png",
+      "attrs": {
+        "X": "318",
+        "Y": "110",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "glow_red2",
+        "Width": "339",
+        "Height": "270"
+      },
+      "gain": 0.648,
+      "p95": 0.772549,
+      "samples": 9287,
+      "sha256": "2898b6d4ee93d51456e2237d33280994f801a6cd8ed25c7681348b532713a488"
+    },
+    {
+      "key": "neural_network:2:12",
+      "name": "light_1",
+      "file": "live_arenas/594363e1d01270b00cf94420.png",
+      "attrs": {
+        "X": "0",
+        "Y": "-70",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "light_1",
+        "Width": "1536",
+        "Height": "512"
+      },
+      "gain": 0.648,
+      "p95": 0.584314,
+      "samples": 1990,
+      "sha256": "1b12095e4c09520b276f6ba559727c68864833b3ac46ce56747ec01866c798af"
+    },
+    {
+      "key": "night_bridge:3:4",
+      "name": "light2",
+      "file": "live_arenas/341d02b8d7f8a2cd2602c30b.png",
+      "attrs": {
+        "X": "-387.334",
+        "Y": "40",
+        "ClassName": "light2",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "Width": "211.993",
+        "Height": "224.806"
+      },
+      "gain": 0.60131,
+      "p95": 0.898039,
+      "samples": 2056,
+      "sha256": "691da6f44be5f9b9b463250a97b9b0a4cec9310fb94804837a9ace8d9db6cba0"
+    },
+    {
+      "key": "night_bridge:3:5",
+      "name": "light2",
+      "file": "live_arenas/341d02b8d7f8a2cd2602c30b.png",
+      "attrs": {
+        "X": "322.665",
+        "Y": "40",
+        "ClassName": "light2",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "Width": "211.993",
+        "Height": "224.806"
+      },
+      "gain": 0.60131,
+      "p95": 0.898039,
+      "samples": 2056,
+      "sha256": "691da6f44be5f9b9b463250a97b9b0a4cec9310fb94804837a9ace8d9db6cba0"
+    },
+    {
+      "key": "spaceship:3:0",
+      "name": "green-light",
+      "file": "live_arenas/04ffbfa7ab5186c1be10c60d.png",
+      "attrs": {
+        "X": "19",
+        "Y": "-8.5",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "green-light",
+        "Width": "229",
+        "Height": "209"
+      },
+      "gain": 0.648,
+      "p95": 0.27451,
+      "samples": 160,
+      "sha256": "ccb042d6409fd1b591fc847c5d9a3f465e4f4a1ec2ff36fa1b6a98a0e3239c4b"
+    },
+    {
+      "key": "spaceship:3:1",
+      "name": "blue_light",
+      "file": "live_arenas/04ffbfa7ab5186c1be10c60d.png",
+      "attrs": {
+        "X": "127",
+        "Y": "-159",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "blue_light",
+        "Width": "282",
+        "Height": "90"
+      },
+      "gain": 0.648,
+      "p95": 0.733333,
+      "samples": 676,
+      "sha256": "ccb042d6409fd1b591fc847c5d9a3f465e4f4a1ec2ff36fa1b6a98a0e3239c4b"
+    },
+    {
+      "key": "spaceship_thorny:3:0",
+      "name": "green-light",
+      "file": "live_arenas/04ffbfa7ab5186c1be10c60d.png",
+      "attrs": {
+        "X": "19",
+        "Y": "-8.5",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "green-light",
+        "Width": "229",
+        "Height": "209"
+      },
+      "gain": 0.648,
+      "p95": 0.27451,
+      "samples": 160,
+      "sha256": "ccb042d6409fd1b591fc847c5d9a3f465e4f4a1ec2ff36fa1b6a98a0e3239c4b"
+    },
+    {
+      "key": "spaceship_thorny:3:1",
+      "name": "blue_light",
+      "file": "live_arenas/04ffbfa7ab5186c1be10c60d.png",
+      "attrs": {
+        "X": "127",
+        "Y": "-159",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "blue_light",
+        "Width": "282",
+        "Height": "90"
+      },
+      "gain": 0.648,
+      "p95": 0.733333,
+      "samples": 676,
+      "sha256": "ccb042d6409fd1b591fc847c5d9a3f465e4f4a1ec2ff36fa1b6a98a0e3239c4b"
+    },
+    {
+      "key": "vulcan_raid:2:0",
+      "name": "light_NEW",
+      "file": "live_arenas/c2b4ab9a439ca6a14bef46ba.png",
+      "attrs": {
+        "X": "-133.5",
+        "Y": "-66",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "light_NEW",
+        "Width": "759",
+        "Height": "420"
+      },
+      "gain": 0.55749,
+      "p95": 0.968627,
+      "samples": 7450,
+      "sha256": "09587ba5292396743afd2fb792cb101cf7ba6acead8650bdf57faa2eb453999d"
+    },
+    {
+      "key": "war_raid:2:3",
+      "name": "lightning1",
+      "file": "live_arenas/3a817f66367a923c0cf8b156.png",
+      "attrs": {
+        "X": "-473.908",
+        "Y": "-114.956",
+        "ClassName": "lightning1",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "Width": "79.183",
+        "Height": "173.913"
+      },
+      "gain": 0.648,
+      "p95": 0.423529,
+      "samples": 216,
+      "sha256": "b31eb51940cf4b8be9603a2ee05ec47441525c806e7da0489f630cfde1cf79c3"
+    },
+    {
+      "key": "war_raid:2:4",
+      "name": "lightning2",
+      "file": "live_arenas/3a817f66367a923c0cf8b156.png",
+      "attrs": {
+        "X": "-216.030",
+        "Y": "-81.561",
+        "ClassName": "lightning2",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "Width": "245.245",
+        "Height": "197.122"
+      },
+      "gain": 0.648,
+      "p95": 0.482353,
+      "samples": 753,
+      "sha256": "b31eb51940cf4b8be9603a2ee05ec47441525c806e7da0489f630cfde1cf79c3"
+    },
+    {
+      "key": "war_raid:2:5",
+      "name": "lightning4",
+      "file": "live_arenas/3a817f66367a923c0cf8b156.png",
+      "attrs": {
+        "X": "-18.949",
+        "Y": "-164",
+        "ClassName": "lightning4",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "Width": "143.402",
+        "Height": "87.934"
+      },
+      "gain": 0.648,
+      "p95": 0.67451,
+      "samples": 177,
+      "sha256": "b31eb51940cf4b8be9603a2ee05ec47441525c806e7da0489f630cfde1cf79c3"
+    },
+    {
+      "key": "war_raid:2:6",
+      "name": "lightning5",
+      "file": "live_arenas/3a817f66367a923c0cf8b156.png",
+      "attrs": {
+        "X": "195",
+        "Y": "-113.215",
+        "ClassName": "lightning5",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "Width": "220",
+        "Height": "193.569"
+      },
+      "gain": 0.648,
+      "p95": 0.556863,
+      "samples": 442,
+      "sha256": "b31eb51940cf4b8be9603a2ee05ec47441525c806e7da0489f630cfde1cf79c3"
+    },
+    {
+      "key": "war_raid:2:7",
+      "name": "lightning6",
+      "file": "live_arenas/3a817f66367a923c0cf8b156.png",
+      "attrs": {
+        "X": "441.850",
+        "Y": "-90.367",
+        "ClassName": "lightning6",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "Width": "91.598",
+        "Height": "204.734"
+      },
+      "gain": 0.648,
+      "p95": 0.509804,
+      "samples": 227,
+      "sha256": "b31eb51940cf4b8be9603a2ee05ec47441525c806e7da0489f630cfde1cf79c3"
+    }
+  ],
+  "method": "Bounded gain correction from sampled alpha-weighted linear peak channel p95. Halo and calibration are local reconstruction, not recovered Unity Bloom."
+}

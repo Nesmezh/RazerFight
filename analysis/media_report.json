@@ -1,0 +1,496 @@
+{
+  "backgrounds": {
+    "statue": {
+      "file": "arenas/statue.png",
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ASCENSION",
+      "path_id": 1878564724314257150,
+      "texture": "statue_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "568a10bced2a62d03b6ac6c702d5201fee4d0740f68f9ab44f75a78d550b2052"
+    },
+    "new_year_dojo": {
+      "file": "arenas/new_year_dojo.png",
+      "source": "assets/sfml_data/gamedata/bundles/EVENTS/NEW_YEAR_26",
+      "path_id": -9004666122249952116,
+      "texture": "new_year_dojo_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": 0.0,
+      "factor": 0.3,
+      "sha256": "c41b19632d901d082c5f7939f864ad4a4af8c7d499c33928b68d71d87611e1bd"
+    },
+    "mountains_ny_25": {
+      "file": "arenas/mountains_ny_25.png",
+      "source": "assets/sfml_data/gamedata/bundles/EVENTS/SHURALE",
+      "path_id": -8746510816631496032,
+      "texture": "mountains_ny_25_bg_low",
+      "width": 1658.0,
+      "height": 560.0,
+      "y": 0.0,
+      "factor": 0.0,
+      "sha256": "0b9754a6def7756f73196d5d1c9ff751fc285a4cd71185d9efafdcac56f636f7"
+    },
+    "mountain": {
+      "file": "arenas/mountain.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1",
+      "path_id": 1162913516617438517,
+      "texture": "mountain_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "ff8dc597b8a2faa361de3c896e7babaa3a1e7df618d062d3f373e78901cc4c69"
+    },
+    "arena": {
+      "file": "arenas/arena.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1",
+      "path_id": 1594095108652322326,
+      "texture": "arena_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "6b36a9f2171ddb23fe0d25afc1604ecae00cc39206883dfef4a657277c4aaa11"
+    },
+    "sakura": {
+      "file": "arenas/sakura.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_2",
+      "path_id": -7137980970103491327,
+      "texture": "sakura_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "eb1153133f330ce1a68a5c2c6a07d34fac19d17b002ef215e50ac57d121be868"
+    },
+    "stone_dragon": {
+      "file": "arenas/stone_dragon.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_2",
+      "path_id": -4126733761943600638,
+      "texture": "stone_dragon_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "e608b94203c75b1eccf2852f3923c27bcec44c8cb1d39c9372e54dc5a0233144"
+    },
+    "night_bridge": {
+      "file": "arenas/night_bridge.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_2",
+      "path_id": -3536097013381435180,
+      "texture": "night_bridge_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -50.0,
+      "factor": 0.1,
+      "sha256": "e2bcaec1d7852e1401d5b7ea2e0dc2a91b80f9ac6f86d135d066c2f455f47359"
+    },
+    "autumn": {
+      "file": "arenas/autumn.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_2",
+      "path_id": -2270506265617748220,
+      "texture": "autumn_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "ffbcb4562e23b437c3debaf3b8e14b174373003c65954c75451d0bf83b0f301e"
+    },
+    "chess_yard": {
+      "file": "arenas/chess_yard.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_2",
+      "path_id": 2511671870939417988,
+      "texture": "chess_yard_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.45,
+      "sha256": "9681eb8d401b5bce69ce38fb434cba5b495986538049ad0fa2ca1432e767d324"
+    },
+    "pink_lake": {
+      "file": "arenas/pink_lake.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_3",
+      "path_id": -7084918602469308851,
+      "texture": "pink_lake_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "e337fd8382653ada26552e9028fe05d4574a33f66c650119cecef033822bf99e"
+    },
+    "castle_and_bridge": {
+      "file": "arenas/castle_and_bridge.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_3",
+      "path_id": -1329463673433579546,
+      "texture": "castle_and_bridge_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -16.0,
+      "factor": 0.1,
+      "sha256": "7cb530b24d0065d23503987ee6968f49963a70226d8b357a742ae7bad4dc0808"
+    },
+    "village": {
+      "file": "arenas/village.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_3",
+      "path_id": 6705583622554502228,
+      "texture": "village_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -30.0,
+      "factor": 0.1,
+      "sha256": "c64bba84b0052ad8b0faabe0277df44b4aecad9c16ff70d13fd4f2aa57db5b9a"
+    },
+    "lamps_on_water": {
+      "file": "arenas/lamps_on_water.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_3",
+      "path_id": 8394935736146420597,
+      "texture": "lamps_on_water_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -50.0,
+      "factor": 0.1,
+      "sha256": "fd57eef43e76600116e1063010451f89665f93540bcc39e10aa3c73740579863"
+    },
+    "heaven": {
+      "file": "arenas/heaven.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_4",
+      "path_id": -9011068484212233496,
+      "texture": "heaven_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "9208962edacb7e1ea365773ad30c28463d30cae15b10ee677b529ba78f2750b4"
+    },
+    "cave": {
+      "file": "arenas/cave.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_4",
+      "path_id": -1154385541217358584,
+      "texture": "cave_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "d68c11f7e41e299415610f20eda8007fb0f648dee99666fab127b1e8408832f9"
+    },
+    "flowers_field": {
+      "file": "arenas/flowers_field.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_4",
+      "path_id": 1690724651647835552,
+      "texture": "flowers_field_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "4e9ec5b71e5578c91ffc17aeeafae1f9710628e6af664dbddc4501227b9060d0"
+    },
+    "dark_room": {
+      "file": "arenas/dark_room.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_4",
+      "path_id": 5754824874705787151,
+      "texture": "dark_room_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -37.0,
+      "factor": 0.6,
+      "sha256": "58110e3c6b554d80d6b836bd690987444804760566bd5e054a3a52e5b43b3503"
+    },
+    "flooded_village": {
+      "file": "arenas/flooded_village.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_5",
+      "path_id": -4080861359672857440,
+      "texture": "flooded_village_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "11c54230fbe154c0c288a8d68ed7d3e008812c1dd820c9f490d7493e618cd485"
+    },
+    "volcano": {
+      "file": "arenas/volcano.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_5",
+      "path_id": 506093375812076995,
+      "texture": "volcano_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -20.0,
+      "factor": 0.1,
+      "sha256": "9c7d85b17152014c1db8111f4cca1d8c89ab82b9b56efd3e04d8a0fe755cf043"
+    },
+    "snowy_peak": {
+      "file": "arenas/snowy_peak.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_5",
+      "path_id": 583967475393783187,
+      "texture": "snowy_peak_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -20.0,
+      "factor": 0.1,
+      "sha256": "16d43be3c483f688a8c87d591eb88a508af09002a4a0faefdcdf3e5d37b1bda3"
+    },
+    "fuji": {
+      "file": "arenas/fuji.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_5",
+      "path_id": 3824635945196895090,
+      "texture": "fuji_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "5f058a55eb3be7d0f5e079b61041eb3912ee45dedf1f60b3e37c1538911c8bf4"
+    },
+    "ruins_village_small": {
+      "file": "arenas/ruins_village_small.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_5",
+      "path_id": 5043775874558228536,
+      "texture": "ruins_village_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "e15b41473d0989356a55e5ab5ffa78901b1f4c10146eae20d2f2e01774d63389"
+    },
+    "burning_town": {
+      "file": "arenas/burning_town.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_6",
+      "path_id": -4075965634212288603,
+      "texture": "burning_town_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.05,
+      "sha256": "488cd60e13a3b4bf603d623c66200e60ddc47bdc98be7021d8871eadf9c0a3ba"
+    },
+    "waterfall_small": {
+      "file": "arenas/waterfall_small.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_6",
+      "path_id": -3693319947841145916,
+      "texture": "waterfall_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -20.0,
+      "factor": 0.01,
+      "sha256": "b0e872b53ae77bb4af3eccd218a0bef4fde6a71f108e0cbfb95fc93eff073933"
+    },
+    "ice_cave": {
+      "file": "arenas/ice_cave.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_6",
+      "path_id": -781128598861099779,
+      "texture": "ice_cave_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -30.0,
+      "factor": 0.1,
+      "sha256": "b889bfd424257e95d40d0123f0c9a2a2ce1bded293761ae22e58dffaa0c6bfb4"
+    },
+    "magic_rocks": {
+      "file": "arenas/magic_rocks.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_6",
+      "path_id": 638242705224715937,
+      "texture": "magic_rocks_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.01,
+      "sha256": "2149f537f63cccbe0ba98c4fdc85add89c4781b3ff7ef21486fb9a05c4ddefb4"
+    },
+    "flying_rocks": {
+      "file": "arenas/flying_rocks.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_6",
+      "path_id": 3004774550519616364,
+      "texture": "flying_rocks_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -20.0,
+      "factor": 0.01,
+      "sha256": "e8a3419af99a49c3fd996d5fead01a58df16e4d9ae0ee7778697b7db51c6dc83"
+    },
+    "graveyard_ships": {
+      "file": "arenas/graveyard_ships.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_6",
+      "path_id": 9131969972268139296,
+      "texture": "graveyard_ships_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "01f48f9bb9c9965b8eabfd14acb7e705d2ff35d0c8a03c7af35126d570c4a959"
+    },
+    "factory": {
+      "file": "arenas/factory.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7",
+      "path_id": -1779201408611123673,
+      "texture": "factory_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.01,
+      "sha256": "b1d113f76385f507a2015550c5220ba951d9b0a43d2f2a96c701f8a9268afe3f"
+    },
+    "capsules": {
+      "file": "arenas/capsules.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7",
+      "path_id": 5710807508024701704,
+      "texture": "capsules_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.05,
+      "sha256": "638f4cc09f5b0cc40234d76d9894de89239fa660aad2d80932c72908f5e0ac0d"
+    },
+    "eggs": {
+      "file": "arenas/eggs.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_2",
+      "path_id": -1820412485161710285,
+      "texture": "eggs_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.05,
+      "sha256": "6c5d140b7a07244ccf18b5d7df11968405d79543723fa4b9ec309ffac348bfba"
+    },
+    "stone_forest": {
+      "file": "arenas/stone_forest.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_2",
+      "path_id": 6834657148118098064,
+      "texture": "stone_forest_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "d535bb9bcbc3ea963a5be090b51be54229abe88fe9db51e6608e91b1572f31d8"
+    },
+    "spaceship": {
+      "file": "arenas/spaceship.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_3",
+      "path_id": -8735537054641649845,
+      "texture": "spaceship_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "7cb120d3177930b8868f0f85420eeb5bbacdbd1c6444b4f540ea31ed47a9ec60"
+    },
+    "skyport": {
+      "file": "arenas/skyport.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_3",
+      "path_id": 4548553831029394637,
+      "texture": "skyport_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "98014f19bc9c5fe00bf5039bb44ca15a7ff9c81bc41d8b473a05c6dcf4199ab2"
+    },
+    "neural_network": {
+      "file": "arenas/neural_network.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_3",
+      "path_id": 5389135706602878818,
+      "texture": "neural_network_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": -15.0,
+      "factor": 0.1,
+      "sha256": "300b402b123895ab037b3cbfa6dcd66ce19886fbb74843e344f904cc4284e863"
+    },
+    "arkhos_raid": {
+      "file": "arenas/arkhos_raid.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -5607738719033728418,
+      "texture": "arkhos_raid_bg_low",
+      "width": 1024.0,
+      "height": 512.0,
+      "y": -20.0,
+      "factor": 0.1,
+      "sha256": "f658ad0cf584ce1a776166d1ecdeb52359b7189a8432cddef1fd0523c099ff98"
+    },
+    "hunter_raid": {
+      "file": "arenas/hunter_raid.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -2400950556572692295,
+      "texture": "hunter_raid_bg_low",
+      "width": 1354.0,
+      "height": 615.0,
+      "y": -20.0,
+      "factor": 0.55,
+      "sha256": "5d414ab3db8b6408151c8c43989e666a3b9f9d4a62e61efa5ace941968753a94"
+    },
+    "fear_raid": {
+      "file": "arenas/fear_raid.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": -275121434132114538,
+      "texture": "fear_bg_low",
+      "width": 1536.0,
+      "height": 512.0,
+      "y": 0.0,
+      "factor": 0.2,
+      "sha256": "d44c905aac01a04155c6462fe4cbc3a5276d50900701420076d1696e1416e382"
+    },
+    "hoaxen_raid": {
+      "file": "arenas/hoaxen_raid.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 5208266699791158235,
+      "texture": "hoaxen_raid_bg_low",
+      "width": 1536.0,
+      "height": 542.0,
+      "y": 15.0,
+      "factor": 0.05,
+      "sha256": "138417b9751ea8c77299d22f9208def21dbb6eceb68abee0fb6e59d6618b1463"
+    },
+    "blackness_raid": {
+      "file": "arenas/blackness_raid.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "path_id": 8591535239011656302,
+      "texture": "blackness_raid_bg_low",
+      "width": 1555.0,
+      "height": 512.0,
+      "y": -14.0,
+      "factor": 0.1,
+      "sha256": "f9fe9b6f615ffb79b0f00744d63b6ebd51ae56cdcf7a245e4c6a15acc7010f60"
+    }
+  },
+  "sounds": {
+    "swish_sword2": {
+      "source": "assets/sfml_data/gamedata/bundles/MUSICS/SOUNDS",
+      "path_id": -9004875554432411500,
+      "channels": 1,
+      "rate": 44100,
+      "bytes": 57920,
+      "sha256": "ba4e80d4db03e74a330c22b7a45384ab22e5c89e3a9f2ee1bd8f89124ecf3198"
+    },
+    "snd_critical_sfx": {
+      "source": "assets/sfml_data/gamedata/bundles/MUSICS/SOUNDS",
+      "path_id": -7308281846601121958,
+      "channels": 1,
+      "rate": 44100,
+      "bytes": 110752,
+      "sha256": "428aa2b3f257ce1393025fbee1dd5982b4d4cae2ac534d13f882c849a5c0a57a"
+    },
+    "swish_sword3": {
+      "source": "assets/sfml_data/gamedata/bundles/MUSICS/SOUNDS",
+      "path_id": 2276087994141754330,
+      "channels": 1,
+      "rate": 44100,
+      "bytes": 55456,
+      "sha256": "09b6273e0e0e70d1d12cb7f44419aa48aa183c97e88d0cb16c5473cfc6b9eb7c"
+    },
+    "swish_sword1": {
+      "source": "assets/sfml_data/gamedata/bundles/MUSICS/SOUNDS",
+      "path_id": 3175842400381323369,
+      "channels": 1,
+      "rate": 44100,
+      "bytes": 73152,
+      "sha256": "fdf7a979e94270a97d1b6cfd59b7ced317cdbeec5fd9c53f6193d244de482bd4"
+    }
+  },
+  "errors": [
+    [
+      "assets/sfml_data/gamedata/bundles/ADDITIONAL/baron",
+      "mountains_ny_25_bg_low",
+      "unsupported texture format 4"
+    ]
+  ]
+}

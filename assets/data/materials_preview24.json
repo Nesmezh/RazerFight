@@ -1,0 +1,254 @@
+{
+  "garbage_foliage": {
+    "mode": "alpha",
+    "file": "materials_preview24/68a3ce541f95b1ccd22cecc4.png",
+    "size": [
+      40,
+      40
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "leafs_on": {
+    "mode": "legacy_alpha",
+    "file": "materials_preview24/21dc27bbbb07496514ed18ec.png",
+    "size": [
+      64,
+      64
+    ],
+    "tint": [
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ]
+  },
+  "ash2": {
+    "mode": "additive",
+    "file": "materials_preview24/c350539e9543990202f0dc70.png",
+    "size": [
+      40,
+      40
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "leafs_s": {
+    "mode": "alpha",
+    "file": "materials_preview24/5df43e5bb6fe6c0fdded7a71.png",
+    "size": [
+      64,
+      64
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "drop3": {
+    "mode": "alpha",
+    "file": "materials_preview24/4f84344bb226ed1f32b12941.png",
+    "size": [
+      64,
+      64
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "stone_dragon_ash1": {
+    "mode": "alpha",
+    "file": "materials_preview24/0c4f35ae0f2326e983e3a83c.png",
+    "size": [
+      32,
+      32
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "volcano_garbage": {
+    "mode": "alpha",
+    "file": "materials_preview24/31bb72b771d6787c90d83ada.png",
+    "size": [
+      40,
+      40
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "spark_fire2": {
+    "mode": "additive",
+    "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png",
+    "size": [
+      30,
+      30
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "stone_dragon_ash2": {
+    "mode": "alpha",
+    "file": "materials_preview24/94032581550db203093218ed.png",
+    "size": [
+      64,
+      64
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "fire": {
+    "mode": "alpha",
+    "file": "materials_preview24/659022b3bb026cc410d0c20c.png",
+    "size": [
+      32,
+      32
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "ash": {
+    "mode": "additive",
+    "file": "materials_preview24/3dd9592749f0630c017257e1.png",
+    "size": [
+      40,
+      40
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "spark_fire1": {
+    "mode": "additive",
+    "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png",
+    "size": [
+      30,
+      30
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "garbage_garbage": {
+    "mode": "alpha",
+    "file": "materials_preview24/31bb72b771d6787c90d83ada.png",
+    "size": [
+      40,
+      40
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "spot": {
+    "mode": "alpha",
+    "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png",
+    "size": [
+      30,
+      30
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "leafs_red": {
+    "mode": "alpha",
+    "file": "materials_preview24/c5c397cb3fa3135c763c4f76.png",
+    "size": [
+      64,
+      64
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "snow": {
+    "mode": "alpha",
+    "file": "materials_preview24/d04936d766c5a5ce967554a8.png",
+    "size": [
+      32,
+      32
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "water_sparkles": {
+    "mode": "alpha",
+    "file": "materials_preview24/851fc5da92a7e7f3ae520b75.png",
+    "size": [
+      50,
+      16
+    ],
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "leafs_orange": {
+    "mode": "legacy_alpha",
+    "file": "materials_preview24/10949c6cc9db8e3ec56313d7.png",
+    "size": [
+      64,
+      64
+    ],
+    "tint": [
+      0.5,
+      0.5,
+      0.5,
+      0.5
+    ]
+  }
+}

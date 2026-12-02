@@ -1,0 +1,1478 @@
+{
+  "counts": {
+    "serialized_files": 1003,
+    "files_with_rects": 223,
+    "rects": 3558,
+    "verified_known": 223
+  },
+  "omitted": [],
+  "missing_sprite_matches": {},
+  "localization": {
+    "assets/sfml_data/mod/gamedata/localizations/eng.xml": {
+      "sha256": "f420d11d033cda21f4e7d8312616d8400259b0f059f2671592858249d2e35c5c",
+      "file": "source_data/config/eng.xml"
+    },
+    "assets/sfml_data/mod/gamedata/localizations/rus.xml": {
+      "sha256": "6e7641f6c97337729f129df0359e689700c5e996c5f23925041b6bfe2ee42fb4",
+      "file": "source_data/config/rus.xml"
+    }
+  },
+  "animation_objects": [
+    {
+      "source": "assets/bin/Data/ba14343bff10d473bbee7dc7bb9d719b",
+      "id": 1,
+      "class": 91,
+      "bytes": 420,
+      "sha256": "01a688dd684fd7d6ca798d99571c7c677294de211a48be2b5ec7b00623ded918"
+    },
+    {
+      "source": "assets/bin/Data/cfd52ba30bbb9474eae939f0b9dfa7ee",
+      "id": 1,
+      "class": 74,
+      "bytes": 3324,
+      "sha256": "85c580113a121aad7c0fff3adffe327bd061376e0337ffd0ad352d19e9fe5e4a"
+    }
+  ],
+  "texture_names": {
+    "UISprite": [
+      [
+        "assets/bin/Data/0000000000000000f000000000000000",
+        1
+      ]
+    ],
+    "Background": [
+      [
+        "assets/bin/Data/0000000000000000f000000000000000",
+        2
+      ]
+    ],
+    "InputFieldBackground": [
+      [
+        "assets/bin/Data/0000000000000000f000000000000000",
+        3
+      ]
+    ],
+    "UIMask": [
+      [
+        "assets/bin/Data/0000000000000000f000000000000000",
+        4
+      ]
+    ],
+    "man_kungfu": [
+      [
+        "assets/bin/Data/0078287f0c558a24cafb2ff9d15ac232",
+        1
+      ]
+    ],
+    "RaidMap": [
+      [
+        "assets/bin/Data/010e8c8f60f2b451eaa4e912476364d1",
+        1
+      ]
+    ],
+    "SurpriseBoxBtn": [
+      [
+        "assets/bin/Data/0261a37b1834a1640a69372193c45e0d",
+        1
+      ]
+    ],
+    "loading_right_low": [
+      [
+        "assets/bin/Data/0424d6a7871dcc746a1b6a671b844d8b",
+        1
+      ]
+    ],
+    "ProfilePieces": [
+      [
+        "assets/bin/Data/058d0cf4a9518cf4ab52a334d3ec06b7",
+        1
+      ]
+    ],
+    "boss_lynx": [
+      [
+        "assets/bin/Data/05b14b328cab728419ef927d335d7fdb",
+        1
+      ]
+    ],
+    "SlidersSettings": [
+      [
+        "assets/bin/Data/062ae2085056a4d0ab4e26b040557855",
+        1
+      ]
+    ],
+    "Roll_Shadow": [
+      [
+        "assets/bin/Data/067d043892050ff4c892ad97b49558eb",
+        1
+      ]
+    ],
+    "BattleBtnStartLockActive": [
+      [
+        "assets/bin/Data/073d80c817aa62b40a5ddfbb3611920c",
+        1
+      ]
+    ],
+    "ShopPieces_low": [
+      [
+        "assets/bin/Data/0cb49c962f037427db894f1d99465e29",
+        1
+      ]
+    ],
+    "dojo_atlas_layer1_low": [
+      [
+        "assets/bin/Data/0e03092dc1cec584690b6915b9cb44e7",
+        1
+      ]
+    ],
+    "man_night": [
+      [
+        "assets/bin/Data/0f574dda2147d0c46a7c7d1eda91a26d",
+        1
+      ]
+    ],
+    "Map0_low": [
+      [
+        "assets/bin/Data/11cb765e654e7424496be043af1f19b6",
+        1
+      ]
+    ],
+    "ash2": [
+      [
+        "assets/bin/Data/120212e92a74642d682754ebf0f96688",
+        1
+      ]
+    ],
+    "bird_black_low": [
+      [
+        "assets/bin/Data/1460b04704747964d9b34430b1c35744",
+        1
+      ]
+    ],
+    "LotteryX5Chest": [
+      [
+        "assets/bin/Data/14e669429fea0884b8b73be2fd57fc03",
+        1
+      ]
+    ],
+    "moon_atlas_layer4": [
+      [
+        "assets/bin/Data/1653f8a6e1b31e943ad3a4b5830c795e",
+        1
+      ]
+    ],
+    "PreloaderJapan_low": [
+      [
+        "assets/bin/Data/165948aae8b594fda9f59203f221ac53",
+        1
+      ]
+    ],
+    "Attributes_low": [
+      [
+        "assets/bin/Data/187717d41011b4a748b606f11af1b232",
+        1
+      ]
+    ],
+    "garbage_foliage": [
+      [
+        "assets/bin/Data/18be77a3e9afb43229e41bdfcb989231",
+        1
+      ]
+    ],
+    "hit_blade": [
+      [
+        "assets/bin/Data/18c1573d2d7e8493cb8e94abaef1a5dd",
+        1
+      ]
+    ],
+    "SF3AdvButton": [
+      [
+        "assets/bin/Data/1a102c4ef75736848bed7c463d1afb22",
+        1
+      ]
+    ],
+    "ParametersBar": [
+      [
+        "assets/bin/Data/1bd709c6755c142029ae7093c5d92491",
+        1
+      ]
+    ],
+    "events_map": [
+      [
+        "assets/bin/Data/1bee329cc6ae18d4a9335eb6276b080f",
+        1
+      ]
+    ],
+    "VSScreen_low": [
+      [
+        "assets/bin/Data/1f3ce392a6cdfcb40aab46168d91af0c",
+        1
+      ]
+    ],
+    "dojo_india24_decorations_low": [
+      [
+        "assets/bin/Data/24e24b314172f634ea9a6bd079f0d4b8",
+        1
+      ]
+    ],
+    "moon_bg_low": [
+      [
+        "assets/bin/Data/25b6beb6f33c56948b150492810b2a29",
+        1
+      ]
+    ],
+    "preview_start": [
+      [
+        "assets/bin/Data/269a27d2dd93d04409db82680e77a81b",
+        1
+      ]
+    ],
+    "Logo_low": [
+      [
+        "assets/bin/Data/269bc284f5d33164eade74ab60a0f7d5",
+        1
+      ]
+    ],
+    "loading_left_low": [
+      [
+        "assets/bin/Data/28e8b039fd276074e883b4e9b51146e7",
+        1
+      ]
+    ],
+    "block": [
+      [
+        "assets/bin/Data/295bb88b991544a4ea2ee9850389340a",
+        1
+      ]
+    ],
+    "character_sensei": [
+      [
+        "assets/bin/Data/2c8ea3cc1daed144aab43206f8b9bc61",
+        1
+      ]
+    ],
+    "ShopButtons1": [
+      [
+        "assets/bin/Data/2e0f30f95c4619f4e96bebff9da10d22",
+        1
+      ]
+    ],
+    "man_kunai": [
+      [
+        "assets/bin/Data/2e671aa13f8e52c42834e71369f85c97",
+        1
+      ]
+    ],
+    "drop_blood": [
+      [
+        "assets/bin/Data/2fb20bc4f1975402cb78faf253fdbf3b",
+        1
+      ]
+    ],
+    "Achievements01_low": [
+      [
+        "assets/bin/Data/2fbf23dc917bab54bbcc05e4a33b0fa5",
+        1
+      ]
+    ],
+    "moon_atlas_layer2": [
+      [
+        "assets/bin/Data/31cc679763b5f5e49ad7e6e9da09aceb",
+        1
+      ]
+    ],
+    "SaleBtn": [
+      [
+        "assets/bin/Data/327991675793f4f90b912f0f5fe8306c",
+        1
+      ]
+    ],
+    "VS_Fon_left_low": [
+      [
+        "assets/bin/Data/33043b4bec2a59740b8cb4d901bff8cc",
+        1
+      ]
+    ],
+    "TopPanel_low": [
+      [
+        "assets/bin/Data/373d8c9e489e9446ca96056bf153797e",
+        1
+      ]
+    ],
+    "Background_left_low": [
+      [
+        "assets/bin/Data/38c92ffd052a7e94ba7a4476cfaacb54",
+        1
+      ]
+    ],
+    "loading_left": [
+      [
+        "assets/bin/Data/39cb487a384ede44c925f04940d63f04",
+        1
+      ]
+    ],
+    "RaidChat": [
+      [
+        "assets/bin/Data/3a80f9cb21fa2304abd7fcbda6ef7992",
+        1
+      ]
+    ],
+    "ShopButtons1_low": [
+      [
+        "assets/bin/Data/3b4c95dadf1219d4f87f5ec07ed406c8",
+        1
+      ]
+    ],
+    "CommonScrolls_low": [
+      [
+        "assets/bin/Data/3ddd558b262a34dd8a8259058a75fe91",
+        1
+      ]
+    ],
+    "BattleBtnStartLock": [
+      [
+        "assets/bin/Data/3deb86718a5bb47468e25007c0f29a04",
+        1
+      ]
+    ],
+    "critical": [
+      [
+        "assets/bin/Data/3f682a052e8f3409a9ce44b8795d875e",
+        1
+      ]
+    ],
+    "character_sensei_small": [
+      [
+        "assets/bin/Data/4207e86debf5bae48a599935e7eebe46",
+        1
+      ]
+    ],
+    "img_video_low": [
+      [
+        "assets/bin/Data/42baa8e635b47cf4a903a772dd0cab2b",
+        1
+      ]
+    ],
+    "ShopButtons2": [
+      [
+        "assets/bin/Data/44cff1b4463b19f4087a21fb20920f5e",
+        1
+      ]
+    ],
+    "MiscSprites_low": [
+      [
+        "assets/bin/Data/46b7e9c2bf5b644aeb739c1a652af7ba",
+        1
+      ]
+    ],
+    "girl_sai": [
+      [
+        "assets/bin/Data/4978c955d5914fa4e918935096ce8883",
+        1
+      ]
+    ],
+    "avatar_hero": [
+      [
+        "assets/bin/Data/49a5fdca67e5021408a9a2b250ed68ae",
+        1
+      ]
+    ],
+    "Achievements02": [
+      [
+        "assets/bin/Data/49c69146a918cb64bbf3cc2bbc28bbaa",
+        1
+      ]
+    ],
+    "Achievements03": [
+      [
+        "assets/bin/Data/4ac681c8055a4614da1a3556d43fe7e2",
+        1
+      ]
+    ],
+    "UnknownItems": [
+      [
+        "assets/bin/Data/4d8272a7e0d6eb947bd185489f5b0f03",
+        1
+      ]
+    ],
+    "block_low": [
+      [
+        "assets/bin/Data/4dd9fc00dbe82f4459db698246e15b52",
+        1
+      ]
+    ],
+    "Weapon1_low": [
+      [
+        "assets/bin/Data/4e8837f8cc16ba54391b7d1831f57cb3",
+        1
+      ]
+    ],
+    "FightButtons_low": [
+      [
+        "assets/bin/Data/503f358ab2e204917989d8411a9a5d26",
+        1
+      ]
+    ],
+    "leafs_red": [
+      [
+        "assets/bin/Data/51b7604432dee4cb0825b8b1b1fc73f2",
+        1
+      ]
+    ],
+    "moon_clouds_low": [
+      [
+        "assets/bin/Data/535c9e95c1eddce43bf1bc4839a0f03b",
+        1
+      ]
+    ],
+    "stone_dragon_ash1": [
+      [
+        "assets/bin/Data/554127a6b03514d43bac51f5bef07857",
+        1
+      ]
+    ],
+    "alert_icon": [
+      [
+        "assets/bin/Data/572fee4574afa4f6dbf2846e0c152fe8",
+        1
+      ]
+    ],
+    "video_ad_map": [
+      [
+        "assets/bin/Data/575197ed5c7f84d4d855812818aa3b1d",
+        1
+      ]
+    ],
+    "FightUI_low": [
+      [
+        "assets/bin/Data/588a165a3d6e9ea4a8f91fd00f9ae75c",
+        1
+      ]
+    ],
+    "bamboo_grove_bg": [
+      [
+        "assets/bin/Data/58d97baac3ff5874ebe548dd6bac0320",
+        1
+      ]
+    ],
+    "img_video": [
+      [
+        "assets/bin/Data/5a0ec4616fd51af49b22ee5b0ece116c",
+        1
+      ]
+    ],
+    "character_may_1_small": [
+      [
+        "assets/bin/Data/5a851b311491e51418c9a72c840c4a15",
+        1
+      ]
+    ],
+    "Attributes": [
+      [
+        "assets/bin/Data/5aaba189f117741548bf890859c4615b",
+        1
+      ]
+    ],
+    "drop3": [
+      [
+        "assets/bin/Data/5b0f0ad91d86c44989005ac4a42778df",
+        1
+      ]
+    ],
+    "BG": [
+      [
+        "assets/bin/Data/5cfe57e26c0615d4fbd238c71ed8e903",
+        1
+      ],
+      [
+        "assets/bin/Data/b72838e7e23817b41a281d4fb309e9ba",
+        1
+      ]
+    ],
+    "moon_bg": [
+      [
+        "assets/bin/Data/5d5a1a05df79b054cbc208507ad8edb6",
+        1
+      ]
+    ],
+    "ShopPieces": [
+      [
+        "assets/bin/Data/5d78e91ec3d5f49a3bbb8096208519aa",
+        1
+      ]
+    ],
+    "bamboo_grove_atlas_layer3": [
+      [
+        "assets/bin/Data/5e86fb1eeb9cfc54aabfa99807a32939",
+        1
+      ]
+    ],
+    "PreloaderKorea_low": [
+      [
+        "assets/bin/Data/5f9b1e9411997456d8fd5814f44eec1c",
+        1
+      ]
+    ],
+    "loading_circle": [
+      [
+        "assets/bin/Data/60e3efdca0801498984d066fe55ed82f",
+        1
+      ]
+    ],
+    "Achievements01": [
+      [
+        "assets/bin/Data/6249c2ba3e2ef6146b329de0de39bef5",
+        1
+      ]
+    ],
+    "ash": [
+      [
+        "assets/bin/Data/632b714a46e77404a818ed0b170370e8",
+        1
+      ]
+    ],
+    "SF3AdvButton_low": [
+      [
+        "assets/bin/Data/648ba42442ff2e44090a59af0584b447",
+        1
+      ]
+    ],
+    "moon_atlas_layer3": [
+      [
+        "assets/bin/Data/65f8960332e46f241868d404725733f6",
+        1
+      ]
+    ],
+    "MenuButtons_low": [
+      [
+        "assets/bin/Data/6c154cda8dd9a484e9b4a65abf3a5f7d",
+        1
+      ]
+    ],
+    "BG_low": [
+      [
+        "assets/bin/Data/6c2deaddb2b30c84cac214a0c7134e8b",
+        1
+      ],
+      [
+        "assets/bin/Data/bb9bcfb1df9930b47bf97d933dee4729",
+        1
+      ]
+    ],
+    "moon_clouds": [
+      [
+        "assets/bin/Data/6ded8e6728ca7ed4090d242008457aeb",
+        1
+      ]
+    ],
+    "bird_black": [
+      [
+        "assets/bin/Data/6e3b784d41b0b40078c8df2f01acde84",
+        1
+      ]
+    ],
+    "hit_blade_low": [
+      [
+        "assets/bin/Data/6e5933eb322226a4eab737491f6c0acd",
+        1
+      ]
+    ],
+    "moon_atlas_layer3_low": [
+      [
+        "assets/bin/Data/71dc9416bfb97424c90577213d4a3ec9",
+        1
+      ]
+    ],
+    "spot": [
+      [
+        "assets/bin/Data/72df67fa77769499489c6d40fb636204",
+        1
+      ]
+    ],
+    "Font Texture": [
+      [
+        "assets/bin/Data/75bd5dfb98fe58f46b1e51477446e27f",
+        2
+      ],
+      [
+        "assets/bin/Data/bfc4c22ee422314459309c4b687507b6",
+        2
+      ],
+      [
+        "assets/bin/Data/sharedassets0.assets",
+        4
+      ],
+      [
+        "assets/bin/Data/sharedassets0.assets",
+        5
+      ],
+      [
+        "assets/bin/Data/unity default resources",
+        10103
+      ]
+    ],
+    "RaidChat_low": [
+      [
+        "assets/bin/Data/7676787dfa2ee8f459f9dc91e803ca88",
+        1
+      ]
+    ],
+    "CommonScrolls": [
+      [
+        "assets/bin/Data/76ee1bd85bb3e495eb5e9bc5dba95e21",
+        1
+      ]
+    ],
+    "Achievements03_low": [
+      [
+        "assets/bin/Data/781d14eacdcdcf349bf338270070d051",
+        1
+      ]
+    ],
+    "dojo_atlas_layer1": [
+      [
+        "assets/bin/Data/78a8599a4223b28419c1b7417ca03a4d",
+        1
+      ]
+    ],
+    "moon_atlas_layer4_low": [
+      [
+        "assets/bin/Data/78f778a81f3dcd848b94e54a02231fcd",
+        1
+      ]
+    ],
+    "ShopButtons2_low": [
+      [
+        "assets/bin/Data/7a5db5c6a7ba8e042b01b7551727eae7",
+        1
+      ]
+    ],
+    "board_low": [
+      [
+        "assets/bin/Data/7aee6e1d8de964842b6f8c5240f74c79",
+        1
+      ]
+    ],
+    "Hints_low": [
+      [
+        "assets/bin/Data/7bb18f29b4e30a44089751811c2fd558",
+        1
+      ]
+    ],
+    "drop_blood_low": [
+      [
+        "assets/bin/Data/7fb8bfd4e2cae3a4fa1cf0b18e7a86aa",
+        1
+      ]
+    ],
+    "arrow": [
+      [
+        "assets/bin/Data/8175f373bbeb74f75ac6fa3514587778",
+        1
+      ]
+    ],
+    "dojo_atlas_layer3": [
+      [
+        "assets/bin/Data/835de2e8aa03eb5458bccaa42c4694c2",
+        1
+      ]
+    ],
+    "critical_low": [
+      [
+        "assets/bin/Data/83b7ecc5334193343a2e0be139d5cf17",
+        1
+      ]
+    ],
+    "Background_left": [
+      [
+        "assets/bin/Data/8a1ca74fb6799de4e8a946ea237e25d7",
+        1
+      ]
+    ],
+    "DifficultyBars_low": [
+      [
+        "assets/bin/Data/8c5d37320235a4815a96253baa4be9a6",
+        1
+      ]
+    ],
+    "ProfilePieces_low": [
+      [
+        "assets/bin/Data/8eacacef5b2a7b946895bece7f57c239",
+        1
+      ]
+    ],
+    "VS_Fon_right": [
+      [
+        "assets/bin/Data/9049c7b3056240d4d9f85f573fc2c95b",
+        1
+      ]
+    ],
+    "Roll_Shadow_low": [
+      [
+        "assets/bin/Data/9170682a0c02cbe42b6e78e1155977cb",
+        1
+      ]
+    ],
+    "bamboo_grove_atlas_layer3_low": [
+      [
+        "assets/bin/Data/93ada7fc074a87b45b6921ccd280a69e",
+        1
+      ]
+    ],
+    "DialogScroll_low": [
+      [
+        "assets/bin/Data/9557c50d28376dc4dab30737e52d4236",
+        1
+      ]
+    ],
+    "PreloaderJapan": [
+      [
+        "assets/bin/Data/95704319ff2a14b1784b2317ba49e534",
+        1
+      ]
+    ],
+    "stone_dragon_ash2": [
+      [
+        "assets/bin/Data/974cf0527a39a42419060c543950694a",
+        1
+      ]
+    ],
+    "DialogStripes_low": [
+      [
+        "assets/bin/Data/98e76d12fe9d36240978bf97322cbd45",
+        1
+      ]
+    ],
+    "Hints": [
+      [
+        "assets/bin/Data/9b45a8d22d41a9744be62c0ff21f54ea",
+        1
+      ]
+    ],
+    "VS_Fon_low": [
+      [
+        "assets/bin/Data/9df868f0bab49464d9be59081961df21",
+        1
+      ]
+    ],
+    "dojo_india24_main_layers": [
+      [
+        "assets/bin/Data/9e50970768c4e9e4da5791b8d191502e",
+        1
+      ]
+    ],
+    "Stripe_low": [
+      [
+        "assets/bin/Data/9e57ca402d6256842af1220c6344e9d3",
+        1
+      ]
+    ],
+    "BattleBtnStartActive": [
+      [
+        "assets/bin/Data/9f49a679d0dd0614284e8cadee3a47f0",
+        1
+      ]
+    ],
+    "dojo_bg": [
+      [
+        "assets/bin/Data/a270fac21f3177e428a9c49164a217c2",
+        1
+      ]
+    ],
+    "Weapon1": [
+      [
+        "assets/bin/Data/a300c8069404f574f9f2e3e03c51c0ff",
+        1
+      ]
+    ],
+    "arrowDark": [
+      [
+        "assets/bin/Data/a332f96fb0cf84d8186ab25bf1dcc30c",
+        1
+      ]
+    ],
+    "dojo_atlas_layer3_low": [
+      [
+        "assets/bin/Data/a475dfa934fc5384ebc0f36e30bb7b30",
+        1
+      ]
+    ],
+    "VSScreen": [
+      [
+        "assets/bin/Data/a588c43b477d6534993d7bfaa832d032",
+        1
+      ]
+    ],
+    "PreloaderKorea": [
+      [
+        "assets/bin/Data/a6a1e9e3388dc41d39a70c018d160c05",
+        1
+      ]
+    ],
+    "loading_right": [
+      [
+        "assets/bin/Data/a7d6c69bb6aab9c41a2730f03582ebab",
+        1
+      ]
+    ],
+    "moon_atlas_layer1": [
+      [
+        "assets/bin/Data/a845e0f64cdabb54b89147525585755b",
+        1
+      ]
+    ],
+    "garbage_garbage": [
+      [
+        "assets/bin/Data/ad1ff79b9305c46b1a078f4a35b9b2a3",
+        1
+      ]
+    ],
+    "Map0": [
+      [
+        "assets/bin/Data/adbfd934507d0c4479c8f66a08550a94",
+        1
+      ]
+    ],
+    "man_swords": [
+      [
+        "assets/bin/Data/adc386ad2222bc248aa08df6aac69786",
+        1
+      ]
+    ],
+    "dojo_india24_decorations": [
+      [
+        "assets/bin/Data/af4a81666baeef44f968126c794a3378",
+        1
+      ]
+    ],
+    "warning_icon": [
+      [
+        "assets/bin/Data/b504c956e7ed744b6b0e7f014e1cac5a",
+        1
+      ]
+    ],
+    "SurpriseBoxBtn_Low": [
+      [
+        "assets/bin/Data/b601af0fd44f1aa4abed9e42cfea1fbf",
+        1
+      ]
+    ],
+    "Preloader_low": [
+      [
+        "assets/bin/Data/b7e699ee1e4854ddf86d2bd54b67ccee",
+        1
+      ]
+    ],
+    "bamboo_grove_atlas_layer2": [
+      [
+        "assets/bin/Data/b932a6cd45e543246850bb196ace15be",
+        1
+      ]
+    ],
+    "snow": [
+      [
+        "assets/bin/Data/ba93430cbd00248918b16a2f918eab6e",
+        1
+      ]
+    ],
+    "board": [
+      [
+        "assets/bin/Data/bb884c55dcb3f434987d520d7ec49b3f",
+        1
+      ]
+    ],
+    "FightPause": [
+      [
+        "assets/bin/Data/bc52264a5bbd80a429a1c3744d576f0c",
+        1
+      ]
+    ],
+    "moon_atlas_layer2_low": [
+      [
+        "assets/bin/Data/bd92e8ca37e35a243b0b73f3350197a2",
+        1
+      ]
+    ],
+    "bamboo_grove_atlas_layer1": [
+      [
+        "assets/bin/Data/bde14cf0daca59b4d9c85db9936245cd",
+        1
+      ]
+    ],
+    "bamboo_grove_atlas_layer1_low": [
+      [
+        "assets/bin/Data/bed17b1cedc3bb44081f287a636bc78c",
+        1
+      ]
+    ],
+    "bamboo_grove_bg_low": [
+      [
+        "assets/bin/Data/bed80e6dceace4444b4bf004c7a359cb",
+        1
+      ]
+    ],
+    "CommonButtons_low": [
+      [
+        "assets/bin/Data/c00f383f08c8f44349ac5a29e500c849",
+        1
+      ]
+    ],
+    "RaidMap_low": [
+      [
+        "assets/bin/Data/c26fad173808e46aebc2cb4c4c92dc68",
+        1
+      ]
+    ],
+    "CommonButtons": [
+      [
+        "assets/bin/Data/c38a3bb941bda4c2fba419692e1b5071",
+        1
+      ]
+    ],
+    "hit": [
+      [
+        "assets/bin/Data/c3f9ba64562d947e783ca5cee22d4d04",
+        1
+      ]
+    ],
+    "FightButtons": [
+      [
+        "assets/bin/Data/c4578b4d60ce946eaaab24476db40827",
+        1
+      ]
+    ],
+    "PreloaderChina": [
+      [
+        "assets/bin/Data/c4f08933a068a4e54ad436a05386ba65",
+        1
+      ]
+    ],
+    "BattleBtnStartLockActive_low": [
+      [
+        "assets/bin/Data/c6a7b8d002e6e7c43824649821e33043",
+        1
+      ]
+    ],
+    "BattleBtnStartPressed_low": [
+      [
+        "assets/bin/Data/c7e56971ba188e94380a3c7553cfd7e0",
+        1
+      ]
+    ],
+    "Preloader": [
+      [
+        "assets/bin/Data/ca242bba55876499f8fcda41795bc7b3",
+        1
+      ]
+    ],
+    "dojo_atlas_layer2_low": [
+      [
+        "assets/bin/Data/ca5b9cfa51d2ed44cbbc5daf06b4589d",
+        1
+      ]
+    ],
+    "Stripe": [
+      [
+        "assets/bin/Data/cb07f6b9a039cd943a58d966f6530671",
+        1
+      ]
+    ],
+    "leafs_orange": [
+      [
+        "assets/bin/Data/cbf8e3512bdfc49a9818bdba3a1297d3",
+        1
+      ]
+    ],
+    "DifficultyBars": [
+      [
+        "assets/bin/Data/cd8b465e9ceca4b95ae39e6c5896de6a",
+        1
+      ]
+    ],
+    "SaleTimerRibbon_Low": [
+      [
+        "assets/bin/Data/d097472c975336848ae784611593d145",
+        1
+      ]
+    ],
+    "character_may_1": [
+      [
+        "assets/bin/Data/d0d19a7cc784e724f97689e6f2ffd66e",
+        1
+      ]
+    ],
+    "bamboo_grove_atlas_layer2_low": [
+      [
+        "assets/bin/Data/d13f673586a2d054db44b5d7300ea177",
+        1
+      ]
+    ],
+    "DialogScroll": [
+      [
+        "assets/bin/Data/d21a2eb0126ce0d41a7a249524168182",
+        1
+      ]
+    ],
+    "uninstall_icon": [
+      [
+        "assets/bin/Data/d24994f48fdd0430692e3d49279cd782",
+        1
+      ]
+    ],
+    "BattleBtnStartActive_low": [
+      [
+        "assets/bin/Data/d27bbe583035370438a75c20548ab084",
+        1
+      ]
+    ],
+    "BattleBtnStartBase": [
+      [
+        "assets/bin/Data/d4f8d38955b5d8b4cba48b00c08954a3",
+        1
+      ]
+    ],
+    "img_get_free_low": [
+      [
+        "assets/bin/Data/d54f79d2973974a488a80dd4fc7442c7",
+        1
+      ]
+    ],
+    "ParametersBar_low": [
+      [
+        "assets/bin/Data/d6d867f60f90043579721fc0591234c7",
+        1
+      ]
+    ],
+    "BattleBtnStartBase_low": [
+      [
+        "assets/bin/Data/d7ad845917c1aa643bbc28ce6b2ae360",
+        1
+      ]
+    ],
+    "DialogStripes": [
+      [
+        "assets/bin/Data/d7c9f233721595040a2a67f6e76e38ba",
+        1
+      ]
+    ],
+    "MenuButtons": [
+      [
+        "assets/bin/Data/d86e0fe32f45a422981ef13fad9fc6da",
+        1
+      ]
+    ],
+    "TopPanel": [
+      [
+        "assets/bin/Data/d88386d1df61e4868b28a9be218cd236",
+        1
+      ]
+    ],
+    "SaleTimerRibbon": [
+      [
+        "assets/bin/Data/d9347238fb1d8c04a99835d2f8bfccb3",
+        1
+      ]
+    ],
+    "water_sparkles": [
+      [
+        "assets/bin/Data/dc515f369d3ce44d585575b727282709",
+        1
+      ]
+    ],
+    "FightUI": [
+      [
+        "assets/bin/Data/dcb2e1eee7245544cb45281e1f5188b6",
+        1
+      ]
+    ],
+    "dojo_atlas_layer2": [
+      [
+        "assets/bin/Data/dd833943f1e94264e9b19dc78c3dd346",
+        1
+      ]
+    ],
+    "hit_low": [
+      [
+        "assets/bin/Data/df08813fb8ade1442beceef8ced4a39e",
+        1
+      ]
+    ],
+    "video_ad_map_low": [
+      [
+        "assets/bin/Data/e0925a7230101404aa4ff32a8c45f480",
+        1
+      ]
+    ],
+    "Logo": [
+      [
+        "assets/bin/Data/e15280f10398b487eb497632f288aa35",
+        1
+      ]
+    ],
+    "VS_Fon_left": [
+      [
+        "assets/bin/Data/e2636655602fce44e805d5624c4e7dd3",
+        1
+      ]
+    ],
+    "Achievements02_low": [
+      [
+        "assets/bin/Data/e2ca3c461f287204eb9268570d6a813a",
+        1
+      ]
+    ],
+    "BattleBtnStartLock_low": [
+      [
+        "assets/bin/Data/e7724c83226e16f4195a29f6546ea473",
+        1
+      ]
+    ],
+    "character_may_4": [
+      [
+        "assets/bin/Data/e90e7c74d52e16f488bab753daaa5417",
+        1
+      ]
+    ],
+    "dojo_india24_main_layers_low": [
+      [
+        "assets/bin/Data/e9d2b24c426f59a478f73c1280941d35",
+        1
+      ]
+    ],
+    "events_map_low": [
+      [
+        "assets/bin/Data/e9de284771363fe478e442a36dd08eb3",
+        1
+      ]
+    ],
+    "VS_Fon": [
+      [
+        "assets/bin/Data/e9e247d82b26adf4d9aa26f08ccbf4be",
+        1
+      ]
+    ],
+    "VS_Fon_right_low": [
+      [
+        "assets/bin/Data/eb01bf28b8abbde4c96612483d437b14",
+        1
+      ]
+    ],
+    "img_get_free": [
+      [
+        "assets/bin/Data/ecdf108b98652414fb09f50e343f8d9f",
+        1
+      ]
+    ],
+    "arrow_low": [
+      [
+        "assets/bin/Data/ecffd05810b183b49aeafcc15f8795ed",
+        1
+      ]
+    ],
+    "dojo_bg_low": [
+      [
+        "assets/bin/Data/edba0f6b88dea6144baef9415426de20",
+        1
+      ]
+    ],
+    "leafs_on": [
+      [
+        "assets/bin/Data/ef64fc722e1184fd28649778450caba0",
+        1
+      ]
+    ],
+    "MiscSprites": [
+      [
+        "assets/bin/Data/f007128341a8a4c1b8295fc9b88eea07",
+        1
+      ]
+    ],
+    "BattleBtnStartPressed": [
+      [
+        "assets/bin/Data/f096e1492f0bb314eb4d6b3f67bd04f1",
+        1
+      ]
+    ],
+    "preview_start_low": [
+      [
+        "assets/bin/Data/f2f02046140f08c49b4f07f968c98d0b",
+        1
+      ]
+    ],
+    "SlidersSettings_low": [
+      [
+        "assets/bin/Data/f30fadc20d1c443bea6571f83316125d",
+        1
+      ]
+    ],
+    "man_batons": [
+      [
+        "assets/bin/Data/f3e15ffffcf603440bd2bdeca678c297",
+        1
+      ]
+    ],
+    "fire": [
+      [
+        "assets/bin/Data/f3e96ffec586940f0a284c3aca0487fe",
+        1
+      ]
+    ],
+    "FightPause_low": [
+      [
+        "assets/bin/Data/f5931b9f556003f4a97cc9d85e9b4713",
+        1
+      ]
+    ],
+    "PreloaderChina_low": [
+      [
+        "assets/bin/Data/f889eb69da6df4ba4acdcf3524f17c06",
+        1
+      ]
+    ],
+    "moon_atlas_layer1_low": [
+      [
+        "assets/bin/Data/fc1a5ed736c72b64b82ae48d015dfbb2",
+        1
+      ]
+    ],
+    "leafs_s": [
+      [
+        "assets/bin/Data/fc8c6ffdeb8584d5bb291a9f4a4bb01a",
+        1
+      ]
+    ],
+    "Soft": [
+      [
+        "assets/bin/Data/unity default resources",
+        10001
+      ]
+    ],
+    "UnityWatermark-small": [
+      [
+        "assets/bin/Data/unity default resources",
+        10400
+      ]
+    ],
+    "EscToExit_back": [
+      [
+        "assets/bin/Data/unity default resources",
+        10401
+      ]
+    ],
+    "EscToExit_Text": [
+      [
+        "assets/bin/Data/unity default resources",
+        10402
+      ]
+    ],
+    "UnityWatermark-trial-big": [
+      [
+        "assets/bin/Data/unity default resources",
+        10406
+      ]
+    ],
+    "UnityWatermark-trial": [
+      [
+        "assets/bin/Data/unity default resources",
+        10407
+      ]
+    ],
+    "UnityWatermark-beta": [
+      [
+        "assets/bin/Data/unity default resources",
+        10408
+      ]
+    ],
+    "UnityWatermark-edu": [
+      [
+        "assets/bin/Data/unity default resources",
+        10409
+      ]
+    ],
+    "UnityWatermark-dev": [
+      [
+        "assets/bin/Data/unity default resources",
+        10410
+      ]
+    ],
+    "WarningSign": [
+      [
+        "assets/bin/Data/unity default resources",
+        10411
+      ]
+    ],
+    "UnityWatermark-proto": [
+      [
+        "assets/bin/Data/unity default resources",
+        10413
+      ]
+    ],
+    "UnityWatermarkPlugin-beta": [
+      [
+        "assets/bin/Data/unity default resources",
+        10414
+      ]
+    ],
+    "box": [
+      [
+        "assets/bin/Data/unity default resources",
+        11001
+      ]
+    ],
+    "button active": [
+      [
+        "assets/bin/Data/unity default resources",
+        11002
+      ]
+    ],
+    "button hover": [
+      [
+        "assets/bin/Data/unity default resources",
+        11003
+      ]
+    ],
+    "button on hover": [
+      [
+        "assets/bin/Data/unity default resources",
+        11004
+      ]
+    ],
+    "button on": [
+      [
+        "assets/bin/Data/unity default resources",
+        11005
+      ]
+    ],
+    "button": [
+      [
+        "assets/bin/Data/unity default resources",
+        11006
+      ]
+    ],
+    "horizontal scrollbar thumb": [
+      [
+        "assets/bin/Data/unity default resources",
+        11007
+      ]
+    ],
+    "horizontal scrollbar": [
+      [
+        "assets/bin/Data/unity default resources",
+        11008
+      ]
+    ],
+    "horizontalslider": [
+      [
+        "assets/bin/Data/unity default resources",
+        11009
+      ]
+    ],
+    "slider thumb active": [
+      [
+        "assets/bin/Data/unity default resources",
+        11010
+      ]
+    ],
+    "slider thumb": [
+      [
+        "assets/bin/Data/unity default resources",
+        11011
+      ]
+    ],
+    "slidert humb hover": [
+      [
+        "assets/bin/Data/unity default resources",
+        11012
+      ]
+    ],
+    "toggle active": [
+      [
+        "assets/bin/Data/unity default resources",
+        11013
+      ]
+    ],
+    "toggle hover": [
+      [
+        "assets/bin/Data/unity default resources",
+        11014
+      ]
+    ],
+    "toggle on hover": [
+      [
+        "assets/bin/Data/unity default resources",
+        11015
+      ]
+    ],
+    "toggle on": [
+      [
+        "assets/bin/Data/unity default resources",
+        11016
+      ]
+    ],
+    "toggle on active": [
+      [
+        "assets/bin/Data/unity default resources",
+        11017
+      ]
+    ],
+    "toggle": [
+      [
+        "assets/bin/Data/unity default resources",
+        11018
+      ]
+    ],
+    "vertical scrollbar thumb": [
+      [
+        "assets/bin/Data/unity default resources",
+        11019
+      ]
+    ],
+    "vertical scrollbar": [
+      [
+        "assets/bin/Data/unity default resources",
+        11020
+      ]
+    ],
+    "verticalslider": [
+      [
+        "assets/bin/Data/unity default resources",
+        11021
+      ]
+    ],
+    "window on": [
+      [
+        "assets/bin/Data/unity default resources",
+        11022
+      ]
+    ],
+    "window": [
+      [
+        "assets/bin/Data/unity default resources",
+        11023
+      ]
+    ],
+    "textfield": [
+      [
+        "assets/bin/Data/unity default resources",
+        11024
+      ]
+    ],
+    "textfield on": [
+      [
+        "assets/bin/Data/unity default resources",
+        11025
+      ]
+    ],
+    "textfield hover": [
+      [
+        "assets/bin/Data/unity default resources",
+        11026
+      ]
+    ],
+    "UnitySplash-HolographicTrackingLoss": [
+      [
+        "assets/bin/Data/unity default resources",
+        15000
+      ]
+    ]
+  }
+}

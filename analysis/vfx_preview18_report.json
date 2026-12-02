@@ -1,0 +1,252 @@
+{
+  "location": "dojo_hw22",
+  "new_textures": {
+    "dojo_hw22_main": "9e7b3e7f7ce3cb92137c9ab7",
+    "dojo_hw19_atlas_layer1": "ebe207d8bbabe341634df2c4",
+    "dojo_hw19_atlas_layer3": "bfc398bc1e591fa65baf6d13"
+  },
+  "restored_static_images": [
+    [
+      1,
+      0,
+      "tree_1",
+      "dojo_hw19_atlas_layer1"
+    ],
+    [
+      1,
+      1,
+      "tree_3",
+      "dojo_hw19_atlas_layer1"
+    ],
+    [
+      7,
+      0,
+      "layer_3_1",
+      "dojo_hw19_atlas_layer3"
+    ],
+    [
+      7,
+      1,
+      "layer_3_2",
+      "dojo_hw19_atlas_layer3"
+    ],
+    [
+      7,
+      2,
+      "layer_3_1",
+      "dojo_hw19_atlas_layer3"
+    ],
+    [
+      7,
+      3,
+      "layer_3_2",
+      "dojo_hw19_atlas_layer3"
+    ],
+    [
+      7,
+      4,
+      "layer_3_1",
+      "dojo_hw19_atlas_layer3"
+    ],
+    [
+      7,
+      5,
+      "layer_3_2",
+      "dojo_hw19_atlas_layer3"
+    ],
+    [
+      7,
+      6,
+      "layer_5",
+      "dojo_hw19_atlas_layer3"
+    ]
+  ],
+  "corrected_local_atlas": [
+    "bg",
+    "dojo"
+  ],
+  "shared_art_comparisons": {
+    "tree_1": {
+      "size": [
+        490,
+        320
+      ],
+      "rgba_equal": false,
+      "alpha_equal": false,
+      "selected": "dojo_hw19_atlas_layer1",
+      "basis": "shared Halloween sprite name and matching source dimensions; exact 2022 mapping not recovered"
+    },
+    "tree_3": {
+      "size": [
+        217,
+        322
+      ],
+      "rgba_equal": false,
+      "alpha_equal": false,
+      "selected": "dojo_hw19_atlas_layer1",
+      "basis": "shared Halloween sprite name and matching source dimensions; exact 2022 mapping not recovered"
+    },
+    "layer_3_1": {
+      "size": [
+        256,
+        64
+      ],
+      "rgba_equal": true,
+      "alpha_equal": true,
+      "selected": "dojo_hw19_atlas_layer3",
+      "basis": "shared Halloween sprite name and matching source dimensions; exact 2022 mapping not recovered"
+    },
+    "layer_3_2": {
+      "size": [
+        256,
+        64
+      ],
+      "rgba_equal": true,
+      "alpha_equal": true,
+      "selected": "dojo_hw19_atlas_layer3",
+      "basis": "shared Halloween sprite name and matching source dimensions; exact 2022 mapping not recovered"
+    },
+    "layer_5": {
+      "size": [
+        316,
+        148
+      ],
+      "rgba_equal": true,
+      "alpha_equal": true,
+      "selected": "dojo_hw19_atlas_layer3",
+      "basis": "shared Halloween sprite name and matching source dimensions; exact 2022 mapping not recovered"
+    }
+  },
+  "mask": {
+    "file": "live_arenas/0c58bfd896c8d0a4990461de.png",
+    "source_rect": [
+      2,
+      730,
+      411,
+      1220
+    ],
+    "rectangles": 421,
+    "opaque_pixels": 90967,
+    "affected_objects": 6,
+    "cutoff": 128,
+    "basis": "original alpha channel; threshold reconstructed"
+  },
+  "remaining_vfx": [
+    {
+      "location": "dojo_new_year_22",
+      "entry": [
+        9,
+        0,
+        "SimpleEffect",
+        "dojo_new_year_22_dojo",
+        "layer_4"
+      ]
+    },
+    {
+      "location": "road",
+      "entry": [
+        5,
+        23,
+        "SimpleEffect",
+        "",
+        "Green_leafs"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        0,
+        1,
+        "SimpleEffect",
+        "suspension_bridges4",
+        "cloud_01"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        0,
+        2,
+        "SimpleEffect",
+        "suspension_bridges4",
+        "cloud_02"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        1,
+        0,
+        "SimpleEffect",
+        "suspension_bridges4",
+        "cloud_01"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        1,
+        1,
+        "SimpleEffect",
+        "suspension_bridges4",
+        "cloud_02"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        6,
+        0,
+        "SimpleEffect",
+        "suspension_bridges3",
+        "warm_glow"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        6,
+        1,
+        "SimpleEffect",
+        "suspension_bridges3",
+        "rays"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        7,
+        0,
+        "SimpleEffect",
+        "suspension_bridges2",
+        "haze_03"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        10,
+        0,
+        "SimpleEffect",
+        "suspension_bridges2",
+        "haze_02"
+      ]
+    },
+    {
+      "location": "suspension_bridges",
+      "entry": [
+        14,
+        0,
+        "SimpleEffect",
+        "suspension_bridges2",
+        "haze"
+      ]
+    }
+  ],
+  "limitations": [
+    "Exact 2022 shared-art aliases not proven",
+    "Unity cutoff and sorting semantics not recovered",
+    "Original missing 11 effect assets not identified",
+    "ComboSphere3 remains reconstructed"
+  ]
+}

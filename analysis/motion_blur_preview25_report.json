@@ -1,0 +1,14 @@
+{
+  "base": "0.20.0-preview24",
+  "version": "0.20.0-preview25",
+  "stage": "after UI before Upscaling",
+  "method": "screen-space gradient approximation, raw previous frame, five taps",
+  "history_textures": 1,
+  "static_change_threshold": 0.008,
+  "gap_reset_seconds": 0.085,
+  "cpu_reference_pixel_cases": 516096,
+  "moving_scenarios": 288,
+  "rust_compiled": false,
+  "gpu_verified": false,
+  "android_verified": false
+}

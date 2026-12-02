@@ -1,0 +1,282 @@
+{
+  "Axes": {
+    "clip": "axe_idle",
+    "end_frame": 42,
+    "first_frame": 3,
+    "source_move": "AxesIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "ButcherKnives": {
+    "clip": "axe_idle",
+    "end_frame": 42,
+    "first_frame": 3,
+    "source_move": "AxesIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Claws": {
+    "clip": "claws_idle",
+    "end_frame": 79,
+    "first_frame": 3,
+    "source_move": "ClawsIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "CompositeGlaive": {
+    "clip": "composite_glaive_idle",
+    "end_frame": 52,
+    "first_frame": 1,
+    "source_move": "CompositeGlaiveIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "CompositeScythe": {
+    "clip": "composite_scythe_stance_idle",
+    "end_frame": 46,
+    "first_frame": 3,
+    "source_move": "CompositeScytheIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "CompositeSpear": {
+    "clip": "spear_idle",
+    "end_frame": 39,
+    "first_frame": 3,
+    "source_move": "SpearIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "CompositeStaff": {
+    "clip": "staff_idle",
+    "end_frame": 79,
+    "first_frame": 3,
+    "source_move": "StaffIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "CompositeSword": {
+    "clip": "composite_sword_idle",
+    "end_frame": 42,
+    "first_frame": 1,
+    "source_move": "CompositeSwordIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Cudgel": {
+    "clip": "katana_idle",
+    "end_frame": 42,
+    "first_frame": 3,
+    "source_move": "TwoHandedIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Fists": {
+    "clip": "stance_idle",
+    "end_frame": 75,
+    "first_frame": 3,
+    "source_move": "StanceIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Glaive": {
+    "clip": "glaive_idle",
+    "end_frame": 51,
+    "first_frame": 3,
+    "source_move": "GlaiveIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Glaivebow": {
+    "clip": "glaive_idle",
+    "end_frame": 51,
+    "first_frame": 3,
+    "source_move": "GlaiveIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "GuanDao": {
+    "clip": "spear_idle",
+    "end_frame": 39,
+    "first_frame": 3,
+    "source_move": "SpearIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Katana": {
+    "clip": "katana_idle",
+    "end_frame": 42,
+    "first_frame": 3,
+    "source_move": "KatanaIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "LaidoKatana": {
+    "clip": "laido_katana_idle",
+    "end_frame": 102,
+    "first_frame": 3,
+    "source_move": "LaidoKatanaIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "LightKatana": {
+    "clip": "katana_idle",
+    "end_frame": 42,
+    "first_frame": 3,
+    "source_move": "LightKatanaIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Lynx": {
+    "clip": "claws_idle",
+    "end_frame": 79,
+    "first_frame": 1,
+    "source_move": "LynxIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "MagariYari": {
+    "clip": "spear_idle",
+    "end_frame": 39,
+    "first_frame": 3,
+    "source_move": "SpearIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Musket": {
+    "clip": "spear_idle",
+    "end_frame": 39,
+    "first_frame": 3,
+    "source_move": "SpearIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Naginata": {
+    "clip": "spear_idle",
+    "end_frame": 39,
+    "first_frame": 3,
+    "source_move": "SpearIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "NinjaSword": {
+    "clip": "katana_idle",
+    "end_frame": 42,
+    "first_frame": 3,
+    "source_move": "KatanaIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "OneHandedSawblade": {
+    "clip": "one_handed_sword_idle",
+    "end_frame": 42,
+    "first_frame": 3,
+    "source_move": "OneHandedSwordIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "OneHandedSword": {
+    "clip": "one_handed_sword_idle",
+    "end_frame": 42,
+    "first_frame": 3,
+    "source_move": "OneHandedSwordIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Rifle": {
+    "clip": "spear_idle",
+    "end_frame": 39,
+    "first_frame": 3,
+    "source_move": "SpearIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "RuinBringer": {
+    "clip": "june_h",
+    "end_frame": 51,
+    "first_frame": 48,
+    "source_move": "RuinBringerIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Scythe": {
+    "clip": "katana_idle",
+    "end_frame": 42,
+    "first_frame": 3,
+    "source_move": "TwoHandedIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "ShockerClaws": {
+    "clip": "claws_idle",
+    "end_frame": 79,
+    "first_frame": 3,
+    "source_move": "ClawsIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "ShogunKatana": {
+    "clip": "katana_idle",
+    "end_frame": 42,
+    "first_frame": 3,
+    "source_move": "KatanaIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "SilverGlaive": {
+    "clip": "glaive_idle",
+    "end_frame": 51,
+    "first_frame": 3,
+    "source_move": "GlaiveIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Spear": {
+    "clip": "spear_idle",
+    "end_frame": 39,
+    "first_frame": 3,
+    "source_move": "SpearIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Staff": {
+    "clip": "staff_idle",
+    "end_frame": 79,
+    "first_frame": 3,
+    "source_move": "StaffIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "SteelClaws": {
+    "clip": "claws_idle",
+    "end_frame": 79,
+    "first_frame": 3,
+    "source_move": "ClawsIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "TitanGiantSword": {
+    "clip": "titan_giant_sword_idle",
+    "end_frame": 52,
+    "first_frame": 3,
+    "source_move": "TitanGiantSwordIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Tonfa": {
+    "clip": "tonfa_idle",
+    "end_frame": 79,
+    "first_frame": 3,
+    "source_move": "TonfaIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "TonfaGuns": {
+    "clip": "tonfa_idle",
+    "end_frame": 79,
+    "first_frame": 3,
+    "source_move": "TonfaIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "Trident": {
+    "clip": "spear_idle",
+    "end_frame": 39,
+    "first_frame": 3,
+    "source_move": "SpearIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "TwoHanded": {
+    "clip": "katana_idle",
+    "end_frame": 42,
+    "first_frame": 3,
+    "source_move": "TwoHandedIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "TwoHandedAxe": {
+    "clip": "ffixes",
+    "end_frame": 40,
+    "first_frame": 1,
+    "source_move": "TwoHandedAxeIdle",
+    "source_template": "IdleStance"
+  },
+  "TwoHandedBlunt": {
+    "clip": "katana_idle",
+    "end_frame": 42,
+    "first_frame": 3,
+    "source_move": "TwoHandedIdle",
+    "source_template": "IdleStance|Stance"
+  },
+  "WandererStaff": {
+    "clip": "staff_idle",
+    "end_frame": 79,
+    "first_frame": 3,
+    "source_move": "StaffIdle",
+    "source_template": "IdleStance|Stance"
+  }
+}

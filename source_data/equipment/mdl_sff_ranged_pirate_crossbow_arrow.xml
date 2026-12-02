@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Leak by BotBotHack and Mit https://t.me/BotBotOfficial  https://t.me/SF2_Discussion -->
+
+<Scene>
+   
+  <Nodes>
+     
+    <MacrocrossbowBolt-Node1 Type="MacroNode" X="112.151" Y="-150.137" Z="2.6984" Mass="0.579945" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="0.757881" LCC2="0.29327" LCC3="-0.052911" LCC4="0.00176018" MC1="1.14278" MC2="0.44221" MC3="-0.0797822" MC4="0.0026541"/>
+     
+    <MacrocrossbowBolt-Node2 Type="MacroNode" X="112.128" Y="-153.783" Z="0.175996" Mass="0.620757" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="0.758939" LCC2="0.205272" LCC3="-0.00242793" LCC4="0.0382167" MC1="1.2249" MC2="0.331303" MC3="-0.00391859" MC4="0.0616805"/>
+     
+    <MacrocrossbowBolt-Node3 Type="MacroNode" X="113.002" Y="-151.69" Z="0.177247" Mass="0.631337" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="0.74117" LCC2="0.24407" LCC3="-0.00250889" LCC4="0.0172691" MC1="1.21661" MC2="0.400635" MC3="-0.00411829" MC4="0.0283469"/>
+     
+    <MacrocrossbowBolt-Node4 Type="MacroNode" X="113.014" Y="-150.136" Z="1.73026" Mass="0.606225" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="0.740596" LCC2="0.291257" LCC3="-0.0335869" LCC4="0.00173464" MC1="1.16732" MC2="0.459074" MC3="-0.0529392" MC4="0.00273411"/>
+     
+    <MacrocrossbowBolt-Node5 Type="MacroNode" X="177.777" Y="-151.653" Z="0.264541" Mass="0.139952" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.566289" LCC2="1.55795" LCC3="-0.00754171" LCC4="0.0158852" MC1="-0.206059" MC2="0.5669" MC3="-0.00274425" MC4="0.00578026"/>
+     
+    <MacrocrossbowBolt-Node6 Type="MacroNode" X="177.79" Y="-150.065" Z="1.81756" Mass="0.132607" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.566867" LCC2="1.60548" LCC3="-0.03862" LCC4="2.0501e-06" MC1="-0.195444" MC2="0.553537" MC3="-0.0133153" MC4="7.06832e-07"/>
+     
+    <MacrocrossbowBolt-Node7 Type="MacroNode" X="113.01" Y="-148.582" Z="0.177367" Mass="0.615462" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="0.740821" LCC2="0.275515" LCC3="-0.0025289" LCC4="-0.0138074" MC1="1.18546" MC2="0.44088" MC3="-0.00404675" MC4="-0.0220946"/>
+     
+    <MacrocrossbowBolt-Node8 Type="MacroNode" X="112.146" Y="-146.491" Z="0.176276" Mass="0.588247" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="0.758121" LCC2="0.279063" LCC3="-0.00247488" LCC4="-0.0347083" MC1="1.1595" MC2="0.42681" MC3="-0.00378518" MC4="-0.0530843"/>
+     
+    <MacrocrossbowBolt-Node9 Type="MacroNode" X="177.785" Y="-148.476" Z="0.264663" Mass="0.134962" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.566645" LCC2="1.5901" LCC3="-0.00756216" LCC4="-0.0158883" MC1="-0.198837" MC2="0.557967" MC3="-0.00265358" MC4="-0.00557525"/>
+     
+    <MacrocrossbowBolt-Node10 Type="MacroNode" X="104.168" Y="-150.146" Z="0.165397" Mass="0.451566" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="0.919375" LCC2="0.0804895" LCC3="-0.00183223" LCC4="0.00196733" MC1="1.07941" MC2="0.0945004" MC3="-0.00215117" MC4="0.00230979"/>
+     
+    <MacrocrossbowBolt-Node11 Type="MacroNode" X="179.292" Y="-158.431" Z="0.266344" Mass="0.143813" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.596431" LCC2="1.5204" LCC3="-0.00761702" LCC4="0.0836449" MC1="-0.223014" MC2="0.5685" MC3="-0.00284811" MC4="0.031276"/>
+     
+    <MacrocrossbowBolt-Node12 Type="MacroNode" X="169.11" Y="-151.691" Z="0.25286" Mass="0.186445" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.391347" LCC2="1.38182" LCC3="-0.00686811" LCC4="0.0163963" MC1="-0.189708" MC2="0.669845" MC3="-0.00332936" MC4="0.0079482"/>
+     
+    <MacrocrossbowBolt-Node13 Type="MacroNode" X="169.118" Y="-148.458" Z="0.252984" Mass="0.178505" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.39171" LCC2="1.41453" LCC3="-0.00688892" LCC4="-0.0159361" MC1="-0.181798" MC2="0.656504" MC3="-0.00319724" MC4="-0.00739614"/>
+     
+    <MacrocrossbowBolt-Node14 Type="MacroNode" X="179.333" Y="-141.695" Z="0.266987" Mass="0.119433" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.59831" LCC2="1.68976" LCC3="-0.00772478" LCC4="-0.0837296" MC1="-0.18579" MC2="0.524715" MC3="-0.00239874" MC4="-0.0260002"/>
+     
+    <MacrocrossbowBolt-Node15 Type="MacroNode" X="112.123" Y="-150.137" Z="-2.34612" Mass="0.625222" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="0.759179" LCC2="0.191065" LCC3="0.0480082" LCC4="0.0017482" MC1="1.2341" MC2="0.310591" MC3="0.0780411" MC4="0.00284183"/>
+     
+    <MacrocrossbowBolt-Node16 Type="MacroNode" X="112.997" Y="-150.136" Z="-1.37565" Mass="0.63824" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="0.741395" LCC2="0.228329" LCC3="0.0285491" LCC4="0.00172726" MC1="1.23029" MC2="0.378894" MC3="0.0473751" MC4="0.00286626"/>
+     
+    <MacrocrossbowBolt-Node17 Type="MacroNode" X="177.773" Y="-150.064" Z="-1.28836" Mass="0.142426" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.566067" LCC2="1.54256" LCC3="0.0235161" LCC4="-5.32854e-06" MC1="-0.209618" MC2="0.571219" MC3="0.00870816" MC4="-1.97319e-06"/>
+     
+    <MacrocrossbowBolt-Node18 Type="MacroNode" X="179.292" Y="-158.431" Z="0.275758" Mass="0.143782" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.596434" LCC2="1.52059" LCC3="-0.00780535" LCC4="0.0836449" MC1="-0.222966" MC2="0.568447" MC3="-0.00291789" MC4="0.0312691"/>
+     
+    <MacrocrossbowBolt-Node19 Type="MacroNode" X="169.11" Y="-151.691" Z="0.262274" Mass="0.186397" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.391349" LCC2="1.38201" LCC3="-0.00705644" LCC4="0.0163963" MC1="-0.18966" MC2="0.669765" MC3="-0.00341977" MC4="0.00794616"/>
+     
+    <MacrocrossbowBolt-Node20 Type="MacroNode" X="177.777" Y="-151.653" Z="0.273955" Mass="0.139922" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.566291" LCC2="1.55814" LCC3="-0.00773004" LCC4="0.0158852" MC1="-0.206015" MC2="0.566845" MC3="-0.00281217" MC4="0.00577901"/>
+     
+    <MacrocrossbowBolt-Node21 Type="MacroNode" X="169.118" Y="-148.458" Z="0.262398" Mass="0.17846" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.391712" LCC2="1.41473" LCC3="-0.00707725" LCC4="-0.0159361" MC1="-0.181753" MC2="0.656427" MC3="-0.00328382" MC4="-0.00739426"/>
+     
+    <MacrocrossbowBolt-Node22 Type="MacroNode" X="179.333" Y="-141.695" Z="0.276401" Mass="0.119409" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.598312" LCC2="1.68995" LCC3="-0.00791311" LCC4="-0.0837296" MC1="-0.185754" MC2="0.524668" MC3="-0.00245673" MC4="-0.0259949"/>
+     
+    <MacrocrossbowBolt-Node23 Type="MacroNode" X="177.785" Y="-148.476" Z="0.274077" Mass="0.134933" Fixed="0" Visible="1" Selectable="1" NodesCount="4" ChildNode1="Ranged-Node3_1" ChildNode2="Ranged-Node2_1" ChildNode3="Ranged-Node4_1" ChildNode4="Ranged-Node1_1" LCC1="-0.566648" LCC2="1.59029" LCC3="-0.00775049" LCC4="-0.0158883" MC1="-0.198795" MC2="0.557914" MC3="-0.00271908" MC4="-0.00557404"/>
+     
+  </Nodes>
+   
+  <Edges>
+     
+    <ArrowEdge1 Type="Edge" Length="73.0813" WithSign="0" Fixed="0" Visible="1" Selectable="1" Collisible="0" Node1="MacrocrossbowBolt-Node6" Node2="MacrocrossbowBolt-Node10" Force="106.162" SubNodesCount="0" End1="MacrocrossbowBolt-Node6" End2="MacrocrossbowBolt-Node10" Radius="0" Margin1="0" Margin2="0"/>
+     
+  </Edges>
+   
+  <Figures>
+     
+    <Triangle-1 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node1" Node2="MacrocrossbowBolt-Node2" Node3="MacrocrossbowBolt-Node3"/>
+     
+    <Triangle-2 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node3" Node2="MacrocrossbowBolt-Node4" Node3="MacrocrossbowBolt-Node1"/>
+     
+    <Triangle-3 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node5" Node2="MacrocrossbowBolt-Node6" Node3="MacrocrossbowBolt-Node4"/>
+     
+    <Triangle-4 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node4" Node2="MacrocrossbowBolt-Node3" Node3="MacrocrossbowBolt-Node5"/>
+     
+    <Triangle-5 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node4" Node2="MacrocrossbowBolt-Node7" Node3="MacrocrossbowBolt-Node8"/>
+     
+    <Triangle-6 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node8" Node2="MacrocrossbowBolt-Node1" Node3="MacrocrossbowBolt-Node4"/>
+     
+    <Triangle-7 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node6" Node2="MacrocrossbowBolt-Node9" Node3="MacrocrossbowBolt-Node7"/>
+     
+    <Triangle-8 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node7" Node2="MacrocrossbowBolt-Node4" Node3="MacrocrossbowBolt-Node6"/>
+     
+    <Triangle-9 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node2" Node2="MacrocrossbowBolt-Node1" Node3="MacrocrossbowBolt-Node10"/>
+     
+    <Triangle-10 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node11" Node2="MacrocrossbowBolt-Node5" Node3="MacrocrossbowBolt-Node12"/>
+     
+    <Triangle-11 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node10" Node2="MacrocrossbowBolt-Node1" Node3="MacrocrossbowBolt-Node8"/>
+     
+    <Triangle-12 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node13" Node2="MacrocrossbowBolt-Node9" Node3="MacrocrossbowBolt-Node14"/>
+     
+    <Triangle-13 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node16" Node2="MacrocrossbowBolt-Node3" Node3="MacrocrossbowBolt-Node2"/>
+     
+    <Triangle-14 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node2" Node2="MacrocrossbowBolt-Node15" Node3="MacrocrossbowBolt-Node16"/>
+     
+    <Triangle-15 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node16" Node2="MacrocrossbowBolt-Node17" Node3="MacrocrossbowBolt-Node5"/>
+     
+    <Triangle-16 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node5" Node2="MacrocrossbowBolt-Node3" Node3="MacrocrossbowBolt-Node16"/>
+     
+    <Triangle-17 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node15" Node2="MacrocrossbowBolt-Node8" Node3="MacrocrossbowBolt-Node7"/>
+     
+    <Triangle-18 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node7" Node2="MacrocrossbowBolt-Node16" Node3="MacrocrossbowBolt-Node15"/>
+     
+    <Triangle-19 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node7" Node2="MacrocrossbowBolt-Node9" Node3="MacrocrossbowBolt-Node17"/>
+     
+    <Triangle-20 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node17" Node2="MacrocrossbowBolt-Node16" Node3="MacrocrossbowBolt-Node7"/>
+     
+    <Triangle-21 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node2" Node2="MacrocrossbowBolt-Node10" Node3="MacrocrossbowBolt-Node15"/>
+     
+    <Triangle-22 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node11" Node2="MacrocrossbowBolt-Node12" Node3="MacrocrossbowBolt-Node5"/>
+     
+    <Triangle-23 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node10" Node2="MacrocrossbowBolt-Node8" Node3="MacrocrossbowBolt-Node15"/>
+     
+    <Triangle-24 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node13" Node2="MacrocrossbowBolt-Node14" Node3="MacrocrossbowBolt-Node9"/>
+     
+    <Triangle-25 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node19" Node2="MacrocrossbowBolt-Node18" Node3="MacrocrossbowBolt-Node20"/>
+     
+    <Triangle-26 Type="Triangle" DoubleSided="-1" Node1="MacrocrossbowBolt-Node22" Node2="MacrocrossbowBolt-Node21" Node3="MacrocrossbowBolt-Node23"/>
+     
+  </Figures>
+   
+</Scene>

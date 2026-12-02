@@ -1,0 +1,67 @@
+{
+  "method": "Independent float64 NumPy/Numba reference, not Rust or Android execution; recovery integration not tested",
+  "body_pairs": 133,
+  "steps_per_case": 720,
+  "cases": [
+    {
+      "case": "center",
+      "lying_tick": 62,
+      "ready_tick": 85,
+      "com_y": 8.226,
+      "max_edge_error": 0.946,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "right_wall",
+      "lying_tick": 65,
+      "ready_tick": 88,
+      "com_y": 10.645,
+      "max_edge_error": 1.074,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "left_wall",
+      "lying_tick": 65,
+      "ready_tick": 88,
+      "com_y": 10.645,
+      "max_edge_error": 1.074,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "airborne",
+      "lying_tick": 89,
+      "ready_tick": 112,
+      "com_y": 8.257,
+      "max_edge_error": 1.125,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "poison_ko",
+      "lying_tick": 61,
+      "ready_tick": 84,
+      "com_y": 8.682,
+      "max_edge_error": 0.966,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "heavy_down",
+      "lying_tick": 22,
+      "ready_tick": 45,
+      "com_y": 8.29,
+      "max_edge_error": 0.868,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    }
+  ]
+}

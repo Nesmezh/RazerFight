@@ -1,0 +1,27 @@
+{
+  "scope": "XML timing and source settings, reconstructed runtime; no Android or Rust execution",
+  "source": {
+    "moves.xml": "9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14",
+    "internalSettings.xml": "c69865a003630d71feae3959c6bf741361c0e943abe43602a41a5bddd4d65148",
+    "tacticSettings.xml": "5b73c8974d2ebd8ca8cffa83e747bfddc9a5bfbac21bc23d0d2c837463f2371c"
+  },
+  "unity_time_manager": {
+    "file": "assets/bin/Data/globalgamemanagers",
+    "class_id": 5,
+    "path_id": 8,
+    "raw_hex": "8888883cabaaaa3e0000803f8fc2f53c",
+    "fixed_delta": 0.01666666567325592,
+    "time_scale": 1.0
+  },
+  "source_hz": 60,
+  "physics_hz": 120,
+  "timing_keys": 1493,
+  "ordinary_selected_verified": 580,
+  "ordinary_selected_fallback": 5,
+  "ranged_records_excluded": 10,
+  "idle_ranges": 40,
+  "reference_cases": 38958,
+  "weapon_preview_reference_cases": 1063438,
+  "rust_test_run": false,
+  "android_test_run": false
+}

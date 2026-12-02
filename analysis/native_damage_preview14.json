@@ -1,0 +1,241 @@
+{
+  "version": "0.20.0-preview14",
+  "il2cpp_sha256": "867371a7fb9cd8dfac18a29a949f74b2cb7a1f3de421e626e65b57e689d175aa",
+  "metadata_sha256": "2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2",
+  "perks_sha256": "53c569f799cb162dc59bc81a5600b2976f0b1bac96d0cb836f73fff5a8044bec",
+  "witnesses": {
+    "rng_state": {
+      "va": 30156612,
+      "words": [
+        "b9401008",
+        "5289cda9",
+        "72a838c9",
+        "5286072a",
+        "1b092908",
+        "12007908",
+        "b9001008",
+        "2a0803e0",
+        "d65f03c0"
+      ]
+    },
+    "rng_modulus": {
+      "va": 30156564,
+      "words": [
+        "52b00000",
+        "d65f03c0"
+      ]
+    },
+    "rng_unit": {
+      "va": 30568272,
+      "words": [
+        "97fe6dfd",
+        "2a0003f3",
+        "aa1f03e0",
+        "97fe6dee",
+        "f9400a88",
+        "b4000308",
+        "2a0003f4",
+        "aa0803e0",
+        "aa1f03e1",
+        "97fe6df4",
+        "2a0003f5",
+        "aa1f03e0",
+        "97fe6de5",
+        "2a0003f6",
+        "aa1f03e0",
+        "97fe6de2",
+        "1e230260",
+        "1e230281",
+        "1e2302a2",
+        "1e2302c3",
+        "a9424ff4",
+        "a94157f6",
+        "1e211800",
+        "1e231841",
+        "1e230002",
+        "1e221821",
+        "1e212800",
+        "f84307fe",
+        "d65f03c0"
+      ]
+    },
+    "rng_integer": {
+      "va": 30568804,
+      "words": [
+        "2a0103f3",
+        "4b010054",
+        "97ffff72",
+        "1e230281",
+        "1e210800",
+        "1e380008",
+        "1e390009",
+        "1e202008",
+        "1a894108",
+        "0b130100"
+      ]
+    },
+    "aspect_upper": {
+      "va": 50449648,
+      "words": [
+        "11000415"
+      ]
+    },
+    "aspect_draw": {
+      "va": 50449680,
+      "words": [
+        "2a1403e0",
+        "2a1503e1",
+        "aa1f03e2",
+        "97b3cb74"
+      ]
+    },
+    "aspect_level_sum": {
+      "va": 50449844,
+      "words": [
+        "2a1503e1",
+        "aa1f03e2",
+        "940a9b5f",
+        "0b140008"
+      ]
+    },
+    "alignment_raw": {
+      "va": 54237760,
+      "words": [
+        "1e202948",
+        "97fb12e1",
+        "bd402fe1",
+        "1e2e3908",
+        "1e21380d",
+        "360008b8"
+      ]
+    },
+    "alignment_min": {
+      "va": 54237944,
+      "words": [
+        "1e2a39e1",
+        "1e210901",
+        "1e2a09a2",
+        "1e212841",
+        "1e203821",
+        "1e2b2020",
+        "54fffbc5",
+        "4ea11c2b",
+        "2d0483ea",
+        "17ffffdb"
+      ]
+    },
+    "alignment_max": {
+      "va": 54238216,
+      "words": [
+        "1e2a39e1",
+        "1e210901",
+        "1e2a09a2",
+        "1e212841",
+        "1e202821",
+        "1e212160",
+        "54fffbc5",
+        "4ea11c2b",
+        "2d0483ea",
+        "17ffffdb"
+      ]
+    },
+    "modified_guard": {
+      "va": 54238356,
+      "words": [
+        "1e282160",
+        "540004cb",
+        "4a180008",
+        "37000488"
+      ]
+    },
+    "modified_pow": {
+      "va": 54238428,
+      "words": [
+        "2d432360",
+        "1e214161",
+        "1e2a1821",
+        "9429953a"
+      ]
+    },
+    "modified_log": {
+      "va": 54238472,
+      "words": [
+        "1e2839e0",
+        "1e2b0800",
+        "1e2039e0",
+        "1e281800",
+        "1e22c000",
+        "1e601001",
+        "aa1f03e0",
+        "97eb30f9",
+        "1e624000",
+        "1e20094b"
+      ]
+    },
+    "select_max": {
+      "va": 54238512,
+      "words": [
+        "b9401ac8",
+        "1e2b2120",
+        "1100075a",
+        "1e294d69",
+        "1e2c4dac",
+        "6b08035f",
+        "54ffe2cb",
+        "1400001b"
+      ]
+    },
+    "scale_tail": {
+      "va": 54268992,
+      "words": [
+        "14000001"
+      ]
+    },
+    "integer_override": {
+      "va": 55508408,
+      "words": [
+        "1e220000",
+        "aa1503e0",
+        "aa1f03e1",
+        "97faa973"
+      ]
+    },
+    "lifesteal_ratio": {
+      "va": 55499216,
+      "words": [
+        "97fab3f8",
+        "aa1303e0",
+        "aa1f03e1",
+        "4ea01c0a",
+        "97fab3f4",
+        "1e2202e1",
+        "1e210921",
+        "1e280821",
+        "1e201940",
+        "1e200820"
+      ]
+    }
+  },
+  "setter_direct_bl": [
+    51977552,
+    54109236,
+    54137564,
+    55487828,
+    55491060,
+    55491320,
+    55508420,
+    55534100,
+    55534328
+  ],
+  "literal": {
+    "name": "RandomAspect",
+    "got": 67869864,
+    "slot": 69289752,
+    "index": 11074
+  },
+  "limitations": [
+    "native seed and global draw ordering unknown",
+    "runtime alignment modifier dictionary and complete hit-event ordering unknown",
+    "special mode coefficients not recovered"
+  ]
+}
