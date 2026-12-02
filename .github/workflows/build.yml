@@ -5,10 +5,11 @@ on:
   release:
     types: [published]
   push:
-    branches: [main, master]
+    branches: [main, master, preview39-original-map]
     paths:
       - '.github/workflows/build.yml'
       - 'payload/**'
+      - 'patches/**'
       - 'Cargo.toml'
       - 'build.rs'
       - 'src/**'
@@ -22,6 +23,10 @@ on:
         type: string
         required: false
         default: 'v0.20.0-preview39'
+      original_apk_release_tag:
+        description: 'Optional private release containing the exact original SF2_mod.apk or SF2_mod.zip.NNN parts'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -65,7 +70,7 @@ jobs:
         id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag || '' }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag || (github.ref_name == 'preview39-original-map' && 'v0.20.0-preview39') || '' }}
           EVENT_NAME: ${{ github.event_name }}
         shell: bash
         run: |
@@ -270,10 +275,29 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_vs_boss.py"
+      - name: Fetch exact original APK for map recovery (only when provided)
+        if: steps.prepare.outputs.ready == 'true' && inputs.original_apk_release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORIGINAL_TAG: ${{ inputs.original_apk_release_tag }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/rf-original-apk"
+          mkdir -p "$dir"
+          gh release download "$ORIGINAL_TAG" --repo "$GITHUB_REPOSITORY" --pattern "SF2_mod.apk" --pattern "SF2_mod.zip.*" --dir "$dir" --clobber
+          echo "RF_ORIGINAL_APK=$dir" >> "$GITHUB_ENV"
       - name: Apply source-bound original map interface
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_original_map.py"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.prepare.outputs.ready == 'true'
+        with:
+          name: RazerFight-original-map-source-audit
+          path: |
+            ${{ steps.prepare.outputs.dir }}/analysis/original_map_recovery.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_map_port_report.json
+          if-no-files-found: warn
       - name: Rust unit tests (host) - FIX 5 with mandatory source patches
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
