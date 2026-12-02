@@ -24,9 +24,10 @@ on:
         required: false
         default: 'v0.20.0-preview39'
       original_apk_release_tag:
-        description: 'Optional private release containing the exact original SF2_mod.apk or SF2_mod.zip.NNN parts'
+        description: 'Private release containing original SF2_mod.apk or SF2_mod.zip.NNN parts'
         type: string
         required: false
+        default: 'original-apk'
 
 permissions:
   contents: read
@@ -275,17 +276,18 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_vs_boss.py"
-      - name: Fetch exact original APK for map recovery (only when provided)
-        if: steps.prepare.outputs.ready == 'true' && inputs.original_apk_release_tag != ''
+      - name: Fetch exact original APK for map recovery
+        if: steps.prepare.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          ORIGINAL_TAG: ${{ inputs.original_apk_release_tag }}
+          ORIGINAL_TAG: ${{ inputs.original_apk_release_tag || 'original-apk' }}
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/rf-original-apk"
           mkdir -p "$dir"
           gh release download "$ORIGINAL_TAG" --repo "$GITHUB_REPOSITORY" --pattern "SF2_mod.apk" --pattern "SF2_mod.zip.*" --dir "$dir" --clobber
           echo "RF_ORIGINAL_APK=$dir" >> "$GITHUB_ENV"
+          ls -lh "$dir"
       - name: Apply source-bound original map interface
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
@@ -297,7 +299,34 @@ jobs:
           path: |
             ${{ steps.prepare.outputs.dir }}/analysis/original_map_recovery.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_map_port_report.json
+            ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
+            ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
+      - name: Report exact map resource recovery and free original APK storage
+        if: always() && steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/rf-original-apk"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p=Path('analysis/original_map_recovery.json')
+          if not p.is_file():
+              raise SystemExit('Original map extraction report was not created')
+          d=json.loads(p.read_text())
+          assert d['original_apk_supplied'], 'Original APK was not supplied to recovery'
+          missing=d['unresolved']
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as out:
+              out.write('## Original map resource recovery\n')
+              out.write(f"Exact resource identities recovered: {len(d['recovered'])}\n\n")
+              out.write(f"Unresolved identities: {len(missing)}\n\n")
+              for name in missing: out.write(f'- {name}\n')
+              out.write('\nSee RazerFight-original-map-source-audit for images and source metadata.\n')
+          if missing:
+              print('::warning::Unresolved original map resources: '+', '.join(missing))
+          PY
       - name: Rust unit tests (host) - FIX 5 with mandatory source patches
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
