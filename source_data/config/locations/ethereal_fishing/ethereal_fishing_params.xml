@@ -1,0 +1,130 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Root Music="7" Color="0x0A0400" Wall="255" Floor="85" Width="1970" Height="512">
+<Layer Type="1" Factor="0.1" Atlas="background_1">
+    <Image X="0" Y="0" ClassName="background_1" Width="1310" Height="512" IsOpaque="1" />
+  </Layer>
+  <Layer Type="1" Factor="1" Atlas="chess_yard_atlas_layer3" Scaling="1">
+    <ParticleEffect X="0" Y="-400" ClassName="rain4" />
+    <SimpleEffect X="0" Y="164" Type="Picture" PictureLocation="local" ClassName="fog_tile_down" Width="1530" Height="96">
+      <Transparency Offset="0">
+        <Point Period="0.1" Value="74" Ease="-1" />
+        <Point Period="0.1" Value="80" Ease="1" />
+      </Transparency>
+    </SimpleEffect>
+  </Layer>
+  <Layer Type="1" Factor="1" Atlas="chess_yard_atlas_layer3" Scaling="1">
+    <ParticleEffect X="20" Y="-400" ClassName="rain4" />
+    <SimpleEffect X="0" Y="164" Type="Picture" PictureLocation="local" ClassName="fog_tile_down" Width="1530" Height="96">
+      <Transparency Offset="0">
+        <Point Period="0.1" Value="74" Ease="-1" />
+        <Point Period="0.1" Value="80" Ease="1" />
+      </Transparency>
+    </SimpleEffect>
+  </Layer>
+  <Layer Type="1" Factor="1" Atlas="chess_yard_atlas_layer3" Scaling="1">
+    <ParticleEffect X="40" Y="-400" ClassName="rain4" />
+    <SimpleEffect X="0" Y="164" Type="Picture" PictureLocation="local" ClassName="fog_tile_down" Width="1530" Height="96">
+      <Transparency Offset="0">
+        <Point Period="0.1" Value="74" Ease="-1" />
+        <Point Period="0.1" Value="80" Ease="1" />
+      </Transparency>
+    </SimpleEffect>
+  </Layer>
+  <Layer Type="1" Factor="1" Atlas="chess_yard_atlas_layer3" Scaling="1">
+    <ParticleEffect X="60" Y="-400" ClassName="rain4" />
+    <SimpleEffect X="0" Y="164" Type="Picture" PictureLocation="local" ClassName="fog_tile_down" Width="1530" Height="96">
+      <Transparency Offset="0">
+        <Point Period="0.1" Value="74" Ease="-1" />
+        <Point Period="0.1" Value="80" Ease="1" />
+      </Transparency>
+    </SimpleEffect>
+  </Layer>
+  <Layer Type="1" Factor="1" Atlas="chess_yard_atlas_layer3" Scaling="1">
+    <ParticleEffect X="80" Y="-400" ClassName="rain4" />
+    <SimpleEffect X="0" Y="164" Type="Picture" PictureLocation="local" ClassName="fog_tile_down" Width="1530" Height="96">
+      <Transparency Offset="0">
+        <Point Period="0.1" Value="74" Ease="-1" />
+        <Point Period="0.1" Value="80" Ease="1" />
+      </Transparency>
+    </SimpleEffect>
+  </Layer>
+  <Layer Type="1" Factor="1" Atlas="chess_yard_atlas_layer3" Scaling="1">
+    <ParticleEffect X="100" Y="-400" ClassName="rain4" />
+    <SimpleEffect X="0" Y="164" Type="Picture" PictureLocation="local" ClassName="fog_tile_down" Width="1530" Height="96">
+      <Transparency Offset="0">
+        <Point Period="0.1" Value="74" Ease="-1" />
+        <Point Period="0.1" Value="80" Ease="1" />
+      </Transparency>
+    </SimpleEffect>
+  </Layer>
+  <Layer Type="1" Factor="1" Atlas="chess_yard_atlas_layer3" Scaling="1">
+    <SimpleEffect X="0" Y="164" Type="Picture" PictureLocation="local" ClassName="fog_tile_down" Width="1530" Height="96">
+      <Transparency Offset="0">
+        <Point Period="0.1" Value="74" Ease="-1" />
+        <Point Period="0.1" Value="80" Ease="1" />
+      </Transparency>
+    </SimpleEffect>
+    <SimpleEffect X="-600" Y="-380" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="3" Offset="23" Width="14" Height="26">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="1.1" Y="0.1" />
+    </SimpleEffect>
+    <SimpleEffect X="-550" Y="-400" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="33" Width="14" Height="26">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="1.2" Y="0.15" />
+    </SimpleEffect>
+    <SimpleEffect X="-500" Y="-400" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="33" Width="14" Height="26">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="1.2" Y="0.15" />
+    </SimpleEffect>
+    <SimpleEffect X="-450" Y="-400" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="33" Width="14" Height="26">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="1.2" Y="0.15" />
+    </SimpleEffect>
+    <SimpleEffect X="-550" Y="-370" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="3" Offset="42" Width="14" Height="26">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="1.1" Y="0.2" />
+    </SimpleEffect>
+    <SimpleEffect X="-450" Y="-420" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="12" Width="14" Height="26">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="1.1" Y="0.2" />
+    </SimpleEffect>
+    <SimpleEffect X="-450" Y="-340" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="3" Offset="22" Width="14" Height="26">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="0.8" Y="0.2" />
+    </SimpleEffect>
+    <SimpleEffect X="-500" Y="-320" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="17" Width="14" Height="26">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="0.7" Y="0.2" />
+    </SimpleEffect>   
+  </Layer>
+    <Layer Type="1" Factor="1"  Scaling="1" Atlas="most">
+<Image X="0" Y="135" ClassName="most" Width="1510" Height="223" />
+</Layer>
+    <Layer Type="1" Factor="1"  Scaling="1" Atlas="0028_water_white">
+<Image X="93" Y="182" ClassName="0028_water_white" Width="1242" Height="146" />
+</Layer>
+  <Layer Type="2" Factor="1">
+    <ModelsViewer PlayerPositionX="830" PlayerPositionY="-290" EnemyPositionX="940" EnemyPositionY="-90" />
+  </Layer>
+<Layer Type="2" Factor="1" Atlas="external_perimeter_atlas_layer3">
+<Image X="0" Y="-20" ClassName="floor" Width="256" Height="50"/>
+        <Image X="-640" Y="189" ClassName="floor" Width="256" Height="50"/>
+        <Image X="-384" Y="189" ClassName="floor" Width="256" Height="50"/>
+        <Image X="-128" Y="189" ClassName="floor" Width="256" Height="50"/>
+        <Image X="128" Y="189" ClassName="floor" Width="256" Height="50"/>
+        <Image X="384" Y="189" ClassName="floor" Width="256" Height="50"/>
+        <Image X="640" Y="189" ClassName="floor" Width="256" Height="50"/>
+        <Image X="896" Y="189" ClassName="floor" Width="256" Height="50"/>
+        <Image X="-820.5" Y="20" ClassName="left" Width="615" Height="500"/>
+        <Image X="790.5" Y="20" ClassName="right" Width="415" Height="500"/>
+        <Image X="0" Y="377" ClassName="pixel_1" Width="2000" Height="360" Color="0x0A0400" IsOpaque="1" />
+        </Layer>      
+</Root>

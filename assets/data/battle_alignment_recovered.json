@@ -1,0 +1,1301 @@
+{
+  "targets": {
+    "WeaponDamage": 12.0,
+    "UnarmedDamage": 0.0,
+    "BodyDefense": 12.0,
+    "HeadDefense": 5.0,
+    "RangedDamage": 12.0,
+    "MagicDamage": 12.0,
+    "EnchantmentResistance": 12.0
+  },
+  "modified": {
+    "RangedDamage": {
+      "threshold": 0.0,
+      "apply_to_player": true,
+      "multiplier": 1.4,
+      "net_damage": 0.3
+    }
+  },
+  "stages": [
+    {
+      "source": "stages.xml",
+      "id": "Punchbag|Training|2",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "stages.xml",
+      "id": "Punchbag|Bosses|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_1|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_9|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_7|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_12|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_11|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_14|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_13|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_8|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_10|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_5|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_6|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_2|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_3|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_RAIDDEMONS|BOSS_4|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": -10.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_1|BOSS_1|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_1|BOSS_2|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_1|BOSS_3|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_1|BOSS_4|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_1|BOSS_5|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_1|BOSS_6|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_1|BOSS_7|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_1|BOSS_8|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_1|BOSS_9|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_1|BOSS_10|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_1|BOSS_11|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_1|BOSS_12|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_2|BOSS_1|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_2|BOSS_2|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_2|BOSS_3|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_2|BOSS_4|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_2|BOSS_5|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_2|BOSS_6|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_2|BOSS_7|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_3|BOSS_1|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_3|BOSS_2|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_3|BOSS_3|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_3|BOSS_4|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_3|BOSS_5|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_3|BOSS_6|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_4|BOSS_1|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_4|BOSS_2|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_4|BOSS_3|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_4|BOSS_4|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_4|BOSS_5|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_4|BOSS_6|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_5|BOSS_1|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_5|BOSS_2|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_5|BOSS_3|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_5|BOSS_4|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_5|BOSS_5|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_5|BOSS_6|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_5|C3_BOSS_TITAN_ECLIPSEMODE|7",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_6|BOSS_1|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_6|BOSS_2|1",
+      "rules": [
+        {
+          "priority": 1,
+          "weight": 1.0,
+          "shift": 0.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.965,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        },
+        {
+          "priority": 1,
+          "weight": 0.0,
+          "shift": 7.0,
+          "eclipse_enum": 2
+        }
+      ]
+    }
+  ],
+  "excluded": [
+    {
+      "source": "stages.xml",
+      "id": "Punchbag|Training|1",
+      "reason": "dummy"
+    },
+    {
+      "source": "stages.xml",
+      "id": "Lottery|Lotteries|Helm",
+      "reason": "not one authored opponent"
+    },
+    {
+      "source": "stages.xml",
+      "id": "Lottery|Lotteries|Armor",
+      "reason": "not one authored opponent"
+    },
+    {
+      "source": "stages.xml",
+      "id": "ZONE_1|Challenger|1",
+      "reason": "unresolved template Boss_RF2"
+    },
+    {
+      "source": "raid_stages_default.xml",
+      "id": "ZONE_BOSSES_RF2_5|C3_FightWithMay_ECLIPSEMODE|1",
+      "reason": "not one authored opponent"
+    }
+  ],
+  "source_sha256": {
+    "stages.xml": "63c2382d89c83fc7e82444078300a6bd2dbaff5d475e04663ba0abcfeed1989c",
+    "raid_stages_default.xml": "736d0554575961e9fd1d432eb1dc630fc5c6f14a9d111afe27940227732bf31f",
+    "internalSettings.xml": "c69865a003630d71feae3959c6bf741361c0e943abe43602a41a5bddd4d65148"
+  }
+}

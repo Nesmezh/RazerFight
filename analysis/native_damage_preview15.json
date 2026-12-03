@@ -1,0 +1,897 @@
+{
+  "il2cpp_sha256": "867371a7fb9cd8dfac18a29a949f74b2cb7a1f3de421e626e65b57e689d175aa",
+  "metadata_sha256": "2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2",
+  "perks_sha256": "53c569f799cb162dc59bc81a5600b2976f0b1bac96d0cb836f73fff5a8044bec",
+  "witnesses": {
+    "role_selection": {
+      "va": 50495368,
+      "words": [
+        "7100083f",
+        "540000a0",
+        "7100043f",
+        "54000061",
+        "9101e008",
+        "14000002",
+        "91020008"
+      ]
+    },
+    "apply_tag_and_flags": {
+      "va": 54712876,
+      "words": [
+        "97f2acee",
+        "7100101f",
+        "54fffec1",
+        "f9400288",
+        "f9400341",
+        "3944c10a",
+        "3944c029",
+        "6b09015f",
+        "540005e3",
+        "f9406508",
+        "8b090d08",
+        "f85f8108",
+        "eb01011f",
+        "54000541",
+        "b9405a61",
+        "aa1403e0",
+        "aa1f03e2",
+        "97efe946",
+        "aa0003f4",
+        "b40004e0",
+        "39404288",
+        "35000348",
+        "39404688",
+        "35000308",
+        "3900429b",
+        "bd407a60",
+        "910083e8",
+        "aa1f03e0",
+        "979d8eab",
+        "3dc00be0",
+        "b94033e8",
+        "3d8013e0",
+        "b90053e8",
+        "b9002688",
+        "3c814280",
+        "3900469b",
+        "bd407e60",
+        "910023e8",
+        "aa1f03e0",
+        "979d8ea0",
+        "3cc083e0",
+        "b9401be8",
+        "3d800be0",
+        "b90033e8",
+        "b9003a88",
+        "3c828280",
+        "17ffffca"
+      ]
+    },
+    "reset_flags": {
+      "va": 54714232,
+      "words": [
+        "39404288",
+        "35000068",
+        "39404688",
+        "34fffc28",
+        "3900429f",
+        "910083e8",
+        "1e2e1000",
+        "aa1f03e0",
+        "979d8d6c",
+        "3dc00be0",
+        "b94033e8",
+        "3d8013e0",
+        "b90053e8",
+        "b9002688",
+        "3c814280",
+        "3900469f",
+        "910023e8",
+        "1e2e1000",
+        "aa1f03e0",
+        "979d8d61",
+        "3cc083e0",
+        "b9401be8",
+        "3d800be0",
+        "b90033e8",
+        "b9003a88"
+      ]
+    },
+    "resistance_guard_and_scale": {
+      "va": 52218568,
+      "words": [
+        "2a0003f6",
+        "6b1d001a",
+        "54fffaaa",
+        "90007748",
+        "f9472d08",
+        "f9400100",
+        "b940e008",
+        "35000048",
+        "97a2a27f",
+        "aa1f03e0",
+        "9407f792",
+        "4ea01c0a",
+        "aa1f03e0",
+        "9407f78f",
+        "4b1603a8",
+        "4ea01c0b",
+        "1e220100",
+        "1e2a1800",
+        "943149a8",
+        "4ea01c0a",
+        "1e220340",
+        "1e2b1800",
+        "943149a4",
+        "1e200929",
+        "1e2a0908",
+        "17ffffbe",
+        "f94002e1",
+        "910083e0",
+        "97c6f21f",
+        "b4000293",
+        "aa1303e0",
+        "4ea91d20",
+        "aa1f03e1",
+        "9407365b",
+        "b40001f4",
+        "aa1403e0",
+        "4ea81d00",
+        "aa1f03e1",
+        "94073656"
+      ]
+    },
+    "actor_store_and_propagate": {
+      "va": 54109460,
+      "words": [
+        "910bd269",
+        "b90033e8",
+        "3d800be0",
+        "b9001128",
+        "3d800120",
+        "f9411a60",
+        "b4000200",
+        "90006915",
+        "f94286b5",
+        "2a1f03f4",
+        "b9401808",
+        "6b08029f",
+        "5400016a",
+        "f94002a2",
+        "2a1403e1",
+        "97cb2440",
+        "b40000c0",
+        "4ea81d00",
+        "97ffffd7"
+      ]
+    },
+    "hit_factor_reads": {
+      "va": 54134768,
+      "words": [
+        "97ffdc1b",
+        "7200001f",
+        "52800028",
+        "1a881501",
+        "aa1303e0",
+        "aa1f03e2",
+        "97f21de0",
+        "b4001100",
+        "b9402408",
+        "3cc14000",
+        "910043e0",
+        "aa1f03e1",
+        "b90023e8",
+        "3d8007e0",
+        "979fc37a",
+        "1e200908",
+        "910bd2a8",
+        "bd008be8",
+        "b9401109",
+        "3dc00100",
+        "910143e0",
+        "aa1f03e1",
+        "b90063e9",
+        "3d8017e0",
+        "979fc370",
+        "1e200908",
+        "910de2a8",
+        "bd008be8",
+        "b9401109",
+        "3dc00100",
+        "910143e0",
+        "aa1f03e1",
+        "b90063e9",
+        "3d8017e0",
+        "979fc366",
+        "1e200900",
+        "aa1503e0",
+        "bd008be0"
+      ]
+    }
+  },
+  "source_perks": {
+    "PERK_MAGMA_VOLCANO_SET": {
+      "set": {
+        "ZoneFrames": "450",
+        "DotFrames": "30",
+        "DotDmg": "2000",
+        "BonusDmg": "0.1",
+        "RegenAmount": "2000",
+        "IconActive": "SkillsEnch02.magma_active",
+        "IconBase": "SkillsEnch02.magma_base",
+        "MaxStrikeCount": "4",
+        "ResetTime": "600",
+        "ReceiveDmgModifier": "0.5",
+        "CriticalChance": "4000"
+      },
+      "triggers": [
+        {
+          "events": [
+            {
+              "tag": "RoundStageStart",
+              "Name": "Fight"
+            }
+          ],
+          "conditions": [],
+          "actions": [
+            {
+              "tag": "SetRangeVariable",
+              "Name": "StrikeCount",
+              "Value": "0",
+              "MinValue": "0",
+              "MaxValue": "_MaxStrikeCount"
+            },
+            {
+              "tag": "ModIcon",
+              "Name": "StrikeCount",
+              "Image": "_IconBase",
+              "MarkUsed": "false",
+              "ShowExpiration": "1"
+            },
+            {
+              "tag": "ApplyModEffect",
+              "Name": "StrikeCount",
+              "Type": "Stack",
+              "StackCount": "?Variable[StrikeCount]"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "IntervalStart",
+              "Type": "Attack"
+            }
+          ],
+          "conditions": [
+            "<ModExists Name=\"Magma\" Not=\"1\" />",
+            "<ModExists Name=\"StrikeCount\" />"
+          ],
+          "actions": [
+            {
+              "tag": "ModFlag",
+              "Player": "Me",
+              "Name": "WaitForStrike"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "IntervalEnd",
+              "Type": "Attack"
+            }
+          ],
+          "conditions": [
+            "<ModExists Name=\"WaitForStrike\" />",
+            "<ModExists Name=\"StrikeCount\" />",
+            "<Greater Value1=\"?Variable[StrikeCount]\" Value2=\"0\" />"
+          ],
+          "actions": [
+            {
+              "tag": "SetRangeVariable",
+              "Name": "StrikeCount",
+              "Value": "0"
+            },
+            {
+              "tag": "ClearMods",
+              "Name": "WaitForStrike"
+            },
+            {
+              "tag": "ClearMods",
+              "Name": "StrikeCount"
+            },
+            {
+              "tag": "ApplyModEffect",
+              "Name": "StrikeCount",
+              "Type": "Stack",
+              "StackCount": "?Variable[StrikeCount]"
+            },
+            {
+              "tag": "ApplyModEffect",
+              "Name": "StrikeCount",
+              "Type": "Pulse"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "HitPreCrit",
+              "Player": "Enemy",
+              "Block": "0"
+            }
+          ],
+          "conditions": [
+            "<ModExists Name=\"WaitForStrike\" />",
+            "<ModExists Name=\"MagmaActive\" Not=\"1\" />"
+          ],
+          "actions": [
+            {
+              "tag": "SetRangeVariable",
+              "Name": "StrikeCount",
+              "Value": "?Variable[StrikeCount] + 1"
+            },
+            {
+              "tag": "ApplyModEffect",
+              "Name": "StrikeCount",
+              "Type": "Stack",
+              "StackCount": "?Variable[StrikeCount]"
+            },
+            {
+              "tag": "ApplyModEffect",
+              "Name": "StrikeCount",
+              "Type": "Pulse"
+            },
+            {
+              "tag": "ClearMods",
+              "Name": "WaitForStrike"
+            },
+            {
+              "tag": "SetModFrames",
+              "Name": "StrikeCount",
+              "Frames": "_ResetTime",
+              "MarkUsed": "false"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "ModExpires",
+              "Player": "Me",
+              "Name": "StrikeCount"
+            }
+          ],
+          "conditions": [
+            "<Less Value1=\"?Variable[StrikeCount]\" Value2=\"_MaxStrikeCount\" />",
+            "<ModExists Player=\"Me\" Name=\"MagmaActive\" Not=\"1\" />"
+          ],
+          "actions": [
+            {
+              "tag": "ApplyModEffect",
+              "Name": "StrikeCount",
+              "Type": "Stack",
+              "StackCount": "?Variable[StrikeCount]"
+            },
+            {
+              "tag": "ApplyModEffect",
+              "Name": "StrikeCount",
+              "Type": "Pulse"
+            },
+            {
+              "tag": "ModIcon",
+              "Name": "StrikeCount",
+              "Image": "_IconBase",
+              "MarkUsed": "false",
+              "ShowExpiration": "1"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "PostHit",
+              "Player": "Enemy"
+            }
+          ],
+          "conditions": [
+            "<GreaterEqual Value1=\"?Variable[StrikeCount]\" Value2=\"_MaxStrikeCount\" />",
+            "<ModExists Player=\"Me\" Name=\"MagmaActive\" Not=\"1\" />"
+          ],
+          "actions": [
+            {
+              "tag": "ClearMods",
+              "Name": "StrikeCount"
+            },
+            {
+              "tag": "SetRangeVariable",
+              "Name": "StrikeCount",
+              "Value": "0"
+            },
+            {
+              "tag": "ModIcon",
+              "Name": "MagmaActive",
+              "Image": "_IconActive",
+              "MarkUsed": "true",
+              "Frames": "_ZoneFrames",
+              "ShowExpiration": "1"
+            },
+            {
+              "tag": "ModFlag",
+              "Name": "MagmaSFXStart",
+              "Frames": "1",
+              "Player": "Me"
+            },
+            {
+              "tag": "PerkArea",
+              "Name": "Magma",
+              "Player": "Me",
+              "Frames": "_ZoneFrames",
+              "Width": "660",
+              "Height": "244",
+              "FileName": "magic_volcano/mgc_volcano_magma_loop_vfx",
+              "PositionX": "?CoordX[Enemy,Nodes,NPivot]",
+              "ShiftY": "-118",
+              "TimeScale": "3"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "AreaEnter",
+              "Player": "Me",
+              "Name": "Magma"
+            }
+          ],
+          "conditions": [
+            "<ModExists Player=\"Enemy\" Name=\"MagmaArmor\" Not=\"1\" />"
+          ],
+          "actions": [
+            {
+              "tag": "ModFlag",
+              "Player": "Me",
+              "Name": "MagmaArmor"
+            },
+            {
+              "tag": "ModAttributes",
+              "Player": "Me",
+              "Name": "MagmaCrit",
+              "CriticalChance": "_CriticalChance"
+            },
+            {
+              "tag": "ModIcon",
+              "Name": "MagmaArmorIcon",
+              "Image": "SkillsEnch01.IconAdamantiumArmor",
+              "MarkUsed": "false"
+            },
+            {
+              "tag": "ModIcon",
+              "Name": "MagmaDamageIcon",
+              "Image": "SkillsEnch02.EmpoweredConterAttack",
+              "MarkUsed": "false"
+            },
+            {
+              "tag": "ModIcon",
+              "Name": "MagmaCritIcon",
+              "Image": "SkillsEnch01.IconCriticalChance",
+              "MarkUsed": "false"
+            },
+            {
+              "tag": "ShowDebugLine",
+              "LineName": "MagmaCrit",
+              "Text": "?PlayerAttribute[Me].CriticalChance",
+              "Color": "{0,255,0}"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "AreaExit",
+              "Player": "Me",
+              "Name": "Magma"
+            }
+          ],
+          "conditions": [
+            "<ModExists Name=\"MagmaArmor\" />"
+          ],
+          "actions": [
+            {
+              "tag": "ClearMods",
+              "Name": "MagmaArmor"
+            },
+            {
+              "tag": "ClearMods",
+              "Name": "MagmaCrit"
+            },
+            {
+              "tag": "ClearMods",
+              "Name": "MagmaArmorIcon"
+            },
+            {
+              "tag": "ClearMods",
+              "Name": "MagmaDamageIcon"
+            },
+            {
+              "tag": "ClearMods",
+              "Name": "MagmaCritIcon"
+            },
+            {
+              "tag": "ShowDebugLine",
+              "LineName": "MagmaCrit",
+              "Text": "?PlayerAttribute[Me].CriticalChance",
+              "Color": "{0,255,0}"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "EveryFrame",
+              "Step": "10"
+            }
+          ],
+          "conditions": [],
+          "actions": [
+            {
+              "tag": "ShowDebugLine",
+              "LineName": "MagmaCrit",
+              "Text": "?PlayerAttribute[Me].CriticalChance",
+              "Color": "{0,255,0}"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "AreaEnter",
+              "Player": "Enemy",
+              "Name": "Magma"
+            }
+          ],
+          "conditions": [
+            "<ModExists Player=\"Enemy\" Name=\"MagmaVurnerable\" Not=\"1\" />"
+          ],
+          "actions": [
+            {
+              "tag": "ModFlag",
+              "Player": "Enemy",
+              "Name": "MagmaVurnerable"
+            },
+            {
+              "tag": "ModIcon",
+              "Name": "MagmaVurnerableIcon",
+              "Player": "Enemy",
+              "Image": "Icons02.IconBlockBreaker",
+              "MarkUsed": "false"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "AreaExit",
+              "Player": "Enemy",
+              "Name": "Magma"
+            }
+          ],
+          "conditions": [
+            "<ModExists Player=\"Enemy\" Name=\"MagmaVurnerable\" />"
+          ],
+          "actions": [
+            {
+              "tag": "ClearMods",
+              "Player": "Enemy",
+              "Name": "MagmaVurnerable"
+            },
+            {
+              "tag": "ClearMods",
+              "Player": "Enemy",
+              "Name": "MagmaVurnerableIcon"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "HitPreCrit",
+              "Player": "Enemy"
+            }
+          ],
+          "conditions": [
+            "<ModExists Player=\"Enemy\" Name=\"MagmaVurnerable\" />"
+          ],
+          "actions": [
+            {
+              "tag": "ChangeAdditionalDamageValue",
+              "Player": "Me",
+              "Value": "0.1",
+              "Frames": "1"
+            },
+            {
+              "tag": "SetHit",
+              "Block": "0"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "PostHit",
+              "Player": "Me",
+              "Block": "0"
+            }
+          ],
+          "conditions": [
+            "<ModExists Player=\"Me\" Name=\"MagmaArmor\" />"
+          ],
+          "actions": [
+            {
+              "tag": "SetHit",
+              "Damage": "?Hit[].Damage * _ReceiveDmgModifier"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "ModExpires",
+              "Player": "Me",
+              "Name": "MagmaActive"
+            }
+          ],
+          "conditions": [
+            "<PerkStart />"
+          ],
+          "actions": [
+            {
+              "tag": "SetRangeVariable",
+              "Name": "StrikeCount",
+              "Value": "0"
+            },
+            {
+              "tag": "ModIcon",
+              "Name": "StrikeCount",
+              "Image": "_IconBase",
+              "MarkUsed": "false",
+              "ShowExpiration": "1"
+            },
+            {
+              "tag": "ApplyModEffect",
+              "Name": "StrikeCount",
+              "Type": "Stack",
+              "StackCount": "?Variable[StrikeCount]"
+            },
+            {
+              "tag": "ModFlag",
+              "Name": "MagmaSFXEnd",
+              "Frames": "1",
+              "Player": "Me"
+            },
+            {
+              "tag": "ShowDebugLine",
+              "LineName": "MagicDamageRecharge :",
+              "Text": "Test"
+            }
+          ]
+        }
+      ]
+    },
+    "PERK_KARCER_HUNGER_SET": {
+      "set": {
+        "HitsBeforBite": "4",
+        "OrbCoordY": "-200",
+        "OrbRadius": "50",
+        "AdditionalHungerDamage": "0.15",
+        "HungerHealFactor": "150000"
+      },
+      "triggers": [
+        {
+          "events": [
+            {
+              "tag": "RoundStageStart",
+              "Name": "Fight"
+            },
+            {
+              "tag": "ModExpires",
+              "Name": "ResetHungerIcon"
+            }
+          ],
+          "conditions": [
+            "<PerkStart />"
+          ],
+          "actions": [
+            {
+              "tag": "SetModVariable",
+              "Name": "HitsLeft",
+              "Value": "_HitsBeforBite"
+            },
+            {
+              "tag": "ModIcon",
+              "Name": "HitsCounterIcon",
+              "Image": "SkillsEnch02.EnchantmentKarcerHunger",
+              "ShowExpiration": "1",
+              "MarkUsed": "false"
+            },
+            {
+              "tag": "ApplyModEffect",
+              "Name": "HitsCounterIcon",
+              "Type": "Stack",
+              "StackCount": "?Variable[HitsLeft]"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "HitPostCrit",
+              "Player": "Enemy"
+            }
+          ],
+          "conditions": [
+            "<Greater Value1=\"?Variable[HitsLeft]\" Value2=\"1\" />"
+          ],
+          "actions": [
+            {
+              "tag": "SetModVariable",
+              "Name": "HitsLeft",
+              "Value": "?Variable[HitsLeft] - 1"
+            },
+            {
+              "tag": "ApplyModEffect",
+              "Name": "HitsCounterIcon",
+              "Type": "Stack",
+              "StackCount": "?Variable[HitsLeft]"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "HitPostCrit",
+              "Player": "Enemy"
+            }
+          ],
+          "conditions": [
+            "<Equal Value1=\"?Variable[HitsLeft]\" Value2=\"1\" />"
+          ],
+          "actions": [
+            {
+              "tag": "SetMovesVariable",
+              "Variable": "OrbCoordX",
+              "Value": "?CoordX[Enemy,Nodes,NPivot]"
+            },
+            {
+              "tag": "ModFlag",
+              "Name": "SpawnOrbOfHunger",
+              "Frames": "2"
+            },
+            {
+              "tag": "ModFlag",
+              "Name": "CheckForOrbTouch",
+              "Frames": "5"
+            },
+            {
+              "tag": "SetModVariable",
+              "Name": "HitsLeft",
+              "Value": "0"
+            },
+            {
+              "tag": "ClearMods",
+              "Name": "HitsCounterIcon"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "ModExpires",
+              "Name": "CheckForOrbTouch"
+            }
+          ],
+          "conditions": [
+            "<Operator Type=\"Or\">\n                    <LessEqual Value1=\"?Abs[?CoordX[Me,Nodes,NPivot]-?MovesVariable[OrbCoordX]]\" Value2=\"_OrbRadius\" Not=\"1\" />\n                    <LessEqual Value1=\"?CoordY[Me,Nodes,NPivot]\" Value2=\"_OrbCoordY\" Not=\"1\" />\n                </Operator>"
+          ],
+          "actions": [
+            {
+              "tag": "ModFlag",
+              "Name": "CheckForOrbTouch",
+              "Frames": "5"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "ModExpires",
+              "Name": "CheckForOrbTouch"
+            }
+          ],
+          "conditions": [
+            "<LessEqual Value1=\"?Abs[?CoordX[Me,Nodes,NPivot]-?MovesVariable[OrbCoordX]]\" Value2=\"_OrbRadius\" />",
+            "<LessEqual Value1=\"?CoordY[Me,Nodes,NPivot]\" Value2=\"_OrbCoordY\" />"
+          ],
+          "actions": [
+            {
+              "tag": "ModFlag",
+              "Name": "ResetHungerIcon",
+              "Frames": "1"
+            },
+            {
+              "tag": "ModFlag",
+              "Name": "RemoveOrbOfHunger",
+              "Frames": "1"
+            },
+            {
+              "tag": "ModFlag",
+              "Name": "OrbOfHungerEffectOn",
+              "Frames": "10"
+            },
+            {
+              "tag": "ModFlag",
+              "Name": "OrbBuffActive"
+            },
+            {
+              "tag": "ModAttributes",
+              "Player": "Me",
+              "RegenerationRate": "_HungerHealFactor",
+              "Frames": "1"
+            }
+          ]
+        },
+        {
+          "events": [
+            {
+              "tag": "HitPostCrit",
+              "Player": "Enemy"
+            }
+          ],
+          "conditions": [
+            "<PerkStart />",
+            "<ModExists Name=\"OrbBuffActive\" />",
+            "<ModExists Name=\"OrbOfHungerEffectOn\" Not=\"1\" />"
+          ],
+          "actions": [
+            {
+              "tag": "ClearMods",
+              "Name": "OrbBuffActive"
+            },
+            {
+              "tag": "ChangeAdditionalDamageValue",
+              "Player": "Me",
+              "Value": "_AdditionalHungerDamage",
+              "Frames": "1"
+            },
+            {
+              "tag": "SetHit",
+              "Block": "0"
+            },
+            {
+              "tag": "ModFlag",
+              "Name": "OrbOfHungerEffectOff",
+              "Frames": "1"
+            },
+            {
+              "tag": "MarkPerkAsUsed"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "xml_scan": {
+    "count": 846,
+    "matches": {
+      "RepeatFactor": [],
+      "FistsDamageMod": [],
+      "TrustFailed": []
+    }
+  },
+  "limits": [
+    "No native ARM execution or Rust runtime comparison.",
+    "Resistance requirement sources and role controller attachment not established for local fights.",
+    "Native AreaEnter/Exit overlap shape and event dispatch remain unresolved."
+  ]
+}

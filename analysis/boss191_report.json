@@ -1,0 +1,33 @@
+{
+  "scope": "Static source audit; runtime phase boundaries and generic IL2CPP controller not recovered.",
+  "raw_animation_resources": 19,
+  "raw_frames": 963,
+  "humanoid_moves": 19,
+  "humanoid_clips": 18,
+  "humanoid_frames": 937,
+  "additional_perks": 5,
+  "assistant_variants": 4,
+  "phase_source_xml": {
+    "BOSS_PERK_ADMIRAL_CANNONS": [
+      "<Trigger>\n            <Events>\n                <ModExpires Name=\"ActivateCannoneer\" />\n            </Events>\n            <Conditions>\n                <RoundStage Name=\"Fight\" />\n            </Conditions>\n            <Actions>\n                <SetTactic Name=\"Boss_Super_Can_Move\" />\n                <ModFlag Name=\"CannoneerReady\" />\n                <ModVariable Name=\"WaveLeft\" Value=\"_Waves / ?PlayerParameter[Me].HealthSegment\" />\n            </Actions>\n        </Trigger>"
+    ],
+    "PERK_BOSS_BUBBLES_FLAUROS": [
+      "<Trigger>\n            <Events>\n                <HealthSegmentChange />\n            </Events>\n            <Conditions>\n                <Equal Value1=\"?PlayerParameter[Me].HealthSegment\" Value2=\"2\" />\n                <ModExists Name=\"Check\" Not=\"1\" />\n            </Conditions>\n            <Actions>\n                <FightPhrase Phrase=\"loe2winterkanade24_bubbles_flauros_1\" Avatar=\"boss_flauros\" Frames=\"_Frames\" />\n                <ModFlag Name=\"Check\" Frames=\"_Frames\" />\n            </Actions>\n        </Trigger>",
+      "<Trigger>\n            <Events>\n                <HealthSegmentChange />\n            </Events>\n            <Conditions>\n                <Equal Value1=\"?PlayerParameter[Me].HealthSegment\" Value2=\"1\" />\n                <ModExists Name=\"Check\" Not=\"1\" />\n            </Conditions>\n            <Actions>\n                <FightPhrase Phrase=\"loe2winterkanade24_bubbles_flauros_2\" Avatar=\"boss_flauros\" Frames=\"_Frames\" />\n                <ModFlag Name=\"Check\" Frames=\"_Frames\" />\n            </Actions>\n        </Trigger>"
+    ],
+    "BOSS_PERK_BOSS_FLAUROS": [
+      "<Trigger>\n            <Events>\n                <PostHit Player=\"Me\" />\n            </Events>\n            <Conditions>\n                <RoundStage Name=\"Fight\" />\n                <Equal Value1=\"?PlayerParameter[Me].HealthSegment\" Value2=\"3\" />\n                <ModExists Player=\"Me\" Name=\"GhostMod\" />\n                <GreaterEqual Value1=\"?Variable[GhostModStacks]\" Value2=\"4\" />\n            </Conditions>\n            <Actions>\n                <ShowDebugLine LineName=\"Перегрев\" Text=\"вкл\" Color=\"{255,255,255}\" />\n                <ModIcon Name=\"FlaurosOverheat\" Image=\"Perks.Berserk\" ShowExpiration=\"1\" Frames=\"120\" />\n                <ModFlag Name=\"FlaurosOverheatEffectOn\" Frames=\"1\" />\n                <ModFlag Name=\"FlaurosOverheatEffectOff\" Frames=\"120\" />\n            </Actions>\n        </Trigger>",
+      "<Trigger>\n            <Events>\n                <PostHit Player=\"Me\" />\n            </Events>\n            <Conditions>\n                <RoundStage Name=\"Fight\" />\n                <Equal Value1=\"?PlayerParameter[Me].HealthSegment\" Value2=\"2\" />\n                <ModExists Player=\"Me\" Name=\"FlaurosOverheat\" Not=\"1\" />\n            </Conditions>\n            <Actions>\n                <ShowDebugLine LineName=\"Перегрев\" Text=\"вкл\" Color=\"{255,255,255}\" />\n                <ModIcon Name=\"FlaurosOverheat\" Image=\"Perks.Berserk\" ShowExpiration=\"1\" Frames=\"120\" />\n                <ModFlag Name=\"FlaurosOverheatEffectOn\" Frames=\"1\" />\n                <ModFlag Name=\"FlaurosOverheatEffectOff\" Frames=\"120\" />\n            </Actions>\n        </Trigger>",
+      "<Trigger>\n            <Events>\n                <HealthSegmentChange />\n            </Events>\n            <Conditions>\n                <Equal Value1=\"?PlayerParameter[Me].HealthSegment\" Value2=\"1\" />\n            </Conditions>\n            <Actions>\n                <ShowDebugLine LineName=\"Перегрев\" Text=\"вкл\" Color=\"{255,255,255}\" />\n                <ModIcon Name=\"FlaurosOverheat\" Image=\"Perks.Berserk\" ShowExpiration=\"1\" />\n                <ModFlag Name=\"FlaurosOverheatEffectOn\" Frames=\"1\" />\n            </Actions>\n        </Trigger>"
+    ]
+  },
+  "limitations": [
+    "Admiral readiness switches the tactic and requests the attack, but Boss_Super_Can_Move uses Standard profile fallback; exact HealthSegment thresholds and wave scaling are not recovered.",
+    "Flauros phase events are recorded, not executed: no imported active fight identified.",
+    "Titan rifle helper PERK_ASSISTANT_TITAN, other child types and generic original controller remain unimplemented.",
+    "Hoaxen 279-channel source kept intact; 24 extension channels mapped by pose correspondence, 188 channels not simulated.",
+    "Child collision handling is after main contacts; invulnerable helper is not a full additional independently playable actor.",
+    "Mine uses static lifetime and placement adaptation, not original general child controller.",
+    "No Rust compiler or Android runtime test in this environment."
+  ]
+}

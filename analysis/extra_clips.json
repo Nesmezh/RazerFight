@@ -1,0 +1,52 @@
+{
+  "throw_forward_a": {
+    "source": "assets/bin/Data/01aad86b131c35a438e13f598e431d0b",
+    "path_id": 1,
+    "sha256": "8b050d5fd589f87648a88cad472e32c038ca02127194fed46c95c6d6b95736cd"
+  },
+  "high_kick": {
+    "source": "assets/bin/Data/5740fb1073bb367418e3554973b0abc6",
+    "path_id": 1,
+    "sha256": "32b09ed148ac74e4d74c7dc0e296385a517a282657c548bfdbf6dcca7538c6e8"
+  },
+  "throw_through_the_back_v": {
+    "source": "assets/bin/Data/c08605c582e396047b96111d4eb6d14f",
+    "path_id": 1,
+    "sha256": "598b2ac0654243fc5887df7af425d1e58a312604993530335c53b02819863b15"
+  },
+  "throw_forward_v": {
+    "source": "assets/bin/Data/cbc1ee5922514d045a076c95b97c6f35",
+    "path_id": 1,
+    "sha256": "30a525da6311a1582c1e7b2a13f10947050b719f8afabeff95835381f1b69ebd"
+  },
+  "throw_through_the_back_a": {
+    "source": "assets/bin/Data/da991e5d92d844a49b9eccba807e92ce",
+    "path_id": 1,
+    "sha256": "f57ef1b86029b28a6bbca2ac515b878e7d7aa8986e151bdf206568e86afc9db1"
+  },
+  "front_jump_kick": {
+    "source": "assets/bin/Data/dc7a60f45ae0f4847b27187337c979d7",
+    "path_id": 1,
+    "sha256": "072518bfa4675b6c8383ff70e56f8b19364fead15fd6755e3efff79bd5f26e71"
+  },
+  "ranged_light_player": {
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS:CAB-2338067fac99767738c30c2c5c8e8eb1",
+    "path_id": -654480242522121450,
+    "sha256": "8dc93b98a79913cfb7717ce8ef6195388b7c1d79d56ed2c5d959db05f7f87108"
+  },
+  "fireball_player": {
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS:CAB-2338067fac99767738c30c2c5c8e8eb1",
+    "path_id": -92482562388271182,
+    "sha256": "98b748c9382dd2ccbaf13752d9635f28791afc185e2e7360f3fec9d1ebe9a5bf"
+  },
+  "magic_fire_splash_player": {
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS:CAB-2338067fac99767738c30c2c5c8e8eb1",
+    "path_id": 1698504939667729247,
+    "sha256": "b350540dba1666236c1c92a8ea9c440359a103ea552cc2ffe8c0b99ba90dd0e0"
+  },
+  "magic_fire_aura": {
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS:CAB-2338067fac99767738c30c2c5c8e8eb1",
+    "path_id": 8028812878038809975,
+    "sha256": "2e1c1576b276ab909c94d7d8c1a91b6fd820566c9db7486253a5d540ef291348"
+  }
+}

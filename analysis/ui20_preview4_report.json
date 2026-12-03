@@ -1,0 +1,27 @@
+{
+  "recipe_groups": 5,
+  "price_rows": 1275,
+  "price_level_checks": 2500,
+  "table_source_records": 2,
+  "leg_collision_edges": 6,
+  "source_mythic_conditions_checked": 3,
+  "reference_fps_modes": [
+    60,
+    120
+  ],
+  "scope": "XML, data, source assertions and Python reference arithmetic; no Rust/Android runtime",
+  "animation_audit": {
+    "scope": "Base APK assets/bin/Data serialized files inspected for class ID 74; existing bundle catalog checked for class 74",
+    "base_animation_clips": [
+      {
+        "source": "assets/bin/Data/cfd52ba30bbb9474eae939f0b9dfa7ee",
+        "path_id": 1,
+        "name": "SaleBtnAnim",
+        "bytes": 3324
+      }
+    ],
+    "cataloged_bundles": 146,
+    "cataloged_bundles_with_class74": 0,
+    "original_transition_curves_recovered": false
+  }
+}

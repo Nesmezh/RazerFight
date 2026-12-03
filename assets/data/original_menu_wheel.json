@@ -1,0 +1,65 @@
+{
+  "reference_canvas": [
+    2730,
+    1536
+  ],
+  "wheel_size": [
+    640.0,
+    114.0
+  ],
+  "scroll_path_id": 215,
+  "wheel_path_id": 211,
+  "parts": [
+    {
+      "path_id": 210,
+      "sprite": "CommonScrolls.MenuRoll_left",
+      "rect": [
+        0.08890624046325683,
+        0.0,
+        0.1578125,
+        1.0
+      ],
+      "flip_x": false
+    },
+    {
+      "path_id": 205,
+      "sprite": "CommonScrolls.MenuRoll_center",
+      "rect": [
+        0.24375,
+        0.0,
+        0.5125,
+        1.0
+      ],
+      "flip_x": false
+    },
+    {
+      "path_id": 226,
+      "sprite": "CommonScrolls.MenuRoll_left",
+      "rect": [
+        0.7561717987060547,
+        0.0,
+        0.1578125,
+        1.0
+      ],
+      "flip_x": true
+    }
+  ],
+  "button_path_id": 309,
+  "label_path_id": 218,
+  "button_rect": [
+    0.03515625,
+    0.0,
+    0.9296875,
+    1.0964912280701755
+  ],
+  "label_rect": [
+    0.24375,
+    0.0,
+    0.5125,
+    1.0
+  ],
+  "label_source": "menu",
+  "open_y": 0.9036458333333334,
+  "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+  "source_sha256": "0a8d25f0e17ad67da3971a235c21d07bcc97700f4d94b64173496c59beb0e14a"
+}

@@ -1,0 +1,3462 @@
+{
+  "actor": {
+    "BossHunter150": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 32,
+          "index": 0,
+          "kind": "Effect",
+          "name": "WaspSpeedSplitWingsEnd",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0526315789473684,
+            "looped": false,
+            "scale": [
+              1.35,
+              1.35
+            ],
+            "sequence": "mgc_wasp_speed_split_wings_end"
+          },
+          "rotation": 0.0,
+          "shift": [
+            140.0,
+            14.0
+          ],
+          "ttl": 80
+        }
+      ],
+      "first": 1,
+      "move": "HunterFly_150"
+    },
+    "BossHunter200": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 4,
+          "index": 0,
+          "kind": "Effect",
+          "name": "WaspSpeedSplitWingsStart",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0526315789473684,
+            "looped": false,
+            "scale": [
+              1.35,
+              1.35
+            ],
+            "sequence": "mgc_wasp_speed_split_wings_start"
+          },
+          "rotation": 0.0,
+          "shift": [
+            -70.0,
+            65.0
+          ],
+          "ttl": 50
+        },
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 32,
+          "index": 1,
+          "kind": "Effect",
+          "name": "WaspSpeedSplitWingsEnd",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0526315789473684,
+            "looped": false,
+            "scale": [
+              1.35,
+              1.35
+            ],
+            "sequence": "mgc_wasp_speed_split_wings_end"
+          },
+          "rotation": 0.0,
+          "shift": [
+            140.0,
+            14.0
+          ],
+          "ttl": 80
+        }
+      ],
+      "first": 1,
+      "move": "HunterFly_200"
+    },
+    "BossHunter300": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 4,
+          "index": 0,
+          "kind": "Effect",
+          "name": "WaspSpeedSplitWingsStartTwo",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0526315789473684,
+            "looped": false,
+            "scale": [
+              1.35,
+              1.35
+            ],
+            "sequence": "mgc_wasp_speed_split_wings_start_2"
+          },
+          "rotation": 0.0,
+          "shift": [
+            -75.0,
+            90.0
+          ],
+          "ttl": 57
+        },
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 32,
+          "index": 1,
+          "kind": "Effect",
+          "name": "WaspSpeedSplitWingsEnd",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0526315789473684,
+            "looped": false,
+            "scale": [
+              1.35,
+              1.35
+            ],
+            "sequence": "mgc_wasp_speed_split_wings_end"
+          },
+          "rotation": 0.0,
+          "shift": [
+            140.0,
+            14.0
+          ],
+          "ttl": 80
+        }
+      ],
+      "first": 1,
+      "move": "HunterFly_300"
+    },
+    "BossHunter370": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 39,
+          "index": 0,
+          "kind": "Effect",
+          "name": "WaspSpeedSplitWingsEnd",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0526315789473684,
+            "looped": false,
+            "scale": [
+              1.35,
+              1.35
+            ],
+            "sequence": "mgc_wasp_speed_split_wings_end"
+          },
+          "rotation": 0.0,
+          "shift": [
+            140.0,
+            14.0
+          ],
+          "ttl": 80
+        }
+      ],
+      "first": 1,
+      "move": "HunterFly_370"
+    },
+    "BossInvisibility": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 1,
+          "index": 1,
+          "kind": "Effect",
+          "name": "InvisibilityCloakStart",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0,
+            "looped": false,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "sequence": "mgc_magic_invisible_start"
+          },
+          "rotation": 0.0,
+          "shift": [
+            -30.0,
+            110.0
+          ],
+          "ttl": 64
+        },
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 8,
+          "index": 2,
+          "kind": "Effect",
+          "name": "InvisibilityCloakEnd",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0,
+            "looped": false,
+            "scale": [
+              1.6,
+              1.6
+            ],
+            "sequence": "mgc_magic_invisible_end"
+          },
+          "rotation": 0.0,
+          "shift": [
+            40.0,
+            100.0
+          ],
+          "ttl": 136
+        }
+      ],
+      "first": 1,
+      "move": "InvisibilityCloakPlayer"
+    },
+    "BossPowerField": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": true,
+          "event": "Frame",
+          "follow": false,
+          "frame": 13,
+          "index": 1,
+          "kind": "Effect",
+          "name": "ElectroEffect",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0,
+            "looped": false,
+            "scale": [
+              0.75,
+              0.75
+            ],
+            "sequence": "mgc_effect_shocker"
+          },
+          "rotation": 0.0,
+          "shift": [
+            0.0,
+            0.0
+          ],
+          "ttl": 120
+        }
+      ],
+      "first": 1,
+      "move": "GateKeeperPowerField"
+    },
+    "BossTeleport": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 13,
+          "index": 1,
+          "kind": "Effect",
+          "name": "WidowTeleportationStart",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.3333333333333333,
+            "looped": false,
+            "scale": [
+              1.3,
+              1.3
+            ],
+            "sequence": "mgc_widow_teleportation_start"
+          },
+          "rotation": 0.0,
+          "shift": [
+            54.0,
+            73.0
+          ],
+          "ttl": 87
+        }
+      ],
+      "first": 1,
+      "move": "WidowTeleportationStart"
+    },
+    "BossWasp150": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 32,
+          "index": 1,
+          "kind": "Effect",
+          "name": "WaspSpeedSplitWingsEnd",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0526315789473684,
+            "looped": false,
+            "scale": [
+              1.35,
+              1.35
+            ],
+            "sequence": "mgc_wasp_speed_split_wings_end"
+          },
+          "rotation": 0.0,
+          "shift": [
+            140.0,
+            14.0
+          ],
+          "ttl": 80
+        }
+      ],
+      "first": 1,
+      "move": "WaspFly_150"
+    },
+    "BossWasp200": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 4,
+          "index": 1,
+          "kind": "Effect",
+          "name": "WaspSpeedSplitWingsStart",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0526315789473684,
+            "looped": false,
+            "scale": [
+              1.35,
+              1.35
+            ],
+            "sequence": "mgc_wasp_speed_split_wings_start"
+          },
+          "rotation": 0.0,
+          "shift": [
+            -70.0,
+            65.0
+          ],
+          "ttl": 50
+        },
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 32,
+          "index": 2,
+          "kind": "Effect",
+          "name": "WaspSpeedSplitWingsEnd",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0526315789473684,
+            "looped": false,
+            "scale": [
+              1.35,
+              1.35
+            ],
+            "sequence": "mgc_wasp_speed_split_wings_end"
+          },
+          "rotation": 0.0,
+          "shift": [
+            140.0,
+            14.0
+          ],
+          "ttl": 80
+        }
+      ],
+      "first": 1,
+      "move": "WaspFly_200"
+    },
+    "BossWasp300": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 4,
+          "index": 1,
+          "kind": "Effect",
+          "name": "WaspSpeedSplitWingsStartTwo",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0526315789473684,
+            "looped": false,
+            "scale": [
+              1.35,
+              1.35
+            ],
+            "sequence": "mgc_wasp_speed_split_wings_start_2"
+          },
+          "rotation": 0.0,
+          "shift": [
+            -75.0,
+            90.0
+          ],
+          "ttl": 57
+        },
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 32,
+          "index": 2,
+          "kind": "Effect",
+          "name": "WaspSpeedSplitWingsEnd",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0526315789473684,
+            "looped": false,
+            "scale": [
+              1.35,
+              1.35
+            ],
+            "sequence": "mgc_wasp_speed_split_wings_end"
+          },
+          "rotation": 0.0,
+          "shift": [
+            140.0,
+            14.0
+          ],
+          "ttl": 80
+        }
+      ],
+      "first": 1,
+      "move": "WaspFly_300"
+    },
+    "BossWasp370": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 39,
+          "index": 1,
+          "kind": "Effect",
+          "name": "WaspSpeedSplitWingsEnd",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0526315789473684,
+            "looped": false,
+            "scale": [
+              1.35,
+              1.35
+            ],
+            "sequence": "mgc_wasp_speed_split_wings_end"
+          },
+          "rotation": 0.0,
+          "shift": [
+            140.0,
+            14.0
+          ],
+          "ttl": 80
+        }
+      ],
+      "first": 1,
+      "move": "WaspFly_370"
+    },
+    "Cards": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 1,
+          "index": 8,
+          "kind": "Effect",
+          "name": "CardStart",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.4285714285714286,
+            "looped": false,
+            "scale": [
+              0.5,
+              0.5
+            ],
+            "sequence": "mgc_hw24_cards_start_vfx"
+          },
+          "rotation": 0.0,
+          "shift": [
+            100.0,
+            50.0
+          ],
+          "ttl": 68
+        },
+        {
+          "event": "Frame",
+          "frame": 16,
+          "index": 9,
+          "kind": "StopEffect",
+          "name": "CardStart"
+        }
+      ],
+      "first": 1,
+      "move": "MagicCardsPlayer"
+    },
+    "Earthquake": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 22,
+          "index": 3,
+          "kind": "Effect",
+          "name": "ButcherEarthquake",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0,
+            "looped": false,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "sequence": "mgc_effect_fall"
+          },
+          "rotation": 0.0,
+          "shift": [
+            40.0,
+            -40.0
+          ],
+          "ttl": 128
+        }
+      ],
+      "first": 1,
+      "move": "ButcherEarthquakePlayer"
+    },
+    "GroundPunch": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 13,
+          "index": 3,
+          "kind": "Effect",
+          "name": "ButcherEarthquake",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0,
+            "looped": false,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "sequence": "mgc_effect_fall"
+          },
+          "rotation": 0.0,
+          "shift": [
+            120.0,
+            -40.0
+          ],
+          "ttl": 128
+        }
+      ],
+      "first": 2,
+      "move": "GroundPunchPlayer"
+    },
+    "HermitStorm": {
+      "commands": [
+        {
+          "anchor": 27,
+          "background": true,
+          "event": "Frame",
+          "follow": true,
+          "frame": 19,
+          "index": 1,
+          "kind": "Effect",
+          "name": "HermitStormLevitation",
+          "part": "NStomach",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0,
+            "looped": true,
+            "scale": [
+              1.5,
+              1.5
+            ],
+            "sequence": "mgc_effect_levitation_middle"
+          },
+          "rotation": 0.0,
+          "shift": [
+            3.0,
+            15.0
+          ],
+          "ttl": 116
+        },
+        {
+          "event": "Hit",
+          "frame": null,
+          "index": 2,
+          "kind": "StopEffect",
+          "name": "HermitStormLevitation"
+        }
+      ],
+      "first": 1,
+      "move": "HermitStormPlayer"
+    },
+    "MagicThorns": {
+      "commands": [
+        {
+          "anchor": 27,
+          "background": false,
+          "event": "Frame",
+          "follow": true,
+          "frame": 15,
+          "index": 2,
+          "kind": "Effect",
+          "name": "MagicThornsStart",
+          "part": "NStomach",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 0.6666666666666666,
+            "looped": false,
+            "scale": [
+              1.6,
+              1.6
+            ],
+            "sequence": "mgc_forest_magic_start_vfx"
+          },
+          "rotation": 0.0,
+          "shift": [
+            3.0,
+            15.0
+          ],
+          "ttl": 150
+        },
+        {
+          "anchor": 27,
+          "background": false,
+          "event": "Frame",
+          "follow": true,
+          "frame": 40,
+          "index": 3,
+          "kind": "Effect",
+          "name": "MagicThornsLoop",
+          "part": "NStomach",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 0.6666666666666666,
+            "looped": true,
+            "scale": [
+              1.6,
+              1.6
+            ],
+            "sequence": "mgc_forest_magic_loop_vfx"
+          },
+          "rotation": 0.0,
+          "shift": [
+            3.0,
+            15.0
+          ],
+          "ttl": 6
+        },
+        {
+          "anchor": 27,
+          "background": true,
+          "event": "Frame",
+          "follow": true,
+          "frame": 40,
+          "index": 4,
+          "kind": "Effect",
+          "name": "MagicThornsBG",
+          "part": "NStomach",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 0.6666666666666666,
+            "looped": true,
+            "scale": [
+              1.6,
+              1.6
+            ],
+            "sequence": "mgc_forest_magic_background_vfx"
+          },
+          "rotation": 0.0,
+          "shift": [
+            3.0,
+            15.0
+          ],
+          "ttl": 144
+        }
+      ],
+      "first": 1,
+      "move": "MagicThornsPlayer"
+    },
+    "MindThrow": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": true,
+          "frame": 3,
+          "index": 5,
+          "kind": "Effect",
+          "name": "MindThrowShield",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.3333333333333333,
+            "looped": true,
+            "scale": [
+              1.5,
+              1.5
+            ],
+            "sequence": "mgc_effect_shield_hex"
+          },
+          "rotation": 0.0,
+          "shift": [
+            0.0,
+            50.0
+          ],
+          "ttl": 93
+        },
+        {
+          "event": "Hit",
+          "frame": null,
+          "index": 6,
+          "kind": "StopEffect",
+          "name": "MindThrowShield"
+        },
+        {
+          "event": "AnimationEnd",
+          "frame": null,
+          "index": 7,
+          "kind": "StopEffect",
+          "name": "MindThrowShield"
+        }
+      ],
+      "first": 1,
+      "move": "MindThrowPlayer"
+    },
+    "MindThrowNormal": {
+      "commands": [
+        {
+          "anchor": 42,
+          "background": false,
+          "event": "Frame",
+          "follow": true,
+          "frame": 1,
+          "index": 0,
+          "kind": "Effect",
+          "name": "MindThrowStart",
+          "part": "NFingertipsS_1",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 1.0,
+            "looped": false,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "sequence": "mgc_magic_mind_throw_start"
+          },
+          "rotation": 0.0,
+          "shift": [
+            0.0,
+            5.0
+          ],
+          "ttl": 320
+        },
+        {
+          "anchor": 1,
+          "background": false,
+          "event": "Frame",
+          "follow": true,
+          "frame": 2,
+          "index": 1,
+          "kind": "Effect",
+          "name": "MindThrowMiddle",
+          "part": "NNeck",
+          "player": "Enemy",
+          "profile": {
+            "clock_rate": 0.5714285714285714,
+            "looped": false,
+            "scale": [
+              0.8,
+              0.8
+            ],
+            "sequence": "mgc_magic_mind_throw_middle"
+          },
+          "rotation": 0.0,
+          "shift": [
+            5.0,
+            10.0
+          ],
+          "ttl": 301
+        },
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 47,
+          "index": 2,
+          "kind": "Effect",
+          "name": "MindThrowEnd",
+          "part": "NPivot",
+          "player": "Enemy",
+          "profile": {
+            "clock_rate": 1.0,
+            "looped": false,
+            "scale": [
+              1.5,
+              1.5
+            ],
+            "sequence": "mgc_magic_mind_throw_end"
+          },
+          "rotation": 0.0,
+          "shift": [
+            -52.0,
+            63.0
+          ],
+          "ttl": 120
+        },
+        {
+          "event": "Frame",
+          "frame": 5,
+          "index": 3,
+          "kind": "StopEffect",
+          "name": "MindThrowShield"
+        }
+      ],
+      "first": 1,
+      "move": "MindThrowPlayer2"
+    },
+    "RatWave": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 21,
+          "index": 1,
+          "kind": "Effect",
+          "name": "RatWaveStart",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 0.47619047619047616,
+            "looped": false,
+            "scale": [
+              1.2,
+              1.2
+            ],
+            "sequence": "mgc_rat_wave_start"
+          },
+          "rotation": 0.0,
+          "shift": [
+            220.0,
+            20.0
+          ],
+          "ttl": 84
+        }
+      ],
+      "first": 2,
+      "move": "RatWavePlayer"
+    },
+    "Sphere3": {
+      "commands": [
+        {
+          "anchor": 18,
+          "background": false,
+          "event": "Frame",
+          "follow": false,
+          "frame": 19,
+          "index": 0,
+          "kind": "Effect",
+          "name": "Sphere3Start",
+          "part": "NPivot",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 0.5,
+            "looped": false,
+            "scale": [
+              0.75,
+              0.75
+            ],
+            "sequence": "mgc_magic_big_sphere_start"
+          },
+          "rotation": 0.0,
+          "shift": [
+            95.0,
+            15.0
+          ],
+          "ttl": 80
+        }
+      ],
+      "first": 1,
+      "move": "RaidChargeSphere3Player"
+    },
+    "WarWhirl": {
+      "commands": [
+        {
+          "anchor": 27,
+          "background": false,
+          "event": "Frame",
+          "follow": true,
+          "frame": 3,
+          "index": 0,
+          "kind": "Effect",
+          "name": "MagicWarWhirlffectStart",
+          "part": "NStomach",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 0.6666666666666666,
+            "looped": false,
+            "scale": [
+              1.5,
+              1.5
+            ],
+            "sequence": "mgc_war_ability_start"
+          },
+          "rotation": 0.0,
+          "shift": [
+            3.0,
+            15.0
+          ],
+          "ttl": 66
+        },
+        {
+          "anchor": 27,
+          "background": false,
+          "event": "Frame",
+          "follow": true,
+          "frame": 13,
+          "index": 1,
+          "kind": "Effect",
+          "name": "MagicWarWhirlffectMiddle",
+          "part": "NStomach",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 2.0,
+            "looped": true,
+            "scale": [
+              1.5,
+              1.5
+            ],
+            "sequence": "mgc_war_ability_middle"
+          },
+          "rotation": 0.0,
+          "shift": [
+            3.0,
+            15.0
+          ],
+          "ttl": 44
+        },
+        {
+          "event": "Frame",
+          "frame": 60,
+          "index": 2,
+          "kind": "StopEffect",
+          "name": "MagicWarWhirlffectMiddle"
+        },
+        {
+          "anchor": 27,
+          "background": false,
+          "event": "Frame",
+          "follow": true,
+          "frame": 60,
+          "index": 3,
+          "kind": "Effect",
+          "name": "MagicWarWhirlffectMiddle",
+          "part": "NStomach",
+          "player": "Me",
+          "profile": {
+            "clock_rate": 0.6666666666666666,
+            "looped": false,
+            "scale": [
+              1.5,
+              1.5
+            ],
+            "sequence": "mgc_war_ability_end"
+          },
+          "rotation": 0.0,
+          "shift": [
+            3.0,
+            15.0
+          ],
+          "ttl": 102
+        },
+        {
+          "event": "AnimationEnd",
+          "frame": null,
+          "index": 5,
+          "kind": "StopEffect",
+          "name": "MagicWarWhirlffectMiddle"
+        },
+        {
+          "event": "Hit",
+          "frame": null,
+          "index": 6,
+          "kind": "StopEffect",
+          "name": "MagicWarWhirlffectMiddle"
+        }
+      ],
+      "first": 1,
+      "move": "MagicWarAbilityPlayer"
+    }
+  },
+  "child": {
+    "EnergyBall": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 2,
+              "index": 21,
+              "kind": "Effect",
+              "name": "FireballStart",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_energy_ball_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 100
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationEnd",
+              "follow": true,
+              "frame": null,
+              "index": 22,
+              "kind": "Effect",
+              "name": "FireballMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_energy_ball_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 60
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 26,
+              "kind": "Effect",
+              "name": "FireballEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_energy_ball1_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 68
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 27,
+              "kind": "Effect",
+              "name": "EnergyballDust",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_energy_ball2_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                -35.0
+              ],
+              "ttl": 60
+            }
+          ],
+          "duration": 30,
+          "first": 2,
+          "move": "FireballStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 9,
+              "kind": "Effect",
+              "name": "FireballEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_energy_ball1_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 68
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 10,
+              "kind": "Effect",
+              "name": "EnergyballDust",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_energy_ball2_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                -35.0
+              ],
+              "ttl": 60
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "FireballMiddle"
+        }
+      ]
+    },
+    "FireBall": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 2,
+              "index": 0,
+              "kind": "Effect",
+              "name": "FireballStart",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_fireball_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 88
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationEnd",
+              "follow": true,
+              "frame": null,
+              "index": 1,
+              "kind": "Effect",
+              "name": "FireballMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_fireball_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 40
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 5,
+              "kind": "Effect",
+              "name": "FireballEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_fireball_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 116
+            }
+          ],
+          "duration": 30,
+          "first": 2,
+          "move": "FireballStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 2,
+              "kind": "Effect",
+              "name": "FireballEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_fireball_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 116
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "FireballMiddle"
+        }
+      ]
+    },
+    "IceBall": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 2,
+              "index": 13,
+              "kind": "Effect",
+              "name": "FireballStart",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_ice_ball_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 88
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationEnd",
+              "follow": true,
+              "frame": null,
+              "index": 14,
+              "kind": "Effect",
+              "name": "FireballMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_ice_ball_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 36
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 15,
+              "kind": "Effect",
+              "name": "FireballEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "mgc_magic_ice_ball_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                30.0,
+                0.0
+              ],
+              "ttl": 112
+            }
+          ],
+          "duration": 30,
+          "first": 2,
+          "move": "FireballStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 3,
+              "kind": "Effect",
+              "name": "FireballEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "mgc_magic_ice_ball_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                30.0,
+                0.0
+              ],
+              "ttl": 112
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "FireballMiddle"
+        }
+      ]
+    },
+    "IcePins": {
+      "repeat_from": 0,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationStart",
+              "follow": false,
+              "frame": null,
+              "index": 0,
+              "kind": "Effect",
+              "name": "IcePinsMiddle_1",
+              "part": "MassBomb-MacroNode1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_ice_pins_middle_1"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                85.0
+              ],
+              "ttl": 120
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 4,
+              "kind": "Effect",
+              "name": "IcePinsEnd",
+              "part": "MassBomb-MacroNode1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  2.0,
+                  2.0
+                ],
+                "sequence": "mgc_magic_ice_pins_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                130.0,
+                150.0
+              ],
+              "ttl": 200
+            }
+          ],
+          "duration": 8,
+          "first": 1,
+          "move": "IcePinsMiddle_1"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationStart",
+              "follow": false,
+              "frame": null,
+              "index": 0,
+              "kind": "Effect",
+              "name": "IcePinsMiddle",
+              "part": "MassBomb-MacroNode1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_ice_pins_middle_2"
+              },
+              "rotation": 0.0,
+              "shift": [
+                15.0,
+                95.0
+              ],
+              "ttl": 140
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 4,
+              "kind": "Effect",
+              "name": "IcePinsEnd",
+              "part": "MassBomb-MacroNode1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  2.0,
+                  2.0
+                ],
+                "sequence": "mgc_magic_ice_pins_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                130.0,
+                150.0
+              ],
+              "ttl": 200
+            }
+          ],
+          "duration": 8,
+          "first": 1,
+          "move": "IcePinsMiddle_2"
+        }
+      ]
+    },
+    "LagoonBall": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 1,
+              "index": 0,
+              "kind": "Effect",
+              "name": "LagoonBallStart",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 2.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "magic_lagoon_ball_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 126
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 13,
+              "index": 1,
+              "kind": "Effect",
+              "name": "LagoonBallMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "magic_lagoon_ball_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                20.0
+              ],
+              "ttl": 24
+            },
+            {
+              "event": "AnimationEnd",
+              "frame": null,
+              "index": 2,
+              "kind": "StopFollowEffect",
+              "name": "LagoonBallStart"
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 6,
+              "kind": "Effect",
+              "name": "LagoonBallEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "magic_lagoon_ball_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                10.0
+              ],
+              "ttl": 120
+            }
+          ],
+          "duration": 30,
+          "first": 1,
+          "move": "LagoonBallStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 2,
+              "kind": "Effect",
+              "name": "WLagoonBallEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "magic_lagoon_ball_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                10.0
+              ],
+              "ttl": 120
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "LagoonBallMiddle"
+        }
+      ]
+    },
+    "LightningArrow": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 1,
+              "index": 0,
+              "kind": "Effect",
+              "name": "LightningArrowStart",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_lightning_arrow_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 96
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 14,
+              "index": 1,
+              "kind": "Effect",
+              "name": "LightningArrowMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_lightning_arrow_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 20
+            },
+            {
+              "event": "AnimationEnd",
+              "frame": null,
+              "index": 2,
+              "kind": "StopFollowEffect",
+              "name": "LightningArrowStart"
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 5,
+              "kind": "Effect",
+              "name": "LightningArrowEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.55,
+                  1.55
+                ],
+                "sequence": "mgc_magic_lightning_arrow_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 112
+            }
+          ],
+          "duration": 34,
+          "first": 1,
+          "move": "LightningArrowStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 2,
+              "kind": "Effect",
+              "name": "LightningArrowEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_lightning_arrow_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 112
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "LightningArrowMiddle"
+        }
+      ]
+    },
+    "MagicBomb": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 2,
+              "index": 0,
+              "kind": "Effect",
+              "name": "MagicBombStart",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_bomb_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 80
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationEnd",
+              "follow": true,
+              "frame": null,
+              "index": 1,
+              "kind": "Effect",
+              "name": "MagicBombMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_bomb_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 24
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 6,
+              "kind": "Effect",
+              "name": "MagicBombEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.4,
+                  1.4
+                ],
+                "sequence": "mgc_magic_bomb_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 124
+            }
+          ],
+          "duration": 30,
+          "first": 2,
+          "move": "MagicBombStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 2,
+              "kind": "Effect",
+              "name": "MagicBombEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_bomb_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 124
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "MagicBombMiddle"
+        }
+      ]
+    },
+    "MagicWave": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 6,
+              "index": 0,
+              "kind": "Effect",
+              "name": "MagicWaveStart",
+              "part": "Magic-Node3_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_wave_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 92
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationEnd",
+              "follow": true,
+              "frame": null,
+              "index": 1,
+              "kind": "Effect",
+              "name": "MagicWaveMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_wave_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                -50.0,
+                0.0
+              ],
+              "ttl": 4
+            },
+            {
+              "event": "AnimationEnd",
+              "frame": null,
+              "index": 2,
+              "kind": "StopFollowEffect",
+              "name": "MagicWaveStart"
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 6,
+              "kind": "Effect",
+              "name": "MagicWaveEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_wave_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 80
+            }
+          ],
+          "duration": 24,
+          "first": 1,
+          "move": "MagicWaveStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 2,
+              "kind": "Effect",
+              "name": "MagicWaveEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_wave_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 80
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "MagicWaveMiddle"
+        }
+      ]
+    },
+    "MagicWindWave": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "event": "AnimationEnd",
+              "frame": null,
+              "index": 2,
+              "kind": "StopFollowEffect",
+              "name": "MagicWaveStart"
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 6,
+              "index": 7,
+              "kind": "Effect",
+              "name": "MagicWaveStart",
+              "part": "Magic-Node3_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_wind_wave_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 92
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationEnd",
+              "follow": true,
+              "frame": null,
+              "index": 8,
+              "kind": "Effect",
+              "name": "MagicWaveMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_wind_wave_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                -50.0,
+                0.0
+              ],
+              "ttl": 4
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 9,
+              "kind": "Effect",
+              "name": "MagicWaveEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_wind_wave_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 80
+            }
+          ],
+          "duration": 24,
+          "first": 1,
+          "move": "MagicWaveStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 3,
+              "kind": "Effect",
+              "name": "MagicWaveEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_wind_wave_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 80
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "MagicWaveMiddle"
+        }
+      ]
+    },
+    "PinkBall": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 2,
+              "index": 6,
+              "kind": "Effect",
+              "name": "PinkBallStart",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 0.8247422680412372,
+                "looped": false,
+                "scale": [
+                  0.25,
+                  0.25
+                ],
+                "sequence": "mgc_effect_fireball_Kanade_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 78
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": false,
+              "frame": 14,
+              "index": 7,
+              "kind": "Effect",
+              "name": "PinkBallThrowAura",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  0.75,
+                  0.75
+                ],
+                "sequence": "mgc_effect_fireball_Kanade_throw_aura"
+              },
+              "rotation": 0.0,
+              "shift": [
+                85.0,
+                0.0
+              ],
+              "ttl": 40
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationEnd",
+              "follow": true,
+              "frame": null,
+              "index": 8,
+              "kind": "Effect",
+              "name": "PinkBallMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 2.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_effect_fireball_Kanade_loop"
+              },
+              "rotation": 0.0,
+              "shift": [
+                -160.0,
+                0.0
+              ],
+              "ttl": 20
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 12,
+              "kind": "Effect",
+              "name": "PinkBallEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_effect_fireball_Kanade_explosion"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 52
+            }
+          ],
+          "duration": 30,
+          "first": 2,
+          "move": "FireballStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 6,
+              "kind": "Effect",
+              "name": "PinkBallEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_effect_fireball_Kanade_explosion"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 52
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "FireballMiddle"
+        }
+      ]
+    },
+    "PinkWave": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "event": "AnimationEnd",
+              "frame": null,
+              "index": 2,
+              "kind": "StopFollowEffect",
+              "name": "MagicWaveStart"
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationEnd",
+              "follow": true,
+              "frame": null,
+              "index": 14,
+              "kind": "Effect",
+              "name": "MagicWaveMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "magic_wave_pink_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                -50.0,
+                0.0
+              ],
+              "ttl": 4
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 15,
+              "kind": "Effect",
+              "name": "MagicWaveEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "magic_wave_pink_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 80
+            }
+          ],
+          "duration": 24,
+          "first": 1,
+          "move": "MagicWaveStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 5,
+              "kind": "Effect",
+              "name": "MagicWaveEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "magic_wave_pink_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 80
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "MagicWaveMiddle"
+        }
+      ]
+    },
+    "Snowball": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 2,
+              "index": 18,
+              "kind": "Effect",
+              "name": "FireballStart",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.3793103448275863,
+                "looped": false,
+                "scale": [
+                  0.75,
+                  0.75
+                ],
+                "sequence": "magic_snowball_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                25.0
+              ],
+              "ttl": 82
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationEnd",
+              "follow": true,
+              "frame": null,
+              "index": 19,
+              "kind": "Effect",
+              "name": "FireballMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 2.0,
+                "looped": true,
+                "scale": [
+                  0.75,
+                  0.75
+                ],
+                "sequence": "magic_snowball_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                -70.0,
+                0.0
+              ],
+              "ttl": 16
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 20,
+              "kind": "Effect",
+              "name": "FireballEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "magic_snowball_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                100.0,
+                0.0
+              ],
+              "ttl": 32
+            }
+          ],
+          "duration": 30,
+          "first": 2,
+          "move": "FireballStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 7,
+              "kind": "Effect",
+              "name": "FireballEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "magic_snowball_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                100.0,
+                0.0
+              ],
+              "ttl": 32
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "FireballMiddle"
+        }
+      ]
+    },
+    "SporeOfDecay": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 6,
+              "index": 0,
+              "kind": "Effect",
+              "name": "SporeOfDecayStart",
+              "part": "Magic-Node3_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 0.6666666666666666,
+                "looped": false,
+                "scale": [
+                  0.3,
+                  0.3
+                ],
+                "sequence": "effect_heal_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 36
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationEnd",
+              "follow": true,
+              "frame": null,
+              "index": 1,
+              "kind": "Effect",
+              "name": "SporeOfDecayMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 0.6666666666666666,
+                "looped": true,
+                "scale": [
+                  0.3,
+                  0.3
+                ],
+                "sequence": "effect_heal_loop"
+              },
+              "rotation": 0.0,
+              "shift": [
+                -50.0,
+                0.0
+              ],
+              "ttl": 72
+            },
+            {
+              "event": "AnimationEnd",
+              "frame": null,
+              "index": 2,
+              "kind": "StopFollowEffect",
+              "name": "MagicWaveStart"
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 6,
+              "kind": "Effect",
+              "name": "SporeOfDecayEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  0.3,
+                  0.3
+                ],
+                "sequence": "effect_heal_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 28
+            }
+          ],
+          "duration": 24,
+          "first": 1,
+          "move": "AbilitySporeOfDecayStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 2,
+              "kind": "Effect",
+              "name": "SporeOfDecayEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  0.3,
+                  0.3
+                ],
+                "sequence": "effect_heal_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 28
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "AbilitySporeOfDecayMiddle"
+        }
+      ]
+    },
+    "SunBall": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 2,
+              "index": 0,
+              "kind": "Effect",
+              "name": "SunBallStart",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_sun_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                -50.0,
+                50.0
+              ],
+              "ttl": 88
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationEnd",
+              "follow": true,
+              "frame": null,
+              "index": 1,
+              "kind": "Effect",
+              "name": "SunBallMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  2.0,
+                  2.0
+                ],
+                "sequence": "mgc_magic_sun_loop"
+              },
+              "rotation": 0.0,
+              "shift": [
+                -150.0,
+                50.0
+              ],
+              "ttl": 40
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 5,
+              "kind": "Effect",
+              "name": "SunBallEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  2.0,
+                  2.0
+                ],
+                "sequence": "mgc_magic_sun_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                50.0,
+                50.0
+              ],
+              "ttl": 36
+            },
+            {
+              "event": "AnimationEnd",
+              "frame": null,
+              "index": 6,
+              "kind": "StopEffect",
+              "name": "SunBallStart"
+            }
+          ],
+          "duration": 26,
+          "first": 2,
+          "move": "SunBallStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 2,
+              "kind": "Effect",
+              "name": "SunBallEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  2.0,
+                  2.0
+                ],
+                "sequence": "mgc_magic_sun_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                50.0,
+                50.0
+              ],
+              "ttl": 36
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "SunBallMiddle"
+        }
+      ]
+    },
+    "TenebrisMagic": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 3,
+              "index": 0,
+              "kind": "Effect",
+              "name": "FireballStart",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.8181818181818181,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_mid_sphere_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                25.0,
+                0.0
+              ],
+              "ttl": 69
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "AnimationEnd",
+              "follow": true,
+              "frame": null,
+              "index": 1,
+              "kind": "Effect",
+              "name": "FireballMiddle",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 2.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_mid_sphere_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                5.0,
+                0.0
+              ],
+              "ttl": 14
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 6,
+              "kind": "Effect",
+              "name": "FireballEnd",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "mgc_magic_mid_sphere1_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                5.0,
+                0.0
+              ],
+              "ttl": 72
+            }
+          ],
+          "duration": 30,
+          "first": 2,
+          "move": "TenebrisMagicStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 2,
+              "kind": "Effect",
+              "name": "FireballEnd",
+              "part": "Magic-Node2_1",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "mgc_magic_mid_sphere1_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                5.0,
+                0.0
+              ],
+              "ttl": 72
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "TenebrisMagicMiddle"
+        }
+      ]
+    },
+    "TigerBall": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "event": "AnimationEnd",
+              "frame": null,
+              "index": 2,
+              "kind": "StopFollowEffect",
+              "name": "WaterBallStart"
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 1,
+              "index": 7,
+              "kind": "Effect",
+              "name": "WaterBallStart",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 2.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_tiger_ball_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 126
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 13,
+              "index": 8,
+              "kind": "Effect",
+              "name": "WaterBallMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_tiger_ball_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                20.0
+              ],
+              "ttl": 24
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 9,
+              "kind": "Effect",
+              "name": "WaterBallEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "mgc_magic_tiger_ball_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                10.0
+              ],
+              "ttl": 120
+            }
+          ],
+          "duration": 30,
+          "first": 1,
+          "move": "WaterBallStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 3,
+              "kind": "Effect",
+              "name": "WTigerBallEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "mgc_magic_tiger_ball_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                10.0
+              ],
+              "ttl": 120
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "WaterBallMiddle"
+        }
+      ]
+    },
+    "WaterBall": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 1,
+              "index": 0,
+              "kind": "Effect",
+              "name": "WaterBallStart",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 2.0,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_water_ball_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 126
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 13,
+              "index": 1,
+              "kind": "Effect",
+              "name": "WaterBallMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": true,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_water_ball_middle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                20.0
+              ],
+              "ttl": 24
+            },
+            {
+              "event": "AnimationEnd",
+              "frame": null,
+              "index": 2,
+              "kind": "StopFollowEffect",
+              "name": "WaterBallStart"
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 6,
+              "kind": "Effect",
+              "name": "WaterBallEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "mgc_magic_water_ball_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                10.0
+              ],
+              "ttl": 120
+            }
+          ],
+          "duration": 30,
+          "first": 1,
+          "move": "WaterBallStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 2,
+              "kind": "Effect",
+              "name": "WaterBallEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.0,
+                "looped": false,
+                "scale": [
+                  1.5,
+                  1.5
+                ],
+                "sequence": "mgc_magic_water_ball_end"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                10.0
+              ],
+              "ttl": 120
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "WaterBallMiddle"
+        }
+      ]
+    },
+    "WaterBallTide": {
+      "repeat_from": 1,
+      "stages": [
+        {
+          "commands": [
+            {
+              "event": "AnimationEnd",
+              "frame": null,
+              "index": 2,
+              "kind": "StopFollowEffect",
+              "name": "WaterBallStart"
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 12,
+              "index": 10,
+              "kind": "Effect",
+              "name": "WaterBallStart",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 3.3333333333333335,
+                "looped": false,
+                "scale": [
+                  0.7,
+                  0.7
+                ],
+                "sequence": "mgc_magic_songofthetide_start"
+              },
+              "rotation": 0.0,
+              "shift": [
+                0.0,
+                0.0
+              ],
+              "ttl": 15
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Frame",
+              "follow": true,
+              "frame": 13,
+              "index": 11,
+              "kind": "Effect",
+              "name": "WaterBallMiddle",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 0.6666666666666666,
+                "looped": true,
+                "scale": [
+                  0.6,
+                  0.6
+                ],
+                "sequence": "mgc_magic_songofthetide_idle"
+              },
+              "rotation": 0.0,
+              "shift": [
+                -60.0,
+                0.0
+              ],
+              "ttl": 48
+            },
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 12,
+              "kind": "Effect",
+              "name": "WaterBallEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.5384615384615383,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_songofthetide_hit"
+              },
+              "rotation": 0.0,
+              "shift": [
+                25.0,
+                0.0
+              ],
+              "ttl": 47
+            }
+          ],
+          "duration": 30,
+          "first": 1,
+          "move": "WaterBallStart"
+        },
+        {
+          "commands": [
+            {
+              "anchor": 18,
+              "background": false,
+              "event": "Strike",
+              "follow": false,
+              "frame": null,
+              "index": 4,
+              "kind": "Effect",
+              "name": "WTigerBallEnd",
+              "part": "Fireball-MacroNode2",
+              "player": "Me",
+              "profile": {
+                "clock_rate": 1.5384615384615383,
+                "looped": false,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "sequence": "mgc_magic_songofthetide_hit"
+              },
+              "rotation": 0.0,
+              "shift": [
+                25.0,
+                0.0
+              ],
+              "ttl": 47
+            }
+          ],
+          "duration": 22,
+          "first": 1,
+          "move": "WaterBallMiddle"
+        }
+      ]
+    }
+  }
+}

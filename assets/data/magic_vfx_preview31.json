@@ -1,0 +1,1094 @@
+{
+  "BossTeleport": {
+    "start": {
+      "clock_rate": 1.3333333333333333,
+      "looped": false,
+      "scale": [
+        1.3,
+        1.3
+      ],
+      "sequence": "mgc_widow_teleportation_start"
+    }
+  },
+  "EnergyBall": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_energy_ball1_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_energy_ball_middle"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_energy_ball_start"
+    }
+  },
+  "FireBall": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_fireball_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_fireball_middle"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_fireball_start"
+    }
+  },
+  "FirePillar": {
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.25,
+        1.25
+      ],
+      "sequence": "mgc_magic_fire_pillar_start"
+    }
+  },
+  "FireSplash": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.5,
+        1.5
+      ],
+      "sequence": "mgc_magic_fire_splash_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_fire_splash_middle"
+    },
+    "start": {
+      "clock_rate": 2.0,
+      "looped": false,
+      "scale": [
+        2.0,
+        2.0
+      ],
+      "sequence": "mgc_magic_fire_splash_start"
+    }
+  },
+  "FlowerRootStun": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_flower_stun_end_1_vfx"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_flower_stun_middle_1_vfx"
+    },
+    "start": {
+      "clock_rate": 1.081081081081081,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_flower_stun_start_1_vfx"
+    }
+  },
+  "HermitStorm": {
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.2,
+        1.2
+      ],
+      "sequence": "mgc_effect_lightning_end"
+    }
+  },
+  "HungerClaws": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.2,
+        1.2
+      ],
+      "sequence": "mgc_perk_hunger_claws_end"
+    },
+    "start": {
+      "clock_rate": 2.0,
+      "looped": false,
+      "scale": [
+        1.2,
+        1.2
+      ],
+      "sequence": "mgc_perk_hunger_claws_start"
+    }
+  },
+  "IceBall": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.5,
+        1.5
+      ],
+      "sequence": "mgc_magic_ice_ball_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_ice_ball_middle"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_ice_ball_start"
+    }
+  },
+  "IcePins": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        2.0,
+        2.0
+      ],
+      "sequence": "mgc_magic_ice_pins_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_ice_pins_middle_1"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_ice_pins_start"
+    }
+  },
+  "LagoonBall": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.5,
+        1.5
+      ],
+      "sequence": "magic_lagoon_ball_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "magic_lagoon_ball_middle"
+    },
+    "start": {
+      "clock_rate": 2.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "magic_lagoon_ball_start"
+    }
+  },
+  "LightningArrow": {
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_lightning_arrow_middle"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_lightning_arrow_start"
+    }
+  },
+  "MagicAcidCloud": {
+    "loop": {
+      "clock_rate": 0.4,
+      "looped": false,
+      "scale": [
+        2.0,
+        2.0
+      ],
+      "sequence": "mgc_magic_acid_cloud"
+    }
+  },
+  "MagicAsteroid": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.5,
+        1.5
+      ],
+      "sequence": "mgc_magic_asteroid_end_1"
+    }
+  },
+  "MagicBomb": {
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_bomb_middle"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_bomb_start"
+    }
+  },
+  "MagicColdAura": {
+    "loop": {
+      "clock_rate": 2.0,
+      "looped": false,
+      "scale": [
+        2.5,
+        2.5
+      ],
+      "sequence": "mgc_effect_cold_aura"
+    }
+  },
+  "MagicCyberDragonRay": {
+    "loop": {
+      "clock_rate": 0.625,
+      "looped": false,
+      "scale": [
+        2.2,
+        2.2
+      ],
+      "sequence": "mgc_magic_cyber_dragon_ray"
+    }
+  },
+  "MagicDarkWave": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_dark_wave_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_dark_wave_middle"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_dark_wave_start"
+    }
+  },
+  "MagicDeathRay": {
+    "loop": {
+      "clock_rate": 0.625,
+      "looped": false,
+      "scale": [
+        2.2,
+        2.2
+      ],
+      "sequence": "mgc_magic_death_ray"
+    }
+  },
+  "MagicFireAura": {
+    "loop": {
+      "clock_rate": 2.0,
+      "looped": false,
+      "scale": [
+        2.5,
+        2.5
+      ],
+      "sequence": "mgc_effect_fire_aura"
+    }
+  },
+  "MagicHeliosRay": {
+    "loop": {
+      "clock_rate": 0.9090909090909091,
+      "looped": false,
+      "scale": [
+        1.5,
+        1.5
+      ],
+      "sequence": "mgc_Helios_magic_beam"
+    }
+  },
+  "MagicHungerClaws": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.2,
+        1.2
+      ],
+      "sequence": "mgc_perk_hunger_claws_end"
+    },
+    "start": {
+      "clock_rate": 2.0,
+      "looped": false,
+      "scale": [
+        1.2,
+        1.2
+      ],
+      "sequence": "mgc_perk_hunger_claws_start"
+    }
+  },
+  "MagicKick": {
+    "loop": {
+      "clock_rate": 2.0,
+      "looped": false,
+      "scale": [
+        0.35,
+        0.45
+      ],
+      "sequence": "mgc_magic_arcane_martial_art"
+    }
+  },
+  "MagicSaw": {
+    "loop": {
+      "clock_rate": 2.0,
+      "looped": true,
+      "scale": [
+        0.9,
+        0.9
+      ],
+      "sequence": "mgc_effect_round_knife_big"
+    }
+  },
+  "MagicSnowCloud": {
+    "loop": {
+      "clock_rate": 0.4,
+      "looped": false,
+      "scale": [
+        2.0,
+        2.0
+      ],
+      "sequence": "mgc_magic_snow_cloud"
+    }
+  },
+  "MagicWave": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_wave_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_wave_middle"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_wave_start"
+    }
+  },
+  "MagicWindWave": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_wind_wave_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_wind_wave_middle"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_wind_wave_start"
+    }
+  },
+  "MassBomb": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_mass_bomb_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_mass_bomb_middle"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_mass_bomb_start"
+    }
+  },
+  "MassBombSeedOfCreation": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        0.7,
+        0.7
+      ],
+      "sequence": "mgc_cosmic_bomb_hit"
+    },
+    "loop": {
+      "clock_rate": 1.5384615384615383,
+      "looped": false,
+      "scale": [
+        0.6,
+        0.6
+      ],
+      "sequence": "mgc_cosmic_bomb"
+    },
+    "start": {
+      "clock_rate": 1.1111111111111112,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_cosmic_bomb_fist"
+    }
+  },
+  "MindThrow": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.5,
+        1.5
+      ],
+      "sequence": "mgc_magic_mind_throw_end"
+    }
+  },
+  "MindThrowNormal": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.5,
+        1.5
+      ],
+      "sequence": "mgc_magic_mind_throw_end"
+    },
+    "start": {
+      "clock_rate": 0.5714285714285714,
+      "looped": false,
+      "scale": [
+        0.8,
+        0.8
+      ],
+      "sequence": "mgc_magic_mind_throw_middle"
+    }
+  },
+  "Mushroom": {
+    "end": {
+      "clock_rate": 0.6666666666666666,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_mushroom_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_mushroom_loop_static"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_mushroom_start"
+    }
+  },
+  "PinkBall": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_effect_fireball_Kanade_explosion"
+    },
+    "loop": {
+      "clock_rate": 2.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_effect_fireball_Kanade_loop"
+    },
+    "start": {
+      "clock_rate": 0.8247422680412372,
+      "looped": false,
+      "scale": [
+        0.25,
+        0.25
+      ],
+      "sequence": "mgc_effect_fireball_Kanade_start"
+    }
+  },
+  "PinkWave": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "magic_wave_pink_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "magic_wave_pink_middle"
+    }
+  },
+  "RatWave": {
+    "end": {
+      "clock_rate": 0.6666666666666666,
+      "looped": false,
+      "scale": [
+        1.2,
+        1.2
+      ],
+      "sequence": "mgc_rat_wave_end"
+    },
+    "loop": {
+      "clock_rate": 0.6666666666666666,
+      "looped": false,
+      "scale": [
+        1.2,
+        1.2
+      ],
+      "sequence": "mgc_rat_wave_middle"
+    },
+    "start": {
+      "clock_rate": 0.47619047619047616,
+      "looped": false,
+      "scale": [
+        1.2,
+        1.2
+      ],
+      "sequence": "mgc_rat_wave_start"
+    }
+  },
+  "RootStun": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_root_stun_end_1"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_root_stun_middle_1"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_root_stun_start_1"
+    }
+  },
+  "Snowball": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "magic_snowball_end"
+    },
+    "loop": {
+      "clock_rate": 2.0,
+      "looped": true,
+      "scale": [
+        0.75,
+        0.75
+      ],
+      "sequence": "magic_snowball_middle"
+    },
+    "start": {
+      "clock_rate": 1.3793103448275863,
+      "looped": false,
+      "scale": [
+        0.75,
+        0.75
+      ],
+      "sequence": "magic_snowball_start"
+    }
+  },
+  "Sphere1": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.5,
+        1.5
+      ],
+      "sequence": "mgc_magic_small_sphere_end"
+    },
+    "loop": {
+      "clock_rate": 2.0,
+      "looped": true,
+      "scale": [
+        0.75,
+        0.75
+      ],
+      "sequence": "mgc_magic_small_sphere_middle"
+    },
+    "start": {
+      "clock_rate": 1.3793103448275863,
+      "looped": false,
+      "scale": [
+        0.75,
+        0.75
+      ],
+      "sequence": "mgc_magic_small_sphere_start"
+    }
+  },
+  "Sphere2": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.5,
+        1.5
+      ],
+      "sequence": "mgc_magic_mid_sphere1_end"
+    },
+    "loop": {
+      "clock_rate": 2.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_mid_sphere_middle"
+    },
+    "start": {
+      "clock_rate": 1.8181818181818181,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_mid_sphere_start"
+    }
+  },
+  "Sphere3": {
+    "start": {
+      "clock_rate": 0.5,
+      "looped": false,
+      "scale": [
+        0.75,
+        0.75
+      ],
+      "sequence": "mgc_magic_big_sphere_start"
+    }
+  },
+  "SpiritPillar": {
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.25,
+        1.25
+      ],
+      "sequence": "mgc_magic_spirit_pillar_start"
+    }
+  },
+  "SporeOfDecay": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        0.3,
+        0.3
+      ],
+      "sequence": "effect_heal_end"
+    },
+    "loop": {
+      "clock_rate": 0.6666666666666666,
+      "looped": true,
+      "scale": [
+        0.3,
+        0.3
+      ],
+      "sequence": "effect_heal_loop"
+    },
+    "start": {
+      "clock_rate": 0.6666666666666666,
+      "looped": false,
+      "scale": [
+        0.3,
+        0.3
+      ],
+      "sequence": "effect_heal_start"
+    }
+  },
+  "SunBall": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        2.0,
+        2.0
+      ],
+      "sequence": "mgc_magic_sun_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        2.0,
+        2.0
+      ],
+      "sequence": "mgc_magic_sun_loop"
+    },
+    "start": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_sun_start"
+    }
+  },
+  "TenebrisMagic": {
+    "loop": {
+      "clock_rate": 2.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_mid_sphere_middle"
+    },
+    "start": {
+      "clock_rate": 1.8181818181818181,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_mid_sphere_start"
+    }
+  },
+  "TigerBall": {
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_tiger_ball_middle"
+    },
+    "start": {
+      "clock_rate": 2.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_tiger_ball_start"
+    }
+  },
+  "VodooMagic": {
+    "loop": {
+      "clock_rate": 2.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "magic_vodoo_middle"
+    },
+    "start": {
+      "clock_rate": 1.8181818181818181,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "magic_vodoo_start"
+    }
+  },
+  "WarWhirl": {
+    "loop": {
+      "clock_rate": 2.0,
+      "looped": true,
+      "scale": [
+        1.5,
+        1.5
+      ],
+      "sequence": "mgc_war_ability_middle"
+    },
+    "start": {
+      "clock_rate": 0.6666666666666666,
+      "looped": false,
+      "scale": [
+        1.5,
+        1.5
+      ],
+      "sequence": "mgc_war_ability_start"
+    }
+  },
+  "WaterBall": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.5,
+        1.5
+      ],
+      "sequence": "mgc_magic_water_ball_end"
+    },
+    "loop": {
+      "clock_rate": 1.0,
+      "looped": true,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_water_ball_middle"
+    },
+    "start": {
+      "clock_rate": 2.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "mgc_magic_water_ball_start"
+    }
+  },
+  "WaterBallTide": {
+    "loop": {
+      "clock_rate": 0.6666666666666666,
+      "looped": true,
+      "scale": [
+        0.6,
+        0.6
+      ],
+      "sequence": "mgc_magic_songofthetide_idle"
+    },
+    "start": {
+      "clock_rate": 3.3333333333333335,
+      "looped": false,
+      "scale": [
+        0.7,
+        0.7
+      ],
+      "sequence": "mgc_magic_songofthetide_start"
+    }
+  },
+  "WaterWave": {
+    "end": {
+      "clock_rate": 0.6666666666666666,
+      "looped": false,
+      "scale": [
+        1.2,
+        1.2
+      ],
+      "sequence": "mgc_water_wave_end"
+    },
+    "loop": {
+      "clock_rate": 0.6666666666666666,
+      "looped": true,
+      "scale": [
+        1.2,
+        1.2
+      ],
+      "sequence": "mgc_water_wave_loop"
+    },
+    "start": {
+      "clock_rate": 0.5,
+      "looped": false,
+      "scale": [
+        1.2,
+        1.2
+      ],
+      "sequence": "mgc_water_wave_start"
+    }
+  },
+  "Windball": {
+    "end": {
+      "clock_rate": 1.0,
+      "looped": false,
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "sequence": "magic_windball_end"
+    },
+    "loop": {
+      "clock_rate": 2.0,
+      "looped": true,
+      "scale": [
+        0.75,
+        0.75
+      ],
+      "sequence": "magic_windball_middle"
+    },
+    "start": {
+      "clock_rate": 1.3793103448275863,
+      "looped": false,
+      "scale": [
+        0.75,
+        0.75
+      ],
+      "sequence": "magic_windball_start"
+    }
+  }
+}

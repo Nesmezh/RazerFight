@@ -1,0 +1,216 @@
+{
+  "clips": 34,
+  "frames": 1193,
+  "mapping": {
+    "guard": 29,
+    "hit": 36,
+    "fall": 34
+  },
+  "missing": [],
+  "sources": {
+    "sweep_hit_fall": {
+      "source": "assets/bin/Data/025d9cb6558bcd648b3b380d8fc3b6d8",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "07bac1eec5e405b77272b0cbaa79bf8069523815d2807ecbb088ec81737b65e0"
+    },
+    "middle_hit_fall": {
+      "source": "assets/bin/Data/02f126b26b15be740b2aad1a57786b86",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "b6b30c49c989717084431c152093ea8994258b61dcf79826e86501536f498b16"
+    },
+    "middle_block": {
+      "source": "assets/bin/Data/07205837cf74d3945b08838fa3646ed6",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "bb3f314be0515894066b9d380fbc196878f1ea4a4a4d117fa393726449122906"
+    },
+    "middle_hit": {
+      "source": "assets/bin/Data/155d8ccd0dcb1bb4bb1058e95e9472bb",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "05c8963403693764aba0af022c31359f13fde69fdb6e5b289bd83f8b48f9b335"
+    },
+    "overhead_block_heavy": {
+      "source": "assets/bin/Data/1623d161e17f6cd43bfa19d280ea887e",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "8fe1c4fa56c43845360ac91711c9b384db60b7481ef0dabe7a0e1c631b9928f0"
+    },
+    "middle_hit_heavy": {
+      "source": "assets/bin/Data/28a912b5f19f44243862d537abebab21",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "02427309009e24ef117a7fd25993b73104a1fe839abb6741cc36786b73ab294f"
+    },
+    "high_hit_heavy": {
+      "source": "assets/bin/Data/3377351aff039044aa87d72b5a89a26e",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "6197659ec5c482af0f05e6a435ff436ed62c0c0213e5f358a8521beec46841a5"
+    },
+    "spinning_hit": {
+      "source": "assets/bin/Data/39b17d4b78d0299408669b3303a126b9",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "1f74a8267b98c0b286d67018efc9646a9ada89b48f6d4602e3fc5c3e4e53fa87"
+    },
+    "sweep_hit": {
+      "source": "assets/bin/Data/44f51f4b6f193084895994f6974d6721",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "8446275ffe438f420f828bf171b9a57291fc50ef853ee80a43db9d4e074f9969"
+    },
+    "overhead_block": {
+      "source": "assets/bin/Data/46b9a108f8828e84193a8d9141e464c6",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "777a1f67eb2abc88d82132328a45c6d8399f4846842fd85cf177f0fbdf26a8b2"
+    },
+    "low_block_heavy": {
+      "source": "assets/bin/Data/47891b3f5e76814419d5cb1958724ea2",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "5aacdee1503a01b6f4d42c520c3f6182651c1354be0bf0ad6e401d39b84522ac"
+    },
+    "sweep_block": {
+      "source": "assets/bin/Data/4bb499de68fd7804e97560de78584537",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "509bf15e624fd65a4c3a2b04a9ec69a6389e5551ef87f3735333fa8ddb752d4a"
+    },
+    "high_hit_short": {
+      "source": "assets/bin/Data/4de50837ea0061a43842e9e79139c3bd",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "e7ad1ad1271e642ae76c1d3dbfb0dd46ed4b027da9c298a9db48d13713626e62"
+    },
+    "overhead_hit_fall": {
+      "source": "assets/bin/Data/51366756d0b8c8e43b226d22083aa205",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "8723bd807fc0b818fbc37b6c5edfdd6ac7af73513f14de8d81d1ea7f0a52c492"
+    },
+    "high_hit_long": {
+      "source": "assets/bin/Data/543a5ab6b119f7e4183fad2171925610",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "777aac0eb2d5000654112d9e6c25a1549e129fbf8703d0e78329cd13352ba8a2"
+    },
+    "low_hit": {
+      "source": "assets/bin/Data/694600fc2c377004290895e09192c283",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "e16349d25472b65bd4d3efa39d8e979690f4d9347a287d9b90f5faf0afc5e36a"
+    },
+    "middle_block_heavy": {
+      "source": "assets/bin/Data/6c9b59f40b657ca4fa54c7649cd4fd50",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "ce1ef76dc312fb0c43663554fb5521c8a68e140fa4f04b54189d82be64f0d94a"
+    },
+    "spinning_hit_fall": {
+      "source": "assets/bin/Data/6cd1b32b5059f8a4a9ec0e07c24237f4",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "034cec395a7585cfce1adc50e50f99f7db11dd60cc3ebdd2f1ab4bb6c69d6273"
+    },
+    "high_hit_fall": {
+      "source": "assets/bin/Data/6ce61f5d7ceac764aa7327633744875c",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "5395fc9126fe7840615c0e78f3a36886a74e55d2045075ac59d791666184d147"
+    },
+    "middle_hit_short": {
+      "source": "assets/bin/Data/6eacb95dc367138449c2ce172e063c93",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "668aaa167e71272202bfea3fc48c8724ee0b0e7e5c895dad1609e7dee9159004"
+    },
+    "sweep_hit_heavy": {
+      "source": "assets/bin/Data/75e9dc99418d87d4e8b45dc760d6b8b2",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "ce7bedad8cb46ec2ab74d093de4e730d9c8413ae864d11806c4e7e2c33b02dc0"
+    },
+    "overhead_hit_heavy": {
+      "source": "assets/bin/Data/a27cb9e86a99176478b7fb7abd92f96d",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "3fd1fb1e55411c59bfe96abcd800fc59d69355449b34af95e73f17207417d7a2"
+    },
+    "high_block": {
+      "source": "assets/bin/Data/bc3834e8bc4f1ac4bad5c1edc61c4152",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "302439b6210a94a32462ae8cc32553c4e840026f4a85d05a385942fe8f0c4cf2"
+    },
+    "low_hit_heavy": {
+      "source": "assets/bin/Data/d79accdb109d3f643b5ec2fd51e61633",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "24f982e82b8a6bc12ffe91421cab1fcbc84c2aba859219097b751e80ecae9858"
+    },
+    "high_hit": {
+      "source": "assets/bin/Data/d7bff4ce53f6d374ea1a4937ba5261f4",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "3f20c37003b073fbbd1cb0ab3ee45a606324ee18246573011934be00464c63dd"
+    },
+    "overhead_hit": {
+      "source": "assets/bin/Data/dd3d87417c38abe47a9b42474d9c0145",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "b85e3fbbb9e2587fe66fc2cb3b5eefe939d088ae5cc0f1dd959e834bb6cf4d26"
+    },
+    "high_block_heavy": {
+      "source": "assets/bin/Data/f0f78151a4d821244bc5d419c0076bb6",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "5390273604d69e6729d716e247ddb28fc82b91f52567d92986fa4011b26813d0"
+    },
+    "spinning_hit_heavy": {
+      "source": "assets/bin/Data/fcaf5f885b0ca684cb1d0b894e010345",
+      "cab": "",
+      "path_id": 1,
+      "sha256": "7a8de70c3239becee435e2f3a59e38995f4fd117daef6f341e22e21f6818b429"
+    },
+    "lowpull_hit_heavy": {
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+      "cab": "CAB-2338067fac99767738c30c2c5c8e8eb1",
+      "path_id": -4763775716059909493,
+      "sha256": "075b05ebcf28fad95ab87d2b5a63a50f2d1dde9db89fb23817168e82e229a2b0"
+    },
+    "mind_suffocation": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_7_3",
+      "cab": "CAB-1e8d16b46aa7bc03781693883ccfb75f",
+      "path_id": 3989754665644483443,
+      "sha256": "71744cc84d7fde1fa943750e37a3dc4d29bc7cd80d7dfc39d0e417966d6536fa"
+    },
+    "root_hit": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "cab": "CAB-0b9435a0db93d6d20a9b7ecc63f9b542",
+      "path_id": -3697044280362683849,
+      "sha256": "b4636e42b8848dad7520e715b34d967089d9459d5419617cfdf5660eab8aede5"
+    },
+    "high_hit_fall_rat": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "cab": "CAB-0b9435a0db93d6d20a9b7ecc63f9b542",
+      "path_id": 4507663339449645078,
+      "sha256": "82cc6728b914155683862257c815e825541b759b3be420f34c894c0a5eb90ca3"
+    },
+    "hit_electrocution": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "cab": "CAB-0b9435a0db93d6d20a9b7ecc63f9b542",
+      "path_id": 8514596524006525585,
+      "sha256": "8f675d02aed45b6827390644968458930ea9b802f97f50b96c1e046c7df744b5"
+    },
+    "magic_toxic_cloud_hit": {
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID",
+      "cab": "CAB-0b9435a0db93d6d20a9b7ecc63f9b542",
+      "path_id": 8830883629717981407,
+      "sha256": "597e8ee1fc505a422d5d963e20232cb46eda936ed14bb8e14a949cd3aa477343"
+    }
+  }
+}

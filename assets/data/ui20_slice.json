@@ -1,0 +1,41 @@
+{
+  "DialogScroll.Background_Center": {
+    "border": [
+      230.0,
+      444.0,
+      260.0,
+      439.0
+    ],
+    "size": [
+      733,
+      1024
+    ],
+    "sha256": "8453713235bcc56d986c46156c7111b7a0ff1200d47534cc2c9ffb23f4cb6d12"
+  },
+  "CommonButtons.BtnDark": {
+    "border": [
+      99.0,
+      0.0,
+      99.0,
+      0.0
+    ],
+    "size": [
+      200,
+      112
+    ],
+    "sha256": "e3d0199a0f8136fa89314ae9503051d3961b32a0c21fc7a7efcc1f132ba071bf"
+  },
+  "CommonButtons.BtnGreen": {
+    "border": [
+      99.0,
+      0.0,
+      99.0,
+      0.0
+    ],
+    "size": [
+      200,
+      112
+    ],
+    "sha256": "a379a55489f1f1487fe878acac0c26bb370494c60904ae05db000f9795b90735"
+  }
+}

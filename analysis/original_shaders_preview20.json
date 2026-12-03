@@ -1,0 +1,757 @@
+{
+  "objects": [
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ASIAN",
+      "cab": "CAB-eb1a994658e567f51b268b39b37778f2",
+      "class": 21,
+      "path_id": -9170901326007326858,
+      "name": "Font Material",
+      "bytes": 148,
+      "sha256": "279d6091830fcc3fcfcf716c9ff1a6c99480f985727ebde2cbee533730410870",
+      "file": "21_-9170901326007326858.bin"
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ASIAN",
+      "cab": "CAB-eb1a994658e567f51b268b39b37778f2",
+      "class": 21,
+      "path_id": 8387651969314098297,
+      "name": "Font Material",
+      "bytes": 148,
+      "sha256": "a661ae79d209a03c0f3e368f58badafbf1e9e2b5c5cc06aa1d0639c0777df64d",
+      "file": "21_8387651969314098297.bin"
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+      "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+      "class": 21,
+      "path_id": -8492644816882262331,
+      "name": "UTM Americana EB Bold_TMP Material",
+      "bytes": 1764,
+      "sha256": "521f8cd8ebb5a9d6cdab691a46b415c260dcb473dcda66bddd0d3f1c556b16db",
+      "file": "21_-8492644816882262331.bin"
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+      "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+      "class": 21,
+      "path_id": -7563569773716951901,
+      "name": "Font Material",
+      "bytes": 148,
+      "sha256": "b57f62d3fad7cdb70625333686e86523561abeabaab5a28935d1597e7daaba21",
+      "file": "21_-7563569773716951901.bin"
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+      "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+      "class": 21,
+      "path_id": -7116002816897778141,
+      "name": "Arial Regular_TMP Material",
+      "bytes": 1756,
+      "sha256": "c6c931afe03e81ee23a410bba7b3df0614e80f2bf656280e20b705dba6b52f00",
+      "file": "21_-7116002816897778141.bin"
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+      "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+      "class": 21,
+      "path_id": -7105297895182830129,
+      "name": "NotoSans-Regular_TMP Material",
+      "bytes": 1760,
+      "sha256": "da5a589b85d4d72c5819eb6ad4dfd251a5172023acacb0eaa3926a26c93edd21",
+      "file": "21_-7105297895182830129.bin"
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+      "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+      "class": 21,
+      "path_id": -5830331751371824497,
+      "name": "Font Material",
+      "bytes": 148,
+      "sha256": "533d689f9b75a8d0d471dd31a0b3f49c0c311e7449cbd128f7695fa567a68cc1",
+      "file": "21_-5830331751371824497.bin"
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+      "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+      "class": 21,
+      "path_id": -5385991598406466364,
+      "name": "Font Material",
+      "bytes": 148,
+      "sha256": "357b2eb11cd3addbcb2288e52f0b3900cfa75af91eaee081f7999933df6f0b25",
+      "file": "21_-5385991598406466364.bin"
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+      "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+      "class": 21,
+      "path_id": -3548040648085239666,
+      "name": "Times New Roman Regular_TMP Material",
+      "bytes": 1764,
+      "sha256": "3cbd401c6a5203af75e3a3cb057a4d702580af25ff879c178390110766651dec",
+      "file": "21_-3548040648085239666.bin"
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+      "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+      "class": 21,
+      "path_id": -2190612908582736257,
+      "name": "Font Material",
+      "bytes": 148,
+      "sha256": "18f75483c05cef1ea63b3c32e55987d1973a3505586041f052d494595d8e5c4b",
+      "file": "21_-2190612908582736257.bin"
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+      "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+      "class": 21,
+      "path_id": 62824097584480805,
+      "name": "Font Material",
+      "bytes": 148,
+      "sha256": "b822b80a5c593cf3e36b5f6ff97ca5877e9d9c617625248ec4cb23654c173e6a",
+      "file": "21_62824097584480805.bin"
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+      "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+      "class": 48,
+      "path_id": 683148379888368288,
+      "name": "TextMeshPro/Distance Field",
+      "bytes": 17824,
+      "sha256": "66c28f6de23d421fabfac7b5ab4ffac5e0d1a85f1639068aa538491b4f31981e",
+      "file": "48_683148379888368288.bin",
+      "programs": [
+        {
+          "platform": 9,
+          "offset": 0,
+          "compressed_bytes": 3653,
+          "bytes": 39816,
+          "file": "48_683148379888368288_platform9_0.bin",
+          "sha256": "ad2ad82a8134c4f123c1473a14f9765006162cecbd14ccdf7664559431262206",
+          "glsl": [
+            {
+              "file": "48_683148379888368288_platform9_0_0.glsl",
+              "sha256": "aab6ab79f6e5cf305ff162af1fce5a13c98949a170bda48fe48971ce4450a649",
+              "bytes": 8870
+            },
+            {
+              "file": "48_683148379888368288_platform9_0_1.glsl",
+              "sha256": "0f3c55d7aa6b412322ef985b2c436231f98a36084fc0a7892b0c30ff7ba99ac2",
+              "bytes": 8995
+            },
+            {
+              "file": "48_683148379888368288_platform9_0_2.glsl",
+              "sha256": "d88c6d4b360317109f07f76e54363c302231c3699711fc621bac5e842a1c470f",
+              "bytes": 9211
+            },
+            {
+              "file": "48_683148379888368288_platform9_0_3.glsl",
+              "sha256": "e12d58696bfec36c7eb55a66629b4ad60d4930091ef1fc9c5131d95a2e4ff0f2",
+              "bytes": 9345
+            }
+          ]
+        },
+        {
+          "platform": 18,
+          "offset": 3653,
+          "compressed_bytes": 5865,
+          "bytes": 31304,
+          "file": "48_683148379888368288_platform18_0.bin",
+          "sha256": "1457857afa841aa62caf5f69d7f49f7a4bf0c1e811273f75e4ee4ded1860c8ea",
+          "glsl": []
+        }
+      ]
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+      "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+      "class": 21,
+      "path_id": 1254264904939963176,
+      "name": "BeVietnamPro-Bold_TMP Material",
+      "bytes": 1760,
+      "sha256": "39e1719d94920a4058325c2490d2cfaf2ae1a3c90755d5305e7a399a79f98113",
+      "file": "21_1254264904939963176.bin"
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/FONT",
+      "cab": "CAB-0387c38ba5d1c95600eda7925332a402",
+      "class": 48,
+      "path_id": 7030032868776217633,
+      "name": "TextMeshPro/Mobile/Distance Field",
+      "bytes": 13732,
+      "sha256": "6dd489bb9f3d8556f77cb89be0abea1ad69f893cb2009caf9e0d273416775346",
+      "file": "48_7030032868776217633.bin",
+      "programs": [
+        {
+          "platform": 9,
+          "offset": 0,
+          "compressed_bytes": 2963,
+          "bytes": 29912,
+          "file": "48_7030032868776217633_platform9_0.bin",
+          "sha256": "a102be93225995cd9ce8786515ad8fbeb7205dee6aa24ea7d0ebf32f02f8e48b",
+          "glsl": [
+            {
+              "file": "48_7030032868776217633_platform9_0_0.glsl",
+              "sha256": "d3ffb2b09f2cd2e21db9c87503cf9f2773efecc187b8c5209ab0bdabca40d260",
+              "bytes": 6473
+            },
+            {
+              "file": "48_7030032868776217633_platform9_0_1.glsl",
+              "sha256": "20fb7ef54149b23102abede7780fb8a5f4532746be5388125693f41da84fea7b",
+              "bytes": 6664
+            },
+            {
+              "file": "48_7030032868776217633_platform9_0_2.glsl",
+              "sha256": "1ed8f923a77e1fa173c55524cd89d2dfb28a31f479bf3bed743c670cbde9f707",
+              "bytes": 6993
+            },
+            {
+              "file": "48_7030032868776217633_platform9_0_3.glsl",
+              "sha256": "e1682daaf02dd695411d89c7b141d31e6b9a97e8834edc3211d49574cb01c094",
+              "bytes": 7156
+            }
+          ]
+        },
+        {
+          "platform": 18,
+          "offset": 2963,
+          "compressed_bytes": 4644,
+          "bytes": 23272,
+          "file": "48_7030032868776217633_platform18_0.bin",
+          "sha256": "e0b1c657d6bad5c3c2873e2dd23652646d42fb67b495c789a8cdd519da804c06",
+          "glsl": []
+        }
+      ]
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+      "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+      "class": 21,
+      "path_id": -7157200661376454887,
+      "name": "dojo_hw",
+      "bytes": 388,
+      "sha256": "7c4497111f7a4753eb7e2c02ffa6cad588bc2036f74e2fec94e6c1efc3860527",
+      "file": "21_-7157200661376454887.bin",
+      "shader_path_id": -2565322298054266513,
+      "properties": {
+        "_GradientShiftBottom": 0.15000000596046448,
+        "_GradientShiftMiddle": 0.5,
+        "_GradientShiftTop": 0.6000000238418579,
+        "_TripleGradient": 0.0,
+        "_Color": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_ModelsColor": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_GradientColorBottom": [
+          0.09000000357627869,
+          0.09000000357627869,
+          0.09000000357627869,
+          0.0
+        ],
+        "_GradientColorMiddle": [
+          0.25698646903038025,
+          0.30870068073272705,
+          0.5254902243614197,
+          0.0
+        ],
+        "_GradientColorTop": [
+          0.19729800522327423,
+          0.2059086114168167,
+          0.22600001096725464,
+          1.0
+        ],
+        "_OutlineShift": [
+          2.369999885559082,
+          7.699999809265137,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+      "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+      "class": 21,
+      "path_id": -4472186480827740442,
+      "name": "dojo_hw21",
+      "bytes": 392,
+      "sha256": "1c9b31fb472f8717e31d4f8cfdd60575cbd006e35fcdaf8b0b2cd2a309adf883",
+      "file": "21_-4472186480827740442.bin",
+      "shader_path_id": -2565322298054266513,
+      "properties": {
+        "_GradientShiftBottom": 0.15000000596046448,
+        "_GradientShiftMiddle": 0.5,
+        "_GradientShiftTop": 0.6000000238418579,
+        "_TripleGradient": 0.0,
+        "_Color": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_ModelsColor": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_GradientColorBottom": [
+          0.09000000357627869,
+          0.09000000357627869,
+          0.09000000357627869,
+          0.0
+        ],
+        "_GradientColorMiddle": [
+          0.25698646903038025,
+          0.30870068073272705,
+          0.5254902243614197,
+          0.0
+        ],
+        "_GradientColorTop": [
+          0.19729800522327423,
+          0.2059086114168167,
+          0.22600001096725464,
+          1.0
+        ],
+        "_OutlineShift": [
+          2.369999885559082,
+          7.699999809265137,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+      "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+      "class": 21,
+      "path_id": -4407448725676168304,
+      "name": "dojo_hw22",
+      "bytes": 392,
+      "sha256": "b71f5a377745c4224cb8aa12d39d4951275ef27202535a1caba3277780c63a85",
+      "file": "21_-4407448725676168304.bin",
+      "shader_path_id": -2565322298054266513,
+      "properties": {
+        "_GradientShiftBottom": 0.15000000596046448,
+        "_GradientShiftMiddle": 0.5,
+        "_GradientShiftTop": 0.6000000238418579,
+        "_TripleGradient": 0.0,
+        "_Color": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_ModelsColor": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_GradientColorBottom": [
+          0.09000000357627869,
+          0.09000000357627869,
+          0.09000000357627869,
+          0.0
+        ],
+        "_GradientColorMiddle": [
+          0.25698646903038025,
+          0.30870068073272705,
+          0.5254902243614197,
+          0.0
+        ],
+        "_GradientColorTop": [
+          0.19729800522327423,
+          0.2059086114168167,
+          0.22600001096725464,
+          1.0
+        ],
+        "_OutlineShift": [
+          2.369999885559082,
+          7.699999809265137,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+      "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+      "class": 21,
+      "path_id": -3415651412144645065,
+      "name": "dojo_blood_moon",
+      "bytes": 396,
+      "sha256": "e75eaaccc89ae78df3fc64de167e7bb58c387a3d1b49df1a510fa91da3cd7517",
+      "file": "21_-3415651412144645065.bin",
+      "shader_path_id": -2565322298054266513,
+      "properties": {
+        "_GradientShiftBottom": 0.1420000046491623,
+        "_GradientShiftMiddle": 0.39899998903274536,
+        "_GradientShiftTop": 0.7369999885559082,
+        "_TripleGradient": 1.0,
+        "_Color": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_ModelsColor": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_GradientColorBottom": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "_GradientColorMiddle": [
+          0.2549019753932953,
+          0.07450980693101883,
+          0.09190189093351364,
+          1.0
+        ],
+        "_GradientColorTop": [
+          0.3960784375667572,
+          0.12941177189350128,
+          0.15784449875354767,
+          1.0
+        ],
+        "_OutlineShift": [
+          2.369999885559082,
+          7.699999809265137,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+      "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+      "class": 48,
+      "path_id": -2565322298054266513,
+      "name": "Mesh/Colored",
+      "bytes": 7724,
+      "sha256": "4969ea17a941e6aa2a4284f9cb966c83ff16ac12a5c803b55c0156e0ccc95f9e",
+      "file": "48_-2565322298054266513.bin",
+      "programs": [
+        {
+          "platform": 5,
+          "offset": 0,
+          "compressed_bytes": 1866,
+          "bytes": 5888,
+          "file": "48_-2565322298054266513_platform5_0.bin",
+          "sha256": "70f95c5b8dee96571e11f2f783aa6dd5ad56cc0f8db02fa9d39ca989df84edc8",
+          "glsl": [
+            {
+              "file": "48_-2565322298054266513_platform5_0_0.glsl",
+              "sha256": "3821512c46b44a0f5d3b0eafb78412b7e43dd606f11f4f9c59df3725a1a2a45d",
+              "bytes": 5804
+            }
+          ]
+        },
+        {
+          "platform": 9,
+          "offset": 1866,
+          "compressed_bytes": 2355,
+          "bytes": 7928,
+          "file": "48_-2565322298054266513_platform9_0.bin",
+          "sha256": "ce45f364226a1ec375e0eb7311b7bf57afc2542ceeee71226abed10bf280d0c8",
+          "glsl": [
+            {
+              "file": "48_-2565322298054266513_platform9_0_0.glsl",
+              "sha256": "d4ec1eb4324710215a27ba17af8cf77444101009ce69edbbf6b4eae2ab29aa1c",
+              "bytes": 7106
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+      "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+      "class": 21,
+      "path_id": 2322101192341989048,
+      "name": "dojo_hw17",
+      "bytes": 392,
+      "sha256": "ea5a622fc1a7e6cc1b0c294302c283514bb7222a06be5ab3e5e1f08ee0eb231c",
+      "file": "21_2322101192341989048.bin",
+      "shader_path_id": -2565322298054266513,
+      "properties": {
+        "_GradientShiftBottom": 0.15000000596046448,
+        "_GradientShiftMiddle": 0.5,
+        "_GradientShiftTop": 0.6000000238418579,
+        "_TripleGradient": 0.0,
+        "_Color": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_ModelsColor": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_GradientColorBottom": [
+          0.09000000357627869,
+          0.09000000357627869,
+          0.09000000357627869,
+          0.0
+        ],
+        "_GradientColorMiddle": [
+          0.25698646903038025,
+          0.30870068073272705,
+          0.5254902243614197,
+          0.0
+        ],
+        "_GradientColorTop": [
+          0.19729800522327423,
+          0.2059086114168167,
+          0.22600001096725464,
+          1.0
+        ],
+        "_OutlineShift": [
+          2.369999885559082,
+          7.699999809265137,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+      "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+      "class": 21,
+      "path_id": 3339592071306698852,
+      "name": "dojo_hw19",
+      "bytes": 392,
+      "sha256": "e5b2b8405494ed6343f38f094dba88d17cb8fd318be07dbe0c392896936456e4",
+      "file": "21_3339592071306698852.bin",
+      "shader_path_id": -2565322298054266513,
+      "properties": {
+        "_GradientShiftBottom": 0.1420000046491623,
+        "_GradientShiftMiddle": 0.39899998903274536,
+        "_GradientShiftTop": 0.7369999885559082,
+        "_TripleGradient": 1.0,
+        "_Color": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_ModelsColor": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_GradientColorBottom": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "_GradientColorMiddle": [
+          0.2549019753932953,
+          0.07450980693101883,
+          0.09190189093351364,
+          1.0
+        ],
+        "_GradientColorTop": [
+          0.3960784375667572,
+          0.12941177189350128,
+          0.15784449875354767,
+          1.0
+        ],
+        "_OutlineShift": [
+          2.369999885559082,
+          7.699999809265137,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+      "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+      "class": 21,
+      "path_id": 6022003689923689535,
+      "name": "dojo_new",
+      "bytes": 388,
+      "sha256": "872f37a6a3e7860109b690b71a7b0b8a4d3b38f71653741fd3439e3e77362be6",
+      "file": "21_6022003689923689535.bin",
+      "shader_path_id": -2565322298054266513,
+      "properties": {
+        "_GradientShiftBottom": 0.15000000596046448,
+        "_GradientShiftMiddle": 0.5,
+        "_GradientShiftTop": 0.6000000238418579,
+        "_TripleGradient": 0.0,
+        "_Color": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_ModelsColor": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_GradientColorBottom": [
+          0.09000000357627869,
+          0.09000000357627869,
+          0.09000000357627869,
+          0.0
+        ],
+        "_GradientColorMiddle": [
+          0.25698646903038025,
+          0.30870068073272705,
+          0.5254902243614197,
+          0.0
+        ],
+        "_GradientColorTop": [
+          0.19729800522327423,
+          0.2059086114168167,
+          0.22600001096725464,
+          1.0
+        ],
+        "_OutlineShift": [
+          2.369999885559082,
+          7.699999809265137,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+      "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+      "class": 21,
+      "path_id": 8539423661932113873,
+      "name": "dojo_hw24",
+      "bytes": 392,
+      "sha256": "865bc35c16f85e3a59facf369bcea56bf9fc7410c1cb080c13cf6528dc9551eb",
+      "file": "21_8539423661932113873.bin",
+      "shader_path_id": -2565322298054266513,
+      "properties": {
+        "_GradientShiftBottom": 0.15000000596046448,
+        "_GradientShiftMiddle": 0.5,
+        "_GradientShiftTop": 0.6000000238418579,
+        "_TripleGradient": 0.0,
+        "_Color": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_ModelsColor": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_GradientColorBottom": [
+          0.09000000357627869,
+          0.09000000357627869,
+          0.09000000357627869,
+          0.0
+        ],
+        "_GradientColorMiddle": [
+          0.25698646903038025,
+          0.30870068073272705,
+          0.5254902243614197,
+          0.0
+        ],
+        "_GradientColorTop": [
+          0.19729800522327423,
+          0.2059086114168167,
+          0.22600001096725464,
+          1.0
+        ],
+        "_OutlineShift": [
+          2.369999885559082,
+          7.699999809265137,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/LOCATIONS_DOJO",
+      "cab": "CAB-854fbdf8483bfd22ebd49682a37bef5d",
+      "class": 21,
+      "path_id": 8619152976247417300,
+      "name": "dojo_hw26",
+      "bytes": 392,
+      "sha256": "62a0b8b8587dfd82ecf297687f6ccf937cd51d00fbf687b566b74ba8f8dfe06f",
+      "file": "21_8619152976247417300.bin",
+      "shader_path_id": -2565322298054266513,
+      "properties": {
+        "_GradientShiftBottom": 0.1420000046491623,
+        "_GradientShiftMiddle": 0.39899998903274536,
+        "_GradientShiftTop": 0.7369999885559082,
+        "_TripleGradient": 1.0,
+        "_Color": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_ModelsColor": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "_GradientColorBottom": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "_GradientColorMiddle": [
+          0.2549019753932953,
+          0.07450980693101883,
+          0.09190189093351364,
+          1.0
+        ],
+        "_GradientColorTop": [
+          0.3960784375667572,
+          0.12941177189350128,
+          0.15784449875354767,
+          1.0
+        ],
+        "_OutlineShift": [
+          2.369999885559082,
+          7.699999809265137,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "bundle": "assets/sfml_data/gamedata/bundles/SF3/fight_ui_remaster",
+      "cab": "CAB-d8c6899b05b347f3db65a319bb350416",
+      "class": 21,
+      "path_id": -7699536925703996786,
+      "name": "Font Material",
+      "bytes": 148,
+      "sha256": "321a06b97ca14d5d74027df3aff1500c3387f83303799244db2e0777c89609e0",
+      "file": "21_-7699536925703996786.bin"
+    }
+  ],
+  "original_apk_sha256": "e5ccd8ff1deed0224a8cebc631a4254a1280f358ae303a9d1b1ba0b5ac2ceba9",
+  "runtime_notes": "Recovered exact GLES/Vulkan program blobs and original material objects. Mesh/Colored formula ported separately; original TMP programs are archived only. Battle glow material is a reconstructed Bevy pipeline, not original Unity program."
+}

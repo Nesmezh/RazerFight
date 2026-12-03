@@ -1,0 +1,44 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Root Color="0x000000" Wall="233" Floor="70" Width="1756" Height="512">
+  <Layer Scaling="1" Type="1" Factor="0.7" Atlas="shades_ruins_back">
+    <Image X="0" Y="-30" ClassName="ruins_bg" Width="1756" Height="653" IsOpaque="1" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.8" Atlas="shades_ruins_elements">
+    <Image X="0" Y="-5" ClassName="statue" Width="520" Height="485" IsOpaque="0" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.8" Atlas="shades_ruins_back">
+    <Image X="0" Y="45" ClassName="ruins_layer1" Width="1756" Height="653" IsOpaque="0" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.8" Atlas="shades_ruins_elements">
+    <Image X="-450" Y="-15" ClassName="water_left" Width="220" Height="373" IsOpaque="0" />
+    <Image X="450" Y="-15" ClassName="water_right" Width="220" Height="373" IsOpaque="0" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.8" Atlas="shades_ruins_back">
+    <Image X="0" Y="45" ClassName="ruins_layer2" Width="1756" Height="653" IsOpaque="0" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.9" Atlas="shades_ruins_elements">
+    <Image X="-330" Y="05" ClassName="colomn_left" Width="200" Height="250" IsOpaque="0" />
+    <Image X="330" Y="05" ClassName="colomn_right" Width="165" Height="250" IsOpaque="0" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.9" Atlas="shades_ruins_mid">
+    <Image X="0" Y="160" ClassName="ruins_midground_lake" Width="1960" Height="34" IsOpaque="0" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.9" Atlas="shades_ruins_mid">
+    <Image X="0" Y="-65" ClassName="ruins_midground_main" Width="1756" Height="653" IsOpaque="0" />
+  </Layer>
+  <Layer Scaling="1" Type="2" Factor="1">
+    <ModelsViewer PlayerPositionX="910" PlayerPositionY="-94" EnemyPositionX="915" EnemyPositionY="-94" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="1" Atlas="shades_ruins_fore">
+    <Image X="0" Y="47" ClassName="floor" Width="1756" Height="443" IsOpaque="0" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="1" Atlas="shades_ruins_fore">
+    <Image X="-695" Y="-30" ClassName="colomn_dark" Width="55" Height="358" IsOpaque="0" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="1" Atlas="shades_ruins_fore">
+    <Image X="695" Y="-30" ClassName="colomn_dark" Width="55" Height="358" IsOpaque="0" />
+  </Layer>
+  <Layer Type="1" Factor="1" Atlas="shades_ruins_fore">
+    <Image X="0" Y="210" ClassName="blur" Width="1756" Height="100" IsOpaque="0" />
+  </Layer>
+</Root>

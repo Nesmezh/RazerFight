@@ -1,0 +1,28 @@
+{
+  "authored_anchor_bindings": 39,
+  "clips": {
+    "fireball_middle": "f97bea7937673aa9dc2aa046d4361dcfc4fcf83b096a29248fbd8c2fe480a711",
+    "fireball_start": "70e13d8fccc8bd5a52a7d9b83e34b9a69462148317e11a01b173c7d35a639216",
+    "ice_pins_middle": "f03440ecc014bcf247e76615d995ec5bece4037746863db0612d5dac3477cfc7",
+    "lightning_arrow_start": "d5f9abb991a4a8d43dff74d50ecc598fc91721bf897dadfbe93fee4c9fff607f",
+    "magic_wave_start": "b47179a5794c32c7e1ed01842f4084dbd3ba81ca0b64b935d60f88d3fb7cd9c9",
+    "water_ball_start": "d15a8d7b8b0ce4615d99b259a75ce90d261ee9be6417c5eeed01dc692105e358"
+  },
+  "frame_samples": 438,
+  "models": {
+    "mdl_acid_cloud": "9f92a1c951502ab59cd8e508d10892cac09da10e18ab1cfe6597d5669d68edef",
+    "mdl_magic_energy_ball": "539e85c4e722a0e8f0a1b66f723a8d555d497ad02a20c2dd0a5ed302261d3ab6",
+    "mdl_magic_fireball": "539e85c4e722a0e8f0a1b66f723a8d555d497ad02a20c2dd0a5ed302261d3ab6",
+    "mdl_magic_mass_bomb": "7fbcefdd8e8a2e0d773fe0c379575e62014b5cb450344846ff46a62bb4a0d80a"
+  },
+  "parts": [
+    "Magic-Node2_1",
+    "Magic-Node3_1",
+    "Fireball-MacroNode2",
+    "MassBomb-MacroNode1"
+  ],
+  "projection": "LCC source nodes relative to Magic-Node2_1; projected onto existing shot center, not native 3D world alignment",
+  "rig_sha256": "5a2d04bc5005b4620040d931526e0a740843927c7f71afaf8a602c35508a663d",
+  "stages": 36,
+  "subtypes": 18
+}

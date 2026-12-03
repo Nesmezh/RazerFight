@@ -1,0 +1,913 @@
+{
+  "objects": [
+    {
+      "name": "Legacy Shaders/Particles/Alpha Blended",
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 5,
+      "file": "0000000000000000f000000000000000_5.bin",
+      "sha256": "58780898b47399fd2e8d91ab247b04fe9a63c15f6d77ec9940a6d2da22c076f4",
+      "bytes": 6064,
+      "programs": [
+        {
+          "platform": 5,
+          "file": "0000000000000000f000000000000000_5_platform5_0.bin",
+          "sha256": "f849f887399aed99057b43fe92135130971e21ac16f39b598fc93a6b3d93fe10",
+          "bytes": 4784,
+          "glsl": [
+            {
+              "file": "0000000000000000f000000000000000_5_platform5_0_0.glsl",
+              "sha256": "e6752e2ba7344992b1e531cf3b4bcecf162ddc211847313cd0b065245e41f1a7",
+              "bytes": 1704
+            },
+            {
+              "file": "0000000000000000f000000000000000_5_platform5_0_1.glsl",
+              "sha256": "98cb7fbad18b2f4f53b93e36e14fa16ec78c56301885b9e6d44c804015dc98ef",
+              "bytes": 2911
+            }
+          ]
+        },
+        {
+          "platform": 9,
+          "file": "0000000000000000f000000000000000_5_platform9_0.bin",
+          "sha256": "ed7d5f80d9bbe2e25324dcb49d48ee3da159664a33d8fc8000e180865df2c9e3",
+          "bytes": 6740,
+          "glsl": [
+            {
+              "file": "0000000000000000f000000000000000_5_platform9_0_0.glsl",
+              "sha256": "17021c66d5c681f60f4766da652a1a30f99514b7cd0f5b754047b93586cd18c5",
+              "bytes": 2282
+            },
+            {
+              "file": "0000000000000000f000000000000000_5_platform9_0_1.glsl",
+              "sha256": "aef5d91d5edf86ae9cfe10e037cd07894d5410a32ef2ac34e4ac632c804a79ee",
+              "bytes": 3635
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mobile/Particles/Additive",
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 6,
+      "file": "0000000000000000f000000000000000_6.bin",
+      "sha256": "3773b19c4ec0389b05c0117869597ca6f1aa9e50ee1be21e6ce838e9cc340e21",
+      "bytes": 4624,
+      "programs": [
+        {
+          "platform": 5,
+          "file": "0000000000000000f000000000000000_6_platform5_0.bin",
+          "sha256": "2fb2e6a97be3dc355e3c1b4a73e1264c7b24d4f257d6eb48e91640032d1a13ba",
+          "bytes": 1640,
+          "glsl": [
+            {
+              "file": "0000000000000000f000000000000000_6_platform5_0_0.glsl",
+              "sha256": "2259b94780e5a26cc75dcebdd2c7409b4c473063658f7b0bad4d7c9dbc217ac0",
+              "bytes": 1541
+            }
+          ]
+        },
+        {
+          "platform": 9,
+          "file": "0000000000000000f000000000000000_6_platform9_0.bin",
+          "sha256": "2821c9a11cd9b857c22bda9627965f1bf1343a0d7c39c1bced4afd9345fc5b5b",
+          "bytes": 2424,
+          "glsl": [
+            {
+              "file": "0000000000000000f000000000000000_6_platform9_0_0.glsl",
+              "sha256": "8fa32526734df10dca6be1eba7cd5a779a70747f81b457bed132befc49ded03a",
+              "bytes": 2119
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mobile/Particles/Alpha Blended",
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "file": "0000000000000000f000000000000000_7.bin",
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "bytes": 4628,
+      "programs": [
+        {
+          "platform": 5,
+          "file": "0000000000000000f000000000000000_7_platform5_0.bin",
+          "sha256": "2fb2e6a97be3dc355e3c1b4a73e1264c7b24d4f257d6eb48e91640032d1a13ba",
+          "bytes": 1640,
+          "glsl": [
+            {
+              "file": "0000000000000000f000000000000000_7_platform5_0_0.glsl",
+              "sha256": "2259b94780e5a26cc75dcebdd2c7409b4c473063658f7b0bad4d7c9dbc217ac0",
+              "bytes": 1541
+            }
+          ]
+        },
+        {
+          "platform": 9,
+          "file": "0000000000000000f000000000000000_7_platform9_0.bin",
+          "sha256": "2821c9a11cd9b857c22bda9627965f1bf1343a0d7c39c1bced4afd9345fc5b5b",
+          "bytes": 2424,
+          "glsl": [
+            {
+              "file": "0000000000000000f000000000000000_7_platform9_0_0.glsl",
+              "sha256": "8fa32526734df10dca6be1eba7cd5a779a70747f81b457bed132befc49ded03a",
+              "bytes": 2119
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "UI/AdditiveColor",
+      "source": "assets/bin/Data/37e5bcf76a14a214682d1f37d25792e1",
+      "path_id": 1,
+      "file": "37e5bcf76a14a214682d1f37d25792e1_1.bin",
+      "sha256": "425d8fb69b86f83ed0f5a758f9cad7f91a0384e2ba15d6d2dfe9316e98aeb079",
+      "bytes": 6168,
+      "programs": [
+        {
+          "platform": 5,
+          "file": "37e5bcf76a14a214682d1f37d25792e1_1_platform5_0.bin",
+          "sha256": "200040d44128015d1066b5d4c96669b37845e79ef795465b4e416fafd524c2d8",
+          "bytes": 4780,
+          "glsl": [
+            {
+              "file": "37e5bcf76a14a214682d1f37d25792e1_1_platform5_0_0.glsl",
+              "sha256": "adfe03b596d4b523d36c536236a0da6135d7e4111d06636b5badb9e46a74cd4d",
+              "bytes": 2229
+            },
+            {
+              "file": "37e5bcf76a14a214682d1f37d25792e1_1_platform5_0_1.glsl",
+              "sha256": "da6f96d74dc7a8deccda475cdaec894d8ed839fd330b67afd957c2543633e908",
+              "bytes": 2374
+            }
+          ]
+        },
+        {
+          "platform": 9,
+          "file": "37e5bcf76a14a214682d1f37d25792e1_1_platform9_0.bin",
+          "sha256": "963b0adf001fa5ddb5b2abf7cbc5a0a7107821cde95324d6edf6eee7d5e3f15c",
+          "bytes": 6440,
+          "glsl": [
+            {
+              "file": "37e5bcf76a14a214682d1f37d25792e1_1_platform9_0_0.glsl",
+              "sha256": "f1839fa6232f90fdd51bbd17a9d9314ede699b6f3038b4e48f3acb38ea795e77",
+              "bytes": 2937
+            },
+            {
+              "file": "37e5bcf76a14a214682d1f37d25792e1_1_platform9_0_1.glsl",
+              "sha256": "2bd0e63aa566856dba932e35f9f3c8ddc91230de254cd3fd3a641bb209cb130f",
+              "bytes": 3082
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mesh/Colored",
+      "source": "assets/bin/Data/globalgamemanagers.assets",
+      "path_id": 3,
+      "file": "globalgamemanagers.assets_3.bin",
+      "sha256": "89775133928ce47b94bdd65ba153ce2a18da087bde5d458b13159b1a31396f27",
+      "bytes": 5044,
+      "programs": [
+        {
+          "platform": 5,
+          "file": "globalgamemanagers.assets_3_platform5_0.bin",
+          "sha256": "55a825f6c272a357d00fe2885d19102019ea70944d1ef052940ad45e12f0853e",
+          "bytes": 3248,
+          "glsl": [
+            {
+              "file": "globalgamemanagers.assets_3_platform5_0_0.glsl",
+              "sha256": "bf5daf1b2aa5a152eb4874e1da5abd7580bc428ac6336a99828ee38e002828cf",
+              "bytes": 1125
+            },
+            {
+              "file": "globalgamemanagers.assets_3_platform5_0_1.glsl",
+              "sha256": "7503c6a2d7a769ccb0c7686a757a59709796c37623492d9cebcf3015cc3b8ad1",
+              "bytes": 1944
+            }
+          ]
+        },
+        {
+          "platform": 9,
+          "file": "globalgamemanagers.assets_3_platform9_0.bin",
+          "sha256": "52f32c7384612f0619bc80e457c81aabad0aa2e62a354e7d7970e22e7e47e6fd",
+          "bytes": 4548,
+          "glsl": [
+            {
+              "file": "globalgamemanagers.assets_3_platform9_0_0.glsl",
+              "sha256": "1829c5be5f52addfbcd9f936bced40ac3eab218f1559d57f833bf7d950b84d63",
+              "bytes": 1852
+            },
+            {
+              "file": "globalgamemanagers.assets_3_platform9_0_1.glsl",
+              "sha256": "f90f5ec6f5279f85827aa0726b80400512f8862250a0aa632330480120f97772",
+              "bytes": 2174
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "material_inventory": [
+    {
+      "source": "assets/bin/Data/0dd4199c167dd407aa19057eb2d92093",
+      "path_id": 1,
+      "name": "garbage_foliage",
+      "sha256": "5519aa839592c23def16128141febd95271aa52f015157ea19a71e0f998ed432",
+      "bytes": 640,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/0ee0e6082cc389e4a8351c8a638f620a",
+      "path_id": 1,
+      "name": "UI_Default",
+      "sha256": "310a79a2cc9396ce763f9f65987662dca0f413c27a70aecca4d2af34031761ea",
+      "bytes": 296,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/180113f84142541ada5a580fcda617b1",
+      "path_id": 1,
+      "name": "leafs_on",
+      "sha256": "001f98fe3f9536ae0a1ff0b389c66ea6e931870b6a20edf0247ec2ddc0ffce29",
+      "bytes": 600,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/1aa9268e8ea2fa04f8354565a689c589",
+      "path_id": 1,
+      "name": "UIMasked",
+      "sha256": "3bd43510f7bf343f8aa847c764753908ae73e64034bc165213c6cfa554eeacee",
+      "bytes": 800,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/1f4f89ac338f5427faa606037d12ddff",
+      "path_id": 1,
+      "name": "ash2",
+      "sha256": "774411ef84aa52da233d8b41bd285997935e26709b3d7565fab99f7b588dac35",
+      "bytes": 596,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/276ad3e4fcc214094a6c2b55733e2ef3",
+      "path_id": 1,
+      "name": "leafs_s",
+      "sha256": "05ccfa42e6ad8c9cb875122e758d6372ff2a607f8aed52cadaa15dd48acd9c65",
+      "bytes": 600,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/39e5ae59d2604499098a15cc41a8f1a2",
+      "path_id": 1,
+      "name": "drop3",
+      "sha256": "fd1524f44ddc6cd475ef04506d672400762f4e67ac26825c9ce0297176fd3745",
+      "bytes": 600,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/3a7b7f2fa6462b7468f622edd91dc87a",
+      "path_id": 1,
+      "name": "UIBlur",
+      "sha256": "25ea643d88d7ce68215e3cdea7870524b653c972165be0a2e008a1b3e94dd27a",
+      "bytes": 972,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/4c43319ab72383844ab61f821bd10a2c",
+      "path_id": 1,
+      "name": "ShopBottomPanelFader",
+      "sha256": "1e5c047a8d968cb244e1180e70df29f77d683c64f289544595cad72cccd7a3a1",
+      "bytes": 688,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/5487909440d7649998a7355edcb6b10c",
+      "path_id": 1,
+      "name": "stone_dragon_ash1",
+      "sha256": "1d7d488167059f4a2b3f2fe770e97cf0cae2332891c51c630f95ceadd96b627c",
+      "bytes": 612,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/5e88091c5a241774eacd7119bfabfeaa",
+      "path_id": 1,
+      "name": "volcano_garbage",
+      "sha256": "1586eb2ccce9c1b0e4b3002037ea48e8466c5cebffea1230fb2fa5fa2e2a058e",
+      "bytes": 640,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/66ca2669f42d6834e97891000f08f82f",
+      "path_id": 1,
+      "name": "spark_fire2",
+      "sha256": "7ce7737cc291224fe3d566ca832632e31431d50acb5e368f0ad0d8c618980c31",
+      "bytes": 604,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/6e6524ffa5c7a4f27a52281136d69ff7",
+      "path_id": 1,
+      "name": "stone_dragon_ash2",
+      "sha256": "d98586d600142c1d0f81def5b9d22f6ab49d93fb07f74e0de7198a1283d1f61c",
+      "bytes": 612,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/75bd5dfb98fe58f46b1e51477446e27f",
+      "path_id": 1,
+      "name": "Font Material",
+      "sha256": "096837154344ab197174247a1c41b361f6bbddcf2c8a0fee3c339e44144ec602",
+      "bytes": 148,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/88eed9bdaf7c34477b158d7ed2c35cbe",
+      "path_id": 1,
+      "name": "fire",
+      "sha256": "2fd31dbfe28219e0f08e5f6f254196af23df3c72f17ffb3c6d3a1b7ea2d5d845",
+      "bytes": 628,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/8e630cfc1989bc94bb1de57233cd294d",
+      "path_id": 1,
+      "name": "UIMask",
+      "sha256": "6c46f12b5220d17038d188cab30fe1a7d0d89af059ab6ffa9ae14d71073fc4f0",
+      "bytes": 824,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/915969194273a4272b44e47c3f25b16e",
+      "path_id": 1,
+      "name": "ash",
+      "sha256": "bddc4b1954dd22bef40b0a68267e9d17e23149ad2e93d7d7543bf46031a631d5",
+      "bytes": 596,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/af18d7c85a038bf4a98b7db99363520f",
+      "path_id": 1,
+      "name": "LeguesDialogFader",
+      "sha256": "62fade77c470082b53a9c9f768a42e080d6341bfcd63e61d7496f9eb510e91d2",
+      "bytes": 688,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/b148253ba7ec37a428781c22dfad0f08",
+      "path_id": 1,
+      "name": "Hole",
+      "sha256": "2a375e1c186c3ba0de57298c97c62f92da469b3ea4093d4547c9916b43dd3f6f",
+      "bytes": 592,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/bc77b7a564e84b0418538d9afa192f41",
+      "path_id": 1,
+      "name": "spark_fire1",
+      "sha256": "fe3aa9fafd1ad016d6e4801514239d2871af7e912043b817017d45b6a7afb5cb",
+      "bytes": 604,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/bfc4c22ee422314459309c4b687507b6",
+      "path_id": 1,
+      "name": "Font Material",
+      "sha256": "096837154344ab197174247a1c41b361f6bbddcf2c8a0fee3c339e44144ec602",
+      "bytes": 148,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/c02b75669c68e4978905f9b54d67ffcb",
+      "path_id": 1,
+      "name": "garbage_garbage",
+      "sha256": "e4fc30202ebe76c98f91ecbaa9fec280410e4fb975ce3c836f67c1df97c1a7bf",
+      "bytes": 640,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/c847ba2946cc348a2ba19abaaeff8f12",
+      "path_id": 1,
+      "name": "spot",
+      "sha256": "48cca8cdc8034f61689062ce0aa4cbce4de27ac99241cf15d87e25601c00f996",
+      "bytes": 596,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/d22b84c928dec4767a68d4b65f092c75",
+      "path_id": 1,
+      "name": "leafs_red",
+      "sha256": "c510a58f0ade43c85ded807c93b610b9018846579a538166c69e2758de68fa70",
+      "bytes": 604,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/ee8b4c5d797354c3594a5430fecd6c43",
+      "path_id": 1,
+      "name": "snow",
+      "sha256": "f5ac3647493a8764e998c7f30f0b0f8a36192c7d50fcbbe5ddb820dff713a8c5",
+      "bytes": 596,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/f1347f7605d7e40b3a48fa1c24534066",
+      "path_id": 1,
+      "name": "water_sparkles",
+      "sha256": "d5c02f0d34ef40e6efc159de43045a317b52370a9c72bbd18c23efb4ce2cfc26",
+      "bytes": 608,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/f58122622e40f46fba51cc7379e0ca2d",
+      "path_id": 1,
+      "name": "leafs_orange",
+      "sha256": "ff37c828bfd86875335b866b32fcc860850a4153b38008234c54d598ed90fbda",
+      "bytes": 604,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/globalgamemanagers.assets",
+      "path_id": 2,
+      "name": "Sprites-Default",
+      "sha256": "cd2ae96273fe8227273f048aadad738d84ec11c653cff269070c3786b4928c94",
+      "bytes": 304,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/sharedassets0.assets",
+      "path_id": 2,
+      "name": "Font Material",
+      "sha256": "ddbb1acb970d9212bdbf28aeff5f2a0b92225ced5b18b4836e825f7f4877b995",
+      "bytes": 148,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/sharedassets0.assets",
+      "path_id": 3,
+      "name": "Font Material",
+      "sha256": "bea5145996882292023569658cfb15029fb2b9e2ec243ed2c8a6a0254d00e1cf",
+      "bytes": 148,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 10100,
+      "name": "Font Material",
+      "sha256": "f16749e139c28d29c014cbf74147ccd2ef8daf8874b6bff80c93bf4aa3255253",
+      "bytes": 148,
+      "gradient_properties": false
+    },
+    {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 10756,
+      "name": "FrameDebuggerRenderTargetDisplay",
+      "sha256": "43de9f132657aca9a9906f50b31419eb00c93a476d754d157f4fbdfcb4439a22",
+      "bytes": 136,
+      "gradient_properties": false
+    }
+  ],
+  "shader_inventory": [
+    {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 5,
+      "sha256": "58780898b47399fd2e8d91ab247b04fe9a63c15f6d77ec9940a6d2da22c076f4",
+      "bytes": 6064
+    },
+    {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 6,
+      "sha256": "3773b19c4ec0389b05c0117869597ca6f1aa9e50ee1be21e6ce838e9cc340e21",
+      "bytes": 4624
+    },
+    {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "bytes": 4628
+    },
+    {
+      "source": "assets/bin/Data/0af127e7b17c7ed45a06c8602cba63cd",
+      "path_id": 1,
+      "sha256": "a070af59d0fcd4d5c0d7601c4caa9bf02c704e5468955f77fefcc3e643d82979",
+      "bytes": 8232
+    },
+    {
+      "source": "assets/bin/Data/1a987db8ffa4fce4b902cbdef1f614dc",
+      "path_id": 1,
+      "sha256": "2e0d879adfb6f226ba72ac301d1b2190a141f087ba9745c7b306edd44ffa31c0",
+      "bytes": 7448
+    },
+    {
+      "source": "assets/bin/Data/1e77a61398e124a76b923c022c457849",
+      "path_id": 1,
+      "sha256": "75e2407056989918613c0bd994164896f3fc81f46e08f77e08f61bc5e57049ee",
+      "bytes": 15924
+    },
+    {
+      "source": "assets/bin/Data/2c01151c3a396448db6dc866920d49dd",
+      "path_id": 1,
+      "sha256": "39840a9b0829edeecf6a84b10a09b26b88fe22dca21763c77a50308b9e6f0a0a",
+      "bytes": 20040
+    },
+    {
+      "source": "assets/bin/Data/2f23ce7d70534f2081982c4bb803f14b",
+      "path_id": 1,
+      "sha256": "f0a47b5cb4a74db1c1e87dbd0e4738da2b22658a7caeff7e68eb5a2194da0a26",
+      "bytes": 6080
+    },
+    {
+      "source": "assets/bin/Data/35dcfe58e964e4c3b840211d4513a140",
+      "path_id": 1,
+      "sha256": "7f75bd56dc0017f6dad441de0fe748400b944cb2b2184a18e4b992ab98fc5d91",
+      "bytes": 20184
+    },
+    {
+      "source": "assets/bin/Data/37e5bcf76a14a214682d1f37d25792e1",
+      "path_id": 1,
+      "sha256": "425d8fb69b86f83ed0f5a758f9cad7f91a0384e2ba15d6d2dfe9316e98aeb079",
+      "bytes": 6168
+    },
+    {
+      "source": "assets/bin/Data/540c5488d3a964026be9985f98434877",
+      "path_id": 1,
+      "sha256": "e403e25126eb226a379e479f0c8dd912110bafe38028fa537e53c167cf672921",
+      "bytes": 15844
+    },
+    {
+      "source": "assets/bin/Data/5cb6393538764e840b99e1fafabefde0",
+      "path_id": 1,
+      "sha256": "c57c68b5cb8204bdf0fd4d1dd06ad0f85d851e1aea00f00350187f36cab28ecc",
+      "bytes": 5400
+    },
+    {
+      "source": "assets/bin/Data/8808b75a1d47b4b3785bbbfd68bfd72a",
+      "path_id": 1,
+      "sha256": "7f6725e28f70c836b0bd8e02ea4a5df5c728ceb1dd66c4b996e37a9f90d6bd38",
+      "bytes": 4604
+    },
+    {
+      "source": "assets/bin/Data/998fa1e6c6b2e814ea0a2e531763f1ef",
+      "path_id": 1,
+      "sha256": "a55e39b4f46c8a83420526dcc4eefb71e947bd5a118ea8a2897d2e13299d34a2",
+      "bytes": 8000
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 6,
+      "sha256": "773ce033c12ee7009c14f434807b2009a3d30a3892bcf9b4312bf08dbb549ad6",
+      "bytes": 20052
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 7,
+      "sha256": "39aa693f44a58b5b29f7f6d8ef48b3a28ee26614affb86c422b32fb47713e815",
+      "bytes": 21124
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 19,
+      "sha256": "baa360959715187fa9a01222444acd4b223b794b6394eff940e030794b35e02a",
+      "bytes": 3852
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 62,
+      "sha256": "6c5d4907db6ed98e938b6e46d279b870de91320bda9974f2985a505a5d020b5e",
+      "bytes": 34872
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 64,
+      "sha256": "89aa3bd10ef4d1c3c40487cf78ae376e1c51b758da51f1f47a5e68d982f356c6",
+      "bytes": 21816
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 65,
+      "sha256": "fa1b1f20bfa4ca614b5dd4e995e9ece163e4a485cfe23790d7960e3226ecff56",
+      "bytes": 5036
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 66,
+      "sha256": "b547f363856bb433dfb53b4523661efb07e1ce4b28d95d30c287304643b03501",
+      "bytes": 4256
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 67,
+      "sha256": "e59295cd76cb0d9a3b6630a848e49073855e2adc0f054a202ec2a4f9790f8549",
+      "bytes": 4136
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 68,
+      "sha256": "7bf5b524a89f8dcc777322d54cb1f3c8ed6edea31024b45b77681788f269be09",
+      "bytes": 5088
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 69,
+      "sha256": "3c30452926e65621b7dca5f113ebdc31de3f498bf1d285b8cb126eb9b81ed5f0",
+      "bytes": 44528
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 74,
+      "sha256": "0acd832c08122f39c8872fcdf14ebd2400396f68b6a45925427415033d307126",
+      "bytes": 10936
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 75,
+      "sha256": "216db90f958ea0bfefb1304437684a05925fa1e1927e22e9b5f252edd5b5a596",
+      "bytes": 11152
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 102,
+      "sha256": "71a166e41c047ea09e54830ab1a218ccf387229226e08add51c297bb77ac7eaa",
+      "bytes": 4288
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 105,
+      "sha256": "e109492f9f23d8357c69531068ce194b15da3e0ddf04daad6d2394e1e948ab80",
+      "bytes": 4388
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 107,
+      "sha256": "4ad6f481dd2e759feb4484a86a7c242da1f4b2028c30ce61f99588e7ca7d7666",
+      "bytes": 4468
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 109,
+      "sha256": "4f1b117b8503e3a38b82518fcf41514c96b0013dc0a819ced2ff2665d80c3d51",
+      "bytes": 3708
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 110,
+      "sha256": "50551b9cfbe02dec3f968b7bed47a062348927646092d5afe75a556db539afd0",
+      "bytes": 3544
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 111,
+      "sha256": "fc5cd33608f42798b168ec274284695c2b41fb448770930439169dc4aee3532b",
+      "bytes": 6540
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 113,
+      "sha256": "b0c41a161368d75385236887f4f86e52230ab3ebf55637d8679d7d22c30ca60e",
+      "bytes": 9556
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 9000,
+      "sha256": "adf46c67f50b333ac25df9e9443be305127dab31cfffa10c6a3dad72b59266d5",
+      "bytes": 7508
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 9001,
+      "sha256": "1b298857728a2191d14c6b0c5e2a25c1ef234637de500be0f9ef83fb2abab440",
+      "bytes": 7152
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 9002,
+      "sha256": "63ef85f79774c52b071356e2e1a6fe910b7835941998dfbb633eb5ecf83f3ac2",
+      "bytes": 6760
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 9003,
+      "sha256": "0718ba2ccec64124530828bd428820ec5293afb1c5216962b7285691990ac761",
+      "bytes": 7456
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 9004,
+      "sha256": "342b562ce23f306d6e16cb0051ed80eb77d27a97edb325880610fbfdbad8d0a6",
+      "bytes": 10428
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 9007,
+      "sha256": "400813115dfa37d6cd6f78ffde8dd9d96c71d55f2a7b7a7e8099c8015afa2644",
+      "bytes": 11768
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 9100,
+      "sha256": "6217bd1af1ab17e0917736a86f7812579c61af1650eafb897281094a3160ba64",
+      "bytes": 21096
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 9101,
+      "sha256": "5e3c87bcb5596328f10b5b5e773fce4a204045c740ed7d3bb4325f9815a258ed",
+      "bytes": 5784
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 9102,
+      "sha256": "afe1aca9b70953864df811320f66aeb7113205d53c0f54021427a292455ac2ab",
+      "bytes": 21036
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 10753,
+      "sha256": "227b3092b59e70f859120156b715a557feb2b57e6db83545997710ed988d9ba7",
+      "bytes": 6852
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 10757,
+      "sha256": "997bfc182a75c23a0dda1937840d99e52f2c7e69a91236cbd83856df0f292153",
+      "bytes": 6584
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 10770,
+      "sha256": "e3c802e6344b9cd6314911a05c74d49878a3286f477800ebb7d4e344a1a4ee8b",
+      "bytes": 7984
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 10782,
+      "sha256": "5f07338271aa68ca9af83d7d5800bbf6933b447f035e70b467f3c7c947b30b0a",
+      "bytes": 1040
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 15104,
+      "sha256": "a73955dd1c21f7bcd73e50a8ca3bd389fc4479ad8f887802fd888abd5c8f0535",
+      "bytes": 8252
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 15105,
+      "sha256": "0585be4e5605d56f97bb59f4c2cb6a0cfbb3e95690bc7fa762dab3ddc41975b9",
+      "bytes": 6796
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 15106,
+      "sha256": "10eaea9acba8a5f5591e8a976c841b6610d0945584d54ebc59f5de6e47d777c6",
+      "bytes": 7540
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 15304,
+      "sha256": "98189316048a070a40d2efc88ac6640dc2cde887a57662f18d89fc48e78c4125",
+      "bytes": 3660
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 15308,
+      "sha256": "fde85f87d7f9e7957df9ebc8b16d35def897d64c3c79cf26379315125b85528b",
+      "bytes": 32992
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 15309,
+      "sha256": "4eb4a9be25587f146f8ff868f037249129ee51b1280f13b4d3ad10701455d7e0",
+      "bytes": 4440
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 15312,
+      "sha256": "64529b7482340796aa7357eeb7644ce96c5ca567cea798df0f379f012414be94",
+      "bytes": 6592
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 16000,
+      "sha256": "5f90039d407fdd1e2cd9b586e1a69df132065310f2def17e6581fa3d89ed5550",
+      "bytes": 4556
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 16001,
+      "sha256": "ba289fc9e23a1f6447254f9b5c1aa732dbf9492c47e3cf12f42da228b76dd6b7",
+      "bytes": 25152
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 16002,
+      "sha256": "d46e510b4a06bc6395cb078fad5439f80f0978d216890f7974ac81c0c7a0c7ff",
+      "bytes": 10460
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 16003,
+      "sha256": "cc61db58734df460b49da1f29c04594b136e45cc2b364c97d68ed13c84353eb3",
+      "bytes": 14120
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 19011,
+      "sha256": "992fe34136994e78b8928635febeffd84c8df044a6d9d6ca78b3e922bfb9c02c",
+      "bytes": 8060
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 4800000,
+      "sha256": "89775133928ce47b94bdd65ba153ce2a18da087bde5d458b13159b1a31396f27",
+      "bytes": 5044
+    },
+    {
+      "source": "assets/bin/Data/d4549e98ea9bca94ea1a6f008c78af29",
+      "path_id": 1,
+      "sha256": "e94b49f77244410bd26463230e4b4d1f54297c3313904986cda166ff618bac10",
+      "bytes": 5192
+    },
+    {
+      "source": "assets/bin/Data/d5fc5374ffbf4fb44b8448281a683b88",
+      "path_id": 1,
+      "sha256": "b828ef8fb24f0408f0da31fa480d6ec26fc427285fe1ff4230a74f823334ce00",
+      "bytes": 17904
+    },
+    {
+      "source": "assets/bin/Data/d682225d2d1b645e8b3186c4c53f5b69",
+      "path_id": 1,
+      "sha256": "a34c638ac1bb887c1873ab4d048c94c82dae918762aa65f634c3761104b88186",
+      "bytes": 4948
+    },
+    {
+      "source": "assets/bin/Data/d7e2a3e5438ca67429e5686e59670b6c",
+      "path_id": 1,
+      "sha256": "9eb68aaf65e0f4fa73ce48c9f3dd7600ad226cefcc91053c0752d933c92fba7b",
+      "bytes": 4924
+    },
+    {
+      "source": "assets/bin/Data/d9e6e09317ae4b8c935e8f9d195d16b1",
+      "path_id": 1,
+      "sha256": "518a75d755bfb9ae5248c11e1dca6d2f5f8485fbebec3dd3c52e9d1aac585d5e",
+      "bytes": 4568
+    },
+    {
+      "source": "assets/bin/Data/dbfeb66cdd75a82428cf46563ba60835",
+      "path_id": 1,
+      "sha256": "6823ecf355037b4258107cda12d248b993565de55d9027ebb72e1f177274d82f",
+      "bytes": 7520
+    },
+    {
+      "source": "assets/bin/Data/eca8c3adf39035c4a8fe0084c739881f",
+      "path_id": 1,
+      "sha256": "72228b38d83990ae630a743e0297e46108765a7c04daaf030f317b1b498370e8",
+      "bytes": 7720
+    },
+    {
+      "source": "assets/bin/Data/globalgamemanagers.assets",
+      "path_id": 3,
+      "sha256": "89775133928ce47b94bdd65ba153ce2a18da087bde5d458b13159b1a31396f27",
+      "bytes": 5044
+    },
+    {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 17,
+      "sha256": "935cb6f0bf07873be688add52fcad8bf7d8c1303bbbee0a8bbb702ddb55c2007",
+      "bytes": 18608
+    },
+    {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 68,
+      "sha256": "58bd9c7ee5d6c4a4af7b7dc15b098a86929701bb36baf472fdae46a91eb105b5",
+      "bytes": 29416
+    },
+    {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 69,
+      "sha256": "83eff940c03fc09e588b2f914e32ab77b3232c9f73b4fbf099a87961b3c5a59b",
+      "bytes": 9140
+    },
+    {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 70,
+      "sha256": "faa68288b2e0b00f8e9a670bbd5290d6247c06c3d37bc4c37a4b96a2777b4297",
+      "bytes": 8684
+    },
+    {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 10101,
+      "sha256": "d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1",
+      "bytes": 9724
+    },
+    {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 10755,
+      "sha256": "f080b35daf4ebc5349f6f1b3aba78b8578d6b2c6261dd7509271e61a2f1ab3f8",
+      "bytes": 14236
+    }
+  ],
+  "notes": "Primary Mesh/Colored is a flat premultiplied uniform color shader, not the gradient variant from LOCATIONS_DOJO. The Mobile/Particles/Additive fragment multiplies texture by clamped vertex color; shader-to-effect bindings remain unverified."
+}

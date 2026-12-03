@@ -1,0 +1,29 @@
+//! Prices and initial balances are source XML data. Ordinary recipe variation
+//! selection is a local uniform reconstruction; the original weighting is unknown.
+use crate::{content::{Attr,Item,val},profile::Profile};
+use serde::Deserialize;
+use std::{collections::BTreeMap,sync::OnceLock};
+#[derive(Deserialize)]struct Variation{slot:Option<String>,perks:Vec<String>}
+#[derive(Deserialize)]struct Recipe{prices:BTreeMap<String,Vec<Attr>>,slots:BTreeMap<String,String>,variations:Vec<Variation>}
+#[derive(Deserialize)]struct Economy{initial:[i64;3],recipes:BTreeMap<String,Recipe>}
+fn data()->&'static Economy{static DATA:OnceLock<Economy>=OnceLock::new();DATA.get_or_init(||serde_json::from_str(include_str!("../assets/data/forge_economy.json")).expect("original forge economy"))}
+pub fn initial()->[i64;3]{data().initial}
+#[derive(Deserialize)]struct AspectScale{scale:Vec<Attr>,relative_range:[i64;2]}
+fn aspect_data()->&'static AspectScale{static D:OnceLock<AspectScale>=OnceLock::new();D.get_or_init(||serde_json::from_str(include_str!("../assets/data/forge_aspect.json")).expect("source AspectScale"))}
+/// Original level scale and recovered RandomAspect integer/LCG arithmetic. The port retains its own saved RNG stream.
+pub fn aspect_base(level:i64)->Option<i64>{let level=level.max(1);aspect_data().scale.iter().find(|r|if r.contains_key("Level"){val(r,"Level")==level}else{level>=r.get("MinLevel").and_then(|x|x.parse().ok()).unwrap_or(1)&&level<=r.get("MaxLevel").and_then(|x|x.parse().ok()).unwrap_or(i64::MAX)}).map(|r|val(r,"Value"))}
+fn roll_aspect(level:i64,rng:&mut u64)->i64{let [lo,hi]=aspect_data().relative_range;let mut state=*rng as u32 & 0x7fff_ffff;let result=crate::native_damage_math::random_aspect(aspect_base(level).expect("source scale covers levels") as i32,lo as i32,hi as i32,&mut state);*rng=state as u64;result as i64}
+
+fn price(level:i64,slot:&str,id:&str)->Option<[i64;3]>{let recipe=data().recipes.get(id)?;let rows=recipe.prices.get(recipe.slots.get(slot)?)?;let row=rows.iter().find(|r|if r.contains_key("Level"){val(r,"Level")==level}else{level>=r.get("MinLevel").and_then(|x|x.parse().ok()).unwrap_or(1)&&level<=r.get("MaxLevel").and_then(|x|x.parse().ok()).unwrap_or(i64::MAX)})?;Some([val(row,"ForgeMaterial1"),val(row,"ForgeMaterial2"),val(row,"ForgeMaterial3")])}
+fn cost(p:&Profile,item:&Item,id:&str)->Result<[i64;3],String>{if !p.owned.contains_key(&item.id){return Err("Requires owned item".into());}price(p.level.max(1),&item.kind,id).ok_or_else(||"No original price for recipe".into())}
+pub fn label(p:&Profile,item:&Item,id:&str)->String{cost(p,item,id).map(|c|format!("{}/{}/{}",c[0],c[1],c[2])).unwrap_or_else(|_|"Unavailable".into())}
+fn afford(p:&Profile,c:[i64;3])->Result<(),String>{if (0..3).any(|i|c[i]<0||p.forge_materials[i]<c[i]){Err("Not enough forge materials".into())}else{Ok(())}}
+fn debit(p:&mut Profile,c:[i64;3]){for i in 0..3{p.forge_materials[i]-=c[i];}}
+pub fn mythic(p:&mut Profile,item:&Item,index:usize)->Result<(),String>{let d=crate::mythic_forge::definitions().get(index).ok_or("Unknown mythic effect")?;let g=crate::mythic_forge::groups().iter().find(|g|g.perks.contains(&d.id)).ok_or("Unknown group")?;if crate::mythic_forge::item_effect(p,&item.id)==Some(d.id.as_str()){return Err("Already applied".into());}let c=cost(p,item,&g.id)?;afford(p,c)?;crate::mythic_forge::apply(p,item,index)?;debit(p,c);Ok(())}
+pub fn ordinary(p:&mut Profile,item:&Item,id:&str)->Result<(),String>{if !matches!(id,"Simple"|"Medium"){return Err("Not an ordinary recipe".into());}let c=cost(p,item,id)?;afford(p,c)?;let recipe=&data().recipes[id];let options:Vec<_>=recipe.variations.iter().filter(|v|v.slot.as_deref()==Some(item.kind.as_str())).map(|v|v.perks.iter().filter(|x|crate::enchant::supported(x)).collect::<Vec<_>>()).filter(|v|!v.is_empty()).collect();if options.is_empty(){return Err("No supported recipe variation".into());}let mut rng=p.forge_rng;let v=&options[(crate::enchant::rand(&mut rng)*options.len() as f32) as usize];let effect=v[(crate::enchant::rand(&mut rng)*v.len() as f32) as usize];let aspect=roll_aspect(p.level,&mut rng);p.enchantments.insert(item.id.clone(),effect.to_string());p.enchantment_aspects.insert(item.id.clone(),aspect);p.forge_rng=rng;debit(p,c);Ok(())}
+#[cfg(test)]mod tests{use super::*;#[test]fn all_price_ranges(){for r in data().recipes.keys(){for s in ["Weapon","Armor","Helm","Ranged","Magic"]{for l in 1..=100{assert!(price(l,s,r).is_some());}}}}#[test]fn atomic_purchase(){let c=crate::content::Content::load();let it=c.items.iter().find(|i|i.kind=="Weapon").unwrap();let mut p=Profile::default();p.owned.insert(it.id.clone(),0);p.forge_materials=[0;3];assert!(ordinary(&mut p,it,"Simple").is_err());assert!(p.enchantments.is_empty());p.forge_materials=initial();let old=p.forge_materials;let charge=cost(&p,it,"Simple").unwrap();ordinary(&mut p,it,"Simple").unwrap();assert_eq!(p.forge_materials,std::array::from_fn(|i|old[i]-charge[i]));let ordinary=p.enchantments[&it.id].clone();mythic(&mut p,it,0).unwrap();assert_eq!(p.enchantments[&it.id],ordinary);let remaining=p.forge_materials;assert!(mythic(&mut p,it,0).is_err());assert_eq!(p.forge_materials,remaining);}}
+
+#[cfg(test)]mod aspect_tests{use super::*;
+ #[test]fn level_scale_and_roll(){assert_eq!(aspect_base(1),Some(55));assert_eq!(aspect_base(52),Some(1867));assert_eq!(aspect_base(100),Some(1867));let mut seed=42;for l in 1..=100{let b=aspect_base(l).unwrap();for _ in 0..100{let v=roll_aspect(l,&mut seed);assert!((b-30..=b+31).contains(&v));}}}
+ #[test]fn legacy_and_round_trip(){let mut p:Profile=serde_json::from_str(r#"{"level":12}"#).unwrap();assert!(p.enchantment_aspects.is_empty());p.enchantment_aspects.insert("ITEM".into(),442);let restored:Profile=serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();assert_eq!(restored.enchantment_aspects["ITEM"],442);}
+}

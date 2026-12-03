@@ -1,0 +1,269 @@
+{
+  "version": "0.20.0-preview13",
+  "source": {
+    "il2cpp_sha256": "867371a7fb9cd8dfac18a29a949f74b2cb7a1f3de421e626e65b57e689d175aa",
+    "metadata_sha256": "2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2",
+    "settings_sha256": "c69865a003630d71feae3959c6bf741361c0e943abe43602a41a5bddd4d65148",
+    "metadata_version": 31,
+    "machine": "AArch64"
+  },
+  "literal_refs": {
+    "Aspect": {
+      "got": 67864640,
+      "slot": 69226408,
+      "literal_index": 3152
+    },
+    "Limit": {
+      "got": 67864936,
+      "slot": 69268864,
+      "literal_index": 8462
+    },
+    "DamageConverter": {
+      "got": 67870008,
+      "slot": 69241944,
+      "literal_index": 5095
+    },
+    "DamageDoublingRange": {
+      "got": 67986184,
+      "slot": 69241968,
+      "literal_index": 5098
+    },
+    "DoublingRange": {
+      "got": 67990800,
+      "slot": 69245176,
+      "literal_index": 5499
+    },
+    "Antilimit": {
+      "got": 67990808,
+      "slot": 69225432,
+      "literal_index": 3030
+    }
+  },
+  "scalar_witnesses": {
+    "aspect_negative": {
+      "va": 50432956,
+      "words": [
+        "1e201900",
+        "9438197c",
+        "1e202920"
+      ]
+    },
+    "aspect_positive": {
+      "va": 50433184,
+      "words": [
+        "1e214101",
+        "1e201820",
+        "94381942",
+        "1e3e1001",
+        "1e212941",
+        "1e200820",
+        "1e203920"
+      ]
+    },
+    "damage_divide": {
+      "va": 54269108,
+      "words": [
+        "1e201900"
+      ]
+    },
+    "damage_exp2_tail": {
+      "va": 54269128,
+      "words": [
+        "1429773a"
+      ]
+    },
+    "attribute_factor": {
+      "va": 54153052,
+      "words": [
+        "5e21d800",
+        "1e280800",
+        "9429e893"
+      ]
+    },
+    "attribute_disabled": {
+      "va": 54152992,
+      "words": [
+        "1e2e1000",
+        "36000221"
+      ]
+    },
+    "converter_default": {
+      "va": 54108512,
+      "words": [
+        "1e2e1000",
+        "3910e279",
+        "979fdcf8",
+        "b94053e8",
+        "3dc013e0",
+        "910de269",
+        "aa1f03e0",
+        "b90073e8",
+        "3d801be0",
+        "b9001128",
+        "3d800120"
+      ]
+    },
+    "converter_get": {
+      "va": 54110648,
+      "words": [
+        "910de008",
+        "b9401109",
+        "3dc00100",
+        "910003e0",
+        "aa1f03e1",
+        "b90013e9",
+        "3d8003e0",
+        "979fdb0f"
+      ]
+    },
+    "converter_set": {
+      "va": 54109164,
+      "words": [
+        "910de269",
+        "b90033e8",
+        "3d800be0",
+        "b9001128",
+        "3d800120"
+      ]
+    },
+    "converter_recursive": {
+      "va": 54109232,
+      "words": [
+        "4ea81d00",
+        "97ffffd7"
+      ]
+    },
+    "converter_hit": {
+      "va": 54134872,
+      "words": [
+        "910de2a8",
+        "bd008be8",
+        "b9401109",
+        "3dc00100",
+        "910143e0",
+        "aa1f03e1",
+        "b90063e9",
+        "3d8017e0",
+        "979fc366",
+        "1e200900"
+      ]
+    },
+    "converter_ratio": {
+      "va": 52898012,
+      "words": [
+        "1e2a0901",
+        "1e201920",
+        "1e200820"
+      ]
+    },
+    "converter_ratio2": {
+      "va": 55499240,
+      "words": [
+        "1e210921",
+        "1e280821",
+        "1e201940",
+        "1e200820"
+      ]
+    },
+    "damage_expression_dispatch": {
+      "va": 50442096,
+      "words": [
+        "940dfe90"
+      ]
+    },
+    "aspect_dispatch": {
+      "va": 50432448,
+      "words": [
+        "9400003b"
+      ]
+    },
+    "damage_wrapper": {
+      "va": 54268992,
+      "words": [
+        "14000001"
+      ]
+    },
+    "damage_config_store": {
+      "va": 54054084,
+      "words": [
+        "b900a928",
+        "3c898120"
+      ]
+    },
+    "aspect_antilimit_store": {
+      "va": 54249284,
+      "words": [
+        "b9004ac8",
+        "3c8382c0"
+      ]
+    },
+    "aspect_range_store": {
+      "va": 54249444,
+      "words": [
+        "b90022c8",
+        "3d8006c0"
+      ]
+    },
+    "damage_product": {
+      "va": 54134700,
+      "words": [
+        "1e2d2981",
+        "1e210961",
+        "1e210921",
+        "1e210941",
+        "1e210901",
+        "1e200820",
+        "1e2703e1",
+        "1e216800"
+      ]
+    },
+    "converter_snapshot": {
+      "va": 55487820,
+      "words": [
+        "bd402500",
+        "aa1f03e1",
+        "97fabd8f"
+      ]
+    },
+    "converter_override": {
+      "va": 55508408,
+      "words": [
+        "1e220000",
+        "aa1503e0",
+        "aa1f03e1",
+        "97faa973"
+      ]
+    }
+  },
+  "settings": {
+    "DamageDoublingRange": 10.0,
+    "Aspect": {
+      "DoublingRange": 108.0,
+      "Limit": 1.2,
+      "Antilimit": 0.0
+    },
+    "attribute_base": 0.0001
+  },
+  "recovered": {
+    "damage_scale": "exp2f(delta / DamageDoublingRange)",
+    "aspect": "negative: Antilimit + exp2f(delta / DoublingRange); nonnegative: Limit - (Limit - 1) * exp2f(-delta / DoublingRange)",
+    "converter": "actor float at 0x378; initial 1.0; setter propagates to child actors; direct hit multiplies by this field; XML expressions normalize hit by attacker field",
+    "attribute_factor": "flag false -> 1; true -> exp2f(attribute * base)",
+    "ratio": "damage * factor * (numerator_converter / denominator_converter)"
+  },
+  "not_recovered": [
+    "full attribute aggregation/alignment at 0x33b97b4",
+    "live snapshot values for non-default converter in special modes",
+    "native HP units in those modes",
+    "all raw hit fields and event ordering around 0x33a03a4",
+    "random aspect generation",
+    "complete resistance/rating controllers"
+  ],
+  "port_safety_policy": [
+    "invalid custom converter values use 1",
+    "final hit cap 100000 percentage units for extreme modded stats",
+    "native actor float encoding not required in independent Rust engine"
+  ],
+  "rust_compiled": false,
+  "android_tested": false
+}

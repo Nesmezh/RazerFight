@@ -1,0 +1,27 @@
+{
+  "source_sha256": {
+    "internalSettings.xml": "c69865a003630d71feae3959c6bf741361c0e943abe43602a41a5bddd4d65148",
+    "CharacterProgress.xml": "224d92b8a8429ef611436e37047cca936915dc9522926cafba7e73f148925c9c",
+    "animations/moves.xml": "9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
+  },
+  "metadata_sha256": "2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2",
+  "metadata_damage_converter_occurrences": 2,
+  "metadata_version": 31,
+  "limitations": [
+    "Native DamageConverter not decompiled; logarithmic attribute interpretation and clamping reconstructed.",
+    "WarriorPower mapping, style penalty, shock accumulation and rating aggregation reconstructed.",
+    "No runtime compilation or Android verification."
+  ],
+  "moves": 1496,
+  "attack_intervals": 928,
+  "typed_intervals": 925,
+  "no_critical": 166,
+  "ignores_block": 315,
+  "magic_bindings": 48,
+  "reference_numeric_checks": 14641,
+  "previous_python_checks_passed": 24,
+  "previous_python_checks_blocked": [
+    "verify_vfx18.py: atlas files not present in this working tree; verify in full package",
+    "verify_fonts.py: not run, original fonts not in working tree"
+  ]
+}

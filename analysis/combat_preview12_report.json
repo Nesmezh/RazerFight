@@ -1,0 +1,48 @@
+{
+  "version": "0.20.0-preview12",
+  "source_counts": {
+    "attack_windows": 928,
+    "explicit_defense_types": 176,
+    "perk_chance_expressions": 21,
+    "staged_magic_subtypes": 21,
+    "source_clips": 6,
+    "source_frames": 75
+  },
+  "native": {
+    "metadata": {
+      "path": "assets/bin/Data/Managed/Metadata/global-metadata.dat",
+      "sha256": "2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2",
+      "bytes": 13760628,
+      "version": 31,
+      "exact_identifier_names": {
+        "DamageConverter": false,
+        "RandomAspect": false,
+        "Aspect": false,
+        "EnchantmentResistance": false,
+        "SetPerkAspect": true,
+        "RuleResistance": true
+      },
+      "literal_occurrences": {
+        "DamageConverter": 2,
+        "RandomAspect": 1,
+        "EnchantmentResistance": 0
+      }
+    },
+    "il2cpp": {
+      "path": "lib/arm64-v8a/libil2cpp.so",
+      "sha256": "867371a7fb9cd8dfac18a29a949f74b2cb7a1f3de421e626e65b57e689d175aa",
+      "bytes": 71159185
+    }
+  },
+  "native_formulas_recovered": false,
+  "python_reference_checks": 14641,
+  "python_verifiers_passed": 26,
+  "python_verifiers_attempted": 28,
+  "missing_worktree_resources": [
+    "fonts",
+    "full_vfx_atlases"
+  ],
+  "rust_compiled": false,
+  "android_tested": false,
+  "full_archive_created": false
+}

@@ -1,0 +1,59 @@
+{
+  "method": "Independent float64 NumPy/Numba reference. Tests point/capsule cloth contact and isolated leg-pair separation; full Rust, chain segment contacts and recovery integration not executed.",
+  "flex_cases": [
+    {
+      "model": "mdl_weapon_kusarigama",
+      "steps": 295,
+      "finite": true,
+      "max_step": 57.286,
+      "max_extent": 279.474,
+      "final_constraint_error": 0.156
+    },
+    {
+      "model": "mdl_weapon_nunchaku",
+      "steps": 295,
+      "finite": true,
+      "max_step": 46.05,
+      "max_extent": 347.454,
+      "final_constraint_error": 0.087
+    },
+    {
+      "model": "mdl_armor_super_cloak",
+      "steps": 295,
+      "finite": true,
+      "max_step": 24.026,
+      "max_extent": 97.643,
+      "final_constraint_error": 2.396
+    },
+    {
+      "model": "mdl_head_june",
+      "steps": 295,
+      "finite": true,
+      "max_step": 19.035,
+      "max_extent": 144.836,
+      "final_constraint_error": 0.26
+    },
+    {
+      "model": "mdl_armor_robe",
+      "steps": 295,
+      "finite": true,
+      "max_step": 23.982,
+      "max_extent": 91.073,
+      "final_constraint_error": 0.171
+    }
+  ],
+  "self_contact_distance": [
+    0.8395428144923484,
+    0.8492688846063173,
+    2.4490625672647504,
+    2.497145628621554,
+    4.058978346407209,
+    4.126167446011118,
+    5.6688643163139405,
+    5.75507091245424,
+    7.278708835456606,
+    7.38382195160658,
+    8.88850039266007,
+    9.012386986771839
+  ]
+}

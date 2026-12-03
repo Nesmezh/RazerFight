@@ -1,0 +1,2973 @@
+[
+  {
+    "name": "garbage_foliage",
+    "shader": [
+      1,
+      7
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/18be77a3e9afb43229e41bdfcb989231",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "68a3ce541f95b1ccd22cecc481e13155c44e59aaece48bbb5fbf722b53cd6f03",
+          "name": "garbage_foliage"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0099999904632568,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmisColor": [
+        0.20000000298023224,
+        0.20000000298023224,
+        0.20000000298023224,
+        0.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/0dd4199c167dd407aa19057eb2d92093",
+    "path_id": 1,
+    "sha256": "5519aa839592c23def16128141febd95271aa52f015157ea19a71e0f998ed432",
+    "bytes": 640,
+    "gradient_properties": false,
+    "file": "0dd4199c167dd407aa19057eb2d92093_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "18be77a3e9afb43229e41bdfcb989231"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "class": 48,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "name": "Mobile/Particles/Alpha Blended",
+      "file": "shader_864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae.bin"
+    }
+  },
+  {
+    "name": "UI_Default",
+    "shader": [
+      1,
+      1
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": null
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_ColorMask": 15.0,
+      "_Stencil": 0.0,
+      "_StencilComp": 8.0,
+      "_StencilOp": 0.0,
+      "_StencilReadMask": 255.0,
+      "_StencilWriteMask": 255.0,
+      "_UseUIAlphaClip": 0.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/0ee0e6082cc389e4a8351c8a638f620a",
+    "path_id": 1,
+    "sha256": "310a79a2cc9396ce763f9f65987662dca0f413c27a70aecca4d2af34031761ea",
+    "bytes": 296,
+    "gradient_properties": false,
+    "file": "0ee0e6082cc389e4a8351c8a638f620a_1.bin",
+    "external_files": [
+      "37e5bcf76a14a214682d1f37d25792e1"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/37e5bcf76a14a214682d1f37d25792e1",
+      "path_id": 1,
+      "class": 48,
+      "sha256": "425d8fb69b86f83ed0f5a758f9cad7f91a0384e2ba15d6d2dfe9316e98aeb079",
+      "name": "UI/AdditiveColor",
+      "file": "shader_425d8fb69b86f83ed0f5a758f9cad7f91a0384e2ba15d6d2dfe9316e98aeb079.bin"
+    }
+  },
+  {
+    "name": "leafs_on",
+    "shader": [
+      1,
+      5
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/ef64fc722e1184fd28649778450caba0",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "21dc27bbbb07496514ed18ec981d25ea2e830ff0dba4fc9982c69843bc5baeef",
+          "name": "leafs_on"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.1399999856948853,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/180113f84142541ada5a580fcda617b1",
+    "path_id": 1,
+    "sha256": "001f98fe3f9536ae0a1ff0b389c66ea6e931870b6a20edf0247ec2ddc0ffce29",
+    "bytes": 600,
+    "gradient_properties": false,
+    "file": "180113f84142541ada5a580fcda617b1_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "ef64fc722e1184fd28649778450caba0"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 5,
+      "class": 48,
+      "sha256": "58780898b47399fd2e8d91ab247b04fe9a63c15f6d77ec9940a6d2da22c076f4",
+      "name": "Legacy Shaders/Particles/Alpha Blended",
+      "file": "shader_58780898b47399fd2e8d91ab247b04fe9a63c15f6d77ec9940a6d2da22c076f4.bin"
+    }
+  },
+  {
+    "name": "UIMasked",
+    "shader": [
+      1,
+      10770
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": null
+      }
+    },
+    "ints": {},
+    "floats": {
+      "PixelSnap": 0.0,
+      "_BumpScale": 1.0,
+      "_ColorMask": 15.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_EnableExternalAlpha": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_Stencil": 2.0,
+      "_StencilComp": 3.0,
+      "_StencilOp": 0.0,
+      "_StencilReadMask": 1.0,
+      "_StencilWriteMask": 0.0,
+      "_UVSec": 0.0,
+      "_UseUIAlphaClip": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_Flip": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_RendererColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/1aa9268e8ea2fa04f8354565a689c589",
+    "path_id": 1,
+    "sha256": "3bd43510f7bf343f8aa847c764753908ae73e64034bc165213c6cfa554eeacee",
+    "bytes": 800,
+    "gradient_properties": false,
+    "file": "1aa9268e8ea2fa04f8354565a689c589_1.bin",
+    "external_files": [
+      "Resources/unity_builtin_extra"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 10770,
+      "class": 48,
+      "sha256": "e3c802e6344b9cd6314911a05c74d49878a3286f477800ebb7d4e344a1a4ee8b",
+      "name": "UI/Default",
+      "file": "shader_e3c802e6344b9cd6314911a05c74d49878a3286f477800ebb7d4e344a1a4ee8b.bin"
+    }
+  },
+  {
+    "name": "ash2",
+    "shader": [
+      1,
+      6
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/120212e92a74642d682754ebf0f96688",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "c350539e9543990202f0dc70cc5d6d49ab3ee2e42130e71e9f9f2d43ce8e8a46",
+          "name": "ash2"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/1f4f89ac338f5427faa606037d12ddff",
+    "path_id": 1,
+    "sha256": "774411ef84aa52da233d8b41bd285997935e26709b3d7565fab99f7b588dac35",
+    "bytes": 596,
+    "gradient_properties": false,
+    "file": "1f4f89ac338f5427faa606037d12ddff_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "120212e92a74642d682754ebf0f96688"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 6,
+      "class": 48,
+      "sha256": "3773b19c4ec0389b05c0117869597ca6f1aa9e50ee1be21e6ce838e9cc340e21",
+      "name": "Mobile/Particles/Additive",
+      "file": "shader_3773b19c4ec0389b05c0117869597ca6f1aa9e50ee1be21e6ce838e9cc340e21.bin"
+    }
+  },
+  {
+    "name": "leafs_s",
+    "shader": [
+      1,
+      7
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/fc8c6ffdeb8584d5bb291a9f4a4bb01a",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "5df43e5bb6fe6c0fdded7a712f392d13bdfaae8dc514fb923dd50815af0f7f26",
+          "name": "leafs_s"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/276ad3e4fcc214094a6c2b55733e2ef3",
+    "path_id": 1,
+    "sha256": "05ccfa42e6ad8c9cb875122e758d6372ff2a607f8aed52cadaa15dd48acd9c65",
+    "bytes": 600,
+    "gradient_properties": false,
+    "file": "276ad3e4fcc214094a6c2b55733e2ef3_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "fc8c6ffdeb8584d5bb291a9f4a4bb01a"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "class": 48,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "name": "Mobile/Particles/Alpha Blended",
+      "file": "shader_864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae.bin"
+    }
+  },
+  {
+    "name": "drop3",
+    "shader": [
+      1,
+      7
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/5b0f0ad91d86c44989005ac4a42778df",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "4f84344bb226ed1f32b12941e39dea9618c331072066e7e3ddfbaf2c23179ae4",
+          "name": "drop3"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        0.5
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/39e5ae59d2604499098a15cc41a8f1a2",
+    "path_id": 1,
+    "sha256": "fd1524f44ddc6cd475ef04506d672400762f4e67ac26825c9ce0297176fd3745",
+    "bytes": 600,
+    "gradient_properties": false,
+    "file": "39e5ae59d2604499098a15cc41a8f1a2_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "5b0f0ad91d86c44989005ac4a42778df"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "class": 48,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "name": "Mobile/Particles/Alpha Blended",
+      "file": "shader_864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae.bin"
+    }
+  },
+  {
+    "name": "UIBlur",
+    "shader": [
+      1,
+      1
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "UNITY_UI_ALPHACLIP"
+    ],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_BumpMap": {
+        "ptr": [
+          0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": null
+      },
+      "_MainTex": {
+        "ptr": [
+          0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": null
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_Alpha": 0.49000000953674316,
+      "_BumpAmt": 0.0,
+      "_BumpScale": 1.0,
+      "_ColorMask": -5.599999904632568,
+      "_Cutoff": 0.8240000009536743,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_Focus": -12.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 0.6600000262260437,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_Shininess": 0.2639999985694885,
+      "_Size": 1.0,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_Stencil": 1.6200000047683716,
+      "_StencilComp": 2.700000047683716,
+      "_StencilOp": 0.25,
+      "_StencilReadMask": 259.6499938964844,
+      "_StencilWriteMask": 232.1999969482422,
+      "_Strength": 0.26100000739097595,
+      "_UVSec": 0.0,
+      "_UseUIAlphaClip": 1.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_ReflectColor": [
+        1.0,
+        1.0,
+        1.0,
+        0.5
+      ],
+      "_Specular": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "_TintColor": [
+        0.2867646813392639,
+        0.2867646813392639,
+        0.2867646813392639,
+        0.3779999911785126
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/3a7b7f2fa6462b7468f622edd91dc87a",
+    "path_id": 1,
+    "sha256": "25ea643d88d7ce68215e3cdea7870524b653c972165be0a2e008a1b3e94dd27a",
+    "bytes": 972,
+    "gradient_properties": false,
+    "file": "3a7b7f2fa6462b7468f622edd91dc87a_1.bin",
+    "external_files": [
+      "d5fc5374ffbf4fb44b8448281a683b88"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/d5fc5374ffbf4fb44b8448281a683b88",
+      "path_id": 1,
+      "class": 48,
+      "sha256": "b828ef8fb24f0408f0da31fa480d6ec26fc427285fe1ff4230a74f823334ce00",
+      "name": "Custom/SimpleGrabPassBlur",
+      "file": "shader_b828ef8fb24f0408f0da31fa480d6ec26fc427285fe1ff4230a74f823334ce00.bin"
+    }
+  },
+  {
+    "name": "ShopBottomPanelFader",
+    "shader": [
+      1,
+      1
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": null
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_GradientFactor": 1.0,
+      "_GradientX": 1.0,
+      "_GradientY": 0.0,
+      "_IsX": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_Pow": 2.0,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_V1": 1.0,
+      "_V2": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        0.1568627506494522,
+        0.0784313753247261,
+        0.03921568766236305,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_Mask": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/4c43319ab72383844ab61f821bd10a2c",
+    "path_id": 1,
+    "sha256": "1e5c047a8d968cb244e1180e70df29f77d683c64f289544595cad72cccd7a3a1",
+    "bytes": 688,
+    "gradient_properties": false,
+    "file": "4c43319ab72383844ab61f821bd10a2c_1.bin",
+    "external_files": [
+      "5cb6393538764e840b99e1fafabefde0"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/5cb6393538764e840b99e1fafabefde0",
+      "path_id": 1,
+      "class": 48,
+      "sha256": "c57c68b5cb8204bdf0fd4d1dd06ad0f85d851e1aea00f00350187f36cab28ecc",
+      "name": "Custom/SimpleQuadGradient",
+      "file": "shader_c57c68b5cb8204bdf0fd4d1dd06ad0f85d851e1aea00f00350187f36cab28ecc.bin"
+    }
+  },
+  {
+    "name": "stone_dragon_ash1",
+    "shader": [
+      1,
+      7
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/554127a6b03514d43bac51f5bef07857",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "0c4f35ae0f2326e983e3a83cb13c3ea7f1cc096acd4395d23480d3d93dd4a7ed",
+          "name": "stone_dragon_ash1"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/5487909440d7649998a7355edcb6b10c",
+    "path_id": 1,
+    "sha256": "1d7d488167059f4a2b3f2fe770e97cf0cae2332891c51c630f95ceadd96b627c",
+    "bytes": 612,
+    "gradient_properties": false,
+    "file": "5487909440d7649998a7355edcb6b10c_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "554127a6b03514d43bac51f5bef07857"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "class": 48,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "name": "Mobile/Particles/Alpha Blended",
+      "file": "shader_864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae.bin"
+    }
+  },
+  {
+    "name": "volcano_garbage",
+    "shader": [
+      1,
+      7
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/ad1ff79b9305c46b1a078f4a35b9b2a3",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "31bb72b771d6787c90d83ada2043aee73b32cfb7d19fd61951f935723f50f3f7",
+          "name": "garbage_garbage"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0099999904632568,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmisColor": [
+        0.20000000298023224,
+        0.20000000298023224,
+        0.20000000298023224,
+        0.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/5e88091c5a241774eacd7119bfabfeaa",
+    "path_id": 1,
+    "sha256": "1586eb2ccce9c1b0e4b3002037ea48e8466c5cebffea1230fb2fa5fa2e2a058e",
+    "bytes": 640,
+    "gradient_properties": false,
+    "file": "5e88091c5a241774eacd7119bfabfeaa_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "ad1ff79b9305c46b1a078f4a35b9b2a3"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "class": 48,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "name": "Mobile/Particles/Alpha Blended",
+      "file": "shader_864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae.bin"
+    }
+  },
+  {
+    "name": "spark_fire2",
+    "shader": [
+      1,
+      6
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/72df67fa77769499489c6d40fb636204",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "ee294663fd3e36c1ac3d4ebba46c835dacae25c25bb3dec849b04c05a1f31240",
+          "name": "spot"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/66ca2669f42d6834e97891000f08f82f",
+    "path_id": 1,
+    "sha256": "7ce7737cc291224fe3d566ca832632e31431d50acb5e368f0ad0d8c618980c31",
+    "bytes": 604,
+    "gradient_properties": false,
+    "file": "66ca2669f42d6834e97891000f08f82f_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "72df67fa77769499489c6d40fb636204"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 6,
+      "class": 48,
+      "sha256": "3773b19c4ec0389b05c0117869597ca6f1aa9e50ee1be21e6ce838e9cc340e21",
+      "name": "Mobile/Particles/Additive",
+      "file": "shader_3773b19c4ec0389b05c0117869597ca6f1aa9e50ee1be21e6ce838e9cc340e21.bin"
+    }
+  },
+  {
+    "name": "stone_dragon_ash2",
+    "shader": [
+      1,
+      7
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/974cf0527a39a42419060c543950694a",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "94032581550db203093218edec850b5a461f4889b1caa783283808d05bae5c9b",
+          "name": "stone_dragon_ash2"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/6e6524ffa5c7a4f27a52281136d69ff7",
+    "path_id": 1,
+    "sha256": "d98586d600142c1d0f81def5b9d22f6ab49d93fb07f74e0de7198a1283d1f61c",
+    "bytes": 612,
+    "gradient_properties": false,
+    "file": "6e6524ffa5c7a4f27a52281136d69ff7_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "974cf0527a39a42419060c543950694a"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "class": 48,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "name": "Mobile/Particles/Alpha Blended",
+      "file": "shader_864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae.bin"
+    }
+  },
+  {
+    "name": "Font Material",
+    "shader": [
+      1,
+      10101
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          0,
+          2
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/75bd5dfb98fe58f46b1e51477446e27f",
+          "path_id": 2,
+          "class": 28,
+          "sha256": "d638c2a961d1315449fca13356a3bdc3435da621941062f959f71b980e108e07",
+          "name": "Font Texture"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {},
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/75bd5dfb98fe58f46b1e51477446e27f",
+    "path_id": 1,
+    "sha256": "096837154344ab197174247a1c41b361f6bbddcf2c8a0fee3c339e44144ec602",
+    "bytes": 148,
+    "gradient_properties": false,
+    "file": "75bd5dfb98fe58f46b1e51477446e27f_1.bin",
+    "external_files": [
+      "Library/unity default resources"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 10101,
+      "class": 48,
+      "sha256": "d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1",
+      "name": "GUI/Text Shader",
+      "file": "shader_d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1.bin"
+    }
+  },
+  {
+    "name": "fire",
+    "shader": [
+      1,
+      7
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/f3e96ffec586940f0a284c3aca0487fe",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "659022b3bb026cc410d0c20c17f06e57f8f508b3c680d1d34286d416021716f3",
+          "name": "fire"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0099999904632568,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmisColor": [
+        0.20000000298023224,
+        0.20000000298023224,
+        0.20000000298023224,
+        0.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/88eed9bdaf7c34477b158d7ed2c35cbe",
+    "path_id": 1,
+    "sha256": "2fd31dbfe28219e0f08e5f6f254196af23df3c72f17ffb3c6d3a1b7ea2d5d845",
+    "bytes": 628,
+    "gradient_properties": false,
+    "file": "88eed9bdaf7c34477b158d7ed2c35cbe_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "f3e96ffec586940f0a284c3aca0487fe"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "class": 48,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "name": "Mobile/Particles/Alpha Blended",
+      "file": "shader_864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae.bin"
+    }
+  },
+  {
+    "name": "UIMask",
+    "shader": [
+      1,
+      10770
+    ],
+    "valid_keywords": [
+      "UNITY_UI_ALPHACLIP"
+    ],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": null
+      }
+    },
+    "ints": {},
+    "floats": {
+      "PixelSnap": 0.0,
+      "_BumpScale": 1.0,
+      "_ColorMask": 15.0,
+      "_Cutoff": 0.8999999761581421,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_EnableExternalAlpha": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_Stencil": 1.0,
+      "_StencilComp": 8.0,
+      "_StencilOp": 2.0,
+      "_StencilReadMask": 255.0,
+      "_StencilWriteMask": 255.0,
+      "_UVSec": 0.0,
+      "_UseUIAlphaClip": 1.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        0.003921568859368563
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_Flip": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_RendererColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/8e630cfc1989bc94bb1de57233cd294d",
+    "path_id": 1,
+    "sha256": "6c46f12b5220d17038d188cab30fe1a7d0d89af059ab6ffa9ae14d71073fc4f0",
+    "bytes": 824,
+    "gradient_properties": false,
+    "file": "8e630cfc1989bc94bb1de57233cd294d_1.bin",
+    "external_files": [
+      "Resources/unity_builtin_extra"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 10770,
+      "class": 48,
+      "sha256": "e3c802e6344b9cd6314911a05c74d49878a3286f477800ebb7d4e344a1a4ee8b",
+      "name": "UI/Default",
+      "file": "shader_e3c802e6344b9cd6314911a05c74d49878a3286f477800ebb7d4e344a1a4ee8b.bin"
+    }
+  },
+  {
+    "name": "ash",
+    "shader": [
+      1,
+      6
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/632b714a46e77404a818ed0b170370e8",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "3dd9592749f0630c017257e15fced00e26b9759b42d9a14097d7b317b6e09a5f",
+          "name": "ash"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/915969194273a4272b44e47c3f25b16e",
+    "path_id": 1,
+    "sha256": "bddc4b1954dd22bef40b0a68267e9d17e23149ad2e93d7d7543bf46031a631d5",
+    "bytes": 596,
+    "gradient_properties": false,
+    "file": "915969194273a4272b44e47c3f25b16e_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "632b714a46e77404a818ed0b170370e8"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 6,
+      "class": 48,
+      "sha256": "3773b19c4ec0389b05c0117869597ca6f1aa9e50ee1be21e6ce838e9cc340e21",
+      "name": "Mobile/Particles/Additive",
+      "file": "shader_3773b19c4ec0389b05c0117869597ca6f1aa9e50ee1be21e6ce838e9cc340e21.bin"
+    }
+  },
+  {
+    "name": "LeguesDialogFader",
+    "shader": [
+      1,
+      1
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": null
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_GradientFactor": 1.0,
+      "_GradientX": 1.0,
+      "_GradientY": 0.0,
+      "_IsX": 0.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_Pow": 1.2000000476837158,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_V1": 1.0,
+      "_V2": -0.36000001430511475,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        0.019607843831181526,
+        0.019607843831181526,
+        0.019607843831181526,
+        0.6274510025978088
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_Mask": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/af18d7c85a038bf4a98b7db99363520f",
+    "path_id": 1,
+    "sha256": "62fade77c470082b53a9c9f768a42e080d6341bfcd63e61d7496f9eb510e91d2",
+    "bytes": 688,
+    "gradient_properties": false,
+    "file": "af18d7c85a038bf4a98b7db99363520f_1.bin",
+    "external_files": [
+      "5cb6393538764e840b99e1fafabefde0"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/5cb6393538764e840b99e1fafabefde0",
+      "path_id": 1,
+      "class": 48,
+      "sha256": "c57c68b5cb8204bdf0fd4d1dd06ad0f85d851e1aea00f00350187f36cab28ecc",
+      "name": "Custom/SimpleQuadGradient",
+      "file": "shader_c57c68b5cb8204bdf0fd4d1dd06ad0f85d851e1aea00f00350187f36cab28ecc.bin"
+    }
+  },
+  {
+    "name": "Hole",
+    "shader": [
+      1,
+      1
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": null
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_Radius": 0.25,
+      "_Shape": 0.25,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Center": [
+        0.5,
+        0.5,
+        0.0,
+        0.0
+      ],
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/b148253ba7ec37a428781c22dfad0f08",
+    "path_id": 1,
+    "sha256": "2a375e1c186c3ba0de57298c97c62f92da469b3ea4093d4547c9916b43dd3f6f",
+    "bytes": 592,
+    "gradient_properties": false,
+    "file": "b148253ba7ec37a428781c22dfad0f08_1.bin",
+    "external_files": [
+      "d7e2a3e5438ca67429e5686e59670b6c"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/d7e2a3e5438ca67429e5686e59670b6c",
+      "path_id": 1,
+      "class": 48,
+      "sha256": "9eb68aaf65e0f4fa73ce48c9f3dd7600ad226cefcc91053c0752d933c92fba7b",
+      "name": "Custom/Unlit/Hole",
+      "file": "shader_9eb68aaf65e0f4fa73ce48c9f3dd7600ad226cefcc91053c0752d933c92fba7b.bin"
+    }
+  },
+  {
+    "name": "spark_fire1",
+    "shader": [
+      1,
+      6
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/72df67fa77769499489c6d40fb636204",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "ee294663fd3e36c1ac3d4ebba46c835dacae25c25bb3dec849b04c05a1f31240",
+          "name": "spot"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/bc77b7a564e84b0418538d9afa192f41",
+    "path_id": 1,
+    "sha256": "fe3aa9fafd1ad016d6e4801514239d2871af7e912043b817017d45b6a7afb5cb",
+    "bytes": 604,
+    "gradient_properties": false,
+    "file": "bc77b7a564e84b0418538d9afa192f41_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "72df67fa77769499489c6d40fb636204"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 6,
+      "class": 48,
+      "sha256": "3773b19c4ec0389b05c0117869597ca6f1aa9e50ee1be21e6ce838e9cc340e21",
+      "name": "Mobile/Particles/Additive",
+      "file": "shader_3773b19c4ec0389b05c0117869597ca6f1aa9e50ee1be21e6ce838e9cc340e21.bin"
+    }
+  },
+  {
+    "name": "Font Material",
+    "shader": [
+      1,
+      10101
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          0,
+          2
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/bfc4c22ee422314459309c4b687507b6",
+          "path_id": 2,
+          "class": 28,
+          "sha256": "d638c2a961d1315449fca13356a3bdc3435da621941062f959f71b980e108e07",
+          "name": "Font Texture"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {},
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/bfc4c22ee422314459309c4b687507b6",
+    "path_id": 1,
+    "sha256": "096837154344ab197174247a1c41b361f6bbddcf2c8a0fee3c339e44144ec602",
+    "bytes": 148,
+    "gradient_properties": false,
+    "file": "bfc4c22ee422314459309c4b687507b6_1.bin",
+    "external_files": [
+      "Library/unity default resources"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 10101,
+      "class": 48,
+      "sha256": "d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1",
+      "name": "GUI/Text Shader",
+      "file": "shader_d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1.bin"
+    }
+  },
+  {
+    "name": "garbage_garbage",
+    "shader": [
+      1,
+      7
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/ad1ff79b9305c46b1a078f4a35b9b2a3",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "31bb72b771d6787c90d83ada2043aee73b32cfb7d19fd61951f935723f50f3f7",
+          "name": "garbage_garbage"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0099999904632568,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmisColor": [
+        0.20000000298023224,
+        0.20000000298023224,
+        0.20000000298023224,
+        0.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/c02b75669c68e4978905f9b54d67ffcb",
+    "path_id": 1,
+    "sha256": "e4fc30202ebe76c98f91ecbaa9fec280410e4fb975ce3c836f67c1df97c1a7bf",
+    "bytes": 640,
+    "gradient_properties": false,
+    "file": "c02b75669c68e4978905f9b54d67ffcb_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "ad1ff79b9305c46b1a078f4a35b9b2a3"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "class": 48,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "name": "Mobile/Particles/Alpha Blended",
+      "file": "shader_864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae.bin"
+    }
+  },
+  {
+    "name": "spot",
+    "shader": [
+      1,
+      7
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/72df67fa77769499489c6d40fb636204",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "ee294663fd3e36c1ac3d4ebba46c835dacae25c25bb3dec849b04c05a1f31240",
+          "name": "spot"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/c847ba2946cc348a2ba19abaaeff8f12",
+    "path_id": 1,
+    "sha256": "48cca8cdc8034f61689062ce0aa4cbce4de27ac99241cf15d87e25601c00f996",
+    "bytes": 596,
+    "gradient_properties": false,
+    "file": "c847ba2946cc348a2ba19abaaeff8f12_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "72df67fa77769499489c6d40fb636204"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "class": 48,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "name": "Mobile/Particles/Alpha Blended",
+      "file": "shader_864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae.bin"
+    }
+  },
+  {
+    "name": "leafs_red",
+    "shader": [
+      1,
+      7
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/51b7604432dee4cb0825b8b1b1fc73f2",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "c5c397cb3fa3135c763c4f767f0427e6b6ece7243e6c7c8cb9b55cd6bd42bcd3",
+          "name": "leafs_red"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/d22b84c928dec4767a68d4b65f092c75",
+    "path_id": 1,
+    "sha256": "c510a58f0ade43c85ded807c93b610b9018846579a538166c69e2758de68fa70",
+    "bytes": 604,
+    "gradient_properties": false,
+    "file": "d22b84c928dec4767a68d4b65f092c75_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "51b7604432dee4cb0825b8b1b1fc73f2"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "class": 48,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "name": "Mobile/Particles/Alpha Blended",
+      "file": "shader_864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae.bin"
+    }
+  },
+  {
+    "name": "snow",
+    "shader": [
+      1,
+      7
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/ba93430cbd00248918b16a2f918eab6e",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "d04936d766c5a5ce967554a8aaa3ff16acee53ca1b71ca22c5533997ca2503c7",
+          "name": "snow"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/ee8b4c5d797354c3594a5430fecd6c43",
+    "path_id": 1,
+    "sha256": "f5ac3647493a8764e998c7f30f0b0f8a36192c7d50fcbbe5ddb820dff713a8c5",
+    "bytes": 596,
+    "gradient_properties": false,
+    "file": "ee8b4c5d797354c3594a5430fecd6c43_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "ba93430cbd00248918b16a2f918eab6e"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "class": 48,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "name": "Mobile/Particles/Alpha Blended",
+      "file": "shader_864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae.bin"
+    }
+  },
+  {
+    "name": "water_sparkles",
+    "shader": [
+      1,
+      7
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/dc515f369d3ce44d585575b727282709",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "851fc5da92a7e7f3ae520b75e8fdfbe43977ec50eee461cb0f2ada32bfa1b80c",
+          "name": "water_sparkles"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.0,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        1.0,
+        1.0,
+        1.0,
+        0.5
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/f1347f7605d7e40b3a48fa1c24534066",
+    "path_id": 1,
+    "sha256": "d5c02f0d34ef40e6efc159de43045a317b52370a9c72bbd18c23efb4ce2cfc26",
+    "bytes": 608,
+    "gradient_properties": false,
+    "file": "f1347f7605d7e40b3a48fa1c24534066_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "dc515f369d3ce44d585575b727282709"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 7,
+      "class": 48,
+      "sha256": "864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae",
+      "name": "Mobile/Particles/Alpha Blended",
+      "file": "shader_864f2cd22b2ee6f7ebbeb505c0a7e1d6c87b0f4f0e9a5494945a27c81ce815ae.bin"
+    }
+  },
+  {
+    "name": "leafs_orange",
+    "shader": [
+      1,
+      5
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [
+      "_EMISSION"
+    ],
+    "lightmap_flags": 1,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          2,
+          1
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/cbf8e3512bdfc49a9818bdba3a1297d3",
+          "path_id": 1,
+          "class": 28,
+          "sha256": "10949c6cc9db8e3ec56313d728f31ce35f0095ac25435f6b7c5e5df7dd938d07",
+          "name": "leafs_orange"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {
+      "_BumpScale": 1.0,
+      "_Cutoff": 0.5,
+      "_DetailNormalMapScale": 1.0,
+      "_DstBlend": 0.0,
+      "_GlossMapScale": 1.0,
+      "_Glossiness": 0.5,
+      "_GlossyReflections": 1.0,
+      "_InvFade": 1.1399999856948853,
+      "_Metallic": 0.0,
+      "_Mode": 0.0,
+      "_OcclusionStrength": 1.0,
+      "_Parallax": 0.019999999552965164,
+      "_SmoothnessTextureChannel": 0.0,
+      "_SpecularHighlights": 1.0,
+      "_SrcBlend": 1.0,
+      "_UVSec": 0.0,
+      "_ZWrite": 1.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_EmissionColor": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "_TintColor": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/f58122622e40f46fba51cc7379e0ca2d",
+    "path_id": 1,
+    "sha256": "ff37c828bfd86875335b866b32fcc860850a4153b38008234c54d598ed90fbda",
+    "bytes": 604,
+    "gradient_properties": false,
+    "file": "f58122622e40f46fba51cc7379e0ca2d_1.bin",
+    "external_files": [
+      "0000000000000000f000000000000000",
+      "cbf8e3512bdfc49a9818bdba3a1297d3"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/0000000000000000f000000000000000",
+      "path_id": 5,
+      "class": 48,
+      "sha256": "58780898b47399fd2e8d91ab247b04fe9a63c15f6d77ec9940a6d2da22c076f4",
+      "name": "Legacy Shaders/Particles/Alpha Blended",
+      "file": "shader_58780898b47399fd2e8d91ab247b04fe9a63c15f6d77ec9940a6d2da22c076f4.bin"
+    }
+  },
+  {
+    "name": "Sprites-Default",
+    "shader": [
+      2,
+      10753
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_AlphaTex": {
+        "ptr": [
+          0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": null
+      },
+      "_MainTex": {
+        "ptr": [
+          0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": null
+      }
+    },
+    "ints": {},
+    "floats": {
+      "PixelSnap": 0.0,
+      "_EnableExternalAlpha": 0.0
+    },
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_Flip": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "_RendererColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/globalgamemanagers.assets",
+    "path_id": 2,
+    "sha256": "cd2ae96273fe8227273f048aadad738d84ec11c653cff269070c3786b4928c94",
+    "bytes": 304,
+    "gradient_properties": false,
+    "file": "globalgamemanagers.assets_2.bin",
+    "external_files": [
+      "Library/unity default resources",
+      "Resources/unity_builtin_extra"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 10753,
+      "class": 48,
+      "sha256": "227b3092b59e70f859120156b715a557feb2b57e6db83545997710ed988d9ba7",
+      "name": "Sprites/Default",
+      "file": "shader_227b3092b59e70f859120156b715a557feb2b57e6db83545997710ed988d9ba7.bin"
+    }
+  },
+  {
+    "name": "Font Material",
+    "shader": [
+      2,
+      10101
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          0,
+          4
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/sharedassets0.assets",
+          "path_id": 4,
+          "class": 28,
+          "sha256": "d638c2a961d1315449fca13356a3bdc3435da621941062f959f71b980e108e07",
+          "name": "Font Texture"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {},
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/sharedassets0.assets",
+    "path_id": 2,
+    "sha256": "ddbb1acb970d9212bdbf28aeff5f2a0b92225ced5b18b4836e825f7f4877b995",
+    "bytes": 148,
+    "gradient_properties": false,
+    "file": "sharedassets0.assets_2.bin",
+    "external_files": [
+      "globalgamemanagers.assets",
+      "Library/unity default resources"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 10101,
+      "class": 48,
+      "sha256": "d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1",
+      "name": "GUI/Text Shader",
+      "file": "shader_d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1.bin"
+    }
+  },
+  {
+    "name": "Font Material",
+    "shader": [
+      2,
+      10101
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          0,
+          5
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/sharedassets0.assets",
+          "path_id": 5,
+          "class": 28,
+          "sha256": "d638c2a961d1315449fca13356a3bdc3435da621941062f959f71b980e108e07",
+          "name": "Font Texture"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {},
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/sharedassets0.assets",
+    "path_id": 3,
+    "sha256": "bea5145996882292023569658cfb15029fb2b9e2ec243ed2c8a6a0254d00e1cf",
+    "bytes": 148,
+    "gradient_properties": false,
+    "file": "sharedassets0.assets_3.bin",
+    "external_files": [
+      "globalgamemanagers.assets",
+      "Library/unity default resources"
+    ],
+    "shader_object": {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 10101,
+      "class": 48,
+      "sha256": "d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1",
+      "name": "GUI/Text Shader",
+      "file": "shader_d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1.bin"
+    }
+  },
+  {
+    "name": "Font Material",
+    "shader": [
+      0,
+      10101
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          0,
+          10103
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": {
+          "source": "assets/bin/Data/unity default resources",
+          "path_id": 10103,
+          "class": 28,
+          "sha256": "d638c2a961d1315449fca13356a3bdc3435da621941062f959f71b980e108e07",
+          "name": "Font Texture"
+        }
+      }
+    },
+    "ints": {},
+    "floats": {},
+    "colors": {
+      "_Color": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "texture_stacks": [],
+    "source": "assets/bin/Data/unity default resources",
+    "path_id": 10100,
+    "sha256": "f16749e139c28d29c014cbf74147ccd2ef8daf8874b6bff80c93bf4aa3255253",
+    "bytes": 148,
+    "gradient_properties": false,
+    "file": "unity_default_resources_10100.bin",
+    "external_files": [],
+    "shader_object": {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 10101,
+      "class": 48,
+      "sha256": "d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1",
+      "name": "GUI/Text Shader",
+      "file": "shader_d85b9760b677ddd70bc34eb11aca07f72419733babfc73f9bde805fea5ce1ec1.bin"
+    }
+  },
+  {
+    "name": "FrameDebuggerRenderTargetDisplay",
+    "shader": [
+      0,
+      10755
+    ],
+    "valid_keywords": [],
+    "invalid_keywords": [],
+    "lightmap_flags": 4,
+    "instancing": 0,
+    "double_sided_gi": 0,
+    "render_queue": -1,
+    "tags": {},
+    "disabled_passes": [],
+    "textures": {
+      "_MainTex": {
+        "ptr": [
+          0,
+          0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "object": null
+      }
+    },
+    "ints": {},
+    "floats": {},
+    "colors": {},
+    "texture_stacks": [],
+    "source": "assets/bin/Data/unity default resources",
+    "path_id": 10756,
+    "sha256": "43de9f132657aca9a9906f50b31419eb00c93a476d754d157f4fbdfcb4439a22",
+    "bytes": 136,
+    "gradient_properties": false,
+    "file": "unity_default_resources_10756.bin",
+    "external_files": [],
+    "shader_object": {
+      "source": "assets/bin/Data/unity default resources",
+      "path_id": 10755,
+      "class": 48,
+      "sha256": "f080b35daf4ebc5349f6f1b3aba78b8578d6b2c6261dd7509271e61a2f1ab3f8",
+      "name": "Hidden/FrameDebuggerRenderTargetDisplay",
+      "file": "shader_f080b35daf4ebc5349f6f1b3aba78b8578d6b2c6261dd7509271e61a2f1ab3f8.bin"
+    }
+  }
+]

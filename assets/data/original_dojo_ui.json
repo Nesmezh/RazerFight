@@ -1,0 +1,731 @@
+{
+  "world": [
+    1960.0,
+    565.0
+  ],
+  "floor": 78.0,
+  "player_x": 690.0,
+  "viewer": {
+    "PlayerPositionX": "690",
+    "PlayerPositionY": "-93",
+    "EnemyPositionX": "973",
+    "EnemyPositionY": "-110"
+  },
+  "layers": [
+    {
+      "name": "background_1",
+      "file": "original_dojo/background_1.png",
+      "rect": [
+        0.23877551020408164,
+        0.046902654867256637,
+        0.5224489795918368,
+        0.9061946902654867
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "front": false,
+      "transparency": [],
+      "source_xml": {
+        "X": "0",
+        "Y": "0",
+        "ClassName": "background_1",
+        "Width": "1024",
+        "Height": "512",
+        "IsOpaque": "1"
+      }
+    },
+    {
+      "name": "layer_1_1",
+      "file": "original_dojo/layer_1_1.png",
+      "rect": [
+        0.2479591836734694,
+        0.3017699115044248,
+        0.2479591836734694,
+        0.5734513274336284
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "front": false,
+      "transparency": [],
+      "source_xml": {
+        "X": "-251",
+        "Y": "50",
+        "ClassName": "layer_1_1",
+        "Width": "486",
+        "Height": "324"
+      }
+    },
+    {
+      "name": "layer_1_2",
+      "file": "original_dojo/layer_1_2.png",
+      "rect": [
+        0.575,
+        0.3141592920353982,
+        0.12091836734693878,
+        0.5539823008849557
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "front": false,
+      "transparency": [],
+      "source_xml": {
+        "X": "265.5",
+        "Y": "51.5",
+        "ClassName": "layer_1_2",
+        "Width": "237",
+        "Height": "313"
+      }
+    },
+    {
+      "name": "layer_2_1",
+      "file": "original_dojo/layer_2_1.png",
+      "rect": [
+        0.10816326530612246,
+        0.08230088495575222,
+        0.7836734693877551,
+        0.9061946902654867
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "front": false,
+      "transparency": [],
+      "source_xml": {
+        "X": "0",
+        "Y": "20",
+        "ClassName": "layer_2_1",
+        "Width": "1536",
+        "Height": "512"
+      }
+    },
+    {
+      "name": "layer_4",
+      "file": "original_dojo/layer_4.png",
+      "rect": [
+        0.5918367346938775,
+        0.004425663716814138,
+        0.30612244897959184,
+        0.9369469026548672
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0,
+        0.45
+      ],
+      "front": true,
+      "transparency": [
+        [
+          1.1,
+          45.0,
+          -1.0
+        ],
+        [
+          3.5,
+          75.0,
+          1.0
+        ],
+        [
+          2.1,
+          55.0,
+          -1.0
+        ],
+        [
+          2.5,
+          75.0,
+          1.0
+        ]
+      ],
+      "source_xml": {
+        "X": "480",
+        "Y": "-15.312",
+        "Type": "Picture",
+        "PictureLocation": "local",
+        "ClassName": "layer_4",
+        "Width": "600",
+        "Height": "529.375"
+      }
+    },
+    {
+      "name": "dojo_floor_1",
+      "file": "original_dojo/dojo_floor_1.png",
+      "rect": [
+        0.10816326530612246,
+        0.8486725663716814,
+        0.1306122448979592,
+        0.10442477876106195
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "-640",
+        "Y": "226.5",
+        "ClassName": "dojo_floor_1",
+        "Width": "256",
+        "Height": "59",
+        "Color": "0x281409"
+      }
+    },
+    {
+      "name": "dojo_floor_2",
+      "file": "original_dojo/dojo_floor_2.png",
+      "rect": [
+        0.23877551020408164,
+        0.8486725663716814,
+        0.1306122448979592,
+        0.10442477876106195
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "-384",
+        "Y": "226.5",
+        "ClassName": "dojo_floor_2",
+        "Width": "256",
+        "Height": "59",
+        "Color": "0x281409"
+      }
+    },
+    {
+      "name": "dojo_floor_1",
+      "file": "original_dojo/dojo_floor_1.png",
+      "rect": [
+        0.3693877551020408,
+        0.8486725663716814,
+        0.1306122448979592,
+        0.10442477876106195
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "-128",
+        "Y": "226.5",
+        "ClassName": "dojo_floor_1",
+        "Width": "256",
+        "Height": "59",
+        "Color": "0x281409"
+      }
+    },
+    {
+      "name": "dojo_floor_2",
+      "file": "original_dojo/dojo_floor_2.png",
+      "rect": [
+        0.5,
+        0.8486725663716814,
+        0.1306122448979592,
+        0.10442477876106195
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "128",
+        "Y": "226.5",
+        "ClassName": "dojo_floor_2",
+        "Width": "256",
+        "Height": "59",
+        "Color": "0x281409"
+      }
+    },
+    {
+      "name": "dojo_floor_1",
+      "file": "original_dojo/dojo_floor_1.png",
+      "rect": [
+        0.6306122448979592,
+        0.8486725663716814,
+        0.1306122448979592,
+        0.10442477876106195
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "384",
+        "Y": "226.5",
+        "ClassName": "dojo_floor_1",
+        "Width": "256",
+        "Height": "59",
+        "Color": "0x281409"
+      }
+    },
+    {
+      "name": "dojo_floor_2",
+      "file": "original_dojo/dojo_floor_2.png",
+      "rect": [
+        0.7612244897959184,
+        0.8486725663716814,
+        0.1306122448979592,
+        0.10442477876106195
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "640",
+        "Y": "226.5",
+        "ClassName": "dojo_floor_2",
+        "Width": "256",
+        "Height": "59",
+        "Color": "0x281409"
+      }
+    },
+    {
+      "name": "dojo_punch_bag_holder",
+      "file": "original_dojo/dojo_punch_bag_holder.png",
+      "rect": [
+        0.41581632653061223,
+        -0.01504424778761062,
+        0.15816326530612246,
+        0.30973451327433627
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "-10",
+        "Y": "-203.5",
+        "ClassName": "dojo_punch_bag_holder",
+        "Width": "310",
+        "Height": "175",
+        "Color": "0x281409"
+      }
+    },
+    {
+      "name": "left_wall",
+      "file": "original_dojo/left_wall.png",
+      "rect": [
+        0.13112270408163265,
+        0.004424778761061947,
+        0.03784438775510204,
+        0.9911504424778761
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "-685.912",
+        "Y": "0",
+        "ClassName": "left_wall",
+        "Width": "74.175",
+        "Height": "560",
+        "Color": "0x281409"
+      }
+    },
+    {
+      "name": "right_wall",
+      "file": "original_dojo/right_wall.png",
+      "rect": [
+        0.8288880102040816,
+        0.004424778761061947,
+        0.03998928571428571,
+        0.9911504424778761
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "683.810",
+        "Y": "0",
+        "ClassName": "right_wall",
+        "Width": "78.379",
+        "Height": "560",
+        "Color": "0x281409"
+      }
+    },
+    {
+      "name": "pixel_1",
+      "file": "original_dojo/pixel_1.png",
+      "rect": [
+        -0.04336734693877551,
+        -0.2610619469026549,
+        0.17857142857142858,
+        1.5221238938053097
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "-890",
+        "Y": "0",
+        "ClassName": "pixel_1",
+        "Width": "350",
+        "Height": "860",
+        "Color": "0x281409",
+        "IsOpaque": "1"
+      }
+    },
+    {
+      "name": "pixel_1",
+      "file": "original_dojo/pixel_1.png",
+      "rect": [
+        0.8647959183673469,
+        -0.2610619469026549,
+        0.17857142857142858,
+        1.5221238938053097
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "890",
+        "Y": "0",
+        "ClassName": "pixel_1",
+        "Width": "350",
+        "Height": "860",
+        "Color": "0x281409",
+        "IsOpaque": "1"
+      }
+    },
+    {
+      "name": "pixel_1",
+      "file": "original_dojo/pixel_1.png",
+      "rect": [
+        0.0,
+        -0.6079646017699115,
+        1.0,
+        0.7079646017699115
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "0",
+        "Y": "-426",
+        "ClassName": "pixel_1",
+        "Width": "1960",
+        "Height": "400",
+        "Color": "0x281409",
+        "IsOpaque": "1"
+      }
+    },
+    {
+      "name": "pixel_1",
+      "file": "original_dojo/pixel_1.png",
+      "rect": [
+        0.0,
+        0.8893805309734514,
+        1.0,
+        0.8849557522123894
+      ],
+      "tint": [
+        0.1568627450980392,
+        0.0784313725490196,
+        0.03529411764705882,
+        1.0
+      ],
+      "front": true,
+      "transparency": [],
+      "source_xml": {
+        "X": "0",
+        "Y": "470",
+        "ClassName": "pixel_1",
+        "Width": "1960",
+        "Height": "500",
+        "Color": "0x281409",
+        "IsOpaque": "1"
+      }
+    }
+  ],
+  "sprites": {
+    "layer_1_1": {
+      "file": "original_dojo/layer_1_1.png",
+      "source": "assets/bin/Data/78a8599a4223b28419c1b7417ca03a4d",
+      "texture": "dojo_atlas_layer1",
+      "texture_path_id": 1,
+      "path_id": 2,
+      "rect": [
+        2.0,
+        698.0,
+        486.0,
+        324.0
+      ],
+      "format": 48,
+      "size": [
+        486,
+        324
+      ],
+      "sha256": "7ad3fa55d5e4e8b90dfee2725251e4624deb2d665ef769b5c1fac97dc3d18eb5",
+      "rgba_sha256": "273103b1c9abd95c690d3402a7f8cac046f064e772f238fa5f308e7131a3a241"
+    },
+    "layer_1_2": {
+      "file": "original_dojo/layer_1_2.png",
+      "source": "assets/bin/Data/78a8599a4223b28419c1b7417ca03a4d",
+      "texture": "dojo_atlas_layer1",
+      "texture_path_id": 1,
+      "path_id": 3,
+      "rect": [
+        2.0,
+        382.0,
+        237.0,
+        313.0
+      ],
+      "format": 48,
+      "size": [
+        237,
+        313
+      ],
+      "sha256": "7bd90ae79e61a646cf63b27e42304119dcf7983d56f82a2aee6629c2244b6b9f",
+      "rgba_sha256": "8098cdbb060e0bdc67196904188b3855d69d7f6249ef3fc65b53eedec1006b85"
+    },
+    "right_wall": {
+      "file": "original_dojo/right_wall.png",
+      "source": "assets/bin/Data/835de2e8aa03eb5458bccaa42c4694c2",
+      "texture": "dojo_atlas_layer3",
+      "texture_path_id": 1,
+      "path_id": 2,
+      "rect": [
+        596.0,
+        359.0,
+        79.0,
+        512.0
+      ],
+      "format": 48,
+      "size": [
+        79,
+        512
+      ],
+      "sha256": "782c302a593e31d1963c4ed352d6e3c16670eeea0542977dda99a5b901365f57",
+      "rgba_sha256": "32d63591620c7fcd31d922ac527a5ae8c2d2d14ffb73ffbd10db6f004218de60"
+    },
+    "dojo_floor_1": {
+      "file": "original_dojo/dojo_floor_1.png",
+      "source": "assets/bin/Data/835de2e8aa03eb5458bccaa42c4694c2",
+      "texture": "dojo_atlas_layer3",
+      "texture_path_id": 1,
+      "path_id": 3,
+      "rect": [
+        2.0,
+        958.0,
+        256.0,
+        64.0
+      ],
+      "format": 48,
+      "size": [
+        256,
+        64
+      ],
+      "sha256": "d9ff8a838a7508179b59240000b1c7c132cbd8058c3e00f0c2f00a6f7d3443e9",
+      "rgba_sha256": "9d20be9dc3f444613a81f01fc59760c18a0cfa55d043394d1fcf825062b7bc9e"
+    },
+    "dojo_floor_2": {
+      "file": "original_dojo/dojo_floor_2.png",
+      "source": "assets/bin/Data/835de2e8aa03eb5458bccaa42c4694c2",
+      "texture": "dojo_atlas_layer3",
+      "texture_path_id": 1,
+      "path_id": 4,
+      "rect": [
+        261.0,
+        958.0,
+        256.0,
+        64.0
+      ],
+      "format": 48,
+      "size": [
+        256,
+        64
+      ],
+      "sha256": "c28659b0627e993c577d48a3667664a1a1265b48111b898648e5460fc2c60f09",
+      "rgba_sha256": "9383cbd0c93f557a696c3002e2c20a36334789d9d09f6234093ab2bae91e709c"
+    },
+    "left_wall": {
+      "file": "original_dojo/left_wall.png",
+      "source": "assets/bin/Data/835de2e8aa03eb5458bccaa42c4694c2",
+      "texture": "dojo_atlas_layer3",
+      "texture_path_id": 1,
+      "path_id": 5,
+      "rect": [
+        509.0,
+        359.0,
+        80.0,
+        512.0
+      ],
+      "format": 48,
+      "size": [
+        80,
+        512
+      ],
+      "sha256": "cabc6bb9b94d9187f7fbff2ffef6bfbebb248d5c789526ed62696803bbd31afd",
+      "rgba_sha256": "ce8d2a39af560366ab9dc3b567c2adbb0a56b2da772f70250332b592c33f26cb"
+    },
+    "layer_4": {
+      "file": "original_dojo/layer_4.png",
+      "source": "assets/bin/Data/835de2e8aa03eb5458bccaa42c4694c2",
+      "texture": "dojo_atlas_layer3",
+      "texture_path_id": 1,
+      "path_id": 6,
+      "rect": [
+        2.0,
+        387.0,
+        504.0,
+        484.0
+      ],
+      "format": 48,
+      "size": [
+        504,
+        484
+      ],
+      "sha256": "449c30418997a0f06218cab9a0f773878f531b3741adf768f2e673657ad0f85b",
+      "rgba_sha256": "181c59ea2c43669b8ffa96cae27657ee179de4e7b9bb233ec9043f0dea4d51fd"
+    },
+    "pixel_1": {
+      "file": "original_dojo/pixel_1.png",
+      "source": "assets/bin/Data/835de2e8aa03eb5458bccaa42c4694c2",
+      "texture": "dojo_atlas_layer3",
+      "texture_path_id": 1,
+      "path_id": 7,
+      "rect": [
+        592.0,
+        870.0,
+        1.0,
+        1.0
+      ],
+      "format": 48,
+      "size": [
+        1,
+        1
+      ],
+      "sha256": "d5a51b6aed15684ec8c123e30fe5703155359d6543b6d7b47cb5766ef44939de",
+      "rgba_sha256": "ad95131bc0b799c0b1af477fb14fcf26a6a9f76079e48bf090acb7e8367bfd0e"
+    },
+    "dojo_punch_bag_holder": {
+      "file": "original_dojo/dojo_punch_bag_holder.png",
+      "source": "assets/bin/Data/835de2e8aa03eb5458bccaa42c4694c2",
+      "texture": "dojo_atlas_layer3",
+      "texture_path_id": 1,
+      "path_id": 8,
+      "rect": [
+        520.0,
+        874.0,
+        316.0,
+        148.0
+      ],
+      "format": 48,
+      "size": [
+        316,
+        148
+      ],
+      "sha256": "28d467acec6834eee3477fe4404ab755edf1dde43b9634704789ae6a26775010",
+      "rgba_sha256": "73954f42b3736bd1ffe9e1ca78e51176adf6a2b36a1ef2be78d516a600824833"
+    },
+    "background_1": {
+      "file": "original_dojo/background_1.png",
+      "source": "assets/bin/Data/a270fac21f3177e428a9c49164a217c2",
+      "texture": "dojo_bg",
+      "texture_path_id": 1,
+      "path_id": 2,
+      "rect": [
+        0.0,
+        0.0,
+        1020.0,
+        512.0
+      ],
+      "format": 48,
+      "size": [
+        1020,
+        512
+      ],
+      "sha256": "aee6636650e71f069110b354cc5b1b294a745abf827c0ddb6f33eaaa604593e2",
+      "rgba_sha256": "6a7efc9d0e9e819629dfe3cfb88d10eb174146cc99046d53a07fac38d2853f76"
+    },
+    "layer_2_1": {
+      "file": "original_dojo/layer_2_1.png",
+      "source": "assets/bin/Data/dd833943f1e94264e9b19dc78c3dd346",
+      "texture": "dojo_atlas_layer2",
+      "texture_path_id": 1,
+      "path_id": 2,
+      "rect": [
+        0.0,
+        0.0,
+        1536.0,
+        512.0
+      ],
+      "format": 48,
+      "size": [
+        1536,
+        512
+      ],
+      "sha256": "d5c1ada3bd7efebd0be0527f9c829117ab54731871c2a468504dbd0ec5aa1c79",
+      "rgba_sha256": "13c6cc75cf0b3fa1cf6f4413aaf53b08e4362706d3470471277f68751430b4dc"
+    }
+  },
+  "source_xml": "assets/sfml_data/mod/gamedata/locations/dojo/dojo_params.xml",
+  "source_xml_sha256": "5e04e4d6d6852a91f29b2eee540f84276341919d5d06561ce0fa93475c0f1598"
+}

@@ -1,0 +1,1134 @@
+{
+  "schema": 1,
+  "canvas": [
+    2730,
+    1536
+  ],
+  "bindings": {
+    "settings_roll": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 91,
+      "root": 107,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "roll_background",
+      "rect": [
+        0.21794871794871795,
+        0.0,
+        0.5641025641025641,
+        1.0
+      ],
+      "sprites": [
+        "DialogScroll.Background_Center"
+      ],
+      "active": true
+    },
+    "settings_left": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 100,
+      "root": 107,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "roll_left",
+      "rect": [
+        0.1327472616901328,
+        0.0,
+        0.08534798534798535,
+        1.0
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "settings_right": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 80,
+      "root": 107,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "roll_right",
+      "rect": [
+        0.782014660957532,
+        0.0,
+        0.08534798534798535,
+        1.0
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "settings_top": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 85,
+      "root": 107,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "stripe_top",
+      "rect": [
+        0.30256410256410254,
+        0.078125,
+        0.39487179487179486,
+        0.014322916666666666
+      ],
+      "sprites": [
+        "DialogStripes.MW_stripe"
+      ],
+      "active": true
+    },
+    "settings_bottom": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 81,
+      "root": 107,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "stripe_bottom",
+      "rect": [
+        0.3166666778452667,
+        0.9075520833333334,
+        0.36666664430946655,
+        0.014322916666666666
+      ],
+      "sprites": [
+        "DialogStripes.MW_Bottomstripe"
+      ],
+      "active": true
+    },
+    "settings_header": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 119,
+      "root": 107,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "Header",
+      "rect": [
+        0.23992673992673993,
+        0.12434895833333333,
+        0.5201465201465202,
+        0.06510416666666667
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "music": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 112,
+      "root": 107,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "btnMusic",
+      "rect": [
+        0.25457875457875456,
+        0.21549479166666666,
+        0.23443223443223443,
+        0.13020833333333334
+      ],
+      "sprites": [
+        "SettingsButtons.music"
+      ],
+      "active": true
+    },
+    "sound": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 83,
+      "root": 107,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "btnSound",
+      "rect": [
+        0.25457875457875456,
+        0.345703125,
+        0.23443223443223443,
+        0.13020833333333334
+      ],
+      "sprites": [
+        "SettingsButtons.sound"
+      ],
+      "active": true
+    },
+    "language": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 101,
+      "root": 107,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "btnLanguage",
+      "rect": [
+        0.5,
+        0.345703125,
+        0.23443223443223443,
+        0.13020833333333334
+      ],
+      "sprites": [
+        "SettingsButtons.rus"
+      ],
+      "active": true
+    },
+    "credits": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 97,
+      "root": 107,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "btnCredits",
+      "rect": [
+        0.25457875457875456,
+        0.4759114583333333,
+        0.23443223443223443,
+        0.13020833333333334
+      ],
+      "sprites": [
+        "SettingsButtons.credits"
+      ],
+      "active": true
+    },
+    "user_id": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 89,
+      "root": 107,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "userID",
+      "rect": [
+        0.326007326007326,
+        0.720703125,
+        0.34798534798534797,
+        0.052083333333333336
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "music_icon": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 113,
+      "root": 112,
+      "reference": [
+        640,
+        200
+      ],
+      "name": "Icon",
+      "rect": [
+        0.0,
+        0.075,
+        0.265625,
+        0.85
+      ],
+      "sprites": [
+        "SettingsButtons.music"
+      ],
+      "active": true
+    },
+    "music_text": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 88,
+      "root": 112,
+      "reference": [
+        640,
+        200
+      ],
+      "name": "Text",
+      "rect": [
+        0.296875,
+        0.15,
+        0.703125,
+        0.7
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "sound_icon": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 108,
+      "root": 83,
+      "reference": [
+        640,
+        200
+      ],
+      "name": "Icon",
+      "rect": [
+        0.0,
+        0.075,
+        0.265625,
+        0.85
+      ],
+      "sprites": [
+        "SettingsButtons.sound"
+      ],
+      "active": true
+    },
+    "sound_text": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 94,
+      "root": 83,
+      "reference": [
+        640,
+        200
+      ],
+      "name": "Text",
+      "rect": [
+        0.296875,
+        0.15,
+        0.703125,
+        0.7
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "language_icon": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 118,
+      "root": 101,
+      "reference": [
+        640,
+        200
+      ],
+      "name": "Icon",
+      "rect": [
+        0.0,
+        0.075,
+        0.265625,
+        0.85
+      ],
+      "sprites": [
+        "SettingsButtons.rus"
+      ],
+      "active": true
+    },
+    "language_text": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 95,
+      "root": 101,
+      "reference": [
+        640,
+        200
+      ],
+      "name": "Text",
+      "rect": [
+        0.296875,
+        0.15,
+        0.703125,
+        0.7
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "credits_icon": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 115,
+      "root": 97,
+      "reference": [
+        640,
+        200
+      ],
+      "name": "Icon",
+      "rect": [
+        0.0,
+        0.075,
+        0.265625,
+        0.85
+      ],
+      "sprites": [
+        "SettingsButtons.credits"
+      ],
+      "active": true
+    },
+    "credits_text": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 84,
+      "root": 97,
+      "reference": [
+        640,
+        200
+      ],
+      "name": "Text",
+      "rect": [
+        0.296875,
+        0.15,
+        0.703125,
+        0.7
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "more": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 99,
+      "root": 99,
+      "reference": [
+        486.0,
+        112.0
+      ],
+      "name": "btnMore",
+      "rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "sprites": [
+        "CommonButtons.BtnWhite"
+      ],
+      "active": true
+    },
+    "back": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "source_sha256": "dd65ab1244ee6bb528f06974a458e3fe6c416054301bb55062140b87cde69dca",
+      "id": 102,
+      "root": 102,
+      "reference": [
+        486.0,
+        112.0
+      ],
+      "name": "btnBack",
+      "rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "sprites": [
+        "CommonButtons.BtnDark"
+      ],
+      "active": true
+    },
+    "cell_level": {
+      "source": "assets/bin/Data/c22211b9cbb2f4a33ac081fe52a48d9a",
+      "source_sha256": "0593bc746fcd189e30ddbce3d1ecc17613ae93b9d0a3f505c66b55b517dbf6ed",
+      "id": 51,
+      "root": 48,
+      "reference": [
+        800,
+        400
+      ],
+      "name": "LevelLabel",
+      "rect": [
+        0.03125,
+        0.825,
+        0.375,
+        0.3
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "cell_equipped": {
+      "source": "assets/bin/Data/c22211b9cbb2f4a33ac081fe52a48d9a",
+      "source_sha256": "0593bc746fcd189e30ddbce3d1ecc17613ae93b9d0a3f505c66b55b517dbf6ed",
+      "id": 42,
+      "root": 48,
+      "reference": [
+        800,
+        400
+      ],
+      "name": "EquippedIcon",
+      "rect": [
+        0.68375,
+        0.82125,
+        0.1375,
+        0.2625
+      ],
+      "sprites": [
+        "MiscSprites.wear"
+      ],
+      "active": true
+    },
+    "cell_owned": {
+      "source": "assets/bin/Data/c22211b9cbb2f4a33ac081fe52a48d9a",
+      "source_sha256": "0593bc746fcd189e30ddbce3d1ecc17613ae93b9d0a3f505c66b55b517dbf6ed",
+      "id": 44,
+      "root": 48,
+      "reference": [
+        800,
+        400
+      ],
+      "name": "JackdawIcon",
+      "rect": [
+        0.79625,
+        0.8325,
+        0.14375,
+        0.25
+      ],
+      "sprites": [
+        "MiscSprites.jackdaw_green"
+      ],
+      "active": true
+    },
+    "cell_lock": {
+      "source": "assets/bin/Data/c22211b9cbb2f4a33ac081fe52a48d9a",
+      "source_sha256": "0593bc746fcd189e30ddbce3d1ecc17613ae93b9d0a3f505c66b55b517dbf6ed",
+      "id": 39,
+      "root": 48,
+      "reference": [
+        800,
+        400
+      ],
+      "name": "LockIcon",
+      "rect": [
+        0.415,
+        0.26625,
+        0.17,
+        0.4675
+      ],
+      "sprites": [
+        "MiscSprites.lock"
+      ],
+      "active": true
+    },
+    "cell_perks": {
+      "source": "assets/bin/Data/c22211b9cbb2f4a33ac081fe52a48d9a",
+      "source_sha256": "0593bc746fcd189e30ddbce3d1ecc17613ae93b9d0a3f505c66b55b517dbf6ed",
+      "id": 46,
+      "root": 48,
+      "reference": [
+        800,
+        400
+      ],
+      "name": "PerksPanel",
+      "rect": [
+        0.25,
+        0.8,
+        0.5,
+        0.3
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "cell_image": {
+      "source": "assets/bin/Data/c22211b9cbb2f4a33ac081fe52a48d9a",
+      "source_sha256": "0593bc746fcd189e30ddbce3d1ecc17613ae93b9d0a3f505c66b55b517dbf6ed",
+      "id": 43,
+      "root": 48,
+      "reference": [
+        800,
+        400
+      ],
+      "name": "Image",
+      "rect": [
+        0.5,
+        0.25,
+        0.0,
+        0.5
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "shop_scroll_paper": {
+      "source": "assets/bin/Data/level4",
+      "source_sha256": "bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+      "id": 249,
+      "root": 209,
+      "reference": [
+        850,
+        1100
+      ],
+      "name": "ScrollCenter",
+      "rect": [
+        0.03411764705882353,
+        0.042727272727272725,
+        0.9317647058823529,
+        0.9145454545454546
+      ],
+      "sprites": [
+        "CommonScrolls.Roll_MAP"
+      ],
+      "active": true
+    },
+    "shop_scroll_left": {
+      "source": "assets/bin/Data/level4",
+      "source_sha256": "bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+      "id": 226,
+      "root": 209,
+      "reference": [
+        850,
+        1100
+      ],
+      "name": "ScrollLeft",
+      "rect": [
+        0.010588235294117647,
+        0.042727272727272725,
+        0.04941176470588235,
+        0.9145454545454546
+      ],
+      "sprites": [
+        "CommonScrolls.Paper_left"
+      ],
+      "active": true
+    },
+    "shop_scroll_right": {
+      "source": "assets/bin/Data/level4",
+      "source_sha256": "bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+      "id": 221,
+      "root": 209,
+      "reference": [
+        850,
+        1100
+      ],
+      "name": "ScrollRight",
+      "rect": [
+        0.9447058823529412,
+        0.042727272727272725,
+        0.06470588235294118,
+        0.9145454545454546
+      ],
+      "sprites": [
+        "CommonScrolls.Paper_right"
+      ],
+      "active": true
+    },
+    "shop_roll_top": {
+      "source": "assets/bin/Data/level4",
+      "source_sha256": "bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+      "id": 193,
+      "root": 209,
+      "reference": [
+        850,
+        1100
+      ],
+      "name": "RollTop",
+      "rect": [
+        0.0,
+        0.0,
+        1.0,
+        0.06545454545454546
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "shop_roll_bottom": {
+      "source": "assets/bin/Data/level4",
+      "source_sha256": "bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+      "id": 200,
+      "root": 209,
+      "reference": [
+        850,
+        1100
+      ],
+      "name": "RollBottom",
+      "rect": [
+        0.0,
+        0.9272727272727272,
+        1.0,
+        0.07272727272727272
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "shop_table": {
+      "source": "assets/bin/Data/level4",
+      "source_sha256": "bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+      "id": 215,
+      "root": 209,
+      "reference": [
+        850,
+        1100
+      ],
+      "name": "TableView",
+      "rect": [
+        0.058823529411764705,
+        0.07,
+        0.8823529411764706,
+        0.86
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "shop_roll_top_center": {
+      "source": "assets/bin/Data/level4",
+      "source_sha256": "bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+      "id": 198,
+      "root": 193,
+      "reference": [
+        850,
+        72
+      ],
+      "name": "RollCenter",
+      "rect": [
+        0.10588235294117647,
+        0.0,
+        0.788235294117647,
+        1.0
+      ],
+      "sprites": [
+        "CommonScrolls.Roll_center"
+      ],
+      "active": true
+    },
+    "shop_roll_top_left": {
+      "source": "assets/bin/Data/level4",
+      "source_sha256": "bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+      "id": 204,
+      "root": 193,
+      "reference": [
+        850,
+        72
+      ],
+      "name": "RollLeft",
+      "rect": [
+        0.0,
+        0.0,
+        0.10588235294117647,
+        1.0
+      ],
+      "sprites": [
+        "CommonScrolls.Roll_left"
+      ],
+      "active": true
+    },
+    "shop_roll_top_right": {
+      "source": "assets/bin/Data/level4",
+      "source_sha256": "bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+      "id": 180,
+      "root": 193,
+      "reference": [
+        850,
+        72
+      ],
+      "name": "RollRight",
+      "rect": [
+        1.0,
+        0.0,
+        0.10588235294117647,
+        1.0
+      ],
+      "sprites": [
+        "CommonScrolls.Roll_left"
+      ],
+      "active": true
+    },
+    "shop_roll_bottom_center": {
+      "source": "assets/bin/Data/level4",
+      "source_sha256": "bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+      "id": 239,
+      "root": 200,
+      "reference": [
+        850,
+        80
+      ],
+      "name": "RollCenter",
+      "rect": [
+        0.10588235294117647,
+        0.0,
+        0.788235294117647,
+        1.0
+      ],
+      "sprites": [
+        "CommonScrolls.Roll_center"
+      ],
+      "active": true
+    },
+    "shop_roll_bottom_left": {
+      "source": "assets/bin/Data/level4",
+      "source_sha256": "bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+      "id": 181,
+      "root": 200,
+      "reference": [
+        850,
+        80
+      ],
+      "name": "RollLeft",
+      "rect": [
+        0.0,
+        0.0,
+        0.10588235294117647,
+        1.0
+      ],
+      "sprites": [
+        "CommonScrolls.Roll_left"
+      ],
+      "active": true
+    },
+    "shop_roll_bottom_right": {
+      "source": "assets/bin/Data/level4",
+      "source_sha256": "bca1ccc5471321efc9dadcef6b435ac51a103fea145e0391ba5737a0f7f7b366",
+      "id": 196,
+      "root": 200,
+      "reference": [
+        850,
+        80
+      ],
+      "name": "RollRight",
+      "rect": [
+        1.0,
+        0.0,
+        0.10588235294117647,
+        1.0
+      ],
+      "sprites": [
+        "CommonScrolls.Roll_left"
+      ],
+      "active": true
+    },
+    "map_panel": {
+      "source": "assets/bin/Data/39f2e81dd1adc4a9bbb684ffac9f5e86",
+      "source_sha256": "98fa8b0adc332cd11cf6fdf0e59480a4320fed4377039f399624b1685d9e4126",
+      "id": 24,
+      "root": 20,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "MoveableMapPanel",
+      "rect": [
+        0.0,
+        0.0,
+        1.0,
+        0.8463541666666666
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "map_lamps": {
+      "source": "assets/bin/Data/39f2e81dd1adc4a9bbb684ffac9f5e86",
+      "source_sha256": "98fa8b0adc332cd11cf6fdf0e59480a4320fed4377039f399624b1685d9e4126",
+      "id": 15,
+      "root": 20,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "Lamps",
+      "rect": [
+        0.25005495399782507,
+        0.8470052083333334,
+        0.2413919413919414,
+        0.15299479166666666
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "map_lamp": {
+      "source": "assets/bin/Data/39f2e81dd1adc4a9bbb684ffac9f5e86",
+      "source_sha256": "98fa8b0adc332cd11cf6fdf0e59480a4320fed4377039f399624b1685d9e4126",
+      "id": 19,
+      "root": 20,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "LampOn",
+      "rect": [
+        0.2758791298220009,
+        0.9371744791666666,
+        0.02490842490842491,
+        0.044270833333333336
+      ],
+      "sprites": [
+        "MiscSprites.bulb"
+      ],
+      "active": true
+    },
+    "map_location": {
+      "source": "assets/bin/Data/39f2e81dd1adc4a9bbb684ffac9f5e86",
+      "source_sha256": "98fa8b0adc332cd11cf6fdf0e59480a4320fed4377039f399624b1685d9e4126",
+      "id": 17,
+      "root": 20,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "LocationName",
+      "rect": [
+        0.21067766462053572,
+        0.8471679811676344,
+        0.3172161172161172,
+        0.08984375
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "map_shadow": {
+      "source": "assets/bin/Data/39f2e81dd1adc4a9bbb684ffac9f5e86",
+      "source_sha256": "98fa8b0adc332cd11cf6fdf0e59480a4320fed4377039f399624b1685d9e4126",
+      "id": 23,
+      "root": 20,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "shadowLine",
+      "rect": [
+        0.0,
+        0.8463541666666666,
+        1.0,
+        0.044270833333333336
+      ],
+      "sprites": [
+        "RaidMap.map_shadow"
+      ],
+      "active": true
+    },
+    "bottom_panel": {
+      "source": "assets/bin/Data/90663fbf9fbb4ac428a716c16b8364d9",
+      "source_sha256": "263957396106604bc3be8d11f9ad12fe9c1776a86425758460c26529004a3000",
+      "id": 88,
+      "root": 88,
+      "reference": [
+        2730,
+        235
+      ],
+      "name": "ShopBottomPanel",
+      "rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "bottom_view": {
+      "source": "assets/bin/Data/90663fbf9fbb4ac428a716c16b8364d9",
+      "source_sha256": "263957396106604bc3be8d11f9ad12fe9c1776a86425758460c26529004a3000",
+      "id": 116,
+      "root": 88,
+      "reference": [
+        2730,
+        235
+      ],
+      "name": "SimpleScroll",
+      "rect": [
+        0.17032967032967034,
+        -0.002127659574468085,
+        0.6593406593406593,
+        1.004255319148936
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "bottom_cell": {
+      "source": "assets/bin/Data/8767e7d39691f0d4eb45e83fd6698ad9",
+      "source_sha256": "149021dc8448c3284305846fe73df2612aa0f2718d2a5ea2beb6e71b07301558",
+      "id": 4,
+      "root": 5,
+      "reference": [
+        236,
+        236
+      ],
+      "name": "VisibilityRoot",
+      "rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "sprites": [],
+      "active": true
+    },
+    "cell": {
+      "source": "assets/bin/Data/c22211b9cbb2f4a33ac081fe52a48d9a",
+      "source_sha256": "0593bc746fcd189e30ddbce3d1ecc17613ae93b9d0a3f505c66b55b517dbf6ed",
+      "id": 48,
+      "root": 48,
+      "reference": [
+        800,
+        400
+      ],
+      "name": "ShopTableViewCell",
+      "rect": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "sprites": [],
+      "active": true
+    }
+  },
+  "cell_size": [
+    800.0,
+    400.0
+  ],
+  "bottom_cell_size": [
+    236.0,
+    236.0
+  ],
+  "bottom_panel_size": [
+    0.0,
+    235.0
+  ],
+  "map_panel_size": [
+    0.0,
+    1300.0
+  ],
+  "profile_audit": [
+    {
+      "source": "assets/bin/Data/level7",
+      "source_sha256": "bc72db1e790faed17ea15f03f216ed64a7a9c09fb5759fde052374f81b912b78",
+      "id": 246,
+      "root": 294,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "ItemsPanel",
+      "rect": [
+        0.34065934065934067,
+        0.1339192713300387,
+        0.3172161172161172,
+        0.6770833333333334
+      ],
+      "sprites": [],
+      "active": true
+    },
+    {
+      "source": "assets/bin/Data/level7",
+      "source_sha256": "bc72db1e790faed17ea15f03f216ed64a7a9c09fb5759fde052374f81b912b78",
+      "id": 222,
+      "root": 294,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "InfoPanel",
+      "rect": [
+        0.6406593406593407,
+        0.19856770833333334,
+        0.22271062271062272,
+        0.5638020833333334
+      ],
+      "sprites": [
+        "ShopPieces.Info_Panel"
+      ],
+      "active": true
+    },
+    {
+      "source": "assets/bin/Data/level7",
+      "source_sha256": "bc72db1e790faed17ea15f03f216ed64a7a9c09fb5759fde052374f81b912b78",
+      "id": 282,
+      "root": 294,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "UserPerksPanel",
+      "rect": [
+        0.13113553113553114,
+        0.19856770833333334,
+        0.22271062271062272,
+        0.5638020833333334
+      ],
+      "sprites": [],
+      "active": true
+    },
+    {
+      "source": "assets/bin/Data/level7",
+      "source_sha256": "bc72db1e790faed17ea15f03f216ed64a7a9c09fb5759fde052374f81b912b78",
+      "id": 253,
+      "root": 294,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "TricksTableView",
+      "rect": [
+        0.358974358974359,
+        0.18404947966337204,
+        0.2805860805860806,
+        0.5768229166666666
+      ],
+      "sprites": [],
+      "active": true
+    },
+    {
+      "source": "assets/bin/Data/level7",
+      "source_sha256": "bc72db1e790faed17ea15f03f216ed64a7a9c09fb5759fde052374f81b912b78",
+      "id": 259,
+      "root": 294,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "PerksTableView",
+      "rect": [
+        0.358974358974359,
+        0.18404947966337204,
+        0.2805860805860806,
+        0.5768229166666666
+      ],
+      "sprites": [],
+      "active": true
+    },
+    {
+      "source": "assets/bin/Data/level7",
+      "source_sha256": "bc72db1e790faed17ea15f03f216ed64a7a9c09fb5759fde052374f81b912b78",
+      "id": 295,
+      "root": 294,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "AchievementsTableView",
+      "rect": [
+        0.358974358974359,
+        0.18404947966337204,
+        0.2805860805860806,
+        0.5768229166666666
+      ],
+      "sprites": [],
+      "active": true
+    },
+    {
+      "source": "assets/bin/Data/level7",
+      "source_sha256": "bc72db1e790faed17ea15f03f216ed64a7a9c09fb5759fde052374f81b912b78",
+      "id": 215,
+      "root": 294,
+      "reference": [
+        2730,
+        1536
+      ],
+      "name": "SealsTableView",
+      "rect": [
+        0.358974358974359,
+        0.18404947966337204,
+        0.2805860805860806,
+        0.5768229166666666
+      ],
+      "sprites": [],
+      "active": true
+    }
+  ],
+  "adaptations": [
+    "Settings uses native horizontal layout for zero-size button group; cap sprite reference is missing, so use original common scroll cap.",
+    "Shop cell image has zero serialized width; fit item art by aspect ratio.",
+    "Shop rows use native UI logical width/height and source 2:1 aspect; shift bottom IconPanel up 15% to fit inside the clipped cell.",
+    "Map name and lamp are native bindings; map marker projection and current zone selection are not decoded Unity runtime."
+  ]
+}

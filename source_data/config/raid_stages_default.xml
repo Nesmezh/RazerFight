@@ -1,0 +1,2462 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Stages>
+  <Zones>
+    <Zone Name="ZONE_RAIDDEMONS" FileName="Raid1.1">  	
+      <Battle Name="BOSS_1" Alias="RAIDBOSS_FIRE" Title="RAIDBOSS_FIRE_TITLE" Icon="vulcan_raid" Preview="preview_raid_base.vulcan_raid" Type="FINAL_BATTLE" Description="descVolcano{3}" X="-380" Y="100" Location="abundant_factory" Music="vulcan">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="17" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Man_Volcano" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="51">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_TELEPORTATION">
+                  <Set Frames="600" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>      
+      <Battle Name="BOSS_9" Alias="RAIDBOSS_War" Title="RAIDBOSS_War_Title" Icon="war_raid" Preview="preview_raid_base.war_raid" Type="FINAL_BATTLE" Description="descDrakaina{39}" X="-380" Y="-50" Location="war_raid" Music="drakaina">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="79" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Girl_Drakaina" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1341">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_WAR_WHIRL">
+                  <Set Frames="800" />
+                </Perk>
+                <Perk Name="PERK_SUPLEX" />
+                <Perk Name="PERK_PAIN_RAGE">
+                  <Set Frames="300" />
+                </Perk>
+                <Perk Name="PERK_FULL_POWER">
+                  <Set Chance="0.30" DamageFactor="4855" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_7" Alias="RAIDBOSS_Hoaxen" Title="RAIDBOSS_Hoaxen_Title" Icon="hoaxen_raid" Preview="preview_raid_base.hoaxen_raid" Type="FINAL_BATTLE" Description="descHoaxen{31}" X="50" Y="-50" Location="hoaxen_raid" Music="holyman8">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="55" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Man_Hoaxen" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1049">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_HOAXEN_TENTACLES" />
+                <Perk Name="PERK_ITEM_SPECIAL_PRECISION_WEAPON">
+                  <Set Aspect="100000" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_MAGIC_DAMAGE_RECHARGE_WEAPON">
+                  <Set Aspect="100000" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_MAGIC_PAIN_RECHARGE_HELM">
+                  <Set Aspect="100000" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_STUN_RANGED">
+                  <Set Aspect="100000" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_STUN_MAGIC">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_FIGHT_WITH_HOAXEN" ApplyTo="Player" />
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_12" Alias="RAIDBOSS_SATURN" Title="RAIDBOSS_SATURN_TITLE" Icon="saturn_raid" Preview="preview_raid_base.saturn_raid" Type="FINAL_BATTLE" Description="descSaturn{50}" X="180" Y="-200" Location="saturn_raid" Music="raids_saturn">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="127" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Girl_Saturn" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1660">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_SUPER_BLASTER">
+                  <Set Frames="660" InitialFrames="300" />
+                </Perk>
+                <Perk Name="PERK_HELM_BREAKER">
+                  <Set Chance="0.15" DamageFactor="3785" />
+                </Perk>
+                <Perk Name="PERK_PAIN_RAGE">
+                  <Set Chance="0.2" Frames="480" DamageFactor="5850" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_MAGIC_DAMAGE_RECHARGE_WEAPON">
+                  <Set Aspect="100000" />
+                  <Perk Name="PERK_ITEM_SPECIAL_CRITICAL_PROTECTION">
+                    <Set Chance="0.3" />
+                  </Perk>
+                  <Perk Name="PERK_ITEM_SPECIAL_CRITICAL_PROTECTION_HELM">
+                    <Set Chance="0.25" />
+                  </Perk>
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_OVERHEAT_WEAPON">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_11" Alias="RAIDBOSS_GATEKEEPER" Title="RAIDBOSS_GATEKEEPER_TITLE" Icon="gatekeeper_raid" Preview="preview_raid_base.gatekeeper_raid" Type="FINAL_BATTLE" Description="descGatekeeper{46}" X="-500" Y="-200" Location="gatekeeper_raid" Music="raids_gatekeeper">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="107" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Cyborg_Gatekeeper" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1634">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_POWER_FIELD">
+                  <Set Frames="800" />
+                </Perk>
+                <Perk Name="PERK_BLOCK_BREAKER" />
+                <Perk Name="PERK_ITEM_SPECIAL_MAGIC_DAMAGE_RECHARGE_WEAPON">
+                  <Set Aspect="100000" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_CRITICAL_PROTECTION_HELM">
+                  <Set Chance="0.25" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_14" Alias="RAIDBOSS_HUNTER" Title="RAIDBOSS_HUNTER_TITLE" Icon="hunter_raid" Preview="preview_raid_base.hunter_raid" Type="FINAL_BATTLE" Description="descStalker{52}" X="-380" Y="-200" Location="hunter_raid" Music="raids_hunter">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="146" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Man_Stalker" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1840">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_HUNTERFLY">
+                  <Set Frames="900" />
+                </Perk>
+                <Perk Name="PERK_BLOCK_BREAKER">
+                  <Set Chance="0.35" Frames="600" />
+                </Perk>
+                <Perk Name="PERK_MIRROR">
+                  <Set Frames="150" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_MAGIC_PAIN_RECHARGE_ARMOR">
+                  <Set Aspect="100000" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_OVERHEAT_MAGIC">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_13" Alias="BLACKNESS" Title="BLACKNESS_TITLE" Icon="blackness_raid" Preview="preview_raid_base.blackness_raid" Type="FINAL_BATTLE" Description="descBlackness{51}" X="-230" Y="-200" Location="blackness_raid" Music="raids_blackness">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="140" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Girl_Blackness" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1830">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_GRASP_OF_DARKNESS">
+                  <Set Frames="800" />
+                </Perk>
+                <Perk Name="PERK_PAIN_RAGE">
+                  <Set DamageFactor="4855" Chance="0.15" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_BLEEDING_WEAPON">
+                  <Set Aspect="100000" />
+                </Perk>
+                <Perk Name="PERK_BLOCK_BREAKER">
+                  <Set Chance="0.55" Frames="600" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_MAGIC_DAMAGE_RECHARGE_WEAPON">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_8" Alias="RAIDBOSS_Hunger" Title="RAIDBOSS_Hunger_Title" Icon="hunger_raid" Preview="preview_raid_base.hunger_raid" Type="FINAL_BATTLE" Description="descKarcer{33}" X="-80" Y="-200" Location="hunger_raid" Music="hunger">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="61" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Man_Karcer" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1130">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_AVENGER">
+                  <Set Chance="0.33" DamageFactor="4150" />
+                </Perk>
+                <Perk Name="PERK_HELM_BREAKER">
+                  <Set Chance="0.15" DamageFactor="4330" />
+                </Perk>
+                <Perk Name="PERK_PAIN_RAGE">
+                  <Set Chance="0.2" DamageFactor="3785" />
+                </Perk>
+                <Perk Name="PERK_BLOCK_BREAKER">
+                  <Set Chance="0.1" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_PRECISION_WEAPON">
+                  <Set Aspect="100000" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_MAGIC_DAMAGE_RECHARGE_WEAPON">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_10" Alias="RAIDBOSS_Tenebris" Title="RAIDBOSS_Tenebris_Title" Icon="fear_raid" Preview="preview_raid_base.tenebris_raid" Type="FINAL_BATTLE" Description="descTenebris{44}" X="50" Y="-200" Location="fear_raid" Music="fear">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="98" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Man_Tenebris" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1505">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_FEAR_RAY" />
+                <Perk Name="PERK_MARTIAL_SPIRIT">
+                  <Set Chance="0.33" MagicDamageRecharge="10000" />
+                </Perk>
+                <Perk Name="PERK_BLOCK_BREAKER">
+                  <Set Chance="0.1" />
+                </Perk>
+                <Perk Name="PERK_HELM_BREAKER">
+                  <Set Chance="0.35" DamageFactor="5850" />
+                </Perk>
+                <Perk Name="PERK_PAIN_RAGE">
+                  <Set Chance="0.33" DamageFactor="4855" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_STUN_WEAPON">
+                  <Set Aspect="100000" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_MAGIC_DAMAGE_RECHARGE_WEAPON">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_5" Alias="RAIDBOSS_Fatum" Title="RAIDBOSS_Fatum_Title" Icon="fatum_raid" Preview="preview_raid_base.fatum_raid" Type="FINAL_BATTLE" Description="descFatum{21}" X="-230" Y="-50" Location="fatum_raid" Music="raids_fatum">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="36" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Girl_Fatum" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="698">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_INVISIBILITY" />
+                <Perk Name="PERK_ITEM_SPECIAL_INTOXICATION_WEAPON">
+                  <Set Aspect="100000" Frames="300" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>     
+      <Battle Name="BOSS_6" Alias="RAIDBOSS_Arkhos" Title="RAIDBOSS_Arkhos_Title" Icon="arkhos_raid" Preview="preview_raid_base.arkhos_raid" Type="FINAL_BATTLE" Description="descArkhos{29}" X="-80" Y="-50" Location="arkhos_raid" Music="raids_arkhos">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="51" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Man_Arkhos" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="984">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_RAT_WAVE" />
+                <Perk Name="PERK_BLOCK_BREAKER" />
+                <Perk Name="PERK_HELM_BREAKER">
+                  <Set Chance="0.2" DamageFactor="4330" />
+                </Perk>
+                <Perk Name="PERK_PAIN_RAGE">
+                  <Set Chance="0.33" DamageFactor="4855" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_PRECISION_RANGED">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>      
+      <Battle Name="BOSS_2" Alias="RAIDBOSS_Stone" Title="RAIDBOSS_Stone_Title" Icon="megalith_raid" Preview="preview_raid_base.megalith_raid" Type="FINAL_BATTLE" Description="descMegalith{7}" X="-230" Y="100" Location="megalith_raid" Music="crystal">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="19" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Man_Megalith" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="177">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ROCK">
+                  <Set Chance="0.2" Lifesteal="0" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_WEAKNESS_RANGED">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>      
+      <Battle Name="BOSS_3" Alias="RAIDBOSS_Mushroom" Title="RAIDBOSS_Mushroom_Title" Icon="fungus_raid" Preview="preview_raid_base.fungus_raid" Type="FINAL_BATTLE" Description="descFungus{12}" X="50" Y="100" Location="fungus_raid" Music="fungus">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="25" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Man_Fungus" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="371">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_EARTHQUAKE" />
+                <Perk Name="PERK_ROCK">
+                  <Set Chance="0.2" Lifesteal="0" />
+                </Perk>
+                <Perk Name="PERK_CONCUSSION">
+                  <Set Chance="0.1" Frames="360" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>          
+      <Battle Name="BOSS_4" Alias="RAIDBOSS_Vortex" Title="RAIDBOSS_Vortex_Title" Icon="vortex_raid" Preview="preview_raid_base.vortex_raid" Type="FINAL_BATTLE" Description="descVortex{18}" X="-80" Y="100" Location="vortex_raid" Music="raids_vortex">
+        <Fight Name="1" Power="0" Rounds="0" RoundTime="999" Replays="0">
+          <Rewards>
+            <Reward PrizeBase="1" />
+            <Reward PrizeBase="1" Exp="1" Bonus="31" />
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Man_Vortex" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="587">
+              <AttributesAlign>
+                <Delta Factor="0" Shift="0" Priority="1" />
+                <Delta Factor="1" Shift="-10" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_BLOCK_BREAKER">
+                  <Set Chance="0.33" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_PRECISION_WEAPON">
+                  <Set Aspect="100000" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_PRECISION_RANGED">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+    </Zone> 
+   <Zone Name="ZONE_BOSSES_RF2_1" FileName="Map1_RF2">   
+    <Battle Name="BOSS_1" Alias="BOSS_CHRONOS" Title="BOSS_CHRONOS_TITLE" Icon="duel" Preview="preview_chronos" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-430" Y="100" Location="dojo_shurale_rework_2026" Music="thunder">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Chronos" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_TIME_SHIFT_SET_TIME_SHIFTER">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_2" Alias="BOSS_PHOENIX" Title="BOSS_PHOENIX_TITLE" Icon="duel" Preview="preview_phoenix" Type="BOSSES_REPLAYABLE" Description="descPhoenix" X="-280" Y="100" Location="burning_river_town" Music="burnt_village">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Phoenix" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_MAGMA_VOLCANO_SET">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_3" Alias="BOSS_MONK" Title="BOSS_MONK_TITLE" Icon="duel" Preview="preview_monk" Type="BOSSES_REPLAYABLE" Description="descMonk" X="-130" Y="100" Location="emerald_forest_SE" Music="island_village">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Monk" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_MONK_SET_WHIRL">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_4" Alias="BOSS_MOROK" Title="BOSS_MOROK_TITLE" Icon="duel" Preview="preview_morok" Type="BOSSES_REPLAYABLE" Description="descMorok" X="20" Y="100" Location="lamps_on_water_SE" Music="falcons_gorge">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Morok" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_WARLOCK_SET_CURSE">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_5" Alias="BOSS_SENTINEL" Title="BOSS_SENTINEL_TITLE" Icon="duel" Preview="preview_sentinel" Type="BOSSES_REPLAYABLE" Description="descSentinel" X="150" Y="100" Location="autumn_SE" Music="sphere_temple">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Sentinel" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_SENTINEL_SET_SUPER_RETURN">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_6" Alias="BOSS_CORDYPEPS" Title="BOSS_CORDYPEPS_TITLE" Icon="duel" Preview="preview_cordyceps" Type="BOSSES_REPLAYABLE" Description="descCordyceps" X="300" Y="100" Location="ritual_fungus_raid" Music="prison">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Cordyceps" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_CORDYCEPS_FUNGUS_SET">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_7" Alias="BOSS_PREDATOR" Title="BOSS_PREDATOR_TITLE" Icon="duel" Preview="preview_predator" Type="BOSSES_REPLAYABLE" Description="descPredator" X="-430" Y="-50" Location="war_raid" Music="throne_room_lich_king">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Predator" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1840">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_KARCER_HUNGER_SET">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+     <Battle Name="BOSS_8" Alias="BOSS_QUANTUM_GUARDIAN" Title="BOSS_QUANTUM_GUARDIAN_TITLE" Icon="duel" Preview="preview_quantum_guardian" Type="BOSSES_REPLAYABLE" Description="descQuant" X="-280" Y="-50" Location="night_bridge_SE" Music="legion_rules">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Quantum_Guardian" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1840">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ARCANE_MARTIAL_ART_SET_NEO_WANDERER">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_9" Alias="BOSS_CAMERA" Title="BOSS_CAMERA_TITLE" Icon="duel" Preview="preview_camera" Type="BOSSES_REPLAYABLE" Description="descDirector" X="-130" Y="-50" Location="occult_forest" Music="crypt_halloween">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Camera" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1840">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_DIRECTOR_SET_PLOT_TWIST">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_10" Alias="BOSS_NIGHTMARE_OF_THE_FOREST" Title="BOSS_NIGHTMARE_OF_THE_FOREST_TITLE" Icon="duel" Preview="preview_nightmare" Type="BOSSES_REPLAYABLE" Description="descNightmare" X="20" Y="-50" Location="swamp_road" Music="timeless_village">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Nightmare" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1840">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_GUARDIAN_SET_PROTECTION">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_11" Alias="BOSS_CHIEF" Title="BOSS_CHIEF_TITLE" Icon="duel" Preview="preview_chief" Type="BOSSES_REPLAYABLE" Description="descChief" X="150" Y="-50" Location="arena_SE" Music="dynasty_tournament">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>      
+            <Warrior Template="Boss_Chief" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1840">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_GUST_SET_WIND_MAKER">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_12" Alias="BOSS_SKANDA" Title="BOSS_SKANDA_TITLE" Icon="duel" Preview="preview_skanda" Type="BOSSES_REPLAYABLE" Description="descSkanda" X="300" Y="-50" Location="flowers_field_SE" Music="street_fight">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+         <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Skanda" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1840">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_SKANDA_SET_KARMA">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+     </Zone> 
+    <Zone Name="ZONE_BOSSES_RF2_2" FileName="Map2_RF2">   
+    <Battle Name="BOSS_1" Alias="BOSS_MAY" Title="BOSS_MAY_TITLE" Icon="duel" Preview="preview_may" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-430" Y="100" Location="mountain_SE" Music="gray_dragons_dojo">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_May" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_2" Alias="BOSS_SENSEI" Title="BOSS_SENSEI_TITLE" Icon="duel" Preview="preview_sensei" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-280" Y="100" Location="bamboo_grove_SE" Music="sf3_bamboo_forest">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Sensei" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_3" Alias="BOSS_CYPHER" Title="BOSS_CYPHER_TITLE" Icon="duel" Preview="preview_cypher" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-130" Y="100" Location="spaceship" Music="valley">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Cypher" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_4" Alias="BOSS_ANCIENT" Title="BOSS_ANCIENT_TITLE" Icon="duel" Preview="preview_ancient" Type="BOSSES_REPLAYABLE" Description="descChronos" X="20" Y="100" Location="stone_forest" Music="museum">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Ancient" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_5" Alias="BOSS_KALI" Title="BOSS_KALI_TITLE" Icon="duel" Preview="preview_kali" Type="BOSSES_REPLAYABLE" Description="descChronos" X="170" Y="100" Location="capsules" Music="final_battle_top">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Kali" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_6" Alias="BOSS_THIEF" Title="BOSS_THIEF_TITLE" Icon="duel" Preview="preview_thief" Type="BOSSES_REPLAYABLE" Description="descChronos" X="320" Y="100" Location="dark_room" Music="training_in_the_dome">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Thief" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_7" Alias="BOSS_SHADOW" Title="BOSS_SHADOW_TITLE" Icon="duel" Preview="preview_shadow" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-55" Y="-50" Location="shadow_gate" Music="gates_of_shadows_sf">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Shadow" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+    </Zone> 
+     <Zone Name="ZONE_BOSSES_RF2_3" FileName="Map3_RF2">   
+    <Battle Name="BOSS_1" Alias="BOSS_JUNE" Title="BOSS_JUNE_TITLE" Icon="duel" Preview="preview_june" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-430" Y="100" Location="dojo_ny25" Music="troubles_at_the_legion">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_June" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_2" Alias="BOSS_ITU" Title="BOSS_ITU_TITLE" Icon="duel" Preview="preview_itu" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-280" Y="100" Location="two_faced_city_opulence" Music="palace">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Itu" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_3" Alias="BOSS_LYNX_SF3" Title="BOSS_LYNX_SF3_TITLE" Icon="duel" Preview="preview_lynx_sf3" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-130" Y="100" Location="blood_moon_SE" Music="nightmare_arcana">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Lynx_Sf3" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_4" Alias="BOSS_NONNA" Title="BOSS_NONNA_TITLE" Icon="duel" Preview="preview_nonna" Type="BOSSES_REPLAYABLE" Description="descChronos" X="20" Y="100" Location="snowy_peak_SE" Music="coast">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Nonna" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_5" Alias="BOSS_KIBO" Title="BOSS_KIBO_TITLE" Icon="duel" Preview="preview_kibo_rf2" Type="BOSSES_REPLAYABLE" Description="descChronos" X="170" Y="100" Location="dojo_cny25" Music="blown_up_rig">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Kibo" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_6" Alias="BOSS_SHADOW" Title="BOSS_SHADOW_TITLE" Icon="duel" Preview="preview_shadow_sf3" Type="BOSSES_REPLAYABLE" Description="descChronos" X="320" Y="100" Location="desert_clean" Music="final_battle_bottom">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Shadow_Sf3" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      </Zone>
+     <Zone Name="ZONE_BOSSES_RF2_4" FileName="Map4_RF2">   
+    <Battle Name="BOSS_1" Alias="BOSS_NEIBIRII" Title="BOSS_NEIBIRII_TITLE" Icon="duel" Preview="preview_extras.neibiri_raid" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-430" Y="100" Location="captains_ship_evening" Music="fight23_burning_town_2025">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Neibiri" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="BOSS_PERK_ADMIRAL_CANNONS">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_2" Alias="BOSS_JAGUAR_RF2" Title="BOSS_JAGUAR_RF2_TITLE" Icon="duel" Preview="preview_extras.jaguar_raid" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-280" Y="100" Location="swamp_road" Music="Shades_storm">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Jaguar" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_JAGUAR_RAY">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_3" Alias="BOSS_ARROW_RF2" Title="BOSS_ARROW_RF2_TITLE" Icon="duel" Preview="preview_extras.arrow_raid" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-130" Y="100" Location="fiery_lava_valley" Music="arrow_ps">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Arrow" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ASSISTANTS">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_4" Alias="BOSS_FROSTELLE_RF2" Title="BOSS_FROSTELLE_RF2_TITLE" Icon="duel" Preview="preview_extra2.frostelle_raid" Type="BOSSES_REPLAYABLE" Description="descChronos" X="20" Y="100" Location="Memories_Of_The_Past" Music="Shadow_Fight_3_OST_New_Winter_Event_music">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Frostelle" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_PAIN_RAGE">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_5" Alias="BOSS_TZIMITZIL" Title="BOSS_TZIMITZIL_TITLE" Icon="duel" Preview="preview_extra2.tzimitzil_raid" Type="BOSSES_REPLAYABLE" Description="descChronos" X="170" Y="100" Location="soaring_temple_old" Music="Tzitzimitl_Room">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Tzimi" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_EARTHQUAKE">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="BOSS_6" Alias="BOSS_KENADO_RF2" Title="BOSS_KENADO_RF2_TITLE" Icon="duel" Preview="extras_3.beach_raid" Type="BOSSES_REPLAYABLE" Description="descChronos" X="320" Y="100" Location="dojo_act4_ps" Music="summer_21_ost">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Kenado" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ITEM_SPECIAL_OVERHEAT_WEAPON">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+    </Zone>
+    <Zone Name="ZONE_BOSSES_RF2_5" FileName="Map5_RF2">   
+    <Battle Name="BOSS_1" Alias="BOSS_LYNX" Title="BOSS_LYNX_TITLE" Icon="lynx" IconAtlas="BattleBtnStart" Preview="preview_main_SE.lynx" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-430" Y="100" Location="moon_SE" Music="lynx">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Lynx_Claws" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_INVISIBILITY">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_2" Alias="BOSS_HERMIT" Title="BOSS_HERMIT_TITLE" Icon="hermit" Preview="preview_main_SE.hermit" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-280" Y="100" Location="chess_yard_SE" Music="hermit">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Hermit_Swords" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_HERMITSTORM">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_3" Alias="BOSS_BUTCHER" Title="BOSS_BUTCHER_TITLE" Icon="butcher" Preview="preview_main_SE.butcher" Type="BOSSES_REPLAYABLE" Description="descChronos" X="-130" Y="100" Location="dojo_act3" Music="butcher">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Butcher_Backswords" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_EARTHQUAKE">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_4" Alias="BOSS_WASP" Title="BOSS_WASP_TITLE" Icon="wasp" Preview="preview_bosses.wasp" Type="BOSSES_REPLAYABLE" Description="descChronos" X="20" Y="100" Location="ships_SE" Music="wasp">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Wasp_Naginata" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_WASPFLY">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_5" Alias="BOSS_HUNTRESS" Title="BOSS_HUNTRESS_TITLE" Icon="huntress" Preview="preview_main_SE.huntress" Type="BOSSES_REPLAYABLE" Description="descChronos" X="170" Y="100" Location="fuji_SE" Music="widow">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Huntress_Fan" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_TELEPORTATION">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_6" Alias="BOSS_SAMURAI" Title="BOSS_SAMURAI_TITLE" Icon="samurai" Preview="preview_bosses.samurai" Type="BOSSES_REPLAYABLE" Description="descChronos" X="320" Y="100" Location="burning_town_SE" Music="shogun">
+        <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Shogun_Katana" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ASSISTANTS">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+     <Battle Name="C3_BOSS_TITAN_ECLIPSEMODE" Alias="BOSS_TITAN" Title="BOSS_TITAN_LOCKED_TITLE" Description="LockedTitanDescription" Icon="titan" Preview="preview_bosses.titan" Type="BOSSES_REPLAYABLE" X="-130" Y="-50" Location="neural_network" Music="stardocks">
+        <Fight Name="7" Power="0" Rounds="0" RoundTime="420" Replays="1" Location="neural_network" Music="titan">
+          <Rewards>
+            <Reward PrizeBase="500" />
+            <Reward>
+              <EclipseModeReward PrizeBase="95000000000">
+                <Currency Drop="1" Name="ForgeMaterial1" ExpectedValue="27216" />
+                <Currency Drop="1" Name="ForgeMaterial2" ExpectedValue="23862" />
+                <Item Name="WEAPON_TITAN_GIANT_SWORD" Level="?Player[].Level" Drop="1" ShowReward="1">
+                  <Enchantments>
+                    <Perk Name="PERK_ITEM_SPECIAL_LIFESTEAL_WEAPON">
+                      <Set Aspect="3639 / 100 * ?Player[].Level + 60" />
+                    </Perk>
+                  </Enchantments>
+                </Item>
+                <Item Name="BODY_TITAN" Level="?Player[].Level" Drop="1" ShowReward="1">
+                  <Enchantments>
+                    <Perk Name="PERK_ITEM_SPECIAL_SHIELDING_ARMOR">
+                      <Set Aspect="3639 / 100 * ?Player[].Level + 60" />
+                    </Perk>
+                  </Enchantments>
+                </Item>
+                <Item Name="HEAD_TITAN" Level="?Player[].Level" Drop="1" ShowReward="1">
+                  <Enchantments>
+                    <Perk Name="PERK_ITEM_SPECIAL_DAMAGE_ABSORPTION_HEAD_HELM">
+                      <Set Aspect="3639 / 100 * ?Player[].Level + 60" />
+                    </Perk>
+                  </Enchantments>
+                </Item>
+                <Item Name="RANGED_TITANS_HARPOON" Level="?Player[].Level" Drop="1" ShowReward="1">
+                  <Enchantments>
+                    <Perk Name="PERK_ITEM_SPECIAL_PRECISION_RANGED">
+                      <Set Aspect="3639 / 100 * ?Player[].Level + 60" />
+                    </Perk>
+                  </Enchantments>
+                </Item>
+                <Item Name="MAGIC_MIND_THROW" Level="?Player[].Level" Drop="1" ShowReward="1">
+                  <Enchantments>
+                    <Perk Name="PERK_ITEM_SPECIAL_FRENZY_MAGIC">
+                      <Set Aspect="3639 / 100 * ?Player[].Level + 60" />
+                    </Perk>
+                  </Enchantments>
+                </Item>
+              </EclipseModeReward>
+            </Reward>
+          </Rewards>
+          <Warriors>      
+            <Warrior Template="Man_Z7_Titan" Tactic="Titan_Aggressive" MagicInitialCharge="5000" MagicPainRecharge="-4150" EnchantmentResistance="100" MagicDamageRecharge="5850" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ITEM_SPECIAL_LIFESTEAL_WEAPON">
+                  <Set Aspect="1900" Chance="0.25" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_WEAKNESS_MAGIC">
+                  <Set Aspect="1920" Chance="0.50" />
+                </Perk>
+                <Perk Name="PERK_ITEM_SPECIAL_MAGIC_PAIN_RECHARGE_HELM">
+                  <Set Aspect="1920" Chance="0.70" />
+                </Perk>
+                <Perk Name="PERK_TITANS_SHIELD">
+                  <Set Cooldown="420" />
+                </Perk>
+                <Perk Name="PERK_ENLIGHTENMENT">
+                  <Set Chance="0.1" Health="0.1" />
+                </Perk>
+                <Perk Name="PERK_RICOCHET">
+                  <Set Chance="0.5" />
+                </Perk>
+              </Perks>
+            </Warrior>           
+          </Warriors>
+          <Rules>
+            <RechargeMagicEachRound ApplyTo="Bot" />
+            <Attributes DamageFactor="-16000" ApplyTo="Player" />
+            <Attributes DamageFactor="-2000" ApplyTo="Bot" />
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Perk Name="PERK_TITAN" ApplyTo="Bot" />
+            <Perk Name="PERK_NO_THROWS" ApplyTo="Player" />
+            <NoPerks Name="PERK_TIME_SHIFT_SET_TIME_SHIFTER" />
+            <NoPerks Name="PERK_WARLOCK_SET_CURSE" />
+            <NoPerks Name="PERK_SENTINEL_SET_SUPER_RETURN" />
+            <NoPerks Name="PERK_SKANDA_SET_KARMA" />
+            <NoPerks Name="PERK_ARCANE_MARTIAL_ART_SET_NEO_WANDERER" />
+            <NoPerks Name="PERK_GUST_SET_WIND_MAKER" />
+            <NoPerks Name="PERK_ITEM_SPECIAL_STUN" />
+            <NoPerks Name="PERK_CONCUSSION" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle>
+      <Battle Name="C3_FightWithMay_ECLIPSEMODE" Alias="BOSS_MAY_TITAN" Title="BOSS_MAY_TITAN_TITLE" Icon="duel" Preview="preview_bosses.titan" Type="BOSSES" X="20" Y="-50" Location="neural_network" Music="fight8_final_boss">
+                <Fight Name="1" Power="1" Rounds="2" Replays="0" RoundTime="99">
+                    <Rewards>
+                        <Reward PrizeBase="1"/>
+                        <Reward>
+                            <NormalModeReward>
+                                <Currency Name="ForgeMaterial1" ExpectedValue="9189.3296"/>
+                                <Currency Name="ForgeMaterial2" ExpectedValue="1351.37"/>
+                            </NormalModeReward>
+                            <EclipseModeReward>
+                                <Currency Name="ForgeMaterial1" ExpectedValue="126683.000"/>
+                                <Currency Name="ForgeMaterial2" ExpectedValue="45406.000"/>
+                            </EclipseModeReward>
+                        </Reward>
+                    </Rewards>
+                    <Warriors>
+                        <Warrior Template="Woman_Z7_May" Tactic="Aggressive" WarriorPower="1877" EnchantmentResistance="150">
+                            <AttributesAlign>
+                                <Delta Factor="1" Shift="0" Priority="1"/>
+                                <Delta Factor="0.965" Shift="7" Priority="1"/>
+                                <Delta Factor="0" Shift="7" Priority="1"/>
+                            </AttributesAlign>
+                            <Perks>
+                                <Perk Name="PERK_INVISIBILITY">
+                                    <Set Frames="300"/>
+                                </Perk>
+                                <Perk Name="PERK_AVENGER">
+                                    <Set Chance="0.6" DamageFactor="4150"/>
+                                </Perk>
+                                <Perk Name="PERK_BLOCK_BREAKER">
+                                    <Set Chance="0.4"/>
+                                </Perk>
+                                <Perk Name="PERK_HELM_BREAKER">
+                                    <Set Chance="0.1" DamageFactor="5945"/>
+                                </Perk>
+                                <Perk Name="PERK_ITEM_SPECIAL_MAGIC_DAMAGE_RECHARGE_WEAPON">
+                                    <Set Aspect="100000" Chance="0.3"/>
+                                </Perk>
+                                <Perk Name="PERK_ITEM_SPECIAL_WEAKNESS_RANGED">
+                                    <Set Aspect="100000" Chance="0.3"/>
+                                </Perk>
+                                <Perk Name="PERK_ITEM_SPECIAL_REGENERATION_ARMOR">
+                                    <Set Aspect="100000" Chance="0.4"/>
+                                </Perk>
+                                <Perk Name="PERK_ITEM_SPECIAL_REGENERATION_HELM">
+                                    <Set Aspect="100000" Chance="0.25"/>
+                                </Perk>
+                            </Perks>
+                        </Warrior>
+                        <Warrior Template="Woman_Z7_May" Tactic="Aggressive" WarriorPower="1879" EnchantmentResistance="175">
+                            <AttributesAlign>
+                                <Delta Factor="1" Shift="0" Priority="1"/>
+                                <Delta Factor="0.965" Shift="7" Priority="1"/>
+                                <Delta Factor="0" Shift="7" Priority="1"/>
+                            </AttributesAlign>
+                            <Perks>
+                                <Perk Name="PERK_TELEPORTATION">
+                                    <Set Frames="300"/>
+                                </Perk>
+                                <Perk Name="PERK_COBRA">
+                                    <Set Chance="1" Health="0.25"/>
+                                </Perk>
+                                <Perk Name="PERK_AVENGER">
+                                    <Set Chance="0.6" DamageFactor="4150"/>
+                                </Perk>
+                                <Perk Name="PERK_BLOCK_BREAKER">
+                                    <Set Chance="0.4"/>
+                                </Perk>
+                                <Perk Name="PERK_HELM_BREAKER">
+                                    <Set Chance="0.1" DamageFactor="5945"/>
+                                </Perk>
+                                <Perk Name="PERK_ITEM_SPECIAL_OVERHEAT_WEAPON">
+                                    <Set Aspect="100000" Chance="0.25"/>
+                                </Perk>
+                                <Perk Name="PERK_ITEM_SPECIAL_BLOODRAGE_RANGED">
+                                    <Set Aspect="100000" Chance="0.25"/>
+                                </Perk>
+                                <Perk Name="PERK_ITEM_SPECIAL_DAMAGE_ABSORPTION_HEAD_HELM">
+                                    <Set Aspect="100000" Chance="0.4"/>
+                                </Perk>
+                                <Perk Name="PERK_ITEM_SPECIAL_DAMAGE_ABSORPTION_BODY_ARMOR">
+                                    <Set Aspect="100000" Chance="0.4"/>
+                                </Perk>
+                            </Perks>
+                        </Warrior>
+                    </Warriors>
+                    <Rules>
+                        <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot"/>
+                        <Attributes DamageFactor="-15500" ApplyTo="Player"/>
+                        <Attributes DamageFactor="8000" ApplyTo="Bot"/>
+                        <Attributes Eclipse="1" WarriorPower="10" ApplyTo="Bot"/>
+                    </Rules>
+                </Fight>
+       </Battle> 
+    </Zone>
+   <Zone Name="ZONE_BOSSES_RF2_6" FileName="Map6_RF2">
+   <Battle Name="BOSS_1" Alias="BOSS_MR_RAZER" Title="BOSS_MR_RAZER_TITLE" Icon="vulcan_raid" Preview="preview_razer" Type="BOSSES_REPLAYABLE" Description="descRazer" X="-60" Y="0" Location="magic_rocks_raid" Music="fights_chronos">
+       <Fight Name="1" Power="0" Rounds="0" RoundTime="300" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Mr_Razer" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_TIME_SHIFT_SET_TIME_SHIFTER">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+      <Battle Name="BOSS_2" Alias="BOSS_LUCIUS" Title="BOSS_LUCIUS_TITLE" Icon="vulcan_raid" Preview="preview_lucius" Type="BOSSES_REPLAYABLE" Description="descRazer" X="150" Y="-50" Location="magic_rocks" Music="flying_rocks">
+       <Fight Name="1" Power="0" Rounds="3" RoundTime="150" Replays="0">
+          <Rewards>
+         	<Reward Money="100000" Exp="0" PrizeBase="2000"/>
+             <Reward Exp="400000" Money="1620000" Bonus="500">                    
+                <Level Min="38">
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial1" ExpectedValue="100509"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial2" ExpectedValue="2209"/>
+                  <Currency Drop="1" ShowReward="1" Name="ForgeMaterial3" ExpectedValue="684"/>
+                </Level>
+                <Item Name="WPN_ITU_IPRAXHIM_MADE" Level="?Player[].Level" Drop="1" ShowReward="1">                
+                </Item>
+            </Reward>
+          </Rewards>
+          <Warriors>
+            <Warrior Template="Boss_Lucius" Tactic="Aggressive" MagicInitialCharge="5000" WarriorPower="1880">
+              <AttributesAlign>
+                <Delta Factor="1" Shift="0" Priority="1" />
+                <Delta Factor="0.965" Shift="7" Priority="1" />
+                <Delta Factor="0" Shift="7" Priority="1" />
+              </AttributesAlign>
+              <Perks>
+                <Perk Name="PERK_ANTI_SHOCK">
+                  <Set Aspect="100000" />
+                </Perk>
+              </Perks>
+            </Warrior>
+          </Warriors>
+          <Rules>
+            <Perk Name="PERK_ANTI_SHOCK" ApplyTo="Bot" />
+            <Attributes DamageFactor="-8500" ApplyTo="Player" />
+            <Attributes DamageFactor="1000" ApplyTo="Bot" />
+            <RulesWithConditions>
+              <Conditions>
+                <Equal Value1="_RaidChargeButton" Value2="0" />
+              </Conditions>
+              <RuleList>
+                <NoButton Name="RaidCharge" />
+              </RuleList>
+            </RulesWithConditions>
+          </Rules>
+        </Fight>
+      </Battle> 
+    </Zone>                    
+  </Zones>
+</Stages>

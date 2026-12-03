@@ -1,0 +1,41 @@
+{
+  "magic_items": 85,
+  "subtypes": 67,
+  "classes": {
+    "projectile": 29,
+    "wave": 8,
+    "aura": 10,
+    "target": 14,
+    "ground": 4,
+    "beam": 7,
+    "melee": 6,
+    "disabled": 1,
+    "root": 3,
+    "mind": 3
+  },
+  "enchantment_ids": 74,
+  "missing_definitions": [
+    "PERK_SHADOW_CLOAK"
+  ],
+  "item_enchantments": 397,
+  "profile_enchantments": 134,
+  "recipes": 8,
+  "duplicate_perks": [
+    "PERK_DMG_ATTRIBUTE",
+    "PERK_ABILITY_KIBO_THOUSANDS_CUT",
+    "PERK_NO_PHYSICAL_FALL",
+    "PERK_DRAGON_SET_STONE",
+    "PERK_RAT_WAVE",
+    "PERK_NO_PHYSICAL_FALL",
+    "PERK_DMG_ATTRIBUTE",
+    "PERK_JAGUAR_RAY",
+    "PERK_ASTER_RAY",
+    "PERK_ABILITY_KIBO_THOUSANDS_CUT"
+  ],
+  "source_hashes": {
+    "list.xml": "eb33d512189061b396068b286b33479b6dc1b30200cec235746cad31e92342b4",
+    "perks.xml": "53c569f799cb162dc59bc81a5600b2976f0b1bac96d0cb836f73fff5a8044bec",
+    "forge.xml": "cf1d8e154624f9c040c78179ebb968eabd8e2ceefb3eaede7584ce08adaa5353",
+    "usersDefault.xml": "a0a536a9bb2db62a8e947aa3046fce26a7a9667cfda03cd6024926f4aa346fe6"
+  }
+}

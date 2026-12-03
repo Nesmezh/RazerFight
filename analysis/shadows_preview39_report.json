@@ -1,0 +1,18 @@
+{
+  "projection_cases": 6480,
+  "triangle_cases": 180,
+  "contact_cases": 1200,
+  "composition_cases": 173056,
+  "total": 180916,
+  "mask_size": [
+    512,
+    64
+  ],
+  "mesh_caster_slots": 16,
+  "static_prop_slots": 2,
+  "source_shader": "Hidden/Internal-ScreenSpaceShadows",
+  "source_shader_sha256": "89aa3bd10ef4d1c3c40487cf78ae376e1c51b758da51f1f47a5e68d982f356c6",
+  "source_glsl_records_verified": 32,
+  "runtime": "reconstructed planar CPU raster + Sprite; native shadow map not implemented",
+  "rust_gpu_android": "not tested"
+}

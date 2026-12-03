@@ -1,0 +1,210 @@
+{
+  "scope": "independent float64 mathematical reference and imported topology; not Rust execution or Android test",
+  "topology": {
+    "models": 187,
+    "models_with_faces": 178,
+    "faces": 9927,
+    "dynamic_edges": 16841,
+    "chain_or_weapon_segments": 827,
+    "particles": 4424
+  },
+  "reference": {
+    "analytic_crossings": 30,
+    "separated_cases": 2,
+    "momentum_cases": 500,
+    "max_momentum_error": 2.842170943040401e-14,
+    "cases": [
+      {
+        "type": "edge_edge",
+        "speed": 2.0,
+        "toi": 0.37475,
+        "expected": 0.375
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 2.0,
+        "toi": 0.37475,
+        "expected": 0.375
+      },
+      {
+        "type": "edge_edge",
+        "speed": 2.0,
+        "toi": 0.33311111111111114,
+        "expected": 0.3333333333333333
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 2.0,
+        "toi": 0.33311111111111114,
+        "expected": 0.3333333333333333
+      },
+      {
+        "type": "edge_edge",
+        "speed": 2.0,
+        "toi": 0.4282857142857143,
+        "expected": 0.42857142857142855
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 2.0,
+        "toi": 0.4282857142857143,
+        "expected": 0.42857142857142855
+      },
+      {
+        "type": "edge_edge",
+        "speed": 20.0,
+        "toi": 0.487475,
+        "expected": 0.4875
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 20.0,
+        "toi": 0.487475,
+        "expected": 0.4875
+      },
+      {
+        "type": "edge_edge",
+        "speed": 20.0,
+        "toi": 0.4333111111111111,
+        "expected": 0.43333333333333335
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 20.0,
+        "toi": 0.4333111111111111,
+        "expected": 0.43333333333333335
+      },
+      {
+        "type": "edge_edge",
+        "speed": 20.0,
+        "toi": 0.5571142857142857,
+        "expected": 0.5571428571428572
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 20.0,
+        "toi": 0.5571142857142857,
+        "expected": 0.5571428571428572
+      },
+      {
+        "type": "edge_edge",
+        "speed": 200.0,
+        "toi": 0.4987475,
+        "expected": 0.49875
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 200.0,
+        "toi": 0.4987475,
+        "expected": 0.49875
+      },
+      {
+        "type": "edge_edge",
+        "speed": 200.0,
+        "toi": 0.4433311111111111,
+        "expected": 0.44333333333333336
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 200.0,
+        "toi": 0.4433311111111111,
+        "expected": 0.44333333333333336
+      },
+      {
+        "type": "edge_edge",
+        "speed": 200.0,
+        "toi": 0.5699971428571429,
+        "expected": 0.57
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 200.0,
+        "toi": 0.5699971428571429,
+        "expected": 0.57
+      },
+      {
+        "type": "edge_edge",
+        "speed": 2000.0,
+        "toi": 0.49987475,
+        "expected": 0.499875
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 2000.0,
+        "toi": 0.49987475,
+        "expected": 0.499875
+      },
+      {
+        "type": "edge_edge",
+        "speed": 2000.0,
+        "toi": 0.4443331111111111,
+        "expected": 0.44433333333333336
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 2000.0,
+        "toi": 0.4443331111111111,
+        "expected": 0.44433333333333336
+      },
+      {
+        "type": "edge_edge",
+        "speed": 2000.0,
+        "toi": 0.5712854285714286,
+        "expected": 0.5712857142857143
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 2000.0,
+        "toi": 0.5712854285714286,
+        "expected": 0.5712857142857143
+      },
+      {
+        "type": "edge_edge",
+        "speed": 20000.0,
+        "toi": 0.499987475,
+        "expected": 0.4999875
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 20000.0,
+        "toi": 0.499987475,
+        "expected": 0.4999875
+      },
+      {
+        "type": "edge_edge",
+        "speed": 20000.0,
+        "toi": 0.4444333111111111,
+        "expected": 0.44443333333333335
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 20000.0,
+        "toi": 0.4444333111111111,
+        "expected": 0.44443333333333335
+      },
+      {
+        "type": "edge_edge",
+        "speed": 20000.0,
+        "toi": 0.5714142571428571,
+        "expected": 0.5714142857142858
+      },
+      {
+        "type": "vertex_triangle",
+        "speed": 20000.0,
+        "toi": 0.5714142571428571,
+        "expected": 0.5714142857142858
+      }
+    ]
+  },
+  "original_triangle_crossings": {
+    "mdl_weapon_kusarigama": 6,
+    "mdl_weapon_nunchaku": 0,
+    "mdl_armor_super_cloak": 6,
+    "mdl_head_june": 6,
+    "mdl_armor_robe": 6
+  },
+  "original_segment_crossings": {
+    "mdl_weapon_kusarigama": 6,
+    "mdl_weapon_nunchaku": 6
+  }
+}

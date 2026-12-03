@@ -1,0 +1,137 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Root Color="0x000000" Wall="135" Floor="82" Width="1544" Height="512">
+  <Layer Scaling="1" Type="1" Factor="0.10" Atlas="suspension_bridges4">
+    <Image X="0" Y="-20" ClassName="bg_01" Width="1544" Height="512" />
+    <SimpleEffect X="450" Y="-100" Type="Picture" ClassName="cloud_01" Speed="20" Offset="0" Width="669" Height="245">
+      <ReappearX Min="-815" Max="715" />
+      <ReappearY Min="0" Max="0" />
+      <Speed X="-0.25" Y="0" />
+    </SimpleEffect>
+    <SimpleEffect X="950" Y="-100" Type="Picture" ClassName="cloud_02" Speed="20" Offset="120" Width="542" Height="199">
+      <ReappearX Min="-915" Max="615" />
+      <ReappearY Min="0" Max="0" />
+      <Speed X="-0.15" Y="0" />
+    </SimpleEffect>
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.10" Atlas="suspension_bridges4">
+    <SimpleEffect X="450" Y="-100" Type="Picture" ClassName="cloud_01" Speed="20" Offset="0" Width="669" Height="245">
+      <ReappearX Min="-1330" Max="1050" />
+      <ReappearY Min="0" Max="0" />
+      <Speed X="-0.22" Y="0" />
+    </SimpleEffect>
+    <SimpleEffect X="950" Y="-100" Type="Picture" ClassName="cloud_02" Speed="20" Offset="0" Width="542" Height="199">
+      <ReappearX Min="-1400" Max="800" />
+      <ReappearY Min="0" Max="0" />
+      <Speed X="-0.10" Y="0" />
+    </SimpleEffect>
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.2" Atlas="suspension_bridges2">
+    <Image X="-286" Y="31" ClassName="distant_rock" Width="668" Height="343" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.45">
+    <SimpleEffect X="600" Y="40" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="33" Width="18" Height="18">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="-1.4" Y="0.1" />
+    </SimpleEffect>
+    <SimpleEffect X="550" Y="110" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="3" Offset="23" Width="20" Height="20">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="-1.2" Y="0.15" />
+    </SimpleEffect>
+    <SimpleEffect X="550" Y="70" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="12" Width="19" Height="19">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="-1.3" Y="0.2" />
+    </SimpleEffect>
+    <SimpleEffect X="450" Y="80" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="12" Width="19" Height="19">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="-1.3" Y="0.2" />
+    </SimpleEffect>
+    <SimpleEffect X="-1150" Y="120" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="12" Width="19" Height="19">
+      <ReappearX Min="-1152" Max="1152" />
+      <ReappearY Min="0" Max="300" />
+      <Speed X="1.3" Y="0.2" />
+    </SimpleEffect>
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.25" Atlas="suspension_bridges3">
+    <Image X="82" Y="31" ClassName="middle_rock" Width="1535" Height="420" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.25" Atlas="suspension_bridges1">
+    <Image X="-346" Y="-120" ClassName="bridge_01" Width="496" Height="190" />
+    <Image X="308" Y="-161" ClassName="bridge_02" Width="336" Height="142" />
+    <Image X="216" Y="38" ClassName="bridge_03" Width="217" Height="104" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.3" Atlas="suspension_bridges3">
+    <SimpleEffect X="0" Y="0" ClassName="warm_glow" Type="Picture" Width="1544" Height="512">
+      <Transparency Offset="0">
+        <Point Period="5" Value="50" Ease="-1" />
+        <Point Period="5" Value="100" Ease="1" />
+      </Transparency>
+    </SimpleEffect>
+    <SimpleEffect X="0" Y="-30" ClassName="rays" Type="Picture" Width="1057" Height="499">
+      <Transparency Offset="0">
+        <Point Period="5" Value="100" Ease="1" />
+        <Point Period="5" Value="50" Ease="-1" />
+      </Transparency>
+    </SimpleEffect>
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.35" Atlas="suspension_bridges2">
+    <SimpleEffect X="-200" Y="-40" ClassName="haze_03" Type="Picture" Width="884" Height="487">
+      <Transparency Offset="0">
+        <Point Period="5" Value="60" Ease="-1" />
+        <Point Period="5" Value="90" Ease="1" />
+      </Transparency>
+    </SimpleEffect>
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.35" Atlas="suspension_bridges1">
+    <Image X="-300" Y="-10" ClassName="left_rock" Width="758" Height="512" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.35" Atlas="suspension_bridges1">
+    <Image X="496" Y="-10" ClassName="right_rock" Width="614" Height="512" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.35" Atlas="suspension_bridges2">
+    <SimpleEffect X="0" Y="0" ClassName="haze_02" Type="Picture" Width="1544" Height="512">
+      <Transparency Offset="0">
+        <Point Period="5" Value="100" Ease="-1" />
+        <Point Period="5" Value="70" Ease="1" />
+      </Transparency>
+    </SimpleEffect>
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.65" Atlas="suspension_bridges1">
+    <Image X="1" Y="116" ClassName="left_stone" Width="1544" Height="209" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.65" Atlas="suspension_bridges1">
+    <Image X="480" Y="128" ClassName="right_stone" Width="877" Height="176" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="1">
+    <NewParticleEffect X="-220" Y="-280" ClassName="leafs_bridge" />
+  </Layer>
+  <Layer Scaling="1" Type="1" Factor="0.35" Atlas="suspension_bridges2">
+    <SimpleEffect X="0" Y="0" ClassName="haze" Type="Picture" Width="1544" Height="512">
+      <Transparency Offset="0">
+        <Point Period="5" Value="95" Ease="-1" />
+        <Point Period="5" Value="65" Ease="1" />
+      </Transparency>
+    </SimpleEffect>
+  </Layer>
+  <Layer Type="2" Factor="1">
+    <ModelsViewer PlayerPositionX="668" PlayerPositionY="-94" EnemyPositionX="868" EnemyPositionY="-94" />
+  </Layer>
+  <Layer Type="1" Factor="1" Atlas="suspension_bridges1" Scaling="1">
+    <Image X="0" Y="54" ClassName="arena" Width="1544" Height="389" />
+  </Layer>
+  <Layer Type="1" Factor="1" Atlas="suspension_bridges3" Scaling="1">
+    <Image X="0" Y="326" ClassName="pix" Width="1600" Height="200" />
+  </Layer>
+  <Layer Type="1" Factor="1" Atlas="suspension_bridges3" Scaling="1">
+    <Image X="0" Y="-365" ClassName="pix" Width="1600" Height="200" />
+  </Layer>
+  <Layer Type="1" Factor="1.05" Atlas="suspension_bridges2">
+    <Image X="34" Y="-170" ClassName="blur_01" Width="1824" Height="286" />
+  </Layer>
+  <Layer Type="1" Factor="1.05" Atlas="suspension_bridges3">
+    <Image X="-4" Y="96" ClassName="blur_02" Width="1898" Height="560" />
+  </Layer>
+</Root>

@@ -1,0 +1,62 @@
+{
+  "perks": {
+    "PERK_MINE": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "300",
+        "InitialFrames": "300",
+        "FlagName": "MineRecharge",
+        "AnimationName": "MinePlayerBot"
+      }
+    },
+    "PERK_ABILITY_KIBO_THOUSANDS_CUT": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "360"
+      }
+    },
+    "PERK_ASSISTANTS": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "300",
+        "InitialFrames": "300",
+        "FlagName": "AssistantsRecharge",
+        "AnimationName": "SummonAssistant"
+      }
+    },
+    "PERK_HOAXEN_TENTACLES": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "300",
+        "InitialFrames": "300",
+        "FlagName": "HoaxenRecharge",
+        "AnimationName": "HoaxenSpikeStrikePlayer"
+      }
+    },
+    "PERK_DIRECTOR_HOAXEN_TENTACLES": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "500",
+        "InitialFrames": "300",
+        "FlagName": "DirectorHoaxenRecharge",
+        "AnimationName": "DirectorHoaxenSpikeStrikePlayer"
+      }
+    },
+    "PERK_ASSISTANT_TITAN": {
+      "base": "BOSS19_ACTIVE",
+      "params": {
+        "Frames": "300",
+        "FlagName": "AssistantRecharge",
+        "AnimationName": "SummonAssistantTitan"
+      }
+    }
+  },
+  "items": {
+    "WEAPON_BURNING_PROMISES_ABILITY": [
+      {
+        "id": "PERK_ABILITY_KIBO_THOUSANDS_CUT",
+        "params": {}
+      }
+    ]
+  }
+}

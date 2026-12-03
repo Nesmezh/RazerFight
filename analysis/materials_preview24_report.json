@@ -1,0 +1,486 @@
+{
+  "materials": 32,
+  "shader_objects": 11,
+  "profiles": 18,
+  "new_programs": 50,
+  "new_shaders": 7,
+  "textures": {
+    "materials_preview24/68a3ce541f95b1ccd22cecc4.png": {
+      "source": {
+        "source": "assets/bin/Data/18be77a3e9afb43229e41bdfcb989231",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "68a3ce541f95b1ccd22cecc481e13155c44e59aaece48bbb5fbf722b53cd6f03",
+        "name": "garbage_foliage"
+      },
+      "size": [
+        40,
+        40
+      ],
+      "format": 48,
+      "sha256": "25b7af4336b2f9705fd36db9e1be05bcbf7c93940ff4c5235c3d0e75feef0ed5",
+      "rgba_sha256": "508ed2b178cfddabbba28a81152046f461d0725fae1247863981e0ff17297cdc"
+    },
+    "materials_preview24/21dc27bbbb07496514ed18ec.png": {
+      "source": {
+        "source": "assets/bin/Data/ef64fc722e1184fd28649778450caba0",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "21dc27bbbb07496514ed18ec981d25ea2e830ff0dba4fc9982c69843bc5baeef",
+        "name": "leafs_on"
+      },
+      "size": [
+        64,
+        64
+      ],
+      "format": 48,
+      "sha256": "d5093e3171565cff04b9a945cc6272443de10f97b5b04921359b831bf1ec197d",
+      "rgba_sha256": "7859192c3a2b6366407dbf8d9f693890967d2ccf7287ca091c85ffd116f79080"
+    },
+    "materials_preview24/c350539e9543990202f0dc70.png": {
+      "source": {
+        "source": "assets/bin/Data/120212e92a74642d682754ebf0f96688",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "c350539e9543990202f0dc70cc5d6d49ab3ee2e42130e71e9f9f2d43ce8e8a46",
+        "name": "ash2"
+      },
+      "size": [
+        40,
+        40
+      ],
+      "format": 48,
+      "sha256": "40c88714b754fdda5c3e5c75a3ec8e36fe93cc2eb78f48b398734d34819beff7",
+      "rgba_sha256": "4ec74ae6e508cc8105271813000bf495605996fb8034af990148a0da35bc8704"
+    },
+    "materials_preview24/5df43e5bb6fe6c0fdded7a71.png": {
+      "source": {
+        "source": "assets/bin/Data/fc8c6ffdeb8584d5bb291a9f4a4bb01a",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "5df43e5bb6fe6c0fdded7a712f392d13bdfaae8dc514fb923dd50815af0f7f26",
+        "name": "leafs_s"
+      },
+      "size": [
+        64,
+        64
+      ],
+      "format": 48,
+      "sha256": "f837e2daaba5f1b90e9509fae4d359e75e348f8a2a270ed988486546fcaee4aa",
+      "rgba_sha256": "b846a6a31e14c28a1702c970faa4946a0e0f3d44ece9e06011744adc0f5ea8dd"
+    },
+    "materials_preview24/4f84344bb226ed1f32b12941.png": {
+      "source": {
+        "source": "assets/bin/Data/5b0f0ad91d86c44989005ac4a42778df",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "4f84344bb226ed1f32b12941e39dea9618c331072066e7e3ddfbaf2c23179ae4",
+        "name": "drop3"
+      },
+      "size": [
+        64,
+        64
+      ],
+      "format": 48,
+      "sha256": "7b7f5674b87d8944230045702a67ffc88c6fd0e50b19aa3dfe4f14cac2521261",
+      "rgba_sha256": "c83d3508a0b4c21326cf26dcd7072b1152f50f60be1b95d1fd5c131a5b9f9973"
+    },
+    "materials_preview24/0c4f35ae0f2326e983e3a83c.png": {
+      "source": {
+        "source": "assets/bin/Data/554127a6b03514d43bac51f5bef07857",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "0c4f35ae0f2326e983e3a83cb13c3ea7f1cc096acd4395d23480d3d93dd4a7ed",
+        "name": "stone_dragon_ash1"
+      },
+      "size": [
+        32,
+        32
+      ],
+      "format": 48,
+      "sha256": "16b5b020cd5a6afdf02474e7354ff7c665727a1d98b4261d8fdc542d826207a6",
+      "rgba_sha256": "1c84d9cd948e32f87f5d9e9f7011844fde17aacb7a562bfd310cf59ad3c332da"
+    },
+    "materials_preview24/31bb72b771d6787c90d83ada.png": {
+      "source": {
+        "source": "assets/bin/Data/ad1ff79b9305c46b1a078f4a35b9b2a3",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "31bb72b771d6787c90d83ada2043aee73b32cfb7d19fd61951f935723f50f3f7",
+        "name": "garbage_garbage"
+      },
+      "size": [
+        40,
+        40
+      ],
+      "format": 48,
+      "sha256": "6ce35e9f67c6a59427c3c30999b036dfa94448bb1258a7e79b7964410fb49656",
+      "rgba_sha256": "c2f063eb5c6820ec23ad7b3452eb3cf39378623e0b852b673693f1bc18810660"
+    },
+    "materials_preview24/ee294663fd3e36c1ac3d4ebb.png": {
+      "source": {
+        "source": "assets/bin/Data/72df67fa77769499489c6d40fb636204",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "ee294663fd3e36c1ac3d4ebba46c835dacae25c25bb3dec849b04c05a1f31240",
+        "name": "spot"
+      },
+      "size": [
+        30,
+        30
+      ],
+      "format": 48,
+      "sha256": "2bb1fe2cc4e02b1c128962efa7c088e80f8c65afea54d63e64a657cb32607b60",
+      "rgba_sha256": "20543ec38ee26feea467f6fb43d3f151e1fbc714ba1eea4e559c075538676ddb"
+    },
+    "materials_preview24/94032581550db203093218ed.png": {
+      "source": {
+        "source": "assets/bin/Data/974cf0527a39a42419060c543950694a",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "94032581550db203093218edec850b5a461f4889b1caa783283808d05bae5c9b",
+        "name": "stone_dragon_ash2"
+      },
+      "size": [
+        64,
+        64
+      ],
+      "format": 48,
+      "sha256": "047fd6ca0d7c74be1f09ce02f4c90baa3d078ed5199277d4f53dd82468abcf6a",
+      "rgba_sha256": "e7245e006126ecd7dc64a223da467202d9cd0d9d69e6af06e639b8a71131caa5"
+    },
+    "materials_preview24/659022b3bb026cc410d0c20c.png": {
+      "source": {
+        "source": "assets/bin/Data/f3e96ffec586940f0a284c3aca0487fe",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "659022b3bb026cc410d0c20c17f06e57f8f508b3c680d1d34286d416021716f3",
+        "name": "fire"
+      },
+      "size": [
+        32,
+        32
+      ],
+      "format": 48,
+      "sha256": "951b8ec230b2abae20b61f66b9466f1a86710d3bbf95190aa50989951ddb157d",
+      "rgba_sha256": "52a492de9e8f9c8241cff28d06ef14053ab36da5ce82eae5520c5e2da136a90d"
+    },
+    "materials_preview24/3dd9592749f0630c017257e1.png": {
+      "source": {
+        "source": "assets/bin/Data/632b714a46e77404a818ed0b170370e8",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "3dd9592749f0630c017257e15fced00e26b9759b42d9a14097d7b317b6e09a5f",
+        "name": "ash"
+      },
+      "size": [
+        40,
+        40
+      ],
+      "format": 48,
+      "sha256": "894f6ef0544cd6d5e9a76028c43a26deca74e77c7e98b6dacace6255b6f93e4d",
+      "rgba_sha256": "ac811f47698650133745e9297b898884c48a3b8ab57e184e0576b07f6855446b"
+    },
+    "materials_preview24/c5c397cb3fa3135c763c4f76.png": {
+      "source": {
+        "source": "assets/bin/Data/51b7604432dee4cb0825b8b1b1fc73f2",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "c5c397cb3fa3135c763c4f767f0427e6b6ece7243e6c7c8cb9b55cd6bd42bcd3",
+        "name": "leafs_red"
+      },
+      "size": [
+        64,
+        64
+      ],
+      "format": 48,
+      "sha256": "44bc0b870c432a19c3b9d80f4dcd244a8b5f35574e75d4d4d01ec7737cdbe058",
+      "rgba_sha256": "7bebc5d248a04f0e79712be93c08fd4bb151bae6602aa5ef07c354db75ba257c"
+    },
+    "materials_preview24/d04936d766c5a5ce967554a8.png": {
+      "source": {
+        "source": "assets/bin/Data/ba93430cbd00248918b16a2f918eab6e",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "d04936d766c5a5ce967554a8aaa3ff16acee53ca1b71ca22c5533997ca2503c7",
+        "name": "snow"
+      },
+      "size": [
+        32,
+        32
+      ],
+      "format": 48,
+      "sha256": "c596030b2b39c15907744adf91590c484182f7f9bd9e203f78a0f83be2cc9bd2",
+      "rgba_sha256": "11b754ba6ffe306d99d5cee4e665ecfa784fc3c9bd4f411e911b11d5dc938fde"
+    },
+    "materials_preview24/851fc5da92a7e7f3ae520b75.png": {
+      "source": {
+        "source": "assets/bin/Data/dc515f369d3ce44d585575b727282709",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "851fc5da92a7e7f3ae520b75e8fdfbe43977ec50eee461cb0f2ada32bfa1b80c",
+        "name": "water_sparkles"
+      },
+      "size": [
+        50,
+        16
+      ],
+      "format": 48,
+      "sha256": "4fe12059dac0205dd9d5abf0b8a70f5d38fe005b1090a97cdccd88473e61b7ba",
+      "rgba_sha256": "87e438983ecf400e6cfce16992070086f812c173d6fd0116d22067d5ec12ea5b"
+    },
+    "materials_preview24/10949c6cc9db8e3ec56313d7.png": {
+      "source": {
+        "source": "assets/bin/Data/cbf8e3512bdfc49a9818bdba3a1297d3",
+        "path_id": 1,
+        "class": 28,
+        "sha256": "10949c6cc9db8e3ec56313d728f31ce35f0095ac25435f6b7c5e5df7dd938d07",
+        "name": "leafs_orange"
+      },
+      "size": [
+        64,
+        64
+      ],
+      "format": 48,
+      "sha256": "fa1b9357296b5c71c24b22d207dfcec35c70426880062ddee14c2eb2635c6e6f",
+      "rgba_sha256": "d5c912cdf7e06b17aec2386f5e5ec21c6b3750a76d1702041d144b3a4a17e4eb"
+    }
+  },
+  "bindings": [
+    {
+      "arena": "autumn",
+      "layer": 1,
+      "index": 1,
+      "class": "leafs_red",
+      "mode": "alpha",
+      "previous_file": "live_arenas/0be4def0683cd151e773e662.png",
+      "file": "materials_preview24/c5c397cb3fa3135c763c4f76.png"
+    },
+    {
+      "arena": "autumn",
+      "layer": 1,
+      "index": 2,
+      "class": "leafs_orange",
+      "mode": "legacy_alpha",
+      "previous_file": "live_arenas/77d9f068dc2e0b48cb2e35c7.png",
+      "file": "materials_preview24/10949c6cc9db8e3ec56313d7.png"
+    },
+    {
+      "arena": "burning_town",
+      "layer": 3,
+      "index": 1,
+      "class": "spark_fire1",
+      "mode": "additive",
+      "previous_file": null,
+      "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png"
+    },
+    {
+      "arena": "castle_and_bridge",
+      "layer": 3,
+      "index": 15,
+      "class": "water_sparkles",
+      "mode": "alpha",
+      "previous_file": "live_arenas/469cb6a239bc65ac1744eb0b.png",
+      "file": "materials_preview24/851fc5da92a7e7f3ae520b75.png"
+    },
+    {
+      "arena": "freeze_raid",
+      "layer": 4,
+      "index": 0,
+      "class": "snow",
+      "mode": "alpha",
+      "previous_file": "live_arenas/a1dac617c937c7847f2f800b.png",
+      "file": "materials_preview24/d04936d766c5a5ce967554a8.png"
+    },
+    {
+      "arena": "freeze_raid",
+      "layer": 4,
+      "index": 1,
+      "class": "snow",
+      "mode": "alpha",
+      "previous_file": "live_arenas/a1dac617c937c7847f2f800b.png",
+      "file": "materials_preview24/d04936d766c5a5ce967554a8.png"
+    },
+    {
+      "arena": "freeze_raid",
+      "layer": 4,
+      "index": 2,
+      "class": "snow",
+      "mode": "alpha",
+      "previous_file": "live_arenas/a1dac617c937c7847f2f800b.png",
+      "file": "materials_preview24/d04936d766c5a5ce967554a8.png"
+    },
+    {
+      "arena": "freeze_raid",
+      "layer": 4,
+      "index": 3,
+      "class": "snow",
+      "mode": "alpha",
+      "previous_file": "live_arenas/a1dac617c937c7847f2f800b.png",
+      "file": "materials_preview24/d04936d766c5a5ce967554a8.png"
+    },
+    {
+      "arena": "freeze_raid0",
+      "layer": 4,
+      "index": 0,
+      "class": "snow",
+      "mode": "alpha",
+      "previous_file": "live_arenas/a1dac617c937c7847f2f800b.png",
+      "file": "materials_preview24/d04936d766c5a5ce967554a8.png"
+    },
+    {
+      "arena": "freeze_raid0",
+      "layer": 4,
+      "index": 1,
+      "class": "snow",
+      "mode": "alpha",
+      "previous_file": "live_arenas/a1dac617c937c7847f2f800b.png",
+      "file": "materials_preview24/d04936d766c5a5ce967554a8.png"
+    },
+    {
+      "arena": "freeze_raid0",
+      "layer": 4,
+      "index": 2,
+      "class": "snow",
+      "mode": "alpha",
+      "previous_file": "live_arenas/a1dac617c937c7847f2f800b.png",
+      "file": "materials_preview24/d04936d766c5a5ce967554a8.png"
+    },
+    {
+      "arena": "freeze_raid0",
+      "layer": 4,
+      "index": 3,
+      "class": "snow",
+      "mode": "alpha",
+      "previous_file": "live_arenas/a1dac617c937c7847f2f800b.png",
+      "file": "materials_preview24/d04936d766c5a5ce967554a8.png"
+    },
+    {
+      "arena": "fuji",
+      "layer": 3,
+      "index": 2,
+      "class": "snow",
+      "mode": "alpha",
+      "previous_file": "live_arenas/a1dac617c937c7847f2f800b.png",
+      "file": "materials_preview24/d04936d766c5a5ce967554a8.png"
+    },
+    {
+      "arena": "new_year_dojo",
+      "layer": 0,
+      "index": 1,
+      "class": "snow",
+      "mode": "alpha",
+      "previous_file": "live_arenas/a1dac617c937c7847f2f800b.png",
+      "file": "materials_preview24/d04936d766c5a5ce967554a8.png"
+    },
+    {
+      "arena": "sakura",
+      "layer": 2,
+      "index": 1,
+      "class": "leafs_s",
+      "mode": "alpha",
+      "previous_file": "live_arenas/3e93ee52e9cafe7db7709767.png",
+      "file": "materials_preview24/5df43e5bb6fe6c0fdded7a71.png"
+    },
+    {
+      "arena": "sakura",
+      "layer": 3,
+      "index": 0,
+      "class": "leafs_s",
+      "mode": "alpha",
+      "previous_file": "live_arenas/3e93ee52e9cafe7db7709767.png",
+      "file": "materials_preview24/5df43e5bb6fe6c0fdded7a71.png"
+    },
+    {
+      "arena": "sakura",
+      "layer": 3,
+      "index": 1,
+      "class": "leafs_s",
+      "mode": "alpha",
+      "previous_file": "live_arenas/3e93ee52e9cafe7db7709767.png",
+      "file": "materials_preview24/5df43e5bb6fe6c0fdded7a71.png"
+    },
+    {
+      "arena": "statue",
+      "layer": 3,
+      "index": 1,
+      "class": "leafs_orange",
+      "mode": "legacy_alpha",
+      "previous_file": "live_arenas/77d9f068dc2e0b48cb2e35c7.png",
+      "file": "materials_preview24/10949c6cc9db8e3ec56313d7.png"
+    },
+    {
+      "arena": "stone_dragon",
+      "layer": 2,
+      "index": 1,
+      "class": "stone_dragon_ash1",
+      "mode": "alpha",
+      "previous_file": "live_arenas/aa8fb50d4940cfbd6b2f95f5.png",
+      "file": "materials_preview24/0c4f35ae0f2326e983e3a83c.png"
+    },
+    {
+      "arena": "stone_dragon",
+      "layer": 2,
+      "index": 2,
+      "class": "stone_dragon_ash2",
+      "mode": "alpha",
+      "previous_file": "live_arenas/9f87740e417336a476fb64b9.png",
+      "file": "materials_preview24/94032581550db203093218ed.png"
+    },
+    {
+      "arena": "volcano",
+      "layer": 3,
+      "index": 1,
+      "class": "ash",
+      "mode": "additive",
+      "previous_file": "live_arenas/dfab80579da46c9cafbcc381.png",
+      "file": "materials_preview24/3dd9592749f0630c017257e1.png"
+    },
+    {
+      "arena": "volcano",
+      "layer": 3,
+      "index": 2,
+      "class": "ash2",
+      "mode": "additive",
+      "previous_file": "live_arenas/11bf5b8ea3309c6423ad8f40.png",
+      "file": "materials_preview24/c350539e9543990202f0dc70.png"
+    },
+    {
+      "arena": "volcano",
+      "layer": 4,
+      "index": 1,
+      "class": "ash",
+      "mode": "additive",
+      "previous_file": "live_arenas/dfab80579da46c9cafbcc381.png",
+      "file": "materials_preview24/3dd9592749f0630c017257e1.png"
+    },
+    {
+      "arena": "volcano",
+      "layer": 4,
+      "index": 2,
+      "class": "ash2",
+      "mode": "additive",
+      "previous_file": "live_arenas/11bf5b8ea3309c6423ad8f40.png",
+      "file": "materials_preview24/c350539e9543990202f0dc70.png"
+    },
+    {
+      "arena": "volcano",
+      "layer": 4,
+      "index": 3,
+      "class": "volcano_garbage",
+      "mode": "alpha",
+      "previous_file": "live_arenas/47fb5af399e96bb69bfa6d5e.png",
+      "file": "materials_preview24/31bb72b771d6787c90d83ada.png"
+    },
+    {
+      "arena": "vulcan_raid",
+      "layer": 3,
+      "index": 3,
+      "class": "spark_fire2",
+      "mode": "additive",
+      "previous_file": null,
+      "file": "materials_preview24/ee294663fd3e36c1ac3d4ebb.png"
+    }
+  ],
+  "notes": "Material -> shader/texture references exact; emitter -> material matched by exact XML class and existing pixel identity when present; not recovered Unity renderer component links. Legacy half tint doubles to one. Particle simulation remains reconstructed."
+}

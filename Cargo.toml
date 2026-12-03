@@ -1,0 +1,43 @@
+[package]
+name = "razerfight_port"
+version = "0.20.0-preview39"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+bevy = { version = "=0.16.1", default-features = false, features = ["std", "async_executor", "bevy_log", "bevy_audio", "mp3", "wav", "vorbis", "bevy_asset", "bevy_winit", "bevy_render", "bevy_core_pipeline", "bevy_sprite", "bevy_ui", "bevy_text", "bevy_color", "bevy_window", "default_font", "png", "multi_threaded", "android-native-activity", "x11"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
+[package.metadata.android]
+package = "com.razerfight.rustport"
+apk_name = "RazerFight-Rust"
+assets = "assets"
+build_targets = ["aarch64-linux-android"]
+
+[package.metadata.android.sdk]
+min_sdk_version = 24
+target_sdk_version = 35
+
+[package.metadata.android.application]
+has_code = true
+label = "RazerFight Rust 0.20.0-preview39 UI2"
+theme = "@android:style/Theme.Black.NoTitleBar.Fullscreen"
+
+[package.metadata.android.application.activity]
+orientation = "landscape"
+config_changes = "orientation|screenSize|keyboardHidden|screenLayout|density|uiMode"
+exported = true
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+strip = "debuginfo"
+codegen-units = 8

@@ -1,0 +1,904 @@
+{
+  "bindings": {
+    "header": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 246,
+      "name": "Content",
+      "root_id": null,
+      "reference": [
+        2730.0,
+        1536.0
+      ],
+      "rect": [
+        0.0,
+        0.0,
+        1.0,
+        0.125
+      ],
+      "tail_sha256": "a64be5b987fda2d54e0ee3c49ceb435a5e2679eb3064258ce30a0edb750326cc",
+      "fields": [
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        192.0,
+        0.5,
+        1.0
+      ]
+    },
+    "scene_title": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 227,
+      "name": "SceneTitlePanel",
+      "root_id": null,
+      "reference": [
+        2730.0,
+        1536.0
+      ],
+      "rect": [
+        0.01012820289248512,
+        0.06510416666666667,
+        0.2141758286472642,
+        0.10546875
+      ],
+      "tail_sha256": "97f89ffd6973e9433704d6938ba10e1177628b5c5664fa82687757458f90b17f",
+      "fields": [
+        0.0,
+        1.0,
+        0.0,
+        1.0,
+        320.0,
+        -100.0,
+        584.7000122070312,
+        162.0,
+        0.5,
+        1.0
+      ]
+    },
+    "scene_title_text": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 250,
+      "name": "Text",
+      "root_id": 227,
+      "reference": [
+        584.7000122070312,
+        162.0
+      ],
+      "rect": [
+        0.0,
+        0.30864197530864196,
+        1.0,
+        0.691358024691358
+      ],
+      "tail_sha256": "d8aaf8ed7df4db19a4ececcfb75b756906670b8dc553bb8bf821d01da6a50961",
+      "fields": [
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        0.0,
+        -25.0,
+        0.0,
+        -50.0,
+        0.5,
+        0.5
+      ]
+    },
+    "xp_group": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 217,
+      "name": "ExperiencePanel",
+      "root_id": null,
+      "reference": [
+        2730.0,
+        1536.0
+      ],
+      "rect": [
+        0.10744503705929487,
+        0.0,
+        0.19535712497138277,
+        0.125
+      ],
+      "tail_sha256": "fa90f11809811b58ff5d6175c6270a65f8f536bc5f4e0d4fc39db794786b261a",
+      "fields": [
+        0.0,
+        1.0,
+        0.0,
+        1.0,
+        559.9874267578125,
+        -96.0,
+        533.324951171875,
+        192.0,
+        0.5,
+        0.5
+      ]
+    },
+    "level_icon": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 286,
+      "name": "IconLevel",
+      "root_id": 217,
+      "reference": [
+        533.324951171875,
+        192.0
+      ],
+      "rect": [
+        0.08749354543078298,
+        0.10989582538604736,
+        0.21562838893494574,
+        0.578125
+      ],
+      "tail_sha256": "9e5c36ef531b431caa670bf5299617a1ab7f7308cdb00f418f4b9551bb16a7d6",
+      "fields": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        -162.49998474121094,
+        19.400001525878906,
+        115.0,
+        111.0,
+        0.5,
+        0.5
+      ]
+    },
+    "level_text": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 231,
+      "name": "LabelLevel",
+      "root_id": 217,
+      "reference": [
+        533.324951171875,
+        192.0
+      ],
+      "rect": [
+        0.3031219343657287,
+        0.20458333690961203,
+        0.12750200389196792,
+        0.359375
+      ],
+      "tail_sha256": "3a9e91ec8285b606b93ba5c56d1a0cc87747ce589e5ca553c9cdce4a0e2978f0",
+      "fields": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        -70.99998474121094,
+        22.219999313354492,
+        68.0,
+        69.0,
+        0.5,
+        0.5
+      ]
+    },
+    "xp_bar": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 239,
+      "name": "BarExp",
+      "root_id": 217,
+      "reference": [
+        533.324951171875,
+        192.0
+      ],
+      "rect": [
+        0.4503117190715125,
+        0.3265624940395355,
+        0.45188210202888623,
+        0.13645833730697632
+      ],
+      "tail_sha256": "0623fedc7f42011e4100bc1b73ddad33d0fd60f9b5c1d241a10d143e2c513375",
+      "fields": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        94.0,
+        20.200000762939453,
+        241.0,
+        26.200000762939453,
+        0.5,
+        0.5
+      ]
+    },
+    "coin_icon": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 224,
+      "name": "CoinsIcon",
+      "root_id": 271,
+      "reference": [
+        360.0,
+        192.0
+      ],
+      "rect": [
+        0.008333333333333333,
+        0.14583333333333334,
+        0.2638888888888889,
+        0.4947916666666667
+      ],
+      "tail_sha256": "1479b16cb780e89e029fee6c8a3e261b9f3ad156b78dbcc748c28f5f8a2cc9cf",
+      "fields": [
+        0.0,
+        0.5,
+        0.0,
+        0.5,
+        3.0,
+        20.5,
+        95.0,
+        95.0,
+        0.0,
+        0.5
+      ]
+    },
+    "coin_text": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 304,
+      "name": "CoinsLabel",
+      "root_id": 271,
+      "reference": [
+        360.0,
+        192.0
+      ],
+      "rect": [
+        0.2916666666666667,
+        0.10677083333333333,
+        0.6666666666666666,
+        0.5729166666666666
+      ],
+      "tail_sha256": "f39f5eba325f9718f23bec7be759efb763ee25816283b8dbd8c3fdd08102a49c",
+      "fields": [
+        0.0,
+        0.5,
+        0.0,
+        0.5,
+        105.0,
+        20.5,
+        240.0,
+        110.0,
+        0.0,
+        0.5
+      ]
+    },
+    "gem_icon": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 233,
+      "name": "RubyIcon",
+      "root_id": 301,
+      "reference": [
+        360.0,
+        192.0
+      ],
+      "rect": [
+        0.016666666666666666,
+        0.16666666666666666,
+        0.24444444444444444,
+        0.453125
+      ],
+      "tail_sha256": "e6257db12218e94ce35c5ccf9396d5a9a91d03645061a997d4907ebf7a1c36c2",
+      "fields": [
+        0.0,
+        0.5,
+        0.0,
+        0.5,
+        6.0,
+        20.5,
+        88.0,
+        87.0,
+        0.0,
+        0.5
+      ]
+    },
+    "gem_text": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 262,
+      "name": "RubyLabel",
+      "root_id": 301,
+      "reference": [
+        360.0,
+        192.0
+      ],
+      "rect": [
+        0.2916666666666667,
+        0.10677083333333333,
+        0.6388888888888888,
+        0.5729166666666666
+      ],
+      "tail_sha256": "0a648aa13d7cd7be13994ede02e8b4390a3074aee0bd069baef3cff52c9f0b85",
+      "fields": [
+        0.0,
+        0.5,
+        0.0,
+        0.5,
+        105.0,
+        20.5,
+        230.0,
+        110.0,
+        0.0,
+        0.5
+      ]
+    },
+    "nav_paper": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 223,
+      "name": "ScrollPaper",
+      "root_id": null,
+      "reference": [
+        2730.0,
+        1536.0
+      ],
+      "rect": [
+        0.0,
+        0.09635416666666667,
+        0.23443223443223443,
+        0.8072916666666666
+      ],
+      "tail_sha256": "3dc22badaa9795e1a406b5645f63020a8060326550c323f51b2335d4471e5a62",
+      "fields": [
+        0.5,
+        1.0,
+        0.5,
+        1.0,
+        0.0,
+        -620.0,
+        640.0,
+        1240.0,
+        0.5,
+        0.5
+      ]
+    },
+    "nav_left": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 235,
+      "name": "ScrollLeft",
+      "root_id": 223,
+      "reference": [
+        640.0,
+        1240.0
+      ],
+      "rect": [
+        0.11703124046325683,
+        0.0,
+        0.065625,
+        1.0
+      ],
+      "tail_sha256": "d7abe21bfb1b15d6b16079f9157a925f3fe272e5e04d86d3034a3be05c72677d",
+      "fields": [
+        0.5,
+        0.0,
+        0.5,
+        1.0,
+        -224.10000610351562,
+        0.0,
+        42.0,
+        0.0,
+        0.5,
+        0.5
+      ]
+    },
+    "nav_center": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 232,
+      "name": "ScrollCenter",
+      "root_id": 223,
+      "reference": [
+        640.0,
+        1240.0
+      ],
+      "rect": [
+        0.18125,
+        0.0,
+        0.6375,
+        1.0
+      ],
+      "tail_sha256": "b10f105a7dddcbf8587725c603876ce9e9c340925eb853ef19199438c1a51258",
+      "fields": [
+        0.5,
+        0.0,
+        0.5,
+        1.0,
+        0.0,
+        0.0,
+        408.0,
+        0.0,
+        0.5,
+        0.5
+      ]
+    },
+    "nav_right": {
+      "source": "assets/bin/Data/ce025dc403a264824958785cdd7f8955",
+      "path_id": 228,
+      "name": "ScrollRight",
+      "root_id": 223,
+      "reference": [
+        640.0,
+        1240.0
+      ],
+      "rect": [
+        0.8188281148672104,
+        0.0,
+        0.0917187511920929,
+        1.0
+      ],
+      "tail_sha256": "ea28061399a63dcc7373c9ada864a3d0126b670264c29a6315e7e07ac9d7f2e5",
+      "fields": [
+        0.5,
+        0.0,
+        0.5,
+        1.0,
+        233.39999389648438,
+        0.0,
+        58.70000076293945,
+        0.0,
+        0.5,
+        0.5
+      ]
+    },
+    "music_button": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "path_id": 112,
+      "name": "btnMusic",
+      "root_id": null,
+      "reference": [
+        2730.0,
+        1536.0
+      ],
+      "rect": [
+        0.25457875457875456,
+        0.21549479166666666,
+        0.23443223443223443,
+        0.13020833333333334
+      ],
+      "tail_sha256": "720e895d7b4638721ba901d61113fafdda4f74fabbc186443953d38772e34e38",
+      "fields": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        -670.0,
+        200.0,
+        640.0,
+        200.0,
+        0.0,
+        0.5
+      ]
+    },
+    "music_icon": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "path_id": 113,
+      "name": "Icon",
+      "root_id": 112,
+      "reference": [
+        640.0,
+        200.0
+      ],
+      "rect": [
+        0.0,
+        0.075,
+        0.265625,
+        0.85
+      ],
+      "tail_sha256": "61f4759bb210dd05c585259ca8f097822f98a7db28203f43c10a16566328c5bf",
+      "fields": [
+        0.0,
+        0.5,
+        0.0,
+        0.5,
+        85.0,
+        0.0,
+        170.0,
+        170.0,
+        0.5,
+        0.5
+      ]
+    },
+    "music_text": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "path_id": 88,
+      "name": "Text",
+      "root_id": 112,
+      "reference": [
+        640.0,
+        200.0
+      ],
+      "rect": [
+        0.296875,
+        0.15,
+        0.703125,
+        0.7
+      ],
+      "tail_sha256": "42b2083824f27f88c155acf639ef1a21a3c9bce9cddb26fa88b062597fdfddbb",
+      "fields": [
+        0.0,
+        0.5,
+        0.0,
+        0.5,
+        415.0,
+        0.0,
+        450.0,
+        140.0,
+        0.5,
+        0.5
+      ]
+    },
+    "sound_button": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "path_id": 83,
+      "name": "btnSound",
+      "root_id": null,
+      "reference": [
+        2730.0,
+        1536.0
+      ],
+      "rect": [
+        0.25457875457875456,
+        0.345703125,
+        0.23443223443223443,
+        0.13020833333333334
+      ],
+      "tail_sha256": "3a2a3210abc22514b1f86770a098df69d72b4635124313f0feb58d59c7755334",
+      "fields": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        -670.0,
+        0.0,
+        640.0,
+        200.0,
+        0.0,
+        0.5
+      ]
+    },
+    "sound_icon": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "path_id": 108,
+      "name": "Icon",
+      "root_id": 83,
+      "reference": [
+        640.0,
+        200.0
+      ],
+      "rect": [
+        0.0,
+        0.075,
+        0.265625,
+        0.85
+      ],
+      "tail_sha256": "61f4759bb210dd05c585259ca8f097822f98a7db28203f43c10a16566328c5bf",
+      "fields": [
+        0.0,
+        0.5,
+        0.0,
+        0.5,
+        85.0,
+        0.0,
+        170.0,
+        170.0,
+        0.5,
+        0.5
+      ]
+    },
+    "sound_text": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "path_id": 94,
+      "name": "Text",
+      "root_id": 83,
+      "reference": [
+        640.0,
+        200.0
+      ],
+      "rect": [
+        0.296875,
+        0.15,
+        0.703125,
+        0.7
+      ],
+      "tail_sha256": "42b2083824f27f88c155acf639ef1a21a3c9bce9cddb26fa88b062597fdfddbb",
+      "fields": [
+        0.0,
+        0.5,
+        0.0,
+        0.5,
+        415.0,
+        0.0,
+        450.0,
+        140.0,
+        0.5,
+        0.5
+      ]
+    },
+    "fps_slot": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "path_id": 93,
+      "name": "btnFacebook",
+      "root_id": null,
+      "reference": [
+        2730.0,
+        1536.0
+      ],
+      "rect": [
+        0.48717948717948717,
+        0.21549479166666666,
+        0.23443223443223443,
+        0.13020833333333334
+      ],
+      "tail_sha256": "a926fe178175077e56ed56cb21f9fc483cbde7e8e6115636654a3b8cb28a82a6",
+      "fields": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        -35.0,
+        200.0,
+        640.0,
+        200.0,
+        0.0,
+        0.5
+      ]
+    },
+    "controls_slot": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "path_id": 101,
+      "name": "btnLanguage",
+      "root_id": null,
+      "reference": [
+        2730.0,
+        1536.0
+      ],
+      "rect": [
+        0.5,
+        0.345703125,
+        0.23443223443223443,
+        0.13020833333333334
+      ],
+      "tail_sha256": "3ba7c536c1f3240253eb4bb501e1847c28d48d88b7e24bb1181025a9edc7cf7c",
+      "fields": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.0,
+        0.0,
+        640.0,
+        200.0,
+        0.0,
+        0.5
+      ]
+    },
+    "save_slot": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "path_id": 90,
+      "name": "btnGameCenter",
+      "root_id": null,
+      "reference": [
+        2730.0,
+        1536.0
+      ],
+      "rect": [
+        0.4871793977506868,
+        0.4759114583333333,
+        0.23443223443223443,
+        0.13020833333333334
+      ],
+      "tail_sha256": "b7ce9fb39d5e81dec571f3675e0e5e3f58bcc16f2472c4a25191e96055186925",
+      "fields": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        -35.000244140625,
+        -200.0,
+        640.0,
+        200.0,
+        0.0,
+        0.5
+      ]
+    },
+    "back_slot": {
+      "source": "assets/bin/Data/07851c4b523724daeac4af964d0b84df",
+      "path_id": 97,
+      "name": "btnCredits",
+      "root_id": null,
+      "reference": [
+        2730.0,
+        1536.0
+      ],
+      "rect": [
+        0.25457875457875456,
+        0.4759114583333333,
+        0.23443223443223443,
+        0.13020833333333334
+      ],
+      "tail_sha256": "145578bd88aa19fdcd41cd40dfcc3e586d6f6a3e773969e04b98410602089878",
+      "fields": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        -670.0,
+        -200.0,
+        640.0,
+        200.0,
+        0.0,
+        0.5
+      ]
+    }
+  },
+  "maps": [
+    {
+      "file": "Map1_RF2.png",
+      "source": "assets/sfml_data/mod/UI/zones/Map1_RF2.png",
+      "size": [
+        1672,
+        941
+      ],
+      "rgba_sha256": "5a5ccfc4d78668b6785043e2af40e5232050043a7d22d260411ebc10d041aedc"
+    },
+    {
+      "file": "Map2_RF2.png",
+      "source": "assets/sfml_data/mod/UI/zones/Map2_RF2.png",
+      "size": [
+        1672,
+        941
+      ],
+      "rgba_sha256": "30baeec1b4637a25baa2c20979bcc084f22c7ed0db7690dab35e9394cf6cc729"
+    },
+    {
+      "file": "Map3_RF2.png",
+      "source": "assets/sfml_data/mod/UI/zones/Map3_RF2.png",
+      "size": [
+        1672,
+        941
+      ],
+      "rgba_sha256": "868002b79d074c1e70d59db31aa55056bc2c385adc020fee7b649481b917eda5"
+    },
+    {
+      "file": "Map4_RF2.png",
+      "source": "assets/sfml_data/mod/UI/zones/Map4_RF2.png",
+      "size": [
+        1672,
+        941
+      ],
+      "rgba_sha256": "a2a159245275cf9a640aa563663f78810f26ab71a3f2149a22a842416eb75844"
+    },
+    {
+      "file": "Map5_RF2.png",
+      "source": "assets/sfml_data/mod/UI/zones/Map5_RF2.png",
+      "size": [
+        1672,
+        941
+      ],
+      "rgba_sha256": "57e9829e3efe270c8ae2683828f67d3c5a794153dee5e1ecd487951f4c6f7111"
+    },
+    {
+      "file": "Map6_RF2.png",
+      "source": "assets/sfml_data/mod/UI/zones/Map6_RF2.png",
+      "size": [
+        1672,
+        941
+      ],
+      "rgba_sha256": "e4e60563f6cc7f91528cf852f0906efc409629019c83ab09c32bee5cd468ff50"
+    },
+    {
+      "file": "Raid1_2.png",
+      "source": "assets/sfml_data/mod/UI/zones/Raid1_2.png",
+      "size": [
+        1365,
+        649
+      ],
+      "rgba_sha256": "e5b0063928a37cda958ef9173ef6164aed22861b6933764b16268100c26402e9"
+    },
+    {
+      "file": "Raid2_2.png",
+      "source": "assets/sfml_data/mod/UI/zones/Raid2_2.png",
+      "size": [
+        1365,
+        649
+      ],
+      "rgba_sha256": "050de214c3201d7fc39159494b2b5017b961400c0d46ad2db95c893402f88852"
+    },
+    {
+      "file": "Raid3_2.png",
+      "source": "assets/sfml_data/mod/UI/zones/Raid3_2.png",
+      "size": [
+        1365,
+        649
+      ],
+      "rgba_sha256": "c5787930feff22f08c8fee9c8abbae84a3202a9de894616ca32b5c9f5da58ef9"
+    },
+    {
+      "file": "Raid4_2.png",
+      "source": "assets/sfml_data/mod/UI/zones/Raid4_2.png",
+      "size": [
+        1365,
+        649
+      ],
+      "rgba_sha256": "9c1bb0833fbc7dbd6293f471f8e6f8ec42575e2aabd944df44ed84389a43304d"
+    }
+  ],
+  "limitations": "RectTransform fields verified directly in original APK. MoneyPanel has zero serialized size; slot placement adapted. Map logical coordinate plane remains previous 1365×649 reconstruction. FPS, controls and save use offline slots; not original functions.",
+  "art": {
+    "TopPanel.Top_Panel": {
+      "file": "original_ui/TopPanel.Top_Panel.png",
+      "sha256": "0db910fcd0c753092a773029d3fee8a62398ec7a82fa70e6606331d3ef012d2b",
+      "source": "assets/bin/Data/d88386d1df61e4868b28a9be218cd236"
+    },
+    "TopPanel.plank": {
+      "file": "original_ui/TopPanel.plank.png",
+      "sha256": "98d176a8564460efc036e1d8e4494c5bd976ded935ad3b739f398183b81f3e18",
+      "source": "assets/bin/Data/d88386d1df61e4868b28a9be218cd236"
+    },
+    "TopPanel.level": {
+      "file": "original_ui/TopPanel.level.png",
+      "sha256": "869b2c4751582040415b3121b9cfa442a9973c5f24b33ff29a12a9ddb36ea52c",
+      "source": "assets/bin/Data/d88386d1df61e4868b28a9be218cd236"
+    },
+    "TopPanel.level_bar_Empty_short": {
+      "file": "original_ui/TopPanel.level_bar_Empty_short.png",
+      "sha256": "3b9d4998f713eb75bc8c65f0bb49c11e37c8982874b77d10159f6fe5791a9e39",
+      "source": "assets/bin/Data/d88386d1df61e4868b28a9be218cd236"
+    },
+    "TopPanel.gold": {
+      "file": "original_ui/TopPanel.gold.png",
+      "sha256": "1266ca5aba25ddf4bf0e0bbe25eb0eb86d6af52205521e5bbe01110955ca1010",
+      "source": "assets/bin/Data/d88386d1df61e4868b28a9be218cd236"
+    },
+    "TopPanel.ruby": {
+      "file": "original_ui/TopPanel.ruby.png",
+      "sha256": "b38bbb9f291e06017ec6f97d89125421f827edb6306ec03ed511c5be3d8a92cc",
+      "source": "assets/bin/Data/d88386d1df61e4868b28a9be218cd236"
+    },
+    "MenuButtons.Dojo_normal": {
+      "file": "original_ui/MenuButtons.Dojo_normal.png",
+      "sha256": "0ed38db81a87a1c7342883ae058de3e2a87390642a0fe0eca311dab6d465d964",
+      "source": "assets/bin/Data/d86e0fe32f45a422981ef13fad9fc6da"
+    },
+    "CommonScrolls.Paper_left": {
+      "file": "original_ui/CommonScrolls.Paper_left.png",
+      "sha256": "ffa9024e250dfe4bf8ee6b7588ecfd874a7eb8e1cd90362f64897f618c74aba1",
+      "source": "assets/bin/Data/76ee1bd85bb3e495eb5e9bc5dba95e21"
+    },
+    "CommonScrolls.Roll_MAP": {
+      "file": "original_ui/CommonScrolls.Roll_MAP.png",
+      "sha256": "e7717146fa4b8c7607c40acf93dacdae391fc45334d79d99493d322d8a99206e",
+      "source": "assets/bin/Data/76ee1bd85bb3e495eb5e9bc5dba95e21"
+    },
+    "CommonScrolls.Paper_right": {
+      "file": "original_ui/CommonScrolls.Paper_right.png",
+      "sha256": "46f9d148b0c2024ad71ecfffc4d08aaef12c02e85401b359c2a54e4d5a50a4eb",
+      "source": "assets/bin/Data/76ee1bd85bb3e495eb5e9bc5dba95e21"
+    },
+    "SettingsButtons.music": {
+      "file": "original_ui/SettingsButtons.music.png",
+      "sha256": "81ac54bbc7407feb47e62a160f8063a556c71d6208eacee73655dee50717b73c",
+      "source": "assets/sfml_data/mod/UI/Atlases/SettingsButtons/SettingsButtons.music.png"
+    },
+    "SettingsButtons.music_off": {
+      "file": "original_ui/SettingsButtons.music_off.png",
+      "sha256": "e1720cd919306758d68f2f772c78af84d002db5eff21fbd0c9bc9aa5f81ab719",
+      "source": "assets/sfml_data/mod/UI/Atlases/SettingsButtons/SettingsButtons.music_off.png"
+    },
+    "SettingsButtons.sound": {
+      "file": "original_ui/SettingsButtons.sound.png",
+      "sha256": "c83441ff5812d8b3a782ede6d95211bd7cb0ac380d2acbbd98900ae2d9c5534e",
+      "source": "assets/sfml_data/mod/UI/Atlases/SettingsButtons/SettingsButtons.sound.png"
+    },
+    "SettingsButtons.sound_off": {
+      "file": "original_ui/SettingsButtons.sound_off.png",
+      "sha256": "3afeb75f8d44d96e497dac456787cc818a34aa3b1dc89a90cde98b1dfea85f47",
+      "source": "assets/sfml_data/mod/UI/Atlases/SettingsButtons/SettingsButtons.sound_off.png"
+    },
+    "CommonButtons.BtnDark": {
+      "file": "original_ui/CommonButtons.BtnDark.png",
+      "sha256": "e3d0199a0f8136fa89314ae9503051d3961b32a0c21fc7a7efcc1f132ba071bf",
+      "source": "assets/bin/Data/c38a3bb941bda4c2fba419692e1b5071"
+    },
+    "CommonButtons.BtnGreen": {
+      "file": "original_ui/CommonButtons.BtnGreen.png",
+      "sha256": "a379a55489f1f1487fe878acac0c26bb370494c60904ae05db000f9795b90735",
+      "source": "assets/bin/Data/c38a3bb941bda4c2fba419692e1b5071"
+    }
+  }
+}

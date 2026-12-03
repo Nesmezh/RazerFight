@@ -1,0 +1,19 @@
+{
+  "catalog_arenas": 96,
+  "layered_arenas": 87,
+  "image_records": 1473,
+  "foreground_records": 967,
+  "background_records": 506,
+  "masked_records": 6,
+  "composition_cases": 7056,
+  "culling_cases": 2025,
+  "uv_cases": 3600,
+  "ordering_cases": 320,
+  "rust_gpu_android_executed": false,
+  "native_lighting_recovered": false,
+  "notes": "Parallax factor is a reconstructed diffuse response proxy. No physical occlusion, shadow maps or normal maps.",
+  "total_cases": 13001,
+  "textured_records": 1298,
+  "solid_records": 175,
+  "textured_records_in_layered_arenas": 1255
+}

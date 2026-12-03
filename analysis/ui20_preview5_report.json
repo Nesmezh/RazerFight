@@ -1,0 +1,98 @@
+{
+  "version": "0.20.0-preview5",
+  "checks": [
+    {
+      "script": "verify_auto_tactics.py",
+      "code": 0,
+      "output": "OK: 60 original records, 59 active first records, 58 explicit profiles; menu and profile integration statically checked. Rust not executed.\n"
+    },
+    {
+      "script": "verify_boss19.py",
+      "code": 0,
+      "output": "Boss19 verified: 13 definitions, 6 item links, 13 source clips, 761 frames, all source hashes and launch events; runtime not tested\n"
+    },
+    {
+      "script": "verify_boss191.py",
+      "code": 0,
+      "output": "Boss191 verified: 20 raw animation resources / 1013 frames; 22 mapped moves; 987 shared-skeleton frames; 3 extended models; 6 additional perk definitions; source data only\n"
+    },
+    {
+      "script": "verify_ccd.py",
+      "code": 0,
+      "output": "{\n  \"models\": 187,\n  \"models_with_faces\": 178,\n  \"faces\": 9927,\n  \"dynamic_edges\": 16841,\n  \"chain_or_weapon_segments\": 827,\n  \"particles\": 4424,\n  \"analytic_crossings\": 30,\n  \"separated_cases\": 2,\n  \"momentum_cases\": 500,\n  \"max_momentum_error\": 2.842170943040401e-14\n}\nOriginal triangle crossings: {'mdl_weapon_kusarigama': 6, 'mdl_weapon_nunchaku': 0, 'mdl_armor_super_cloak': 6, 'mdl_head_june': 6, 'mdl_armor_robe': 6}\nOriginal segment crossings: {'mdl_weapon_kusarigama': 6, 'mdl_weapon_nunchaku': 6}\n"
+    },
+    {
+      "script": "verify_combat.py",
+      "code": 0,
+      "output": "{\n  \"coverage\": {\n    \"catalog_weapons\": 236,\n    \"renderable_weapons\": 229,\n    \"weapon_items_with_motion\": 229,\n    \"weapon_item_attack_intervals\": 2367,\n    \"intervals_with_weapon_edge\": 2301,\n    \"intervals_with_missing_weapon_edge\": 1086,\n    \"intervals_all_named_weapon_edges_missing\": 38\n  },\n  \"unavailable_weapon_models\": [\n    \"WEAPON_SHADOW_SF3\",\n    \"BlasterBullet\",\n    \"BlasterRedBullet\",\n    \"Fists\",\n    \"MAGIC_MINE\",\n    \"SkeletonCircularSaw\",\n    \"SkeletonTonfa\"\n  ],\n  \"weapon_items_without_motion\": [],\n  \"original_surface_regressions\": [\n    {\n      \"item\": \"WEAPON_TITAN_GIANT_SWORD\",\n      \"move\": \"TitanGiantSwordSlash\",\n      \"frame\": 11,\n      \"distance\": 45,\n      \"triangle\": 10,\n      \"body_edge\": \"EPelvis_1\",\n      \"mirrored_contact\": true\n    },\n    {\n      \"item\": \"WEAPON_TWO_HANDED_SWORD\",\n      \"move\": \"TwoHandedSlash\",\n      \"frame\": 15,\n      \"distance\": 45,\n      \"triangle\": 0,\n      \"body_edge\": \"EHead\",\n      \"mirrored_contact\": true\n    },\n    {\n      \"item\": \"WEAPON_NONNA\",\n      \"move\": \"TwoHandedAxeSlash\",\n      \"frame\": 11,\n      \"distance\": 60,\n      \"triangle\": 151,\n      \"body_edge\": \"EHead\",\n      \"mirrored_contact\": true\n    },\n    {\n      \"item\": \"WEAPON_ADMIRAL_SABERS\",\n      \"move\": \"ChineseSabersSuperSlash\",\n      \"frame\": 8,\n      \"distance\": 45,\n      \"triangle\": 276,\n      \"body_edge\": \"EHead\",\n      \"mirrored_contact\": true\n    },\n    {\n      \"item\": \"WEAPON_CHINESE_SWORDS\",\n      \"move\": \"ChineseSwordsSuperSlash\",\n      \"frame\": 10,\n      \"distance\": 45,\n      \"triangle\": 20,\n      \"body_edge\": \"EThigh_1\",\n      \"mirrored_contact\": true\n    }\n  ],\n  \"independent_numeric_checks\": 529,\n  \"rust_compiled\": false\n}\n"
+    },
+    {
+      "script": "verify_equipment.py",
+      "code": 0,
+      "output": "OK: 331 clips, 14330 frames, 596 XML models, 936 source hashes, 746 equipment records\nModel coverage: {('Armor', True): 197, ('Helm', True): 217, ('Weapon', True): 229, ('Weapon', False): 7, ('Ranged', True): 90, ('Armor', False): 3, ('Helm', False): 1, ('Ranged', False): 2}\n"
+    },
+    {
+      "script": "verify_flex.py",
+      "code": 0,
+      "output": "OK: 187 models, 4424 original Cloth nodes, 11266 links, 7666 dynamic vertex bindings, 237 item records\n"
+    },
+    {
+      "script": "verify_magic.py",
+      "code": 0,
+      "output": "OK: 85 magic IDs, 67 active subtypes, 74 enchantment references, 278 raw perks, 8 recipes, 62 FX textures and 68 subtype/ability mappings\n"
+    },
+    {
+      "script": "verify_magic14.py",
+      "code": 0,
+      "output": "Magic verified: {'scope_note': 'Static dispatcher mappings and original data; not verified execution or exact behavior.', 'records': 88, 'active': 86, 'active_subtypes': 68, 'cast_subtypes': 60, 'fx_subtypes': 65, 'cast_frames': 1263}\nNo dispatcher: ['PERK_SHADOW_CLOAK']\nMissing cast: ['ArcaneBall', 'Bomb', 'ComboSphere3', 'EnergyPillar', 'HitBox', 'Lightning', 'Projectile', 'VerticalTrigger'] missing FX: ['ComboSphere3', 'HitBox', 'VerticalTrigger']\n"
+    },
+    {
+      "script": "verify_physics.py",
+      "code": 0,
+      "output": "physics: 13 body capsules; 398 tracks; 16758 frames; 1496 moves; 430 model edge sets\nPhysics import verified: 398 tracks, 16758 root frames, 34 reaction clips, 1193 reaction frames, 595 selected motion definitions\n"
+    },
+    {
+      "script": "verify_ragdoll.py",
+      "code": 0,
+      "output": "Ragdoll: {'nodes': 67, 'dynamic_nodes': 54, 'macro_nodes': 12, 'edges': 123, 'muscles': 70, 'colliders': 13, 'depth_tracks': 400, 'depth_frames': 16823, 'unstable_definitions': 246} {'ground_y': 45.0, 'ground_timeout': 120, 'lying_y': 30.0, 'lying_timeout': 240, 'lying_delta': 1.0, 'recovery_dx': 3.0, 'recovery_timeout': 180}\nRagdoll resources verified: 400 depth tracks, 16823 frames, 1127141 Z coordinates, 67 nodes, 193 links, 2 original recovery clips\n"
+    },
+    {
+      "script": "verify_ui.py",
+      "code": 0,
+      "output": "UI verified: 1467 sprite files, 778 item icon references, 55 map markers, 155 XML, 3558 rect transforms\n"
+    },
+    {
+      "script": "verify_ui20.py",
+      "code": 0,
+      "output": "UI20 source layout: 21 bindings; 3558 source RectTransforms; asset presence verified. Not a screenshot parity test.\n"
+    },
+    {
+      "script": "verify_ui20_preview2.py",
+      "code": 0,
+      "output": "UI preview2: 14 source records; 22 original sprites with matching SHA-256; 9 normalized layout checks; 3 recipe groups. Data checks only.\n"
+    },
+    {
+      "script": "verify_ui20_preview3.py",
+      "code": 0,
+      "output": "{\n  \"recipe_groups\": 3,\n  \"mythic_ids\": 12,\n  \"native_equipment_slots\": 60,\n  \"original_price_rows\": 765,\n  \"localization_languages_checked\": 2,\n  \"source_geometry_records\": 18,\n  \"original_pause_settings_sprite_hashes\": 10,\n  \"panel_bounds_checks\": 9,\n  \"vfx_sequence_references\": 12,\n  \"limitations\": \"Data/static checks only; original economy and dynamic UI not reproduced; Rust and Android runtime untested.\"\n}\n"
+    },
+    {
+      "script": "verify_ui20_preview4.py",
+      "code": 0,
+      "output": "{\n  \"recipe_groups\": 5,\n  \"price_rows\": 1275,\n  \"price_level_checks\": 2500,\n  \"table_source_records\": 2,\n  \"leg_collision_edges\": 6,\n  \"source_mythic_conditions_checked\": 3,\n  \"reference_fps_modes\": [\n    60,\n    120\n  ],\n  \"scope\": \"XML, data, source assertions and Python reference arithmetic; no Rust/Android runtime\"\n}\n"
+    },
+    {
+      "script": "verify_vfx_fps.py",
+      "code": 0,
+      "output": "OK: 60/120 presentation samples, same 1s duration, loop seam, clamped final frame, continuous projectile half-steps, 192-slot bound. Numerical reference and source wiring only; Rust unit tests run in CI.\n"
+    },
+    {
+      "script": "verify_ui20_preview5.py",
+      "code": 0,
+      "output": "Preview5: 52 AspectScale rows, 49 original expressions, 6100 reference deviations, 4 source HUD bindings, 11 sprite SHA-256, 3 slice borders, Hunger timer flags; static checks only.\n"
+    }
+  ],
+  "rust_compilation": false,
+  "android_test": false,
+  "full_package_verified": false
+}

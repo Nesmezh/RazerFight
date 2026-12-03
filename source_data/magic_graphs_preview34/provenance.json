@@ -1,0 +1,170 @@
+{
+  "fire_pillar_end": {
+    "file": "fire_pillar_end.bytes",
+    "frames": 15,
+    "path_id": -3846957107612106977,
+    "sha256": "c2319efc13913e2378af68780bbae51160ffa3faee2f629f11d073b4eeeccaa7",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS"
+  },
+  "fire_pillar_start": {
+    "file": "fire_pillar_start.bytes",
+    "frames": 18,
+    "path_id": -4262407594227767718,
+    "sha256": "44a46ed459e3caa1d27a5cf7a2ad80feaa55089004c0c9bad4153faa572de082",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS"
+  },
+  "fire_splash_middle": {
+    "file": "fire_splash_middle.bytes",
+    "frames": 4,
+    "path_id": -7501518293110445423,
+    "sha256": "8cf0145b12a57b341d640cf7fb35f63f6391e4c1951d04a6bb7dbb71e5874928",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS"
+  },
+  "fireball_middle": {
+    "file": "fireball_middle.bytes",
+    "frames": 11,
+    "path_id": -1695128762114870975,
+    "sha256": "f97bea7937673aa9dc2aa046d4361dcfc4fcf83b096a29248fbd8c2fe480a711",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS"
+  },
+  "fireball_start": {
+    "file": "fireball_start.bytes",
+    "frames": 16,
+    "path_id": 6765309281808371779,
+    "sha256": "70e13d8fccc8bd5a52a7d9b83e34b9a69462148317e11a01b173c7d35a639216",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS"
+  },
+  "magic_acid_cloud_start": {
+    "file": "magic_acid_cloud_start.bytes",
+    "frames": 14,
+    "path_id": 1554487124380578620,
+    "sha256": "bf506678e5edbb8ce4ee2323d6733d832813589f53104816ea5374c3a0be4712",
+    "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID"
+  },
+  "magic_asteroid_middle_1": {
+    "file": "magic_asteroid_middle_1.bytes",
+    "frames": 49,
+    "path_id": 5089961270640637398,
+    "sha256": "99fd94c45474f7931b3d7af8fd405ac18cb067fb56f52467fcf09c533b0ae3a8",
+    "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID"
+  },
+  "magic_circular_saw_start": {
+    "file": "magic_circular_saw_start.bytes",
+    "frames": 20,
+    "path_id": 4716344334979556792,
+    "sha256": "7071150fbb8aa6cb838a18829535f70eba1621c272c1cb8fdab122725774f1ca",
+    "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID"
+  },
+  "magic_death_ray_end": {
+    "file": "magic_death_ray_end.bytes",
+    "frames": 27,
+    "path_id": -1289769313739772198,
+    "sha256": "ba10e6a77972d423b588fae78e314367a387c5f41bca1cd9e400165caaebf4dd",
+    "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID"
+  },
+  "magic_death_ray_start": {
+    "file": "magic_death_ray_start.bytes",
+    "frames": 14,
+    "path_id": 8051926541874653515,
+    "sha256": "a4f305b6e1f536e11e0b7975f20dd76c7bf012f4d7058a4c5fc2bb671ddfdf05",
+    "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID"
+  },
+  "magic_dragon_start": {
+    "file": "magic_dragon_start.bytes",
+    "frames": 41,
+    "path_id": 1,
+    "sha256": "46420c320cc489d494228080006b63267e71174941ab1965fd4d6e9746c0b470",
+    "source": "assets/bin/Data/530234573a02ab94b99b8a0c9cc5aae0"
+  },
+  "magic_fire_aura_bullet": {
+    "file": "magic_fire_aura_bullet.bytes",
+    "frames": 29,
+    "path_id": 8015692724758788651,
+    "sha256": "c315bedd7584d047c0a097c14a04945ce795f1463e053637e9801e359c633777",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS"
+  },
+  "magic_wave_start": {
+    "file": "magic_wave_start.bytes",
+    "frames": 12,
+    "path_id": -8820002204261811580,
+    "sha256": "b47179a5794c32c7e1ed01842f4084dbd3ba81ca0b64b935d60f88d3fb7cd9c9",
+    "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID"
+  },
+  "mass_bomb_middle": {
+    "file": "mass_bomb_middle.bytes",
+    "frames": 5,
+    "path_id": 8502046944050338363,
+    "sha256": "247350f5ba3168077c2819d6f21f35b6b79954b97b70d10a4519bd7de0421df6",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS"
+  },
+  "mass_bomb_start": {
+    "file": "mass_bomb_start.bytes",
+    "frames": 15,
+    "path_id": 6486696048301927786,
+    "sha256": "c06e17f1a8903da8c427943a1fd55a48ffc5f77f7c42966569fbec927d82ea0c",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS"
+  },
+  "mdl_magic_asteroid": {
+    "file": "mdl_magic_asteroid.xml",
+    "frames": null,
+    "path_id": -602622606997340674,
+    "sha256": "e2116ebf41a77e3a817eee1bb6d1c5fa41211f21a7d8f8b4b47deb8d2cb02fc5",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/MODELS"
+  },
+  "mdl_magic_death_ray": {
+    "file": "mdl_magic_death_ray.xml",
+    "frames": null,
+    "path_id": -1697613921611241955,
+    "sha256": "866e917b8e921acaf423ef42ed3b6cb67c196b07478336ee02fed6eae1d56ec9",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/MODELS"
+  },
+  "mdl_magic_fire_pillar": {
+    "file": "mdl_magic_fire_pillar.xml",
+    "frames": null,
+    "path_id": -1836262972211861786,
+    "sha256": "87e51246abb7b78dc5a18f2aaa14610026f905ef1ee38480fdcca5fb39aa75ee",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/MODELS"
+  },
+  "mdl_magic_lightning": {
+    "file": "mdl_magic_lightning.xml",
+    "frames": null,
+    "path_id": -1158430220084322638,
+    "sha256": "21280b79ec3480d7b57e35e1f345e2e2f58904434a4010a9f8ec399cdb8f4b9e",
+    "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1"
+  },
+  "mdl_magic_root_stun": {
+    "file": "mdl_magic_root_stun.xml",
+    "frames": null,
+    "path_id": 3255668911351959435,
+    "sha256": "ebd1a8a22011889cc43ef345036dedd2d0bb984ee8abafeb867b37f6011fa4f3",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/MODELS"
+  },
+  "root_stun_end": {
+    "file": "root_stun_end.bytes",
+    "frames": 30,
+    "path_id": 8014207669707375995,
+    "sha256": "663b3dd67349952bb6aea76c59757660e201bfdbd342f124a1b093752c8929ad",
+    "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID"
+  },
+  "root_stun_middle": {
+    "file": "root_stun_middle.bytes",
+    "frames": 27,
+    "path_id": -914871485521037905,
+    "sha256": "489152ad09bd2a2a6255a1b598da06b808b9737e5451b33e4b2159fe1e081883",
+    "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID"
+  },
+  "root_stun_start": {
+    "file": "root_stun_start.bytes",
+    "frames": 20,
+    "path_id": 6811855955709757332,
+    "sha256": "b07081e6b530eb315572cc7fb626b6cb2b9a9592de695636f32661235b3a614e",
+    "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID"
+  },
+  "simple_idle_anim": {
+    "file": "simple_idle_anim.bytes",
+    "frames": 100,
+    "path_id": 2756686977263080160,
+    "sha256": "56795dd9385dc0604a856ba01a5d613120dc1c9bf214021171c02ee6f3283395",
+    "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS"
+  }
+}

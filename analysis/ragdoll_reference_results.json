@@ -1,0 +1,84 @@
+{
+  "method": "independent float64 NumPy/Numba reference, not Rust execution",
+  "steps_per_case": 360,
+  "cases": [
+    {
+      "case": "center",
+      "ground_tick": 24,
+      "lying_tick": 30,
+      "ready_tick": 41,
+      "settled_tick": 47,
+      "sleeping": false,
+      "com_y": 8.254,
+      "max_edge_error": 0.119,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "right_wall",
+      "ground_tick": 25,
+      "lying_tick": 32,
+      "ready_tick": 43,
+      "settled_tick": 43,
+      "sleeping": true,
+      "com_y": 8.446,
+      "max_edge_error": 0.423,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "left_wall",
+      "ground_tick": 25,
+      "lying_tick": 32,
+      "ready_tick": 43,
+      "settled_tick": 43,
+      "sleeping": true,
+      "com_y": 8.446,
+      "max_edge_error": 0.423,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "airborne",
+      "ground_tick": 51,
+      "lying_tick": 57,
+      "ready_tick": 68,
+      "settled_tick": 73,
+      "sleeping": true,
+      "com_y": 8.457,
+      "max_edge_error": 0.083,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "poison_ko",
+      "ground_tick": 22,
+      "lying_tick": 32,
+      "ready_tick": 43,
+      "settled_tick": 43,
+      "sleeping": true,
+      "com_y": 8.249,
+      "max_edge_error": 0.129,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    },
+    {
+      "case": "heavy_down",
+      "ground_tick": 7,
+      "lying_tick": 11,
+      "ready_tick": 22,
+      "settled_tick": 39,
+      "sleeping": true,
+      "com_y": 8.256,
+      "max_edge_error": 0.099,
+      "max_floor_penetration": 0.0,
+      "max_wall_penetration": 0.0,
+      "finite": true
+    }
+  ]
+}

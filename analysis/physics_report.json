@@ -1,0 +1,1607 @@
+{
+  "params": {
+    "fps": 60,
+    "friction": 0.2,
+    "gravity": 0.4,
+    "iterations": 2
+  },
+  "colliders": 13,
+  "root_tracks": 398,
+  "root_frames": 16758,
+  "move_definitions": 1496,
+  "model_edge_sets": 430,
+  "provenance": {
+    "armed_back_roll": {
+      "source": "source_data/clips/back_roll.bytes",
+      "sha256": "8b8d47155c00136ba8e93aaf01d397e4e8b635944c82baa29d6665b656de3de6"
+    },
+    "armed_fireball_player": {
+      "source": "source_data/clips/fireball_player.bytes",
+      "sha256": "98b748c9382dd2ccbaf13752d9635f28791afc185e2e7360f3fec9d1ebe9a5bf"
+    },
+    "armed_forward_roll": {
+      "source": "source_data/clips/forward_roll.bytes",
+      "sha256": "0266ab9506e5f8db2ef86b96391bc3521f09262ec0d55a47819738588e31f507"
+    },
+    "armed_front_jump_kick": {
+      "source": "source_data/clips/front_jump_kick.bytes",
+      "sha256": "072518bfa4675b6c8383ff70e56f8b19364fead15fd6755e3efff79bd5f26e71"
+    },
+    "armed_front_kick": {
+      "source": "source_data/clips/front_kick.bytes",
+      "sha256": "884e0ffea384a0081f8b0f1419c4a249754df3b05d5b9bb3ac8bd0e5a49faa93"
+    },
+    "armed_high_kick": {
+      "source": "source_data/clips/high_kick.bytes",
+      "sha256": "32b09ed148ac74e4d74c7dc0e296385a517a282657c548bfdbf6dcca7538c6e8"
+    },
+    "armed_jump": {
+      "source": "source_data/clips/jump.bytes",
+      "sha256": "cb8050468e4d7e6986e54617b77ba3877232cd18bac68a1233a6b6236d2850cb"
+    },
+    "armed_low_kick": {
+      "source": "source_data/clips/low_kick.bytes",
+      "sha256": "129de2b4f39b961e3383d275eac37182decd828f56f4c07106b62b6ecea829c9"
+    },
+    "armed_magic_fire_aura": {
+      "source": "source_data/clips/magic_fire_aura.bytes",
+      "sha256": "2e1c1576b276ab909c94d7d8c1a91b6fd820566c9db7486253a5d540ef291348"
+    },
+    "armed_magic_fire_splash_player": {
+      "source": "source_data/clips/magic_fire_splash_player.bytes",
+      "sha256": "b350540dba1666236c1c92a8ea9c440359a103ea552cc2ffe8c0b99ba90dd0e0"
+    },
+    "armed_middle_block": {
+      "source": "source_data/clips/middle_block.bytes",
+      "sha256": "bb3f314be0515894066b9d380fbc196878f1ea4a4a4d117fa393726449122906"
+    },
+    "armed_middle_hit": {
+      "source": "source_data/clips/middle_hit.bytes",
+      "sha256": "05c8963403693764aba0af022c31359f13fde69fdb6e5b289bd83f8b48f9b335"
+    },
+    "armed_middle_hit_fall": {
+      "source": "source_data/clips/middle_hit_fall.bytes",
+      "sha256": "b6b30c49c989717084431c152093ea8994258b61dcf79826e86501536f498b16"
+    },
+    "armed_ranged_light_player": {
+      "source": "source_data/clips/ranged_light_player.bytes",
+      "sha256": "8dc93b98a79913cfb7717ce8ef6195388b7c1d79d56ed2c5d959db05f7f87108"
+    },
+    "armed_throw_forward_a": {
+      "source": "source_data/clips/throw_forward_a.bytes",
+      "sha256": "8b050d5fd589f87648a88cad472e32c038ca02127194fed46c95c6d6b95736cd"
+    },
+    "armed_throw_forward_v": {
+      "source": "source_data/clips/throw_forward_v.bytes",
+      "sha256": "30a525da6311a1582c1e7b2a13f10947050b719f8afabeff95835381f1b69ebd"
+    },
+    "armed_throw_through_the_back_a": {
+      "source": "source_data/clips/throw_through_the_back_a.bytes",
+      "sha256": "f57ef1b86029b28a6bbca2ac515b878e7d7aa8986e151bdf206568e86afc9db1"
+    },
+    "armed_throw_through_the_back_v": {
+      "source": "source_data/clips/throw_through_the_back_v.bytes",
+      "sha256": "598b2ac0654243fc5887df7af425d1e58a312604993530335c53b02819863b15"
+    },
+    "axe_double_slash": {
+      "source": "source_data/equipment/axe_double_slash.bytes",
+      "sha256": "011e7a2049be1b8f9073f9b1b977d36372a16fdc59e28190e6a4fd32336ffef9"
+    },
+    "axe_heavy_slash": {
+      "source": "source_data/equipment/axe_heavy_slash.bytes",
+      "sha256": "d6a4729e3278c4a46638cbc7880af2913274e7335a72b60013b2c75f795c6012"
+    },
+    "axe_idle": {
+      "source": "source_data/equipment/axe_idle.bytes",
+      "sha256": "155242358494d729797398708c21402db7a38b3883e4d29479cdcf910d5378fc"
+    },
+    "axe_low_slash": {
+      "source": "source_data/equipment/axe_low_slash.bytes",
+      "sha256": "9e6406377388d141cd4db710584af267238b2a3e9532655fbac79502fe2f601b"
+    },
+    "axe_slash": {
+      "source": "source_data/equipment/axe_slash.bytes",
+      "sha256": "0e6dcff7722169f011f12af59117a721fe2cf940b580722eaa2d7a597e076f82"
+    },
+    "axe_spinning_slash": {
+      "source": "source_data/equipment/axe_spinning_slash.bytes",
+      "sha256": "50bb4108b3563a96010e93f1164fa1da741f259983b1724950afd3c9aa2a62a4"
+    },
+    "axe_step_back": {
+      "source": "source_data/equipment/axe_step_back.bytes",
+      "sha256": "5216a82ab31a1610b422f00dadfeac20cd02324cbd536ee6e83fc1ed326bc360"
+    },
+    "axe_step_forward": {
+      "source": "source_data/equipment/axe_step_forward.bytes",
+      "sha256": "8885fb39a8bba45a702bcadf5c2bed511a78f236bacd132f8276ab01093fd26a"
+    },
+    "axe_super_slash": {
+      "source": "source_data/equipment/axe_super_slash.bytes",
+      "sha256": "5b17317adc0b9b7d6c5e99bd8698a3a683febd1f4132c3c9d0f324b8d9993ee0"
+    },
+    "axe_upper_slash": {
+      "source": "source_data/equipment/axe_upper_slash.bytes",
+      "sha256": "e23b7a15888cf110c5bd4cddce3943f04915c1c32dc6c938743deb01cba123d4"
+    },
+    "back_roll": {
+      "source": "source_data/clips/back_roll.bytes",
+      "sha256": "8b8d47155c00136ba8e93aaf01d397e4e8b635944c82baa29d6665b656de3de6"
+    },
+    "battle_hammers_super_slash": {
+      "source": "source_data/equipment/battle_hammers_super_slash.bytes",
+      "sha256": "346513b247817ea203bb7490db66d637afb671f8c1fe803434745cdbe2422705"
+    },
+    "big_swords_super_slash": {
+      "source": "source_data/equipment/big_swords_super_slash.bytes",
+      "sha256": "fd5f88eb98d237fd6c47dd60ac9dbdd0a5d2f2bfda527dbd9bfd2246d7a9d78c"
+    },
+    "butcher_knives_super_slash": {
+      "source": "source_data/equipment/butcher_knives_super_slash.bytes",
+      "sha256": "8ed513cc3ab9c1b619eb9ab9420497d1810cd31f13519b7c2aa3342c5f375e6a"
+    },
+    "chinese_sabers_super_slash": {
+      "source": "source_data/equipment/chinese_sabers_super_slash.bytes",
+      "sha256": "aecdeae4605ea9034c39c8f63d7cbd12a5e93963f9719f7568ace65f053df063"
+    },
+    "chinese_swords_super_slash": {
+      "source": "source_data/equipment/chinese_swords_super_slash.bytes",
+      "sha256": "d3ce855a01e69b1c99a930c256e8d0a775e28e20611d42e0d34494864066541e"
+    },
+    "claws_double_slash": {
+      "source": "source_data/equipment/claws_double_slash.bytes",
+      "sha256": "13974f5bd615eeed7c7a0ffc7bf8cd4ed57af01974972d52af15c0dc8a1d38df"
+    },
+    "claws_electro_super_slash": {
+      "source": "source_data/equipment/claws_electro_super_slash.bytes",
+      "sha256": "1ef8d6cdbbcb9502c8b9c5cdaac644db9061235daf993011a417061b9625d85c"
+    },
+    "claws_heavy_slash": {
+      "source": "source_data/equipment/claws_heavy_slash.bytes",
+      "sha256": "302f73bd9d3cd819689b12a37fdaecffa1410d025f920bdb65a0a18a9e1cfe3f"
+    },
+    "claws_idle": {
+      "source": "source_data/equipment/claws_idle.bytes",
+      "sha256": "a1060eeae4cad49640c30809293bf8f575913fc93c4f1d3b34ab50e421b6a586"
+    },
+    "claws_low_slash": {
+      "source": "source_data/equipment/claws_low_slash.bytes",
+      "sha256": "51d0975cc340c24ddbb16d5c5a0cbbd3beed62e910e7d0b44a29e183bb64746a"
+    },
+    "claws_slash": {
+      "source": "source_data/equipment/claws_slash.bytes",
+      "sha256": "a0b82ffed44ea47f6eaf61db1c513a6f136658836746c3034f13fc084ed7a3cf"
+    },
+    "claws_spinning_slash": {
+      "source": "source_data/equipment/claws_spinning_slash.bytes",
+      "sha256": "5acd52abef4d75f2929c6bfb3aeb5cdfb5e2889e1f6a2bcf887aa15437999adf"
+    },
+    "claws_super_slash": {
+      "source": "source_data/equipment/claws_super_slash.bytes",
+      "sha256": "c2c6ea33b57e0556eafa0c4ad8cbb437d555c1231e3f3adbfa1bdfc67d66efe3"
+    },
+    "claws_upper_slash": {
+      "source": "source_data/equipment/claws_upper_slash.bytes",
+      "sha256": "a02bf96af2c0dedd6593f314ace6bb039f313b2c3886a48626093186311dc496"
+    },
+    "composite_glaive_double_slash": {
+      "source": "source_data/equipment/composite_glaive_double_slash.bytes",
+      "sha256": "ab31f69242e598342457946394e721e4fddf1135d18698e27aa9d9b249c4f6b5"
+    },
+    "composite_glaive_heavy_slash": {
+      "source": "source_data/equipment/composite_glaive_heavy_slash.bytes",
+      "sha256": "ed8c871db20411bd24f8b14f5983d32ad29632babb52c65c9efea92595eeb314"
+    },
+    "composite_glaive_idle": {
+      "source": "source_data/equipment/composite_glaive_idle.bytes",
+      "sha256": "627dc3fc7209de56f2e39faa396c65336d852ddeb0e903e7fecf7e9fe68d70e5"
+    },
+    "composite_glaive_low_slash": {
+      "source": "source_data/equipment/composite_glaive_low_slash.bytes",
+      "sha256": "ea548906df7e0d800c63376d9e85f6c105c2c26b39c79115deb6f12bd3bf2274"
+    },
+    "composite_glaive_slash": {
+      "source": "source_data/equipment/composite_glaive_slash.bytes",
+      "sha256": "98385f087c2ac89280e734175f968e2bfcde22dcd93f0eed5a2fb2f81fbcc17d"
+    },
+    "composite_glaive_spinning_slash": {
+      "source": "source_data/equipment/composite_glaive_spinning_slash.bytes",
+      "sha256": "6b135ad6a86d1a88e5bd1991cedf127155033f1fd42dfac8728bcaba29f8971a"
+    },
+    "composite_glaive_super_slash": {
+      "source": "source_data/equipment/composite_glaive_super_slash.bytes",
+      "sha256": "da8fbefc85f3327ee20f4791695597b33ce0eaaf1abf78bc6c73d21d600dceec"
+    },
+    "composite_glaive_upper_slash": {
+      "source": "source_data/equipment/composite_glaive_upper_slash.bytes",
+      "sha256": "50a60e0f1e44e7004261cddfcb946c8356326c21c41f18bd8538d352e0d93245"
+    },
+    "composite_scythe_double_slash": {
+      "source": "source_data/equipment/composite_scythe_double_slash.bytes",
+      "sha256": "76f62ab07ba9caf7e5a5ef76c5c2e0345b5cd562266172d6818ddc49bdaf211c"
+    },
+    "composite_scythe_heavy_slash": {
+      "source": "source_data/equipment/composite_scythe_heavy_slash.bytes",
+      "sha256": "bf7f9fc475a5aa40a68e65c48f9b5f41dac22b2685e2adc5ad3cf76b9c5a9e48"
+    },
+    "composite_scythe_low_slash": {
+      "source": "source_data/equipment/composite_scythe_low_slash.bytes",
+      "sha256": "bef38cad53e3e3426a93ab8988538f1b0385d8b3f28bf369b9f01c0a60219c22"
+    },
+    "composite_scythe_slash": {
+      "source": "source_data/equipment/composite_scythe_slash.bytes",
+      "sha256": "d98d0a6d9459c4013b298bce8387d782b8c39802d4d0fba15ed59addd7e383e2"
+    },
+    "composite_scythe_spinning_slash": {
+      "source": "source_data/equipment/composite_scythe_spinning_slash.bytes",
+      "sha256": "5418bcd695c1a5ba61af6b99e3a790a1954763c6163dd3bf2d2e08cd8b7d87f1"
+    },
+    "composite_scythe_stance_idle": {
+      "source": "source_data/equipment/composite_scythe_stance_idle.bytes",
+      "sha256": "5062dd6c3fc161c6b2aa1c117da8b530f36ce0e7081bc525bec2bc9d3d9e6378"
+    },
+    "composite_scythe_step_back": {
+      "source": "source_data/equipment/composite_scythe_step_back.bytes",
+      "sha256": "875b75a70000ad2070c650cc6393e11394c891662b112f2a7e6ad665efcfd9cf"
+    },
+    "composite_scythe_step_forward": {
+      "source": "source_data/equipment/composite_scythe_step_forward.bytes",
+      "sha256": "542a836760efc3914eeffaa4c31ba18c63fb813fd5e161e1bc929748bce9088a"
+    },
+    "composite_scythe_super_slash": {
+      "source": "source_data/equipment/composite_scythe_super_slash.bytes",
+      "sha256": "a205d9df829b51e1101189ff9c6846aa79e1dbbd734994a15fdd9cd950c331ce"
+    },
+    "composite_scythe_upper_slash": {
+      "source": "source_data/equipment/composite_scythe_upper_slash.bytes",
+      "sha256": "10cfc497da253ab840ab973b0671516ac09f9966b41d8482e0c5f8515c4058c0"
+    },
+    "composite_spear_double_split": {
+      "source": "source_data/equipment/composite_spear_double_split.bytes",
+      "sha256": "9344df37210e8d3e601dd26aa770bb5e6b8694186b1488d560877c4a54480659"
+    },
+    "composite_spear_heavy_split": {
+      "source": "source_data/equipment/composite_spear_heavy_split.bytes",
+      "sha256": "89816be4f3246d0b6f17f5e00c2fc0f8132deac90aac3ab5de17976d71b2dd16"
+    },
+    "composite_spear_low_split": {
+      "source": "source_data/equipment/composite_spear_low_split.bytes",
+      "sha256": "86a607b0e47b69876fbee60ed727db0351568e127e54c695cfce30cdb4644bc4"
+    },
+    "composite_spear_spinning_split": {
+      "source": "source_data/equipment/composite_spear_spinning_split.bytes",
+      "sha256": "65f5096dfaac6491c9afd233039ebc4c941fe3f56753f50f3d1e2bb532fe2143"
+    },
+    "composite_spear_split": {
+      "source": "source_data/equipment/composite_spear_split.bytes",
+      "sha256": "8924c79e957c6ba41cccb0aa847911a93fc66c447c9c4ae3654ff67c78c3c70b"
+    },
+    "composite_spear_super_split": {
+      "source": "source_data/equipment/composite_spear_super_split.bytes",
+      "sha256": "a11e115d6e14e92dfdcc7f57cf94fa5529ac038dae35eb1b591d786478cdffdf"
+    },
+    "composite_spear_upper_split": {
+      "source": "source_data/equipment/composite_spear_upper_split.bytes",
+      "sha256": "dcdfbc5ffee46ea500efdf06b46bb733980a72b9b9a843a39e254914ac9d0ccb"
+    },
+    "composite_staff_super_slash": {
+      "source": "source_data/equipment/composite_staff_super_slash.bytes",
+      "sha256": "0cd401984afec38ae32e44c544d73360f779453a8947dba7f5122287938b2131"
+    },
+    "composite_sword_double_slash": {
+      "source": "source_data/equipment/composite_sword_double_slash.bytes",
+      "sha256": "450dbc77fd19661b3ddfd8aecd2e15d42b3384385b34072d274ab927449a137b"
+    },
+    "composite_sword_heavy_slash": {
+      "source": "source_data/equipment/composite_sword_heavy_slash.bytes",
+      "sha256": "2f8c6ce4c902bbd54942027c800248d32ee59959496147bb220c718c37faa254"
+    },
+    "composite_sword_idle": {
+      "source": "source_data/equipment/composite_sword_idle.bytes",
+      "sha256": "fea069a3e382fda13aa523dd5dfc9062395cb3eaebe6684adb99701b0e033ed7"
+    },
+    "composite_sword_low_slash": {
+      "source": "source_data/equipment/composite_sword_low_slash.bytes",
+      "sha256": "083db286428a2bc836c6b6529e9fca8cbc17d56abe53d8f2db9205caed1d65aa"
+    },
+    "composite_sword_slash": {
+      "source": "source_data/equipment/composite_sword_slash.bytes",
+      "sha256": "08e1c15154ed0f69253eb31d31a54c334c4fac7be5c034037248a9fd6921422b"
+    },
+    "composite_sword_spinning_slash": {
+      "source": "source_data/equipment/composite_sword_spinning_slash.bytes",
+      "sha256": "5d4f1a10c0b7e8cf8169597dd3f439230d299d011e9ff5216d21ee73172366e1"
+    },
+    "composite_sword_step_back": {
+      "source": "source_data/equipment/composite_sword_step_back.bytes",
+      "sha256": "6ea3e3eb25e9a8b0b8a4a15f3fc95fe2db16c7d06fa067c292ff7355f7f35790"
+    },
+    "composite_sword_step_forward": {
+      "source": "source_data/equipment/composite_sword_step_forward.bytes",
+      "sha256": "0e0d953dab3bf076538df397ba377ceca394479f5a5f363910342e4a470cb636"
+    },
+    "composite_sword_super_slash": {
+      "source": "source_data/equipment/composite_sword_super_slash.bytes",
+      "sha256": "e8fc773c724c969d77f18a7e1eddbebb7710c3b23387e238864587f41cfc26b2"
+    },
+    "composite_sword_upper_slash": {
+      "source": "source_data/equipment/composite_sword_upper_slash.bytes",
+      "sha256": "e36cde3f1e5fb4a3fcc59773ce9e61942df2b0c4752e8c38e8e7cb786d4aa5bc"
+    },
+    "crescent_knives_super_slash": {
+      "source": "source_data/equipment/crescent_knives_super_slash.bytes",
+      "sha256": "300f15a5abd0977b629fdf05c96bf9e4354f5e29e7ad6d8860e57225c1b7f69c"
+    },
+    "cudgel_super_slash": {
+      "source": "source_data/equipment/cudgel_super_slash.bytes",
+      "sha256": "d718ec8fc0898faf639d118cbfd245bf2604e35d8d10263b7182759b55da4ad8"
+    },
+    "daggers_double_slash": {
+      "source": "source_data/equipment/daggers_double_slash.bytes",
+      "sha256": "23401782bdbe149c8e5b9efa4d898ba23eb4e24fd49e4c78011304fbb0908503"
+    },
+    "daggers_heavy_slash": {
+      "source": "source_data/equipment/daggers_heavy_slash.bytes",
+      "sha256": "6d4fce1412bb8dd767f893116b1debee67d45958488491a3d2cf925983393146"
+    },
+    "daggers_low_slash": {
+      "source": "source_data/equipment/daggers_low_slash.bytes",
+      "sha256": "8c93fab42beefe0131361eb620ef0108c7cc6452557bdb9ccbe425e0793a59e5"
+    },
+    "daggers_slash": {
+      "source": "source_data/equipment/daggers_slash.bytes",
+      "sha256": "efd4ae8cae30c4475547d76a85c7525ae5e10657e580c40bef040ce275490e19"
+    },
+    "daggers_spinning_slash": {
+      "source": "source_data/equipment/daggers_spinning_slash.bytes",
+      "sha256": "5310856b9a6f856278d9b6c8ead4fa36419ed42415b741dbf9e5d573f6fc675e"
+    },
+    "daggers_super_slash": {
+      "source": "source_data/equipment/daggers_super_slash.bytes",
+      "sha256": "89f2e6aafc1ff2e4ffdaaaf625a503f5ac1fa906ae5c75b71422f318bf8644ec"
+    },
+    "daggers_upper_slash": {
+      "source": "source_data/equipment/daggers_upper_slash.bytes",
+      "sha256": "ec2b52318fd0ec9070082a0a81fff50f98710a6046e71eb5d56229672fe9037a"
+    },
+    "double_punch": {
+      "source": "source_data/equipment/double_punch.bytes",
+      "sha256": "256210778a58eb3083f7217364d4f094e1f2c3e2db960b4188f2643d5d76b096"
+    },
+    "double_scythe_double_slash": {
+      "source": "source_data/equipment/double_scythe_double_slash.bytes",
+      "sha256": "9db4590ae8ef702744e4bfe577fdce430ad457cd8f8ab882820f73ab89830d14"
+    },
+    "double_scythe_heavy_slash": {
+      "source": "source_data/equipment/double_scythe_heavy_slash.bytes",
+      "sha256": "4a9eb6806f3b158c84c44c3d029171b11a62d0b6e9dbc0104f3fc50c8f487025"
+    },
+    "double_scythe_slash": {
+      "source": "source_data/equipment/double_scythe_slash.bytes",
+      "sha256": "c6e5ca6792d48beb963c0beb2bd0d0352e10f68fbf99d06de24f9ed52a9fa6bd"
+    },
+    "double_scythe_super_slash": {
+      "source": "source_data/equipment/double_scythe_super_slash.bytes",
+      "sha256": "b9a7f37ca457e37e73902b8eb05649266bba6abb4272134f813c34a1c1db57e9"
+    },
+    "dual_step_back": {
+      "source": "source_data/equipment/dual_step_back.bytes",
+      "sha256": "18d58bdab7ab9f5366451f89bb9861e9705d38c538b29cc95a7d5b3d9268d35e"
+    },
+    "dual_step_forward": {
+      "source": "source_data/equipment/dual_step_forward.bytes",
+      "sha256": "4e7c2ed6fef9b8548b2e792386e23b5ea3970726a90c63b054c8f30c31a6968d"
+    },
+    "electro_hammers_super_slash": {
+      "source": "source_data/equipment/electro_hammers_super_slash.bytes",
+      "sha256": "2e534e186a85c816a8910fcb84e1c9dd51e40e3d3eb9b4aa0bf3a7b63712278d"
+    },
+    "fans_heavy_slash": {
+      "source": "source_data/equipment/fans_heavy_slash.bytes",
+      "sha256": "2c90fb2bdedd68f3b5b8f7626c49cf3aa82932228a3c5031de571a620b312a6c"
+    },
+    "fans_low_slash": {
+      "source": "source_data/equipment/fans_low_slash.bytes",
+      "sha256": "64ed93064f38473668d27a070b3bf1b1f662c2f61a57275b045a4e30ab4bc777"
+    },
+    "fans_spinning_slash": {
+      "source": "source_data/equipment/fans_spinning_slash.bytes",
+      "sha256": "b631233d0dbf733568e06319f93ad87747233cdc695b7101bdbda5dd8e98d94a"
+    },
+    "fans_super_slash": {
+      "source": "source_data/equipment/fans_super_slash.bytes",
+      "sha256": "4a1e38d3f3416a60181d8cf76c9182737467b2d23e0d3fe46d8627fb01787b4f"
+    },
+    "ffixes": {
+      "source": "source_data/equipment/ffixes.bytes",
+      "sha256": "3c64867271e69f9b88f810a0290ef5c474cd0b754e7623c051cfe6912cbd4e7d"
+    },
+    "fire_batons_heavy_slash": {
+      "source": "source_data/equipment/fire_batons_heavy_slash.bytes",
+      "sha256": "55e0f56e1e5de36aafed393e11df975772bd5e690618e85b1d333cb13ef08965"
+    },
+    "fire_batons_spinning_slash": {
+      "source": "source_data/equipment/fire_batons_spinning_slash.bytes",
+      "sha256": "90b262a5ae0280b421991101db870bf3e47721f5710e7466c7ed2dd0a2f99af1"
+    },
+    "fire_batons_super_slash": {
+      "source": "source_data/equipment/fire_batons_super_slash.bytes",
+      "sha256": "84c23cb3c93754a68f3a2a003d33714ce752cd33bc50e7db6ab38a75e6e2fd5c"
+    },
+    "fireball_player": {
+      "source": "source_data/clips/fireball_player.bytes",
+      "sha256": "98b748c9382dd2ccbaf13752d9635f28791afc185e2e7360f3fec9d1ebe9a5bf"
+    },
+    "forward_roll": {
+      "source": "source_data/clips/forward_roll.bytes",
+      "sha256": "0266ab9506e5f8db2ef86b96391bc3521f09262ec0d55a47819738588e31f507"
+    },
+    "front_jump_kick": {
+      "source": "source_data/clips/front_jump_kick.bytes",
+      "sha256": "072518bfa4675b6c8383ff70e56f8b19364fead15fd6755e3efff79bd5f26e71"
+    },
+    "front_kick": {
+      "source": "source_data/clips/front_kick.bytes",
+      "sha256": "884e0ffea384a0081f8b0f1419c4a249754df3b05d5b9bb3ac8bd0e5a49faa93"
+    },
+    "glaive_double_slash": {
+      "source": "source_data/equipment/glaive_double_slash.bytes",
+      "sha256": "eb1ba501dcedc8ac48ec43ef357353a10ae9dcd0890a0fe397d98cf15cbc8e9e"
+    },
+    "glaive_heavy_slash": {
+      "source": "source_data/equipment/glaive_heavy_slash.bytes",
+      "sha256": "116651b002036d8e1ac842cf1238786a8c9f3a2dc2e7915043cde54b55fe93dd"
+    },
+    "glaive_idle": {
+      "source": "source_data/equipment/glaive_idle.bytes",
+      "sha256": "091094942f0bbd7054a270eb102b92e7a6dd424c7b9c9c83c18b3adc3ae380ab"
+    },
+    "glaive_low_slash": {
+      "source": "source_data/equipment/glaive_low_slash.bytes",
+      "sha256": "77c53107fa4328a69f76d0db18eb7dacb9f34a7d6b536029df2e4177e5d5d4d4"
+    },
+    "glaive_slash": {
+      "source": "source_data/equipment/glaive_slash.bytes",
+      "sha256": "028239883d08773193f56c5e9cae78d0d65adc5b58e82226b6ad6e2b16c08baa"
+    },
+    "glaive_spinning_slash": {
+      "source": "source_data/equipment/glaive_spinning_slash.bytes",
+      "sha256": "a8a8c3a78f1ea6fcbc1b80da15fc4fc85dcc3d86b26a23c21a7a61c36846edf4"
+    },
+    "glaive_step_back": {
+      "source": "source_data/equipment/glaive_step_back.bytes",
+      "sha256": "e782a02e8a237dc9109ac90c4be0fc4b38426f3c3c80876fdea36b9b7e89f8b7"
+    },
+    "glaive_step_forward": {
+      "source": "source_data/equipment/glaive_step_forward.bytes",
+      "sha256": "f67e13e90b6b41f15046f440357e22e43f1aea01aed56a96a4bd8db7ee0f09ef"
+    },
+    "glaive_super_slash": {
+      "source": "source_data/equipment/glaive_super_slash.bytes",
+      "sha256": "d75cb654753cd841032e8e970d581a0df81897508faf0b0cb1728429d81164a0"
+    },
+    "glaive_upper_slash": {
+      "source": "source_data/equipment/glaive_upper_slash.bytes",
+      "sha256": "7d321b4ec7b6876b96ab39f38ed39a3b1e56176547b47bc8189e4eebced07c5f"
+    },
+    "heavy_punch": {
+      "source": "source_data/equipment/heavy_punch.bytes",
+      "sha256": "143c82a29cdfa720d306ab216133baa0d5d52a514b4043d918140dfb09525701"
+    },
+    "high_block": {
+      "source": "source_data/reactions/high_block.bytes",
+      "sha256": "302439b6210a94a32462ae8cc32553c4e840026f4a85d05a385942fe8f0c4cf2"
+    },
+    "high_block_heavy": {
+      "source": "source_data/reactions/high_block_heavy.bytes",
+      "sha256": "5390273604d69e6729d716e247ddb28fc82b91f52567d92986fa4011b26813d0"
+    },
+    "high_hit": {
+      "source": "source_data/reactions/high_hit.bytes",
+      "sha256": "3f20c37003b073fbbd1cb0ab3ee45a606324ee18246573011934be00464c63dd"
+    },
+    "high_hit_fall": {
+      "source": "source_data/reactions/high_hit_fall.bytes",
+      "sha256": "5395fc9126fe7840615c0e78f3a36886a74e55d2045075ac59d791666184d147"
+    },
+    "high_hit_fall_rat": {
+      "source": "source_data/reactions/high_hit_fall_rat.bytes",
+      "sha256": "82cc6728b914155683862257c815e825541b759b3be420f34c894c0a5eb90ca3"
+    },
+    "high_hit_heavy": {
+      "source": "source_data/reactions/high_hit_heavy.bytes",
+      "sha256": "6197659ec5c482af0f05e6a435ff436ed62c0c0213e5f358a8521beec46841a5"
+    },
+    "high_hit_long": {
+      "source": "source_data/reactions/high_hit_long.bytes",
+      "sha256": "777aac0eb2d5000654112d9e6c25a1549e129fbf8703d0e78329cd13352ba8a2"
+    },
+    "high_hit_short": {
+      "source": "source_data/reactions/high_hit_short.bytes",
+      "sha256": "e7ad1ad1271e642ae76c1d3dbfb0dd46ed4b027da9c298a9db48d13713626e62"
+    },
+    "high_kick": {
+      "source": "source_data/clips/high_kick.bytes",
+      "sha256": "32b09ed148ac74e4d74c7dc0e296385a517a282657c548bfdbf6dcca7538c6e8"
+    },
+    "high_punch": {
+      "source": "source_data/equipment/high_punch.bytes",
+      "sha256": "ee6a6cdbfdeec580efca6a705a42ef1ddee08b2ed3d0e2aca6161dfcb582f8e7"
+    },
+    "hit_electrocution": {
+      "source": "source_data/reactions/hit_electrocution.bytes",
+      "sha256": "8f675d02aed45b6827390644968458930ea9b802f97f50b96c1e046c7df744b5"
+    },
+    "hunter_double_slash": {
+      "source": "source_data/equipment/hunter_double_slash.bytes",
+      "sha256": "d2eb0ceea535a9d52bff455212ebc3d92afc7a8c4f4104a9c3e5da9866d77c6f"
+    },
+    "hunter_heavy_slash": {
+      "source": "source_data/equipment/hunter_heavy_slash.bytes",
+      "sha256": "1bca1066f682016a8792484f43479d9d60a7bbb5fec8ec96c45e1e481433a0b2"
+    },
+    "hunter_slash": {
+      "source": "source_data/equipment/hunter_slash.bytes",
+      "sha256": "f838e621be1927b74e3cd0566f148cd807ab1c420f407e9db035d182a1e7b3dd"
+    },
+    "hunter_spinning_slash": {
+      "source": "source_data/equipment/hunter_spinning_slash.bytes",
+      "sha256": "b5ad2d68abff8486b23e0265b60e66906c00bfcd3a6fc283d8a08d4ea9a5acea"
+    },
+    "hunter_super_slash": {
+      "source": "source_data/equipment/hunter_super_slash.bytes",
+      "sha256": "fcc906d7871097b6cb5fc07d1deed7af733fe65dd21849bebcb60e40425d452d"
+    },
+    "hunter_upper_slash": {
+      "source": "source_data/equipment/hunter_upper_slash.bytes",
+      "sha256": "d70c73261a05cbd65a099c149f5ce3a5e297544ec37ab5578274633952926e0e"
+    },
+    "indian_katar_spinning_punch": {
+      "source": "source_data/equipment/indian_katar_spinning_punch.bytes",
+      "sha256": "987e1a1c409d35470082ebefd3999234d7f41b8933affb59878f6d9600a55dc4"
+    },
+    "indian_katar_super_slash": {
+      "source": "source_data/equipment/indian_katar_super_slash.bytes",
+      "sha256": "3d81a718a47797a6736be60a81fbe5536d34c32096351af25abf1341f431a114"
+    },
+    "jump": {
+      "source": "source_data/clips/jump.bytes",
+      "sha256": "cb8050468e4d7e6986e54617b77ba3877232cd18bac68a1233a6b6236d2850cb"
+    },
+    "june_b": {
+      "source": "source_data/equipment/june_b.bytes",
+      "sha256": "b0c28808dd9a87065396b30d0bfb2b09942e498253dbc6bfbaaecdd77a8b5c24"
+    },
+    "june_f": {
+      "source": "source_data/equipment/june_f.bytes",
+      "sha256": "d4ed0981f2e6ba6462a342a58bff3b8c064fe02e3d582e4827a57a0e98370503"
+    },
+    "june_h": {
+      "source": "source_data/equipment/june_h.bytes",
+      "sha256": "6ea70699db4811b439d3190718fd111aca9d2c6f7a085318a08e27a37c68acc3"
+    },
+    "june_lo": {
+      "source": "source_data/equipment/june_lo.bytes",
+      "sha256": "0bb08fffc9d8a5ae75874ed15789ee9babb68ea474976cf881392e3981c496b9"
+    },
+    "june_sl": {
+      "source": "source_data/equipment/june_sl.bytes",
+      "sha256": "1b00f8d51b9c41389b2ed09409d20d61b2db08b847e8f99a4970536f7119082c"
+    },
+    "june_sp": {
+      "source": "source_data/equipment/june_sp.bytes",
+      "sha256": "1adeec0d63a55f8a8b5321af53b34d05bb532636884c6191372211f6b0e5a174"
+    },
+    "june_su": {
+      "source": "source_data/equipment/june_su.bytes",
+      "sha256": "b9ba4c336de4e1ce5cdbbe76fbe56a0201658b89b1cc561958a479e3c13ec586"
+    },
+    "june_up": {
+      "source": "source_data/equipment/june_up.bytes",
+      "sha256": "09af8f448332061511c1e8f37a8db07e2873634125d74b370f170f516c7aea55"
+    },
+    "katana_double_slash": {
+      "source": "source_data/equipment/katana_double_slash.bytes",
+      "sha256": "78bfb8fd1e66d49379002d30488be57e088c2f4b6ada1539fd4163c5754737ec"
+    },
+    "katana_heavy_slash": {
+      "source": "source_data/equipment/katana_heavy_slash.bytes",
+      "sha256": "332e2d1896122a8be7f31db4063f1775c30cf71ac13839fa5a8928f7e1327dfd"
+    },
+    "katana_idle": {
+      "source": "source_data/equipment/katana_idle.bytes",
+      "sha256": "9167870d33005bd9a30b091e7bbda719334ba81c9a5a3f6708047f0e0820e0f7"
+    },
+    "katana_low_slash": {
+      "source": "source_data/equipment/katana_low_slash.bytes",
+      "sha256": "666d12dfd2c48e1676f2c3dfeeb51a595f8b6701d9d85110c3f83f2e5f43209e"
+    },
+    "katana_slash": {
+      "source": "source_data/equipment/katana_slash.bytes",
+      "sha256": "83c7b7289febfbf4c75a05e5dcf99254f667a65f659686927c415f177313df3e"
+    },
+    "katana_spinning_slash": {
+      "source": "source_data/equipment/katana_spinning_slash.bytes",
+      "sha256": "80b0a922e456ee301ee41a2aaf2fe26a782ac3f54aa7118a992eb1d3b1fdce97"
+    },
+    "katana_step_back": {
+      "source": "source_data/equipment/katana_step_back.bytes",
+      "sha256": "65f9439deb5119aa0147f82e6eb88356e9d53c6f9545d52dbacc424cac0e8f5a"
+    },
+    "katana_step_forward": {
+      "source": "source_data/equipment/katana_step_forward.bytes",
+      "sha256": "8223116bf3e4a4f53581768590c4e3c0993b9dfdbdd6c6cfd30ded778d4e0884"
+    },
+    "katana_super_slash": {
+      "source": "source_data/equipment/katana_super_slash.bytes",
+      "sha256": "815572a29de4db7e225e91641babc1796388eb44421262688ab7114a02d03952"
+    },
+    "katana_upper_slash": {
+      "source": "source_data/equipment/katana_upper_slash.bytes",
+      "sha256": "8f4f8beb96a24e0a6c795061e9b72e24fe4d53ea0afcab92e5b72ee00237c101"
+    },
+    "katar_challenge2_high_punch": {
+      "source": "source_data/equipment/katar_challenge2_high_punch.bytes",
+      "sha256": "c5ebc5a196265ab84e8a58c450fed388de71e4006c0d1c3393aee1118dca708f"
+    },
+    "katar_challenge2_low_punch": {
+      "source": "source_data/equipment/katar_challenge2_low_punch.bytes",
+      "sha256": "751e9ad8ce4d4cd38e8ef7dafa2b0b249234cbe20332fafdd434c25f01f48333"
+    },
+    "katar_challenge2_super_slash": {
+      "source": "source_data/equipment/katar_challenge2_super_slash.bytes",
+      "sha256": "5c54d7c16a42e6f87a2e6bb00cc3630cffca9faf193fc46bb959ea19deed22a4"
+    },
+    "keris_super_slash": {
+      "source": "source_data/equipment/keris_super_slash.bytes",
+      "sha256": "5aa2c2daba64bb9f07da8ec81ae72a1519e0c67258e5f5e0a4857c7083796a27"
+    },
+    "kick_sp": {
+      "source": "source_data/equipment/kick_sp.bytes",
+      "sha256": "faa4281730ccb4deb3a5cf7f9f354f46cff2425ecedec8b1906171b3760f2e2a"
+    },
+    "kick_up": {
+      "source": "source_data/equipment/kick_up.bytes",
+      "sha256": "710d1f0179bbfd6813d08e88c102149975893eb81677c090043078fef26f6d89"
+    },
+    "knives_double_slash": {
+      "source": "source_data/equipment/knives_double_slash.bytes",
+      "sha256": "187b95401eb27b7be68f23f6c32c840071359bc8142a2101ecd3b6aa38ef9484"
+    },
+    "knives_heavy_slash": {
+      "source": "source_data/equipment/knives_heavy_slash.bytes",
+      "sha256": "9d6f2fce12f93aedd27ee1c11a6ae5dfcc836c324897f2be56732b79b5016f2c"
+    },
+    "knives_low_slash": {
+      "source": "source_data/equipment/knives_low_slash.bytes",
+      "sha256": "5112d36e6068c8524972acf853ec011d8ea7c7bc45481005acd0c25cfc729d3e"
+    },
+    "knives_slash": {
+      "source": "source_data/equipment/knives_slash.bytes",
+      "sha256": "e46891f96be853274ad616a94ddb79ff037bf2ef32ee5f149b51cc013cfef543"
+    },
+    "knives_spinning_slash": {
+      "source": "source_data/equipment/knives_spinning_slash.bytes",
+      "sha256": "9e7bc203fb7dcc5ae5c773f77e603045fced033574715a0b01a06ba2000a778d"
+    },
+    "knives_super_slash": {
+      "source": "source_data/equipment/knives_super_slash.bytes",
+      "sha256": "e4eb5e9f39872d71419c1d4a2c20f78e84309e9e12168c8eb3a977bb3fb130ad"
+    },
+    "knives_upper_slash": {
+      "source": "source_data/equipment/knives_upper_slash.bytes",
+      "sha256": "524fc3a6bf34bcd5ba87e37e6145145e01ae12d3fbb4eebc00abe6c260e1af85"
+    },
+    "knobsticks_super_slash": {
+      "source": "source_data/equipment/knobsticks_super_slash.bytes",
+      "sha256": "6165daab1220f31da35764619f86436c62b1f89010efbe3854ef2c22389e8a07"
+    },
+    "knuckles_super_slash": {
+      "source": "source_data/equipment/knuckles_super_slash.bytes",
+      "sha256": "bc00c98a0a4f72f900efa65632ca1f95a6149921a951a1280d0aa2f345d34bba"
+    },
+    "kusarigama_double_slash": {
+      "source": "source_data/equipment/kusarigama_double_slash.bytes",
+      "sha256": "0bdf2506d2489a7fed57cbeca6c65f0b1f66c36d7433c6e996df3bfa6592d7dd"
+    },
+    "kusarigama_heavy_slash": {
+      "source": "source_data/equipment/kusarigama_heavy_slash.bytes",
+      "sha256": "36c20686f046e2881673ee50a65bdb8d87f75a12205f728d5072ef1d5bdc6931"
+    },
+    "kusarigama_low_slash": {
+      "source": "source_data/equipment/kusarigama_low_slash.bytes",
+      "sha256": "bc63356524547b07c9d6cdcae0ed74fa12dd66ae0e55c6b97c51e5c7ceb8dd22"
+    },
+    "kusarigama_slash": {
+      "source": "source_data/equipment/kusarigama_slash.bytes",
+      "sha256": "3f6eaef66aabfcd8c0dfcd0330acf7323e13b28ea179b9959eef736a2c4b9ded"
+    },
+    "kusarigama_spinning_slash": {
+      "source": "source_data/equipment/kusarigama_spinning_slash.bytes",
+      "sha256": "6b2f050efa63b9d90bf3366e726fb9624d93dfcf8d710c086cd4e9ae0271bb66"
+    },
+    "kusarigama_super_slash": {
+      "source": "source_data/equipment/kusarigama_super_slash.bytes",
+      "sha256": "ea611af90c3c0d9068840b081cf9fc702db37c51ee1a24f16c3737360891a6a8"
+    },
+    "kusarigama_upper_slash": {
+      "source": "source_data/equipment/kusarigama_upper_slash.bytes",
+      "sha256": "50ca995288bf4f79b33194e198f0486ad4f4c4148e67b6742355f039c1cd1024"
+    },
+    "laido_katana_basic_slash_1": {
+      "source": "source_data/equipment/laido_katana_basic_slash_1.bytes",
+      "sha256": "4c5868a8a6a84458bee3a9760438820e3aade8ab617e368b11791928f9d139bf"
+    },
+    "laido_katana_basic_slash_3": {
+      "source": "source_data/equipment/laido_katana_basic_slash_3.bytes",
+      "sha256": "e50d3798bf65adb4ba7d27acca7ed72ad3f2847e5168e1d857523f0b5c2449dc"
+    },
+    "laido_katana_heavy_slash": {
+      "source": "source_data/equipment/laido_katana_heavy_slash.bytes",
+      "sha256": "3f480a2aa69ccfcb309d4ad1dd82ada51ba494f5bb476e17d8544135f7354d2c"
+    },
+    "laido_katana_idle": {
+      "source": "source_data/equipment/laido_katana_idle.bytes",
+      "sha256": "e44028fce8b6ea4586731abe60c6997fd447911fd5e91580f463eac025924085"
+    },
+    "laido_katana_low_slash_2": {
+      "source": "source_data/equipment/laido_katana_low_slash_2.bytes",
+      "sha256": "6b4ba7f500e06ef6e2f981c12493cb92bfe8809756464c7cda22cf986649a103"
+    },
+    "laido_katana_spinning_slash_1": {
+      "source": "source_data/equipment/laido_katana_spinning_slash_1.bytes",
+      "sha256": "ab8a599fe70c34caac7b53697f6c7933ac350957603405099eca61e60c293619"
+    },
+    "laido_katana_step_back": {
+      "source": "source_data/equipment/laido_katana_step_back.bytes",
+      "sha256": "5802a4e6f492c79a43f5b923d71993db20e20801a0c1bb28286ad1132b716275"
+    },
+    "laido_katana_step_forward": {
+      "source": "source_data/equipment/laido_katana_step_forward.bytes",
+      "sha256": "31b2a7d25525837ad727f88fcdba421d7b38d17aa70713d3f7cb2b36e0823fd5"
+    },
+    "laido_katana_super_slash_4": {
+      "source": "source_data/equipment/laido_katana_super_slash_4.bytes",
+      "sha256": "b9ce9d2b25d059e89dbab9d177492c7a6bdb22536739cdb6c8b3c3f7a086b282"
+    },
+    "laido_katana_upper_slash": {
+      "source": "source_data/equipment/laido_katana_upper_slash.bytes",
+      "sha256": "3d01bb8886db3caefa27ead98fe0886ae6fdf20f6a42ee4c67b4cbdb06038c71"
+    },
+    "light_katana_double_slash": {
+      "source": "source_data/equipment/light_katana_double_slash.bytes",
+      "sha256": "a58923650fce2b22ed3a5a8d2fac0996ea4d7c14500fa57fe83e81afcdb67d08"
+    },
+    "light_katana_low_slash": {
+      "source": "source_data/equipment/light_katana_low_slash.bytes",
+      "sha256": "b6ddd1dcaf598d14ed18c29557ef32d1661cf9cae693f376be535ad296a62ef9"
+    },
+    "light_katana_slash": {
+      "source": "source_data/equipment/light_katana_slash.bytes",
+      "sha256": "505e7b650b78933b50f2bae0428b83a9121565a50083990040fbc92e31a693bc"
+    },
+    "light_katana_super_slash": {
+      "source": "source_data/equipment/light_katana_super_slash.bytes",
+      "sha256": "6041a88c829ffa69564e4ecaff34fc34ebd919afa273a8f48219b31dac980506"
+    },
+    "low_block_heavy": {
+      "source": "source_data/reactions/low_block_heavy.bytes",
+      "sha256": "5aacdee1503a01b6f4d42c520c3f6182651c1354be0bf0ad6e401d39b84522ac"
+    },
+    "low_hit": {
+      "source": "source_data/reactions/low_hit.bytes",
+      "sha256": "e16349d25472b65bd4d3efa39d8e979690f4d9347a287d9b90f5faf0afc5e36a"
+    },
+    "low_hit_heavy": {
+      "source": "source_data/reactions/low_hit_heavy.bytes",
+      "sha256": "24f982e82b8a6bc12ffe91421cab1fcbc84c2aba859219097b751e80ecae9858"
+    },
+    "low_kick": {
+      "source": "source_data/clips/low_kick.bytes",
+      "sha256": "129de2b4f39b961e3383d275eac37182decd828f56f4c07106b62b6ecea829c9"
+    },
+    "low_punch": {
+      "source": "source_data/equipment/low_punch.bytes",
+      "sha256": "86390590c8fda11aa4b13175229c5b4b799115f47febb889cef8335192bccdd9"
+    },
+    "lowpull_hit_heavy": {
+      "source": "source_data/reactions/lowpull_hit_heavy.bytes",
+      "sha256": "075b05ebcf28fad95ab87d2b5a63a50f2d1dde9db89fb23817168e82e229a2b0"
+    },
+    "lynx_do_sl": {
+      "source": "source_data/equipment/lynx_do_sl.bytes",
+      "sha256": "b4ff67b30d28e0e4ed248daca78963f8895f0c04b8b4d96e7b660b75c3599c51"
+    },
+    "lynx_hs": {
+      "source": "source_data/equipment/lynx_hs.bytes",
+      "sha256": "b26fba19c188fb617968375d834e742f084c368f629e94b5f53137f7c2545d20"
+    },
+    "lynx_lo": {
+      "source": "source_data/equipment/lynx_lo.bytes",
+      "sha256": "fb09a4dd3c67f6ea3cb72b34c4b710982d89efaa9db34faad42dc178676084f4"
+    },
+    "lynx_sha": {
+      "source": "source_data/equipment/lynx_sha.bytes",
+      "sha256": "2f789b5fd76c58ae5f9733b31e2b6d90669a49a2f70ea0360a13438cb04e7370"
+    },
+    "lynx_sl": {
+      "source": "source_data/equipment/lynx_sl.bytes",
+      "sha256": "b4ff67b30d28e0e4ed248daca78963f8895f0c04b8b4d96e7b660b75c3599c51"
+    },
+    "lynx_sp": {
+      "source": "source_data/equipment/lynx_sp.bytes",
+      "sha256": "d603b563de9b33f3e520a0f8d85b3af4ebe98b883103a61c014269590611f624"
+    },
+    "lynx_su": {
+      "source": "source_data/equipment/lynx_su.bytes",
+      "sha256": "008f7d13658b092760638260d1574591e3ad94e86327171c8d4a0fc99f99516b"
+    },
+    "lynx_up": {
+      "source": "source_data/equipment/lynx_up.bytes",
+      "sha256": "001eecd35f0ab3bde3ad85d9ae0ade0050d05cc92200ff448552299e8b4d14c1"
+    },
+    "machete_super_slash": {
+      "source": "source_data/equipment/machete_super_slash.bytes",
+      "sha256": "15a95f87b5d7bcba3085f7b38bbfe8743b256f01a973f150cb64d74ddcdb34a1"
+    },
+    "magari_yari_super_slash": {
+      "source": "source_data/equipment/magari_yari_super_slash.bytes",
+      "sha256": "0ebbf5c90a4c3637b27e1b006897a880f1d506e8421a060a72a0cfa7329b26ec"
+    },
+    "magic_fire_aura": {
+      "source": "source_data/clips/magic_fire_aura.bytes",
+      "sha256": "2e1c1576b276ab909c94d7d8c1a91b6fd820566c9db7486253a5d540ef291348"
+    },
+    "magic_fire_splash_player": {
+      "source": "source_data/clips/magic_fire_splash_player.bytes",
+      "sha256": "b350540dba1666236c1c92a8ea9c440359a103ea552cc2ffe8c0b99ba90dd0e0"
+    },
+    "magic_toxic_cloud_hit": {
+      "source": "source_data/reactions/magic_toxic_cloud_hit.bytes",
+      "sha256": "597e8ee1fc505a422d5d963e20232cb46eda936ed14bb8e14a949cd3aa477343"
+    },
+    "middle_block": {
+      "source": "source_data/reactions/middle_block.bytes",
+      "sha256": "bb3f314be0515894066b9d380fbc196878f1ea4a4a4d117fa393726449122906"
+    },
+    "middle_block_heavy": {
+      "source": "source_data/reactions/middle_block_heavy.bytes",
+      "sha256": "ce1ef76dc312fb0c43663554fb5521c8a68e140fa4f04b54189d82be64f0d94a"
+    },
+    "middle_hit": {
+      "source": "source_data/reactions/middle_hit.bytes",
+      "sha256": "05c8963403693764aba0af022c31359f13fde69fdb6e5b289bd83f8b48f9b335"
+    },
+    "middle_hit_fall": {
+      "source": "source_data/reactions/middle_hit_fall.bytes",
+      "sha256": "b6b30c49c989717084431c152093ea8994258b61dcf79826e86501536f498b16"
+    },
+    "middle_hit_heavy": {
+      "source": "source_data/reactions/middle_hit_heavy.bytes",
+      "sha256": "02427309009e24ef117a7fd25993b73104a1fe839abb6741cc36786b73ab294f"
+    },
+    "middle_hit_short": {
+      "source": "source_data/reactions/middle_hit_short.bytes",
+      "sha256": "668aaa167e71272202bfea3fc48c8724ee0b0e7e5c895dad1609e7dee9159004"
+    },
+    "mind_suffocation": {
+      "source": "source_data/reactions/mind_suffocation.bytes",
+      "sha256": "71744cc84d7fde1fa943750e37a3dc4d29bc7cd80d7dfc39d0e417966d6536fa"
+    },
+    "naginata_super_slash": {
+      "source": "source_data/equipment/naginata_super_slash.bytes",
+      "sha256": "8f7143da39051191562d427d93dc716ecefa128708968bbdcc7bb12d4c77feed"
+    },
+    "ninja_sword_super_slash": {
+      "source": "source_data/equipment/ninja_sword_super_slash.bytes",
+      "sha256": "04c5ae1b0cf0b885035b92e449a883fceafbd306c472418569e22c1e0394e010"
+    },
+    "nonna_back": {
+      "source": "source_data/equipment/nonna_back.bytes",
+      "sha256": "3800f9862162afb0d46099a27dff64a373ac70bbda328cfcbe5acf875299d692"
+    },
+    "nonna_forward": {
+      "source": "source_data/equipment/nonna_forward.bytes",
+      "sha256": "eddd2324ef0391275c0bd7af5957e7c5c7fe18a86bf7cb4e740c7fdd74eb5fe6"
+    },
+    "nonna_heavy": {
+      "source": "source_data/equipment/nonna_heavy.bytes",
+      "sha256": "22199ff7b5ed283730728ec32cc319002df985aac1ef79ebcefe9455d527073e"
+    },
+    "nonna_low": {
+      "source": "source_data/equipment/nonna_low.bytes",
+      "sha256": "0f73a4f901c791107511c66c71a8ea8d8c41643c84acc8efd27404f43a22bfb4"
+    },
+    "nonna_slash": {
+      "source": "source_data/equipment/nonna_slash.bytes",
+      "sha256": "67a312a6550659f7389fe64ed5be80c7f8dbcab9e3f0cac7b370a4208b129a84"
+    },
+    "nonna_spinning": {
+      "source": "source_data/equipment/nonna_spinning.bytes",
+      "sha256": "74889e9737eb930bcacf6340922a455b5c046ec8849679aa9e8f36827b44da5e"
+    },
+    "nonna_sslash": {
+      "source": "source_data/equipment/nonna_sslash.bytes",
+      "sha256": "c6742a65bfc67e046cb65f176f218e18a42b198099ba56f78129677239bb8407"
+    },
+    "nonna_super_fail": {
+      "source": "source_data/equipment/nonna_super_fail.bytes",
+      "sha256": "481d2b68722883359ca4fe9b28507d23310f33b4fb62729adbc8841abd84ccd3"
+    },
+    "nonna_upper": {
+      "source": "source_data/equipment/nonna_upper.bytes",
+      "sha256": "cb858ed39a68f9108c001fe60b944795929e38d8d788fff006ea57e93ed9f438"
+    },
+    "nunchaku_double_slash": {
+      "source": "source_data/equipment/nunchaku_double_slash.bytes",
+      "sha256": "e153f5c3858f38b7e2fb9cadba49a3742fc2e3dd4cdff0006ae8c0fe46c26e09"
+    },
+    "nunchaku_heavy_slash": {
+      "source": "source_data/equipment/nunchaku_heavy_slash.bytes",
+      "sha256": "ea828ce162745d8d3a3ba804a6869e39da3e102b67d90be4e042dbe7a23dc0af"
+    },
+    "nunchaku_low_slash": {
+      "source": "source_data/equipment/nunchaku_low_slash.bytes",
+      "sha256": "11e81cfd9fc7722d1b856c8a821c927a8bca832d359e148ad3f5e96bc3aa57c6"
+    },
+    "nunchaku_slash": {
+      "source": "source_data/equipment/nunchaku_slash.bytes",
+      "sha256": "b55b787f9f05ecf179bdf45ea0d6a435e4d4c188e75f2ed4a228f30c6b0327c4"
+    },
+    "nunchaku_spinning_slash": {
+      "source": "source_data/equipment/nunchaku_spinning_slash.bytes",
+      "sha256": "0f295e1b3ae0c0ca984963096ec4242f49cfc76e416b9e2b79d2f5963a03f62c"
+    },
+    "nunchaku_super_slash": {
+      "source": "source_data/equipment/nunchaku_super_slash.bytes",
+      "sha256": "c29459107713f8797a16f3b2917c605c5b5e5be06feeed2d3882e65b149d5bbe"
+    },
+    "nunchaku_upper_slash": {
+      "source": "source_data/equipment/nunchaku_upper_slash.bytes",
+      "sha256": "ea9a6976362798b5dce8c167200a745541f0b7043dc37e7645e2a138dcf82689"
+    },
+    "one_handed_sword_double_slash": {
+      "source": "source_data/equipment/one_handed_sword_double_slash.bytes",
+      "sha256": "bb821a9d43ebb232ed57a4c23bf9f5b75579b9b84cd21a7949560a11032988ee"
+    },
+    "one_handed_sword_heavy_slash": {
+      "source": "source_data/equipment/one_handed_sword_heavy_slash.bytes",
+      "sha256": "c5eaff1d0a1acc850d5e453f377732e37e1fedbc4776f28055b7f33c98928e27"
+    },
+    "one_handed_sword_idle": {
+      "source": "source_data/equipment/one_handed_sword_idle.bytes",
+      "sha256": "a0cf633dd0e460a15441ee30314cb3cc35807779f7d871fdce656d1e18f89cb0"
+    },
+    "one_handed_sword_low_slash": {
+      "source": "source_data/equipment/one_handed_sword_low_slash.bytes",
+      "sha256": "fa3fa6506f615190be8cdca4dc7dd362ef707206659b2efbc3924ea64f41fa6a"
+    },
+    "one_handed_sword_slash": {
+      "source": "source_data/equipment/one_handed_sword_slash.bytes",
+      "sha256": "2c33c324066a8624229ec79a6091157b8bab48fe323942dabebe7af18eccd0b4"
+    },
+    "one_handed_sword_spinning_slash": {
+      "source": "source_data/equipment/one_handed_sword_spinning_slash.bytes",
+      "sha256": "d7b4124324e85faea979e0e9cbb790f85d1ff68b430cfa83ecfabdd872935a56"
+    },
+    "one_handed_sword_step_back": {
+      "source": "source_data/equipment/one_handed_sword_step_back.bytes",
+      "sha256": "56fe42cb5a42fd166171cbede14231a7d828000c14ff31deb2c92e8a19c0ba04"
+    },
+    "one_handed_sword_step_forward": {
+      "source": "source_data/equipment/one_handed_sword_step_forward.bytes",
+      "sha256": "26fb8522052c9ec9f59d0bafa05337d4f4e8dda609bf0dc922ac4ce372dbcb32"
+    },
+    "one_handed_sword_super_slash": {
+      "source": "source_data/equipment/one_handed_sword_super_slash.bytes",
+      "sha256": "8efc9b56812cfdcc92eeb0e233e60a76e574e52bd5eabfbe939deb6177bc6f02"
+    },
+    "one_handed_sword_upper_slash": {
+      "source": "source_data/equipment/one_handed_sword_upper_slash.bytes",
+      "sha256": "ca583eb8108492e6c74c049ec6cf398a24eba57d12b625082d42ef56b8616edc"
+    },
+    "overhead_block": {
+      "source": "source_data/reactions/overhead_block.bytes",
+      "sha256": "777a1f67eb2abc88d82132328a45c6d8399f4846842fd85cf177f0fbdf26a8b2"
+    },
+    "overhead_block_heavy": {
+      "source": "source_data/reactions/overhead_block_heavy.bytes",
+      "sha256": "8fe1c4fa56c43845360ac91711c9b384db60b7481ef0dabe7a0e1c631b9928f0"
+    },
+    "overhead_hit": {
+      "source": "source_data/reactions/overhead_hit.bytes",
+      "sha256": "b85e3fbbb9e2587fe66fc2cb3b5eefe939d088ae5cc0f1dd959e834bb6cf4d26"
+    },
+    "overhead_hit_fall": {
+      "source": "source_data/reactions/overhead_hit_fall.bytes",
+      "sha256": "8723bd807fc0b818fbc37b6c5edfdd6ac7af73513f14de8d81d1ea7f0a52c492"
+    },
+    "overhead_hit_heavy": {
+      "source": "source_data/reactions/overhead_hit_heavy.bytes",
+      "sha256": "3fd1fb1e55411c59bfe96abcd800fc59d69355449b34af95e73f17207417d7a2"
+    },
+    "power_fists_double_punch": {
+      "source": "source_data/equipment/power_fists_double_punch.bytes",
+      "sha256": "5ec65cc4d6713b362a751e020865025f9d120ddcfd1dac2c5d5e2a13e52d01eb"
+    },
+    "power_fists_heavy_punch": {
+      "source": "source_data/equipment/power_fists_heavy_punch.bytes",
+      "sha256": "3cce16231974bc188f26fa7b2015859b6af5929594bad51590e7d4aefc93fad4"
+    },
+    "power_fists_high_punch": {
+      "source": "source_data/equipment/power_fists_high_punch.bytes",
+      "sha256": "87a68d8e73ea975106f903cd52e617945a5d31c6c3debfeb525fe71e98cc1b81"
+    },
+    "power_fists_low_punch": {
+      "source": "source_data/equipment/power_fists_low_punch.bytes",
+      "sha256": "bcb384896d14c93d9bbedda83f259a67a3a8912e69ed09dca6fb1f4387c9b825"
+    },
+    "power_fists_spinning_slash": {
+      "source": "source_data/equipment/power_fists_spinning_slash.bytes",
+      "sha256": "c5ddbad0e3da87cf8d1a56fb6294ccd14e60c7a83e7e5d2214303ce8dc2e7f97"
+    },
+    "power_fists_super_slash": {
+      "source": "source_data/equipment/power_fists_super_slash.bytes",
+      "sha256": "661e4c8c50d14c7db103c09ec19bd26565e822f75839b0d439ab319a543627dd"
+    },
+    "power_fists_upper_cut": {
+      "source": "source_data/equipment/power_fists_upper_cut.bytes",
+      "sha256": "2b80c5250670bb87f6bd668a9e30d581f3df5eb077e083870039393d13a6cf68"
+    },
+    "ranged_blaster_player": {
+      "source": "source_data/equipment/ranged_blaster_player.bytes",
+      "sha256": "5b75e2f6970aeef66a17bef9db67f0ff049f8bf6eef4530fc1de1b096cbe9677"
+    },
+    "ranged_circular_saw_player": {
+      "source": "source_data/equipment/ranged_circular_saw_player.bytes",
+      "sha256": "7c8532db486d07ce3390f090ef51eee7f03852e8de34feb4dbd76f9e10aae3f6"
+    },
+    "ranged_heavy_player": {
+      "source": "source_data/equipment/ranged_heavy_player.bytes",
+      "sha256": "c54430bdf40b9c9a49e6c010eb5de34de6cb38c1e789477b1fc8f5c1ba0b6577"
+    },
+    "ranged_light_player": {
+      "source": "source_data/equipment/ranged_light_player.bytes",
+      "sha256": "8dc93b98a79913cfb7717ce8ef6195388b7c1d79d56ed2c5d959db05f7f87108"
+    },
+    "real_back": {
+      "source": "source_data/equipment/real_back.bytes",
+      "sha256": "3ad38dcf9f55a35c36f71e17cb0d9ab2ab16f0464ac5ee4c979779fbf5d5e9f1"
+    },
+    "real_forward": {
+      "source": "source_data/equipment/real_forward.bytes",
+      "sha256": "f3385ca0dde32519d211191898804891cfd6dd2b5d2e0c3e7a43ba6caaf0fb51"
+    },
+    "real_giant": {
+      "source": "source_data/equipment/real_giant.bytes",
+      "sha256": "cd687e6ce1d6484e31e7ac7f90118781d40ae4a54d5a6427a1d671585b2e23a5"
+    },
+    "real_heavy": {
+      "source": "source_data/equipment/real_heavy.bytes",
+      "sha256": "048bfc3e235f79262e760499e96d0ff778adbc8717577fe35518c381ef46e752"
+    },
+    "real_low": {
+      "source": "source_data/equipment/real_low.bytes",
+      "sha256": "34bf50aa73a8eef28a25edafb81e25657f50c5b14e05f873f7e86ef2d0e15dcd"
+    },
+    "real_punch": {
+      "source": "source_data/equipment/real_punch.bytes",
+      "sha256": "22d2bba6aa8b1e6bf3a1ca6c2b26a72bcdd862d0bb2bb148d9e0d1bdaddabfe1"
+    },
+    "real_punchan": {
+      "source": "source_data/equipment/real_punchan.bytes",
+      "sha256": "29370f94e73d334865bd5a389b9d40338ec89e37fcb0cdfe07323de6a604748a"
+    },
+    "real_up": {
+      "source": "source_data/equipment/real_up.bytes",
+      "sha256": "e9c9e1b54cb3003f3569ec4e8ef773368353a04379d9ede1601ab6242757d5ad"
+    },
+    "rif_heavy": {
+      "source": "source_data/equipment/rif_heavy.bytes",
+      "sha256": "ede8cede4310d4d9e4f0efacdf5e99e284dac62b8a62d20334a71feea2807b3a"
+    },
+    "rif_low": {
+      "source": "source_data/equipment/rif_low.bytes",
+      "sha256": "80c2be7cfa2d29475282166ee902544b1fee3c23d290ee637eb902ab1aec7068"
+    },
+    "rif_slash": {
+      "source": "source_data/equipment/rif_slash.bytes",
+      "sha256": "485071fe7d8e42b42bd6a823f27b414f234265b84d4ed0bafce842f82c952681"
+    },
+    "rif_spinning": {
+      "source": "source_data/equipment/rif_spinning.bytes",
+      "sha256": "59508c90d91d5432cc1a01813e961d532ab8ae50b2710967cb38f498d21baa97"
+    },
+    "rif_super": {
+      "source": "source_data/equipment/rif_super.bytes",
+      "sha256": "7f9aad7e3a4d660e9f45fca22a7a2699867a89777b6085a8943329ed46faf4cd"
+    },
+    "rif_up": {
+      "source": "source_data/equipment/rif_up.bytes",
+      "sha256": "56d77ec29281aea0b56760355309752efa28aee046d6fcc2c3a142c2d6fc1be3"
+    },
+    "rifle_double_slash": {
+      "source": "source_data/equipment/rifle_double_slash.bytes",
+      "sha256": "70c0b19c0b3f858fd0d6556ebc476707c11b4dbea149a779d5970b50b96407d1"
+    },
+    "rifle_heavy_slash": {
+      "source": "source_data/equipment/rifle_heavy_slash.bytes",
+      "sha256": "92a9ee0fbc5db7aace8a58a850a04764152979b98123c57e666c1f531af06242"
+    },
+    "rifle_low_slash": {
+      "source": "source_data/equipment/rifle_low_slash.bytes",
+      "sha256": "7087adc1467917ae07495f1064462a2f7ecddc15470f6c220d8406b2e98ae8bc"
+    },
+    "rifle_slash": {
+      "source": "source_data/equipment/rifle_slash.bytes",
+      "sha256": "1d6bd417fff8958d57d4e1ef6ead30b4654053af1202789da59bd5d7da01b92c"
+    },
+    "rifle_spinning_slash": {
+      "source": "source_data/equipment/rifle_spinning_slash.bytes",
+      "sha256": "1e590930882a78d4b4d5fee208301e1628621c880a00d9b5bc56113790792da6"
+    },
+    "rifle_upper_slash": {
+      "source": "source_data/equipment/rifle_upper_slash.bytes",
+      "sha256": "49db781ffd01a8bd3e0a765bd3c4f709fa57c6defc47647c8abe6fd4a07e6167"
+    },
+    "root_hit": {
+      "source": "source_data/reactions/root_hit.bytes",
+      "sha256": "b4636e42b8848dad7520e715b34d967089d9459d5419617cfdf5660eab8aede5"
+    },
+    "sai_double_jump_spit": {
+      "source": "source_data/equipment/sai_double_jump_spit.bytes",
+      "sha256": "5bcaf178ebd601d484fe49a1a98abac1f84dfd0051fd394ac426d58c38dcd47a"
+    },
+    "sai_double_spit": {
+      "source": "source_data/equipment/sai_double_spit.bytes",
+      "sha256": "3bcbbadc23ef5924750cd3a3444bab75c84914b1313b9b89ef81bcb4f9057927"
+    },
+    "sai_heavy_spit": {
+      "source": "source_data/equipment/sai_heavy_spit.bytes",
+      "sha256": "69fcf8f57b1dc2ce1ddcd21fc83f6e86832d57ebb413b80d5f9a86b4ed252935"
+    },
+    "sai_low_spit": {
+      "source": "source_data/equipment/sai_low_spit.bytes",
+      "sha256": "aa09a34d8f0155e70de75edcc97b1ecf94c08364e95551e655fe8cf160760ac2"
+    },
+    "sai_spinning_spit": {
+      "source": "source_data/equipment/sai_spinning_spit.bytes",
+      "sha256": "0c6c5980490cf0ce8bc33cb3a7bdfc51264d93dee3d377fc8f9e887829de753d"
+    },
+    "sai_spit": {
+      "source": "source_data/equipment/sai_spit.bytes",
+      "sha256": "f1f3692cf22ae779796ca66385a1c70825ae70ef9856fd446e8a9802622d4839"
+    },
+    "sai_upper_spit": {
+      "source": "source_data/equipment/sai_upper_spit.bytes",
+      "sha256": "5662520cc0505d424c4027bed4d211447b45d781ecde05de6d4a5e7d0ff3b984"
+    },
+    "scythe_super_slash": {
+      "source": "source_data/equipment/scythe_super_slash.bytes",
+      "sha256": "849b986e0e82316c0c1e5e4f40a119ed4091847aecb0048de00ddd36336d9fc6"
+    },
+    "sf3_guandao_slash_1": {
+      "source": "source_data/equipment/sf3_guandao_slash_1.bytes",
+      "sha256": "a4fb7a05ecbfec8119c7db3154f65339d47c2ab51f6f909bcbb8ff4a213eebd8"
+    },
+    "sf3_guandao_slash_3": {
+      "source": "source_data/equipment/sf3_guandao_slash_3.bytes",
+      "sha256": "107fabda2f38d6260e471a43574a781ee19b259f38b6b73e3ed022ff0b0991cc"
+    },
+    "sf3_guandao_super_2_slash_5": {
+      "source": "source_data/equipment/sf3_guandao_super_2_slash_5.bytes",
+      "sha256": "3fc62a8f5c8e9dc273f6c7099f86b37d0c449f1551c04ae913bff65f79c93a00"
+    },
+    "sf3_guandao_upper_slash": {
+      "source": "source_data/equipment/sf3_guandao_upper_slash.bytes",
+      "sha256": "f55399e883ef05d9510a28a73a2771e7c40c8076fa1e7aa844c343c2ce2ffe2c"
+    },
+    "sf3_spear_heavy_slash": {
+      "source": "source_data/equipment/sf3_spear_heavy_slash.bytes",
+      "sha256": "b7ac2c9a272e961d23a2e130ede6b67b158e7ba9ec71ebb0a147d3cb626e78ab"
+    },
+    "sf3_spear_low_slash": {
+      "source": "source_data/equipment/sf3_spear_low_slash.bytes",
+      "sha256": "9a6a7f31bb487dbb617ec3b7a3c8df19133f3d1d3531f1479c6925ac80d2896c"
+    },
+    "sf3_spear_slash_1": {
+      "source": "source_data/equipment/sf3_spear_slash_1.bytes",
+      "sha256": "c49fdabdd2487ae0c90684dd87dd9c1a6c639f3786321a5f94dce30f59a71879"
+    },
+    "sf3_spear_slash_2": {
+      "source": "source_data/equipment/sf3_spear_slash_2.bytes",
+      "sha256": "bb0c0bf6dec46f5a25a41ee2b4b20b0c466b2dc0a30edf86ebf6bb51fd36ec35"
+    },
+    "sf3_spear_spinning_slash": {
+      "source": "source_data/equipment/sf3_spear_spinning_slash.bytes",
+      "sha256": "313233e82c50589e332a0385ae8f38e6669809f72bc2e1432541e0eb9bde4b1f"
+    },
+    "sf3_spear_super_1_slash_3": {
+      "source": "source_data/equipment/sf3_spear_super_1_slash_3.bytes",
+      "sha256": "84a039d8354bddf89043411ce5011bf8f5121866f53a668da577c6728b5de9d6"
+    },
+    "sf3_spear_upper_slash": {
+      "source": "source_data/equipment/sf3_spear_upper_slash.bytes",
+      "sha256": "1d140ca4fec1cb01f9bd56ca5b1f245d88361dce0bc5c5885d2cf4d9982dfe22"
+    },
+    "sfa_guandao_heavy_slash": {
+      "source": "source_data/equipment/sfa_guandao_heavy_slash.bytes",
+      "sha256": "ecfd1667dfb5b4db7c83ad610c06d4e493e7142b2426d4558482090cd2adadc3"
+    },
+    "sfa_guandao_low_slash_3": {
+      "source": "source_data/equipment/sfa_guandao_low_slash_3.bytes",
+      "sha256": "a76ba7fc1fb71c84d7c0985580593b720b51c32513370d1c5db6767ed1e43238"
+    },
+    "sfa_guandao_spinning_slash_4": {
+      "source": "source_data/equipment/sfa_guandao_spinning_slash_4.bytes",
+      "sha256": "e7045968eb7aaa2c4f642e2dcb0e641a8817dc102cdd681f2b2d3fbb0aad091f"
+    },
+    "shadow_real": {
+      "source": "source_data/equipment/shadow_real.bytes",
+      "sha256": "9af0e08624ef3b37afcdf5c353f8ab0b9e87e4d1c795430c4b95b899bcb19ca2"
+    },
+    "shadow_real_spin": {
+      "source": "source_data/equipment/shadow_real_spin.bytes",
+      "sha256": "529ea6a6746e5424386e1d2ad54a9bc6cdd6b0d48b5ec505afecff4c8eea4004"
+    },
+    "sharp_tonfa_super_slash": {
+      "source": "source_data/equipment/sharp_tonfa_super_slash.bytes",
+      "sha256": "1a4aafbc8c55cbb185111e147465d943c600895da2b8164fe1f4adda0fb1fefc"
+    },
+    "shogun_double_slash": {
+      "source": "source_data/equipment/shogun_double_slash.bytes",
+      "sha256": "62a18ca7e6987050faaf3d4c2839d6102c552a46f8e87c5af655ed643e74b6d3"
+    },
+    "shogun_super_slash": {
+      "source": "source_data/equipment/shogun_super_slash.bytes",
+      "sha256": "f662c88696958cbcab952c5c273c9c6620b3d05600f51d84423c7cc03991fca6"
+    },
+    "shuang_gou_super_slash": {
+      "source": "source_data/equipment/shuang_gou_super_slash.bytes",
+      "sha256": "3033f3aa46a982cfb70de4c58cc1767cbaf351a19f37da6242ce6ce8160099a3"
+    },
+    "sickles_double_slash": {
+      "source": "source_data/equipment/sickles_double_slash.bytes",
+      "sha256": "83d553ac3028400dfd569de60ac397b5c5f4a042ac2ada7d5d15f02497afdbf6"
+    },
+    "sickles_heavy_slash": {
+      "source": "source_data/equipment/sickles_heavy_slash.bytes",
+      "sha256": "64d37b5683fe6897128e8e0878584ebadbd5321a4ac4246d192155c0b308e0cd"
+    },
+    "sickles_low_slash": {
+      "source": "source_data/equipment/sickles_low_slash.bytes",
+      "sha256": "025d12aee4a36da9ec23da1a05a80b000f9156f3f27907bffd52b0b019eb9bc8"
+    },
+    "sickles_slash": {
+      "source": "source_data/equipment/sickles_slash.bytes",
+      "sha256": "19e0e1c07ab87dfbc04fb510e2e82586a68a6e49a8c04a71e2a09b491f5fe89b"
+    },
+    "sickles_spinning_slash": {
+      "source": "source_data/equipment/sickles_spinning_slash.bytes",
+      "sha256": "2e756c1e211744dfee29e07e0e203a11080f975fe8d6e8a84ecec3092dad5a1e"
+    },
+    "sickles_super_slash": {
+      "source": "source_data/equipment/sickles_super_slash.bytes",
+      "sha256": "08edc1a72370be468fd346631ca702ffdfc425bec82b43d6788a6f6cbff32782"
+    },
+    "sickles_upper_slash": {
+      "source": "source_data/equipment/sickles_upper_slash.bytes",
+      "sha256": "77da5ecd10577bf4c3e9cdd01b47fa689e6c839795d29bdd7627641c49d9e3b8"
+    },
+    "silver_glaive_super_slash": {
+      "source": "source_data/equipment/silver_glaive_super_slash.bytes",
+      "sha256": "660a043e70f5f74afd63972ccd6de0f17e125952e4ade2318cfbe68dcfd89d5c"
+    },
+    "spear_idle": {
+      "source": "source_data/equipment/spear_idle.bytes",
+      "sha256": "0aec4c7e5226abfba83332ad3062d0516f9851101840c85dafa6308248fa47ed"
+    },
+    "spear_step_back": {
+      "source": "source_data/equipment/spear_step_back.bytes",
+      "sha256": "06b96352dc44de6702a3eb788411c9e6974eb6b796b9d688d4882ba203e1660b"
+    },
+    "spear_step_forward": {
+      "source": "source_data/equipment/spear_step_forward.bytes",
+      "sha256": "bb34bac9854141ac9598c251a297bc269634cb0b9616d198f9f4f939f27d8cae"
+    },
+    "spinning_hit": {
+      "source": "source_data/reactions/spinning_hit.bytes",
+      "sha256": "1f74a8267b98c0b286d67018efc9646a9ada89b48f6d4602e3fc5c3e4e53fa87"
+    },
+    "spinning_hit_fall": {
+      "source": "source_data/reactions/spinning_hit_fall.bytes",
+      "sha256": "034cec395a7585cfce1adc50e50f99f7db11dd60cc3ebdd2f1ab4bb6c69d6273"
+    },
+    "spinning_hit_heavy": {
+      "source": "source_data/reactions/spinning_hit_heavy.bytes",
+      "sha256": "7a8de70c3239becee435e2f3a59e38995f4fd117daef6f341e22e21f6818b429"
+    },
+    "spinning_punch": {
+      "source": "source_data/equipment/spinning_punch.bytes",
+      "sha256": "03a10130729a88a8d534190e374ba005c04c36de3cd22e14f6ce78cfe3fe72f1"
+    },
+    "staff_double_slash": {
+      "source": "source_data/equipment/staff_double_slash.bytes",
+      "sha256": "0d271ee464a59e915358319069b2255f58eb28bda8538e6522dc4c2d637dddaf"
+    },
+    "staff_heavy_slash": {
+      "source": "source_data/equipment/staff_heavy_slash.bytes",
+      "sha256": "ed6a4443f1e928208647f79e7f2dcdd26ece8134d897f32aca7162c6f8852284"
+    },
+    "staff_idle": {
+      "source": "source_data/equipment/staff_idle.bytes",
+      "sha256": "27b50e31ffc127a3c3138bbf2829bc32b2f332dfebd4fe6dc8c81a1b9d00224c"
+    },
+    "staff_low_slash": {
+      "source": "source_data/equipment/staff_low_slash.bytes",
+      "sha256": "a272d6f748bd1b0c643a25fff12968b822e1f7883059c61b0520cc807f5c3efe"
+    },
+    "staff_slash": {
+      "source": "source_data/equipment/staff_slash.bytes",
+      "sha256": "5716cd7196fdffa93d837e64a465c7fb2f3325b5362d89a32155fa2502c0ae38"
+    },
+    "staff_spinning_slash": {
+      "source": "source_data/equipment/staff_spinning_slash.bytes",
+      "sha256": "f03af4ddc0c100435b282b4474837e1793edb80bdbe8e87afa1119bb92bd13d7"
+    },
+    "staff_step_back": {
+      "source": "source_data/equipment/staff_step_back.bytes",
+      "sha256": "fe48cd7b16665619aaf37b1b13dc864329f6ab49863d2e31b7e6a56713255df2"
+    },
+    "staff_step_forward": {
+      "source": "source_data/equipment/staff_step_forward.bytes",
+      "sha256": "c5394ed8c4182c9bd0cd4088334234898484a834a6472badefaf44a0f4cfe70f"
+    },
+    "staff_super_slash": {
+      "source": "source_data/equipment/staff_super_slash.bytes",
+      "sha256": "a05c2333fcc8d42c252d85f4146894f350dc2a55e0806c37f281eebf86f5e0cb"
+    },
+    "staff_upper_slash": {
+      "source": "source_data/equipment/staff_upper_slash.bytes",
+      "sha256": "6ac9bb5a07bc378511b61987589314e5a77f6a53d0cfb7dc0284c9369b778403"
+    },
+    "stance_idle": {
+      "source": "source_data/clips/stance_idle.bytes",
+      "sha256": "798450158864ac4bb1388e0bec1dda7bc97bc7eff4cedae11be9e9d0eb898513"
+    },
+    "steel_claws_super_slash": {
+      "source": "source_data/equipment/steel_claws_super_slash.bytes",
+      "sha256": "44479ba8bff87217fecb4b74bdc2b638247f88aeaf1bb85289d96d818f8a5838"
+    },
+    "step_back": {
+      "source": "source_data/equipment/step_back.bytes",
+      "sha256": "9f9bba295473101ea5a3635be6a300fcfc24a577f8b3cdb277ff26d84c3a80e7"
+    },
+    "step_forward": {
+      "source": "source_data/equipment/step_forward.bytes",
+      "sha256": "18ef16bd166f18abed39d4ac91d835559384a3c5d9db224e3c8a5958763ced60"
+    },
+    "sticks_double_slash": {
+      "source": "source_data/equipment/sticks_double_slash.bytes",
+      "sha256": "07b8f495c6661488552357634efeaa810bb781790e1bdc44436d9793af7a50ab"
+    },
+    "sticks_heavy_slash": {
+      "source": "source_data/equipment/sticks_heavy_slash.bytes",
+      "sha256": "39dfa39ab593dad3b684f27054b51426d1c9643fe721a7af34fa2464729eb7ce"
+    },
+    "sticks_low_slash": {
+      "source": "source_data/equipment/sticks_low_slash.bytes",
+      "sha256": "42cc77256996a849f7fce0d60a782360a7d53a7cf838d55f7e103f48ac92af5b"
+    },
+    "sticks_slash": {
+      "source": "source_data/equipment/sticks_slash.bytes",
+      "sha256": "bd85cd5a6192f5b2b696c32e390509e51af899f525ba0c564e6dc789edaf5f4c"
+    },
+    "sticks_spinning_slash": {
+      "source": "source_data/equipment/sticks_spinning_slash.bytes",
+      "sha256": "a8fbf1fc8dbf0aa64affafc7bbe63847a5b690b030093666fe947cd7564bfd5f"
+    },
+    "sticks_super_slash": {
+      "source": "source_data/equipment/sticks_super_slash.bytes",
+      "sha256": "16856e37977a9c3a574968ea610a2b3b33d78ff107f7627b10e28efa8b9031f3"
+    },
+    "sticks_upper_slash": {
+      "source": "source_data/equipment/sticks_upper_slash.bytes",
+      "sha256": "cc81f88ca26e4e093e2f86dafd24541282222b91952cc44e5c2e3336542918be"
+    },
+    "sweep_block": {
+      "source": "source_data/reactions/sweep_block.bytes",
+      "sha256": "509bf15e624fd65a4c3a2b04a9ec69a6389e5551ef87f3735333fa8ddb752d4a"
+    },
+    "sweep_hit": {
+      "source": "source_data/reactions/sweep_hit.bytes",
+      "sha256": "8446275ffe438f420f828bf171b9a57291fc50ef853ee80a43db9d4e074f9969"
+    },
+    "sweep_hit_fall": {
+      "source": "source_data/reactions/sweep_hit_fall.bytes",
+      "sha256": "07bac1eec5e405b77272b0cbaa79bf8069523815d2807ecbb088ec81737b65e0"
+    },
+    "sweep_hit_heavy": {
+      "source": "source_data/reactions/sweep_hit_heavy.bytes",
+      "sha256": "ce7bedad8cb46ec2ab74d093de4e730d9c8413ae864d11806c4e7e2c33b02dc0"
+    },
+    "swords_double_slash": {
+      "source": "source_data/equipment/swords_double_slash.bytes",
+      "sha256": "6910a2c365168cc863d4dbe7e5ddf510843e8cbb2b1782448c886b399d2e49a7"
+    },
+    "swords_heavy_slash": {
+      "source": "source_data/equipment/swords_heavy_slash.bytes",
+      "sha256": "42ba50c4868cf709d1344c9265b8d97cfaed2b13ce4c87f6766903a23ec318ac"
+    },
+    "swords_low_slash": {
+      "source": "source_data/equipment/swords_low_slash.bytes",
+      "sha256": "837a5c7cbc9242a7efe7985600240b7b8642720ebb13af5d2e9e3a91b0d8f2cc"
+    },
+    "swords_slash": {
+      "source": "source_data/equipment/swords_slash.bytes",
+      "sha256": "f984d4e25d69954802ca9d5190da340257c80f74e01378172a9d1aa391eeb9fc"
+    },
+    "swords_spinning_slash": {
+      "source": "source_data/equipment/swords_spinning_slash.bytes",
+      "sha256": "a37be45c5ea5de7844ea75e6c6b1f1086c58cb5f0135c18ebfdedeaa972463ee"
+    },
+    "swords_super_slash": {
+      "source": "source_data/equipment/swords_super_slash.bytes",
+      "sha256": "6810e8be5ce50a88dad84eeb7660d9ab92552b69dbb209b94c3998278109e5fa"
+    },
+    "swords_upper_slash": {
+      "source": "source_data/equipment/swords_upper_slash.bytes",
+      "sha256": "7b961e83336a51aa4d7a89ad6abb0506eaf243d37d8a425f17c3686190a1f69d"
+    },
+    "throw_forward_a": {
+      "source": "source_data/clips/throw_forward_a.bytes",
+      "sha256": "8b050d5fd589f87648a88cad472e32c038ca02127194fed46c95c6d6b95736cd"
+    },
+    "throw_forward_v": {
+      "source": "source_data/clips/throw_forward_v.bytes",
+      "sha256": "30a525da6311a1582c1e7b2a13f10947050b719f8afabeff95835381f1b69ebd"
+    },
+    "throw_through_the_back_a": {
+      "source": "source_data/clips/throw_through_the_back_a.bytes",
+      "sha256": "f57ef1b86029b28a6bbca2ac515b878e7d7aa8986e151bdf206568e86afc9db1"
+    },
+    "throw_through_the_back_v": {
+      "source": "source_data/clips/throw_through_the_back_v.bytes",
+      "sha256": "598b2ac0654243fc5887df7af425d1e58a312604993530335c53b02819863b15"
+    },
+    "titan_giant_sword_double_slash": {
+      "source": "source_data/equipment/titan_giant_sword_double_slash.bytes",
+      "sha256": "213f666d5f8113d3f464656897de0b9a5ec6c4f8d5f3a5eba31193e249e4d3ad"
+    },
+    "titan_giant_sword_heavy_slash": {
+      "source": "source_data/equipment/titan_giant_sword_heavy_slash.bytes",
+      "sha256": "8aa69e9b4dff36fd6150c97cbb2bad3423dc16f1f14adc4eb142c5909d976415"
+    },
+    "titan_giant_sword_idle": {
+      "source": "source_data/equipment/titan_giant_sword_idle.bytes",
+      "sha256": "93411b1497ca8e87410a04697e911fa9b4e3297b5ed80a4dd1ea692f957ffbde"
+    },
+    "titan_giant_sword_low_slash": {
+      "source": "source_data/equipment/titan_giant_sword_low_slash.bytes",
+      "sha256": "d2385c7eb398c9511b19b84c681a136e61f33e461cda59d87b1baf3f74d36da9"
+    },
+    "titan_giant_sword_slash": {
+      "source": "source_data/equipment/titan_giant_sword_slash.bytes",
+      "sha256": "7548fa118fc2fbcce820ea4fbaf9d18d1b5497c71e5188ec1c4187cc2c83a5c3"
+    },
+    "titan_giant_sword_spinning_slash": {
+      "source": "source_data/equipment/titan_giant_sword_spinning_slash.bytes",
+      "sha256": "24da9a9e2c0695b0271c50f54891e69efe62d42d5aea7b12eed72f2d4c2ef9d7"
+    },
+    "titan_giant_sword_step_back": {
+      "source": "source_data/equipment/titan_giant_sword_step_back.bytes",
+      "sha256": "8a3c0e605cbb06110099d9b13eb4cde5f992238e3055f0cea7187caeb747defc"
+    },
+    "titan_giant_sword_step_forward": {
+      "source": "source_data/equipment/titan_giant_sword_step_forward.bytes",
+      "sha256": "d51674744805d58f8318ccec5690ce3bdc4379e3d9d5e2ee2def4f1dad8a3253"
+    },
+    "titan_giant_sword_super_slash": {
+      "source": "source_data/equipment/titan_giant_sword_super_slash.bytes",
+      "sha256": "091acacfb56ae26f44f9438f18206e167d6a185cacde27c12f7532c505b16824"
+    },
+    "titan_giant_sword_upper_slash": {
+      "source": "source_data/equipment/titan_giant_sword_upper_slash.bytes",
+      "sha256": "d3fe4c606af01fcad4556c29b28f9b2ca3a3194d8bea90fadb7707161e6f8d38"
+    },
+    "titan_headblow": {
+      "source": "source_data/equipment/titan_headblow.bytes",
+      "sha256": "41ed129ce44b9c3bec27d56234ca4493493b25f39df3613e3fd324d960b7f764"
+    },
+    "titan_kick": {
+      "source": "source_data/equipment/titan_kick.bytes",
+      "sha256": "584a14c18baea3eea50b47e3b5434694570cda5bf3fdb5b3fbcdf14ea5903584"
+    },
+    "titan_low_kick": {
+      "source": "source_data/equipment/titan_low_kick.bytes",
+      "sha256": "13af10710e546b37cd3467475b133516071cf84636f9c993da8a2c05d873fe96"
+    },
+    "titan_throw_forward_a": {
+      "source": "source_data/equipment/titan_throw_forward_a.bytes",
+      "sha256": "13907e8be98b46674405b6cf984809e097df775c5103b4d14fcd3e35750881c2"
+    },
+    "tonfa_double_slash": {
+      "source": "source_data/equipment/tonfa_double_slash.bytes",
+      "sha256": "78d785b28b25252897b35c409efdb54d8b38212191d36be2e1b090cbbc631125"
+    },
+    "tonfa_heavy_slash": {
+      "source": "source_data/equipment/tonfa_heavy_slash.bytes",
+      "sha256": "4f2231c384dbe671beaa4abf4a95d4b7f211aaa2e5adb81b3e61c773b5983117"
+    },
+    "tonfa_idle": {
+      "source": "source_data/equipment/tonfa_idle.bytes",
+      "sha256": "783b084b93becdf1f73b91eca07d9780549022112916734b079bb537cfce756e"
+    },
+    "tonfa_low_slash": {
+      "source": "source_data/equipment/tonfa_low_slash.bytes",
+      "sha256": "651e161fe74a983cf83b861df6b6b69eb744751a3feb351741036695135f8adb"
+    },
+    "tonfa_slash": {
+      "source": "source_data/equipment/tonfa_slash.bytes",
+      "sha256": "9d22d74d0b7c4f89dc816d2f306e9866afdec69331e1b88ca4b2aa5d6e284d08"
+    },
+    "tonfa_spinning_slash": {
+      "source": "source_data/equipment/tonfa_spinning_slash.bytes",
+      "sha256": "5078c34f1eb1db18e9d50ad211edd3c3816872edcac592334c442e2e00cd6158"
+    },
+    "tonfa_step_back": {
+      "source": "source_data/equipment/tonfa_step_back.bytes",
+      "sha256": "0277db3263e338f4c503e85be630a369cfaeb1b8608872c9fb6b09aefcd398d6"
+    },
+    "tonfa_step_forward": {
+      "source": "source_data/equipment/tonfa_step_forward.bytes",
+      "sha256": "4939fec6935b1395f31ce7e763bd4602abed92694a1cedd694109857a5fef0ba"
+    },
+    "tonfa_upper_slash": {
+      "source": "source_data/equipment/tonfa_upper_slash.bytes",
+      "sha256": "fcc6fc3576b7f30f12b1ce2108c6e187f818bae08dfb8b075427506030ff8548"
+    },
+    "trident_super_spit": {
+      "source": "source_data/equipment/trident_super_spit.bytes",
+      "sha256": "62c0c9dd4214ff0d96df5cf288557b7a42c53b4c4c584401b19041091ad4ac0e"
+    },
+    "two_hand_double_slash": {
+      "source": "source_data/equipment/two_hand_double_slash.bytes",
+      "sha256": "cb8bd448c0272ae4a4e258c7a94cbf1dc4331acdcbca89ea95a79cd9535e2524"
+    },
+    "two_hand_heavy_slash": {
+      "source": "source_data/equipment/two_hand_heavy_slash.bytes",
+      "sha256": "975a8af8a9d1eebcb13b0de0673109d3a62f9df789878ad77ae7de1d1429edfd"
+    },
+    "two_hand_low_slash": {
+      "source": "source_data/equipment/two_hand_low_slash.bytes",
+      "sha256": "43fc0e1fdd953f6e5678f2013edb9c58a1e3aba0c9459aa7edec57306643f91e"
+    },
+    "two_hand_slash": {
+      "source": "source_data/equipment/two_hand_slash.bytes",
+      "sha256": "a360e6684806bfd80563c4f41b1179c34ac2067ecb48e1de1ff97efd53764dcd"
+    },
+    "two_hand_spinning_slash": {
+      "source": "source_data/equipment/two_hand_spinning_slash.bytes",
+      "sha256": "036ebfe2709436f1ef6fb7d42eafde5f1022651bfb7b7215f3f5ad9fa7c9c168"
+    },
+    "two_hand_super_slash": {
+      "source": "source_data/equipment/two_hand_super_slash.bytes",
+      "sha256": "0a222bc66346ff1e0c9a361c34b72baa12402e50a309a4c54dd7f2a4cbdde147"
+    },
+    "two_hand_upper_slash": {
+      "source": "source_data/equipment/two_hand_upper_slash.bytes",
+      "sha256": "59f5ce3715a52fa22eb8c1de07ef4e2a1782c142002686c8efbc1debb212dddd"
+    },
+    "two_handed_blunt_super_slash": {
+      "source": "source_data/equipment/two_handed_blunt_super_slash.bytes",
+      "sha256": "6e1932f936337a97148550198d3e3fb8de66635eb0a5835fd951cc49a56c6abd"
+    },
+    "two_handed_blunt_upper_slash": {
+      "source": "source_data/equipment/two_handed_blunt_upper_slash.bytes",
+      "sha256": "b3b20a49fdd0b544618aeccb7465771d6a14167f99beb0bf1abe33ff1ad9f682"
+    },
+    "upper_cut": {
+      "source": "source_data/equipment/upper_cut.bytes",
+      "sha256": "cf5a2ca8d87124dea58eafeaeb632f7791c402ce5072fc0178dd75d807048ffd"
+    },
+    "wanderer_staff_super_slash": {
+      "source": "source_data/equipment/wanderer_staff_super_slash.bytes",
+      "sha256": "40d445efa23035c3a6a64933c310ab86eba2bbc83a29b3406d1416f60d38dcff"
+    }
+  }
+}

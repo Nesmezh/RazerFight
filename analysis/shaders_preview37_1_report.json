@@ -1,0 +1,659 @@
+{
+  "original_objects": 73,
+  "decoded_tables": 73,
+  "nonempty_tables": 72,
+  "program_blocks": 152,
+  "glsl_records": 718,
+  "unique_glsl": 619,
+  "recovered": [
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 7,
+      "sha256": "39aa693f44a58b5b29f7f6d8ef48b3a28ee26614affb86c422b32fb47713e815",
+      "bytes": 21124,
+      "file": "39aa693f44a58b5b29f7f6d8ef48b3a28ee26614affb86c422b32fb47713e815.bin",
+      "name": "Legacy Shaders/Diffuse",
+      "programs": [
+        {
+          "platform": 5,
+          "directory_entries": 18,
+          "file": "15a913929b43a6c84eff8dd383c3b5228a1818224774b5dde8071716960287df.program.bin",
+          "bytes": 68776,
+          "sha256": "15a913929b43a6c84eff8dd383c3b5228a1818224774b5dde8071716960287df",
+          "glsl": [
+            {
+              "file": "bbde3ab540b7badf24d123742be74dd3fa8c008a1cb88c0133274d371de0c29b.glsl",
+              "bytes": 2565,
+              "sha256": "bbde3ab540b7badf24d123742be74dd3fa8c008a1cb88c0133274d371de0c29b"
+            },
+            {
+              "file": "086db04047b2d8e6cbb202193066c4efa17b5a4de982a975001c2a28225cbb4d.glsl",
+              "bytes": 4086,
+              "sha256": "086db04047b2d8e6cbb202193066c4efa17b5a4de982a975001c2a28225cbb4d"
+            },
+            {
+              "file": "fed9e8f95a0ab3b4fd5c47d0ebaeee6c45dd739df13e52e1cbab495b08faafef.glsl",
+              "bytes": 4360,
+              "sha256": "fed9e8f95a0ab3b4fd5c47d0ebaeee6c45dd739df13e52e1cbab495b08faafef"
+            },
+            {
+              "file": "34db14650cf4ba2a4bfe80cfefd5539228e04d4f2f8190cbc870a49dc1f51633.glsl",
+              "bytes": 5872,
+              "sha256": "34db14650cf4ba2a4bfe80cfefd5539228e04d4f2f8190cbc870a49dc1f51633"
+            },
+            {
+              "file": "bbde3ab540b7badf24d123742be74dd3fa8c008a1cb88c0133274d371de0c29b.glsl",
+              "bytes": 2565,
+              "sha256": "bbde3ab540b7badf24d123742be74dd3fa8c008a1cb88c0133274d371de0c29b"
+            },
+            {
+              "file": "06d7dcdd4f1c03ac10fe0e07045ea11183984cadf2a45a002ea39fb820729200.glsl",
+              "bytes": 5408,
+              "sha256": "06d7dcdd4f1c03ac10fe0e07045ea11183984cadf2a45a002ea39fb820729200"
+            },
+            {
+              "file": "fed9e8f95a0ab3b4fd5c47d0ebaeee6c45dd739df13e52e1cbab495b08faafef.glsl",
+              "bytes": 4360,
+              "sha256": "fed9e8f95a0ab3b4fd5c47d0ebaeee6c45dd739df13e52e1cbab495b08faafef"
+            },
+            {
+              "file": "93ea7f6e101672f75ec0ccc703d5906354edc6f951f8389de507a463d8976c03.glsl",
+              "bytes": 7465,
+              "sha256": "93ea7f6e101672f75ec0ccc703d5906354edc6f951f8389de507a463d8976c03"
+            },
+            {
+              "file": "e7db2ce6728aa6048c59f892938459b76d1793606b38c8f81f78d1ac098bbf9c.glsl",
+              "bytes": 3854,
+              "sha256": "e7db2ce6728aa6048c59f892938459b76d1793606b38c8f81f78d1ac098bbf9c"
+            },
+            {
+              "file": "4f0e6a610e3acc750523e19697daf573b989a2abf74a7b411578f074b5c884b5.glsl",
+              "bytes": 2539,
+              "sha256": "4f0e6a610e3acc750523e19697daf573b989a2abf74a7b411578f074b5c884b5"
+            },
+            {
+              "file": "869bf2101af0d6ca033e75cf1841d5c59af8449e5067aaa1f7c93fae9a8f5d1b.glsl",
+              "bytes": 3859,
+              "sha256": "869bf2101af0d6ca033e75cf1841d5c59af8449e5067aaa1f7c93fae9a8f5d1b"
+            },
+            {
+              "file": "acf4abfc73d4b054e9da151787b383ced47876c9e20d6caca213fc25a132bbd0.glsl",
+              "bytes": 3675,
+              "sha256": "acf4abfc73d4b054e9da151787b383ced47876c9e20d6caca213fc25a132bbd0"
+            },
+            {
+              "file": "c0defc8b203c57300c8556ee34cfb8e2b0a417c3f58809ae5453ac40dc47adad.glsl",
+              "bytes": 3238,
+              "sha256": "c0defc8b203c57300c8556ee34cfb8e2b0a417c3f58809ae5453ac40dc47adad"
+            },
+            {
+              "file": "22ef713683a1eae473f8bc0c384f0b8592f38569a8af68ebfe6bcaa350b0ba54.glsl",
+              "bytes": 2617,
+              "sha256": "22ef713683a1eae473f8bc0c384f0b8592f38569a8af68ebfe6bcaa350b0ba54"
+            },
+            {
+              "file": "75767573f2b6a83cf12203dbe8ed7a5516c9d81d552a77191d8b0b44ab31a13e.glsl",
+              "bytes": 4148,
+              "sha256": "75767573f2b6a83cf12203dbe8ed7a5516c9d81d552a77191d8b0b44ab31a13e"
+            },
+            {
+              "file": "133c5ca0da67651dd932fc2f8bb3ef3197568504d92dc89460c0d26c7cae0925.glsl",
+              "bytes": 2617,
+              "sha256": "133c5ca0da67651dd932fc2f8bb3ef3197568504d92dc89460c0d26c7cae0925"
+            },
+            {
+              "file": "a5f57cb03eaf47ed6b3ea79974cc3dad22c683d85b3e849b02f4efe6791fc230.glsl",
+              "bytes": 4077,
+              "sha256": "a5f57cb03eaf47ed6b3ea79974cc3dad22c683d85b3e849b02f4efe6791fc230"
+            }
+          ]
+        },
+        {
+          "platform": 9,
+          "directory_entries": 28,
+          "file": "1e4e69844e862bf666a302dacbb67e67fb1834fc331b08d047ee5f46a352d8cf.program.bin",
+          "bytes": 88560,
+          "sha256": "1e4e69844e862bf666a302dacbb67e67fb1834fc331b08d047ee5f46a352d8cf",
+          "glsl": [
+            {
+              "file": "eb010e18e1253c23d9fab7d93717cd27464f2f91dc1266b4f695257a7ee99b0c.glsl",
+              "bytes": 3248,
+              "sha256": "eb010e18e1253c23d9fab7d93717cd27464f2f91dc1266b4f695257a7ee99b0c"
+            },
+            {
+              "file": "f6676473f93089e6d7f5026724ad802008be1cce1017ee353ac50dad71f0e208.glsl",
+              "bytes": 4760,
+              "sha256": "f6676473f93089e6d7f5026724ad802008be1cce1017ee353ac50dad71f0e208"
+            },
+            {
+              "file": "2439e3c2b7513a13a5ce19d0c15fc46fb690fe0bcdd7ac959724dcf471d1d23f.glsl",
+              "bytes": 5179,
+              "sha256": "2439e3c2b7513a13a5ce19d0c15fc46fb690fe0bcdd7ac959724dcf471d1d23f"
+            },
+            {
+              "file": "97db97c0ac424cefffa54b10c456d4a1f9f161661ea3c4685a79c8ccce6ab1a8.glsl",
+              "bytes": 6687,
+              "sha256": "97db97c0ac424cefffa54b10c456d4a1f9f161661ea3c4685a79c8ccce6ab1a8"
+            },
+            {
+              "file": "eb010e18e1253c23d9fab7d93717cd27464f2f91dc1266b4f695257a7ee99b0c.glsl",
+              "bytes": 3248,
+              "sha256": "eb010e18e1253c23d9fab7d93717cd27464f2f91dc1266b4f695257a7ee99b0c"
+            },
+            {
+              "file": "b21d916afd7cf4ccc31f23131be31a4670d52af1fa0cdc47e4a816eae6dc539e.glsl",
+              "bytes": 6082,
+              "sha256": "b21d916afd7cf4ccc31f23131be31a4670d52af1fa0cdc47e4a816eae6dc539e"
+            },
+            {
+              "file": "2439e3c2b7513a13a5ce19d0c15fc46fb690fe0bcdd7ac959724dcf471d1d23f.glsl",
+              "bytes": 5179,
+              "sha256": "2439e3c2b7513a13a5ce19d0c15fc46fb690fe0bcdd7ac959724dcf471d1d23f"
+            },
+            {
+              "file": "0152ad700aec45effe4e0ee5774dae9e0c4354cde7fbd2d9d7753e8da71b6de5.glsl",
+              "bytes": 8280,
+              "sha256": "0152ad700aec45effe4e0ee5774dae9e0c4354cde7fbd2d9d7753e8da71b6de5"
+            },
+            {
+              "file": "30060fb5607cfe3e763dffc8891f48dd5636d857969ffea88abf1ad7598d1984.glsl",
+              "bytes": 4570,
+              "sha256": "30060fb5607cfe3e763dffc8891f48dd5636d857969ffea88abf1ad7598d1984"
+            },
+            {
+              "file": "cbc264a39c918ed61a758c0052ca6e212d670125f4a3cc21c0143b25cdd66544.glsl",
+              "bytes": 3248,
+              "sha256": "cbc264a39c918ed61a758c0052ca6e212d670125f4a3cc21c0143b25cdd66544"
+            },
+            {
+              "file": "670a923fdf7149f3602a34690ee8f539bbf31fa1c2a3d2889d80001131dcb5d0.glsl",
+              "bytes": 4888,
+              "sha256": "670a923fdf7149f3602a34690ee8f539bbf31fa1c2a3d2889d80001131dcb5d0"
+            },
+            {
+              "file": "c24259499e3c0f73a6dcb38166e2eb325f3ea756f03c8e46429f3b7a7e92a0e7.glsl",
+              "bytes": 4739,
+              "sha256": "c24259499e3c0f73a6dcb38166e2eb325f3ea756f03c8e46429f3b7a7e92a0e7"
+            },
+            {
+              "file": "54b2c9a5ec595788127a66e5500477cceef8a0c3bcd031ac7df5fefe183c3b8d.glsl",
+              "bytes": 4301,
+              "sha256": "54b2c9a5ec595788127a66e5500477cceef8a0c3bcd031ac7df5fefe183c3b8d"
+            },
+            {
+              "file": "c3590e3697811d6fdc8cb9f9464e93cd90e5a35b1bcfdd15f257911e69dce468.glsl",
+              "bytes": 3300,
+              "sha256": "c3590e3697811d6fdc8cb9f9464e93cd90e5a35b1bcfdd15f257911e69dce468"
+            },
+            {
+              "file": "ceb37b6ea91aaaf82ec37a92f015a633f5b9f32ecabd26ed8ae8e38a417f328e.glsl",
+              "bytes": 4822,
+              "sha256": "ceb37b6ea91aaaf82ec37a92f015a633f5b9f32ecabd26ed8ae8e38a417f328e"
+            },
+            {
+              "file": "873d3160ada358c0205a09f28f3c85a19b7bf88b2d4927b63849e2bd417a466e.glsl",
+              "bytes": 3300,
+              "sha256": "873d3160ada358c0205a09f28f3c85a19b7bf88b2d4927b63849e2bd417a466e"
+            },
+            {
+              "file": "bffb2c876f9723f0f0bc19efbf8ae2a42fb23640474920edfdc120a960486ba4.glsl",
+              "bytes": 4751,
+              "sha256": "bffb2c876f9723f0f0bc19efbf8ae2a42fb23640474920edfdc120a960486ba4"
+            }
+          ]
+        }
+      ],
+      "table_offset": 10624,
+      "suffix_hex": "00020000000100000001000000010000000000000006000000000000000000000001000000"
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 9004,
+      "sha256": "342b562ce23f306d6e16cb0051ed80eb77d27a97edb325880610fbfdbad8d0a6",
+      "bytes": 10428,
+      "file": "342b562ce23f306d6e16cb0051ed80eb77d27a97edb325880610fbfdbad8d0a6.bin",
+      "name": "Hidden/Internal-GUIRoundedRect",
+      "programs": [
+        {
+          "platform": 5,
+          "directory_entries": 2,
+          "file": "a0cfbf5ecb28cdfc5ffe92cde6728092c8cbe76b9d9a957669a8df54bc3cdaec.program.bin",
+          "bytes": 7988,
+          "sha256": "a0cfbf5ecb28cdfc5ffe92cde6728092c8cbe76b9d9a957669a8df54bc3cdaec",
+          "glsl": [
+            {
+              "file": "1fade9cb3573a775817da7901c40fa5e64ee2e7d5d5fe3de4e2ba2eaa4502f64.glsl",
+              "bytes": 7892,
+              "sha256": "1fade9cb3573a775817da7901c40fa5e64ee2e7d5d5fe3de4e2ba2eaa4502f64"
+            }
+          ]
+        },
+        {
+          "platform": 9,
+          "directory_entries": 2,
+          "file": "1b5ed97312eb056c9f66e44783da0721307443b41b8e307ea21e19bda95f66c7.program.bin",
+          "bytes": 8708,
+          "sha256": "1b5ed97312eb056c9f66e44783da0721307443b41b8e307ea21e19bda95f66c7",
+          "glsl": [
+            {
+              "file": "d9f0abf18f87ad696af9e54148222ae2ca43a06c38e8f64d2c8afaf5f6248dbb.glsl",
+              "bytes": 8105,
+              "sha256": "d9f0abf18f87ad696af9e54148222ae2ca43a06c38e8f64d2c8afaf5f6248dbb"
+            }
+          ]
+        }
+      ],
+      "table_offset": 5100,
+      "suffix_hex": "000000020000000100000001000000010000000000000028230000000000000000000001000000"
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 9007,
+      "sha256": "400813115dfa37d6cd6f78ffde8dd9d96c71d55f2a7b7a7e8099c8015afa2644",
+      "bytes": 11768,
+      "file": "400813115dfa37d6cd6f78ffde8dd9d96c71d55f2a7b7a7e8099c8015afa2644.bin",
+      "name": "Hidden/Internal-GUIRoundedRectWithColorPerBorder",
+      "programs": [
+        {
+          "platform": 5,
+          "directory_entries": 2,
+          "file": "7b57e22a29abee6e704696d29b4b61f8ca8ab88f47698ec64190e80269f5d74f.program.bin",
+          "bytes": 10628,
+          "sha256": "7b57e22a29abee6e704696d29b4b61f8ca8ab88f47698ec64190e80269f5d74f",
+          "glsl": [
+            {
+              "file": "e14ff507c382760a0f77287eec8b7765d14119255c21dffd7e0119d0a6456877.glsl",
+              "bytes": 10531,
+              "sha256": "e14ff507c382760a0f77287eec8b7765d14119255c21dffd7e0119d0a6456877"
+            }
+          ]
+        },
+        {
+          "platform": 9,
+          "directory_entries": 2,
+          "file": "803cce865bdee59040ec0ad1f255352fde99febab8ffefccedc2b68d5c6dfd92.program.bin",
+          "bytes": 10992,
+          "sha256": "803cce865bdee59040ec0ad1f255352fde99febab8ffefccedc2b68d5c6dfd92",
+          "glsl": [
+            {
+              "file": "f569a698a1e2d26c602a42357c9165f5110415a5f4baacb7783e74263cbc319d.glsl",
+              "bytes": 10392,
+              "sha256": "f569a698a1e2d26c602a42357c9165f5110415a5f4baacb7783e74263cbc319d"
+            }
+          ]
+        }
+      ],
+      "table_offset": 5116,
+      "suffix_hex": "020000000100000001000000010000000000000028230000000000000000000001000000"
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 10782,
+      "sha256": "5f07338271aa68ca9af83d7d5800bbf6933b447f035e70b467f3c7c947b30b0a",
+      "bytes": 1040,
+      "file": "5f07338271aa68ca9af83d7d5800bbf6933b447f035e70b467f3c7c947b30b0a.bin",
+      "name": "UI/Default Font",
+      "programs": [
+        {
+          "platform": 5,
+          "directory_entries": 0,
+          "file": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119.program.bin",
+          "bytes": 4,
+          "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+          "glsl": []
+        },
+        {
+          "platform": 9,
+          "directory_entries": 0,
+          "file": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119.program.bin",
+          "bytes": 4,
+          "sha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+          "glsl": []
+        }
+      ],
+      "table_offset": 916,
+      "suffix_hex": "00000200000001000000010000000100000000000000122a0000000000000000000001000000"
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 16002,
+      "sha256": "d46e510b4a06bc6395cb078fad5439f80f0978d216890f7974ac81c0c7a0c7ff",
+      "bytes": 10460,
+      "file": "d46e510b4a06bc6395cb078fad5439f80f0978d216890f7974ac81c0c7a0c7ff.bin",
+      "name": "Hidden/VideoDecodeOSX",
+      "programs": [
+        {
+          "platform": 5,
+          "directory_entries": 13,
+          "file": "95757020f6b7e6d718202b02534d60d78cd6c89a7102f53625bf017040cee8b7.program.bin",
+          "bytes": 53172,
+          "sha256": "95757020f6b7e6d718202b02534d60d78cd6c89a7102f53625bf017040cee8b7",
+          "glsl": [
+            {
+              "file": "6d3d2b1c3d105087c96d57fbf073b196ba8383a48f375f6260b8c6c596841ca8.glsl",
+              "bytes": 4261,
+              "sha256": "6d3d2b1c3d105087c96d57fbf073b196ba8383a48f375f6260b8c6c596841ca8"
+            },
+            {
+              "file": "efc07df4bd93d52cbc488376c663a4f7bab146d54ef1cec8a990cd4b7048cc8c.glsl",
+              "bytes": 4221,
+              "sha256": "efc07df4bd93d52cbc488376c663a4f7bab146d54ef1cec8a990cd4b7048cc8c"
+            },
+            {
+              "file": "6ed2d7e439b856a7b497fef557be75fea3963e8d774df8e255353a53f846895f.glsl",
+              "bytes": 4221,
+              "sha256": "6ed2d7e439b856a7b497fef557be75fea3963e8d774df8e255353a53f846895f"
+            },
+            {
+              "file": "5d0347e65d9d8900e8909bd7e8cffc0fd81594fdff996912700842206a20711f.glsl",
+              "bytes": 4293,
+              "sha256": "5d0347e65d9d8900e8909bd7e8cffc0fd81594fdff996912700842206a20711f"
+            },
+            {
+              "file": "27a9129dc28212db7613b105b20d254563160ba592bf090b02d40e36ebda9384.glsl",
+              "bytes": 4253,
+              "sha256": "27a9129dc28212db7613b105b20d254563160ba592bf090b02d40e36ebda9384"
+            },
+            {
+              "file": "a16c8598a3725b46601d75b9227922ad80baa8b6906301438a645017432f6155.glsl",
+              "bytes": 4253,
+              "sha256": "a16c8598a3725b46601d75b9227922ad80baa8b6906301438a645017432f6155"
+            },
+            {
+              "file": "ef10fdb21eb7fdafc183584d1c43c1e6d8ef977e448c800387b0afc78848f523.glsl",
+              "bytes": 4478,
+              "sha256": "ef10fdb21eb7fdafc183584d1c43c1e6d8ef977e448c800387b0afc78848f523"
+            },
+            {
+              "file": "5188b2468667680b852fefc217742bc7c12f1803c54f91ce26a68632d01daf17.glsl",
+              "bytes": 4438,
+              "sha256": "5188b2468667680b852fefc217742bc7c12f1803c54f91ce26a68632d01daf17"
+            },
+            {
+              "file": "8214f4f5064ba1fcd96d71ad5b7f3e2e2439fd0e01f0ab090a51f8b692728f6c.glsl",
+              "bytes": 4438,
+              "sha256": "8214f4f5064ba1fcd96d71ad5b7f3e2e2439fd0e01f0ab090a51f8b692728f6c"
+            },
+            {
+              "file": "77c69e13040c4a9765cf1ab4505bc1f559adae377a6e4b2edcd8e3f82a732124.glsl",
+              "bytes": 4510,
+              "sha256": "77c69e13040c4a9765cf1ab4505bc1f559adae377a6e4b2edcd8e3f82a732124"
+            },
+            {
+              "file": "db2fcb43e0bc3a618b1a3380a67294157932ad5b2abcebce7558b82bb984bd4d.glsl",
+              "bytes": 4470,
+              "sha256": "db2fcb43e0bc3a618b1a3380a67294157932ad5b2abcebce7558b82bb984bd4d"
+            },
+            {
+              "file": "8a84050ee8de3b87d553fdcb1a60f508966e006d63b28cedd03e65cd428e08cc.glsl",
+              "bytes": 4470,
+              "sha256": "8a84050ee8de3b87d553fdcb1a60f508966e006d63b28cedd03e65cd428e08cc"
+            }
+          ]
+        },
+        {
+          "platform": 9,
+          "directory_entries": 13,
+          "file": "54cca0afa4c91d9831b181cb8cf7c46460666e6dd12157f02ee10757cd28a75d.program.bin",
+          "bytes": 59700,
+          "sha256": "54cca0afa4c91d9831b181cb8cf7c46460666e6dd12157f02ee10757cd28a75d",
+          "glsl": [
+            {
+              "file": "f9c1367eab82e84e986a8b8de622e7b9612c4812ac4ac29da19ee2372335a282.glsl",
+              "bytes": 4807,
+              "sha256": "f9c1367eab82e84e986a8b8de622e7b9612c4812ac4ac29da19ee2372335a282"
+            },
+            {
+              "file": "47c6299c0ec91d19ecae605ab7d1bb2ff215e8764084829ea0f9376387f97180.glsl",
+              "bytes": 4767,
+              "sha256": "47c6299c0ec91d19ecae605ab7d1bb2ff215e8764084829ea0f9376387f97180"
+            },
+            {
+              "file": "0adbab6234b7163d1ef133ab590f34425c8e71450d5ca9eb6a2b0da7a35c33c2.glsl",
+              "bytes": 4767,
+              "sha256": "0adbab6234b7163d1ef133ab590f34425c8e71450d5ca9eb6a2b0da7a35c33c2"
+            },
+            {
+              "file": "0ae37dc45634aeb3edb534cc383257423b2857e09507c1acb35cd1e00dc2a905.glsl",
+              "bytes": 4839,
+              "sha256": "0ae37dc45634aeb3edb534cc383257423b2857e09507c1acb35cd1e00dc2a905"
+            },
+            {
+              "file": "5e9c3dde828aad82cedc3c23d7b22a91346b56f41fe489053796d25b8f4e0f7f.glsl",
+              "bytes": 4799,
+              "sha256": "5e9c3dde828aad82cedc3c23d7b22a91346b56f41fe489053796d25b8f4e0f7f"
+            },
+            {
+              "file": "245cb063ec01a2760bf121bd04e13a2f0e7b4f00f87c34b0de3724ca0066eb04.glsl",
+              "bytes": 4799,
+              "sha256": "245cb063ec01a2760bf121bd04e13a2f0e7b4f00f87c34b0de3724ca0066eb04"
+            },
+            {
+              "file": "6def204c9e6322b81f12c92653683e5c98484afc83a018a07afabecdfa918bb2.glsl",
+              "bytes": 5024,
+              "sha256": "6def204c9e6322b81f12c92653683e5c98484afc83a018a07afabecdfa918bb2"
+            },
+            {
+              "file": "b81222607e0909a67ca5cfb563a5ea93f3788189fc72046d4e2181075743d465.glsl",
+              "bytes": 4984,
+              "sha256": "b81222607e0909a67ca5cfb563a5ea93f3788189fc72046d4e2181075743d465"
+            },
+            {
+              "file": "faa5bfdb86b84686384b6bdced99bdb34094d1f6a9bd28bed70821ac137a6e18.glsl",
+              "bytes": 4984,
+              "sha256": "faa5bfdb86b84686384b6bdced99bdb34094d1f6a9bd28bed70821ac137a6e18"
+            },
+            {
+              "file": "b9e35bb168b464ccbc6174bdf63794ffb80479ca5ce72312fa18be07edc56e3f.glsl",
+              "bytes": 5056,
+              "sha256": "b9e35bb168b464ccbc6174bdf63794ffb80479ca5ce72312fa18be07edc56e3f"
+            },
+            {
+              "file": "751a375aca132afb3a336bc059e33a2b5acf175e8f90302fbdbe0e26e3586e80.glsl",
+              "bytes": 5016,
+              "sha256": "751a375aca132afb3a336bc059e33a2b5acf175e8f90302fbdbe0e26e3586e80"
+            },
+            {
+              "file": "1403cab7bcc27fcce75224dd767da23f4539c0f4e47b60e125f7158d6c103117.glsl",
+              "bytes": 5016,
+              "sha256": "1403cab7bcc27fcce75224dd767da23f4539c0f4e47b60e125f7158d6c103117"
+            }
+          ]
+        }
+      ],
+      "table_offset": 5288,
+      "suffix_hex": "000000020000000100000001000000000000000000000001000000"
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 16003,
+      "sha256": "cc61db58734df460b49da1f29c04594b136e45cc2b364c97d68ed13c84353eb3",
+      "bytes": 14120,
+      "file": "cc61db58734df460b49da1f29c04594b136e45cc2b364c97d68ed13c84353eb3.bin",
+      "name": "Hidden/VideoDecodeAndroid",
+      "programs": [
+        {
+          "platform": 5,
+          "directory_entries": 13,
+          "file": "ebae493b718aadf0f662f48eca51c92a6acfb7d608d33feddc1f62ce5c7a03db.program.bin",
+          "bytes": 100020,
+          "sha256": "ebae493b718aadf0f662f48eca51c92a6acfb7d608d33feddc1f62ce5c7a03db",
+          "glsl": [
+            {
+              "file": "dfd057f6e5f86d38f9a04c216cb1cae278c2664043027bbaa59ec625c136213a.glsl",
+              "bytes": 8152,
+              "sha256": "dfd057f6e5f86d38f9a04c216cb1cae278c2664043027bbaa59ec625c136213a"
+            },
+            {
+              "file": "389d29e2e39b3a24d02c6891f82264ac8c89c8a47dd79b6079d022d476159259.glsl",
+              "bytes": 8112,
+              "sha256": "389d29e2e39b3a24d02c6891f82264ac8c89c8a47dd79b6079d022d476159259"
+            },
+            {
+              "file": "77bf58488afa546e6dff9f6123bf6390192261fd382cdf116b1a4823f8fa50e0.glsl",
+              "bytes": 8112,
+              "sha256": "77bf58488afa546e6dff9f6123bf6390192261fd382cdf116b1a4823f8fa50e0"
+            },
+            {
+              "file": "ae2346916f439d58618f4f119fa251ef77b837fe0d35ef4c9c767ed172d32371.glsl",
+              "bytes": 8184,
+              "sha256": "ae2346916f439d58618f4f119fa251ef77b837fe0d35ef4c9c767ed172d32371"
+            },
+            {
+              "file": "bb2fff2785f1008e4d9ce5f4efbeb853e521e63f0d7b43ecf1bb4473269ba82c.glsl",
+              "bytes": 8144,
+              "sha256": "bb2fff2785f1008e4d9ce5f4efbeb853e521e63f0d7b43ecf1bb4473269ba82c"
+            },
+            {
+              "file": "3b8c3c4e1a9262dd1ae1ffc0618c92a10353e4eb0cbc8c44d3bf33aa7c2e675f.glsl",
+              "bytes": 8144,
+              "sha256": "3b8c3c4e1a9262dd1ae1ffc0618c92a10353e4eb0cbc8c44d3bf33aa7c2e675f"
+            },
+            {
+              "file": "575669be8d97fdd09be4276e20d8e42a4aa5c23f8e19868645868856e9c7df7f.glsl",
+              "bytes": 8400,
+              "sha256": "575669be8d97fdd09be4276e20d8e42a4aa5c23f8e19868645868856e9c7df7f"
+            },
+            {
+              "file": "54e643e2c2a6cc5310312523c41552b2ae3cd630220b02014a0f860dc8baa05f.glsl",
+              "bytes": 8360,
+              "sha256": "54e643e2c2a6cc5310312523c41552b2ae3cd630220b02014a0f860dc8baa05f"
+            },
+            {
+              "file": "6fa6d305af640ba8bc5fb5ecce2520c8dd4264e92604a3246928ea141dfa2d46.glsl",
+              "bytes": 8360,
+              "sha256": "6fa6d305af640ba8bc5fb5ecce2520c8dd4264e92604a3246928ea141dfa2d46"
+            },
+            {
+              "file": "40b6d36ca176ffa46fc131889f4d378ab22eccb079a8ea2964d836bb49efc8ad.glsl",
+              "bytes": 8432,
+              "sha256": "40b6d36ca176ffa46fc131889f4d378ab22eccb079a8ea2964d836bb49efc8ad"
+            },
+            {
+              "file": "f85406f91e7ecb540f052b0454bfc21da2f7805dd48ede36c60b7083214fe3aa.glsl",
+              "bytes": 8392,
+              "sha256": "f85406f91e7ecb540f052b0454bfc21da2f7805dd48ede36c60b7083214fe3aa"
+            },
+            {
+              "file": "f56987221d0220fc8469f987364f7b03ec839246faa6016d0d8d222712c736b4.glsl",
+              "bytes": 8392,
+              "sha256": "f56987221d0220fc8469f987364f7b03ec839246faa6016d0d8d222712c736b4"
+            }
+          ]
+        },
+        {
+          "platform": 9,
+          "directory_entries": 13,
+          "file": "f84f4f32adc64c394ae4d9cb68a0da425414c52d0bb23c4b0275f06754e426d7.program.bin",
+          "bytes": 106788,
+          "sha256": "f84f4f32adc64c394ae4d9cb68a0da425414c52d0bb23c4b0275f06754e426d7",
+          "glsl": [
+            {
+              "file": "0d0c979aa024e2a6ddb1acbb7d2e422b6e8ec1b5bfa3808b2e606f8bfbf79c7f.glsl",
+              "bytes": 8716,
+              "sha256": "0d0c979aa024e2a6ddb1acbb7d2e422b6e8ec1b5bfa3808b2e606f8bfbf79c7f"
+            },
+            {
+              "file": "76fedd0f227d04daba0f39994bb8c1d872f56f38655c782b46b3cd0750ee947b.glsl",
+              "bytes": 8676,
+              "sha256": "76fedd0f227d04daba0f39994bb8c1d872f56f38655c782b46b3cd0750ee947b"
+            },
+            {
+              "file": "c50f905e6243efe9c743fffed5b8df729de4bd4ace8428de2901a0437dffc305.glsl",
+              "bytes": 8676,
+              "sha256": "c50f905e6243efe9c743fffed5b8df729de4bd4ace8428de2901a0437dffc305"
+            },
+            {
+              "file": "013071a549fd3c5b09b9b5eea97681c934de4ee7ab21595d7698dd435a77175a.glsl",
+              "bytes": 8748,
+              "sha256": "013071a549fd3c5b09b9b5eea97681c934de4ee7ab21595d7698dd435a77175a"
+            },
+            {
+              "file": "a26553bb79f99de7407670e2d32d79405e1f58c899a406e599bb20772d7ca8b6.glsl",
+              "bytes": 8708,
+              "sha256": "a26553bb79f99de7407670e2d32d79405e1f58c899a406e599bb20772d7ca8b6"
+            },
+            {
+              "file": "88a97f14d946468fcf0b21a8d086e6cdb2ae640084dadec904b63f8e282a001b.glsl",
+              "bytes": 8708,
+              "sha256": "88a97f14d946468fcf0b21a8d086e6cdb2ae640084dadec904b63f8e282a001b"
+            },
+            {
+              "file": "7edd2cffe7816fc1001711b193da45299fc55408b4e0a550ba27e2654a186b82.glsl",
+              "bytes": 8964,
+              "sha256": "7edd2cffe7816fc1001711b193da45299fc55408b4e0a550ba27e2654a186b82"
+            },
+            {
+              "file": "5fcac2879d9aa122ac3a0e7441fb3906c9054c02f9a723b97e354140e5bf641b.glsl",
+              "bytes": 8924,
+              "sha256": "5fcac2879d9aa122ac3a0e7441fb3906c9054c02f9a723b97e354140e5bf641b"
+            },
+            {
+              "file": "1ef7a3619db633641ea7d4eaf5a5886daac2e76aacb702c912562f26abc560d4.glsl",
+              "bytes": 8924,
+              "sha256": "1ef7a3619db633641ea7d4eaf5a5886daac2e76aacb702c912562f26abc560d4"
+            },
+            {
+              "file": "61fe941adb0435cf890d290cc020ca6ffed0ff4bb7c8ea83acf284e0c55a393a.glsl",
+              "bytes": 8996,
+              "sha256": "61fe941adb0435cf890d290cc020ca6ffed0ff4bb7c8ea83acf284e0c55a393a"
+            },
+            {
+              "file": "40bd7cc8cfbc9cd6a92b1630010a06222263e995373a495163d2ba4a98bc812a.glsl",
+              "bytes": 8956,
+              "sha256": "40bd7cc8cfbc9cd6a92b1630010a06222263e995373a495163d2ba4a98bc812a"
+            },
+            {
+              "file": "2ba4fdf63fbdf65071fb6a5dd16032fb0da01ceca368866ced7adb9e6339da81.glsl",
+              "bytes": 8956,
+              "sha256": "2ba4fdf63fbdf65071fb6a5dd16032fb0da01ceca368866ced7adb9e6339da81"
+            }
+          ]
+        }
+      ],
+      "table_offset": 5288,
+      "suffix_hex": "020000000100000001000000000000000000000001000000"
+    },
+    {
+      "source": "assets/bin/Data/Resources/unity_builtin_extra",
+      "path_id": 19011,
+      "sha256": "992fe34136994e78b8928635febeffd84c8df044a6d9d6ca78b3e922bfb9c02c",
+      "bytes": 8060,
+      "file": "992fe34136994e78b8928635febeffd84c8df044a6d9d6ca78b3e922bfb9c02c.bin",
+      "name": "Hidden/TextCore/Distance Field SSD",
+      "programs": [
+        {
+          "platform": 5,
+          "directory_entries": 2,
+          "file": "b3af5d650bacb74aa4b40331c1e4a272f744ee5473ec30a571884ef858d2d12d.program.bin",
+          "bytes": 4796,
+          "sha256": "b3af5d650bacb74aa4b40331c1e4a272f744ee5473ec30a571884ef858d2d12d",
+          "glsl": [
+            {
+              "file": "0165ab08dea7d261145caec87def0e67eb3f39ddc407e3a299009024a08727cf.glsl",
+              "bytes": 4700,
+              "sha256": "0165ab08dea7d261145caec87def0e67eb3f39ddc407e3a299009024a08727cf"
+            }
+          ]
+        },
+        {
+          "platform": 9,
+          "directory_entries": 2,
+          "file": "c097a345cfd2333c5556afcb424bd6d2dbfd5afeae634f441bdb277601281ff5.program.bin",
+          "bytes": 6276,
+          "sha256": "c097a345cfd2333c5556afcb424bd6d2dbfd5afeae634f441bdb277601281ff5",
+          "glsl": [
+            {
+              "file": "e11f2233b6e85d746c87f5f9d36f161e24a98a71a65e086cc13be27724618b3c.glsl",
+              "bytes": 5325,
+              "sha256": "e11f2233b6e85d746c87f5f9d36f161e24a98a71a65e086cc13be27724618b3c"
+            }
+          ]
+        }
+      ],
+      "table_offset": 4524,
+      "suffix_hex": "00020000000100000001000000000000000000000001000000"
+    }
+  ],
+  "runtime_port": "Custom/Sprite-UI-Opaque for verified fully opaque world map backgrounds; reconstructed Bevy binding, not recovered prefab material assignment."
+}

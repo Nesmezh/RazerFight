@@ -1,0 +1,798 @@
+{
+  "source_sha256": {
+    "internalSettings.xml": "c69865a003630d71feae3959c6bf741361c0e943abe43602a41a5bddd4d65148",
+    "CharacterProgress.xml": "224d92b8a8429ef611436e37047cca936915dc9522926cafba7e73f148925c9c",
+    "animations/moves.xml": "9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
+  },
+  "original_sections": {
+    "DamageDoublingRange": {
+      "tag": "DamageDoublingRange",
+      "attrs": {
+        "Value": "10"
+      },
+      "children": []
+    },
+    "ResistanceDoublingRange": {
+      "tag": "ResistanceDoublingRange",
+      "attrs": {
+        "Value": "500"
+      },
+      "children": []
+    },
+    "DamageFactor": {
+      "tag": "DamageFactor",
+      "attrs": {
+        "Base": "0.0001",
+        "Attribute": "DamageFactor"
+      },
+      "children": []
+    },
+    "BlockDamageFactor": {
+      "tag": "BlockDamageFactor",
+      "attrs": {
+        "Base": "0.0001",
+        "Attribute": "BlockDamageFactor"
+      },
+      "children": []
+    },
+    "AverageBaseDamage": {
+      "tag": "AverageBaseDamage",
+      "attrs": {
+        "Value": "0.1"
+      },
+      "children": []
+    },
+    "Combo": {
+      "tag": "Combo",
+      "attrs": {
+        "MinHits": "3",
+        "Time": "90"
+      },
+      "children": []
+    },
+    "Announcements": {
+      "tag": "Announcements",
+      "attrs": {
+        "Time": "60"
+      },
+      "children": []
+    },
+    "Shock": {
+      "tag": "Shock",
+      "attrs": {},
+      "children": [
+        {
+          "tag": "Treshold",
+          "attrs": {
+            "Value": "999"
+          },
+          "children": []
+        },
+        {
+          "tag": "FrameReduction",
+          "attrs": {
+            "Value": "0.001"
+          },
+          "children": []
+        },
+        {
+          "tag": "Weapon",
+          "attrs": {
+            "Name": "Fists"
+          },
+          "children": []
+        },
+        {
+          "tag": "SetAttribute",
+          "attrs": {
+            "Name": "WeaponDamage",
+            "Value": "0"
+          },
+          "children": []
+        },
+        {
+          "tag": "LooseningDelay",
+          "attrs": {
+            "Frames": "12"
+          },
+          "children": []
+        },
+        {
+          "tag": "Impulse",
+          "attrs": {
+            "Y": "-0.5"
+          },
+          "children": []
+        },
+        {
+          "tag": "CriticalHitChance",
+          "attrs": {
+            "Base": "0.0001",
+            "Attribute": "ShockCriticalHitChance"
+          },
+          "children": []
+        },
+        {
+          "tag": "HeadHitChance",
+          "attrs": {
+            "Base": "0.0001",
+            "Attribute": "ShockHeadHitChance"
+          },
+          "children": []
+        }
+      ]
+    },
+    "Magic": {
+      "tag": "Magic",
+      "attrs": {},
+      "children": [
+        {
+          "tag": "InitialCharge",
+          "attrs": {
+            "Base": "0.0001",
+            "Attribute": "MagicInitialCharge"
+          },
+          "children": []
+        },
+        {
+          "tag": "PainRecharge",
+          "attrs": {
+            "Base": "0.0001",
+            "Attribute": "MagicPainRecharge"
+          },
+          "children": []
+        },
+        {
+          "tag": "DamageRecharge",
+          "attrs": {
+            "Base": "0.0001",
+            "Attribute": "MagicDamageRecharge"
+          },
+          "children": []
+        }
+      ]
+    },
+    "CriticalHit": {
+      "tag": "CriticalHit",
+      "attrs": {},
+      "children": [
+        {
+          "tag": "Probability",
+          "attrs": {
+            "Base": "0.0001",
+            "Attribute": "CriticalChance"
+          },
+          "children": []
+        },
+        {
+          "tag": "Damage",
+          "attrs": {
+            "Base": "0.0001",
+            "Attribute": "CriticalDamage"
+          },
+          "children": []
+        }
+      ]
+    },
+    "StyleLevels": {
+      "tag": "StyleLevels",
+      "attrs": {
+        "StylePerHit": "0.5",
+        "DecreaseSpeed": "0.08",
+        "Penalty": "2"
+      },
+      "children": [
+        {
+          "tag": "Style",
+          "attrs": {
+            "Name": "Start",
+            "StyleMultiplier": "1",
+            "TextImage": "",
+            "BarImage": "FightUI.CrazyBar_0_Start"
+          },
+          "children": []
+        },
+        {
+          "tag": "Style",
+          "attrs": {
+            "Name": "Hard",
+            "StyleMultiplier": "1",
+            "TextImage": "FightUI.Hard",
+            "BarImage": "FightUI.CrazyBar_1_Hard"
+          },
+          "children": []
+        },
+        {
+          "tag": "Style",
+          "attrs": {
+            "Name": "Brutal",
+            "StyleMultiplier": "1",
+            "TextImage": "FightUI.Brutal",
+            "BarImage": "FightUI.CrazyBar_2_Brutal"
+          },
+          "children": []
+        },
+        {
+          "tag": "Style",
+          "attrs": {
+            "Name": "Aggressive",
+            "StyleMultiplier": "1",
+            "TextImage": "FightUI.Aggressive",
+            "BarImage": "FightUI.CrazyBar_3_Aggressive"
+          },
+          "children": []
+        },
+        {
+          "tag": "Style",
+          "attrs": {
+            "Name": "Crazy",
+            "StyleMultiplier": "1",
+            "TextImage": "FightUI.Crazy",
+            "BarImage": "FightUI.CrazyBar_4_Crazy"
+          },
+          "children": []
+        },
+        {
+          "tag": "Style",
+          "attrs": {
+            "Name": "Fantastic",
+            "StyleMultiplier": "1",
+            "TextImage": "FightUI.Fantastic",
+            "BarImage": "FightUI.CrazyBar_5_Fantastic"
+          },
+          "children": []
+        }
+      ]
+    },
+    "RatingEvaluation": {
+      "tag": "RatingEvaluation",
+      "attrs": {
+        "PerkAspectParameter": "Aspect"
+      },
+      "children": [
+        {
+          "tag": "Damage",
+          "attrs": {
+            "Name": "Weapon",
+            "AverageBaseDamage": "0.1"
+          },
+          "children": [
+            {
+              "tag": "Attribute",
+              "attrs": {
+                "Name": "WeaponDamage"
+              },
+              "children": []
+            },
+            {
+              "tag": "Attribute",
+              "attrs": {
+                "Name": "UnarmedDamage",
+                "Shift": "-10"
+              },
+              "children": []
+            },
+            {
+              "tag": "Defense",
+              "attrs": {
+                "Name": "BodyDefense",
+                "Weight": "0.24"
+              },
+              "children": [
+                {
+                  "tag": "Attribute",
+                  "attrs": {
+                    "Name": "BodyDefense"
+                  },
+                  "children": []
+                }
+              ]
+            },
+            {
+              "tag": "Defense",
+              "attrs": {
+                "Name": "HeadDefense",
+                "Weight": "0.15"
+              },
+              "children": [
+                {
+                  "tag": "Attribute",
+                  "attrs": {
+                    "Name": "HeadDefense"
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "Damage",
+          "attrs": {
+            "Name": "Unarmed",
+            "AverageBaseDamage": "0.1"
+          },
+          "children": [
+            {
+              "tag": "Attribute",
+              "attrs": {
+                "Name": "UnarmedDamage"
+              },
+              "children": []
+            },
+            {
+              "tag": "Defense",
+              "attrs": {
+                "Name": "BodyDefense",
+                "Weight": "0.47"
+              },
+              "children": [
+                {
+                  "tag": "Attribute",
+                  "attrs": {
+                    "Name": "BodyDefense"
+                  },
+                  "children": []
+                }
+              ]
+            },
+            {
+              "tag": "Defense",
+              "attrs": {
+                "Name": "HeadDefense",
+                "Weight": "0.14"
+              },
+              "children": [
+                {
+                  "tag": "Attribute",
+                  "attrs": {
+                    "Name": "HeadDefense"
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "Damage",
+          "attrs": {
+            "Name": "Ranged",
+            "AverageBaseDamage": "0.1",
+            "CancellingItem": "NoRanged"
+          },
+          "children": [
+            {
+              "tag": "Attribute",
+              "attrs": {
+                "Name": "RangedDamage"
+              },
+              "children": []
+            },
+            {
+              "tag": "Attribute",
+              "attrs": {
+                "Name": "UnarmedDamage",
+                "Shift": "-10"
+              },
+              "children": []
+            },
+            {
+              "tag": "Defense",
+              "attrs": {
+                "Name": "BodyDefense",
+                "Weight": "0.15"
+              },
+              "children": [
+                {
+                  "tag": "Attribute",
+                  "attrs": {
+                    "Name": "BodyDefense"
+                  },
+                  "children": []
+                }
+              ]
+            },
+            {
+              "tag": "Defense",
+              "attrs": {
+                "Name": "HeadDefense",
+                "Weight": "0.05"
+              },
+              "children": [
+                {
+                  "tag": "Attribute",
+                  "attrs": {
+                    "Name": "HeadDefense"
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "tag": "Damage",
+          "attrs": {
+            "Name": "Magic",
+            "AverageBaseDamage": "0.45",
+            "CancellingItem": "NoMagic"
+          },
+          "children": [
+            {
+              "tag": "Attribute",
+              "attrs": {
+                "Name": "MagicDamage"
+              },
+              "children": []
+            },
+            {
+              "tag": "Attribute",
+              "attrs": {
+                "Name": "UnarmedDamage",
+                "Shift": "-25"
+              },
+              "children": []
+            },
+            {
+              "tag": "Defense",
+              "attrs": {
+                "Name": "BodyDefense",
+                "Weight": "0.15"
+              },
+              "children": [
+                {
+                  "tag": "Attribute",
+                  "attrs": {
+                    "Name": "BodyDefense"
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "DifficultyEvaluation": {
+      "tag": "DifficultyEvaluation",
+      "attrs": {},
+      "children": [
+        {
+          "tag": "DifficultyLevel",
+          "attrs": {
+            "Name": "diff0",
+            "RatingRatioTreshold": "0"
+          },
+          "children": []
+        },
+        {
+          "tag": "DifficultyLevel",
+          "attrs": {
+            "Name": "diff1",
+            "RatingRatioTreshold": "0.82"
+          },
+          "children": []
+        },
+        {
+          "tag": "DifficultyLevel",
+          "attrs": {
+            "Name": "diff2",
+            "RatingRatioTreshold": "1.3"
+          },
+          "children": []
+        },
+        {
+          "tag": "DifficultyLevel",
+          "attrs": {
+            "Name": "diff3",
+            "RatingRatioTreshold": "2.6"
+          },
+          "children": []
+        },
+        {
+          "tag": "DifficultyLevel",
+          "attrs": {
+            "Name": "diff4",
+            "RatingRatioTreshold": "5.2"
+          },
+          "children": []
+        }
+      ]
+    },
+    "Aspect": {
+      "tag": "Aspect",
+      "attrs": {
+        "DoublingRange": "108",
+        "Limit": "1.2",
+        "Antilimit": "0"
+      },
+      "children": []
+    },
+    "Regeneration": {
+      "tag": "Regeneration",
+      "attrs": {
+        "Base": "0.000001",
+        "Attribute": "RegenerationRate"
+      },
+      "children": []
+    },
+    "Lifesteal": {
+      "tag": "Lifesteal",
+      "attrs": {
+        "Base": "0.0001",
+        "Attribute": "Lifesteal"
+      },
+      "children": []
+    },
+    "StartingBullets": {
+      "tag": "StartingBullets",
+      "attrs": {
+        "Attribute": "RangedQuantity"
+      },
+      "children": []
+    },
+    "AlignTargetAttributes": {
+      "tag": "AlignTargetAttributes",
+      "attrs": {},
+      "children": [
+        {
+          "tag": "Attribute",
+          "attrs": {
+            "Name": "WeaponDamage",
+            "Value": "12"
+          },
+          "children": []
+        },
+        {
+          "tag": "Attribute",
+          "attrs": {
+            "Name": "UnarmedDamage",
+            "Value": "0"
+          },
+          "children": []
+        },
+        {
+          "tag": "Attribute",
+          "attrs": {
+            "Name": "BodyDefense",
+            "Value": "12"
+          },
+          "children": []
+        },
+        {
+          "tag": "Attribute",
+          "attrs": {
+            "Name": "HeadDefense",
+            "Value": "5"
+          },
+          "children": []
+        },
+        {
+          "tag": "Attribute",
+          "attrs": {
+            "Name": "RangedDamage",
+            "Value": "12"
+          },
+          "children": []
+        },
+        {
+          "tag": "Attribute",
+          "attrs": {
+            "Name": "MagicDamage",
+            "Value": "12"
+          },
+          "children": []
+        },
+        {
+          "tag": "Attribute",
+          "attrs": {
+            "Name": "EnchantmentResistance",
+            "Value": "12"
+          },
+          "children": []
+        }
+      ]
+    },
+    "ModifiedAlignFormula": {
+      "tag": "ModifiedAlignFormula",
+      "attrs": {},
+      "children": [
+        {
+          "tag": "DamageAttribute",
+          "attrs": {
+            "Name": "RangedDamage",
+            "DamageMultiplier": "1.4",
+            "NetDamage": "0.3",
+            "MinAttributeDifference": "0",
+            "ApplyTo": "Player"
+          },
+          "children": []
+        }
+      ]
+    },
+    "BlockDefense": {
+      "tag": "BlockDefense",
+      "attrs": {
+        "Attribute": "BodyDefense"
+      },
+      "children": []
+    }
+  },
+  "starting": {
+    "WeaponDamage": 5.0,
+    "UnarmedDamage": 5.0,
+    "BodyDefense": 5.0,
+    "HeadDefense": 0.0,
+    "RangedDamage": 0.0,
+    "MagicDamage": 0.0,
+    "MagicPainRecharge": -10000.0,
+    "MagicDamageRecharge": 0.0,
+    "CriticalChance": 1000.0,
+    "CriticalDamage": 5850.0,
+    "BlockDamageFactor": -23219.0,
+    "InitialMagicCharge": 10000.0,
+    "ShockCriticalHitChance": 0.0,
+    "ShockHeadHitChance": 2500.0,
+    "EnchantmentResistance": 0.0
+  },
+  "gain": {
+    "WeaponDamage": 10.0,
+    "UnarmedDamage": 10.0,
+    "BodyDefense": 10.0,
+    "HeadDefense": 10.0,
+    "RangedDamage": 10.0,
+    "MagicDamage": 10.0
+  },
+  "doubling": 10.0,
+  "resistance_doubling": 500.0,
+  "base": 0.0001,
+  "combo_min": 3,
+  "combo_time": 90,
+  "announcement": 60,
+  "style_gain": 0.5,
+  "style_decay": 0.08,
+  "style_penalty": 2.0,
+  "styles": [
+    {
+      "Name": "Start",
+      "StyleMultiplier": "1",
+      "TextImage": "",
+      "BarImage": "FightUI.CrazyBar_0_Start"
+    },
+    {
+      "Name": "Hard",
+      "StyleMultiplier": "1",
+      "TextImage": "FightUI.Hard",
+      "BarImage": "FightUI.CrazyBar_1_Hard"
+    },
+    {
+      "Name": "Brutal",
+      "StyleMultiplier": "1",
+      "TextImage": "FightUI.Brutal",
+      "BarImage": "FightUI.CrazyBar_2_Brutal"
+    },
+    {
+      "Name": "Aggressive",
+      "StyleMultiplier": "1",
+      "TextImage": "FightUI.Aggressive",
+      "BarImage": "FightUI.CrazyBar_3_Aggressive"
+    },
+    {
+      "Name": "Crazy",
+      "StyleMultiplier": "1",
+      "TextImage": "FightUI.Crazy",
+      "BarImage": "FightUI.CrazyBar_4_Crazy"
+    },
+    {
+      "Name": "Fantastic",
+      "StyleMultiplier": "1",
+      "TextImage": "FightUI.Fantastic",
+      "BarImage": "FightUI.CrazyBar_5_Fantastic"
+    }
+  ],
+  "difficulty": [
+    0.0,
+    0.82,
+    1.3,
+    2.6,
+    5.2
+  ],
+  "shock_threshold": 999.0,
+  "shock_decay": 0.001,
+  "shock_delay": 12,
+  "rating": [
+    {
+      "source": "Weapon",
+      "base": 0.1,
+      "cancel": "",
+      "terms": [
+        {
+          "attribute": "WeaponDamage",
+          "shift": 0.0
+        },
+        {
+          "attribute": "UnarmedDamage",
+          "shift": -10.0
+        }
+      ],
+      "defenses": [
+        {
+          "attribute": "BodyDefense",
+          "weight": 0.24
+        },
+        {
+          "attribute": "HeadDefense",
+          "weight": 0.15
+        }
+      ]
+    },
+    {
+      "source": "Unarmed",
+      "base": 0.1,
+      "cancel": "",
+      "terms": [
+        {
+          "attribute": "UnarmedDamage",
+          "shift": 0.0
+        }
+      ],
+      "defenses": [
+        {
+          "attribute": "BodyDefense",
+          "weight": 0.47
+        },
+        {
+          "attribute": "HeadDefense",
+          "weight": 0.14
+        }
+      ]
+    },
+    {
+      "source": "Ranged",
+      "base": 0.1,
+      "cancel": "NoRanged",
+      "terms": [
+        {
+          "attribute": "RangedDamage",
+          "shift": 0.0
+        },
+        {
+          "attribute": "UnarmedDamage",
+          "shift": -10.0
+        }
+      ],
+      "defenses": [
+        {
+          "attribute": "BodyDefense",
+          "weight": 0.15
+        },
+        {
+          "attribute": "HeadDefense",
+          "weight": 0.05
+        }
+      ]
+    },
+    {
+      "source": "Magic",
+      "base": 0.45,
+      "cancel": "NoMagic",
+      "terms": [
+        {
+          "attribute": "MagicDamage",
+          "shift": 0.0
+        },
+        {
+          "attribute": "UnarmedDamage",
+          "shift": -25.0
+        }
+      ],
+      "defenses": [
+        {
+          "attribute": "BodyDefense",
+          "weight": 0.15
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "stun_transition_from_idle": {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+    "path_id": -1375025478266206118,
+    "sha256": "26bc3318492321d6c91741dc1333787ee07f890d246e2e7133fc0e222eb64dc7",
+    "raw_frames": 12,
+    "move": "StunTransitionFromIdle",
+    "first_frame": 1,
+    "end_frame": 12,
+    "active_frames": 12
+  },
+  "stun": {
+    "bundle": "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS",
+    "path_id": 397607918209605959,
+    "sha256": "f66cb8ed644e3059116d5878ad7bda65d94d9b412c7d8c3269296faa0e814d1c",
+    "raw_frames": 54,
+    "move": "Stun",
+    "first_frame": 4,
+    "end_frame": 54,
+    "active_frames": 51
+  }
+}

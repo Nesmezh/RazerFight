@@ -1,0 +1,18 @@
+{
+  "version": "0.20.0-preview21",
+  "geometry_records": 596,
+  "triangles": 227819,
+  "nonplanar_rest_triangles": 226157,
+  "degenerate_rest_triangles": 1651,
+  "capsules": 16293,
+  "depth_tracks": 400,
+  "depth_frames": 16823,
+  "capsule_reference_cases": 2832,
+  "scope": [
+    "fighters",
+    "summoned assistants"
+  ],
+  "original_normal_algorithm_recovered": false,
+  "rust_compiled": false,
+  "gpu_verified": false
+}

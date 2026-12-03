@@ -1,0 +1,653 @@
+{
+  "resources": {
+    "man_kungfu": {
+      "file": "original_ui/ui3/man_kungfu.png",
+      "source": "assets/bin/Data/0078287f0c558a24cafb2ff9d15ac232",
+      "size": [
+        512,
+        512
+      ],
+      "sha256": "0a048ce56570b6abf323f8eef87e27725191a934d6e5503fd62536ca3da796b0",
+      "rgba_sha256": "b0bf48e34777f1bdb597898dd6bcfdb9cab5fda84c81105ef36daafcbf9f0474",
+      "rank": 4,
+      "sprite_id": 2,
+      "texture_id": 1,
+      "texture": "man_kungfu",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        512.0,
+        512.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "loading_right.img": {
+      "file": "original_ui/ui3/loading_right.img.png",
+      "source": "assets/bin/Data/a7d6c69bb6aab9c41a2730f03582ebab",
+      "size": [
+        910,
+        1024
+      ],
+      "sha256": "99426d922c974791e637a25bd56330cb180a3d384923114b4f7d76d0e3858bac",
+      "rgba_sha256": "6d9d3e23e8b51a26d93b3fa531ca76fd222ec3ccab875773bceccebd1dfc083b",
+      "rank": 4,
+      "sprite_id": 2,
+      "texture_id": 1,
+      "texture": "loading_right",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        910.0,
+        1024.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Roll_Shadow": {
+      "file": "original_ui/ui3/Roll_Shadow.png",
+      "source": "assets/bin/Data/067d043892050ff4c892ad97b49558eb",
+      "size": [
+        800,
+        948
+      ],
+      "sha256": "5d4d1580d23a8fbce6a3412d3a4969feb35450a8722b61e258054c6ee63b644c",
+      "rgba_sha256": "9bf872a49f1e6f3170569cd5035ed2f3d837488ffab0b52dc989829f7e0c4950",
+      "rank": 4,
+      "sprite_id": 2,
+      "texture_id": 1,
+      "texture": "Roll_Shadow",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        800.0,
+        948.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "SF3AdvButton.btn_icon_SF3": {
+      "file": "original_ui/ui3/SF3AdvButton.btn_icon_SF3.png",
+      "source": "assets/bin/Data/1a102c4ef75736848bed7c463d1afb22",
+      "size": [
+        278,
+        278
+      ],
+      "sha256": "c532dfd684ef3b4213b7461c5b1d1dbaedcba9d9b728b6c8f95657c53962f9c7",
+      "rgba_sha256": "3bb4c1cfa87833c36ebe6cdba3ee30f45d3968c20c59d79a018c9e03a717f547",
+      "rank": 4,
+      "sprite_id": 2,
+      "texture_id": 1,
+      "texture": "SF3AdvButton",
+      "texture_format": 48,
+      "rect": [
+        2.0,
+        744.0,
+        278.0,
+        278.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "SF3AdvButton.btn_SF3": {
+      "file": "original_ui/ui3/SF3AdvButton.btn_SF3.png",
+      "source": "assets/bin/Data/1a102c4ef75736848bed7c463d1afb22",
+      "size": [
+        278,
+        278
+      ],
+      "sha256": "17027a03d046d563b9d09c5ec4802786562cdaaedc7ed0d2babc894ed39ebe6a",
+      "rgba_sha256": "65cb7ef8fab3efc98352eeb263ec1e4d662591978e0b789fa666953c93f2fd48",
+      "rank": 4,
+      "sprite_id": 3,
+      "texture_id": 1,
+      "texture": "SF3AdvButton",
+      "texture_format": 48,
+      "rect": [
+        283.0,
+        744.0,
+        278.0,
+        278.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "SF3AdvButton.Charge_Highlight": {
+      "file": "original_ui/ui3/SF3AdvButton.Charge_Highlight.png",
+      "source": "assets/bin/Data/1a102c4ef75736848bed7c463d1afb22",
+      "size": [
+        284,
+        284
+      ],
+      "sha256": "95191d9bc9776012d8ea59fa83e0a06f3386c68845a6ab239784d4a9af4ea823",
+      "rgba_sha256": "19d46f38471183a1d116e816a1e74e721edd02082c20801757c23be13ac7b6f8",
+      "rank": 4,
+      "sprite_id": 5,
+      "texture_id": 1,
+      "texture": "SF3AdvButton",
+      "texture_format": 48,
+      "rect": [
+        2.0,
+        457.0,
+        284.0,
+        284.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "loading_left.img": {
+      "file": "original_ui/ui3/loading_left.img.png",
+      "source": "assets/bin/Data/39cb487a384ede44c925f04940d63f04",
+      "size": [
+        910,
+        1024
+      ],
+      "sha256": "880efe923440cbbf823310b4b6db472fe03729ada5943a3cdba54a0c3d702992",
+      "rgba_sha256": "a02bd8b4ec45dc44bfc9a5abb1c623d9605fa72fbf93cf71a843e470c515273c",
+      "rank": 4,
+      "sprite_id": 2,
+      "texture_id": 1,
+      "texture": "loading_left",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        910.0,
+        1024.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "character_sensei": {
+      "file": "original_ui/ui3/character_sensei.png",
+      "source": "assets/bin/Data/2c8ea3cc1daed144aab43206f8b9bc61",
+      "size": [
+        512,
+        512
+      ],
+      "sha256": "43bf46588383c54ce46881e3b15d1acaaf32049ac0af11247b3122142e075cfb",
+      "rgba_sha256": "15ff9ef6873eed6b9d2a0124cd0fd0882423523e7a6b22cb7b4fe0a31afbc887",
+      "rank": 4,
+      "sprite_id": 2,
+      "texture_id": 1,
+      "texture": "character_sensei",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        512.0,
+        512.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Achievements01.ach_block_bronze": {
+      "file": "original_ui/ui3/Achievements01.ach_block_bronze.png",
+      "source": "assets/bin/Data/6249c2ba3e2ef6146b329de0de39bef5",
+      "size": [
+        190,
+        190
+      ],
+      "sha256": "1becdfea70c591cf23266b3f9388e81c75344d7ced2c1604cb91989fd50e0819",
+      "rgba_sha256": "c06e3cd24b20132b2dc88a92a3a3d618c25a84a4afe38f529ab8e0fc0432ecf8",
+      "rank": 4,
+      "sprite_id": 2,
+      "texture_id": 1,
+      "texture": "Achievements01",
+      "texture_format": 48,
+      "rect": [
+        195.0,
+        1856.0,
+        190.0,
+        190.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "VS_Fon_left.img": {
+      "file": "original_ui/ui3/VS_Fon_left.img.png",
+      "source": "assets/bin/Data/e2636655602fce44e805d5624c4e7dd3",
+      "size": [
+        910,
+        1024
+      ],
+      "sha256": "645e6189becbf4792d96dbf098ccadf04a9c0e477d426781b0e414d5aac80299",
+      "rgba_sha256": "5e1d0355f555ba63180a0efb2053f4219486e686a0295a4723741bf6d30d216d",
+      "rank": 4,
+      "sprite_id": 2,
+      "texture_id": 1,
+      "texture": "VS_Fon_left",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        910.0,
+        1024.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "avatar_hero": {
+      "file": "original_ui/ui3/avatar_hero.png",
+      "source": "assets/bin/Data/49a5fdca67e5021408a9a2b250ed68ae",
+      "size": [
+        512,
+        512
+      ],
+      "sha256": "e5a9bb95a4d5d0cb1423df7cbd34721611ca1848c4c1a31583011880e9d5c806",
+      "rgba_sha256": "3131a1a65516cceae4ae4fad8eb45cdf5770d6199156b72c799aadbb3e1c7e95",
+      "rank": 4,
+      "sprite_id": 2,
+      "texture_id": 1,
+      "texture": "avatar_hero",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        512.0,
+        512.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "img_video": {
+      "file": "original_ui/ui3/img_video.png",
+      "source": "assets/bin/Data/5a0ec4616fd51af49b22ee5b0ece116c",
+      "size": [
+        670,
+        500
+      ],
+      "sha256": "7d0f87135e0941f063ee7dcf67afcdf8db259e8d6241d4d07eaac5cbb9438d12",
+      "rgba_sha256": "8a16f261e58b502bb8911d7d765216ab57c7ebc45070807b054404fb452035ed",
+      "rank": 4,
+      "sprite_id": 2,
+      "texture_id": 1,
+      "texture": "img_video",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        670.0,
+        500.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "VS_Fon_right.img": {
+      "file": "original_ui/ui3/VS_Fon_right.img.png",
+      "source": "assets/bin/Data/9049c7b3056240d4d9f85f573fc2c95b",
+      "size": [
+        910,
+        1024
+      ],
+      "sha256": "779a5f7a2041ffb2f2d7ef1a41a4cc49da0ca44c1ddfef4c2e471e4da799cfd4",
+      "rgba_sha256": "c96ee4a99c7ef9d31a99d616bfda582c74c8d5150afb7a9b02e75d5b7fcb33f9",
+      "rank": 4,
+      "sprite_id": 2,
+      "texture_id": 1,
+      "texture": "VS_Fon_right",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        910.0,
+        1024.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Stripe.left": {
+      "file": "original_ui/ui3/Stripe.left.png",
+      "source": "assets/bin/Data/cb07f6b9a039cd943a58d966f6530671",
+      "size": [
+        984,
+        484
+      ],
+      "sha256": "6f60b96962261ff84a0fdc0a2b35c5fcdcf6f375c500ad584e6f2fced3425180",
+      "rgba_sha256": "b6fc6fecc17921a3f15567ce32ad533d741a8c809973c6cf577b3737cc38b811",
+      "rank": 4,
+      "sprite_id": 2,
+      "texture_id": 1,
+      "texture": "Stripe",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        540.0,
+        984.0,
+        484.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Stripe.right": {
+      "file": "original_ui/ui3/Stripe.right.png",
+      "source": "assets/bin/Data/cb07f6b9a039cd943a58d966f6530671",
+      "size": [
+        984,
+        508
+      ],
+      "sha256": "e4e9b806096dedc2b3a6b609c06b2009581dcb65c032d4d46f1fbbd5c4730eae",
+      "rgba_sha256": "0139c1818d9178e477bf5163e5d13eadee729b24776e595f93469ab7e8e572ea",
+      "rank": 4,
+      "sprite_id": 3,
+      "texture_id": 1,
+      "texture": "Stripe",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        32.0,
+        984.0,
+        508.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "boss_tenebris": {
+      "file": "original_ui/ui3/boss_tenebris.png",
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS:CAB-cc8a72e2db5bad252b0283027ee5d1ec",
+      "size": [
+        512,
+        512
+      ],
+      "sha256": "16294555d320f53fb1c9fc2ac12b591ea00650b50539af555b87db5dc9f33c1a",
+      "rgba_sha256": "25a57b019657513d8e7c1b6053a8ebbcdc958c13fc52178ee03be4dce1bf2e4f",
+      "rank": 4,
+      "sprite_id": -3186944903764533696,
+      "texture_id": -3971421228073836992,
+      "texture": "boss_tenebris",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        512.0,
+        512.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "arrow_simple_highlight": {
+      "file": "original_ui/ui3/arrow_simple_highlight.png",
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/CLANS:CAB-cc8a72e2db5bad252b0283027ee5d1ec",
+      "size": [
+        72,
+        103
+      ],
+      "sha256": "e3fc53cdfc37a8a2774792da5aa20872f673aeaab02bf2ccaf4c431565385210",
+      "rgba_sha256": "82b60e82a161b7f33f9f0cd4b3258ba9f9bc259a5f9dd749ef4833d66484b3ef",
+      "rank": 4,
+      "sprite_id": -250502787437342046,
+      "texture_id": 1039847166745531042,
+      "texture": "arrow_simple_highlight",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        72.0,
+        103.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Chest_HW16": {
+      "file": "original_ui/ui3/Chest_HW16.png",
+      "source": "assets/sfml_data/gamedata/bundles/ADDITIONAL/baron:CAB-832a5cff88f073b9b2b3eb5a7e573280",
+      "size": [
+        670,
+        500
+      ],
+      "sha256": "41179d9d5b5b5317718ad71f46f7a0343c3a0b36a870dacabbec941b59302561",
+      "rgba_sha256": "16dbefe281b3eec94f3769ce6fc4f40bf272befd35f38de8ba539b7354593854",
+      "rank": 4,
+      "sprite_id": 9207919240587519416,
+      "texture_id": -2098334286169066819,
+      "texture": "Chest_HW16",
+      "texture_format": 4,
+      "rect": [
+        0.0,
+        0.0,
+        670.0,
+        500.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "boss_fire": {
+      "file": "original_ui/ui3/boss_fire.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1:CAB-32492c2d324e19c2fa77a3ed32571f5f",
+      "size": [
+        512,
+        512
+      ],
+      "sha256": "2800fcfd319a57fd521a611b8dcf487a1d7f25ee5a386a1aaa162a20640ee8b3",
+      "rgba_sha256": "edfd3660055f866751a2763b05bb2b29f2ba7c25f8db012fc4433f0e26bf6489",
+      "rank": 4,
+      "sprite_id": -5748304957696692786,
+      "texture_id": -6975523741220590130,
+      "texture": "boss_fire",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        512.0,
+        512.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Trick1.high_kick": {
+      "file": "original_ui/ui3/Trick1.high_kick.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1:CAB-32492c2d324e19c2fa77a3ed32571f5f",
+      "size": [
+        190,
+        190
+      ],
+      "sha256": "4fae0723dc92b430d6d1f4ece9e874086ba5169ebc4cd22b8930cf5ab61d0af8",
+      "rgba_sha256": "f7174785e830fa01a2c3e35c56592ef02d4ece5e8d7cb5adcb06f9b57c4f0718",
+      "rank": 4,
+      "sprite_id": -5060548280965778370,
+      "texture_id": 8336899206293304382,
+      "texture": "Trick1",
+      "texture_format": 48,
+      "rect": [
+        195.0,
+        127.0,
+        190.0,
+        190.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Icons01.IconExpiration": {
+      "file": "original_ui/ui3/Icons01.IconExpiration.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_1:CAB-32492c2d324e19c2fa77a3ed32571f5f",
+      "size": [
+        190,
+        190
+      ],
+      "sha256": "473fe734e456750c5960f374b7dba8b2d96f91f73dd37964b8b7961a3adb453a",
+      "rgba_sha256": "186cf0296b2d0d6fa622dbac448fe193d4498c75a6a7dd7b2a30744d61503ff2",
+      "rank": 4,
+      "sprite_id": 4459220955254906403,
+      "texture_id": -7437745858469470685,
+      "texture": "Icons01",
+      "texture_format": 48,
+      "rect": [
+        195.0,
+        832.0,
+        190.0,
+        190.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "boss_vortex": {
+      "file": "original_ui/ui3/boss_vortex.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID:CAB-0b9435a0db93d6d20a9b7ecc63f9b542",
+      "size": [
+        512,
+        512
+      ],
+      "sha256": "2c1be8e705c66f96cd00558d53edf9a6b11f52a6000954d21208dda2bd0401b2",
+      "rgba_sha256": "27ecd30beb69633ac739f3fb9a66377ada8173fae8ed0475b2b0a7f9397bd678",
+      "rank": 4,
+      "sprite_id": -7394456882675839673,
+      "texture_id": -801917950489785017,
+      "texture": "boss_vortex",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        512.0,
+        512.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "boss_hoaxen": {
+      "file": "original_ui/ui3/boss_hoaxen.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID:CAB-0b9435a0db93d6d20a9b7ecc63f9b542",
+      "size": [
+        512,
+        512
+      ],
+      "sha256": "b3c72e062d55b803080c84be047c4e9bfb63253c340406946ff85e4cc15878da",
+      "rgba_sha256": "1d2820474bbb81f62b5c72ea00fa71b84de8112e3722c431cad4610ed33a6771",
+      "rank": 4,
+      "sprite_id": 1888657254848018723,
+      "texture_id": 5334220383647775011,
+      "texture": "boss_hoaxen",
+      "texture_format": 48,
+      "rect": [
+        0.0,
+        0.0,
+        512.0,
+        512.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "RaidMisc.level": {
+      "file": "original_ui/ui3/RaidMisc.level.png",
+      "source": "assets/sfml_data/gamedata/bundles/ZONES/ZONE_RAID:CAB-0b9435a0db93d6d20a9b7ecc63f9b542",
+      "size": [
+        115,
+        111
+      ],
+      "sha256": "5cd1a5d5159a30573a5011cef0946ad3ecac465d01013d76d254c46e3754ccb0",
+      "rgba_sha256": "7e2ecfecbfc1614d5e1fdc9b552efa65aadd5e9c509698d7bff7f1a08311dcb8",
+      "rank": 4,
+      "sprite_id": 6836819763529819865,
+      "texture_id": 3612069075101722329,
+      "texture": "RaidMisc",
+      "texture_format": 48,
+      "rect": [
+        2.0,
+        1738.0,
+        115.0,
+        111.0
+      ],
+      "border": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "errors": []
+}

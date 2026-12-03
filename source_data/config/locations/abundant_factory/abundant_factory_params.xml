@@ -1,0 +1,92 @@
+<Root Music="6|7" Color="0x000000" Wall="120" Floor="78" Width="1712" Height="512">		
+	<Layer Type="1" Factor="0.1" Atlas="abundant_factory_layer">
+		    <Image X="0" Y="-40" ClassName="background_1" Width="1536" Height="512"/>
+	</Layer>
+	
+	<Layer Type="1" Factor="0.1" Atlas="abundant_factory_layer">
+		    <Image X="-250" Y="-60" ClassName="layer_3_1" Width="860" Height="243"/>
+	</Layer>
+<Layer Type="1" Factor="0.2" Atlas="abundant_factory_layer">
+		    <Image X="20" Y="0" ClassName="layer_2_1" Width="1536" Height="243"/>
+		    <ParticleEffect X="0" Y="0" ClassName="dust3"/>
+	</Layer>
+	
+	<Layer Type="1" Factor="0.3" Atlas="abundant_factory_layer">
+		    <Image X="20" Y="60" ClassName="layer1_1" Width="1536" Height="243"/>
+	    <ParticleEffect X="530" Y="40" ClassName="village_garbage"/>
+</Layer>
+	
+	
+	
+	
+	
+	
+		
+		  <Layer Type="1" Factor="0.1">
+    <SimpleEffect X="1600" Y="20" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="33" Width="24" Height="24">
+      <ReappearX Min="-1552" Max="1552"/>
+      <ReappearY Min="0" Max="300"/>
+      <Speed X="-1.4" Y="0.17"/>
+    </SimpleEffect>
+    <SimpleEffect X="1550" Y="80" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="3" Offset="23" Width="23" Height="23">
+      <ReappearX Min="-1552" Max="1552"/>
+      <ReappearY Min="0" Max="300"/>
+      <Speed X="-1.2" Y="0.15"/>
+    </SimpleEffect>
+    <SimpleEffect X="1550" Y="20" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="12" Width="21" Height="21">
+      <ReappearX Min="-1552" Max="1552"/>
+      <ReappearY Min="0" Max="300"/>
+      <Speed X="-1.3" Y="0.22"/>
+    </SimpleEffect>
+    <SimpleEffect X="1850" Y="50" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="47" Width="16" Height="16">
+      <ReappearX Min="-1552" Max="1552"/>
+      <ReappearY Min="0" Max="300"/>
+      <Speed X="-1.5" Y="0.23"/>
+    </SimpleEffect>
+  </Layer>
+		
+		  <Layer Type="1" Factor="0.175">
+    <SimpleEffect X="250" Y="50" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="21" Width="16" Height="22">
+      <ReappearX Min="-1152" Max="752"/>
+      <ReappearY Min="0" Max="300"/>
+      <Speed X="-1.5" Y="0.2"/>
+    </SimpleEffect>
+    <SimpleEffect X="450" Y="80" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="33" Width="17" Height="23">
+      <ReappearX Min="-1152" Max="652"/>
+      <ReappearY Min="0" Max="300"/>
+      <Speed X="-2" Y="0.1"/>
+    </SimpleEffect>
+    <SimpleEffect X="350" Y="90" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="41" Width="14" Height="14">
+      <ReappearX Min="-1152" Max="452"/>
+      <ReappearY Min="0" Max="300"/>
+      <Speed X="-1.7" Y="0.15"/>
+    </SimpleEffect>
+    <SimpleEffect X="450" Y="50" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="12" Width="18" Height="22">
+      <ReappearX Min="-1152" Max="452"/>
+      <ReappearY Min="0" Max="300"/>
+      <Speed X="-1.2" Y="0.2"/>
+    </SimpleEffect>
+    <SimpleEffect X="950" Y="50" Type="Sequention" ClassName="bird_black" PictureLocation="global" Speed="2" Offset="17" Width="22" Height="22">
+      <ReappearX Min="-1152" Max="652"/>
+      <ReappearY Min="0" Max="300"/>
+      <Speed X="-1.2" Y="0.2"/>
+    </SimpleEffect>
+  </Layer>
+<Layer Type="2" Factor="1">
+    <ModelsViewer PlayerPositionX="500" PlayerPositionY="-90" EnemyPositionX="700" EnemyPositionY="-90" />
+  </Layer>
+
+ <Layer Type="1" Factor="1" Scaling="1" Atlas="sand_stone" Path="Locations/sand_stone/">
+    <Image X="0.24" Y="75" ClassName="floor" Width="1580" Height="350" />
+  </Layer>
+  
+    <Layer Type="1" Factor="1" Scaling="1" Atlas="sand_stone" Path="Locations/sand_stone/">
+    <Image X="-850" Y="-16" ClassName="left" Width="230" Height="650" />
+  </Layer>
+  <Layer Type="1" Factor="1" Scaling="1" Atlas="sand_stone" Path="Locations/sand_stone/">
+    <Image X="850" Y="-16" ClassName="right" Width="230" Height="650" />
+  </Layer>
+  
+       
+  </Root>
+  

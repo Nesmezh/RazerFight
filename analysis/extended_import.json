@@ -1,0 +1,1242 @@
+{
+  "assets/maps/Map1_RF2.png": {
+    "apk_path": "assets/sfml_data/mod/UI/zones/Map1_RF2.png",
+    "sha256": "7042e1585bd63f89bc880247172b03b1a1d37160f636644a3bd29d2e8e0ab238",
+    "bytes": 397802
+  },
+  "assets/maps/Map2_RF2.png": {
+    "apk_path": "assets/sfml_data/mod/UI/zones/Map2_RF2.png",
+    "sha256": "eeb46fbaf68e443b7b64d573f0d7e4c2dcaff114ebfd916e0dc1f655dac9d190",
+    "bytes": 3284845
+  },
+  "assets/maps/Map2_old.png": {
+    "apk_path": "assets/sfml_data/mod/UI/zones/Map2_old.png",
+    "sha256": "38346d15730c4d1f7e2d236ae2eaf0f7a79e92dd468337ab9eb3cc24157f3766",
+    "bytes": 2151218
+  },
+  "assets/maps/Map2_raid.png": {
+    "apk_path": "assets/sfml_data/mod/UI/zones/Map2_raid.png",
+    "sha256": "cb91343a74070bf579c2261730a41caa0d85a9e57ea4018a9654e48cd3874755",
+    "bytes": 3899914
+  },
+  "assets/maps/Map3_RF2.png": {
+    "apk_path": "assets/sfml_data/mod/UI/zones/Map3_RF2.png",
+    "sha256": "8fb4a454cc747a4160ec19d118d60832c9aac4c2b3e305920489bd28e2c7d73e",
+    "bytes": 2917387
+  },
+  "assets/maps/Map4_RF2.png": {
+    "apk_path": "assets/sfml_data/mod/UI/zones/Map4_RF2.png",
+    "sha256": "2ede20e9a30beb6f542e3ce5d482010c45d0ca5d00d7af71709011c14dbf8aa3",
+    "bytes": 3534629
+  },
+  "assets/maps/Map5_RF2.png": {
+    "apk_path": "assets/sfml_data/mod/UI/zones/Map5_RF2.png",
+    "sha256": "9916f21b8a02200fc8473d94c3336b52eda34657fd1be0a337e8b0a89a47e8c1",
+    "bytes": 3073591
+  },
+  "assets/maps/Map6_RF2.png": {
+    "apk_path": "assets/sfml_data/mod/UI/zones/Map6_RF2.png",
+    "sha256": "11abc8335119c1eb113c7ddf7181e9d40f3d3b86a8ee37974578978d1efd4330",
+    "bytes": 2353024
+  },
+  "assets/maps/Raid1_2.png": {
+    "apk_path": "assets/sfml_data/mod/UI/zones/Raid1_2.png",
+    "sha256": "e8b06a0867d2efc6ffd49d859e080c60cbe816eb842c93348b4402e902735991",
+    "bytes": 1863272
+  },
+  "assets/maps/Raid2_2.png": {
+    "apk_path": "assets/sfml_data/mod/UI/zones/Raid2_2.png",
+    "sha256": "8d7393ea5dac65950fb318741c413fd28573b704f8f0516898621c8237c12c9f",
+    "bytes": 1886055
+  },
+  "assets/maps/Raid3_2.png": {
+    "apk_path": "assets/sfml_data/mod/UI/zones/Raid3_2.png",
+    "sha256": "12bfb538363614ee7d8d854b7dac8a8a36afea0b9cc049780d03eafad38bd134",
+    "bytes": 1734317
+  },
+  "assets/maps/Raid4_2.png": {
+    "apk_path": "assets/sfml_data/mod/UI/zones/Raid4_2.png",
+    "sha256": "4cfafe8f7e68ec524045f1728f7fb3fdeeaa043ce81decb10cbff0d5d1383438",
+    "bytes": 1545580
+  },
+  "source_data/config/Achievements.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/Achievements.xml",
+    "sha256": "445c878232d1c808f067aaff3f3af4e5256908ac50fb5bfe371aa1c1519efd23",
+    "bytes": 34219
+  },
+  "source_data/config/BuildSettings.json": {
+    "apk_path": "assets/sfml_data/mod/gamedata/BuildSettings.json",
+    "sha256": "1258fe3d78c3ac99abc430599280d51d996d8deab7d89ac5fb8206938fd2c9ae",
+    "bytes": 2537
+  },
+  "source_data/config/CharacterProgress.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/CharacterProgress.xml",
+    "sha256": "224d92b8a8429ef611436e37047cca936915dc9522926cafba7e73f148925c9c",
+    "bytes": 48159
+  },
+  "source_data/config/ComputerSettings.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/ComputerSettings.xml",
+    "sha256": "fa650e3bed6ace73cbefdbb95e1e2838cb8c53dd219dd0e61a8b64ab910cf9f9",
+    "bytes": 7893
+  },
+  "source_data/config/GoogleUmpConsentConfig.json": {
+    "apk_path": "assets/sfml_data/mod/gamedata/GoogleUmpConsentConfig.json",
+    "sha256": "806a5d5e5d833b87d8ee39a5f5bffeaf5888d949614589cdcb301c61de186ef4",
+    "bytes": 83
+  },
+  "source_data/config/LocalDaily.json": {
+    "apk_path": "assets/sfml_data/mod/gamedata/LocalDaily.json",
+    "sha256": "d838924440d80746c1f612dc46590d05894b16a4268d3a910da957fc6f7231ad",
+    "bytes": 1645
+  },
+  "source_data/config/RBLoggerSettings.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/RBLoggerSettings.xml",
+    "sha256": "fadc42df29aa2ebe39d7f3c4c5f8cec28dcc8d46e43f97a0afda33a0548e8dad",
+    "bytes": 349
+  },
+  "source_data/config/animations/moves.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/animations/moves.xml",
+    "sha256": "9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14",
+    "bytes": 4639534
+  },
+  "source_data/config/console_aliases.json": {
+    "apk_path": "assets/sfml_data/mod/gamedata/console_aliases.json",
+    "sha256": "a8131bc37e6ca76d2cc8c51c03289bb47072106f76f0d483386140aca7e76990",
+    "bytes": 203
+  },
+  "source_data/config/credits/eng.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/credits/eng.xml",
+    "sha256": "3ac4a0de8cd064aefdeb7ebdf163f16936a0c42a4d3100961d39fb1c4cd13aa9",
+    "bytes": 79
+  },
+  "source_data/config/credits/moves.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/credits/moves.xml",
+    "sha256": "1744e2a61eb1d5c10218eb656ad2c1dc3c57ae41c41728cea8594084b9b986c5",
+    "bytes": 4639601
+  },
+  "source_data/config/credits/rus.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/credits/rus.xml",
+    "sha256": "3ac4a0de8cd064aefdeb7ebdf163f16936a0c42a4d3100961d39fb1c4cd13aa9",
+    "bytes": 79
+  },
+  "source_data/config/devices.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/devices.xml",
+    "sha256": "3e2d31f4cc97a69ea4e44cf41c7a98b8b70bc3b33bced84ebea21e55d9a43151",
+    "bytes": 343
+  },
+  "source_data/config/forge.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/forge.xml",
+    "sha256": "cf1d8e154624f9c040c78179ebb968eabd8e2ceefb3eaede7584ce08adaa5353",
+    "bytes": 203445
+  },
+  "source_data/config/internalSettings.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/internalSettings.xml",
+    "sha256": "c69865a003630d71feae3959c6bf741361c0e943abe43602a41a5bddd4d65148",
+    "bytes": 40233
+  },
+  "source_data/config/list.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/list.xml",
+    "sha256": "eb33d512189061b396068b286b33479b6dc1b30200cec235746cad31e92342b4",
+    "bytes": 396363
+  },
+  "source_data/config/loaderScreenSettings.json": {
+    "apk_path": "assets/sfml_data/mod/gamedata/loaderScreenSettings.json",
+    "sha256": "25bbb0ce6255ba8337f3a53d54aba75ff41cc4bb983833d0fc8510b89b5d52e0",
+    "bytes": 1105
+  },
+  "source_data/config/localization.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/localization.xml",
+    "sha256": "13fdac1d8193c52336a50ad767fb229da426fbe0bb3f1847b2b50c2d3f3cb575",
+    "bytes": 1278
+  },
+  "source_data/config/localizations/eng.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/localizations/eng.xml",
+    "sha256": "f420d11d033cda21f4e7d8312616d8400259b0f059f2671592858249d2e35c5c",
+    "bytes": 403897
+  },
+  "source_data/config/localizations/rus.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/localizations/rus.xml",
+    "sha256": "6e7641f6c97337729f129df0359e689700c5e996c5f23925041b6bfe2ee42fb4",
+    "bytes": 524073
+  },
+  "source_data/config/locations/abundant_factory/abundant_factory_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/abundant_factory/abundant_factory_params.xml",
+    "sha256": "f2089a444fb79d9109c666ce32968259f61c0ad00d88838b72ea88503d144982",
+    "bytes": 4191
+  },
+  "source_data/config/locations/arena/arena_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/arena/arena_params.xml",
+    "sha256": "702e09827cfa99bd89d615a5543a1539417b3c04035099824cbccd10e7dcf51e",
+    "bytes": 9550
+  },
+  "source_data/config/locations/arkhos_raid/arkhos_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/arkhos_raid/arkhos_raid_params.xml",
+    "sha256": "b139ff0294a6d6b9c86cc1533b101c2f34d36484d11d8e9c3c19e7d55615befb",
+    "bytes": 2426
+  },
+  "source_data/config/locations/autumn/autumn_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/autumn/autumn_params.xml",
+    "sha256": "0ecdc281629cf8c3b886d90f8af0855a63e4b454ddd436d50b829e9df741ef47",
+    "bytes": 2472
+  },
+  "source_data/config/locations/bamboo_grove/bamboo_grove_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/bamboo_grove/bamboo_grove_params.xml",
+    "sha256": "1a02006d760e8fb74c02a84c96724b3de26ca73775181513bdd0fd18a903eaaf",
+    "bytes": 4048
+  },
+  "source_data/config/locations/bamboo_grove_old/bamboo_grove_old_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/bamboo_grove_old/bamboo_grove_old_params.xml",
+    "sha256": "eef3ef4b36f18e27c4893f1e95617e6b04d82cf5051b3a85a04c72543c0df38e",
+    "bytes": 2492
+  },
+  "source_data/config/locations/battlefield/battlefield_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/battlefield/battlefield_params.xml",
+    "sha256": "f0734210b2580d1ca4777db0628571316a8a243c98deb1907665ac2f1288e201",
+    "bytes": 5184
+  },
+  "source_data/config/locations/blackness_raid/blackness_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/blackness_raid/blackness_raid_params.xml",
+    "sha256": "b3ceb2c814b5f4722461bce060f0ae3ea31aa06289c5c5a9391539ab13adcc8e",
+    "bytes": 3208
+  },
+  "source_data/config/locations/broken_stone/broken_stone_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/broken_stone/broken_stone_params.xml",
+    "sha256": "0d90181ba31f3c5c02c9318a9751766092f9e65cb5658595271b1539273ade08",
+    "bytes": 1672
+  },
+  "source_data/config/locations/burning_town/burning_town_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/burning_town/burning_town_params.xml",
+    "sha256": "7de2decce36d018bf61e72209ad6ff7c707fcd67ad8ee792cce2cdcdfc769e14",
+    "bytes": 4986
+  },
+  "source_data/config/locations/capsules/capsules_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/capsules/capsules_params.xml",
+    "sha256": "705eb75d960aec2d924e8aa523827bb8ff41dafba5dcc11c3748e1bd79946876",
+    "bytes": 2261
+  },
+  "source_data/config/locations/castle_and_bridge/castle_and_bridge_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/castle_and_bridge/castle_and_bridge_params.xml",
+    "sha256": "401bda81e4ae5a98d65338d1bd644ab5f4fcc3aaad683490add46a156beabbb0",
+    "bytes": 6749
+  },
+  "source_data/config/locations/cave/cave_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/cave/cave_params.xml",
+    "sha256": "c160049526b79119be3fd7ffdf97013b13b9af31fcfec8725066fc7e364b622d",
+    "bytes": 4142
+  },
+  "source_data/config/locations/chess_yard/chess_yard_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/chess_yard/chess_yard_params.xml",
+    "sha256": "d796222cbdce4c33eebe6872b9e7d1f2c396c9520c0afe314691e7c73a860552",
+    "bytes": 2525
+  },
+  "source_data/config/locations/dark_room/dark_room_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dark_room/dark_room_params.xml",
+    "sha256": "de5ad928c821d190d1dd09402b3f2732a01d7b0e1c51b1bfec05a2a9c530a16d",
+    "bytes": 1646
+  },
+  "source_data/config/locations/desert_of_the_abyss/desert_of_the_abyss_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/desert_of_the_abyss/desert_of_the_abyss_params.xml",
+    "sha256": "bf4f3d029022fbb80e0d53c4d4a518063e03fd655f60901f663ee94d9f0a3a0e",
+    "bytes": 5658
+  },
+  "source_data/config/locations/dock/dock_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dock/dock_params.xml",
+    "sha256": "e265996d3d549d6a5a263400301b163831fe267740f6f729d111ec07d51c8764",
+    "bytes": 2747
+  },
+  "source_data/config/locations/dojo/dojo_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo/dojo_params.xml",
+    "sha256": "5e04e4d6d6852a91f29b2eee540f84276341919d5d06561ce0fa93475c0f1598",
+    "bytes": 2610
+  },
+  "source_data/config/locations/dojo_8_march/dojo_8_march_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo_8_march/dojo_8_march_params.xml",
+    "sha256": "03d1f93e424565d553a24e37d54076ddf37ef4eb0ab906c18a341e414e871b37",
+    "bytes": 3179
+  },
+  "source_data/config/locations/dojo_american_event/dojo_american_event_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo_american_event/dojo_american_event_params.xml",
+    "sha256": "2072264356c24fd62405e18321ef6957336c22e1d8c7ceea5f1cbf0e5a6493be",
+    "bytes": 2276
+  },
+  "source_data/config/locations/dojo_american_event_22/dojo_american_event_22_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo_american_event_22/dojo_american_event_22_params.xml",
+    "sha256": "6deff69d671f4ebb509ff65b324411b799c7396d2f34a78322332e2712027218",
+    "bytes": 2345
+  },
+  "source_data/config/locations/dojo_cny25/dojo_cny25_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo_cny25/dojo_cny25_params.xml",
+    "sha256": "c0081e653bee999914fa23c7c4ef51568d80c1f166b0f244bbce47dabdf93478",
+    "bytes": 1885
+  },
+  "source_data/config/locations/dojo_hw21/dojo_hw21_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo_hw21/dojo_hw21_params.xml",
+    "sha256": "4ba79cf8e95efd07232f7c354c49e99218a5ff0c96817948371774bea2a6c548",
+    "bytes": 2524
+  },
+  "source_data/config/locations/dojo_hw22/dojo_hw22_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo_hw22/dojo_hw22_params.xml",
+    "sha256": "3f5f77346bc3fe2fd58292236621318dfa54f9b4ad9f4856457ae3806a855ab8",
+    "bytes": 3026
+  },
+  "source_data/config/locations/dojo_india24/dojo_india24_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo_india24/dojo_india24_params.xml",
+    "sha256": "902c14fce8670aad81f5f1e8a34019581fcdbc65cc1178872b69bfbd897b4c18",
+    "bytes": 2927
+  },
+  "source_data/config/locations/dojo_indian_event/dojo_indian_event_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo_indian_event/dojo_indian_event_params.xml",
+    "sha256": "8ad72fb237a3c8179b1a34d07a616dabc5559773e285b2b0eade29c2c8ba17f2",
+    "bytes": 2299
+  },
+  "source_data/config/locations/dojo_indian_event_22/dojo_indian_event_22_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo_indian_event_22/dojo_indian_event_22_params.xml",
+    "sha256": "3c9fd7d1630fce831dba4acee752bd4cb4fe1960436cb95bcc9f1beb59432181",
+    "bytes": 2691
+  },
+  "source_data/config/locations/dojo_new_year_22/dojo_new_year_22_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo_new_year_22/dojo_new_year_22_params.xml",
+    "sha256": "dc12776c69d972b898e623bdd17e995d4c81b6a3a87df806c8d75d1605b86c29",
+    "bytes": 3411
+  },
+  "source_data/config/locations/dojo_rf2/dojo_rf2_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo_rf2/dojo_rf2_params.xml",
+    "sha256": "4ba79cf8e95efd07232f7c354c49e99218a5ff0c96817948371774bea2a6c548",
+    "bytes": 2524
+  },
+  "source_data/config/locations/dojo_summer_event/dojo_summer_event_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/dojo_summer_event/dojo_summer_event_params.xml",
+    "sha256": "e7530f80a09d61513044975937246dfe876818d831469c17494f3ae5a2507442",
+    "bytes": 2084
+  },
+  "source_data/config/locations/eggs/eggs_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/eggs/eggs_params.xml",
+    "sha256": "7c87c129a6f5d2bf28496218c5636a94918798d8e158c136e5d739be9cd44feb",
+    "bytes": 3346
+  },
+  "source_data/config/locations/emerald_forest/emerald_forest_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/emerald_forest/emerald_forest_params.xml",
+    "sha256": "b96f37cc25d8edaedbc12e0e5a4dfc9173d328531ef419e9c44aaec32788f4d2",
+    "bytes": 2784
+  },
+  "source_data/config/locations/ethereal_fishing/ethereal_fishing_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/ethereal_fishing/ethereal_fishing_params.xml",
+    "sha256": "6aa997e83fbc8723c59be3b0278dfc75ba737c1ea46fce80814ec6e36c248ed4",
+    "bytes": 6959
+  },
+  "source_data/config/locations/factory/factory_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/factory/factory_params.xml",
+    "sha256": "5e24bf767a3dd07e6090046ae7746ec2d23a6a23e3fe04ae9ca4a8605dba5da1",
+    "bytes": 2661
+  },
+  "source_data/config/locations/fall_event_24/fall_event_24_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/fall_event_24/fall_event_24_params.xml",
+    "sha256": "94274d48ca58b3dbb7ddd542c5f16c933653dfda5fd7145ee7f62e5235efb984",
+    "bytes": 1411
+  },
+  "source_data/config/locations/fatum_raid/fatum_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/fatum_raid/fatum_raid_params.xml",
+    "sha256": "06f212a3458de079aaca7eeaccce111f291f9e8e924265d0bb829e54626d9428",
+    "bytes": 1807
+  },
+  "source_data/config/locations/fear_raid/fear_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/fear_raid/fear_raid_params.xml",
+    "sha256": "a48ede34e16987f534368f0aa5f797708d1de14536542248402d945dc6f2ef98",
+    "bytes": 11292
+  },
+  "source_data/config/locations/flooded_village/flooded_village_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/flooded_village/flooded_village_params.xml",
+    "sha256": "51118b7120704430b24031d9447693935b1572c5038b5cedf51a9516cd2ac6f2",
+    "bytes": 4702
+  },
+  "source_data/config/locations/flowers_field/flowers_field_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/flowers_field/flowers_field_params.xml",
+    "sha256": "7caca6c031f7269c295c27a5af92f50bc583eb9e1e6031f2530be417fdd4bb97",
+    "bytes": 3690
+  },
+  "source_data/config/locations/flying_rocks/flying_rocks_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/flying_rocks/flying_rocks_params.xml",
+    "sha256": "efa9512a75c3750b4ac3e763b51e971df244505acedce9ac91f694be060938e9",
+    "bytes": 5045
+  },
+  "source_data/config/locations/flying_rocks_small/flying_rocks_small_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/flying_rocks_small/flying_rocks_small_params.xml",
+    "sha256": "f8fed7360c39f38ad1c97ac259bc808d4b78a1bfd3083f63ef0251fc0d32c974",
+    "bytes": 5212
+  },
+  "source_data/config/locations/freeze_raid/freeze_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/freeze_raid/freeze_raid_params.xml",
+    "sha256": "c5f1472476ad3c49376594c49cbc4121d5ce0cccd5a3691f09bd9b05f66a73f1",
+    "bytes": 7604
+  },
+  "source_data/config/locations/freeze_raid0/freeze_raid0_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/freeze_raid0/freeze_raid0_params.xml",
+    "sha256": "82f9c3ae3f9355898563ef937f8e64fe8fef22910462fd8b8c8860db9a8ad9da",
+    "bytes": 7609
+  },
+  "source_data/config/locations/fuji/fuji_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/fuji/fuji_params.xml",
+    "sha256": "b2d3e3876ee709b888484ba98281c39bcf30a6ac11a387977f01e7241b02b81a",
+    "bytes": 2710
+  },
+  "source_data/config/locations/fungus_raid/fungus_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/fungus_raid/fungus_raid_params.xml",
+    "sha256": "db3dec81a13b73c69fe6278828aeef19779c9d01bf22804803028a0c5a8d84fc",
+    "bytes": 2613
+  },
+  "source_data/config/locations/garden/garden_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/garden/garden_params.xml",
+    "sha256": "fcb3812c7af5e8a24292940687c5aae78431f965309df5774a9a03c2e2703cd9",
+    "bytes": 2202
+  },
+  "source_data/config/locations/gatekeeper_raid/gatekeeper_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/gatekeeper_raid/gatekeeper_raid_params.xml",
+    "sha256": "089a37a655a8977afba19520bc942d71c4bd256cab14ff2b62856df27ad83305",
+    "bytes": 2042
+  },
+  "source_data/config/locations/graveyard_ships/graveyard_ships_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/graveyard_ships/graveyard_ships_params.xml",
+    "sha256": "2b7fbeb1b222e317680be9db33d274053f101a394923aa3f4822991be60ea451",
+    "bytes": 7299
+  },
+  "source_data/config/locations/haloween_dojo/haloween_dojo_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/haloween_dojo/haloween_dojo_params.xml",
+    "sha256": "76c0861bfeef7e410786acbc2fd4a40e1a2ab202a8ec401e7dd2d00939b53af6",
+    "bytes": 4105
+  },
+  "source_data/config/locations/haloween_dojo_2019/haloween_dojo_2019_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/haloween_dojo_2019/haloween_dojo_2019_params.xml",
+    "sha256": "ca65fae062743c8f97a142468373c3e298c2b706142125a541116beaddd5918d",
+    "bytes": 3986
+  },
+  "source_data/config/locations/heaven/heaven_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/heaven/heaven_params.xml",
+    "sha256": "a87848771dc8292b41c9bc786c89bf7b6a639219fd649a64f461b6f5076f6ef1",
+    "bytes": 4094
+  },
+  "source_data/config/locations/hoaxen_raid/hoaxen_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/hoaxen_raid/hoaxen_raid_params.xml",
+    "sha256": "5dfcb13fe476c4091eba140f4ff8d94a85ac729a4708ce24523191e64309904f",
+    "bytes": 3390
+  },
+  "source_data/config/locations/hunger_raid/hunger_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/hunger_raid/hunger_raid_params.xml",
+    "sha256": "f73ce779c38edccb1096d0186b4770e4582b7cfc2d4d50624de8a8b16eafa17e",
+    "bytes": 6734
+  },
+  "source_data/config/locations/hunter_raid/hunter_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/hunter_raid/hunter_raid_params.xml",
+    "sha256": "9e9e436a88dc8452c9ee2663361409f3e5a83a428c3d5cdec6626cc09baae2fb",
+    "bytes": 2745
+  },
+  "source_data/config/locations/ice_cave/ice_cave_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/ice_cave/ice_cave_params.xml",
+    "sha256": "71d8bbe4ddc3a0ceee8db532c21dbcb820e7f57de0bad51ae9f6812b16c9a929",
+    "bytes": 2212
+  },
+  "source_data/config/locations/lamps_on_water/lamps_on_water_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/lamps_on_water/lamps_on_water_params.xml",
+    "sha256": "4c24a417efcc3e6aec184eebf328603b1d3ba7a7769963cd93490a10f74fd1df",
+    "bytes": 4542
+  },
+  "source_data/config/locations/magic_rocks/magic_rocks_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/magic_rocks/magic_rocks_params.xml",
+    "sha256": "45f0c062d2b0c6bafa05a59d21d9e554049a180ee5054388bc41f1a1c7e72076",
+    "bytes": 4624
+  },
+  "source_data/config/locations/megalith_raid/megalith_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/megalith_raid/megalith_raid_params.xml",
+    "sha256": "4bb7037f86a9283299b9d14549b36cfbf4ede57213cccc0513360261098f0d20",
+    "bytes": 1975
+  },
+  "source_data/config/locations/moon/moon_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/moon/moon_params.xml",
+    "sha256": "71ebc3f8e28f1c4c0473d6b4ad99f147bd230063c3bf4a3d5b8a4679574afecf",
+    "bytes": 4380
+  },
+  "source_data/config/locations/mountain/mountain_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/mountain/mountain_params.xml",
+    "sha256": "a1c0f763d1488efc082a2dd2bfebd40cd58d28e8cdf4e72e8f3e8355cb8031d8",
+    "bytes": 5942
+  },
+  "source_data/config/locations/mountains_ny_25/mountains_ny_25_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/mountains_ny_25/mountains_ny_25_params.xml",
+    "sha256": "dd19560e4123611a35cc0a5a3afc025df64684aea0b00953ad0b32c1b461207a",
+    "bytes": 2209
+  },
+  "source_data/config/locations/neural_network/neural_network_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/neural_network/neural_network_params.xml",
+    "sha256": "d974183587076cae711531d48774989df097d6a9c3e769154bda490e50757a12",
+    "bytes": 9683
+  },
+  "source_data/config/locations/new_year_24_china_dojo/new_year_24_china_dojo_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/new_year_24_china_dojo/new_year_24_china_dojo_params.xml",
+    "sha256": "b6ed4093c690932fcc465c4483b3886f5668fd0e74b8fdcb3a54b60010290c11",
+    "bytes": 3664
+  },
+  "source_data/config/locations/new_year_china_dojo/new_year_china_dojo_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/new_year_china_dojo/new_year_china_dojo_params.xml",
+    "sha256": "b4dc98cc8885e90c5550eb84dc49216953784a8b07055461f9d458d7171b316a",
+    "bytes": 3520
+  },
+  "source_data/config/locations/new_year_china_dojo_raid/new_year_china_dojo_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/new_year_china_dojo_raid/new_year_china_dojo_raid_params.xml",
+    "sha256": "e067b0bb87691be1f3222182af1572fcd40576deed0d656fcf1cff0652d44d7b",
+    "bytes": 3436
+  },
+  "source_data/config/locations/new_year_dojo/new_year_dojo_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/new_year_dojo/new_year_dojo_params.xml",
+    "sha256": "13069a6caba81af931bfb9a3337ee4eb635aec86905ddfb2fbd1e71fe8d0e7ac",
+    "bytes": 1981
+  },
+  "source_data/config/locations/night_bridge/night_bridge_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/night_bridge/night_bridge_params.xml",
+    "sha256": "1cfcaf2b34dbb2c3dd362f8da06bcc6d37170def0e10a07a09322207e5907b87",
+    "bytes": 2988
+  },
+  "source_data/config/locations/pink_lake/pink_lake_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/pink_lake/pink_lake_params.xml",
+    "sha256": "15eec5095fd216104168e7dc9ac9cf81aa559627da8ba8c8606dcc1af2bc691a",
+    "bytes": 3231
+  },
+  "source_data/config/locations/ritual_battle_raid/ritual_battle_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/ritual_battle_raid/ritual_battle_raid_params.xml",
+    "sha256": "3b4256c5ceb81eaeba48e9488674f39533bbf8616d70f4ad1f92d01de5b98423",
+    "bytes": 2378
+  },
+  "source_data/config/locations/road/road_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/road/road_params.xml",
+    "sha256": "7ea40dc7e6aa5c5d553ce924ca3c8372b21dd8074b2b8efcc87eefbf0abc3090",
+    "bytes": 14454
+  },
+  "source_data/config/locations/ruins_village/ruins_village_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/ruins_village/ruins_village_params.xml",
+    "sha256": "de2e40bdf46e7d68db406b15a25133e318448935d859eac3be6c8cd9d3b9f027",
+    "bytes": 2102
+  },
+  "source_data/config/locations/ruins_village_small/ruins_village_small_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/ruins_village_small/ruins_village_small_params.xml",
+    "sha256": "3c5b20718151f6fece6549d23935aabe573a3831162f819d06fd166e9bfefd49",
+    "bytes": 2242
+  },
+  "source_data/config/locations/sakura/sakura_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/sakura/sakura_params.xml",
+    "sha256": "c7bc88f58a7a177791b4cae8dfbac90bce0ec0863839df8cab41ef083263d45a",
+    "bytes": 2151
+  },
+  "source_data/config/locations/saturn_raid/saturn_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/saturn_raid/saturn_raid_params.xml",
+    "sha256": "5a776117b931fe1007aeb6791d4575b9a23b142767a400513e44ab88b2f1b399",
+    "bytes": 4903
+  },
+  "source_data/config/locations/shades_ruins/shades_ruins_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/shades_ruins/shades_ruins_params.xml",
+    "sha256": "f86d6b2915aafe4a1ecdb31842891f9e7108865d3345d887cb5b0593f2f42798",
+    "bytes": 2512
+  },
+  "source_data/config/locations/shadow_gate/shadow_gate_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/shadow_gate/shadow_gate_params.xml",
+    "sha256": "e3156ad1c8b29f5f3a724f475f7439981f515ee1b40c1a2f0fedc29142cf4052",
+    "bytes": 5639
+  },
+  "source_data/config/locations/ships/ships_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/ships/ships_params.xml",
+    "sha256": "05fabaeddf02ae86328afeade655d4c2756e5efb973b0627d8ceed50ce66d3f3",
+    "bytes": 6462
+  },
+  "source_data/config/locations/skyport/skyport_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/skyport/skyport_params.xml",
+    "sha256": "df896581357cfe9c6d74d6c6e85ba9aadf881bf0c155a47d07d79ff81018732d",
+    "bytes": 2487
+  },
+  "source_data/config/locations/snowy_peak/snowy_peak_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/snowy_peak/snowy_peak_params.xml",
+    "sha256": "e483e01b98ea8f3d52a332ae1944bab14647924fdbd8d560d50c9741d3f21f80",
+    "bytes": 2324
+  },
+  "source_data/config/locations/spaceship/spaceship_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/spaceship/spaceship_params.xml",
+    "sha256": "54118727d507172b59ec289c84877c667fb934c00df5e2cd2c8d5c00fec6ae11",
+    "bytes": 5896
+  },
+  "source_data/config/locations/spaceship_thorny/spaceship_thorny_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/spaceship_thorny/spaceship_thorny_params.xml",
+    "sha256": "eb80db3e02471caa012d6d49d08a127cc2e29dfb177115e37e97271a9a9a7f72",
+    "bytes": 6342
+  },
+  "source_data/config/locations/statue/statue_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/statue/statue_params.xml",
+    "sha256": "b516b304882aab007e9f6060f8d48356ac24cb7e91f23268104eaba7f3abf7ea",
+    "bytes": 2021
+  },
+  "source_data/config/locations/stone_dragon/stone_dragon_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/stone_dragon/stone_dragon_params.xml",
+    "sha256": "8c0ad62020cd78eb7ac43a0d953fa0b8ae3a41c4432df2864bf3a4ef5944268e",
+    "bytes": 1974
+  },
+  "source_data/config/locations/stone_forest/stone_forest_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/stone_forest/stone_forest_params.xml",
+    "sha256": "13bac57f5dbbf6c994763138a632e367c1c62ceab7a04fb992bbec2256770a73",
+    "bytes": 3589
+  },
+  "source_data/config/locations/stone_forest_thorny/stone_forest_thorny_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/stone_forest_thorny/stone_forest_thorny_params.xml",
+    "sha256": "78ac817015fd0fca6f67512a64c6620c34026d12c12c8cd9496fadf77a8de3da",
+    "bytes": 3272
+  },
+  "source_data/config/locations/suspension_bridges/suspension_bridges_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/suspension_bridges/suspension_bridges_params.xml",
+    "sha256": "3a1e4d4815cf0a3acd38e193653280577039ae2c5830a6c8fb3e82180809c621",
+    "bytes": 6784
+  },
+  "source_data/config/locations/swamp/swamp_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/swamp/swamp_params.xml",
+    "sha256": "d694dbf7e6a65cbb77d3b2853285908b53f237d5d72b6768da946cfa25bdb8e0",
+    "bytes": 6077
+  },
+  "source_data/config/locations/test/test_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/test/test_params.xml",
+    "sha256": "aa33590bea28aa769b51037af6d3977f42d0f4c755154f29076bdbff218b2567",
+    "bytes": 2869
+  },
+  "source_data/config/locations/village/village_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/village/village_params.xml",
+    "sha256": "85b6ae23e0c8d87003a5bc15febb20aa0d6d932c6d2e18e5c5751a60b3571bd0",
+    "bytes": 5473
+  },
+  "source_data/config/locations/volcano/volcano_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/volcano/volcano_params.xml",
+    "sha256": "711fa4080c0afea90c8896a9df8b93dc66e36e70614b4e9796efd25bd7ac69ef",
+    "bytes": 2598
+  },
+  "source_data/config/locations/vortex_raid/vortex_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/vortex_raid/vortex_raid_params.xml",
+    "sha256": "542c26bd83bfae1e731ab0c0bcbe63086b608a32d4574100f80a49c4542c2dc2",
+    "bytes": 1975
+  },
+  "source_data/config/locations/vulcan_raid/vulcan_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/vulcan_raid/vulcan_raid_params.xml",
+    "sha256": "d07c24dfe817362375b4c550494b0870ec2995a6d9349bb92d561ce840115c9d",
+    "bytes": 2778
+  },
+  "source_data/config/locations/war_raid/war_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/war_raid/war_raid_params.xml",
+    "sha256": "4a1f2b1ec18975a4f91b54cd48e7f434d09587bbce19976f909737f1ec6ff67c",
+    "bytes": 5449
+  },
+  "source_data/config/locations/waterfall/waterfall_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/waterfall/waterfall_params.xml",
+    "sha256": "33824fb1b04aaf566def257d14fe33b01f0691da8c53a50ecafedd28f6f4c0e8",
+    "bytes": 5873
+  },
+  "source_data/config/locations/waterfall_small/waterfall_small_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/waterfall_small/waterfall_small_params.xml",
+    "sha256": "9ef431031986aefd8f72f81861c9ac07fc914617b3f8d04d9d2989af7e548e5a",
+    "bytes": 6036
+  },
+  "source_data/config/locations/whisper_raid/whisper_raid_params.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/locations/whisper_raid/whisper_raid_params.xml",
+    "sha256": "d40c681cc6c3cb3ad9d8c5a95d0ca5c67aaad37f388dc3febf80db0f0724eea7",
+    "bytes": 5694
+  },
+  "source_data/config/models/Namestealer.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/Namestealer.xml",
+    "sha256": "accbd56c2a000b4a912d83ee924ccfc7302deb3365b3dfa873ac093cb689168f",
+    "bytes": 611191
+  },
+  "source_data/config/models/WEAPON_SHADOW_GIANT_BLADE.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/WEAPON_SHADOW_GIANT_BLADE.xml",
+    "sha256": "90bf2397e89209c2888c0cbbc0d1932813abc806bbaf36efc371cedc637684d1",
+    "bytes": 26512
+  },
+  "source_data/config/models/amputated_fingers_body_brick.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/amputated_fingers_body_brick.xml",
+    "sha256": "672b8add3c12214d88b5fd1ee614b09920ff8af9ea541c36e3eab01db1533d7b",
+    "bytes": 24328
+  },
+  "source_data/config/models/armor_king.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/armor_king.xml",
+    "sha256": "fe0125bed3a37709f1cab45dbf2bb6aae4601ab9c079c9b1eea3de076827713e",
+    "bytes": 685359
+  },
+  "source_data/config/models/body.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/body.xml",
+    "sha256": "129cd4f89591f4f968d3e643de1fbdeb11d1c941a16a86ec67afaba20e88c059",
+    "bytes": 22281
+  },
+  "source_data/config/models/body_lynx_name_stealer.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/body_lynx_name_stealer.xml",
+    "sha256": "c096b6e33f9ec5322f2c1119d92e1044060c9b119accb1de47957e1a5ed9796c",
+    "bytes": 422853
+  },
+  "source_data/config/models/head.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/head.xml",
+    "sha256": "9925f417603daf515e1adf169942a105a494d9d69609d0a92d547c370ff75c7f",
+    "bytes": 81697
+  },
+  "source_data/config/models/helm_king.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/helm_king.xml",
+    "sha256": "e491d00a198b10098c037bb6dab06a54819e38e5b2f7d2fad5d2fde8c4f86949",
+    "bytes": 545285
+  },
+  "source_data/config/models/helm_lynx_name_stealer.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/helm_lynx_name_stealer.xml",
+    "sha256": "f6833a70043d199c91abde2de726b7cd9671966ccf1f07adeb8f8cfad262b5df",
+    "bytes": 132320
+  },
+  "source_data/config/models/june_wpn.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/june_wpn.xml",
+    "sha256": "1006c031bad8598591009767da761ea541e277da685d090d91bff0bc696e7d3c",
+    "bytes": 1037436
+  },
+  "source_data/config/models/king_sword.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/king_sword.xml",
+    "sha256": "d16388dad28b85a34333d6f048596e21bfba2ad4ddd237cbd3cddc6b0221a49f",
+    "bytes": 336333
+  },
+  "source_data/config/models/mdl_RANGED_C2_Z5_DRAGON_BOOMERANG.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_RANGED_C2_Z5_DRAGON_BOOMERANG.xml",
+    "sha256": "30e70714a5d8bd6e44fd603b61d49dd9adcd4b5f6cf7b5a4d84f5763aa2b2478",
+    "bytes": 71686
+  },
+  "source_data/config/models/mdl_armor_big_shogun_old.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_armor_big_shogun_old.xml",
+    "sha256": "e82638e1578dec3c7a177a5da7b5d40215662029319988e4a0a5aa3a89817da5",
+    "bytes": 179146
+  },
+  "source_data/config/models/mdl_armor_itu_doe.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_armor_itu_doe.xml",
+    "sha256": "33de21fb0585a3831de474baa51a3425f737ef2124edceb5f2faec4ed7be2bca",
+    "bytes": 188725
+  },
+  "source_data/config/models/mdl_body_bird.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_body_bird.xml",
+    "sha256": "66d95432ba5bcf279ef2a2624145d80b394446d5c77e1542cb00d7bf6336c27a",
+    "bytes": 162142
+  },
+  "source_data/config/models/mdl_body_brawler.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_body_brawler.xml",
+    "sha256": "a8230cbd2fb63feb21909aeb5d7a815225375d8c41c4461ce6e404f5ae45ba10",
+    "bytes": 74541
+  },
+  "source_data/config/models/mdl_body_bull.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_body_bull.xml",
+    "sha256": "512ccc0e9264d79b41e979564f1b2c9060ce7e76df43e82017c2441bc72bfeec",
+    "bytes": 46531
+  },
+  "source_data/config/models/mdl_body_june.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_body_june.xml",
+    "sha256": "166e80dc4dfee61744e32f26588136ace10eacae74e6bfd4815d0b874ed2f218",
+    "bytes": 174427
+  },
+  "source_data/config/models/mdl_body_mephisto.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_body_mephisto.xml",
+    "sha256": "1b5e295819a0e3d72e110c4b575d96be3ea79bf9a205dbc028997880c0fed872",
+    "bytes": 419226
+  },
+  "source_data/config/models/mdl_body_whaler.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_body_whaler.xml",
+    "sha256": "57aa74f6135388a7ae8a4123327a31ced5a4e44aba2e3bb8ab564cc88880f89d",
+    "bytes": 76579
+  },
+  "source_data/config/models/mdl_body_wolf.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_body_wolf.xml",
+    "sha256": "f7157266dd7878e003217ea0011da301abe92e5f322510df4d79c839699e9307",
+    "bytes": 115344
+  },
+  "source_data/config/models/mdl_head_bear.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_bear.xml",
+    "sha256": "4315337e928de3ac10c9805cb12534230ba8c341844479d0225949d6c1b7db68",
+    "bytes": 246159
+  },
+  "source_data/config/models/mdl_head_bird.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_bird.xml",
+    "sha256": "888bd55e5fc41971ae4a16d2ee0129755152a77b0e89c491624136bdee4d7bbe",
+    "bytes": 273029
+  },
+  "source_data/config/models/mdl_head_bosun.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_bosun.xml",
+    "sha256": "7095bf1e86e7600323e3d62445f5182c0d1f01e7a4ef876412fcb4d6693c622e",
+    "bytes": 214205
+  },
+  "source_data/config/models/mdl_head_buffalo.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_buffalo.xml",
+    "sha256": "b1c62b8d17ee1d0a0c12f0a0b2fbb91ddcbc46150711d7201173945d4af9f4af",
+    "bytes": 234339
+  },
+  "source_data/config/models/mdl_head_crane_new.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_crane_new.xml",
+    "sha256": "aae4796a57d0520e9f8526757114e002696cc17697715d3c8301128a5077b4b0",
+    "bytes": 224313
+  },
+  "source_data/config/models/mdl_head_irbis.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_irbis.xml",
+    "sha256": "07b19185e9e9a8145078c6e638630eae7782800065d1aad94afa034404188151",
+    "bytes": 1235776
+  },
+  "source_data/config/models/mdl_head_june.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_june.xml",
+    "sha256": "4cc0ce2b30a383bdd5fd7856ce55967e7630c130d91e245b25eec23fb397ee6a",
+    "bytes": 1798341
+  },
+  "source_data/config/models/mdl_head_lynx_new.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_lynx_new.xml",
+    "sha256": "d9fe7ae16444349683893a330d4e278463d2415808a5a7bdda5e9b2cdb969930",
+    "bytes": 195362
+  },
+  "source_data/config/models/mdl_head_mephisto.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_mephisto.xml",
+    "sha256": "930eb59c3062e0f82cb4d9e0b56b2e1e362763b48b2ffa787a3af4fc9c93d3ae",
+    "bytes": 235327
+  },
+  "source_data/config/models/mdl_head_redhead.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_redhead.xml",
+    "sha256": "2cf6b3b4ee4ce09c1888a823037d98a9c938b4e8127602bfda83680a0c916fc8",
+    "bytes": 176839
+  },
+  "source_data/config/models/mdl_head_rhino_new.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_rhino_new.xml",
+    "sha256": "03afbf4f6b90eb971e32cf59b3e4c5d54ccdf7b715269e7b0d6f560385e9d762",
+    "bytes": 146973
+  },
+  "source_data/config/models/mdl_head_shin.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_shin.xml",
+    "sha256": "5a3d9d6292dac890a5ca3c7b6ebf0d87c8fafec2f3ef15cc4c15f2f06fbd8837",
+    "bytes": 183203
+  },
+  "source_data/config/models/mdl_head_whaler.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_whaler.xml",
+    "sha256": "3c88eed87d63310bfeebabde2909882338e3241295a789c9385b649afaaac712",
+    "bytes": 228556
+  },
+  "source_data/config/models/mdl_head_wolf.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_head_wolf.xml",
+    "sha256": "7c2da4c3e698a754b4c1cdc40f254cf6aa0b397402484a47c407d38c8687c386",
+    "bytes": 215495
+  },
+  "source_data/config/models/mdl_helm_gabled_old.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_helm_gabled_old.xml",
+    "sha256": "44b559a1848a8f3c83c7e6826d9831b9982e69e62960f8dc1490d4ccf7307edd",
+    "bytes": 31091
+  },
+  "source_data/config/models/mdl_helm_itu_doe.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_helm_itu_doe.xml",
+    "sha256": "3f910a1e44593d2f8b83ae45604ea46f3a3cf916c5ecf07cbb27926b4b6f2f74",
+    "bytes": 693459
+  },
+  "source_data/config/models/mdl_weapon_cool_katana.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_weapon_cool_katana.xml",
+    "sha256": "0eb5b7d8f08de8b9ef29ce7fb40b08afef271848ae512d70d068b353c2a80315",
+    "bytes": 18775
+  },
+  "source_data/config/models/mdl_weapon_giant_sword_mini.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_weapon_giant_sword_mini.xml",
+    "sha256": "e136da996360be35fa03562a7c789b49f59ac20c6c316813a941f2b55500112a",
+    "bytes": 165829
+  },
+  "source_data/config/models/mdl_weapon_itu_cosmic_katana.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_weapon_itu_cosmic_katana.xml",
+    "sha256": "c167cf3fb675ea509c3a556b0d80492a31e0dd4a40535b290ef1990cada50168",
+    "bytes": 810189
+  },
+  "source_data/config/models/mdl_weapon_jaguar_claws.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_weapon_jaguar_claws.xml",
+    "sha256": "100769778c91d2ef62aac889a35a22856966dce21eee34cbba060ab8ee2c7088",
+    "bytes": 101416
+  },
+  "source_data/config/models/mdl_weapon_kelt_axes.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_weapon_kelt_axes.xml",
+    "sha256": "f4efa4d19e3f1e3f2b015b96787d230556fcf15c7aaca8bbd7281f050b296e25",
+    "bytes": 227016
+  },
+  "source_data/config/models/mdl_weapon_moon_fans.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_weapon_moon_fans.xml",
+    "sha256": "61253f8c8b38968d1f2dcca69cc371898a4c1b54bc66a2e82d594018cedb6019",
+    "bytes": 62744
+  },
+  "source_data/config/models/mdl_weapon_super_axes2.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_weapon_super_axes2.xml",
+    "sha256": "2a43e01b089bbfadab0a344e3644076eb528436ad383d1c601bdf7f40449cfd1",
+    "bytes": 273904
+  },
+  "source_data/config/models/mdl_weapon_super_poleaxe.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/mdl_weapon_super_poleaxe.xml",
+    "sha256": "c9da9acc249fdee1f254af4879111210f05b5f9f6025f0740ca59b2706eb51ea",
+    "bytes": 166930
+  },
+  "source_data/config/models/nonna_armor.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/nonna_armor.xml",
+    "sha256": "85a66622b33288a8c9cfa4bf8704a45e63c5add34c167235d380ea1392443cdc",
+    "bytes": 1462989
+  },
+  "source_data/config/models/nonna_head.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/nonna_head.xml",
+    "sha256": "e542a0e1ccc62ad4952d474ababd472d920587cb7fb56af3b93253da723b9923",
+    "bytes": 1110694
+  },
+  "source_data/config/models/sf3_legendary_ninjato_sai.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/sf3_legendary_ninjato_sai.xml",
+    "sha256": "7a9bf6e24bd1e59b0615ddf230165e5fd5ad8fdd2d3e4548503e4f723c8e4d3d",
+    "bytes": 342058
+  },
+  "source_data/config/models/shadow_fight_2_lightsaber.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/shadow_fight_2_lightsaber.xml",
+    "sha256": "58f2f719dfd7a4012ced0d9db2e50e31e56eb77a8e317961722170aaa581e67f",
+    "bytes": 163394
+  },
+  "source_data/config/models/staff.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/staff.xml",
+    "sha256": "434fcdae92aaf19a8c9c40d2e109e541db084528fe045ad6a74d0ff47ac80d12",
+    "bytes": 85330
+  },
+  "source_data/config/models/weapon_SF3_Guandao_Epic.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/weapon_SF3_Guandao_Epic.xml",
+    "sha256": "1a3d1a9c15988e0b1a2911609a171fca4540e7d62727ddcc7e85d15f31f9aae3",
+    "bytes": 274861
+  },
+  "source_data/config/models/weapon_diamond_sword.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/weapon_diamond_sword.xml",
+    "sha256": "d1b19fb1abb88fd2de6f89a13f337ff3217742c1170e8efa9e420aa2de46f5ec",
+    "bytes": 45059
+  },
+  "source_data/config/models/weapon_dulckar_rifle.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/weapon_dulckar_rifle.xml",
+    "sha256": "59ebd2c56990408803a6d5c1baa88e5dacb2c4abb9acc2a074f39dabceb66c6e",
+    "bytes": 376895
+  },
+  "source_data/config/models/weapon_nonna_big_axe.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/weapon_nonna_big_axe.xml",
+    "sha256": "12870bf862ea8645679dd286dbce0c5bf252c42c0a544b7765351ef954d0ac7b",
+    "bytes": 354770
+  },
+  "source_data/config/models/weapon_sfa_hammer.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/weapon_sfa_hammer.xml",
+    "sha256": "8aed72d43a1b20d639e4c89b1b8bc0aa749a2684adf05a52f38eb80484c787a6",
+    "bytes": 414095
+  },
+  "source_data/config/models/weapon_titan_kusarigama.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/weapon_titan_kusarigama.xml",
+    "sha256": "fce4741f963c09bee03efbdadd955a464938dc6656ff6a3f6fa337558855d02f",
+    "bytes": 216215
+  },
+  "source_data/config/models/weapon_two_hand_sword.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/models/weapon_two_hand_sword.xml",
+    "sha256": "97faa728097283fd90488f2e8339baf6f18fb568cd745ed3a5a5213008665bf6",
+    "bytes": 27445
+  },
+  "assets/audio/menu.mp3": {
+    "apk_path": "assets/sfml_data/mod/gamedata/music/tracks/menu/WOAH - asteria.mp3",
+    "sha256": "ec9539ad922b717d50a2c0590f92ee0934132d39099b20c7344f4d8636b32933",
+    "bytes": 3045325
+  },
+  "source_data/config/perks.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/perks.xml",
+    "sha256": "53c569f799cb162dc59bc81a5600b2976f0b1bac96d0cb836f73fff5a8044bec",
+    "bytes": 587116
+  },
+  "source_data/config/quest_extensions/advertising.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/advertising.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/ambrush.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/ambrush.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/battles.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/battles.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/cashback_quests.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/cashback_quests.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/dynamic_discounts.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/dynamic_discounts.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/eclipse.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/eclipse.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/energy.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/energy.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/event_offers.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/event_offers.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/battle_pass/battle_pass_base.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/battle_pass/battle_pass_base.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/battle_pass/battle_pass_summer_fest_25.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/battle_pass/battle_pass_summer_fest_25.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/general_events/chinese_new_year_2026.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/general_events/chinese_new_year_2026.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/general_events/event_american_25.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/general_events/event_american_25.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/general_events/event_hw_25.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/general_events/event_hw_25.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/general_events/event_summer_fest_25_prt1.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/general_events/event_summer_fest_25_prt1.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/general_events/event_summer_fest_25_prt2.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/general_events/event_summer_fest_25_prt2.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/general_events/event_vaisakhi_25.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/general_events/event_vaisakhi_25.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/general_events/new_year_2026.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/general_events/new_year_2026.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/mini_events/battle_pass/ascension_reborn.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/mini_events/battle_pass/ascension_reborn.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/mini_events/mini_event_ritual_fungus.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/mini_events/mini_event_ritual_fungus.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/mini_events/mini_event_ritual_hunger.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/mini_events/mini_event_ritual_hunger.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/events/mini_events/mini_event_ritual_vulcan.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/events/mini_events/mini_event_ritual_vulcan.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/f2p_quests.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/f2p_quests.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/facebook.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/facebook.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/forge_quests.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/forge_quests.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/gdpr.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/gdpr.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/hardmode.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/hardmode.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/intermission/story.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/intermission/story.xml",
+    "sha256": "d4b2433831be5746ec27033c46818509139c483a87c2d1cbadf651b167b83dfa",
+    "bytes": 55690
+  },
+  "source_data/config/quest_extensions/item_restore_quests.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/item_restore_quests.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/local_daily.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/local_daily.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/login_notify.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/login_notify.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/offers.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/offers.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/offers_quests.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/offers_quests.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/packs.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/packs.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/premium_packs.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/premium_packs.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/promotions.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/promotions.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/promotions_from_first_session.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/promotions_from_first_session.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/raid_offers.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/raid_offers.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/raid_quests.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/raid_quests.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/restore_items_temp_quest.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/restore_items_temp_quest.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/sensei_arc.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/sensei_arc.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/server_quests.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/server_quests.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/starter_packs.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/starter_packs.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/tutorial_quests.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/tutorial_quests.xml",
+    "sha256": "bca2da3ccb783c65640a1b1cb0f6b9ae6cb97245d472863f8d049d9a486b3259",
+    "bytes": 11883
+  },
+  "source_data/config/quest_extensions/update_quests.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/update_quests.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/update_quests_start.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/update_quests_start.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/utils.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/utils.xml",
+    "sha256": "001273fa5282a538588c1a246e80f97369c9bc7a25c055a09828da859fb9f182",
+    "bytes": 49
+  },
+  "source_data/config/quest_extensions/zone_1/core.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/zone_1/core.xml",
+    "sha256": "d3c361b6653ded95ea48d7f13959a00bfe5a926ab9a01a59f8771ac83a7caa43",
+    "bytes": 798
+  },
+  "source_data/config/quest_extensions/zone_1/story.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/zone_1/story.xml",
+    "sha256": "b30b698650181c2392ed86c3ffe39f230db3b927bf332e9f30f54b2cc7081b45",
+    "bytes": 39085
+  },
+  "source_data/config/quest_extensions/zone_2/core.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/zone_2/core.xml",
+    "sha256": "501e185c794c7d9845daa48bf224530eb475b3cf8b58c7e62b71bf91dbb225f7",
+    "bytes": 707
+  },
+  "source_data/config/quest_extensions/zone_2/story.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/zone_2/story.xml",
+    "sha256": "a2bfb009e4589865f4c15ac0d6fea0944beeae16f5ebfb1ef46b89ed875f6da2",
+    "bytes": 35312
+  },
+  "source_data/config/quest_extensions/zone_3/story.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/zone_3/story.xml",
+    "sha256": "806ecd2b4136cc6e5c9a043c433746026cc1af880935c22d0ba8d1cc6a78ba01",
+    "bytes": 33946
+  },
+  "source_data/config/quest_extensions/zone_4/story.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/zone_4/story.xml",
+    "sha256": "1608ea8f44f939757393e47a1ee28f6fffc32d129de85e096d4bcd6b2b7638e1",
+    "bytes": 34737
+  },
+  "source_data/config/quest_extensions/zone_5/story.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/zone_5/story.xml",
+    "sha256": "0d6a1b552e3136da1793ce37850c955f93be90272582468289472aba3bedb959",
+    "bytes": 34879
+  },
+  "source_data/config/quest_extensions/zone_6/story.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/zone_6/story.xml",
+    "sha256": "ca526b349a0be50c21cb9224ebbaaf060065a5c6bbbd3187db5cdd4e28cc9745",
+    "bytes": 42897
+  },
+  "source_data/config/quest_extensions/zone_7/story.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quest_extensions/zone_7/story.xml",
+    "sha256": "3285fa3a3ddb58e1f6855cd64c7a4c75c6dda8bfba16e910685ac2e9f78ad09a",
+    "bytes": 66194
+  },
+  "source_data/config/quests.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/quests.xml",
+    "sha256": "4af66a5e3857ef4974f1e1805679c854dc8018ca2983c0db76c6d5681ffb391b",
+    "bytes": 277159
+  },
+  "source_data/config/raid_stages_default.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/raid_stages_default.xml",
+    "sha256": "736d0554575961e9fd1d432eb1dc630fc5c6f14a9d111afe27940227732bf31f",
+    "bytes": 119659
+  },
+  "source_data/config/stages.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/stages.xml",
+    "sha256": "63c2382d89c83fc7e82444078300a6bd2dbaff5d475e04663ba0abcfeed1989c",
+    "bytes": 203586
+  },
+  "source_data/config/tacticSettings.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/tacticSettings.xml",
+    "sha256": "5b73c8974d2ebd8ca8cffa83e747bfddc9a5bfbac21bc23d0d2c837463f2371c",
+    "bytes": 21036
+  },
+  "source_data/config/usersDefault.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/usersDefault.xml",
+    "sha256": "a0a536a9bb2db62a8e947aa3046fce26a7a9667cfda03cd6024926f4aa346fe6",
+    "bytes": 323211
+  },
+  "source_data/config/usersDefaultWarrior.xml": {
+    "apk_path": "assets/sfml_data/mod/gamedata/usersDefaultWarrior.xml",
+    "sha256": "d38044872208e0b9089d26aaa9e676e92490b4be36a1ef33b66fe005aa0f1262",
+    "bytes": 1114
+  }
+}

@@ -1,0 +1,408 @@
+{
+  "effect_rage_back_end": [
+    {
+      "count": 1,
+      "gravity": 0.0,
+      "growth": [
+        1.0,
+        1.0
+      ],
+      "life": 1.0,
+      "mode": "overlay",
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "opacity": 0.85,
+      "period": 1.0,
+      "scale": 1.0,
+      "sequence": "effect_rage_line_end",
+      "spread": [
+        0.0,
+        0.0
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "velocity": [
+        0.0,
+        0.0
+      ],
+      "z": 0.012
+    }
+  ],
+  "effect_rage_back_loop": [
+    {
+      "count": 1,
+      "gravity": 0.0,
+      "growth": [
+        1.0,
+        1.0
+      ],
+      "life": 1.0,
+      "mode": "overlay",
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "opacity": 0.85,
+      "period": 1.0,
+      "scale": 1.0,
+      "sequence": "effect_rage_line_loop",
+      "spread": [
+        0.0,
+        0.0
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "velocity": [
+        0.0,
+        0.0
+      ],
+      "z": 0.012
+    }
+  ],
+  "effect_rage_back_start": [
+    {
+      "count": 1,
+      "gravity": 0.0,
+      "growth": [
+        1.0,
+        1.0
+      ],
+      "life": 1.0,
+      "mode": "overlay",
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "opacity": 0.85,
+      "period": 1.0,
+      "scale": 1.0,
+      "sequence": "effect_rage_line_start",
+      "spread": [
+        0.0,
+        0.0
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "velocity": [
+        0.0,
+        0.0
+      ],
+      "z": 0.012
+    }
+  ],
+  "itu_teleport_sparkle": [
+    {
+      "count": 4,
+      "gravity": -0.15,
+      "growth": [
+        0.8,
+        0.4
+      ],
+      "life": 32.0,
+      "mode": "emitter",
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "opacity": 0.5,
+      "period": 48.0,
+      "scale": 0.2,
+      "sequence": "itu_teleport_sparkle",
+      "spread": [
+        0.8,
+        0.5
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "velocity": [
+        0.0,
+        0.45
+      ],
+      "z": 0.012
+    }
+  ],
+  "mgc_cosmic_bomb": [
+    {
+      "count": 1,
+      "gravity": 0.0,
+      "growth": [
+        1.0,
+        1.0
+      ],
+      "life": 1.0,
+      "mode": "overlay",
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "opacity": 0.95,
+      "period": 1.0,
+      "scale": 1.0,
+      "sequence": "mgc_cosmic_bomb_2",
+      "spread": [
+        0.0,
+        0.0
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "velocity": [
+        0.0,
+        0.0
+      ],
+      "z": 0.012
+    }
+  ],
+  "mgc_death_aura_end": [
+    {
+      "count": 1,
+      "gravity": 0.0,
+      "growth": [
+        1.0,
+        1.0
+      ],
+      "life": 1.0,
+      "mode": "overlay",
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "opacity": 0.9,
+      "period": 1.0,
+      "scale": 1.15,
+      "sequence": "mgc_death_aura_explosion",
+      "spread": [
+        0.0,
+        0.0
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "velocity": [
+        0.0,
+        0.0
+      ],
+      "z": 0.012
+    }
+  ],
+  "mgc_death_aura_idle": [
+    {
+      "count": 4,
+      "gravity": -0.12,
+      "growth": [
+        0.65,
+        1.15
+      ],
+      "life": 84.0,
+      "mode": "emitter",
+      "offset": [
+        0.0,
+        -0.18
+      ],
+      "opacity": 0.75,
+      "period": 96.0,
+      "scale": 0.32,
+      "sequence": "mgc_death_aura_fire",
+      "spread": [
+        0.9,
+        0.2
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "velocity": [
+        0.0,
+        0.55
+      ],
+      "z": -0.012
+    },
+    {
+      "count": 3,
+      "gravity": -0.1,
+      "growth": [
+        0.7,
+        1.1
+      ],
+      "life": 72.0,
+      "mode": "emitter",
+      "offset": [
+        0.0,
+        -0.12
+      ],
+      "opacity": 0.68,
+      "period": 108.0,
+      "scale": 0.24,
+      "sequence": "mgc_death_aura_fire_2",
+      "spread": [
+        0.8,
+        0.3
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "velocity": [
+        0.0,
+        0.42
+      ],
+      "z": 0.012
+    }
+  ],
+  "mgc_effect_fireball_Kanade_loop": [
+    {
+      "count": 1,
+      "gravity": 0.0,
+      "growth": [
+        1.0,
+        1.0
+      ],
+      "life": 1.0,
+      "mode": "overlay",
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "opacity": 0.72,
+      "period": 1.0,
+      "scale": 1.1,
+      "sequence": "mgc_effect_fireball_Kanade_throw_aura",
+      "spread": [
+        0.0,
+        0.0
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "velocity": [
+        0.0,
+        0.0
+      ],
+      "z": -0.012
+    }
+  ],
+  "mgc_magic_asteroid_end_1": [
+    {
+      "count": 1,
+      "gravity": 0.0,
+      "growth": [
+        1.0,
+        1.0
+      ],
+      "life": 1.0,
+      "mode": "overlay",
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "opacity": 0.9,
+      "period": 1.0,
+      "scale": 1.35,
+      "sequence": "mgc_magic_asteroid_end_2",
+      "spread": [
+        0.0,
+        0.0
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "velocity": [
+        0.0,
+        0.0
+      ],
+      "z": -0.012
+    }
+  ],
+  "mgc_magic_energy_ball1_end": [
+    {
+      "count": 1,
+      "gravity": 0.0,
+      "growth": [
+        1.0,
+        1.0
+      ],
+      "life": 1.0,
+      "mode": "overlay",
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "opacity": 0.88,
+      "period": 1.0,
+      "scale": 1.18,
+      "sequence": "mgc_magic_energy_ball2_end",
+      "spread": [
+        0.0,
+        0.0
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "velocity": [
+        0.0,
+        0.0
+      ],
+      "z": 0.012
+    }
+  ],
+  "mgc_magic_ice_pins_middle_1": [
+    {
+      "count": 1,
+      "gravity": 0.0,
+      "growth": [
+        1.0,
+        1.0
+      ],
+      "life": 1.0,
+      "mode": "overlay",
+      "offset": [
+        0.0,
+        0.0
+      ],
+      "opacity": 0.95,
+      "period": 1.0,
+      "scale": 1.0,
+      "sequence": "mgc_magic_ice_pins_middle_2",
+      "spread": [
+        0.0,
+        0.0
+      ],
+      "tint": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "velocity": [
+        0.0,
+        0.0
+      ],
+      "z": 0.012
+    }
+  ]
+}
