@@ -90,6 +90,43 @@ def effects(s):
   assert_eq!(c,before);
   c.advance(3,5).unwrap();assert_eq!((c.block,c.step,c.interval),(1,1,15));
  }
+ #[test]
+ fn timed_override_expiry_preserves_owner_and_child_queues() {
+  let mut owner=Effects::default();
+  owner.request_rule(2);
+  let mut child=Effects::default();
+  child.inherit_owner(owner);
+  let mut owner_cursor=Cursor::from_regular_age(0,3).unwrap();
+  let mut child_cursor=owner_cursor;
+  owner_cursor.advance(3,owner.multiplier()).unwrap();
+  child_cursor.advance(3,child.multiplier()).unwrap();
+
+  assert!(owner.start_freeze_for(3.2,6));
+  owner.request_rule(7);
+  for _ in 0..6 {
+   owner.update_lifetime();
+   child.inherit_owner(owner);
+   owner_cursor.advance(3,owner.multiplier()).unwrap();
+   child_cursor.advance(3,child.multiplier()).unwrap();
+   assert_eq!(owner_cursor,child_cursor);
+  }
+  assert_eq!(owner_cursor,Cursor{block:1,step:1,interval:9});
+
+  assert_eq!(owner.update_lifetime(),Some(0));
+  child.inherit_owner(owner);
+  assert_eq!(owner.multiplier(),7);
+  assert_eq!(child.multiplier(),7);
+  for step in 2..=9 {
+   owner_cursor.advance(3,owner.multiplier()).unwrap();
+   child_cursor.advance(3,child.multiplier()).unwrap();
+   assert_eq!(owner_cursor,Cursor{block:1,step,interval:9});
+   assert_eq!(owner_cursor,child_cursor);
+  }
+  owner_cursor.advance(3,owner.multiplier()).unwrap();
+  child_cursor.advance(3,child.multiplier()).unwrap();
+  assert_eq!(owner_cursor,Cursor{block:2,step:1,interval:21});
+  assert_eq!(owner_cursor,child_cursor);
+ }
 }
 '''
 edit("src/original_animation_clock_live.rs",effects)

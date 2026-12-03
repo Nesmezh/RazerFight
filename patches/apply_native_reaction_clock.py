@@ -100,6 +100,12 @@ def rep(s,a,b):
  return s.replace(a,b,1)
 def edit(path,fn):
  p=R/path;s=p.read_text(encoding="utf-8");v=fn(s);assert v!=s,path;p.write_text(v,encoding="utf-8")
+def assets(s):
+ loader="pub fn load(mut commands:Commands,server:Res<AssetServer>) {"
+ pages="    let pages=Vec::new();"
+ s=rep(s,loader+"\n    let mut db:ClipDb=", "pub(crate) fn load_clip_db()->ClipDb {\n    let mut db:ClipDb=")
+ return rep(s,pages,"    db\n}\n"+loader+"\n    let db=load_clip_db();\n"+pages)
+edit("src/assets.rs",assets)
 (R/"src/original_reaction_clock.rs").write_text(r'''//! Clock-only bridge for source-selected ordinary reactions.
 //! PhysicalFall/Lying and the existing ragdoll-to-pose entry remain
 //! independent. No frame rate changes or new movement selection.
@@ -198,9 +204,7 @@ def core(s):
 #[cfg(test)]mod native_reaction_clock_tests{
  use super::*;
  fn lib()->Library{
-  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
-  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
-  Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()}
+  Library{db:crate::assets::load_clip_db(),pages:vec![],bg:Handle::default(),front:Handle::default()}
  }
  #[test]fn real_hit_and_fall_animate_use_mode_latched_at_refill(){
   let lib=lib();
