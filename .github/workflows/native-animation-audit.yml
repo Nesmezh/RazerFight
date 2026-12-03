@@ -46,8 +46,32 @@ jobs:
           dll="$(find "$p/dumper" -name Il2CppDumper.dll -print -quit)"
           test -n "$dll"
           cd "$(dirname "$dll")"
-          timeout 300 dotnet "$dll" "$p/libil2cpp.so" "$p/global-metadata.dat" "$p/dump" </dev/null
+          # Il2CppDumper v6.7.46 calls Console.ReadKey after successful export.
+          # Preserve exit status but tolerate only that exact post-export exception.
+          set +e
+          ulimit -c 0
+          timeout 300 dotnet "$dll" "$p/libil2cpp.so" "$p/global-metadata.dat" "$p/dump" </dev/null 2>&1 | tee "$p/dumper.log"
+          rc=${PIPESTATUS[0]}
+          set -e
           test -s "$p/dump/dump.cs"
+          test -s "$p/dump/script.json"
+          if [ "$rc" -ne 0 ]; then
+            test "$rc" -eq 134
+            grep -q 'Generate dummy dll' "$p/dumper.log"
+            grep -q 'Press any key to exit' "$p/dumper.log"
+            grep -q 'Cannot read keys' "$p/dumper.log"
+            echo 'Verified complete export; ignoring only post-export ReadKey failure.'
+          fi
+      - name: Export private native research inputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: original-native-animation-inputs
+          path: |
+            ${{ runner.temp }}/rf-native/libil2cpp.so
+            ${{ runner.temp }}/rf-native/dump/dump.cs
+            ${{ runner.temp }}/rf-native/dump/script.json
+          retention-days: 7
+          if-no-files-found: error
       - name: Trace native animation index callers
         run: |
           set -euo pipefail
