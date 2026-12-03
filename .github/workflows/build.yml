@@ -388,6 +388,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_ragdoll_macro_arena.py"
+      - name: Remove reconstructed Ragdoll self-contact and recovery corrections
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_ragdoll_cleanup.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -424,6 +428,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/native_ragdoll_impulse_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_ragdoll_constraints_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_ragdoll_macro_arena_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_ragdoll_cleanup_report.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
