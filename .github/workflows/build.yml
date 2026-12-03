@@ -344,6 +344,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/original_stick_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/source_combat_pacing_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_ai_native_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_ai_native_identity.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_ai_table_index.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
