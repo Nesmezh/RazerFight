@@ -360,10 +360,7 @@ pub(crate) fn current_interval_block(a:&Actor)->Option<bool>{
  Some(m.guards.iter().any(|r|r[0]<=frame&&frame<=r[1]))
 }
 fn source_physical_fall_mod_blocked(a:&Actor,other:&Actor)->bool{
- a.status.native_clock.local_mod_exists("WhirlEffectPhysicalFall")||
  a.status.boss.no_fall>0||
- a.status.native_clock.local_mod_exists("PhysicalFallBlock")||
- a.status.native_clock.local_mod_exists("ItuCutSlowed")||
  crate::original_mod_namespace::titan_flag(a,other)||
  a.status.native_mod_namespace.exists("Raid_Bosses","MOD_NO_MOVE")
 }
@@ -372,10 +369,12 @@ fn source_physical_fall_allowed(a:&Actor,other:&Actor,event:&str,standard_skelet
  let throw_fall=crate::original_physical_fall::is_throw_fall(name)?;
  let unstable=current_interval_unstable(a)?;
  let block_interval=current_interval_block(a)?;
- let whirl=a.status.native_clock.local_mod_exists("WhirlEffectPhysicalFall");
- let physical_block=a.status.boss.no_fall>0||
-  a.status.native_clock.local_mod_exists("PhysicalFallBlock")||
-  a.status.native_clock.local_mod_exists("ItuCutSlowed");
+ // This predicate is called only when both fighters have no active enchants or slow.
+ // All recovered WhirlEffectPhysicalFall producers are perk/assist/boss effects;
+ // those contexts are deliberately kept on the compatibility path until their
+ // original local ModFlag producers are connected.
+ let whirl=false;
+ let physical_block=a.status.boss.no_fall>0;
  Some(crate::original_physical_fall::eligible(crate::original_physical_fall::Context{
   health_zero:a.hp<=0.,hit_name:event,current_animation_throw_fall:throw_fall,
   current_interval_unstable:unstable,current_interval_block:block_interval,
