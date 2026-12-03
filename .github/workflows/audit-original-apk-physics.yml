@@ -98,11 +98,12 @@ jobs:
           run_one "import_apk" python3 tools/import_apk.py --apk "$APK" --full
           run_one "import_extended" python3 tools/import_extended.py --apk "$APK"
           run_one "catalog_bundles" python3 tools/catalog_bundles.py "$APK"
+          run_one "build_content" python3 tools/build_content.py
           run_one "import_equipment" python3 tools/import_equipment.py --apk "$APK"
           run_one "import_reactions" python3 tools/import_reactions.py "$APK"
           run_one "import_extra_clips" python3 tools/import_extra_clips.py "$APK"
           run_one "import_base_config" python3 tools/import_base_config.py "$APK"
-          run_one "bake" python3 tools/bake.py
+          run_one "bake clips" python3 -c "import sys;sys.path.insert(0,'tools');from bake import bake;bake()"
           run_one "build_physics" python3 tools/build_physics.py
           run_one "build_ragdoll" python3 tools/build_ragdoll.py --apk "$APK"
           run_one "build_flex" python3 tools/build_flex.py
@@ -129,10 +130,11 @@ jobs:
           print(json.dumps(out,indent=2))
           PY
           mkdir -p "$RUNNER_TEMP/rf-native/physics-data"
-          for f in analysis/apk_report.json analysis/extended_import.json analysis/bundle_catalog.json analysis/equipment_report.json analysis/reaction_report.json analysis/base_config_report.json analysis/physics_report.json analysis/ragdoll_report.json analysis/flex_report.json assets/equipment/physics.json assets/equipment/ragdoll.json assets/equipment/ragdoll_depth.bin assets/equipment/flex.json assets/equipment/geometry.json assets/equipment/moves.json assets/equipment/motion.bin assets/equipment/motion_index.json assets/equipment/reactions.json source_data/config/animations/moves.xml source_data/config/internalSettings.xml source_data/equipment/mdl_skeleton.xml source_data/equipment/mdl_weapon_kusarigama.xml source_data/equipment/mdl_armor_super_cloak.xml source_data/equipment/mdl_head_june.xml source_data/reactions/high_hit_fall.bytes source_data/ragdoll/standup.bytes source_data/ragdoll/standup_back.bytes source_data/clips/throw_forward_v.bytes source_data/clips/throw_through_the_back_v.bytes; do
+          for f in analysis/apk_report.json analysis/extended_import.json analysis/bundle_catalog.json analysis/equipment_report.json analysis/reaction_report.json analysis/base_config_report.json analysis/physics_report.json analysis/ragdoll_report.json analysis/flex_report.json analysis/content_report.json assets/data/content.json assets/equipment/geometry.json assets/equipment/items.json assets/equipment/skeleton.json assets/equipment/physics.json assets/equipment/ragdoll.json assets/equipment/ragdoll_depth.bin assets/equipment/flex.json assets/equipment/geometry.json assets/equipment/moves.json assets/equipment/motion.bin assets/equipment/motion_index.json assets/equipment/reactions.json source_data/config/animations/moves.xml source_data/config/internalSettings.xml source_data/equipment/mdl_skeleton.xml source_data/equipment/mdl_weapon_kusarigama.xml source_data/equipment/mdl_armor_super_cloak.xml source_data/equipment/mdl_head_june.xml source_data/reactions/high_hit_fall.bytes source_data/ragdoll/standup.bytes source_data/ragdoll/standup_back.bytes source_data/clips/throw_forward_v.bytes source_data/clips/throw_through_the_back_v.bytes; do
             if [[ -f "$f" ]]; then mkdir -p "$RUNNER_TEMP/rf-native/physics-data/$(dirname "$f")"; cp "$f" "$RUNNER_TEMP/rf-native/physics-data/$f"; fi
           done
       - name: Download pinned Il2CppDumper release
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
