@@ -28,6 +28,11 @@ on:
         type: string
         required: false
         default: 'original-apk'
+      experimental_chaos:
+        description: 'Opt in to incomplete Chaos System research overlays (not for normal builds)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -424,16 +429,20 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_clock_handoff.py"
-      - name: Recover source Chaos System time action handlers
+      - name: Restore native NoInterpolationFrames working list and clock
         if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_no_interpolation.py"
+      - name: Recover source Chaos System time action handlers
+        if: steps.prepare.outputs.ready == 'true' && inputs.experimental_chaos == true
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_chaos_clock.py"
       - name: Import original Chaos poses and bind source event provenance
-        if: steps.prepare.outputs.ready == 'true'
+        if: steps.prepare.outputs.ready == 'true' && inputs.experimental_chaos == true
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_chaos_events.py"
       - name: Recover Chaos selection trees, child rig and Overdrive modifier registry
-        if: steps.prepare.outputs.ready == 'true'
+        if: steps.prepare.outputs.ready == 'true' && inputs.experimental_chaos == true
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_chaos_selection.py"
       - uses: actions/upload-artifact@v4
@@ -482,6 +491,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/native_freeze_slow_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_slow_hit_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_clock_handoff_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_no_interpolation_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_clock_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_events_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_selection_report.json
