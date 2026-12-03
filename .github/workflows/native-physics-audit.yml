@@ -1,0 +1,113 @@
+name: Audit exact APK physics controllers
+on:
+  push:
+    branches: [preview39-original-map]
+    paths:
+      - '.github/workflows/native-physics-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download exact original APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rf-physics-audit"
+          gh release download original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-physics-audit"
+      - name: Collect source XML and native direct-call evidence
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, struct, zipfile, xml.etree.ElementTree as ET
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"rf-physics-audit"
+          out=p/"report";out.mkdir()
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              elf=z.read("lib/arm64-v8a/libil2cpp.so")
+              assert sha(elf)=="989303f321fc6abfc8dc4e7a15fb348b5038adc2a042b93aa7f7d36de98ed4d9","Original release native library changed"
+              xml_path="assets/sfml_data/mod/gamedata/animations/moves.xml"
+              settings_path="assets/sfml_data/mod/gamedata/internalSettings.xml"
+              moves=z.read(xml_path); settings=z.read(settings_path)
+              metadata=[n for n in z.namelist() if n.endswith("/global-metadata.dat")]
+              assert len(metadata)==1
+              identity={"native_sha256":sha(elf),"metadata_sha256":sha(z.read(metadata[0])),"moves_sha256":sha(moves),"settings_sha256":sha(settings)}
+          root=ET.fromstring(moves)
+          catalog=[]
+          for index,m in enumerate(root.find("Moves")):
+              if m.tag!="Move":continue
+              name=m.get("Name","")
+              labels=set(m.get("Template","").split("|"))
+              if m.get("Physics")=="1" or labels.intersection({"Physical","Fall","GetUp","ThrowFall","AfterThrowFall","AfterPhysics"}) or "fall" in name.lower() or "standup" in name.lower():
+                  catalog.append({"source_index":index,"attributes":dict(m.attrib),"xml":ET.tostring(m,encoding="unicode")})
+          assert any(m["attributes"].get("Name")=="PhysicalGroundHit" for m in catalog)
+          assert any(m["attributes"].get("Name")=="Standup" for m in catalog)
+          cfg=ET.fromstring(settings)
+          (out/"original_physics_states.json").write_text(json.dumps({"identity":identity,"source":xml_path,"settings":ET.tostring(cfg.find("Physics"),encoding="unicode"),"frame_rate":dict(cfg.find("FrameRate").attrib),"moves":catalog},ensure_ascii=False,indent=2))
+          assert elf[:6]==b"\x7fELF\x02\x01" and struct.unpack_from("<H",elf,18)[0]==183
+          ph=struct.unpack_from("<Q",elf,32)[0];es,ct=struct.unpack_from("<HH",elf,54)
+          segments=[]
+          for i in range(ct):
+              k,fl,o,v,_,fs,_,_=struct.unpack_from("<IIQQQQQQ",elf,ph+i*es)
+              if k==1 and fl&1:
+                  assert o+fs<=len(elf) and not (v%4 or o%4)
+                  segments.append((o,v,fs))
+          def read(va,n):
+              for o,v,fs in segments:
+                  if v<=va and va+n<=v+fs:return elf[o+va-v:o+va-v+n]
+              raise ValueError(hex(va))
+          # Addresses and verified lengths from the existing overlays on this branch.
+          known={
+              0x31fb7f8:("standard solver entry",None,None),
+              0x33a1f28:("fixed update sequence",0x38,"07e9694f85be9f0254a911d343a4be2bf240b627999a09da1cc6333bbc789ae4"),
+              0x3320724:("macro constraint region",0x7c,"246b45c6ec1beda295e906e5e0a8b5288bd8fc9c531f6245a991356f04f6e983"),
+              0x354ac04:("physical node kernel",0x1a0,"ac61e5cbd5071c2c76778afb8235f7dee690d1865c12c1a048aadbeb8ecb07a5"),
+              0x311637c:("edge impulse region",0x1c8,"208fd90e67d4f3961c52a98930359187837eab1473708133691d57400cff39f3"),
+              0x31fe38c:("previously recovered controller region",0xbc,"8fd93435725e0776af2c6979a635c00aaa2f6b4d6d296619939b9b26f1b7aefb"),
+          }
+          def direct(word,pc):
+              op=word>>26
+              if op not in (0b100101,0b000101):return None
+              imm=word&0x3ffffff
+              if imm&0x2000000:imm-=0x4000000
+              return (pc+imm*4,"BL" if op==0b100101 else "B")
+          assert direct(0x94000002,0x1000)==(0x1008,"BL")
+          assert direct(0x17ffffff,0x1000)==(0xffc,"B")
+          regions={}
+          for a,(label,n,h) in known.items():
+              if n is None:
+                  regions[hex(a)]={"label":label,"entry_only":True}
+                  continue
+              b=read(a,n)
+              assert sha(b)==h,hex(a)
+              edges=[]
+              for i,(word,) in enumerate(struct.iter_unpack("<I",b)):
+                  pc=a+4*i;t=direct(word,pc)
+                  if t:edges.append({"pc":hex(pc),"target":hex(t[0]),"op":t[1]})
+              regions[hex(a)]={"label":label,"length":n,"sha256":h,"direct_branches":edges,"words":[f"{w:08x}" for w, in struct.iter_unpack("<I",b)]}
+          callers={hex(a):[] for a in known}
+          for o,v,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if word>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(word,pc)
+                  if t[0] in known:
+                      callers[hex(t[0])].append({"pc":hex(pc),"op":t[1]})
+          result={"identity":identity,"verified_regions":regions,"direct_incoming_branches":callers,"limits":["Direct AArch64 B/BL only; indirect and virtual calls not established.","A branch address alone does not establish a function's semantics.","No gameplay implementation or runtime APK comparison performed."]}
+          (out/"native_physics_calls.json").write_text(json.dumps(result,indent=2))
+          summary={"native_sha256":identity["native_sha256"],"source_state_definitions":len(catalog),"verified_regions":sum(n is not None for _,n,_ in known.values()),"incoming_branches":{a:len(v) for a,v in callers.items()}}
+          print(json.dumps(summary,indent=2))
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:f.write("## Exact APK physics evidence\n\n"+json.dumps(summary,indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-original-physics-evidence
+          path: ${{ runner.temp }}/rf-physics-audit/report/
+          if-no-files-found: warn
+          retention-days: 7
