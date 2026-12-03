@@ -503,11 +503,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_ui_scene_graph.json
             ${{ steps.prepare.outputs.dir }}/source_data/original_ui_scene_files.zip
-            ${{ steps.prepare.outputs.dir }}/src/prefight.rs
-            ${{ steps.prepare.outputs.dir }}/src/menu_equipment.rs
-            ${{ steps.prepare.outputs.dir }}/src/menu_source.rs
-            ${{ steps.prepare.outputs.dir }}/src/menu_fidelity.rs
-            ${{ steps.prepare.outputs.dir }}/src/source_ui.rs
+            ${{ steps.prepare.outputs.dir }}/src/
             ${{ steps.prepare.outputs.dir }}/assets/data/prefight_portraits.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_battle_hud.json
             ${{ steps.prepare.outputs.dir }}/assets/data/ui20_panels.json
