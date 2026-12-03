@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Source-bound battle layout: original RectTransforms, artwork and profile references.
 Preserve profile serialization and the separate VS/FIGHT intro. No synthetic sprites."""
-import json, os, re
+import hashlib, json, os, re, zipfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
 R=Path(os.environ.get("PROJECT_DIR",".")).resolve()
@@ -14,6 +14,31 @@ def line_remove(s,prefix):
  lines=s.splitlines(keepends=True)
  assert sum(x.startswith(prefix) for x in lines)==1,prefix
  return "".join(x for x in lines if not x.startswith(prefix))
+
+def import_mod_vs_portraits(root, apk, sprites):
+ # These two portraits are separate PNGs supplied by the RazerFight mod.
+ # Use the APK bytes directly, so the build keeps the original alpha and color data.
+ if apk.is_dir():
+  apks=sorted(apk.glob("*.apk"))
+  if len(apks)!=1: return {}
+  apk=apks[0]
+ if not apk.is_file(): return {}
+ portraits=root/"assets/data/prefight_portraits.json"
+ bindings=json.loads(portraits.read_text(encoding="utf-8"))
+ imported={}
+ with zipfile.ZipFile(apk) as source:
+  for avatar in ("character_shadow","nightmare"):
+   entry=sprites["mod.Users."+avatar]
+   raw=source.read(entry["source"])
+   sha=hashlib.sha256(raw).hexdigest()
+   if sha!=entry["original_png_sha256"]:
+    raise ValueError(f"Original mod portrait checksum mismatch: {entry['source']}")
+   imported[avatar]=(entry["file"],sha,raw)
+ for avatar,(file,_,raw) in imported.items():
+  (root/"assets"/file).write_bytes(raw)
+  bindings[avatar]=file
+ portraits.write_text(json.dumps(bindings,sort_keys=True),encoding="utf-8")
+ return {avatar:{"file":file,"sha256":sha} for avatar,(file,sha,_) in imported.items()}
 
 # Exact source geometry retained from the APK's GameController and ViewerFight.
 raw=json.loads((R/"analysis/original_rect_transforms.json").read_text())
@@ -39,6 +64,7 @@ users=ET.parse(R/"source_data/config/usersDefault.xml")
 player=next(e for e in users.iter("Warrior") if e.get("FirstName") and e.get("Avatar"))
 report=json.loads((R/"analysis/ui_import_report.json").read_text())
 sprites=report["sprites"]
+mod_vs_portraits=import_mod_vs_portraits(R,Path(os.environ.get("RF_ORIGINAL_APK","")),sprites)
 avatars={k[len("mod.Users."):]:v["file"] for k,v in sprites.items() if k.startswith("mod.Users.") and (R/"assets"/v["file"]).is_file()}
 assert avatars and player.get("Avatar") in avatars
 assets={"avatars":avatars,"player_name":player.get("FirstName"),"player_avatar":player.get("Avatar"),"portrait_rects":[rect(hud,100),rect(hud,85)]}
@@ -87,6 +113,55 @@ pub fn center(r:[f32;4])->Vec2''')
 '''
  return s
 edit("src/control_layout.rs",geometry)
+def pause_overlay(s):
+ s=rep(s,'fn draw(c:&mut Commands,p:Entity,s:&AssetServer,key:&str,profile:&Profile,story:Option<(&str,&str,&str)>){',
+'''fn pause_rect(rect:[f32;4],aspect:f32)->[f32;4]{
+ if rect==[0.,0.,1.,1.]{return rect;}
+ crate::control_layout::responsive(rect,aspect,0.5,0.5)
+}
+fn draw(c:&mut Commands,p:Entity,s:&AssetServer,key:&str,profile:&Profile,story:Option<(&str,&str,&str)>,pause_aspect:Option<f32>){''')
+ s=rep(s,' let list=&plans()[key];',''' let list=&plans()[key];
+ let layout=|rect|pause_aspect.map_or(rect,|aspect|pause_rect(rect,aspect));''')
+ assert s.count('node(e.rect)')==4
+ s=s.replace('node(e.rect)','node(layout(e.rect))')
+ s=rep(s,'''pub fn pause(c:&mut Commands,p:Entity,s:&AssetServer,profile:&Profile){draw(c,p,s,&format!("pause_{}{}",profile.music as u8,profile.sound as u8),profile,None);}''',
+'''pub fn pause(c:&mut Commands,p:Entity,s:&AssetServer,profile:&Profile,viewport:&crate::original_scroll::Viewport){
+ let aspect=viewport.size.x/viewport.size.y;
+ draw(c,p,s,&format!("pause_{}{}",profile.music as u8,profile.sound as u8),profile,None,Some(aspect));
+}''')
+ s=rep(s,'draw(c,root,s,"settings",profile,None);','draw(c,root,s,"settings",profile,None,None);')
+ s=rep(s,'draw(c,p,s,"story",profile,Some((&title,&body,&button)));','draw(c,p,s,"story",profile,Some((&title,&body,&button)),None);')
+ return s+r'''
+#[cfg(test)]
+mod pause_overlay_tests {
+ use super::*;
+
+ #[test]
+ fn pause_buttons_keep_square_bounds_and_matching_hit_areas() {
+  for key in ["pause_00","pause_01","pause_10","pause_11"] {
+   let elements=&plans()[key];
+   for action in ["home","music","sound","resume"] {
+    let button=elements.iter().find(|e|e.action.as_deref()==Some(action)).unwrap();
+    let art=elements.iter().find(|e|e.rect==button.rect&&e.image.as_ref().is_some_and(|i|i.file.is_some())).unwrap();
+    for aspect in [4./3.,16./9.,2048./922.,21./9.] {
+     let rect=pause_rect(button.rect,aspect);
+     assert!((rect[2]*aspect-rect[3]).abs()<0.0001,"{key} {action} {aspect}");
+     assert_eq!(rect,pause_rect(art.rect,aspect));
+    }
+   }
+  }
+ }
+
+ #[test]
+ fn pause_backdrop_still_fills_the_viewport() {
+  let fullscreen=[0.,0.,1.,1.];
+  assert_eq!(pause_rect(fullscreen,2048./922.),fullscreen);
+ }
+}
+'''
+edit("src/source_ui.rs",pause_overlay)
+edit("src/menu.rs",lambda s:rep(s,'crate::source_ui::pause(&mut cmd,root,&server,&p);',
+ 'crate::source_ui::pause(&mut cmd,root,&server,&p,&viewport);'))
 def input_patch(s):
  s=rep(s,"layout.pick(t.position()/scale)","layout.pick_for(t.position()/scale,scale.x/scale.y)")
  s=rep(s,"let r=layout.rect(id);","let r=layout.rect_for(id,scale.x/scale.y);")
@@ -172,6 +247,7 @@ edit("src/lib.rs",lambda s:rep(s,"ui::control_positions,ui::joystick_art","ui::c
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
+ "mod_vs_portraits":mod_vs_portraits,
  "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","no in-fight status/combo/style-name/mythic-name overlays","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
  "limitations":["Native joystick gesture timing not recovered: diagonal down movement and close directional punch are port bindings","Avatar matching requires an exact source Avatar key","Raid charge action and native progress animations are not recovered in this overlay","No Android screenshot comparison yet"]
 },ensure_ascii=False,indent=2),encoding="utf-8")
