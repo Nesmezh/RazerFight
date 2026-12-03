@@ -368,6 +368,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_orientation_loop.py"
+      - name: Bind native reported indices to combat interval and audio dispatch
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_event_dispatch.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -398,6 +402,8 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/native_live_interior_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_regular_transition_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_orientation_loop_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_event_dispatch_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_event_source_catalog.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
