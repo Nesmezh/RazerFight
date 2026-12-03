@@ -380,6 +380,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_ragdoll_impulse.py"
+      - name: Apply original muscle link ordering and node ground wall response
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_ragdoll_constraints.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -414,6 +418,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/native_event_source_catalog.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_edge_contact_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_ragdoll_impulse_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_ragdoll_constraints_report.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
