@@ -2,6 +2,7 @@
 """Bind the original PhysicalFall condition tree and its source template lookup.
 # CI validation branch: no runtime behavior change.
 # Trigger a fresh PR validation after the source-package default fix.
+# Re-run after wiring the exact predicate into the compatibility hit path.
 
 All predicates are validated against the exact moves.xml in the supplied APK.
 Only the already-supported standard-skeleton/native-contact path is enabled;
