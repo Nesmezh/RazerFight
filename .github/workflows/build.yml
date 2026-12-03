@@ -449,6 +449,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_physics_continuity.py"
+      - name: Bind original physical state and throw strike rules
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_source_physics_state_throw.py"
       - name: Recover source Chaos System time action handlers
         if: steps.prepare.outputs.ready == 'true' && inputs.experimental_chaos == true
         working-directory: ${{ steps.prepare.outputs.dir }}
@@ -739,6 +743,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/native_animation_playback_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_reaction_clock_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_physics_continuity_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/source_physics_state_throw_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_clock_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_events_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_selection_report.json
