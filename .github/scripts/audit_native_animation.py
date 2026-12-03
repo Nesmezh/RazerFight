@@ -117,6 +117,67 @@ def main():
             f.write("\n=== "+hex(a)+" "+json.dumps(methods[a],ensure_ascii=False)+" ===\n")
             proc=subprocess.run([objdump,"-d","--start-address="+hex(a),"--stop-address="+hex(end),str(native)],capture_output=True,text=True,check=True)
             f.write(proc.stdout)
+    # Full clock evidence: exact source, verified machine-code regions, and
+    # candidate multiplier producers. No automatic gameplay changes.
+    from xml.etree import ElementTree as ET
+    import zipfile
+    expected="989303f321fc6abfc8dc4e7a15fb348b5038adc2a042b93aa7f7d36de98ed4d9"
+    assert hashlib.sha256(data).hexdigest()==expected, "Wrong original APK native revision"
+    clock_regions=[
+        (0x347cf30,0x210,"94c402af71ea2649098d80c304cd4fa134ae7695010ffaac38c188c34c8495a8"),
+        (0x2fd6428,0x30,"cc58e3f065857aa9bc2ae315ee5bc083c92c41ec3920629515f330e162564fad"),
+        (0x2fd63bc,0x6c,"766f943fe6e351921cdf27dbcc94d6d88ccebadc082ab0d20f843df62a16e729"),
+        (0x2fd6198,0x224,"3bb3925ca2f8e785a70648c4fb855ad98a9313773aa663ce10c21f854942323e"),
+        (0x348199c,0x244,"cd2b108831605419cec27596c155e27a58fb352258437282eb285f2a4a9b635d"),
+        (0x33a1e38,0x2c0,"1111c20a51719d1e5b18c8df3b01e3239a847649c4e1c201d250ad1f1ad04f1e"),
+        (0x3260c6c,0x60,"509ba4110d588efe7a6fae74977bf2eb29cbdfe46159821803f50bc866035a51"),
+        (0x33edb38,0x78,"d3c738de8536d07f54b215c5fa685e0cbb8ebedc625ce9ee1a6ffec488908f68"),
+    ]
+    verified=[]
+    for a,n,h in clock_regions:
+        raw=region(a,n)
+        assert len(raw)==n and hashlib.sha256(raw).hexdigest()==h,hex(a)
+        outgoing=[]
+        for i,(word,) in enumerate(struct.iter_unpack("<I",raw)):
+            pc=a+i*4
+            if word>>26 not in (0b100101,0b000101):continue
+            imm=word&0x03ffffff
+            if imm&0x02000000:imm-=0x04000000
+            target=pc+imm*4
+            outgoing.append({"pc":hex(pc),"target":hex(target),"op":"BL" if word>>26==0b100101 else "B","metadata":methods.get(target,[])})
+        verified.append({"address":hex(a),"length":n,"sha256":h,"methods":methods.get(a,[]),"branches":outgoing})
+    clock_seeds={a for a,_,_ in clock_regions}|{0x33a1c38,0x325e1a8}
+    incoming=scan_calls(data,segments,clock_seeds)
+    direct_callees={int(e["target"],16) for item in verified for e in item["branches"] if e["op"]=="BL" and e["metadata"]}
+    caller_candidates={a for pcs in incoming.values() for pc in pcs if (a:=owner_at(pc)) is not None}
+    xml_path="assets/sfml_data/mod/gamedata/animations/moves.xml"
+    with zipfile.ZipFile(native.parent/"SF2_mod.apk") as z:
+        xml=z.read(xml_path)
+        settings=z.read("assets/sfml_data/mod/gamedata/internalSettings.xml")
+    root=ET.fromstring(xml)
+    rows=[dict(e.attrib) for e in root.iter() if "MidFrames" in e.attrib]
+    assert rows,"No MidFrames in original source XML"
+    mid_counts=collections.Counter(row["MidFrames"] for row in rows)
+    selectors=[]
+    for e in root.iter():
+        for k,v in e.attrib.items():
+            if re.search(r"FromRules|FromPerk",k+" "+v,re.I):
+                selectors.append({"tag":e.tag,"attribute":k,"value":v,"xml":ET.tostring(e,encoding="unicode")})
+    dump_text=dump.read_text(encoding="utf-8-sig")
+    selector_fields=[line.strip() for line in dump_text.splitlines() if re.search(r"FromRules|FromPerk|MidFrames|TimeScale|AnimationSpeed|FrameMultiplier",line,re.I)][:500]
+    selected=list(dict.fromkeys(sorted(clock_seeds)+sorted(caller_candidates)+sorted(direct_callees)))[:100]
+    with (out/"full_clock_disassembly.txt").open("w") as f:
+        for a in selected:
+            seg_end=next((va+sz for _,va,sz in segments if va<=a<va+sz),None)
+            if seg_end is None:continue
+            i=bisect.bisect_right(starts,a)
+            end=min(starts[i] if i<len(starts) else seg_end,seg_end,a+0x2000)
+            f.write("\n=== "+hex(a)+" "+json.dumps(methods.get(a,[]))+" ===\n")
+            f.write(subprocess.run([objdump,"-d","--start-address="+hex(a),"--stop-address="+hex(end),str(native)],capture_output=True,text=True,check=True).stdout)
+    full={"native_sha256":expected,"xml_sha256":hashlib.sha256(xml).hexdigest(),"settings_sha256":hashlib.sha256(settings).hexdigest(),"verified_regions":verified,"direct_incoming":edges(incoming),"midframes_records":rows,"midframes_values":dict(mid_counts),"selector_xml":selectors,"metadata_field_candidates":selector_fields,"disassembly_candidates":[hex(a) for a in selected],"limits":["Direct branches and metadata candidates do not prove multiplier selection semantics.","No gameplay clock or speed changed."]}
+    (out/"full_clock_evidence.json").write_text(json.dumps(full,indent=2,ensure_ascii=False))
+    print("FULL CLOCK EVIDENCE:",json.dumps({"verified_regions":len(verified),"midframes_records":len(rows),"midframes_values":dict(mid_counts),"selector_count":len(selectors),"selector_values":dict(collections.Counter(x["attribute"]+"="+x["value"] for x in selectors)),"caller_candidates":len(caller_candidates),"direct_callees":len(direct_callees),"metadata_fields":selector_fields[:30]},ensure_ascii=False))
+
     fields=[line.strip() for line in dump.read_text(encoding="utf-8-sig").splitlines() if re.search(r"MidFrames|FirstFrame|EndFrame",line,re.I)][:300]
     report={"native_sha256":hashlib.sha256(data).hexdigest(),"executable_methods":len(methods),
       "anchors":{k:[{"va":hex(a),"methods":methods[a]} for a in aa] for k,aa in anchors.items()},
