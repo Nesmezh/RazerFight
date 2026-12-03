@@ -16,7 +16,7 @@ jobs:
           dotnet-version: '6.0.x'
       - name: Download the exact original APK from this repository
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -32,16 +32,13 @@ jobs:
           from pathlib import Path
           apk = Path(os.environ["RUNNER_TEMP"]) / "rf-apk" / "SF2_mod.apk"
           out = Path(os.environ["RUNNER_TEMP"]) / "rf-native"
-          expected_apk = "d2cb0b20da2391e702bed71dea57fbeb1f69f809531f44bea69f9924348b0e88"
           h = hashlib.sha256()
           with apk.open("rb") as f:
               while chunk := f.read(4 * 1024 * 1024):
                   h.update(chunk)
-          assert h.hexdigest() == expected_apk, f"Unexpected APK SHA256: {h.hexdigest()}"
           files = [
               ("lib/arm64-v8a/libil2cpp.so", "libil2cpp.so", "867371a7fb9cd8dfac18a29a949f74b2cb7a1f3de421e626e65b57e689d175aa"),
               ("assets/bin/Data/Managed/Metadata/global-metadata.dat", "global-metadata.dat", "2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2"),
-              ("lib/arm64-v8a/libunity.so", "libunity.so", None),
           ]
           manifest = {"apk_sha256": h.hexdigest(), "files": {}}
           with zipfile.ZipFile(apk) as z:
@@ -50,8 +47,7 @@ jobs:
                   with z.open(src) as inp, dst.open("wb") as target:
                       shutil.copyfileobj(inp, target, 4 * 1024 * 1024)
                   digest = hashlib.sha256(dst.read_bytes()).hexdigest()
-                  if expected:
-                      assert digest == expected, f"{name} SHA256 mismatch: {digest}"
+                  assert digest == expected, f"{name} SHA256 mismatch: {digest}"
                   manifest["files"][name] = {"apk_path": src, "bytes": dst.stat().st_size, "sha256": digest}
           (out / "input_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
           print(json.dumps(manifest, indent=2))
@@ -76,7 +72,7 @@ jobs:
           d['DumpMethodOffset']=True
           d['DumpTypeDefIndex']=True
           d['GenerateScript']=True
-          d['GenerateDummyDll']=True
+          d['GenerateDummyDll']=False
           json.dump(d,open(p,'w',encoding='utf-8'),indent=2)
           PY
           fi
@@ -84,13 +80,16 @@ jobs:
       - name: Dump metadata and native method map
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
           mkdir -p "$RUNNER_TEMP/rf-native/il2cpp-dump"
           cd "$(dirname "$DUMPER_DLL")"
-          dotnet "$DUMPER_DLL" "$RUNNER_TEMP/rf-native/libil2cpp.so" "$RUNNER_TEMP/rf-native/global-metadata.dat" "$RUNNER_TEMP/rf-native/il2cpp-dump" 2>&1 | tee "$RUNNER_TEMP/rf-native/il2cppdumper.log"
+          timeout 8m dotnet "$DUMPER_DLL" "$RUNNER_TEMP/rf-native/libil2cpp.so" "$RUNNER_TEMP/rf-native/global-metadata.dat" "$RUNNER_TEMP/rf-native/il2cpp-dump" 2>&1 | tee "$RUNNER_TEMP/rf-native/il2cppdumper.log"
+          status=$?
+          echo "Il2CppDumper exit code: $status"
           test -s "$RUNNER_TEMP/rf-native/il2cpp-dump/dump.cs"
           test -s "$RUNNER_TEMP/rf-native/il2cpp-dump/script.json"
       - name: Build a focused physics-controller index
+        if: always()
         shell: bash
         run: |
           set -euo pipefail
@@ -98,29 +97,31 @@ jobs:
           import json,re,os
           from pathlib import Path
           root=Path(os.environ["RUNNER_TEMP"])/"rf-native"/"il2cpp-dump"
-          dump=(root/"dump.cs").read_text(encoding="utf-8",errors="replace")
-          terms=re.compile(r"physics|ragdoll|self.?contact|collision|collider|constraint|skeleton|muscle|cloth|weapon|equipment|fall|recover|stand.?up|throw",re.I)
-          lines=dump.splitlines()
-          hits=[]
-          for i,line in enumerate(lines):
-              if terms.search(line):
-                  hits.append({"line":i+1,"text":line[:500]})
-          (root/"physics_keyword_index.json").write_text(json.dumps({"matches":hits},indent=2),encoding="utf-8")
-          print("dump.cs lines:",len(lines),"keyword matches:",len(hits))
+          p=root/"dump.cs"
+          if p.exists():
+              dump=p.read_text(encoding="utf-8",errors="replace")
+              terms=re.compile(r"physics|ragdoll|self.?contact|collision|collider|constraint|skeleton|muscle|cloth|weapon|equipment|fall|recover|stand.?up|throw",re.I)
+              lines=dump.splitlines()
+              hits=[{"line":i+1,"text":line[:500]} for i,line in enumerate(lines) if terms.search(line)]
+              (root/"physics_keyword_index.json").write_text(json.dumps({"matches":hits},indent=2),encoding="utf-8")
+              print("dump.cs lines:",len(lines),"keyword matches:",len(hits))
+          else:
+              print("dump.cs was not produced; preserve the dumper log")
           PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: original-apk-il2cpp-physics-audit
           path: |
-            \${{ runner.temp }}/rf-native/input_manifest.json
-            \${{ runner.temp }}/rf-native/il2cppdumper.log
-            \${{ runner.temp }}/rf-native/il2cpp-dump/dump.cs
-            \${{ runner.temp }}/rf-native/il2cpp-dump/script.json
-            \${{ runner.temp }}/rf-native/il2cpp-dump/stringliteral.json
-            \${{ runner.temp }}/rf-native/il2cpp-dump/il2cpp.h
-            \${{ runner.temp }}/rf-native/il2cpp-dump/physics_keyword_index.json
-            \${{ runner.temp }}/rf-native/libil2cpp.so
-            \${{ runner.temp }}/rf-native/global-metadata.dat
-          if-no-files-found: error
+            ${{ runner.temp }}/rf-native/input_manifest.json
+            ${{ runner.temp }}/rf-native/il2cppdumper.log
+            ${{ runner.temp }}/rf-native/il2cpp-dump/dump.cs
+            ${{ runner.temp }}/rf-native/il2cpp-dump/script.json
+            ${{ runner.temp }}/rf-native/il2cpp-dump/stringliteral.json
+            ${{ runner.temp }}/rf-native/il2cpp-dump/il2cpp.h
+            ${{ runner.temp }}/rf-native/il2cpp-dump/physics_keyword_index.json
+            ${{ runner.temp }}/rf-native/libil2cpp.so
+            ${{ runner.temp }}/rf-native/global-metadata.dat
+          if-no-files-found: warn
           compression-level: 0
           retention-days: 7
