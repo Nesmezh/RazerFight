@@ -92,12 +92,12 @@ pub(crate) fn hit_event(expected:EventKind,actual:EventKind,player:Player,same_m
  if !event_base(expected,actual,player,same_model){return false}
  let Some(p)=payload else{return false};
  (filter.defense.is_empty()||filter.defense==p.defense)&&filter.animation_matches
- &&(filter.critical<0||filter.critical==i32::from(p.critical))
+ &&(filter.critical<0||filter.critical==p.critical as i32)
  &&(filter.shock<0||filter.shock==p.shock)&&(filter.block<0||filter.block==p.block)
- // ARM64 FCMP MI rejects NaN here too, matching its unordered flags.
- &&(filter.min_damage<=-1.||p.damage>=filter.min_damage)
- // B.GT rejects only ordered greater; unordered is not greater.
- &&(filter.max_damage<=-1.||!(p.damage>filter.max_damage))
+ // ARM64 FCMP MI and GT reject ordered less/greater respectively.
+ // Unordered flags do not reject the payload; LE skips an unordered bound.
+ &&!(filter.min_damage > -1. && p.damage < filter.min_damage)
+ &&!(filter.max_damage > -1. && p.damage > filter.max_damage)
 }
 /// JMELNMNGMBJ local branch: event kind/player, actual payload,
 /// matching parent-perk identity, optional exact modifier name.
@@ -141,6 +141,8 @@ pub(crate) fn clear_local_mods(name:&str,mods:&mut [ModEntry<'_>]){
   assert!(hit_event(EventKind::HitPreCrit,EventKind::HitPreCrit,Player::Enemy,false,filter,Some(p)));
   assert!(!hit_event(EventKind::HitPreCrit,EventKind::HitPreCrit,Player::Enemy,false,filter,Some(HitPayload{block:1,..p})));
   assert!(!hit_event(EventKind::HitPreCrit,EventKind::HitPreCrit,Player::Enemy,false,filter,None));
+  assert!(hit_event(EventKind::HitPreCrit,EventKind::HitPreCrit,Player::Enemy,false,filter,Some(HitPayload{damage:f32::NAN,..p})));
+  assert!(hit_event(EventKind::HitPreCrit,EventKind::HitPreCrit,Player::Enemy,false,HitFilter{min_damage:f32::NAN,max_damage:f32::NAN,..filter},Some(p)));
   let mut m=[ModEntry{name:"Slow",marked:false},ModEntry{name:"Other",marked:false}];
   clear_local_mods("Slow",&mut m);assert!(m[0].marked&&!m[1].marked);
   clear_local_mods("",&mut m);assert!(m.iter().all(|m|m.marked));
