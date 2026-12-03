@@ -31,6 +31,9 @@ regions=[
  (0x345626c,0x120,"d627116ec47e52e796e38c68c1c108eba82d820521c5975b4d81eedf28d9c47c"),
  (0x3458f38,0xb4,"aa698febd1d3af9a8ae5c81d74eca738a3fa482de26f52b5de721540c0587be2"),
  (0x339785c,0x24,"ae1cb1e4751ea6b469e39ee658b9bdc5a620c53e07f2e9909b5f94a15c49010b"),
+ (0x32c3468,0x210,"eb90aea79c082efb8086f132f7d48a03d4bad8adea61f9fe2310ba22b2753d6f"),
+ (0x32c3298,0x18c,"943b230f1202a346d1dddd46c3df1ab654b63a8ec28e52afd06359fb00ebaeba"),
+ (0x1d1b24c,0x140,"0d991ec28f824661f379c29c25c62ad86db491e53cfa25153cb3afcbfc8cb629"),
 ]
 for a,n,h in regions:assert hashlib.sha256(read(a,n)).hexdigest()==h,hex(a)
 # Verify actual calls and the name/type dictionary pointer rather than
@@ -45,6 +48,13 @@ branch(0x33f2c20,0x33f23d4,False)
 branch(0x3357db0,0x339785c)
 branch(0x3357e40,0x3458ea4,False)
 assert struct.unpack("<I",read(0x3357e60,4))[0]==0x52800201
+# The action constructor defaults IsRulePerk to false, maps true to mode 1
+# and false to mode 2. Finishing sends integer 1 in the stored mode.
+assert struct.unpack("<I",read(0x32c3538,4))[0]==0x2a1f03e1
+assert struct.unpack("<I",read(0x32c3558,4))[0]==0x1a881508
+assert struct.unpack("<I",read(0x32c32f8,4))[0]==0x52800020
+assert struct.unpack("<I",read(0x1d1b36c,4))[0]==0x1e380008
+branch(0x32c340c,0x33a6ee0,False)
 del elf
 root=ET.fromstring(moves)
 templates=collections.defaultdict(set)
@@ -212,3 +222,122 @@ report={"native_sha256":SHA,"source_moves_sha256":hashlib.sha256(moves).hexdiges
  "limitations":["Unidentified projectile records and direct legacy hit callers retain previous behavior","Existing per-perk coarse guard, RNG and two-fighter payload adapters remain; restricted PerkStart count producers and native full event order not ported","The source flag projection is not a full independently scoped ModFlag registry","Other SlowModel abilities, special animation clocks and on-device parity still incomplete"]}
 (R/"analysis/native_slow_hit_report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 print("Original SlowModel hit gates:",len(categories),"source animation categories,",sum(categories.values()),"MagicMissile; real contact provenance and PerkStart predicate")
+
+# Compile all authored SlowModel requests into a typed source command table.
+# Only the three previously bound producers are connected to battle events.
+# Other rows are exercised at the command/selector boundary, not activated.
+commands=[]
+for perk in pr.iter("Perk"):
+ for trigger_index,t in enumerate(perk.findall("Trigger")):
+  for ordinal,a in enumerate(t.iter("SlowModel")):
+   speed=a.get("Speed");rule=a.get("IsRulePerk","false")
+   assert speed is not None and rule in ("true","false"),(perk.get("Name"),a.attrib)
+   if speed.startswith("_"):
+    assert speed=="_Speed",a.attrib
+    rust_speed="CommandSpeed::Parameter"
+   else:
+    value=float(speed)
+    assert value in (1.7,2.,3.2,5.,7.,10.,500.),a.attrib
+    rust_speed="CommandSpeed::Literal("+repr(value)+"_f32)"
+   commands.append({"perk":perk.get("Name"),"trigger":trigger_index,"ordinal":ordinal,
+    "name":a.get("Name"),"player":a.get("Player","Me"),"frames":a.get("Frames"),
+    "speed":speed,"rule":rule=="true","rust_speed":rust_speed})
+assert len(commands)==12 and len({c["perk"] for c in commands})==9
+assert sum(c["rule"] for c in commands)==1
+assert sum(c["speed"]=="1.7" for c in commands)==3
+assert sum(c["speed"]=="3.2" for c in commands)==1
+def command_index(name):
+ found=[i for i,c in enumerate(commands) if c["perk"]==name]
+ assert len(found)==1,name
+ return found[0]
+indices={k:command_index(n) for k,n in [
+ ("TimeShift","PERK_TIME_SHIFT_SET_TIME_SHIFTER"),("Itu","PERK_ITU_PURPLE_CUT"),
+ ("Freeze","PERK_FREEZ_SLOW_ABILITY")]}
+rows=[]
+for c in commands:
+ rows.append(" SourceCommand{perk:"+json.dumps(c["perk"])+",trigger:"+str(c["trigger"])+
+  ",ordinal:"+str(c["ordinal"])+",speed:"+c["rust_speed"]+",rule:"+str(c["rule"]).lower()+"},")
+table="\n".join(rows)
+matches=",".join("SlowSource::"+k+"=>"+str(v) for k,v in indices.items())
+def command_clock(s):
+ s=rep(s,"self.request_evaluated(TIME_SHIFT_SPEED as f32,false,false);",
+  "let _=source_command(SlowSource::TimeShift).apply(self,None);")
+ s=rep(s,"self.request_evaluated(ITU_SPEED,false,false);",
+  "let _=source_command(SlowSource::Itu).apply(self,None);")
+ s=rep(s,"self.request_evaluated(speed,false,false);true",
+  "let _=source_command(SlowSource::Freeze).apply(self,Some(speed));true")
+ s=rep(s,"if self.source.take().is_some(){\n   self.request_evaluated(1.,false,false);",
+  "if let Some(source)=self.source.take(){\n   let _=source_command(source).finish(self);")
+ return s+r'''
+/// LDMFLFEBAAH action constructor 0x32c3468 and execution 0x32c3298:
+/// apply evaluated integer in its XML-selected mode; finishing always
+/// requests 1 in that same mode. Source parameter resolution is supplied
+/// by the actual perk instance; unsupported event producers stay disabled.
+#[derive(Clone,Copy,Debug)]
+enum CommandSpeed{Literal(f32),Parameter}
+#[derive(Clone,Copy,Debug)]
+struct SourceCommand{perk:&'static str,trigger:usize,ordinal:usize,speed:CommandSpeed,rule:bool}
+impl SourceCommand{
+ fn apply(self,effects:&mut Effects,parameter:Option<f32>)->Option<(ClockMode,u32)>{
+  let speed=match self.speed{CommandSpeed::Literal(v)=>v,CommandSpeed::Parameter=>parameter?};
+  effects.request_evaluated(speed,self.rule,false)
+ }
+ fn finish(self,effects:&mut Effects)->Option<(ClockMode,u32)>{
+  effects.request_evaluated(1.,self.rule,false)
+ }
+}
+const SOURCE_COMMANDS:[SourceCommand;12]=[
+'''+table+r'''
+];
+fn source_command(source:SlowSource)->SourceCommand{
+ SOURCE_COMMANDS[match source{'''+matches+r'''}]
+}
+#[cfg(test)]mod source_slow_command_tests{
+ use super::*;
+ #[test]fn all_original_action_rows_follow_native_conversion_and_mode(){
+  let mut seen=std::collections::BTreeSet::new();
+  for c in SOURCE_COMMANDS{
+   assert!(seen.insert((c.perk,c.trigger,c.ordinal)));
+   let mut e=Effects::default();
+   let want=match c.speed{
+    CommandSpeed::Literal(v)=>v as u32,
+    CommandSpeed::Parameter=>{assert_eq!(c.apply(&mut e,None),None);5}
+   };
+   let mode=if c.rule{ClockMode::FromRules}else{ClockMode::FromPerk};
+   let result=c.apply(&mut e,Some(5.));
+   assert_eq!(e.multiplier(),want);
+   assert_eq!(result,Some((if want==1{ClockMode::Regular}else{mode},want)));
+   assert_eq!(c.finish(&mut e),Some((ClockMode::Regular,1)));
+   assert_eq!(e.multiplier(),1);
+  }
+  assert_eq!(seen.len(),12);
+ }
+ #[test]fn authored_fractional_requests_clear_or_truncate_not_round(){
+  let wasp=SOURCE_COMMANDS.iter().find(|c|c.perk=="BOSS_PERK_WASP_SUMMER_HIT").unwrap();
+  let yeong=SOURCE_COMMANDS.iter().find(|c|c.perk=="ALLYTRAIT_ACTIVE_YEONG_ASSIST").unwrap();
+  let area=SOURCE_COMMANDS.iter().find(|c|c.perk=="PERK_AREA_SLOW_TIME").unwrap();
+  let mut e=Effects::default();
+  area.apply(&mut e,None);assert_eq!(e.multiplier(),2);
+  yeong.apply(&mut e,None);assert_eq!(e.multiplier(),3);
+  wasp.apply(&mut e,None);assert_eq!(e.multiplier(),2);
+  area.finish(&mut e);assert_eq!(e.multiplier(),1);
+ }
+ #[test]fn live_sources_use_compiled_original_action_and_restore_rule(){
+  let mut e=Effects::default();e.request_rule(2);
+  e.start_time_shift_for(2);assert_eq!(e.multiplier(),5);
+  e.expire_time_shift();assert_eq!(e.multiplier(),2);
+  e.start_itu_for(2);assert_eq!(e.multiplier(),5);
+  e.expire_time_shift();assert_eq!(e.multiplier(),2);
+  assert!(e.start_freeze_for(3.2,2));assert_eq!(e.multiplier(),3);
+  e.expire_time_shift();assert_eq!(e.multiplier(),2);
+ }
+}
+'''
+edit("src/original_animation_clock_live.rs",command_clock)
+report["source_command_coverage"]={
+ "commands":[{k:v for k,v in c.items() if k!="rust_speed"} for c in commands],
+ "command_rows":len(commands),"live_producers":list(indices),
+ "native_action":"constructor 0x32c3468; execution and finish 0x32c3298; FCVTZS 0x1d1b36c",
+ "remaining":"Other event producers, named modifier registry and expressions are not executed; rule-area producer remains intentionally disabled."}
+(R/"analysis/native_slow_hit_report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+print("Native SlowModel command table: 12 source rows; three existing live producers now share XML-selected apply/finish; three additional Rust tests")
