@@ -606,14 +606,13 @@ fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
  )
 }'''
     s = replace_rust_fn(s, "pub fn protected(", protected_fn, "bind original after-throw Recovery invulnerability")
-    finish_throw_fn = r'''pub fn finish_throw(a:&mut Actor,lib:&Library){
+    finish_throw_fn = r'''pub fn finish_throw(a:&mut Actor,lib:&Library,round_result_defeat:bool){
  if a.anim.action==Move::Thrown&&a.anim.frame()+1>=lib.len(a.clip()){
   let throw_fall=current_source_move(a)
    .and_then(crate::original_physical_fall::is_throw_fall)==Some(true);
   if throw_fall{
    // Original StandupAfterThrowFall requires RoundResult Defeat Not=1.
-   // A defeated fighter remains in the final authored ThrowFall pose.
-   if a.hp<=0.{return;}
+   if round_result_defeat{return;}
    if start_standup_after_throw_fall(a,lib){return;}
   }
   let dir=-a.facing;
@@ -642,7 +641,7 @@ fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
     s = replace_once(s, test_lib_old, test_lib_new, "load original reaction clips in throw recovery tests")
     old_throw_test = r''' #[test]fn authored_throw_releases_into_physics(){
   let lib=library();let mut f=Fight::default();let a=&mut f.actors[0];a.weapon=Weapon::Fists;a.anim.set(Move::Thrown);a.anim.tick=((lib.len(a.clip())-1)*2) as u32;
-  advance(a,false,&lib);capture(a,&lib);finish_throw(a,&lib);assert!(a.motion.ragdoll.is_some());assert_eq!(a.anim.action,Move::Fall);
+  advance(a,false,&lib);capture(a,&lib);finish_throw(a,&lib,false);assert!(a.motion.ragdoll.is_some());assert_eq!(a.anim.action,Move::Fall);
  }'''
     new_throw_tests = r''' #[test]fn authored_throw_fall_uses_original_after_throw_recovery(){
   let lib=library();assert!(lib.db.clips.contains_key("high_hit_fall"));
@@ -660,12 +659,41 @@ fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
   let lib=library();let mut f=Fight::default();let a=&mut f.actors[0];a.weapon=Weapon::Fists;a.anim.set(Move::Thrown);
   a.reaction=Some((Move::Thrown,"throw_forward_v","ThrowForwardV"));
   a.anim.tick=((lib.len("throw_forward_v")-1)*2) as u32;a.hp=0.;
-  advance(a,false,&lib);capture(a,&lib);finish_throw(a,&lib);
+  advance(a,false,&lib);capture(a,&lib);finish_throw(a,&lib,true);
   assert_eq!(a.anim.action,Move::Thrown);assert!(a.motion.ragdoll.is_none());
  }'''
     s = replace_once(s, old_throw_test, new_throw_tests, "test original post-throw recovery and defeated pose")
     return s
 edit("src/physics.rs", physics)
+
+def core(s):
+    s = replace_once(
+        s,
+        """  let mut pending=false;let mut all_settled=true;
+  for a in &mut f.actors{""",
+        """  let round_hp=[f.actors[0].hp,f.actors[1].hp];
+  let mut pending=false;let mut all_settled=true;
+  for (i,a) in f.actors.iter_mut().enumerate(){""",
+        "derive original round result for ended throw recovery",
+    )
+    s = replace_once(
+        s,
+        "if !first{physics::finish_throw(a,&lib);}",
+        "if !first{physics::finish_throw(a,&lib,a.hp<=0.&&round_hp[1-i]>a.hp);}",
+        "pass original Defeat result in ended round",
+    )
+    s = replace_once(
+        s,
+        """ if !first&&!matches!(a.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(a,&lib);}
+ if !first&&!matches!(b.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(b,&lib);}""",
+        """ let a_defeated=a.hp<=0.&&b.hp>a.hp;
+ let b_defeated=b.hp<=0.&&a.hp>b.hp;
+ if !first&&!matches!(a.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(a,&lib,a_defeated);}
+ if !first&&!matches!(b.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(b,&lib,b_defeated);}""",
+        "pass original per-fighter Defeat result into throw recovery",
+    )
+    return s
+edit("src/core.rs", core)
 
 def combat(s):
     old = r'''if let Some(edge)=hit.native_body_edge{
