@@ -336,6 +336,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_animation_playback.py"
+      - name: Bind native quadratic samples to shared 3D pose representation
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_pose_bridge.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -357,6 +361,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/original_ai_outcome_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_ai_state_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_animation_playback_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_pose_bridge_report.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
