@@ -736,7 +736,7 @@ jobs:
           python3 "$RUNNER_TEMP/rf-check-native.py" dist/RazerFight-Rust-arm64.apk | tee dist/native-linkage.txt
           (cd dist && sha256sum RazerFight-Rust-arm64.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
-        if: steps.prepare.outputs.ready == 'true'
+        if: steps.prepare.outputs.ready == 'true' && github.event_name != 'pull_request'
         with:
           name: RazerFight-Rust-ARM64
           path: ${{ steps.prepare.outputs.dir }}/dist/
@@ -746,7 +746,7 @@ jobs:
       - name: Upload optional source audit after APK
         uses: actions/upload-artifact@v4
         continue-on-error: true
-        if: always() && steps.prepare.outputs.ready == 'true'
+        if: always() && steps.prepare.outputs.ready == 'true' && github.event_name != 'pull_request'
         with:
           name: RazerFight-original-map-source-audit
           path: |
