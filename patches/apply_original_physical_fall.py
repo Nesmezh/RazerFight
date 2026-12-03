@@ -362,7 +362,7 @@ pub(crate) fn current_interval_block(a:&Actor)->Option<bool>{
 fn source_physical_fall_mod_blocked(a:&Actor,other:&Actor)->bool{
  a.status.boss.no_fall>0||
  crate::original_mod_namespace::titan_flag(a,other)||
- a.status.native_mod_namespace.exists("Raid_Bosses","MOD_NO_MOVE")
+ a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG)
 }
 fn source_physical_fall_allowed(a:&Actor,other:&Actor,event:&str,standard_skeleton:bool)->Option<bool>{
  let name=current_source_move(a)?;
@@ -380,7 +380,7 @@ fn source_physical_fall_allowed(a:&Actor,other:&Actor,event:&str,standard_skelet
   current_interval_unstable:unstable,current_interval_block:block_interval,
   whirl_effect_physical_fall:whirl,physical_fall_block:physical_block,
   mod_titan:crate::original_mod_namespace::titan_flag(a,other),
-  mod_no_move:a.status.native_mod_namespace.exists("Raid_Bosses","MOD_NO_MOVE"),
+  mod_no_move:a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG),
   standard_skeleton,armor:a.armor_id.as_str(),
  }))
 }
