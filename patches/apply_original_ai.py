@@ -73,6 +73,12 @@ signatures=[
  (0x302a88c,0x1b0,"25854e20837611d37f1e3ef4c27878214ff6d947555b4236d13a0e993980ac0a"),
  (0x30d6f5c,0x138,"4f144044403b76e4f0047a1a0355b8ea6634b180f1e5fa0e6ad8b9cb19eb2334"),
  (0x3444288,0x2000,"44b6ec4e26da0c65d5a1b6882bc75192491b971b086b74c785f56f635e52303c"),
+ (0x33474d8,0xb8,"60db0804692e1823a56fa8c94d618d8bbb88ba6ca8f743d391b44d3302c7350a"),
+ (0x33f19a4,0x5c,"324ddeb2fd8fdd22f2ce213b9ca6f6d808f2d7cb991891be3dcfaaa41b17d50e"),
+ (0x33ee428,0x5c,"999ff0985fc38086012bc47861c7ca5c08dec54d3044ab4536df51717bcce77e"),
+ (0x302b7f0,0xac,"1d4702a86bf0bd5a12d82322cdcd8b91ae548bdb02b45342178cbd38e0ad2e6a"),
+ (0x302b584,0xd0,"ef26fef22b3af3c9ce70f2cde7a5e0dbce56f0d5534b3fc09e324e177ea8e069"),
+ (0x302a2a4,0x25c,"19752e09cc0d76f42b3f43a0e2c1a26655bce1adefcec0223164c11483c58e61"),
 ]
 def elf_slice(address,size):
  if native[:6]!=b"\x7fELF\x02\x01":return None
@@ -224,8 +230,20 @@ pub(crate) fn at(weapon:&str,animation:&str,row:usize,node:&str)->Option<f32>{
  let offset=e.offset.checked_add(row.checked_mul(12)?)?.checked_add(column*4)?;
  Some(f32::from_le_bytes(DATA.get(offset..offset+4)?.try_into().ok()?))
 }
+/// Native OOHOKIEBOBL returns zero for indices past the end of a
+/// known shift record. Keep missing identities distinct from that sentinel.
+pub(crate) fn native_at(weapon:&str,animation:&str,row:usize,node:&str)->Option<f32>{
+ let e=index().get(weapon)?.get(animation)?;
+ if !matches!(node,"NHeel_2"|"NHeel_1"|"NPivot"){return None;}
+ if row>=e.rows{Some(0.)}else{at(weapon,animation,row,node)}
+}
 #[cfg(test)]mod tests{
  use super::*;
+ #[test]fn native_upper_index_returns_zero(){
+  assert_eq!(native_at("Swords","SwordsDoubleSlash",537,"NPivot"),Some(0.));
+  assert_eq!(native_at("Swords","SwordsDoubleSlash",5,"NPivot"),Some(33.1319580078125_f32));
+  assert_eq!(native_at("unknown","unknown",0,"NPivot"),None);
+ }
  #[test]fn every_original_shift_record_is_addressable(){
   let mut records=0;let mut rows=0;let mut ranges=Vec::new();
   for (weapon,entries) in index(){for (name,e) in entries{

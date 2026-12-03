@@ -328,6 +328,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_original_ai.py"
+      - name: Recover original AI state coordinates and animation indices
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_ai_state.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -347,6 +351,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/original_ai_native_identity.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_ai_table_index.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_ai_outcome_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_ai_state_report.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
