@@ -336,14 +336,8 @@ edit(
 )
 
 def physics(s):
-    source_move = (
-        "pub fn source_move(a:&Actor)->Option<&'static str>{"
-        "if let Some(n)=crate::boss191::source(a){return Some(n)}"
-        "if let Some(m)=equipment::motion(a,a.anim.action){Some(m.name.as_str())}"
-        "else{data().by_clip.get(a.clip()).map(String::as_str)}}"
-    )
-    helpers = source_move + r'''
-/// Source animation identity, including an active reaction move.
+    helpers = r'''
+/// Resolve the current original animation, including a selected reaction.
 pub(crate) fn current_source_move(a:&Actor)->Option<&'static str>{
  if let Some((action,_,name))=a.reaction{if action==a.anim.action{return Some(name)}}
  if let Some(m)=equipment::motion(a,a.anim.action){Some(m.name.as_str())}
@@ -358,15 +352,43 @@ pub(crate) fn current_interval_unstable(a:&Actor)->Option<bool>{
 pub(crate) fn current_interval_block(a:&Actor)->Option<bool>{
  let m=motion(a)?;let frame=a.anim.frame();
  Some(m.guards.iter().any(|r|r[0]<=frame&&frame<=r[1]))
-}'''
-    s = replace_once(s, source_move, helpers, "source animation identity and intervals")
+}
+fn source_physical_fall_mod_blocked(a:&Actor,other:&Actor)->bool{
+ a.status.native_clock.local_mod_exists("WhirlEffectPhysicalFall")||
+ a.status.boss.no_fall>0||
+ a.status.native_clock.local_mod_exists("PhysicalFallBlock")||
+ a.status.native_clock.local_mod_exists("ItuCutSlowed")||
+ crate::original_mod_namespace::titan_flag(a,other)||
+ a.status.native_mod_namespace.exists("Raid_Bosses","MOD_NO_MOVE")
+}
+fn source_physical_fall_allowed(a:&Actor,other:&Actor,event:&str,standard_skeleton:bool)->Option<bool>{
+ let name=current_source_move(a)?;
+ let throw_fall=crate::original_physical_fall::is_throw_fall(name)?;
+ let unstable=current_interval_unstable(a)?;
+ let block_interval=current_interval_block(a)?;
+ let whirl=a.status.native_clock.local_mod_exists("WhirlEffectPhysicalFall");
+ let physical_block=a.status.boss.no_fall>0||
+  a.status.native_clock.local_mod_exists("PhysicalFallBlock")||
+  a.status.native_clock.local_mod_exists("ItuCutSlowed");
+ Some(crate::original_physical_fall::eligible(crate::original_physical_fall::Context{
+  health_zero:a.hp<=0.,hit_name:event,current_animation_throw_fall:throw_fall,
+  current_interval_unstable:unstable,current_interval_block:block_interval,
+  whirl_effect_physical_fall:whirl,physical_fall_block:physical_block,
+  mod_titan:crate::original_mod_namespace::titan_flag(a,other),
+  mod_no_move:a.status.native_mod_namespace.exists("Raid_Bosses","MOD_NO_MOVE"),
+  standard_skeleton,armor:a.armor_id.as_str(),
+ }))
+}
+'''
+    hit_anchor = 'pub fn physical_hit(a:&mut Actor,lib:&Library,dir:f32,imp:[f32;3],point:Option<Vec2>,event:&str,blocked:bool)->bool{'
+    s = replace_once(s, hit_anchor, helpers + "\n" + hit_anchor, "source PhysicalFall condition helpers")
     s = replace_once(
         s,
         'if a.armor_id=="BODY_GATEKEEPER"||a.motion.ragdoll.is_some()||\n     crate::boss::flight(a)||crate::boss_geometry::active(a){return None}',
-        'if a.armor_id=="BODY_GATEKEEPER"||\n     crate::boss::flight(a)||crate::boss_geometry::active(a){return None}',
-        "allow original body-edge contacts against an active Ragdoll",
+        'if a.armor_id=="BODY_GATEKEEPER"||a.motion.ragdoll.as_ref().is_some_and(|r|!r.native_physical())||\n     crate::boss::flight(a)||crate::boss_geometry::active(a){return None}',
+        "allow original body-edge contacts only for native Ragdoll repeats",
     )
-    old = r'''pub(crate) fn physical_hit_native(a:&mut Actor,lib:&Library,dir:f32,imp:[f32;3],edge:usize,point:Vec2,event:&str)->bool{
+    old_native = r'''pub(crate) fn physical_hit_native(a:&mut Actor,lib:&Library,dir:f32,imp:[f32;3],edge:usize,point:Vec2,event:&str)->bool{
  if a.armor_id=="BODY_GATEKEEPER"||crate::boss::no_fall(a)||crate::boss_geometry::active(a)||
     a.anim.action==Move::Thrown||!crate::original_physical_solver::supports_body(edge){return false}
  let should=a.motion.ragdoll.is_some()||a.hp<=0.||event=="Physycal"||event=="Physical"||unstable(a);
@@ -386,35 +408,17 @@ pub(crate) fn current_interval_block(a:&Actor)->Option<bool>{
  a.anim=crate::animation::Animator{action:Move::Fall,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;
  a.motion.elevation=0.;a.motion.vertical_speed=0.;a.push=0.;a.x=r.x();a.motion.ragdoll=Some(r);a.motion.blend=None;true
 }'''
-    new = r'''/// Some(false) means the source predicate was evaluated and rejected the
+    new_native = r'''/// Some(false) means the source predicate was evaluated and rejected the
 /// PhysicalFall move; None means this actor/contact is outside the verified
-/// standard-skeleton path and the existing fallback must remain available.
+/// standard-skeleton/native-contact path and the existing fallback remains.
 pub(crate) fn physical_hit_native(a:&mut Actor,other:&Actor,lib:&Library,dir:f32,imp:[f32;3],edge:usize,point:Vec2,event:&str)->Option<bool>{
  if a.armor_id=="BODY_GATEKEEPER"||crate::boss_geometry::active(a)||
     !crate::original_physical_solver::supports_body(edge){return None}
  if a.motion.ragdoll.as_ref().is_some_and(|r|!r.native_physical()){return None}
- let name=current_source_move(a)?;
- let throw_fall=crate::original_physical_fall::is_throw_fall(name)?;
- let unstable=current_interval_unstable(a)?;
- let block_interval=current_interval_block(a)?;
- let whirl=a.status.native_clock.local_mod_exists("WhirlEffectPhysicalFall");
- let physical_block=a.status.boss.no_fall>0||
-    a.status.native_clock.local_mod_exists("PhysicalFallBlock")||
-    a.status.native_clock.local_mod_exists("IsSlowedDown")||
-    a.status.native_clock.local_mod_exists("ItuCutSlowed");
- let eligible=crate::original_physical_fall::eligible(crate::original_physical_fall::Context{
-  health_zero:a.hp<=0.,hit_name:event,current_animation_throw_fall:throw_fall,
-  current_interval_unstable:unstable,current_interval_block:block_interval,
-  whirl_effect_physical_fall:whirl,physical_fall_block:physical_block,
-  mod_titan:crate::original_mod_namespace::titan_flag(a,other),
-  mod_no_move:a.status.native_mod_namespace.exists("Raid_Bosses","MOD_NO_MOVE"),
-  standard_skeleton:true,armor:a.armor_id.as_str(),
- });
+ let Some(eligible)=source_physical_fall_allowed(a,other,event,true) else{return None};
  if !eligible{return Some(false)}
  let impulse=crate::original_edge_contact::impulse(imp,dir,Vec3::ONE);
- if let Some(r)=&mut a.motion.ragdoll{
-  return Some(r.kick_edge(edge,point,impulse));
- }
+ if let Some(r)=&mut a.motion.ragdoll{return Some(r.kick_edge(edge,point,impulse));}
  let world=current_world(a,lib);
  let velocity=history_velocity(a,&world);
  let old=std::array::from_fn(|i|world[i]-velocity[i]*crate::transition::DT);
@@ -423,8 +427,34 @@ pub(crate) fn physical_hit_native(a:&mut Actor,other:&Actor,lib:&Library,dir:f32
  a.anim=crate::animation::Animator{action:Move::Fall,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;
  a.motion.elevation=0.;a.motion.vertical_speed=0.;a.push=0.;a.x=r.x();a.motion.ragdoll=Some(r);a.motion.blend=None;Some(true)
 }'''
-    return replace_once(s, old, new, "replace reconstructed PhysicalFall gate with source predicate")
-
+    s = replace_once(s, old_native, new_native, "replace reconstructed PhysicalFall gate with source predicate")
+    old_hit = r'''pub fn physical_hit(a:&mut Actor,lib:&Library,dir:f32,imp:[f32;3],point:Option<Vec2>,event:&str,blocked:bool)->bool{
+ if crate::boss::no_fall(a)&&a.motion.ragdoll.is_none(){return false;}
+ if a.anim.action==Move::Thrown&&a.motion.ragdoll.is_none(){return false;}
+ let should=a.motion.ragdoll.is_some()||a.hp<=0.||(!blocked&&(event=="Physycal"||event=="Physical"||unstable(a)));
+ should&&start_ragdoll(a,lib,dir,if blocked{imp.map(|v|v*0.2)}else{imp},point)
+}'''
+    new_hit = r'''pub fn physical_hit(a:&mut Actor,other:&Actor,lib:&Library,dir:f32,imp:[f32;3],point:Option<Vec2>,event:&str,blocked:bool)->bool{
+ if source_physical_fall_mod_blocked(a,other){return false;}
+ if a.enchants.is_empty()&&other.enchants.is_empty()&&a.status.slow==0&&other.status.slow==0{
+  let standard_skeleton=a.armor_id!="BODY_GATEKEEPER"&&!crate::boss::flight(a)&&!crate::boss_geometry::active(a);
+  if let Some(eligible)=source_physical_fall_allowed(a,other,event,standard_skeleton){
+   if !eligible{return false;}
+   return start_ragdoll(a,lib,dir,if blocked{imp.map(|v|v*0.2)}else{imp},point);
+  }
+ }
+ // Unmapped effect producers retain their existing compatibility path.
+ if crate::boss::no_fall(a)&&a.motion.ragdoll.is_none(){return false;}
+ if a.anim.action==Move::Thrown&&a.motion.ragdoll.is_none(){return false;}
+ let should=a.motion.ragdoll.is_some()||a.hp<=0.||(!blocked&&(event=="Physycal"||event=="Physical"||unstable(a)));
+ should&&start_ragdoll(a,lib,dir,if blocked{imp.map(|v|v*0.2)}else{imp},point)
+}'''
+    s = replace_once(s, old_hit, new_hit, "gate supported legacy PhysicalFall path with source conditions")
+    s = replace_once(s, 'let a=&mut f.actors[0];a.x=0.;a.weapon=Weapon::Fists;', 'let [a,b]=&mut f.actors;a.x=0.;a.weapon=Weapon::Fists;', "PhysicalFall integration test actors")
+    if s.count('physical_hit(a,&lib,') != 2:
+        raise SystemExit(f"Expected two physical_hit test calls, found {s.count('physical_hit(a,&lib,')}")
+    s = s.replace('physical_hit(a,&lib,', 'physical_hit(a,b,&lib,')
+    return s
 edit("src/physics.rs", physics)
 
 def combat(s):
@@ -443,10 +473,9 @@ def combat(s):
  match source_fall{
   Some(true)=>return,
   Some(false)=>{},
-  None=>if physics::physical_hit(victim,lib,hit.direction,hit.impulse,Some(hit.point),hit.reaction,hit.blocked){return;},
+  None=>if physics::physical_hit(victim,attacker,lib,hit.direction,hit.impulse,Some(hit.point),hit.reaction,hit.blocked){return;},
  }'''
     return replace_once(s, old, new, "source PhysicalFall eligibility result")
-
 edit("src/combat.rs", combat)
 
 report = {
