@@ -341,3 +341,204 @@ report["source_command_coverage"]={
  "remaining":"Other event producers, named modifier registry and expressions are not executed; rule-area producer remains intentionally disabled."}
 (R/"analysis/native_slow_hit_report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 print("Native SlowModel command table: 12 source rows; three existing live producers now share XML-selected apply/finish; three additional Rust tests")
+
+# Keep separate registered entries for SlowModel and ModIcon, with the
+# source owner identity carried by the existing two-fighter adapter.
+# No other source commands are enabled without their original event producers.
+for source,perk_id,icon in [
+ ("TimeShift","PERK_TIME_SHIFT_SET_TIME_SHIFTER","IsSlowedDown"),
+ ("Itu","PERK_ITU_PURPLE_CUT","ItuCutSlowed"),
+ ("Freeze","PERK_FREEZ_SLOW_ABILITY","IsSlowedDown")]:
+ perk=pr.find(".//Perk[@Name='"+perk_id+"']")
+ trigger=next(t for t in perk.findall("Trigger") if t.find("Actions/SlowModel") is not None)
+ actions=list(trigger.find("Actions"))
+ slow=next(a for a in actions if a.tag=="SlowModel")
+ marker=next(a for a in actions if a.tag=="ModIcon" and a.get("Name")==icon)
+ assert actions.index(slow)<actions.index(marker)
+ assert marker.get("Player")==slow.get("Player")=="Enemy"
+ assert marker.get("Frames")==slow.get("Frames")=="_SlowFrames"
+ts=pr.find(".//Perk[@Name='PERK_TIME_SHIFT_SET_TIME_SHIFTER']")
+expiry=next(t for t in ts.findall("Trigger") if t.find("Events/ModExpires[@Name='IsSlowedDown']") is not None)
+assert expiry.find("Events/ModExpires").attrib=={"Name":"IsSlowedDown","Player":"Enemy"}
+cd=expiry.find("Actions/ModIcon")
+assert cd.get("Name")=="SlowedCD" and cd.get("Frames")=="_CDFrames"
+assert cd.get("MarkUsed")=="false" and expiry.find("Conditions/PerkStart") is not None
+def named_clock(s):
+ s=rep(s,"lifetime:Option<crate::original_mod_lifetime::Lifetime>,expired:Option<SlowSource>}",
+  "lifetime:Option<crate::original_mod_lifetime::Lifetime>,expired:Option<SlowSource>,active_icon:Option<NamedIcon>,cooldown_icon:Option<NamedIcon>}")
+ for source in ("TimeShift","Itu","Freeze"):
+  old="self.source=Some(SlowSource::"+source+");"
+  s=rep(s,old,old+"\n  self.active_icon=Some(NamedIcon::active(SlowSource::"+source+",frames));")
+ s=rep(s,'''pub(crate) fn expire_time_shift(&mut self){
+  self.lifetime=None;
+  if let Some(source)=self.source.take(){
+   let _=source_command(source).finish(self);
+  }
+ }''',r'''pub(crate) fn expire_time_shift(&mut self){
+  // Explicit compatibility reset, not a native ModExpires event.
+  self.finish_slow();
+  self.active_icon=None;
+ }
+ fn finish_slow(&mut self){
+  self.lifetime=None;
+  if let Some(source)=self.source.take(){
+   let _=source_command(source).finish(self);
+  }
+ }''')
+ s=rep(s,'''pub(crate) fn update_lifetime(&mut self)->Option<u32>{
+  let mut life=self.lifetime?;
+  if life.after_update(){
+   self.finish_managed();
+   Some(0)
+  }else{
+   self.lifetime=Some(life);Some(life.remaining())
+  }
+ }
+ fn finish_managed(&mut self){
+  let expired=self.source;
+  self.expire_time_shift();
+  self.expired=expired;
+ }
+ pub(crate) fn mark_managed(&mut self){
+  if let Some(life)=self.lifetime.as_mut(){life.mark();}
+ }
+ /// Separate cleanup pass used for EndStanceClear, after the mark.
+ pub(crate) fn flush_managed(&mut self)->bool{
+  if !self.lifetime.is_some_and(|l|l.cleanup_requested(false)){return false}
+  self.finish_managed();true
+ }''',r'''pub(crate) fn update_lifetime(&mut self)->Option<u32>{
+  // XML registers SlowModel before ModIcon. Each has its own age and
+  // marked bit. Finishing the first entry does not skip the next one.
+  let remaining=if let Some(mut life)=self.lifetime{
+   if life.after_update(){self.finish_slow();Some(0)}
+   else{self.lifetime=Some(life);Some(life.remaining())}
+  }else{None};
+  if self.active_icon.as_mut().is_some_and(|i|i.life.after_update()){
+   self.finish_active_icon();
+  }
+  remaining
+ }
+ fn finish_active_icon(&mut self){
+  // Only the icon's own expiry supplies the named event, not SlowModel.
+  self.expired=self.active_icon.take().map(|i|i.parent);
+ }
+ pub(crate) fn mark_managed(&mut self){
+  if let Some(life)=self.lifetime.as_mut(){life.mark();}
+  if let Some(icon)=self.active_icon.as_mut(){icon.life.mark();}
+ }
+ /// Name matching is by action name, not a target's current multiplier.
+ /// The marked entry stays registered until the cleanup pass.
+ pub(crate) fn mark_named(&mut self,name:&str){
+  for icon in [&mut self.active_icon,&mut self.cooldown_icon].into_iter().filter_map(Option::as_mut){
+   if name.is_empty()||name==icon.name{icon.life.mark();}
+  }
+  if name.is_empty(){if let Some(life)=self.lifetime.as_mut(){life.mark();}}
+ }
+ /// Separate cleanup pass used for EndStanceClear, after the mark.
+ pub(crate) fn flush_managed(&mut self)->bool{
+  let slow=self.lifetime.is_some_and(|l|l.cleanup_requested(false));
+  if slow{self.finish_slow();}
+  if self.active_icon.is_some_and(|i|i.life.cleanup_requested(false)){self.finish_active_icon();}
+  if self.cooldown_icon.is_some_and(|i|i.life.cleanup_requested(false)){self.cooldown_icon=None;}
+  slow
+ }
+ pub(crate) fn start_cooldown_icon(&mut self,frames:u32){
+  self.cooldown_icon=Some(NamedIcon::new("SlowedCD",SlowSource::TimeShift,frames));
+ }
+ pub(crate) fn update_cooldown_icon(&mut self)->Option<u32>{
+  let mut icon=self.cooldown_icon?;
+  if icon.life.after_update(){self.cooldown_icon=None;Some(0)}
+  else{let left=icon.life.remaining();self.cooldown_icon=Some(icon);Some(left)}
+ }''')
+ s=rep(s,'''pub(crate) fn local_mod_exists(self,name:&str)->bool{
+  let names:&[&str]=match self.source{
+   Some(SlowSource::TimeShift|SlowSource::Freeze)=>&["IsSlowedDown"],
+   Some(SlowSource::Itu)=>&["ItuCutSlowed"],
+   None=>&[],
+  };
+  crate::original_perk_predicates::mod_exists(name,"",&[],Some(names))
+ }''',r'''pub(crate) fn local_mod_exists(self,name:&str)->bool{
+  self.active_icon.is_some_and(|i|i.name==name)||
+  self.cooldown_icon.is_some_and(|i|i.name==name)
+ }''')
+ s=rep(s,"self.lifetime=None;\n  self.expired=None;\n  self.dependent=Some(owner.value());",
+  "self.lifetime=None;\n  self.expired=None;\n  self.active_icon=None;\n  self.cooldown_icon=None;\n  self.dependent=Some(owner.value());")
+ return s+r'''
+/// Two explicit named ModIcon registrations used by the already bound
+/// source producers. The SlowModel action has its own separate entry.
+/// Parent identifies the perk in the current two-main-fighter adapter;
+/// this is not yet a full per-perk instance identity registry.
+#[derive(Clone,Copy,Debug)]
+struct NamedIcon{name:&'static str,parent:SlowSource,life:crate::original_mod_lifetime::Lifetime}
+impl NamedIcon{
+ fn new(name:&'static str,parent:SlowSource,frames:u32)->Self{
+  Self{name,parent,life:crate::original_mod_lifetime::Lifetime::new(frames.min(i32::MAX as u32) as i32)}
+ }
+ fn active(parent:SlowSource,frames:u32)->Self{
+  Self::new(match parent{SlowSource::Itu=>"ItuCutSlowed",_=>"IsSlowedDown"},parent,frames)
+ }
+}
+#[cfg(test)]mod named_icon_lifetime_tests{
+ use super::*;
+ #[test]fn named_icon_clear_does_not_finish_unnamed_slow(){
+  let mut e=Effects::default();
+  e.start_time_shift_for(3);
+  assert!(e.local_mod_exists("IsSlowedDown"));
+  e.mark_named("IsSlowedDown");
+  assert!(e.local_mod_exists("IsSlowedDown"));
+  assert!(!e.flush_managed());
+  assert!(!e.local_mod_exists("IsSlowedDown"));
+  assert_eq!(e.multiplier(),5);
+  assert_eq!(e.take_expired(),Some(SlowSource::TimeShift));
+  assert_eq!(e.take_expired(),None);
+  e.mark_managed();assert!(e.flush_managed());
+  assert_eq!(e.multiplier(),1);assert_eq!(e.take_expired(),None);
+ }
+ #[test]fn cooldown_icon_is_a_separate_timed_registration(){
+  let mut e=Effects::default();
+  e.start_cooldown_icon(2);e.start_itu_for(4);
+  assert!(e.local_mod_exists("SlowedCD")&&e.local_mod_exists("ItuCutSlowed"));
+  assert_eq!(e.update_cooldown_icon(),Some(1));
+  assert_eq!(e.update_cooldown_icon(),Some(1));
+  assert_eq!(e.update_cooldown_icon(),Some(0));
+  assert!(!e.local_mod_exists("SlowedCD")&&e.local_mod_exists("ItuCutSlowed"));
+  assert_eq!(e.multiplier(),5);
+  assert_eq!(e.take_expired(),None);
+  e.mark_named("");assert!(e.flush_managed());
+  assert_eq!(e.take_expired(),Some(SlowSource::Itu));
+ }
+ #[test]fn natural_expiry_removes_both_entries_in_source_order(){
+  let mut e=Effects::default();e.request_rule(2);
+  assert!(e.start_freeze_for(5.,1));
+  assert_eq!(e.update_lifetime(),Some(1));
+  assert!(e.local_mod_exists("IsSlowedDown"));
+  assert_eq!(e.update_lifetime(),Some(0));
+  assert_eq!(e.multiplier(),2);
+  assert!(!e.local_mod_exists("IsSlowedDown"));
+  assert_eq!(e.take_expired(),Some(SlowSource::Freeze));
+ }
+}
+'''
+edit("src/original_animation_clock_live.rs",named_clock)
+def named_mythic(s):
+ s=rep(s,"a.status.extra.time.cooldown!=0||b.status.slow!=0||",
+  'a.status.extra.time.cooldown!=0||a.status.native_clock.local_mod_exists("SlowedCD")||b.status.slow!=0||')
+ s=rep(s,"actors[1-i].status.extra.time.cooldown=cooldown;",
+  "actors[1-i].status.native_clock.start_cooldown_icon(cooldown);\n    actors[1-i].status.extra.time.cooldown=cooldown;")
+ return rep(s,"observe_charge(a);}\n",
+  "if let Some(left)=a.status.native_clock.update_cooldown_icon(){a.status.extra.time.cooldown=left;}observe_charge(a);}\n")
+edit("src/mythic_extra.rs",named_mythic)
+edit("src/enchant.rs",lambda s:rep(s,"a.status.native_clock.mark_managed();if a.status.native_clock.flush_managed()",
+ 'a.status.native_clock.mark_named("");if a.status.native_clock.flush_managed()'))
+report["named_icon_lifecycle"]={
+ "scope":"Existing TimeShift, Itu and Freeze: separate action and named icon entries; cooldown icon on TimeShift source actor",
+ "evidence":["DDLDDJPDPHJ::DBBHCGKAPHI 0x3271bb0..0x3271c90 registers action instances and names",
+ "NAKIMBDKMKM 0x3273fe4 processes the next entry after removal",
+ "HCDNOIJKEFL 0x32740f8 finishes before registry removal and event dispatch",
+ "GNMDBKCKABK 0x3272ad8 marks matching names for deferred cleanup",
+ "Original XML SlowModel then ModIcon; TimeShift ModExpires -> SlowedCD"],
+ "limitations":["No general multi-perk instance registry or new Chaos/Magmarion/Wasp/Yeong event producers",
+ "Two-fighter source identity adapter and legacy cooldown/overlap guards retained",
+ "No icon rendering, sound or tint parity claim"]}
+(R/"analysis/native_slow_hit_report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+print("Native named ModIcon lifecycle: separate slow, active icon and cooldown icon; three additional regression tests")
