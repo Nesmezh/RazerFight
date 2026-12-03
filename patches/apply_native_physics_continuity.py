@@ -11,7 +11,7 @@ assert macro["native_sha256"]==reaction["native_sha256"]
 assert reaction["confirmed_recovery_conditions"]["PhysicalAfterThrow"].startswith("direct permitted branch")
 raw=json.loads((R/"analysis/native_transition_raw_frames.json").read_text())
 # Only exact standard-rig raw victim clips. Unresolved aliases retain fallback.
-clips=[k for k in ("throw_forward_v","armed_throw_forward_v","throw_through_the_back_v") if k in raw and raw[k]["frames"] and all(f[1]==67 for f in raw[k]["frames"])]
+clips=[k for k in ("throw_forward_v","armed_throw_forward_v","throw_through_the_back_v","armed_throw_through_the_back_v") if k in raw and raw[k]["frames"] and all(f[1]==67 for f in raw[k]["frames"])]
 def rep(s,a,b):
     if s.count(a)!=1: raise RuntimeError(f"Expected one anchor, found {s.count(a)}: {a[:140]}")
     return s.replace(a,b,1)
