@@ -29,8 +29,8 @@ const REF_H: f32 = 1536.0;
 #[derive(Component)] pub struct VsCanvas;
 #[derive(Component)] pub struct FightBanner;
 #[derive(Component)] pub struct Part(u8);
-#[derive(Component)] struct StripePart(u8);
-#[derive(Component)] struct NameText(u8);
+#[derive(Component)] pub(crate) struct StripePart(u8);
+#[derive(Component)] pub(crate) struct NameText(u8);
 fn rect(r: [f32; 4]) -> Node {
     Node { position_type: PositionType::Absolute, left: Val::Percent(r[0] * 100.0), top: Val::Percent(r[1] * 100.0), width: Val::Percent(r[2] * 100.0), height: Val::Percent(r[3] * 100.0), ..default() }
 }
@@ -81,7 +81,7 @@ fn portrait(avatar: &str) -> Option<&'static str> {
     let m: std::collections::BTreeMap<&str, &str> = serde_json::from_str(include_str!("../assets/data/prefight_portraits.json")).expect("original portrait map");
     m.get(avatar.to_ascii_lowercase().as_str()).copied()
 }
-pub fn update(
+pub(crate) fn update(
     f: Res<Fight>, s: Res<Session>, content: Res<Content>, server: Res<AssetServer>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut roots: Query<&mut Visibility, (With<VsRoot>, Without<FightBanner>)>,
@@ -155,6 +155,19 @@ pub fn update(
         if (font.font_size - size).abs() > 0.1 { font.font_size = size; }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::{IntoSystem, System};
+
+    #[test]
+    fn vs_update_system_initializes_without_query_conflicts() {
+        let mut world = World::new();
+        let mut system = IntoSystem::into_system(update);
+        system.initialize(&mut world);
+    }
+}
 '''
 p = root / "src/prefight.rs"
 p.write_text(vs_source, encoding="utf-8")
@@ -168,5 +181,6 @@ report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_heigh
 report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 assert "VsCanvas" in vs_source and "canvas_geometry" in vs_source and "GlobalZIndex(20)" in vs_source
+assert "pub(crate) struct StripePart" in vs_source and "pub(crate) struct NameText" in vs_source
 assert r"\nfn fit_number" not in (root / "src/menu_fidelity.rs").read_text(encoding="utf-8")
 print("Uniform original VS canvas and currency formatter verified.")

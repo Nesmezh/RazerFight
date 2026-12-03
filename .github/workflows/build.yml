@@ -457,39 +457,6 @@ jobs:
         if: steps.prepare.outputs.ready == 'true' && inputs.experimental_chaos == true
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_chaos_selection.py"
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        if: always() && steps.prepare.outputs.ready == 'true'
-        with:
-          name: RazerFight-original-map-source-audit
-          path: |
-            ${{ steps.prepare.outputs.dir }}/analysis/original_map_port_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_font_binding_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/russian_localization_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_menu_scroll_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_equipment_ui_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_battle_hud_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/shop_vs_reference_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_stick_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/source_combat_pacing_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_ai_native_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_animation_playback_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_reaction_clock_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_clock_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_events_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_selection_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/ui_import_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_ui_scene_graph.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_rect_transforms.json
-            ${{ steps.prepare.outputs.dir }}/assets/data/prefight_portraits.json
-            ${{ steps.prepare.outputs.dir }}/assets/data/ui20_panels.json
-            ${{ steps.prepare.outputs.dir }}/assets/data/ui20_source_geometry.json
-            ${{ steps.prepare.outputs.dir }}/src/menu.rs
-            ${{ steps.prepare.outputs.dir }}/src/menu_equipment.rs
-            ${{ steps.prepare.outputs.dir }}/src/menu_fidelity.rs
-            ${{ steps.prepare.outputs.dir }}/src/prefight.rs
-          if-no-files-found: warn
-          retention-days: 3
       - name: Report exact map resource recovery and free original APK storage
         if: always() && steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
@@ -748,3 +715,37 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+      - name: Upload optional source audit after APK
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        if: always() && steps.prepare.outputs.ready == 'true'
+        with:
+          name: RazerFight-original-map-source-audit
+          path: |
+            ${{ steps.prepare.outputs.dir }}/analysis/original_map_port_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_font_binding_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/russian_localization_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_menu_scroll_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_equipment_ui_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_battle_hud_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/shop_vs_reference_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_stick_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/source_combat_pacing_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_ai_native_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_animation_playback_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_reaction_clock_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_clock_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_events_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_selection_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/ui_import_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_ui_scene_graph.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_rect_transforms.json
+            ${{ steps.prepare.outputs.dir }}/assets/data/prefight_portraits.json
+            ${{ steps.prepare.outputs.dir }}/assets/data/ui20_panels.json
+            ${{ steps.prepare.outputs.dir }}/assets/data/ui20_source_geometry.json
+            ${{ steps.prepare.outputs.dir }}/src/menu.rs
+            ${{ steps.prepare.outputs.dir }}/src/menu_equipment.rs
+            ${{ steps.prepare.outputs.dir }}/src/menu_fidelity.rs
+            ${{ steps.prepare.outputs.dir }}/src/prefight.rs
+          if-no-files-found: warn
+          retention-days: 3
