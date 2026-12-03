@@ -454,83 +454,38 @@ jobs:
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_chaos_selection.py"
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
           name: RazerFight-original-map-source-audit
           path: |
-            ${{ steps.prepare.outputs.dir }}/analysis/original_map_recovery.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_map_port_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_font_binding_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/russian_localization_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_menu_scroll_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/clean_combat_visuals.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_equipment_ui_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_battle_hud_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/shop_vs_reference_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_stick_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/source_combat_pacing_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_ai_native_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_ai_native_identity.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_ai_table_index.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_ai_outcome_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_ai_state_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_animation_playback_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_pose_bridge_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_transition_state_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_entry_alignment_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_transition_xml_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_transition_raw_frames.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_absolute_pose_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_live_interior_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_regular_transition_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_orientation_loop_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_event_dispatch_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_event_source_catalog.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_edge_contact_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_ragdoll_impulse_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_ragdoll_constraints_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_ragdoll_macro_arena_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_ragdoll_cleanup_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_animation_clock_live_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_slow_model_catalog.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_perk_predicates_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_dependent_clock_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_mod_lifetime_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_mod_namespace_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_freeze_slow_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_slow_hit_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_clock_handoff_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/native_no_interpolation_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_reaction_clock_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_clock_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_events_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_selection_report.json
-            ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
+            ${{ steps.prepare.outputs.dir }}/analysis/ui_import_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_ui_scene_graph.json
-            ${{ steps.prepare.outputs.dir }}/source_data/original_ui_scene_files.zip
-            ${{ steps.prepare.outputs.dir }}/src/
+            ${{ steps.prepare.outputs.dir }}/analysis/original_rect_transforms.json
             ${{ steps.prepare.outputs.dir }}/assets/data/prefight_portraits.json
-            ${{ steps.prepare.outputs.dir }}/assets/data/original_battle_hud.json
             ${{ steps.prepare.outputs.dir }}/assets/data/ui20_panels.json
             ${{ steps.prepare.outputs.dir }}/assets/data/ui20_source_geometry.json
-            ${{ steps.prepare.outputs.dir }}/assets/data/original_ui3_plans.json
-            ${{ steps.prepare.outputs.dir }}/analysis/ui_import_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_rect_transforms.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_equipment_ui_report.json
-            ${{ steps.prepare.outputs.dir }}/analysis/original_battle_hud_report.json
-            ${{ steps.prepare.outputs.dir }}/assets/original_ui/ShopPieces.*.png
-            ${{ steps.prepare.outputs.dir }}/assets/original_ui/ShopButtons1.*.png
-            ${{ steps.prepare.outputs.dir }}/assets/original_ui/ShopButtons2.*.png
-            ${{ steps.prepare.outputs.dir }}/assets/original_ui/CommonButtons.*.png
-            ${{ steps.prepare.outputs.dir }}/assets/original_ui/CommonScrolls.*.png
-            ${{ steps.prepare.outputs.dir }}/assets/original_ui/MiscSprites.star.png
-            ${{ steps.prepare.outputs.dir }}/assets/original_ui/VS_Fon.img.png
-            ${{ steps.prepare.outputs.dir }}/assets/original_ui/VSScreen.VS.png
-            ${{ steps.prepare.outputs.dir }}/assets/original_ui/ui3/Stripe.left.png
-            ${{ steps.prepare.outputs.dir }}/assets/original_ui/ui3/Stripe.right.png
-            ${{ steps.prepare.outputs.dir }}/assets/original_ui/FightPause.*.png
-            ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
+            ${{ steps.prepare.outputs.dir }}/src/menu.rs
+            ${{ steps.prepare.outputs.dir }}/src/menu_equipment.rs
+            ${{ steps.prepare.outputs.dir }}/src/menu_fidelity.rs
+            ${{ steps.prepare.outputs.dir }}/src/prefight.rs
           if-no-files-found: warn
+          retention-days: 3
       - name: Report exact map resource recovery and free original APK storage
         if: always() && steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
