@@ -96,7 +96,7 @@ assert clock_rows[key]==clock_rows[alias]=={"first_frame":1,"midframes":2}
 # Preserve the base XML count and require the extra verified runtime alias.
 ai_test=R/"src/original_ai_state.rs"
 ai_text=ai_test.read_text(encoding="utf-8")
-old_test="   assert_eq!(clock_specs().len(),1481);"
+old_test="  assert_eq!(clock_specs().len(),1481);"
 assert ai_text.count(old_test)==1
 new_test=r'''   assert_eq!(clock_specs().len(),1482);
    let authored=spec("FreezSlowAbilityPlayer","big_sphere_player");
