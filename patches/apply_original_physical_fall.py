@@ -663,6 +663,46 @@ fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
   assert_eq!(a.anim.action,Move::Thrown);assert!(a.motion.ragdoll.is_none());
  }'''
     s = replace_once(s, old_throw_test, new_throw_tests, "test original post-throw recovery and defeated pose")
+    old_continuity_test = r''' #[test]fn ordinary_throw_handoff_preserves_visible_pose(){
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  a.anim.set(Move::Thrown);
+  a.anim.tick=((lib.len(a.clip())-1)*2) as u32;
+  advance(&mut a,false,&lib);capture(&mut a,&lib);capture(&mut a,&lib);
+  let expected=native_throw_clip(a.clip());let before=current_world(&a,&lib);
+  finish_throw(&mut a,&lib);
+  let r=a.motion.ragdoll.as_ref().unwrap();
+  assert_eq!(r.native_physical(),expected);
+  assert_eq!(r.world(),before);
+ }'''
+    new_continuity_test = r''' #[test]fn ordinary_throw_handoff_uses_original_standup_after_throwfall(){
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  #[derive(serde::Deserialize)]struct Reactions{clips:std::collections::BTreeMap<String,Vec<Vec<[f32;2]>>>}
+  let reactions:Reactions=serde_json::from_str(include_str!("../assets/equipment/reactions.json")).unwrap();
+  for (name,frames) in reactions.clips{
+   let frames=frames.into_iter().map(|points|crate::assets::Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points}).collect();
+   db.clips.insert(name,crate::assets::Clip{fps:30.,frames});
+  }
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  a.anim.set(Move::Thrown);
+  a.anim.tick=((lib.len(a.clip())-1)*2) as u32;
+  advance(&mut a,false,&lib);capture(&mut a,&lib);capture(&mut a,&lib);
+  assert!(native_throw_clip(a.clip()));
+  let before=current_world(&a,&lib);
+  finish_throw(&mut a,&lib,false);
+  assert_eq!(a.anim.action,Move::Hit);
+  assert_eq!(a.reaction,Some((Move::Hit,"high_hit_fall","StandupAfterThrowFall")));
+  assert_eq!(a.anim.tick,58);
+  assert!(a.motion.ragdoll.is_none());
+  assert!(protected(&a));
+  assert_eq!(current_world(&a,&lib),before);
+ }'''
+    s = replace_once(s, old_continuity_test, new_continuity_test,
+                     "validate source StandupAfterThrowFall instead of reconstructed throw ragdoll")
     return s
 edit("src/physics.rs", physics)
 
