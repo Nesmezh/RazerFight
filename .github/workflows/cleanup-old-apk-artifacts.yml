@@ -1,0 +1,38 @@
+name: One-time cleanup of old RazerFight APK artifacts
+on:
+  push:
+    branches: [preview39-original-map]
+    paths: ['.github/workflows/cleanup-old-apk-artifacts.yml']
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Delete explicitly selected old APK artifacts only
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GH_REPO" != "WinHikh/RazerFight" ]]; then exit 1; fi
+          deleted=0
+          bytes=0
+          for id in 15746687031 15744475315 15733836407 15730662304 15723850347 15720818655 15717752451 15712992069 15710506275 15708948058 15706411813 15705540413 15703596253 15674136128 15671031447 15661433293 15630649064 15548819282 15538302055 15533377773; do
+            if [[ "$id" == "15752051158" || "$id" == "15747774672" ]]; then exit 1; fi
+            info=$(gh api "repos/$GH_REPO/actions/artifacts/$id")
+            name=$(jq -r '.name' <<< "$info")
+            size=$(jq -r '.size_in_bytes' <<< "$info")
+            if [[ "$name" != "RazerFight-Rust-ARM64" ]]; then
+              echo "Refusing unexpected artifact $id ($name)"
+              exit 1
+            fi
+            gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$id"
+            deleted=$((deleted+1))
+            bytes=$((bytes+size))
+            echo "Deleted $id ($size bytes)"
+          done
+          printf 'Deleted %s old APK artifacts (%s bytes). Original APK, Releases, two latest APK artifacts, and all research audits preserved.\n' "$deleted" "$bytes" | tee -a "$GITHUB_STEP_SUMMARY"
