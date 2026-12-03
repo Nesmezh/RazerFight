@@ -313,7 +313,7 @@ def rag(s):
             derived(&mut self.points);derived(&mut self.previous);
         } else {for sub in 0..SUBSTEPS {
             let sweep_start=self.points;''')
- s=rep(s,"        }\n        self.release_age=(self.release_age+1).min(6);","        }}\n        self.release_age=(self.release_age+1).min(6);")
+ s=rep(s,"        }\n        self.release_age=(self.release_age+1).min(3);","        }}\n        self.release_age=(self.release_age+1).min(3);")
  return s+r'''
 #[cfg(test)]mod original_physics_live_tests{
  use super::*;
