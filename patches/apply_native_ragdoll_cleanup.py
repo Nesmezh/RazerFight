@@ -63,8 +63,11 @@ def clean_physics(s):
            "fn recover(a:&mut Actor,lib:&Library,r:ragdoll::Ragdoll,first_half:bool){\n let native_recovery=r.native_physical();let back=r.back();")
  s=rep(s,"let mut blend=crate::transition::Blend::new(from,velocity,duration,true,target_x-a.x);blend.end_velocity=crate::transition::velocity(&goal,&next);a.motion.blend=Some(blend);",
            "let mut blend=crate::transition::Blend::new(from,velocity,duration,true,target_x-a.x);blend.end_velocity=crate::transition::velocity(&goal,&next);a.motion.blend=Some(blend);a.motion.native_recovery=native_recovery;")
- s=rep(s,"a.motion.ragdoll=Some(r);a.motion.blend=None;true",
-           "a.motion.native_recovery=false;a.motion.ragdoll=Some(r);a.motion.blend=None;true")
+ # Both original overlay entry paths (legacy start and native edge impact)
+ # install a new Ragdoll. Reset recovery state in both, without changing physics.
+ old="a.motion.ragdoll=Some(r);a.motion.blend=None;true"
+ if s.count(old)!=2:raise RuntimeError(f"Expected 2 Ragdoll entry sites, got {s.count(old)}")
+ s=s.replace(old,"a.motion.native_recovery=false;a.motion.ragdoll=Some(r);a.motion.blend=None;true")
  old="if let Some(r)=&mut a.motion.ragdoll{r.collide_kinematic(&contacts);a.x=r.x();}"
  if s.count(old)!=2:raise RuntimeError(f"Expected 2 kinematic collision call sites, got {s.count(old)}")
  s=s.replace(old,"if let Some(r)=&mut a.motion.ragdoll{if !r.native_physical(){r.collide_kinematic(&contacts);}a.x=r.x();}")
