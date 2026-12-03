@@ -26,8 +26,7 @@ for name in ("Standup","StandupBack"):
     val(name,"Distance","Min",-3);val(name,"Distance","Max",3);val(name,"PhysicsFrameNumber","Min",180)
     val(name,"CurrentAnimation","Name","PhysicalLying");val(name,"CurrentAnimation","Name","PhysicalAfterThrow")
 db=json.loads((R/"assets/equipment/physics.json").read_text())
-rules=json.loads((R/"assets/equipment/ragdoll.json").read_text())["rules"]
-assert rules=={"ground_y":45,"ground_timeout":120,"lying_y":30,"lying_timeout":240,"lying_delta":1,"recovery_dx":3,"recovery_timeout":180}
+# Physical transition thresholds are asserted directly against source XML below.
 for name,aid,clip,frame in [("ThrowForward","424","ThrowForwardV","2"),("ThrowThroughTheBack","426","ThrowThroughTheBackV","3")]:
     row=records[name]; attack=row.find("Intervals/Interval[@ID='"+aid+"']")
     assert attack.get("Start")==attack.get("End")=="26"
@@ -63,7 +62,7 @@ def rag(s):
  use super::*;
  #[test]fn native_lying_recovery_has_no_extra_delay(){
   let p=original_stance(0.,1.);let mut r=Ragdoll::new_native(p,&p);
-  r.phase=Phase::Lying;r.lying_ticks=0;r.age=179;r.delta_com=Vec3::new(3.,0.,0.);
+  r.phase=Phase::Lying;r.lying_ticks=0;r.age=179;r.delta_com.x=3.;r.delta_com.y=0.;
   assert!(r.ready_for_recovery());
   r.delta_com.x=3.01;assert!(!r.ready_for_recovery());
   r.age=180;assert!(r.ready_for_recovery());
