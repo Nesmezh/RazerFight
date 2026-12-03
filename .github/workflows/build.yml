@@ -316,6 +316,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_original_battle_hud.py"
+      - name: Apply recovered native joystick and source gesture bindings
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_stick.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -329,6 +333,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/clean_combat_visuals.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_equipment_ui_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_battle_hud_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_stick_report.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
