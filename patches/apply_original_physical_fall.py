@@ -600,22 +600,23 @@ fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
 }'''
     s = replace_rust_fn(s, "pub fn protected(", protected_fn, "bind original after-throw Recovery invulnerability")
     finish_throw_fn = r'''pub fn finish_throw(a:&mut Actor,lib:&Library,round_result_defeat:bool){
- if a.anim.frame()+1>=lib.len(a.clip()){
-  // AnimationEnd Name="ThrowFall" applies to every source move carrying
-  // the original ThrowFall template, not only Move::Thrown.
-  let throw_fall=current_source_move(a)
-   .and_then(crate::original_physical_fall::is_throw_fall)==Some(true);
-  if throw_fall{
-   // Original StandupAfterThrowFall requires RoundResult Defeat Not=1.
-   if round_result_defeat{return;}
-   if start_standup_after_throw_fall(a,lib){return;}
-  }
-  // Retain the existing physics handoff only for unsupported generic throws.
-  if a.anim.action==Move::Thrown{
-   let dir=-a.facing;
-   if !start_ragdoll(a,lib,dir,[0.,0.,0.],None){
-    a.react(if a.hp<=0.{Move::Fall}else{Move::Idle},None);
-   }
+ // AnimationEnd Name="ThrowFall" applies to every source move carrying
+ // the original ThrowFall template, not only Move::Thrown.
+ let throw_fall=current_source_move(a)
+  .and_then(crate::original_physical_fall::is_throw_fall)==Some(true);
+ let generic_throw=a.anim.action==Move::Thrown;
+ if !throw_fall&&!generic_throw{return;}
+ if a.anim.frame()+1<lib.len(a.clip()){return;}
+ if throw_fall{
+  // Original StandupAfterThrowFall requires RoundResult Defeat Not=1.
+  if round_result_defeat{return;}
+  if start_standup_after_throw_fall(a,lib){return;}
+ }
+ // Retain the existing physics handoff only for unsupported generic throws.
+ if generic_throw{
+  let dir=-a.facing;
+  if !start_ragdoll(a,lib,dir,[0.,0.,0.],None){
+   a.react(if a.hp<=0.{Move::Fall}else{Move::Idle},None);
   }
  }
 }'''
