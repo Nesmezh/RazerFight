@@ -344,6 +344,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_transition_state.py"
+      - name: Recover native initial pose alignment and wall correction
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_entry_alignment.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -367,6 +371,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/native_animation_playback_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_pose_bridge_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_transition_state_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_entry_alignment_report.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
