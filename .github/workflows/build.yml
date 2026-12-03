@@ -404,6 +404,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_dependent_clock.py"
+      - name: Apply native modifier lifetime and deferred cleanup
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_mod_lifetime.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -445,6 +449,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/original_slow_model_catalog.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_perk_predicates_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_dependent_clock_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_mod_lifetime_report.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
