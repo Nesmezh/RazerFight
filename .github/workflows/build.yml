@@ -16,6 +16,18 @@ on:
       - 'assets/**'
       - 'tools/**'
       - 'android_bridge/**'
+  pull_request:
+    branches: [preview39-original-map]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'payload/**'
+      - 'patches/**'
+      - 'Cargo.toml'
+      - 'build.rs'
+      - 'src/**'
+      - 'assets/**'
+      - 'tools/**'
+      - 'android_bridge/**'
   workflow_dispatch:
     inputs:
       release_tag:
