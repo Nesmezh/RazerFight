@@ -25,7 +25,7 @@ for name,victim,frame,attacker_first,victim_first,attack_id in expected:
     action=row.find("Actions/PlayAnimation")
     assert action is not None and action.get("Player")=="Enemy"
     assert (action.get("Animation"),action.get("Frame"))==(victim,frame)
-    assert Path(victim_row.get("FileName","")).stem==victim.lower().replace("v","_v")
+    assert Path(victim_row.get("FileName","")).stem==("throw_forward_v" if victim=="ThrowForwardV" else "throw_through_the_back_v")
     strike=row.find("Intervals/Interval[@ID='"+attack_id+"']")
     assert strike is not None and strike.get("Start")==strike.get("End")=="26"
     if name=="ThrowThroughTheBack":
