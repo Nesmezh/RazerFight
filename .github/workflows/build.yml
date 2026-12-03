@@ -416,6 +416,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_freeze_slow.py"
+      - name: Restore source MagicMissile and PerkStart hit predicates
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_slow_hit.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -460,6 +464,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/native_mod_lifetime_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_mod_namespace_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_freeze_slow_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_slow_hit_report.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
