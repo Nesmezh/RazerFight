@@ -109,7 +109,7 @@ header_new = ''' // Original TopPanel composition: level/MAX, unlimited-energy w
  text(c,gems,[0.25,0.10,0.75,0.80],format_currency(p.gems),fit_number(p.gems,18.),Color::WHITE);
  let add=c.spawn((Button,OriginalIcon,Act::Go(Screen::Shop),node([0.80,0.12,0.03,0.76]),ImageNode::new(server.load("original_ui/TopPanel.AddMoney.png")))).id();attach(c,bar,add);'''
 s = replace_once(s, header_old, header_new, "Original TopPanel status layout")
-format_helper = "fn format_currency(n:i64)->String{let raw=n.to_string();let mut out=String::new();for(i,ch)in raw.chars().enumerate(){if i>0&&(raw.len()-i)%3==0&&ch!='-'{out.push(' ');}out.push(ch);}out}\\nfn fit_number(n:i64,normal:f32)->f32{let len=format_currency(n).len().max(1) as f32;normal.min(104./len).max(5.)}"
+format_helper = "fn format_currency(n:i64)->String{let raw=n.to_string();let mut out=String::new();for(i,ch)in raw.chars().enumerate(){if i>0&&(raw.len()-i)%3==0&&ch!='-'{out.push(' ');}out.push(ch);}out}\nfn fit_number(n:i64,normal:f32)->f32{let len=format_currency(n).len().max(1) as f32;normal.min(104./len).max(5.)}"
 s = replace_once(s, 'fn fit_number(n:i64,normal:f32)->f32{let len=n.to_string().len().max(1) as f32;normal.min(104./len).max(5.)}', format_helper, "Grouped source currency values")
 write(p, s)
 REPORT["changes"].append("Shop header: removed the unrelated SHOP title plank; the existing original_scroll system keeps the source closed MENU roll at the upper left.")
