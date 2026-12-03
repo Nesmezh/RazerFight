@@ -462,6 +462,9 @@ edit(
 )
 
 def physics(s):
+    source_move_old = """pub fn source_move(a:&Actor)->Option<&'static str>{if let Some(n)=crate::boss191::source(a){return Some(n)}if let Some(m)=equipment::motion(a,a.anim.action){Some(m.name.as_str())}else{data().by_clip.get(a.clip()).map(String::as_str)}}"""
+    source_move_new = """pub fn source_move(a:&Actor)->Option<&'static str>{if let Some(n)=crate::boss191::source(a){return Some(n)}if let Some((action,_,name))=a.reaction{if action==a.anim.action{return Some(name)}}if let Some(m)=equipment::motion(a,a.anim.action){Some(m.name.as_str())}else{data().by_clip.get(a.clip()).map(String::as_str)}}"""
+    s = replace_once(s, source_move_old, source_move_new, "include original reaction move identity in source_move")
     helpers = r'''
 /// Resolve the current original animation, including a selected reaction.
 pub(crate) fn current_source_move(a:&Actor)->Option<&'static str>{
@@ -569,6 +572,98 @@ pub(crate) fn physical_hit_native(a:&mut Actor,other:&Actor,lib:&Library,dir:f32
 }'''
     hit_anchor = 'pub fn physical_hit(a:&mut Actor,lib:&Library,dir:f32,imp:[f32;3],point:Option<Vec2>,event:&str,blocked:bool)->bool{'
     s = replace_once(s, hit_anchor, source_wrapper + "\n" + hit_anchor, "source-gated compatibility hit wrapper")
+    after_throw_helper = r'''/// Start the original StandupAfterThrowFall move at its authored first frame.
+/// The source Align uses NPivot on X|Z; keep the throwfall pose continuous.
+fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
+ let Some(source)=current_source_move(a) else{return false;};
+ if crate::original_physical_fall::is_throw_fall(source)!=Some(true){return false;}
+ let (move_name,clip,tick)=crate::original_physical_fall::standup_after_throw();
+ if !lib.db.clips.contains_key(clip){return false;}
+ let from=current_world(a,lib);
+ let frame=lib.sample_at(clip,tick as f32);
+ let target=ragdoll::world_points_at(&frame,clip,tick as f32,0.,a.facing,0.);
+ let pivot=18usize; // Original mdl_skeleton.xml NPivot; build_ragdoll.py verifies this index.
+ let target_x=(from[pivot].x-target[pivot].x).clamp(-ragdoll::WALL,ragdoll::WALL);
+ let depth_offset=from[pivot].z-target[pivot].z;
+ a.react(Move::Hit,Some((clip,move_name)));
+ a.anim.tick=tick;
+ a.x=target_x;
+ a.motion.kinematic=Some(from);
+ a.motion.anchor_x=target_x;
+ a.motion.anchor_y=a.motion.elevation;
+ a.motion.depth_offset=depth_offset;
+ a.motion.blend=None;
+ true
+}
+'''
+    s = replace_once(s, "pub fn finish_throw(", after_throw_helper + "\npub fn finish_throw(", "insert source after-throw recovery helper")
+    protected_fn = r'''pub fn protected(a:&Actor)->bool{
+ a.motion.ragdoll.is_none()&&(
+  crate::boss::flight(a)||
+  matches!(crate::boss191::source(a),Some("TitanThrowForward"|"TitanThrowForwardV"|"KiboAbilityStartPlayerHit"|"KiboHit"))||
+  ragdoll::recovery_protected(a.clip(),a.anim.tick)||
+  a.reaction.is_some_and(|(_,_,name)|crate::original_physical_fall::standup_after_throw_protected(name,a.anim.tick))
+ )
+}'''
+    s = replace_rust_fn(s, "pub fn protected(", protected_fn, "bind original after-throw Recovery invulnerability")
+    finish_throw_fn = r'''pub fn finish_throw(a:&mut Actor,lib:&Library){
+ if a.anim.action==Move::Thrown&&a.anim.frame()+1>=lib.len(a.clip()){
+  let throw_fall=current_source_move(a)
+   .and_then(crate::original_physical_fall::is_throw_fall)==Some(true);
+  if throw_fall{
+   // Original StandupAfterThrowFall requires RoundResult Defeat Not=1.
+   // A defeated fighter remains in the final authored ThrowFall pose.
+   if a.hp<=0.{return;}
+   if start_standup_after_throw_fall(a,lib){return;}
+  }
+  let dir=-a.facing;
+  if !start_ragdoll(a,lib,dir,[0.,0.,0.],None){
+   a.react(if a.hp<=0.{Move::Fall}else{Move::Idle},None);
+  }
+ }
+}'''
+    s = replace_rust_fn(s, "pub fn finish_throw(", finish_throw_fn, "use original StandupAfterThrowFall on ThrowFall end")
+    test_lib_old = r''' fn library()->Library {
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()}
+ }'''
+    test_lib_new = r''' fn library()->Library {
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  #[derive(serde::Deserialize)]struct Reactions{clips:std::collections::BTreeMap<String,Vec<Vec<[f32;2]>>>}
+  let reactions:Reactions=serde_json::from_str(include_str!("../assets/equipment/reactions.json")).unwrap();
+  for (name,frames) in reactions.clips{
+   let frames=frames.into_iter().map(|points|crate::assets::Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points}).collect();
+   db.clips.insert(name,crate::assets::Clip{fps:30.,frames});
+  }
+  Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()}
+ }'''
+    s = replace_once(s, test_lib_old, test_lib_new, "load original reaction clips in throw recovery tests")
+    old_throw_test = r''' #[test]fn authored_throw_releases_into_physics(){
+  let lib=library();let mut f=Fight::default();let a=&mut f.actors[0];a.weapon=Weapon::Fists;a.anim.set(Move::Thrown);a.anim.tick=((lib.len(a.clip())-1)*2) as u32;
+  advance(a,false,&lib);capture(a,&lib);finish_throw(a,&lib);assert!(a.motion.ragdoll.is_some());assert_eq!(a.anim.action,Move::Fall);
+ }'''
+    new_throw_tests = r''' #[test]fn authored_throw_fall_uses_original_after_throw_recovery(){
+  let lib=library();assert!(lib.db.clips.contains_key("high_hit_fall"));
+  let mut f=Fight::default();let a=&mut f.actors[0];a.weapon=Weapon::Fists;a.anim.set(Move::Thrown);
+  a.reaction=Some((Move::Thrown,"throw_forward_v","ThrowForwardV"));
+  a.anim.tick=((lib.len("throw_forward_v")-1)*2) as u32;
+  advance(a,false,&lib);capture(a,&lib);let before=current_world(a,&lib);
+  finish_throw(a,&lib);
+  assert_eq!(a.anim.action,Move::Hit);
+  assert_eq!(a.reaction,Some((Move::Hit,"high_hit_fall","StandupAfterThrowFall")));
+  assert_eq!(a.anim.tick,58);assert!(a.motion.ragdoll.is_none());assert!(protected(a));
+  assert_eq!(before,current_world(a,&lib));
+ }
+ #[test]fn defeated_throw_fall_does_not_start_get_up(){
+  let lib=library();let mut f=Fight::default();let a=&mut f.actors[0];a.weapon=Weapon::Fists;a.anim.set(Move::Thrown);
+  a.reaction=Some((Move::Thrown,"throw_forward_v","ThrowForwardV"));
+  a.anim.tick=((lib.len("throw_forward_v")-1)*2) as u32;a.hp=0.;
+  advance(a,false,&lib);capture(a,&lib);finish_throw(a,&lib);
+  assert_eq!(a.anim.action,Move::Thrown);assert!(a.motion.ragdoll.is_none());
+ }'''
+    s = replace_once(s, old_throw_test, new_throw_tests, "test original post-throw recovery and defeated pose")
     return s
 edit("src/physics.rs", physics)
 
