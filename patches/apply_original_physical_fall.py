@@ -115,6 +115,60 @@ raw_match = re.search(
 if raw_match is None:
     raise SystemExit("Could not retain the exact PhysicalFall XML record")
 
+# AnimationEnd Name="ThrowFall" selects the original post-throw get-up move.
+after_throw = one_move("StandupAfterThrowFall")
+after_throw_attrs = {
+    "Name": "StandupAfterThrowFall",
+    "Template": "GetUp|AfterThrowFall",
+    "FileName": "high_hit_fall.bytes",
+    "FirstFrame": "30",
+    "Priority": "400",
+    "MirrorNode": "NHeel_1",
+}
+for key, value in after_throw_attrs.items():
+    if after_throw.get(key) != value:
+        raise SystemExit(f"StandupAfterThrowFall source attribute mismatch: {key}={after_throw.get(key)!r}")
+after_throw_events = [(node.tag, dict(node.attrib)) for node in after_throw.find("Events")]
+if after_throw_events != [("AnimationEnd", {"Name": "ThrowFall"})]:
+    raise SystemExit(f"StandupAfterThrowFall source event changed: {after_throw_events!r}")
+after_throw_conditions = [(node.tag, dict(node.attrib)) for node in after_throw.find("Conditions")]
+if after_throw_conditions != [("RoundResult", {"Name": "Defeat", "Not": "1"})]:
+    raise SystemExit(f"StandupAfterThrowFall source condition changed: {after_throw_conditions!r}")
+after_throw_align = after_throw.find("Align")
+if after_throw_align is None or after_throw_align.get("Axis") != "X|Z":
+    raise SystemExit("StandupAfterThrowFall original X|Z alignment changed")
+if [(node.tag, dict(node.attrib)) for node in after_throw_align] != [
+    ("Pivot", {"Object": "Nodes", "Part": "NPivot"}),
+    ("Position", {"Player": "Me", "Object": "Pivot"}),
+]:
+    raise SystemExit("StandupAfterThrowFall original NPivot alignment changed")
+after_throw_recovery = [
+    node for node in after_throw.findall("./Intervals/Interval")
+    if node.get("Type") == "Invulnerable" and node.get("Name") == "Recovery"
+]
+if len(after_throw_recovery) != 1 or dict(after_throw_recovery[0].attrib) != {
+    "Type": "Invulnerable", "Name": "Recovery", "End": "40"
+}:
+    raise SystemExit("StandupAfterThrowFall original Recovery interval changed")
+after_throw_raw = re.search(
+    rb'<Move\b(?=[^>]*\bName="StandupAfterThrowFall")[^>]*>[\s\S]*?</Move>',
+    moves,
+)
+if after_throw_raw is None:
+    raise SystemExit("Could not retain the exact StandupAfterThrowFall XML record")
+after_throw_clip = Path(after_throw.get("FileName", "")).stem
+if after_throw_clip != "high_hit_fall":
+    raise SystemExit(f"Unexpected original after-throw clip: {after_throw_clip}")
+after_throw_source_clip = ROOT / "source_data/reactions/high_hit_fall.bytes"
+if not after_throw_source_clip.is_file() or after_throw_source_clip.stat().st_size == 0:
+    raise SystemExit("Original source_data/reactions/high_hit_fall.bytes is missing")
+after_throw_data = {
+    "move_name": after_throw.get("Name"),
+    "clip": after_throw_clip,
+    "first_tick": (int(after_throw.get("FirstFrame")) - 1) * 2,
+    "invulnerable_until": int(after_throw_recovery[0].get("End")) * 2,
+}
+
 # CurrentAnimation Name="ThrowFall" tests the source animation's Template
 # membership, not a guessed clip name. Preserve all unambiguous source names.
 variants = collections.defaultdict(set)
@@ -130,11 +184,34 @@ for name, values in variants.items():
     else:
         ambiguous.append(name)
 
+expected_throw_fall_names = {
+    "ItuSoulPierceHit",
+    "LynxSuperSlashHit",
+    "LynxToyingWithFoodHit",
+    "ElectrocutionHit",
+    "KiboHit",
+    "ThrowForwardV",
+    "ThrowThroughTheBackV",
+    "ThrowSuplexV",
+    "HoaxenPierceHit",
+    "ElectrocutionPowerfieldHit",
+}
+actual_throw_fall_names = {
+    name for name, values in variants.items() if values == {True}
+}
+if actual_throw_fall_names != expected_throw_fall_names:
+    raise SystemExit(
+        "Original ThrowFall template membership changed: "
+        f"{sorted(actual_throw_fall_names)!r}"
+    )
+
 catalog = {
     "source_path": SOURCE_PATH,
     "source_sha256": SOURCE_SHA256,
     "move_name": "PhysicalFall",
     "source_xml": raw_match.group(0).decode("utf-8"),
+    "standup_after_throw_xml": after_throw_raw.group(0).decode("utf-8"),
+    "standup_after_throw": after_throw_data,
     "throw_fall_membership": throw_fall_membership,
     "ambiguous_template_names": sorted(ambiguous),
 }
@@ -150,10 +227,19 @@ use serde::Deserialize;
 use std::{collections::BTreeMap, sync::OnceLock};
 
 #[derive(Deserialize)]
+struct AfterThrowFall {
+    move_name: String,
+    clip: String,
+    first_tick: u32,
+    invulnerable_until: u32,
+}
+#[derive(Deserialize)]
 struct Catalog {
     source_sha256: String,
     move_name: String,
     source_xml: String,
+    standup_after_throw_xml: String,
+    standup_after_throw: AfterThrowFall,
     throw_fall_membership: BTreeMap<String, bool>,
     ambiguous_template_names: Vec<String>,
 }
@@ -173,6 +259,20 @@ pub(crate) fn is_throw_fall(move_name: &str) -> Option<bool> {
         return None;
     }
     db.throw_fall_membership.get(move_name).copied()
+}
+
+/// Exact source StandupAfterThrowFall move, clip and authored starting tick.
+pub(crate) fn standup_after_throw() -> (&'static str, &'static str, u32) {
+    let move_data = &catalog().standup_after_throw;
+    (&move_data.move_name, &move_data.clip, move_data.first_tick)
+}
+
+/// Source Invulnerable/Recovery interval on StandupAfterThrowFall.
+pub(crate) fn standup_after_throw_protected(move_name: &str, tick: u32) -> bool {
+    let move_data = &catalog().standup_after_throw;
+    move_name == move_data.move_name
+        && tick >= move_data.first_tick
+        && tick < move_data.invulnerable_until
 }
 
 #[derive(Clone, Copy)]
@@ -239,11 +339,31 @@ mod tests {
         assert!(db.source_xml.contains("Name=\"PhysicalFallBlock\""));
         assert!(db.source_xml.contains("Name=\"Physycal\""));
         assert!(db.source_xml.contains("Name=\"ThrowFall\""));
-        assert_eq!(is_throw_fall("ThrowForwardV"), Some(true));
-        assert_eq!(is_throw_fall("ThrowThroughTheBackV"), Some(true));
-        assert_eq!(is_throw_fall("ThrowSuplexV"), Some(true));
+        for name in [
+            "ItuSoulPierceHit",
+            "LynxSuperSlashHit",
+            "LynxToyingWithFoodHit",
+            "ElectrocutionHit",
+            "KiboHit",
+            "ThrowForwardV",
+            "ThrowThroughTheBackV",
+            "ThrowSuplexV",
+            "HoaxenPierceHit",
+            "ElectrocutionPowerfieldHit",
+        ] {
+            assert_eq!(is_throw_fall(name), Some(true), "{name}");
+        }
         assert_eq!(is_throw_fall("Standup"), Some(false));
         assert_eq!(is_throw_fall("not-an-original-move"), None);
+        assert!(db.standup_after_throw_xml.contains("AnimationEnd Name=\"ThrowFall\""));
+        assert_eq!(
+            standup_after_throw(),
+            ("StandupAfterThrowFall", "high_hit_fall", 58)
+        );
+        assert!(standup_after_throw_protected("StandupAfterThrowFall", 58));
+        assert!(standup_after_throw_protected("StandupAfterThrowFall", 79));
+        assert!(!standup_after_throw_protected("StandupAfterThrowFall", 80));
+        assert!(!standup_after_throw_protected("HighHitFall", 79));
     }
 
     #[test]
