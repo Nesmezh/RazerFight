@@ -321,6 +321,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_original_battle_hud.py"
+      - name: Apply screenshot-matched original shop and VS composition
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_shop_vs_reference.py"
       - name: Apply recovered native joystick and source gesture bindings
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
@@ -462,6 +466,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/clean_combat_visuals.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_equipment_ui_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_battle_hud_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/shop_vs_reference_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_stick_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/source_combat_pacing_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_ai_native_report.json
