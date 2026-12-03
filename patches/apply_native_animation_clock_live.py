@@ -203,6 +203,53 @@ def physics(s):
  pub(crate) fn prepare_event_step(a:&mut Actor,lib:&Library){''')
  return s
 edit("src/physics.rs",physics)
+def live_tests(s):
+ return s+r'''
+#[cfg(test)]mod native_time_shift_integration_tests{
+ use super::*;
+ #[test]fn time_shift_buffer_and_combat_index_share_one_cursor(){
+  use crate::assets::{ClipDb,Library};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  for _ in 0..2{advance(&mut a,true,&lib);capture(&mut a,&lib);}
+  a.anim.set(Move::Punch);
+  let w=crate::combat_timing::window(&a,&lib).unwrap();a.anim.begin_source(w);
+  let c=a.anim.clock.as_mut().unwrap();c.advance(true);a.anim.tick=c.tick();
+  prepare_event_step(&mut a,&lib);advance(&mut a,true,&lib);capture(&mut a,&lib);
+  assert!(a.motion.native_regular.is_some());
+  a.status.slow=360;a.status.native_clock.start_time_shift();
+  assert!(can_start_native_clock(&a,&lib));
+  let base=a.anim.source_clock().unwrap().native_base().unwrap();
+  let mut saw_slow=false;let mut saw_restored=false;let mut previous=0.;
+  // The expiry must not truncate an already generated slow buffer.
+  for _ in 0..200{
+   if native_regular_finished(&a)||a.anim.source_clock().unwrap().done(){break}
+   let speed=a.status.native_clock.multiplier();
+   let c=a.anim.clock.as_mut().unwrap();c.advance_native(speed);a.anim.tick=c.tick();
+   let phase=c.native_cursor().unwrap();
+   assert!(phase.position()>=previous);previous=phase.position();
+   prepare_event_step(&mut a,&lib);
+   let i=native_event_index(&a).expect("planned native index during TimeShift");
+   let expected=(i-1).max(0) as f32;
+   assert_eq!(crate::combat::frame_span(&a,true),(expected,expected));
+   advance(&mut a,true,&lib);capture(&mut a,&lib);
+   let r=a.motion.native_regular.as_ref().expect("consumed native buffer during TimeShift");
+   assert_eq!(r.reported_index(r.age),i);
+   assert_eq!(sampled_move_frame(&a),Some(expected));
+   if phase.interval==base*5&&!saw_slow{
+    saw_slow=true;
+    a.status.slow=1;
+    crate::mythic_extra::tick(&mut a);
+    assert_eq!(a.status.slow,0);assert_eq!(a.status.native_clock.multiplier(),1);
+   }else if saw_slow&&phase.interval==base{saw_restored=true;break}
+  }
+  assert!(saw_slow&&saw_restored);
+ }
+}
+'''
+edit("src/physics.rs",live_tests)
 def core(s):
  return rep(s,'let c=a.anim.clock.as_mut().expect("source clock");\n  if c.done()||native_finished{true}else{c.advance(run);a.anim.tick=c.tick();false}',
  r'''let native_clock=a.anim.source_clock().is_some_and(|c|c.native_cursor().is_some())||
@@ -218,6 +265,7 @@ report={"native_sha256":SHA,"source_xml":xp,"source_xml_sha256":hashlib.sha256(r
  "source_perk":perk.get("Name"),"source_action":dict(action.attrib),"source_duration":int(settings.get("SlowFrames")),
  "live_scope":"Existing TimeShift application/expiry; guarded ordinary standard-rig nonlooped native transition only; multiplier latched when next triple is generated",
  "shared_clock":["canonical pose coordinate","native Regular sample weights and buffer index","planned native attack/guard/audio index","consumed sampled frame for AI"],
+ "tests":["selector lifecycle and rule restoration","buffer refill and expiry","baseline cursor equivalence","slow entry and completion","live native pose, combat index and AI sampled frame across TimeShift expiry"],
  "limitations":["Existing TimeShift trigger is the port's magic-hit approximation, not the complete native condition interpreter","Special effects and other SlowModel producers retain their existing paths","Rule selector tested but disabled trial rule producers not enabled; other real rule producers still need recovery","Dependent model ownership, special buffer paths, fractional speed producer conversion, actual device parity not established","Tests and Android build pending"]}
 (R/"analysis/native_animation_clock_live_report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 print("Native animation clock: verified TimeShift XML, lifecycle and refill cursor integrated for guarded ordinary moves")
