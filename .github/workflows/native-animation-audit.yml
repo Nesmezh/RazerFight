@@ -1,0 +1,66 @@
+name: Audit original native animation clock
+on:
+  push:
+    branches: [preview39-original-map]
+    paths:
+      - '.github/workflows/native-animation-audit.yml'
+      - '.github/scripts/audit_native_animation.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-animation-audit-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch original APK from private release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rf-native"
+          gh release download original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-native"
+          python3 - <<'PY'
+          import os, zipfile, shutil, hashlib
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"rf-native"
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              for name,dest in [("lib/arm64-v8a/libil2cpp.so","libil2cpp.so"),(next(n for n in z.namelist() if n.endswith("/global-metadata.dat")),"global-metadata.dat")]:
+                  with z.open(name) as a,(p/dest).open("wb") as b: shutil.copyfileobj(a,b)
+                  print(dest,hashlib.sha256((p/dest).read_bytes()).hexdigest())
+          PY
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '7.0.x'
+      - name: Resolve actual IL2CPP method addresses
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/rf-native"
+          mkdir -p "$p/dumper" "$p/dump"
+          curl --fail --location --retry 3 'https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net7-v6.7.46.zip' -o "$p/dumper.zip"
+          unzip -q "$p/dumper.zip" -d "$p/dumper"
+          dll="$(find "$p/dumper" -name Il2CppDumper.dll -print -quit)"
+          test -n "$dll"
+          cd "$(dirname "$dll")"
+          timeout 300 dotnet "$dll" "$p/libil2cpp.so" "$p/global-metadata.dat" "$p/dump" </dev/null
+          test -s "$p/dump/dump.cs"
+      - name: Trace native animation index callers
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends llvm-18
+          p="$RUNNER_TEMP/rf-native"
+          python3 .github/scripts/audit_native_animation.py --self-test
+          python3 .github/scripts/audit_native_animation.py "$p/libil2cpp.so" "$p/dump/dump.cs" "$p/report" /usr/bin/llvm-objdump-18
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-native-animation-audit
+          path: |
+            ${{ runner.temp }}/rf-native/report/
+            ${{ runner.temp }}/rf-native/dump/dump.cs
+          if-no-files-found: warn
