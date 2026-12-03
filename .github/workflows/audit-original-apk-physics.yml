@@ -1,0 +1,126 @@
+name: Audit original APK native physics
+on:
+  push:
+    branches:
+      - analysis/native-physics-controller-audit
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '6.0.x'
+      - name: Download the exact original APK from this repository
+        env:
+          GH_TOKEN: \${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rf-apk" "$RUNNER_TEMP/rf-native"
+          gh release download original-apk --repo "$GITHUB_REPOSITORY" --pattern 'SF2_mod.apk' --dir "$RUNNER_TEMP/rf-apk"
+          test -s "$RUNNER_TEMP/rf-apk/SF2_mod.apk"
+      - name: Extract and verify original ARM64 IL2CPP inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, shutil, zipfile
+          from pathlib import Path
+          apk = Path(os.environ["RUNNER_TEMP"]) / "rf-apk" / "SF2_mod.apk"
+          out = Path(os.environ["RUNNER_TEMP"]) / "rf-native"
+          expected_apk = "d2cb0b20da2391e702bed71dea57fbeb1f69f809531f44bea69f9924348b0e88"
+          h = hashlib.sha256()
+          with apk.open("rb") as f:
+              while chunk := f.read(4 * 1024 * 1024):
+                  h.update(chunk)
+          assert h.hexdigest() == expected_apk, f"Unexpected APK SHA256: {h.hexdigest()}"
+          files = [
+              ("lib/arm64-v8a/libil2cpp.so", "libil2cpp.so", "867371a7fb9cd8dfac18a29a949f74b2cb7a1f3de421e626e65b57e689d175aa"),
+              ("assets/bin/Data/Managed/Metadata/global-metadata.dat", "global-metadata.dat", "2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2"),
+              ("lib/arm64-v8a/libunity.so", "libunity.so", None),
+          ]
+          manifest = {"apk_sha256": h.hexdigest(), "files": {}}
+          with zipfile.ZipFile(apk) as z:
+              for src, name, expected in files:
+                  dst = out / name
+                  with z.open(src) as inp, dst.open("wb") as target:
+                      shutil.copyfileobj(inp, target, 4 * 1024 * 1024)
+                  digest = hashlib.sha256(dst.read_bytes()).hexdigest()
+                  if expected:
+                      assert digest == expected, f"{name} SHA256 mismatch: {digest}"
+                  manifest["files"][name] = {"apk_path": src, "bytes": dst.stat().st_size, "sha256": digest}
+          (out / "input_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+          print(json.dumps(manifest, indent=2))
+          PY
+      - name: Download pinned Il2CppDumper release
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/il2cppdumper"
+          curl -fL --retry 3 --retry-delay 2 https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net6-v6.7.46.zip -o "$RUNNER_TEMP/il2cppdumper.zip"
+          unzip -q "$RUNNER_TEMP/il2cppdumper.zip" -d "$RUNNER_TEMP/il2cppdumper"
+          DUMPER_DLL="$(find "$RUNNER_TEMP/il2cppdumper" -name Il2CppDumper.dll -print -quit)"
+          test -n "$DUMPER_DLL"
+          CONFIG="$(find "$RUNNER_TEMP/il2cppdumper" -name config.json -print -quit)"
+          if [[ -n "$CONFIG" ]]; then
+            python3 - "$CONFIG" <<'PY'
+          import json,sys
+          p=sys.argv[1]
+          d=json.load(open(p,encoding='utf-8'))
+          d['RequireAnyKey']=False
+          d['DumpMethod']=True
+          d['DumpMethodOffset']=True
+          d['DumpTypeDefIndex']=True
+          d['GenerateScript']=True
+          d['GenerateDummyDll']=True
+          json.dump(d,open(p,'w',encoding='utf-8'),indent=2)
+          PY
+          fi
+          echo "DUMPER_DLL=$DUMPER_DLL" >> "$GITHUB_ENV"
+      - name: Dump metadata and native method map
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rf-native/il2cpp-dump"
+          cd "$(dirname "$DUMPER_DLL")"
+          dotnet "$DUMPER_DLL" "$RUNNER_TEMP/rf-native/libil2cpp.so" "$RUNNER_TEMP/rf-native/global-metadata.dat" "$RUNNER_TEMP/rf-native/il2cpp-dump" 2>&1 | tee "$RUNNER_TEMP/rf-native/il2cppdumper.log"
+          test -s "$RUNNER_TEMP/rf-native/il2cpp-dump/dump.cs"
+          test -s "$RUNNER_TEMP/rf-native/il2cpp-dump/script.json"
+      - name: Build a focused physics-controller index
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,re,os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])/"rf-native"/"il2cpp-dump"
+          dump=(root/"dump.cs").read_text(encoding="utf-8",errors="replace")
+          terms=re.compile(r"physics|ragdoll|self.?contact|collision|collider|constraint|skeleton|muscle|cloth|weapon|equipment|fall|recover|stand.?up|throw",re.I)
+          lines=dump.splitlines()
+          hits=[]
+          for i,line in enumerate(lines):
+              if terms.search(line):
+                  hits.append({"line":i+1,"text":line[:500]})
+          (root/"physics_keyword_index.json").write_text(json.dumps({"matches":hits},indent=2),encoding="utf-8")
+          print("dump.cs lines:",len(lines),"keyword matches:",len(hits))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-apk-il2cpp-physics-audit
+          path: |
+            \${{ runner.temp }}/rf-native/input_manifest.json
+            \${{ runner.temp }}/rf-native/il2cppdumper.log
+            \${{ runner.temp }}/rf-native/il2cpp-dump/dump.cs
+            \${{ runner.temp }}/rf-native/il2cpp-dump/script.json
+            \${{ runner.temp }}/rf-native/il2cpp-dump/stringliteral.json
+            \${{ runner.temp }}/rf-native/il2cpp-dump/il2cpp.h
+            \${{ runner.temp }}/rf-native/il2cpp-dump/physics_keyword_index.json
+            \${{ runner.temp }}/rf-native/libil2cpp.so
+            \${{ runner.temp }}/rf-native/global-metadata.dat
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
