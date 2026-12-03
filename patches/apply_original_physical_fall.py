@@ -639,7 +639,7 @@ fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
     s = replace_once(s, test_lib_old, test_lib_new, "load original reaction clips in throw recovery tests")
     old_throw_test = r''' #[test]fn authored_throw_releases_into_physics(){
   let lib=library();let mut f=Fight::default();let a=&mut f.actors[0];a.weapon=Weapon::Fists;a.anim.set(Move::Thrown);a.anim.tick=((lib.len(a.clip())-1)*2) as u32;
-  advance(a,false,&lib);capture(a,&lib);finish_throw(a,&lib,false);assert!(a.motion.ragdoll.is_some());assert_eq!(a.anim.action,Move::Fall);
+  advance(a,false,&lib);capture(a,&lib);finish_throw(a,&lib);assert!(a.motion.ragdoll.is_some());assert_eq!(a.anim.action,Move::Fall);
  }'''
     new_throw_tests = r''' #[test]fn authored_throw_fall_uses_original_after_throw_recovery(){
   let lib=library();assert!(lib.db.clips.contains_key("high_hit_fall"));
@@ -647,7 +647,7 @@ fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
   a.reaction=Some((Move::Thrown,"throw_forward_v","ThrowForwardV"));
   a.anim.tick=((lib.len("throw_forward_v")-1)*2) as u32;
   advance(a,false,&lib);capture(a,&lib);let before=current_world(a,&lib);
-  finish_throw(a,&lib);
+  finish_throw(a,&lib,false);
   assert_eq!(a.anim.action,Move::Hit);
   assert_eq!(a.reaction,Some((Move::Hit,"high_hit_fall","StandupAfterThrowFall")));
   assert_eq!(a.anim.tick,58);assert!(a.motion.ragdoll.is_none());assert!(protected(a));
