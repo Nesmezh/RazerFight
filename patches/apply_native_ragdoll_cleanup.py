@@ -68,9 +68,12 @@ def clean_physics(s):
  old="a.motion.ragdoll=Some(r);a.motion.blend=None;true"
  if s.count(old)!=2:raise RuntimeError(f"Expected 2 Ragdoll entry sites, got {s.count(old)}")
  s=s.replace(old,"a.motion.native_recovery=false;a.motion.ragdoll=Some(r);a.motion.blend=None;true")
- old="if let Some(r)=&mut a.motion.ragdoll{r.collide_kinematic(&contacts);a.x=r.x();}"
- if s.count(old)!=2:raise RuntimeError(f"Expected 2 kinematic collision call sites, got {s.count(old)}")
- s=s.replace(old,"if let Some(r)=&mut a.motion.ragdoll{if !r.native_physical(){r.collide_kinematic(&contacts);}a.x=r.x();}")
+ # The two original sites are symmetric but use different actor identifiers.
+ for actor in ("a","b"):
+  old=f"if let Some(r)=&mut {actor}.motion.ragdoll{{r.collide_kinematic(&contacts);{actor}.x=r.x();}}"
+  new=f"if let Some(r)=&mut {actor}.motion.ragdoll{{if !r.native_physical(){{r.collide_kinematic(&contacts);}}{actor}.x=r.x();}}"
+  s=rep(s,old,new)
+ if s.count("r.collide_kinematic(&contacts);")!=2:raise RuntimeError("Unexpected additional kinematic collision site")
  if "blend.recovery{ragdoll::stabilize_recovery" in s:raise RuntimeError("Native recovery can still invoke reconstructed stabilizer")
  return s
 edit("src/physics.rs",clean_physics)
@@ -79,6 +82,8 @@ phy=(R/"src/physics.rs").read_text(encoding="utf-8")
 assert "self_contacts(" not in rag and "SelfPair" not in rag and "self_pairs(" not in rag
 assert "native_recovery:bool" in phy and "blend.recovery&&!a.motion.native_recovery" in phy
 assert phy.count("if !r.native_physical(){r.collide_kinematic(&contacts);}")==2
+for actor in ("a","b"):
+ assert phy.count(f"if let Some(r)=&mut {actor}.motion.ragdoll{{if !r.native_physical(){{r.collide_kinematic(&contacts);}}{actor}.x=r.x();}}")==1
 report={
  "native_sha256":macro["native_sha256"],
  "native_solver":"MBDELIBDHAH.IHIBOJEPGNH at 0x31fb7f8; exact source hash locked by preceding macro audit",
