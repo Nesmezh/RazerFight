@@ -54,7 +54,7 @@ def clean_physics(s):
  s=rep(s,"planned_event:Option<(&'static str,Move,&'static str,u32,i32)>, physical_arena:Option<[f32;2]>, pub elevation",
            "planned_event:Option<(&'static str,Move,&'static str,u32,i32)>, physical_arena:Option<[f32;2]>, native_recovery:bool, pub elevation")
  s=rep(s,"if blend.recovery{ragdoll::stabilize_recovery(&mut p,&blend.from,&target,blend.progress());}",
-           "if blend.recovery&&!a.motion.native_recovery{ragdoll::stabilize_recovery(&mut p,&blend.from,&target,blend.progress());}")
+           "if blend.recovery&&!state.native_recovery{ragdoll::stabilize_recovery(&mut p,&blend.from,&target,blend.progress());}")
  s=rep(s,"if state.blend.as_ref().is_some_and(Blend::done){state.blend=None;}",
            "if state.blend.as_ref().is_some_and(Blend::done){state.blend=None;state.native_recovery=false;}")
  s=rep(s," if let Some(r)=&mut a.motion.ragdoll {r.kick(point,vector,0.);return true;}\n let world=current_world(a,lib);",
@@ -80,7 +80,7 @@ edit("src/physics.rs",clean_physics)
 rag=(R/"src/ragdoll.rs").read_text(encoding="utf-8")
 phy=(R/"src/physics.rs").read_text(encoding="utf-8")
 assert "self_contacts(" not in rag and "SelfPair" not in rag and "self_pairs(" not in rag
-assert "native_recovery:bool" in phy and "blend.recovery&&!a.motion.native_recovery" in phy
+assert "native_recovery:bool" in phy and "blend.recovery&&!state.native_recovery" in phy
 assert phy.count("if !r.native_physical(){r.collide_kinematic(&contacts);}")==2
 for actor in ("a","b"):
  assert phy.count(f"if let Some(r)=&mut {actor}.motion.ragdoll{{if !r.native_physical(){{r.collide_kinematic(&contacts);}}{actor}.x=r.x();}}")==1
