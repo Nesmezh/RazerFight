@@ -17,6 +17,13 @@ REGIONS=[
  (0x3260c6c,0x60,"509ba4110d588efe7a6fae74977bf2eb29cbdfe46159821803f50bc866035a51"),
  (0x339a634,0x1c,"402f7bf41a2d33ec4b4fc0784ccde894ad7253c935aea001c7646038f9ef253e"),
  (0x33edb38,0x78,"d3c738de8536d07f54b215c5fa685e0cbb8ebedc625ce9ee1a6ffec488908f68"),
+ (0x33a6ee0,0xd4,"48594a6a606e073bc4ca749cdae7736b677a1d72cc31d966d17b783a5db53a05"),
+ (0x33a5dc4,0x1b8,"0faf961a312104e20167b2a70af61ca0e5792e268693e2ed5778fab426c8fe58"),
+ (0x33a6020,0x180,"1e6b413ea04a72327c1a4935267ef6406b3fdb4e6d67fd823665347659682df0"),
+ (0x3397c5c,0xdc,"adf813cbb08c2b51ee25223d7bb89d1d702f65d3c3b7af109757279d9a00d70f"),
+ (0x3480ae4,0x18,"1ccc287f7e6bab8110357785282d8cd1a068510cf0c764bf839ccf8ced0e2f54"),
+ (0x32c3298,0x18c,"943b230f1202a346d1dddd46c3df1ab654b63a8ec28e52afd06359fb00ebaeba"),
+ (0x33a1c38,0x3c,"d85f89cca9416837a54d5bb7fa00cd78513ff8b6176eb03edfc24cdcbf679fd7"),
 ]
 def sha(b):return hashlib.sha256(b).hexdigest()
 identity=json.loads((R/"analysis/original_ai_native_identity.json").read_text())
@@ -62,6 +69,88 @@ del native
 pub(crate) fn interval_ticks(midframes:u32,multiplier:u32)->Option<u32>{
  if multiplier==0{return None}
  midframes.checked_add(1)?.checked_mul(multiplier)
+}
+/// Native owner-clock override selector, HPDIKFPFIEI::INBDIJNGFDL
+/// (0x33a6ee0), AJDIBAOKEAC (0x33a5dc4), JBOIHINENCI (0x33a6020).
+/// The original stores one integer per mode, not a product of modifiers.
+/// A request with value 1 removes the mode; lower priority requests remain
+/// stored even while a higher priority mode is active.
+#[derive(Clone,Copy,Debug,PartialEq,Eq,PartialOrd,Ord)]
+#[repr(u8)]
+pub(crate) enum ClockMode{Regular=0,FromRules=1,FromPerk=2}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(crate) struct NativeClockSelector{
+ active:ClockMode,multiplier:u32,values:[Option<u32>;3],
+}
+impl Default for NativeClockSelector{
+ fn default()->Self{Self{active:ClockMode::Regular,multiplier:1,values:[None;3]}}
+}
+impl NativeClockSelector{
+ pub(crate) fn active(self)->ClockMode{self.active}
+ pub(crate) fn multiplier(self)->u32{self.multiplier}
+ /// Native FOEDLNHCMNF setter writes both the integer and its reciprocal.
+ pub(crate) fn reciprocal(self)->f32{1.0_f32/self.multiplier as f32}
+ pub(crate) fn interval(self,midframes:u32)->Option<u32>{interval_ticks(midframes,self.multiplier)}
+ /// The recovered SlowModel producer rejects nonpositive input. Dependent
+ /// models do not mutate the root selection; their reads resolve the owner.
+ /// Returns the new effective mode/value only when the native setter runs.
+ pub(crate) fn request(&mut self,mode:ClockMode,value:u32,dependent:bool)->Option<(ClockMode,u32)>{
+  if dependent||value==0||value>i32::MAX as u32{return None}
+  let slot=mode as usize;
+  if value==1{
+   self.values[slot]=None;
+   if let Some((i,v))=self.values.iter().enumerate().rev().find_map(|(i,v)|v.map(|n|(i,n))){
+    self.active=match i{2=>ClockMode::FromPerk,1=>ClockMode::FromRules,_=>ClockMode::Regular};
+    self.multiplier=v;
+   }else{self.active=ClockMode::Regular;self.multiplier=1;}
+   Some((self.active,self.multiplier))
+  }else{
+   let apply=mode>=self.active;
+   if apply{self.active=mode;self.multiplier=value;}
+   self.values[slot]=Some(value);
+   apply.then_some((self.active,self.multiplier))
+  }
+ }
+}
+#[cfg(test)]mod native_selector_tests{
+ use super::*;
+ #[test]fn rules_perk_precedence_and_restoration(){
+  let mut c=NativeClockSelector::default();
+  assert_eq!(c.request(ClockMode::FromRules,2,false),Some((ClockMode::FromRules,2)));
+  assert_eq!(c.request(ClockMode::FromPerk,5,false),Some((ClockMode::FromPerk,5)));
+  assert_eq!(c.request(ClockMode::FromRules,7,false),None);
+  assert_eq!(c.interval(2),Some(15));assert_eq!(c.reciprocal(),0.2);
+  assert_eq!(c.request(ClockMode::FromPerk,1,false),Some((ClockMode::FromRules,7)));
+  assert_eq!(c.interval(2),Some(21));
+  assert_eq!(c.request(ClockMode::FromRules,1,false),Some((ClockMode::Regular,1)));
+  assert_eq!(c.interval(2),Some(3));
+ }
+ #[test]fn ignored_dependent_and_invalid_producer(){
+  let mut c=NativeClockSelector::default();
+  assert_eq!(c.request(ClockMode::FromPerk,10,true),None);
+  assert_eq!(c.request(ClockMode::FromPerk,0,false),None);
+  assert_eq!(c.request(ClockMode::FromPerk,u32::MAX,false),None);
+  assert_eq!(c.active(),ClockMode::Regular);assert_eq!(c.multiplier(),1);
+ }
+ #[test]fn same_mode_replaces_and_no_modifier_product(){
+  let mut c=NativeClockSelector::default();
+  c.request(ClockMode::FromPerk,10,false);
+  c.request(ClockMode::FromPerk,5,false);
+  assert_eq!(c.multiplier(),5);assert_eq!(c.interval(2),Some(15));
+  c.request(ClockMode::FromRules,2,false);
+  c.request(ClockMode::FromRules,1,false);
+  assert_eq!(c.multiplier(),5);
+  c.request(ClockMode::FromPerk,1,false);
+  assert_eq!(c.multiplier(),1);
+ }
+ #[test]fn lower_priority_saved_for_later(){
+  let mut c=NativeClockSelector::default();
+  c.request(ClockMode::FromPerk,500,false);
+  c.request(ClockMode::FromRules,2,false);
+  assert_eq!(c.interval(2),Some(1500));
+  c.request(ClockMode::FromPerk,1,false);
+  assert_eq!(c.interval(2),Some(6));
+ }
 }
 /// The native generator takes three consecutive authored points, then
 /// constructs midpoint(A,B), B, midpoint(B,C). Sample k=1..=N.
@@ -120,7 +209,7 @@ def timing(s):
   let exact=crate::original_ai_state::spec(name,clip)
    .or_else(||clip.strip_prefix("armed_").and_then(|c|crate::original_ai_state::spec(name,c)));
   if let Some(c)=exact.filter(|c|c.first_frame as usize==s.first_frame&&f64::from(c.midframes)==s.midframes){
-   s.midframes=f64::from(crate::original_animation_playback::interval_ticks(c.midframes as u32,1)?);
+   s.midframes=f64::from(crate::original_animation_playback::NativeClockSelector::default().interval(c.midframes as u32)?);
   }
   Window::from_spec(s,len)
  }
@@ -155,10 +244,11 @@ db=json.loads((R/"assets/data/combat_timing.json").read_text())
 clock=json.loads((R/"assets/data/original_ai_animation_clock.json").read_text())
 exact=sum(1 for k,v in db["moves"].items() if k in clock and v["first_frame"]==clock[k]["first_frame"] and v["midframes"]==clock[k]["midframes"])
 report={"native_sha256":NATIVE_SHA,"verified_code_regions":len(REGIONS),"eligible_exact_move_records":exact,
+ "native_clock_selector":{"modes":{"Regular":0,"FromRules":1,"FromPerk":2},"priority":"FromPerk > FromRules > Regular","value_one":"remove and select highest remaining mode or regular 1","storage":"one integer per mode","dependent_model":"mutation ignored; owner supplies value","native_setter":"integer and reciprocal","live_scope":"regular default only; runtime SlowModel action binding pending"},
  "regular_multiplier":1,"native_interval_ticks":"(MidFrames + 1) * multiplier",
  "native_caller_path":["ModelContainer.FixedUpdate 0x3260c6c","ModelContainer.NAKIMBDKMKM 0x325e1a8","HPDIKFPFIEI.NAKIMBDKMKM 0x33a1e38","FOEDLNHCMNF.NAKIMBDKMKM 0x348199c"],
  "native_quadratic_kernel":"verified midpoint-based f32 recurrence; pure Rust, not wired to rendered geometry",
  "live_change":"exact integer move identity, regular baseline clock; authored coordinate windows preserved",
- "limitations":["Native initial/terminal transition and spline integration not yet exact","FromRules/FromPerk multiplier state not yet ported; existing status clocks retained","Unknown and fractional XML timing left unchanged","Dedicated cast, ranged, throws, boss pair and ragdoll clocks remain unchanged","Device comparison and CI results pending"]}
+ "limitations":["Native initial/terminal transition and spline integration not yet exact","FromRules/FromPerk selector ported as a verified pure Rust kernel; runtime action start/end, owner propagation and buffer/event synchronization not yet bound; existing status clocks retained","Unknown and fractional XML timing left unchanged","Dedicated cast, ranged, throws, boss pair and ragdoll clocks remain unchanged","Device comparison and CI results pending"]}
 (R/"analysis/native_animation_playback_report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 print("Verified regular native playback interval:",exact,"matching move records; fixed 60 Hz, explicit fallback retained")
