@@ -400,6 +400,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_perk_predicates.py"
+      - name: Bind source CreatePlayer assistants to the native root clock
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_dependent_clock.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -440,6 +444,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/native_animation_clock_live_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_slow_model_catalog.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_perk_predicates_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_dependent_clock_report.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
