@@ -37,6 +37,21 @@ if p.is_file() and p.suffix.lower()==".apk":
    if k==1 and v<=a and a+n<=v+fs:return elf[o+a-v:o+a-v+n]
   raise ValueError(hex(a))
  for a,n,h in regions:assert sha(read(a,n))==h,hex(a)
+ # NAKIMBDKMKM has two distinct terminal repeat paths. Pin the
+ # instructions for the queue-drained-after-consume and empty-on-entry
+ # cases, including counter writes and immediate sample dispatch.
+ repeat_ops={
+  0x3481a30:0x360004c0,0x3481a38:0x97fffb2d,
+  0x3481a68:0x97ffedbf,0x3481a6c:0x37000b20,
+  0x3481a74:0x11000908,0x3481a78:0x6b14011f,
+  0x3481aa4:0x11000402,0x3481ab0:0x97ffed20,
+  0x3481ac0:0xb9007260,0x3481ac4:0x14000043,
+  0x3481ae4:0x6b14011f,0x3481b10:0x11000402,
+  0x3481b1c:0x97ffed05,0x3481b2c:0x11000408,
+  0x3481b34:0xb9007268,0x3481b38:0x97fffaed,
+  0x3481b44:0xb9007a68,
+ }
+ for a,w in repeat_ops.items():assert struct.unpack("<I",read(a,4))[0]==w,hex(a)
  # Actual native string literals resolved from IL2CPP metadata:
  # _1, _2, '2', '1', empty.
  for va,t in [(0x40bc868,0x421dde0),(0x40bc838,0x421dde8),(0x408ec90,0x4202b18),(0x408db78,0x4202058),(0x408b3c0,0x41fed28)]:
@@ -104,17 +119,35 @@ pub(crate) fn orient(frames:&mut [Pose],current:&Pose,facing:i32,sel:Selector)->
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(crate) struct Buffer{pub previous:usize,pub center:usize,pub next:usize,pub counter_after:usize,pub looped:bool}
-/// 0x3481ac8..0x3481b48, ordinary branch at exhaustion. In the
-/// repeating case use the previous counter and first+1, not entry seeds.
+/// Exact terminal ordinary repeat paths in FOEDLNHCMNF::NAKIMBDKMKM.
+/// When a sample was just consumed, the new queue is generated but not
+/// consumed again in the same update (0x3481a64..0x3481ac4).
+/// When the queue was empty on entry, refill also consumes one sample
+/// (0x3481ac8..0x3481b48). These are not the special flag branch.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(crate) struct RepeatRefill{
+ pub buffer:Buffer,
+ pub consume_now:bool,
+}
+pub(crate) fn terminal_repeat_refill(counter:usize,list_len:usize,first:usize,queue_just_drained:bool)->Option<RepeatRefill>{
+ if counter>=list_len||counter.checked_add(2)?<list_len{return None}
+ let center=first.checked_add(1)?;
+ let next=center.checked_add(1)?;
+ if next>=list_len{return None}
+ let consume_now=!queue_just_drained;
+ // Native stores first if it already consumed this update, otherwise
+ // first+1 before consuming the new queue. No second sample on a tick.
+ let counter_after=if consume_now{center}else{first};
+ Some(RepeatRefill{buffer:Buffer{previous:counter,center,next,counter_after,looped:true},consume_now})
+}
+/// Sample-oriented lookup: the caller asks for a sample, so use the
+/// empty-on-entry branch. Queue scheduling uses terminal_repeat_refill.
 pub(crate) fn next_buffer(counter:usize,list_len:usize,first:usize,repeat:bool)->Option<Buffer>{
  if counter>=list_len{return None}
  let next=counter.checked_add(2)?;
  if next<list_len{return Some(Buffer{previous:counter,center:counter+1,next,counter_after:counter+1,looped:false})}
  if !repeat{return None}
- let center=first.checked_add(1)?;
- let next=center.checked_add(1)?;
- if next>=list_len{return None}
- Some(Buffer{previous:counter,center,next,counter_after:center,looped:true})
+ Some(terminal_repeat_refill(counter,list_len,first,false)?.buffer)
 }
 /// Return a regular buffer triple and substep for a one-based sample age.
 pub(crate) fn phase(age:u32,interval:u32,list_len:usize,first:usize,repeat:bool)->Option<(Buffer,u32)>{
@@ -151,6 +184,21 @@ pub(crate) fn phase(age:u32,interval:u32,list_len:usize,first:usize,repeat:bool)
   let mut left=[raw];assert_eq!(orient(&mut left,&current,-1,sel),Some(false));assert_eq!(left[0],current);
   let mut reversed=[raw];assert_eq!(orient(&mut reversed,&raw,-1,sel),Some(true));
   assert_eq!(reversed[0][31],current[30]);assert_eq!(reversed[0][30],current[31]);
+ }
+ #[test]fn native_terminal_refill_distinguishes_queue_consumption_order(){
+  let after_sample=terminal_repeat_refill(6,8,2,true).unwrap();
+  let before_sample=terminal_repeat_refill(6,8,2,false).unwrap();
+  assert_eq!((after_sample.buffer.previous,after_sample.buffer.center,after_sample.buffer.next),(6,3,4));
+  assert_eq!((before_sample.buffer.previous,before_sample.buffer.center,before_sample.buffer.next),(6,3,4));
+  assert_eq!((after_sample.buffer.counter_after,after_sample.consume_now),(2,false));
+  assert_eq!((before_sample.buffer.counter_after,before_sample.consume_now),(3,true));
+  assert_eq!(next_buffer(6,8,2,true),Some(before_sample.buffer));
+ }
+ #[test]fn terminal_repeat_rejects_nonterminal_or_invalid_indices(){
+  assert_eq!(terminal_repeat_refill(5,8,2,true),None);
+  assert_eq!(terminal_repeat_refill(8,8,2,false),None);
+  assert_eq!(terminal_repeat_refill(6,8,6,false),None);
+  assert_eq!(terminal_repeat_refill(usize::MAX,8,2,true),None);
  }
  #[test]fn repeat_buffer_keeps_terminal_predecessor_and_correct_cursor(){
   let len=8;let first=2;let interval=3;
@@ -243,7 +291,10 @@ report={"native_sha256":SHA,"direct_region_verification":direct,
  "standard_mirror_pairs":[{"first":names[i],"second":names[j],"indices":[i,j]} for i,j in pairs],
  "explicit_mirror_records":len(mirror),"explicit_looped_moves":explicit_loops,
  "live_orientation":"both +/-1 for the existing guarded standard regular path; native X reflection followed by X-order XOR and source node pair permutation; seeds remain captured world poses",
- "regular_repeat_buffer":"native exhausted counter to first+1 and first+2, then counter=first+1; sample generator supports repeating buffers",
+ "regular_repeat_buffer":"native exhausted counter to first+1 and first+2; existing sample-oriented lookup uses empty-on-entry branch",
+ "terminal_repeat_paths":{"queue_drained_after_consume":{"refill_call":"0x3481ab0","counter":"first","consume_new_sample_this_tick":False},"queue_empty_on_entry":{"refill_call":"0x3481b1c","counter":"first+1","consume_new_sample_this_tick":True}},
+ "additional_terminal_repeat_tests":2,
+ "terminal_repeat_scope":"Shared sample-oriented lookup now delegates to the source-verified terminal refill kernel. The second queue scheduling branch is represented and tested but not wired into the unported projectile controller.",
  "live_explicit_loops":False,
  "remaining":["Two explicit Looped=1 projectile entries also specify NoInterpolationFrames=1 and belong to special controllers; do not activate them through the ordinary seeded path","Native special branch and event dispatch, model flags, alternate anchors outside standard rig, and native device trace parity remain unresolved","Existing legacy event windows and fallback blend remain; tests pending"]}
 (R/"analysis/native_orientation_loop_report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
