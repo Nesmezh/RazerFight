@@ -512,6 +512,7 @@ report = {
         "CurrentAnimation ThrowFall is resolved from original Template membership, not guessed clip names",
         "CurrentInterval Unstable and Block are read from source-derived Unstable and Block intervals",
         "A supported native miss no longer falls through to the reconstructed PhysicalFall gate",
+        "The same source predicate gates the legacy standard-skeleton hit path when both fighters have no active enchantments or slow effects",
         "Original 13 body colliders remain available against an already-active native Ragdoll for source-gated repeat hits",
     ],
     "limitations": [
