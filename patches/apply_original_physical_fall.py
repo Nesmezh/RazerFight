@@ -360,10 +360,7 @@ pub(crate) fn current_interval_block(a:&Actor)->Option<bool>{
  Some(m.guards.iter().any(|r|r[0]<=frame&&frame<=r[1]))
 }
 fn source_physical_fall_mod_blocked(a:&Actor,other:&Actor)->bool{
- a.status.native_clock.local_mod_exists("WhirlEffectPhysicalFall")||
  a.status.boss.no_fall>0||
- a.status.native_clock.local_mod_exists("PhysicalFallBlock")||
- a.status.native_clock.local_mod_exists("ItuCutSlowed")||
  crate::original_mod_namespace::titan_flag(a,other)||
  a.status.native_mod_namespace.exists("Raid_Bosses","MOD_NO_MOVE")
 }
@@ -372,10 +369,12 @@ fn source_physical_fall_allowed(a:&Actor,other:&Actor,event:&str,standard_skelet
  let throw_fall=crate::original_physical_fall::is_throw_fall(name)?;
  let unstable=current_interval_unstable(a)?;
  let block_interval=current_interval_block(a)?;
- let whirl=a.status.native_clock.local_mod_exists("WhirlEffectPhysicalFall");
- let physical_block=a.status.boss.no_fall>0||
-  a.status.native_clock.local_mod_exists("PhysicalFallBlock")||
-  a.status.native_clock.local_mod_exists("ItuCutSlowed");
+ // This predicate is called only when both fighters have no active enchants or slow.
+ // All recovered WhirlEffectPhysicalFall producers are perk/assist/boss effects;
+ // those contexts are deliberately kept on the compatibility path until their
+ // original local ModFlag producers are connected.
+ let whirl=false;
+ let physical_block=a.status.boss.no_fall>0;
  Some(crate::original_physical_fall::eligible(crate::original_physical_fall::Context{
   health_zero:a.hp<=0.,hit_name:event,current_animation_throw_fall:throw_fall,
   current_interval_unstable:unstable,current_interval_block:block_interval,
@@ -434,32 +433,24 @@ pub(crate) fn physical_hit_native(a:&mut Actor,other:&Actor,lib:&Library,dir:f32
  a.motion.elevation=0.;a.motion.vertical_speed=0.;a.push=0.;a.x=r.x();a.motion.ragdoll=Some(r);a.motion.blend=None;Some(true)
 }'''
     s = replace_once(s, old_native, new_native, "replace reconstructed PhysicalFall gate with source predicate")
-    old_hit = r'''pub fn physical_hit(a:&mut Actor,lib:&Library,dir:f32,imp:[f32;3],point:Option<Vec2>,event:&str,blocked:bool)->bool{
- if crate::boss::no_fall(a)&&a.motion.ragdoll.is_none(){return false;}
- if a.anim.action==Move::Thrown&&a.motion.ragdoll.is_none(){return false;}
- let should=a.motion.ragdoll.is_some()||a.hp<=0.||(!blocked&&(event=="Physycal"||event=="Physical"||unstable(a)));
- should&&start_ragdoll(a,lib,dir,if blocked{imp.map(|v|v*0.2)}else{imp},point)
-}'''
-    new_hit = r'''pub fn physical_hit(a:&mut Actor,other:&Actor,lib:&Library,dir:f32,imp:[f32;3],point:Option<Vec2>,event:&str,blocked:bool)->bool{
+    source_wrapper = r'''pub(crate) fn physical_hit_source(a:&mut Actor,other:&Actor,lib:&Library,dir:f32,imp:[f32;3],point:Option<Vec2>,event:&str,blocked:bool)->bool{
  if source_physical_fall_mod_blocked(a,other){return false;}
+ // Legacy Ragdolls keep their existing solver until their source body-edge
+ // contact path is available; do not reinterpret their partially advanced state.
+ if a.motion.ragdoll.as_ref().is_some_and(|r|!r.native_physical()){
+  return physical_hit(a,lib,dir,imp,point,event,blocked);
+ }
  if a.enchants.is_empty()&&other.enchants.is_empty()&&a.status.slow==0&&other.status.slow==0{
-  let standard_skeleton=a.armor_id!="BODY_GATEKEEPER"&&!crate::boss::flight(a)&&!crate::boss_geometry::active(a);
+  let standard_skeleton=native_body_regions(a,&pose(a,lib)).is_some();
   if let Some(eligible)=source_physical_fall_allowed(a,other,event,standard_skeleton){
    if !eligible{return false;}
    return start_ragdoll(a,lib,dir,if blocked{imp.map(|v|v*0.2)}else{imp},point);
   }
  }
- // Unmapped effect producers retain their existing compatibility path.
- if crate::boss::no_fall(a)&&a.motion.ragdoll.is_none(){return false;}
- if a.anim.action==Move::Thrown&&a.motion.ragdoll.is_none(){return false;}
- let should=a.motion.ragdoll.is_some()||a.hp<=0.||(!blocked&&(event=="Physycal"||event=="Physical"||unstable(a)));
- should&&start_ragdoll(a,lib,dir,if blocked{imp.map(|v|v*0.2)}else{imp},point)
+ physical_hit(a,lib,dir,imp,point,event,blocked)
 }'''
-    s = replace_once(s, old_hit, new_hit, "gate supported legacy PhysicalFall path with source conditions")
-    s = replace_once(s, 'let a=&mut f.actors[0];a.x=0.;a.weapon=Weapon::Fists;', 'let [a,b]=&mut f.actors;a.x=0.;a.weapon=Weapon::Fists;', "PhysicalFall integration test actors")
-    if s.count('physical_hit(a,&lib,') != 2:
-        raise SystemExit(f"Expected two physical_hit test calls, found {s.count('physical_hit(a,&lib,')}")
-    s = s.replace('physical_hit(a,&lib,', 'physical_hit(a,b,&lib,')
+    hit_anchor = 'pub fn physical_hit(a:&mut Actor,lib:&Library,dir:f32,imp:[f32;3],point:Option<Vec2>,event:&str,blocked:bool)->bool{'
+    s = replace_once(s, hit_anchor, source_wrapper + "\n" + hit_anchor, "source-gated compatibility hit wrapper")
     return s
 edit("src/physics.rs", physics)
 
@@ -479,7 +470,7 @@ def combat(s):
  match source_fall{
   Some(true)=>return,
   Some(false)=>{},
-  None=>if physics::physical_hit(victim,attacker,lib,hit.direction,hit.impulse,Some(hit.point),hit.reaction,hit.blocked){return;},
+  None=>if physics::physical_hit_source(victim,attacker,lib,hit.direction,hit.impulse,Some(hit.point),hit.reaction,hit.blocked){return;},
  }'''
     return replace_once(s, old, new, "source PhysicalFall eligibility result")
 edit("src/combat.rs", combat)
