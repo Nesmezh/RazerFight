@@ -44,7 +44,7 @@ def animate(s):
 def core(s):
     s=rep(s,
       "fn begin_throw(a:&mut Actor,b:&mut Actor){a.anim.set(Move::Throw);b.anim.set(Move::Thrown);b.facing=-a.facing;b.x=(a.x+a.facing*45.).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);}",
-      """fn source_throw_pair(clip:&str)->Option<(&'static str,&'static str,usize)>{
+      """fn source_throw_pair(clip:&str)->Option<(&'static str,&'static str,usize,usize)>{
  match clip{
   "throw_forward_a"=>Some(("throw_forward_v","ThrowForwardV",3,2)),
   "armed_throw_forward_a"=>Some(("armed_throw_forward_v","ThrowForwardV",3,2)),
