@@ -11,18 +11,21 @@ with zipfile.ZipFile(apk) as z:
 assert hashlib.sha256(moves).hexdigest()=="9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
 root=ET.fromstring(moves).find("Moves")
 records={}
-for name in ("ThrowForward","ThrowThroughTheBack"):
+for name in ("ThrowForward","ThrowThroughTheBack","ThrowForwardV","ThrowThroughTheBackV"):
     rows=[m for m in root if m.get("Name")==name];assert len(rows)==1
     records[name]=rows[0]
 expected=[
-    ("ThrowForward","ThrowForwardV","2","throw_forward_a","424"),
-    ("ThrowThroughTheBack","ThrowThroughTheBackV","3","throw_through_the_back_a","426"),
+    ("ThrowForward","ThrowForwardV","2","2","3","424"),
+    ("ThrowThroughTheBack","ThrowThroughTheBackV","3","3","7","426"),
 ]
-for name,victim,frame,attacker,attack_id in expected:
-    row=records[name]
+for name,victim,frame,attacker_first,victim_first,attack_id in expected:
+    row=records[name];victim_row=records[victim]
+    assert row.get("FirstFrame")==attacker_first
+    assert victim_row.get("FirstFrame")==victim_first
     action=row.find("Actions/PlayAnimation")
     assert action is not None and action.get("Player")=="Enemy"
     assert (action.get("Animation"),action.get("Frame"))==(victim,frame)
+    assert Path(victim_row.get("FileName","")).stem==victim.lower().replace("v","_v")
     strike=row.find("Intervals/Interval[@ID='"+attack_id+"']")
     assert strike is not None and strike.get("Start")==strike.get("End")=="26"
     if name=="ThrowThroughTheBack":
@@ -43,31 +46,31 @@ def core(s):
       "fn begin_throw(a:&mut Actor,b:&mut Actor){a.anim.set(Move::Throw);b.anim.set(Move::Thrown);b.facing=-a.facing;b.x=(a.x+a.facing*45.).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);}",
       """fn source_throw_pair(clip:&str)->Option<(&'static str,&'static str,usize)>{
  match clip{
-  "throw_forward_a"=>Some(("throw_forward_v","ThrowForwardV",1)),
-  "armed_throw_forward_a"=>Some(("armed_throw_forward_v","ThrowForwardV",1)),
-  "throw_through_the_back_a"=>Some(("throw_through_the_back_v","ThrowThroughTheBackV",2)),
-  "armed_throw_through_the_back_a"=>Some(("armed_throw_through_the_back_v","ThrowThroughTheBackV",2)),
+  "throw_forward_a"=>Some(("throw_forward_v","ThrowForwardV",3,2)),
+  "armed_throw_forward_a"=>Some(("armed_throw_forward_v","ThrowForwardV",3,2)),
+  "throw_through_the_back_a"=>Some(("throw_through_the_back_v","ThrowThroughTheBackV",7,3)),
+  "armed_throw_through_the_back_a"=>Some(("armed_throw_through_the_back_v","ThrowThroughTheBackV",7,3)),
   _=>None,
  }
 }
 fn begin_throw(a:&mut Actor,b:&mut Actor){
  // Source Direction(Player=Enemy) is satisfied when the target faces the attacker.
- let through_back=(a.x-b.x)*b.facing>0.;
- let (attacker_clip,attacker_name,victim_clip)=match (through_back,a.weapon.armed()){
-  (false,false)=>("throw_forward_a","ThrowForward","throw_forward_v"),
-  (false,true)=>("armed_throw_forward_a","ThrowForward","armed_throw_forward_v"),
-  (true,false)=>("throw_through_the_back_a","ThrowThroughTheBack","throw_through_the_back_v"),
-  (true,true)=>("armed_throw_through_the_back_a","ThrowThroughTheBack","armed_throw_through_the_back_v"),
+ let through_back=(a.x-b.x)*b.facing>0.;if (b.x-a.x).abs()>1.0{a.facing=(b.x-a.x).signum();}
+ let (attacker_clip,attacker_name,victim_clip,attacker_first)=match (through_back,a.weapon.armed()){
+  (false,false)=>("throw_forward_a","ThrowForward","throw_forward_v",2),
+  (false,true)=>("armed_throw_forward_a","ThrowForward","armed_throw_forward_v",2),
+  (true,false)=>("throw_through_the_back_a","ThrowThroughTheBack","throw_through_the_back_v",3),
+  (true,true)=>("armed_throw_through_the_back_a","ThrowThroughTheBack","armed_throw_through_the_back_v",3),
  };
- a.react(Move::Throw,Some((attacker_clip,attacker_name)));
+ a.react(Move::Throw,Some((attacker_clip,attacker_name)));a.anim.tick=((attacker_first-1)*2) as u32;
  b.react(Move::Thrown,Some((victim_clip,"ThrowWait")));
  b.facing=-a.facing;b.x=(a.x+a.facing*45.).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);
 }
 fn throw_pair_trigger(a:&mut Actor,b:&mut Actor){
  if a.anim.action!=Move::Throw||b.anim.action!=Move::Thrown||
     !b.reaction.is_some_and(|(action,_,name)|action==Move::Thrown&&name=="ThrowWait"){return;}
- let Some((victim_clip,victim_name,frame))=source_throw_pair(a.clip())else{return;};
- if a.anim.frame()>=frame{b.react(Move::Thrown,Some((victim_clip,victim_name)));}
+ let Some((victim_clip,victim_name,victim_first,event_frame))=source_throw_pair(a.clip())else{return;};
+ if a.anim.frame()+1>=event_frame{b.react(Move::Thrown,Some((victim_clip,victim_name)));b.anim.tick=((victim_first-1)*2) as u32;}
 }""")
     s=rep(s,
       "if ff.boss191.pair.is_none(){throw_damage(a,b,&mut seed);throw_damage(b,a,&mut seed);}",
@@ -80,17 +83,18 @@ fn throw_pair_trigger(a:&mut Actor,b:&mut Actor){
   a.weapon=Weapon::Fists;a.x=0.;a.facing=1.;b.x=30.;b.facing=1.;
   begin_throw(a,b);
   assert_eq!(a.clip(),"throw_forward_a");assert_eq!(b.clip(),"throw_forward_v");
-  assert_eq!(b.reaction.unwrap().2,"ThrowWait");
-  a.anim.tick=2;throw_pair_trigger(a,b);
-  assert_eq!(b.reaction.unwrap().2,"ThrowForwardV");assert_eq!(b.anim.tick,0);
+  assert_eq!(a.anim.tick,2);assert_eq!(b.anim.tick,0);assert_eq!(b.reaction.unwrap().2,"ThrowWait");
+  throw_pair_trigger(a,b);
+  assert_eq!(b.reaction.unwrap().2,"ThrowForwardV");assert_eq!(b.anim.tick,4);
  }
  #[test]fn back_victim_waits_until_source_frame_three(){
   let mut f=Fight::default();let [a,b]=&mut f.actors;
   a.weapon=Weapon::Fists;a.x=0.;a.facing=1.;b.x=30.;b.facing=-1.;
   begin_throw(a,b);
   assert_eq!(a.clip(),"throw_through_the_back_a");assert_eq!(b.clip(),"throw_through_the_back_v");
+  assert_eq!(a.anim.tick,4);assert_eq!(b.anim.tick,0);
   a.anim.tick=2;throw_pair_trigger(a,b);assert_eq!(b.reaction.unwrap().2,"ThrowWait");
-  a.anim.tick=4;throw_pair_trigger(a,b);assert_eq!(b.reaction.unwrap().2,"ThrowThroughTheBackV");
+  a.anim.tick=4;throw_pair_trigger(a,b);assert_eq!(b.reaction.unwrap().2,"ThrowThroughTheBackV");assert_eq!(b.anim.tick,12);
  }
  #[test]fn armed_back_pair_uses_armed_source_clips(){
   let mut f=Fight::default();let [a,b]=&mut f.actors;
@@ -98,6 +102,7 @@ fn throw_pair_trigger(a:&mut Actor,b:&mut Actor){
   begin_throw(a,b);
   assert_eq!(a.clip(),"armed_throw_through_the_back_a");
   assert_eq!(b.clip(),"armed_throw_through_the_back_v");
+  assert_eq!(a.anim.tick,4);throw_pair_trigger(a,b);assert_eq!(b.anim.tick,12);
  }
 }
 '''

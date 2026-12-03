@@ -61,7 +61,7 @@ def rag(s):
 #[cfg(test)]mod source_recovery_predicate_tests{
  use super::*;
  #[test]fn native_lying_recovery_has_no_extra_delay(){
-  let p=original_stance(0.,1.);let mut r=Ragdoll::new_native(p,&p);
+  let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();let p=world_points(&db.clips["stance_idle"].frames[0],"stance_idle",0,0.,1.,0.);let mut r=Ragdoll::new_native(p,&p);
   r.phase=Phase::Lying;r.lying_ticks=0;r.age=179;r.delta_com.x=3.;r.delta_com.y=0.;
   assert!(r.ready_for_recovery());
   r.delta_com.x=3.01;assert!(!r.ready_for_recovery());
