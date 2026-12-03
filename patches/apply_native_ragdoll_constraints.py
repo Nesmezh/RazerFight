@@ -115,7 +115,7 @@ pub(crate) fn boundary(mut current:Vec3,previous:Vec3,collisible:bool,left:f32,r
  }
  #[test]fn floor_uses_penetration_not_constant_damping(){
   let prev=Vec3::ZERO;
-  assert_eq!(boundary(Vec3::new(6.,-5.,8.),prev,true,-100.,100.,0.2),Vec3::new(5.4,0.,7.2));
+  assert!(boundary(Vec3::new(6.,-5.,8.),prev,true,-100.,100.,0.2).distance(Vec3::new(5.4,0.,7.2))<1e-5);
   assert_eq!(boundary(Vec3::new(0.1,-5.,0.),prev,true,-100.,100.,0.2),Vec3::ZERO);
   assert_eq!(boundary(Vec3::new(3.,1.,4.),prev,true,-100.,100.,0.2),Vec3::new(3.,1.,4.));
  }
