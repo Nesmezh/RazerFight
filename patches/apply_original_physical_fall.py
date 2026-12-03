@@ -478,7 +478,8 @@ pub(crate) fn current_interval_block(a:&Actor)->Option<bool>{
 fn source_physical_fall_mod_blocked(a:&Actor,other:&Actor)->bool{
  a.status.boss.no_fall>0||
  crate::original_mod_namespace::titan_flag(a,other)||
- a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG)
+ a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG)||
+ other.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG)
 }
 fn source_physical_fall_allowed(a:&Actor,other:&Actor,event:&str,standard_skeleton:bool)->Option<bool>{
  if !a.enchants.is_empty()||!other.enchants.is_empty()||a.status.slow!=0||other.status.slow!=0{return None;}
@@ -497,7 +498,8 @@ fn source_physical_fall_allowed(a:&Actor,other:&Actor,event:&str,standard_skelet
   current_interval_unstable:unstable,current_interval_block:block_interval,
   whirl_effect_physical_fall:whirl,physical_fall_block:physical_block,
   mod_titan:crate::original_mod_namespace::titan_flag(a,other),
-  mod_no_move:a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG),
+  mod_no_move:a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG)||
+   other.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG),
   standard_skeleton,armor:a.armor_id.as_str(),
  }))
 }
@@ -794,6 +796,7 @@ report = {
         "Original 13 body colliders remain available against an already-active native Ragdoll for source-gated repeat hits",
         "AnimationEnd ThrowFall is dispatched for all ten original ThrowFall template moves and selects StandupAfterThrowFall at FirstFrame 30 with NPivot X|Z alignment",
         "StandupAfterThrowFall Recovery invulnerability is read from the original End=40 interval; defeated fighters remain in the final ThrowFall pose",
+        "PERK_NO_MOVE registers the original Raid_Bosses MOD_NO_MOVE namespace flag at round start; the PhysicalFall predicate checks both fighters",
     ],
     "after_throw_recovery": {
         "move": after_throw_data["move_name"],
@@ -807,9 +810,9 @@ report = {
     "limitations": [
         "The generic PhysicalAfterThrow branch referenced by Standup/StandupBack remains unresolved; only the explicit StandupAfterThrowFall animation-end path is wired",
         "The source ModExpires Player=Me Name=ThornHit event is retained as evidence but not wired; its PERK_RULE_THORNS producer is a non-transfer trial rule",
-        "The exact native path is limited to verified standard-skeleton contacts with no active enchantments or slow effects; this is the only path where the unbound WhirlEffectPhysicalFall producers cannot be active",
+        "The exact native path is limited to verified standard-skeleton contacts with no active enchantments or slow effects; WhirlEffectPhysicalFall producer contexts remain outside this path",
         "PhysicalFallBlock is mapped only from the already-supported no-fall timer producers; other area, Wrath, Chaos and boss ModFlag producers remain unbound",
-        "MOD_NO_MOVE remains an exact source lookup, but its PERK_NO_MOVE producer is absent from the transferred runtime database and is not fabricated",
+        "Only the original PERK_NO_MOVE producer is connected for Raid_Bosses MOD_NO_MOVE; other namespace producers remain unbound",
         "No Android on-device trajectory comparison has been performed",
     ],
 }
