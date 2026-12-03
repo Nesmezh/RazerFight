@@ -56,7 +56,7 @@ fn begin_throw(a:&mut Actor,b:&mut Actor){
  let (attacker_clip,attacker_name,victim_clip)=match (through_back,a.weapon.armed()){
   (false,false)=>("throw_forward_a","ThrowForward","throw_forward_v"),
   (false,true)=>("armed_throw_forward_a","ThrowForward","armed_throw_forward_v"),
-  (true,false)=>("throw_through_the_back_a","ThrowThroughTheBack","throw_through_the_back_a"),
+  (true,false)=>("throw_through_the_back_a","ThrowThroughTheBack","throw_through_the_back_v"),
   (true,true)=>("armed_throw_through_the_back_a","ThrowThroughTheBack","armed_throw_through_the_back_v"),
  };
  a.react(Move::Throw,Some((attacker_clip,attacker_name)));
