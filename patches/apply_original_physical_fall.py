@@ -393,26 +393,6 @@ fn source_physical_fall_allowed(a:&Actor,other:&Actor,event:&str,standard_skelet
         'if a.armor_id=="BODY_GATEKEEPER"||a.motion.ragdoll.as_ref().is_some_and(|r|!r.native_physical())||\n     crate::boss::flight(a)||crate::boss_geometry::active(a){return None}',
         "allow original body-edge contacts only for native Ragdoll repeats",
     )
-    old_native = r'''pub(crate) fn physical_hit_native(a:&mut Actor,lib:&Library,dir:f32,imp:[f32;3],edge:usize,point:Vec2,event:&str)->bool{
- if a.armor_id=="BODY_GATEKEEPER"||crate::boss::no_fall(a)||crate::boss_geometry::active(a)||
-    a.anim.action==Move::Thrown||!crate::original_physical_solver::supports_body(edge){return false}
- let should=a.motion.ragdoll.is_some()||a.hp<=0.||event=="Physycal"||event=="Physical"||unstable(a);
- if !should{return false}
- let impulse=crate::original_edge_contact::impulse(imp,dir,Vec3::ONE);
- if let Some(r)=&mut a.motion.ragdoll{
-  // Existing legacy falls keep their old integration mode; never switch
-  // a partially advanced solver's time convention mid-flight.
-  if !r.native_physical(){return false}
-  return r.kick_edge(edge,point,impulse);
- }
- let world=current_world(a,lib);
- let velocity=history_velocity(a,&world);
- let old=std::array::from_fn(|i|world[i]-velocity[i]*crate::transition::DT);
- let mut r=ragdoll::Ragdoll::new_native(world,&old);
- if !r.kick_edge(edge,point,impulse){return false}
- a.anim=crate::animation::Animator{action:Move::Fall,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;
- a.motion.elevation=0.;a.motion.vertical_speed=0.;a.push=0.;a.x=r.x();a.motion.ragdoll=Some(r);a.motion.blend=None;true
-}'''
     new_native = r'''/// Some(false) means the source predicate was evaluated and rejected the
 /// PhysicalFall move; None means this actor/contact is outside the verified
 /// standard-skeleton/native-contact path and the existing fallback remains.
@@ -432,7 +412,24 @@ pub(crate) fn physical_hit_native(a:&mut Actor,other:&Actor,lib:&Library,dir:f32
  a.anim=crate::animation::Animator{action:Move::Fall,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;
  a.motion.elevation=0.;a.motion.vertical_speed=0.;a.push=0.;a.x=r.x();a.motion.ragdoll=Some(r);a.motion.blend=None;Some(true)
 }'''
-    s = replace_once(s, old_native, new_native, "replace reconstructed PhysicalFall gate with source predicate")
+    def replace_rust_fn(source, marker, replacement, label):
+        start = source.find(marker)
+        if start < 0:
+            raise SystemExit(f"{label}: function marker not found: {marker}")
+        brace = source.find("{", start)
+        if brace < 0:
+            raise SystemExit(f"{label}: function body not found")
+        depth = 0
+        for index in range(brace, len(source)):
+            if source[index] == "{":
+                depth += 1
+            elif source[index] == "}":
+                depth -= 1
+                if depth == 0:
+                    return source[:start] + replacement + source[index + 1:]
+        raise SystemExit(f"{label}: unbalanced function body")
+    s = replace_rust_fn(s, "pub(crate) fn physical_hit_native(", new_native,
+                        "replace source PhysicalFall native hit function")
     source_wrapper = r'''pub(crate) fn physical_hit_source(a:&mut Actor,other:&Actor,lib:&Library,dir:f32,imp:[f32;3],point:Option<Vec2>,event:&str,blocked:bool)->bool{
  if source_physical_fall_mod_blocked(a,other){return false;}
  // Legacy Ragdolls keep their existing solver until their source body-edge
