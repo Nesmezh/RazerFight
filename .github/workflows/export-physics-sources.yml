@@ -1,5 +1,8 @@
 name: Export Preview 39 physics sources
 on:
+  push:
+    branches: [physics-source-inspection]
+    paths: ['.github/workflows/export-physics-sources.yml']
   workflow_dispatch:
 permissions:
   contents: write
