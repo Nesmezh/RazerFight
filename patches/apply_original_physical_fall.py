@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Bind the original PhysicalFall condition tree and its source template lookup.
 # CI validation branch: no runtime behavior change.
+# Trigger a fresh PR validation after the source-package default fix.
 
 All predicates are validated against the exact moves.xml in the supplied APK.
 Only the already-supported standard-skeleton/native-contact path is enabled;
