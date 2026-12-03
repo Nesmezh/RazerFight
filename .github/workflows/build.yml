@@ -324,6 +324,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_source_combat_pacing.py"
+      - name: Recover original AI tables and native tactic factors
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_ai.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -339,6 +343,8 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/original_battle_hud_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_stick_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/source_combat_pacing_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_ai_native_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_ai_table_index.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
