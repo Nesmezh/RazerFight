@@ -503,6 +503,31 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_ui_scene_graph.json
             ${{ steps.prepare.outputs.dir }}/source_data/original_ui_scene_files.zip
+            ${{ steps.prepare.outputs.dir }}/src/prefight.rs
+            ${{ steps.prepare.outputs.dir }}/src/menu_equipment.rs
+            ${{ steps.prepare.outputs.dir }}/src/menu_source.rs
+            ${{ steps.prepare.outputs.dir }}/src/menu_fidelity.rs
+            ${{ steps.prepare.outputs.dir }}/src/source_ui.rs
+            ${{ steps.prepare.outputs.dir }}/assets/data/prefight_portraits.json
+            ${{ steps.prepare.outputs.dir }}/assets/data/original_battle_hud.json
+            ${{ steps.prepare.outputs.dir }}/assets/data/ui20_panels.json
+            ${{ steps.prepare.outputs.dir }}/assets/data/ui20_source_geometry.json
+            ${{ steps.prepare.outputs.dir }}/assets/data/original_ui3_plans.json
+            ${{ steps.prepare.outputs.dir }}/analysis/ui_import_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_rect_transforms.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_equipment_ui_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_battle_hud_report.json
+            ${{ steps.prepare.outputs.dir }}/assets/original_ui/ShopPieces.*.png
+            ${{ steps.prepare.outputs.dir }}/assets/original_ui/ShopButtons1.*.png
+            ${{ steps.prepare.outputs.dir }}/assets/original_ui/ShopButtons2.*.png
+            ${{ steps.prepare.outputs.dir }}/assets/original_ui/CommonButtons.*.png
+            ${{ steps.prepare.outputs.dir }}/assets/original_ui/CommonScrolls.*.png
+            ${{ steps.prepare.outputs.dir }}/assets/original_ui/MiscSprites.star.png
+            ${{ steps.prepare.outputs.dir }}/assets/original_ui/VS_Fon.img.png
+            ${{ steps.prepare.outputs.dir }}/assets/original_ui/VSScreen.VS.png
+            ${{ steps.prepare.outputs.dir }}/assets/original_ui/ui3/Stripe.left.png
+            ${{ steps.prepare.outputs.dir }}/assets/original_ui/ui3/Stripe.right.png
+            ${{ steps.prepare.outputs.dir }}/assets/original_ui/FightPause.*.png
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
       - name: Report exact map resource recovery and free original APK storage
