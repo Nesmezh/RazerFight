@@ -15,8 +15,8 @@ for name in ("ThrowForward","ThrowThroughTheBack"):
     rows=[m for m in root if m.get("Name")==name];assert len(rows)==1
     records[name]=rows[0]
 expected=[
-    ("ThrowForward","throw_forward_v","2","throw_forward_a","424"),
-    ("ThrowThroughTheBack","throw_through_the_back_v","3","throw_through_the_back_a","426"),
+    ("ThrowForward","ThrowForwardV","2","throw_forward_a","424"),
+    ("ThrowThroughTheBack","ThrowThroughTheBackV","3","throw_through_the_back_a","426"),
 ]
 for name,victim,frame,attacker,attack_id in expected:
     row=records[name]
