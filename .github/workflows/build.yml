@@ -457,10 +457,6 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_source_throw_pair.py"
-      - name: Restore original PhysicalFall conditions from APK
-        if: steps.prepare.outputs.ready == 'true'
-        working-directory: ${{ steps.prepare.outputs.dir }}
-        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_physical_fall.py"
       - name: Recover source Chaos System time action handlers
         if: steps.prepare.outputs.ready == 'true' && inputs.experimental_chaos == true
         working-directory: ${{ steps.prepare.outputs.dir }}
@@ -473,6 +469,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true' && inputs.experimental_chaos == true
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_chaos_selection.py"
+      - name: Restore original PhysicalFall conditions from APK
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_physical_fall.py"
       - name: Report exact map resource recovery and free original APK storage
         if: always() && steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
