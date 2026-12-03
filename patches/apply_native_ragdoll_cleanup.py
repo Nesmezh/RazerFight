@@ -37,8 +37,8 @@ def clean_ragdoll(s):
  start=s.index("#[derive(Clone,Copy,Debug)]struct SelfPair")
  end=s.index("/// Exact X/Y from the existing interpolated render pose",start)
  s=s[:start]+s[end:]
- old='fn shapes()->&\\'static [Shape]{static S:OnceLock<Vec<Shape>>=OnceLock::new();S.get_or_init(||{let mut s:Vec<_>=data().colliders.iter().map(|c|Shape{a:c.a,b:c.b,m1:c.margin1,m2:c.margin2,r:c.radius}).collect();for (a,b,r) in [(2,4,5.),(4,6,4.),(6,8,3.),(3,5,5.),(5,7,4.),(7,9,3.)]{s.push(Shape{a,b,m1:0.1,m2:0.1,r});}s})}'
- new='fn shapes()->&\\'static [Shape]{static S:OnceLock<Vec<Shape>>=OnceLock::new();S.get_or_init(||data().colliders.iter().map(|c|Shape{a:c.a,b:c.b,m1:c.margin1,m2:c.margin2,r:c.radius}).collect())}'
+ old="fn shapes()->&'static [Shape]{static S:OnceLock<Vec<Shape>>=OnceLock::new();S.get_or_init(||{let mut s:Vec<_>=data().colliders.iter().map(|c|Shape{a:c.a,b:c.b,m1:c.margin1,m2:c.margin2,r:c.radius}).collect();for (a,b,r) in [(2,4,5.),(4,6,4.),(6,8,3.),(3,5,5.),(5,7,4.),(7,9,3.)]{s.push(Shape{a,b,m1:0.1,m2:0.1,r});}s})}"
+ new="fn shapes()->&'static [Shape]{static S:OnceLock<Vec<Shape>>=OnceLock::new();S.get_or_init(||data().colliders.iter().map(|c|Shape{a:c.a,b:c.b,m1:c.margin1,m2:c.margin2,r:c.radius}).collect())}"
  s=rep(s,old,new)
  s=rep(s,"            let sweep_start=self.points;\n","")
  s=rep(s,"self_contacts(&mut self.points,&sweep_start,&mut self.self_pairs,release);","")
