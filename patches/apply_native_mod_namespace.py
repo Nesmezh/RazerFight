@@ -45,6 +45,11 @@ for name in ("PERK_ITU_PURPLE_CUT","PERK_TIME_SHIFT_SET_TIME_SHIFTER"):
  assert perk is not None
  assert any(c.get("Name")=="MOD_TITAN" and c.get("Namespace")=="Titans_namespace" and c.get("Not")=="1"
  for c in perk.iter("ModExists"))
+no_move=root.find(".//Perk[@Name='PERK_NO_MOVE']")
+assert no_move is not None
+assert any(t.find("Events/RoundStageStart[@Name='Fight']") is not None and
+ t.find("Actions/ModFlag[@Name='MOD_NO_MOVE'][@Namespace='Raid_Bosses']") is not None
+ for t in no_move.findall("Trigger"))
 def rep(s,a,b):
  n=s.count(a)
  if n!=1:raise RuntimeError(f"Expected one anchor, found {n}: {a[:140]!r}")
@@ -57,6 +62,8 @@ def edit(path,fn):
 use std::collections::BTreeMap;
 pub(crate) const TITAN_NAMESPACE:&str="Titans_namespace";
 pub(crate) const TITAN_FLAG:&str="MOD_TITAN";
+pub(crate) const NO_MOVE_NAMESPACE:&str="Raid_Bosses";
+pub(crate) const NO_MOVE_FLAG:&str="MOD_NO_MOVE";
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub(crate) struct Entry{id:u64,name:&'static str,marked:bool}
 #[derive(Clone,Debug,Default)]
@@ -137,6 +144,15 @@ pub(crate) fn titan_flag(a:&crate::core::Actor,b:&crate::core::Actor)->bool{
   let _=enchant::hit(a,b,1.,Source::Magic,false,false,&mut f.rng);
   assert_eq!(b.status.slow,0);assert_eq!(b.status.native_clock.multiplier(),1);
  }
+ #[test]fn no_move_round_start_registers_original_raid_flag(){
+  use crate::{core::Fight,enchant::{self,Ref}};
+  let mut f=Fight::default();let [a,b]=&mut f.actors;
+  a.enchants.clear();b.enchants.clear();
+  a.enchants.push(enchant::compile(&Ref{id:"PERK_NO_MOVE".into(),params:Default::default()}).expect("original PERK_NO_MOVE"));
+  enchant::init_round(a);enchant::init_round(b);
+  assert!(a.status.native_mod_namespace.exists(NO_MOVE_NAMESPACE,NO_MOVE_FLAG));
+  assert!(!b.status.native_mod_namespace.exists(NO_MOVE_NAMESPACE,NO_MOVE_FLAG));
+ }
 }
 ''',encoding="utf-8")
 edit("src/lib.rs",lambda s:rep(s,"mod original_mod_lifetime;","mod original_mod_lifetime;\n#[allow(dead_code)] mod original_mod_namespace;"))
@@ -144,7 +160,7 @@ def enchant(s):
  s=rep(s,"pub(crate) native_clock:crate::original_animation_clock_live::Effects,",
  "pub(crate) native_clock:crate::original_animation_clock_live::Effects,pub(crate) native_mod_namespace:crate::original_mod_namespace::Registry,")
  s=rep(s,"crate::boss::init(a);for id in extras()",
- "crate::boss::init(a);if crate::boss::has(a,\"PERK_TITAN\"){a.status.native_mod_namespace.register(crate::original_mod_namespace::TITAN_NAMESPACE,crate::original_mod_namespace::TITAN_FLAG);}for id in extras()")
+ "crate::boss::init(a);if crate::boss::has(a,\"PERK_TITAN\"){a.status.native_mod_namespace.register(crate::original_mod_namespace::TITAN_NAMESPACE,crate::original_mod_namespace::TITAN_FLAG);}if crate::boss::has(a,\"PERK_NO_MOVE\"){a.status.native_mod_namespace.register(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG);}for id in extras()")
  return s
 edit("src/enchant.rs",enchant)
 # Keep other unmigrated legacy checks and the coarse slow guard.
@@ -155,7 +171,7 @@ edit("src/mythic_extra.rs",lambda s:rep(s,'&&!crate::boss::has(b,"PERK_TITAN"){b
 report={"native_sha256":SHA,"source_xml_sha256":hashlib.sha256(raw).hexdigest(),
  "regions":[{"address":hex(a),"length":n,"sha256":h} for a,n,h in regions],
  "mapping":{"register":"GHMAEADPINP 0x3455f70","remove":"EPCHFKNHFKH 0x3456b1c","get_list":"NNNCOACHCNC 0x3456ffc","exists":"LHMOEHKBIPD 0x3457c90","clear_mark":"GNMDBKCKABK 0x3272ad8"},
- "live_scope":"PERK_TITAN namespaced flag at existing main fighter round initialization; TimeShift and Itu query both main fighter registries",
+ "live_scope":"PERK_TITAN and PERK_NO_MOVE namespaced flags at original round-start boundary; TimeShift and Itu query both main fighter registries",
  "limitations":["Per-actor registry storage aggregated for the two main fighters is a Rust adapter, not IL2CPP static object layout","Round init is the existing port boundary for source Fight event","Other namespace producers, generic namespace ClearMods dispatch, local event payload registry and all unsupported SlowModel triggers remain unbound","No new trial rules; no claim of Android timing parity"]}
 (R/"analysis/native_mod_namespace_report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
 print("Native global modifier registry: exact namespace list operations and original Titan flag bound")
