@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Source-bound battle layout: original RectTransforms, artwork and profile references.
+Preserve profile serialization and the separate VS/FIGHT intro. No synthetic sprites."""
+import json, os, re
+from pathlib import Path
+import xml.etree.ElementTree as ET
+R=Path(os.environ.get("PROJECT_DIR",".")).resolve()
+def edit(path,fn):
+ p=R/path;s=p.read_text(encoding="utf-8");v=fn(s);assert v!=s,path;p.write_text(v,encoding="utf-8")
+def rep(s,a,b):
+ assert s.count(a)==1,(a[:150],s.count(a))
+ return s.replace(a,b,1)
+def line_remove(s,prefix):
+ lines=s.splitlines(keepends=True)
+ assert sum(x.startswith(prefix) for x in lines)==1,prefix
+ return "".join(x for x in lines if not x.startswith(prefix))
+
+# Exact source geometry retained from the APK's GameController and ViewerFight.
+raw=json.loads((R/"analysis/original_rect_transforms.json").read_text())
+groups={g["source"].split("/")[-1]:{x["path_id"]:x for x in g["rect_transforms"]} for g in raw}
+control=groups["417ae4247a7074cffa8214cf1165bb6b"]
+hud=groups["b11ce08164ff9cc48bb528b55f14a4fa"]
+assert control[49]["size_delta"]==[620,620] and control[46]["size_delta"]==[300,300]
+assert all(control[i]["size_delta"][0]==control[i]["size_delta"][1] for i in [44,48,55,57,60])
+assert hud[85]["name"]=="Avatar_right" and hud[100]["name"]=="Avatar_left"
+W,H=2730.,1536.
+def bounds(group,i):
+ x=group[i];p=x["parent"]
+ px,py,pw,ph=bounds(group,p[1]) if p[0]==0 and p[1] in group else (0.,0.,W,H)
+ a,b=x["anchor_min"],x["anchor_max"];v=x["pivot"];o=x["anchored_position"];d=x["size_delta"]
+ w=pw*(b[0]-a[0])+d[0];h=ph*(b[1]-a[1])+d[1]
+ xx=px+pw*(a[0]+(b[0]-a[0])*v[0])+o[0]-w*v[0]
+ yy=py+ph*(a[1]+(b[1]-a[1])*v[1])+o[1]-h*v[1]
+ return xx,yy,w,h
+def rect(group,i):
+ x,y,w,h=bounds(group,i);return [x/W,(H-y-h)/H,w/W,h/H]
+# The original user selection is a source XML record, not a hardcoded display name.
+users=ET.parse(R/"source_data/config/usersDefault.xml")
+player=next(e for e in users.iter("Warrior") if e.get("FirstName") and e.get("Avatar"))
+report=json.loads((R/"analysis/ui_import_report.json").read_text())
+sprites=report["sprites"]
+avatars={k[len("mod.Users."):]:v["file"] for k,v in sprites.items() if k.startswith("mod.Users.") and (R/"assets"/v["file"]).is_file()}
+assert avatars and player.get("Avatar") in avatars
+assets={"avatars":avatars,"player_name":player.get("FirstName"),"player_avatar":player.get("Avatar"),"portrait_rects":[rect(hud,100),rect(hud,85)]}
+(R/"assets/data/original_battle_hud.json").write_text(json.dumps(assets,ensure_ascii=False,indent=2),encoding="utf-8")
+def geometry(s):
+ s=rep(s,"pub const ALL: [Self; 8] = [Self::Joystick, Self::Punch, Self::Kick, Self::Ranged, Self::Magic, Self::Pause, Self::Roll, Self::Grab];","pub const ALL: [Self; 6] = [Self::Joystick, Self::Punch, Self::Kick, Self::Ranged, Self::Magic, Self::Pause];\n    const LEGACY: [Self; 8] = [Self::Joystick, Self::Punch, Self::Kick, Self::Ranged, Self::Magic, Self::Pause, Self::Roll, Self::Grab];")
+ s=rep(s,"buttons:ControlId::ALL.map","buttons:ControlId::LEGACY.map")
+ # Preserve old saved layout's eight entries; old roll/grab targets no longer participate.
+ s=rep(s,"pub fn center(r:[f32;4])->Vec2",'''pub const SOURCE_ASPECT:f32=2730./1536.;
+/// One uniform scale in pixels. Original anchors: joystick left/bottom,
+/// attacks right/bottom, pause center/top. No independent X/Y stretching.
+pub fn responsive([x,y,w,h]:[f32;4],aspect:f32,ax:f32,ay:f32)->[f32;4]{
+ let aspect=if aspect.is_finite()&&aspect>0.{aspect}else{SOURCE_ASPECT};
+ let sx=(SOURCE_ASPECT/aspect).min(1.);let sy=(aspect/SOURCE_ASPECT).min(1.);
+ [ax+(x-ax)*sx,ay+(y-ay)*sy,w*sx,h*sy]
+}
+fn anchors(id:ControlId)->(f32,f32){match id{ControlId::Joystick=>(0.,1.),ControlId::Pause=>(0.5,0.),_=>(1.,1.)}}
+pub fn adapt(id:ControlId,r:[f32;4],aspect:f32)->[f32;4]{let(a,b)=anchors(id);responsive(r,aspect,a,b)}
+pub fn center(r:[f32;4])->Vec2''')
+ s=rep(s,"    fn clean_one(&mut self,id:ControlId) {",'''    pub fn rect_for(&self,id:ControlId,aspect:f32)->[f32;4]{adapt(id,self.rect(id),aspect)}
+    pub fn hit_for(&self,id:ControlId,aspect:f32)->[f32;4]{adapt(id,self.hit(id),aspect)}
+    pub fn counter_for(&self,id:ControlId,aspect:f32)->[f32;4]{adapt(id,self.counter_rect(id),aspect)}
+    pub fn stick_for(&self,dir:Vec2,aspect:f32)->[f32;4]{adapt(ControlId::Joystick,self.stick_at(dir),aspect)}
+    pub fn pick_for(&self,p:Vec2,aspect:f32)->Option<ControlId>{
+      ControlId::ALL.into_iter().filter(|id|contains(self.hit_for(*id,aspect),p)).min_by(|a,b|{
+        let score=|id|{let r=self.hit_for(id,aspect);((p-center(r))/Vec2::new(r[2],r[3])).length_squared()};score(*a).total_cmp(&score(*b))
+      })
+    }
+    fn clean_one(&mut self,id:ControlId) {''')
+ s+=r'''
+#[cfg(test)]mod original_battle_geometry_tests{
+ use super::*;
+ #[test]fn buttons_remain_round_and_touch_matches_at_phone_aspects(){
+  let l=ControlLayout::default();
+  for a in [4./3.,16./9.,19.5/9.,20./9.,21./9.]{
+   for id in ControlId::ALL{
+    let r=l.rect_for(id,a);
+    assert!((r[2]*a-r[3]).abs()<0.001,"{id:?} {a} {r:?}");
+    assert_eq!(l.pick_for(center(r),a),Some(id));
+   }
+   let r=l.stick_for(Vec2::ZERO,a);assert!((r[2]*a-r[3]).abs()<0.001);
+  }
+ }
+ #[test]fn retired_buttons_are_not_touch_targets(){let l=ControlLayout::default();for id in [ControlId::Roll,ControlId::Grab]{assert_ne!(l.pick(center(l.rect(id))),Some(id));}}
+}
+'''
+ return s
+edit("src/control_layout.rs",geometry)
+def input_patch(s):
+ s=rep(s,"layout.pick(t.position()/scale)","layout.pick_for(t.position()/scale,scale.x/scale.y)")
+ s=rep(s,"let r=layout.rect(id);","let r=layout.rect_for(id,scale.x/scale.y);")
+ # Route the original movement pad into the existing port moves; no separate buttons.
+ # Native gesture timing is not decoded: down-diagonal roll, toward+attack at grab range.
+ s=rep(s,"    c.since_punch=",'''    if c.joystick_touch.is_some(){
+      let d=c.joystick;
+      let toward=d.x*fight.actors[0].facing>0.3;
+      if toward&&c.punch&&!c.last_punch&&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){c.grab=true;}
+      if d.y>0.3&&d.x.abs()>0.3&&!c.punch&&!c.kick{c.roll=true;}
+    }
+    c.since_punch=''')
+ return s
+edit("src/input.rs",input_patch)
+def battle(s):
+ s=rep(s,"use bevy::prelude::*;","use bevy::{prelude::*,window::PrimaryWindow};\nuse serde::Deserialize;\nuse std::{collections::BTreeMap,sync::OnceLock};")
+ s=rep(s,"#[derive(Component)]pub struct Health",'''#[derive(Deserialize)]struct BattleSource{avatars:BTreeMap<String,String>,player_name:String,player_avatar:String,portrait_rects:[[f32;4];2]}
+fn source()->&'static BattleSource{static D:OnceLock<BattleSource>=OnceLock::new();D.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_battle_hud.json")).expect("original battle HUD source"))}
+#[derive(Component)]pub struct HudRect([f32;4]);
+#[derive(Component)]pub struct Portrait(usize);
+#[derive(Component)]pub struct PlayerName;
+fn aspect(w:&Query<&Window,With<PrimaryWindow>>)->f32{w.single().ok().filter(|w|w.height()>0.).map(|w|w.width()/w.height()).unwrap_or(cl::SOURCE_ASPECT)}
+pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect,&mut Node)>){let a=aspect(&w);for (r,mut n) in &mut q{cl::apply(&mut n,cl::responsive(r.0,a,0.5,0.));}}
+#[derive(Component)]pub struct Health''')
+ s=rep(s,'commands.spawn((FightUi,n,ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))))','commands.spawn((FightUi,HudRect(layout::rect(id)),n,ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))}))')
+ s=rep(s,'ImageNode::new(server.load("original_ui/FightUI.HealthBar_Full.png")),Health(i)','ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Full.png"))},Health(i)')
+ s=rep(s,'FightUi,RoundHud(i),layout::node(id)','FightUi,HudRect(layout::rect(id)),RoundHud(i),layout::node(id)')
+ s=line_remove(s,' for (i,id) in [(0,"health_left"),(1,"health_right")]{let [x,y,w,h]')
+ s=rep(s,'commands.spawn((FightUi,StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));commands.spawn((FightUi,StyleNameHud(i),ImageNode{color:Color::NONE,..ImageNode::new(server.load("original_ui/FightUI.Hard.png"))},layout::node(&format!("style_name_{side}"))));commands.spawn((FightUi,ComboHud(i),Text::new(""),TextFont{font_size:22.,..default()},TextColor(Color::WHITE),layout::node(&format!("combo_{side}"))));','commands.spawn((FightUi,HudRect(layout::rect(&format!("style_{side}"))),StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));')
+ s=rep(s,'label(&mut commands,"SHADOW","name_left",20.);','''let mut player_node=layout::node("name_left");player_node.justify_content=JustifyContent::Center;player_node.align_items=AlignItems::Center;
+ commands.spawn((FightUi,HudRect(layout::rect("name_left")),player_node)).with_child((PlayerName,Text::new(""),TextFont{font_size:20.,..default()},crate::fonts::SourceFont::new("b11ce08164ff9cc48bb528b55f14a4fa:90",None),TextColor(Color::WHITE)));
+ for (i,r) in source().portrait_rects.iter().copied().enumerate(){let mut n=cl::node(r);n.display=Display::None;commands.spawn((FightUi,HudRect(r),Portrait(i),n,ImageNode::default(),GlobalZIndex(2),bevy::ui::FocusPolicy::Pass));}''')
+ s=rep(s,'commands.spawn((FightUi,name_node))','commands.spawn((FightUi,HudRect(layout::rect("name_right")),name_node))')
+ s=rep(s,'commands.spawn((FightUi,timer_node))','commands.spawn((FightUi,HudRect([layout::rect("timer")[0],0.,layout::rect("timer")[2],0.10]),timer_node))')
+ s=line_remove(s,' commands.spawn((FightUi,Node{position_type:PositionType::Absolute,left:Val::Percent(35.)')
+ s=line_remove(s,' for id in [ControlId::Roll,ControlId::Grab]')
+ s=rep(s,'**text=if f.ended{f.message.clone()}else if f.ready{f.message.clone()}else{String::new()};','text.0.clear();')
+ # The original source includes actual player/boss avatars; do not choose a generic portrait when absent.
+ s=rep(s,'pub fn control_art(','''pub fn original_identity(s:Res<crate::campaign::Session>,c:Res<crate::content::Content>,server:Res<AssetServer>,mut names:Query<&mut Text,With<PlayerName>>,mut portraits:Query<(&Portrait,&mut ImageNode,&mut Node)>,mut health:Query<(&Health,&mut ImageNode),Without<Portrait>>){
+ if !s.is_changed()&&!c.is_changed(){return;}
+ let data=source();
+ for mut t in &mut names{**t=c.tr(&data.player_name);}
+ let stage=s.stage.and_then(|i|c.fights.get(i));
+ let opponent=stage.and_then(|f|f.warriors.first()).and_then(|w|w.attrs.get("Avatar")).map(String::as_str);
+ for (p,mut img,mut n) in &mut portraits{
+  let key=if p.0==0{Some(data.player_avatar.as_str())}else{opponent};
+  let file=key.and_then(|k|data.avatars.get(k));
+  n.display=if let Some(file)=file{img.image=server.load(file.clone());Display::Flex}else{Display::None};
+ }
+ for (h,mut img) in &mut health{let blue=h.0==1&&stage.is_some_and(|f|f.kind=="BOSSES_REPLAYABLE");let file=if blue{"original_ui/FightUI.HealthBarBlue_Full.png"}else{"original_ui/FightUI.HealthBar_Full.png"};img.image=server.load(file);}
+}
+pub fn control_art(''')
+ s=rep(s,'pub fn joystick_art(c:Res<Controls>,','pub fn joystick_art(w:Query<&Window,With<PrimaryWindow>>,c:Res<Controls>,')
+ s=rep(s,'p.control_layout.stick_at(c.joystick)','p.control_layout.stick_for(c.joystick,aspect(&w))')
+ s=rep(s,'pub fn control_positions(p:Res<crate::profile::Profile>,','pub fn control_positions(w:Query<&Window,With<PrimaryWindow>>,p:Res<crate::profile::Profile>,')
+ s=rep(s,' if !p.is_changed(){return;}let d=&p.control_layout;',' let a=aspect(&w);let d=&p.control_layout;')
+ s=rep(s,'d.counter_rect(a.0)','d.counter_for(a.0,aspect(&w))')
+ s=rep(s,'d.rect(a.0)','d.rect_for(a.0,aspect(&w))')
+ # Do not show artificial charge percentages; the original assets supply the ready icon.
+ s=rep(s,'**t=format!("{}%",f.actors[0].charge*100/360);','t.0.clear();')
+ return s
+edit("src/ui.rs",battle)
+def editor(s):
+ s=rep(s,"e.draft.pick(local)","e.draft.pick_for(local,size.x*VIEW[2]/(size.y*VIEW[3]))")
+ s=rep(s,"pub fn sync(s:Res<Session>","pub fn sync(w:Query<&Window,With<PrimaryWindow>>,s:Res<Session>")
+ s=rep(s,"if s.screen!=Screen::ControlSettings||(!s.is_changed()&&!p.is_changed()&&!e.is_changed()){return;}let d=","if s.screen!=Screen::ControlSettings{return;}let aspect=w.single().ok().filter(|w|w.height()>0.).map(|w|w.width()*VIEW[2]/(w.height()*VIEW[3])).unwrap_or(l::SOURCE_ASPECT);let d=")
+ s=rep(s,"if a.1{d.stick()}else{d.rect(a.0)}","if a.1{d.stick_for(Vec2::ZERO,aspect)}else{d.rect_for(a.0,aspect)}")
+ s=rep(s,"d.hit(o.0)","d.hit_for(o.0,aspect)")
+ s=rep(s,"d.counter_rect(a.0)","d.counter_for(a.0,aspect)")
+ # Drag input is in displayed coordinates; undo the same anchor transform before saving.
+ s=rep(s,"let offset=Vec2::from_array(e.draft.get(id).center)-local;","let offset=Vec2::from_array(e.draft.get(id).center)-l::unadapt_point(id,local,size.x*VIEW[2]/(size.y*VIEW[3]));")
+ s=rep(s,"e.draft.move_to(id,to_view(pos)+offset)","e.draft.move_to(id,l::unadapt_point(id,to_view(pos),size.x*VIEW[2]/(size.y*VIEW[3]))+offset)")
+ s=rep(s,'(ControlId::Magic,"100%")','(ControlId::Magic,"")')
+ return s
+edit("src/control_editor.rs",editor)
+edit("src/control_layout.rs",lambda s:rep(s,"pub fn center(r:[f32;4])->Vec2",'''pub fn unadapt_point(id:ControlId,p:Vec2,aspect:f32)->Vec2{
+ let aspect=if aspect.is_finite()&&aspect>0.{aspect}else{SOURCE_ASPECT};
+ let (ax,ay)=anchors(id);let a=Vec2::new(ax,ay);
+ a+(p-a)/Vec2::new((SOURCE_ASPECT/aspect).min(1.),(aspect/SOURCE_ASPECT).min(1.))
+}
+pub fn center(r:[f32;4])->Vec2'''))
+edit("src/lib.rs",lambda s:rep(s,"ui::control_positions,ui::joystick_art","ui::control_positions,ui::joystick_art,ui::responsive_hud,ui::original_identity"))
+(R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
+ "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
+ "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
+ "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","no in-fight status/combo/style-name/mythic-name overlays","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
+ "limitations":["Native joystick gesture timing not recovered: diagonal down movement and close directional punch are port bindings","Avatar matching requires an exact source Avatar key","Raid charge action and native progress animations are not recovered in this overlay","No Android screenshot comparison yet"]
+},ensure_ascii=False,indent=2),encoding="utf-8")
+print("Applied original battle HUD geometry, source portraits, and consolidated controls")

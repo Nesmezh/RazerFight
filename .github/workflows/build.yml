@@ -309,8 +309,13 @@ jobs:
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_clean_combat_visuals.py"
       - name: Apply source-derived original settings, equipment and forge UI
+        if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_original_equipment_ui.py"
+      - name: Apply source-bound battle HUD and uniform control scaling
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_battle_hud.py"
       - uses: actions/upload-artifact@v4
         if: always() && steps.prepare.outputs.ready == 'true'
         with:
@@ -323,6 +328,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/original_menu_scroll_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/clean_combat_visuals.json
             ${{ steps.prepare.outputs.dir }}/analysis/original_equipment_ui_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_battle_hud_report.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
