@@ -442,7 +442,7 @@ pub(crate) fn physical_hit_native(a:&mut Actor,other:&Actor,lib:&Library,dir:f32
     new_hit = r'''pub fn physical_hit(a:&mut Actor,other:&Actor,lib:&Library,dir:f32,imp:[f32;3],point:Option<Vec2>,event:&str,blocked:bool)->bool{
  if source_physical_fall_mod_blocked(a,other){return false;}
  if a.enchants.is_empty()&&other.enchants.is_empty()&&a.status.slow==0&&other.status.slow==0{
-  let standard_skeleton=a.armor_id!="BODY_GATEKEEPER"&&!crate::boss::flight(a)&&!crate::boss_geometry::active(a);
+  let standard_skeleton=native_body_regions(a,&pose(a,lib)).is_some();
   if let Some(eligible)=source_physical_fall_allowed(a,other,event,standard_skeleton){
    if !eligible{return false;}
    return start_ragdoll(a,lib,dir,if blocked{imp.map(|v|v*0.2)}else{imp},point);
