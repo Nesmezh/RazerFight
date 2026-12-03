@@ -88,7 +88,7 @@ jobs:
         id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag || (github.ref_name == 'preview39-original-map' && 'v0.20.0-preview39') || '' }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag || (github.ref_name == 'preview39-original-map' && 'v0.20.0-preview39') || (github.base_ref == 'preview39-original-map' && 'v0.20.0-preview39') || '' }}
           EVENT_NAME: ${{ github.event_name }}
         shell: bash
         run: |
