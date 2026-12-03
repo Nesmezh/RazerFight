@@ -252,6 +252,12 @@ mod tests {
         assert!(eligible(Context { health_zero: true, ..base() }));
         assert!(eligible(Context { hit_name: "Physycal", ..base() }));
         assert!(eligible(Context {
+            hit_name: "Physycal",
+            current_interval_block: true,
+            ..base()
+        }));
+        assert!(!eligible(Context { hit_name: "Physical", ..base() }));
+        assert!(eligible(Context {
             current_interval_unstable: true,
             current_interval_block: false,
             ..base()
