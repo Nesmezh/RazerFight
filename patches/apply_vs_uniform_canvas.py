@@ -85,10 +85,10 @@ pub fn update(
     f: Res<Fight>, s: Res<Session>, content: Res<Content>, server: Res<AssetServer>,
     windows: Query<&Window, With<PrimaryWindow>>,
     mut roots: Query<&mut Visibility, (With<VsRoot>, Without<FightBanner>)>,
-    mut canvases: Query<&mut Node, With<VsCanvas>>,
-    mut stripe_nodes: Query<(&StripePart, &mut Node)>,
-    mut banner: Query<(&mut Visibility, &mut Node, &mut ImageNode), (With<FightBanner>, Without<Part>, Without<VsRoot>)>,
-    mut parts: Query<(&Part, &mut Node, Option<&mut ImageNode>), (Without<FightBanner>, Without<VsRoot>)>,
+    mut canvases: Query<&mut Node, (With<VsCanvas>, Without<FightBanner>)>,
+    mut stripe_nodes: Query<(&StripePart, &mut Node), (Without<VsCanvas>, Without<Part>, Without<FightBanner>)>,
+    mut banner: Query<(&mut Visibility, &mut Node, &mut ImageNode), (With<FightBanner>, Without<Part>, Without<VsRoot>, Without<VsCanvas>, Without<StripePart>)>,
+    mut parts: Query<(&Part, &mut Node, Option<&mut ImageNode>), (Without<FightBanner>, Without<VsRoot>, Without<VsCanvas>, Without<StripePart>)>,
     mut names: Query<(&NameText, &mut Text, &mut TextFont)>,
 ) {
     let (ww, wh) = windows.single().ok().map_or((640.0, 360.0), |w| (w.width(), w.height()));
