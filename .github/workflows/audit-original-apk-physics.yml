@@ -8,13 +8,16 @@ permissions:
 jobs:
   extract:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '6.0.x'
-      - name: Download the exact original APK from this repository
+      - name: Download the exact APK attached to the original-apk release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -23,35 +26,112 @@ jobs:
           mkdir -p "$RUNNER_TEMP/rf-apk" "$RUNNER_TEMP/rf-native"
           gh release download original-apk --repo "$GITHUB_REPOSITORY" --pattern 'SF2_mod.apk' --dir "$RUNNER_TEMP/rf-apk"
           test -s "$RUNNER_TEMP/rf-apk/SF2_mod.apk"
-      - name: Extract and verify original ARM64 IL2CPP inputs
+      - name: Snapshot the currently exported source hashes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          root=Path.cwd()
+          paths=[
+            "source_data/config/animations/moves.xml",
+            "source_data/config/internalSettings.xml",
+            "source_data/equipment/mdl_skeleton.xml",
+            "source_data/equipment/mdl_weapon_kusarigama.xml",
+            "source_data/equipment/mdl_armor_super_cloak.xml",
+            "source_data/equipment/mdl_head_june.xml",
+            "source_data/reactions/high_hit_fall.bytes",
+            "source_data/ragdoll/standup.bytes",
+            "source_data/ragdoll/standup_back.bytes",
+          ]
+          out={}
+          for rel in paths:
+              p=root/rel
+              out[rel]=hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None
+          (Path(os.environ["RUNNER_TEMP"])/"rf-native"/"baseline_source_hashes.json").write_text(json.dumps(out,indent=2))
+          print(json.dumps(out,indent=2))
+          PY
+      - name: Extract native inputs and compare with old evidence
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import hashlib, json, os, shutil, zipfile
+          import hashlib,json,os,shutil,zipfile
           from pathlib import Path
-          apk = Path(os.environ["RUNNER_TEMP"]) / "rf-apk" / "SF2_mod.apk"
-          out = Path(os.environ["RUNNER_TEMP"]) / "rf-native"
-          h = hashlib.sha256()
+          apk=Path(os.environ["RUNNER_TEMP"])/"rf-apk"/"SF2_mod.apk"
+          out=Path(os.environ["RUNNER_TEMP"])/"rf-native"
+          h=hashlib.sha256()
           with apk.open("rb") as f:
-              while chunk := f.read(4 * 1024 * 1024):
-                  h.update(chunk)
-          files = [
-              ("lib/arm64-v8a/libil2cpp.so", "libil2cpp.so", "867371a7fb9cd8dfac18a29a949f74b2cb7a1f3de421e626e65b57e689d175aa"),
-              ("assets/bin/Data/Managed/Metadata/global-metadata.dat", "global-metadata.dat", "2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2"),
+              while chunk:=f.read(4*1024*1024): h.update(chunk)
+          previous={
+            "libil2cpp.so":"867371a7fb9cd8dfac18a29a949f74b2cb7a1f3de421e626e65b57e689d175aa",
+            "global-metadata.dat":"2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2",
+          }
+          files=[
+            ("lib/arm64-v8a/libil2cpp.so","libil2cpp.so"),
+            ("assets/bin/Data/Managed/Metadata/global-metadata.dat","global-metadata.dat"),
           ]
-          manifest = {"apk_sha256": h.hexdigest(), "files": {}}
+          manifest={"apk_sha256":h.hexdigest(),"apk_bytes":apk.stat().st_size,"files":{}}
           with zipfile.ZipFile(apk) as z:
-              for src, name, expected in files:
-                  dst = out / name
-                  with z.open(src) as inp, dst.open("wb") as target:
-                      shutil.copyfileobj(inp, target, 4 * 1024 * 1024)
-                  digest = hashlib.sha256(dst.read_bytes()).hexdigest()
-                  assert digest == expected, f"{name} SHA256 mismatch: {digest}"
-                  manifest["files"][name] = {"apk_path": src, "bytes": dst.stat().st_size, "sha256": digest}
-          (out / "input_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-          print(json.dumps(manifest, indent=2))
+              for src,name in files:
+                  dst=out/name
+                  with z.open(src) as inp,dst.open("wb") as target: shutil.copyfileobj(inp,target,4*1024*1024)
+                  digest=hashlib.sha256(dst.read_bytes()).hexdigest()
+                  manifest["files"][name]={"apk_path":src,"bytes":dst.stat().st_size,"sha256":digest,"previous_evidence_sha256":previous[name],"matches_previous_evidence":digest==previous[name]}
+          (out/"input_manifest.json").write_text(json.dumps(manifest,indent=2))
+          print(json.dumps(manifest,indent=2))
           PY
+      - name: Re-extract physics source data from this exact APK
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd "$GITHUB_WORKSPACE"
+          exec > >(tee -a "$RUNNER_TEMP/rf-native/source-pipeline.log") 2>&1
+          : > "$RUNNER_TEMP/rf-native/source-pipeline-failures.txt"
+          run_one() {
+            local label="$1"; shift
+            echo "===== $label ====="
+            if "$@"; then echo "RESULT $label: OK"; else echo "RESULT $label: FAILED"; echo "$label" >> "$RUNNER_TEMP/rf-native/source-pipeline-failures.txt"; fi
+          }
+          run_one "python dependencies" python3 -m pip install --disable-pip-version-check numpy pillow cryptography lz4
+          APK="$RUNNER_TEMP/rf-apk/SF2_mod.apk"
+          run_one "import_apk" python3 tools/import_apk.py --apk "$APK" --full
+          run_one "import_extended" python3 tools/import_extended.py --apk "$APK"
+          run_one "catalog_bundles" python3 tools/catalog_bundles.py "$APK"
+          run_one "import_equipment" python3 tools/import_equipment.py --apk "$APK"
+          run_one "import_reactions" python3 tools/import_reactions.py "$APK"
+          run_one "import_extra_clips" python3 tools/import_extra_clips.py "$APK"
+          run_one "import_base_config" python3 tools/import_base_config.py "$APK"
+          run_one "bake" python3 tools/bake.py
+          run_one "build_physics" python3 tools/build_physics.py
+          run_one "build_ragdoll" python3 tools/build_ragdoll.py --apk "$APK"
+          run_one "build_flex" python3 tools/build_flex.py
+          run_one "verify_assets" python3 tools/verify_assets.py
+          run_one "verify_physics" python3 tools/verify_physics.py
+          run_one "verify_ragdoll" python3 tools/verify_ragdoll.py
+          run_one "verify_flex" python3 tools/verify_flex.py
+          if [ -s "$RUNNER_TEMP/rf-native/source-pipeline-failures.txt" ]; then exit 1; fi
+      - name: Compare original source data with the previous export
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          root=Path.cwd();tmp=Path(os.environ["RUNNER_TEMP"])/"rf-native"
+          old=json.loads((tmp/"baseline_source_hashes.json").read_text())
+          out={}
+          for rel,old_sha in old.items():
+              p=root/rel
+              new_sha=hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None
+              out[rel]={"previous_sha256":old_sha,"current_sha256":new_sha,"identical":old_sha==new_sha and old_sha is not None}
+          (tmp/"source_comparison.json").write_text(json.dumps(out,indent=2))
+          print(json.dumps(out,indent=2))
+          PY
+          mkdir -p "$RUNNER_TEMP/rf-native/physics-data"
+          for f in analysis/apk_report.json analysis/extended_import.json analysis/bundle_catalog.json analysis/equipment_report.json analysis/reaction_report.json analysis/base_config_report.json analysis/physics_report.json analysis/ragdoll_report.json analysis/flex_report.json assets/equipment/physics.json assets/equipment/ragdoll.json assets/equipment/ragdoll_depth.bin assets/equipment/flex.json assets/equipment/geometry.json assets/equipment/moves.json assets/equipment/motion.bin assets/equipment/motion_index.json assets/equipment/reactions.json source_data/config/animations/moves.xml source_data/config/internalSettings.xml source_data/equipment/mdl_skeleton.xml source_data/equipment/mdl_weapon_kusarigama.xml source_data/equipment/mdl_armor_super_cloak.xml source_data/equipment/mdl_head_june.xml source_data/reactions/high_hit_fall.bytes source_data/ragdoll/standup.bytes source_data/ragdoll/standup_back.bytes source_data/clips/throw_forward_v.bytes source_data/clips/throw_through_the_back_v.bytes; do
+            if [[ -f "$f" ]]; then mkdir -p "$RUNNER_TEMP/rf-native/physics-data/$(dirname "$f")"; cp "$f" "$RUNNER_TEMP/rf-native/physics-data/$f"; fi
+          done
       - name: Download pinned Il2CppDumper release
         shell: bash
         run: |
@@ -65,63 +145,43 @@ jobs:
           if [[ -n "$CONFIG" ]]; then
             python3 - "$CONFIG" <<'PY'
           import json,sys
-          p=sys.argv[1]
-          d=json.load(open(p,encoding='utf-8'))
-          d['RequireAnyKey']=False
-          d['DumpMethod']=True
-          d['DumpMethodOffset']=True
-          d['DumpTypeDefIndex']=True
-          d['GenerateScript']=True
-          d['GenerateDummyDll']=False
-          json.dump(d,open(p,'w',encoding='utf-8'),indent=2)
+          p=sys.argv[1]; d=json.load(open(p,encoding="utf-8"))
+          d["RequireAnyKey"]=False; d["DumpMethod"]=True; d["DumpMethodOffset"]=True
+          d["DumpTypeDefIndex"]=True; d["GenerateScript"]=True; d["GenerateDummyDll"]=False
+          json.dump(d,open(p,"w",encoding="utf-8"),indent=2)
           PY
           fi
-          echo "DUMPER_DLL=$DUMPER_DLL" >> "$GITHUB_ENV"
-      - name: Dump metadata and native method map
+      - name: Dump IL2CPP metadata and native method map
+        if: always()
         shell: bash
         run: |
           set -uo pipefail
+          DUMPER_DLL="$(find "$RUNNER_TEMP/il2cppdumper" -name Il2CppDumper.dll -print -quit)"
+          if [[ -z "$DUMPER_DLL" ]]; then echo "Il2CppDumper was not downloaded"; exit 0; fi
           mkdir -p "$RUNNER_TEMP/rf-native/il2cpp-dump"
           cd "$(dirname "$DUMPER_DLL")"
           timeout 8m dotnet "$DUMPER_DLL" "$RUNNER_TEMP/rf-native/libil2cpp.so" "$RUNNER_TEMP/rf-native/global-metadata.dat" "$RUNNER_TEMP/rf-native/il2cpp-dump" 2>&1 | tee "$RUNNER_TEMP/rf-native/il2cppdumper.log"
           status=$?
           echo "Il2CppDumper exit code: $status"
-          test -s "$RUNNER_TEMP/rf-native/il2cpp-dump/dump.cs"
-          test -s "$RUNNER_TEMP/rf-native/il2cpp-dump/script.json"
-      - name: Build a focused physics-controller index
-        if: always()
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
+          if [[ -s "$RUNNER_TEMP/rf-native/il2cpp-dump/dump.cs" ]]; then
+            python3 - <<'PY'
           import json,re,os
           from pathlib import Path
           root=Path(os.environ["RUNNER_TEMP"])/"rf-native"/"il2cpp-dump"
-          p=root/"dump.cs"
-          if p.exists():
-              dump=p.read_text(encoding="utf-8",errors="replace")
-              terms=re.compile(r"physics|ragdoll|self.?contact|collision|collider|constraint|skeleton|muscle|cloth|weapon|equipment|fall|recover|stand.?up|throw",re.I)
-              lines=dump.splitlines()
-              hits=[{"line":i+1,"text":line[:500]} for i,line in enumerate(lines) if terms.search(line)]
-              (root/"physics_keyword_index.json").write_text(json.dumps({"matches":hits},indent=2),encoding="utf-8")
-              print("dump.cs lines:",len(lines),"keyword matches:",len(hits))
-          else:
-              print("dump.cs was not produced; preserve the dumper log")
+          dump=(root/"dump.cs").read_text(encoding="utf-8",errors="replace")
+          terms=re.compile(r"physics|ragdoll|self.?contact|collision|collider|constraint|skeleton|muscle|cloth|weapon|equipment|fall|recover|stand.?up|throw",re.I)
+          lines=dump.splitlines()
+          hits=[{"line":i+1,"text":line[:500]} for i,line in enumerate(lines) if terms.search(line)]
+          (root/"physics_keyword_index.json").write_text(json.dumps({"matches":hits},indent=2))
+          print("dump.cs lines:",len(lines),"keyword matches:",len(hits))
           PY
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: original-apk-il2cpp-physics-audit
           path: |
-            ${{ runner.temp }}/rf-native/input_manifest.json
-            ${{ runner.temp }}/rf-native/il2cppdumper.log
-            ${{ runner.temp }}/rf-native/il2cpp-dump/dump.cs
-            ${{ runner.temp }}/rf-native/il2cpp-dump/script.json
-            ${{ runner.temp }}/rf-native/il2cpp-dump/stringliteral.json
-            ${{ runner.temp }}/rf-native/il2cpp-dump/il2cpp.h
-            ${{ runner.temp }}/rf-native/il2cpp-dump/physics_keyword_index.json
-            ${{ runner.temp }}/rf-native/libil2cpp.so
-            ${{ runner.temp }}/rf-native/global-metadata.dat
+            ${{ runner.temp }}/rf-native
           if-no-files-found: warn
           compression-level: 0
           retention-days: 7
