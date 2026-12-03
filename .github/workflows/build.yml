@@ -433,6 +433,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_no_interpolation.py"
+      - name: Bind source hit fall and recovery animation clocks
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_reaction_clock.py"
       - name: Recover source Chaos System time action handlers
         if: steps.prepare.outputs.ready == 'true' && inputs.experimental_chaos == true
         working-directory: ${{ steps.prepare.outputs.dir }}
@@ -492,6 +496,7 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/native_slow_hit_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_clock_handoff_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_no_interpolation_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_reaction_clock_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_clock_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_events_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_selection_report.json
