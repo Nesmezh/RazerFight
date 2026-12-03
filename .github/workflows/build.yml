@@ -501,6 +501,8 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_events_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_selection_report.json
             ${{ steps.prepare.outputs.dir }}/assets/data/original_map_port.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_ui_scene_graph.json
+            ${{ steps.prepare.outputs.dir }}/source_data/original_ui_scene_files.zip
             ${{ steps.prepare.outputs.dir }}/assets/original_ui/map_recovered/
           if-no-files-found: warn
       - name: Report exact map resource recovery and free original APK storage
