@@ -3,6 +3,7 @@
 Do not invent a meaning for still-undecoded outcome-table records."""
 import bz2, collections, hashlib, json, math, os, re, shutil, struct, sys, tempfile, zipfile
 from pathlib import Path
+from decode_original_ai_outcomes import OutcomeAudit
 R=Path(os.environ.get("PROJECT_DIR",".")).resolve()
 sys.path.insert(0,str(R/"tools"))
 from probe import unpack
@@ -160,6 +161,7 @@ def parse_sections(data):
  assert pos==len(data)
  return sections,animations,families
 tables={};animations=None;families=None;total=0
+outcome_audit=OutcomeAudit()
 section_types=collections.Counter();section_sequences=collections.Counter()
 for path,raw in unpack(blob):
  if path.endswith((b".resS",b".resource")):continue
@@ -172,6 +174,8 @@ for path,raw in unpack(blob):
   data=bz2.decompress(compressed)
   assert len(data)==t["decoded_bytes"] and sha(data)==t["decoded_sha256"],name
   sections,a,f=parse_sections(data)
+  for section in sections:
+   if section['type']!=7:outcome_audit.add(data,section,a,f)
   if animations is None:animations,families=a,f
   assert a==animations and f==families,name
   sequence=tuple(s["type"] for s in sections)
@@ -184,6 +188,7 @@ for path,raw in unpack(blob):
   tables[name]={"sections":sections,"path_id":pid,"decoded_sha256":sha(data)}
   total+=len(data)
 assert tables.keys()==expected.keys() and total==523439906
+outcome_audit.finish(R)
 assert section_sequences=={(1,0,1,0):1487,(1,0):43,(2,7):43}
 assert section_types=={0:3017,1:3017,2:43,7:43}
 types={"pair":1488,"empty_first_key":42,"single":43}
@@ -234,7 +239,7 @@ pub(crate) fn at(weapon:&str,animation:&str,row:usize,node:&str)->Option<f32>{
  }
 }
 ''',encoding="utf-8")
-patch("src/lib.rs",lambda s:rep(s,"mod ai;","mod ai;\n#[allow(dead_code)] mod original_ai_shift;"))
+patch("src/lib.rs",lambda s:rep(s,"mod ai;","mod ai;\n#[allow(dead_code)] mod original_ai_shift;\n#[allow(dead_code)] mod original_ai_outcome;"))
 print("Verified exact TACTICS structure:",sum(section_types.values()),"sections; 324 shift records; 146661 rows")
 if native_matches:
  # Proven IL2CPP scalar: AANMPJMFOJN.HOCDMKOLFHA (0x2ffb12c),
