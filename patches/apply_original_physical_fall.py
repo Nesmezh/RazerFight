@@ -462,16 +462,9 @@ edit(
 )
 
 def physics(s):
-    source_move_old = """pub fn source_move(a:&Actor)->Option<&'static str>{if let Some(n)=crate::boss191::source(a){return Some(n)}if let Some(m)=equipment::motion(a,a.anim.action){Some(m.name.as_str())}else{data().by_clip.get(a.clip()).map(String::as_str)}}"""
-    source_move_new = """pub fn source_move(a:&Actor)->Option<&'static str>{if let Some(n)=crate::boss191::source(a){return Some(n)}if let Some((action,_,name))=a.reaction{if action==a.anim.action{return Some(name)}}if let Some(m)=equipment::motion(a,a.anim.action){Some(m.name.as_str())}else{data().by_clip.get(a.clip()).map(String::as_str)}}"""
-    s = replace_once(s, source_move_old, source_move_new, "include original reaction move identity in source_move")
     helpers = r'''
 /// Resolve the current original animation, including a selected reaction.
-pub(crate) fn current_source_move(a:&Actor)->Option<&'static str>{
- if let Some((action,_,name))=a.reaction{if action==a.anim.action{return Some(name)}}
- if let Some(m)=equipment::motion(a,a.anim.action){Some(m.name.as_str())}
- else{data().by_clip.get(a.clip()).map(String::as_str)}
-}
+pub(crate) fn current_source_move(a:&Actor)->Option<&'static str>{source_move(a)}
 /// CurrentInterval Name="Unstable" from the original Unstable intervals.
 pub(crate) fn current_interval_unstable(a:&Actor)->Option<bool>{
  let name=current_source_move(a)?;
