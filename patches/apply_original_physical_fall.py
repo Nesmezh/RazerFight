@@ -270,7 +270,7 @@ pub(crate) fn standup_after_throw() -> (&'static str, &'static str, u32) {
 /// Source Invulnerable/Recovery interval on StandupAfterThrowFall.
 pub(crate) fn standup_after_throw_protected(move_name: &str, tick: u32) -> bool {
     let move_data = &catalog().standup_after_throw;
-    move_name == move_data.move_name
+    move_name == move_data.move_name.as_str()
         && tick >= move_data.first_tick
         && tick < move_data.invulnerable_until
 }
@@ -725,8 +725,20 @@ report = {
         "A supported native miss no longer falls through to the reconstructed PhysicalFall gate",
         "The same source predicate gates the legacy standard-skeleton hit path when both fighters have no active enchantments or slow effects",
         "Original 13 body colliders remain available against an already-active native Ragdoll for source-gated repeat hits",
+        "AnimationEnd ThrowFall now selects the original StandupAfterThrowFall move at FirstFrame 30 with NPivot X|Z alignment",
+        "StandupAfterThrowFall Recovery invulnerability is read from the original End=40 interval; defeated fighters remain in the final ThrowFall pose",
     ],
+    "after_throw_recovery": {
+        "move": after_throw_data["move_name"],
+        "clip": after_throw_data["clip"],
+        "first_tick": after_throw_data["first_tick"],
+        "invulnerable_until": after_throw_data["invulnerable_until"],
+        "event": "AnimationEnd ThrowFall",
+        "condition": "RoundResult Defeat Not=1",
+        "alignment": "NPivot X|Z",
+    },
     "limitations": [
+        "The generic PhysicalAfterThrow branch referenced by Standup/StandupBack remains unresolved; only the explicit StandupAfterThrowFall animation-end path is wired",
         "The source ModExpires Player=Me Name=ThornHit event is retained as evidence but not wired; its PERK_RULE_THORNS producer is a non-transfer trial rule",
         "The exact native path is limited to verified standard-skeleton contacts with no active enchantments or slow effects; this is the only path where the unbound WhirlEffectPhysicalFall producers cannot be active",
         "PhysicalFallBlock is mapped only from the already-supported no-fall timer producers; other area, Wrath, Chaos and boss ModFlag producers remain unbound",
@@ -745,5 +757,6 @@ print(
     "source animation identities;",
     report["throw_fall_template_names"],
     "ThrowFall templates;",
-    "native gate connected",
+    "native gate connected; original after-throw recovery connected at tick",
+    after_throw_data["first_tick"],
 )
