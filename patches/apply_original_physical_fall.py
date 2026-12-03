@@ -600,7 +600,9 @@ fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
 }'''
     s = replace_rust_fn(s, "pub fn protected(", protected_fn, "bind original after-throw Recovery invulnerability")
     finish_throw_fn = r'''pub fn finish_throw(a:&mut Actor,lib:&Library,round_result_defeat:bool){
- if a.anim.action==Move::Thrown&&a.anim.frame()+1>=lib.len(a.clip()){
+ if a.anim.frame()+1>=lib.len(a.clip()){
+  // AnimationEnd Name="ThrowFall" applies to every source move carrying
+  // the original ThrowFall template, not only Move::Thrown.
   let throw_fall=current_source_move(a)
    .and_then(crate::original_physical_fall::is_throw_fall)==Some(true);
   if throw_fall{
@@ -608,9 +610,12 @@ fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
    if round_result_defeat{return;}
    if start_standup_after_throw_fall(a,lib){return;}
   }
-  let dir=-a.facing;
-  if !start_ragdoll(a,lib,dir,[0.,0.,0.],None){
-   a.react(if a.hp<=0.{Move::Fall}else{Move::Idle},None);
+  // Retain the existing physics handoff only for unsupported generic throws.
+  if a.anim.action==Move::Thrown{
+   let dir=-a.facing;
+   if !start_ragdoll(a,lib,dir,[0.,0.,0.],None){
+    a.react(if a.hp<=0.{Move::Fall}else{Move::Idle},None);
+   }
   }
  }
 }'''
@@ -786,7 +791,7 @@ report = {
         "A supported native miss no longer falls through to the reconstructed PhysicalFall gate",
         "The same source predicate gates the legacy standard-skeleton hit path when both fighters have no active enchantments or slow effects",
         "Original 13 body colliders remain available against an already-active native Ragdoll for source-gated repeat hits",
-        "AnimationEnd ThrowFall now selects the original StandupAfterThrowFall move at FirstFrame 30 with NPivot X|Z alignment",
+        "AnimationEnd ThrowFall is dispatched for all ten original ThrowFall template moves and selects StandupAfterThrowFall at FirstFrame 30 with NPivot X|Z alignment",
         "StandupAfterThrowFall Recovery invulnerability is read from the original End=40 interval; defeated fighters remain in the final ThrowFall pose",
     ],
     "after_throw_recovery": {
