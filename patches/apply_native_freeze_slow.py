@@ -90,6 +90,21 @@ def alias_row(file,sub=None):
  assert key in d and alias not in d,(file,key)
  d[alias]=d[key];save(file,data)
 alias_row("original_ai_animation_clock.json")
+clock_rows=load("original_ai_animation_clock.json")
+assert len(clock_rows)==1482
+assert clock_rows[key]==clock_rows[alias]=={"first_frame":1,"midframes":2}
+# Preserve the base XML count and require the extra verified runtime alias.
+ai_test=R/"src/original_ai_state.rs"
+ai_text=ai_test.read_text(encoding="utf-8")
+old_test="   assert_eq!(clock_specs().len(),1481);"
+assert ai_text.count(old_test)==1
+new_test=r'''   assert_eq!(clock_specs().len(),1482);
+   let authored=spec("FreezSlowAbilityPlayer","big_sphere_player");
+   let runtime=spec("FreezSlowAbilityPlayer","cast14_big_sphere_player");
+   assert_eq!(authored,Some(ClockSpec{first_frame:1,midframes:2}));
+   assert_eq!(runtime,authored);
+   assert_eq!(clock_specs().keys().filter(|k|k.as_str()!="FreezSlowAbilityPlayer|cast14_big_sphere_player").count(),1481);'''
+ai_test.write_text(ai_text.replace(old_test,new_test,1),encoding="utf-8")
 alias_row("original_regular_transition.json")
 alias_row("original_transition_align.json","direct")
 alias_row("original_orientation.json","mirror")
