@@ -49,7 +49,7 @@ jobs:
               for name in z.namelist():
                   if name.startswith("src/") and name.endswith(".rs"):
                       print("RF_SOURCE_INDEX",name)
-              wanted=["src/original_dojo.rs","src/menu.rs","src/combat.rs","src/combat_ccd.rs","src/physics.rs","src/core.rs","src/special.rs","src/input.rs","src/menu_preview.rs","src/rendering.rs","src/animation.rs","src/lib.rs","src/android.rs","src/magic_casts.rs","src/arena.rs","src/campaign.rs","src/equipment.rs","src/inventory.rs","assets/data/magic_attack_preview7.json"]
+              wanted=["src/original_dojo.rs","src/menu.rs","src/combat.rs","src/combat_ccd.rs","src/physics.rs","src/core.rs","src/special.rs","src/input.rs","src/menu_preview.rs","src/rendering.rs","src/animation.rs","src/lib.rs","src/android.rs","src/magic_casts.rs","src/arena.rs","src/campaign.rs","src/damage.rs","src/enchant.rs","src/ui.rs","src/equipment.rs","src/inventory.rs","assets/data/magic_attack_preview7.json","source_data/config/internalSettings.xml","assets/data/original_dojo_ui.json","assets/data/original_contact_body.json"]
               for name in z.namelist():
                   if name.startswith(("source_data/","assets/data/")) and re.search(r"throwing|projectile|magic_attack",name,re.I):
                       print("RF_SPECIAL_SOURCE_INDEX",name)

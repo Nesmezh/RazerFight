@@ -133,3 +133,34 @@ mod stage_tests{
         assert!(p.calls.is_empty());assert_eq!(p.count,10);
     }
 }
+
+/// Port-side requested endless training rule. Original DojoScene's exact
+/// damage/immortality dispatch is not yet resolved. Do not apply to a
+/// campaign stage, Magic Lab, Survival, or Challenge.
+pub fn endless_training(stage:Option<usize>,mode:&str)->bool{
+    stage.is_none()&&mode=="Training"
+}
+/// Retain all nonlethal HP changes and physical reactions. Prevent a
+/// lethal value from reaching the ordinary defeat controller.
+pub fn keep_alive(immortal:bool,hp:f32)->f32{
+    if immortal&&hp<=0.{1.}else{hp}
+}
+#[cfg(test)]
+mod training_policy_tests{
+    use super::*;
+    #[test]fn endless_mode_is_explicit_and_not_other_practice(){
+        assert!(endless_training(None,"Training"));
+        assert!(!endless_training(Some(0),"Training"));
+        for mode in ["Magic Lab","Survival","Challenge","Tournament","Arena","Duel"]{
+            assert!(!endless_training(None,mode));
+        }
+    }
+    #[test]fn preserve_nonlethal_health_and_ordinary_death(){
+        assert_eq!(keep_alive(true,0.),1.);
+        assert_eq!(keep_alive(true,-50.),1.);
+        assert_eq!(keep_alive(true,0.5),0.5);
+        assert_eq!(keep_alive(true,45.),45.);
+        assert_eq!(keep_alive(false,0.),0.);
+        assert_eq!(keep_alive(false,-50.),-50.);
+    }
+}
