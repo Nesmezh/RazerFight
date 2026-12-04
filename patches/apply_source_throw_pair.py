@@ -102,7 +102,7 @@ fn throw_pair_trigger(a:&mut Actor,b:&mut Actor){
   throw_pair_trigger(a,b);
   assert_eq!(b.reaction.unwrap().2,"ThrowForwardV");assert_eq!(b.anim.tick,4);
  }
- #[test]fn back_victim_waits_until_source_frame_three(){
+ #[test]fn back_victim_starts_at_source_frame_three(){
   let mut f=Fight::default();let [a,b]=&mut f.actors;
   a.weapon=Weapon::Fists;a.x=0.;a.facing=1.;b.x=30.;b.facing=-1.;
   begin_throw(a,b);
