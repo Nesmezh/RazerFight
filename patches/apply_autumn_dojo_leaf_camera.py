@@ -3664,7 +3664,8 @@ def shader_depth_state(tree):
         for pi,pa in enumerate(sub.get("m_Passes",[])):
             state=pa.get("m_State",{})
             out.append({"subshader":si,"pass":pi,"name":state.get("m_Name"),
-                "pass_type":pa.get("m_Type"),"queue":state.get("m_GpuProgramID"),
+                "pass_type":pa.get("m_Type"),"gpu_program_id":state.get("m_GpuProgramID"),
+                "serialized_render_queue":state.get("m_Queue"),
                 "zwrite":state.get("m_ZWrite"),"ztest":state.get("m_ZTest"),
                 "cull":state.get("m_Culling"),"alpha_to_mask":state.get("m_AlphaToMask"),
                 "blend":state.get("m_RtBlend0"),"pass_tags":state.get("m_Tags"),
@@ -3823,6 +3824,162 @@ impl ViewNode for HomeOpaqueDepthNode{
 '''
 p.write_text(s,encoding="utf-8")
 
+
+# Carry original per-object source identity into the live UI. The positions
+# and dimensions are those already used by the existing authored Home scene,
+# not a second independently scaled scenery approximation.
+p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"c.entity(e).insert(HomeLayer{rect:l.rect,layer});",
+    "c.entity(e).insert((HomeLayer{rect:l.rect,layer},HomeDepthDecoration{layer:l.source_layer,index:l.source_index}));")
+s+=r'''
+#[derive(Component)]
+pub(crate) struct HomeDepthDecoration{pub layer:usize,pub index:usize}
+'''
+p.write_text(s,encoding="utf-8")
+
+# Recover exact native local depths and source picture references separately
+# from the unresolved global camera-relative depth. Emit the latter only
+# when its runtime assignment and native transform are actually proven.
+home_depth_objects=[]
+for li,layer in enumerate(ET.parse(xml).getroot().findall("Layer")):
+    if li not in (0,1):continue
+    zcursor=0.
+    for index,obj in enumerate(layer):
+        if obj.tag=="Image":
+            zcursor=f32(zcursor+picture_step)
+            atlas_key=layer.get("Atlas","")+"."+obj.get("ClassName","")
+            source_sprite=scene_art["sprites"].get(atlas_key)
+            home_depth_objects.append({"layer":li,"index":index,"name":obj.get("ClassName"),
+                "local_z":zcursor,"source_sprite":source_sprite,
+                "material_candidates":[r["material_sha256"] for r in depth_art_rows
+                    if atlas_key in r["art_candidates"]],
+                "source_camera_eye":None,"opaque_quad_verified":False})
+        elif obj.tag=="NewParticleEffect":
+            zcursor=f32(zcursor+particle_step)
+            zcursor=f32(zcursor+particle_step)
+home_depth_manifest={"camera_eye_endpoints":None,"opaque_draw_list_verified":False,
+    "objects":home_depth_objects,"particles":parent_rows,
+    "limitations":["Native per-layer depth increments and XML object identities are verified.",
+      "Absolute layer transforms, runtime material assignment and per-particle eye depth are not yet proven."]}
+save(D/"autumn_home_depth_source.json",home_depth_manifest)
+
+# Export the original ARM64 constructor and picture/material setup branch
+# targets, using the same verified ELF and virtual-address mapping. This
+# evidence is needed to distinguish actual renderer creation from a name
+# match in the serialized asset catalog.
+with zipfile.ZipFile(apk) as z:
+    elf=z.read("lib/arm64-v8a/libil2cpp.so")
+assert hashlib.sha256(elf).hexdigest()==NATIVE_SHA
+native_depth_calls=[]
+for name,addr,size,digest in regions:
+    if name not in ("FJBGJKLAEGA.BJHHAGFEIMM.parent_picture","FJBGJKLAEGA.ctor.layer_transform",
+        "BJAHDOHJIKI.ctor.scene_parent","FJBGJKLAEGA.IJGKAKEEFKM",
+        "FJBGJKLAEGA.PCDGMOJPACE","FJBGJKLAEGA.HNGOMDIHAKJ"):continue
+    raw=native_bytes(addr,size,True)
+    assert hashlib.sha256(raw).hexdigest()==digest
+    calls=[]
+    for offset in range(0,len(raw),4):
+        word=struct.unpack_from("<I",raw,offset)[0]
+        if word&0xfc000000==0x94000000:
+            imm=word&0x03ffffff
+            if imm&0x02000000:imm-=0x04000000
+            calls.append({"pc":hex(addr+offset),"target":hex(addr+offset+imm*4)})
+    native_depth_calls.append({"method":name,"address":hex(addr),"sha256":digest,
+        "instructions":raw.hex(),"direct_calls":calls})
+del elf
+print("AUTUMN_HOME_NATIVE_DEPTH_CALLS:",json.dumps(native_depth_calls,sort_keys=True),flush=True)
+home_depth_evidence["native_depth_calls"]=native_depth_calls
+home_depth_evidence["home_depth_source_manifest"]="assets/data/autumn_home_depth_source.json"
+save(D/"autumn_home_depth_evidence.json",home_depth_evidence)
+
+p=R/"src/autumn_leaf_depth.rs";s=p.read_text(encoding="utf-8")
+s+=r'''
+#[derive(Deserialize)]
+struct HomeDepthObject{
+    layer:usize,index:usize,source_camera_eye:Option<f32>,opaque_quad_verified:bool,
+}
+#[derive(Deserialize)]
+struct HomeDepthSource{
+    camera_eye_endpoints:Option<[f32;2]>,
+    opaque_draw_list_verified:bool,
+    objects:Vec<HomeDepthObject>,
+}
+fn source_home_depth()->&'static HomeDepthSource{
+    static DATA:std::sync::OnceLock<HomeDepthSource>=std::sync::OnceLock::new();
+    DATA.get_or_init(||serde_json::from_str(include_str!("../assets/data/autumn_home_depth_source.json")).expect("original Home depth source"))
+}
+/// Convert actual physical UI-node corners to clip space for the separate
+/// depth-only pass. No stack-index depth or assumed DPI scaling is used.
+fn home_clip_quad(size:Vec2,transform:&GlobalTransform,screen:UVec2,z:f32)->Option<[[f32;3];6]>{
+    if !size.is_finite()||size.min_element()<=0.||screen.x==0||screen.y==0||
+        !z.is_finite()||!(0. ..=1.).contains(&z){return None;}
+    let half=size*0.5;
+    let corners=[Vec2::new(-half.x,-half.y),Vec2::new(half.x,-half.y),
+        Vec2::new(-half.x,half.y),Vec2::new(half.x,half.y)];
+    let mut clip=[[0.;3];4];
+    for (i,p) in corners.into_iter().enumerate(){
+        let point=transform.transform_point(p.extend(0.));
+        if !point.is_finite(){return None;}
+        clip[i]=[2.*point.x/screen.x as f32-1.,1.-2.*point.y/screen.y as f32,z];
+    }
+    Some([clip[0],clip[2],clip[1],clip[1],clip[2],clip[3]])
+}
+
+/// Build the draw list from the actual current Home nodes after layout and
+/// transforms, preserving the original per-object identity. Until the source
+/// depth and opaque material list are verified, clear the frame and keep
+/// the ordinary material; never render a fabricated depth map.
+fn update_home_opaque_geometry(
+    session:Res<crate::campaign::Session>,mut frame:ResMut<HomeDepthFrame>,
+    windows:Query<&Window,With<bevy::window::PrimaryWindow>>,
+    decorations:Query<(&crate::original_dojo::HomeDepthDecoration,&ComputedNode,&GlobalTransform,&InheritedVisibility)>,
+){
+    if session.screen!=crate::campaign::Screen::Home{
+        if frame.capture.is_some()||frame.source_opaque_verified{*frame=HomeDepthFrame::default();}
+        return;
+    }
+    let source=source_home_depth();
+    let Some([far,near])=source.camera_eye_endpoints.filter(|v|v[0].is_finite()&&v[1].is_finite()&&v[0]>v[1])else{
+        frame.opaque_clip_triangles.clear();frame.source_opaque_verified=false;return;
+    };
+    if !source.opaque_draw_list_verified{
+        frame.opaque_clip_triangles.clear();frame.source_opaque_verified=false;return;
+    }
+    let Ok(window)=windows.single()else{frame.source_opaque_verified=false;return;};
+    let size=UVec2::new(window.physical_width(),window.physical_height());
+    let mut vertices=Vec::new();
+    for row in &source.objects{
+        if !row.opaque_quad_verified{continue;}
+        let Some(eye)=row.source_camera_eye.filter(|v|v.is_finite()&&*v>=near&&*v<=far)else{
+            frame.source_opaque_verified=false;return;
+        };
+        let mut matches=decorations.iter().filter(|(d,_,_,_)|(d.layer,d.index)==(row.layer,row.index));
+        let Some((_,node,transform,visible))=matches.next()else{frame.source_opaque_verified=false;return;};
+        if matches.next().is_some(){frame.source_opaque_verified=false;return;}
+        if !visible.get(){continue;}
+        let Some(quad)=home_clip_quad(node.size(),transform,size,(far-eye)/(far-near))else{
+            frame.source_opaque_verified=false;return;
+        };
+        vertices.extend(quad);
+    }
+    frame.opaque_clip_triangles=vertices;
+    frame.source_opaque_verified=true;
+}
+#[cfg(test)]mod home_clip_geometry_tests{
+    use super::*;
+    #[test]fn physical_node_corners_follow_viewport_and_transform(){
+        let t=GlobalTransform::from(Transform::from_xyz(100.,50.,0.));
+        let v=home_clip_quad(Vec2::new(200.,100.),&t,UVec2::new(200,100),0.25).unwrap();
+        assert_eq!(v[0],[-1.,1.,0.25]);assert_eq!(v[1],[-1.,-1.,0.25]);
+        assert_eq!(v[2],[1.,1.,0.25]);assert_eq!(v[5],[1.,-1.,0.25]);
+        assert!(home_clip_quad(Vec2::ONE,&t,UVec2::ZERO,0.5).is_none());
+    }
+}
+'''
+s=replace(s,"app.init_resource::<SourceDrawState>().init_resource::<HomeDepthFrame>()",
+    "app.init_resource::<SourceDrawState>().init_resource::<HomeDepthFrame>()\n            .add_systems(PostUpdate,update_home_opaque_geometry.after(TransformSystem::TransformPropagate).after(bevy::ui::UiSystem::Layout))")
+p.write_text(s,encoding="utf-8")
+
 p=R/"src/lib.rs";s=p.read_text(encoding="utf-8")
 s+="\nmod autumn_leaf_depth;\n"
 s=replace(s,".init_resource::<android::DisplayMetrics>()",
@@ -3833,7 +3990,7 @@ depth_contract["gpu_bridge"]={
     "shader":"shaders/autumn_leaf_soft.wgsl","material":"SoftLeafMaterial",
     "single_sample_only":False,"camera_capture_default":"enabled on request for autumn practice with a unique orthographic battle camera",
     "msaa_resolve":"GPU nearest covered reversed-Z depth sample; original Unity platform resolve policy remains unverified",
-    "home_ui":"source Quad UV adapter, dedicated screen-space depth material and separate GPU depth-only pass for verified opaque triangles; native material assignment and eye-space mapping still required",
+    "home_ui":"source Quad UV adapter, dedicated screen-space depth material, separate GPU depth-only pass and live physical-node geometry binding by original layer/object identity; native material assignment and eye-space mapping still required",
     "activation":"user explicitly requested soft particles; uses original shader fade with real Bevy hardware depth, not a claim of original Unity runtime tier or world-unit equivalence",
     "arena_mesh_binding":"validated original texture, source triangle mesh, pooled leaf child; conditional legacy soft material",
     "remaining":["confirm original runtime tier and camera","recover original opaque depth draw list",
