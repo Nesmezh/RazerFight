@@ -871,6 +871,51 @@ def collect_native(z, out):
     game_quality["native_route_regions"]=quality_route_regions
     save(out/"game_graphics_quality_route.json",game_quality)
     for row in quality_route_regions:emit("RF_GAME_QUALITY_ROUTE",row)
+    # Trace the static field owner used by the option dispatcher, then
+    # discriminate actual consumers from unrelated structs with equal offsets.
+    # A verified slot load and static-field pointer are required in each window.
+    owner_slot=0x40b4e58
+    owner_ptr=struct.unpack("<Q",n.read(owner_slot,8))[0]
+    owner_access=engine_depth_indirect_refs(n,[{"va":hex(owner_slot)},{"va":hex(owner_ptr)}],
+        detail_cs,global_access=True)["references"]
+    owner_regions=[]
+    seen=set()
+    for row in owner_access:
+        pc=int(row["pc"],16)
+        if pc in seen:continue
+        seen.add(pc)
+        try:
+            region=n.region(pc-0x20,"quality_static_owner_context",0x180)
+        except ValueError:continue
+        accesses=[v for v in region["assembly"] if re.search(r"\[x\d+, #0x32[9a]\]",v)]
+        if accesses:owner_regions.append({"reference":row,"accesses":accesses,"region":region})
+    # Enumerate byte access instructions, including reads before conditional
+    # skips. These are candidates unless the static owner is independently bound.
+    byte_candidates=[]
+    for off,va,fs,flags in n.segments:
+        if not flags&1:continue
+        words=np.frombuffer(n.elf,dtype="<u4",count=fs//4,offset=off)
+        imm=(words>>10)&0xfff
+        hits=np.flatnonzero((((words&0xffc00000)==0x39400000)|
+                             ((words&0xffc00000)==0x39000000))&np.isin(imm,[0x329,0x32a]))
+        for i in hits.tolist():
+            pc=va+i*4
+            try:region=n.region(pc-0x40,"quality_flag_byte_access",0x100)
+            except ValueError:continue
+            byte_candidates.append({"pc":hex(pc),"offset":hex(int(imm[i])),
+                "operation":"read" if int(words[i])&0xffc00000==0x39400000 else "write",
+                "owner_slot_nearby":any(abs(int(v["pc"],16)-pc)<=0x80 for v in owner_access),
+                "region":region})
+    byte_candidates.sort(key=lambda v:(not v["owner_slot_nearby"],v["operation"]!="read",int(v["pc"],16)))
+    consumers={"owner_slot":hex(owner_slot),"owner_pointer":hex(owner_ptr),
+        "owner_access_count":len(owner_access),"owner_contexts":owner_regions,
+        "byte_candidates":byte_candidates,"consumer_identity_verified":False}
+    save(out/"game_quality_consumers.json",consumers)
+    emit("RF_GAME_QUALITY_CONSUMERS",{"owner_slot":hex(owner_slot),"owner_pointer":hex(owner_ptr),
+        "owner_access_count":len(owner_access),"owner_context_count":len(owner_regions),
+        "byte_candidate_count":len(byte_candidates),"consumer_identity_verified":False})
+    for row in owner_regions[:50]:emit("RF_GAME_QUALITY_OWNER_CONTEXT",row)
+    for row in byte_candidates[:70]:emit("RF_GAME_QUALITY_FLAG_CANDIDATE",row)
     depth_tokens={}
     for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
         depth_tokens[label]={}
