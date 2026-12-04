@@ -8,7 +8,12 @@ ROOTS={0x31083bc:"DojoScene entry",0x3108778:"DojoScene exit",
        0x34f0d30:"first update stage",0x34eee70:"second update stage",
        0x34eeeac:"second stage callee A",0x34e92e8:"second stage callee B",
        0x33a849c:"first stage callee",0x318b078:"first stage scalar getter",
-       0x34e4f38:"controller constructor",0x33c289c:"factory participant selection"}
+       0x34e4f38:"controller constructor",0x33c289c:"factory participant selection",
+       0x33a1e38:"participant update",0x3470624:"global pre-update",0x3470ba0:"global update",
+       0x347f9f8:"participant parameter handler",0x33a8c4c:"participant later update",
+       0x345710c:"auxiliary update",0x3456db4:"auxiliary later update",
+       0x31fb7f8:"model parser",0x311637c:"edge impulse",0x3320e90:"node integration",
+       0x31b563c:"edge constraint",0x354b0a0:"gravity scale"}
 
 def trace(n, methods):
     index=collections.defaultdict(list)
@@ -69,4 +74,20 @@ def trace(n, methods):
     if not expected_calls.issubset({(b["pc"],b["target"]) for b in tick["direct_branches"]}):
         raise ValueError("source tick stage order changed")
 
-    return {"roots":{hex(a):v for a,v in ROOTS.items()},"regions":regions,"truncated":bool(pending),"limitations":["Direct branch candidates only; virtual dispatch, indirect calls and full function boundaries unresolved."]}
+
+    # Byte-for-byte cross-check of the original shared ragdoll kernels already
+    # ported in apply_native_ragdoll_impulse/constraints. Do not equate
+    # a shared participant update with proof of every dojo-specific branch.
+    physical_regions=[
+        (0x33a1e38,0x2c0,"1111c20a51719d1e5b18c8df3b01e3239a847649c4e1c201d250ad1f1ad04f1e"),
+        (0x311637c,0x1c8,"208fd90e67d4f3961c52a98930359187837eab1473708133691d57400cff39f3"),
+        (0x31161d4,0x178,"9d1ccff46906c692c7d7a58aee699b07b0445c9a374cc76bc02a33f36e2804cc"),
+        (0x3320e90,0x148,"83c143d02e9c67f7308f044e0bafed97d85813d16bb0dbcc90d931036c32eb34"),
+        (0x31b563c,0x184,"6563714b4137cf1c7b4587641ce4243292832f9f670d7bae30624e416215a37a"),
+        (0x354b0a0,0x98,"1e4a725515758c376c654de54aa00d9eebba56b6103976a485d46eb5f8ac9016"),
+    ]
+    verified=[n.region(a,"shared_physical_kernel",size,digest) for a,size,digest in physical_regions]
+    for row in verified:
+        row["metadata"]=index.get(int(row["address"],16),[])
+
+    return {"shared_physical_kernels":verified,"roots":{hex(a):v for a,v in ROOTS.items()},"regions":regions,"truncated":bool(pending),"limitations":["Direct branch candidates only; virtual dispatch, indirect calls and full function boundaries unresolved."]}

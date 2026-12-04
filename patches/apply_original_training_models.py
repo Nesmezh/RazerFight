@@ -126,6 +126,12 @@ def apply(root, apk):
     marker="pub mod original_training_tick;"
     if marker not in source.splitlines():
         lib.write_text(source.rstrip()+"\n\n"+marker+"\n",encoding="utf-8")
+    physics_path=Path(__file__).with_name("original_training_physics.rs")
+    (root/"src/original_training_physics.rs").write_bytes(physics_path.read_bytes())
+    source=lib.read_text(encoding="utf-8")
+    marker="pub mod original_training_physics;"
+    if marker not in source.splitlines():
+        lib.write_text(source.rstrip()+"\n\n"+marker+"\n",encoding="utf-8")
     print("Embedded original dojo model XML:", ", ".join(row["name"] for row in report))
 
 if __name__=="__main__":

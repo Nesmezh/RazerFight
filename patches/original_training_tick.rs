@@ -94,3 +94,42 @@ mod tests {
         assert_eq!(dojo_fixed_update::<Probe>(true,None),Err(MissingController));
     }
 }
+
+// 0x34eee70: the flags are read in this order; A may change flag 61.
+pub trait NativeSecondStage {
+    fn flag_62(&self)->bool;
+    fn flag_61(&self)->bool;
+    fn stage_a(&mut self);
+    fn stage_b(&mut self);
+    fn counter_1c(&self)->u32;
+    fn set_counter_1c(&mut self,value:u32);
+}
+pub fn second_stage(s:&mut impl NativeSecondStage){
+    if s.flag_62(){s.stage_a();}
+    if s.flag_61(){s.stage_b();}
+    s.set_counter_1c(s.counter_1c().wrapping_add(1));
+}
+
+#[cfg(test)]
+mod stage_tests{
+    use super::*;
+    struct Probe{a:bool,b:bool,flip_b:bool,count:u32,calls:Vec<char>}
+    impl NativeSecondStage for Probe{
+        fn flag_62(&self)->bool{self.a}
+        fn flag_61(&self)->bool{self.b}
+        fn stage_a(&mut self){self.calls.push('A');if self.flip_b{self.b=!self.b;}}
+        fn stage_b(&mut self){self.calls.push('B');}
+        fn counter_1c(&self)->u32{self.count}
+        fn set_counter_1c(&mut self,value:u32){self.count=value;}
+    }
+    #[test]fn second_flag_is_read_after_first_callback(){
+        let mut p=Probe{a:true,b:false,flip_b:true,count:u32::MAX,calls:vec![]};
+        second_stage(&mut p);
+        assert_eq!(p.calls,['A','B']);assert_eq!(p.count,0);
+    }
+    #[test]fn counter_advances_with_neither_flag(){
+        let mut p=Probe{a:false,b:false,flip_b:false,count:9,calls:vec![]};
+        second_stage(&mut p);
+        assert!(p.calls.is_empty());assert_eq!(p.count,10);
+    }
+}

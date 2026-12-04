@@ -83,6 +83,10 @@ def main():
         for region in controller["regions"]:
             if region["address"] in {"0x34ec2e4","0x34f0d30","0x34eee70","0x34eeeac","0x34e92e8","0x33a849c","0x318b078"}:
                 print("DOJO_STAGE_EVIDENCE",json.dumps({k:region[k] for k in ("address","metadata","sha256","assembly","direct_branches","literals")},ensure_ascii=True))
+        print("DOJO_SHARED_PHYSICS",json.dumps([{k:r[k] for k in ("address","length","sha256","metadata")} for r in controller["shared_physical_kernels"]]))
+        for region in controller["regions"]:
+            if region["address"] in {"0x33a1e38","0x3470624","0x3470ba0","0x347f9f8","0x33a8c4c","0x345710c","0x3456db4"}:
+                print("DOJO_PHYSICS_CHAIN",json.dumps({k:region[k] for k in ("address","metadata","sha256","assembly","direct_branches","literals")},ensure_ascii=True))
         level=z.read("assets/bin/Data/level3")
         scene=[]
         for o in UnityPy.load(level).objects:
