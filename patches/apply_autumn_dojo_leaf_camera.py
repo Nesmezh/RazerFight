@@ -278,6 +278,13 @@ regions=[
  ("WideScreenController.ShouldRenderBorders",0x30d03d0,0x3c,"e0fd6454fbba7a4ecbb71170c33f21e57382fed495bc4a90206add6142daeba9"),
  ("CPPLNBDPBGM.AJJONIOCIKI",0x34f29f4,0x1c,"1d06b3f8e7a85d82ef41380ad4c28b9aa320c89c3140a5b5333b1d5bd83efacd"),
  ("BJAHDOHJIKI.EEEJHDMDJBG",0x318a730,0x1a8,"e6bdb61678552d97638b4bc8a0c21766d37d1ce0379400d33bb3f8e1e2c11263"),
+ ("OBGKPOKNPBH.JKNIHBAKKNB",0x30bc758,0x84,"0d3b8e66787b159d3ca434122fd4b345ae3d76f23b1998b07a3c63d006d3e099"),
+ ("OBGKPOKNPBH.IIAFMMAMDMI",0x30bc9a4,0x204,"204b361e322545cf0aa6fcfd0f2912771ecfc8d6c4e2e34d2297f27ea5e68363"),
+ ("OBGKPOKNPBH.BGBHGBDBMGM",0x30bcfdc,0x90,"8f76c670ffda5a0b51310e5b75b98b4d5a6b2f953379dbb5840c8cfd60f6bb41"),
+ ("OBGKPOKNPBH.ELNANBINBHI",0x30bd780,0x320,"f1cb4b094a0f57314cd9e0847212c4238340c54f053b2a8086c7ffee157de023"),
+ ("OBGKPOKNPBH.EKGMBBDGMFJ",0x30bced4,0x94,"d5111b0a3737698815502a2d217a9a725d080a7ac593663cce6e56b9d7fab82c"),
+ ("ILLIPBFOIJK.FCJMPLKMNDO",0x3320e90,0x148,"83c143d02e9c67f7308f044e0bafed97d85813d16bb0dbcc90d931036c32eb34"),
+ ("BJAHDOHJIKI.DJBJCIONEHA",0x318aa3c,0x44,"2c3d712ce9442e595631d67228b9c39597eeda656ef199e6964c43f1f1c575db"),
 ]
 assert apk.is_file(),"Native dojo camera requires the original APK"
 with zipfile.ZipFile(apk) as z:
@@ -302,11 +309,12 @@ for name,addr,size,digest in regions:
     verified.append({"name":name,"address":hex(addr),"size":size,"sha256":digest})
 assert native_bytes(0xc66d78,4)==bytes.fromhex("398ee33f")
 assert native_bytes(0xc66e30,4)==bytes.fromhex("ffe6db2e")
+assert native_bytes(0xc66be0,4)==bytes.fromhex("9a99193e")
 del elf,metadata
 native={"status":"verified_math_kernel","il2cpp_sha256":NATIVE_SHA,"metadata_sha256":METADATA_SHA,
     "regions":verified,"xml_offsets":{"CameraNode":"0x10","BindingNode":"0x18","BindingLength":"0x20","MaxWidthDelta":"0x24","MaxWidth":"0x28"},
-    "constants":{"distance_padding":300.0,"zero_weight_epsilon_bits":"0x2edbe6ff","border_threshold_bits":"0x3fe38e39","source_visible_width_returns_input":True},
-    "limitations":["Pure native framing math recovered; live model-node selection and renderer binding not yet ported.","Home uses the native projection and width limit with an explicit scale of 1, not live follow.","Layer transform and special timed scale input are not wired into the live Rust arena."]}
+    "constants":{"proxy_vector_factor":0.15,"proxy_vector_limit":200.0,"proxy_residual_limit":50.0,"distance_padding":300.0,"zero_weight_epsilon_bits":"0x2edbe6ff","border_threshold_bits":"0x3fe38e39","source_visible_width_returns_input":True},
+    "limitations":["Native framing, timed scale, shake and secondary proxy arithmetic recovered; upstream live proxy roles and renderer binding still pending.","Home uses the native projection and width limit with an explicit scale of 1, not live follow.","Native special scale and shake kernels are tested independently; event dispatch and layer transform still need live integration."]}
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
 print("Autumn original native camera:",json.dumps(native,ensure_ascii=False))
 (R/"src/native_dojo_camera.rs").write_text(r'''//! Original ARM64 camera math, separately testable from Bevy scene wiring.
@@ -369,6 +377,49 @@ pub(super) fn frame(i:FrameInput)->Frame{
  offset=if offset>=-bound{high}else{-bound};
  Frame{scale,offset_x:offset}
 }
+/// OBGKPOKNPBH::JKNIHBAKKNB: the current value is read by the
+/// framing call before this counter advances at the end of the fixed tick.
+#[derive(Clone,Copy,Debug)]
+pub(super) struct TimedScale{
+ pub duration:i32,pub elapsed:i32,pub start:f32,pub current:f32,pub target:f32,
+}
+impl TimedScale{
+ pub fn advance(&mut self){
+  if self.duration<=0{return;}
+  let step=(self.target-self.start).abs()/(self.duration as f32*0.5);
+  self.current=if self.elapsed<=self.duration/2{
+   (self.current-step).max(self.target)
+  }else{(self.current+step).min(self.start)};
+  self.elapsed+=1;
+ }
+}
+/// OBGKPOKNPBH::IIAFMMAMDMI. Inputs are original XML amplitudes and
+/// frequencies plus the two build-config factors and the native world factor.
+/// Duration and remaining are simulation ticks, not render-frame seconds.
+pub(super) fn shake(duration:f32,remaining:f32,amplitude:[f32;2],frequency:[f32;2],
+ amplitude_factor:f32,frequency_factor:f32,world_factor:f32)->[f32;2]{
+ if duration<=0.||remaining<=0.{return [0.;2];}
+ let elapsed=duration-remaining;
+ std::array::from_fn(|axis|{
+  let wave=(elapsed*(frequency_factor*frequency[axis])).sin();
+  (((remaining*((amplitude_factor*amplitude[axis])*wave))/duration)*world_factor)
+ })
+}
+fn sub(a:[f32;2],b:[f32;2])->[f32;2]{[a[0]-b[0],a[1]-b[1]]}
+fn add(a:[f32;2],b:[f32;2])->[f32;2]{[a[0]+b[0],a[1]+b[1]]}
+fn mul(a:[f32;2],f:f32)->[f32;2]{[a[0]*f,a[1]*f]}
+fn cap(a:[f32;2],max:f32)->[f32;2]{
+ let len=distance(a,[0.;2]);if len>max{mul(a,max/len)}else{a}
+}
+/// ELNANBINBHI: exact arithmetic of the four sampled controller positions.
+/// The roles of these four upstream proxy fields still require binding to
+/// the live Bevy models. Do not equate them with actor roots by assumption.
+pub(super) fn secondary_proxy(a:[f32;2],b:[f32;2],c:[f32;2],d:[f32;2])->[f32;2]{
+ let v=add(c,sub(b,a));
+ let correction=cap(sub(sub(d,v),mul(sub(b,d),0.15)),200.);
+ let result=add(d,correction);
+ add(c,cap(sub(result,c),50.))
+}
 pub(super) fn layer_offset(frame:Frame,factor:f32)->f32{
  // System.Math.Round(double, 2, AwayFromZero).
  (((frame.offset_x*factor) as f64*100.).round()/100.) as f32
@@ -395,6 +446,20 @@ mod tests{
   let f=Frame{scale:1.25,offset_x:123.456};
   close(layer_offset(f,0.5),61.73);
   close(layer_y(projection(640.,360.,1936.,512.,80.),f),-22.);
+ }
+ #[test]fn native_timed_zoom_and_shake(){
+  let mut z=TimedScale{duration:8,elapsed:0,start:1.,current:1.,target:0.6};
+  let expected=[0.9,0.8,0.7,0.6,0.6,0.7,0.8,0.9,1.];
+  for v in expected{z.advance();close(z.current,v);}
+  let a=shake(10.,10.,[4.,8.],[1.,2.],1.,1.,1.);assert_eq!(a,[0.;2]);
+  let a=shake(10.,5.,[4.,8.],[0.2,0.4],2.,1.,1.);
+  close(a[0],4.*1.0_f32.sin());close(a[1],8.*2.0_f32.sin());
+  assert_eq!(shake(10.,0.,[4.,8.],[1.,2.],1.,1.,1.),[0.;2]);
+ }
+ #[test]fn native_proxy_residual_cap(){
+  assert_eq!(secondary_proxy([0.,0.],[0.,0.],[0.,0.],[0.,0.]),[0.,0.]);
+  let p=secondary_proxy([0.,0.],[0.,0.],[0.,0.],[1000.,0.]);
+  close(p[0],50.);close(p[1],0.);
  }
  #[test]fn native_follow_normal_and_clamp(){
   let p=projection(640.,360.,1936.,512.,80.);
