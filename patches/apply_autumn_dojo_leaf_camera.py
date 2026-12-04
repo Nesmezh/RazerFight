@@ -57,6 +57,8 @@ assert len(layer_ids)==len(manifest["layers"])
 for layer,li,ei in zip(manifest["layers"],layer_ids,layer_indices):
     layer["source_layer"]=li
     layer["source_index"]=ei
+    source_layer=source.findall("Layer")[li]
+    layer["native_layer"]={"factor":float(source_layer.get("Factor")),"scaling":source_layer.get("Type")=="2" or source_layer.get("Scaling")=="1"}
     original=source.findall("Layer")[li][ei]
     assert layer["source_xml"]==dict(original.attrib)
     assert layer["name"]==original.get("ClassName")
@@ -113,9 +115,9 @@ s=s.replace("assert!(seen,name);",'assert!(seen,"{name}");')
 p.write_text(s,encoding="utf-8")
 
 p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
-s=replace(s,"struct Layer{file:Option<String>,","struct Layer{#[serde(default)]source_layer:usize,#[serde(default)]source_index:usize,file:Option<String>,")
+s=replace(s,"struct Layer{file:Option<String>,","struct Layer{#[serde(default)]source_layer:usize,#[serde(default)]source_index:usize,#[serde(default)]native_layer:Option<NativeLayer>,file:Option<String>,")
 s=replace(s,'#[derive(Deserialize)]struct Dojo{world:[f32;2],floor:f32,player_x:f32,viewer:Viewer,layers:Vec<Layer>,#[serde(default="shop_color")]color:[f32;3]}',
-'''#[derive(Deserialize)]struct Leaf{layer:usize,index:usize,file:String,count:usize}
+'''#[derive(Deserialize)]struct Leaf{layer:usize,index:usize,file:String,count:usize,factor:f32}
 #[derive(Deserialize)]struct CameraBinding{max_width:f32,binding_length:f32,max_width_delta:f32,center_x:f32}
 #[derive(Deserialize)]struct Dojo{world:[f32;2],floor:f32,player_x:f32,viewer:Viewer,layers:Vec<Layer>,#[serde(default="shop_color")]color:[f32;3],#[serde(default)]leaves:Vec<Leaf>,camera:Option<CameraBinding>}''')
 s=replace(s,"pub struct DojoCanvas{aspect:f32}","pub struct DojoCanvas{aspect:f32,home:bool}")
@@ -140,26 +142,27 @@ fn background_order(d:&Dojo,with_leaves:bool)->Vec<(usize,usize,Option<&Layer>,O
  order
 }
 #[derive(Component)]
-pub struct DojoLeaf{layer:usize,index:usize,slot:usize,count:usize,elapsed:f32}
+pub struct DojoLeaf{layer:usize,index:usize,slot:usize,count:usize,factor:f32,elapsed:f32}
 fn spawn_leaves(c:&mut Commands,p:Entity,server:&AssetServer,e:&Leaf){
  let image=server.load(e.file.clone());
  for slot in 0..e.count{
-  let leaf=c.spawn((DojoLeaf{layer:e.layer,index:e.index,slot,count:e.count,elapsed:0.},
+  let leaf=c.spawn((DojoLeaf{layer:e.layer,index:e.index,slot,count:e.count,factor:e.factor,elapsed:0.},
    node([0.,0.,0.,0.]),ImageNode::new(image.clone()),Transform::default(),
    Visibility::Hidden,FocusPolicy::Pass)).id();
   attach(c,p,leaf);
  }
 }
-pub fn animate_leaves(time:Res<Time<Real>>,db:Res<crate::live_arenas::LiveArenas>,
+pub fn animate_leaves(time:Res<Time<Real>>,db:Res<crate::live_arenas::LiveArenas>,view:Query<&ComputedNode,With<DojoViewport>>,
  mut q:Query<(&mut DojoLeaf,&mut Node,&mut ImageNode,&mut Transform,&mut Visibility)>){
- let [w,h]=data().world;
+ let d=data();let [w,h]=d.world;
+ let Ok(view)=view.single()else{return};let screen=view.size();if screen.min_element()<=0.{return;}
+ let Some((projection,frame))=home_frame(screen.x,screen.y,d)else{return};
  for (mut f,mut n,mut img,mut tr,mut vis) in &mut q{
   f.elapsed+=time.delta_secs().min(0.1);
   let sample=crate::live_arenas::autumn_leaf_sample(&db,f.layer,f.index,f.slot,f.count,f.elapsed);
   let Some((pos,size,angle,color))=sample else{*vis=Visibility::Hidden;continue;};
-  n.left=Val::Percent((0.5+(pos.x-size.x*0.5)/w)*100.);
-  n.top=Val::Percent((0.5+(-pos.y-size.y*0.5)/h)*100.);
-  n.width=Val::Percent(size.x/w*100.);n.height=Val::Percent(size.y/h*100.);
+  let rect=[0.5+(pos.x-size.x*0.5)/w,0.5+(-pos.y-size.y*0.5)/h,size.x/w,size.y/h];
+  set_rect(&mut n,layer_rect(rect,d.world,projection,frame,NativeLayer{factor:f.factor,scaling:false}));
   tr.rotation=Quat::from_rotation_z(angle);
   img.color=color;*vis=Visibility::Inherited;
  }
@@ -314,7 +317,7 @@ del elf,metadata
 native={"status":"verified_math_kernel","il2cpp_sha256":NATIVE_SHA,"metadata_sha256":METADATA_SHA,
     "regions":verified,"xml_offsets":{"CameraNode":"0x10","BindingNode":"0x18","BindingLength":"0x20","MaxWidthDelta":"0x24","MaxWidth":"0x28"},
     "constants":{"proxy_vector_factor":0.15,"proxy_vector_limit":200.0,"proxy_residual_limit":50.0,"distance_padding":300.0,"zero_weight_epsilon_bits":"0x2edbe6ff","border_threshold_bits":"0x3fe38e39","source_visible_width_returns_input":True},
-    "limitations":["Native framing, timed scale, shake and secondary proxy arithmetic recovered; upstream live proxy roles and renderer binding still pending.","Home uses the native projection and width limit with an explicit scale of 1, not live follow.","Native special scale and shake kernels are tested independently; event dispatch and layer transform still need live integration."]}
+    "limitations":["Native framing, timed scale, shake and secondary proxy arithmetic recovered; upstream live proxy roles and renderer binding still pending.","Home uses the native projection, frame and source layer/leaf transformations with static authored model anchors, not live follow.","Native special scale and shake kernels are tested independently; event dispatch still needs live integration. Home layer and leaf transforms use the recovered source scaling/offsets."]}
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
 print("Autumn original native camera:",json.dumps(native,ensure_ascii=False))
 (R/"src/native_dojo_camera.rs").write_text(r'''//! Original ARM64 camera math, separately testable from Bevy scene wiring.
@@ -493,6 +496,58 @@ new=''' let [world_w,world_h]=d.world;
  let scale=1.0_f32.max(native_camera::min_scale(p.nominal_scale,world_w,cam.max_width));
  (world_w*scale/p.visible_width,scale)'''
 s=replace(s,old,new)
+# The UI canvas represents the scaled model layer. Convert independently
+# translated, unscaled source layers into that canvas's coordinates.
+s=replace(s,'attach(c,p,e);if !l.transparency.is_empty()', 'attach(c,p,e);if let Some(layer)=l.native_layer{c.entity(e).insert(HomeLayer{rect:l.rect,layer});}if !l.transparency.is_empty()')
+s=replace(s,'mut canvas:Query<(&DojoCanvas,&mut Node)>','mut canvas:Query<(&DojoCanvas,&mut Node)>,mut layers:Query<(&HomeLayer,&mut Node),Without<DojoCanvas>>')
+s=replace(s,'let size=view.size();if size.min_element()<=0.{return;}for (canvas,mut n) in &mut canvas{','let size=view.size();if size.min_element()<=0.{return;}if let Some((projection,frame))=home_frame(size.x,size.y,data()){for (layer,mut n) in &mut layers{set_rect(&mut n,layer_rect(layer.rect,data().world,projection,frame,layer.layer));}}for (canvas,mut n) in &mut canvas{')
+s=replace(s,'let p=native_camera::projection(w,h,world_w,world_h,d.floor);\n // Explicit static-menu scale; live model-driven scale and offsets use the\n // recovered frame kernel once the original model-node producers are bound.\n let scale=1.0_f32.max(native_camera::min_scale(p.nominal_scale,world_w,cam.max_width));\n (world_w*scale/p.visible_width,scale)','let Some((p,f))=home_frame(w,h,d)else{return cover(w,h,world_w/world_h);};\n (world_w*f.scale/p.visible_width,f.scale)')
+s+=r'''
+#[derive(Clone,Copy,Deserialize)]struct NativeLayer{factor:f32,scaling:bool}
+#[derive(Component)]struct HomeLayer{rect:[f32;4],layer:NativeLayer}
+fn home_frame(w:f32,h:f32,d:&Dojo)->Option<(native_camera::Projection,native_camera::Frame)>{
+ if w<=0.||h<=0.{return None;}
+ let c=d.camera.as_ref()?;
+ let p=native_camera::projection(w,h,d.world[0],d.world[1],d.floor);
+ // Home still renders authored static ModelsViewer anchors, not live bones.
+ let f=native_camera::frame(native_camera::FrameInput{
+ world_width:d.world[0],visible_width:p.visible_width,nominal_scale:p.nominal_scale,
+ camera_x:c.center_x,binding_x:[d.player_x,d.viewer.enemy_x],pair_distance:(d.player_x-d.viewer.enemy_x).abs(),
+ requested_scale:1.,binding_weight:[1.,0.],force_nominal:false,max_width:c.max_width,
+ max_width_delta:c.max_width_delta,binding_length:c.binding_length});
+ Some((p,f))
+}
+fn layer_rect(r:[f32;4],world:[f32;2],p:native_camera::Projection,f:native_camera::Frame,l:NativeLayer)->[f32;4]{
+ let scale=if l.scaling{f.scale}else{1.};
+ let dy=if l.scaling{0.}else{native_camera::layer_y(p,f)};
+ let dx=native_camera::layer_offset(f,l.factor);
+ let ratio=scale/f.scale;
+ [0.5+(r[0]-0.5)*ratio+dx/(world[0]*f.scale),
+  0.5+(r[1]-0.5)*ratio-dy/(world[1]*f.scale),r[2]*ratio,r[3]*ratio]
+}
+fn set_rect(n:&mut Node,r:[f32;4]){
+ n.left=Val::Percent(r[0]*100.);n.top=Val::Percent(r[1]*100.);
+ n.width=Val::Percent(r[2]*100.);n.height=Val::Percent(r[3]*100.);
+}
+#[cfg(test)]mod native_home_layer_tests{
+ use super::*;
+ #[test]fn source_layers_and_leaves_use_independent_transform(){
+  let d=data();assert!(d.layers.iter().filter(|l|l.source_layer==0).all(|l|l.native_layer.is_some_and(|p|p.factor==0.1&&!p.scaling)));
+  assert!(d.layers.iter().filter(|l|l.source_layer==1).all(|l|l.native_layer.is_some_and(|p|p.factor==0.4&&!p.scaling)));
+  assert!(d.layers.iter().filter(|l|l.source_layer==3).all(|l|l.native_layer.is_some_and(|p|p.factor==1.&&p.scaling)));
+  assert!(shop_data().layers.iter().all(|l|l.native_layer.is_none()));
+  let (p,_)=home_frame(2400.,1080.,d).unwrap();
+  let f=native_camera::Frame{scale:1.25,offset_x:100.};
+  let r=[0.25,0.25,0.5,0.5];
+  let far=layer_rect(r,d.world,p,f,NativeLayer{factor:0.1,scaling:false});
+  let near=layer_rect(r,d.world,p,f,NativeLayer{factor:1.,scaling:true});
+  assert!((far[2]-0.4).abs()<0.00001);
+  assert!((near[2]-0.5).abs()<0.00001);
+  assert!((near[0]-r[0]-100./(d.world[0]*f.scale)).abs()<0.00001);
+  assert!((far[1]-(0.5+(r[1]-0.5)*0.8+22./(d.world[1]*f.scale))).abs()<0.00001);
+ }
+}
+'''
 p.write_text(s,encoding="utf-8")
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
