@@ -161,11 +161,11 @@ with zipfile.ZipFile(apk) as z:
             try:
                 with z.open(members[member]) as stream:
                     head=stream.read(48)
-                    if not (head.startswith(b"UnityFS\\0") or
+                    if not (head.startswith(b"UnityFS\0") or
                             (len(head)>=48 and struct.unpack_from(">I",head,8)[0]==22)):
                         return
                     blob=head+stream.read()
-                containers=unpack(blob) if blob.startswith(b"UnityFS\\0") else [(b"",blob)]
+                containers=unpack(blob) if blob.startswith(b"UnityFS\0") else [(b"",blob)]
                 for cab,data in containers:
                     if len(data)<48 or struct.unpack_from(">I",data,8)[0]!=22:
                         continue
