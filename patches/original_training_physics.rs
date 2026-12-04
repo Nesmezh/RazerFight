@@ -24,7 +24,7 @@ pub fn physical_node(element: &SourceElement) -> Option<PhysicalNode> {
     let fixed=element.flag("Fixed")?;
     let cloth=element.flag("Cloth")?;
     let attenuation=element.number("Attenuation").map(|v|v as f32);
-    if !mass.is_finite() || mass<=0. || (cloth && attenuation.is_none()) {return None;}
+    if !mass.is_finite() || mass<=0. {return None;}
     Some(PhysicalNode {name:element.name,mass,fixed,cloth,attenuation,
         collisible:element.flag("Collisible")?,initial:[x as f32,y as f32,z as f32]})
 }
@@ -80,21 +80,27 @@ pub fn gravity(base:f32,multiplier:i32)->Option<f32>{
     if multiplier<=0||!base.is_finite(){return None;}
     Some(base/multiplier.checked_mul(multiplier)? as f32)
 }
-/// 0x31b563c: mass-weighted centre and length ratio. Only the already
-/// verified both-active path is exposed; fixed/derived constraint branches
-/// are explicitly deferred rather than replaced with approximate rules.
+/// 0x31b563c: common centre includes both effective masses. Each endpoint
+/// is written only if its native +0xa8 active mask is set. The caller must
+/// provide resolved runtime masses and masks, not infer them from XML.
 pub fn constrain_dynamic_pair(a:&PhysicalNode,b:&PhysicalNode,
     p:Point,q:Point,length:f32)->Option<[Point;2]>{
-    if a.fixed||b.fixed||!length.is_finite()||length<=0.{return None;}
+    if a.fixed||b.fixed{return None;}
+    constrain_masked(p,q,[a.mass,b.mass],[true,true],length)
+}
+pub fn constrain_masked(p:Point,q:Point,mass:[f32;2],active:[bool;2],length:f32)->Option<[Point;2]>{
+    if !finite(p)||!finite(q){return None;}
+    if !active[0]&&!active[1]{return Some([p,q]);}
+    if !length.is_finite()||length<=0.||mass.iter().any(|m|!m.is_finite()||*m<0.){return None;}
     let v:[f32;3]=std::array::from_fn(|i|p[i]-q[i]);
     let d=(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]).sqrt();
-    let total=a.mass+b.mass;
+    let total=mass[0]+mass[1];
     if d<=0.||total<=0.||!d.is_finite()||!total.is_finite(){return None;}
     let ratio=length/d;
     let coeff=(1.-ratio)/total;
-    let c:[f32;3]=std::array::from_fn(|i|p[i]*(a.mass*coeff)+q[i]*(b.mass*coeff));
-    let x=std::array::from_fn(|i|p[i]*ratio+c[i]);
-    let y=std::array::from_fn(|i|q[i]*ratio+c[i]);
+    let c:[f32;3]=std::array::from_fn(|i|p[i]*(mass[0]*coeff)+q[i]*(mass[1]*coeff));
+    let x=if active[0]{std::array::from_fn(|i|p[i]*ratio+c[i])}else{p};
+    let y=if active[1]{std::array::from_fn(|i|q[i]*ratio+c[i])}else{q};
     (finite(x)&&finite(y)).then_some([x,y])
 }
 #[cfg(test)]
@@ -140,5 +146,118 @@ mod tests{
         let a=node(2.,false,false,None);let b=node(4.,false,false,None);
         assert_eq!(constrain_dynamic_pair(&a,&b,[0.;3],[12.,0.,0.],6.),Some([[4.,0.,0.],[10.,0.,0.]]));
         assert_eq!(constrain_dynamic_pair(&PhysicalNode{fixed:true,..a},&b,[0.;3],[12.,0.,0.],6.),None);
+    }
+}
+
+/// XML macro children are ordered and may repeat. Never deduplicate or
+/// normalize the LCC weights: original PJJOHIPIIKI.LPOIHJFOMMP accumulates
+/// the listed child positions in order.
+pub fn macro_position(node:&SourceElement,mut lookup:impl FnMut(&str)->Option<Point>)->Option<Point>{
+    if node.attr("Type")!=Some("MacroNode"){return None;}
+    let count=node.attr("NodesCount")?.parse::<usize>().ok()?;
+    if count==0 || count>node.attributes.len(){return None;}
+    let mut out=[0.;3];
+    for i in 1..=count{
+        let child=lookup(node.attr(&format!("ChildNode{i}"))?)?;
+        let w=node.number(&format!("LCC{i}"))? as f32;
+        for axis in 0..3{out[axis]+=child[axis]*w;}
+    }
+    finite(out).then_some(out)
+}
+
+/// A one-child COM with positive resolved child mass has the child's
+/// position. Multi-child COM and zero-mass cases are not inferred.
+pub fn single_child_com(node:&SourceElement,mut lookup:impl FnMut(&str)->Option<(Point,f32)>)->Option<Point>{
+    if node.attr("Type")!=Some("CenterOfMass")||node.attr("NodesCount")!=Some("1"){return None;}
+    let (p,m)=lookup(node.attr("ChildNode1")?)?;
+    (finite(p)&&m.is_finite()&&m>0.).then_some(p)
+}
+
+#[derive(Debug,Clone)]
+pub struct SourceLink {
+    pub name:&'static str,
+    pub endpoints:[usize;2],
+    pub length:f32,
+    pub collisible:bool,
+    pub radius:Option<f32>,
+    pub margins:[Option<f32>;2],
+}
+/// Resolve indices against exact source order. No radius/margin defaults.
+/// The separate live contact detector must resolve absent attributes.
+pub fn source_links(model:&SourceModel)->Option<Vec<SourceLink>>{
+    model.edges.iter().filter(|e|matches!(e.attr("Type"),Some("Edge"|"Muscle"))).map(|e|{
+        let [a,b]=e.endpoints()?;
+        let endpoints=[model.nodes.iter().position(|n|n.name==a)?,model.nodes.iter().position(|n|n.name==b)?];
+        let length=e.number("Length")? as f32;
+        if !length.is_finite()||length<=0.{return None;}
+        Some(SourceLink{name:e.name,endpoints,length,collisible:e.flag("Collisible")?,
+            radius:e.number("Radius").map(|v|v as f32),
+            margins:[e.number("Margin1").map(|v|v as f32),e.number("Margin2").map(|v|v as f32)]})
+    }).collect()
+}
+/// Apply one ordered native length projection pass to provided world state.
+/// Effective masses and masks are runtime inputs; no gravity, boundary,
+/// collision, iteration count or fixed-node activation is guessed.
+/// Work on a copy so unresolved constraints cannot leave a partial update.
+pub fn project_source_links(model:&SourceModel,positions:&mut [Point],mass:&[f32],active:&[bool])->Option<()>{
+    if positions.len()!=model.nodes.len()||mass.len()!=positions.len()||active.len()!=positions.len(){return None;}
+    let mut next=positions.to_vec();
+    for link in source_links(model)?{
+        let [a,b]=link.endpoints;
+        let [p,q]=constrain_masked(next[a],next[b],[mass[a],mass[b]],[active[a],active[b]],link.length)?;
+        next[a]=p;next[b]=q;
+    }
+    positions.copy_from_slice(&next);
+    Some(())
+}
+#[cfg(test)]
+mod suspension_tests{
+    use super::*;
+    use crate::original_training_models::source_model;
+    #[test]fn masked_native_projection(){
+        assert_eq!(constrain_masked([0.;3],[12.,0.,0.],[2.,4.],[true,false],6.),Some([[4.,0.,0.],[12.,0.,0.]]));
+        assert_eq!(constrain_masked([0.;3],[12.,0.,0.],[2.,4.],[false,true],6.),Some([[0.;3],[10.,0.,0.]]));
+        assert_eq!(constrain_masked([0.;3],[0.;3],[0.,0.],[false,false],6.),Some([[0.;3];2]));
+    }
+    #[test]fn source_edges_and_collision_attributes(){
+        let m=source_model("mdl_skeleton_punching_bag").unwrap();
+        let links=source_links(m).unwrap();
+        assert_eq!(links.len(),23);
+        let hit:Vec<_>=links.iter().filter(|e|e.collisible).collect();
+        assert_eq!(hit.len(),2);
+        assert!(hit.iter().all(|e|e.radius==Some(15.)&&e.margins==[Some(0.),Some(0.2)]));
+        let m=source_model("mdl_punch_bag_anniversity_skelet").unwrap();
+        let links=source_links(m).unwrap();
+        assert_eq!(links.len(),40);
+        assert_eq!(links.iter().filter(|e|e.collisible).count(),4);
+        assert!(links.iter().filter(|e|e.collisible).all(|e|e.radius==Some(12.)));
+    }
+    #[test]fn exact_macro_duplicate_child_and_single_com(){
+        let m=source_model("mdl_punch_bag_anniversity_skelet").unwrap();
+        let n=m.nodes.iter().find(|e|e.name=="NPivot").unwrap();
+        let mut names=vec![];
+        let p=macro_position(n,|name|{names.push(name.to_owned());Some([1.,2.,3.])}).unwrap();
+        assert_eq!(names,["PunchbagSkelet-Node28","PunchbagSkelet-Node28","PunchbagSkelet-Node26","PunchbagSkelet-Node27"]);
+        assert!((p[0]-1.).abs()<1e-6);
+        let m=source_model("mdl_skeleton_punching_bag").unwrap();
+        let n=m.nodes.iter().find(|e|e.name=="COM").unwrap();
+        assert_eq!(single_child_com(n,|name|{assert_eq!(name,"Node12");Some(([0.,335.0058,0.],9.375))}),Some([0.,335.0058,0.]));
+    }
+    #[test]fn missing_attenuation_is_not_invented(){
+        let m=source_model("mdl_skeleton_punching_bag").unwrap();
+        let n=find_node(m,"NBottom").unwrap();
+        assert!(n.cloth);assert_eq!(n.attenuation,None);
+        assert_eq!(integrate(&n,n.initial,n.initial,1.),None);
+    }
+    #[test]fn ordered_pass_respects_runtime_inactive_pin(){
+        let m=source_model("mdl_punch_bag_anniversity_skelet").unwrap();
+        let mut points:Vec<Point>=m.nodes.iter().map(|n|n.position().unwrap().map(|x|x as f32)).collect();
+        let mass:Vec<_>=m.nodes.iter().map(|n|n.number("Mass").unwrap() as f32).collect();
+        let active:Vec<_>=m.nodes.iter().map(|n|n.attr("Type")==Some("Node")&&n.flag("Fixed")==Some(false)).collect();
+        let pin=m.nodes.iter().position(|n|n.name=="PunchbagSkelet-Node12").unwrap();
+        let before=points[pin];
+        project_source_links(m,&mut points,&mass,&active).unwrap();
+        assert_eq!(points[pin],before);
+        assert!(points.iter().all(|p|finite(*p)));
     }
 }

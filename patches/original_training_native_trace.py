@@ -13,7 +13,12 @@ ROOTS={0x31083bc:"DojoScene entry",0x3108778:"DojoScene exit",
        0x347f9f8:"participant parameter handler",0x33a8c4c:"participant later update",
        0x345710c:"auxiliary update",0x3456db4:"auxiliary later update",
        0x31fb7f8:"model parser",0x311637c:"edge impulse",0x3320e90:"node integration",
-       0x31b563c:"edge constraint",0x354b0a0:"gravity scale"}
+       0x31b563c:"edge constraint",0x354b0a0:"gravity scale",
+       0x354aae0:"participant physical solver entry",0x354ac04:"active endpoint selection",
+       0x3321304:"effective endpoint mass",0x3320724:"node type mask",
+       0x3320688:"node type getter",0x32b5e74:"participant COM pass",
+       0x32b8228:"participant macro pass",0x3326234:"macro update candidate",
+       0x33264a0:"macro update candidate B",0x354ab10:"physical solver downstream"}
 
 def trace(n, methods):
     index=collections.defaultdict(list)
@@ -85,6 +90,16 @@ def trace(n, methods):
         (0x3320e90,0x148,"83c143d02e9c67f7308f044e0bafed97d85813d16bb0dbcc90d931036c32eb34"),
         (0x31b563c,0x184,"6563714b4137cf1c7b4587641ce4243292832f9f670d7bae30624e416215a37a"),
         (0x354b0a0,0x98,"1e4a725515758c376c654de54aa00d9eebba56b6103976a485d46eb5f8ac9016"),
+        (0x354aae0,0x30,"4de1fcd1d1ee94e044851a9f34867985ff5b0adedc72a2cd80143b742bcbb64e"),
+        (0x354ac04,0x1a0,"ac61e5cbd5071c2c76778afb8235f7dee690d1865c12c1a048aadbeb8ecb07a5"),
+        (0x3321304,0x30,"94ec3d9f68062095ef2d0d0e8863a746cf4bcdf1d2feee4d776d753be4480121"),
+        (0x3320724,0x7c,"246b45c6ec1beda295e906e5e0a8b5288bd8fc9c531f6245a991356f04f6e983"),
+        (0x3320688,0x14,"e11b9c05cd82b90d6ca39da57e79b43e0358e03ae58de27dd8013a4b3620b6cb"),
+        (0x32b5e74,0x16c,"c8be572901f30009ebef385be7ecf954daa6519a58dbe185873ed7b9867cd386"),
+        (0x32b8228,0xac,"8fcfd62e05af7419e278a28603e9309d2c558bc80dfb03e5810c0f4530c0af6b"),
+        (0x3326234,0x108,"168df31833684c8e6b633bd48989c57a4607ac483c8f2e8ff9df14fd90402e51"),
+        (0x33264a0,0x120,"7d2f486a2cac7c3593484834f78c6f446540438a7078d7e2293f2cd9bb49b6a6"),
+        (0x354ab10,0xf4,"e1f99250153e41851fcd5f802fd93b12a5cc2c5ce10a6d304b2a4819d1c5da01"),
     ]
     verified=[n.region(a,"shared_physical_kernel",size,digest) for a,size,digest in physical_regions]
     for row in verified:
