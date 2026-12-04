@@ -1715,6 +1715,21 @@ assert unity_read(0x14abfa,12)==b"/dev/random\0"
 assert unity_read(0x122c7e,15)==b"autoRandomSeed\0"
 assert struct.unpack("<4I",unity_read(0x1505d0,16))==(0,1,0x6c078966,0x714acb3f)
 assert struct.unpack("<4I",unity_read(0x1510d0,16))==(0,0xc11cf5c3,0,0)
+# Source-locked local capability predicates; the original backend indices
+# are not guessed from Bevy adapter feature flags. This evidence does not
+# authorize the Home soft pass until runtime mapping and camera are verified.
+depth_gate_words={0x970f34:"7a95ee97",0x970f38:"08205139",0x970f3c:"c8030034",
+    0xa062a8:"681f1139",0xa062c8:"a8000034",0xa062cc:"68735639",
+    0xa062d4:"e8179f1a",0xa062d8:"0800080a",0xa062dc:"68231139",
+    0xa723b0:"e8c0ff97",0xa723b8:"41010034",0xa723d0:"00013fd6",
+    0xa723d4:"e88744b9",0xa723d8:"08010012",0xa723e0:"e8031f2a",0xa723e4:"88221139"}
+for address,word in depth_gate_words.items():
+    assert unity_read(address,4).hex()==word,hex(address)
+depth_capability_evidence={"libunity_sha256":unity_sha,"instruction_words":{hex(k):v for k,v in depth_gate_words.items()},
+    "gl_expression":"flag_447 && flag_584 && !flag_59c",
+    "backend_b_expression":"query_present && (query_word & 1) != 0",
+    "adapter_feature_mapping_verified":False,"quality_link_verified":False}
+save(D/"autumn_native_depth_capability.json",depth_capability_evidence)
 del unity
 # Native four-word generator, verified from ARM64 scalar and SIMD paths.
 # Deliberately do not claim that a port-generated particle ID is an original
@@ -4702,6 +4717,14 @@ s=replace(s,"fn source_home_depth()->&'static HomeDepthSource{",
 r'''/// Only an axis-aligned original orthographic camera is eligible for
 /// this depth-only UI bridge. General camera rotations require the full
 /// native 3D picture and particle vertex positions instead.
+// Local source predicates, using already-normalized native flags only.
+// No Bevy GPU feature is silently substituted for a Unity capability.
+fn native_gl_depth_capability(flag_447:bool,flag_584:bool,flag_59c:bool)->bool{
+    flag_447&&flag_584&&!flag_59c
+}
+fn native_backend_b_depth_capability(query_present:bool,query_word:u32)->bool{
+    query_present&&(query_word&1)!=0
+}
 #[derive(Clone,Deserialize)]
 struct NativeOpaqueRequest{
     layer:usize,index:usize,name:String,factory_shader:String,serialized_camera_depth_eligible:bool,
@@ -4808,6 +4831,18 @@ s+=r'''
         NativeHomeCamera{world_to_local:[[1.,0.,0.,0.],[0.,1.,0.,0.],
             [0.,0.,1.,20.],[0.,0.,0.,1.]],near_clip:0.3,far_clip:100.,
             orthographic:true,runtime_verified:true}
+    }
+    #[test]fn source_depth_capability_truth_tables(){
+        for n in 0u8..8{
+            assert_eq!(native_gl_depth_capability(n&1!=0,n&2!=0,n&4!=0),n==3);
+        }
+        for word in [0u32,1,2,3,u32::MAX]{
+            assert!(!native_backend_b_depth_capability(false,word));
+            assert_eq!(native_backend_b_depth_capability(true,word),word&1!=0);
+        }
+        let evidence:serde_json::Value=serde_json::from_str(include_str!("../assets/data/autumn_native_depth_capability.json")).unwrap();
+        assert_eq!(evidence["adapter_feature_mapping_verified"],false);
+        assert_eq!(evidence["quality_link_verified"],false);
     }
     #[test]fn original_opaque_requests_are_not_depth_proof(){
         let source=source_home_depth();
