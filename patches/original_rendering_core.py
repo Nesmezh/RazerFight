@@ -100,7 +100,7 @@ def render_queue(tag,override):
 def state_value(field,floats,ints):
     if not isinstance(field,dict):return None
     prop=field.get("property")
-    if isinstance(prop,str) and prop:
+    if isinstance(prop,str) and prop and prop != "<noninit>":
         value=ints.get(prop,floats.get(prop))
     else:value=field.get("literal")
     if isinstance(value,(int,float)) and math.isfinite(value):return value
@@ -128,6 +128,7 @@ def source_camera_depth_policy(state,override,floats,ints,disabled):
         rows.append({"subshader":pa["subshader"],"pass":pa["pass"],"queue":queue,
             "light_mode":light_mode,"zwrite":write,
             "ztest":state_value(pa.get("ztest"),floats,ints),
+            "blend":{k:state_value(v,floats,ints) for k,v in (pa.get("blend") or {}).items()},
             "eligible":eligible})
     # Multiple subshaders can be platform dependent. Only claim exclusion
     # when all decoded candidates are excluded; selected subshader/pass
@@ -142,12 +143,21 @@ def self_test():
     assert render_queue("Transparent",2000)==2000
     assert render_queue("Geometry+bad",-1) is None
     assert state_value({"literal":0.,"property":""},{},{})==0.
+    # Serialized Unity state uses <noninit> for literal, non-property fields.
+    assert state_value({"literal":0.,"property":"<noninit>"},{},{})==0.
+    assert state_value({"literal":4.,"property":"<noninit>"},{},{})==4.
+    assert state_value({"literal":5.,"property":"<noninit>"},{"_SrcBlend":1.},{})==5.
     assert state_value({"literal":0.,"property":"_ZWrite"},{"_ZWrite":1.},{})==1.
     assert state_value({"literal":0.,"property":"_ZWrite"},{},{}) is None
     sample={"m_ParsedForm":{"m_Name":"test","m_SubShaders":[{"m_Tags":{"tags":[["QUEUE","Transparent"]]},"m_Passes":[{"m_State":{"zWrite":{"val":0.,"name":""},"zTest":{"val":4.,"name":""}}}]}]}}
     state=source_pass_state(sample)
     assert source_camera_depth_policy(state,-1,{},{},[])["eligible"] is False
     assert state["passes"][0]["ztest"]["literal"]==4.
+    sample["m_ParsedForm"]["m_SubShaders"][0]["m_Passes"][0]["m_State"]={
+        "zWrite":{"val":0.,"name":"<noninit>"},"zTest":{"val":4.,"name":"<noninit>"},
+        "rtBlend0":{"srcBlend":{"val":5.,"name":"<noninit>"},"destBlend":{"val":10.,"name":"<noninit>"}}}
+    decoded=source_camera_depth_policy(source_pass_state(sample),-1,{},{},[])["passes"][0]
+    assert decoded["zwrite"]==0. and decoded["ztest"]==4. and decoded["blend"]=={"srcBlend":5.,"destBlend":10.}
     m=source_trs({"x":2.,"y":3.,"z":4.},{"x":0.,"y":0.,"z":0.,"w":1.},{"x":1.,"y":1.,"z":1.})
     assert np.array_equal(m@np.array([0.,0.,1.,1.]),[2.,3.,5.,1.])
 
