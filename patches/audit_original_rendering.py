@@ -525,6 +525,73 @@ def collect_native(z, out):
         "field_semantics_verified":False})
     for row in binding_regions:emit("RF_UNITY_BINDING_REGION",row)
     for row in field_accesses[:60]:emit("RF_UNITY_BINDING_FIELD_ACCESS",row)
+    # Provider is a three-instruction getter for a global pointer. Trace
+    # its initialization separately from QualitySettings serialization.
+    provider_rule={0x51651c:("adrp","x8, #0x11c5000"),
+        0x516520:("ldr","x0, [x8, #0xd00]"),0x516524:("ret","")}
+    for pc,expected in provider_rule.items():
+        ins=list(detail_cs.disasm(unity_read(pc,4),pc))
+        assert len(ins)==1 and (ins[0].mnemonic,ins[0].op_str)==expected,hex(pc)
+    provider_global=engine_depth_indirect_refs(unity_view,[{"va":"0x11c5d00"}],detail_cs,global_access=True)
+    for row in provider_global["references"]:
+        pc=int(row["pc"],16)
+        try:raw=unity_read(pc-0x40,0x140)
+        except ValueError:continue
+        row["context"]=[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in n.cs.disasm(raw,pc-0x40)]
+    # Locate stores covering offset 0x448 (including wider writes).
+    # Offset matches alone cannot establish the base object's identity.
+    stores=[]
+    for off,va,size,flags in unity_segments:
+        if not flags&1:continue
+        words=np.frombuffer(unity,dtype="<u4",count=size//4,offset=off)
+        for mask,opcode,width in ((0xffc00000,0x39000000,1),
+            (0xffc00000,0x79000000,2),(0xffc00000,0xb9000000,4),
+            (0xffc00000,0xf9000000,8),(0xffc00000,0x3d800000,16)):
+            offset=((words>>10)&0xfff)*width
+            hits=np.flatnonzero(((words&mask)==opcode)&(offset<=0x448)&(offset+width>0x448))
+            for i in hits.tolist():
+                pc=va+i*4
+                raw=unity_read(pc,4)
+                ins=list(n.cs.disasm(raw,pc))
+                if len(ins)!=1:continue
+                try:context=unity_read(pc-0x50,0x94)
+                except ValueError:continue
+                stores.append({"pc":hex(pc),"width":width,"offset":int(offset[i]),
+                    "instruction":f"{ins[0].mnemonic} {ins[0].op_str}",
+                    "base_identity_verified":False,
+                    "context":[f"{v.address:#x}: {v.mnemonic} {v.op_str}" for v in n.cs.disasm(context,pc-0x50)]})
+    # Prioritize byte stores and nearby global-getter calls, but retain all.
+    stores.sort(key=lambda v:(not any("bl #0x51651c" in t for t in v["context"]),v["width"]!=1,int(v["pc"],16)))
+    prepare_rule={0x970e34:("ldrb","w8, [x0, #0x448]"),
+        0x970e38:("cbz","w8, #0x970ee4"),0x970e40:("tbnz","w8, #0, #0x970e64"),
+        0x970e4c:("cmp","w8, #1"),0x970e54:("ldr","w8, [x9, #0xb8]"),
+        0x970e5c:("cset","w8, ne"),0x970e6c:("ldr","w9, [x9, #0x50c]"),
+        0x970e70:("and","w7, w9, #1"),0x970e74:("tbnz","w8, #0, #0x970e7c"),
+        0x970e78:("cbz","w7, #0x970ee4"),0x970ea8:("bl","#0x977fdc")}
+    prepare_evidence=[]
+    for pc,expected in prepare_rule.items():
+        raw=unity_read(pc,4)
+        ins=list(detail_cs.disasm(raw,pc))
+        assert len(ins)==1 and (ins[0].mnemonic,ins[0].op_str)==expected,hex(pc)
+        prepare_evidence.append({"pc":hex(pc),"bytes":raw.hex(),"mnemonic":expected[0],"operands":expected[1]})
+    extra_windows=[(0x516528,0x300,"global_state_constructor_candidate"),
+        (0x977fdc,0x300,"depth_preparation_target"),(0x973a20,0x160,"alternate_depth_gate"),
+        (0x93f690,0x200,"depth_request_mask_logic"),(0x7d261c,0x100,"capability_mask_candidate")]
+    extra_regions=[]
+    for addr,size,label in extra_windows:
+        raw=unity_read(addr,size)
+        extra_regions.append({"label":label,"address":hex(addr),"sha256":sha(raw),
+            "assembly":[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in n.cs.disasm(raw,addr)]})
+    producer_report={"global_pointer":"0x11c5d00","global_accesses":provider_global,"offset_store_candidates":stores,
+        "prepare_gate":prepare_evidence,"regions":extra_regions,
+        "field_semantics_verified":False,"quality_link_verified":False}
+    save(out/"unity_depth_state_producer.json",producer_report)
+    emit("RF_UNITY_STATE_PRODUCER",{"global_pointer":"0x11c5d00","global_access_count":len(provider_global["references"]),
+        "offset_store_count":len(stores),"prepare_gate":prepare_evidence,
+        "field_semantics_verified":False,"quality_link_verified":False})
+    for row in provider_global["references"][:60]:emit("RF_UNITY_STATE_GLOBAL_ACCESS",row)
+    for row in stores[:60]:emit("RF_UNITY_STATE_STORE_CANDIDATE",row)
+    for row in extra_regions:emit("RF_UNITY_STATE_REGION",row)
     depth_tokens={}
     for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
         depth_tokens[label]={}
