@@ -2738,7 +2738,7 @@ def f32(v):return struct.unpack("<f",struct.pack("<f",v))[0]
 picture_step=struct.unpack("<f",bytes.fromhex("0ad723bc"))[0]
 particle_step=struct.unpack("<f",bytes.fromhex("cccc4cbd"))[0]
 parent_rows=[]
-for li,layer in enumerate(source.findall("Layer")):
+for li,layer in enumerate(ET.parse(xml).getroot().findall("Layer")):
     if li not in (0,1):continue
     zcursor=0.
     for index,obj in enumerate(layer):
