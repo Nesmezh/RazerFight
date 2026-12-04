@@ -161,7 +161,7 @@ if align_path.is_file():
         ax=align.get("Axis");axes=[True]*3 if ax is None else [x in ax.split("|") for x in "XYZ"]
         shift=align.get("ShiftModelNode","")
         return {"invalid":False,"owner":owner,"source":selector(src),"target":selector(dst),
-                "axes":axes,"axis_raw":ax,"shift_model_node":shift,"shift_model_index":nodes.get(shift),
+                "axes":axes,"axis_raw":ax,"shift_model_node":shift or None,"shift_model_index":nodes.get(shift),
                 "shift_x":offset(dst.get("ShiftX","")),"shift_y":offset(dst.get("ShiftY","")),
                 "xml":ET.tostring(align,encoding="unicode")}
     def template_aligns(name,seen=None):
@@ -367,7 +367,7 @@ pub(crate) fn resolve(owner:&Actor,other:&Actor)->Option<Plan>{
  let src=row.source.as_ref()?;let dst=row.target.as_ref()?;
  let source_actor=actor_for(src.player,owner,other)?;
  let target_actor=actor_for(dst.player,owner,other)?;
- let needs_source=matches!(src.object,1|4)||row.shift_model_index.is_some();
+ let needs_source=matches!(src.object,1|4)||row.shift_model_index.is_some()||row.shift_model_node.is_some();
  let source_frames=if needs_source{frame2(source_actor)?}else{Vec::new()};
  let pivot=crate::original_transition_xml::standard_node("NPivot")?;
  let source_node=if src.object==1{node_index(source_actor,&src.part,source_frames.len())?}else{0};
@@ -383,7 +383,8 @@ pub(crate) fn resolve(owner:&Actor,other:&Actor)->Option<Plan>{
   facing(source_actor),facing(target_actor),source_wall,target_wall,left,right,false,
   &crate::original_transition_xml::Tables::NativeOwnerAbsent)?;
  if !aligned.translation.is_finite(){return None}
- let named=if let Some(i)=row.shift_model_index{
+ let named_index=row.shift_model_node.as_deref().and_then(|n|target_pose.as_ref().and_then(|p|node_index(target_actor,n,p.len()))).or(row.shift_model_index);
+ let named=if let Some(i)=named_index{
   if let (Some(f),Some(current),Some(previous))=(source_frames.get(i).copied(),
       target_pose.as_ref().and_then(|p|p.get(i)).copied(),
       crate::physics::native_pair_alignment_previous_pose(target_actor).and_then(|p|p.get(i).copied())){
@@ -424,6 +425,10 @@ def entry(s):
 edit("src/original_entry_alignment.rs",entry)
 
 # Add a per-actor pair plan and expose the model vectors used by native selectors.
+def xml_catalog(s):
+    return rep(s,"pub axes:Option<[bool;3]>,pub shift_model_index:Option<usize>,pub shift_x:Option<Offset>",
+      "pub axes:Option<[bool;3]>,pub shift_model_index:Option<usize>,#[serde(default)]pub shift_model_node:Option<String>,pub shift_x:Option<Offset>")
+edit("src/original_transition_xml.rs",xml_catalog)
 def physics(s):
     s=rep(s,"native_regular:Option<crate::original_regular_transition::Regular>, planned_event:",
       "native_regular:Option<crate::original_regular_transition::Regular>, pub(crate) pair_alignment:Option<crate::original_throw_alignment::Plan>, native_animation_vector:Option<Vec3>, planned_event:")
