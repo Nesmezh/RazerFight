@@ -3033,6 +3033,11 @@ use bevy::{
 #[derive(Component, Clone, ExtractComponent)]
 pub(crate) struct LeafDepthCapture {
     pub image: Handle<Image>,
+    // Set only from the verified original camera-to-world depth transform.
+    pub eye_at_zero: f32,
+    pub eye_at_one: f32,
+    pub runtime_soft: bool,
+    pub camera_verified: bool,
 }
 
 /// Allocate a single-sample, GPU-only copy of actual hardware depth.
@@ -3104,7 +3109,7 @@ pub(crate) struct SoftLeafMaterial {
     #[texture(1)]
     #[sampler(2)]
     leaf:Handle<Image>,
-    #[texture(3,sample_type="depth")]
+    #[texture(3,sample_type="depth",filterable=false)]
     depth:Handle<Image>,
 }
 impl Material2d for SoftLeafMaterial {
@@ -3159,6 +3164,204 @@ mod tests{
     }
 }
 ''',encoding="utf-8")
+
+# The runtime mesh bridge keeps the original unprojected leaf texture and
+# exact mesh triangles, instead of drawing the baked rectangular projection.
+# Source pixel identity is required before switching an existing arena slot.
+from PIL import Image
+runtime_leaf_bindings=[]
+runtime_manifest=load(D/"live_arenas_autumn_full.json")["autumn"]
+for e in leaves:
+    original=next(o for o in arena["objects"] if (o["layer"],o["index"])==(e["layer"],e["index"]))
+    current=next(o for o in runtime_manifest["objects"] if (o["layer"],o["index"])==(e["layer"],e["index"]))
+    try:
+        assert sha(R/"assets"/e["file"])==e["sha256"]
+        with Image.open(R/"assets"/e["file"]) as raw:
+            source_image=raw.convert("RGBA")
+        with Image.open(R/"assets"/original["file"]) as raw:
+            original_image=raw.convert("RGBA")
+        frames=original.get("frames",[])
+        if frames:
+            if len(frames)!=1:raise ValueError("ambiguous leaf atlas frame")
+            original_image=original_image.crop(tuple(frames[0]))
+        if original_image.size!=source_image.size or original_image.tobytes()!=source_image.tobytes():
+            raise ValueError("source emitter texture mismatch")
+        current_frames=current.get("frames",[])
+        if len(current_frames)>1:raise ValueError("ambiguous runtime leaf frame")
+        runtime_leaf_bindings.append({"name":e["name"],"file":current["file"],
+            "frame":current_frames[0] if current_frames else None,
+            "original_file":e["file"],"source_sha256":e["sha256"]})
+    except (ValueError,AssertionError,KeyError,TypeError,OSError) as exc:
+        print("AUTUMN_LEAF_BINDING_UNRESOLVED:",e["name"],str(exc),flush=True)
+save(D/"autumn_leaf_runtime_bindings.json",runtime_leaf_bindings)
+
+p=R/"src/autumn_leaf_depth.rs"
+s=p.read_text(encoding="utf-8")
+s+=r'''
+// The arena still updates the same pooled Sprite slots and 60-Hz particle
+// state. A child mesh replaces only a proven leaf slot's visual output.
+// The ordinary original shader uses its white texture tint; the orange
+// legacy shader switches to depth material only with a verified capture.
+use bevy::render::mesh::Indices;
+use bevy::transform::TransformSystem;
+use serde::Deserialize;
+use std::collections::{HashMap,HashSet};
+
+#[derive(Deserialize)]
+struct MeshSource {
+    vertices:Vec<[f32;3]>,
+    uv0:Vec<[f32;2]>,
+    colors:Vec<Vec<f32>>,
+    triangles:Vec<Vec<[u32;3]>>,
+}
+#[derive(Deserialize)]
+struct MeshSourceFile {status:String,mesh:Option<MeshSource>}
+#[derive(Deserialize)]
+struct SourceBinding {
+    name:String,file:String,frame:Option<[f32;4]>,original_file:String,
+}
+struct DrawBinding {
+    name:String,image:Handle<Image>,rect:Option<Rect>,
+    original:Handle<Image>,normal:Handle<ColorMaterial>,
+}
+struct MeshGeometry {
+    mesh:Handle<Mesh>,extent:Vec2,center:Vec2,adapter_baked:bool,
+}
+fn build_source_mesh(source:&MeshSourceFile,meshes:&mut Assets<Mesh>)->Option<MeshGeometry>{
+    let m=source.mesh.as_ref()?;
+    if m.vertices.len()<3||m.vertices.len()!=m.uv0.len()||m.triangles.len()!=1||
+        (!m.colors.is_empty()&&(m.colors.len()!=m.vertices.len()||
+         m.colors.iter().any(|c|c.iter().any(|x|!x.is_finite()||(*x-1.).abs()>1e-6)))){return None;}
+    if m.vertices.iter().flatten().any(|x|!x.is_finite())||
+        m.uv0.iter().flatten().any(|x|!x.is_finite()||*x< -1e-6||*x>1.+1e-6){return None;}
+    let first=Vec3::from_array(m.vertices[0]);
+    let (mut lo,mut hi)=(first,first);
+    for v in &m.vertices{let v=Vec3::from_array(*v);lo=lo.min(v);hi=hi.max(v);}
+    let extent=(hi-lo).truncate();
+    if (hi.z-lo.z).abs()>1e-6||extent.min_element()<=0.{return None;}
+    let c=(lo+hi)*0.5;
+    let positions:Vec<[f32;3]>=m.vertices.iter().map(|v|[v[0]-c.x,c.y-v[1],v[2]-c.z]).collect();
+    let uv:Vec<[f32;2]>=m.uv0.iter().map(|v|[v[0],1.-v[1]]).collect();
+    let indices:Vec<u32>=m.triangles[0].iter().flat_map(|t|[t[0],t[2],t[1]]).collect();
+    if indices.is_empty()||indices.iter().any(|i|*i as usize>=positions.len()){return None;}
+    let mesh=Mesh::new(PrimitiveTopology::TriangleList,RenderAssetUsages::default())
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION,positions)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0,uv)
+        .with_inserted_indices(Indices::U32(indices));
+    Some(MeshGeometry{mesh:meshes.add(mesh),extent,center:Vec2::new(c.x,-c.y),
+        adapter_baked:matches!(source.status.as_str(),"source_quad_adapter"|"source_planar_mesh_adapter")})
+}
+#[derive(Resource,Default)]
+struct SourceDrawState {
+    initialized:bool,geometry:Option<MeshGeometry>,bindings:Vec<DrawBinding>,
+    children:HashMap<Entity,Entity>,
+    soft:HashMap<(AssetId<Image>,AssetId<Image>,u32,u32),Handle<SoftLeafMaterial>>,
+}
+#[derive(Component)]
+struct SourceLeafVisual;
+fn sync_leaf_meshes(
+    mut commands:Commands,session:Res<crate::campaign::Session>,server:Res<AssetServer>,
+    mut meshes:ResMut<Assets<Mesh>>,mut normal:ResMut<Assets<ColorMaterial>>,
+    mut soft_materials:ResMut<Assets<SoftLeafMaterial>>,mut state:ResMut<SourceDrawState>,
+    captures:Query<(&LeafDepthCapture,&Camera,&Msaa),With<Camera2d>>,
+    mut sprites:Query<(Entity,&mut Sprite,&Visibility),Without<SourceLeafVisual>>,
+    mut children:Query<(&mut Transform,&mut Visibility),With<SourceLeafVisual>>,
+){
+    if !state.initialized{
+        state.initialized=true;
+        let source:MeshSourceFile=serde_json::from_str(include_str!("../assets/data/autumn_leaf_mesh.json")).expect("original mesh");
+        state.geometry=build_source_mesh(&source,&mut meshes);
+        let bindings:Vec<SourceBinding>=serde_json::from_str(include_str!("../assets/data/autumn_leaf_runtime_bindings.json")).expect("original leaf bindings");
+        for b in bindings{
+            let original:Handle<Image>=server.load(b.original_file);
+            let image=server.load(b.file);
+            let rect=b.frame.map(|r|Rect::new(r[0],r[1],r[2],r[3]));
+            let mat=normal.add(ColorMaterial{texture:Some(original.clone()),alpha_mode:AlphaMode2d::Blend,..default()});
+            state.bindings.push(DrawBinding{name:b.name,image,rect,original,normal:mat});
+        }
+    }
+    let mut active=HashSet::new();
+    if session.battle_visible()&&state.geometry.is_some(){
+        // A single, active, full-target, single-sample verified camera is
+        // required. No guessed source camera or quality tier is activated.
+        let capture=captures.single().ok().filter(|(c,cam,msaa)|c.runtime_soft&&c.camera_verified&&cam.is_active&&cam.viewport.is_none()&&msaa.samples()==1);
+        for (entity,mut sprite,vis) in &mut sprites{
+            if *vis==Visibility::Hidden{continue;}
+            let mut candidates=state.bindings.iter().filter(|b|b.image==sprite.image&&
+                (b.rect==sprite.rect||b.rect.is_none()));
+            let Some(b)=candidates.next()else{continue;};
+            // Repeated red/orange emitters may share exactly the same texture.
+            // Reject a disagreement about original texture or shader identity.
+            let legacy=b.name.starts_with("leafs_orange");
+            if candidates.any(|other|other.original!=b.original||other.name.starts_with("leafs_orange")!=legacy){continue;}
+            let Some(size)=sprite.custom_size else{continue;};
+            let g=state.geometry.as_ref().unwrap();
+            let scale=if g.adapter_baked{size.x/g.extent.x}else{size.x};
+            if !scale.is_finite()||scale<=0.{continue;}
+            let local=Transform::from_translation(if g.adapter_baked{Vec3::ZERO}else{(g.center*scale).extend(0.)})
+                .with_scale(Vec3::splat(scale));
+            let (mesh,name,texture,normal_handle)=(g.mesh.clone(),b.name.clone(),b.original.clone(),b.normal.clone());
+            // Do not suppress the old visual while the original texture loads.
+            if !server.is_loaded_with_dependencies(texture.id()){continue;}
+            let soft_handle=capture.and_then(|(c,_,_)|{
+                let key=(texture.id(),c.image.id(),c.eye_at_zero.to_bits(),c.eye_at_one.to_bits());
+                if !legacy{return None;}
+                if let Some(h)=state.soft.get(&key){return Some(h.clone());}
+                let material=original_material(&name,c.runtime_soft,c.camera_verified,c.eye_at_zero,c.eye_at_one,texture.clone(),c.image.clone())?;
+                let h=soft_materials.add(material);state.soft.insert(key,h.clone());Some(h)
+            });
+            active.insert(entity);
+            let child=if let Some(&child)=state.children.get(&entity){
+                if let Ok((mut tr,mut visibility))=children.get_mut(child){*tr=local;*visibility=Visibility::Inherited;child}
+                else{
+                    let child=commands.spawn((SourceLeafVisual,Mesh2d(mesh.clone()),local,Visibility::Inherited,ChildOf(entity))).id();
+                    state.children.insert(entity,child);child
+                }
+            }else{
+                let child=commands.spawn((SourceLeafVisual,Mesh2d(mesh),local,Visibility::Inherited,ChildOf(entity))).id();
+                state.children.insert(entity,child);child
+            };
+            let mut ec=commands.entity(child);
+            if let Some(h)=soft_handle{ec.remove::<MeshMaterial2d<ColorMaterial>>();ec.insert(MeshMaterial2d(h));}
+            else{ec.remove::<MeshMaterial2d<SoftLeafMaterial>>();ec.insert(MeshMaterial2d(normal_handle));}
+            // The simulation still owns Sprite, size, transform and visibility.
+            // Only its duplicate visual is suppressed for this frame.
+            sprite.color=Color::NONE;
+        }
+    }
+    state.children.retain(|entity,child|{
+        if active.contains(entity){true}else{
+            if let Ok((_,mut sprite,_))=sprites.get_mut(*entity){
+                if sprite.color==Color::NONE{sprite.color=Color::WHITE;}
+            }
+            if children.get_mut(*child).is_ok(){commands.entity(*child).despawn();}
+            false
+        }
+    });
+}
+#[cfg(test)]
+mod mesh_binding_tests{
+    use super::*;
+    #[test]fn decoded_mesh_keeps_indices_and_reflected_uv(){
+        let src=MeshSourceFile{status:"geometry_decoded_projection_unsupported".into(),mesh:Some(MeshSource{
+            vertices:vec![[0.,0.,0.],[2.,0.,0.],[0.,1.,0.]],uv0:vec![[0.,0.],[1.,0.],[0.,1.]],
+            colors:vec![],triangles:vec![vec![[0,1,2]]]})};
+        let mut meshes=Assets::<Mesh>::default();
+        let geometry=build_source_mesh(&src,&mut meshes).unwrap();
+        assert_eq!(geometry.extent,Vec2::new(2.,1.));
+        assert_eq!(geometry.center,Vec2::new(1.,-0.5));
+        assert!(!geometry.adapter_baked);
+        let mesh=meshes.get(&geometry.mesh).unwrap();
+        assert_eq!(mesh.indices().unwrap().iter().collect::<Vec<_>>(),vec![0,2,1]);
+    }
+}
+'''
+# Register after the existing Update-based arena render, but before transform
+# propagation and visibility extraction. Other scenes retain their sprites.
+s=replace(s,"app.add_plugins((ExtractComponentPlugin::<LeafDepthCapture>::default(),",
+    "app.init_resource::<SourceDrawState>()\n            .add_systems(PostUpdate,sync_leaf_meshes.before(TransformSystem::TransformPropagate));\n        app.add_plugins((ExtractComponentPlugin::<LeafDepthCapture>::default(),")
+p.write_text(s,encoding="utf-8")
+
 p=R/"src/lib.rs";s=p.read_text(encoding="utf-8")
 s+="\nmod autumn_leaf_depth;\n"
 s=replace(s,".init_resource::<android::DisplayMetrics>()",
@@ -3168,8 +3371,9 @@ depth_contract["gpu_bridge"]={
     "format":"Depth32Float","schedule":"Core2d MainOpaquePass -> copy -> MainTransparentPass",
     "shader":"shaders/autumn_leaf_soft.wgsl","material":"SoftLeafMaterial",
     "single_sample_only":True,"camera_capture_default":False,
+    "arena_mesh_binding":"validated original texture, source triangle mesh, pooled leaf child; conditional legacy soft material",
     "remaining":["select original runtime tier and camera","recover original opaque depth draw list",
-        "bind material to actual leaf mesh entities","map Unity eye-space units","Home UI depth pass","Android GPU validation"]}
+        "map Unity eye-space units","Home UI depth pass","Android GPU validation"]}
 save(D/"autumn_leaf_depth_contract.json",depth_contract)
 
 print("AUTUMN_DEPTH_SOURCE_EVIDENCE:",json.dumps(depth_contract,sort_keys=True,default=str),flush=True)
