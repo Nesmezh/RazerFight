@@ -109,7 +109,7 @@ assert len(titan["attack_ids"])>=2,(titan["attack_ids"])
 def walk_condition(c):
     yield c
     for child in c.get("children",[]):yield from walk_condition(child)
-current_interval_names={c["attributes"].get("Name") for r in rules for root_cond in r["conditions"]+r["template_conditions"] for c in walk_condition(root_cond) if c["tag"]=="CurrentInterval" and (c["attributes"].get("Name") or c["attributes"].get("ID"))}
+current_interval_names={c["attributes"].get("Name") or c["attributes"].get("ID") for r in rules for root_cond in r["conditions"]+r["template_conditions"] for c in walk_condition(root_cond) if c["tag"]=="CurrentInterval" and (c["attributes"].get("Name") or c["attributes"].get("ID"))}
 move_intervals={}
 for m in move_rows:
     name=m.get("Name","");clip=Path(m.get("FileName","")).stem.lower()
