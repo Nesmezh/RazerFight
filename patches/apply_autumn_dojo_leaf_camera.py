@@ -261,6 +261,13 @@ print("Autumn XML source evidence:",json.dumps(xml_evidence,ensure_ascii=False))
 NATIVE_SHA="989303f321fc6abfc8dc4e7a15fb348b5038adc2a042b93aa7f7d36de98ed4d9"
 METADATA_SHA="2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2"
 regions=[
+ ("MNEPLHNCLAF.APMLMBAGKDC",0x3132b84,0x250,"5eb69533407131d8e41b907e10d52f2fc35f4a3ee67a70e4f3c80446d1b2aa2d"),
+ ("OCBIBHDKAFE.ctor",0x31ecd30,0x1b4,"272f44c0125d7d05ad24ba8e64d43bf89f2f8bcbf17c41b8abbf251141099eb3"),
+ ("OCBIBHDKAFE.PDMOEFBNJKI",0x31ecfb8,0x238,"cd1ac756266691698eddaf01436bab63afa934b48745fcf449755df76c661caa"),
+ ("OCBIBHDKAFE.KBPCKBANEJL",0x31ed734,0xdc,"a330d5233904ce53ca127492947d3df6966091bb2569e11f21e0b502069d866c"),
+ ("OCBIBHDKAFE.NAKIMBDKMKM",0x31ed82c,0x3c8,"ce00cc29a18771d72dc6c35e468ae8b9a614b5b29443cbdcbae76bca43e15364"),
+ ("UnityEngine.ParticleSystem.Simulate_three_args",0x3bc5c10,0x68,"fef0195cc35210033a9629f513e29348bb3a4aa88e5125227d57732930bcc321"),
+ ("UnityEngine.ParticleSystem.Simulate_one_arg",0x3bc5cd4,0x58,"ac3e75c5d2842a6ec95ca31fe3a702396ab70f58ec99f8758e52e308bf31dabc"),
  ("DojoScene.FixedUpdate",0x3108844,0x1c,"a7d9d9f8d59e320255770eda6a38f7a9d78d04a3ba02e3370632b3e4de579c72"),
  ("CPPLNBDPBGM.MCHCIFLLNLO",0x34ec2e4,0xe8,"444aaaf3bc76cc7c015b6c1f0fc78f0435c32e7de99e3b03c23e671555ee4f5d"),
  ("OOJNGNDHFKF.ALMCELPPLOF",0x33cb908,0x210,"c2e5602566c2986fc6f44394f0f2406211b6eedd7e10d25ebf3c6ce13eb8526f"),
@@ -354,6 +361,9 @@ for name,addr,size,digest in regions:
     verified.append({"name":name,"address":hex(addr),"size":size,"sha256":digest})
 assert native_bytes(0xc66d78,4)==bytes.fromhex("398ee33f")
 assert native_bytes(0xc66e30,4)==bytes.fromhex("ffe6db2e")
+assert native_bytes(0xc66e7c,4)==bytes.fromhex("8988883c") # fixed 1/60
+icall=b"UnityEngine.ParticleSystem::Simulate(System.Single,System.Boolean,System.Boolean,System.Boolean)\0"
+assert native_bytes(0xc892d2,len(icall))==icall
 assert native_bytes(0xc66be0,4)==bytes.fromhex("9a99193e")
 # Verify named source inputs, not merely the instruction bytes that use them.
 header=struct.unpack_from("<64I",metadata)
@@ -1426,11 +1436,173 @@ native["special_effect_evidence"]["runtime_pause"]={
  "adapter":"fixed core simulation gate only in autumn practice; camera timers continue, no relative-speed hitstop"}
 native["special_effect_evidence"]["runtime_frame_actions"]={"direct_action_rows":sum(map(len,actions.values())),"source":"moves.xml","identity":"move + clip + native reported index","remaining":"unsupported source controllers, event-only/conditional/inherited actions and live comparison"}
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
+
+# Original NewParticleEffect wrapper and retained serialized prefab components.
+# Unity Simulate is an internal call, not the Shuriken implementation itself.
+# Preserve that distinction: the clock and source parameters are recovered,
+# the analytic renderer's RNG and integration remain an independent adapter.
+particle_report=load(R/"analysis/particles_preview28_report.json")
+leaf_audit=[]
+with zipfile.ZipFile(apk) as z:
+    names=set(z.namelist())
+    for leaf in leaves:
+        name=leaf["name"];p,m,g=(v[name] for v in profiles)
+        record=particle_report["prefabs"][name]
+        components={}
+        for klass in ("1","4","198","199"):
+            c=record["components"][klass]
+            raw=(R/"source_data/particles_preview28"/c["file"]).read_bytes()
+            assert len(raw)==c["bytes"] and hashlib.sha256(raw).hexdigest()==c["sha256"]
+            components[klass]=c["sha256"]
+            if klass=="198":
+                assert struct.unpack_from("<ff",raw,12)==(2.,1.)
+                assert hashlib.sha256(raw).hexdigest()==m["component_sha256"]==g["component_sha256"]
+            if klass=="4":
+                assert struct.unpack_from("<4f",raw,12)==(0.,0.,0.,1.)
+                assert struct.unpack_from("<3f",raw,40)==(1.,1.,1.)
+        assert p["rate"]==3 and p["life"]==[5,5] and p["speed"]==[0,0]
+        assert p["duration"]==2 and p["simulation_speed"]==1 and p["max_particles"]==1000
+        assert p["gravity"]==[-2,-2] and p["start_color"]==[1,1,1,1]
+        assert not m["velocity_enabled"] and not m["size_enabled"] and m["rotation_enabled"]
+        assert g["shape_type"]==5 and g["shape_rotation"]==[0,0,0]
+        assert g["force_enabled"] and not g["noise"]["enabled"]
+        assert record["parameters"]["color_flags"]==[1,0]
+        source=record["source"]
+        actual_sha=hashlib.sha256(z.read(source)).hexdigest() if source in names else None
+        leaf_audit.append({"name":name,"layer":leaf["layer"],"index":leaf["index"],
+            "source":source,"recorded_source_sha256":record["source_sha256"],
+            "actual_apk_sha256":actual_sha,"exact_apk_match":actual_sha==record["source_sha256"],
+            "components":components,"parameters":record["parameters"]})
+native["leaf_generator"]={
+ "wrapper":{"parser":"MNEPLHNCLAF.APMLMBAGKDC","kind":2,
+ "creation":"Pause(); localPosition=(XML X,-XML Y,-0.1)",
+ "initialization":"150 Simulate(max(2*dt,0)) calls with restart=true, children=true, fixedTimeStep=true; NOT 150 accumulated steps",
+ "tick":"Simulate(dt,withChildren=true,restart=false,fixedTimeStep=true) with dt=input*1/60 when positive"},
+ "prefabs":leaf_audit,
+ "runtime":"60 Hz clock shared by Home and autumn practice; finite particle birth, death and reuse; no fabricated prefilled particles or fade; no gameplay RNG coupling",
+ "limitations":["Unity native internal call does not expose Shuriken RNG, exact emission phase, or solver integration. The adapter uses deterministic birth indices and analytic motion.",
+ "Initial analytic clock models the final restart plus first normal step (3/60 at tick 1); Unity's internal fixedTimeStep and prewarm semantics require engine/device comparison.",
+ "The existing local particle projection is retained pending native renderer verification."]}
+save(R/"analysis/autumn_dojo_native_evidence.json",native)
+# Shared source leaf sampler. Use exact integer ticks for the emission schedule.
+# The same sampler serves Home UI and autumn battle sprites; unrelated arena
+# particles keep their prior implementation.
+p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"elapsed:f64, ready:bool }","elapsed:f64, ready:bool, autumn_ticks:u64 }")
+s=replace(s,"scene.elapsed=0.;scene.ready=false;","scene.elapsed=0.;scene.ready=false;scene.autumn_ticks=0;")
+s=replace(s,"if let Some(j)=part.particle{particle(o,j,part.particle_count,age,camera,y_adjust,part.z,&mut sprite,&mut transform)}",
+"""if let Some(j)=part.particle{
+                    if requested=="autumn"&&autumn_leaf_name(&o.name){
+                        autumn_leaf_particle(o,j,part.particle_count,scene.autumn_ticks,camera,y_adjust,part.z,&mut sprite,&mut transform)
+                    }else{particle(o,j,part.particle_count,age,camera,y_adjust,part.z,&mut sprite,&mut transform)}
+                }""")
+s=replace(s,"slot:usize,count:usize,seconds:f32)->Option<(Vec2,Vec2,f32,Color)>","slot:usize,count:usize,ticks:u64)->Option<(Vec2,Vec2,f32,Color)>")
+s=replace(s,"if !source_particle(o,p,slot,count,seconds,0.,0.,0.,&mut sprite,&mut transform){return None;}","if !autumn_leaf_particle(o,slot,count,ticks,0.,0.,0.,&mut sprite,&mut transform){return None;}")
+s=replace(s,"autumn_leaf_sample(&db,layer,index,i,count,1.)","autumn_leaf_sample(&db,layer,index,i,count,60)")
+s+=r'''
+/// Original wrapper initializes with restart=true, then advances normally.
+/// These tick ages implement a bounded, deterministic source-parameter
+/// adapter, not Unity's unrecovered Shuriken random-number implementation.
+fn autumn_leaf_birth(slot:usize,count:usize,ticks:u64)->Option<(u64,f32)>{
+ if ticks==0||count!=15||slot>=count{return None;}
+ let clock=ticks.saturating_add(2);
+ let total=clock/20; // 60 Hz / 3 emissions per second
+ let first=slot as u64+1;
+ if total<first{return None;}
+ let ordinal=first+((total-first)/count as u64)*count as u64;
+ let age=clock-ordinal*20;
+ if age>=300{return None;}
+ Some((ordinal,age as f32/60.))
+}
+fn autumn_leaf_name(name:&str)->bool{
+ matches!(name,"leafs_red"|"leafs_orange"|"leafs_red_small"|"leafs_orange_small")
+}
+fn autumn_leaf_particle(o:&Object,i:usize,n:usize,ticks:u64,camera:f32,y_adjust:f32,z:f32,
+ sprite:&mut Sprite,transform:&mut Transform)->bool{
+ let Some(p)=o.controller.as_ref()else{return false;};
+ let (Some(m),Some(g))=(&p.motion,&p.spatial)else{return false;};
+ let Some((ordinal,age))=autumn_leaf_birth(i,n,ticks)else{return false;};
+ let seed=(o.layer as u32).wrapping_mul(65537)
+  .wrapping_add((o.index as u32).wrapping_mul(257))
+  .wrapping_add((ordinal as u32).wrapping_mul(0x9e3779b9));
+ let r=|offset:u32|random(seed.wrapping_add(offset));
+ let birth_phase=((ordinal%6) as f32)/6.; // 3/s, source duration 2 s
+ let life=p.lifetime_curve.sample(birth_phase,r(0));
+ if age>=life{return false;}
+ let phase=age/life;
+ let local=g.position(m,age,life,birth_phase,seed);
+ let angle=-m.start_rotation.sample(birth_phase,r(42))
+  -m.rotation_curve.integral(phase,r(54))*life;
+ let size=m.start_size.sample(birth_phase,r(63));
+ // Original color is constant white with full alpha. No edge fade.
+ transform.translation=Vec3::new(o.x+local.x-camera*o.factor,-o.y+y_adjust-local.y,z);
+ transform.rotation=Quat::from_rotation_z(angle);
+ sprite.custom_size=Some(Vec2::splat(size));
+ sprite.rect=rect(o,0);
+ sprite.color=Color::srgba(p.start_color[0],p.start_color[1],p.start_color[2],p.start_color[3]);
+ true
+}
+#[derive(Resource,Default)]
+pub struct AutumnLeafClock{pub home_ticks:u64,home_active:bool}
+pub fn fixed_autumn_leaves(session:Res<Session>,mut clock:ResMut<AutumnLeafClock>,
+ scene:Option<ResMut<Scene>>){
+ let home=session.screen==crate::campaign::Screen::Home;
+ if home{
+  if !clock.home_active{clock.home_ticks=0;}
+  clock.home_ticks=clock.home_ticks.saturating_add(1);
+ }else{clock.home_ticks=0;}
+ clock.home_active=home;
+ if let Some(mut scene)=scene{
+  if scene.key.as_deref()==Some("autumn")&&scene.ready&&session.active(){
+   scene.autumn_ticks=scene.autumn_ticks.saturating_add(1);
+  }
+ }
+}
+#[cfg(test)]mod source_leaf_schedule_tests{
+ use super::*;
+ fn alive(t:u64)->usize{(0..15).filter(|&i|autumn_leaf_birth(i,15,t).is_some()).count()}
+ #[test]fn no_fabricated_prewarmed_population(){
+  assert_eq!(alive(0),0);assert_eq!(alive(17),0);assert_eq!(alive(18),1);
+  assert_eq!(alive(58),3);assert_eq!(alive(298),15);
+  assert_eq!(autumn_leaf_birth(0,15,317).unwrap().0,1);
+  assert_eq!(autumn_leaf_birth(0,15,318),Some((16,0.)));
+  for t in 298..1000{assert_eq!(alive(t),15);}
+ }
+ #[test]fn original_constant_color_and_size_ranges(){
+  let db=LiveArenas::load();let arena=db.get("autumn").unwrap();
+  for o in arena.objects.iter().filter(|o|autumn_leaf_name(&o.name)){
+   let p=o.controller.as_ref().unwrap();
+   for i in 0..15{
+    let mut sprite=Sprite::default();let mut transform=Transform::default();
+    assert!(autumn_leaf_particle(o,i,15,298,0.,0.,0.,&mut sprite,&mut transform));
+    assert_eq!(sprite.color,Color::srgba(1.,1.,1.,1.));
+    let size=sprite.custom_size.unwrap();
+    assert!(size.x>=p.size[0]-0.0001&&size.x<=p.size[1]+0.0001);
+    assert!(transform.translation.is_finite());
+   }
+  }
+ }
+}
+'''
+p.write_text(s,encoding="utf-8")
+p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"factor:f32,elapsed:f32}","factor:f32}")
+s=replace(s,"factor:e.factor,elapsed:0.","factor:e.factor")
+s=replace(s,"pub fn animate_leaves(preview:Res<Preview>,time:Res<Time<Real>>,","pub fn animate_leaves(preview:Res<Preview>,clock:Res<crate::live_arenas::AutumnLeafClock>,")
+s=replace(s,"mut q:Query<(&mut DojoLeaf,&mut Node,&mut ImageNode,&mut Transform,&mut Visibility)>","mut q:Query<(&DojoLeaf,&mut Node,&mut ImageNode,&mut Transform,&mut Visibility)>")
+s=replace(s,"for (mut f,mut n,mut img,mut tr,mut vis) in &mut q{\n  f.elapsed+=time.delta_secs().min(0.1);\n  let sample=crate::live_arenas::autumn_leaf_sample(&db,f.layer,f.index,f.slot,f.count,f.elapsed);",
+"""for (f,mut n,mut img,mut tr,mut vis) in &mut q{
+  let sample=crate::live_arenas::autumn_leaf_sample(&db,f.layer,f.index,f.slot,f.count,clock.home_ticks);""")
+p.write_text(s,encoding="utf-8")
+patch("src/lib.rs",".init_resource::<android::DisplayMetrics>()",
+      ".init_resource::<android::DisplayMetrics>()\n        .init_resource::<live_arenas::AutumnLeafClock>()")
+patch("src/lib.rs","menu_preview::fixed_home_preview,original_dojo::fixed_practice_effects).chain()",
+      "menu_preview::fixed_home_preview,original_dojo::fixed_practice_effects,live_arenas::fixed_autumn_leaves).chain()")
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
  "limitations":["Home animation, live COM/NPivot and synthetic follow history advance in FixedUpdate. Native mode weights and attenuation transitions are recovered. Home still supplies a single live COM rather than the original two-live-model midpoint; native special-effect selection, timers and device factors are recovered; autumn practice hit notifications now feed the native shake adapter. Direct native frame actions and fixed simulation pause are connected in autumn practice. Conditional/inherited/child events and device-level verification remain unresolved.",
  "Training camera uses the existing reconstructed controller at original scale, not a fully decoded DojoScene camera.",
- "Particle source curves and textures reused; native RNG, projection and Unity renderer behavior still require verification."]}
+ "Original NewParticleEffect wrapper and source prefab components audited; both autumn scenes use a shared fixed-tick leaf sampler with source lifetime, rate, size, rotation and force. Unity Shuriken RNG, internal integration and local projection are not verified; no claim of pixel-exact parity."]}
 save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
 print("Autumn Home: four original leaf controllers; fixed-tick COM/NPivot and synthetic follow history, source mode weights; two-model Home midpoint and non-frame special events pending.")
