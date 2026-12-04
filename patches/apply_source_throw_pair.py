@@ -109,7 +109,7 @@ def animate(s):
     return rep(s,
       "if a.anim.action==Move::Thrown{let last=((lib.len(a.clip())-1)*2) as u32;a.anim.tick=(a.anim.tick+1).min(last);return;}",
       'if a.anim.action==Move::Thrown&&a.reaction.is_some_and(|(action,_,name)|action==Move::Thrown&&name=="ThrowWait"){return;}')
-def core(s):
+def physics(s):
     s=rep(s,"pub fn attacks(a:&Actor)->&'static [Attack]",r'''/// Native pair alignment adapters. Captured poses are world-space, so the
 /// same translation is applied to actor transform and history before the
 /// next fixed-step sample; this avoids an artificial velocity impulse.
@@ -136,6 +136,9 @@ pub(crate) fn apply_native_pair_alignment_shift(a:&mut Actor,d:Vec3){
  native_pair_shift_pose(&mut a.motion.last_world,d);
 }
 pub fn attacks(a:&Actor)->&'static [Attack]''')
+    return s
+edit("src/physics.rs",physics)
+def core(s):
     s=rep(s,
       "fn begin_throw(a:&mut Actor,b:&mut Actor){a.anim.set(Move::Throw);b.anim.set(Move::Thrown);b.facing=-a.facing;b.x=(a.x+a.facing*45.).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);}",
       """fn source_throw_pair(clip:&str)->Option<(&'static str,&'static str,usize,usize)>{
