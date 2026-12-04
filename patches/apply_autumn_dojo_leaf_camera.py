@@ -6,6 +6,12 @@ import json
 import math
 import os
 import zipfile
+import bisect
+import re
+import shutil
+import subprocess
+import tempfile
+import urllib.request
 from pathlib import Path
 import xml.etree.ElementTree as ET
 R=Path.cwd()
@@ -252,7 +258,90 @@ if apk.is_file():
             matching=[n for n in candidates if hashlib.sha256(z.read(n)).hexdigest()==sha(src)]
             xml_evidence[suffix]={"sha256":sha(src),"matching_apk_entries":matching}
 print("Autumn XML source evidence:",json.dumps(xml_evidence,ensure_ascii=False))
-report={"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
+# Obtain candidate native methods from the original ARM64 binary and metadata.
+# This produces evidence for decoding, not a replacement tracking equation.
+def native_evidence(apk):
+    result={"status":"unresolved","methods":[]}
+    if not apk.is_file():
+        return {**result,"reason":"Direct APK not available"}
+    with tempfile.TemporaryDirectory(prefix="rf-dojo-native-") as temp:
+        temp=Path(temp)
+        elf=temp/"libil2cpp.so";metadata=temp/"global-metadata.dat"
+        with zipfile.ZipFile(apk) as z:
+            metas=[n for n in z.namelist() if n.endswith("/global-metadata.dat")]
+            if len(metas)!=1:return {**result,"reason":"No unique global metadata entry"}
+            for entry,target in (("lib/arm64-v8a/libil2cpp.so",elf),(metas[0],metadata)):
+                with z.open(entry) as inp,target.open("wb") as out:shutil.copyfileobj(inp,out,1024*1024)
+        result["il2cpp_sha256"]=sha(elf);result["metadata_sha256"]=sha(metadata)
+        dotnet=shutil.which("dotnet")
+        if not dotnet:return {**result,"reason":"dotnet unavailable"}
+        tool=temp/"tool";tool.mkdir()
+        archive=temp/"dumper.zip"
+        url="https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net6-v6.7.46.zip"
+        with urllib.request.urlopen(url,timeout=25) as inp,archive.open("wb") as out:shutil.copyfileobj(inp,out)
+        if archive.stat().st_size!=406027:raise ValueError("Unexpected Il2CppDumper asset length")
+        with zipfile.ZipFile(archive) as z:z.extractall(tool)
+        dll=next(tool.rglob("Il2CppDumper.dll"))
+        config=dll.parent/"config.json"
+        if config.is_file():
+            conf=load(config);conf.update({"GenerateDummyDll":False,"GenerateStruct":False,"DumpMethod":True,"DumpField":True,"DumpMethodOffset":True})
+            save(config,conf)
+        output=temp/"out";output.mkdir()
+        run=subprocess.run([dotnet,str(dll),str(elf),str(metadata),str(output)],cwd=dll.parent,env={**os.environ,"DOTNET_ROLL_FORWARD":"Major"},stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors="replace",timeout=120)
+        scripts=output/"script.json"
+        if not scripts.is_file():return {**result,"reason":"Method address map unavailable","diagnostic":run.stdout[-1500:]}
+        methods=load(scripts).get("ScriptMethod",[])
+        # Search original names and serialized field identifiers. Obfuscated
+        # classes that cannot be identified remain unresolved.
+        pattern=re.compile(r"camera|dojo|leaf|particle|modelsviewer",re.I)
+        excluded=("UnityEngine.","UnityEngine_","Unity.","System.","TMPro.")
+        names={str(v["component"].get("script") or "") for v in evidence}
+        names={n.rsplit(".",1)[-1] for n in names if n and pattern.search(n)}
+        dump=output/"dump.cs"
+        classes=set(names)
+        if dump.is_file():
+            current=""
+            for line in dump.open(encoding="utf-8",errors="replace"):
+                match=re.match(r"^(?:public|internal|private|protected)\s+.*?\b(?:class|struct)\s+([^\s:{]+)",line)
+                if match:current=match.group(1)
+                if current and re.search(r"\b(?:MaxWidthDelta|BindingLength|CameraNode|BindingNode)\b",line):
+                    classes.add(current)
+        chosen=[]
+        for m in methods:
+            name=m.get("Name","")
+            owner=name.split("$",1)[0].rsplit(".",1)[-1]
+            if owner in classes or (pattern.search(name) and not name.startswith(excluded)):
+                chosen.append(m)
+        # Prioritize actual source-linked owners, followed by game camera and
+        # dojo names, then the remaining particle candidates.
+        chosen.sort(key=lambda m:(0 if m.get("Name","").split("$",1)[0].rsplit(".",1)[-1] in classes else 1 if re.search(r"camera|dojo|modelsviewer",m.get("Name",""),re.I) else 2,m.get("Address",0)))
+        addresses=sorted({m["Address"] for m in methods if isinstance(m.get("Address"),int) and m["Address"]>0})
+        ndk=os.environ.get("ANDROID_NDK_HOME","")
+        objdump=Path(ndk)/"toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump"
+        for m in chosen[:80]:
+            addr=m.get("Address")
+            if not isinstance(addr,int) or addr<=0:continue
+            row={"name":m["Name"],"address":hex(addr),"signature":m.get("Signature")}
+            i=bisect.bisect_right(addresses,addr)
+            if objdump.is_file() and i<len(addresses) and len(result["methods"])<12:
+                end=min(addresses[i],addr+2048)
+                if end>addr:
+                    dis=subprocess.run([str(objdump),"-d","--start-address="+str(addr),"--stop-address="+str(end),str(elf)],capture_output=True,text=True,errors="replace",timeout=15)
+                    if dis.returncode==0:row["arm64"]=dis.stdout
+            result["methods"].append(row)
+        result.update({"status":"method_candidates_only","candidate_count":len(chosen),"configuration_classes":sorted(classes)})
+        return result
+try:
+    native=native_evidence(apk)
+except Exception as exc:
+    native={"status":"unresolved","reason":type(exc).__name__+": "+str(exc)}
+save(R/"analysis/autumn_dojo_native_evidence.json",native)
+print("Autumn original native evidence:",json.dumps({k:v for k,v in native.items() if k!="methods"},ensure_ascii=False))
+for row in native.get("methods",[]):
+    print("Autumn native method candidate:",json.dumps({k:v for k,v in row.items() if k!="arm64"},ensure_ascii=False))
+for row in native.get("methods",[])[:12]:
+    if row.get("arm64"):print(row["arm64"][:16000])
+report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
  "limitations":["Menu camera uses source midpoint and MaxWidth; native tracking equation still unresolved.",
