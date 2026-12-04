@@ -1729,6 +1729,24 @@ depth_capability_evidence={"libunity_sha256":unity_sha,"instruction_words":{hex(
     "gl_expression":"flag_447 && flag_584 && !flag_59c",
     "backend_b_expression":"query_present && (query_word & 1) != 0",
     "adapter_feature_mapping_verified":False,"quality_link_verified":False}
+# Names and addresses resolved from R_AARCH64_RELATIVE table in audit 47412989044.
+# Check the actual string bytes, and exact pointer relocations from this ELF.
+source_depth_extensions={12:(0xcd900,"GL_ARB_depth_texture"),
+    69:(0x114f7e,"GL_EXT_packed_depth_stencil"),100:(0x1198bc,"GL_GOOGLE_depth_texture"),
+    131:(0xc8fc7,"GL_OES_depth_texture"),140:(0x11990a,"GL_OES_packed_depth_stencil"),
+    155:(0x114fcd,"GL_WEBGL_depth_texture")}
+relative={}
+shoff=struct.unpack_from("<Q",unity,40)[0]
+shentsize,shnum=struct.unpack_from("<HH",unity,58)
+for j in range(shnum):
+    _,typ,_,_,off,sz,_,_,_,entrysize=struct.unpack_from("<IIQQQQIIQQ",unity,shoff+j*shentsize)
+    if typ!=4 or entrysize!=24:continue
+    for target,info,addend in struct.iter_unpack("<QQq",unity[off:off+sz-sz%24]):
+        if info==1027:relative[target]=addend
+for index,(ptr,name) in source_depth_extensions.items():
+    assert relative[0x1150730+8*index]==ptr
+    assert unity_read(ptr+1,len(name)+1)==name.encode("ascii")+bytes([0])
+depth_capability_evidence["gl_extensions"]={str(i):name for i,(_,name) in source_depth_extensions.items()}
 save(D/"autumn_native_depth_capability.json",depth_capability_evidence)
 del unity
 # Native four-word generator, verified from ARM64 scalar and SIMD paths.
@@ -4893,3 +4911,94 @@ report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xm
  "Original NewParticleEffect wrapper and source prefab components audited; both autumn scenes use a shared fixed-tick leaf sampler with source lifetime, rate, size, rotation and force. Unity Shuriken Xorshift128 and per-particle ForceModule RNG are verified against libunity.so; SIMD lane initialization, principal birth draws, box sampling and rotation streams are recovered; auto-seed entropy and reset sequence, single-emission SIMD alignment and discrete velocity/position update are recovered; native fixed-step accumulator and constant-rate emission now connected; actual runtime time settings, full birth/death semantics and local render projection remain unverified; no claim of pixel-exact parity."]}
 save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
 print("Autumn Home: four original leaf controllers; fixed-tick COM/NPivot and synthetic follow history, source mode weights; two-model Home midpoint and non-frame special events pending.")
+
+# Final adapter capability gate. Source capability flag semantics and
+# runtime Unity quality selection are separate from physical wgpu support.
+# Apply after all source overlays so no intermediate replacement changes.
+p=R/"src/autumn_leaf_depth.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"renderer::{RenderContext, RenderDevice},",
+    "renderer::{RenderAdapter, RenderContext, RenderDevice},")
+s=replace(s,"pub(crate) struct LeafDepthCapture {", "pub(crate) struct LeafDepthCapture {")
+s=replace(s,"/// Allocate a single-sample, GPU-only copy of actual hardware depth.",
+r'''/// Physical ability to allocate, render, copy and sample the port depth
+/// format. This is not a substitute for Unity's runtime quality decision.
+#[derive(Resource,Clone,Copy,Debug,Default)]
+struct LeafGpuCapabilities{
+    shared_depth:bool,
+    single_sample_copy:bool,
+    sample_mask:u32,
+    max_dimension:u32,
+}
+impl LeafGpuCapabilities{
+    fn supports(self,size:UVec2,samples:u32,copy:bool)->bool{
+        self.shared_depth&&size.x>0&&size.y>0&&size.x<=self.max_dimension&&size.y<=self.max_dimension&&
+        matches!(samples,1|2|4|8|16)&&self.sample_mask&samples!=0&&
+        (!copy||samples!=1||self.single_sample_copy)
+    }
+    fn from_adapter(adapter:&RenderAdapter,device:&RenderDevice)->Self{
+        let features=adapter.get_texture_format_features(CORE_2D_DEPTH_FORMAT);
+        let required=TextureUsages::COPY_DST|TextureUsages::TEXTURE_BINDING|TextureUsages::RENDER_ATTACHMENT;
+        let mut sample_mask=0;
+        for count in [1u32,2,4,8,16]{
+            if features.flags.sample_count_supported(count){sample_mask|=count;}
+        }
+        Self{shared_depth:features.allowed_usages.contains(required),
+            single_sample_copy:features.allowed_usages.contains(TextureUsages::COPY_SRC),
+            sample_mask,max_dimension:device.limits().max_texture_dimension_2d}
+    }
+}
+/// Allocate a single-sample, GPU-only copy of actual hardware depth.''')
+s=replace(s,"app.init_resource::<SourceDrawState>().init_resource::<HomeDepthFrame>()",
+    "app.init_resource::<LeafGpuCapabilities>().init_resource::<SourceDrawState>().init_resource::<HomeDepthFrame>()")
+s=replace(s,"            create_home_depth_pipeline(render.world_mut(),home_shader);",
+r'''            create_home_depth_pipeline(render.world_mut(),home_shader);
+        }
+        let caps=app.get_sub_app_mut(RenderApp).map(|render|{
+            let world=render.world();
+            match (world.get_resource::<RenderAdapter>(),world.get_resource::<RenderDevice>()){
+                (Some(adapter),Some(device))=>LeafGpuCapabilities::from_adapter(adapter,device),
+                _=>LeafGpuCapabilities::default(),
+            }
+        }).unwrap_or_default();
+        info!("Autumn leaf depth adapter capabilities: {:?}",caps);
+        app.world_mut().insert_resource(caps);
+        if let Some(render)=app.get_sub_app_mut(RenderApp){
+            render.world_mut().insert_resource(caps);''')
+s=replace(s,"fn activate_leaf_depth(\n    mut commands:Commands,session:Res<crate::campaign::Session>,",
+    "fn activate_leaf_depth(\n    caps:Res<LeafGpuCapabilities>,\n    mut commands:Commands,session:Res<crate::campaign::Session>,")
+s=replace(s,"for (entity,camera,projection,_msaa,previous) in &cameras{",
+    "for (entity,camera,projection,msaa,previous) in &cameras{")
+s=replace(s,"(Some(size),Projection::Orthographic(p)) if size.x>0&&size.y>0=>",
+    "(Some(size),Projection::Orthographic(p)) if caps.supports(size,msaa.samples(),true)=>")
+s=replace(s,"fn sync_leaf_meshes(\n    mut commands:Commands,",
+    "fn sync_leaf_meshes(\n    caps:Res<LeafGpuCapabilities>,\n    mut commands:Commands,")
+s=replace(s,"filter(|(c,cam,_)|c.runtime_soft&&c.camera_verified&&cam.is_active&&cam.viewport.is_none()&&cam.physical_target_size()==Some(c.size))",
+    "filter(|(c,cam,msaa)|c.runtime_soft&&c.camera_verified&&cam.is_active&&cam.viewport.is_none()&&cam.physical_target_size()==Some(c.size)&&caps.supports(c.size,msaa.samples(),true))")
+s=replace(s,"fn update_home_opaque_geometry(\n    session:Res<crate::campaign::Session>,",
+    "fn update_home_opaque_geometry(\n    caps:Res<LeafGpuCapabilities>,\n    session:Res<crate::campaign::Session>,")
+# Reset every Home frame resource when unsupported, never activate the
+# disabled synthetic layer-depth adapter.
+s=replace(s,"    let native=(||{\n        if !source.opaque_draw_list_verified",
+    "    if !caps.supports(size,1,false){*frame=HomeDepthFrame::default();return;}\n    let native=(||{\n        if !source.opaque_draw_list_verified")
+s+=r'''
+#[cfg(test)]mod leaf_gpu_capability_tests{
+    use super::*;
+    #[test]fn unsupported_format_or_extent_keeps_normal_leaves(){
+        let size=UVec2::new(1920,1080);
+        let caps=LeafGpuCapabilities{shared_depth:true,single_sample_copy:true,sample_mask:1|4,max_dimension:4096};
+        assert!(caps.supports(size,1,true));
+        assert!(caps.supports(size,4,true));
+        assert!(!caps.supports(size,8,true));
+        assert!(!caps.supports(UVec2::new(8192,1080),1,true));
+        assert!(!caps.supports(UVec2::ZERO,1,true));
+        assert!(!LeafGpuCapabilities::default().supports(size,1,true));
+        let no_copy=LeafGpuCapabilities{single_sample_copy:false,..caps};
+        assert!(!no_copy.supports(size,1,true));
+        assert!(no_copy.supports(size,1,false));
+        assert!(no_copy.supports(size,4,true));
+    }
+}
+'''
+p.write_text(s,encoding="utf-8")
+depth_contract["gpu_bridge"]["physical_adapter_gate"]="Bevy RenderAdapter depth format usages, sample counts and max texture size; no unsupported allocation; normal leaf rendering remains available. Not native quality selection."
+save(D/"autumn_leaf_depth_contract.json",depth_contract)
