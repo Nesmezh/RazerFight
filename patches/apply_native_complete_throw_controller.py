@@ -649,6 +649,9 @@ if "mod original_throw_controller;" not in s:s=s.replace(anchor,anchor+"\nmod or
 p.write_text(s,encoding="utf-8")
 
 report={"moves_sha256":moves_sha,"rules":rules,"align":align_report,
+ "condition_tags":controller["condition_tags"],
+ "unsupported_condition_tags":controller["unsupported_condition_tags"],
+ "move_intervals_resolved":len(move_intervals),
  "changes":[
   "Source Move and inherited Template condition trees are serialized and evaluated in original Priority/source order",
   "ThrowForward, ThrowThroughTheBack and ThrowSuplex are selected from source direction, keys, modifiers and condition graph",
