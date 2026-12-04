@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import struct
 import zipfile
 import xml.etree.ElementTree as ET
@@ -32,9 +33,12 @@ KNOWN = {
 }
 # These are exact APK addresses observed in #201, not assumed method bounds.
 WINDOWS = {
-    0x312eecc: ("picture_factory_target", 0x300),
+    0x312eecc: ("picture_effect_setup_and_following_code", 0x1400),
+    0x312eacc: ("before_picture_registration", 0x370),
     0x312ee3c: ("picture_registration_caller", 0x130),
-    0x3130fb0: ("layer_constructor_caller", 0x220),
+    0x3130fb0: ("layer_constructor_caller", 0x780),
+    0x3130c00: ("before_layer_constructor", 0x3b0),
+    0x30bcc40: ("scene_parent_constructor_call_context", 0x280),
     0x318b220: ("alternate_layer_constructor_caller", 0x160),
     0x325f554: ("zero_z_constructor_caller", 0xa0),
     0x3b80334: ("component_access_target", 0x80),
@@ -125,15 +129,57 @@ class Native:
             for begin in range(0,fs-fs%4,4*1024*1024):
                 size=min(4*1024*1024,fs-fs%4-begin)
                 words=np.frombuffer(self.elf,dtype="<u4",count=size//4,offset=off+begin)
-                hits=np.flatnonzero((words&0xfc000000)==0x94000000)
+                hits=np.flatnonzero(((words&0xfc000000)==0x94000000)|((words&0xfc000000)==0x14000000))
                 imm=(words[hits]&0x03ffffff).astype(np.int64)
                 delta=np.where(imm>=0x02000000,imm-0x04000000,imm)
                 pcs=va+begin+hits.astype(np.int64)*4
                 destinations=pcs+4*delta
                 for target in targets:
-                    for pc in pcs[destinations==target].tolist():
-                        result.append({"target":hex(target),"pc":hex(pc)})
+                    for j in np.flatnonzero(destinations==target).tolist():
+                        result.append({"target":hex(target),"pc":hex(int(pcs[j])),
+                            "branch":"BL" if int(words[hits[j]])&0xfc000000==0x94000000 else "B"})
         return sorted(result,key=lambda r:(r["target"],r["pc"]))
+
+# Record exact internal-call name strings and adjacent ADRP+ADD references.
+# A reference to a name does not prove execution or runtime assignment.
+ICALL_FILTER = re.compile(rb"(?:UnityEngine\.(?:Camera|QualitySettings|Renderer|SpriteRenderer|Material|Shader|GraphicsSettings|ParticleSystemRenderer)::)[ -~]{1,160}\x00")
+ICALL_INTEREST = re.compile(rb"depth|softparticle|qualitylevel|renderqueue|material|shader|setsprite", re.I)
+
+def icall_string_rows(blob, segments=None):
+    rows=[]
+    for m in ICALL_FILTER.finditer(blob):
+        name=m.group()[:-1]
+        if not ICALL_INTEREST.search(name.split(b"::",1)[1]):continue
+        row={"name":name.decode("ascii"),"file_offset":hex(m.start())}
+        if segments is not None:
+            va=next((va+m.start()-off for off,va,size,_ in segments if off<=m.start() and m.end()<=off+size),None)
+            row["va"]=None if va is None else hex(va)
+            row["references"]=[]
+        rows.append(row)
+    return rows
+
+def native_icall_refs(n, rows):
+    by_address={}
+    for row in rows:
+        if row.get("va"):by_address.setdefault(int(row["va"],16),[]).append(row)
+    if not by_address:return
+    targets=np.asarray(sorted(by_address),dtype=np.int64)
+    for off,va,fs,flags in n.segments:
+        if not flags&1:continue
+        words=np.frombuffer(n.elf,dtype="<u4",count=fs//4,offset=off)
+        for begin in range(0,len(words)-1,1024*1024):
+            chunk=words[begin:min(len(words),begin+1024*1024+1)]
+            a,b=chunk[:-1],chunk[1:]
+            idx=np.flatnonzero(((a&0x9f000000)==0x90000000)&((b&0xffc00000)==0x91000000)&((a&31)==((b>>5)&31)))
+            if not len(idx):continue
+            av,bv=a[idx],b[idx]
+            pc=va+(begin+idx.astype(np.int64))*4
+            imm=(((av>>5)&0x7ffff)<<2|((av>>29)&3)).astype(np.int64)
+            imm=np.where(imm>=0x100000,imm-0x200000,imm)
+            address=(pc&~0xfff)+(imm<<12)+((bv>>10)&0xfff).astype(np.int64)
+            for i in np.flatnonzero(np.isin(address,targets)).tolist():
+                for row in by_address[int(address[i])]:
+                    row["references"].append({"pc":hex(int(pc[i])),"kind":"adjacent ADRP+ADD"})
 
 def collect_native(z, out):
     meta=[n for n in z.namelist() if n.endswith("/global-metadata.dat")]
@@ -144,12 +190,19 @@ def collect_native(z, out):
     regions=[n.region(addr,label,size,digest) for addr,(label,size,digest) in KNOWN.items()]
     regions += [n.region(addr,label,size) for addr,(label,size) in WINDOWS.items()]
     callers=n.callers(set(KNOWN)|{0x312eecc})
+    icalls=icall_string_rows(n.elf,n.segments)
+    native_icall_refs(n,icalls)
+    unity=z.read("lib/arm64-v8a/libunity.so")
+    unity_strings=icall_string_rows(unity)
     report={"native_sha256":NATIVE_SHA,"metadata_sha256":METADATA_SHA,"regions":regions,"callers":callers,
+        "il2cpp_icall_strings":icalls,"unity_sha256":sha(unity),"unity_icall_strings":unity_strings,
         "limitations":["Disassembly windows without known method length are not complete functions.",
-                       "Direct BL calls and adjacent metadata literal loads only; no inferred runtime assignment."]}
+                       "Direct BL/B callers, adjacent metadata literal loads and internal-call string references; no inferred runtime assignment."]}
     save(out/"native_rendering.json",report)
-    for row in regions:emit("RF_NATIVE_REGION",row)
+    for row in regions:
+        emit("RF_NATIVE_REGION",row if row["length"]<=0x300 else {k:v for k,v in row.items() if k!="assembly"})
     emit("RF_NATIVE_CALLERS",callers)
+    emit("RF_RENDER_ICALLS",{"il2cpp":icalls,"unity":unity_strings})
     return report
 
 def decode_camera(entry, cam, objects):
@@ -187,6 +240,8 @@ def decode_camera(entry, cam, objects):
         "game_object_active":go.get("m_IsActive"),"enabled":q.get("m_Enabled"),
         "orthographic":q.get("orthographic"),"orthographic_size":q.get("orthographic size"),
         "near":q.get("near clip plane"),"far":q.get("far clip plane"),"depth_texture_mode":q.get("m_DepthTextureMode"),
+        "depth_related_fields":{k:v for k,v in q.items() if "depth" in k.lower() or "renderingpath" in k.lower()},
+        "serialized_keys":sorted(q),
         "culling_mask":q.get("m_CullingMask"),"viewport":q.get("m_NormalizedViewPortRect"),
         "world_to_local":inv.tolist(),"source_eye_depth_row":inv[2].tolist(),"chain":chain,
         "decode_mode":mode,"runtime_verified":False}
@@ -200,7 +255,7 @@ def collect_assets(z,out,root):
     atlas_names={l.get("Atlas") for l in root.findall("Layer") if l.get("Atlas")}
     wanted_names={e.get("ClassName") for l in root.findall("Layer") for e in l if e.get("ClassName")}
     wanted_names.update(("leafs_orange","leafs_red","Sprites-Default"))
-    shader_rows={};material_rows=[];cameras=[];quality=[];errors=[];inventory=[]
+    shader_rows={};material_rows=[];renderer_rows=[];cameras=[];quality=[];errors=[];inventory=[]
     for entry in entries:
         base=PurePosixPath(entry).name
         # Large streaming archives under nested paths are not serialized scene
@@ -215,7 +270,7 @@ def collect_assets(z,out,root):
                 counts={}
                 for obj in objects.values():
                     typ=obj.type.name
-                    if typ not in ("Shader","Material","Camera","QualitySettings","SpriteRenderer","MeshRenderer"):continue
+                    if typ not in ("Shader","Material","Camera","QualitySettings","SpriteRenderer","MeshRenderer","ParticleSystemRenderer","SkinnedMeshRenderer"):continue
                     counts[typ]=counts.get(typ,0)+1
                     try:
                         if typ=="Shader":
@@ -224,7 +279,7 @@ def collect_assets(z,out,root):
                             name=state.get("name") or ""
                             if not name:continue
                             row={"entry":entry,"cab":cab,"id":obj.path_id,"sha256":sha(obj.get_raw_data()),"state":state}
-                            shader_rows[(str(cab).rsplit("/",1)[-1],obj.path_id)]=row
+                            shader_rows[(entry,str(cab),obj.path_id)]=row
                             if any(k in name.lower() for k in ("sprite","particle","unlit","shadow","transparent")):
                                 emit("RF_SOURCE_SHADER",row)
                         elif typ=="Material":
@@ -246,19 +301,55 @@ def collect_assets(z,out,root):
                                 "disabled_passes":q.get("disabledShaderPasses",q.get("m_DisabledShaderPasses")) or [],
                                 "texture_pptrs":{str(k):camera_pptr(v.get("m_Texture")) for k,v in as_pairs(props.get("m_TexEnvs",[])) if isinstance(v,dict)},
                                 "runtime_assignment_verified":False})
+                        elif typ in ("SpriteRenderer","MeshRenderer","ParticleSystemRenderer","SkinnedMeshRenderer"):
+                            q=obj.read_typetree()
+                            ptr=camera_pptr(q.get("m_GameObject"))
+                            go=objects.get(ptr[1]) if ptr and ptr[0]==0 else None
+                            name=go.read_typetree().get("m_Name") if go is not None and go.type.name=="GameObject" else None
+                            ext=getattr(obj.assets_file,"externals",[])
+                            renderer_rows.append({"entry":entry,"cab":cab,"id":obj.path_id,"type":typ,
+                                "sha256":sha(obj.get_raw_data()),"game_object":name,"game_object_pptr":ptr,
+                                "material_pptrs":[camera_pptr(v) for v in q.get("m_Materials",[])],
+                                "externals":[str(getattr(v,"path","")).replace("\\","/") for v in ext],
+                                "sprite_pptr":camera_pptr(q.get("m_Sprite")),"mesh_pptr":camera_pptr(q.get("m_Mesh")),
+                                "enabled":q.get("m_Enabled"),"runtime_assignment_verified":False})
                         elif typ=="Camera":cameras.append(decode_camera(entry,obj,objects))
                         elif typ=="QualitySettings":
                             q=obj.read_typetree()
                             quality.append({"entry":entry,"id":obj.path_id,"sha256":sha(obj.get_raw_data()),
                                 "current":q.get("m_CurrentQuality"),"platform_defaults":q.get("m_PerPlatformDefaultQuality"),
+                                "platform_fields":{k:v for k,v in q.items() if "platform" in k.lower()},"serialized_keys":sorted(q),
                                 "levels":[{"name":v.get("name"),"softParticles":v.get("softParticles")} for v in q.get("m_QualitySettings",[])]})
                     except Exception as exc:errors.append({"entry":entry,"cab":cab,"id":obj.path_id,"type":typ,"error":str(exc)})
                 if counts:inventory.append({"entry":entry,"cab":cab,"counts":counts})
         except Exception as exc:errors.append({"entry":entry,"error":str(exc)})
+    # Resolve only a unique exact serialized-file/path-ID identity.
+    # An external basename can equal the CAB name or the APK entry name.
+    # Ambiguity, including built-in resource files missing from the APK, remains unresolved.
+    def resolve(rows, owner, ptr, file_name):
+        if not ptr or not ptr[1]:return None
+        if ptr[0]==0:
+            candidates=[v for v in rows if v["id"]==ptr[1] and v["entry"]==owner["entry"] and v["cab"]==owner["cab"]]
+        elif file_name:
+            candidates=[v for v in rows if v["id"]==ptr[1] and
+                file_name in (str(v["cab"]).replace("\\","/").rsplit("/",1)[-1],PurePosixPath(v["entry"]).name)]
+        else:candidates=[]
+        return candidates[0] if len(candidates)==1 else None
+    for renderer in renderer_rows:
+        links=[]
+        for ptr in renderer["material_pptrs"]:
+            external=renderer["externals"]
+            file_name=external[ptr[0]-1].rsplit("/",1)[-1] if ptr and 0<ptr[0]<=len(external) else None
+            candidate=resolve(material_rows,renderer,ptr,file_name)
+            links.append({"pptr":ptr,"external":file_name,
+                "material":None if candidate is None else {k:candidate[k] for k in ("entry","cab","id","sha256","name")}})
+        renderer["serialized_material_links"]=links
+        if renderer["game_object"] in wanted_names or any(x["material"] and x["material"]["name"] in wanted_names for x in links):
+            emit("RF_RENDERER_BINDING",renderer)
     resolved=0
     for row in material_rows:
         ptr=row["shader_pptr"]
-        candidate=shader_rows.get((row["shader_file"],ptr[1])) if ptr and row["shader_file"] else None
+        candidate=resolve(shader_rows.values(),row,ptr,row["shader_file"])
         # No name-only matching or fallback from a different serialized file.
         row["resolved_shader"]=None if candidate is None else {k:candidate[k] for k in ("entry","cab","id","sha256")}
         row["shader_name"]=None if candidate is None else candidate["state"]["name"]
@@ -268,13 +359,15 @@ def collect_assets(z,out,root):
         if row["name"] in wanted_names or row["name"] in atlas_names or "sprite" in (row["shader_name"] or "").lower():
             emit("RF_SOURCE_MATERIAL",row)
     report={"cameras":cameras,"quality":quality,"inventory":inventory,
-        "materials":material_rows,"shaders":list(shader_rows.values()),"errors":errors,
+        "materials":material_rows,"shaders":list(shader_rows.values()),"renderers":renderer_rows,"errors":errors,
         "resolved_materials":resolved,"runtime_assignment_verified":False}
     save(out/"asset_rendering.json",report)
     emit("RF_CAMERA_TRANSFORMS",cameras)
     emit("RF_QUALITY",quality)
     emit("RF_ASSET_SUMMARY",{"materials":len(material_rows),"shaders":len(shader_rows),"resolved_materials":resolved,
-        "cameras":len(cameras),"quality_objects":len(quality),"errors":errors[:30]})
+        "cameras":len(cameras),"quality_objects":len(quality),"renderers":len(renderer_rows),
+        "resolved_renderer_material_links":sum(x["material"] is not None for r in renderer_rows for x in r["serialized_material_links"]),
+        "errors":errors[:30]})
     assert any(c["entry"]=="assets/bin/Data/level3" and c["id"]==9 and c["sha256"]=="0783eec0e1aad3123b377828da05bbd9ea3a1a3c75a39264c1a0ac4fa866287e" for c in cameras), "Original Dojo camera not decoded"
     return report
 
