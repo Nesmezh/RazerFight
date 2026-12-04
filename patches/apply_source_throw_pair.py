@@ -237,6 +237,12 @@ if report.is_file():
     report.write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding="utf-8")
 # Preserve complete pair XML evidence and record whether each exact Align row
 # meets the runtime's intentionally narrow, verified selector contract.
+reaction_report=R/"analysis/native_reaction_clock_report.json"
+if reaction_report.is_file():
+ rr=json.loads(reaction_report.read_text(encoding="utf-8"))
+ rr["limitations"]=[x for x in rr.get("limitations",[]) if not x.startswith("Native pair Align transforms")]
+ rr["limitations"].append("Paired throw Align executes only direct None/Pivot rows with literal offsets and Me/Enemy references; Nodes, Wall, Animation and unsupported model branches retain fallback")
+ reaction_report.write_text(json.dumps(rr,ensure_ascii=False,indent=2),encoding="utf-8")
 align_catalog=json.loads((R/"assets/data/original_transition_align.json").read_text(encoding="utf-8"))
 def align_runtime(move):
  key=move.get("Name","")+"|"+Path(move.get("FileName","")).stem.lower()
@@ -248,8 +254,8 @@ def align_runtime(move):
  ok=(src.get("object") in (0,4) and dst.get("object") in (0,4)
      and src.get("player") in (1,2) and dst.get("player") in (1,2)
      and row.get("shift_model_index") is None
-     and row.get("shift_x",{}).get("key") is None
-     and row.get("shift_y",{}).get("key") is None
+     and (row.get("shift_x") or {}).get("key") is None
+     and (row.get("shift_y") or {}).get("key") is None
      and row.get("axes") is not None)
  return {"key":key,"row":index,"supported":ok,
          "source":{"object":src.get("object"),"player":src.get("player")},
