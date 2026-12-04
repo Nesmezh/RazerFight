@@ -1615,6 +1615,13 @@ def unity_read(address,n):
             return unity[off+address-va:off+address-va+n]
     raise ValueError(hex(address))
 unity_regions=[
+ ("ParticleSystemRenderer.mesh_callback_selection",0xb26f7c,0x30,"d1af3aede0c5a0cf1e0290746ae31d7fd93ebe9389aadb9a8e65520ebffcbd43"),
+ ("ParticleSystemRenderer.mesh_callback_0",0xb211d4,0x38,"065445cc1b0b9549d8d157664063825857cdbdcada479c7ea0b47f136b63d5b6"),
+ ("ParticleSystemRenderer.mesh_callback_1",0xb2120c,0x38,"d7c45914ef042ee561d71100f01c0bd8f42c67be8aa35cf9ee094074c5771c9b"),
+ ("ParticleSystemRenderer.mesh_callback_2",0xb21244,0x38,"db80e43ec4bff5e4553d4901d6340ebbf609ee18966500898da24de8226a54da"),
+ ("ParticleSystemRenderer.mesh_job_0",0xb21324,0xc0,"9cbd601c1ad8d1b0f8a0e49970730b5f8a6705f20c386ff3d918b389c1ba1f98"),
+ ("ParticleSystemRenderer.mesh_job_1",0xb21a08,0x80,"203addb7a5937d3f57cb90b501646232cb336bc0e33af8b1037fba91a14d6871"),
+ ("ParticleSystemRenderer.mesh_job_2",0xb220fc,0x80,"1fec39e6647b6f8f5e91a290278490ee2790faaeb4c1e0b44ffaa0cfbee73a7e"),
  ("ParticleSystemRenderer.transfer_mesh_reference",0xb2b5ec,0x150,"c6786bc879f038b7ef7f526909b2d4abb2f14d367fd9efccfc2c1e146c6b5902"),
  ("ParticleSystemRenderer.transfer_fields",0xb2a854,0xa1c,"e9dc6551ed98651432e95d79a6ef37499680bbfb3176b412bac2ab2e08f34ff4"),
  ("ParticleSystemRenderer.validate_size_and_flip",0xb257e0,0xb4,"4c042616dea1a3123057c63d764187dd0d3b9828ae5ccc90640a99814be5fe99"),
@@ -2501,6 +2508,213 @@ native["leaf_generator"]["renderer"]={
  "limitation":"source parameters loaded and validated, not full native mesh rendering; original vertex decoding and projection still pending"}
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
 print("Autumn original ParticleSystemRenderer: four source configurations decoded; mesh 10210:",mesh_status)
+
+# Mesh 10210 is an asset, not a shape constant in libunity. Decode its
+# actual object from the original Unity default-resources serialized file.
+# UnityPy is a build-time decoder only: no Unity runtime in the Rust APK.
+# In case of an unresolved or unsupported resource, preserve the explicit
+# previous projection and report the limitation, never invent vertices.
+def planar_quad_projection(vertices,uvs,triangles,colors):
+    if len(vertices)!=4 or len(uvs)!=4 or len(triangles)!=1 or len(triangles[0])!=2:
+        return None
+    if colors and (len(colors)!=4 or any(any(abs(c-1.)>1e-6 for c in col) for col in colors)):
+        return None
+    xs=sorted(set(v[0] for v in vertices));ys=sorted(set(v[1] for v in vertices))
+    if len(xs)!=2 or len(ys)!=2 or len(set(v[2] for v in vertices))!=1:return None
+    if len({(v[0],v[1]) for v in vertices})!=4:return None
+    w=xs[1]-xs[0];h=ys[1]-ys[0]
+    if w<=0. or h<=0.:return None
+    a,b=triangles[0]
+    if any(len(set(t))!=3 or any(i<0 or i>=4 for i in t) for t in (a,b)):return None
+    if set(a)|set(b)!=set(range(4)) or len(set(a)&set(b))!=2:return None
+    common=list(set(a)&set(b));p,q=(vertices[i] for i in common)
+    if p[0]==q[0] or p[1]==q[1]:return None # shared diagonal, not an overlapping edge
+    # Match exact corner UVs; only direct or reflected UV mappings can be
+    # represented by the existing Bevy rectangular draw in both scenes.
+    # Mesh positions below use the port's current Y reflection. This
+    # reflection itself is not a recovered Unity parent matrix.
+    def near(x,y):return abs(x-y)<=1e-6
+    for flip_x in (False,True):
+        for flip_y in (False,True):
+            if all(near(uv[0],1.-(v[0]-xs[0])/w if flip_x else (v[0]-xs[0])/w)
+                and near(uv[1],(v[1]-ys[0])/h if flip_y else 1.-(v[1]-ys[0])/h)
+                for v,uv in zip(vertices,uvs)):
+                return {"extent":[w,h],"center":[(xs[0]+xs[1])*0.5,-(ys[0]+ys[1])*0.5],
+                        "flip":[flip_x,flip_y]}
+    return None
+
+mesh_geometry=None
+geometry_errors=[]
+decoded_meshes=[]
+with zipfile.ZipFile(apk) as z:
+    # The PPtr explicitly names Library/unity default resources, not the
+    # similarly named unity_builtin_extra file.
+    for entry in sorted(z.namelist()):
+        if entry.rsplit("/",1)[-1].lower()!="unity default resources":continue
+        try:
+            import UnityPy
+            from UnityPy.helpers.MeshHelper import MeshHandler
+            blob=z.read(entry)
+            env=UnityPy.load(blob)
+            for obj in env.objects:
+                if obj.path_id!=10210 or obj.type.name!="Mesh":continue
+                raw=obj.get_raw_data()
+                m=obj.read()
+                handler=MeshHandler(m);handler.process()
+                vertices=[list(map(float,v[:3])) for v in handler.m_Vertices or []]
+                uv=[list(map(float,v[:2])) for v in handler.m_UV0 or []]
+                colors=[list(map(float,v)) for v in handler.m_Colors or []]
+                tri=[[[int(i)+int(getattr(sub,"baseVertex",0) or 0) for i in t] for t in ts]
+                     for sub,ts in zip(m.m_SubMeshes,handler.get_triangles())]
+                assert vertices and uv and len(vertices)==len(uv)
+                assert all(len(v)==3 and all(math.isfinite(x) for x in v) for v in vertices)
+                assert all(len(v)==2 and all(math.isfinite(x) for x in v) for v in uv)
+                assert all(len(t)==3 and all(0<=i<len(vertices) for i in t) for sub in tri for t in sub)
+                digest=hashlib.sha256(raw).hexdigest()
+                # Independently compare the object bytes if the existing
+                # v22 parser was able to resolve this resource.
+                known=[c for c in mesh_candidates if c["entry"]==entry]
+                if known:assert len(known)==1 and known[0]["sha256"]==digest
+                decoded_meshes.append({"entry":entry,"resource_sha256":hashlib.sha256(blob).hexdigest(),
+                    "mesh_sha256":digest,"path_id":10210,"name":m.m_Name,"vertices":vertices,
+                    "uv0":uv,"colors":colors,"triangles":tri,
+                    "normals":[list(map(float,v)) for v in handler.m_Normals or []],
+                    "tangents":[list(map(float,v)) for v in handler.m_Tangents or []],
+                    "projection":planar_quad_projection(vertices,uv,tri,colors)})
+                (R/"analysis"/("leaf_mesh_10210_"+digest[:16]+".bin")).write_bytes(raw)
+        except Exception as e:
+            geometry_errors.append({"entry":entry,"type":type(e).__name__,"error":str(e)})
+if len(decoded_meshes)==1:
+    mesh_geometry=decoded_meshes[0]
+geometry_status=("source_quad_adapter" if mesh_geometry and mesh_geometry["projection"] else
+                 "geometry_decoded_projection_unsupported" if mesh_geometry else "source_mesh_unresolved")
+save(D/"autumn_leaf_mesh.json",{"status":geometry_status,"mesh":mesh_geometry})
+# Verify exact original material object, shader object and GLES3 programs.
+# The ordinary mobile and legacy passes both yield the original texture
+# for a white particle, since the original legacy tint is exactly 0.5.
+material_source=load(R/"analysis/materials_preview24.json")
+shader_source=load(R/"analysis/core_shaders_preview22.json")
+material_passes={}
+with zipfile.ZipFile(apk) as z:
+    for name in ("leafs_red","leafs_orange"):
+        row=next(x for x in material_source if x["name"]==name)
+        shader=row["shader_object"]
+        raw=next(d for pid,cl,d in unity_objects(z.read(row["source"])) if pid==row["path_id"] and cl==21)
+        assert hashlib.sha256(raw).hexdigest()==row["sha256"]
+        shader_bytes=next(d for pid,cl,d in unity_objects(z.read(shader["source"])) if pid==shader["path_id"] and cl==48)
+        assert hashlib.sha256(shader_bytes).hexdigest()==shader["sha256"]
+        assert row["textures"]["_MainTex"]["scale"]==[1.,1.] and row["textures"]["_MainTex"]["offset"]==[0.,0.]
+        source=next(x for x in shader_source["objects"] if x["sha256"]==shader["sha256"])
+        platform=next(x for x in source["programs"] if x["platform"]==9)
+        programs=[]
+        for glsl in platform["glsl"]:
+            code=(R/"source_data/shaders_preview22"/glsl["file"]).read_bytes()
+            assert hashlib.sha256(code).hexdigest()==glsl["sha256"]
+            programs.append(code.decode("ascii"))
+            assert "hlslcc_mtx4x4unity_ObjectToWorld" in programs[-1] and "hlslcc_mtx4x4unity_MatrixVP" in programs[-1]
+        if name=="leafs_red":
+            assert len(programs)==1 and "SV_Target0 = u_xlat16_0 * vs_COLOR0;" in programs[0]
+            effective_tint=[1.]*4
+        else:
+            assert len(programs)==2 and row["colors"]["_TintColor"]==[0.5]*4
+            assert "u_xlat0 = vs_COLOR0 + vs_COLOR0;" in programs[0]
+            assert "_CameraDepthTexture" in programs[1] and "_InvFade" in programs[1]
+            effective_tint=[2*x for x in row["colors"]["_TintColor"]]
+        material_passes[name]={"shader":shader["name"],"shader_sha256":shader["sha256"],
+          "material_sha256":row["sha256"],"gles3_programs":platform["glsl"],
+          "effective_tint":effective_tint,"original_tint":row["colors"]["_TintColor"],
+          "inv_fade":row["floats"]["_InvFade"],"has_depth_variant":len(programs)>1,
+          "texture_transform":{"scale":[1.,1.],"offset":[0.,0.]}}
+save(D/"autumn_leaf_passes.json",material_passes)
+save(R/"analysis/autumn_leaf_mesh_report.json",{
+ "status":geometry_status,"mesh":mesh_geometry,"decoded_candidates":decoded_meshes,
+ "errors":geometry_errors,"materials":material_passes,
+ "native_dispatch":{"mesh_table":"0x111ffb8","callbacks":["0xb211d4","0xb2120c","0xb21244"],"mode":4},
+ "shader_transform":"ObjectToWorld vertex transform followed by MatrixVP; source GLES3 program hashes verified",
+ "limitations":["Quad adapter only enabled for exact two-triangle planar rectangle with compatible UVs and white mesh colors. No invented geometry.",
+ "Local parent-space reflection and Unity depth/soft-particle variant selection not verified; existing render path retained if projection is unsupported.",
+ "Second material reference on leafs_orange_small is retained in renderer report; actual submesh/pass scheduling not yet reproduced."]})
+# Apply source mesh bounds, center and UV reflections to the shared
+# sampler only after the actual source geometry passes the quad proof.
+# Draw the validated rectangle with the existing Bevy UI/sprite pipeline.
+p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
+s+=r'''
+#[derive(Debug,Deserialize)]
+struct SourceLeafMeshFile{status:String,mesh:Option<SourceLeafMesh>}
+#[derive(Debug,Deserialize)]
+struct SourceLeafMesh{projection:Option<SourceLeafProjection>}
+#[derive(Clone,Copy,Debug,Deserialize)]
+struct SourceLeafProjection{extent:[f32;2],center:[f32;2],flip:[bool;2]}
+fn source_leaf_projection()->Option<SourceLeafProjection>{
+ static DATA:std::sync::OnceLock<SourceLeafMeshFile>=std::sync::OnceLock::new();
+ let f=DATA.get_or_init(||serde_json::from_str(include_str!("../assets/data/autumn_leaf_mesh.json")).expect("original leaf mesh audit"));
+ if f.status!="source_quad_adapter"{return None;}
+ f.mesh.as_ref()?.projection
+}
+pub(crate) fn autumn_leaf_uv_flip()->[bool;2]{
+ source_leaf_projection().map_or([false;2],|p|p.flip)
+}
+fn leaf_mesh_extent()->Vec2{
+ source_leaf_projection().map_or(Vec2::ONE,|p|Vec2::from_array(p.extent))
+}
+fn leaf_mesh_center(size:f32,angle:f32)->Vec2{
+ source_leaf_projection().map_or(Vec2::ZERO,|p|{
+  let c=Vec2::from_array(p.center)*size;
+  let (sin,cos)=angle.sin_cos();
+  Vec2::new(c.x*cos-c.y*sin,c.x*sin+c.y*cos)
+ })
+}
+#[derive(Deserialize)]
+struct LeafPass{effective_tint:[f32;4]}
+fn leaf_pass_tint(name:&str)->[f32;4]{
+ static DATA:std::sync::OnceLock<BTreeMap<String,LeafPass>>=std::sync::OnceLock::new();
+ let key=name.strip_suffix("_small").unwrap_or(name);
+ DATA.get_or_init(||serde_json::from_str(include_str!("../assets/data/autumn_leaf_passes.json")).expect("original leaf passes"))
+  .get(key).expect("source leaf material").effective_tint
+}
+#[cfg(test)]mod source_leaf_mesh_tests{
+ use super::*;
+ #[test]fn ordinary_material_passes_are_unit_tint(){
+  for n in ["leafs_red","leafs_orange","leafs_red_small","leafs_orange_small"]{assert_eq!(leaf_pass_tint(n),[1.;4]);}
+ }
+ #[test]fn projection_does_not_invent_unresolved_mesh(){
+  if let Some(p)=source_leaf_projection(){
+   assert!(p.extent.iter().all(|v|v.is_finite()&&*v>0.));
+   assert!(p.center.iter().all(|v|v.is_finite()));
+  }else{
+   assert_eq!(leaf_mesh_extent(),Vec2::ONE);
+   assert_eq!(leaf_mesh_center(25.,1.),Vec2::ZERO);
+   assert_eq!(autumn_leaf_uv_flip(),[false;2]);
+  }
+ }
+}
+'''
+s=replace(s,""" transform.translation=Vec3::new(o.x+local.x-camera*o.factor,-o.y+y_adjust-local.y,z);
+ transform.rotation=Quat::from_rotation_z(angle);
+ sprite.custom_size=Some(Vec2::splat(size));
+ sprite.rect=rect(o,0);
+ sprite.color=Color::srgba(p.start_color[0],p.start_color[1],p.start_color[2],p.start_color[3]);""",
+""" let mesh_center=leaf_mesh_center(size,angle);
+ transform.translation=Vec3::new(o.x+local.x-camera*o.factor+mesh_center.x,-o.y+y_adjust-local.y+mesh_center.y,z);
+ transform.rotation=Quat::from_rotation_z(angle);
+ sprite.custom_size=Some(leaf_mesh_extent()*size);
+ let [flip_x,flip_y]=autumn_leaf_uv_flip();sprite.flip_x=flip_x;sprite.flip_y=flip_y;
+ sprite.rect=rect(o,0);
+ let tint=leaf_pass_tint(&o.name);
+ sprite.color=Color::srgba(p.start_color[0]*tint[0],p.start_color[1]*tint[1],p.start_color[2]*tint[2],(p.start_color[3]*tint[3]).clamp(0.,1.));""")
+s=replace(s,"assert!(size.x>=p.size[0]-0.0001&&size.x<=p.size[1]+0.0001);",
+"let source_size=size.x/leaf_mesh_extent().x;assert!(source_size>=p.size[0]-0.0001&&source_size<=p.size[1]+0.0001);")
+p.write_text(s,encoding="utf-8")
+patch("src/original_dojo.rs","img.color=color;*vis=Visibility::Inherited;",
+"""img.color=color;
+  let [flip_x,flip_y]=crate::live_arenas::autumn_leaf_uv_flip();
+  img.flip_x=flip_x;img.flip_y=flip_y;*vis=Visibility::Inherited;""")
+native["leaf_generator"]["renderer"].update({
+ "mesh_decode_status":geometry_status,"mesh_report":"analysis/autumn_leaf_mesh_report.json",
+ "runtime":"source quad bounds, rotated center and UV mapping bound to Home and practice if actual mesh is decoded and proven compatible; ordinary source material tint is bound",
+ "limitation":"source parent matrix, depth variant, original native mesh pass scheduling and non-rectangular mesh rendering remain open; fallback is explicitly retained only if source geometry is unavailable or incompatible"})
+save(R/"analysis/autumn_dojo_native_evidence.json",native)
+print("Autumn original mesh 10210:",geometry_status)
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
