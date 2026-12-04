@@ -187,3 +187,43 @@ mod home_binding_tests{
         assert_eq!(home_actor_rect(r,1936.,f32::NAN),r);
     }
 }
+
+/// Port-side target lifecycle. The original controller's exact selection
+/// and random generator have not yet been decoded.
+#[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
+pub enum HomeTarget{#[default] Bag,Rival}
+impl HomeTarget{
+    pub fn toggled(self)->Self{match self{Self::Bag=>Self::Rival,Self::Rival=>Self::Bag}}
+}
+/// Choose among the source-authored, supported item IDs supplied by the
+/// runtime. Avoid an immediate repeat if another eligible weapon exists.
+/// This is a port-side selection rule, not recovered native RNG.
+pub fn next_weapon<'a>(ids:&[&'a str],last:&str,seed:&mut u64)->Option<&'a str>{
+    let mut candidates:Vec<_>=ids.iter().copied().filter(|x|!x.is_empty()).collect();
+    candidates.sort_unstable();candidates.dedup();
+    if candidates.len()>1{candidates.retain(|id|*id!=last);}
+    if candidates.is_empty(){return None;}
+    *seed=seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    Some(candidates[((*seed>>32) % candidates.len() as u64) as usize])
+}
+#[cfg(test)]
+mod home_target_tests{
+ use super::*;
+ #[test]fn target_switch_is_reversible_and_bag_is_default(){
+    assert_eq!(HomeTarget::default(),HomeTarget::Bag);
+    assert_eq!(HomeTarget::Bag.toggled(),HomeTarget::Rival);
+    assert_eq!(HomeTarget::Rival.toggled(),HomeTarget::Bag);
+ }
+ #[test]fn source_weapon_pool_no_immediate_repeat(){
+    let mut rng=7;let mut previous="";
+    for _ in 0..100{
+      let next=next_weapon(&["WPN_B","WPN_A","WPN_C","WPN_A"],previous,&mut rng).unwrap();
+      assert!(["WPN_A","WPN_B","WPN_C"].contains(&next));assert_ne!(next,previous);previous=next;
+    }
+ }
+ #[test]fn empty_pool_and_single_weapon_are_safe(){
+    let mut rng=7;
+    assert_eq!(next_weapon(&[],"",&mut rng),None);assert_eq!(rng,7);
+    assert_eq!(next_weapon(&["WPN_A","WPN_A"],"WPN_A",&mut rng),Some("WPN_A"));
+ }
+}

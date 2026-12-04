@@ -592,6 +592,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_original_training_bag.py"
+      - name: Bind in-place dojo target switching and endless live opponent
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_training_switch.py"
       - name: Report exact map resource recovery and free original APK storage
         if: always() && steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}

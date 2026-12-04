@@ -105,6 +105,20 @@ def main():
         for o in UnityPy.load(level).objects:
             if o.type.name in {"GameObject","RectTransform","MonoBehaviour","Canvas"}:
                 scene.append({"path_id":o.path_id,"type":o.type.name,"sha256":sha(o.get_raw_data()),"raw_hex":o.get_raw_data().hex()})
+        # Resolve serialized GameObject names and original transform IDs
+        # rather than inferring the switch placement from screenshot proportions.
+        switch_objects=[]
+        for o in UnityPy.load(level).objects:
+            if o.type.name!="GameObject": continue
+            try:
+                obj=o.read()
+                name=obj.m_Name
+                if not re.search(r"dojo|punch|bag|disciple|enemy|spar|switch|train|button",name,re.I): continue
+                switch_objects.append({"path_id":o.path_id,"name":name,"components":str(obj.m_Component)})
+            except (AttributeError,ValueError,TypeError):
+                continue
+        (a.out/"original_training_switch_objects.json").write_text(json.dumps(switch_objects,indent=2,ensure_ascii=True),encoding="utf-8")
+        print("DOJO_SWITCH_OBJECTS",json.dumps(switch_objects[:100],ensure_ascii=True))
         config=[]
         for path in z.namelist():
             if not path.lower().endswith((".xml",".zml")): continue
