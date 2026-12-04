@@ -490,6 +490,7 @@ pub(crate) fn current_interval_block(a:&Actor)->Option<bool>{
  Some(m.guards.iter().any(|r|r[0]<=frame&&frame<=r[1]))
 }
 fn source_physical_fall_mod_blocked(a:&Actor,other:&Actor)->bool{
+ a.status.native_clock.local_mod_exists("PhysicalFallBlock")||
  a.status.boss.no_fall>0||
  crate::original_mod_namespace::titan_flag(a,other)||
  a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG)||
@@ -506,7 +507,7 @@ fn source_physical_fall_allowed(a:&Actor,other:&Actor,event:&str,standard_skelet
  // those contexts are deliberately kept on the compatibility path until their
  // original local ModFlag producers are connected.
  let whirl=false;
- let physical_block=a.status.boss.no_fall>0;
+ let physical_block=a.status.native_clock.local_mod_exists("PhysicalFallBlock")||a.status.boss.no_fall>0;
  Some(crate::original_physical_fall::eligible(crate::original_physical_fall::Context{
   health_zero:a.hp<=0.,hit_name:event,current_animation_throw_fall:throw_fall,
   current_interval_unstable:unstable,current_interval_block:block_interval,
@@ -806,7 +807,7 @@ report = {
         "Replaced the native PhysicalFall entry gate with the exact original XML condition tree",
         "CurrentAnimation ThrowFall is resolved from original Template membership, not guessed clip names",
         "CurrentInterval Unstable and Block are read from source-derived Unstable and Block intervals",
-        "The existing no-fall timer is used for the supported PhysicalFallBlock producers; unsupported local ModFlag producers are not guessed",
+        "TimeShift, Itu and Freeze register an independent original PhysicalFallBlock lifetime; existing no-fall timer retained for compatibility producers",
         "A supported native miss no longer falls through to the reconstructed PhysicalFall gate",
         "The same source predicate gates the legacy standard-skeleton hit path when both fighters have no active enchantments or slow effects",
         "Original 13 body colliders remain available against an already-active native Ragdoll for source-gated repeat hits",
@@ -827,7 +828,7 @@ report = {
         "The generic PhysicalAfterThrow branch referenced by Standup/StandupBack remains unresolved; only the explicit StandupAfterThrowFall animation-end path is wired",
         "The source ModExpires Player=Me Name=ThornHit event is retained as evidence but not wired; its PERK_RULE_THORNS producer is a non-transfer trial rule",
         "The exact native path is limited to verified standard-skeleton contacts with no active enchantments or slow effects; WhirlEffectPhysicalFall producer contexts remain outside this path",
-        "PhysicalFallBlock is mapped only from the already-supported no-fall timer producers; other area, Wrath, Chaos and boss ModFlag producers remain unbound",
+        "PhysicalFallBlock has a separate source-validated lifetime for TimeShift, Itu and Freeze; the coarse no-fall timer remains a compatibility gate, and other area, Wrath, Chaos and boss ModFlag producers remain unbound",
         "Only the original PERK_NO_MOVE producer is connected for Raid_Bosses MOD_NO_MOVE; other namespace producers remain unbound",
         "No Android on-device trajectory comparison has been performed",
     ],

@@ -357,6 +357,9 @@ for source,perk_id,icon in [
  assert actions.index(slow)<actions.index(marker)
  assert marker.get("Player")==slow.get("Player")=="Enemy"
  assert marker.get("Frames")==slow.get("Frames")=="_SlowFrames"
+ blocks=[a for a in actions if a.tag=="ModFlag" and a.get("Name")=="PhysicalFallBlock"]
+ assert len(blocks)==1 and blocks[0].attrib=={"Frames":"_SlowFrames","Name":"PhysicalFallBlock","Player":"Enemy"}
+ assert actions.index(marker)<actions.index(blocks[0])
 ts=pr.find(".//Perk[@Name='PERK_TIME_SHIFT_SET_TIME_SHIFTER']")
 expiry=next(t for t in ts.findall("Trigger") if t.find("Events/ModExpires[@Name='IsSlowedDown']") is not None)
 assert expiry.find("Events/ModExpires").attrib=={"Name":"IsSlowedDown","Player":"Enemy"}
@@ -365,10 +368,10 @@ assert cd.get("Name")=="SlowedCD" and cd.get("Frames")=="_CDFrames"
 assert cd.get("MarkUsed")=="false" and expiry.find("Conditions/PerkStart") is not None
 def named_clock(s):
  s=rep(s,"lifetime:Option<crate::original_mod_lifetime::Lifetime>,expired:Option<SlowSource>}",
-  "lifetime:Option<crate::original_mod_lifetime::Lifetime>,expired:Option<SlowSource>,active_icon:Option<NamedIcon>,cooldown_icon:Option<NamedIcon>}")
+  "lifetime:Option<crate::original_mod_lifetime::Lifetime>,expired:Option<SlowSource>,active_icon:Option<NamedIcon>,cooldown_icon:Option<NamedIcon>,physical_fall_block:Option<crate::original_mod_lifetime::Lifetime>}")
  for source in ("TimeShift","Itu","Freeze"):
   old="self.source=Some(SlowSource::"+source+");"
-  s=rep(s,old,old+"\n  self.active_icon=Some(NamedIcon::active(SlowSource::"+source+",frames));")
+  s=rep(s,old,old+"\n  self.active_icon=Some(NamedIcon::active(SlowSource::"+source+",frames));\n  self.physical_fall_block=Some(crate::original_mod_lifetime::Lifetime::new(frames.min(i32::MAX as u32) as i32));")
  s=rep(s,'''pub(crate) fn expire_time_shift(&mut self){
   self.lifetime=None;
   if let Some(source)=self.source.take(){
@@ -378,6 +381,7 @@ def named_clock(s):
   // Explicit compatibility reset, not a native ModExpires event.
   self.finish_slow();
   self.active_icon=None;
+  self.physical_fall_block=None;
  }
  fn finish_slow(&mut self){
   self.lifetime=None;
@@ -416,6 +420,9 @@ def named_clock(s):
   if self.active_icon.as_mut().is_some_and(|i|i.life.after_update()){
    self.finish_active_icon();
   }
+  if self.physical_fall_block.as_mut().is_some_and(|flag|flag.after_update()){
+   self.physical_fall_block=None;
+  }
   remaining
  }
  fn finish_active_icon(&mut self){
@@ -425,12 +432,16 @@ def named_clock(s):
  pub(crate) fn mark_managed(&mut self){
   if let Some(life)=self.lifetime.as_mut(){life.mark();}
   if let Some(icon)=self.active_icon.as_mut(){icon.life.mark();}
+  if let Some(flag)=self.physical_fall_block.as_mut(){flag.mark();}
  }
  /// Name matching is by action name, not a target's current multiplier.
  /// The marked entry stays registered until the cleanup pass.
  pub(crate) fn mark_named(&mut self,name:&str){
   for icon in [&mut self.active_icon,&mut self.cooldown_icon].into_iter().filter_map(Option::as_mut){
    if name.is_empty()||name==icon.name{icon.life.mark();}
+  }
+  if name.is_empty()||name=="PhysicalFallBlock"{
+   if let Some(flag)=self.physical_fall_block.as_mut(){flag.mark();}
   }
   if name.is_empty(){if let Some(life)=self.lifetime.as_mut(){life.mark();}}
  }
@@ -440,6 +451,7 @@ def named_clock(s):
   if slow{self.finish_slow();}
   if self.active_icon.is_some_and(|i|i.life.cleanup_requested(false)){self.finish_active_icon();}
   if self.cooldown_icon.is_some_and(|i|i.life.cleanup_requested(false)){self.cooldown_icon=None;}
+  if self.physical_fall_block.is_some_and(|flag|flag.cleanup_requested(false)){self.physical_fall_block=None;}
   slow
  }
  pub(crate) fn start_cooldown_icon(&mut self,frames:u32){
@@ -459,10 +471,11 @@ def named_clock(s):
   crate::original_perk_predicates::mod_exists(name,"",&[],Some(names))
  }''',r'''pub(crate) fn local_mod_exists(self,name:&str)->bool{
   self.active_icon.is_some_and(|i|i.name==name)||
-  self.cooldown_icon.is_some_and(|i|i.name==name)
+  self.cooldown_icon.is_some_and(|i|i.name==name)||
+  (name=="PhysicalFallBlock"&&self.physical_fall_block.is_some())
  }''')
  s=rep(s,"self.lifetime=None;\n  self.expired=None;\n  self.dependent=Some(owner.value());",
-  "self.lifetime=None;\n  self.expired=None;\n  self.active_icon=None;\n  self.cooldown_icon=None;\n  self.dependent=Some(owner.value());")
+  "self.lifetime=None;\n  self.expired=None;\n  self.active_icon=None;\n  self.cooldown_icon=None;\n  self.physical_fall_block=None;\n  self.dependent=Some(owner.value());")
  return s+r'''
 /// Two explicit named ModIcon registrations used by the already bound
 /// source producers. The SlowModel action has its own separate entry.
@@ -507,6 +520,35 @@ impl NamedIcon{
   e.mark_named("");assert!(e.flush_managed());
   assert_eq!(e.take_expired(),Some(SlowSource::Itu));
  }
+ #[test]fn physical_fall_block_has_independent_named_lifetime(){
+  let mut e=Effects::default();
+  e.start_time_shift_for(3);
+  assert!(e.local_mod_exists("PhysicalFallBlock"));
+  e.mark_named("PhysicalFallBlock");
+  assert!(e.local_mod_exists("PhysicalFallBlock"));
+  assert!(!e.flush_managed());
+  assert!(!e.local_mod_exists("PhysicalFallBlock"));
+  assert!(e.local_mod_exists("IsSlowedDown"));
+  assert_eq!(e.multiplier(),5);
+  assert_eq!(e.take_expired(),None);
+ }
+ #[test]fn physical_fall_block_lifetime_for_three_source_producers(){
+  for source in [SlowSource::TimeShift,SlowSource::Itu,SlowSource::Freeze]{
+   let mut e=Effects::default();
+   match source{
+    SlowSource::TimeShift=>e.start_time_shift_for(2),
+    SlowSource::Itu=>e.start_itu_for(2),
+    SlowSource::Freeze=>{assert!(e.start_freeze_for(5.,2));},
+   }
+   assert!(e.local_mod_exists("PhysicalFallBlock"));
+   for _ in 0..2{
+    assert!(e.update_lifetime().is_some());
+    assert!(e.local_mod_exists("PhysicalFallBlock"));
+   }
+   assert_eq!(e.update_lifetime(),Some(0));
+   assert!(!e.local_mod_exists("PhysicalFallBlock"));
+  }
+ }
  #[test]fn natural_expiry_removes_both_entries_in_source_order(){
   let mut e=Effects::default();e.request_rule(2);
   assert!(e.start_freeze_for(5.,1));
@@ -531,14 +573,14 @@ edit("src/mythic_extra.rs",named_mythic)
 edit("src/enchant.rs",lambda s:rep(s,"a.status.native_clock.mark_managed();if a.status.native_clock.flush_managed()",
  'a.status.native_clock.mark_named("");if a.status.native_clock.flush_managed()'))
 report["named_icon_lifecycle"]={
- "scope":"Existing TimeShift, Itu and Freeze: separate action and named icon entries; cooldown icon on TimeShift source actor",
+ "scope":"Existing TimeShift, Itu and Freeze: separate action, named icon and PhysicalFallBlock entries; cooldown icon on TimeShift source actor",
  "evidence":["DDLDDJPDPHJ::DBBHCGKAPHI 0x3271bb0..0x3271c90 registers action instances and names",
  "NAKIMBDKMKM 0x3273fe4 processes the next entry after removal",
  "HCDNOIJKEFL 0x32740f8 finishes before registry removal and event dispatch",
  "GNMDBKCKABK 0x3272ad8 marks matching names for deferred cleanup",
- "Original XML SlowModel then ModIcon; TimeShift ModExpires -> SlowedCD"],
+ "Original XML SlowModel then ModIcon then PhysicalFallBlock; TimeShift ModExpires -> SlowedCD"],
  "limitations":["No general multi-perk instance registry or new Chaos/Magmarion/Wasp/Yeong event producers",
  "Two-fighter source identity adapter and legacy cooldown/overlap guards retained",
  "No icon rendering, sound or tint parity claim"]}
 (R/"analysis/native_slow_hit_report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
-print("Native named ModIcon lifecycle: separate slow, active icon and cooldown icon; three additional regression tests")
+print("Native modifier lifecycle: separate slow, active icon, cooldown icon and PhysicalFallBlock; five additional regression tests")
