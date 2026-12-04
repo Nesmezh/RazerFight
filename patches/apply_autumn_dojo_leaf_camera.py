@@ -1598,11 +1598,114 @@ patch("src/lib.rs",".init_resource::<android::DisplayMetrics>()",
       ".init_resource::<android::DisplayMetrics>()\n        .init_resource::<live_arenas::AutumnLeafClock>()")
 patch("src/lib.rs","menu_preview::fixed_home_preview,original_dojo::fixed_practice_effects).chain()",
       "menu_preview::fixed_home_preview,original_dojo::fixed_practice_effects,live_arenas::fixed_autumn_leaves).chain()")
+
+# Verify the supplied native Unity engine against the actual original APK.
+# Offsets are ELF virtual addresses, not raw file positions.
+with zipfile.ZipFile(apk) as z:
+    unity=z.read("lib/arm64-v8a/libunity.so")
+unity_sha=hashlib.sha256(unity).hexdigest()
+assert unity_sha=="ccdf24340ab698a30c1a917de3a54fbe03fd142ff243703a67feb2e169458b20",unity_sha
+assert unity[:6]==b"\x7fELF\x02\x01" and struct.unpack_from("<H",unity,18)[0]==183
+ph=struct.unpack_from("<Q",unity,32)[0]
+entsize,count=struct.unpack_from("<HH",unity,54)
+def unity_read(address,n):
+    for i in range(count):
+        kind,flags,off,va,_,size,_,_=struct.unpack_from("<IIQQQQQQ",unity,ph+i*entsize)
+        if kind==1 and va<=address and address+n<=va+size:
+            return unity[off+address-va:off+address-va+n]
+    raise ValueError(hex(address))
+unity_regions=[
+ ("Random.Range.xorshift",0x399f18,0x54,"a78d74ef5e942887c0c3b5577c4a776d9f14f0770cc7925a9c3badd7492a4203"),
+ ("ParticleSystem.reset.seed",0xb3bbd0,0x90,"cecbb695ac5a66ef3b453a5f8a398539316dea55885cf03582985ad1e16bd2f9"),
+ ("ParticleSystem.seed_to_random",0xb09b4c,0x20,"61851233a55f941af45bff3c4cf8acd817a7047a57949548dc1ee898748dc685"),
+ ("ForceModule.constant_range",0xaed154,0x1c8,"686b25da4106096ecbbc385f11a7550a3ee86e7d50056c4de1c97f2ea7c31fe5"),
+ ("InitialModule.SIMD_particle_seed",0xb0df90,0x50,"49d3a9422830862f0b674045f77079bbd5f8759dc0cc39eb43c25748f08cc226"),
+ ("RotationModule.random_magnitude_and_sign",0xb0325c,0xdc,"d210a6532d8e32640190780d713441f06e0c9751b001bbc8edf0d6ec6664109f"),
+ ("unit_float_constant",0x156cd0,4,"690f8660b97f14b10e245a1212a961f8f7fbcfb652f961c52450cec5e62ccd7b")]
+for name,address,n,digest in unity_regions:
+    assert hashlib.sha256(unity_read(address,n)).hexdigest()==digest,name
+assert unity_read(0x156cd0,4)==bytes.fromhex("01000034")
+del unity
+# Native four-word generator, verified from ARM64 scalar and SIMD paths.
+# Deliberately do not claim that a port-generated particle ID is an original
+# Unity particle seed. Birth scheduling and other modules remain adapters.
+(R/"src/native_leaf_rng.rs").write_text(r'''
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) struct Xorshift128([u32;4]);
+impl Xorshift128 {
+ pub(super) fn from_seed(seed:u32)->Self{
+  let next=|v:u32|v.wrapping_mul(0x6c078965).wrapping_add(1);
+  let y=next(seed);let z=next(y);let w=next(z);
+  Self([seed,y,z,w])
+ }
+ pub(super) fn next_word(&mut self)->u32{
+  let [x,y,z,w]=self.0;
+  let t=x^(x<<11);
+  let result=w^(w>>19)^t^(t>>8);
+  self.0=[y,z,w,result];
+  result
+ }
+ pub(super) fn next_unit(&mut self)->f32{
+  (self.next_word()&0x007fffff) as f32 * f32::from_bits(0x34000001)
+ }
+}
+/// ForceModule: original fixed per-particle randomized constants, XYZ order.
+/// This is not the randomize-every-frame branch.
+pub(super) fn force_randoms(seed:u32)->[f32;3]{
+ let mut r=Xorshift128::from_seed(seed.wrapping_add(0x12460f3b));
+ [r.next_unit(),r.next_unit(),r.next_unit()]
+}
+#[cfg(test)]mod tests{
+ use super::*;
+ #[test]fn native_force_word_vectors(){
+  for (seed,expected) in [
+   (0,[0x1e89b410,0x207aaf5c,0x3db55c1f]),
+   (1,[0x8554b331,0x93d84f40,0xad6064c6]),
+   (0x12345678,[0x4904b69c,0xa6259bf6,0xb7ce4c2a]),
+   (u32::MAX,[0xf3c2c50f,0x656bf787,0x05217a11]),
+  ]{
+   let mut r=Xorshift128::from_seed(seed.wrapping_add(0x12460f3b));
+   assert_eq!([r.next_word(),r.next_word(),r.next_word()],expected);
+   assert_eq!(force_randoms(seed),expected.map(|w|(w&0x007fffff) as f32*f32::from_bits(0x34000001)));
+  }
+ }
+ #[test]fn fixed_particle_force_stays_constant(){
+  for seed in 0..1024{
+   let f=force_randoms(seed);
+   assert!(f.iter().all(|v|(0.0..=1.0).contains(v)));
+   assert_eq!(f,force_randoms(seed));
+  }
+ }
+}
+''',encoding="utf-8")
+p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
+s=replace(s," let local=g.position(m,age,life,birth_phase,seed);",
+""" // Original leaf modules: zero start speed, disabled velocity and noise,
+ // constant randomized ForceModule acceleration, constant gravity modifier.
+ // Keep the existing analytic position adapter until Unity's fixed-step
+ // position integration and exact initial SIMD seeds are recovered.
+ let forces=unity_leaf_rng::force_randoms(seed);
+ let acceleration=Vec3::new(g.force[0].sample(phase,forces[0]),
+  g.force[1].sample(phase,forces[1]),g.force[2].sample(phase,forces[2]));
+ let mut local=g.birth(seed)+acceleration*(0.5*age*age);
+ local.y-=0.5*m.gravity.sample(birth_phase,r(28))*9.81*age*age;""")
+s+='\n#[path="native_leaf_rng.rs"] mod unity_leaf_rng;\n'
+p.write_text(s,encoding="utf-8")
+native["leaf_generator"]["unity_rng"]={
+ "sha256":unity_sha,
+ "verified_regions":[{"name":name,"va":hex(a),"length":n,"sha256":d} for name,a,n,d in unity_regions],
+ "seed_initialization":"four u32 words; next=previous*0x6c078965+1 modulo 2^32",
+ "transition":"t=x^(x<<11); new=w^(w>>19)^t^(t>>8); shift x,y,z,w",
+ "unit_float":"low 23 bits multiplied by float bits 0x34000001",
+ "force_module":"seed+0x12460f3b; three draws XYZ; source min/max interpolation",
+ "live":"all four autumn emitters use native ForceModule random draws for per-particle acceleration",
+ "not_verified":"native InitialModule uses four SIMD lanes; exact initialization, birth draw consumption, shape sampling, rotation sign threshold and particle integrator are not fully ported. Port-generated particle seeds remain deterministic, not identical Unity seeds."}
+save(R/"analysis/autumn_dojo_native_evidence.json",native)
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
  "limitations":["Home animation, live COM/NPivot and synthetic follow history advance in FixedUpdate. Native mode weights and attenuation transitions are recovered. Home still supplies a single live COM rather than the original two-live-model midpoint; native special-effect selection, timers and device factors are recovered; autumn practice hit notifications now feed the native shake adapter. Direct native frame actions and fixed simulation pause are connected in autumn practice. Conditional/inherited/child events and device-level verification remain unresolved.",
  "Training camera uses the existing reconstructed controller at original scale, not a fully decoded DojoScene camera.",
- "Original NewParticleEffect wrapper and source prefab components audited; both autumn scenes use a shared fixed-tick leaf sampler with source lifetime, rate, size, rotation and force. Unity Shuriken RNG, internal integration and local projection are not verified; no claim of pixel-exact parity."]}
+ "Original NewParticleEffect wrapper and source prefab components audited; both autumn scenes use a shared fixed-tick leaf sampler with source lifetime, rate, size, rotation and force. Unity Shuriken Xorshift128 and per-particle ForceModule RNG are verified against libunity.so; initial SIMD seed stream, internal integration and local projection remain incomplete; no claim of pixel-exact parity."]}
 save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
 print("Autumn Home: four original leaf controllers; fixed-tick COM/NPivot and synthetic follow history, source mode weights; two-model Home midpoint and non-frame special events pending.")
