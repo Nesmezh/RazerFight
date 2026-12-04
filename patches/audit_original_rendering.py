@@ -851,6 +851,26 @@ def collect_native(z, out):
     emit("RF_GAME_QUALITY_CONFIG",{k:v for k,v in game_quality.items() if k!="confirmed_native_xrefs"})
     emit("RF_GAME_QUALITY_XREF_COUNT",len(confirmed))
     for row in confirmed[:80]:emit("RF_GAME_QUALITY_XREF",row)
+    # Inspect the original option dispatcher, not a guessed mapping
+    # from the three game modes to Unity's six internal tiers.
+    quality_route_windows=[
+        (0x31651b0,0x1a0,"quality_option_dispatch"),
+        (0x3165348,0x180,"quality_condition_low"),
+        (0x31659c0,0x190,"quality_option_name_parser"),
+        (0x3165b3c,0x200,"quality_condition_name_parser"),
+        (0x3316bf4,0xa0,"graphics_settings_reader"),
+        (0x3317210,0x280,"user_graphics_settings_record"),
+        (0x1eff254,0x140,"graphics_setting_value_parser"),
+        (0x3547b10,0x200,"graphics_settings_menu"),
+        (0x1cd6a68,0x180,"device_quality_condition"),
+        (0x31c5420,0x190,"quality_condition_lookup")]
+    quality_route_regions=[]
+    for addr,size,label in quality_route_windows:
+        try:quality_route_regions.append(n.region(addr,label,size))
+        except ValueError:continue
+    game_quality["native_route_regions"]=quality_route_regions
+    save(out/"game_graphics_quality_route.json",game_quality)
+    for row in quality_route_regions:emit("RF_GAME_QUALITY_ROUTE",row)
     depth_tokens={}
     for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
         depth_tokens[label]={}
