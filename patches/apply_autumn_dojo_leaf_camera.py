@@ -2664,6 +2664,35 @@ with zipfile.ZipFile(apk) as z:
           "effective_tint":effective_tint,"original_tint":row["colors"]["_TintColor"],
           "inv_fade":row["floats"]["_InvFade"],"has_depth_variant":len(programs)>1,
           "texture_transform":{"scale":[1.,1.],"offset":[0.,0.]}}
+# Preserve the actual serialized render-pass state alongside the verified
+# GLES program. Material _ZWrite=1 is not the active shader ZWrite for
+# either leaf shader. The independent audit resolved both exact PPtrs.
+import UnityPy
+with zipfile.ZipFile(apk) as z:
+    for name in ("leafs_red","leafs_orange"):
+        row=next(x for x in material_source if x["name"]==name)
+        sh=row["shader_object"]
+        def exact_render_object(record,typ):
+            env=UnityPy.load(z.read(record["source"]))
+            candidates=[o for o in env.objects if o.type.name==typ and
+                o.path_id==record["path_id"] and hashlib.sha256(o.get_raw_data()).hexdigest()==record["sha256"]]
+            assert len(candidates)==1,(name,typ,"source identity")
+            return candidates[0].read_typetree()
+        mat=exact_render_object(row,"Material")
+        state=source_pass_state(exact_render_object(sh,"Shader"))
+        props=mat.get("m_SavedProperties",{})
+        policy=source_camera_depth_policy(state,mat.get("m_CustomRenderQueue"),
+            dict(as_pairs(props.get("m_Floats",[]))),dict(as_pairs(props.get("m_Ints",[]))),
+            mat.get("disabledShaderPasses",mat.get("m_DisabledShaderPasses")) or [])
+        assert len(policy["passes"])==1 and policy["eligible"] is False
+        pa=policy["passes"][0]
+        assert (pa["queue"],pa["zwrite"],pa["ztest"])==(3000,0.,4.)
+        assert (pa["blend"]["srcBlend"],pa["blend"]["destBlend"])==(5.,10.)
+        assert (pa["blend"]["srcBlendAlpha"],pa["blend"]["destBlendAlpha"])==(5.,10.)
+        assert pa["blend"]["colMask"]==(15. if name=="leafs_red" else 14.)
+        material_passes[name]["serialized_pass_state"]=state
+        material_passes[name]["serialized_camera_depth_policy"]=policy
+        material_passes[name]["runtime_assignment_verified"]=False
 save(D/"autumn_leaf_passes.json",material_passes)
 
 # The original mesh may use split vertices or non-rectangular UV topology.
