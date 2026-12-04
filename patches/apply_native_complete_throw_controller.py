@@ -571,22 +571,26 @@ def core(s):
   let mut f=Fight::default();let [a,b]=&mut f.actors;a.weapon=Weapon::Fists;a.x=0.;a.facing=1.;b.x=30.;b.facing=1.;
   let pair=crate::original_throw_controller::select(a,b,Some(Move::Forward),true,1).unwrap();
   assert!(!pair.titan);assert!(begin_throw(a,b,Some(Move::Forward),true,1));
-  assert_eq!(a.clip(),pair.attacker_clip);assert_eq!(b.clip(),pair.victim_clip);
-  assert_eq!(a.anim.tick,((pair.attacker_first-1)*2) as u32);
-  assert_eq!(b.anim.tick,((pair.victim_first-1)*2) as u32);
+  assert_eq!(a.clip(),pair.attacker_clip);assert_eq!(a.anim.tick,((pair.attacker_first-1)*2) as u32);
+  assert!(pair.event_frame>=pair.attacker_first);
+  if pair.event_frame>pair.attacker_first{assert_eq!(b.reaction.unwrap().2,"ThrowWait");a.anim.tick=((pair.event_frame-1)*2) as u32;throw_pair_trigger(a,b);}
+  assert_eq!(b.clip(),pair.victim_clip);assert_eq!(b.anim.tick,((pair.victim_first-1)*2) as u32);
  }
  #[test]fn back_throw_uses_source_conditions_and_priority(){
   let mut f=Fight::default();let [a,b]=&mut f.actors;a.weapon=Weapon::Fists;a.x=0.;a.facing=1.;b.x=30.;b.facing=-1.;
   let pair=crate::original_throw_controller::select(a,b,Some(Move::Back),true,1).unwrap();
   assert!(!pair.titan);assert!(begin_throw(a,b,Some(Move::Back),true,1));
-  assert_eq!(a.clip(),pair.attacker_clip);assert_eq!(b.clip(),pair.victim_clip);
-  assert_eq!(a.anim.tick,((pair.attacker_first-1)*2) as u32);
-  assert_eq!(b.anim.tick,((pair.victim_first-1)*2) as u32);
+  assert_eq!(a.clip(),pair.attacker_clip);assert_eq!(a.anim.tick,((pair.attacker_first-1)*2) as u32);
+  assert!(pair.event_frame>=pair.attacker_first);
+  if pair.event_frame>pair.attacker_first{assert_eq!(b.reaction.unwrap().2,"ThrowWait");a.anim.tick=((pair.event_frame-1)*2) as u32;throw_pair_trigger(a,b);}
+  assert_eq!(b.clip(),pair.victim_clip);assert_eq!(b.anim.tick,((pair.victim_first-1)*2) as u32);
  }
  #[test]fn armed_throw_clip_is_selected_only_when_the_source_rule_allows_it(){
   let mut f=Fight::default();let [a,b]=&mut f.actors;a.weapon=Weapon::Katana;a.x=0.;a.facing=1.;b.x=30.;b.facing=-1.;
   if let Some(pair)=crate::original_throw_controller::select(a,b,Some(Move::Back),true,1){
-   assert!(begin_throw(a,b,Some(Move::Back),true,1));assert_eq!(a.clip(),pair.attacker_clip);assert_eq!(b.clip(),pair.victim_clip);
+   assert!(begin_throw(a,b,Some(Move::Back),true,1));assert_eq!(a.clip(),pair.attacker_clip);
+   if pair.event_frame>pair.attacker_first{assert_eq!(b.reaction.unwrap().2,"ThrowWait");a.anim.tick=((pair.event_frame-1)*2) as u32;throw_pair_trigger(a,b);}
+   assert_eq!(b.clip(),pair.victim_clip);
   }
  }
 }
