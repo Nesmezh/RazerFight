@@ -37,11 +37,105 @@ def rep(s,a,b):
     return s.replace(a,b,1)
 def edit(path,fn):
     p=R/path;s=p.read_text(encoding="utf-8");p.write_text(fn(s),encoding="utf-8")
+# Execute only source-authored, unambiguous Align records for a paired throw.
+# Unsupported object/model/offset branches deliberately retain the old fallback.
+(R/"src/original_throw_alignment.rs").write_text(r'''//! Source-driven spatial alignment for paired throw animations.
+use bevy::prelude::Vec3;
+use crate::core::Actor;
+fn actor_for<'a>(player:i32,me:&'a Actor,enemy:&'a Actor)->Option<&'a Actor>{
+ match player{1=>Some(me),2=>Some(enemy),_=>None}
+}
+fn facing(a:&Actor)->i32{crate::physics::native_pair_alignment_facing(a)}
+fn frame2(a:&Actor)->Option<Vec<Vec3>>{
+ let name=crate::physics::source_move(a)?;
+ let spec=crate::original_regular_transition::spec(name,a.clip())?;
+ let index=spec.first.checked_sub(1)?;
+ let (_,raw)=crate::original_absolute_pose::raw_frame(a.clip(),index)?;
+ Some(crate::physics::native_pair_alignment_world_frame(a,raw))
+}
+/// Return the native Align translation for this Move, resolving only explicit
+/// Me/Enemy references and standard 67-node selectors. No guessed defaults.
+pub(crate) fn shift_for(owner:&Actor,other:&Actor)->Option<Vec3>{
+ let name=crate::physics::source_move(owner)?;
+ let index=crate::original_transition_xml::direct_row(name,owner.clip())?;
+ let row=crate::original_transition_xml::row(index)?;
+ let src=row.source.as_ref()?;let dst=row.target.as_ref()?;
+ if src.object==2||dst.object==2||row.shift_model_index.is_some(){return None}
+ if row.shift_x.as_ref()?.key.is_some()||row.shift_y.as_ref()?.key.is_some(){return None}
+ let source_actor=actor_for(src.player,owner,other)?;
+ let target_actor=actor_for(dst.player,owner,other)?;
+ let source_frames=frame2(source_actor)?;
+ let pivot=crate::original_transition_xml::standard_node("NPivot")?;
+ let source_node=if src.object==1{src.standard_node?}else{0};
+ let target_pose=crate::physics::native_pair_alignment_pose(target_actor);
+ let target_node=if dst.object==1{
+  Some(*target_pose.as_ref()?.get(dst.standard_node?)?)
+ }else{None};
+ let target_pivot=target_pose.as_ref().and_then(|p|p.get(pivot)).copied();
+ let target_animation=Some(crate::physics::native_pair_alignment_root(target_actor));
+ let aligned=crate::original_transition_xml::resolved_alignment(
+  row,&source_frames,source_node,pivot,target_node,target_animation,target_pivot,
+  facing(source_actor),facing(target_actor),false,false,
+  -crate::ragdoll::WALL,crate::ragdoll::WALL,false,
+  &crate::original_transition_xml::Tables::NativeOwnerAbsent)?;
+ aligned.translation.is_finite().then_some(aligned.translation)
+}
+#[cfg(test)]mod tests{
+ use super::*;
+ #[test]fn shift_updates_root_and_all_captured_world_poses(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let p=[Vec3::ZERO;crate::transition::N];
+  a.motion.kinematic=Some(p);a.motion.previous_world=Some(p);a.motion.last_world=Some(p);
+  crate::physics::apply_native_pair_alignment_shift(&mut a,Vec3::new(2.,3.,4.));
+  assert_eq!(a.x,2.);
+  assert_eq!(a.motion.elevation,3.);
+  assert_eq!(a.motion.depth_offset,4.);
+  assert_eq!(a.motion.kinematic.unwrap()[18],Vec3::new(2.,3.,4.));
+  assert_eq!(a.motion.previous_world.unwrap()[18],Vec3::new(2.,3.,4.));
+  assert_eq!(a.motion.last_world.unwrap()[18],Vec3::new(2.,3.,4.));
+ }
+ #[test]fn actor_references_accept_only_me_and_enemy(){
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let b=Actor::new(10.,-1.,crate::inventory::Weapon::Fists);
+  assert!(actor_for(1,&a,&b).is_some());
+  assert!(actor_for(2,&a,&b).is_some());
+  assert!(actor_for(0,&a,&b).is_none());
+  assert!(actor_for(3,&a,&b).is_none());
+ }
+}
+''',encoding="utf-8")
+edit("src/lib.rs",lambda s:rep(s,"#[allow(dead_code)] mod original_transition_xml;","#[allow(dead_code)] mod original_transition_xml;\nmod original_throw_alignment;"))
 def animate(s):
     return rep(s,
       "if a.anim.action==Move::Thrown{let last=((lib.len(a.clip())-1)*2) as u32;a.anim.tick=(a.anim.tick+1).min(last);return;}",
       'if a.anim.action==Move::Thrown&&a.reaction.is_some_and(|(action,_,name)|action==Move::Thrown&&name=="ThrowWait"){return;}')
 def core(s):
+    s=rep(s,"pub fn attacks(a:&Actor)->&'static [Attack]",r'''/// Native pair alignment adapters. Captured poses are world-space, so the
+/// same translation is applied to actor transform and history before the
+/// next fixed-step sample; this avoids an artificial velocity impulse.
+pub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{
+ a.motion.kinematic.as_ref().map(|p|p.to_vec())
+}
+pub(crate) fn native_pair_alignment_world_frame(a:&Actor,points:Vec<Vec3>)->Vec<Vec3>{
+ points.into_iter().map(|p|Vec3::new(a.x+p.x*a.facing,p.y+a.motion.elevation,p.z+a.motion.depth_offset)).collect()
+}
+pub(crate) fn native_pair_alignment_root(a:&Actor)->Vec3{
+ Vec3::new(a.x,a.motion.elevation,a.motion.depth_offset)
+}
+pub(crate) fn native_pair_alignment_facing(a:&Actor)->i32{
+ if a.facing<0.0{-1}else{1}
+}
+fn native_pair_shift_pose(p:&mut Option<crate::transition::Pose>,d:Vec3){
+ if let Some(p)=p.as_mut(){for v in p.iter_mut(){*v+=d;}}
+}
+pub(crate) fn apply_native_pair_alignment_shift(a:&mut Actor,d:Vec3){
+ if !d.is_finite(){return}
+ a.x+=d.x;a.motion.elevation+=d.y;a.motion.depth_offset+=d.z;
+ native_pair_shift_pose(&mut a.motion.kinematic,d);
+ native_pair_shift_pose(&mut a.motion.previous_world,d);
+ native_pair_shift_pose(&mut a.motion.last_world,d);
+}
+pub fn attacks(a:&Actor)->&'static [Attack]''')
     s=rep(s,
       "fn begin_throw(a:&mut Actor,b:&mut Actor){a.anim.set(Move::Throw);b.anim.set(Move::Thrown);b.facing=-a.facing;b.x=(a.x+a.facing*45.).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);}",
       """fn source_throw_pair(clip:&str)->Option<(&'static str,&'static str,usize,usize)>{
@@ -64,10 +158,19 @@ fn begin_throw(a:&mut Actor,b:&mut Actor){
  };
  a.react(Move::Throw,Some((attacker_clip,attacker_name)));a.anim.tick=((attacker_first-1)*2) as u32;
  b.react(Move::Thrown,Some((victim_clip,"ThrowWait")));
- b.facing=-a.facing;b.x=(a.x+a.facing*45.).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);
+ b.facing=-a.facing;
  // The source PlayAnimation frame equals the attacker's FirstFrame. Dispatch
  // it on entry, before either actor advances its newly selected source clock.
  throw_pair_trigger(a,b);
+ let shift_a=crate::original_throw_alignment::shift_for(a,b);
+ let shift_b=crate::original_throw_alignment::shift_for(b,a);
+ if let Some(d)=shift_a{crate::physics::apply_native_pair_alignment_shift(a,d);}
+ if let Some(d)=shift_b{crate::physics::apply_native_pair_alignment_shift(b,d);}
+ // Keep the previous compatibility placement only when neither original
+ // Move contains a directly resolvable Align record.
+ if shift_a.is_none()&&shift_b.is_none(){
+  b.x=(a.x+a.facing*45.).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);
+}
 }
 fn source_pair_event_due(index:i32,event_frame:usize)->bool{
  crate::original_event_dispatch::frame_event(0,event_frame as i32,index,true)
@@ -132,7 +235,9 @@ if report.is_file():
     d["changes"].append("Throw and Thrown pair members now use the shared original FirstFrame/MidFrames reaction clock; ThrowWait remains frozen and no longer advances on a compatibility tick")
     d["changes"].append("PlayAnimation dispatch uses the original exact one-based frame event on pair entry, before either source clock advances")
     d["limitations"]=[x for x in d["limitations"] if not x.startswith("Paired victim animation start")]
-    d["limitations"].append("Native Align transforms, complete throw-selection condition graph, and Titan-specific pair controller remain unresolved")
+    d["limitations"]=[x for x in d["limitations"] if not x.startswith("Native Align transforms")]
+    d["limitations"].append("Align branches using Wall, symbolic offset tables, named-node correction, alternate-node flags or non-Me/Enemy model references retain the compatibility fallback")
+    d["limitations"].append("Complete throw-selection condition graph and Titan-specific pair controller remain unresolved")
     report.write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding="utf-8")
 # Preserve complete pair XML evidence for the next alignment/condition pass.
 pair_audit={}
@@ -153,7 +258,8 @@ for name,victim,frame,attacker_first,victim_first,attack_id in expected:
   "attacker_template":row.get("Template",""),"victim_template":victim_row.get("Template",""),
  }
 report={"source_moves_sha256":hashlib.sha256(moves).hexdigest(),"pairs":pair_audit,
- "runtime_scope":"exact PlayAnimation start frame and shared FirstFrame/MidFrames clocks",
- "unresolved":["live Align execution","complete condition graph execution","Titan-specific pair controller"]}
+ "runtime_scope":"exact PlayAnimation start frame and shared FirstFrame/MidFrames clocks; directly resolvable paired Align translations are applied to actor transforms and captured world-pose history",
+ "alignment_scope":"direct unique Move/clip rows; literal ShiftX/ShiftY; Me/Enemy references; standard 67-node selectors; non-Wall object modes; unsupported branches retain compatibility fallback",
+ "unresolved":["Wall equality and boundary selectors","symbolic native offset tables","named ShiftModelNode correction and alternate-node flags","Parent/Child/SuperParent model references","complete throw-selection condition graph","Titan-specific pair controller"]}
 (R/"analysis/source_throw_pair_controller_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
 print("Bound original ThrowForward / ThrowThroughTheBack pair events to exact source events and shared clocks.")
