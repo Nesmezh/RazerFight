@@ -3,6 +3,10 @@ run-name: Preview 39 Original Map - ${{ github.event_name }} - ${{ github.ref_na
 
 # Full signed APK builds are explicit milestones. Native research runs separately.
 on:
+  # Explicit one-shot milestone request; ordinary source pushes do not build APKs.
+  push:
+    branches: [preview39-original-map]
+    paths: ['.github/build-requests/autumn-dojo-checkpoint-20261204.json']
   workflow_dispatch:
     inputs:
       release_tag:
