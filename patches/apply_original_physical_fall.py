@@ -719,18 +719,18 @@ def core(s):
     )
     s = replace_once(
         s,
-        "if !first{physics::finish_throw(a,&lib);}",
-        "if !first{physics::finish_throw(a,&lib,a.hp<=0.&&round_hp[1-i]>a.hp);}",
+        "physics::finish_throw(a,&lib);",
+        "physics::finish_throw(a,&lib,a.hp<=0.&&round_hp[1-i]>a.hp);",
         "pass original Defeat result in ended round",
     )
     s = replace_once(
         s,
-        """ if !first&&!matches!(a.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(a,&lib);}
- if !first&&!matches!(b.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(b,&lib);}""",
+        """ if !matches!(a.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(a,&lib);}
+ if !matches!(b.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(b,&lib);}""",
         """ let a_defeated=a.hp<=0.&&b.hp>a.hp;
  let b_defeated=b.hp<=0.&&a.hp>b.hp;
- if !first&&!matches!(a.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(a,&lib,a_defeated);}
- if !first&&!matches!(b.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(b,&lib,b_defeated);}""",
+ if !matches!(a.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(a,&lib,a_defeated);}
+ if !matches!(b.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(b,&lib,b_defeated);}""",
         "pass original per-fighter Defeat result into throw recovery",
     )
     return s
