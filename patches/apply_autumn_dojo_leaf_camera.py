@@ -549,10 +549,65 @@ fn set_rect(n:&mut Node,r:[f32;4]){
 }
 '''
 p.write_text(s,encoding="utf-8")
+
+# Read the exact same sampled pose and fitting transform as the Home renderer.
+# No fabricated second fighter or camera-event mapping.
+p=R/"src/menu_preview.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"pub image:Handle<Image>,fitting:", "pub image:Handle<Image>,pub(crate) home_camera_nodes:Option<[Vec2;2]>,fitting:")
+s=replace(s,"Preview{image,fitting:None,", "Preview{image,home_camera_nodes:None,fitting:None,")
+s=replace(s," if !active{preview.fitting=None;", " preview.home_camera_nodes=None;\n if !active{preview.fitting=None;")
+s=replace(s," let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);", """ if fit.selection.home{
+  preview.home_camera_nodes=home_nodes(&frame,&fit.fit);
+ }
+ let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);""")
+s+=r'''
+fn home_nodes(frame:&Frame,fit:&Transform)->Option<[Vec2;2]>{
+ let node=|i:usize|->Option<Vec2>{
+  let p=Vec2::from_array(*frame.points.get(i)?);
+  let p=fit.transform_point(p.extend(0.)).truncate();
+  p.is_finite().then_some(p)
+ };
+ Some([node(54)?,node(18)?])
+}
+#[cfg(test)]mod home_camera_node_tests{
+ use super::*;
+ #[test]fn sampled_nodes_share_render_transform(){
+  let mut f=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:vec![[0.;2];67]};
+  f.points[54]=[20.,40.];f.points[18]=[10.,-5.];
+  let t=Transform::from_xyz(3.,7.,0.).with_scale(Vec3::splat(0.5));
+  assert_eq!(home_nodes(&f,&t),Some([Vec2::new(13.,27.),Vec2::new(8.,4.5)]));
+  f.points.truncate(54);assert!(home_nodes(&f,&t).is_none());
+ }
+}
+'''
+p.write_text(s,encoding="utf-8")
+# Feed actual preview COM/NPivot into the existing frame adapter. The
+# single-model weighting is provisional until the native dispatcher is decoded.
+p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"pub fn fit(view:Query", "pub fn fit(preview:Res<Preview>,view:Query")
+s=replace(s,"home_frame(size.x,size.y,data())","home_frame_live(size.x,size.y,data(),preview.home_camera_nodes)")
+s=replace(s,"home_cover(size.x,size.y,data())","home_cover_live(size.x,size.y,data(),preview.home_camera_nodes)")
+s=replace(s,"pub fn animate_leaves(time:Res<Time<Real>>,","pub fn animate_leaves(preview:Res<Preview>,time:Res<Time<Real>>,")
+s=replace(s,"home_frame(screen.x,screen.y,d)","home_frame_live(screen.x,screen.y,d,preview.home_camera_nodes)")
+s=replace(s,"fn home_frame(w:f32,h:f32,d:&Dojo)->Option<(native_camera::Projection,native_camera::Frame)>{", """fn home_frame(w:f32,h:f32,d:&Dojo)->Option<(native_camera::Projection,native_camera::Frame)>{
+ home_frame_live(w,h,d,None)
+}
+fn home_cover_live(w:f32,h:f32,d:&Dojo,nodes:Option<[Vec2;2]>)->(f32,f32){
+ let Some((p,f))=home_frame_live(w,h,d,nodes)else{return cover(w,h,d.world[0]/d.world[1]);};
+ (d.world[0]*f.scale/p.visible_width,f.scale)
+}
+fn home_frame_live(w:f32,h:f32,d:&Dojo,nodes:Option<[Vec2;2]>)->Option<(native_camera::Projection,native_camera::Frame)>{""")
+s=replace(s," // Home still renders authored static ModelsViewer anchors, not live bones.", """ // The preview texture is centered at player_x. Its local units match the
+ // 512-unit render target. Preserve the authored static framing until a pose exists.
+ let (camera_x,binding_x)=nodes.map_or((c.center_x,d.player_x),|[com,pivot]|(d.player_x+com.x,d.player_x+pivot.x));""")
+s=replace(s,"camera_x:c.center_x,binding_x:[d.player_x,d.viewer.enemy_x]","camera_x,binding_x:[binding_x,d.viewer.enemy_x]")
+# Move the rendered actor with the same model-layer transform as the foreground.
+s=replace(s,"attach(c,canvas,actor);}","attach(c,canvas,actor);c.entity(actor).insert(HomeLayer{rect:[(d.player_x-size/2.)/w,(floor-bottom*size)/h,size/w,size/h],layer:NativeLayer{factor:1.,scaling:true}});}")
+p.write_text(s,encoding="utf-8")
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
- "limitations":["Home uses the recovered native projection and width limit; live COM/NPivot source-node wiring remains unresolved.",
+ "limitations":["Home reads COM/NPivot from the rendered preview pose; native single-model weighting, fixed-tick smoothing and special event dispatch remain unresolved.",
  "Training camera uses the existing reconstructed controller at original scale, not a fully decoded DojoScene camera.",
  "Particle source curves and textures reused; native RNG, projection and Unity renderer behavior still require verification."]}
 save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
