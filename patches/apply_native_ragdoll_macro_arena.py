@@ -212,7 +212,8 @@ def core(s):
  s=rep(s," if !session.active(){return}",
  r''' if !session.active(){return}
  let arena=session.arena.as_deref().or_else(||session.stage.and_then(|i|content.as_ref()?.fights.get(i)).map(|st|st.location.as_str()));
- if let Some(arena)=arena.or_else(||session.stage.is_none().then_some("dojo")){
+ if let Some(arena)=arena.or_else(||session.stage.is_none().then_some("autumn")){
+  let arena=if arena=="dojo"{"autumn"}else{arena};
   for a in &mut f.actors{physics::set_physical_arena(a,arena);}
  }''')
  return s

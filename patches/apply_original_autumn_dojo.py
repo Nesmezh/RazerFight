@@ -185,6 +185,13 @@ for path in ("src/arena.rs","src/live_arenas.rs"):
     p=R/path;s=p.read_text(encoding="utf-8")
     s=replace(s,'.unwrap_or("dojo");','.unwrap_or("autumn");let requested=if requested=="dojo"{"autumn"}else{requested};')
     p.write_text(s,encoding="utf-8")
+# Do not show the old dojo composite even briefly for missing arenas.
+# Keep the existing fallback for available arenas but hide its legacy
+# foreground entirely, since that texture is ordinary dojo scenery.
+patch("src/arena.rs",'let front=transform.translation.z>-2.5;*visible=if s.battle_visible()&&(!front||arena.is_none()){Visibility::Visible}else{Visibility::Hidden};',
+      'let front=transform.translation.z>-2.5;sprite.color=if !front&&arena.is_some(){Color::WHITE}else{Color::NONE};*visible=if s.battle_visible()&&!front&&arena.is_some(){Visibility::Visible}else{Visibility::Hidden};')
+patch("src/arena.rs",'else{sprite.image=server.load("fight/dojo_bg.png");sprite.custom_size=Some(Vec2::new(1024.,512.));transform.translation.y=0.;b.0=0.1;}',
+      'else{sprite.image=Handle::<Image>::default();*visible=Visibility::Hidden;}')
 # Runtime load merges only the updated Autumn image rows, preserving every
 # other arena and the original source manifests for their mandatory checks.
 p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
