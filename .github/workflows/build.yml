@@ -148,7 +148,7 @@ jobs:
           export PACK_DIR
           mkdir -p "$PACK_DIR"
           if [[ -n "$RELEASE_TAG" ]]; then
-            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$PACK_PREFIX.*" --pattern "$PACK_MANIFEST" --dir "$PACK_DIR" --clobber
+            python3 "$GITHUB_WORKSPACE/patches/download_release_verified.py" --tag "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$PACK_PREFIX.*" --pattern "$PACK_MANIFEST" --dir "$PACK_DIR" --jobs 3
           elif [[ -d payload ]]; then
             # Avoid a redundant copy of the archive parts from the checkout.
             PACK_DIR="$GITHUB_WORKSPACE/payload"
@@ -390,7 +390,7 @@ jobs:
           set -euo pipefail
           dir="$RUNNER_TEMP/rf-original-apk"
           mkdir -p "$dir"
-          gh release download "$ORIGINAL_TAG" --repo "$GITHUB_REPOSITORY" --pattern "SF2_mod.apk" --pattern "SF2_mod.zip.*" --dir "$dir" --clobber
+          python3 "$GITHUB_WORKSPACE/patches/download_release_verified.py" --tag "$ORIGINAL_TAG" --repo "$GITHUB_REPOSITORY" --pattern "SF2_mod.apk" --pattern "SF2_mod.zip.*" --dir "$dir" --jobs 2
           echo "RF_ORIGINAL_APK=$dir" >> "$GITHUB_ENV"
           ls -lh "$dir"
       - name: Apply source-bound original map interface
