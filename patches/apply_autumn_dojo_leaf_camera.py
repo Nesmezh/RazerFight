@@ -293,6 +293,8 @@ regions=[
  ("BuildSettingsExtension.EvaluateAmplitudeFactor",0x3123d80,0x90,"3b64d40547f12469eb91091fb7e4676bbf06acd16c3c9cb845d1475c1f464729"),
  ("BuildSettingsExtension.EvaluateFrequencyFactor",0x3123e10,0x90,"b57a1daad0641e7e2201ce4508c9d0792617a1c99d828b9250a157c1ed34d9d2"),
  ("Util.JJENFFOHPPB",0x30f784c,0xfc,"f929d37300a3beae020e3ecb2066829184b53c22b6925dd480dec286319416b2"),
+ ("KJEHICIEGHP.cctor",0x1cd4a3c,0x13c,"801ac3d7357e571e79b503b2812c8bee55e4478c4e82caefbff6e358db4787e0"),
+ ("KJEHICIEGHP.LGINOILFJGG",0x1cd5a64,0x10c,"f38724c6c055b4301bdb43ea315dce5d92dd2c08fef89889ef6cb1c31ce60535"),
  ("Screen.physical_diagonal",0x1cd446c,0xac,"611ca7842a00087bf983cf4d1cf3150e287a6f29afeea060788b4ed3575bba37"),
  ("BJAHDOHJIKI.PFFHHKACECF",0x318b3b8,0x8,"4be95efdfa62b814a282a0fbcc71ff61edddf338b2a4363ec4681091a6761699"),
  ("OBGKPOKNPBH.JKNIHBAKKNB",0x30bc758,0x84,"0d3b8e66787b159d3ca434122fd4b345ae3d76f23b1998b07a3c63d006d3e099"),
@@ -355,6 +357,9 @@ assert metadata_literal(12046)=="Shock"
 for addr,token in [(0x4208740,0xa0002689),(0x420c9c8,0xa000372d),(0x4216570,0xa0005e1d)]:
     assert struct.unpack("<Q",native_bytes(addr,8))[0]==token
 assert native_bytes(0xc66c60,4)==bytes.fromhex("5c8f2240")
+assert struct.unpack("<2f",native_bytes(0xc67718,8))==(1365.0,768.0)
+assert struct.unpack("<Q",native_bytes(0x4094ba0,8))[0]==0x41b1a98
+assert struct.unpack("<Q",native_bytes(0x41b1a98,8))[0]==0x2000e84d
 assert metadata_literal(4482)=="Cloth"
 assert metadata_literal(3236)=="Attenuation"
 assert struct.unpack("<Q",native_bytes(0x4207930,8))[0]==0xa0002305
@@ -1060,10 +1065,197 @@ impl SpecialCamera{
 }
 '''
 p.write_text(s,encoding="utf-8")
+
+# Android display adapter: preserve the engine's uniform camera projection
+# and OS logical-pixel conversion. The full window, not a 16:9 canvas,
+# defines the render surface. Read Android densityDpi (Unity Screen.dpi's
+# Android density bucket) and retain physical x/y density for diagnostics.
+p=R/"src/save_bridge.rs";s=p.read_text(encoding="utf-8")
+s+=r'''
+#[cfg(target_os="android")]
+pub fn screen_density()->Result<[f32;3],String>{
+ with_activity(|env,a|{
+  let res=env.call_method(a,"getResources","()Landroid/content/res/Resources;",&[])?.l()?;
+  let m=env.call_method(&res,"getDisplayMetrics","()Landroid/util/DisplayMetrics;",&[])?.l()?;
+  Ok([env.get_field(&m,"densityDpi","I")?.i()? as f32,
+      env.get_field(&m,"xdpi","F")?.f()?,
+      env.get_field(&m,"ydpi","F")?.f()?])
+ })
+}
+#[cfg(not(target_os="android"))]
+pub fn screen_density()->Result<[f32;3],String>{Err("Android display metrics unavailable".into())}
+#[cfg(target_os="android")]
+pub fn immersive()->Result<(),String>{
+ use jni::objects::{JClass,JObject,JValue};
+ with_activity(|env,a|{
+  let loader=env.call_method(a,"getClassLoader","()Ljava/lang/ClassLoader;",&[])?.l()?;
+  let name=JObject::from(env.new_string("com.razerfight.bridge.SaveBridge")?);
+  let class=JClass::from(env.call_method(&loader,"loadClass","(Ljava/lang/String;)Ljava/lang/Class;",&[JValue::Object(&name)])?.l()?);
+  env.call_static_method(&class,"immersive","(Landroid/app/Activity;)V",&[JValue::Object(a)])?;Ok(())
+ })
+}
+#[cfg(not(target_os="android"))]
+pub fn immersive()->Result<(),String>{Ok(())}
+'''
+p.write_text(s,encoding="utf-8")
+p=R/"android_bridge/com/razerfight/bridge/SaveBridge.java";s=p.read_text(encoding="utf-8")
+s=replace(s,"    public SaveBridge() {}",'''    public SaveBridge() {}
+    // Run on Android's UI thread; never hide bars over a document picker.
+    public static void immersive(Activity a) {
+        a.runOnUiThread(() -> {
+            if (a.isFinishing() || !a.hasWindowFocus()) return;
+            android.view.Window w = a.getWindow();
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                android.view.WindowManager.LayoutParams p = w.getAttributes();
+                p.layoutInDisplayCutoutMode = android.os.Build.VERSION.SDK_INT >= 30
+                    ? android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                w.setAttributes(p);
+            }
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            android.view.View v = w.getDecorView();
+            v.setSystemUiVisibility(
+                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                android.view.View.SYSTEM_UI_FLAG_FULLSCREEN |
+                android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                w.setDecorFitsSystemWindows(false);
+                android.view.WindowInsetsController ic = w.getInsetsController();
+                if (ic != null) {
+                    ic.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    ic.hide(android.view.WindowInsets.Type.systemBars());
+                }
+            }
+        });
+    }''')
+p.write_text(s,encoding="utf-8")
+p=R/"src/android.rs";s=p.read_text(encoding="utf-8")
+s+=r'''
+/// Physical framebuffer and Android density, deliberately independent of
+/// gameplay coordinates and the physics timestep.
+#[derive(Resource,Default,Clone,Copy,Debug)]
+pub struct DisplayMetrics{
+ pub physical:Vec2,pub logical:Vec2,pub density_dpi:Option<f32>,
+ pub physical_dpi:Option<Vec2>,pub os_scale:f32,
+}
+impl DisplayMetrics{
+ pub fn world_factor(&self)->Option<f32>{
+  (self.physical.y.is_finite()&&self.physical.y>0.).then_some(self.physical.y/768.)
+ }
+ pub fn diagonal_cm(&self)->Option<f32>{
+  let dpi=self.density_dpi?;
+  Some((self.physical* (2.54/dpi)).length())
+ }
+}
+pub fn update_display(windows:Query<&Window,With<bevy::window::PrimaryWindow>>,
+ mut display:ResMut<DisplayMetrics>,mut previous_focus:Local<bool>,mut elapsed:Local<f32>,time:Res<Time<bevy::time::Real>>){
+ let Ok(w)=windows.single()else{return;};
+ let physical=Vec2::new(w.physical_width() as f32,w.physical_height() as f32);
+ let logical=Vec2::new(w.width(),w.height());
+ if physical.min_element()<=0.||logical.min_element()<=0.{return;}
+ *elapsed+=time.delta_secs();
+ let refocused=w.focused&&!*previous_focus;
+ let resized=physical!=display.physical;
+ *previous_focus=w.focused;
+ if refocused||resized||*elapsed>=1.{
+  *elapsed=0.;
+  if let Ok([density,x,y])=crate::save_bridge::screen_density(){
+   display.density_dpi=(density.is_finite()&&density>0.).then_some(density);
+   display.physical_dpi=(x.is_finite()&&y.is_finite()&&x>0.&&y>0.).then_some(Vec2::new(x,y));
+  }
+ }
+ if w.focused&&(refocused||resized){let _=crate::save_bridge::immersive();}
+ display.physical=physical;display.logical=logical;display.os_scale=w.scale_factor() as f32;
+}
+#[cfg(test)]mod display_tests{
+ use super::*;
+ #[test]fn source_world_factor_is_resolution_not_dpi(){
+  for (h,f) in [(768.,1.),(1080.,1.40625),(1440.,1.875)]{
+   let d=DisplayMetrics{physical:Vec2::new(h*2.,h),density_dpi:Some(400.),..Default::default()};
+   assert_eq!(d.world_factor(),Some(f));
+   let dd=DisplayMetrics{density_dpi:Some(200.),..d};
+   assert_eq!(dd.world_factor(),d.world_factor());
+   assert!((dd.diagonal_cm().unwrap()-2.*d.diagonal_cm().unwrap()).abs()<0.00001);
+  }
+  assert!(DisplayMetrics::default().diagonal_cm().is_none());
+ }
+}
+'''
+p.write_text(s,encoding="utf-8")
+# Use the full actual viewport for UI, not inset-subtracted width/height.
+# Preserve safe-inset measurements in the resource. Do not invent a
+# universal DPI-dependent camera zoom or stretch the source map textures.
+p=R/"src/original_scroll.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"let size=Vec2::new(width-a[0]-a[2],height-a[1]-a[3]);let next=fit(size.x,size.y);",
+"""// Logical width/height already account for Android's density scale.
+ let size=Vec2::new(width,height);let next=fit(size.x,size.y);""")
+s=replace(s," let a=v.insets.map(|x|x/v.scale);\n n.left=Val::Px(a[0]);n.top=Val::Px(a[1]);n.right=Val::Px(a[2]);n.bottom=Val::Px(a[3]);",
+""" // Full-bleed root, no black bands from an inset-constrained root.
+ n.left=Val::Px(0.);n.top=Val::Px(0.);n.right=Val::Px(0.);n.bottom=Val::Px(0.);""")
+p.write_text(s,encoding="utf-8")
+# Link the native effect kernel to the port's already emitted confirmed
+# gameplay hit notifications, only in autumn practice. Do not map the
+# synthetic Final cue to CriticalHit. Preserve the existing battle
+# slowdown until the original pause-dispatch state machine is recovered.
+p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
+s+=r'''
+#[derive(Default)]
+pub(crate) struct DojoImpact{
+ effect:native_camera::SpecialCamera,
+ pub(crate) pixels:[f32;2],
+}
+impl DojoImpact{
+ pub(crate) fn record(&mut self,kind:crate::cinematic::Impact){
+  use crate::cinematic::Impact::*;
+  let effect=match kind{
+   Critical=>native_camera::select_hit_effect(true,false,false),
+   Head=>native_camera::select_hit_effect(false,true,false),
+   Shock=>native_camera::select_hit_effect(false,false,true),
+   Final=>None,
+  };
+  self.effect.start_hit(effect);
+ }
+ fn tick(&mut self,display:&crate::android::DisplayMetrics){
+  let factors=display.diagonal_cm().map(native_camera::device_factors);
+  let f=self.effect.before_frame(factors,display.world_factor());
+  self.pixels=f.shake;self.effect.after_frame();
+ }
+}
+pub fn fixed_practice_effects(mut fight:ResMut<crate::core::Fight>,session:Res<crate::campaign::Session>,
+ display:Res<crate::android::DisplayMetrics>){
+ let dojo=session.training&&session.stage.is_none()&&session.arena.as_deref().is_none_or(|id|matches!(id,"dojo"|"autumn"));
+ if !dojo||!session.battle_visible(){fight.cinematic.dojo_impact=Default::default();return;}
+ if session.active(){fight.cinematic.dojo_impact.tick(&display);}
+}
+'''
+p.write_text(s,encoding="utf-8")
+p=R/"src/cinematic.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"pub cue:Option<(u64,Impact)>}","pub cue:Option<(u64,Impact)>,pub(crate) dojo_impact:crate::original_dojo::DojoImpact}")
+s=replace(s,"pub fn record(&mut self,tick:u64,kind:Impact){if self.cue","pub fn record(&mut self,tick:u64,kind:Impact){self.dojo_impact.record(kind);if self.cue")
+s=replace(s,"windows:Query<&Window,With<PrimaryWindow>>,mut rig:ResMut<Rig>","windows:Query<&Window,With<PrimaryWindow>>,display:Res<crate::android::DisplayMetrics>,mut rig:ResMut<Rig>")
+s=replace(s,"clock.set_relative_speed(if s.active(){speed}else{1.});rig.last_tick=f.physics_ticks;",
+"""// Native shake is expressed in screen-scaled units. Convert its pixel
+   // displacement into the current orthographic world units; this is a
+   // Bevy renderer adapter, not an extra gameplay zoom multiplier.
+   if dojo_practice&&display.density_dpi.is_some()&&display.physical.y>0.{
+    let [x,y]=f.cinematic.dojo_impact.pixels;
+    rig.shake=Vec2::new(x,y)*(rig.height/display.physical.y);
+   }
+   clock.set_relative_speed(if s.active(){speed}else{1.});rig.last_tick=f.physics_ticks;""")
+p.write_text(s,encoding="utf-8")
+patch("src/lib.rs",".add_systems(FixedUpdate, (core::tick,menu_preview::fixed_home_preview).chain())",
+      ".init_resource::<android::DisplayMetrics>()\n        .add_systems(PreUpdate, android::update_display)\n        .add_systems(FixedUpdate, (core::tick,menu_preview::fixed_home_preview,original_dojo::fixed_practice_effects).chain())")
+native["special_effect_evidence"]["world_factor"]={"source":"KJEHICIEGHP.LGINOILFJGG static +0x44","formula":"physical_screen_height / 768","reference":[1365,768]}
+native["special_effect_evidence"]["runtime_adapter"]="Android densityDpi via JNI; existing confirmed practice impact notifications mapped to native hit-effect selector, screen displacement converted to Bevy orthographic units. No Final-to-Critical alias. Native event registrations, exact pause logic and zoom-event producer remain pending."
+native["special_effect_evidence"]["fullscreen"]="Android immersive cutout-capable window; full logical menu root; original image aspect preserved. Device verification and cutout control layout still pending."
+save(R/"analysis/autumn_dojo_native_evidence.json",native)
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
- "limitations":["Home animation, live COM/NPivot and synthetic follow history advance in FixedUpdate. Native mode weights and attenuation transitions are recovered. Home still supplies a single live COM rather than the original two-live-model midpoint; native special-effect selection, timers and device factors are recovered; live model event registration and world-factor/DPI producers remain unresolved.",
+ "limitations":["Home animation, live COM/NPivot and synthetic follow history advance in FixedUpdate. Native mode weights and attenuation transitions are recovered. Home still supplies a single live COM rather than the original two-live-model midpoint; native special-effect selection, timers and device factors are recovered; autumn practice hit notifications now feed the native shake adapter. Native event registration, zoom producer, pause behavior and device-level fullscreen verification remain unresolved.",
  "Training camera uses the existing reconstructed controller at original scale, not a fully decoded DojoScene camera.",
  "Particle source curves and textures reused; native RNG, projection and Unity renderer behavior still require verification."]}
 save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
