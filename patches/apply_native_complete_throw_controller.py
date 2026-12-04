@@ -381,9 +381,7 @@ pub(crate) fn resolve(owner:&Actor,other:&Actor)->Option<Plan>{
  }else{None};
  let target_node=if dst.object==1{Some(*target_pose.as_ref()?.get(node_index(target_actor,&dst.part,target_pose.as_ref()?.len())?)?)}else{None};
  let target_pivot=if dst.object==4{target_pose.as_ref().and_then(|p|p.get(pivot)).copied()}else{None};
- let target_animation=if dst.object==3{
-  target_pose.as_ref().and_then(|p|p.get(pivot)).copied().or_else(||crate::physics::native_pair_animation_vector(target_actor))
- }else{None};
+ let target_animation=if dst.object==3{crate::physics::native_pair_animation_vector(target_actor)}else{None};
  let (left,right)=crate::physics::native_pair_alignment_bounds(owner);
  let source_wall=if src.object==2{wall_equal(&src.part)?}else{false};
  let target_wall=if dst.object==2{wall_equal(&dst.part)?}else{false};
