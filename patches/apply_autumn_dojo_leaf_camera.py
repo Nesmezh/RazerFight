@@ -286,6 +286,17 @@ regions=[
  ("OBGKPOKNPBH.BGBHGBDBMGM",0x30bcfdc,0x90,"8f76c670ffda5a0b51310e5b75b98b4d5a6b2f953379dbb5840c8cfd60f6bb41"),
  ("OBGKPOKNPBH.ELNANBINBHI",0x30bd780,0x320,"f1cb4b094a0f57314cd9e0847212c4238340c54f053b2a8086c7ffee157de023"),
  ("OBGKPOKNPBH.NAKIMBDKMKM",0x30bd5cc,0x134,"95565ab36d5dbc61cd7b1fbe92e899d5ef15dff9e7897ca46401f174a8a03a0f"),
+ ("OBGKPOKNPBH.CEPBMJEECNN",0x30bcd6c,0x140,"73bb991e4e21f101ab73925c2fae098d05e1783e993cdeb1c91fc4b78ffcb48c"),
+ ("ILLIPBFOIJK.ctor",0x3320af0,0x210,"e6b49fc11baef41d4de896a0a47ad6f9de8506400d2d7c6f94ec1b7df364c496"),
+ ("ILLIPBFOIJK.GGNLPINJABJ",0x3320724,0x7c,"246b45c6ec1beda295e906e5e0a8b5288bd8fc9c531f6245a991356f04f6e983"),
+ ("ILLIPBFOIJK.CEDIJJJBFJF",0x33207f0,0x28,"dc051b1ac50e74ae280c103248f1a4f66a65ee7531a00b33e85b96319053b608"),
+ ("ILLIPBFOIJK.HONMHHNDNEB",0x332108c,0x2c,"f4e41b63002b9df36ddab0244ec3a60f8373a39d70845bcfbb878e02452ba037"),
+ ("ILLIPBFOIJK.ICHGLFONCJA",0x33210e8,0x40,"7db499b6434c42a2b0e41bb0fb1c6db05f3daf0c52161e58abb7619ebcb878d6"),
+ ("ILLIPBFOIJK.APENGIDNBEM",0x3321194,0x120,"90b21ddacac27d51f15f92cb130f629c39653f7a6647802f0162c8b1dd5cac85"),
+ ("KMGJMADMHKN.ODBGEDDLDBA.parameter_reads",0x31fe218,0x98,"39c31d648a35a41653254c9bd684a553aa33b8b05acba0500252fd8b025cfffa"),
+ ("BDAEMGMNBPE.ODBGEDDLDBA.parameter_reads",0x3549d0c,0x60,"08eb986cee5ef8454378e969e317c813966d62b6b11a10b7018fed5a85a5c7aa"),
+ ("BJAHDOHJIKI.CEPBMJEECNN.mode_weights",0x318b5e0,0x54,"7fa246fd8cfb0e3f17997745723d671a22054c7a18c75aa9f1a67baeeb41a4ee"),
+ ("Camera.primary_model_midpoint",0x33a10f0,0x24,"6dd88e3cbc1fd2665dd1ed16f9307729cbbf55a6c805ec26fa59b50f4c7f4056"),
  ("ILLIPBFOIJK.BDLINCMDLOH",0x332115c,0x24,"c5548098653e68a9b4b85d8eb07fad6de417b5ff71d87da4d0edda104bd4a7c5"),
  ("ILLIPBFOIJK.LODMPBBLOPJ",0x3321460,0x1c,"ea13b51c9d489a9d57372de601b31f050c42f80ca4caf03f5fab63a84fdb1c2c"),
  ("HPBNEIIKOKK.FIDLGMIHABJ",0x2fa6ac0,0x24,"b994064a460fef31675f6c152c7fedec08ce446f4d8a70ce4ed443ab979db0b4"),
@@ -318,11 +329,32 @@ for name,addr,size,digest in regions:
 assert native_bytes(0xc66d78,4)==bytes.fromhex("398ee33f")
 assert native_bytes(0xc66e30,4)==bytes.fromhex("ffe6db2e")
 assert native_bytes(0xc66be0,4)==bytes.fromhex("9a99193e")
+# Verify named source inputs, not merely the instruction bytes that use them.
+header=struct.unpack_from("<64I",metadata)
+sections=list(zip(header[2::2],header[3::2]))
+def metadata_literal(i):
+    n,o=struct.unpack_from("<II",metadata,sections[0][0]+i*8)
+    return metadata[sections[1][0]+o:sections[1][0]+o+n].decode("utf-8")
+assert metadata_literal(4482)=="Cloth"
+assert metadata_literal(3236)=="Attenuation"
+assert struct.unpack("<Q",native_bytes(0x4207930,8))[0]==0xa0002305
+assert struct.unpack("<Q",native_bytes(0x4205248,8))[0]==0xa0001949
+def metadata_string(i):
+    start=sections[2][0]+i
+    return metadata[start:metadata.index(b"\0",start)].decode("utf-8")
+field_index=10855
+name_index=struct.unpack_from("<I",metadata,sections[11][0]+field_index*12)[0]
+assert metadata_string(name_index)=="FightPVP"
+defaults=[struct.unpack_from("<III",metadata,sections[7][0]+i)
+          for i in range(0,sections[7][1],12)]
+pvp_default=next(row for row in defaults if row[0]==field_index)
+assert metadata[sections[8][0]+pvp_default[2]]==34 # compressed signed integer 17
 del elf,metadata
 native={"status":"verified_math_kernel","il2cpp_sha256":NATIVE_SHA,"metadata_sha256":METADATA_SHA,
     "regions":verified,"xml_offsets":{"CameraNode":"0x10","BindingNode":"0x18","BindingLength":"0x20","MaxWidthDelta":"0x24","MaxWidth":"0x28"},
+    "proxy_activation":{"configured_flag":"Cloth","configured_factor":"Attenuation","active_flag":"0xa4","factor_field":"0x84","camera_proxy_initial_attenuation":0.0,"pvp_enum":17,"normal_weights":[1.0,0.0],"pvp_weights":[0.5,0.5]},
     "constants":{"proxy_vector_factor":0.15,"proxy_vector_limit":200.0,"proxy_residual_limit":50.0,"distance_padding":300.0,"zero_weight_epsilon_bits":"0x2edbe6ff","border_threshold_bits":"0x3fe38e39","source_visible_width_returns_input":True},
-    "limitations":["Native framing, timed scale, shake, proxy prediction and secondary correction arithmetic recovered. Primary Home pose sampling uses the 60 Hz fixed schedule; secondary activation and upstream roles remain unresolved.","Home uses the native projection, frame and source layer/leaf transformations with static authored model anchors, not live follow.","Native special scale and shake kernels are tested independently; event dispatch still needs live integration. Home layer and leaf transforms use the recovered source scaling/offsets."]}
+    "limitations":["Native framing, timed scale, shake, proxy prediction, secondary correction, mode weights and Cloth/Attenuation activation recovered. Home uses a fixed-tick synthetic proxy fed by the single rendered COM; the native two-live-model midpoint is not available in Home yet.","Home uses the native projection, frame and source layer/leaf transformations with static authored model anchors, not live follow.","Native special scale and shake kernels are tested independently; event dispatch still needs live integration. Home layer and leaf transforms use the recovered source scaling/offsets."]}
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
 print("Autumn original native camera:",json.dumps(native,ensure_ascii=False))
 (R/"src/native_dojo_camera.rs").write_text(r'''//! Original ARM64 camera math, separately testable from Bevy scene wiring.
@@ -424,7 +456,8 @@ fn cap(a:[f32;2],max:f32)->[f32;2]{
 /// the live Bevy models. Do not equate them with actor roots by assumption.
 pub(super) fn secondary_proxy(a:[f32;2],b:[f32;2],c:[f32;2],d:[f32;2])->[f32;2]{
  let v=add(c,sub(b,a));
- let correction=cap(sub(sub(d,v),mul(sub(b,d),0.15)),200.);
+ // ARM64 0x30bd8cc: v-d; 0x30bd908: b-d; 0x30bd95c: add.
+ let correction=cap(add(sub(v,d),mul(sub(b,d),0.15)),200.);
  let result=add(d,correction);
  add(c,cap(sub(result,c),50.))
 }
@@ -452,6 +485,80 @@ mod native_fixed_proxy_tests{
  #[test]fn stationary_proxy_does_not_drift(){
   let p=[24.,-12.];
   assert_eq!(predict_proxy(p,p,None,0.),p);
+ }
+}
+/// Mode-specific binding weights, initialized by the native scene controller.
+/// FightPVP is enum value 17; all other source modes use 1/0.
+pub(super) fn binding_weights(fight_mode:i32)->[f32;2]{
+ if fight_mode==17{[0.5,0.5]}else{[1.,0.]}
+}
+/// The native camera's primary and secondary proxies are controller-owned
+/// positions. The secondary is not a second fighter. At scene initialization
+/// both current and previous positions are set to the same point.
+#[derive(Clone,Copy,Debug)]
+pub(super) struct FollowHistory{
+ primary:[f32;2],secondary:[f32;2],previous_secondary:[f32;2],
+}
+impl FollowHistory{
+ pub fn new(center:[f32;2])->Self{Self{primary:center,secondary:center,previous_secondary:center}}
+ pub fn advance(&mut self,primary:[f32;2]){
+  let previous_primary=self.primary;
+  // Source synthetic camera proxy has zero attenuation. The native
+  // FCJMPLKMNDO caller supplies vertical_delta=0.
+  let predicted=predict_proxy(self.secondary,self.previous_secondary,None,0.);
+  let old=self.secondary;
+  self.secondary=secondary_proxy(previous_primary,primary,old,predicted);
+  self.previous_secondary=old;
+  self.primary=primary;
+ }
+ pub fn camera(&self)->[f32;2]{self.secondary}
+}
+/// Exact flag transitions recovered from the original node controller.
+/// Cloth applies to real model nodes; synthetic camera proxies are
+/// initialized with zero attenuation. Keep these cases distinct.
+#[derive(Clone,Copy,Debug,Default)]
+pub(super) struct ProxyFlags{
+ pub configured_cloth:bool,pub configured_attenuation:f32,
+ pub mode:i32,pub cloth:bool,pub saved_active:bool,pub active:bool,
+ pub attenuation:f32,
+}
+impl ProxyFlags{
+ pub fn set_mode(&mut self,mode:i32){
+  self.mode=mode;self.active=self.cloth&&mode==0;
+ }
+ pub fn set_cloth(&mut self,cloth:bool){
+  self.cloth=cloth;self.active=cloth&&self.mode==0;self.saved_active=self.active;
+ }
+ pub fn suspend(&mut self){if self.mode==0{self.active=false;}}
+ pub fn resume(&mut self){if self.mode==0{self.active=self.saved_active;}}
+ pub fn reset(&mut self){
+  self.set_cloth(self.configured_cloth);
+  self.attenuation=self.configured_attenuation;
+ }
+ pub fn prediction_attenuation(&self)->Option<f32>{
+  self.active.then_some(self.attenuation)
+ }
+}
+#[cfg(test)]mod source_proxy_activation_tests{
+ use super::*;
+ #[test]fn native_weights_and_flag_transitions(){
+  for mode in 0..=21{assert_eq!(binding_weights(mode),if mode==17{[0.5,0.5]}else{[1.,0.]});}
+  let mut f=ProxyFlags{configured_cloth:true,configured_attenuation:0.25,..Default::default()};
+  f.reset();assert_eq!(f.prediction_attenuation(),Some(0.25));
+  f.suspend();assert_eq!(f.prediction_attenuation(),None);
+  f.resume();assert_eq!(f.prediction_attenuation(),Some(0.25));
+  f.set_mode(1);assert_eq!(f.prediction_attenuation(),None);
+  f.set_mode(0);assert_eq!(f.prediction_attenuation(),Some(0.25));
+  f.set_cloth(false);f.suspend();f.resume();assert!(!f.active);
+ }
+ #[test]fn direction_and_bounded_follow(){
+  let mut f=FollowHistory::new([0.,0.]);
+  f.advance([10.,0.]);assert!((f.camera()[0]-11.5).abs()<0.0001);
+  let before=f.camera();f.advance([1000.,0.]);
+  assert!((f.camera()[0]-before[0]).abs()<=50.0001);
+  let mut stationary=FollowHistory::new([23.,4.]);
+  for _ in 0..120{stationary.advance([23.,4.]);}
+  assert_eq!(stationary.camera(),[23.,4.]);
  }
 }
 pub(super) fn layer_offset(frame:Frame,factor:f32)->f32{
@@ -713,11 +820,56 @@ fn advance_home_idle(elapsed:f32,dt:f32,duration:f32)->f32{
 p.write_text(s,encoding="utf-8")
 patch("src/lib.rs",".add_systems(FixedUpdate, core::tick)",".add_systems(FixedUpdate, (core::tick,menu_preview::fixed_home_preview).chain())")
 patch("src/lib.rs","(original_dojo::fit,original_dojo::animate,original_dojo::animate_leaves).after(menu::draw)","(original_dojo::fit,original_dojo::animate,original_dojo::animate_leaves).after(menu_preview::render)")
+
+# Home has one displayed fighter. Supply its sampled COM to the recovered
+# synthetic camera-proxy update; the native two-live-model midpoint path
+# cannot be exercised until the interactive dojo opponent is ported.
+p=R/"src/menu_preview.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"pub(crate) home_camera_nodes:Option<[Vec2;2]>,","pub(crate) home_camera_nodes:Option<[Vec2;2]>,pub(crate) home_follow:Option<crate::original_dojo::HomeFollow>,")
+s=replace(s,"home_camera_nodes:None,fitting:None","home_camera_nodes:None,home_follow:None,fitting:None")
+# Reset the controller alongside every existing pose invalidation.
+s=s.replace("preview.home_camera_nodes=None;","preview.home_camera_nodes=None;preview.home_follow=None;")
+s=s.replace("p.home_camera_nodes=None;","p.home_camera_nodes=None;p.home_follow=None;")
+s=replace(s," p.home_camera_nodes=home_nodes(&frame,&fit.fit);\n}", """ p.home_camera_nodes=home_nodes(&frame,&fit.fit);
+ if let Some([com,_])=p.home_camera_nodes{
+  let follow=p.home_follow.get_or_insert_with(crate::original_dojo::HomeFollow::new);
+  follow.advance(com);
+ }else{p.home_follow=None;}
+}""")
+p.write_text(s,encoding="utf-8")
+p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"home_frame_live(size.x,size.y,data(),preview.home_camera_nodes)","home_frame_live(size.x,size.y,data(),preview.home_camera_nodes,preview.home_follow.as_ref().map(HomeFollow::camera_x))")
+s=replace(s,"home_cover_live(size.x,size.y,data(),preview.home_camera_nodes)","home_cover_live(size.x,size.y,data(),preview.home_camera_nodes,preview.home_follow.as_ref().map(HomeFollow::camera_x))")
+s=replace(s,"home_frame_live(screen.x,screen.y,d,preview.home_camera_nodes)","home_frame_live(screen.x,screen.y,d,preview.home_camera_nodes,preview.home_follow.as_ref().map(HomeFollow::camera_x))")
+s=replace(s,"home_frame_live(w,h,d,None)","home_frame_live(w,h,d,None,None)")
+s=replace(s,"fn home_cover_live(w:f32,h:f32,d:&Dojo,nodes:Option<[Vec2;2]>)","fn home_cover_live(w:f32,h:f32,d:&Dojo,nodes:Option<[Vec2;2]>,camera_x:Option<f32>)")
+s=replace(s,"home_frame_live(w,h,d,nodes)","home_frame_live(w,h,d,nodes,camera_x)")
+s=replace(s,"fn home_frame_live(w:f32,h:f32,d:&Dojo,nodes:Option<[Vec2;2]>)","fn home_frame_live(w:f32,h:f32,d:&Dojo,nodes:Option<[Vec2;2]>,follow_x:Option<f32>)")
+s=replace(s,"let (camera_x,binding_x)=nodes.map_or((c.center_x,d.player_x),|[com,pivot]|(d.player_x+com.x,d.player_x+pivot.x));","let (camera_x,binding_x)=nodes.map_or((c.center_x,d.player_x),|[_,pivot]|(follow_x.unwrap_or(c.center_x),d.player_x+pivot.x));")
+s=replace(s,"requested_scale:1.,binding_weight:[1.,0.],force_nominal:false","requested_scale:1.,binding_weight:native_camera::binding_weights(0),force_nominal:false")
+s+=r'''
+/// Owns the Home synthetic camera state; advanced only by fixed_home_preview.
+pub(crate) struct HomeFollow{history:native_camera::FollowHistory}
+impl HomeFollow{
+ pub(crate) fn new()->Self{
+  let d=data();let center=d.camera.as_ref().expect("autumn source camera").center_x;
+  Self{history:native_camera::FollowHistory::new([center,0.])}
+ }
+ pub(crate) fn advance(&mut self,com:Vec2){
+  // Single rendered model adaptation: authored X plus the actual sampled
+  // COM. Unity's coordinate system uses downward Y; native proxy math is
+  // symmetric in Y when no extra vertical delta is applied.
+  self.history.advance([data().player_x+com.x,-com.y]);
+ }
+ pub(crate) fn camera_x(&self)->f32{self.history.camera()[0]}
+}
+'''
+p.write_text(s,encoding="utf-8")
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
- "limitations":["Home animation and live COM/NPivot sampling advance in FixedUpdate, with one initial render sample on model changes. Native secondary proxy prediction arithmetic is recovered; its activation flags and model assignment, native single-model weighting, and special event dispatch remain unresolved.",
+ "limitations":["Home animation, live COM/NPivot and synthetic follow history advance in FixedUpdate. Native mode weights and attenuation transitions are recovered. Home still supplies a single live COM rather than the original two-live-model midpoint; special event dispatch remains unresolved.",
  "Training camera uses the existing reconstructed controller at original scale, not a fully decoded DojoScene camera.",
  "Particle source curves and textures reused; native RNG, projection and Unity renderer behavior still require verification."]}
 save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
-print("Autumn Home: four original leaf controllers; fixed-tick COM/NPivot sampling and native proxy arithmetic; secondary dispatch pending.")
+print("Autumn Home: four original leaf controllers; fixed-tick COM/NPivot and synthetic follow history, source mode weights; two-model midpoint and special events pending.")
