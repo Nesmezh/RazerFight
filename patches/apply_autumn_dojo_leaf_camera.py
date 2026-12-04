@@ -1615,6 +1615,19 @@ def unity_read(address,n):
             return unity[off+address-va:off+address-va+n]
     raise ValueError(hex(address))
 unity_regions=[
+ ("ParticleSystem.Simulate.registration",0x3c9fa8,0x14,"ea8f4e0fe7c4234b551299502fdc4c11eae8b4191b3791e133d1729d627ada84"),
+ ("ParticleSystem.Simulate.fixed_flags",0x3c96b0,0x74,"7465c6cfd511da30da58cab479c307c250f8bc4044af5036c48a97879d638684"),
+ ("ParticleSystem.select_timestep",0xb38e70,0x84,"3713e712e65692dc04c91bcbb5273d74bb0cceb95ddfa834f13f09711aa1bfe9"),
+ ("ParticleSystem.accumulate_simulation_time",0xb364dc,0x1d8,"d0db819941e4977492ff8189d7324e5c8220767a176b8079f13a525b32469396"),
+ ("ParticleSystem.fixed_loop",0xb42390,0x80,"82a89c8cf4f381d6e5b2efbdf5451872a5df071849916842b240826cfde24de8"),
+ ("ParticleSystem.update_existing",0xb42488,0x74,"66ed79e07d0d9c93bab629f287a813eea22b4535d97d77989c25b7467b917c88"),
+ ("ParticleSystem.emission_dispatch",0xb4253c,0x30,"b52fcd9f71d28aefa110c37e68eea638cbe9ec7b924f2dec32e571b30048cda9"),
+ ("ParticleSystem.emit_then_subtract_step",0xb425f0,0x44,"fc35f88dc1ced24b936f1ff938bc124eaf74a43cdebff7a2733d8de1646c4e31"),
+ ("EmissionModule.constant_rate_accumulator",0xaeb418,0x1ec,"9c355d8fab6dc18d273b2378b2d0eadfda62ae20613773effd485ee0d10e3ef7"),
+ ("EmissionModule.reset",0xb3bc24,0x58,"0137598dadc4889db22ac8636b5fd4fd6735e32a702326b95c875c33fb10f10e"),
+ ("TimeManager.serialized_fields",0x4b1784,0x104,"f619740455a535c9f95935a0a5c87a4ee0b3a4062b56a8751bf604a2b87c5f5f"),
+ ("TimeManager.deserialize",0x4b1888,0x1f4,"782cebdb6230aba30c5def744d35a27541d71e8b5b0d9a6086acdf9a4ea1c5cc"),
+ ("InitialModule.zero_initial_age",0xb0dfdc,0x90,"5f9feac0d687788b59dc0077e14aec541ad504cc0148385ed0e4aaedfcf9dc2f"),
  ("Random.Range.xorshift",0x399f18,0x54,"a78d74ef5e942887c0c3b5577c4a776d9f14f0770cc7925a9c3badd7492a4203"),
  ("ParticleSystem.reset.seed",0xb3bbd0,0x90,"cecbb695ac5a66ef3b453a5f8a398539316dea55885cf03582985ad1e16bd2f9"),
  ("ParticleSystem.seed_to_random",0xb09b4c,0x20,"61851233a55f941af45bff3c4cf8acd817a7047a57949548dc1ee898748dc685"),
@@ -1983,11 +1996,178 @@ native["leaf_generator"]["unity_rng"].update({
  "not_verified":"Native manager also serves other emitters; complete startup consumption, entropy failure hash, actual Unity internal simulation subdivision, exact birth-step offset and local render projection not verified. Rust uses the wrapper 60 Hz tick and the recovered engine default gravity (-9.81), not a claim of captured runtime Physics.gravity.",
 })
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
+
+# The serialized TimeManager class is 5. Native transfer order is
+# Fixed Timestep, Maximum Allowed Timestep, m_TimeScale, Maximum Particle Timestep.
+# Only use a single unambiguous exact 16-byte instance; no arbitrary offset scan.
+import sys
+sys.path.insert(0,str(R/"tools"))
+from serial import objects as unity_objects
+time_candidates=[]
+time_errors=[]
+with zipfile.ZipFile(apk) as z:
+    for name in z.namelist():
+        if name.rsplit("/",1)[-1] not in ("globalgamemanagers","globalgamemanagers.assets"):continue
+        raw=z.read(name)
+        try:
+            for path_id,klass,body in unity_objects(raw):
+                if klass!=5 or len(body)!=16:continue
+                fixed,maximum,scale,particle=struct.unpack("<4f",body)
+                if all(math.isfinite(x) for x in (fixed,maximum,scale,particle)) and 0.0001<=fixed<=0.1 and maximum>=fixed and scale>=0 and particle>0:
+                    time_candidates.append({"entry":name,"path_id":path_id,"sha256":hashlib.sha256(body).hexdigest(),
+                     "fixed":fixed,"maximum":maximum,"time_scale":scale,"particle_maximum":particle})
+        except (AssertionError,ValueError,EOFError,struct.error,IndexError) as e:
+            time_errors.append({"entry":name,"error":str(e)})
+source_time=time_candidates[0] if len(time_candidates)==1 else None
+# The engine's verified no-TimeManager fallback is exactly 0x3ca3d70a.
+# This is a fallback, not a claim that the original APK uses this value.
+step=source_time["fixed"] if source_time else struct.unpack("<f",struct.pack("<I",0x3ca3d70a))[0]
+step_bits=struct.unpack("<I",struct.pack("<f",step))[0]
+p=R/"src/native_leaf_rng.rs";s=p.read_text(encoding="utf-8")
+s+="\npub(super) const PARTICLE_STEP:f32=f32::from_bits("+hex(step_bits)+");\n"
+s=replace(s," let dt=f32::from_bits(0x3c888889);\n let gravity_y=",
+""" integrate_leaf_with_step(position,force,gravity_modifier,ticks,f32::from_bits(0x3c888889))
+}
+pub(super) fn integrate_leaf_with_step(mut position:[f32;3],force:[f32;3],gravity_modifier:f32,ticks:u32,dt:f32)->[f32;3]{
+ let gravity_y=""")
+s=replace(s,"for _ in 0..ticks.min(300){","for _ in 0..ticks.min((5./dt).ceil() as u32+1){")
+s+=r'''
+/// For the four constant-rate autumn prefabs: no bursts, no distance
+/// emission, no prewarm, looping duration 2 s. The wrapper supplies 1/60 s
+/// (and a final restart with 2/60 s), but the native engine retains pending
+/// time until a full TimeManager step is available. Preserve f32 accumulation.
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub(super) struct LeafBirth{pub ordinal:u64,pub steps:u32,pub phase:f32}
+#[derive(Clone,Debug)]
+struct EmissionClock{
+ wrapper_tick:u64,pending:f32,phase:f32,fraction:f32,ordinal:u64,
+ slots:[Option<LeafBirth>;15],
+}
+impl Default for EmissionClock{
+ fn default()->Self{Self{wrapper_tick:0,pending:0.,phase:0.,fraction:0.,ordinal:0,slots:[None;15]}}
+}
+impl EmissionClock{
+ fn simulate(&mut self,delta:f32,step:f32){
+  self.pending+=delta;
+  while self.pending>=step{
+   let start=self.phase;
+   self.phase+=step;
+   while self.phase>=2.{self.phase-=2.;}
+   // ARM64 0xaeb418: accumulate fractional rate, including the loop split.
+   let amount=if self.phase<start{
+    self.phase*3.+(2.-start)*3.
+   }else{(self.phase-start)*3.};
+   // Existing particles are updated before new births.
+   for slot in &mut self.slots{
+    if let Some(b)=slot.as_mut(){
+     b.steps+=1;
+     if b.steps as f32*step>=5.{*slot=None;}
+    }
+   }
+   self.fraction+=amount;
+   let emitted=self.fraction as u32;
+   self.fraction-=emitted as f32;
+   for _ in 0..emitted{
+    self.ordinal+=1;
+    let slot=((self.ordinal-1)%15) as usize;
+    self.slots[slot]=Some(LeafBirth{ordinal:self.ordinal,steps:0,phase:self.phase/2.});
+   }
+   self.pending-=step;
+  }
+ }
+ fn seek(&mut self,tick:u64,step:f32){
+  if tick<self.wrapper_tick{*self=Self::default();}
+  if tick==0{return;}
+  let dt=f32::from_bits(0x3c888889);
+  if self.wrapper_tick==0{self.simulate(dt+dt,step);}
+  while self.wrapper_tick<tick{
+   self.simulate(dt,step);
+   self.wrapper_tick+=1;
+  }
+ }
+}
+/// All four emitters have identical rate, duration and lifetime. Cache their
+/// common timing separately from the independently seeded particle properties.
+/// The 15-slot render adapter is retained, not Unity's internal allocator.
+pub(super) fn leaf_birth(slot:usize,tick:u64)->Option<LeafBirth>{
+ use std::cell::RefCell;
+ thread_local!{static CLOCK:RefCell<EmissionClock>=RefCell::new(EmissionClock::default());}
+ if slot>=15||tick==0{return None;}
+ CLOCK.with(|c|{let mut c=c.borrow_mut();c.seek(tick,PARTICLE_STEP);c.slots[slot]})
+}
+#[cfg(test)]mod native_emission_tests{
+ use super::*;
+ #[test]fn fixed_pending_time_and_birth_order(){
+  let mut c=EmissionClock::default();
+  let step=0.02_f32;
+  c.simulate(1./60.,step);assert_eq!(c.phase,0.);
+  c.simulate(1./60.,step);assert_eq!(c.phase,step);
+  while c.ordinal==0{c.simulate(1./60.,step);}
+  let b=c.slots[0].unwrap();assert_eq!(b.steps,0);
+  c.simulate(step,step);assert_eq!(c.slots[0].unwrap().steps,1);
+ }
+ #[test]fn loop_wrap_keeps_fraction_and_rate(){
+  let mut c=EmissionClock::default();
+  c.simulate(0.5,0.02);
+  assert_eq!(c.ordinal,1);
+  assert!((c.fraction-0.5).abs()<0.1);
+  for _ in 0..600{c.simulate(1./60.,0.02);}
+  assert!((29..=32).contains(&c.ordinal));
+  assert!(c.slots.iter().flatten().all(|b|b.steps as f32*0.02<5.));
+ }
+ #[test]fn same_tick_and_scene_reset(){
+  let mut c=EmissionClock::default();c.seek(360,PARTICLE_STEP);
+  let snapshot=c.slots;c.seek(360,PARTICLE_STEP);assert_eq!(snapshot,c.slots);
+  c.seek(1,PARTICLE_STEP);assert_eq!(c.ordinal,0);
+  c.seek(360,PARTICLE_STEP);assert_eq!(snapshot,c.slots);
+ }
+}
+'''
+p.write_text(s,encoding="utf-8")
+p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
+start=s.index("fn autumn_leaf_birth(slot:")
+end=s.index("fn autumn_leaf_name",start)
+s=s[:start]+"""fn autumn_leaf_birth(slot:usize,count:usize,ticks:u64)->Option<(u64,f32)>{
+ if count!=15{return None;}
+ let b=unity_leaf_rng::leaf_birth(slot,ticks)?;
+ Some((b.ordinal,b.steps as f32*unity_leaf_rng::PARTICLE_STEP))
+}
+"""+s[end:]
+s=replace(s," let Some((ordinal,age))=autumn_leaf_birth(i,n,ticks)else{return false;};",
+""" if n!=15{return false;}
+ let Some(timing)=unity_leaf_rng::leaf_birth(i,ticks)else{return false;};
+ let ordinal=timing.ordinal;
+ let age=timing.steps as f32*unity_leaf_rng::PARTICLE_STEP;""")
+s=replace(s,"let birth_phase=((ordinal%6) as f32)/6.; // 3/s, source duration 2 s","let birth_phase=timing.phase;")
+s=replace(s,"unity_leaf_rng::integrate_leaf(origin.to_array(),acceleration.to_array(),\n  m.gravity.sample(birth_phase,0.),(age*60.).round() as u32)",
+"""unity_leaf_rng::integrate_leaf_with_step(origin.to_array(),acceleration.to_array(),
+  m.gravity.sample(birth_phase,0.),timing.steps,unity_leaf_rng::PARTICLE_STEP)""")
+s=replace(s,"""  assert_eq!(alive(0),0);assert_eq!(alive(17),0);assert_eq!(alive(18),1);
+  assert_eq!(alive(58),3);assert_eq!(alive(298),15);
+  assert_eq!(autumn_leaf_birth(0,15,317).unwrap().0,1);
+  assert_eq!(autumn_leaf_birth(0,15,318),Some((16,0.)));
+  for t in 298..1000{assert_eq!(alive(t),15);}""",
+"""  assert_eq!(alive(0),0);assert_eq!(alive(1),0);
+  assert!((2..=3).contains(&alive(60)));
+  for t in 360..1000{assert!((14..=15).contains(&alive(t)));}
+  assert_eq!(alive(0),0);""")
+s=replace(s,"assert!(autumn_leaf_particle(o,i,15,298,123,0.,0.,0.,&mut sprite,&mut transform));",
+"""if !autumn_leaf_particle(o,i,15,360,123,0.,0.,0.,&mut sprite,&mut transform){continue;}""")
+p.write_text(s,encoding="utf-8")
+native["leaf_generator"]["unity_rng"].update({
+ "time_manager":{"source":source_time,"candidates":time_candidates,"errors":time_errors,
+    "selected_step":step,"step_bits":hex(step_bits),
+    "status":"serialized TimeManager" if source_time else "verified Unity fallback; source project setting unresolved"},
+ "fixed_substeps":"manual Simulate adds f32 pending seconds; while pending >= fixed step, update existing particles then emit and subtract step; initial final restart contributes 2/60 seconds",
+ "emission":"source rate 3, duration 2, fractional accumulator and loop split; newborn age 0 on regular constant-force path",
+ "not_verified":"Original runtime TimeManager overrides, remaining particle modules and native render projection; 15-slot allocator, same-substep birth phase and age/death comparison are standalone adapters. No claim of full Unity equivalence."
+})
+save(R/"analysis/autumn_dojo_native_evidence.json",native)
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
  "limitations":["Home animation, live COM/NPivot and synthetic follow history advance in FixedUpdate. Native mode weights and attenuation transitions are recovered. Home still supplies a single live COM rather than the original two-live-model midpoint; native special-effect selection, timers and device factors are recovered; autumn practice hit notifications now feed the native shake adapter. Direct native frame actions and fixed simulation pause are connected in autumn practice. Conditional/inherited/child events and device-level verification remain unresolved.",
  "Training camera uses the existing reconstructed controller at original scale, not a fully decoded DojoScene camera.",
- "Original NewParticleEffect wrapper and source prefab components audited; both autumn scenes use a shared fixed-tick leaf sampler with source lifetime, rate, size, rotation and force. Unity Shuriken Xorshift128 and per-particle ForceModule RNG are verified against libunity.so; SIMD lane initialization, principal birth draws, box sampling and rotation streams are recovered; auto-seed entropy and reset sequence, single-emission SIMD alignment and discrete velocity/position update are recovered; complete engine event ordering, internal substep timing, gravity settings and local projection remain unverified; no claim of pixel-exact parity."]}
+ "Original NewParticleEffect wrapper and source prefab components audited; both autumn scenes use a shared fixed-tick leaf sampler with source lifetime, rate, size, rotation and force. Unity Shuriken Xorshift128 and per-particle ForceModule RNG are verified against libunity.so; SIMD lane initialization, principal birth draws, box sampling and rotation streams are recovered; auto-seed entropy and reset sequence, single-emission SIMD alignment and discrete velocity/position update are recovered; native fixed-step accumulator and constant-rate emission now connected; actual runtime time settings, full birth/death semantics and local render projection remain unverified; no claim of pixel-exact parity."]}
 save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
 print("Autumn Home: four original leaf controllers; fixed-tick COM/NPivot and synthetic follow history, source mode weights; two-model Home midpoint and non-frame special events pending.")
