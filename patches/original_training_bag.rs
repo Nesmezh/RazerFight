@@ -16,6 +16,7 @@ pub struct Bag{
  pub body:BodyState,pub nodes:Vec<NodeRuntime>,pub origin_x:f32,
  pub cloth:ClothState,pub cloth_runtime:Option<ClothRuntime>,
  pub skeleton_masses:Vec<SourceMassState>,pub skin_masses:Vec<SourceMassState>,
+ pub skin_bindings:Vec<SkinBinding>,
  pub targets:Option<Vec<TargetGeometry>>,pub settings:SolverRuntime,pub last_error:Option<SolveError>,
 }
 fn finite(p:Point)->bool{p.iter().all(|v|v.is_finite())}
@@ -28,7 +29,9 @@ impl Bag{
   // Source fields are used directly for this experimental binding. Exact
   // native effective mass aggregation and model flag initialization remain open.
   let skeleton_masses=reset_mass_snapshot(m)?;
-  let skin_masses=reset_mass_snapshot(source_model(MODEL)?)?;
+  let skin=source_model(MODEL)?;
+  let skin_masses=reset_mass_snapshot(skin)?;
+  let skin_bindings=resolve_skin_bindings(m,skin)?;
   let nodes=m.nodes.iter().zip(&skeleton_masses).map(|(n,mass)|{
    let type_zero=n.attr("Type")==Some("Node");
    let fixed=if type_zero{n.flag("Fixed")?}else{true};
@@ -43,7 +46,17 @@ impl Bag{
    Some(TargetGeometry{link_index:i,radius:l.radius?,margins:[l.margins[0]?,l.margins[1]?]})).collect();
   let settings=SolverRuntime{flag_28:true,model_flag_3c:false,iterations,
    gravity_base:gravity,gravity_multiplier:1,left:bounds[0],right:bounds[1],friction};
-  Some(Self{body,nodes,origin_x,cloth:ClothState::source()?,cloth_runtime:None,skeleton_masses,skin_masses,targets,settings,last_error:None})
+  Some(Self{body,nodes,origin_x,cloth:ClothState::source()?,cloth_runtime:None,skeleton_masses,skin_masses,skin_bindings,targets,settings,last_error:None})
+ }
+ /// Live first-pass cloth binding: original XML masses, native reset
+ /// and resolved macro child list. This does not claim that later native
+ /// gameplay modifiers or cloth collision passes have been recovered.
+ pub fn new_live(origin_x:f32,bounds:[f32;2],gravity:f32,friction:f32,iterations:i32)->Option<Self>{
+  let mut bag=Self::new(origin_x,bounds,gravity,friction,iterations)?;
+  let skeleton:Vec<_>=bag.skeleton_masses.iter().map(|m|m.effective).collect();
+  let skin:Vec<_>=bag.skin_masses.iter().map(|m|m.effective).collect();
+  bag.bind_model_effective_masses(&skeleton,&skin).ok()?;
+  Some(bag)
  }
  /// Accept effective masses from a resolved native initializer, never
  /// derive the runtime mass of a macro endpoint from a guessed coefficient.
@@ -94,8 +107,9 @@ impl Bag{
    let sk=self.skeleton();let model=source_model(MODEL).ok_or(SolveError::Shape)?;
    let mut points=std::collections::BTreeMap::new();
    for (i,n) in sk.nodes.iter().enumerate(){let mut p=next.current[i];p[0]-=self.origin_x;points.insert(n.name,p);}
-   for n in model.nodes.iter().filter(|n|n.attr("Type")==Some("MacroNode")){
-    let p=phys::macro_position(n,|name|points.get(name).copied()).ok_or(SolveError::Shape)?;
+   for binding in &self.skin_bindings{
+    let n=&model.nodes[binding.node_index];
+    let p=binding.position(&next.current,self.origin_x).ok_or(SolveError::Shape)?;
     points.insert(n.name,p);
    }
    let gravity=phys::gravity(self.settings.gravity_base,self.settings.gravity_multiplier).ok_or(SolveError::Runtime)?;
@@ -105,7 +119,7 @@ impl Bag{
   self.body=next;Ok(())
  }
  /// Source triangles and cross-model capsule links. The 12 cloth nodes
- /// retain their authored coordinates until their native initialization is recovered.
+ /// use their live positions when the source mass binding is active.
  pub fn geometry(&self)->Option<BagGeometry>{
   let sk=self.skeleton();let model=source_model(MODEL)?;
   let mut points=std::collections::BTreeMap::new();
@@ -113,13 +127,14 @@ impl Bag{
    let mut p=*self.body.current.get(i)?;p[0]-=self.origin_x;
    if !finite(p)||points.insert(n.name,p).is_some(){return None;}
   }
-  for n in model.nodes{
-   let p=match n.attr("Type")?{
-    "MacroNode"=>phys::macro_position(n,|name|points.get(name).copied())?,
-    "Node"=>*self.cloth.current.get(self.cloth.names.iter().position(|v|*v==n.name)?)?,
-    _=>return None,
-   };
-   if !finite(p)||points.insert(n.name,p).is_some(){return None;}
+  for binding in &self.skin_bindings{
+   let n=&model.nodes[binding.node_index];
+   let p=binding.position(&self.body.current,self.origin_x)?;
+   if points.insert(n.name,p).is_some(){return None;}
+  }
+  for (i,&name) in self.cloth.names.iter().enumerate(){
+   let p=*self.cloth.current.get(i)?;
+   if !finite(p)||points.insert(name,p).is_some(){return None;}
   }
   let mut triangles=Vec::new();let mut capsules=Vec::new();
   for f in model.figures{match f.attr("Type")?{
@@ -399,5 +414,85 @@ mod model_mass_binding_tests{
   b.step().unwrap();
   b.reset_mass_fields();assert!(b.cloth_runtime.is_none());
   assert_eq!(b.skin_masses,before);
+ }
+}
+
+/// Ordered source macro child binding. The post-reset method 0x32b70e8
+/// resolves names and 0x3326128 appends a (node, coefficient) record.
+/// 0x3326234 uses that list to accumulate coordinates. LCC is the
+/// authored position coefficient; MC is retained independently.
+#[derive(Clone,Debug)]
+pub struct SkinBinding{
+ pub node_index:usize,
+ pub children:Vec<(usize,f32)>,
+}
+pub fn resolve_skin_bindings(skeleton:&SourceModel,skin:&SourceModel)->Option<Vec<SkinBinding>>{
+ let mut bindings=Vec::new();
+ for (node_index,n) in skin.nodes.iter().enumerate(){
+  if n.attr("Type")!=Some("MacroNode"){continue;}
+  let count=n.attr("NodesCount")?.parse::<usize>().ok()?;
+  if count==0||count>n.attributes.len(){return None;}
+  let mut children=Vec::with_capacity(count);
+  for i in 1..=count{
+   let name=n.attr(&format!("ChildNode{i}"))?;
+   let child=skeleton.nodes.iter().position(|v|v.name==name)?;
+   let coefficient=n.number(&format!("LCC{i}"))? as f32;
+   if !coefficient.is_finite(){return None;}
+   children.push((child,coefficient));
+  }
+  bindings.push(SkinBinding{node_index,children});
+ }
+ Some(bindings)
+}
+impl SkinBinding{
+ pub fn position(&self,skeleton:&[Point],origin_x:f32)->Option<Point>{
+  let mut result=[0.;3];
+  for &(index,weight) in &self.children{
+   let mut point=*skeleton.get(index)?;point[0]-=origin_x;
+   if !finite(point){return None;}
+   for axis in 0..3{result[axis]+=point[axis]*weight;}
+  }
+  finite(result).then_some(result)
+ }
+}
+#[cfg(test)]
+mod live_cloth_tests{
+ use super::*;
+ #[test]fn all_skin_macro_bindings_match_source_position_kernel(){
+  let b=Bag::new(100.,[-900.,900.],0.4,0.2,2).unwrap();
+  let sk=b.skeleton();let m=source_model(MODEL).unwrap();
+  assert_eq!(b.skin_bindings.len(),369);
+  for link in &b.skin_bindings{
+   let n=&m.nodes[link.node_index];
+   let p=phys::macro_position(n,|name|{
+    let i=sk.nodes.iter().position(|v|v.name==name)?;
+    let mut p=b.body.current[i];p[0]-=b.origin_x;Some(p)
+   }).unwrap();
+   assert_eq!(link.position(&b.body.current,b.origin_x),Some(p));
+  }
+ }
+ #[test]fn source_initialization_activates_cloth_without_synthetic_mass(){
+  let b=Bag::new_live(100.,[-900.,900.],0.4,0.2,2).unwrap();
+  let m=source_model(MODEL).unwrap();
+  let runtime=b.cloth_runtime.as_ref().unwrap();
+  assert_eq!(runtime.attenuation,vec![0.;12]);
+  for (i,name) in b.cloth.names.iter().enumerate(){
+   let n=m.nodes.iter().find(|n|n.name==*name).unwrap();
+   assert_eq!(runtime.effective_mass[i],n.number("Mass").unwrap() as f32);
+  }
+  for n in m.nodes.iter().filter(|n|n.attr("Type")==Some("MacroNode")){
+   assert_eq!(runtime.macro_mass[n.name],n.number("Mass").unwrap_or(0.) as f32);
+  }
+ }
+ #[test]fn active_cloth_updates_and_keeps_fixed_pin_over_sixty_ticks(){
+  let mut b=Bag::new_live(100.,[-900.,900.],0.4,0.2,2).unwrap();
+  let i=b.skeleton().nodes.iter().position(|n|n.name=="PunchbagSkelet-Node12").unwrap();
+  let pin=b.body.current[i];let cloth=b.cloth.current.clone();
+  for _ in 0..60{b.step().unwrap();}
+  assert_eq!(b.body.counter_38,60);assert_eq!(b.body.current[i],pin);
+  assert_ne!(b.cloth.current,cloth);
+  assert!(b.cloth.current.iter().all(|p|finite(*p)));
+  let g=b.geometry().unwrap();assert_eq!(g.triangles.len(),622);assert_eq!(g.capsules.len(),7);
+  assert!(g.triangles.iter().flatten().all(|p|finite(*p)));
  }
 }

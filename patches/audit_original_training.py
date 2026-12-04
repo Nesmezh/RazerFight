@@ -108,10 +108,13 @@ def main():
         print("DOJO_INIT_REVERSE_CALLERS",json.dumps(initialization["reverse_callers"],ensure_ascii=True))
         post=initialization["post_reset_and_disciple"]
         for row in post:
-            if row["depth"]==0 or row["address"]=="0x32b70e8":
+            if row["depth"]==0 or row["address"] in {"0x32b70e8","0x3326128"}:
                 print("DOJO_MODEL_POST_RESET",json.dumps(row,ensure_ascii=True))
         reset_proof=[]
         for address,size,digest in [
+            (0x32b70e8,0x354,"1eedd0cecd483e1c1005510a2b911d80a1bff4ad7145c8b46b2a65f06b2442c0"),
+            (0x3326128,0x10c,"c1bd18256aa255391f8443bd3551d7b411581c2e03f2a730410edfa4b4d5f0d6"),
+            (0x32b46b4,0x7c,"62613e8cf2a9283c2d24a5748358fc08e89a147a7917a7043e24dd05a0f83dd4"),
             (0x349a874,0xa4,"be139ed4ae8143526b88df0dd7a68080cea8a383b933182075fb2d502d10433d"),
             (0x32b6f88,0x160,"f75bea75074136db151f8bd99adf6a0a3147d2241265839f94eb145ec2060460"),
             (0x31db134,0x184,"47d61049676d1f49c69fd4089bd0b631d3dec03468d9474e5e1a98efccbc9c4d"),

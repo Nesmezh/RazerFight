@@ -75,7 +75,7 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
   physics::set_physical_arena(a,"autumn");physics::capture(a,lib);
  }
  if target==HomeTarget::Bag{
-  f.home_bag=crate::original_physical_arena::bounds("autumn").and_then(|bounds|crate::original_training_bag::Bag::new(x,bounds,0.4,0.2,2));
+  f.home_bag=crate::original_physical_arena::bounds("autumn").and_then(|bounds|crate::original_training_bag::Bag::new_live(x,bounds,0.4,0.2,2));
  }
 }
 '''
