@@ -214,9 +214,9 @@ struct Rule{
  name:String,clip:String,victim:String,victim_clip:String,event_frame:usize,
  attacker_first:usize,victim_first:usize,priority:i32,order:usize,
  #[serde(default)]templates:Vec<String>,#[serde(default)]direction_key:String,
- #[serde(default)]direction_enemy:Vec<bool>,#[serde(default)]titan:bool,
+ #[serde(default)]titan:bool,
  #[serde(default)]not_titan:bool,#[serde(default)]uninterrupt_end:Option<usize>,
- #[serde(default)]attack_ids:Vec<String>,#[serde(default)]intervals:Vec<Interval>,
+ #[serde(default)]attack_ids:Vec<String>,
  #[serde(default)]conditions:Vec<Cond>,#[serde(default)]template_conditions:Vec<Cond>,
 }
 #[derive(Clone,Debug,Deserialize)]struct Interval{name:String,start:usize,end:usize,#[serde(default,rename="type")]kind:String}
@@ -256,7 +256,7 @@ pub(crate) fn pair_for_clip(clip:&str)->Option<PairSpec>{
 fn negate(c:&Cond,v:bool)->bool{c.attributes.get("Not").is_some_and(|x|x=="1")!=v}
 fn actor_for<'a>(player:&str,a:&'a Actor,b:&'a Actor)->Option<&'a Actor>{match player{"Me"=>Some(a),"Enemy"=>Some(b),_=>None}}
 fn direction_enemy(a:&Actor,b:&Actor)->bool{(a.x-b.x)*b.facing>0.}
-fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_number:usize,titan:bool,rule:&Rule)->Option<bool>{
+fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_number:usize,titan:bool,_rule:&Rule)->Option<bool>{
  let get=|k:&str|c.attributes.get(k).map(String::as_str);
  let not=|v|negate(c,v);
  let value=match c.tag.as_str(){
