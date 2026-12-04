@@ -105,7 +105,22 @@ assert next(x for x in rules if x["name"]=="TitanThrowForward")["event_frame"]==
 titan=next(x for x in rules if x["name"]=="TitanThrowForward")
 assert titan["uninterrupt_end"]==85,(titan["uninterrupt_end"],titan["intervals"])
 assert len(titan["attack_ids"])>=2,(titan["attack_ids"])
-controller={"moves_sha256":moves_sha,"rules":rules,
+def walk_condition(c):
+    yield c
+    for child in c.get("children",[]):yield from walk_condition(child)
+current_interval_names={c["attributes"].get("Name") for r in rules for root_cond in r["conditions"]+r["template_conditions"] for c in walk_condition(root_cond) if c["tag"]=="CurrentInterval" and c["attributes"].get("Name")}
+move_intervals={}
+for m in move_rows:
+    name=m.get("Name","");clip=Path(m.get("FileName","")).stem.lower()
+    if not name or not clip:continue
+    intervals=[]
+    for iv in m.findall("Intervals/Interval"):
+        iname=iv.get("Name",iv.get("ID",""))
+        if iname in current_interval_names:
+            intervals.append({"name":iname,"start":int(iv.get("Start","0") or 0),
+                              "end":int(iv.get("End","0") or 0),"type":iv.get("Type","")})
+    if intervals:move_intervals[f"{name}|{clip}"]=intervals
+controller={"moves_sha256":moves_sha,"rules":rules,"move_intervals":move_intervals,
  "template_definition_count":len(templates),
  "condition_tags":sorted({t for r in rules for t in r["condition_tags"]}),
  "source_order":"the original Move XML order is retained as the stable tie-break after Priority",
@@ -202,7 +217,7 @@ struct Rule{
  #[serde(default)]conditions:Vec<Cond>,#[serde(default)]template_conditions:Vec<Cond>,
 }
 #[derive(Clone,Debug,Deserialize)]struct Interval{name:String,start:usize,end:usize,#[serde(default,rename="type")]kind:String}
-#[derive(Deserialize)]struct Db{rules:Vec<Rule>}
+#[derive(Deserialize)]struct Db{rules:Vec<Rule>,#[serde(default)]move_intervals:BTreeMap<String,Vec<Interval>>}
 fn db()->&'static Db{static DB:OnceLock<Db>=OnceLock::new();DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_throw_controller.json")).expect("original throw controller"))}
 #[derive(Clone,Copy,Debug)]
 pub(crate) struct PairSpec{
@@ -265,8 +280,8 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
    let max=get("Max").and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::INFINITY);d>=min&&d<=max},
   "RoundStage"=>get("Name")==Some("Fight"),
   "Bullets"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let min=get("Min").and_then(|x|x.parse::<u32>().ok()).unwrap_or(0);let max=get("Max").and_then(|x|x.parse::<u32>().ok()).unwrap_or(u32::MAX);actor.ammo>=min&&actor.ammo<=max},
-  "CurrentInterval"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let name=get("Name")?;let frame=crate::physics::sampled_move_frame(actor).unwrap_or(actor.anim.frame() as f32).floor().max(0.) as usize+1;
-   rule.intervals.iter().any(|iv|iv.name==name&&iv.start<=frame&&frame<=iv.end)},
+  "CurrentInterval"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let name=get("Name")?;let movement=crate::physics::source_move(actor)?;let clip=crate::physics::source_data_clip(actor);let key=format!("{movement}|{clip}");let frame=crate::physics::sampled_move_frame(actor).unwrap_or(actor.anim.frame() as f32).floor().max(0.) as usize+1;
+   db().move_intervals.get(&key)?.iter().any(|iv|iv.name==name&&iv.start<=frame&&frame<=iv.end)},
   "Birth"=>return None,
   _=>return None,
  };
