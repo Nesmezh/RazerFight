@@ -16,6 +16,8 @@ on:
       - 'patches/original_training_physics.rs'
       - 'patches/original_training_solver.rs'
       - 'patches/original_training_contact.rs'
+      - 'patches/original_training_bag.rs'
+      - 'patches/apply_original_training_bag.py'
       - 'patches/original_training_special_trace.py'
       - 'patches/apply_native_edge_contact.py'
   workflow_dispatch:
@@ -108,6 +110,9 @@ jobs:
           python3 patches/apply_original_training_live.py --preflight
           python3 -m py_compile patches/apply_original_training_home.py
           python3 patches/apply_original_training_home.py --preflight
+          test "$(grep -c '^pub mod original_training_bag;$' "$p/training-overlay/src/lib.rs")" = 1
+          python3 -m py_compile patches/apply_original_training_bag.py
+          python3 patches/apply_original_training_bag.py --preflight
           rustc --edition=2021 --test "$p/training-overlay/src/lib.rs" -o "$p/training-overlay-test"
           "$p/training-overlay-test"
       - name: Preserve exact evidence in job logs without Actions artifacts

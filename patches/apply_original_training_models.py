@@ -144,6 +144,12 @@ def apply(root, apk):
     marker="pub mod original_training_contact;"
     if marker not in source.splitlines():
         lib.write_text(source.rstrip()+"\n\n"+marker+"\n",encoding="utf-8")
+    bag_path=Path(__file__).with_name("original_training_bag.rs")
+    (root/"src/original_training_bag.rs").write_bytes(bag_path.read_bytes())
+    source=lib.read_text(encoding="utf-8")
+    marker="pub mod original_training_bag;"
+    if marker not in source.splitlines():
+        lib.write_text(source.rstrip()+"\n\n"+marker+"\n",encoding="utf-8")
     print("Embedded original dojo model XML:", ", ".join(row["name"] for row in report))
 
 if __name__=="__main__":
