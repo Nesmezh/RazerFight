@@ -40,7 +40,7 @@ def edit(path,fn):
 def animate(s):
     return rep(s,
       "if a.anim.action==Move::Thrown{let last=((lib.len(a.clip())-1)*2) as u32;a.anim.tick=(a.anim.tick+1).min(last);return;}",
-      'if a.anim.action==Move::Thrown{if a.reaction.is_some_and(|(action,_,name)|action==Move::Thrown&&name=="ThrowWait"){return;}let last=((lib.len(a.clip())-1)*2) as u32;a.anim.tick=(a.anim.tick+1).min(last);return;}')
+      'if a.anim.action==Move::Thrown&&a.reaction.is_some_and(|(action,_,name)|action==Move::Thrown&&name=="ThrowWait"){return;}')
 def core(s):
     s=rep(s,
       "fn begin_throw(a:&mut Actor,b:&mut Actor){a.anim.set(Move::Throw);b.anim.set(Move::Thrown);b.facing=-a.facing;b.x=(a.x+a.facing*45.).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);}",
@@ -66,11 +66,15 @@ fn begin_throw(a:&mut Actor,b:&mut Actor){
  b.react(Move::Thrown,Some((victim_clip,"ThrowWait")));
  b.facing=-a.facing;b.x=(a.x+a.facing*45.).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);
 }
+fn source_pair_event_due(index:i32,event_frame:usize)->bool{
+ crate::original_event_dispatch::frame_event(0,event_frame as i32,index,true)
+}
 fn throw_pair_trigger(a:&mut Actor,b:&mut Actor){
  if a.anim.action!=Move::Throw||b.anim.action!=Move::Thrown||
     !b.reaction.is_some_and(|(action,_,name)|action==Move::Thrown&&name=="ThrowWait"){return;}
  let Some((victim_clip,victim_name,victim_first,event_frame))=source_throw_pair(a.clip())else{return;};
- if a.anim.frame()+1>=event_frame{b.react(Move::Thrown,Some((victim_clip,victim_name)));b.anim.tick=((victim_first-1)*2) as u32;}
+ let source_index=a.anim.frame() as i32+1;
+ if source_pair_event_due(source_index,event_frame){b.react(Move::Thrown,Some((victim_clip,victim_name)));b.anim.tick=((victim_first-1)*2) as u32;}
 }""")
     s=rep(s,
       "if ff.boss191.pair.is_none(){throw_damage(a,b,&mut seed);throw_damage(b,a,&mut seed);}",
@@ -78,6 +82,13 @@ fn throw_pair_trigger(a:&mut Actor,b:&mut Actor){
     return s+r'''
 #[cfg(test)]mod source_throw_pair_controller_tests{
  use super::*;
+ #[test]fn play_animation_is_dispatched_only_on_its_exact_source_frame(){
+  assert!(!source_pair_event_due(1,2));
+  assert!(source_pair_event_due(2,2));
+  assert!(!source_pair_event_due(3,2));
+  assert!(!source_pair_event_due(2,3));
+  assert!(source_pair_event_due(3,3));
+ }
  #[test]fn forward_victim_starts_at_source_frame_two(){
   let mut f=Fight::default();let [a,b]=&mut f.actors;
   a.weapon=Weapon::Fists;a.x=0.;a.facing=1.;b.x=30.;b.facing=1.;
@@ -111,8 +122,32 @@ edit("src/core.rs",core)
 report=R/"analysis/source_physics_state_throw_report.json"
 if report.is_file():
     d=json.loads(report.read_text(encoding="utf-8"))
-    d["changes"].append("Paired throw clips selected from source Direction condition; victim animation starts on original PlayAnimation frame 2 or 3")
+    d["changes"].append("Paired throw clips selected from source Direction condition; victim animation starts on exact original PlayAnimation frame 2 or 3")
+    d["changes"].append("Throw and Thrown pair members now use the shared original FirstFrame/MidFrames reaction clock; ThrowWait remains frozen and no longer advances on a compatibility tick")
+    d["changes"].append("PlayAnimation dispatch uses the original exact one-based frame event, not a late >= threshold")
     d["limitations"]=[x for x in d["limitations"] if not x.startswith("Paired victim animation start")]
     d["limitations"].append("Native Align transforms, complete throw-selection condition graph, and Titan-specific pair controller remain unresolved")
     report.write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding="utf-8")
-print("Bound original ThrowForward / ThrowThroughTheBack pair events.")
+# Preserve complete pair XML evidence for the next alignment/condition pass.
+pair_audit={}
+for name,victim,frame,attacker_first,victim_first,attack_id in expected:
+ row=records[name];victim_row=records[victim]
+ pair_audit[name]={
+  "victim":victim,"play_animation":{"player":"Enemy","frame":int(frame),"animation":victim},
+  "attacker_first_frame":int(attacker_first),"victim_first_frame":int(victim_first),
+  "attacker_conditions":ET.tostring(row.find("Conditions"),encoding="unicode") if row.find("Conditions") is not None else None,
+  "victim_conditions":ET.tostring(victim_row.find("Conditions"),encoding="unicode") if victim_row.find("Conditions") is not None else None,
+  "attacker_align":[ET.tostring(e,encoding="unicode") for e in row.findall(".//Align")],
+  "victim_align":[ET.tostring(e,encoding="unicode") for e in victim_row.findall(".//Align")],
+  "attacker_set_direction":[ET.tostring(e,encoding="unicode") for e in row.findall(".//SetDirection")],
+  "victim_set_direction":[ET.tostring(e,encoding="unicode") for e in victim_row.findall(".//SetDirection")],
+  "attacker_actions":[ET.tostring(e,encoding="unicode") for e in row.findall("Actions/*")],
+  "victim_actions":[ET.tostring(e,encoding="unicode") for e in victim_row.findall("Actions/*")],
+  "attack_interval":ET.tostring(row.find("Intervals/Interval[@ID='"+attack_id+"']"),encoding="unicode"),
+  "attacker_template":row.get("Template",""),"victim_template":victim_row.get("Template",""),
+ }
+report={"source_moves_sha256":hashlib.sha256(moves).hexdigest(),"pairs":pair_audit,
+ "runtime_scope":"exact PlayAnimation start frame and shared FirstFrame/MidFrames clocks",
+ "unresolved":["live Align execution","complete condition graph execution","Titan-specific pair controller"]}
+(R/"analysis/source_throw_pair_controller_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+print("Bound original ThrowForward / ThrowThroughTheBack pair events to exact source events and shared clocks.")
