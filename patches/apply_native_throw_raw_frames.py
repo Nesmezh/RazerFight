@@ -48,7 +48,7 @@ def parse_native_buffer(path):
             root=struct.unpack_from("<III",data,offset+18*12)
             frames.append([marker,nodes,*root])
             offset+=nodes*12
-        if offset!=len(data) and not (offset+1==len(data) and data[offset:]==b"\\1"):
+        if offset!=len(data) and not (offset+1==len(data) and data[offset:]==b"\1"):
             return None
         return {"source":path.relative_to(R).as_posix(),
                 "sha256":hashlib.sha256(data).hexdigest(),
