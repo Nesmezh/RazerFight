@@ -679,21 +679,33 @@ def collect_native(z, out):
     # Resolve actual extension names from the original GL capability
     # table. The indexed pointer table is read from the ELF, never from
     # a guessed enum in another version of Unity.
-    gl_indices=[0x9b,0x1c]
+    gl_indices=[0x83,0x64,0x9b,0xc,0x8c,0x45]
     # Include every immediate argument in the local depth capability
     # branch, preserving the original index and query kind.
     ins=list(detail_cs.disasm(unity_read(0xa06260,0x80),0xa06260))
     for i,j in zip(ins,ins[1:]):
         if i.mnemonic=="mov" and i.op_str.startswith("w0, #") and j.mnemonic=="bl" and j.op_str=="#0xa17c44":
             gl_indices.append(int(i.op_str.split("#")[1],0))
+    # Android ELF RELA entries may supply the pointer only at load time.
+    # Resolve relative relocations by exact slot; never use a host pointer.
+    relative={}
+    shoff=struct.unpack_from("<Q",unity,40)[0]
+    shentsize,shnum=struct.unpack_from("<HH",unity,58)
+    for i in range(shnum):
+        _,typ,_,_,off,size,_,_,_,entsize=struct.unpack_from("<IIQQQQIIQQ",unity,shoff+i*shentsize)
+        if typ!=4 or entsize!=24 or off+size>len(unity):continue
+        for address,info,addend in struct.iter_unpack("<QQq",unity[off:off+size-size%24]):
+            if info==1027:relative[address]=addend
     gl_table=[]
     for index in sorted(set(gl_indices)):
         slot=0x1150730+8*index
         try:
-            ptr=struct.unpack("<Q",unity_data(slot,8))[0]
-            raw=unity_data(ptr,192).split(b"\x00",1)[0]
+            ptr=relative.get(slot)
+            if ptr is None:ptr=struct.unpack("<Q",unity_data(slot,8))[0]
+            # The original accessor passes pointer+1 to its extension-name query.
+            raw=unity_data(ptr+1,192).split(b"\x00",1)[0]
             if not raw or any(v<32 or v>=127 for v in raw):raise ValueError("unresolved literal")
-            gl_table.append({"index":index,"slot":hex(slot),"pointer":hex(ptr),"name":raw.decode("ascii")})
+            gl_table.append({"index":index,"slot":hex(slot),"pointer":hex(ptr),"name":raw.decode("ascii"),"relative_relocation":slot in relative})
         except (ValueError,struct.error):
             gl_table.append({"index":index,"slot":hex(slot),"name":None})
     # Recover direct argument provenance for the backend A writer.
@@ -719,6 +731,24 @@ def collect_native(z, out):
     backend_report={"gl_extension_table":gl_table,"regions":provenance,
         "extension_bitset_accesses":extension_access,"global_base_proven":False,
         "device_feature_mapping_verified":False}
+    # Both callers pass the singleton returned by 0x51651c into their
+    # respective backend initialization functions. Verify exact register flow.
+    base_rules={0xa02ed0:("bl","#0x51651c"),0xa02ed4:("mov","x21, x0"),
+        0xa02f60:("mov","x1, x21"),0xa02f68:("bl","#0xa0330c"),
+        0xa0334c:("mov","x27, x1"),0xa7141c:("bl","#0x51651c"),
+        0xa71424:("bl","#0xa7144c"),0xa71494:("mov","x20, x0")}
+    base_evidence=[]
+    for pc,expected in base_rules.items():
+        raw=unity_read(pc,4)
+        ins=list(detail_cs.disasm(raw,pc))
+        assert len(ins)==1 and (ins[0].mnemonic,ins[0].op_str)==expected,hex(pc)
+        base_evidence.append({"pc":hex(pc),"bytes":raw.hex(),"mnemonic":expected[0],"operands":expected[1]})
+    backend_report["caller_argument_evidence"]=base_evidence
+    backend_report["global_base_proven_at_entry"]=True
+    backend_report["local_gate_expression"]={"gl":"flag_447 && flag_584 && !flag_59c",
+        "backend_B":"query_present && (query_word & 1) != 0",
+        "quality_link_verified":False,"live_register_preservation_requires_full_control_flow":True}
+    emit("RF_DEPTH_BACKEND_GATE",backend_report["local_gate_expression"])
     save(out/"unity_depth_backend_provenance.json",backend_report)
     emit("RF_GL_DEPTH_EXTENSIONS",gl_table)
     for row in provenance:emit("RF_DEPTH_BACKEND_PROVENANCE",row)
