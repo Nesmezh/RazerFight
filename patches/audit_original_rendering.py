@@ -225,7 +225,7 @@ def engine_pointer_slots(blob,segments,targets):
                 if info==1027:add(address,addend,"R_AARCH64_RELATIVE")
     return slots,relocation_sections
 
-def engine_depth_indirect_refs(n, rows, cs):
+def engine_depth_indirect_refs(n, rows, cs, global_access=False):
     # Find addresses held in relocation slots or literal pointer tables,
     # then exact references to those addresses. Do not equate xrefs with
     # actual camera-depth generation.
@@ -258,11 +258,14 @@ def engine_depth_indirect_refs(n, rows, cs):
                 b=chunk[aidx[ix]+distance]
                 add=(b&0xffc00000)==0x91000000
                 ldr=(b&0xffc00000)==0xf9400000
-                match=(add|ldr)&((av[ix]&31)==((b>>5)&31))
-                effective=page[ix]+(((b>>10)&0xfff).astype(np.int64)*np.where(ldr,8,1))
+                ldrw=(b&0xffc00000)==0xb9400000 if global_access else np.zeros(len(b),dtype=bool)
+                strw=(b&0xffc00000)==0xb9000000 if global_access else np.zeros(len(b),dtype=bool)
+                strx=(b&0xffc00000)==0xf9000000 if global_access else np.zeros(len(b),dtype=bool)
+                match=(add|ldr|ldrw|strw|strx)&((av[ix]&31)==((b>>5)&31))
+                effective=page[ix]+(((b>>10)&0xfff).astype(np.int64)*np.where(ldr|strx,8,np.where(ldrw|strw,4,1)))
                 for j in np.flatnonzero(match&np.isin(effective,wanted)).tolist():
                     k=ix[j];start=int(pc[k]);address=int(effective[j])
-                    if ldr[j] and address not in slots:continue
+                    if ldr[j] and address not in slots and not global_access:continue
                     reg=int(av[k]&31)
                     raw=n.elf[off+start-va:off+start-va+4*(distance+1)]
                     ins=list(cs.disasm(raw,start))
@@ -279,7 +282,7 @@ def engine_depth_indirect_refs(n, rows, cs):
                         if {"x"+str(reg),"w"+str(reg)}&names:safe=False;break
                     if not safe:continue
                     refs.append({"pc":hex(start),"address":hex(address),
-                        "kind":"ADRP+LDR" if ldr[j] else "ADRP+ADD",
+                        "kind":"ADRP+LDR X" if ldr[j] else "ADRP+LDR W" if ldrw[j] else "ADRP+STR W" if strw[j] else "ADRP+STR X" if strx[j] else "ADRP+ADD",
                         "distance":distance,"slot_targets":lookup.get(address,[]),
                         "instructions":[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in ins]})
     return {"pointer_slots":[{"address":hex(a),"targets":v} for a,v in sorted(lookup.items())],
@@ -425,6 +428,47 @@ def collect_native(z, out):
                 raw=unity[off+start-va:off+start-va+0x180]
                 ref["context"]=[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in n.cs.disasm(raw,start)]
                 break
+    # The preceding audit recovered three distinct property-ID storage
+    # addresses and the keyword descriptor. Verify their initialization
+    # sequences against the original ELF before following accesses.
+    def unity_read(addr,size):
+        for off,va,fs,flags in unity_segments:
+            if flags&1 and va<=addr and addr+size<=va+fs:
+                return unity[off+addr-va:off+addr-va+size]
+        raise ValueError(hex(addr))
+    registration_sites=[
+        (0x529f18,0x1387af,0x11c6490,"SOFTPARTICLES_ON",0x529f28,"stp","x9, x10, [x8]"),
+        (0x95c2bc,0xe00aa,0x11f8010,"_CameraDepthTexture",0x95c2cc,"bl","#0x52f574"),
+        (0x975b9c,0xfd07f,0x11f8c4c,"_CameraDepthTexture",0x975bac,"bl","#0x52f574"),
+        (0x95c0bc,0xfd07f,0x11f7f08,"_CameraDepthTexture",0x95c0d0,"bl","#0x52f574")]
+    registrations=[]
+    for pc,token,slot,name,end,mn,ops in registration_sites:
+        assert any(int(x["pc"],16)==pc and int(x["address"],16)==token for x in indirect["references"])
+        ins=list(detail_cs.disasm(unity_read(end,4),end))
+        assert len(ins)==1 and (ins[0].mnemonic,ins[0].op_str)==(mn,ops)
+        start=pc-4
+        registrations.append({"name":name,"token_address":hex(token),"storage_address":hex(slot),
+            "registration_pc":hex(pc),"instructions":[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in n.cs.disasm(unity_read(start,end-start+4),start)]})
+    globals_refs=engine_depth_indirect_refs(unity_view,[{"va":hex(v[2])} for v in registration_sites],detail_cs,global_access=True)
+    # Store every recovered access, but keep console output focused on
+    # direct access to the four registered storage locations.
+    for ref in globals_refs["references"]:
+        pc=int(ref["pc"],16)
+        start=pc-0x70
+        try:raw=unity_read(start,0x1c0)
+        except ValueError:continue
+        ref["context"]=[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in n.cs.disasm(raw,start)]
+    quality_serialization=[]
+    for pc,offset in ((0xb7e2f0,0x90),(0xb7caa4,0x90)):
+        ins=list(detail_cs.disasm(unity_read(pc,4),pc))
+        assert len(ins)==1 and ins[0].mnemonic=="add" and ins[0].op_str.endswith("x20, #0x90")
+        quality_serialization.append({"pc":hex(pc),"field_offset":offset,"instruction":ins[0].op_str})
+    engine_depth_storage={"registrations":registrations,"accesses":globals_refs,
+        "quality_serialization":quality_serialization,"runtime_activation_verified":False}
+    save(out/"unity_depth_storage.json",engine_depth_storage)
+    emit("RF_UNITY_DEPTH_STORAGE",{"registrations":registrations,"quality_serialization":quality_serialization,
+        "reference_count":len(globals_refs["references"]),"runtime_activation_verified":False})
+    for row in globals_refs["references"][:120]:emit("RF_UNITY_DEPTH_STORAGE_ACCESS",row)
     depth_tokens={}
     for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
         depth_tokens[label]={}
@@ -435,6 +479,7 @@ def collect_native(z, out):
         "il2cpp_icall_strings":icalls,"unity_sha256":sha(unity),"unity_icall_strings":unity_strings,
         "layer_dispatch_trace":trace,"material_wrapper_candidates":wrapper_trace,"depth_token_occurrences":depth_tokens,
         "layer_z_rule":layer_z_rule,"unity_depth_refs":unity_depth_refs,"unity_depth_indirect":indirect,
+        "unity_depth_storage_report":"unity_depth_storage.json",
         "opaque_material_route":opaque_route,"opaque_factory_trace":factory_trace,
         "limitations":["Disassembly windows without known method length are not complete functions.",
                        "Direct BL/B callers, adjacent metadata literal loads and internal-call string references; no inferred runtime assignment."]}
