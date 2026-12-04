@@ -2,6 +2,8 @@
 """Share APK-derived TopPanel geometry and font bindings across main screens."""
 import hashlib
 import json
+import os
+import zipfile
 from pathlib import Path
 from PIL import ImageFont
 
@@ -19,6 +21,45 @@ fonts=load("original_font_bindings.json")
 scene="ce025dc403a264824958785cdd7f8955"
 assert catalog["reference_canvas"]==[2730,1536]
 nodes={n["path_id"]:n for n in catalog["scenes"][scene]["nodes"]}
+# Validate the retained prefab against the actual APK supplied to the runner.
+# A matching basename is not sufficient evidence: compare the full raw SHA256.
+# If the scene is inside a serialized bundle, report it as unresolved rather
+# than claiming the retained catalog has been checked against the APK.
+def verify_apk_scene(entry, expected_sha):
+    apk_arg=os.environ.get("RF_ORIGINAL_APK")
+    result={"source":entry,"expected_sha256":expected_sha,"status":"unverified"}
+    if not apk_arg:
+        return {**result,"reason":"RF_ORIGINAL_APK not supplied"}
+    apk=Path(apk_arg)
+    if apk.is_dir():
+        apk=apk/"SF2_mod.apk"
+    if not apk.is_file():
+        return {**result,"reason":"Direct original APK unavailable (possibly split archive)"}
+    with zipfile.ZipFile(apk) as z:
+        names=z.namelist()
+        candidates=[entry] if entry in names else [n for n in names if n.rsplit("/",1)[-1]==entry.rsplit("/",1)[-1]]
+        actual=[]
+        for name in candidates:
+            digest=hashlib.sha256()
+            with z.open(name) as stream:
+                for chunk in iter(lambda:stream.read(1024*1024),b""):
+                    digest.update(chunk)
+            actual.append({"entry":name,"sha256":digest.hexdigest()})
+        matches=[a for a in actual if a["sha256"]==expected_sha]
+        if len(matches)==1:
+            return {**result,"status":"verified","apk_entry":matches[0]["entry"],"actual_sha256":matches[0]["sha256"]}
+        if entry in names and not matches:
+            raise RuntimeError("Original TopPanel APK scene SHA256 mismatch: "+entry)
+        return {**result,"reason":"No unique byte-identical direct APK entry; bundle recovery not verified","candidates":actual}
+
+scene_record=catalog["scenes"][scene]
+with zipfile.ZipFile(R/"source_data/original_ui_scene_files.zip") as retained:
+    retained_sha=hashlib.sha256(retained.read(scene_record["source"])).hexdigest()
+    if retained_sha!=scene_record["sha256"]:
+        raise RuntimeError("Retained original TopPanel prefab SHA256 mismatch")
+apk_scene_verification=verify_apk_scene(scene_record["source"],retained_sha)
+print("TopPanel original APK scene evidence:",json.dumps(apk_scene_verification,ensure_ascii=False))
+
 identities={"level_icon":286,"level_label":231,"level_max":214,"unlimited_energy":202,
             "coins_icon":224,"coins_label":304,"gems_icon":233,"gems_label":262,"add_money":281}
 parts={}
@@ -152,6 +193,7 @@ p=R/"src/lib.rs";s=p.read_text(encoding="utf-8")
 s=replace(s,"mod original_map;","mod original_map;\nmod original_top_panel;")
 p.write_text(s,encoding="utf-8")
 report={"source_scene":scene,"catalog_sha256":sha(D/"original_ui_catalog.json"),
+ "retained_scene_sha256":retained_sha,"original_apk_scene_verification":apk_scene_verification,
  "source_node_ids":identities,"original_background_sha256":sha(R/"assets"/bg),
  "sprite_sha256":{k:sha(R/"assets"/p["file"]) for k,p in parts.items() if p.get("file")},
  "font_bindings":{k:p["label"] for k,p in parts.items() if p.get("label")},
