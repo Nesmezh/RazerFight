@@ -115,6 +115,61 @@ raw_match = re.search(
 if raw_match is None:
     raise SystemExit("Could not retain the exact PhysicalFall XML record")
 
+# Complete source landing records, independently recovered by the native physics audit.
+# Validate structure, coordinate operands, operators, event, and equipment locks,
+# not just the presence of threshold attributes.
+def node_signature(node):
+    return (node.tag, tuple(sorted(node.attrib.items())),
+            tuple(node_signature(child) for child in node))
+
+landing_conditions = {
+    "PhysicalGroundHit": """<Conditions>
+        <Operator Type="Or">
+            <CurrentAnimation Name="PhysicalFall" />
+            <CurrentAnimation Name="PhysicalFallSuperHit" />
+        </Operator>
+        <Operator Type="Or">
+            <Distance Max="45" Axis="Y">
+                <From Player="Me" Object="Floor" />
+                <To Player="Me" Object="COM" />
+            </Distance>
+            <PhysicsFrameNumber Min="120" />
+        </Operator>
+        <ModExists Name="MOD_TITAN" Not="1" />
+        <ModExists Name="MOD_NO_MOVE" Not="1" />
+    </Conditions>""",
+    "PhysicalLying": """<Conditions>
+        <CurrentAnimation Name="PhysicalGroundHit" />
+        <Distance Min="-1" Max="1" Axis="Y">
+            <From Object="COM" Frame="Previous" />
+            <To Object="COM" />
+        </Distance>
+        <Operator Type="Or">
+            <Distance Max="30" Axis="Y">
+                <From Player="Me" Object="Floor" />
+                <To Player="Me" Object="COM" />
+            </Distance>
+            <PhysicsFrameNumber Min="240" />
+        </Operator>
+        <ModExists Name="MOD_TITAN" Not="1" />
+        <ModExists Name="MOD_NO_MOVE" Not="1" />
+    </Conditions>""",
+}
+landing_records = {}
+for landing_name, priority in (("PhysicalGroundHit", "605"), ("PhysicalLying", "610")):
+    row = one_move(landing_name)
+    assert row.attrib == {"Name": landing_name, "Template": "Physical|NoMove|NotTitan",
+                          "Physics": "1", "Priority": priority}, landing_name
+    assert node_signature(row.find("Conditions")) == node_signature(
+        ET.fromstring(landing_conditions[landing_name])), landing_name
+    assert node_signature(row.find("Events")) == node_signature(
+        ET.fromstring("<Events><EveryFrame /></Events>")), landing_name
+    assert node_signature(row.find("Locks")) == node_signature(fall.find("Locks")), landing_name
+    landing_records[landing_name] = ET.tostring(row, encoding="unicode")
+assert node_signature(one_move("PhysicalGroundHit").find("Actions")) == node_signature(
+    ET.fromstring('<Actions><Sound Name="snd_bodyfall1" Frame="1" /></Actions>'))
+assert node_signature(one_move("PhysicalLying").find("Actions")) == ("Actions", (), ())
+
 # AnimationEnd Name="ThrowFall" selects the original post-throw get-up move.
 after_throw = one_move("StandupAfterThrowFall")
 after_throw_attrs = {
@@ -477,6 +532,13 @@ edit(
 
 def physics(s):
     helpers = r'''
+/// Landing/lying have their own original locks, independent of PhysicalFallBlock.
+pub(crate) fn source_landing_allowed(a:&Actor,other:&Actor)->bool{
+ !crate::original_mod_namespace::titan_flag(a,other)&&
+ !a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG)&&
+ !other.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG)&&
+ a.armor_id!="BODY_GATEKEEPER"
+}
 /// Resolve the current original animation, including a selected reaction.
 pub(crate) fn current_source_move(a:&Actor)->Option<&'static str>{source_move(a)}
 /// CurrentInterval Name="Unstable" from the original Unstable intervals.
@@ -735,8 +797,87 @@ fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
  }'''
     s = replace_once(s, old_continuity_test, new_continuity_test,
                      "validate source StandupAfterThrowFall instead of reconstructed throw ragdoll")
+    s = replace_once(s,
+        "pub fn advance(a:&mut Actor,first_half:bool,lib:&Library){",
+        """pub fn advance(a:&mut Actor,first_half:bool,lib:&Library){
+ let landing_allowed=source_landing_allowed(a,a);
+ advance_with_landing_gate(a,first_half,lib,landing_allowed);
+}
+pub(crate) fn advance_with_landing_gate(a:&mut Actor,first_half:bool,lib:&Library,landing_allowed:bool){""",
+        "bind original landing context to physics update")
+    s = replace_once(s, "r.step();a.x=r.x();",
+        "r.step_with_landing_gate(landing_allowed);a.x=r.x();",
+        "pass source landing gate to physical state update")
     return s
 edit("src/physics.rs", physics)
+
+def landing_ragdoll(s):
+    s = replace_once(s, "    pub fn step(&mut self) {",
+        """    pub fn step(&mut self) { self.step_with_landing_gate(true); }
+    pub(crate) fn step_with_landing_gate(&mut self,landing_allowed:bool) {""",
+        "separate live source landing gate from compatibility step")
+    s = replace_once(s,
+        """        let phase_before=self.phase;
+        if self.phase==Phase::Falling && (y<=rules.ground_y || self.age>=rules.ground_timeout*RATE) {self.phase=Phase::GroundHit;}
+        if self.phase==Phase::GroundHit && (!self.native_physical||phase_before==Phase::GroundHit) && self.delta_com.y.abs()<=rules.lying_delta && (y<=rules.lying_y || self.age>=rules.lying_timeout*RATE) {self.phase=Phase::Lying;}""",
+        """        if self.native_physical {
+            self.phase=native_landing_phase(self.phase,self.age,y,self.delta_com.y,landing_allowed,rules);
+        } else {
+            if self.phase==Phase::Falling && (y<=rules.ground_y || self.age>=rules.ground_timeout*RATE) {self.phase=Phase::GroundHit;}
+            if self.phase==Phase::GroundHit && self.delta_com.y.abs()<=rules.lying_delta && (y<=rules.lying_y || self.age>=rules.lying_timeout*RATE) {self.phase=Phase::Lying;}
+        }""",
+        "evaluate exact source landing transitions one phase per fixed step")
+    return s+r'''
+/// Standard native physical states: one original EveryFrame selection, with
+/// Floor->COM and Previous COM->COM in port Y-up space. No legacy cascade.
+/// The fixed physics step is 60 Hz; age counts physical frames, not render frames.
+fn native_landing_phase(phase:Phase,age:u32,y:f32,dy:f32,allowed:bool,r:&Rules)->Phase{
+    if !allowed{return phase;}
+    match phase{
+        Phase::Falling if y<=r.ground_y||age>=r.ground_timeout=>Phase::GroundHit,
+        Phase::GroundHit if dy>=-r.lying_delta&&dy<=r.lying_delta&&
+            (y<=r.lying_y||age>=r.lying_timeout)=>Phase::Lying,
+        _=>phase,
+    }
+}
+#[cfg(test)]mod original_landing_tests{
+ use super::*;
+ #[test]fn source_landing_height_age_and_previous_phase(){
+  let r=&data().rules;
+  assert_eq!((r.ground_y,r.ground_timeout,r.lying_y,r.lying_timeout,r.lying_delta),(45.,120,30.,240,1.));
+  assert_eq!(native_landing_phase(Phase::Falling,119,45.01,0.,true,r),Phase::Falling);
+  assert_eq!(native_landing_phase(Phase::Falling,0,45.,0.,true,r),Phase::GroundHit);
+  assert_eq!(native_landing_phase(Phase::Falling,120,100.,0.,true,r),Phase::GroundHit);
+  assert_eq!(native_landing_phase(Phase::Falling,240,0.,0.,true,r),Phase::GroundHit);
+  assert_eq!(native_landing_phase(Phase::GroundHit,239,30.01,0.,true,r),Phase::GroundHit);
+  for dy in [-1.,1.]{
+   assert_eq!(native_landing_phase(Phase::GroundHit,1,30.,dy,true,r),Phase::Lying);
+   assert_eq!(native_landing_phase(Phase::GroundHit,240,100.,dy,true,r),Phase::Lying);
+  }
+  for dy in [-1.01,1.01]{
+   assert_eq!(native_landing_phase(Phase::GroundHit,240,0.,dy,true,r),Phase::GroundHit);
+  }
+ }
+ #[test]fn source_landing_modifiers_gate_both_transitions(){
+  let r=&data().rules;
+  let mut f=crate::core::Fight::default();let [a,b]=&mut f.actors;
+  assert!(crate::physics::source_landing_allowed(a,b));
+  use crate::original_mod_namespace as ns;
+  for (space,flag) in [(ns::TITAN_NAMESPACE,ns::TITAN_FLAG),(ns::NO_MOVE_NAMESPACE,ns::NO_MOVE_FLAG)]{
+   let id=b.status.native_mod_namespace.register(space,flag);
+   let allowed=crate::physics::source_landing_allowed(a,b);
+   assert!(!allowed);
+   assert_eq!(native_landing_phase(Phase::Falling,120,0.,0.,allowed,r),Phase::Falling);
+   assert_eq!(native_landing_phase(Phase::GroundHit,240,0.,0.,allowed,r),Phase::GroundHit);
+   assert!(b.status.native_mod_namespace.remove_finished(space,id));
+   assert!(crate::physics::source_landing_allowed(a,b));
+  }
+  a.armor_id="BODY_GATEKEEPER".into();
+  assert!(!crate::physics::source_landing_allowed(a,b));
+ }
+}
+'''
+edit("src/ragdoll.rs",landing_ragdoll)
 
 def core(s):
     s = replace_once(
@@ -766,6 +907,19 @@ def core(s):
  if !matches!(b.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(b,&lib,b_defeated);}""",
         "pass original per-fighter Defeat result into throw recovery",
     )
+    s = replace_once(s,
+        "  let round_hp=[f.actors[0].hp,f.actors[1].hp];",
+        """  let round_hp=[f.actors[0].hp,f.actors[1].hp];
+  let landing_gates=[physics::source_landing_allowed(&f.actors[0],&f.actors[1]),physics::source_landing_allowed(&f.actors[1],&f.actors[0])];""",
+        "read original landing locks from both fighter registries in ended round")
+    s = replace_once(s,"physics::advance(a,first,&lib);\n",
+        "physics::advance_with_landing_gate(a,first,&lib,landing_gates[i]);\n",
+        "pass original landing gates in ended round")
+    s = replace_once(s,"physics::advance(a,first,&lib);physics::advance(b,first,&lib);",
+        """let a_landing=physics::source_landing_allowed(a,b);
+  let b_landing=physics::source_landing_allowed(b,a);
+  physics::advance_with_landing_gate(a,first,&lib,a_landing);physics::advance_with_landing_gate(b,first,&lib,b_landing);""",
+        "pass original landing gates in active round")
     return s
 edit("src/core.rs", core)
 
@@ -828,10 +982,12 @@ report = {
         "All known original ThrowFall template moves reject PhysicalFall before native or compatibility contact selection, including slow and enchanted contexts; unknown identities retain fallback",
         "The same source predicate gates the legacy standard-skeleton hit path when both fighters have no active enchantments or slow effects",
         "Original 13 body colliders remain available against an already-active native Ragdoll for source-gated repeat hits",
+        "Native PhysicalGroundHit and PhysicalLying now validate complete original conditions, EveryFrame, priority, locks and source sound action; fixed 60 Hz phase transitions require global MOD_TITAN/MOD_NO_MOVE absence and standard native rig armor lock",
         "AnimationEnd ThrowFall is dispatched for all ten original ThrowFall template moves and selects StandupAfterThrowFall at FirstFrame 30 with NPivot X|Z alignment",
         "StandupAfterThrowFall Recovery invulnerability is read from the original End=40 interval; defeated fighters remain in the final ThrowFall pose",
         "PERK_NO_MOVE registers the original Raid_Bosses MOD_NO_MOVE namespace flag at round start; the PhysicalFall predicate checks both fighters",
     ],
+    "landing_source_records": landing_records,
     "after_throw_recovery": {
         "move": after_throw_data["move_name"],
         "clip": after_throw_data["clip"],
@@ -847,6 +1003,7 @@ report = {
         "The exact native path is limited to verified standard-skeleton contacts with no active enchantments or slow effects; WhirlEffectPhysicalFall producer contexts remain outside this path",
         "PhysicalFallBlock has a separate source-validated lifetime for TimeShift, Itu and Freeze; the coarse no-fall timer remains a compatibility gate, and other area, Wrath, Chaos and boss ModFlag producers remain unbound",
         "Only the original PERK_NO_MOVE producer is connected for Raid_Bosses MOD_NO_MOVE; other namespace producers remain unbound",
+        "Native landing uses existing Floor/COM coordinate adapters; full COM membership, PhysicalFallSuperHit producer and exact GroundHit audio dispatch remain to verify; legacy unsupported rigs and finite-value failsafe unchanged",
         "No Android on-device trajectory comparison has been performed",
     ],
 }
