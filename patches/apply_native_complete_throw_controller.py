@@ -241,7 +241,7 @@ fn direction_enemy(a:&Actor,b:&Actor)->bool{(a.x-b.x)*b.facing>0.}
 fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_number:usize,titan:bool,rule:&Rule)->Option<bool>{
  let get=|k:&str|c.attributes.get(k).map(String::as_str);
  let not=|v|negate(c,v);
- Some(match c.tag.as_str(){
+ let value=match c.tag.as_str(){
   "Operator"=>match get("Type")?{
    "And"=>c.children.iter().all(|x|condition(x,a,b,direction,controlled,owner_number,titan,rule).unwrap_or(false)),
    "Or"=>c.children.iter().any(|x|condition(x,a,b,direction,controlled,owner_number,titan,rule).unwrap_or(false)),
@@ -269,10 +269,9 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
    rule.intervals.iter().any(|iv|iv.name==name&&iv.start<=frame&&frame<=iv.end)},
   "Birth"=>return None,
   _=>return None,
- })
- .pipe(not)
+ };
+ Some(not(value))
 }
-trait Pipe<T>{fn pipe<U>(self,f:impl FnOnce(T)->U)->U;}impl<T> Pipe<T> for T{fn pipe<U>(self,f:impl FnOnce(T)->U)->U{f(self)}}
 fn conditions_match(r:&Rule,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_number:usize,titan:bool)->bool{
  r.conditions.iter().chain(r.template_conditions.iter()).all(|c|condition(c,a,b,direction,controlled,owner_number,titan,r)==Some(true))
 }
@@ -443,6 +442,8 @@ def physics(s):
     s=rep(s,"let (spec,anchor)=regular_entry_spec(a,lib)?;","let (spec,anchor)=regular_entry_spec(a,lib)?;")
     s=rep(s,"crate::original_regular_transition::Regular::prepare(a.clip(),spec,anchor,old,prev)",
       "crate::original_regular_transition::Regular::prepare_oriented(source_data_clip(a),spec,anchor,old,prev,if a.facing<0.0{-1}else{1},crate::original_orientation_loop::selector(source_move(a)?,source_data_clip(a)).unwrap_or(crate::original_orientation_loop::Selector{disabled:true,indices:None}),a.motion.pair_alignment)")
+    s=rep(s,"let age=a.anim.source_clock()?.age;\n if age>1||a.motion.facing!=a.facing||a.motion.kinematic.is_none(){return None}",
+      "let age=a.anim.source_clock()?.age;\n let pair=a.motion.pair_alignment.is_some()&&matches!(a.anim.action,Move::Throw|Move::Thrown);\n if age>1||(!pair&&a.motion.facing!=a.facing)||a.motion.kinematic.is_none(){return None}")
     s=rep(s,"let native_align_row=source.and_then(|n|crate::original_transition_xml::direct_row(n,clip));",
       "let native_align_row=source.and_then(|n|crate::original_transition_xml::direct_row(n,source_data_clip(a)));")
     return s
@@ -519,7 +520,7 @@ def core(s):
     start=s.index("fn throw_pair_trigger(");end=s.index("\n",s.index("}\"\"\"",start)) if "\"\"\"" in s[start:] else -1
     # Current source generator stores core as a raw triple-quoted block; replace
     # the complete function up to its closing raw-string delimiter.
-    close=s.index("\n}\"\"\"",start)
+    close=s.index("\n#[cfg(test)]mod source_throw_pair_controller_tests",start)
     old=s[start:close+2]
     new=r'''fn throw_pair_trigger(a:&mut Actor,b:&mut Actor){
  if a.anim.action!=Move::Throw||b.anim.action!=Move::Thrown||
@@ -532,7 +533,7 @@ def core(s):
   b.motion.pair_alignment=Some(crate::original_throw_alignment::resolve(b,a).unwrap_or_default());
  }
 }'''
-    s=s[:start]+new+s[close+2:]
+    s=s[:start]+new+"\n"+s[close:]
     # Preserve the source event dispatch on every fixed tick and do not
     # reapply any compatibility positioning after the Align plan is stored.
     s=rep(s,"let grab=if ga&&(!gb||t%2==0){Some(0)}else if gb{Some(1)}else{None};",
