@@ -34,6 +34,13 @@ KNOWN = {
 # These are exact APK addresses observed in #201, not assumed method bounds.
 WINDOWS = {
     0x312eecc: ("picture_effect_setup_and_following_code", 0x1400),
+    0x312d198: ("parse_image_dispatch_target", 0x600),
+    0x312e5f8: ("parse_simple_effect_dispatch_target", 0x400),
+    0x3132b84: ("parse_particle_dispatch_target", 0x280),
+    0x3130ea0: ("parse_layer_entry", 0x120),
+    0x31ecee4: ("picture_creation_candidate", 0x280),
+    0x318b3e4: ("render_parent_scene_binding", 0x300),
+    0x31328f4: ("scene_location_query", 0x180),
     0x312eacc: ("before_picture_registration", 0x370),
     0x312ee3c: ("picture_registration_caller", 0x130),
     0x3130fb0: ("layer_constructor_caller", 0x780),
@@ -134,10 +141,9 @@ class Native:
                 delta=np.where(imm>=0x02000000,imm-0x04000000,imm)
                 pcs=va+begin+hits.astype(np.int64)*4
                 destinations=pcs+4*delta
-                for target in targets:
-                    for j in np.flatnonzero(destinations==target).tolist():
-                        result.append({"target":hex(target),"pc":hex(int(pcs[j])),
-                            "branch":"BL" if int(words[hits[j]])&0xfc000000==0x94000000 else "B"})
+                for j in np.flatnonzero(np.isin(destinations,list(targets))).tolist():
+                    result.append({"target":hex(int(destinations[j])),"pc":hex(int(pcs[j])),
+                        "branch":"BL" if int(words[hits[j]])&0xfc000000==0x94000000 else "B"})
         return sorted(result,key=lambda r:(r["target"],r["pc"]))
 
 # Record exact internal-call name strings and adjacent ADRP+ADD references.
@@ -194,8 +200,47 @@ def collect_native(z, out):
     native_icall_refs(n,icalls)
     unity=z.read("lib/arm64-v8a/libunity.so")
     unity_strings=icall_string_rows(unity)
+    # Locate all direct callers of ParseLayer and the actual image/particle
+    # dispatch functions, including tail calls. Preserve register producers
+    # before the call; never infer W22 from the XML layer index.
+    trace_targets={0x3130ea0,0x312d198,0x312e5f8,0x3132b84,0x31ecee4,0x318b3e4}
+    trace_calls=n.callers(trace_targets)
+    trace=[]
+    for call in trace_calls:
+        pc=int(call["pc"],16)
+        try:
+            region=n.region(pc-0xa0,"callsite_"+call["target"],0xc0)
+        except ValueError:continue
+        trace.append({"call":call,"context":region})
+    # An icall string reference is inside a wrapper, not its entry.
+    # Record incoming branches to nearby aligned candidate entry addresses.
+    wrapper_candidates={}
+    for row in icalls:
+        if not any(k in row["name"] for k in ("SetMaterial(","set_renderQueue(","set_shader(","GetSharedMaterial(","CreateWithShader(")):continue
+        for ref in row["references"]:
+            pc=int(ref["pc"],16)
+            for address in range(pc-0x40,pc+4,4):
+                wrapper_candidates.setdefault(address,[]).append({"name":row["name"],"reference":ref["pc"]})
+    wrapper_calls=n.callers(set(wrapper_candidates))
+    wrapper_groups={}
+    for call in wrapper_calls:
+        address=int(call["target"],16)
+        wrapper_groups.setdefault(address,[]).append(call)
+    wrapper_trace=[]
+    for address,calls in sorted(wrapper_groups.items()):
+        try:region=n.region(address,"icall_entry_candidate",0x80)
+        except ValueError:continue
+        wrapper_trace.append({"candidate":hex(address),"strings":wrapper_candidates[address],
+            "incoming_count":len(calls),"incoming":calls,"context":region})
+    depth_tokens={}
+    for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
+        depth_tokens[label]={}
+        for token in (b"depthTextureMode",b"DepthTextureMode",b"_CameraDepthTexture",b"SOFTPARTICLES_ON",b"softParticles",b"SoftParticles"):
+            hits=[hex(m.start()) for m in re.finditer(re.escape(token),blob)]
+            depth_tokens[label][token.decode("ascii")]={"count":len(hits),"offsets":hits[:128]}
     report={"native_sha256":NATIVE_SHA,"metadata_sha256":METADATA_SHA,"regions":regions,"callers":callers,
         "il2cpp_icall_strings":icalls,"unity_sha256":sha(unity),"unity_icall_strings":unity_strings,
+        "layer_dispatch_trace":trace,"material_wrapper_candidates":wrapper_trace,"depth_token_occurrences":depth_tokens,
         "limitations":["Disassembly windows without known method length are not complete functions.",
                        "Direct BL/B callers, adjacent metadata literal loads and internal-call string references; no inferred runtime assignment."]}
     save(out/"native_rendering.json",report)
@@ -203,6 +248,11 @@ def collect_native(z, out):
         emit("RF_NATIVE_REGION",row if row["length"]<=0x300 else {k:v for k,v in row.items() if k!="assembly"})
     emit("RF_NATIVE_CALLERS",callers)
     emit("RF_RENDER_ICALLS",{"il2cpp":icalls,"unity":unity_strings})
+    for row in trace:emit("RF_LAYER_DISPATCH_TRACE",row)
+    for row in wrapper_trace:
+        emit("RF_MATERIAL_WRAPPER",{"candidate":row["candidate"],"strings":row["strings"],
+            "incoming_count":row["incoming_count"],"incoming":row["incoming"][:30],"context":row["context"]})
+    emit("RF_DEPTH_TOKENS",depth_tokens)
     return report
 
 def decode_camera(entry, cam, objects):
