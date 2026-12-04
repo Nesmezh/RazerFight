@@ -18,9 +18,28 @@ for m in move_rows: by_name.setdefault(m.get("Name"),[]).append(m)
 required=("ThrowForward","ThrowThroughTheBack","ThrowSuplex","TitanThrowForward")
 for name in required: assert len(by_name.get(name,[]))==1, (name,len(by_name.get(name,[])))
 templates={}
-for xml_path in (R/"source_data/config").rglob("*.xml"):
-    try: doc=ET.parse(xml_path).getroot()
-    except ET.ParseError: continue
+xml_parse_audit=[]
+for xml_path in sorted((R/"source_data/config").rglob("*.xml")):
+    original=xml_path.read_bytes()
+    try:
+        doc=ET.fromstring(original)
+    except LookupError as exc:
+        # The original package contains an invalid spelling of Windows-1251.
+        # Repair only the encoding declaration in memory; keep source bytes.
+        fixed,n=re.subn(rb'(?i)(<\?xml\s+[^?]*?encoding\s*=\s*["\'])WiHM_1-ows-1251(?=["\'])',
+                        rb'\g<1>windows-1251',original,count=1)
+        if not n:
+            xml_parse_audit.append({"file":xml_path.relative_to(R).as_posix(),"status":"unresolved","reason":str(exc)})
+            continue
+        try:
+            doc=ET.fromstring(fixed)
+        except (ET.ParseError,LookupError,UnicodeError) as err:
+            xml_parse_audit.append({"file":xml_path.relative_to(R).as_posix(),"status":"unresolved","reason":str(err)})
+            continue
+        xml_parse_audit.append({"file":xml_path.relative_to(R).as_posix(),"status":"declaration_normalized","sha256":hashlib.sha256(original).hexdigest()})
+    except (ET.ParseError,UnicodeError) as exc:
+        xml_parse_audit.append({"file":xml_path.relative_to(R).as_posix(),"status":"unresolved","reason":str(exc)})
+        continue
     for node in doc.iter("Template"):
         name=node.get("Name")
         if name: templates.setdefault(name,[]).append(node)
@@ -235,9 +254,9 @@ pub(crate) struct PairSpec{
  pub end_frame:Option<usize>,pub attack_id:Option<&'static str>,pub titan:bool,
 }
 fn armed_attacker(name:&str)->Option<&'static str>{match name{
- "ThrowForward"=>"armed_throw_forward_a","ThrowThroughTheBack"=>"armed_throw_through_the_back_a",_=>None}}
+ "ThrowForward"=>Some("armed_throw_forward_a"),"ThrowThroughTheBack"=>Some("armed_throw_through_the_back_a"),_=>None}}
 fn armed_victim(name:&str)->Option<&'static str>{match name{
- "ThrowForward"=>"armed_throw_forward_v","ThrowThroughTheBack"=>"armed_throw_through_the_back_v",_=>None}}
+ "ThrowForward"=>Some("armed_throw_forward_v"),"ThrowThroughTheBack"=>Some("armed_throw_through_the_back_v"),_=>None}}
 fn titan_attacker(name:&str)->Option<&'static str>{match name{"TitanThrowForward"=>Some("boss191_titan_throw_forward_a"),_=>None}}
 fn titan_victim(name:&str)->Option<&'static str>{match name{"TitanThrowForward"=>Some("boss191_titan_throw_forward_v"),_=>None}}
 fn make_pair(r:&'static Rule,armed:bool)->PairSpec{
@@ -282,7 +301,7 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
    "Armor"=>actor.armor_id==subtype,"Helm"=>actor.helm_id==subtype,_=>return None}},
   "Name"=>{let v=get("Value").or(get("Name"))?;let matches=|x:&Actor|crate::physics::source_move(x)==Some(v)||x.weapon_id==v||x.magic_id==v||x.ranged_id==v||x.armor_id==v||x.helm_id==v;if let Some(p)=get("Player"){matches(actor_for(p,a,b)?)}else{matches(a)||matches(b)}},
   "Player"=>{let n=get("Number").or(get("Value"))?.parse::<usize>().ok()?;n==owner_number},
-  "Perk"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;actor.enchants.iter().any(|x|x.id==get("Name")?)},
+  "Perk"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;{let name=get("Name")?;actor.enchants.iter().any(|x|x.id==name)}},
   "Distance"=>{let axis=get("Axis").unwrap_or("X");let d=match axis{"X"|"Horizontal"=>(a.x-b.x).abs(),"Y"|"Vertical"=>(a.motion.elevation-b.motion.elevation).abs(),"Z"|"Depth"=>(a.motion.depth_offset-b.motion.depth_offset).abs(),_=>return None};
    let min=get("Min").or(get("MinDistance")).and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::NEG_INFINITY);
    let max=get("Max").or(get("MaxDistance")).and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::INFINITY);d>=min&&d<=max},
@@ -450,7 +469,7 @@ def physics(s):
     start=s.index("fn regular_entry_spec(");end=s.index("fn regular_for_step(",start)
     s=s[:start]+r'''fn regular_entry_spec(a:&Actor,lib:&Library)->Option<(crate::original_regular_transition::Spec,usize)>{
   let pair=a.motion.pair_alignment.is_some()&&matches!(a.anim.action,Move::Throw|Move::Thrown);
-  if (!pair&&a.facing!=1.)||(!pair&&a.reaction.is_some())||a.status.slow!=0||a.status.stun!=0||a.hp<=0.||
+  if !matches!(a.facing,1.0|-1.0)||(!pair&&a.reaction.is_some())||(a.status.slow!=0&&!a.status.native_clock.time_shift())||a.status.stun!=0||a.hp<=0.||
      a.motion.elevation!=0.||a.motion.vertical_speed!=0.||a.push!=0.||
      crate::boss::flight(a)||a.motion.ragdoll.is_some()||recovering(a)||
      !(pair||a.anim.action.free()||a.anim.action.attack()||matches!(a.anim.action,Move::Roll|Move::BackRoll)){return None}
@@ -459,7 +478,7 @@ def physics(s):
   if c.fps!=30.||crate::original_absolute_pose::frame_count(clip)?!=c.frames.len(){return None}
   let spec=crate::original_regular_transition::spec(name,clip)?;
   let clock=crate::original_ai_state::spec(name,clip)?;
-  if spec.looped||(!pair&&spec.no_interpolation)||
+  if spec.looped||
      i32::try_from(spec.first).ok()?!=clock.first_frame||
      i32::try_from(spec.midframes).ok()?!=clock.midframes||a.anim.source_clock().is_none(){return None}
   let anchor=if pair{
@@ -471,16 +490,17 @@ def physics(s):
    if src.object!=1||src.player!=1||dst.object!=4||dst.player!=1||
       row.axes!=Some([true,false,true])||row.shift_model_index.is_some(){return None}
    for o in [row.shift_x.as_ref()?,row.shift_y.as_ref()?]{if o.key.is_some()||o.literal!=0.{return None}}
+   crate::original_orientation_loop::selector(name,clip)?;
    src.standard_node?
   };
   Some((spec,anchor))
  }
  '''+s[end:]
     s=rep(s,"let (spec,anchor)=regular_entry_spec(a,lib)?;","let (spec,anchor)=regular_entry_spec(a,lib)?;")
-    s=rep(s,"crate::original_regular_transition::Regular::prepare(a.clip(),spec,anchor,old,prev)",
-      "crate::original_regular_transition::Regular::prepare_oriented(source_data_clip(a),spec,anchor,old,prev,if a.facing<0.0{-1}else{1},crate::original_orientation_loop::selector(source_move(a)?,source_data_clip(a)).unwrap_or(crate::original_orientation_loop::Selector{disabled:true,indices:None}),a.motion.pair_alignment)")
-    s=rep(s,"let age=a.anim.source_clock()?.age;\n if age>1||a.motion.facing!=a.facing||a.motion.kinematic.is_none(){return None}",
-      "let age=a.anim.source_clock()?.age;\n let pair=a.motion.pair_alignment.is_some()&&matches!(a.anim.action,Move::Throw|Move::Thrown);\n if age>1||(!pair&&a.motion.facing!=a.facing)||a.motion.kinematic.is_none(){return None}")
+    s=rep(s,"let selector=crate::original_orientation_loop::selector(source_move(a)?,a.clip())?;\n crate::original_regular_transition::Regular::prepare_oriented(a.clip(),spec,anchor,old,prev,a.facing as i32,selector)",
+      "let pair=a.motion.pair_alignment;let sel=crate::original_orientation_loop::selector(source_move(a)?,source_data_clip(a));let selector=match (sel,pair){(Some(v),_)=>v,(None,Some(_))=>crate::original_orientation_loop::Selector{disabled:true,indices:None},_=>return None};\n crate::original_regular_transition::Regular::prepare_oriented(source_data_clip(a),spec,anchor,old,prev,a.facing as i32,selector,pair)")
+    # Earlier orientation/clock overlays already preserve captured history for both facings.
+    # Keep their admission and native-clock age checks intact.
     s=rep(s,"let native_align_row=source.and_then(|n|crate::original_transition_xml::direct_row(n,clip));",
       "let native_align_row=source.and_then(|n|crate::original_transition_xml::direct_row(n,source_data_clip(a)));")
     return s
@@ -492,7 +512,7 @@ def regular(s):
     s=rep(s,"pub(crate) struct Regular{","pub(crate) struct Regular{\n pub(crate) seed_flag18:bool,")
     s=rep(s,"facing:i32,selector:crate::original_orientation_loop::Selector)->Option<Self>{",
       "facing:i32,selector:crate::original_orientation_loop::Selector,pair:Option<crate::original_throw_alignment::Plan>)->Option<Self>{")
-    s=rep(s,"if s.looped||s.no_interpolation||anchor>=N{return None}","if s.looped||(s.no_interpolation&&pair.is_none())||anchor>=N{return None}")
+    # Preserve the existing NoInterpolationFrames and repeat-buffer implementation.
     s=rep(s,"Self::prepare_oriented(clip,s,anchor,current,previous,1,crate::original_orientation_loop::Selector{disabled:true,indices:None})",
       "Self::prepare_oriented(clip,s,anchor,current,previous,1,crate::original_orientation_loop::Selector{disabled:true,indices:None},None)")
     s=rep(s,"let shift=Vec3::new(diff.x,0.,diff.z);",
@@ -665,7 +685,7 @@ if s.count(anchor)!=1: raise RuntimeError("original_throw_alignment module decla
 if "mod original_throw_controller;" not in s:s=s.replace(anchor,anchor+"\nmod original_throw_controller;",1)
 p.write_text(s,encoding="utf-8")
 
-report={"moves_sha256":moves_sha,"rules":rules,"align":align_report,
+report={"moves_sha256":moves_sha,"rules":rules,"align":align_report,"xml_parse_audit":xml_parse_audit,
  "condition_tags":controller["condition_tags"],
  "unsupported_condition_tags":controller["unsupported_condition_tags"],
  "move_intervals_resolved":len(move_intervals),
