@@ -34,7 +34,11 @@ KNOWN = {
 # These are exact APK addresses observed in #201, not assumed method bounds.
 WINDOWS = {
     0x312eecc: ("picture_effect_setup_and_following_code", 0x1400),
-    0x312d198: ("parse_image_dispatch_target", 0x600),
+    0x312d198: ("parse_sprite_mask_dispatch_target", 0x600),
+    0x312db38: ("parse_image_dispatch_target", 0x300),
+    0x312de80: ("image_material_assignment_context", 0x280),
+    0x3130a80: ("layer_iterator_setup", 0x300),
+    0x3130c00: ("layer_iterator_initial_z", 0x160),
     0x312e5f8: ("parse_simple_effect_dispatch_target", 0x400),
     0x3132b84: ("parse_particle_dispatch_target", 0x280),
     0x3130ea0: ("parse_layer_entry", 0x120),
@@ -44,7 +48,6 @@ WINDOWS = {
     0x312eacc: ("before_picture_registration", 0x370),
     0x312ee3c: ("picture_registration_caller", 0x130),
     0x3130fb0: ("layer_constructor_caller", 0x780),
-    0x3130c00: ("before_layer_constructor", 0x3b0),
     0x30bcc40: ("scene_parent_constructor_call_context", 0x280),
     0x318b220: ("alternate_layer_constructor_caller", 0x160),
     0x325f554: ("zero_z_constructor_caller", 0xa0),
@@ -203,7 +206,7 @@ def collect_native(z, out):
     # Locate all direct callers of ParseLayer and the actual image/particle
     # dispatch functions, including tail calls. Preserve register producers
     # before the call; never infer W22 from the XML layer index.
-    trace_targets={0x3130ea0,0x312d198,0x312e5f8,0x3132b84,0x31ecee4,0x318b3e4}
+    trace_targets={0x3130ea0,0x312db38,0x312d198,0x312e5f8,0x3132b84,0x31ecee4,0x318b3e4,0x3b64da0,0x3b64e20,0x3b65cfc}
     trace_calls=n.callers(trace_targets)
     trace=[]
     for call in trace_calls:
@@ -232,6 +235,50 @@ def collect_native(z, out):
         except ValueError:continue
         wrapper_trace.append({"candidate":hex(address),"strings":wrapper_candidates[address],
             "incoming_count":len(calls),"incoming":calls,"context":region})
+    # These instructions are confirmed from the preceding source-bound audit.
+    layer_rule={0x3130c28:("mov","w21, wzr"),0x3130d20:("mov","w2, w21"),
+        0x3130d24:("bl","#0x3130ea0"),0x3130d28:("sub","w21, w21, #3"),
+        0x3130ec4:("mov","w22, w2"),0x3131044:("mov","w1, w22"),
+        0x3131050:("bl","#0x317cc2c"),0x317cc78:("mov","w20, w1"),
+        0x317cd68:("scvtf","s2, w20"),0x317cd78:("bl","#0x3b87f40")}
+    rule_evidence=[]
+    for pc,(mnemonic,operands) in layer_rule.items():
+        raw=n.read(pc,4,True)
+        instruction=list(n.cs.disasm(raw,pc))
+        assert len(instruction)==1 and (instruction[0].mnemonic,instruction[0].op_str)==(mnemonic,operands),hex(pc)
+        rule_evidence.append({"pc":hex(pc),"bytes":raw.hex(),"mnemonic":mnemonic,"operands":operands})
+    layer_z_rule={"initial":0,"step":-3,"space":"constructor argument before parent transform",
+        "world_z_verified":False,"instructions":rule_evidence}
+    # Map original engine token offsets to loadable virtual addresses.
+    # Exact adjacent instruction references are evidence, not proof of execution.
+    assert unity[:6]==b"\x7fELF\x02\x01" and struct.unpack_from("<H",unity,18)[0]==183
+    ph=struct.unpack_from("<Q",unity,32)[0]
+    es,ct=struct.unpack_from("<HH",unity,54)
+    unity_segments=[]
+    for i in range(ct):
+        kind,flags,off,va,_,size,_,_=struct.unpack_from("<IIQQQQQQ",unity,ph+i*es)
+        if kind==1:
+            assert off+size<=len(unity)
+            unity_segments.append((off,va,size,flags))
+    from types import SimpleNamespace
+    unity_view=SimpleNamespace(elf=unity,segments=unity_segments)
+    unity_depth_refs=[]
+    for token in (b"_CameraDepthTexture",b"SOFTPARTICLES_ON",b"softParticles"):
+        for match in re.finditer(re.escape(token)+b"\x00",unity):
+            offset=match.start()
+            addr=next((va+offset-off for off,va,size,_ in unity_segments if off<=offset and match.end()<=off+size),None)
+            if addr is not None:
+                unity_depth_refs.append({"name":token.decode("ascii"),"file_offset":hex(offset),"va":hex(addr),"references":[]})
+    native_icall_refs(unity_view,unity_depth_refs)
+    for row in unity_depth_refs:
+        for ref in row["references"]:
+            pc=int(ref["pc"],16)
+            start=pc-0x40
+            for off,va,size,flags in unity_segments:
+                if flags&1 and va<=start and start+0x100<=va+size:
+                    raw=unity[off+start-va:off+start-va+0x100]
+                    ref["assembly"]=[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in n.cs.disasm(raw,start)]
+                    break
     depth_tokens={}
     for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
         depth_tokens[label]={}
@@ -241,6 +288,7 @@ def collect_native(z, out):
     report={"native_sha256":NATIVE_SHA,"metadata_sha256":METADATA_SHA,"regions":regions,"callers":callers,
         "il2cpp_icall_strings":icalls,"unity_sha256":sha(unity),"unity_icall_strings":unity_strings,
         "layer_dispatch_trace":trace,"material_wrapper_candidates":wrapper_trace,"depth_token_occurrences":depth_tokens,
+        "layer_z_rule":layer_z_rule,"unity_depth_refs":unity_depth_refs,
         "limitations":["Disassembly windows without known method length are not complete functions.",
                        "Direct BL/B callers, adjacent metadata literal loads and internal-call string references; no inferred runtime assignment."]}
     save(out/"native_rendering.json",report)
@@ -253,6 +301,8 @@ def collect_native(z, out):
         emit("RF_MATERIAL_WRAPPER",{"candidate":row["candidate"],"strings":row["strings"],
             "incoming_count":row["incoming_count"],"incoming":row["incoming"][:30],"context":row["context"]})
     emit("RF_DEPTH_TOKENS",depth_tokens)
+    emit("RF_LAYER_Z_RULE",layer_z_rule)
+    emit("RF_UNITY_DEPTH_REFS",unity_depth_refs)
     return report
 
 def decode_camera(entry, cam, objects):
@@ -438,6 +488,9 @@ def main():
         emit("RF_ORIGINAL_LAYERS",rows)
         native=collect_native(z,args.out)
         assets=collect_assets(z,args.out,root)
+        rule=native["layer_z_rule"]
+        emit("RF_LAYER_Z_SEQUENCE",{"constructor_arguments":[rule["initial"]+i*rule["step"] for i in range(len(rows))],
+            "world_z_verified":False,"xml_order_candidate":True})
     summary={"native_regions":len(native["regions"]),"native_calls":len(native["callers"]),
         "materials":len(assets["materials"]),"resolved_materials":assets["resolved_materials"],
         "cameras":len(assets["cameras"]),"shader_count":len(assets["shaders"]),
