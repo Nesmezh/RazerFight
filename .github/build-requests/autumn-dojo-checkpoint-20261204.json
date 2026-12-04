@@ -1,0 +1,7 @@
+{
+  "purpose": "User-requested single signed ARM64 checkpoint of accumulated autumn dojo improvements",
+  "source_release": "v0.20.0-preview39",
+  "original_apk_release": "original-apk",
+  "publish_release": "preview39-builds",
+  "experimental_chaos": false
+}
