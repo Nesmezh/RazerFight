@@ -3,8 +3,78 @@
 import argparse, json, os, zipfile
 from pathlib import Path
 from original_training_models import models
+from original_training_graph import generate
 
-RUST = '''//! Original APK dojo geometry and skeletons. Asset availability only;
+RUST = '''
+#[derive(Debug, Clone, Copy)]
+pub struct SourceElement {
+    pub name: &'static str,
+    pub attributes: &'static [(&'static str, &'static str)],
+}
+impl SourceElement {
+    pub fn attr(&self, key: &str) -> Option<&'static str> {
+        self.attributes.iter().find(|(k,_)| *k == key).map(|(_,v)| *v)
+    }
+    pub fn number(&self, key: &str) -> Option<f64> {
+        self.attr(key)?.parse::<f64>().ok().filter(|v| v.is_finite())
+    }
+    pub fn flag(&self, key: &str) -> Option<bool> {
+        match self.attr(key)? { "0" => Some(false), "1" => Some(true), _ => None }
+    }
+    pub fn position(&self) -> Option<[f64;3]> {
+        Some([self.number("X")?,self.number("Y")?,self.number("Z")?])
+    }
+    pub fn endpoints(&self) -> Option<[&'static str;2]> {
+        Some([self.attr("End1")?,self.attr("End2")?])
+    }
+}
+#[derive(Debug)]
+pub struct SourceModel {
+    pub name: &'static str,
+    pub sha256: &'static str,
+    pub nodes: &'static [SourceElement],
+    pub edges: &'static [SourceElement],
+    pub figures: &'static [SourceElement],
+}
+pub fn source_model(name: &str) -> Option<&'static SourceModel> {
+    SOURCE_MODELS.iter().find(|m| m.name == name)
+}
+#[cfg(test)]
+mod graph_tests {
+    use super::*;
+    #[test]
+    fn exact_skeleton_structure_and_anchor() {
+        let a=source_model("mdl_skeleton_punching_bag").unwrap();
+        assert_eq!(a.nodes.len(),15);
+        assert_eq!(a.edges.len(),23);
+        let pin=a.nodes.iter().find(|n| n.name=="Node12").unwrap();
+        assert_eq!(pin.flag("Fixed"),Some(true));
+        assert_eq!(pin.position(),Some([0.,335.005798339844,0.]));
+        assert_eq!(pin.number("Mass"),Some(9.375));
+        assert_eq!(pin.number("Attenuation"),Some(0.02));
+        let body=a.edges.iter().find(|e|e.name=="Body").unwrap();
+        assert_eq!(body.endpoints(),Some(["NBottom","NNeck"]));
+        assert_eq!(body.number("Length"),Some(185.));
+        let b=source_model("mdl_punch_bag_anniversity_skelet").unwrap();
+        assert_eq!(b.nodes.len(),17);
+        assert_eq!(b.edges.len(),40);
+        let pin=b.nodes.iter().find(|n|n.name=="PunchbagSkelet-Node12").unwrap();
+        assert_eq!(pin.flag("Fixed"),Some(true));
+        assert_eq!(pin.position(),Some([0.,335.005798339844,0.]));
+        assert_eq!(pin.flag("Collisible"),Some(false));
+        // Missing attributes remain missing, never acquire invented defaults.
+        assert_eq!(pin.attr("Attenuation"),None);
+    }
+    #[test]
+    fn exact_geometry_counts() {
+        let a=source_model("mdl_punching_bag").unwrap();
+        assert_eq!(a.figures.iter().filter(|e|e.attr("Type")==Some("Capsule")).count(),11);
+        let b=source_model("mdl_punch_bag_anniversity").unwrap();
+        assert_eq!(b.figures.iter().filter(|e|e.attr("Type")==Some("Triangle")).count(),622);
+        assert_eq!(b.figures.iter().filter(|e|e.attr("Type")==Some("Capsule")).count(),7);
+    }
+}
+//! Original APK dojo geometry and skeletons. Asset availability only;
 //! the native model selection and live controller are not yet bound.
 pub const STANDARD_SKELETON: &str = include_str!("../assets/original_training/mdl_skeleton_punching_bag.xml");
 pub const STANDARD_MODEL: &str = include_str!("../assets/original_training/mdl_punching_bag.xml");
@@ -45,7 +115,7 @@ def apply(root, apk):
             raise ValueError("Expected exactly one original metadata file")
         report=models(z,z.read(metadata[0]),dest)
     (dest/"manifest.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n",encoding="utf-8")
-    (root/"src/original_training_models.rs").write_text(RUST,encoding="utf-8")
+    (root/"src/original_training_models.rs").write_text(RUST+"\n"+generate(dest),encoding="utf-8")
     marker="pub mod original_training_models;"
     source=lib.read_text(encoding="utf-8")
     if marker not in source.splitlines():

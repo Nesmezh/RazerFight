@@ -8,6 +8,7 @@ from audit_original_rendering import Native, sha
 from dojo_model_decode import parameters, decode
 
 from original_training_models import models
+from original_training_native_trace import trace
 
 INTEREST = re.compile(r"dojo|punch.?bag|punching.?bag|training|practice|sparring|immortal|invincib|btn_enemy|btn_fighter", re.I)
 def methods_from_dump(path):
@@ -75,6 +76,9 @@ def main():
         elf=z.read("lib/arm64-v8a/libil2cpp.so")
         n=Native(elf,md)
         m=models(z,md,a.out)
+        controller=trace(n,methods_from_dump(a.dump))
+        (a.out/"original_training_controller.json").write_text(json.dumps(controller,indent=2),encoding="utf-8")
+        print("DOJO_CONTROLLER_ROOTS",json.dumps([{k:r[k] for k in ('address','label','metadata','sha256','direct_branches')} for r in controller['regions'] if r['depth']==0],ensure_ascii=True))
         level=z.read("assets/bin/Data/level3")
         scene=[]
         for o in UnityPy.load(level).objects:

@@ -8,6 +8,8 @@ on:
       - 'patches/dojo_model_decode.py'
       - 'patches/original_training_models.py'
       - 'patches/apply_original_training_models.py'
+      - 'patches/original_training_graph.py'
+      - 'patches/original_training_native_trace.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -83,28 +85,10 @@ jobs:
           p="$RUNNER_TEMP/rf-native"
           mkdir -p "$p/training-overlay/src"
           printf '// overlay fixture\n' > "$p/training-overlay/src/lib.rs"
-          python -m py_compile patches/original_training_models.py patches/apply_original_training_models.py
+          python -m py_compile patches/original_training_models.py patches/apply_original_training_models.py patches/original_training_graph.py patches/original_training_native_trace.py
           python patches/apply_original_training_models.py --apk "$p/SF2_mod.apk" --root "$p/training-overlay"
           python patches/apply_original_training_models.py --apk "$p/SF2_mod.apk" --root "$p/training-overlay"
-          test "$(grep -c '^pub mod original_training_models;
-        if: always()
-        run: |
-          python - <<'PY'
-          import base64, gzip, hashlib, os
-          from pathlib import Path
-          p=Path(os.environ["RUNNER_TEMP"])/"rf-native/training-report"
-          for file in sorted(p.glob("*")):
-              raw=file.read_bytes()
-              packed=base64.b64encode(gzip.compress(raw,mtime=0)).decode("ascii")
-              chunks=[packed[i:i+3000] for i in range(0,len(packed),3000)]
-              print(f"RF_REPORT_SHA256 {file.name} {hashlib.sha256(raw).hexdigest()} {len(chunks)}")
-              for i,chunk in enumerate(chunks,1):
-                  print(f"RF_REPORT_CHUNK {file.name} {i}/{len(chunks)} {chunk}")
-          PY
-      - name: Remove runner APK
-        if: always()
-        run: rm -f -- "$RUNNER_TEMP/rf-native/SF2_mod.apk"
- "$p/training-overlay/src/lib.rs")" = 1
+          test "$(grep -c '^pub mod original_training_models;$' "$p/training-overlay/src/lib.rs")" = 1
           for model in "$p/training-report/"*.xml; do
             cmp "$model" "$p/training-overlay/assets/original_training/$(basename "$model")"
           done
