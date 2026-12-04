@@ -281,6 +281,16 @@ regions=[
  ("WideScreenController.ShouldRenderBorders",0x30d03d0,0x3c,"e0fd6454fbba7a4ecbb71170c33f21e57382fed495bc4a90206add6142daeba9"),
  ("CPPLNBDPBGM.AJJONIOCIKI",0x34f29f4,0x1c,"1d06b3f8e7a85d82ef41380ad4c28b9aa320c89c3140a5b5333b1d5bd83efacd"),
  ("BJAHDOHJIKI.EEEJHDMDJBG",0x318a730,0x1a8,"e6bdb61678552d97638b4bc8a0c21766d37d1ce0379400d33bb3f8e1e2c11263"),
+ ("CPPLNBDPBGM.camera_pause_registration",0x34e5db8,0x94,"84bcd35d87556f6cd3b24f5874e0ba5f6a1476c45bf18ade2d6c4b9e818710cd"),
+ ("CPPLNBDPBGM.HKIAHGFHMIK",0x34f5eac,0x84,"45fea92ad1d0c7ca90be4843f1afe76edcb5d8202c2780858a17563bfd7314e1"),
+ ("CPPLNBDPBGM.OFHMJAKPEDJ",0x34e99f0,0x88,"c423a585a6400362563adf2bff85e98dd2c2cb9dc78d4dea3402301ef00ed46b"),
+ ("CPPLNBDPBGM.NAKIMBDKMKM",0x34eee70,0x3c,"df57d3239817da228ef6e688e9f8e0bffce1ef740a1ec4c72a60f5eada0d0a70"),
+ ("PreFight.OnFightPause",0x31e47fc,0x98,"c679afca0add8d9e6a9f67bfbdd8d73a631c9a50b151b00f7479fe4ab44ad04c"),
+ ("OBGKPOKNPBH.BAAJNFCFKFF",0x30bcce0,0x8c,"c0ae72def399768f76c7724e8685a85539788f806296acb3e653ad4319f6d404"),
+ ("CPPLNBDPBGM.PMOCNMLHJMA.camera_subscriptions",0x34eeb38,0xb4,"0239faf48408b352b267ecd0be537cd46cf5ca3c80826ac9f5bdb3b6b8684eaf"),
+ ("PNKMEDPCHND.ZoomEffect_constructor",0x3339c24,0x40,"9d8b1b6b27b667a9d542748ac05414db5f4887c069b41cfd44c2718cf9863c08"),
+ ("PNKMEDPCHND.ShakeScreen_constructor",0x3339ee4,0x40,"60794047a0d71e76cb96efada7506c28b98ba5c7b2624964b04c99ceef9cfc68"),
+ ("FCIPHNGCHFF.ALMCELPPLOF",0x334fa58,0xe8,"709b69fc4fd0061a588a8393c83bcdd97eda136705bf174f57a7673461c66999"),
  ("CPPLNBDPBGM.BHEHPMNFPNL",0x34e86e4,0x24c,"beb40658d86bb51ba011ef9e170a64fd356f89044a25f14895ec0deb03e7f8e5"),
  ("CPPLNBDPBGM.NMEHCCCFLHG.effect_selection",0x34f44c4,0x70,"a7f6b14dc499134afcaf1167e9fd68b6bd14e228620c73e7731e0894b13b98a5"),
  ("CPPLNBDPBGM.NMEHCCCFLHG.critical_pair",0x34f4238,0x24,"e5a66e339b33220f115d9e7ead669f7409ec0300c7d64064fa0dc1fa939d5d17"),
@@ -351,6 +361,20 @@ sections=list(zip(header[2::2],header[3::2]))
 def metadata_literal(i):
     n,o=struct.unpack_from("<II",metadata,sections[0][0]+i*8)
     return metadata[sections[1][0]+o:sections[1][0]+o+n].decode("utf-8")
+assert metadata_literal(12029)=="ShakeScreen"
+assert metadata_literal(15364)=="ZoomEffect"
+assert metadata_literal(15365)=="ZoomScale"
+assert metadata_literal(5668)=="EffectTime"
+for address,target,token in [
+    (0x40e1b10,0x41d5bd8,0x6000c09b),
+    (0x40e1b38,0x41d5c18,0x6000c001),
+    (0x40d3c88,0x42164e8,0xa0005dfb),
+    (0x40d3c98,0x421cd08,0xa0007809),
+    (0x40d43b0,0x421cd10,0xa000780b),
+    (0x40be1a0,0x4209e40,0xa0002c49),
+]:
+    assert struct.unpack("<Q",native_bytes(address,8))[0]==target
+    assert struct.unpack("<Q",native_bytes(target,8))[0]==token
 assert metadata_literal(4932)=="CriticalHit"
 assert metadata_literal(7062)=="HeadHit"
 assert metadata_literal(12046)=="Shock"
@@ -934,7 +958,7 @@ for row in hit_rows:
 s+="];\n"
 s+=r'''
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub(super) enum HitKind{CriticalHit,HeadHit,Shock}
+pub(super) enum HitKind{CriticalHit,HeadHit,Shock,Authored}
 #[derive(Clone,Copy,Debug)]
 pub(super) struct HitEffect{
  pub kind:HitKind,pub pause:i32,pub duration:i32,
@@ -943,7 +967,7 @@ pub(super) struct HitEffect{
 /// The native selector enumerates the source list; no synthetic priority.
 pub(super) fn select_hit_effect(critical:bool,head:bool,shock:bool)->Option<HitEffect>{
  SOURCE_HIT_EFFECTS.iter().copied().find(|row|match row.kind{
-  HitKind::CriticalHit=>critical,HitKind::HeadHit=>head,HitKind::Shock=>shock,
+  HitKind::CriticalHit=>critical,HitKind::HeadHit=>head,HitKind::Shock=>shock,HitKind::Authored=>false,
  })
 }
 /// CPPLNBDPBGM.NMEHCCCFLHG: preserve the recovered raw flag predicate.
@@ -1252,11 +1276,161 @@ native["special_effect_evidence"]["world_factor"]={"source":"KJEHICIEGHP.LGINOIL
 native["special_effect_evidence"]["runtime_adapter"]="Android densityDpi via JNI; existing confirmed practice impact notifications mapped to native hit-effect selector, screen displacement converted to Bevy orthographic units. No Final-to-Critical alias. Native event registrations, exact pause logic and zoom-event producer remain pending."
 native["special_effect_evidence"]["fullscreen"]="Android immersive cutout-capable window; full logical menu root; original image aspect preserved. Device verification and cutout control layout still pending."
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
+
+# Exact source animation camera actions. The native action parser recognizes
+# ShakeScreen and ZoomEffect; event-only and conditional rows are kept in the
+# audit, not fired from an unrelated move. Reused clips are not identities.
+moves_xml=R/"source_data/config/animations/moves.xml"
+assert sha(moves_xml)=="9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
+from collections import defaultdict
+variants=defaultdict(list)
+camera_action_audit=[]
+for move in ET.parse(moves_xml).getroot().find("Moves"):
+    name=move.get("Name","");clip=Path(move.get("FileName","")).stem.lower()
+    if not name or not clip:continue
+    rows=[]
+    for action in move.findall("Actions/*"):
+        if action.tag not in ("ZoomEffect","ShakeScreen"):continue
+        row={"move":name,"clip":clip,"tag":action.tag,"attrs":dict(action.attrib)}
+        camera_action_audit.append(row)
+        allowed={"Frame","EffectTime","ZoomScale"} if action.tag=="ZoomEffect" else {"Frame","EffectTime","PauseTime","AmplitudeX","AmplitudeY","FrequencyX","FrequencyY"}
+        if set(action.attrib)!=allowed or len(action)!=0:continue
+        try:
+            v={"frame":int(action.get("Frame")),"duration":int(action.get("EffectTime")),
+               "pause":None,"amplitude":None,"frequency":None,"zoom":None}
+            if action.tag=="ZoomEffect":v["zoom"]=float(action.get("ZoomScale"))
+            else:
+                v["pause"]=int(action.get("PauseTime"))
+                v["amplitude"]=[float(action.get("Amplitude"+i)) for i in ("X","Y")]
+                v["frequency"]=[float(action.get("Frequency"+i)) for i in ("X","Y")]
+        except (ValueError,TypeError):continue
+        if v["frame"]>0 and v["duration"]>0:rows.append(v)
+    variants[name+"|"+clip].append(rows)
+actions={k:v[0] for k,v in variants.items() if v[0] and all(x==v[0] for x in v)}
+assert any(any(a["zoom"] is not None for a in v) for v in actions.values())
+assert any(any(a["amplitude"] is not None for a in v) for v in actions.values())
+save(D/"dojo_camera_actions.json",actions)
+save(R/"analysis/dojo_camera_actions_report.json",{
+ "source_sha256":sha(moves_xml),"rows":camera_action_audit,
+ "direct_frame_actions":sum(map(len,actions.values())),
+ "live_scope":"autumn practice; actual native reported frame and exact move + clip identity",
+ "not_bound":"conditional, inherited, non-frame and unresolved special/child-model events"})
+# Distinguish impact pause from the user Pause screen. Native registration
+# event 0 clears simulation flag +0x62, event 1 restores it. Camera stage
+# continues under the independent +0x61 flag.
+p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
+s=replace(s," pub(crate) pixels:[f32;2],"," pub(crate) pixels:[f32;2],\n paused:bool,\n pub(crate) requested_scale:f32,\n last_frame:[Option<(&'static str,&'static str,i32,u32)>;2],")
+s=replace(s,"self.pixels=f.shake;self.effect.after_frame();","self.pixels=f.shake;self.paused=f.pause_active;self.requested_scale=f.requested_scale;self.effect.after_frame();")
+s=replace(s," display:Res<crate::android::DisplayMetrics>){\n let dojo=session.training", " display:Res<crate::android::DisplayMetrics>,lib:Option<Res<crate::assets::Library>>){\n let dojo=session.training")
+s=replace(s,"if !dojo||!session.battle_visible(){fight.cinematic.dojo_impact=Default::default();return;}\n if session.active(){fight.cinematic.dojo_impact.tick(&display);}",
+"""if !dojo||!session.battle_visible()||!fight.ready{fight.cinematic.dojo_impact=Default::default();return;}
+ if session.active(){
+  let f=&mut *fight;
+  if !f.cinematic.dojo_impact.paused{
+   if let Some(lib)=lib{
+    let p0=crate::physics::current_world(&f.actors[0],&lib)[54].truncate();
+    let p1=crate::physics::current_world(&f.actors[1],&lib)[54].truncate();
+    let pair_distance=p0.distance(p1);
+    let automatic=if display.physical.min_element()>0.{
+     Some(native_camera::automatic_scale(display.physical.x/display.physical.y*data().world[1],pair_distance))
+    }else{None};
+    for (i,a) in f.actors.iter().enumerate(){f.cinematic.dojo_impact.observe(i,a,automatic);}
+   }
+  }
+  f.cinematic.dojo_impact.tick(&display);
+ }""")
+s+=r'''
+#[derive(Clone,Copy,Debug,Deserialize)]
+struct CameraAction{frame:i32,duration:i32,pause:Option<i32>,amplitude:Option<[f32;2]>,frequency:Option<[f32;2]>,zoom:Option<f32>}
+fn camera_actions(name:&str,clip:&str)->&'static [CameraAction]{
+ static DATA:OnceLock<std::collections::BTreeMap<String,Vec<CameraAction>>>=OnceLock::new();
+ DATA.get_or_init(||serde_json::from_str(include_str!("../assets/data/dojo_camera_actions.json")).expect("source camera frame actions"))
+  .get(&format!("{name}|{clip}")).map(Vec::as_slice).unwrap_or(&[])
+}
+fn new_frame(previous:Option<(&str,&str,i32,u32)>,current:(&str,&str,i32,u32))->bool{
+ previous.is_none_or(|(name,clip,index,age)|name!=current.0||clip!=current.1||index!=current.2||age>current.3)
+}
+impl DojoImpact{
+ fn observe(&mut self,owner:usize,a:&crate::core::Actor,automatic:Option<f32>){
+  let current=crate::physics::source_move(a).zip(crate::physics::native_event_index(a))
+   .map(|(name,index)|(name,a.clip(),index,a.anim.tick));
+  let old=self.last_frame[owner];self.last_frame[owner]=current;
+  let Some((name,clip,index,age))=current else{return;};
+  if !new_frame(old,(name,clip,index,age)){return;}
+  for row in camera_actions(name,clip).iter().filter(|r|r.frame==index){
+   if let Some(zoom)=row.zoom{
+    if let Some(scale)=automatic{self.effect.start_zoom(row.duration,zoom,scale);}
+   }else if let (Some(pause),Some(amplitude),Some(frequency))=(row.pause,row.amplitude,row.frequency){
+    self.effect.start_hit(Some(native_camera::HitEffect{kind:native_camera::HitKind::Authored,pause,duration:row.duration,amplitude,frequency}));
+   }
+  }
+ }
+ pub(crate) fn held(&self)->bool{self.paused}
+ pub(crate) fn zoom_height(&self,aspect:f32)->Option<f32>{
+  if self.requested_scale<=0.||!aspect.is_finite()||aspect<=0.{return None;}
+  let d=data();let c=d.camera.as_ref()?;
+  let p=native_camera::projection(aspect,1.,d.world[0],d.world[1],d.floor);
+  let min=native_camera::min_scale(p.nominal_scale,d.world[0],c.max_width);
+  Some(d.world[1]/self.requested_scale.max(min).max(p.nominal_scale))
+ }
+}
+pub fn practice_simulation_enabled(f:Res<crate::core::Fight>,s:Res<crate::campaign::Session>)->bool{
+ let dojo=s.training&&s.stage.is_none()&&s.arena.as_deref().is_none_or(|id|matches!(id,"dojo"|"autumn"));
+ !dojo||!s.active()||!f.ready||!f.cinematic.dojo_impact.held()
+}
+#[cfg(test)]mod native_camera_event_live_tests{
+ use super::*;
+ #[test]fn source_action_identity_and_repeated_frame(){
+  let k=camera_actions("KiboAbilityStartPlayerHit","ability_kibo_player_active");
+  assert!(k.iter().any(|a|a.frame==20&&a.duration==120&&a.zoom==Some(0.4)));
+  assert!(k.iter().any(|a|a.frame==62&&a.duration==45&&a.amplitude==Some([5.,10.])));
+  assert!(camera_actions("Unknown","ability_kibo_player_active").is_empty());
+  assert!(!new_frame(Some(("m","c",20,42)),("m","c",20,43)));
+  assert!(new_frame(Some(("m","c",20,42)),("m","c",20,1)));
+  assert!(new_frame(Some(("m","c",20,42)),("m","c",21,43)));
+ }
+ #[test]fn fixed_pause_releases_without_advancing_models(){
+  let mut d=DojoImpact::default();
+  let display=crate::android::DisplayMetrics::default();
+  d.record(crate::cinematic::Impact::Critical);d.tick(&display);assert!(d.held());
+  let mut skipped=0;while d.held(){skipped+=1;d.tick(&display);assert!(skipped<=31);}
+  assert_eq!(skipped,30);
+  d.record(crate::cinematic::Impact::Head);d.tick(&display);assert!(!d.held());
+ }
+}
+'''
+p.write_text(s,encoding="utf-8")
+p=R/"src/cinematic.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"if dojo_practice&&display.density_dpi.is_some()&&display.physical.y>0.{\n    let [x,y]=f.cinematic.dojo_impact.pixels;\n    rig.shake=Vec2::new(x,y)*(rig.height/display.physical.y);\n   }\n   clock.set_relative_speed(if s.active(){speed}else{1.});", """if dojo_practice{
+    if let Some(height)=f.cinematic.dojo_impact.zoom_height(aspect){
+     rig.height=height;rig.width=height*aspect;
+    }
+    if f.cinematic.dojo_impact.held(){rig.alpha=1.;}
+    rig.shake=Vec2::ZERO;
+    if display.physical.y>0.{
+     let [x,y]=f.cinematic.dojo_impact.pixels;
+     rig.shake=Vec2::new(x,y)*(rig.height/display.physical.y);
+    }
+    // Never slow the fixed clock: the model-step gate stops simulation
+    // while the camera counters continue at 60 Hz.
+    speed=1.;
+   }
+   clock.set_relative_speed(if s.active(){speed}else{1.});""")
+p.write_text(s,encoding="utf-8")
+patch("src/lib.rs","(core::tick,menu_preview::fixed_home_preview,original_dojo::fixed_practice_effects).chain()",
+      "(core::tick.run_if(original_dojo::practice_simulation_enabled),menu_preview::fixed_home_preview,original_dojo::fixed_practice_effects).chain()")
+native["special_effect_evidence"]["runtime_pause"]={
+ "pause_start":"CPPLNBDPBGM.HKIAHGFHMIK (event 0) clears +0x62",
+ "pause_end":"CPPLNBDPBGM.OFHMJAKPEDJ (event 1) sets +0x62",
+ "tick":"CPPLNBDPBGM.NAKIMBDKMKM updates simulation when +0x62, camera when +0x61",
+ "adapter":"fixed core simulation gate only in autumn practice; camera timers continue, no relative-speed hitstop"}
+native["special_effect_evidence"]["runtime_frame_actions"]={"direct_action_rows":sum(map(len,actions.values())),"source":"moves.xml","identity":"move + clip + native reported index","remaining":"unsupported source controllers, event-only/conditional/inherited actions and live comparison"}
+save(R/"analysis/autumn_dojo_native_evidence.json",native)
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
- "limitations":["Home animation, live COM/NPivot and synthetic follow history advance in FixedUpdate. Native mode weights and attenuation transitions are recovered. Home still supplies a single live COM rather than the original two-live-model midpoint; native special-effect selection, timers and device factors are recovered; autumn practice hit notifications now feed the native shake adapter. Native event registration, zoom producer, pause behavior and device-level fullscreen verification remain unresolved.",
+ "limitations":["Home animation, live COM/NPivot and synthetic follow history advance in FixedUpdate. Native mode weights and attenuation transitions are recovered. Home still supplies a single live COM rather than the original two-live-model midpoint; native special-effect selection, timers and device factors are recovered; autumn practice hit notifications now feed the native shake adapter. Direct native frame actions and fixed simulation pause are connected in autumn practice. Conditional/inherited/child events and device-level verification remain unresolved.",
  "Training camera uses the existing reconstructed controller at original scale, not a fully decoded DojoScene camera.",
  "Particle source curves and textures reused; native RNG, projection and Unity renderer behavior still require verification."]}
 save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
-print("Autumn Home: four original leaf controllers; fixed-tick COM/NPivot and synthetic follow history, source mode weights; two-model midpoint and special events pending.")
+print("Autumn Home: four original leaf controllers; fixed-tick COM/NPivot and synthetic follow history, source mode weights; two-model Home midpoint and non-frame special events pending.")
