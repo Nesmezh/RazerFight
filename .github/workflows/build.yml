@@ -472,7 +472,7 @@ jobs:
       - name: Complete original throw conditions, pair Align and Titan controller
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
-        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_complete_throw_controller.py"
+        run: python3 -m py_compile "$GITHUB_WORKSPACE/patches/apply_native_complete_throw_controller.py" && python3 "$GITHUB_WORKSPACE/patches/apply_native_complete_throw_controller.py"
       - name: Recover source Chaos System time action handlers
         if: steps.prepare.outputs.ready == 'true' && inputs.experimental_chaos == true
         working-directory: ${{ steps.prepare.outputs.dir }}
