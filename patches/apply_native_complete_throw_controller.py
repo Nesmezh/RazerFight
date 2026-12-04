@@ -316,7 +316,7 @@ pub(crate) fn end_frame(name:&str)->Option<usize>{db().rules.iter().find(|r|r.na
 # Native Align runtime: evaluate source-local selectors, the complete 67-node
 # rig, mirror counterpart indices, wall-side strings, Animation +0xf0 and
 # symbolic offsets through the already-recovered native evaluator.
-(R/"src/original_throw_alignment.rs").write_text(r'''//! Live paired-throw Align execution in native model coordinates.
+(R/"src/original_throw_alignment.rs").write_text(r'''//! Live paired-throw Align execution in the shared world-pose coordinate space.
 use bevy::prelude::Vec3;
 use crate::core::Actor;
 #[derive(Clone,Copy,Debug,Default)]
