@@ -555,6 +555,17 @@ edit("src/input.rs",input_patch)
 
 # Replace the previous two-case hard-coded throw controller with source Move
 # selection, exact PlayAnimation frame, and the same prepared pair Align plan.
+def replace_column_zero_block(s,header,replacement):
+    # The preceding source generator emits this function/module with its
+    # closing brace alone at column zero; nested blocks are indented.
+    # Refuse unexpected formatting rather than cut into the next function.
+    pattern=re.compile(r"(?m)^"+re.escape(header)+r"[^\n]*\n[\s\S]*?^\}[ \t]*(?=\r?$)")
+    matches=list(pattern.finditer(s))
+    if len(matches)!=1:
+        raise RuntimeError(f"Expected exactly one complete block for {header!r}, found {len(matches)}")
+    match=matches[0]
+    return s[:match.start()]+replacement.rstrip("\n")+s[match.end():]
+
 def core(s):
     s=rep(s,"fn source_throw_pair(clip:&str)->Option<(&'static str,&'static str,usize,usize)>{\n match clip{\n  \"throw_forward_a\"=>Some((\"throw_forward_v\",\"ThrowForwardV\",3,2)),\n  \"armed_throw_forward_a\"=>Some((\"armed_throw_forward_v\",\"ThrowForwardV\",3,2)),\n  \"throw_through_the_back_a\"=>Some((\"throw_through_the_back_v\",\"ThrowThroughTheBackV\",7,3)),\n  \"armed_throw_through_the_back_a\"=>Some((\"armed_throw_through_the_back_v\",\"ThrowThroughTheBackV\",7,3)),\n  _=>None,\n }\n}",
       "fn source_throw_pair(clip:&str)->Option<crate::original_throw_controller::PairSpec>{crate::original_throw_controller::pair_for_clip(clip)}")
@@ -575,11 +586,6 @@ def core(s):
  true
 }'''+s[end:]
     # Replace the trigger body, retaining its exact event dispatcher.
-    start=s.index("fn throw_pair_trigger(");end=s.index("\n",s.index("}\"\"\"",start)) if "\"\"\"" in s[start:] else -1
-    # Current source generator stores core as a raw triple-quoted block; replace
-    # the complete function up to its closing raw-string delimiter.
-    close=s.index("\n#[cfg(test)]mod source_throw_pair_controller_tests",start)
-    old=s[start:close+2]
     new=r'''fn throw_pair_trigger(a:&mut Actor,b:&mut Actor){
  if a.anim.action!=Move::Throw||b.anim.action!=Move::Thrown||
     !b.reaction.is_some_and(|(action,_,name)|action==Move::Thrown&&name=="ThrowWait"){return;}
@@ -591,9 +597,8 @@ def core(s):
   b.motion.pair_alignment=Some(crate::original_throw_alignment::resolve(b,a).unwrap_or_default());
  }
 }'''
-    s=s[:start]+new+"\n"+s[close:]
-    test_start=s.index("#[cfg(test)]mod source_throw_pair_controller_tests")
-    s=s[:test_start]+r'''#[cfg(test)]mod source_throw_pair_controller_tests{
+    s=replace_column_zero_block(s,"fn throw_pair_trigger(",new)
+    new_tests=r'''#[cfg(test)]mod source_throw_pair_controller_tests{
  use super::*;
  #[test]fn play_animation_dispatch_is_exactly_one_based(){
   assert!(!source_pair_event_due(1,2));assert!(source_pair_event_due(2,2));
@@ -627,6 +632,7 @@ def core(s):
  }
 }
 '''
+    s=replace_column_zero_block(s,"#[cfg(test)]mod source_throw_pair_controller_tests{",new_tests)
     # Preserve the source event dispatch on every fixed tick and do not
     # reapply any compatibility positioning after the Align plan is stored.
     # Keep the actual existing arbitration (including previous source/AI
@@ -644,6 +650,10 @@ def core(s):
     if n!=1: raise RuntimeError(f"Expected one Titan start call, found {n}")
     s=rep(s,"a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;",
       "a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;a.motion.pair_alignment=None;")
+    if s.count("pub fn tick(")!=1 or s.count("fn throw_damage(")!=1:
+        raise RuntimeError("Core transformation removed or duplicated a live gameplay function")
+    if s.count("mod source_throw_pair_controller_tests{")!=1:
+        raise RuntimeError("Core transformation removed or duplicated paired throw tests")
     return s
 edit("src/core.rs",core)
 

@@ -68,6 +68,12 @@ jobs:
       PACK_MANIFEST: RazerFight_Rust_0.20.0-preview39_SHA256SUMS.txt
     steps:
       - uses: actions/checkout@v4
+      - name: Preflight source overlay syntax and throw integration regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m compileall -q patches
+          python3 patches/test_throw_overlay_preflight.py
       - name: Prune stale Actions artifacts and preserve the latest APK
         if: github.event_name != 'pull_request'
         continue-on-error: true
