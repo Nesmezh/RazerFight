@@ -380,10 +380,11 @@ pub(crate) fn resolve(owner:&Actor,other:&Actor)->Option<Plan>{
   &crate::original_transition_xml::Tables::NativeOwnerAbsent)?;
  if !aligned.translation.is_finite(){return None}
  let named=if let Some(i)=row.shift_model_index{
-  let f=source_frames.get(i)?.to_owned()+aligned.translation;
-  let current=target_pose.as_ref().and_then(|p|p.get(i)).copied()?;
-  let previous=crate::physics::native_pair_alignment_previous_pose(target_actor)?.get(i).copied()?;
-  Some(crate::original_entry_alignment::named_node_deltas(f,current,previous))
+  if let (Some(f),Some(current),Some(previous))=(source_frames.get(i).copied(),
+      target_pose.as_ref().and_then(|p|p.get(i)).copied(),
+      crate::physics::native_pair_alignment_previous_pose(target_actor).and_then(|p|p.get(i).copied())){
+   Some(crate::original_entry_alignment::named_node_deltas(f+aligned.translation,current,previous))
+  }else{None}
  }else{None};
  Some(Plan{translation:aligned.translation,named})
 }
