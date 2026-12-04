@@ -5248,3 +5248,81 @@ s=replace(s,"pub fn fixed_autumn_leaves(session:Res<Session>,mut clock:ResMut<Au
 s=replace(s," let home=session.screen==crate::campaign::Screen::Home;",
     " if !quality.particles_allowed(){\n  clock.home_ticks=0;clock.home_active=false;\n  if let Some(mut scene)=scene{scene.autumn_ticks=0;}\n  return;\n }\n let home=session.screen==crate::campaign::Screen::Home;")
 p.write_text(s,encoding="utf-8")
+
+# User-authorized visual comparison only. Keep the strict native contract
+# and old local-depth switch OFF; a separately named experiment uses real
+# GPU depth rasterization of fully opaque, source-verified art rectangles.
+# The depth-writer classification and runtime camera are NOT native-proven.
+home_depth_manifest["experimental_home_depth_enabled"]=True
+home_depth_manifest["experimental_home_depth_policy"]="Explicit comparison mode: actual GPU Depth32Float, source local Z and fully opaque original art. Proxy occluders are not verified Unity depth writers. Strict original contract remains disabled."
+save(D/"autumn_home_depth_source.json",home_depth_manifest)
+p=R/"src/autumn_leaf_depth.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"    port_local_depth_enabled:bool,\n    native_camera:",
+    "    port_local_depth_enabled:bool,\n    #[serde(default)] experimental_home_depth_enabled:bool,\n    native_camera:")
+s=replace(s,"    if !quality.soft_requested()||!caps.supports(size,1,false){*frame=HomeDepthFrame::default();return;}",
+    "    if !caps.supports(size,1,false)||(!quality.soft_requested()&&!source.experimental_home_depth_enabled){*frame=HomeDepthFrame::default();return;}")
+s=replace(s,"        if !source.opaque_draw_list_verified||!source.native_opaque_assignment_verified{return None;}",
+    "        if !quality.soft_requested()||!source.opaque_draw_list_verified||!source.native_opaque_assignment_verified{return None;}")
+s=replace(s,"    if !source.port_local_depth_enabled{frame.port_layers.clear();return;}",
+    "    if !source.experimental_home_depth_enabled{frame.port_layers.clear();return;}")
+# A clear-only pass is visually identical to the normal material. Avoid
+# unnecessary allocations and preserve ordinary leaves in that case.
+s=replace(s,"        let image=match frame.port_layers.get(&layer_id).filter(|r|r.capture.size==size){",
+    "        if triangles.is_empty()||!valid_opaque_triangles(&triangles){frame.port_layers.remove(&layer_id);continue;}\n        let image=match frame.port_layers.get(&layer_id).filter(|r|r.capture.size==size){")
+# Do not hide a normal leaf until a GPU pass has actually produced its
+# particular target. Share readiness between main and render worlds.
+s=replace(s,"struct HomeDepthPipeline(CachedRenderPipelineId);",
+r'''struct HomeDepthPipeline(CachedRenderPipelineId);
+#[derive(Resource,Default,Clone)]
+struct HomeDepthReady(std::sync::Arc<std::sync::Mutex<std::collections::HashSet<bevy::asset::AssetId<Image>>>>);
+impl HomeDepthReady{
+    fn contains(&self,image:&Handle<Image>)->bool{
+        self.0.lock().map(|ids|ids.contains(&image.id())).unwrap_or(false)
+    }
+    fn mark(&self,image:&Handle<Image>){
+        if let Ok(mut ids)=self.0.lock(){ids.insert(image.id());}
+    }
+    fn retain_frame(&self,frame:&HomeDepthFrame){
+        if let Ok(mut ids)=self.0.lock(){
+            ids.retain(|id|frame.capture.as_ref().is_some_and(|c|c.image.id()==*id)||
+                frame.port_layers.values().any(|l|l.capture.image.id()==*id));
+        }
+    }
+}''')
+s=replace(s,"app.init_resource::<LocationQualityFlags>().init_resource::<OriginalQualitySelection>()",
+    "app.init_resource::<HomeDepthReady>().init_resource::<LocationQualityFlags>().init_resource::<OriginalQualitySelection>()")
+s=replace(s,"        app.world_mut().insert_resource(caps);\n        if let Some(render)=app.get_sub_app_mut(RenderApp){\n            render.world_mut().insert_resource(caps);",
+    "        app.world_mut().insert_resource(caps);\n        let ready=app.world().resource::<HomeDepthReady>().clone();\n        if let Some(render)=app.get_sub_app_mut(RenderApp){\n            render.world_mut().insert_resource(caps);\n            render.world_mut().insert_resource(ready);")
+s=replace(s,"    frame:Res<HomeDepthFrame>,mut materials:ResMut<Assets<HomeSoftLeafMaterial>>,",
+    "    frame:Res<HomeDepthFrame>,ready:Res<HomeDepthReady>,mut materials:ResMut<Assets<HomeSoftLeafMaterial>>,")
+s=replace(s,"    for (entity,leaf,mut image,visibility,existing) in &mut leaves{",
+    "    ready.retain_frame(&frame);\n    for (entity,leaf,mut image,visibility,existing) in &mut leaves{")
+s=replace(s,"            home_material_parameters(&frame,leaf.source_slot(),size)",
+    "            home_material_parameters(&frame,leaf.source_slot(),size).filter(|(_,depth)|ready.contains(depth))")
+# Mark the target only after issuing the pass, not after allocation.
+needle="                pass.draw(0..vertices.len() as u32,0..1);\n            }\n        }"
+s=replace(s,needle,"                pass.draw(0..vertices.len() as u32,0..1);\n            }\n            drop(pass);\n            if let Some(ready)=world.get_resource::<HomeDepthReady>(){ready.mark(&capture.image);}\n        }")
+s+=r'''
+#[cfg(test)]mod experimental_home_depth_tests{
+    use super::*;
+    #[test]fn experiment_does_not_claim_native_activation(){
+        let source=source_home_depth();
+        assert!(source.experimental_home_depth_enabled);
+        assert!(!source.port_local_depth_enabled);
+        assert!(!source.native_opaque_assignment_verified);
+        assert!(!OriginalQualitySelection::default().soft_requested());
+    }
+    #[test]fn no_gpu_pass_no_soft_material(){
+        let ready=HomeDepthReady::default();
+        let image:Handle<Image>=Handle::default();
+        assert!(!ready.contains(&image));
+        ready.mark(&image);
+        assert!(ready.contains(&image));
+        ready.retain_frame(&HomeDepthFrame::default());
+        assert!(!ready.contains(&image));
+    }
+}
+'''
+p.write_text(s,encoding="utf-8")
+depth_contract["gpu_bridge"]["experimental_home"]="User-authorized GPU comparison mode. Source orange material only, original local Z, fully opaque source art proxies, adapter and viewport checks, normal leaves until depth target rendered. Native material assignment, quality selection and absolute camera unverified."
+save(D/"autumn_leaf_depth_contract.json",depth_contract)
