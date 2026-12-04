@@ -676,6 +676,54 @@ def collect_native(z, out):
     for row in capability_regions:emit("RF_UNITY_CAPABILITY_REGION",row)
     for site in (0xa062dc,0xa723e4):
         for row in [v for v in enclosing if v["writer"]==hex(site)][:8]:emit("RF_UNITY_CAPABILITY_ENTRY",row)
+    # Resolve actual extension names from the original GL capability
+    # table. The indexed pointer table is read from the ELF, never from
+    # a guessed enum in another version of Unity.
+    gl_indices=[0x9b,0x1c]
+    # Include every immediate argument in the local depth capability
+    # branch, preserving the original index and query kind.
+    ins=list(detail_cs.disasm(unity_read(0xa06260,0x80),0xa06260))
+    for i,j in zip(ins,ins[1:]):
+        if i.mnemonic=="mov" and i.op_str.startswith("w0, #") and j.mnemonic=="bl" and j.op_str=="#0xa17c44":
+            gl_indices.append(int(i.op_str.split("#")[1],0))
+    gl_table=[]
+    for index in sorted(set(gl_indices)):
+        slot=0x1150730+8*index
+        try:
+            ptr=struct.unpack("<Q",unity_data(slot,8))[0]
+            raw=unity_data(ptr,192).split(b"\x00",1)[0]
+            if not raw or any(v<32 or v>=127 for v in raw):raise ValueError("unresolved literal")
+            gl_table.append({"index":index,"slot":hex(slot),"pointer":hex(ptr),"name":raw.decode("ascii")})
+        except (ValueError,struct.error):
+            gl_table.append({"index":index,"slot":hex(slot),"name":None})
+    # Recover direct argument provenance for the backend A writer.
+    provenance_windows=[
+        (0xa02eb0,0x180,"gl_backend_caller"),(0xa0330c,0x100,"gl_backend_entry"),
+        (0xa06230,0x100,"gl_depth_flag_expression"),(0xa064d0,0x100,"gl_version_alternate"),
+        (0xa09350,0x100,"gl_extension_alternate"),(0xa17c74,0x20,"gl_extension_name_accessor"),
+        (0xa713e0,0x6c,"backend_B_caller"),(0xa7144c,0xc0,"backend_B_entry"),
+        (0xa72380,0x90,"backend_B_depth_flag_expression"),(0xa62750,0x20,"backend_B_query_accessor")]
+    provenance=[]
+    for addr,size,label in provenance_windows:
+        raw=unity_read(addr,size)
+        provenance.append({"label":label,"address":hex(addr),"sha256":sha(raw),
+            "assembly":[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in n.cs.disasm(raw,addr)]})
+    # Collect writes to the extension bitset itself, including word stores.
+    extension_slots=[{"va":hex(0x1202f88+4*i)} for i in range(6)]
+    extension_access=engine_depth_indirect_refs(unity_view,extension_slots,detail_cs,global_access=True)
+    for row in extension_access["references"]:
+        pc=int(row["pc"],16)
+        try:raw=unity_read(pc-0x40,0xc0)
+        except ValueError:continue
+        row["context"]=[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in n.cs.disasm(raw,pc-0x40)]
+    backend_report={"gl_extension_table":gl_table,"regions":provenance,
+        "extension_bitset_accesses":extension_access,"global_base_proven":False,
+        "device_feature_mapping_verified":False}
+    save(out/"unity_depth_backend_provenance.json",backend_report)
+    emit("RF_GL_DEPTH_EXTENSIONS",gl_table)
+    for row in provenance:emit("RF_DEPTH_BACKEND_PROVENANCE",row)
+    emit("RF_GL_EXTENSION_ACCESS_COUNT",len(extension_access["references"]))
+    for row in extension_access["references"][:40]:emit("RF_GL_EXTENSION_ACCESS",row)
     depth_tokens={}
     for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
         depth_tokens[label]={}
