@@ -49,8 +49,9 @@ fn facing(a:&Actor)->i32{crate::physics::native_pair_alignment_facing(a)}
 fn frame2(a:&Actor)->Option<Vec<Vec3>>{
  let name=crate::physics::source_move(a)?;
  let spec=crate::original_regular_transition::spec(name,a.clip())?;
- let index=spec.first.checked_sub(1)?;
- let (_,raw)=crate::original_absolute_pose::raw_frame(a.clip(),index)?;
+ // The native working list has two seed slots; list frame 2 is the
+ // authored FirstFrame itself (FirstFrame is a raw zero-based source index).
+ let (_,raw)=crate::original_absolute_pose::raw_frame(a.clip(),spec.first)?;
  Some(crate::physics::native_pair_alignment_world_frame(a,raw))
 }
 /// Return the native Align translation for this Move, resolving only explicit
@@ -85,6 +86,19 @@ pub(crate) fn shift_for(owner:&Actor,other:&Actor)->Option<Vec3>{
   crate::physics::apply_native_pair_alignment_shift(&mut a,Vec3::new(2.,3.,4.));
   assert_eq!(crate::physics::native_pair_alignment_root(&a),Vec3::new(2.,3.,4.));
   assert_eq!(crate::physics::native_pair_alignment_pose(&a).unwrap()[18],Vec3::new(2.,3.,4.));
+ }
+ #[test]fn frame_two_resolves_the_exact_authored_first_frame(){
+  for (clip,name,first) in [
+   ("throw_forward_a","ThrowForward",2usize),
+   ("throw_through_the_back_a","ThrowThroughTheBack",3usize),
+   ("throw_forward_v","ThrowForwardV",3usize),
+   ("throw_through_the_back_v","ThrowThroughTheBackV",7usize)]{
+   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+   a.react(crate::animation::Move::Throw,Some((clip,name)));
+   let got=frame2(&a).unwrap();
+   let (_,raw)=crate::original_absolute_pose::raw_frame(clip,first).unwrap();
+   assert_eq!(got,crate::physics::native_pair_alignment_world_frame(&a,raw));
+  }
  }
  #[test]fn actor_references_accept_only_me_and_enemy(){
   let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
