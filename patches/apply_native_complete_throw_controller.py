@@ -329,7 +329,7 @@ fn frame2(a:&Actor)->Option<Vec<Vec3>>{
  let clip=crate::physics::source_data_clip(a);
  let spec=crate::original_regular_transition::spec(name,clip)?;
  let (_,raw)=crate::original_absolute_pose::raw_frame(clip,spec.first)?;
- Some(raw)
+ Some(crate::physics::native_pair_alignment_world_frame(a,raw))
 }
 fn node_index(a:&Actor,part:&str,len:usize)->Option<usize>{
  let normal=crate::original_transition_xml::standard_node(part).map(|x|x as i32).unwrap_or(-1);
@@ -406,11 +406,11 @@ def physics(s):
     s=rep(s,"native_regular:Option<crate::original_regular_transition::Regular>, planned_event:",
       "native_regular:Option<crate::original_regular_transition::Regular>, pub(crate) pair_alignment:Option<crate::original_throw_alignment::Plan>, native_animation_vector:Option<Vec3>, planned_event:")
     s=rep(s,"pub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{\n a.motion.kinematic.as_ref().map(|p|p.to_vec())\n}",
-      "pub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{let p=a.motion.kinematic?;Some(p.iter().map(|v|Vec3::new((v.x-a.motion.anchor_x)*a.facing,v.y-a.motion.anchor_y,v.z-a.motion.depth_offset)).collect())}")
+      "pub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{a.motion.kinematic.map(|p|p.to_vec())}")
     s=rep(s,"pub fn source_move(a:&Actor)->Option<&'static str>{",
-      "pub(crate) fn source_data_clip(a:&Actor)->&'static str{let c=a.clip().strip_prefix(\"boss191_\").unwrap_or(a.clip());c.strip_prefix(\"armed_\").unwrap_or(c)}\npub(crate) fn native_pair_alignment_previous_pose(a:&Actor)->Option<Vec<Vec3>>{let p=a.motion.previous_world?;Some(p.iter().map(|v|Vec3::new((v.x-a.motion.anchor_x)*a.facing,v.y-a.motion.anchor_y,v.z-a.motion.depth_offset)).collect())}\npub(crate) fn native_pair_animation_vector(a:&Actor)->Option<Vec3>{a.motion.native_animation_vector}\npub(crate) fn native_pair_alignment_bounds(a:&Actor)->(f32,f32){let [l,r]=arena_bounds(a);(l,r)}\npub fn source_move(a:&Actor)->Option<&'static str>{")
+      "pub(crate) fn source_data_clip(a:&Actor)->&'static str{let c=a.clip().strip_prefix(\"boss191_\").unwrap_or(a.clip());c.strip_prefix(\"armed_\").unwrap_or(c)}\npub(crate) fn native_pair_alignment_previous_pose(a:&Actor)->Option<Vec<Vec3>>{a.motion.previous_world.map(|p|p.to_vec())}\npub(crate) fn native_pair_animation_vector(a:&Actor)->Option<Vec3>{a.motion.native_animation_vector}\npub(crate) fn native_pair_alignment_bounds(a:&Actor)->(f32,f32){let [l,r]=arena_bounds(a);(l,r)}\npub fn source_move(a:&Actor)->Option<&'static str>{")
     s=rep(s,"state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_regular=regular;",
-      "state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_animation_vector=state.native_sample_root.map(|x|Vec3::new(x,state.elevation,state.depth_offset));state.native_regular=regular;")
+      "state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_animation_vector=state.native_sample_root.map(|x|Vec3::new(a.x+x,state.elevation,state.depth_offset));state.native_regular=regular;")
     # Replace the bounded regular-entry gate with a pair-aware gate. Non-pair
     # moves retain the old eligibility contract.
     start=s.index("fn regular_entry_spec(");end=s.index("fn regular_for_step(",start)
@@ -461,9 +461,9 @@ def regular(s):
     s=rep(s,"Self::prepare_oriented(clip,s,anchor,current,previous,1,crate::original_orientation_loop::Selector{disabled:true,indices:None})",
       "Self::prepare_oriented(clip,s,anchor,current,previous,1,crate::original_orientation_loop::Selector{disabled:true,indices:None},None)")
     s=rep(s,"let shift=Vec3::new(diff.x,0.,diff.z);",
-      "let mut shift=Vec3::new(diff.x,0.,diff.z);if let Some(plan)=pair{shift+=Vec3::new(plan.translation.x*facing as f32,plan.translation.y,plan.translation.z);}")
+      "let mut shift=Vec3::new(diff.x,0.,diff.z);if let Some(plan)=pair{shift+=plan.translation;}")
     s=rep(s,"for p in &mut frames[crate::original_no_interpolation::alignment_start(!s.no_interpolation)..]{\n   for v in p{*v+=shift;}\n  }",
-      "let seed_flag18=!s.no_interpolation;crate::original_entry_alignment::translate_pose_frames(&mut frames,seed_flag18,shift);\n  if let Some((a,b))=pair.and_then(|p|p.named){if let Some(f)=frames.get_mut(2){for v in f{*v+=Vec3::new(a.x*facing as f32,a.y,a.z);}}if let Some(f)=frames.get_mut(3){for v in f{*v+=Vec3::new(b.x*facing as f32,b.y,b.z);}}}")
+      "let seed_flag18=!s.no_interpolation;crate::original_entry_alignment::translate_pose_frames(&mut frames,seed_flag18,shift);\n  if let Some((a,b))=pair.and_then(|p|p.named){if let Some(f)=frames.get_mut(2){for v in f{*v+=a;}}if let Some(f)=frames.get_mut(3){for v in f{*v+=b;}}}")
     s=rep(s,"Some(Self{frames:Arc::new(frames),initial:current,interval,first,shift_x:shift.x,",
       "Some(Self{frames:Arc::new(frames),initial:current,interval,first,seed_flag18,shift_x:shift.x,")
     return s
