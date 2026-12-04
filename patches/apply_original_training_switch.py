@@ -8,6 +8,7 @@ constructor still need direct evidence. No synthetic second icon.
 import os,sys,ast,json
 from pathlib import Path
 from apply_original_training_home import rep
+from original_training_toggle import write as write_toggle
 
 def core(s):
  s=rep(s,"pub home_player_active:bool,","pub home_player_active:bool,pub home_target:crate::original_training_tick::HomeTarget,pub home_toggle_requested:bool,pub home_last_weapon:String,")
@@ -174,9 +175,59 @@ def dojo(s):
  s=rep(s,"camera_x,binding_x:[binding_x,d.viewer.enemy_x],pair_distance:(d.player_x-d.viewer.enemy_x).abs(),",
    """camera_x,binding_x:pair.map_or([binding_x,bag_binding.map_or(d.viewer.enemy_x,|x|d.player_x+x)],|v|v.binding.map(|x|d.player_x+x)),
  pair_distance:pair.map_or((binding_x-bag_binding.map_or(d.viewer.enemy_x,|x|d.player_x+x)).abs(),|v|v.distance),""")
+ # Move the source toggle outside the moving world canvas.
+ s=rep(s,'let training=c.spawn((Button,OriginalIcon,Act::Practice("Training"),node([(x-size/2.)/w,(y-size/2.)/h,size/w,size/h]),ImageNode::new(server.load("original_ui/MenuButtons.btn_punching_bag.png")))).id();attach(c,canvas,training);',
+  '''let training=c.spawn((Button,OriginalIcon,Act::Practice("Training"),TrainingToggle,node([0.;4]),GlobalZIndex(24))).id();
+  attach(c,root,training);
+  let icon=c.spawn((TrainingToggleIcon,ImageNode::new(server.load(toggle_data().disciple.clone())),node([0.;4]),FocusPolicy::Pass)).id();attach(c,training,icon);''')
+ s+=r'''
+#[derive(Component)]struct TrainingToggle;
+#[derive(Component)]struct TrainingToggleIcon;
+#[derive(Deserialize)]struct ToggleRect{
+ anchor_min:[f32;2],anchor_max:[f32;2],anchored_position:[f32;2],size_delta:[f32;2],pivot:[f32;2],
+}
+#[derive(Deserialize)]struct ToggleData{
+ toggle:Vec<ToggleRect>,image:Vec<ToggleRect>,disciple:String,bag:String,
+}
+fn toggle_data()->&'static ToggleData{
+ static D:OnceLock<ToggleData>=OnceLock::new();
+ D.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_training_toggle.json")).expect("original TgglDisciple"))
+}
+fn toggle_rect(chain:&[ToggleRect],size:[f32;2])->[f32;4]{
+ let mut r=[0.,0.,size[0],size[1]];
+ for n in chain{
+  let [x,y,w,h]=r;let a=n.anchor_min;let b=n.anchor_max;let p=n.anchored_position;let v=n.pivot;
+  let nw=w*(b[0]-a[0])+n.size_delta[0];let nh=h*(b[1]-a[1])+n.size_delta[1];
+  r=[x+w*(a[0]+(b[0]-a[0])*v[0])+p[0]-nw*v[0],y+h*(1.-a[1]-(b[1]-a[1])*v[1])-p[1]-nh*(1.-v[1]),nw,nh];
+ }
+ r
+}
+pub(crate) fn update_training_toggle(
+ s:Res<crate::campaign::Session>,f:Res<crate::core::Fight>,server:Res<AssetServer>,v:Res<crate::original_scroll::Viewport>,
+ mut q:Query<(&mut Node,&mut Visibility), (With<TrainingToggle>,Without<TrainingToggleIcon>)>,
+ mut icons:Query<(&mut Node,&mut ImageNode),(With<TrainingToggleIcon>,Without<TrainingToggle>)>){
+ let unit=360./1536.;let size=(v.size/v.scale/unit).to_array();
+ let d=toggle_data();let r=toggle_rect(&d.toggle,size);let i=toggle_rect(&d.image,size);
+ let shown=s.screen==crate::campaign::Screen::Home&&f.home_player_active&&!s.menu_open;
+ for (mut n,mut vis) in &mut q{
+  n.left=Val::Px(r[0]*unit);n.top=Val::Px(r[1]*unit);n.width=Val::Px(r[2]*unit);n.height=Val::Px(r[3]*unit);
+  *vis=if shown{Visibility::Inherited}else{Visibility::Hidden};
+ }
+ for (mut n,mut art) in &mut icons{
+  n.left=Val::Px((i[0]-r[0])*unit);n.top=Val::Px((i[1]-r[1])*unit);
+  n.width=Val::Px(i[2]*unit);n.height=Val::Px(i[3]*unit);
+  let path=if f.home_target==crate::original_training_tick::HomeTarget::Bag{&d.disciple}else{&d.bag};
+  let handle=server.load(path.clone());if art.image!=handle{art.image=handle;}
+ }
+}
+'''
  return s
-PATCH={"src/core.rs":core,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo}
+
+def lib(s):
+ return rep(s,"        .run();","        .add_systems(Update, original_dojo::update_training_toggle.after(menu_preview::render_home_bag))\n        .run();")
+PATCH={"src/core.rs":core,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 def apply(root):
+ write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")

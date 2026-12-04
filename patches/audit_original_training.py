@@ -100,6 +100,15 @@ def main():
             print("DOJO_SPECIAL_CALLERS",json.dumps({"depth":layer["depth"],"count":len(layer["callers"]),
                 "truncated":layer["next_frontier_truncated"],"candidates":[{k:v for k,v in row.items() if k!="region"}
                 for row in layer["callers"] if row["name_match"] or row["interesting_literals"]][:60]},ensure_ascii=True))
+        cloth_regions=[]
+        for address,size,digest in [
+            (0x3320af0,0x210,"e6b49fc11baef41d4de896a0a47ad6f9de8506400d2d7c6f94ec1b7df364c496"),
+            (0x31fe218,0x98,"39c31d648a35a41653254c9bd684a553aa33b8b05acba0500252fd8b025cfffa"),
+            (0x3549d0c,0x60,"08eb986cee5ef8454378e969e317c813966d62b6b11a10b7018fed5a85a5c7aa")]:
+            cloth_regions.append(n.region(address,"source cloth initialization",size,digest))
+        (a.out/"original_training_cloth_init.json").write_text(json.dumps(cloth_regions,indent=2),encoding="utf-8")
+        for r in cloth_regions:
+            print("DOJO_CLOTH_INIT_EVIDENCE",json.dumps(r,ensure_ascii=True))
         camera=[]
         for address,size,digest in [
             (0x33a10f0,0x24,"6dd88e3cbc1fd2665dd1ed16f9307729cbbf55a6c805ec26fa59b50f4c7f4056"),

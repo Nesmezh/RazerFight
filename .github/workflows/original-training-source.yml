@@ -24,7 +24,7 @@ jobs:
           export RF_SOURCE_PARTS="$p"
           python3 patches/download_release_verified.py --tag v0.20.0-preview39 --repo "$GITHUB_REPOSITORY" --pattern "$PACK_PREFIX.*" --pattern "$PACK_MANIFEST" --dir "$p" --jobs 3
           python3 - <<'PY'
-          import os,hashlib,zipfile,base64,gzip,re
+          import os,hashlib,zipfile,base64,gzip,re,json,sys
           from pathlib import Path
           p=Path(os.environ["RF_SOURCE_PARTS"]); prefix=os.environ["PACK_PREFIX"]
           rows={}
@@ -65,6 +65,14 @@ jobs:
                       content=raw.decode("utf-8","replace")
                       for m in list(interest.finditer(content))[:40]:
                           print("RF_DOJO_UI_RECORD",name,repr(content[max(0,m.start()-160):m.end()+160]))
+              sys.path.insert(0,str(Path(os.environ["GITHUB_WORKSPACE"])/"patches"))
+              from original_training_toggle import source_toggle
+              catalog=json.loads(z.read("assets/data/original_ui_catalog.json"))
+              result=source_toggle(catalog)
+              for k in ("bag","disciple"):
+                  raw=z.read("assets/"+result[k])
+                  print("RF_DOJO_TOGGLE_SPRITE",k,result[k],hashlib.sha256(raw).hexdigest())
+              print("RF_DOJO_TOGGLE_LAYOUT",json.dumps(result,ensure_ascii=True))
               for name in wanted:
                   if name not in z.namelist():
                       print("RF_SOURCE_ABSENT",name);continue

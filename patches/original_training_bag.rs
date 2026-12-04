@@ -14,6 +14,7 @@ pub struct BagGeometry{pub triangles:Vec<[Point;3]>,pub capsules:Vec<Capsule>}
 #[derive(Debug)]
 pub struct Bag{
  pub body:BodyState,pub nodes:Vec<NodeRuntime>,pub origin_x:f32,
+ pub cloth:ClothState,pub cloth_runtime:Option<ClothRuntime>,
  pub targets:Option<Vec<TargetGeometry>>,pub settings:SolverRuntime,pub last_error:Option<SolveError>,
 }
 fn finite(p:Point)->bool{p.iter().all(|v|v.is_finite())}
@@ -40,13 +41,26 @@ impl Bag{
    Some(TargetGeometry{link_index:i,radius:l.radius?,margins:[l.margins[0]?,l.margins[1]?]})).collect();
   let settings=SolverRuntime{flag_28:true,model_flag_3c:false,iterations,
    gravity_base:gravity,gravity_multiplier:1,left:bounds[0],right:bounds[1],friction};
-  Some(Self{body,nodes,origin_x,targets,settings,last_error:None})
+  Some(Self{body,nodes,origin_x,cloth:ClothState::source()?,cloth_runtime:None,targets,settings,last_error:None})
  }
  pub fn step(&mut self)->Result<(),SolveError>{
   let m=self.skeleton();let mut next=self.body.clone();
   let count=phys::source_links(m).ok_or(SolveError::Shape)?.len();
   let result=next.step(m,&self.nodes,&vec![false;count],self.settings).and_then(|_|next.update_derived(m,&self.nodes));
-  self.last_error=result.err();if result.is_ok(){self.body=next;}result
+  self.last_error=result.err();if result.is_err(){return result;}
+  if let Some(runtime)=self.cloth_runtime.as_ref(){
+   let sk=self.skeleton();let model=source_model(MODEL).ok_or(SolveError::Shape)?;
+   let mut points=std::collections::BTreeMap::new();
+   for (i,n) in sk.nodes.iter().enumerate(){let mut p=next.current[i];p[0]-=self.origin_x;points.insert(n.name,p);}
+   for n in model.nodes.iter().filter(|n|n.attr("Type")==Some("MacroNode")){
+    let p=phys::macro_position(n,|name|points.get(name).copied()).ok_or(SolveError::Shape)?;
+    points.insert(n.name,p);
+   }
+   let gravity=phys::gravity(self.settings.gravity_base,self.settings.gravity_multiplier).ok_or(SolveError::Runtime)?;
+   let r=self.cloth.step(model,&points,runtime,gravity,self.settings.iterations);
+   self.last_error=r.err();r?;
+  }
+  self.body=next;Ok(())
  }
  /// Source triangles and cross-model capsule links. The 12 cloth nodes
  /// retain their authored coordinates until their native initialization is recovered.
@@ -60,7 +74,7 @@ impl Bag{
   for n in model.nodes{
    let p=match n.attr("Type")?{
     "MacroNode"=>phys::macro_position(n,|name|points.get(name).copied())?,
-    "Node"=>n.position()?.map(|v|v as f32),
+    "Node"=>*self.cloth.current.get(self.cloth.names.iter().position(|v|*v==n.name)?)?,
     _=>return None,
    };
    if !finite(p)||points.insert(n.name,p).is_some(){return None;}
@@ -101,5 +115,87 @@ mod tests{
  #[test]fn no_guessed_contact_margins(){
   let b=bag();let links=phys::source_links(b.skeleton()).unwrap();
   assert_eq!(b.targets.is_some(),links.iter().filter(|l|l.collisible).all(|l|l.radius.is_some()&&l.margins.iter().all(Option::is_some)));
+ }
+}
+
+/// Independent authored cloth nodes and links to the current skin macros.
+/// Missing source attenuation is not interpreted as a zero default.
+#[derive(Clone,Debug)]
+pub struct ClothState{
+ pub current:Vec<Point>,pub previous:Vec<Point>,pub names:Vec<&'static str>,
+}
+#[derive(Clone,Debug)]
+pub struct ClothRuntime{
+ pub attenuation:Vec<f32>,pub effective_mass:Vec<f32>,
+ pub macro_mass:std::collections::BTreeMap<&'static str,f32>,
+}
+impl ClothState{
+ pub fn source()->Option<Self>{
+  let m=source_model(MODEL)?;
+  let nodes:Vec<_>=m.nodes.iter().filter(|n|n.attr("Type")==Some("Node")).collect();
+  let current=nodes.iter().map(|n|n.position().map(|p|p.map(|v|v as f32))).collect::<Option<Vec<_>>>()?;
+  Some(Self{previous:current.clone(),current,names:nodes.iter().map(|n|n.name).collect()})
+ }
+ /// Bounded adapter: reuse the native integrator and constraint kernel.
+ /// Native runtime effective masses and damping remain caller-owned.
+ pub fn step(&mut self,model:&SourceModel,macros:&std::collections::BTreeMap<&'static str,Point>,
+  runtime:&ClothRuntime,gravity:f32,iterations:i32)->Result<(),SolveError>{
+  let count=self.names.len();
+  if self.current.len()!=count||self.previous.len()!=count||runtime.attenuation.len()!=count||
+    runtime.effective_mass.len()!=count||!gravity.is_finite()||iterations<=0||
+    runtime.attenuation.iter().any(|a|!a.is_finite())||
+    runtime.effective_mass.iter().any(|m|!m.is_finite()||*m<=0.){return Err(SolveError::Runtime);}
+  let mut next=self.clone();
+  for i in 0..count{
+   let n=model.nodes.iter().find(|n|n.name==self.names[i]).ok_or(SolveError::Node(i))?;
+   let mut node=phys::physical_node(n).ok_or(SolveError::Node(i))?;
+   node.mass=runtime.effective_mass[i];node.attenuation=Some(runtime.attenuation[i]);
+   let (p,q)=phys::integrate(&node,next.current[i],next.previous[i],gravity).ok_or(SolveError::Node(i))?;
+   next.current[i]=p;next.previous[i]=q;
+  }
+  for _ in 0..iterations{
+   for (i,e) in model.edges.iter().enumerate(){
+    let [a,b]=e.endpoints().ok_or(SolveError::Link(i))?;
+    let locate=|name:&str|next.names.iter().position(|v|*v==name);
+    let ai=locate(a);let bi=locate(b);
+    if ai.is_none()&&bi.is_none(){continue;}
+    let endpoint=|name:&str,j:Option<usize>|->Option<(Point,f32)>{
+     if let Some(j)=j{Some((next.current[j],runtime.effective_mass[j]))}
+     else{Some((*macros.get(name)?,*runtime.macro_mass.get(name)?))}
+    };
+    let (p,ma)=endpoint(a,ai).ok_or(SolveError::Link(i))?;
+    let (q,mb)=endpoint(b,bi).ok_or(SolveError::Link(i))?;
+    let length=e.number("Length").ok_or(SolveError::Link(i))? as f32;
+    let [p,q]=phys::constrain_masked(p,q,[ma,mb],[ai.is_some(),bi.is_some()],length).ok_or(SolveError::Link(i))?;
+    if let Some(j)=ai{next.current[j]=p;}if let Some(j)=bi{next.current[j]=q;}
+   }
+  }
+  *self=next;Ok(())
+ }
+}
+#[cfg(test)]
+mod cloth_tests{
+ use super::*;
+ #[test]fn exact_source_cloth_topology_and_missing_damping(){
+  let c=ClothState::source().unwrap();let m=source_model(MODEL).unwrap();
+  assert_eq!(c.names.len(),12);assert_eq!(m.edges.len(),28);
+  assert!(m.nodes.iter().filter(|n|n.attr("Type")==Some("Node")).all(|n|n.flag("Cloth")==Some(true)&&n.attr("Attenuation").is_none()));
+ }
+ #[test]fn cloth_requires_resolved_runtime_values(){
+  let mut c=ClothState::source().unwrap();let before=c.current.clone();
+  let runtime=ClothRuntime{attenuation:vec![],effective_mass:vec![],macro_mass:Default::default()};
+  assert_eq!(c.step(source_model(MODEL).unwrap(),&Default::default(),&runtime,0.4,2),Err(SolveError::Runtime));
+  assert_eq!(c.current,before);
+ }
+ #[test]fn cloth_projects_against_source_macro_points(){
+  let m=source_model(MODEL).unwrap();let mut c=ClothState::source().unwrap();
+  let before=c.current.clone();
+  let macros:std::collections::BTreeMap<_,_>=m.nodes.iter().filter(|n|n.attr("Type")==Some("MacroNode"))
+    .map(|n|(n.name,n.position().unwrap().map(|v|v as f32))).collect();
+  // Synthetic test inputs, explicitly not recovered runtime defaults.
+  let runtime=ClothRuntime{attenuation:vec![0.1;12],effective_mass:vec![0.001;12],
+    macro_mass:macros.keys().map(|&name|(name,1.)).collect()};
+  c.step(m,&macros,&runtime,0.4,2).unwrap();
+  assert_ne!(before,c.current);assert_eq!(before,c.previous);assert!(c.current.iter().all(|p|finite(*p)));
  }
 }
