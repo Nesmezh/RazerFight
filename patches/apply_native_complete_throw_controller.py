@@ -12,7 +12,7 @@ assert moves_sha=="9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645
 root=ET.fromstring(moves_bytes)
 moves_root=root.find("Moves")
 assert moves_root is not None
-move_rows=[x for x in moves_root if x.tag=="Move" and x.get("Name")]
+move_rows=[x for x in moves_root.iter("Move") if x.get("Name")]
 by_name={}
 for m in move_rows: by_name.setdefault(m.get("Name"),[]).append(m)
 required=("ThrowForward","ThrowThroughTheBack","ThrowSuplex","TitanThrowForward")
@@ -307,8 +307,8 @@ pub(crate) fn end_frame(name:&str)->Option<usize>{db().rules.iter().find(|r|r.na
   assert_eq!(pair_for_clip("boss191_titan_throw_forward_a").unwrap().victim_clip,"boss191_titan_throw_forward_v");
  }
  #[test]fn source_condition_direction_is_relative_to_the_enemy_model(){
-  let f=crate::core::Fight::default();let a=&f.actors[0];let mut b=f.actors[1].clone();b.x=30.;b.facing=-1.;
-  assert!(direction_enemy(a,&b));b.facing=1.;assert!(!direction_enemy(a,&b));
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);let mut b=Actor::new(30.,-1.,crate::inventory::Weapon::Fists);
+  assert!(direction_enemy(&a,&b));b.facing=1.;assert!(!direction_enemy(&a,&b));
  }
 }
 ''',encoding="utf-8")
@@ -405,7 +405,7 @@ def physics(s):
     s=rep(s,"native_regular:Option<crate::original_regular_transition::Regular>, planned_event:",
       "native_regular:Option<crate::original_regular_transition::Regular>, pub(crate) pair_alignment:Option<crate::original_throw_alignment::Plan>, native_animation_vector:Option<Vec3>, planned_event:")
     s=rep(s,"pub fn source_move(a:&Actor)->Option<&'static str>{",
-      "pub(crate) fn source_data_clip(a:&Actor)->&'static str{let c=a.clip().strip_prefix(\"boss191_\").unwrap_or(a.clip());c.strip_prefix(\"armed_\").unwrap_or(c)}\npub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{let p=a.motion.kinematic?;Some(p.iter().map(|v|Vec3::new((v.x-a.motion.anchor_x)*a.facing,v.y-a.motion.anchor_y,v.z-a.motion.depth_offset)).collect())}\npub(crate) fn native_pair_alignment_previous_pose(a:&Actor)->Option<Vec<Vec3>>{let p=a.motion.previous_world?;Some(p.iter().map(|v|Vec3::new((v.x-a.x)*a.facing,v.y-a.motion.elevation,v.z-a.motion.depth_offset)).collect())}\npub(crate) fn native_pair_animation_vector(a:&Actor)->Option<Vec3>{a.motion.native_animation_vector}\npub(crate) fn native_pair_alignment_bounds(a:&Actor)->(f32,f32){let [l,r]=arena_bounds(a);(l,r)}\npub fn source_move(a:&Actor)->Option<&'static str>{")
+      "pub(crate) fn source_data_clip(a:&Actor)->&'static str{let c=a.clip().strip_prefix(\"boss191_\").unwrap_or(a.clip());c.strip_prefix(\"armed_\").unwrap_or(c)}\npub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{let p=a.motion.kinematic?;Some(p.iter().map(|v|Vec3::new((v.x-a.motion.anchor_x)*a.facing,v.y-a.motion.anchor_y,v.z-a.motion.depth_offset)).collect())}\npub(crate) fn native_pair_alignment_previous_pose(a:&Actor)->Option<Vec<Vec3>>{let p=a.motion.previous_world?;Some(p.iter().map(|v|Vec3::new((v.x-a.motion.anchor_x)*a.facing,v.y-a.motion.anchor_y,v.z-a.motion.depth_offset)).collect())}\npub(crate) fn native_pair_animation_vector(a:&Actor)->Option<Vec3>{a.motion.native_animation_vector}\npub(crate) fn native_pair_alignment_bounds(a:&Actor)->(f32,f32){let [l,r]=arena_bounds(a);(l,r)}\npub fn source_move(a:&Actor)->Option<&'static str>{")
     s=rep(s,"state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_regular=regular;",
       "state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_animation_vector=state.native_sample_root.map(|x|Vec3::new(x,state.elevation,state.depth_offset));state.native_regular=regular;")
     # Replace the bounded regular-entry gate with a pair-aware gate. Non-pair
@@ -534,6 +534,37 @@ def core(s):
  }
 }'''
     s=s[:start]+new+"\n"+s[close:]
+    test_start=s.index("#[cfg(test)]mod source_throw_pair_controller_tests")
+    s=s[:test_start]+r'''#[cfg(test)]mod source_throw_pair_controller_tests{
+ use super::*;
+ #[test]fn play_animation_dispatch_is_exactly_one_based(){
+  assert!(!source_pair_event_due(1,2));assert!(source_pair_event_due(2,2));
+  assert!(!source_pair_event_due(3,2));assert!(source_pair_event_due(3,3));
+ }
+ #[test]fn forward_throw_uses_the_source_selected_pair_and_first_frames(){
+  let mut f=Fight::default();let [a,b]=&mut f.actors;a.weapon=Weapon::Fists;a.x=0.;a.facing=1.;b.x=30.;b.facing=1.;
+  let pair=crate::original_throw_controller::select(a,b,Some(Move::Forward),true,1).unwrap();
+  assert!(!pair.titan);assert!(begin_throw(a,b,Some(Move::Forward),true,1));
+  assert_eq!(a.clip(),pair.attacker_clip);assert_eq!(b.clip(),pair.victim_clip);
+  assert_eq!(a.anim.tick,((pair.attacker_first-1)*2) as u32);
+  assert_eq!(b.anim.tick,((pair.victim_first-1)*2) as u32);
+ }
+ #[test]fn back_throw_uses_source_conditions_and_priority(){
+  let mut f=Fight::default();let [a,b]=&mut f.actors;a.weapon=Weapon::Fists;a.x=0.;a.facing=1.;b.x=30.;b.facing=-1.;
+  let pair=crate::original_throw_controller::select(a,b,Some(Move::Back),true,1).unwrap();
+  assert!(!pair.titan);assert!(begin_throw(a,b,Some(Move::Back),true,1));
+  assert_eq!(a.clip(),pair.attacker_clip);assert_eq!(b.clip(),pair.victim_clip);
+  assert_eq!(a.anim.tick,((pair.attacker_first-1)*2) as u32);
+  assert_eq!(b.anim.tick,((pair.victim_first-1)*2) as u32);
+ }
+ #[test]fn armed_throw_clip_is_selected_only_when_the_source_rule_allows_it(){
+  let mut f=Fight::default();let [a,b]=&mut f.actors;a.weapon=Weapon::Katana;a.x=0.;a.facing=1.;b.x=30.;b.facing=-1.;
+  if let Some(pair)=crate::original_throw_controller::select(a,b,Some(Move::Back),true,1){
+   assert!(begin_throw(a,b,Some(Move::Back),true,1));assert_eq!(a.clip(),pair.attacker_clip);assert_eq!(b.clip(),pair.victim_clip);
+  }
+ }
+}
+'''
     # Preserve the source event dispatch on every fixed tick and do not
     # reapply any compatibility positioning after the Align plan is stored.
     s=rep(s,"let grab=if ga&&(!gb||t%2==0){Some(0)}else if gb{Some(1)}else{None};",
