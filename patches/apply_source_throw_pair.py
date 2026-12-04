@@ -116,9 +116,9 @@ def animate(s):
       "if a.anim.action==Move::Thrown{let last=((lib.len(a.clip())-1)*2) as u32;a.anim.tick=(a.anim.tick+1).min(last);return;}",
       'if a.anim.action==Move::Thrown&&a.reaction.is_some_and(|(action,_,name)|action==Move::Thrown&&name=="ThrowWait"){return;}')
 def physics(s):
-    s=rep(s,"pub fn attacks(a:&Actor)->&'static [Attack]",r'''/// Native pair alignment adapters. Captured poses are world-space, so the
-/// same translation is applied to actor transform and history before the
-/// next fixed-step sample; this avoids an artificial velocity impulse.
+    s=rep(s,"pub fn attacks(a:&Actor)->&'static [Attack]",r'''/// Guarded pair-Align bridge. Captured poses are world-space, so the resolved
+/// translation is applied to actor transform and history before the next
+/// fixed step. Native +0x18 seed-preservation semantics remain unverified.
 pub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{
  a.motion.kinematic.as_ref().map(|p|p.to_vec())
 }
@@ -247,6 +247,8 @@ if report.is_file():
     d["limitations"]=[x for x in d["limitations"] if not x.startswith("Paired victim animation start")]
     d["limitations"]=[x for x in d["limitations"] if not x.startswith("Native Align transforms")]
     d["limitations"].append("Align branches using Nodes, Wall, Animation, symbolic offset tables, named-node correction, alternate-node flags or non-Me/Enemy model references retain the compatibility fallback")
+    d["limitations"].append("Native +0x18 seed-preservation branch and working-list index mapping still require differential verification")
+    d["limitations"].append("Native +0x18 seed-preservation branch and working-list index mapping still require differential verification")
     d["limitations"].append("Complete throw-selection condition graph and Titan-specific pair controller remain unresolved")
     report.write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding="utf-8")
 # Preserve complete pair XML evidence and record whether each exact Align row
@@ -256,6 +258,7 @@ if reaction_report.is_file():
  rr=json.loads(reaction_report.read_text(encoding="utf-8"))
  rr["limitations"]=[x for x in rr.get("limitations",[]) if not x.startswith("Native pair Align transforms")]
  rr["limitations"].append("Paired throw Align executes only direct None/Pivot rows with literal offsets and Me/Enemy references; Nodes, Wall, Animation and unsupported model branches retain fallback")
+ rr["limitations"].append("Native +0x18 seed-preservation branch and working-list index mapping still require differential verification")
  reaction_report.write_text(json.dumps(rr,ensure_ascii=False,indent=2),encoding="utf-8")
 align_catalog=json.loads((R/"assets/data/original_transition_align.json").read_text(encoding="utf-8"))
 def align_runtime(move):
@@ -296,7 +299,7 @@ for name,victim,frame,attacker_first,victim_first,attack_id in expected:
  }
 report={"source_moves_sha256":hashlib.sha256(moves).hexdigest(),"pairs":pair_audit,
  "runtime_scope":"exact PlayAnimation start frame and shared FirstFrame/MidFrames clocks; directly resolvable paired Align translations are applied to actor transforms and captured world-pose history",
- "alignment_scope":"direct unique Move/clip rows; literal ShiftX/ShiftY; Me/Enemy references; only None/Pivot object modes; standard NPivot; unsupported branches retain compatibility fallback",
- "unresolved":["Nodes selectors and alternate-node flags","Wall equality and boundary selectors","Animation object vector semantics","symbolic native offset tables","named ShiftModelNode correction","Parent/Child/SuperParent model references","complete throw-selection condition graph","Titan-specific pair controller"]}
+ "alignment_scope":"direct unique Move/clip rows; literal ShiftX/ShiftY; Me/Enemy references; only None/Pivot object modes; standard NPivot; actor transform/history bridge; unsupported branches retain compatibility fallback",
+ "unresolved":["Nodes selectors and alternate-node flags","Wall equality and boundary selectors","Animation object vector semantics","symbolic native offset tables","named ShiftModelNode correction","Parent/Child/SuperParent model references","native +0x18 seed-preservation branch and working-list index mapping","complete throw-selection condition graph","Titan-specific pair controller"]}
 (R/"analysis/source_throw_pair_controller_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
 print("Bound original paired throw events, source clocks and supported Pivot/None Align rows.")
