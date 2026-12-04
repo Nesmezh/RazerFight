@@ -48,7 +48,7 @@ for li,l in enumerate(source.findall("Layer")):
         assert row["factor"]==float(l.get("Factor"))
         file=R/"assets"/p["file"]
         assert file.is_file()
-        count=max(1,min(p["max_particles"],math.ceil(p["rate"]*p["life"][1])))
+        count=max(1,min(p["max_particles"],math.ceil(p["rate"]*p["life"][1])+1))
         leaves.append({"name":name,"layer":li,"index":ei,"file":p["file"],
             "count":count,"sha256":sha(file),"source_xml":dict(e.attrib),"factor":row["factor"],
             "rate":p["rate"],"life":p["life"],"size":p["size"]})
@@ -1615,6 +1615,16 @@ def unity_read(address,n):
             return unity[off+address-va:off+address-va+n]
     raise ValueError(hex(address))
 unity_regions=[
+ ("InitialModule.inverse_lifetime",0xb0e0b0,0x40,"497425f6b941d3ed6470cb0bbe2e63c36d354b992f57063efeefb48ca88257dd"),
+ ("ParticleSystem.normalized_age_update",0xb379ec,0x58,"c66c64f9eb88176744f30171143f7c4897115b92ab565da3b1da7cda63e0d680"),
+ ("ParticleSystem.expired_age_mask",0xb37f78,0xd4,"7637c80505b5d93076f751355626cf1dc3da88e9478c7f89bf47f4e757e8ac53"),
+ ("ParticleSystem.remove_expired_lanes",0xb3804c,0x1a0,"c1c81ac93f185207281931799bb4a04b951e9cf8d61b7df49dce5192657c02db"),
+ ("ParticleSystem.swap_remove",0xb283dc,0x38,"1fa404a19787ecca217458ed3ff67cdb054cb5df02362e387370423f594b8344"),
+ ("ParticleSystem.copy_particle",0xb398bc,0xf0,"02fc200c0ab965247c23b5c720c3126df82ac5964360216afaf2ead2e5d2fd2e"),
+ ("ParticleSystem.rotation_z_update",0xb37d14,0x40,"89ee7edb768f76661e50a3c8e2da401257f081297a8167cf0e94fee05d4cd3f2"),
+ ("ParticleSystemRenderer.transfer_modes",0xb2a854,0x3fc,"2b096e4da71bd5962a845f22f1986bb0991f8c68811fcabc27266cac0955fce3"),
+ ("ParticleSystemRenderer.transfer_max_size",0xb2ab90,0x8c,"99f83344125469ba61b85b70dab957f79329cd807cb30a882a9960a090412dca"),
+ ("ParticleSystemRenderer.transfer_alignment_pivot",0xb2b0f4,0xd0,"77bf8aeecaac2ecc30a35e1b8c42cac8159ed6e0d1e494cf305dcfc88fe1ee55"),
  ("ParticleSystem.Simulate.registration",0x3c9fa8,0x14,"ea8f4e0fe7c4234b551299502fdc4c11eae8b4191b3791e133d1729d627ada84"),
  ("ParticleSystem.Simulate.fixed_flags",0x3c96b0,0x74,"7465c6cfd511da30da58cab479c307c250f8bc4044af5036c48a97879d638684"),
  ("ParticleSystem.select_timestep",0xb38e70,0x84,"3713e712e65692dc04c91bcbb5273d74bb0cceb95ddfa834f13f09711aa1bfe9"),
@@ -2161,6 +2171,139 @@ native["leaf_generator"]["unity_rng"].update({
  "fixed_substeps":"manual Simulate adds f32 pending seconds; while pending >= fixed step, update existing particles then emit and subtract step; initial final restart contributes 2/60 seconds",
  "emission":"source rate 3, duration 2, fractional accumulator and loop split; newborn age 0 on regular constant-force path",
  "not_verified":"Original runtime TimeManager overrides, remaining particle modules and native render projection; 15-slot allocator, same-substep birth phase and age/death comparison are standalone adapters. No claim of full Unity equivalence."
+})
+save(R/"analysis/autumn_dojo_native_evidence.json",native)
+
+# Native lifetime uses normalized percent, a reciprocal estimate refined
+# twice, and a strict >100 death mask. Capture exact ARM64 rounding on
+# Android; portable host division is a reference for tests.
+p=R/"src/native_leaf_rng.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"pub(super) struct LeafBirth{pub ordinal:u64,pub steps:u32,pub phase:f32}",
+"pub(super) struct LeafBirth{pub ordinal:u64,pub steps:u32,pub phase:f32,pub percent:f32}")
+s=replace(s,"slots:[Option<LeafBirth>;15],","slots:Vec<LeafBirth>,")
+s=replace(s,"slots:[None;15]","slots:Vec::with_capacity(16)")
+s=replace(s,"""   for slot in &mut self.slots{
+    if let Some(b)=slot.as_mut(){
+     b.steps+=1;
+     if b.steps as f32*step>=5.{*slot=None;}
+    }
+   }""","""   for b in &mut self.slots{
+    b.steps+=1;
+    b.percent=advance_percent(b.percent,step,5.);
+   }
+   remove_expired(&mut self.slots);""")
+s=replace(s,"""    let slot=((self.ordinal-1)%15) as usize;
+    self.slots[slot]=Some(LeafBirth{ordinal:self.ordinal,steps:0,phase:self.phase/2.});""",
+"""    self.slots.push(LeafBirth{ordinal:self.ordinal,steps:0,phase:self.phase/2.,percent:0.});""")
+s=replace(s,"if slot>=15||tick==0{return None;}","if slot>=16||tick==0{return None;}")
+s=replace(s,"c.seek(tick,PARTICLE_STEP);c.slots[slot]","c.seek(tick,PARTICLE_STEP);c.slots.get(slot).copied()")
+s=replace(s,"let b=c.slots[0].unwrap();","let b=c.slots[0];")
+s=replace(s,"c.slots[0].unwrap().steps","c.slots[0].steps")
+s=replace(s,"c.slots.iter().flatten().all(|b|b.steps as f32*0.02<5.)","c.slots.iter().all(|b|b.percent<=100.)")
+s=replace(s,"let snapshot=c.slots;c.seek(360,PARTICLE_STEP);","let snapshot=c.slots.clone();c.seek(360,PARTICLE_STEP);")
+s=replace(s,"The 15-slot render adapter is retained, not Unity's internal allocator.","The native live array uses swap removal. Sixteen render slots per emitter cover the steady population and the boundary birth before the previous leaf expires; the source maxParticles remains 1000.")
+s+=r'''
+fn reciprocal_lifetime(life:f32)->f32{
+ let life=life.max(f32::from_bits(0x3727c5ac));
+ #[cfg(target_arch="aarch64")]
+ {
+  // Native InitialModule uses FRECPE followed by two FRECPS refinements.
+  use core::arch::aarch64::*;
+  unsafe{
+   let x=vdupq_n_f32(life);
+   let r=vrecpeq_f32(x);
+   let r=vmulq_f32(r,vrecpsq_f32(x,r));
+   let r=vmulq_f32(r,vrecpsq_f32(x,r));
+   vgetq_lane_f32::<0>(r)
+  }
+ }
+ #[cfg(not(target_arch="aarch64"))]
+ {1./life}
+}
+fn advance_percent(previous:f32,dt:f32,life:f32)->f32{
+ if previous>100.{return previous;}
+ let limit=if dt.to_bits()==1{f32::from_bits(0x42c7ffff)}else{f32::from_bits(0x42c80001)};
+ (previous+(dt*100.)*reciprocal_lifetime(life)).min(limit)
+}
+fn remove_expired(slots:&mut Vec<LeafBirth>){
+ // Native groups are checked four at a time, highest lane first.
+ // A deletion moves the last particle into the hole, then the group
+ // is checked again. No change to a surviving particle's own seed.
+ let mut first=0;
+ while first<slots.len(){
+  let end=(first+4).min(slots.len());
+  let mut removed=false;
+  for i in (first..end).rev(){
+   if slots[i].percent>100.{slots.swap_remove(i);removed=true;}
+  }
+  if !removed{first+=4;}
+ }
+}
+pub(super) fn integrate_rotation(mut angle:f32,angular_velocity:f32,ticks:u32,dt:f32)->f32{
+ for _ in 0..ticks{angle+=angular_velocity*dt;}
+ angle
+}
+#[cfg(test)]mod native_lifetime_tests{
+ use super::*;
+ #[test]fn equality_is_alive_and_one_ulp_above_is_dead(){
+  assert_eq!(advance_percent(100.,0.,5.),100.);
+  let dead=advance_percent(100.,0.02,5.);
+  assert_eq!(dead.to_bits(),0x42c80001);
+  let b=|ordinal,percent|LeafBirth{ordinal,steps:0,phase:0.,percent};
+  let mut slots=vec![b(1,100.),b(2,dead),b(3,20.),b(4,30.)];
+  remove_expired(&mut slots);
+  assert_eq!(slots.iter().map(|b|b.ordinal).collect::<Vec<_>>(),vec![1,4,3]);
+  assert_eq!(slots[0].percent,100.);
+ }
+ #[test]fn simultaneous_death_preserves_survivor_identity(){
+  let mut slots=(0..12).map(|i|LeafBirth{ordinal:i,steps:17,phase:0.25,percent:if i%3==0{101.}else{90.}}).collect::<Vec<_>>();
+  remove_expired(&mut slots);
+  assert_eq!(slots.len(),8);
+  assert!(slots.iter().all(|p|p.ordinal%3!=0&&p.steps==17));
+ }
+ #[test]fn rotation_is_discrete(){
+  let dt=0.02_f32;
+  let mut angle=0.35_f32;
+  for _ in 0..250{angle+=0.71*dt;}
+  assert_eq!(integrate_rotation(0.35,0.71,250,dt),angle);
+ }
+}
+'''
+p.write_text(s,encoding="utf-8")
+# 15 is a steady-state estimate, not the native particle limit. Include
+# the single boundary birth and keep draw slots separate from simulation.
+p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"fn particle_count(&self)->usize { self.controller.as_ref().map_or_else(",
+"fn particle_count(&self)->usize { if autumn_leaf_name(&self.name)&&self.controller.is_some(){return 16;} self.controller.as_ref().map_or_else(")
+# This only changes count for the exact four source autumn leaf names.
+s=replace(s,"if count!=15{return None;}","if count!=16{return None;}")
+s=replace(s,"if n!=15{return false;}","if n!=16{return false;}")
+s=replace(s,"assert_eq!(count,15);","assert_eq!(count,16);")
+s=replace(s,"(0..15).filter(|&i|autumn_leaf_birth(i,15,t).is_some())","(0..16).filter(|&i|autumn_leaf_birth(i,16,t).is_some())")
+s=replace(s,"(14..=15).contains(&alive(t))","(14..=16).contains(&alive(t))")
+s=replace(s,"for i in 0..15{\n    let mut sprite=Sprite::default();let mut transform=Transform::default();\n    if !autumn_leaf_particle(o,i,15,360,123,0.,0.,0.,",
+"for i in 0..16{\n    let mut sprite=Sprite::default();let mut transform=Transform::default();\n    if !autumn_leaf_particle(o,i,16,360,123,0.,0.,0.,")
+# Remove the redundant elapsed-seconds death test; this could discard
+# a native particle still alive at exactly 100 percent.
+s=replace(s,""" let life=p.lifetime_curve.sample(birth_phase,birth.lifetime);
+ if age>=life{return false;}
+ let phase=age/life;""",
+""" let life=p.lifetime_curve.sample(birth_phase,birth.lifetime);
+ let phase=(timing.percent*0.01).clamp(0.,1.);""")
+s=replace(s,"""let angle=-(m.start_rotation.sample(birth_phase,birth.rotation)
+  +m.rotation_curve.integral(phase,unity_leaf_rng::rotation_magnitude(seed))*life)*direction;""",
+"""let initial_rotation=m.start_rotation.sample(birth_phase,birth.rotation);
+ let angular_velocity=m.rotation_curve.sample(phase,unity_leaf_rng::rotation_magnitude(seed));
+ let angle=-unity_leaf_rng::integrate_rotation(initial_rotation,angular_velocity,timing.steps,unity_leaf_rng::PARTICLE_STEP)*direction;""")
+p.write_text(s,encoding="utf-8")
+patch("src/original_dojo.rs","assert_eq!(d.leaves.iter().map(|l|l.count).sum::<usize>(),60);",
+"assert_eq!(d.leaves.iter().map(|l|l.count).sum::<usize>(),64);")
+native["leaf_generator"]["unity_rng"].update({
+ "lifetime":"normalized age 0..100; native two-refinement reciprocal on ARM64; increment (dt*100)*inverseLifetime; clamp 0x42c80001; remove strictly >100",
+ "removal":"check four lanes high to low, replace removed element with last element, recheck group; source renderer slots have separate identity",
+ "rotation_integration":"Z angle accumulated with angular velocity times each internal step",
+ "renderer_evidence":"serialized mode, sort, min/max size and alignment/pivot transfer regions verified against libunity; no unsupported change to coordinate reflection or renderer size clamps",
+ "not_verified":"Native renderer billboard matrix, parent-space reflection and screen-size clamp remain open. Original source TimeManager value and complete APK/device rendering comparison still require build verification."
 })
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
