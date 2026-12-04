@@ -469,6 +469,62 @@ def collect_native(z, out):
     emit("RF_UNITY_DEPTH_STORAGE",{"registrations":registrations,"quality_serialization":quality_serialization,
         "reference_count":len(globals_refs["references"]),"runtime_activation_verified":False})
     for row in globals_refs["references"][:120]:emit("RF_UNITY_DEPTH_STORAGE_ACCESS",row)
+    # A conditional camera-depth property binding was found in the prior
+    # audit. The byte at returned_object+0x448 is NOT assumed to be the
+    # serialized QualitySettings softParticles byte at offset 0x90.
+    binding_gate=[]
+    gate_rule={0x970f34:("bl","#0x51651c"),0x970f38:("ldrb","w8, [x0, #0x448]"),
+        0x970f3c:("cbz","w8, #0x970fb4"),0x970f4c:("ldr","w8, [x8, #0xc4c]"),
+        0x970f7c:("bl","#0x50f6d8"),0x970fb0:("bl","#0x50f6d8")}
+    for pc,expected in gate_rule.items():
+        raw=unity_read(pc,4)
+        ins=list(detail_cs.disasm(raw,pc))
+        assert len(ins)==1 and (ins[0].mnemonic,ins[0].op_str)==expected,hex(pc)
+        binding_gate.append({"pc":hex(pc),"bytes":raw.hex(),"mnemonic":expected[0],"operands":expected[1]})
+    # Recover the producer and consumer windows, including all direct
+    # callers of the producer. Do not assign semantics to a field by offset.
+    unity_windows=[
+        (0x51651c,0x100,"binding_state_provider"),
+        (0x970d40,0x300,"conditional_depth_binding_predecessors"),
+        (0x970f08,0x200,"conditional_depth_binding"),
+        (0x50f6d8,0x200,"conditional_property_consumer"),
+        (0x50efe8,0x180,"other_property_consumer"),
+        (0x93e280,0x280,"alternate_depth_binding_predecessors"),
+        (0x50e8d0,0x100,"initial_property_consumer"),
+        (0x506fe0,0x100,"property_reset_candidate")]
+    binding_regions=[]
+    for addr,size,label in unity_windows:
+        raw=unity_read(addr,size)
+        binding_regions.append({"label":label,"address":hex(addr),"sha256":sha(raw),
+            "assembly":[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in n.cs.disasm(raw,addr)]})
+    unity_native=Native.__new__(Native)
+    unity_native.elf,unity_native.segments=unity,unity_segments
+    provider_calls=unity_native.callers({0x51651c})
+    field_accesses=[]
+    # Restrict to direct calls followed by a load from the returned X0.
+    # Wider aliases and setters are investigated separately.
+    for call in provider_calls:
+        pc=int(call["pc"],16)
+        try:raw=unity_read(pc,0x40)
+        except ValueError:continue
+        ins=list(detail_cs.disasm(raw,pc))
+        for i in ins[1:]:
+            if i.mnemonic.startswith(("b","cb","tb","ret")):break
+            if i.mnemonic in ("ldrb","strb") and "[x0, #0x448]" in i.op_str:
+                field_accesses.append({"call":call,"field_pc":hex(i.address),
+                    "assembly":[f"{v.address:#x}: {v.mnemonic} {v.op_str}" for v in ins]})
+                break
+            _,written=i.regs_access()
+            if any(i.reg_name(v) in ("x0","w0") for v in written):break
+    gate_report={"gate_instructions":binding_gate,"provider_call_count":len(provider_calls),
+        "direct_field_accesses":field_accesses,"regions":binding_regions,
+        "field_semantics_verified":False,"runtime_activation_verified":False}
+    save(out/"unity_depth_binding_gate.json",gate_report)
+    emit("RF_UNITY_BINDING_GATE",{"gate_instructions":binding_gate,
+        "provider_call_count":len(provider_calls),"direct_field_access_count":len(field_accesses),
+        "field_semantics_verified":False})
+    for row in binding_regions:emit("RF_UNITY_BINDING_REGION",row)
+    for row in field_accesses[:60]:emit("RF_UNITY_BINDING_FIELD_ACCESS",row)
     depth_tokens={}
     for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
         depth_tokens[label]={}
