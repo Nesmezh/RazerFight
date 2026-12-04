@@ -2659,8 +2659,131 @@ with zipfile.ZipFile(apk) as z:
           "inv_fade":row["floats"]["_InvFade"],"has_depth_variant":len(programs)>1,
           "texture_transform":{"scale":[1.,1.],"offset":[0.,0.]}}
 save(D/"autumn_leaf_passes.json",material_passes)
+
+# The original mesh may use split vertices or non-rectangular UV topology.
+# For the existing orthographic 2D adapters, rasterize its actual XY triangles
+# into the original texture's pixel grid. Only proven planar, white geometry
+# with unambiguous UV coverage qualifies; the raw source mesh stays intact.
+def raster_source_leaf(mesh, image):
+    import numpy as np
+    from PIL import Image
+    vertices=np.asarray(mesh["vertices"],dtype=np.float64)
+    uv=np.asarray(mesh["uv0"],dtype=np.float64)
+    if len(vertices)<3 or len(vertices)!=len(uv):
+        raise ValueError("mesh vertex/UV counts differ")
+    if np.ptp(vertices[:,2])>1e-6:
+        raise ValueError("non-planar XY source mesh needs a native mesh draw")
+    if mesh["colors"] and any(any(abs(c-1.)>1e-6 for c in col) for col in mesh["colors"]):
+        raise ValueError("source mesh vertex colors require material-stage validation")
+    if np.any(uv<-1e-6) or np.any(uv>1.+1e-6):
+        raise ValueError("source mesh requires unresolved texture addressing")
+    if len(mesh["triangles"])!=1:
+        raise ValueError("multiple source submeshes require native material dispatch")
+    lo=vertices[:,:2].min(axis=0);hi=vertices[:,:2].max(axis=0)
+    extent=hi-lo
+    if np.any(extent<=0):raise ValueError("degenerate source bounds")
+    w,h=image.size
+    if w<1 or h<1:raise ValueError("empty source texture")
+    xs=lo[0]+(np.arange(w,dtype=np.float64)+.5)*extent[0]/w
+    ys=lo[1]+(np.arange(h,dtype=np.float64)+.5)*extent[1]/h
+    gx,gy=np.meshgrid(xs,ys)
+    mapped=np.zeros((h,w,2),dtype=np.float64)
+    covered=np.zeros((h,w),dtype=bool)
+    valid_triangles=0
+    for indices in mesh["triangles"][0]:
+        a,b,c=vertices[indices,:2]
+        e=b-a;f=c-a
+        det=e[0]*f[1]-e[1]*f[0]
+        if abs(det)<=1e-12:continue
+        valid_triangles+=1
+        dx=gx-a[0];dy=gy-a[1]
+        q=(dx*f[1]-dy*f[0])/det
+        r=(e[0]*dy-e[1]*dx)/det
+        mask=(q>=-1e-9)&(r>=-1e-9)&(q+r<=1.+1e-9)
+        ta,tb,tc=uv[indices]
+        coords=ta+q[...,None]*(tb-ta)+r[...,None]*(tc-ta)
+        overlap=covered&mask
+        if np.any(overlap) and np.max(np.abs(mapped[overlap]-coords[overlap]))>1e-6:
+            raise ValueError("overlapping source faces with distinct UVs need native depth dispatch")
+        mapped[mask]=coords[mask];covered|=mask
+    if not valid_triangles or not np.any(covered):raise ValueError("empty projected source topology")
+    # Sample texel centers; preserve transparent space outside the source triangles.
+    # This is an explicitly identified 2D projection, not a Unity GPU mesh pass.
+    pixels=np.asarray(image.convert("RGBA"),dtype=np.float64)
+    sx=np.clip(mapped[:,:,0]*w-.5,0,w-1)
+    sy=np.clip((1.-mapped[:,:,1])*h-.5,0,h-1)
+    ix=np.floor(sx).astype(int);iy=np.floor(sy).astype(int)
+    jx=np.minimum(ix+1,w-1);jy=np.minimum(iy+1,h-1)
+    fx=(sx-ix)[...,None];fy=(sy-iy)[...,None]
+    rgba=(pixels[iy,ix]*(1.-fx)+pixels[iy,jx]*fx)*(1.-fy)+(pixels[jy,ix]*(1.-fx)+pixels[jy,jx]*fx)*fy
+    rgba[~covered]=0
+    return Image.fromarray(np.rint(rgba).clip(0,255).astype("uint8")),{
+        "extent":extent.tolist(),"center":[float((lo[0]+hi[0])*.5),float(-(lo[1]+hi[1])*.5)],
+        "flip":[False,False]}
+
+def test_source_leaf_raster():
+    from PIL import Image
+    mesh={"vertices":[[0.,0.,0.],[1.,0.,0.],[1.,1.,0.],[0.,1.,0.]],
+          "uv0":[[0.,1.],[1.,1.],[1.,0.],[0.,0.]],"colors":[],
+          "triangles":[[[0,1,2],[0,2,3]]]}
+    im=Image.new("RGBA",(2,2))
+    im.putdata([(255,0,0,255),(0,255,0,255),(0,0,255,255),(0,0,0,0)])
+    out,projection=raster_source_leaf(mesh,im)
+    assert out.tobytes()==im.tobytes()
+    assert projection=={"extent":[1.,1.],"center":[.5,-.5],"flip":[False,False]}
+    mesh["triangles"]=[[[0,1,3]]]
+    out,_=raster_source_leaf(mesh,im)
+    assert out.getpixel((1,1))[3]==0
+test_source_leaf_raster()
+
+mesh_projection_audit={"status":"not_needed" if geometry_status=="source_quad_adapter" else "unresolved","textures":[]}
+if geometry_status=="geometry_decoded_projection_unsupported":
+    from PIL import Image
+    try:
+        # The Home image and the arena texture must be the same source pixels.
+        # Update both scene manifests atomically only after every emitter qualifies.
+        full=load(D/"live_arenas_autumn_full.json")
+        home=load(D/"autumn_dojo_ui.json")
+        outputs=[]
+        for e in home["leaves"]:
+            row=next(o for o in full["autumn"]["objects"] if (o["layer"],o["index"])==(e["layer"],e["index"]))
+            with Image.open(R/"assets"/e["file"]) as raw:
+                source_image=raw.convert("RGBA")
+            assert sha(R/"assets"/e["file"])==e["sha256"]
+            with Image.open(R/"assets"/row["file"]) as raw:
+                arena_image=raw.convert("RGBA")
+            frames=row.get("frames",[])
+            if frames:
+                if len(frames)!=1:raise ValueError("leaf texture has multiple source frames")
+                arena_image=arena_image.crop(tuple(frames[0]))
+            if arena_image.size!=source_image.size or arena_image.tobytes()!=source_image.tobytes():
+                raise ValueError("Home and arena source leaf pixels differ: "+e["name"])
+            projected,projection=raster_source_leaf(mesh_geometry,source_image)
+            target="original_autumn_dojo/mesh10210_"+e["name"]+".png"
+            outputs.append((e,row,projected,projection,target))
+        assert len(outputs)==4
+        assert all(item[3]==outputs[0][3] for item in outputs)
+        for e,row,projected,projection,target in outputs:
+            target_path=R/"assets"/target
+            target_path.parent.mkdir(parents=True,exist_ok=True)
+            projected.save(target_path)
+            mesh_projection_audit["textures"].append({"name":e["name"],"original_file":e["file"],
+                "original_sha256":e["sha256"],"projected_file":target,"projected_sha256":sha(target_path),
+                "mesh_sha256":mesh_geometry["mesh_sha256"]})
+            e["file"]=target;e["sha256"]=sha(target_path)
+            row["file"]=target;row["frames"]=[[0,0,*projected.size]]
+        mesh_geometry["projection"]=outputs[0][3]
+        geometry_status="source_planar_mesh_adapter"
+        save(D/"live_arenas_autumn_full.json",full)
+        save(D/"autumn_dojo_ui.json",home)
+        save(D/"autumn_leaf_mesh.json",{"status":geometry_status,"mesh":mesh_geometry})
+        mesh_projection_audit["status"]=geometry_status
+    except (ValueError,AssertionError,KeyError,TypeError,OSError) as exc:
+        mesh_projection_audit["error"]=str(exc)
+print("AUTUMN_MESH_PROJECTION_EVIDENCE:",json.dumps(mesh_projection_audit,sort_keys=True),flush=True)
+
 save(R/"analysis/autumn_leaf_mesh_report.json",{
- "status":geometry_status,"mesh":mesh_geometry,"decoded_candidates":decoded_meshes,
+ "status":geometry_status,"mesh":mesh_geometry,"decoded_candidates":decoded_meshes,"planar_projection":mesh_projection_audit,
  "errors":geometry_errors,"materials":material_passes,
  "native_dispatch":{"mesh_table":"0x111ffb8","callbacks":["0xb211d4","0xb2120c","0xb21244"],"mode":4},
  "shader_transform":"ObjectToWorld vertex transform followed by MatrixVP; source GLES3 program hashes verified",
@@ -2681,7 +2804,7 @@ struct SourceLeafProjection{extent:[f32;2],center:[f32;2],flip:[bool;2]}
 fn source_leaf_projection()->Option<SourceLeafProjection>{
  static DATA:std::sync::OnceLock<SourceLeafMeshFile>=std::sync::OnceLock::new();
  let f=DATA.get_or_init(||serde_json::from_str(include_str!("../assets/data/autumn_leaf_mesh.json")).expect("original leaf mesh audit"));
- if f.status!="source_quad_adapter"{return None;}
+ if !matches!(f.status.as_str(),"source_quad_adapter"|"source_planar_mesh_adapter"){return None;}
  f.mesh.as_ref()?.projection
 }
 pub(crate) fn autumn_leaf_uv_flip()->[bool;2]{
@@ -2744,7 +2867,7 @@ patch("src/original_dojo.rs","img.color=color;*vis=Visibility::Inherited;",
   img.flip_x=flip_x;img.flip_y=flip_y;*vis=Visibility::Inherited;""")
 native["leaf_generator"]["renderer"].update({
  "mesh_decode_status":geometry_status,"mesh_report":"analysis/autumn_leaf_mesh_report.json",
- "runtime":"source quad bounds, rotated center and UV mapping bound to Home and practice if actual mesh is decoded and proven compatible; ordinary source material tint is bound",
+ "runtime":"source quad or validated planar triangle projection, source bounds, rotated center and UV mapping bound to Home and practice when compatible; ordinary source material tint is bound",
  "limitation":"source parent matrix, depth variant, original native mesh pass scheduling and non-rectangular mesh rendering remain open; fallback is explicitly retained only if source geometry is unavailable or incompatible"})
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
 print("Autumn original mesh 10210:",geometry_status)
@@ -2820,6 +2943,40 @@ print("AUTUMN_QUALITY_SOURCE_EVIDENCE:",json.dumps({"quality":quality,
 # The source shader implements the depth variant using eye-space depth.
 # Only the normal pass is connected today; a depth-texture adapter would
 # require the original camera depth mode and the matching Unity depth convention.
+
+# Preserve the original shader's depth arithmetic and all available serialized
+# Camera settings. A UI/sprite pass without a real sampled depth attachment
+# must not pretend to implement soft particles.
+camera_depth_candidates=[]
+camera_depth_errors=[]
+with zipfile.ZipFile(apk) as z:
+    for entry in sorted(z.namelist()):
+        basename=entry.rsplit("/",1)[-1]
+        if not (basename.startswith("level") and basename[5:].isdigit()):continue
+        if not entry.startswith("assets/bin/Data/"):continue
+        try:
+            import UnityPy
+            env=UnityPy.load(z.read(entry))
+            for obj in env.objects:
+                if obj.type.name!="Camera":continue
+                q=obj.read_typetree()
+                camera_depth_candidates.append({"entry":entry,"path_id":obj.path_id,
+                    "object_sha256":hashlib.sha256(obj.get_raw_data()).hexdigest(),
+                    "depth_texture_mode":q.get("m_DepthTextureMode"),
+                    "near_clip":q.get("near clip plane"),"far_clip":q.get("far clip plane"),
+                    "orthographic":q.get("orthographic"),"clear_flags":q.get("m_ClearFlags"),
+                    "rendering_path":q.get("m_RenderingPath"),"target_texture":q.get("m_TargetTexture")})
+        except Exception as exc:
+            camera_depth_errors.append({"entry":entry,"error":str(exc)})
+depth_contract={"source_shader":material_passes["leafs_orange"]["shader"],
+    "source_shader_sha256":material_passes["leafs_orange"]["shader_sha256"],
+    "inv_fade":material_passes["leafs_orange"]["inv_fade"],
+    "requires":["runtime quality tier","SOFTPARTICLES_ON","source camera depth texture","linear eye depth"],
+    "camera_candidates":camera_depth_candidates,"camera_errors":camera_depth_errors,
+    "runtime_depth_attachment_bound":False}
+save(D/"autumn_leaf_depth_contract.json",depth_contract)
+print("AUTUMN_DEPTH_SOURCE_EVIDENCE:",json.dumps(depth_contract,sort_keys=True,default=str),flush=True)
+
 render_audit=load(R/"analysis/autumn_leaf_mesh_report.json")
 render_audit["parent_transform"]={
  "source_rows":parent_rows,"parenting":"SetParent(parent,false)",
@@ -2830,7 +2987,7 @@ render_audit["parent_transform"]={
 render_audit["soft_particles"]={
  "serialized_quality":quality,"all_candidates":quality_candidates,"errors":quality_errors,
  "android_default_soft_particles":soft,
- "native_field":"softParticles","keyword":"SOFTPARTICLES_ON",
+ "native_field":"softParticles","keyword":"SOFTPARTICLES_ON","source_depth_contract":depth_contract,
  "source_legacy_depth_variant":"fade=clamp((sceneEyeDepth-particleEyeDepth)*_InvFade,0,1)",
  "runtime":"normal pass; no guessed depth texture or keyword activation",
  "limitation":"source Android default does not establish runtime selected tier or camera depth texture"}
