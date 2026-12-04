@@ -428,7 +428,7 @@ def physics(s):
      i32::try_from(spec.midframes).ok()?!=clock.midframes||a.anim.source_clock().is_none(){return None}
   let anchor=if pair{
    crate::original_transition_xml::direct_row(name,clip).and_then(crate::original_transition_xml::row)
-    .and_then(|r|r.source).and_then(|x|x.standard_node).unwrap_or(18)
+    .and_then(|r|r.source.as_ref()).and_then(|x|x.standard_node).unwrap_or(18)
   }else{
    let row=crate::original_transition_xml::row(crate::original_transition_xml::direct_row(name,clip)?)?;
    let src=row.source.as_ref()?;let dst=row.target.as_ref()?;
@@ -600,6 +600,7 @@ def boss(s):
  let selected_direction=if controlled{direction}else{direction.or(Some(Move::Forward))};
  let Some(pair)=crate::original_throw_controller::select(a,b,selected_direction,controlled,owner_number).filter(|p|p.titan)else{return;};
  play(a,Move::Throw,pair.attacker_name);play(b,Move::Thrown,pair.victim_name);
+ a.anim.tick=((pair.attacker_first-1)*2) as u32;b.anim.tick=((pair.victim_first-1)*2) as u32;
  b.facing=-a.facing;
  let pa=crate::original_throw_alignment::resolve(a,b);
  let pb=crate::original_throw_alignment::resolve(b,a);
