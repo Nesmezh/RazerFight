@@ -100,6 +100,15 @@ def main():
             print("DOJO_SPECIAL_CALLERS",json.dumps({"depth":layer["depth"],"count":len(layer["callers"]),
                 "truncated":layer["next_frontier_truncated"],"candidates":[{k:v for k,v in row.items() if k!="region"}
                 for row in layer["callers"] if row["name_match"] or row["interesting_literals"]][:60]},ensure_ascii=True))
+        camera=[]
+        for address,size,digest in [
+            (0x33a10f0,0x24,"6dd88e3cbc1fd2665dd1ed16f9307729cbbf55a6c805ec26fa59b50f4c7f4056"),
+            (0x30bced4,0x94,"d5111b0a3737698815502a2d217a9a725d080a7ac593663cce6e56b9d7fab82c"),
+            (0x318a060,0x5a4,"760c675144cdebf8a4ba3816a6d76d917588cb4aec567ee707cc19e4e5f18de4")]:
+            camera.append(n.region(address,"source camera pair binding",size,digest))
+        (a.out/"original_training_camera_pair.json").write_text(json.dumps(camera,indent=2),encoding="utf-8")
+        for r in camera:
+            print("DOJO_PAIR_CAMERA_EVIDENCE",json.dumps({k:r[k] for k in ("address","sha256","assembly","calls")},ensure_ascii=True))
         level=z.read("assets/bin/Data/level3")
         scene=[]
         for o in UnityPy.load(level).objects:
@@ -119,6 +128,16 @@ def main():
                 continue
         (a.out/"original_training_switch_objects.json").write_text(json.dumps(switch_objects,indent=2,ensure_ascii=True),encoding="utf-8")
         print("DOJO_SWITCH_OBJECTS",json.dumps(switch_objects[:100],ensure_ascii=True))
+        # Only names actually present in source metadata or serialized files.
+        # UI prefabs may be outside level3; do not mistake the scene root for the switch.
+        ui_names=[]
+        for i in range(n.sections[0][1]//8):
+            try: value=n.literal(i)
+            except (ValueError,UnicodeError,struct.error): continue
+            if re.search(r"disciple|punch.?bag|dojo.?pack|dojo.?buttons|btn_(enemy|fighter|opponent|dummy|training|switch|rival)",value,re.I):
+                ui_names.append({"index":i,"value":value})
+        (a.out/"original_training_ui_literals.json").write_text(json.dumps(ui_names,indent=2,ensure_ascii=True),encoding="utf-8")
+        print("DOJO_UI_LITERAL_EVIDENCE",json.dumps(ui_names,ensure_ascii=True))
         config=[]
         for path in z.namelist():
             if not path.lower().endswith((".xml",".zml")): continue

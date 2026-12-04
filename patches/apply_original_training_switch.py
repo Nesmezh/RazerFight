@@ -96,8 +96,34 @@ def ui(s):
     f.home_target==crate::original_training_tick::HomeTarget::Rival&&
     matches!(p.0,ControlId::Magic|ControlId::Ranged)&&!p.1);''')
 def preview(s):
- s=rep(s,"pub bag_image:Handle<Image>,","pub bag_image:Handle<Image>,pub(crate) home_target_offset:f32,pub(crate) home_target_visible:bool,")
- s=rep(s,"Preview{image,bag_image,","Preview{image,bag_image,home_target_offset:0.,home_target_visible:false,")
+ s=rep(s,"pub bag_image:Handle<Image>,","pub bag_image:Handle<Image>,pub(crate) home_target_offset:f32,pub(crate) home_target_visible:bool,pub(crate) home_pair_camera:Option<crate::original_training_tick::CameraPair>,pub(crate) home_bag_binding:Option<f32>,")
+ s=rep(s,"Preview{image,bag_image,","Preview{image,bag_image,home_target_offset:0.,home_target_visible:false,home_pair_camera:None,home_bag_binding:None,")
+ s=rep(s,"if s.screen!=Screen::Home{preview.home_camera_nodes=None;preview.home_follow=None;return;}",
+   "if s.screen!=Screen::Home{preview.home_camera_nodes=None;preview.home_follow=None;preview.home_pair_camera=None;preview.home_bag_binding=None;return;}")
+ s=rep(s,"  p.home_camera_nodes=Some([com,pivot]);\n  p.home_follow.get_or_insert_with(crate::original_dojo::HomeFollow::new).advance(com);",
+ '''  p.home_camera_nodes=Some([com,pivot]);
+  p.home_pair_camera=None;p.home_bag_binding=None;
+  // FixedUpdate follows core::tick in the existing chained schedule.
+  // Both sources use actual COM/NPivot after the current simulation tick.
+  let follow=if fight.home_target==crate::original_training_tick::HomeTarget::Rival{
+   let other=crate::physics::current_world(&fight.actors[1],&lib);
+   let other_com=other[54].truncate()-origin;
+   let other_pivot=other[18].truncate()-origin;
+   p.home_pair_camera=crate::original_training_tick::camera_pair(
+      [com.to_array(),other_com.to_array()],[pivot.to_array(),other_pivot.to_array()]);
+   p.home_pair_camera.map_or(com,|pair|Vec2::from_array(pair.center))
+  }else{
+   // Anniversary source has NPivot, but no independently authored COM.
+   // Preserve the single-model proxy; never substitute NPivot for COM.
+   p.home_bag_binding=fight.home_bag.as_ref().and_then(|b|{
+    let i=b.skeleton().nodes.iter().position(|n|n.name=="NPivot")?;
+    let x=b.body.current.get(i)?[0]-origin.x;
+    x.is_finite().then_some(x)
+   });
+   com
+  };
+  p.home_follow.get_or_insert_with(crate::original_dojo::HomeFollow::new).advance(follow);''')
+ s=rep(s," p.home_player_offset=0.;"," p.home_pair_camera=None;p.home_bag_binding=None;p.home_player_offset=0.;")
  a=s.index("pub(crate) fn render_home_bag(")
  # This function is appended by the preceding overlay and ends the file.
  if s[a:].count("pub(crate) fn render_home_bag(")!=1:raise RuntimeError("target renderer not unique")
@@ -132,6 +158,22 @@ def dojo(s):
    "for (layer,mut n,actor,target,visibility) in &mut layers{\n if target.is_some(){if let Some(mut v)=visibility{*v=if preview.home_target_visible{Visibility::Inherited}else{Visibility::Hidden};}}")
  s=rep(s,"preview.home_player_offset)}else{layer.rect};",
    "preview.home_player_offset)}else if target.is_some(){crate::original_training_tick::home_actor_rect(layer.rect,data().world[0],preview.home_target_offset)}else{layer.rect};")
+ # All Home consumers share the same live target sample: backgrounds,
+ # player/target layers and leaves. Keep the recovered normal 1/0 weights;
+ # do not change to PVP or assume an automatic zoom dispatch.
+ old="preview.home_follow.as_ref().map(HomeFollow::camera_x)"
+ new=old+",preview.home_pair_camera,preview.home_bag_binding"
+ if s.count(old)!=3:raise RuntimeError("Expected three shared camera call sites")
+ s=s.replace(old,new)
+ s=rep(s,"home_frame_live(w,h,d,None,None)","home_frame_live(w,h,d,None,None,None,None)")
+ s=rep(s,"nodes:Option<[Vec2;2]>,camera_x:Option<f32>)->(f32,f32)",
+   "nodes:Option<[Vec2;2]>,camera_x:Option<f32>,pair:Option<crate::original_training_tick::CameraPair>,bag_binding:Option<f32>)->(f32,f32)")
+ s=rep(s,"home_frame_live(w,h,d,nodes,camera_x)","home_frame_live(w,h,d,nodes,camera_x,pair,bag_binding)")
+ s=rep(s,"nodes:Option<[Vec2;2]>,follow_x:Option<f32>)->Option<(native_camera::Projection,native_camera::Frame)>",
+   "nodes:Option<[Vec2;2]>,follow_x:Option<f32>,pair:Option<crate::original_training_tick::CameraPair>,bag_binding:Option<f32>)->Option<(native_camera::Projection,native_camera::Frame)>")
+ s=rep(s,"camera_x,binding_x:[binding_x,d.viewer.enemy_x],pair_distance:(d.player_x-d.viewer.enemy_x).abs(),",
+   """camera_x,binding_x:pair.map_or([binding_x,bag_binding.map_or(d.viewer.enemy_x,|x|d.player_x+x)],|v|v.binding.map(|x|d.player_x+x)),
+ pair_distance:pair.map_or((binding_x-bag_binding.map_or(d.viewer.enemy_x,|x|d.player_x+x)).abs(),|v|v.distance),""")
  return s
 PATCH={"src/core.rs":core,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo}
 def apply(root):

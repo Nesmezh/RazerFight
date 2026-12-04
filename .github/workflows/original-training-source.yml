@@ -49,10 +49,22 @@ jobs:
               for name in z.namelist():
                   if name.startswith("src/") and name.endswith(".rs"):
                       print("RF_SOURCE_INDEX",name)
-              wanted=["src/original_dojo.rs","src/menu.rs","src/combat.rs","src/combat_ccd.rs","src/physics.rs","src/core.rs","src/special.rs","src/input.rs","src/menu_preview.rs","src/rendering.rs","src/animation.rs","src/lib.rs","src/android.rs","src/magic_casts.rs","src/arena.rs","src/campaign.rs","src/damage.rs","src/enchant.rs","src/ui.rs","src/equipment.rs","src/inventory.rs","assets/data/magic_attack_preview7.json","source_data/config/internalSettings.xml","assets/data/original_dojo_ui.json","assets/data/original_contact_body.json"]
+              wanted=["src/original_dojo.rs","src/menu.rs","src/combat.rs","src/combat_ccd.rs","src/physics.rs","src/core.rs","src/special.rs","src/input.rs","src/menu_preview.rs","src/rendering.rs","src/animation.rs","src/lib.rs","src/android.rs","src/magic_casts.rs","src/arena.rs","src/campaign.rs","src/damage.rs","src/enchant.rs","src/ui.rs","src/equipment.rs","src/inventory.rs","assets/data/magic_attack_preview7.json","source_data/config/internalSettings.xml","assets/data/original_dojo_ui.json","assets/data/original_contact_body.json","src/surface_normals.rs","src/silhouette_material.rs","assets/data/original_ui3_plans.json"]
               for name in z.namelist():
                   if name.startswith(("source_data/","assets/data/")) and re.search(r"throwing|projectile|magic_attack",name,re.I):
                       print("RF_SPECIAL_SOURCE_INDEX",name)
+              # Search original retained sprite identities and matching plan records,
+              # not filenames of a newly drawn button.
+              interest=re.compile(r"punch.?bag|disciple|dojo.?pack|dojo.?buttons|btn_(enemy|fighter|opponent|dummy|training|switch|rival)",re.I)
+              for name in z.namelist():
+                  if name.startswith("assets/original_ui/") and interest.search(name):
+                      print("RF_DOJO_SPRITE",name,hashlib.sha256(z.read(name)).hexdigest())
+                  if name.startswith("assets/data/") and name.endswith(".json") and re.search(r"ui|sprite|dojo|menu",name,re.I):
+                      raw=z.read(name)
+                      if len(raw)>16*1024*1024:continue
+                      content=raw.decode("utf-8","replace")
+                      for m in list(interest.finditer(content))[:40]:
+                          print("RF_DOJO_UI_RECORD",name,repr(content[max(0,m.start()-160):m.end()+160]))
               for name in wanted:
                   if name not in z.namelist():
                       print("RF_SOURCE_ABSENT",name);continue

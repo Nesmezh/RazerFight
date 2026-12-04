@@ -36,10 +36,10 @@ pub fn controller_tick(stages: &mut impl NativeTickStages) -> u8 {
 }
 
 /// Scene field +0x80 guards access to controller at +0x90.
-/// Missing controller is reported explicitly instead of inventing a fallback.
+/// Native null controller branch returns without performing any update.
 pub fn dojo_fixed_update<T: NativeTickStages>(enabled_80: bool, controller_90: Option<&mut T>) -> Result<u8, MissingController> {
     if !enabled_80 { return Ok(0); }
-    controller_90.map(controller_tick).ok_or(MissingController)
+    Ok(controller_90.map(controller_tick).unwrap_or(0))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -91,7 +91,7 @@ mod tests {
         assert_eq!(dojo_fixed_update(false,Some(&mut p)),Ok(0));
         assert!(p.events.is_empty());
         assert_eq!(dojo_fixed_update::<Probe>(false,None),Ok(0));
-        assert_eq!(dojo_fixed_update::<Probe>(true,None),Err(MissingController));
+        assert_eq!(dojo_fixed_update::<Probe>(true,None),Ok(0));
     }
 }
 
@@ -225,5 +225,37 @@ mod home_target_tests{
     let mut rng=7;
     assert_eq!(next_weapon(&[],"",&mut rng),None);assert_eq!(rng,7);
     assert_eq!(next_weapon(&["WPN_A","WPN_A"],"WPN_A",&mut rng),Some("WPN_A"));
+ }
+}
+
+/// Two source-model camera coordinates, in the same world coordinate space.
+/// Midpoint is the arithmetic recovered at Camera.primary_model_midpoint
+/// (0x33a10f0); selecting the two live producers is a port-side binding.
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub struct CameraPair{
+ pub center:[f32;2],pub binding:[f32;2],pub distance:f32,
+}
+pub fn camera_pair(com:[[f32;2];2],pivot:[[f32;2];2])->Option<CameraPair>{
+ if !com.iter().chain(&pivot).flatten().all(|v|v.is_finite()){return None;}
+ let center=std::array::from_fn(|i|(com[0][i]+com[1][i])*0.5);
+ let dx=com[0][0]-com[1][0];let dy=com[0][1]-com[1][1];
+ let distance=(dx*dx+dy*dy).sqrt();
+ if !center.iter().all(|v|v.is_finite())||!distance.is_finite(){return None;}
+ Some(CameraPair{center,binding:[pivot[0][0],pivot[1][0]],distance})
+}
+#[cfg(test)]
+mod camera_pair_tests{
+ use super::*;
+ #[test]fn midpoint_and_binding_are_separate_native_inputs(){
+  let c=camera_pair([[100.,20.],[300.,170.]],[[110.,90.],[290.,75.]]).unwrap();
+  assert_eq!(c.center,[200.,95.]);assert_eq!(c.binding,[110.,290.]);assert_eq!(c.distance,250.);
+ }
+ #[test]fn same_position_does_not_create_spurious_distance(){
+  let c=camera_pair([[30.,40.];2],[[35.,45.];2]).unwrap();
+  assert_eq!(c.distance,0.);assert_eq!(c.center,[30.,40.]);
+ }
+ #[test]fn invalid_sample_does_not_poison_follow_history(){
+  assert!(camera_pair([[f32::NAN,0.],[1.,2.]],[[0.;2];2]).is_none());
+  assert!(camera_pair([[0.;2];2],[[f32::INFINITY,0.],[1.,2.]]).is_none());
  }
 }
