@@ -3025,6 +3025,10 @@ assert game_rules=={"ReduceFPS":["LOW"],"ParticlesOff":["LOW","MEDIUM"],"Sequenc
 assert len(game_conditions)==1 and game_conditions[0].get("Name")=="HIGH"
 assert len(game_conditions[0])==1 and game_conditions[0][0].tag=="Less" and game_conditions[0][0].attrib=={"Value":"0","Than":"1"}
 assert game_defaults.get("GraphicsSettings")=="Default"
+# Exact source parser and option dispatch verified in audit 47414426266.
+game_quality_native_regions=[{"label":"quality_option_dispatch","address":"0x31651b0","length":416,"sha256":"45bd2c6077471c8aa72d117244cb39784b7b6d782315fccff97e036d1a3f2a0a"},{"label":"quality_condition_low","address":"0x3165348","length":384,"sha256":"be329f841270f1aa797cd960289c951fd1f26e0cf99b46f342804ff45db355ca"},{"label":"quality_option_name_parser","address":"0x31659c0","length":400,"sha256":"7fe43ecd7f78a55112c393e37c3413860929a233803e7264d1c9a2befc992400"}]
+for region in game_quality_native_regions:
+    assert hashlib.sha256(native_bytes(int(region["address"],16),region["length"],True)).hexdigest()==region["sha256"]
 save(D/"autumn_game_quality.json",{"conditions_xml":ET.tostring(game_conditions,encoding="unicode"),
     "options":game_rules,"graphics_default":game_defaults.get("GraphicsSettings"),
     "textures_default":game_defaults.get("TexturesQuality"),"locations_default":game_defaults.get("LocationsQuality"),
@@ -5107,3 +5111,75 @@ s+=r'''
 p.write_text(s,encoding="utf-8")
 depth_contract["gpu_bridge"]["source_quality_gate"]="Exact six-tier serialized table; Home requires an independently verified live source tier and physical GPU support. Original serialized Fast is not asserted as live Android selection. Explicit practice preview unchanged."
 save(D/"autumn_leaf_depth_contract.json",depth_contract)
+
+# Preserve the original game's option identifiers separately from Unity
+# tier indices. No FPS limiter or particle visibility is changed here:
+# consumers must first be verified against native option dispatch.
+p=R/"src/autumn_leaf_depth.rs";s=p.read_text(encoding="utf-8")
+s+=r'''
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+#[repr(u8)]
+pub(crate) enum GameQualityCondition{Low=0,Medium=1,High=2,Unknown=3}
+impl GameQualityCondition{
+    pub(crate) fn from_source_name(name:&str)->Self{
+        match name{"LOW"=>Self::Low,"MEDIUM"=>Self::Medium,"HIGH"=>Self::High,_=>Self::Unknown}
+    }
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+#[repr(u8)]
+pub(crate) enum GameQualityOption{Unknown=0,ReduceFps=1,ParticlesOff=2,SequencesOff=3}
+impl GameQualityOption{
+    pub(crate) fn from_source_name(name:&str)->Self{
+        match name{"ReduceFPS"=>Self::ReduceFps,"ParticlesOff"=>Self::ParticlesOff,
+            "SequencesOff"=>Self::SequencesOff,_=>Self::Unknown}
+    }
+}
+#[derive(Default,Debug,PartialEq,Eq)]
+pub(crate) struct SourceGameQualityOptions{
+    pub reduce_fps_configured:bool,
+    pub particles_off:bool,
+    pub sequences_off:bool,
+}
+impl SourceGameQualityOptions{
+    pub(crate) fn from_condition(condition:GameQualityCondition)->Option<Self>{
+        let name=match condition{
+            GameQualityCondition::Low=>"LOW",GameQualityCondition::Medium=>"MEDIUM",
+            GameQualityCondition::High=>"HIGH",GameQualityCondition::Unknown=>return None,
+        };
+        let data:serde_json::Value=serde_json::from_str(include_str!("../assets/data/autumn_game_quality.json")).ok()?;
+        let options=data["options"].as_object()?;
+        let mut result=Self::default();
+        for (key,values) in options{
+            if !values.as_array()?.iter().any(|v|v.as_str()==Some(name)){continue;}
+            match GameQualityOption::from_source_name(key){
+                GameQualityOption::ReduceFps=>result.reduce_fps_configured=true,
+                GameQualityOption::ParticlesOff=>result.particles_off=true,
+                GameQualityOption::SequencesOff=>result.sequences_off=true,
+                GameQualityOption::Unknown=>return None,
+            }
+        }
+        Some(result)
+    }
+}
+#[cfg(test)]mod native_game_quality_tests{
+    use super::*;
+    #[test]fn exact_source_names_and_ids(){
+        for (name,id) in [("LOW",0),("MEDIUM",1),("HIGH",2),("",3),("NONE",3)]{
+            assert_eq!(GameQualityCondition::from_source_name(name) as u8,id);
+        }
+        for (name,id) in [("ReduceFPS",1),("ParticlesOff",2),("SequencesOff",3),("unknown",0)]{
+            assert_eq!(GameQualityOption::from_source_name(name) as u8,id);
+        }
+    }
+    #[test]fn configured_rules_are_not_unity_tiers(){
+        use GameQualityCondition::*;
+        let low=SourceGameQualityOptions::from_condition(Low).unwrap();
+        assert!(low.reduce_fps_configured&&low.particles_off&&low.sequences_off);
+        let medium=SourceGameQualityOptions::from_condition(Medium).unwrap();
+        assert!(!medium.reduce_fps_configured&&medium.particles_off&&medium.sequences_off);
+        assert_eq!(SourceGameQualityOptions::from_condition(High),Some(SourceGameQualityOptions::default()));
+        assert!(SourceGameQualityOptions::from_condition(Unknown).is_none());
+    }
+}
+'''
+p.write_text(s,encoding="utf-8")
