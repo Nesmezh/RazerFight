@@ -1,33 +1,8 @@
 name: Build RazerFight Rust ARM64 (Preview 39 Original Map)
 run-name: Preview 39 Original Map - ${{ github.event_name }} - ${{ github.ref_name }}
 
+# Full signed APK builds are explicit milestones. Native research runs separately.
 on:
-  release:
-    types: [published]
-  push:
-    branches: [main, master, preview39-original-map]
-    paths:
-      - '.github/workflows/build.yml'
-      - 'payload/**'
-      - 'patches/**'
-      - 'Cargo.toml'
-      - 'build.rs'
-      - 'src/**'
-      - 'assets/**'
-      - 'tools/**'
-      - 'android_bridge/**'
-  pull_request:
-    branches: [preview39-original-map]
-    paths:
-      - '.github/workflows/build.yml'
-      - 'payload/**'
-      - 'patches/**'
-      - 'Cargo.toml'
-      - 'build.rs'
-      - 'src/**'
-      - 'assets/**'
-      - 'tools/**'
-      - 'android_bridge/**'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -50,7 +25,7 @@ permissions:
   actions: write
   contents: write
 concurrency:
-  group: razerfight-${{ github.ref }}
+  group: razerfight-full-build-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
