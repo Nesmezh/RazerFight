@@ -1619,6 +1619,20 @@ unity_regions=[
  ("ParticleSystem.reset.seed",0xb3bbd0,0x90,"cecbb695ac5a66ef3b453a5f8a398539316dea55885cf03582985ad1e16bd2f9"),
  ("ParticleSystem.seed_to_random",0xb09b4c,0x20,"61851233a55f941af45bff3c4cf8acd817a7047a57949548dc1ee898748dc685"),
  ("ForceModule.constant_range",0xaed154,0x1c8,"686b25da4106096ecbbc385f11a7550a3ee86e7d50056c4de1c97f2ea7c31fe5"),
+ ("ParticleManager.constructor",0xb478ac,0x9c,"1b7ccef838577837a6a36bec4ecd78b9b7a96e3f26c8e16908dd9c0bb42109f5"),
+ ("Random.entropy_initialization",0x4c159c,0x10c,"2af26ce3761e1c8d5163f5e8994855c9682a27b3809a6eb85e0e893836e6755e"),
+ ("Random.read_entropy",0x5576fc,0x78,"19a29c8d4a1542bdea987a8c6a7431cbb0c7f16ef8638f513165569ca1b6a502"),
+ ("ParticleSystem.auto_seed_reset",0xb3bbec,0x3c,"60be0abc6c133894e77ae55d91abdf9f4c8fa51f3a3602351263439074f97690"),
+ ("ParticleSystem.simulate_restart",0xb33fa0,0xac,"8f1fc589ba05276c98198a3ae6e346dd35c13eefc00b25a4825428383f3a478d"),
+ ("ParticleSystem.serialized_autoRandomSeed",0xaf2a60,0x50,"23b64aa79b61349e0995d4a9be9cfdf6aaae60c0ce71fc493a91a54dc6859ed3"),
+ ("ParticleSystem.emit_align_four",0xb3ceec,0x144,"a2ab9fb6fc037de116b0a7f05065dd2553524539c70117a021a4d6b9115f7ace"),
+ ("InitialModule.group_loop",0xb0df84,0x10,"71c0598034359c74d88d4514e6d98c42f7e37c0cb6b31a860b0f9f26da5c3c80"),
+ ("ParticleSystem.gravity_before_force",0xb40e9c,0x30,"738f23b356708f60a3e1cbd9c1bc1f25daa155df5f054c6e35a541bdae9f0527"),
+ ("ParticleSystem.force_dispatch",0xb40fa8,0x2c,"b599944e8f12b6b1f8c9b7f9129430acf4d85ceb62d34fd81254718d58cc7f22"),
+ ("InitialModule.gravity_velocity_update",0xb0f3f8,0xf8,"267dc29c39a6dedcdb7343b764db0776aed834cf867124a27ede601ae900000f"),
+ ("InitialModule.gravity_lookup",0xb0dc94,0x80,"ac0af586b9257513158a7d64205de60c8594056b6d42dbfcad280d5c2a4e84cb"),
+ ("ParticleSystem.position_update",0xb37b40,0x98,"0874ae1c905682687ae74728148e838eba9cd4151c49e32e654e041f87d9a5b1"),
+ ("ParticleSystem.module_then_position",0xb38cf0,0x38,"d434d04f5b5a0cf9dda2463cb699a500817cad9207dc2c22a40c5572e9bcbd25"),
  ("InitialModule.SIMD_particle_seed",0xb0df90,0x50,"49d3a9422830862f0b674045f77079bbd5f8759dc0cc39eb43c25748f08cc226"),
  ("SIMD.seed_four_lanes",0x4c14c4,0x44,"deeef1ed11a41b0b53767ed43fe2e5d5b8c2291031b06f1be5cec6203e55aa1d"),
  ("SIMD.seed_lane_offsets",0x153890,0x10,"f186d640de00024cf5ec16bf6082f3e41d77fa2a60c3d1a3d4c4cbff980699f5"),
@@ -1643,6 +1657,11 @@ for name,address,n,digest in unity_regions:
 assert unity_read(0x156cd0,4)==bytes.fromhex("01000034")
 assert struct.unpack("<4I",unity_read(0x153890,16))==(0,367,734,1101)
 assert unity_read(0x18777a,2)==bytes.fromhex("4900")
+assert unity_read(0xe82c1,13)==b"/dev/urandom\0"
+assert unity_read(0x14abfa,12)==b"/dev/random\0"
+assert unity_read(0x122c7e,15)==b"autoRandomSeed\0"
+assert struct.unpack("<4I",unity_read(0x1505d0,16))==(0,1,0x6c078966,0x714acb3f)
+assert struct.unpack("<4I",unity_read(0x1510d0,16))==(0,0xc11cf5c3,0,0)
 del unity
 # Native four-word generator, verified from ARM64 scalar and SIMD paths.
 # Deliberately do not claim that a port-generated particle ID is an original
@@ -1727,8 +1746,9 @@ pub(super) struct BirthRandoms{
 }
 /// Source single-size/single-rotation path: five InitialModule draws
 /// (seed, life, size, rotation, color) and three ShapeModule box draws.
-/// The Rust adapter currently maps one emission to the first SIMD lane
-/// of one group. Exact Unity batch scheduling and auto seed remain open.
+/// Native allocation aligns the start up to a multiple of four. For the
+/// current single-birth schedule, lane zero of a new SIMD group is used.
+/// Multi-birth groups and exact native emission timestamps are separate.
 pub(super) fn birth_randoms(emitter_seed:u32,ordinal:u64)->BirthRandoms{
  let group=ordinal.saturating_sub(1);
  let mut initial=SimdRng::from_seed(emitter_seed).0[0];
@@ -1740,6 +1760,51 @@ pub(super) fn birth_randoms(emitter_seed:u32,ordinal:u64)->BirthRandoms{
  let rotation=initial.next_unit();let _color=initial.next_word();
  let shape=std::array::from_fn(|_|shape.next_unit()-0.5);
  BirthRandoms{seed,lifetime,size,rotation,shape}
+}
+/// Particle manager owns an independent 128-bit state. The original
+/// constructor reads 16 OS-entropy bytes directly, not a single u32 seed.
+fn entropy_state()->Option<Xorshift128>{
+ use std::io::Read;
+ let mut bytes=[0u8;16];
+ std::fs::File::open("/dev/urandom").ok()?.read_exact(&mut bytes).ok()?;
+ Some(Xorshift128(std::array::from_fn(|i|u32::from_le_bytes(bytes[i*4..i*4+4].try_into().unwrap()))))
+}
+/// Source restart branch: only autoRandomSeed consumes a manager word.
+fn restart_seed(manager:&mut Xorshift128,configured:u32,automatic:bool)->u32{
+ if automatic{manager.next_word()}else{configured}
+}
+/// The 150 source Simulate(restart=true) calls each enter the reset path.
+/// Other manager consumers and instantiation callbacks remain outside
+/// this standalone adapter.
+pub(super) fn restart_scene_seeds()->[u32;4]{
+ static MANAGER:std::sync::OnceLock<std::sync::Mutex<Xorshift128>>=std::sync::OnceLock::new();
+ let mut manager=MANAGER.get_or_init(||{
+  // Non-Unix host / failed entropy: deterministic fallback for the port.
+  // Unity's rare platform-dependent entropy-failure hash is not ported.
+  std::sync::Mutex::new(entropy_state().unwrap_or_else(||Xorshift128::from_seed(0)))
+ }).lock().unwrap_or_else(|e|e.into_inner());
+ std::array::from_fn(|_|{
+  let mut seed=0;
+  for _ in 0..150{seed=restart_seed(&mut manager,seed,true);}
+  seed
+ })
+}
+/// Recovered local-space constant-module step. Gravity updates velocity
+/// first, ForceModule next, then position consumes the updated velocity.
+/// The caller uses the wrapper's 60 Hz tick; Unity's internal subdivision
+/// and birth-step fraction still require verification.
+pub(super) fn integrate_leaf(mut position:[f32;3],force:[f32;3],gravity_modifier:f32,ticks:u32)->[f32;3]{
+ let dt=f32::from_bits(0x3c888889);
+ let gravity_y=(gravity_modifier*dt)*f32::from_bits(0xc11cf5c3);
+ let mut velocity=[0f32;3];
+ for _ in 0..ticks.min(300){
+  velocity[1]+=gravity_y;
+  for axis in 0..3{
+   velocity[axis]+=dt*force[axis];
+   position[axis]+=velocity[axis]*dt;
+  }
+ }
+ position
 }
 /// 0xb0e2c8 and 0xb03284 use the same stateless sign draw.
 pub(super) fn rotation_sign(seed:u32,threshold:f32)->f32{
@@ -1799,6 +1864,24 @@ pub(super) fn force_randoms(seed:u32)->[f32;3]{
   assert_eq!(rotation_sign(0x12345678,t),-1.);
   assert_eq!(rotation_sign(0x12345678,1.),-1.);
  }
+ #[test]fn automatic_reset_consumes_exactly_one_word(){
+  let mut r=Xorshift128::from_seed(12345);let old=r;
+  assert_eq!(restart_seed(&mut r,77,false),77);assert_eq!(r,old);
+  let mut expected=old;
+  assert_eq!(restart_seed(&mut r,77,true),expected.next_word());assert_eq!(r,expected);
+  for _ in 0..150{assert_eq!(restart_seed(&mut r,0,true),expected.next_word());}
+  assert_eq!(r,expected);
+ }
+ #[test]fn native_position_step_is_not_analytic(){
+  let dt=f32::from_bits(0x3c888889);
+  let p=integrate_leaf([0.;3],[60.,0.,0.],0.,1);
+  assert_eq!(p,[dt*(dt*60.),0.,0.]);
+  let q=integrate_leaf([0.;3],[60.,0.,0.],0.,2);
+  assert!((q[0]-3.*60.*dt*dt).abs()<0.000001);
+  assert!(q[0]>0.5*60.*(2.*dt)*(2.*dt));
+  assert_eq!(integrate_leaf([1.,2.,3.],[60.,0.,0.],-2.,0),[1.,2.,3.]);
+  assert!(integrate_leaf([0.;3],[0.;3],-2.,60)[1]>0.);
+ }
  #[test]fn fixed_particle_force_stays_constant(){
   for seed in 0..1024{
    let f=force_randoms(seed);
@@ -1814,6 +1897,8 @@ pub(super) fn force_randoms(seed:u32)->[f32;3]{
 for leaf in leaves:
     raw=(R/"source_data/particles_preview28"/particle_report["prefabs"][leaf["name"]]["components"]["198"]["file"]).read_bytes()
     assert struct.unpack_from("<f",raw,840)[0]==0.0
+    # Native serializer transfers looping/prewarm/playOnAwake/unscaled/auto.
+    assert raw[44:49]==bytes([1,0,1,0,1]),(leaf["name"],raw[44:49].hex())
 p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
 s=replace(s,""" let seed=(o.layer as u32).wrapping_mul(65537)
   .wrapping_add((o.index as u32).wrapping_mul(257))
@@ -1838,8 +1923,9 @@ s=replace(s," let local=g.position(m,age,life,birth_phase,seed);",
  let forces=unity_leaf_rng::force_randoms(seed);
  let acceleration=Vec3::new(g.force[0].sample(phase,forces[0]),
   g.force[1].sample(phase,forces[1]),g.force[2].sample(phase,forces[2]));
- let mut local=Vec3::from_array(g.shape_position)+Vec3::from_array(birth.shape)*Vec3::from_array(g.shape_scale)+acceleration*(0.5*age*age);
- local.y-=0.5*m.gravity.sample(birth_phase,0.)*9.81*age*age;""")
+ let origin=Vec3::from_array(g.shape_position)+Vec3::from_array(birth.shape)*Vec3::from_array(g.shape_scale);
+ let local=Vec3::from_array(unity_leaf_rng::integrate_leaf(origin.to_array(),acceleration.to_array(),
+  m.gravity.sample(birth_phase,0.),(age*60.).round() as u32));""")
 s+='\n#[path="native_leaf_rng.rs"] mod unity_leaf_rng;\n'
 p.write_text(s,encoding="utf-8")
 native["leaf_generator"]["unity_rng"]={
@@ -1856,11 +1942,52 @@ native["leaf_generator"]["unity_rng"]={
  "rotation_magnitude_seed_offset":"0x6aed452e","rotation_sign_seed_offset":"0xff2bb1a4",
  "not_verified":"Runtime emitter seed and one-emission/first-lane mapping are deterministic adapters; original autoRandomSeed, actual SIMD batch assignment, extra shape randomization and native particle integration are not yet verified."}
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
+
+# Pass a scene-owned seed, never a new random value during rendering.
+p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"autumn_ticks:u64 }","autumn_ticks:u64, autumn_seeds:[u32;4] }")
+s=replace(s,"scene.ready=false;scene.autumn_ticks=0;",
+"""scene.ready=false;scene.autumn_ticks=0;
+        scene.autumn_seeds=if key==Some("autumn"){unity_leaf_rng::restart_scene_seeds()}else{[0;4]};""")
+s=replace(s,"autumn_leaf_particle(o,j,part.particle_count,scene.autumn_ticks,camera",
+"""autumn_leaf_particle(o,j,part.particle_count,scene.autumn_ticks,leaf_seed(&scene.autumn_seeds,o.layer,o.index),camera""")
+s=replace(s,"slot:usize,count:usize,ticks:u64)->Option<(Vec2,Vec2,f32,Color)>",
+"slot:usize,count:usize,ticks:u64,seeds:&[u32;4])->Option<(Vec2,Vec2,f32,Color)>")
+s=replace(s,"autumn_leaf_particle(o,slot,count,ticks,0.,0.,0.,",
+"autumn_leaf_particle(o,slot,count,ticks,leaf_seed(seeds,layer,index),0.,0.,0.,")
+s=replace(s,"autumn_leaf_sample(&db,layer,index,i,count,60)",
+"autumn_leaf_sample(&db,layer,index,i,count,60,&[1,2,3,4])")
+s=replace(s,"n:usize,ticks:u64,camera:f32,y_adjust:f32,z:f32,","n:usize,ticks:u64,emitter_seed:u32,camera:f32,y_adjust:f32,z:f32,")
+s=replace(s,""" // Retain the port's deterministic emitter identity as an adapter seed,
+ // not a claim about Unity's autoRandomSeed initialization.
+ let emitter_seed=(o.layer as u32).wrapping_mul(65537)
+  .wrapping_add((o.index as u32).wrapping_mul(257));
+""","")
+s=replace(s,"pub struct AutumnLeafClock{pub home_ticks:u64,home_active:bool}",
+"pub struct AutumnLeafClock{pub home_ticks:u64,pub home_seeds:[u32;4],home_active:bool}")
+s=replace(s,"if !clock.home_active{clock.home_ticks=0;}",
+"if !clock.home_active{clock.home_ticks=0;clock.home_seeds=unity_leaf_rng::restart_scene_seeds();}")
+s=replace(s,"autumn_leaf_particle(o,i,15,298,0.,0.,0.,","autumn_leaf_particle(o,i,15,298,123,0.,0.,0.,")
+assert [(x["layer"],x["index"]) for x in leaves]==[(0,1),(0,2),(1,1),(1,2)]
+s+=r'''
+fn leaf_seed(seeds:&[u32;4],layer:usize,index:usize)->u32{
+ match (layer,index){(0,1)=>seeds[0],(0,2)=>seeds[1],(1,1)=>seeds[2],(1,2)=>seeds[3],_=>0}
+}
+'''
+p.write_text(s,encoding="utf-8")
+patch("src/original_dojo.rs","f.slot,f.count,clock.home_ticks);","f.slot,f.count,clock.home_ticks,&clock.home_seeds);")
+native["leaf_generator"]["unity_rng"].update({
+ "auto_seed":"autoRandomSeed serialized true for four prefabs; manager reads 16 bytes from /dev/urandom and consumes one Xorshift word per restart; 150 restart calls modeled per emitter.",
+ "batch_allocation":"native normal append rounds first index up to multiple of four; one-group, first-lane path for single emission",
+ "integration":"gravity velocity addition; constant ForceModule velocity addition; updated velocity times dt added to position",
+ "not_verified":"Native manager also serves other emitters; complete startup consumption, entropy failure hash, actual Unity internal simulation subdivision, exact birth-step offset and local render projection not verified. Rust uses the wrapper 60 Hz tick and the recovered engine default gravity (-9.81), not a claim of captured runtime Physics.gravity.",
+})
+save(R/"analysis/autumn_dojo_native_evidence.json",native)
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
  "limitations":["Home animation, live COM/NPivot and synthetic follow history advance in FixedUpdate. Native mode weights and attenuation transitions are recovered. Home still supplies a single live COM rather than the original two-live-model midpoint; native special-effect selection, timers and device factors are recovered; autumn practice hit notifications now feed the native shake adapter. Direct native frame actions and fixed simulation pause are connected in autumn practice. Conditional/inherited/child events and device-level verification remain unresolved.",
  "Training camera uses the existing reconstructed controller at original scale, not a fully decoded DojoScene camera.",
- "Original NewParticleEffect wrapper and source prefab components audited; both autumn scenes use a shared fixed-tick leaf sampler with source lifetime, rate, size, rotation and force. Unity Shuriken Xorshift128 and per-particle ForceModule RNG are verified against libunity.so; SIMD lane initialization, principal birth draws, box sampling and rotation streams are recovered; original auto seed, batch assignment, internal integration and local projection remain incomplete; no claim of pixel-exact parity."]}
+ "Original NewParticleEffect wrapper and source prefab components audited; both autumn scenes use a shared fixed-tick leaf sampler with source lifetime, rate, size, rotation and force. Unity Shuriken Xorshift128 and per-particle ForceModule RNG are verified against libunity.so; SIMD lane initialization, principal birth draws, box sampling and rotation streams are recovered; auto-seed entropy and reset sequence, single-emission SIMD alignment and discrete velocity/position update are recovered; complete engine event ordering, internal substep timing, gravity settings and local projection remain unverified; no claim of pixel-exact parity."]}
 save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
 print("Autumn Home: four original leaf controllers; fixed-tick COM/NPivot and synthetic follow history, source mode weights; two-model Home midpoint and non-frame special events pending.")
