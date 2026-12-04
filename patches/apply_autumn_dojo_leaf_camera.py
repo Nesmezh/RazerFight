@@ -3784,11 +3784,12 @@ def shader_depth_state(tree):
         for pi,pa in enumerate(sub.get("m_Passes",[])):
             state=pa.get("m_State",{})
             out.append({"subshader":si,"pass":pi,"name":state.get("m_Name"),
-                "pass_type":pa.get("m_Type"),"gpu_program_id":state.get("m_GpuProgramID"),
+                "pass_type":pa.get("m_Type"),"gpu_program_id":state.get("gpuProgramID"),
                 "serialized_render_queue":state.get("m_Queue"),
-                "zwrite":state.get("m_ZWrite"),"ztest":state.get("m_ZTest"),
-                "cull":state.get("m_Culling"),"alpha_to_mask":state.get("m_AlphaToMask"),
-                "blend":state.get("m_RtBlend0"),"pass_tags":state.get("m_Tags"),
+                "zwrite":state.get("zWrite"),"ztest":state.get("zTest"),
+                "cull":state.get("culling"),"alpha_to_mask":state.get("alphaToMask"),
+                "blend":state.get("rtBlend0"),"pass_tags":state.get("m_Tags"),
+                "program_tags":pa.get("m_Tags"),"raw_state_keys":sorted(state),
                 "subshader_tags":sub.get("m_Tags")})
     return {"name":parsed.get("m_Name",tree.get("m_Name")),"passes":out}
 
@@ -3858,9 +3859,13 @@ def source_pass_state(tree):
         sub=parsed["m_SubShaders"][row["subshader"]]
         pa=sub["m_Passes"][row["pass"]]
         state=pa.get("m_State",{})
-        row["zwrite"]=scalar_shader_state(state.get("m_ZWrite"))
-        row["ztest"]=scalar_shader_state(state.get("m_ZTest"))
-        row["cull"]=scalar_shader_state(state.get("m_Culling"))
+        row["zwrite"]=scalar_shader_state(state.get("zWrite"))
+        row["ztest"]=scalar_shader_state(state.get("zTest"))
+        row["cull"]=scalar_shader_state(state.get("culling"))
+        row["zclip"]=scalar_shader_state(state.get("zClip"))
+        row["alpha_to_mask"]=scalar_shader_state(state.get("alphaToMask"))
+        row["blend"]={key:scalar_shader_state(value) for key,value in
+            (state.get("rtBlend0") or {}).items()}
         row["subshader_lod"]=sub.get("m_LOD")
         row["pass_name"]=pa.get("m_Name",state.get("m_Name"))
         row["pass_program_mask"]=pa.get("m_ProgramMask")
@@ -3884,6 +3889,65 @@ def catalog_material_candidate(row):
     if any(k in shader_name for k in ("sprite","unlit","transparent","mobile/particles","particles/alpha")):
         reasons.append("candidate runtime picture/particle shader family")
     return reasons
+
+
+# Unity 2022 serialized ShaderState stores zWrite/zTest (lowercase z).
+# CameraDepthTexture requires an opaque queue and a suitable shadow caster
+# pass; a transparent forward pass is not equivalent to a camera-depth pass.
+def tag_map(value):
+    if not isinstance(value,dict):return {}
+    return {str(k).lower():str(v) for k,v in as_pairs(value.get("tags",[]))}
+def render_queue(tag,override):
+    if isinstance(override,int) and override>=0:return override
+    if not isinstance(tag,str):return None
+    import re
+    match=re.fullmatch(r"(Background|Geometry|AlphaTest|Transparent|Overlay)([+-]\\d+)?",tag,re.I)
+    if not match:
+        return int(tag) if tag.isdecimal() else None
+    base={"background":1000,"geometry":2000,"alphatest":2450,"transparent":3000,"overlay":4000}
+    return base[match.group(1).lower()]+int(match.group(2) or 0)
+def state_value(field,floats,ints):
+    if not isinstance(field,dict):return None
+    prop=field.get("property")
+    if isinstance(prop,str) and prop:
+        value=ints.get(prop,floats.get(prop))
+    else:value=field.get("literal")
+    if isinstance(value,(int,float)) and math.isfinite(value):return value
+    return None
+def source_camera_depth_policy(state,override,floats,ints,disabled):
+    if not state:return {"eligible":None,"passes":[]}
+    rows=[]
+    for pa in state.get("passes",[]):
+        tags=tag_map(pa.get("subshader_tags"))
+        pass_tags=tag_map(pa.get("program_tags"))
+        pass_tags.update(tag_map(pa.get("pass_tags")))
+        queue=render_queue(tags.get("queue"),override)
+        write=state_value(pa.get("zwrite"),floats,ints)
+        light_mode=pass_tags.get("lightmode","").lower()
+        disabled_pass=(pa.get("pass_name") in disabled or
+            any(str(v).lower()==light_mode for v in disabled if light_mode))
+        # Unresolved states remain unknown. A transparent queue is a
+        # definitive exclusion, even if a different shader pass writes Z.
+        eligible=None
+        if queue is not None and queue>2500:eligible=False
+        elif disabled_pass or write==0:eligible=False
+        elif queue is not None and queue<=2500 and light_mode=="shadowcaster" and write==1:
+            eligible=True
+        rows.append({"subshader":pa["subshader"],"pass":pa["pass"],"queue":queue,
+            "light_mode":light_mode,"zwrite":write,
+            "ztest":state_value(pa.get("ztest"),floats,ints),
+            "eligible":eligible})
+    # Multiple subshaders can be platform dependent. Only claim exclusion
+    # when all decoded candidates are excluded; selected subshader/pass
+    # and fallback shader still need the actual native binding.
+    return {"eligible":False if rows and all(r["eligible"] is False for r in rows) else None,
+        "passes":rows}
+assert render_queue("Transparent",-1)==3000
+assert render_queue("Geometry+25",-1)==2025
+assert render_queue("Transparent",2000)==2000
+assert state_value({"literal":0.,"property":""},{},{})==0.
+assert state_value({"literal":0.,"property":"_ZWrite"},{"_ZWrite":1.},{})==1.
+assert state_value({"literal":0.,"property":"_ZWrite"},{},{}) is None
 
 selected_materials=[(row,catalog_material_candidate(row)) for row in material_source]
 selected_materials=[(row,reasons) for row,reasons in selected_materials if reasons and row.get("shader_object")]
@@ -3929,6 +3993,8 @@ with zipfile.ZipFile(apk) as z:
                     floats=as_pairs(q.get("m_SavedProperties",{}).get("m_Floats",[]))
                     ints=as_pairs(q.get("m_SavedProperties",{}).get("m_Ints",[]))
                     state=shader_state_cache.get((sh.get("source"),sh.get("path_id"),sh.get("sha256")))
+                    pass_policy=source_camera_depth_policy(state,q.get("m_CustomRenderQueue"),dict(floats),dict(ints),
+                        q.get("disabledShaderPasses",q.get("m_DisabledShaderPasses")) or [])
                     material_state_rows.append({"material":row["name"],"source":entry,
                         "path_id":row["path_id"],"sha256":row["sha256"],"reasons":reasons,
                         "shader":sh,"serialized_shader_pptr":q.get("m_Shader"),
@@ -3937,7 +4003,7 @@ with zipfile.ZipFile(apk) as z:
                         "disabled_passes":q.get("disabledShaderPasses",q.get("m_DisabledShaderPasses")),
                         "valid_keywords":q.get("m_ValidKeywords"),
                         "float_properties":dict(floats),"int_properties":dict(ints),
-                        "shader_state":state,"runtime_assignment_verified":False})
+                        "shader_state":state,"camera_depth_policy":pass_policy,"runtime_assignment_verified":False})
                 except Exception as exc:
                     material_state_errors.append({"kind":"material","entry":entry,
                         "path_id":row.get("path_id"),"error":str(exc)})
@@ -3952,7 +4018,7 @@ save(R/"analysis/autumn_home_material_state.json",material_state_audit)
 print("AUTUMN_HOME_MATERIAL_STATE:",json.dumps({"selected":len(selected_materials),
     "resolved_materials":len(material_state_rows),"resolved_shaders":len(shader_state_cache),
     "materials":[{"name":r["material"],"queue":r["custom_render_queue"],
-        "shader":r["shader"].get("name"),"passes":[{"name":p["pass_name"],
+        "shader":r["shader"].get("name"),"camera_depth_policy":r["camera_depth_policy"],"passes":[{"name":p["pass_name"],
             "zwrite":p["zwrite"],"ztest":p["ztest"],"queue":p["serialized_render_queue"],
             "tags":p["subshader_tags"]} for p in (r["shader_state"] or {}).get("passes",[])]}
        for r in material_state_rows[:24]],"errors":material_state_errors[:12]},sort_keys=True,default=str),flush=True)
@@ -4211,6 +4277,51 @@ for row in depth_callers:
     start=int(row["window_start"],16)
     refs=native_literal_refs(start,bytes.fromhex(row["instructions"]))
     if refs:material_literals.append({"callee":row["callee"],"callsite":row["pc"],"references":refs})
+
+# The successful #201 run located the single picture-registration caller.
+# Its call to the actual picture factory at 0x312eecc is before registration.
+# Recover the factory and its direct callees, including source metadata
+# literals, rather than choosing a shader by matching a texture.
+assert native_bytes(0x312ee88,4,True)==bytes.fromhex("11000094")
+assert native_bytes(0x312ee9c,4,True)==bytes.fromhex("0d370194")
+assert native_bytes(0x3131044,4,True)==bytes.fromhex("e103162a")
+assert native_bytes(0x318b2a0,4,True)==bytes.fromhex("c10e0051")
+assert native_bytes(0x325f5a8,4,True)==bytes.fromhex("e1031f2a")
+def source_bl_targets(addr,raw):
+    calls=[]
+    for offset in range(0,len(raw)-3,4):
+        op=struct.unpack_from("<I",raw,offset)[0]
+        if op&0xfc000000==0x94000000:
+            delta=op&0x03ffffff
+            if delta&0x02000000:delta-=0x04000000
+            calls.append({"pc":hex(addr+offset),"target":hex(addr+offset+4*delta)})
+    return calls
+factory_regions=[]
+seen=set()
+pending=[(0x312eecc,0),(0x3130fb0,0),(0x318b220,0)]
+while pending and len(factory_regions)<40:
+    addr,depth=pending.pop(0)
+    if addr in seen:continue
+    seen.add(addr)
+    try:raw=native_bytes(addr,256 if depth==0 else 96,True)
+    except ValueError:continue
+    calls=source_bl_targets(addr,raw)
+    literals=native_literal_refs(addr,raw)
+    factory_regions.append({"address":hex(addr),"sha256":hashlib.sha256(raw).hexdigest(),
+        "instructions":raw.hex(),"direct_calls":calls,"literal_references":literals})
+    if depth==0:
+        for call in calls:
+            target=int(call["target"],16)
+            if target not in (0x1a7536c,0x1a754e4,0x1a75310,0x1a755f8,0x1a75604):
+                pending.append((target,1))
+home_depth_evidence["native_picture_factory_candidates"]=factory_regions
+home_depth_evidence["native_layer_argument_evidence"]=[
+    {"callsite":"0x3131050","argument":"W22","verified_instruction":"0x3131044"},
+    {"callsite":"0x318b2ac","argument":"W22 - 3","verified_instruction":"0x318b2a0"},
+    {"callsite":"0x325f5b4","argument":"0","verified_instruction":"0x325f5a8"}]
+print("AUTUMN_HOME_PICTURE_FACTORY:",json.dumps({"regions":factory_regions,
+    "layer_arguments":home_depth_evidence["native_layer_argument_evidence"]},sort_keys=True,ensure_ascii=True),flush=True)
+
 home_depth_evidence["native_material_literal_candidates"]=material_literals
 print("AUTUMN_HOME_MATERIAL_LITERAL_EVIDENCE:",json.dumps(material_literals[:80],
     ensure_ascii=True,sort_keys=True),flush=True)
@@ -4425,11 +4536,11 @@ for row in home_depth_objects:
             with Image.open(f) as im:
                 opaque=im.convert("RGBA").getchannel("A").getextrema()==(255,255)
     row["port_opaque_quad"]=opaque
-home_depth_manifest["port_local_depth_enabled"]=True
-home_depth_manifest["port_policy"]="user-requested same-layer depth; exact source local Z and fully opaque source pictures; original runtime ZWrite and cross-layer depth unverified"
+home_depth_manifest["port_local_depth_enabled"]=False
+home_depth_manifest["port_policy"]="strict original-only: disable alpha-derived local depth; wait for verified native material assignment and camera-depth eligibility; ordinary original leaf rendering remains"
 save(D/"autumn_home_depth_source.json",home_depth_manifest)
 print("AUTUMN_HOME_ACTIVE_DEPTH:",json.dumps({"opaque":[[r["layer"],r["index"],r["name"],r["local_z"]] for r in home_depth_objects if r["port_opaque_quad"]],
-    "native_global_depth_verified":False,"port_local_depth_enabled":True},sort_keys=True),flush=True)
+    "native_global_depth_verified":False,"port_local_depth_enabled":False},sort_keys=True),flush=True)
 
 p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
 sig="fn autumn_leaf_particle(o:&Object,i:usize,n:usize,ticks:u64,emitter_seed:u32,camera:f32,y_adjust:f32,z:f32,\n sprite:&mut Sprite,transform:&mut Transform)->bool{"
@@ -4601,7 +4712,15 @@ save(D/"autumn_leaf_depth_contract.json",depth_contract)
 # The common native-depth path has priority over the previously requested
 # source-local adapter. Its inputs are deliberately absent until the native
 # layer caller, actual camera and runtime opaque assignments are verified.
-home_depth_manifest["native_camera"]=None
+# Exact authored level3 identity from #201. No assertion about runtime
+# selection or changes to its position / projection.
+authored_dojo_camera=next((c for c in home_camera_transforms if
+    c["entry"]=="assets/bin/Data/level3" and c["camera_path_id"]==9 and
+    c["camera_sha256"]=="0783eec0e1aad3123b377828da05bbd9ea3a1a3c75a39264c1a0ac4fa866287e"),None)
+home_depth_manifest["native_camera"]=None if authored_dojo_camera is None else {
+    **authored_dojo_camera,"orthographic":next((c["orthographic"] for c in camera_depth_candidates
+        if c["entry"]=="assets/bin/Data/level3" and c["path_id"]==9),False),
+    "runtime_verified":False}
 home_depth_manifest["native_layer_z"]=None
 home_depth_manifest["native_opaque_assignment_verified"]=False
 save(D/"autumn_home_depth_source.json",home_depth_manifest)
@@ -4730,7 +4849,7 @@ s+=r'''
 }
 '''
 p.write_text(s,encoding="utf-8")
-depth_contract["gpu_bridge"]["home_native_depth"]="single shared GPU buffer and original camera world-to-local depth row; requires actual verified layer Z, camera runtime and complete opaque assignment; no guessed inputs"
+depth_contract["gpu_bridge"]["home_native_depth"]="strict original-only; single shared GPU buffer, original authored level3 camera, verified source shader states, no alpha-derived fallback; runtime material assignment and absolute layer Z still required"
 save(D/"autumn_leaf_depth_contract.json",depth_contract)
 
 native["leaf_generator"]["renderer"].update({
