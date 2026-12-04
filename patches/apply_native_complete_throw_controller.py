@@ -629,12 +629,19 @@ def core(s):
 '''
     # Preserve the source event dispatch on every fixed tick and do not
     # reapply any compatibility positioning after the Align plan is stored.
-    s=rep(s,"let grab=if ga&&(!gb||t%2==0){Some(0)}else if gb{Some(1)}else{None};",
-      "let grab_direction=std::mem::take(&mut c.grab_direction);let grab=if ga&&(!gb||t%2==0){Some(0)}else if gb{Some(1)}else{None};")
-    s=rep(s,"if !crate::boss191::titan(x){begin_throw(x,y);}",
-      "if !crate::boss191::titan(x){let _=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);}")
-    s=rep(s,"if crate::boss191::titan(&ff.actors[i]){crate::boss191::start_titan(ff,i);}",
-      "if crate::boss191::titan(&ff.actors[i]){crate::boss191::start_titan(ff,i,if i==0{grab_direction}else{None},i==0,i+1);}")
+    # Keep the actual existing arbitration (including previous source/AI
+    # overlays) intact. Attach direction at the unique ordinary throw
+    # dispatch, not at a version-specific expression assigning grab.
+    dispatch=r"if\s+let\s+Some\(i\)\s*=\s*grab\s*\{\s*let\s*\(x\s*,\s*y\)\s*="
+    matches=list(re.finditer(dispatch,s))
+    if len(matches)!=1:
+        raise RuntimeError(f"Expected one ordinary grab dispatch, found {len(matches)}")
+    at=matches[0].start()
+    s=s[:at]+"let grab_direction=std::mem::take(&mut c.grab_direction);"+s[at:]
+    s,n=re.subn(r"\bbegin_throw\(\s*x\s*,\s*y\s*\)\s*;", "let _=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);",s)
+    if n!=1: raise RuntimeError(f"Expected one ordinary begin_throw call, found {n}")
+    s,n=re.subn(r"crate::boss191::start_titan\(\s*ff\s*,\s*i\s*\)", "crate::boss191::start_titan(ff,i,if i==0{grab_direction}else{None},i==0,i+1)",s)
+    if n!=1: raise RuntimeError(f"Expected one Titan start call, found {n}")
     s=rep(s,"a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;",
       "a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;a.motion.pair_alignment=None;")
     return s
