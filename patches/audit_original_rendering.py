@@ -37,6 +37,13 @@ WINDOWS = {
     0x312d198: ("parse_sprite_mask_dispatch_target", 0x600),
     0x312db38: ("parse_image_dispatch_target", 0x300),
     0x312de80: ("image_material_assignment_context", 0x280),
+    0x3108d08: ("opaque_material_factory_entry", 0x300),
+    0x3109008: ("opaque_material_factory_following_code", 0x240),
+    0x3109248: ("material_factory_accessor", 0x100),
+    0x3b64d64: ("renderer_material_getter", 0x3c),
+    0x3035420: ("opaque_attribute_value_parser", 0x100),
+    0x312d714: ("image_finalization", 0x300),
+    0x317cff8: ("image_registration_tail_target", 0x140),
     0x3130a80: ("layer_iterator_setup", 0x300),
     0x3130c00: ("layer_iterator_initial_z", 0x160),
     0x312e5f8: ("parse_simple_effect_dispatch_target", 0x400),
@@ -206,7 +213,7 @@ def collect_native(z, out):
     # Locate all direct callers of ParseLayer and the actual image/particle
     # dispatch functions, including tail calls. Preserve register producers
     # before the call; never infer W22 from the XML layer index.
-    trace_targets={0x3130ea0,0x312db38,0x312d198,0x312e5f8,0x3132b84,0x31ecee4,0x318b3e4,0x3b64da0,0x3b64e20,0x3b65cfc}
+    trace_targets={0x3130ea0,0x312db38,0x312d198,0x312e5f8,0x3132b84,0x31ecee4,0x318b3e4,0x3b64da0,0x3b64e20,0x3b65cfc,0x3108d08,0x3109248,0x3b64d64,0x317cff8}
     trace_calls=n.callers(trace_targets)
     trace=[]
     for call in trace_calls:
@@ -235,6 +242,42 @@ def collect_native(z, out):
         except ValueError:continue
         wrapper_trace.append({"candidate":hex(address),"strings":wrapper_candidates[address],
             "incoming_count":len(calls),"incoming":calls,"context":region})
+    # Exact data flow from Image.IsOpaque to Renderer.SetMaterial.
+    # This proves the branch, not the shader or a depth-writing draw.
+    opaque_chain={0x312df30:("bl","#0x38b7e4c"),
+        0x312df34:("mov","w1, wzr"),0x312df3c:("bl","#0x3035420"),
+        0x312df40:("tbz","w0, #0, #0x312df84"),
+        0x312df48:("bl","#0x3109248"),0x312df58:("bl","#0x3b64d64"),
+        0x312df60:("mov","x1, x0"),0x312df68:("mov","x2, x22"),
+        0x312df70:("bl","#0x3108d08"),0x312df74:("mov","x1, x0"),
+        0x312df78:("mov","x0, x24"),0x312df80:("bl","#0x3b64da0")}
+    opaque_instructions=[]
+    for pc,expected in opaque_chain.items():
+        raw=n.read(pc,4,True)
+        instruction=list(n.cs.disasm(raw,pc))
+        assert len(instruction)==1 and (instruction[0].mnemonic,instruction[0].op_str)==expected,hex(pc)
+        opaque_instructions.append({"pc":hex(pc),"bytes":raw.hex(),"mnemonic":expected[0],"operands":expected[1]})
+    image_region=next(v for v in regions if v["label"]=="image_material_assignment_context")
+    assert any(v["pc"]=="0x312df20" and v["literal"]=="IsOpaque" for v in image_region["literals"])
+    opaque_route={"attribute":"IsOpaque","default_argument":0,"factory":"0x3108d08",
+        "setter":"0x3b64da0","instructions":opaque_instructions,
+        "shader_assignment_verified":False,"camera_depth_eligible":None}
+    # Inspect direct callees of the candidate factory window. Windows are
+    # not function bounds; do not identify their targets as actual executed
+    # calls until control flow has been resolved.
+    factory_trace=[]
+    excluded={0x1a7536c,0x1a75310,0x1a75604,0x1a754e4,0x1a755f8}
+    seen=set()
+    for region in regions:
+        if region["label"] not in ("opaque_material_factory_entry","opaque_material_factory_following_code","material_factory_accessor"):continue
+        for call in region["calls"]:
+            addr=int(call["target"],16)
+            if addr in excluded or addr in seen:continue
+            seen.add(addr)
+            if len(factory_trace)>=48:break
+            try:target=n.region(addr,"factory_direct_target_candidate",0x100)
+            except ValueError:continue
+            factory_trace.append({"call":call,"region":target})
     # These instructions are confirmed from the preceding source-bound audit.
     layer_rule={0x3130c28:("mov","w21, wzr"),0x3130d20:("mov","w2, w21"),
         0x3130d24:("bl","#0x3130ea0"),0x3130d28:("sub","w21, w21, #3"),
@@ -289,6 +332,7 @@ def collect_native(z, out):
         "il2cpp_icall_strings":icalls,"unity_sha256":sha(unity),"unity_icall_strings":unity_strings,
         "layer_dispatch_trace":trace,"material_wrapper_candidates":wrapper_trace,"depth_token_occurrences":depth_tokens,
         "layer_z_rule":layer_z_rule,"unity_depth_refs":unity_depth_refs,
+        "opaque_material_route":opaque_route,"opaque_factory_trace":factory_trace,
         "limitations":["Disassembly windows without known method length are not complete functions.",
                        "Direct BL/B callers, adjacent metadata literal loads and internal-call string references; no inferred runtime assignment."]}
     save(out/"native_rendering.json",report)
@@ -302,6 +346,8 @@ def collect_native(z, out):
             "incoming_count":row["incoming_count"],"incoming":row["incoming"][:30],"context":row["context"]})
     emit("RF_DEPTH_TOKENS",depth_tokens)
     emit("RF_LAYER_Z_RULE",layer_z_rule)
+    emit("RF_OPAQUE_MATERIAL_ROUTE",opaque_route)
+    for row in factory_trace:emit("RF_OPAQUE_FACTORY_TARGET",row)
     emit("RF_UNITY_DEPTH_REFS",unity_depth_refs)
     return report
 
@@ -456,7 +502,7 @@ def collect_assets(z,out,root):
         row["camera_depth_policy"]=source_camera_depth_policy(
             None if candidate is None else candidate["state"],row["queue"],row["floats"],row["ints"],row["disabled_passes"])
         if candidate:resolved+=1
-        if row["name"] in wanted_names or row["name"] in atlas_names or "sprite" in (row["shader_name"] or "").lower():
+        if row["name"] in wanted_names or row["name"] in atlas_names or any(k in (row["shader_name"] or "").lower() for k in ("sprite","opaque")):
             emit("RF_SOURCE_MATERIAL",row)
     report={"cameras":cameras,"quality":quality,"inventory":inventory,
         "materials":material_rows,"shaders":list(shader_rows.values()),"renderers":renderer_rows,"errors":errors,
@@ -488,6 +534,11 @@ def main():
         emit("RF_ORIGINAL_LAYERS",rows)
         native=collect_native(z,args.out)
         assets=collect_assets(z,args.out,root)
+        opaque_images=[{"layer":l["index"],"index":o["index"],"name":o["attributes"].get("ClassName"),"attribute":o["attributes"].get("IsOpaque")} for l in rows for o in l["objects"] if o["type"]=="Image" and o["attributes"].get("IsOpaque")=="1"]
+        opaque_shaders=[{"entry":v["entry"],"id":v["id"],"sha256":v["sha256"],"state":v["state"]} for v in assets["shaders"] if "opaque" in v["state"]["name"].lower()]
+        opaque_report={"images":opaque_images,"candidate_shaders":opaque_shaders,"route":native["opaque_material_route"],"runtime_assignment_verified":False}
+        save(args.out/"opaque_materials.json",opaque_report)
+        emit("RF_OPAQUE_IMAGE_CANDIDATES",opaque_report)
         rule=native["layer_z_rule"]
         emit("RF_LAYER_Z_SEQUENCE",{"constructor_arguments":[rule["initial"]+i*rule["step"] for i in range(len(rows))],
             "world_z_verified":False,"xml_order_candidate":True})
