@@ -504,7 +504,7 @@ s=replace(s,'let size=view.size();if size.min_element()<=0.{return;}for (canvas,
 s=replace(s,'let p=native_camera::projection(w,h,world_w,world_h,d.floor);\n // Explicit static-menu scale; live model-driven scale and offsets use the\n // recovered frame kernel once the original model-node producers are bound.\n let scale=1.0_f32.max(native_camera::min_scale(p.nominal_scale,world_w,cam.max_width));\n (world_w*scale/p.visible_width,scale)','let Some((p,f))=home_frame(w,h,d)else{return cover(w,h,world_w/world_h);};\n (world_w*f.scale/p.visible_width,f.scale)')
 s+=r'''
 #[derive(Clone,Copy,Deserialize)]struct NativeLayer{factor:f32,scaling:bool}
-#[derive(Component)]struct HomeLayer{rect:[f32;4],layer:NativeLayer}
+#[derive(Component)]pub struct HomeLayer{rect:[f32;4],layer:NativeLayer}
 fn home_frame(w:f32,h:f32,d:&Dojo)->Option<(native_camera::Projection,native_camera::Frame)>{
  if w<=0.||h<=0.{return None;}
  let c=d.camera.as_ref()?;
