@@ -281,6 +281,20 @@ regions=[
  ("WideScreenController.ShouldRenderBorders",0x30d03d0,0x3c,"e0fd6454fbba7a4ecbb71170c33f21e57382fed495bc4a90206add6142daeba9"),
  ("CPPLNBDPBGM.AJJONIOCIKI",0x34f29f4,0x1c,"1d06b3f8e7a85d82ef41380ad4c28b9aa320c89c3140a5b5333b1d5bd83efacd"),
  ("BJAHDOHJIKI.EEEJHDMDJBG",0x318a730,0x1a8,"e6bdb61678552d97638b4bc8a0c21766d37d1ce0379400d33bb3f8e1e2c11263"),
+ ("CPPLNBDPBGM.BHEHPMNFPNL",0x34e86e4,0x24c,"beb40658d86bb51ba011ef9e170a64fd356f89044a25f14895ec0deb03e7f8e5"),
+ ("CPPLNBDPBGM.NMEHCCCFLHG.effect_selection",0x34f44c4,0x70,"a7f6b14dc499134afcaf1167e9fd68b6bd14e228620c73e7731e0894b13b98a5"),
+ ("CPPLNBDPBGM.NMEHCCCFLHG.critical_pair",0x34f4238,0x24,"e5a66e339b33220f115d9e7ead669f7409ec0300c7d64064fa0dc1fa939d5d17"),
+ ("CPPLNBDPBGM.POBKPDNAIIF",0x34e86ac,0x38,"fda087f1be9778e28c2964ad42c42805b9f645c4a47fb8c52307521180495ee2"),
+ ("CPPLNBDPBGM.KHMJBDMFGHP",0x34f2b2c,0x24,"66b6ac14dd9f3471e7322aa2dac3406bf1e2d00ad4c6e73913f007cb6885bebb"),
+ ("CPPLNBDPBGM.GODOIPJPGIJ",0x34f5e40,0x24,"a8491a231c4691a4386e08f419179ab02c5ad50cbb323f0334859d5315e234e4"),
+ ("OBGKPOKNPBH.NLIANGOKHHM",0x30bc81c,0xdc,"c526d338d8ae5b5dab43c97f8fd0cc78da8c9353993f3228a75ac2d9043df439"),
+ ("OBGKPOKNPBH.BOGLPLOMOIL",0x30bdd48,0x90,"8c25db6c8945e48c12371ed8fc3fe32201647f28e8678c186f4cf9082907f23b"),
+ ("OBGKPOKNPBH.NAKIMBDKMKM.tick_order",0x30bd6b0,0x38,"b22a6d6ec8d843fa92336db2722bb2c0acc4c80baa853292f160a9d7115190c1"),
+ ("BuildSettingsExtension.EvaluateAmplitudeFactor",0x3123d80,0x90,"3b64d40547f12469eb91091fb7e4676bbf06acd16c3c9cb845d1475c1f464729"),
+ ("BuildSettingsExtension.EvaluateFrequencyFactor",0x3123e10,0x90,"b57a1daad0641e7e2201ce4508c9d0792617a1c99d828b9250a157c1ed34d9d2"),
+ ("Util.JJENFFOHPPB",0x30f784c,0xfc,"f929d37300a3beae020e3ecb2066829184b53c22b6925dd480dec286319416b2"),
+ ("Screen.physical_diagonal",0x1cd446c,0xac,"611ca7842a00087bf983cf4d1cf3150e287a6f29afeea060788b4ed3575bba37"),
+ ("BJAHDOHJIKI.PFFHHKACECF",0x318b3b8,0x8,"4be95efdfa62b814a282a0fbcc71ff61edddf338b2a4363ec4681091a6761699"),
  ("OBGKPOKNPBH.JKNIHBAKKNB",0x30bc758,0x84,"0d3b8e66787b159d3ca434122fd4b345ae3d76f23b1998b07a3c63d006d3e099"),
  ("OBGKPOKNPBH.IIAFMMAMDMI",0x30bc9a4,0x204,"204b361e322545cf0aa6fcfd0f2912771ecfc8d6c4e2e34d2297f27ea5e68363"),
  ("OBGKPOKNPBH.BGBHGBDBMGM",0x30bcfdc,0x90,"8f76c670ffda5a0b51310e5b75b98b4d5a6b2f953379dbb5840c8cfd60f6bb41"),
@@ -335,6 +349,12 @@ sections=list(zip(header[2::2],header[3::2]))
 def metadata_literal(i):
     n,o=struct.unpack_from("<II",metadata,sections[0][0]+i*8)
     return metadata[sections[1][0]+o:sections[1][0]+o+n].decode("utf-8")
+assert metadata_literal(4932)=="CriticalHit"
+assert metadata_literal(7062)=="HeadHit"
+assert metadata_literal(12046)=="Shock"
+for addr,token in [(0x4208740,0xa0002689),(0x420c9c8,0xa000372d),(0x4216570,0xa0005e1d)]:
+    assert struct.unpack("<Q",native_bytes(addr,8))[0]==token
+assert native_bytes(0xc66c60,4)==bytes.fromhex("5c8f2240")
 assert metadata_literal(4482)=="Cloth"
 assert metadata_literal(3236)=="Attenuation"
 assert struct.unpack("<Q",native_bytes(0x4207930,8))[0]==0xa0002305
@@ -865,10 +885,185 @@ impl HomeFollow{
 }
 '''
 p.write_text(s,encoding="utf-8")
+
+# Preserve the original HitEffects list order, not the sorted cinematic map.
+# The native selector returns the first matching effect in this list.
+hit_rows=ET.parse(camera_xml).getroot().findall("HitEffects/HitEffect")
+assert [x.get("Type") for x in hit_rows]==["CriticalHit","HeadHit","Shock"]
+for x in hit_rows:
+    row=cinematic["hit_effects"][x.get("Type")]
+    assert all(float(row[k])==float(v) for k,v in x.attrib.items() if k!="Type")
+build_xml=R/"source_data/config/BuildSettings.json"
+build_shake=load(build_xml)["ShakeScreenParams"]
+with zipfile.ZipFile(apk) as z:
+    build_entries=[n for n in z.namelist() if n.endswith("/BuildSettings.json") and hashlib.sha256(z.read(n)).hexdigest()==sha(build_xml)]
+# The full-source retained configuration is the input. Record exact APK
+# match separately; an absent byte-for-byte match is not a native proof.
+native["special_effect_evidence"]={
+ "hit_effect_order":[dict(x.attrib) for x in hit_rows],
+ "build_settings_sha256":sha(build_xml),"matching_apk_entries":build_entries,
+ "shake_screen_params":build_shake,
+ "selection":{"critical_flag":"hit+0x6b","head_flag":"hit+0x69 && !hit+0x6a",
+              "shock_flag":"separate input; dedicated shock caller also exists"},
+ "event_payload":"shake and zoom wrappers read event+0x48; concrete registration and model event producer not yet wired",
+ "tick_order":["decrement and expire timers","update primary proxy","update secondary proxy","frame with current requested scale","apply shake","advance timed scale"],
+ "zoom_target_minimum":1.0,
+ "limitations":["No inferred mapping from the old Impact::Final event to native CriticalHit.",
+ "Physical screen DPI and native global world factor are required at runtime; no fabricated fallback.",
+ "No live Home hit-event producer exists in the current single-model preview."]}
+save(R/"analysis/autumn_dojo_native_evidence.json",native)
+# Generate typed source constants in the same math module.
+p=R/"src/native_dojo_camera.rs"
+s=p.read_text(encoding="utf-8")
+def rf(v):
+    return repr(float(v))+"_f32"
+def pair(v):
+    return "["+",".join(rf(v[k]) for k in ("x","y"))+"]"
+s+="\nconst SHAKE_DIAGONAL:[f32;2]="+pair(build_shake["Diagonal"])+";\n"
+s+="const SHAKE_AMPLITUDE:[f32;2]="+pair(build_shake["AmplFactor"])+";\n"
+s+="const SHAKE_FREQUENCY:[f32;2]="+pair(build_shake["FreqFactor"])+";\n"
+s+="const SOURCE_HIT_EFFECTS:[HitEffect;3]=[\n"
+for row in hit_rows:
+    a=row.attrib
+    s+=" HitEffect{kind:HitKind::"+a["Type"]+",pause:"+str(int(a["PauseTime"]))+",duration:"+str(int(a["EffectTime"]))+",amplitude:["+rf(a["AmplitudeX"])+","+rf(a["AmplitudeY"])+"],frequency:["+rf(a["FrequencyX"])+","+rf(a["FrequencyY"])+"]},\n"
+s+="];\n"
+s+=r'''
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(super) enum HitKind{CriticalHit,HeadHit,Shock}
+#[derive(Clone,Copy,Debug)]
+pub(super) struct HitEffect{
+ pub kind:HitKind,pub pause:i32,pub duration:i32,
+ pub amplitude:[f32;2],pub frequency:[f32;2],
+}
+/// The native selector enumerates the source list; no synthetic priority.
+pub(super) fn select_hit_effect(critical:bool,head:bool,shock:bool)->Option<HitEffect>{
+ SOURCE_HIT_EFFECTS.iter().copied().find(|row|match row.kind{
+  HitKind::CriticalHit=>critical,HitKind::HeadHit=>head,HitKind::Shock=>shock,
+ })
+}
+/// CPPLNBDPBGM.NMEHCCCFLHG: preserve the recovered raw flag predicate.
+pub(super) fn select_hit_flags(flag_69:bool,flag_6a:bool,flag_6b:bool,shock:bool)->Option<HitEffect>{
+ select_hit_effect(flag_6b,flag_69&&!flag_6a,shock)
+}
+/// Original physical screen diagonal in centimeters; unknown DPI stays unknown.
+pub(super) fn physical_diagonal(width:f32,height:f32,dpi:f32)->Option<f32>{
+ if !width.is_finite()||!height.is_finite()||!dpi.is_finite()||width<=0.||height<=0.||dpi<=0.{return None;}
+ let w=width*2.54/dpi;let h=height*2.54/dpi;
+ Some((w*w+h*h).sqrt())
+}
+fn evaluate_factor(diagonal:f32,range:[f32;2],factors:[f32;2])->f32{
+ let [lo,hi]=range;let [a,b]=factors;
+ if (hi-lo).abs()<f32::from_bits(0x2edbe6ff){return (a+b)*0.5;}
+ if diagonal>=hi{return b;}
+ if diagonal<=lo{return a;}
+ a+(diagonal-lo)*((b-a)/(hi-lo))
+}
+pub(super) fn device_factors(diagonal:f32)->[f32;2]{
+ [evaluate_factor(diagonal,SHAKE_DIAGONAL,SHAKE_AMPLITUDE),
+  evaluate_factor(diagonal,SHAKE_DIAGONAL,SHAKE_FREQUENCY)]
+}
+#[derive(Clone,Copy,Debug)]
+struct HitTimer{effect:HitEffect,pause_remaining:i32,shake_remaining:i32,pause_active:bool,shake_active:bool}
+#[derive(Clone,Copy,Debug)]
+struct ZoomTimer{scale:TimedScale,remaining:i32}
+#[derive(Default,Debug)]
+pub(super) struct SpecialCamera{hit:Option<HitTimer>,zoom:Option<ZoomTimer>}
+#[derive(Clone,Copy,Debug)]
+pub(super) struct SpecialSample{
+ pub requested_scale:f32,pub shake:[f32;2],pub pause_active:bool,
+ pub pause_expired:bool,pub shake_expired:bool,
+}
+impl SpecialCamera{
+ /// Direct event data, as well as a selected XML hit effect, enters through
+ /// the same native start handler. A null effect leaves the timer unchanged.
+ pub fn start_hit(&mut self,effect:Option<HitEffect>){
+  let Some(effect)=effect else{return;};
+  self.hit=Some(HitTimer{effect,pause_remaining:effect.pause,shake_remaining:effect.duration,pause_active:true,shake_active:true});
+ }
+ /// Native zoom initialization uses current automatic scale and clamps the
+ /// target against PFFHHKACECF (constant 1). Reject malformed zero-duration data.
+ pub fn start_zoom(&mut self,duration:i32,source_target:f32,automatic:f32){
+  if duration<=0||!source_target.is_finite()||!automatic.is_finite(){return;}
+  self.zoom=Some(ZoomTimer{scale:TimedScale{duration,elapsed:0,start:automatic,current:automatic,target:source_target.max(1.)},remaining:duration});
+ }
+ /// Separate pre-frame and post-frame phases preserve the original order.
+ /// Missing DPI/world factor prevents shake rather than fabricating a value.
+ pub fn before_frame(&mut self,factors:Option<[f32;2]>,world_factor:Option<f32>)->SpecialSample{
+  let mut out=SpecialSample{requested_scale:0.,shake:[0.;2],pause_active:false,pause_expired:false,shake_expired:false};
+  if let Some(h)=&mut self.hit{
+   if h.pause_active{
+    if h.pause_remaining<=0{h.pause_active=false;out.pause_expired=true;}
+    h.pause_remaining-=1;
+   }
+   if h.shake_active{
+    if h.shake_remaining<=0{h.shake_active=false;out.shake_expired=true;}
+    h.shake_remaining-=1;
+   }
+   out.pause_active=h.pause_active;
+   if h.shake_active{
+    if let (Some([ampl,freq]),Some(world))=(factors,world_factor){
+     out.shake=shake(h.effect.duration as f32,h.shake_remaining as f32,h.effect.amplitude,h.effect.frequency,ampl,freq,world);
+    }
+   }
+   if !h.pause_active&&!h.shake_active{self.hit=None;}
+  }
+  if let Some(z)=&mut self.zoom{
+   if z.remaining<=0{self.zoom=None;}
+   else{z.remaining-=1;out.requested_scale=z.scale.current;}
+  }
+  out
+ }
+ pub fn after_frame(&mut self){if let Some(z)=&mut self.zoom{z.scale.advance();}}
+}
+#[cfg(test)]mod source_special_camera_tests{
+ use super::*;
+ #[test]fn native_xml_order_and_flag_conditions(){
+  assert_eq!(select_hit_effect(true,true,true).unwrap().kind,HitKind::CriticalHit);
+  assert_eq!(select_hit_effect(false,true,true).unwrap().kind,HitKind::HeadHit);
+  assert_eq!(select_hit_flags(true,true,false,true).unwrap().kind,HitKind::Shock);
+  assert!(select_hit_flags(true,true,false,false).is_none());
+  assert_eq!(select_hit_flags(true,false,false,false).unwrap().kind,HitKind::HeadHit);
+ }
+ #[test]fn native_device_diagonal(){
+  assert!(physical_diagonal(1920.,1080.,0.).is_none());
+  let x=physical_diagonal(300.,400.,100.).unwrap();
+  assert!((x-12.7).abs()<0.0001);
+  assert_eq!(device_factors(5.),[0.75,1.]);
+  assert_eq!(device_factors(40.),[0.3,0.75]);
+  let f=device_factors(20.);
+  assert!((f[0]-0.525).abs()<0.0001&&(f[1]-0.875).abs()<0.0001);
+ }
+ #[test]fn native_timers_before_frame_and_replacement(){
+  let mut c=SpecialCamera::default();
+  c.start_hit(select_hit_effect(false,true,false));
+  let f=c.before_frame(Some([1.,1.]),Some(1.));
+  assert!(f.pause_expired&&!f.pause_active&&!f.shake_expired);
+  assert!((f.shake[0]-59.*3.*1.1_f32.sin()/60.).abs()<0.0001);
+  c.after_frame();
+  c.start_hit(None);
+  assert!(!c.before_frame(None,None).pause_expired);
+  c.start_hit(select_hit_effect(false,false,true));
+  for _ in 0..30{assert!(c.before_frame(Some([1.,1.]),Some(1.)).pause_active);c.after_frame();}
+  let f=c.before_frame(Some([1.,1.]),Some(1.));
+  assert!(f.pause_expired&&f.shake_expired&&!f.pause_active);assert_eq!(f.shake,[0.;2]);
+  assert!(!c.before_frame(None,None).shake_expired);
+ }
+ #[test]fn native_zoom_init_and_expiration(){
+  let mut c=SpecialCamera::default();c.start_zoom(4,0.2,0.8);
+  assert_eq!(c.before_frame(None,None).requested_scale,0.8);
+  c.after_frame();
+  assert_eq!(c.before_frame(None,None).requested_scale,1.);
+  c.after_frame();
+  for _ in 0..2{assert!(c.before_frame(None,None).requested_scale>0.);c.after_frame();}
+  assert_eq!(c.before_frame(None,None).requested_scale,0.);
+ }
+}
+'''
+p.write_text(s,encoding="utf-8")
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
- "limitations":["Home animation, live COM/NPivot and synthetic follow history advance in FixedUpdate. Native mode weights and attenuation transitions are recovered. Home still supplies a single live COM rather than the original two-live-model midpoint; special event dispatch remains unresolved.",
+ "limitations":["Home animation, live COM/NPivot and synthetic follow history advance in FixedUpdate. Native mode weights and attenuation transitions are recovered. Home still supplies a single live COM rather than the original two-live-model midpoint; native special-effect selection, timers and device factors are recovered; live model event registration and world-factor/DPI producers remain unresolved.",
  "Training camera uses the existing reconstructed controller at original scale, not a fully decoded DojoScene camera.",
  "Particle source curves and textures reused; native RNG, projection and Unity renderer behavior still require verification."]}
 save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
