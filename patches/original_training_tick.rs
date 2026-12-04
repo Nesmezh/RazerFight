@@ -274,3 +274,19 @@ mod disciple_sprite_tests{
   assert_eq!(disciple_button_sprite(true),"MenuButtons.btn_punching_bag");
  }
 }
+
+/// Source factory 0x33cb788: if Disciple is false, keep supplied fight
+/// descriptor. If true, select the last entry in its child list.
+pub fn disciple_fight_descriptor<'a,T>(disciple:bool,base:&'a T,children:&'a [T])->Option<&'a T>{
+ if disciple{children.last()}else{Some(base)}
+}
+#[cfg(test)]
+mod disciple_factory_tests{
+ use super::*;
+ #[test]fn exact_factory_selects_last_source_descriptor(){
+  let children=[11,22,33];
+  assert_eq!(disciple_fight_descriptor(false,&7,&children),Some(&7));
+  assert_eq!(disciple_fight_descriptor(true,&7,&children),Some(&33));
+  assert_eq!(disciple_fight_descriptor(true,&7,&[]),None);
+ }
+}

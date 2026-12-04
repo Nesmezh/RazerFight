@@ -6,7 +6,7 @@ import bisect,collections,struct,re
 import numpy as np
 
 LITERALS={"Disciple","ShowDojoDisciple","Punchbag","MenuButtons.btn_disciple","MenuButtons.btn_punching_bag","/dojo_buttons"}
-ROOTS={0x30349a0:"XML float reader",0x349a874:"XML float reader implementation",0x3321194:"node reset",0x332051c:"effective mass setter",0x3320d00:"configured mass setter",0x33212b4:"fixed setter",0x30789c8:"preference presence",0x30747f8:"preference setter",0x3077b64:"preference getter",0x3321304:"effective mass reader",0x3320af0:"node initializer",
+ROOTS={0x30349a0:"XML float reader",0x349a874:"XML float reader implementation",0x3321194:"node reset",0x332051c:"effective mass setter",0x3320d00:"configured mass setter",0x33212b4:"fixed setter",0x30789c8:"preference presence",0x30747f8:"preference setter",0x3077b64:"preference getter",0x32b6f88:"model reset",0x32b70e8:"model post-reset mass candidate",0x31db134:"native toggle action",0x33cb788:"disciple descriptor factory",0x32b46b4:"toggle seed or effect candidate",0x35255b4:"scene 3 request",0x3321304:"effective mass reader",0x3320af0:"node initializer",
 0x31fe218:"node cloth parser slice",0x3549d0c:"cloth parser slice B",
 0x33c289c:"participant preparation",0x33c1af0:"participant source candidate",
 0x33c1dc0:"participant list candidate",0x33c1524:"participant selection candidate",0x329bcc8:"participant setup candidate",
@@ -92,6 +92,33 @@ def trace_initialization(n,methods):
         row={**call,"owner":hex(a) if a is not None else None,"metadata":index.get(a,[])}
         reverse_rows.append(row)
         if a is not None:roots.setdefault(a,"direct caller of mass or disciple state")
+    # Follow the known post-reset controller and its direct game-code
+    # callees. Also follow the factory/toggle chain, keeping all candidates
+    # and explicitly recording unresolved indirect dispatch.
+    post_roots={0x32b70e8,0x33cb788,0x31db134,0x32b46b4}
+    frontier=set(post_roots);seen=set()
+    post=[]
+    for depth in range(3):
+        following=set()
+        for address in sorted(frontier):
+            if address in seen:continue
+            seen.add(address)
+            row=region(address,"model reset or disciple chain")
+            if row is None:continue
+            row["depth"]=depth
+            post.append(row)
+            # Direct BL plus unconditional external tail B instructions.
+            targets={int(c["target"],16) for c in row["calls"]}
+            for line in row["assembly"]:
+                m=re.search(r": b #0x([0-9a-f]+)$",line)
+                if m:
+                    pc=int(line.split(":")[0],16);dst=int(m[1],16)
+                    if owner(dst)!=owner(pc):targets.add(dst)
+            for dst in targets:
+                if dst in seen or dst not in index:continue
+                if any(c["class"].startswith(("MKOAKJBABIJ","ILLIPBFOIJK","NJBJOBKIPLM","KAKCDLAOCKF","EAGDEBBPMII","GCIIPDNLCOL","KIDNDKJAKKL")) or re.fullmatch(r"[A-Z]{11}",c["class"]) for c in index[dst]):
+                    following.add(dst)
+        frontier=set(sorted(following)[:64])
     regions=[r for a,label in sorted(roots.items()) if (r:=region(a,label)) is not None]
-    return {"literal_references":refs,"mass_candidates":mass_candidates,"reverse_callers":reverse_rows,"regions":regions,
+    return {"literal_references":refs,"mass_candidates":mass_candidates,"reverse_callers":reverse_rows,"post_reset_and_disciple":post,"regions":regions,
       "limitations":["Adjacent metadata bounds and direct references are candidates only; runtime mass aggregation and weapon dispatch not assumed."]}

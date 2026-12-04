@@ -106,8 +106,16 @@ def main():
         print("DOJO_INIT_LITERAL_REFS",json.dumps(initialization["literal_references"],ensure_ascii=True))
         print("DOJO_INIT_MASS_WRITERS",json.dumps(initialization["mass_candidates"],ensure_ascii=True))
         print("DOJO_INIT_REVERSE_CALLERS",json.dumps(initialization["reverse_callers"],ensure_ascii=True))
+        post=initialization["post_reset_and_disciple"]
+        for row in post:
+            if row["depth"]==0 or row["address"]=="0x32b70e8":
+                print("DOJO_MODEL_POST_RESET",json.dumps(row,ensure_ascii=True))
         reset_proof=[]
         for address,size,digest in [
+            (0x349a874,0xa4,"be139ed4ae8143526b88df0dd7a68080cea8a383b933182075fb2d502d10433d"),
+            (0x32b6f88,0x160,"f75bea75074136db151f8bd99adf6a0a3147d2241265839f94eb145ec2060460"),
+            (0x31db134,0x184,"47d61049676d1f49c69fd4089bd0b631d3dec03468d9474e5e1a98efccbc9c4d"),
+            (0x33cb788,0xfc,"1bd2eb516731cca2c9adeee6556e194f46503d0f17c209f0912c132dee560107"),
             (0x332051c,0x3c,"039bab19086073157d6d5b431b3c6fd42234421da96fda4a029f38eb21e7fa26"),
             (0x3321194,0x120,"90b21ddacac27d51f15f92cb130f629c39653f7a6647802f0162c8b1dd5cac85"),
             (0x31d8d04,0x1d8,"c68e3502d852cc6a8dd13df74f9a41440dc9dcd626f1ff2b78e7fa2c7f0c6cd1"),

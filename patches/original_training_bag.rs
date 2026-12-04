@@ -15,6 +15,7 @@ pub struct BagGeometry{pub triangles:Vec<[Point;3]>,pub capsules:Vec<Capsule>}
 pub struct Bag{
  pub body:BodyState,pub nodes:Vec<NodeRuntime>,pub origin_x:f32,
  pub cloth:ClothState,pub cloth_runtime:Option<ClothRuntime>,
+ pub skeleton_masses:Vec<SourceMassState>,pub skin_masses:Vec<SourceMassState>,
  pub targets:Option<Vec<TargetGeometry>>,pub settings:SolverRuntime,pub last_error:Option<SolveError>,
 }
 fn finite(p:Point)->bool{p.iter().all(|v|v.is_finite())}
@@ -26,28 +27,63 @@ impl Bag{
   for p in &mut body.current{p[0]+=origin_x;}body.previous.clone_from(&body.current);
   // Source fields are used directly for this experimental binding. Exact
   // native effective mass aggregation and model flag initialization remain open.
-  let nodes=m.nodes.iter().map(|n|{
+  let skeleton_masses=reset_mass_snapshot(m)?;
+  let skin_masses=reset_mass_snapshot(source_model(MODEL)?)?;
+  let nodes=m.nodes.iter().zip(&skeleton_masses).map(|(n,mass)|{
    let type_zero=n.attr("Type")==Some("Node");
    let fixed=if type_zero{n.flag("Fixed")?}else{true};
    let cloth=if type_zero{n.flag("Cloth")?}else{false};
-   let attenuation=n.number("Attenuation").map(|v|v as f32);
-   if cloth&&!fixed&&attenuation.is_none(){return None;}
+   let attenuation=Some(mass.effective_attenuation);
    Some(NodeRuntime{type_zero,flag_a4:cloth,flag_a5:fixed,flag_a9:false,
     collisible:if type_zero{n.flag("Collisible")?}else{false},
-    effective_mass:n.number("Mass")? as f32,attenuation})
+    effective_mass:mass.effective,attenuation})
   }).collect::<Option<Vec<_>>>()?;
   let links=phys::source_links(m)?;
   let targets=links.iter().enumerate().filter(|(_,l)|l.collisible).map(|(i,l)|
    Some(TargetGeometry{link_index:i,radius:l.radius?,margins:[l.margins[0]?,l.margins[1]?]})).collect();
   let settings=SolverRuntime{flag_28:true,model_flag_3c:false,iterations,
    gravity_base:gravity,gravity_multiplier:1,left:bounds[0],right:bounds[1],friction};
-  Some(Self{body,nodes,origin_x,cloth:ClothState::source()?,cloth_runtime:None,targets,settings,last_error:None})
+  Some(Self{body,nodes,origin_x,cloth:ClothState::source()?,cloth_runtime:None,skeleton_masses,skin_masses,targets,settings,last_error:None})
  }
  /// Accept effective masses from a resolved native initializer, never
  /// derive the runtime mass of a macro endpoint from a guessed coefficient.
  pub fn bind_cloth_masses(&mut self,masses:Vec<f32>,macro_mass:std::collections::BTreeMap<&'static str,f32>)->Result<(),SolveError>{
   let runtime=ClothRuntime::from_source(source_model(MODEL).ok_or(SolveError::Shape)?,&self.cloth,masses,macro_mass)?;
   self.cloth_runtime=Some(runtime);Ok(())
+ }
+ /// Model reset (0x32b6f88): reset all node fields in source order before
+ /// executing the model-specific post-reset controller. Invalidate the
+ /// previous cloth binding so that stale effective masses cannot survive.
+ pub fn reset_mass_fields(&mut self){
+  for (state,node) in self.skeleton_masses.iter_mut().zip(&mut self.nodes){
+   state.reset();node.effective_mass=state.effective;
+   node.attenuation=Some(state.effective_attenuation);
+  }
+  for state in &mut self.skin_masses{state.reset();}
+  self.cloth_runtime=None;
+ }
+ /// Commit only a complete, validated post-reset result from the resolved
+ /// model-level controller. No guessed MC mass aggregation is performed.
+ pub fn bind_model_effective_masses(&mut self,skeleton:&[f32],skin:&[f32])->Result<(),SolveError>{
+  if skeleton.len()!=self.skeleton_masses.len()||skin.len()!=self.skin_masses.len(){return Err(SolveError::Shape);}
+  let model=source_model(MODEL).ok_or(SolveError::Shape)?;
+  let mut sk=self.skeleton_masses.clone();let mut geometry=self.skin_masses.clone();
+  for (state,&m) in sk.iter_mut().zip(skeleton){state.set_effective(m)?;}
+  for (state,&m) in geometry.iter_mut().zip(skin){state.set_effective(m)?;}
+  // Keep the ordinary source node solver's positive-mass requirement.
+  if self.nodes.iter().zip(skeleton).any(|(n,m)|n.type_zero&&*m<=0.){return Err(SolveError::Runtime);}
+  let mut cloth=Vec::new();let mut macros=std::collections::BTreeMap::new();
+  for (n,state) in model.nodes.iter().zip(&geometry){
+   if n.attr("Type")==Some("MacroNode"){macros.insert(n.name,state.effective);}
+  }
+  for name in &self.cloth.names{
+   let i=model.nodes.iter().position(|n|n.name==*name).ok_or(SolveError::Shape)?;
+   cloth.push(geometry[i].effective);
+  }
+  let runtime=ClothRuntime::from_source(model,&self.cloth,cloth,macros)?;
+  // Atomic publish to the live solver after all validation succeeds.
+  for (n,state) in self.nodes.iter_mut().zip(&sk){n.effective_mass=state.effective;}
+  self.skeleton_masses=sk;self.skin_masses=geometry;self.cloth_runtime=Some(runtime);Ok(())
  }
  pub fn step(&mut self)->Result<(),SolveError>{
   let m=self.skeleton();let mut next=self.body.clone();
@@ -320,5 +356,48 @@ mod mass_reset_tests{
   assert_eq!(s.configured,original.configured);
   s.reset();assert_eq!(s,original);
   assert_eq!(s.set_effective(f32::NAN),Err(SolveError::Runtime));assert_eq!(s,original);
+ }
+}
+
+/// Signed MC and ordered child identities from the actual source record.
+/// The recovered position kernel uses LCC, not these mass coefficients.
+/// Keep negative MC values and repeated child references intact.
+pub fn source_mass_children(n:&crate::original_training_models::SourceElement)->Option<Vec<(&str,f32)>>{
+ if n.attr("Type")!=Some("MacroNode"){return None;}
+ let mut children=Vec::new();
+ for i in 1..=4{
+  let child=n.attr(&format!("ChildNode{i}"))?;
+  let mc=n.number(&format!("MC{i}"))? as f32;
+  if !mc.is_finite(){return None;}
+  children.push((child,mc));
+ }
+ Some(children)
+}
+#[cfg(test)]
+mod model_mass_binding_tests{
+ use super::*;
+ fn bag()->Bag{Bag::new(100.,[-900.,900.],0.4,0.2,2).unwrap()}
+ #[test]fn source_signed_mass_coefficients_are_not_normalized(){
+  let model=source_model(MODEL).unwrap();
+  let n=model.nodes.iter().find(|n|n.name=="MacroPunchBagCloth-Node533").unwrap();
+  let children=source_mass_children(n).unwrap();
+  assert_eq!(children.len(),4);assert_eq!(children[0].0,"PunchbagSkelet-Node29");
+  assert!(children[1].1<0.);assert_eq!(children[1].1,n.number("MC2").unwrap() as f32);
+ }
+ #[test]fn complete_mass_publish_and_reset_are_transactional(){
+  let mut b=bag();
+  let sk:Vec<_>=b.skeleton_masses.iter().map(|m|m.effective).collect();
+  let skin:Vec<_>=b.skin_masses.iter().map(|m|m.effective).collect();
+  let before=b.skin_masses.clone();
+  let mut invalid=skin.clone();invalid[0]=f32::NAN;
+  assert!(b.bind_model_effective_masses(&sk,&invalid).is_err());
+  assert_eq!(b.skin_masses,before);assert!(b.cloth_runtime.is_none());
+  // Fixture only: supply the source reset snapshot explicitly. This is
+  // not a claim that the original model-level redistribution is identity.
+  b.bind_model_effective_masses(&sk,&skin).unwrap();
+  assert_eq!(b.cloth_runtime.as_ref().unwrap().attenuation,vec![0.;12]);
+  b.step().unwrap();
+  b.reset_mass_fields();assert!(b.cloth_runtime.is_none());
+  assert_eq!(b.skin_masses,before);
  }
 }
