@@ -620,7 +620,7 @@ edit("src/core.rs",core)
 # Standard throw damage now references the attack ID imported from the same
 # Move record; Titan retains its two source-authored interval hits.
 def throw_damage_patch(s):
-    start=s.index("fn source_throw_attack(");end=s.index("\n fn throw_damage",start)
+    start=s.index("fn source_throw_attack(");end=s.index("\nfn throw_damage",start)
     s=s[:start]+r'''fn source_throw_attack(clip:&str)->Option<&'static crate::physics::Attack>{
   let pair=crate::original_throw_controller::pair_for_clip(clip)?;
   crate::physics::named_attack(pair.attacker_name,pair.attack_id?)
