@@ -592,6 +592,90 @@ def collect_native(z, out):
     for row in provider_global["references"][:60]:emit("RF_UNITY_STATE_GLOBAL_ACCESS",row)
     for row in stores[:60]:emit("RF_UNITY_STATE_STORE_CANDIDATE",row)
     for row in extra_regions:emit("RF_UNITY_STATE_REGION",row)
+    # Inspect the two hardware-looking writes recovered by the previous
+    # audit. Keep their base provenance separate from the identical
+    # offsets found in unrelated objects.
+    capability_regions=[]
+    cap_windows=[
+        (0xa06000,0x300,"capability_writer_A_predecessors"),
+        (0xa06260,0x300,"capability_writer_A"),
+        (0xa064d0,0x120,"capability_writer_A_alternate"),
+        (0xa09350,0x100,"capability_writer_A_false_branch"),
+        (0xa17c44,0x80,"capability_query_A"),
+        (0xa17c60,0x80,"capability_query_B"),
+        (0xa72100,0x300,"capability_writer_B_predecessors"),
+        (0xa72380,0x200,"capability_writer_B"),
+        (0xa62750,0x100,"capability_query_C"),
+        (0x516528,0x228,"global_state_constructor_complete_candidate")]
+    def unity_data(addr,size):
+        for off,va,fs,flags in unity_segments:
+            if va<=addr and addr+size<=va+fs:
+                return unity[off+addr-va:off+addr-va+size]
+        raise ValueError(hex(addr))
+    for addr,size,label in cap_windows:
+        raw=unity_read(addr,size)
+        ins=list(detail_cs.disasm(raw,addr))
+        # Recover literal strings from adjacent ADRP+ADD pairs, only
+        # where the referenced bytes are printable and NUL terminated.
+        strings=[]
+        for i,j in zip(ins,ins[1:]):
+            if i.mnemonic!="adrp" or j.mnemonic!="add":continue
+            a=i.op_str.split(", ");b=j.op_str.split(", ")
+            if len(a)!=2 or len(b)!=3 or a[0]!=b[1] or not b[2].startswith("#"):continue
+            try:target=int(a[1].lstrip("#"),0)+int(b[2].lstrip("#"),0)
+            except ValueError:continue
+            try:rawstr=unity_data(target,192).split(b"\x00",1)[0]
+            except ValueError:continue
+            if len(rawstr)>=4 and all(32<=v<127 for v in rawstr):
+                strings.append({"pc":hex(i.address),"address":hex(target),"text":rawstr.decode("ascii")})
+        capability_regions.append({"label":label,"address":hex(addr),"sha256":sha(raw),
+            "assembly":[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in ins],"strings":strings})
+    # In both candidate writers capture the exact last instructions.
+    # These are local data-flow identities, not yet proven global writes.
+    capability_words={0xa062a8:("strb","w8, [x27, #0x447]"),
+        0xa062c8:("cbz","w8, #0xa062dc"),0xa062cc:("ldrb","w8, [x27, #0x59c]"),
+        0xa062d4:("cset","w8, eq"),0xa062d8:("and","w8, w0, w8"),
+        0xa062dc:("strb","w8, [x27, #0x448]"),
+        0xa723b0:("bl","#0xa62750"),0xa723b8:("cbz","w1, #0xa723e0"),
+        0xa723d0:("blr","x8"),0xa723d4:("ldr","w8, [sp, #0x484]"),
+        0xa723d8:("and","w8, w8, #1"),0xa723e0:("mov","w8, wzr"),
+        0xa723e4:("strb","w8, [x20, #0x448]")}
+    capability_evidence=[]
+    for pc,expected in capability_words.items():
+        raw=unity_read(pc,4)
+        ins=list(detail_cs.disasm(raw,pc))
+        assert len(ins)==1 and (ins[0].mnemonic,ins[0].op_str)==expected,hex(pc)
+        capability_evidence.append({"pc":hex(pc),"bytes":raw.hex(),"mnemonic":expected[0],"operands":expected[1]})
+    # Find plausible containing entry points by scanning backwards for
+    # frame prologues; confirm direct incoming branches, do not declare
+    # an entry solely from the presence of a stack instruction.
+    entries={}
+    for site in (0xa062dc,0xa723e4):
+        start=site-0x6000
+        raw=unity_read(start,0x6004)
+        words=np.frombuffer(raw,dtype="<u4")
+        candidates=[]
+        for i in np.flatnonzero(((words&0xffc003ff)==0xd10003ff)|
+                               ((words&0xffc07fff)==0xa9807bfd)).tolist():
+            candidates.append(start+4*i)
+        calls=unity_native.callers(set(candidates))
+        for call in calls:
+            entry=int(call["target"],16)
+            entries.setdefault((site,entry),[]).append(call)
+    enclosing=[]
+    for (site,entry),calls in sorted(entries.items(),key=lambda v:(v[0][0],-v[0][1])):
+        raw=unity_read(entry,0x100)
+        enclosing.append({"writer":hex(site),"entry_candidate":hex(entry),"incoming":calls[:20],
+            "distance":site-entry,"assembly":[f"{v.address:#x}: {v.mnemonic} {v.op_str}" for v in n.cs.disasm(raw,entry)]})
+    cap_report={"instructions":capability_evidence,"regions":capability_regions,
+        "enclosing_entry_candidates":enclosing,"global_base_proven":False,
+        "device_feature_mapping_verified":False}
+    save(out/"unity_depth_capability_init.json",cap_report)
+    emit("RF_UNITY_CAPABILITY_INIT",{"instructions":capability_evidence,"entry_count":len(enclosing),
+        "global_base_proven":False,"device_feature_mapping_verified":False})
+    for row in capability_regions:emit("RF_UNITY_CAPABILITY_REGION",row)
+    for site in (0xa062dc,0xa723e4):
+        for row in [v for v in enclosing if v["writer"]==hex(site)][:8]:emit("RF_UNITY_CAPABILITY_ENTRY",row)
     depth_tokens={}
     for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
         depth_tokens[label]={}
