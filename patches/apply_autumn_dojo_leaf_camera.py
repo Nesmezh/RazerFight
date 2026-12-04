@@ -3179,7 +3179,7 @@ pub(crate) struct SoftLeafMaterial {
     #[texture(1)]
     #[sampler(2)]
     leaf:Handle<Image>,
-    #[texture(3,sample_type="depth",filterable=false)]
+    #[texture(3,sample_type="depth")]
     depth:Handle<Image>,
 }
 impl Material2d for SoftLeafMaterial {
@@ -3558,7 +3558,7 @@ use bevy::ui::{MaterialNode,UiMaterial,UiMaterialPlugin};
 pub(crate) struct HomeSoftLeafMaterial{
     #[uniform(0)] source_depth:Vec4,
     #[texture(1)] #[sampler(2)] leaf:Handle<Image>,
-    #[texture(3,sample_type="depth",filterable=false)] depth:Handle<Image>,
+    #[texture(3,sample_type="depth")] depth:Handle<Image>,
     #[uniform(4)] uv_flags:Vec4,
 }
 impl UiMaterial for HomeSoftLeafMaterial{
@@ -4078,6 +4078,195 @@ s=replace(s,""" let mesh_center=leaf_mesh_center(size,angle);
 s=replace(s,"autumn_leaf_particle(o,j,part.particle_count,scene.autumn_ticks,leaf_seed(&scene.autumn_seeds,o.layer,o.index),camera,y_adjust,part.z,",
 """autumn_leaf_particle(o,j,part.particle_count,scene.autumn_ticks,leaf_seed(&scene.autumn_seeds,o.layer,o.index),camera,y_adjust+source_leaf_practice_y(arena.height,arena.floor,rig.height),part.z,""")
 p.write_text(s,encoding="utf-8")
+
+# Active Home adapter uses source XY geometry and actual simulated local Z.
+# Until global Unity layer transforms and runtime ZWrite are verified,
+# isolate the two original layers and use only fully opaque original art
+# with constant alpha. Do not invent cross-layer depths, cutout thresholds,
+# or call the reconstructed pass a byte-exact Unity camera.
+for row in home_depth_objects:
+    art=row["source_sprite"]
+    layer=next((x for x in manifest["layers"]
+        if (x["source_layer"],x["source_index"])==(row["layer"],row["index"])),None)
+    opaque=False
+    if art and layer and art.get("file") and not layer["transparency"] and layer["tint"][3]==1.:
+        f=R/"assets"/art["file"]
+        if f.is_file() and sha(f)==art.get("sha256"):
+            with Image.open(f) as im:
+                opaque=im.convert("RGBA").getchannel("A").getextrema()==(255,255)
+    row["port_opaque_quad"]=opaque
+home_depth_manifest["port_local_depth_enabled"]=True
+home_depth_manifest["port_policy"]="user-requested same-layer depth; exact source local Z and fully opaque source pictures; original runtime ZWrite and cross-layer depth unverified"
+save(D/"autumn_home_depth_source.json",home_depth_manifest)
+print("AUTUMN_HOME_ACTIVE_DEPTH:",json.dumps({"opaque":[[r["layer"],r["index"],r["name"],r["local_z"]] for r in home_depth_objects if r["port_opaque_quad"]],
+    "native_global_depth_verified":False,"port_local_depth_enabled":True},sort_keys=True),flush=True)
+
+p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
+sig="fn autumn_leaf_particle(o:&Object,i:usize,n:usize,ticks:u64,emitter_seed:u32,camera:f32,y_adjust:f32,z:f32,\n sprite:&mut Sprite,transform:&mut Transform)->bool{"
+s=replace(s,sig,sig+"""
+ autumn_leaf_particle_depth(o,i,n,ticks,emitter_seed,camera,y_adjust,z,sprite,transform,None)
+}
+fn autumn_leaf_particle_depth(o:&Object,i:usize,n:usize,ticks:u64,emitter_seed:u32,camera:f32,y_adjust:f32,z:f32,
+ sprite:&mut Sprite,transform:&mut Transform,source_z:Option<&mut f32>)->bool{""")
+s=replace(s," let parent_x=source_round_layer(-camera*parent.layer_factor);",
+""" if let Some(depth)=source_z{*depth=parent.local_position[2]+local.z;}
+ let parent_x=source_round_layer(-camera*parent.layer_factor);""")
+s=replace(s,"slot:usize,count:usize,ticks:u64,seeds:&[u32;4])->Option<(Vec2,Vec2,f32,Color)>",
+    "slot:usize,count:usize,ticks:u64,seeds:&[u32;4])->Option<(Vec3,Vec2,f32,Color)>")
+s=replace(s,"if !autumn_leaf_particle(o,slot,count,ticks,leaf_seed(seeds,layer,index),0.,0.,0.,&mut sprite,&mut transform){return None;}",
+"""let mut source_z=0.;
+ if !autumn_leaf_particle_depth(o,slot,count,ticks,leaf_seed(seeds,layer,index),0.,0.,0.,&mut sprite,&mut transform,Some(&mut source_z)){return None;}""")
+s=replace(s,"Some((transform.translation.truncate(),size,angle,sprite.color))",
+    "Some((Vec3::new(transform.translation.x,transform.translation.y,source_z),size,angle,sprite.color))")
+p.write_text(s,encoding="utf-8")
+p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"pub struct DojoLeaf{layer:usize,index:usize,slot:usize,count:usize,factor:f32}",
+    "pub struct DojoLeaf{layer:usize,index:usize,slot:usize,count:usize,factor:f32,source_z:f32}")
+s=replace(s,"DojoLeaf{layer:e.layer,index:e.index,slot,count:e.count,factor:e.factor}",
+    "DojoLeaf{layer:e.layer,index:e.index,slot,count:e.count,factor:e.factor,source_z:0.}")
+s=replace(s,"mut q:Query<(&DojoLeaf,&mut Node,&mut ImageNode,&mut Transform,&mut Visibility)>",
+    "mut q:Query<(&mut DojoLeaf,&mut Node,&mut ImageNode,&mut Transform,&mut Visibility)>")
+s=replace(s,"for (f,mut n,mut img,mut tr,mut vis) in &mut q{",
+    "for (mut f,mut n,mut img,mut tr,mut vis) in &mut q{")
+s=replace(s,"let Some((pos,size,angle,color))=sample else{*vis=Visibility::Hidden;continue;};",
+    "let Some((pos,size,angle,color))=sample else{*vis=Visibility::Hidden;continue;};\n  f.source_z=pos.z;")
+s+="\nimpl DojoLeaf{pub(crate) fn source_z(&self)->f32{self.source_z}}\n"
+p.write_text(s,encoding="utf-8")
+
+p=R/"src/autumn_leaf_depth.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"pub opaque_clip_triangles:Vec<[f32;3]>,",
+    "pub opaque_clip_triangles:Vec<[f32;3]>,\n    port_layers:HashMap<usize,HomeLocalDepth>,")
+s=replace(s,"fn home_material_parameters(frame:&HomeDepthFrame,key:(usize,usize,usize),size:UVec2)->Option<(Vec4,Handle<Image>)>{",
+"""#[derive(Clone)]
+struct HomeLocalDepth{
+    capture:LeafDepthCapture,
+    triangles:Vec<[f32;3]>,
+    particles:HashMap<(usize,usize,usize),f32>,
+}
+fn home_material_parameters(frame:&HomeDepthFrame,key:(usize,usize,usize),size:UVec2)->Option<(Vec4,Handle<Image>)>{
+    if matches!((key.0,key.1),(0,2)|(1,2)){
+        if let Some(layer)=frame.port_layers.get(&key.0){
+            let c=&layer.capture;
+            if c.size==size{
+                let eye=*layer.particles.get(&key)?;
+                return Some((Vec4::new(source_inv_fade()?,c.eye_at_zero,c.eye_at_one,eye),c.image.clone()));
+            }
+        }
+    }""")
+s=replace(s,"layer:usize,index:usize,source_camera_eye:Option<f32>,opaque_quad_verified:bool,",
+    "layer:usize,index:usize,local_z:f32,port_opaque_quad:bool,source_camera_eye:Option<f32>,opaque_quad_verified:bool,")
+s=replace(s,"    opaque_draw_list_verified:bool,\n    objects:Vec<HomeDepthObject>,",
+    "    opaque_draw_list_verified:bool,\n    port_local_depth_enabled:bool,\n    objects:Vec<HomeDepthObject>,")
+# Replace the inactive-only producer with the local-depth adapter.
+start=s.index("fn update_home_opaque_geometry(")
+end=s.index("#[cfg(test)]mod home_clip_geometry_tests",start)
+s=s[:start]+r'''
+fn update_home_opaque_geometry(
+    session:Res<crate::campaign::Session>,mut frame:ResMut<HomeDepthFrame>,
+    windows:Query<&Window,With<bevy::window::PrimaryWindow>>,
+    mut images:ResMut<Assets<Image>>,
+    decorations:Query<(&crate::original_dojo::HomeDepthDecoration,&ComputedNode,&GlobalTransform,&InheritedVisibility)>,
+    leaves:Query<(&crate::original_dojo::DojoLeaf,&Visibility)>,
+){
+    if session.screen!=crate::campaign::Screen::Home{
+        if !frame.port_layers.is_empty()||frame.capture.is_some(){*frame=HomeDepthFrame::default();}
+        return;
+    }
+    let source=source_home_depth();
+    if !source.port_local_depth_enabled{frame.port_layers.clear();return;}
+    let Ok(window)=windows.single()else{frame.port_layers.clear();return;};
+    let size=UVec2::new(window.physical_width(),window.physical_height());
+    if size.x==0||size.y==0{frame.port_layers.clear();return;}
+    let Some(inv)=source_inv_fade().filter(|v|*v>0.)else{frame.port_layers.clear();return;};
+    for layer_id in [0usize,1]{
+        let particles:HashMap<_,_>=leaves.iter().filter_map(|(leaf,vis)|{
+            let key=leaf.source_slot();
+            let z=leaf.source_z();
+            (key.0==layer_id&&key.1==2&&*vis!=Visibility::Hidden&&z.is_finite()).then_some((key,z))
+        }).collect();
+        if particles.is_empty(){frame.port_layers.remove(&layer_id);continue;}
+        let mut opaque=Vec::new();
+        for row in source.objects.iter().filter(|r|r.layer==layer_id&&r.port_opaque_quad){
+            let mut candidates=decorations.iter().filter(|(d,_,_,_)|(d.layer,d.index)==(row.layer,row.index));
+            let Some((_,node,transform,visible))=candidates.next()else{continue;};
+            if candidates.next().is_some()||!visible.get()||!row.local_z.is_finite(){continue;}
+            opaque.push((node.size(),*transform,row.local_z));
+        }
+        // Relative eye depths cancel the common layer translation. The
+        // encoding interval is purely a GPU representation, not a Unity
+        // camera near/far assertion. Clear depth gives full source alpha.
+        let mut near=f32::INFINITY;let mut far=f32::NEG_INFINITY;
+        for z in particles.values().copied().chain(opaque.iter().map(|r|r.2)){
+            near=near.min(z);far=far.max(z);
+        }
+        near-=1./inv;far+=1./inv;
+        if !near.is_finite()||!far.is_finite()||far<=near{frame.port_layers.remove(&layer_id);continue;}
+        let mut triangles=Vec::new();
+        for (extent,tr,z) in opaque{
+            if let Some(quad)=home_clip_quad(extent,&tr,size,(far-z)/(far-near)){
+                triangles.extend(quad);
+            }
+        }
+        let image=match frame.port_layers.get(&layer_id).filter(|r|r.capture.size==size){
+            Some(old)=>old.capture.image.clone(),
+            None=>match allocate_depth_copy(size,&mut images){Some(h)=>h,None=>continue},
+        };
+        frame.port_layers.insert(layer_id,HomeLocalDepth{
+            capture:LeafDepthCapture{image,size,eye_at_zero:far,eye_at_one:near,
+                runtime_soft:true,camera_verified:false},
+            triangles,particles,
+        });
+    }
+}
+''' +s[end:]
+# The independent pass now renders both layer targets before the UI draw.
+start=s.index("        let Some(frame)=world.get_resource::<HomeDepthFrame>()")
+end=s.index("\n        Ok(())\n    }\n}",start)
+s=s[:start]+r'''
+        let Some(frame)=world.get_resource::<HomeDepthFrame>()else{return Ok(());};
+        let images=world.resource::<RenderAssets<GpuImage>>();
+        let Some(pipeline)=world.get_resource::<HomeDepthPipeline>()
+            .and_then(|p|world.resource::<PipelineCache>().get_render_pipeline(p.0))else{return Ok(());};
+        for layer in frame.port_layers.values(){
+            let capture=&layer.capture;
+            let vertices=&layer.triangles;
+            if camera.physical_target_size!=Some(capture.size)||!valid_opaque_triangles(vertices){continue;}
+            let Some(target)=images.get(&capture.image)else{continue;};
+            if target.texture_format!=CORE_2D_DEPTH_FORMAT||
+                target.size.width!=capture.size.x||target.size.height!=capture.size.y||
+                !target.texture.usage().contains(TextureUsages::RENDER_ATTACHMENT){continue;}
+            let buffer=if vertices.is_empty(){None}else{
+                let bytes:Vec<u8>=vertices.iter().flat_map(|v|v.iter().flat_map(|f|f.to_le_bytes())).collect();
+                Some(world.resource::<RenderDevice>().create_buffer_with_data(&BufferInitDescriptor{
+                    label:Some("autumn_home_source_opaque_triangles"),contents:&bytes,usage:BufferUsages::VERTEX,
+                }))
+            };
+            let mut pass=ctx.command_encoder().begin_render_pass(&RenderPassDescriptor{
+                label:Some("autumn_home_opaque_depth"),color_attachments:&[],
+                depth_stencil_attachment:Some(RenderPassDepthStencilAttachment{
+                    view:&target.texture_view,depth_ops:Some(Operations{load:LoadOp::Clear(0.),store:StoreOp::Store}),stencil_ops:None,
+                }),timestamp_writes:None,occlusion_query_set:None,
+            });
+            if let Some(buffer)=buffer.as_ref(){
+                pass.set_pipeline(pipeline);
+                pass.set_vertex_buffer(0,buffer.slice(..));
+                pass.draw(0..vertices.len() as u32,0..1);
+            }
+        }
+''' +s[end:]
+# Consume the actual same-frame geometry after layout/transform update.
+s=replace(s,"(activate_leaf_depth,sync_leaf_meshes,sync_home_leaf_material).chain().before(TransformSystem::TransformPropagate)",
+    "(activate_leaf_depth,sync_leaf_meshes).chain().before(TransformSystem::TransformPropagate)")
+s=replace(s,"update_home_opaque_geometry.after(TransformSystem::TransformPropagate).after(bevy::ui::UiSystem::Layout)",
+    "(update_home_opaque_geometry,sync_home_leaf_material).chain().after(TransformSystem::TransformPropagate).after(bevy::ui::UiSystem::Layout)")
+# The alpha of an unrendered/cleared depth target must not hide particles.
+# The resolve shader retains the existing no-depth fallback until the GPU
+# depth pipeline is ready; zero is the reversed-Z far plane.
+s=s.replace("    source_eye_units_verified:bool,","    source_eye_units_verified:bool,")
+p.write_text(s,encoding="utf-8")
+depth_contract["gpu_bridge"]["home_ui"]="active source-local layer depth adapter; source Z for each particle; actual opaque picture geometry; original cross-layer ZWrite unverified"
+save(D/"autumn_leaf_depth_contract.json",depth_contract)
+
 native["leaf_generator"]["renderer"].update({
  "parent_transform":"original parenting and local depth sequence verified; exact source emitter placement and rounded non-scaling parent offsets now used in the shared sampler and practice camera bridge",
  "quality_report":"analysis/autumn_leaf_mesh_report.json",
