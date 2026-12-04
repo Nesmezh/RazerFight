@@ -177,10 +177,13 @@ if align_path.is_file():
     for rule in rules:
         for name,clip in [(rule["name"],rule["clip"]),(rule["victim"],rule["victim_clip"])]:
             key=f"{name}|{clip}"
-            if key in catalog.get("direct",{}):
-                align_report["direct"][key]=catalog["direct"][key];continue
             move=by_name[name][0]
             direct_aligns=move.findall(".//Align")
+            if key in catalog.get("direct",{}):
+                idx=catalog["direct"][key]
+                if len(direct_aligns)==1:
+                    catalog["rows"][idx].update(row_for(direct_aligns[0],{"tag":"MoveEffective","name":name,"clip":clip}))
+                align_report["direct"][key]=idx;continue
             if direct_aligns:
                 aligns=direct_aligns
             else:
