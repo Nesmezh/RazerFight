@@ -754,6 +754,41 @@ def collect_native(z, out):
     for row in provenance:emit("RF_DEPTH_BACKEND_PROVENANCE",row)
     emit("RF_GL_EXTENSION_ACCESS_COUNT",len(extension_access["references"]))
     for row in extension_access["references"][:40]:emit("RF_GL_EXTENSION_ACCESS",row)
+    # Search for a real game-side quality selection, including stripped
+    # wrappers and configuration strings. Serialized quality is not runtime.
+    quality_pattern=re.compile(r"quality|softparticles|graphicslevel|graphicsettings|graphicssettings|devicequality",re.I)
+    quality_literals=[]
+    for i in range(n.sections[0][1]//8):
+        try:value=n.literal(i)
+        except (ValueError,UnicodeError,struct.error):continue
+        if len(value)<=256 and quality_pattern.search(value):
+            quality_literals.append({"index":i,"value":value})
+    quality_names={}
+    for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
+        rows=[]
+        for match in re.finditer(rb"[ -~]{4,200}\x00",blob):
+            value=match.group()[:-1].decode("ascii")
+            if quality_pattern.search(value):
+                rows.append({"offset":hex(match.start()),"name":value})
+        quality_names[label]=rows
+    quality_configs=[]
+    for entry in z.infolist():
+        if entry.file_size>8*1024*1024 or not entry.filename.lower().endswith((".xml",".json",".txt",".ini",".cfg")):continue
+        try:raw=z.read(entry).decode("utf-8-sig")
+        except (UnicodeError,ValueError):continue
+        if not quality_pattern.search(raw):continue
+        snippets=[]
+        for match in quality_pattern.finditer(raw):
+            lo=max(0,match.start()-100);hi=min(len(raw),match.end()+100)
+            snippets.append(raw[lo:hi])
+            if len(snippets)>=30:break
+        quality_configs.append({"entry":entry.filename,"matches":snippets})
+    quality_report={"metadata_literals":quality_literals,"native_names":quality_names,
+        "configs":quality_configs,"runtime_selection_verified":False}
+    save(out/"original_quality_selection.json",quality_report)
+    emit("RF_QUALITY_SELECTION_LITERALS",quality_literals[:100])
+    for label,rows in quality_names.items():emit("RF_QUALITY_SELECTION_NAMES",{"binary":label,"count":len(rows),"names":rows[:100]})
+    for row in quality_configs[:30]:emit("RF_QUALITY_SELECTION_CONFIG",row)
     depth_tokens={}
     for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
         depth_tokens[label]={}
