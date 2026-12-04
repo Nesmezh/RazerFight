@@ -261,6 +261,12 @@ print("Autumn XML source evidence:",json.dumps(xml_evidence,ensure_ascii=False))
 NATIVE_SHA="989303f321fc6abfc8dc4e7a15fb348b5038adc2a042b93aa7f7d36de98ed4d9"
 METADATA_SHA="2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2"
 regions=[
+ ("FJBGJKLAEGA.NOHFANBIAJM.parent_particle",0x317ce74,0x134,"878806dc4eec088746cd871970f0260f78732b63822e09fcbcc24f3049a74446"),
+ ("FJBGJKLAEGA.BJHHAGFEIMM.parent_picture",0x317cad0,0x15c,"d825856e48eff294e693b91c6506337b7da17dcc5cc4b21a71cf30cc2a353e69"),
+ ("FJBGJKLAEGA.ctor.layer_transform",0x317cc2c,0x1c4,"346ca8916ae7aea8a79b3849c4247fec5c030afcb2984fe561c1746e8b559bf1"),
+ ("BJAHDOHJIKI.ctor.scene_parent",0x318b634,0x13c,"6fc313bdab8eacc893dfcbec6a78797de0a0016da541d4ba2ef1362a2916eda4"),
+ ("BJAHDOHJIKI.layer_update",0x318a404,0x5c,"0e8511d7ad1b4ee7e26dadbe4f43875bbb2dd3a967957f0d295ee7af2d3f578d"),
+ ("TransformExtensions.SetLocalPositionZ",0x343123c,0x4c,"3413229183c2aaf71a2c86da8111d4f58dbc3217596cb466623d431252ebbb9c"),
  ("MNEPLHNCLAF.APMLMBAGKDC",0x3132b84,0x250,"5eb69533407131d8e41b907e10d52f2fc35f4a3ee67a70e4f3c80446d1b2aa2d"),
  ("OCBIBHDKAFE.ctor",0x31ecd30,0x1b4,"272f44c0125d7d05ad24ba8e64d43bf89f2f8bcbf17c41b8abbf251141099eb3"),
  ("OCBIBHDKAFE.PDMOEFBNJKI",0x31ecfb8,0x238,"cd1ac756266691698eddaf01436bab63afa934b48745fcf449755df76c661caa"),
@@ -360,6 +366,9 @@ for name,addr,size,digest in regions:
     assert hashlib.sha256(native_bytes(addr,size,True)).hexdigest()==digest,name
     verified.append({"name":name,"address":hex(addr),"size":size,"sha256":digest})
 assert native_bytes(0xc66d78,4)==bytes.fromhex("398ee33f")
+assert native_bytes(0xc66cfc,4)==bytes.fromhex("0ad723bc")
+assert native_bytes(0xc66d7c,4)==bytes.fromhex("cccc4cbd")
+assert native_bytes(0xc66e34,4)==bytes.fromhex("cdccccbd")
 assert native_bytes(0xc66e30,4)==bytes.fromhex("ffe6db2e")
 assert native_bytes(0xc66e7c,4)==bytes.fromhex("8988883c") # fixed 1/60
 icall=b"UnityEngine.ParticleSystem::Simulate(System.Single,System.Boolean,System.Boolean,System.Boolean)\0"
@@ -1615,6 +1624,11 @@ def unity_read(address,n):
             return unity[off+address-va:off+address-va+n]
     raise ValueError(hex(address))
 unity_regions=[
+ ("QualitySettings.softParticles.transfer",0xb7caa0,0x38,"ee356c54b16c39ac52f2af688925129a69ae70eaee20e39a533dd8e0a0aadb22"),
+ ("QualitySettings.softParticles.deserialize",0xb7e2c0,0x68,"47d3649aa3819ba13f4b5422a09dc11525200471ce61eec63a4bbbeae1cc1790"),
+ ("ShaderKeyword.SOFTPARTICLES_ON.registration",0x529f14,0x18,"a44fd358bdc45ad01e5b6fca294febce90063bd20a7c12a23778ac85050d6a9f"),
+ ("QualitySettings.softParticles.name",0xf904f,14,"383dd227ca4930ac592192488a7ccbe16f57e96f03ff84691fe9d243597204e1"),
+ ("ShaderKeyword.SOFTPARTICLES_ON.name",0x1387af,17,"cb8bbc46efbaefaf9e820e5f26bf856b67d97f13cb13b45b5bf35b6c805f529c"),
  ("ParticleSystemRenderer.mesh_callback_selection",0xb26f7c,0x30,"d1af3aede0c5a0cf1e0290746ae31d7fd93ebe9389aadb9a8e65520ebffcbd43"),
  ("ParticleSystemRenderer.mesh_callback_0",0xb211d4,0x38,"065445cc1b0b9549d8d157664063825857cdbdcada479c7ea0b47f136b63d5b6"),
  ("ParticleSystemRenderer.mesh_callback_1",0xb2120c,0x38,"d7c45914ef042ee561d71100f01c0bd8f42c67be8aa35cf9ee094074c5771c9b"),
@@ -2715,6 +2729,161 @@ native["leaf_generator"]["renderer"].update({
  "limitation":"source parent matrix, depth variant, original native mesh pass scheduling and non-rectangular mesh rendering remain open; fallback is explicitly retained only if source geometry is unavailable or incompatible"})
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
 print("Autumn original mesh 10210:",geometry_status)
+
+# Restore the *parent* transform separately from the emitter's local
+# particle positions. Native registration keeps local X/Y and overrides Z.
+# Images consume one -0.01 depth increment; particle registration consumes
+# two increments of the recovered float -0.049999997.
+def f32(v):return struct.unpack("<f",struct.pack("<f",v))[0]
+picture_step=struct.unpack("<f",bytes.fromhex("0ad723bc"))[0]
+particle_step=struct.unpack("<f",bytes.fromhex("cccc4cbd"))[0]
+parent_rows=[]
+for li,layer in enumerate(source.findall("Layer")):
+    if li not in (0,1):continue
+    zcursor=0.
+    for index,obj in enumerate(layer):
+        if obj.tag=="Image":
+            zcursor=f32(zcursor+picture_step)
+        elif obj.tag=="NewParticleEffect":
+            zcursor=f32(zcursor+particle_step)
+            parent_rows.append({"name":obj.get("ClassName"),"layer":li,"index":index,
+                 "local_position":[float(obj.get("X")),-float(obj.get("Y")),zcursor],
+                 "layer_factor":float(layer.get("Factor")),"scaling":layer.get("Scaling")=="1"})
+            zcursor=f32(zcursor+particle_step)
+assert [(x["layer"],x["index"]) for x in parent_rows]==[(0,1),(0,2),(1,1),(1,2)]
+assert all(not x["scaling"] for x in parent_rows)
+save(D/"autumn_leaf_parent.json",parent_rows)
+# A QualitySettings snapshot is project evidence, not proof of the runtime
+# selection. Decode class 47 via UnityPy using its Unity-version schema.
+# Record unknown values explicitly rather than enabling a guessed variant.
+quality_candidates=[]
+quality_errors=[]
+def as_pairs(value):
+    if isinstance(value,dict):return list(value.items())
+    if isinstance(value,list):
+        return [(v.get("first"),v.get("second")) if isinstance(v,dict) else tuple(v)
+                for v in value if isinstance(v,(dict,list,tuple))]
+    return []
+with zipfile.ZipFile(apk) as z:
+    for entry in sorted(z.namelist()):
+        if entry.rsplit("/",1)[-1] not in ("globalgamemanagers","globalgamemanagers.assets"):continue
+        try:
+            import UnityPy
+            blob=z.read(entry)
+            env=UnityPy.load(blob)
+            for obj in env.objects:
+                if obj.type.name!="QualitySettings":continue
+                q=obj.read_typetree()
+                levels=q.get("m_QualitySettings",[])
+                if not isinstance(levels,list):raise ValueError("quality level array unavailable")
+                tiers=[]
+                for i,row in enumerate(levels):
+                    soft=row.get("softParticles")
+                    tiers.append({"index":i,"name":row.get("name"),
+                        "soft_particles":bool(soft) if isinstance(soft,(bool,int)) and soft in (0,1) else None,
+                        "excluded_target_platforms":row.get("excludedTargetPlatforms")})
+                defaults={str(k):v for k,v in as_pairs(q.get("m_PerPlatformDefaultQuality",{}))}
+                android=defaults.get("Android")
+                chosen=next((x for x in tiers if x["index"]==android),None)
+                quality_candidates.append({"entry":entry,"path_id":obj.path_id,
+                    "object_sha256":hashlib.sha256(obj.get_raw_data()).hexdigest(),
+                    "quality_levels":tiers,"platform_defaults":defaults,
+                    "serialized_current_quality":q.get("m_CurrentQuality"),
+                    "android_default":chosen})
+        except Exception as e:
+            quality_errors.append({"entry":entry,"type":type(e).__name__,"error":str(e)})
+quality=quality_candidates[0] if len(quality_candidates)==1 else None
+soft=quality["android_default"]["soft_particles"] if quality and quality["android_default"] else None
+# The source shader implements the depth variant using eye-space depth.
+# Only the normal pass is connected today; a depth-texture adapter would
+# require the original camera depth mode and the matching Unity depth convention.
+render_audit=load(R/"analysis/autumn_leaf_mesh_report.json")
+render_audit["parent_transform"]={
+ "source_rows":parent_rows,"parenting":"SetParent(parent,false)",
+ "particle_z_increment_bits":"0xbd4ccccc","image_z_increment_bits":"0xbc23d70a",
+ "local_xy":"XML X, -XML Y", "layer_xy":"round(offset*factor,2), round(verticalOffset*(1-scale),2)",
+ "layer_scale":"only explicitly scaling layers are scaled; both leaf layers are non-scaling",
+ "port_adapter":"source emitter local X/Y and parent shift shared by both scenes; existing Bevy render-depth order and local particle Y-reflection retained pending device comparison"}
+render_audit["soft_particles"]={
+ "serialized_quality":quality,"all_candidates":quality_candidates,"errors":quality_errors,
+ "android_default_soft_particles":soft,
+ "native_field":"softParticles","keyword":"SOFTPARTICLES_ON",
+ "source_legacy_depth_variant":"fade=clamp((sceneEyeDepth-particleEyeDepth)*_InvFade,0,1)",
+ "runtime":"normal pass; no guessed depth texture or keyword activation",
+ "limitation":"source Android default does not establish runtime selected tier or camera depth texture"}
+render_audit["material_binding_order"]=[
+ {"name":row["name"],"materials":renderer_rows[row["name"]]["materials"],
+  "source_mesh_submeshes":len(mesh_geometry["triangles"]) if mesh_geometry else None}
+ for row in parent_rows]
+save(R/"analysis/autumn_leaf_mesh_report.json",render_audit)
+# Use the actual emitter placement and parent translation in the shared
+# sampler. The original Home layer_rect already applies the same rounded
+# translation; the battle adapter takes current rig center and height.
+# Retain the existing battle world-coordinate conversion until the whole
+# original camera transform is connected to that scene.
+p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
+s+=r'''
+#[derive(Clone,Debug,Deserialize)]
+struct SourceLeafParent{
+ name:String,layer:usize,index:usize,local_position:[f32;3],layer_factor:f32,scaling:bool,
+}
+fn source_leaf_parent(layer:usize,index:usize)->Option<&'static SourceLeafParent>{
+ static DATA:std::sync::OnceLock<Vec<SourceLeafParent>>=std::sync::OnceLock::new();
+ DATA.get_or_init(||serde_json::from_str(include_str!("../assets/data/autumn_leaf_parent.json")).expect("original leaf parents"))
+  .iter().find(|r|r.layer==layer&&r.index==index)
+}
+fn source_round_layer(v:f32)->f32{(((v as f64)*100.).round()/100.) as f32}
+fn source_leaf_parent_shift(offset:f32,scale:f32,factor:f32,world_height:f32,floor:f32)->Vec2{
+ let vertical_offset=(world_height*0.5-floor)*0.5;
+ Vec2::new(source_round_layer(offset*factor),source_round_layer(vertical_offset*(1.-scale)))
+}
+fn source_leaf_practice_y(world_height:f32,floor:f32,view_height:f32)->f32{
+ if !view_height.is_finite()||view_height<=0.{return 0.;}
+ // Reconstruct the scene-scale input from the current orthographic rig.
+ // This is a Bevy bridge, not a fully recovered native battle camera.
+ source_leaf_parent_shift(0.,world_height/view_height,0.,world_height,floor).y
+}
+#[cfg(test)]mod source_leaf_parent_tests{
+ use super::*;
+ #[test]fn source_parent_depth_and_order(){
+  for layer in [0,1]{
+   let a=source_leaf_parent(layer,1).unwrap();
+   let b=source_leaf_parent(layer,2).unwrap();
+   assert_eq!(&a.local_position[..2],&[-220.,260.]);
+   assert_eq!(&b.local_position[..2],&[-220.,260.]);
+   assert!(!a.scaling&&!b.scaling);
+   assert!(b.local_position[2]<a.local_position[2]);
+   assert!((a.local_position[2]+0.06).abs()<0.00001);
+   assert!((b.local_position[2]+0.16).abs()<0.00001);
+  }
+  assert!(source_leaf_parent(3,1).is_none());
+ }
+ #[test]fn source_nonscaling_layer_shift(){
+  assert_eq!(source_leaf_parent_shift(123.456,1.25,0.4,512.,80.),Vec2::new(49.38,-22.));
+  assert_eq!(source_leaf_practice_y(512.,80.,512.),0.);
+  assert_eq!(source_leaf_practice_y(512.,80.,409.6),-22.);
+ }
+}
+'''
+s=replace(s,""" let mesh_center=leaf_mesh_center(size,angle);
+ transform.translation=Vec3::new(o.x+local.x-camera*o.factor+mesh_center.x,-o.y+y_adjust-local.y+mesh_center.y,z);""",
+""" let Some(parent)=source_leaf_parent(o.layer,o.index)else{return false;};
+ if parent.name!=o.name||parent.scaling||parent.layer_factor!=o.factor{return false;}
+ let mesh_center=leaf_mesh_center(size,angle);
+ let parent_x=source_round_layer(-camera*parent.layer_factor);
+ transform.translation=Vec3::new(parent.local_position[0]+local.x+parent_x+mesh_center.x,
+  parent.local_position[1]+y_adjust-local.y+mesh_center.y,z);""")
+s=replace(s,"autumn_leaf_particle(o,j,part.particle_count,scene.autumn_ticks,leaf_seed(&scene.autumn_seeds,o.layer,o.index),camera,y_adjust,part.z,",
+"""autumn_leaf_particle(o,j,part.particle_count,scene.autumn_ticks,leaf_seed(&scene.autumn_seeds,o.layer,o.index),camera,y_adjust+source_leaf_practice_y(arena.height,arena.floor,rig.height),part.z,""")
+p.write_text(s,encoding="utf-8")
+native["leaf_generator"]["renderer"].update({
+ "parent_transform":"original parenting and local depth sequence verified; exact source emitter placement and rounded non-scaling parent offsets now used in the shared sampler and practice camera bridge",
+ "quality_report":"analysis/autumn_leaf_mesh_report.json",
+ "android_default_soft_particles":soft,
+ "remaining":"original actual runtime tier, camera depth attachment, additional material pass dispatch, exact local axis conversion and device comparison"
+})
+save(R/"analysis/autumn_dojo_native_evidence.json",native)
+print("Autumn source leaf parent transforms bound; Android default Soft Particles:",soft)
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
