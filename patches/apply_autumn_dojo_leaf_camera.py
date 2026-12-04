@@ -3027,8 +3027,8 @@ assert len(game_conditions[0])==1 and game_conditions[0][0].tag=="Less" and game
 assert game_defaults.get("GraphicsSettings")=="Default"
 # Exact source parser and option dispatch verified in audit 47414426266.
 game_quality_native_regions=[{"label":"quality_option_dispatch","address":"0x31651b0","length":416,"sha256":"45bd2c6077471c8aa72d117244cb39784b7b6d782315fccff97e036d1a3f2a0a"},{"label":"quality_condition_low","address":"0x3165348","length":384,"sha256":"be329f841270f1aa797cd960289c951fd1f26e0cf99b46f342804ff45db355ca"},{"label":"quality_option_name_parser","address":"0x31659c0","length":400,"sha256":"7fe43ecd7f78a55112c393e37c3413860929a233803e7264d1c9a2befc992400"}]
-for region in game_quality_native_regions:
-    assert hashlib.sha256(native_bytes(int(region["address"],16),region["length"],True)).hexdigest()==region["sha256"]
+# Validation is performed below after reopening the native ELF.
+game_quality_consumer_regions=[{"pc":"0x312eb2c","address":"0x312eaec","length":256,"sha256":"b5beee01330c769d85443c0f99922f39d564814b01568ee2715aa9c686534e2c"},{"pc":"0x3132c34","address":"0x3132bf4","length":256,"sha256":"cb42c9dd55b1f8bb438be809d633ba3412f4a293415d6661b67f3bfdd90edd25"},{"pc":"0x33c1330","address":"0x33c12f0","length":256,"sha256":"41f2b98183597689d4dac82fdc2b8a16d48c440ce2daa2c4b85549f4e7d0314e"}]
 save(D/"autumn_game_quality.json",{"conditions_xml":ET.tostring(game_conditions,encoding="unicode"),
     "options":game_rules,"graphics_default":game_defaults.get("GraphicsSettings"),
     "textures_default":game_defaults.get("TexturesQuality"),"locations_default":game_defaults.get("LocationsQuality"),
@@ -4161,6 +4161,8 @@ save(D/"autumn_home_depth_source.json",home_depth_manifest)
 with zipfile.ZipFile(apk) as z:
     elf=z.read("lib/arm64-v8a/libil2cpp.so")
 assert hashlib.sha256(elf).hexdigest()==NATIVE_SHA
+for region in game_quality_native_regions+game_quality_consumer_regions:
+    assert hashlib.sha256(native_bytes(int(region["address"],16),region["length"],True)).hexdigest()==region["sha256"]
 native_depth_calls=[]
 for name,addr,size,digest in regions:
     if name not in ("FJBGJKLAEGA.NOHFANBIAJM.parent_particle","FJBGJKLAEGA.BJHHAGFEIMM.parent_picture","FJBGJKLAEGA.ctor.layer_transform",
@@ -5182,4 +5184,67 @@ impl SourceGameQualityOptions{
     }
 }
 '''
+p.write_text(s,encoding="utf-8")
+
+# Apply the confirmed ParseParticleEffect gate to the four source autumn
+# emitters only. Source Sequention has its own gate; the autumn layersun
+# is Type=Picture and must not be disabled by SequencesOff.
+quality_scene=ET.parse(xml).getroot()
+assert sum(o.tag=="NewParticleEffect" for layer in quality_scene.findall("Layer") for o in layer)==4
+assert not any(o.get("Type")=="Sequention" for layer in quality_scene.findall("Layer") for o in layer)
+qdata=load(D/"autumn_game_quality.json")
+qdata["native_consumer_regions"]=game_quality_consumer_regions
+qdata["location_particle_parser_gate"]="0x3132c34"
+qdata["sequence_parser_gate"]="0x312eb2c"
+qdata["sequence_reset"]="0x33c132c..0x33c1330"
+qdata["autumn_sequence_count"]=0
+save(D/"autumn_game_quality.json",qdata)
+p=R/"src/autumn_leaf_depth.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"app.init_resource::<OriginalQualitySelection>().init_resource::<LeafGpuCapabilities>()",
+    "app.init_resource::<LocationQualityFlags>().init_resource::<OriginalQualitySelection>().init_resource::<LeafGpuCapabilities>()")
+s+=r'''
+/// The game-side parser flags are independent of Unity shader keywords.
+/// Default is the source configuration's HIGH condition (0 < 1).
+/// The persisted/runtime selector is not yet attached.
+#[derive(Resource,Default)]
+pub(crate) struct LocationQualityFlags{
+    options:SourceGameQualityOptions,
+}
+impl LocationQualityFlags{
+    pub(crate) fn set_source_condition(&mut self,condition:GameQualityCondition)->bool{
+        let Some(options)=SourceGameQualityOptions::from_condition(condition)else{return false;};
+        self.options=options;true
+    }
+    pub(crate) fn particles_allowed(&self)->bool{!self.options.particles_off}
+    pub(crate) fn sequences_allowed(&self)->bool{!self.options.sequences_off}
+}
+#[cfg(test)]mod source_location_quality_gate_tests{
+    use super::*;
+    #[test]fn decorative_parser_flags_are_independent_of_soft_particles(){
+        let mut flags=LocationQualityFlags::default();
+        assert!(flags.particles_allowed()&&flags.sequences_allowed());
+        for mode in [GameQualityCondition::Low,GameQualityCondition::Medium]{
+            assert!(flags.set_source_condition(mode));
+            assert!(!flags.particles_allowed()&&!flags.sequences_allowed());
+        }
+        assert!(!flags.set_source_condition(GameQualityCondition::Unknown));
+        assert!(!flags.particles_allowed());
+        assert!(flags.set_source_condition(GameQualityCondition::High));
+        assert!(flags.particles_allowed()&&flags.sequences_allowed());
+        assert!(!OriginalQualitySelection::default().soft_requested());
+    }
+}
+'''
+p.write_text(s,encoding="utf-8")
+p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"pub fn animate_leaves(preview:Res<Preview>,clock:Res<crate::live_arenas::AutumnLeafClock>,",
+    "pub fn animate_leaves(quality:Res<crate::autumn_leaf_depth::LocationQualityFlags>,preview:Res<Preview>,clock:Res<crate::live_arenas::AutumnLeafClock>,")
+s=replace(s,"for (mut f,mut n,mut img,mut tr,mut vis) in &mut q{",
+    "for (mut f,mut n,mut img,mut tr,mut vis) in &mut q{\n  if !quality.particles_allowed(){*vis=Visibility::Hidden;continue;}")
+p.write_text(s,encoding="utf-8")
+p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"pub fn fixed_autumn_leaves(session:Res<Session>,mut clock:ResMut<AutumnLeafClock>,",
+    "pub fn fixed_autumn_leaves(quality:Res<crate::autumn_leaf_depth::LocationQualityFlags>,session:Res<Session>,mut clock:ResMut<AutumnLeafClock>,")
+s=replace(s," let home=session.screen==crate::campaign::Screen::Home;",
+    " if !quality.particles_allowed(){\n  clock.home_ticks=0;clock.home_active=false;\n  if let Some(mut scene)=scene{scene.autumn_ticks=0;}\n  return;\n }\n let home=session.screen==crate::campaign::Screen::Home;")
 p.write_text(s,encoding="utf-8")
