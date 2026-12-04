@@ -1117,10 +1117,12 @@ def core(s):
   physics::advance_with_landing_gate(a,first,&lib,a_landing,false,false);physics::advance_with_landing_gate(b,first,&lib,b_landing,false,false);""",
         "pass original landing gates in active round")
     s = replace_once(s,
-        """if let Some(arena)=arena.or_else(||session.stage.is_none().then_some("dojo")){
+        """if let Some(arena)=arena.or_else(||session.stage.is_none().then_some("autumn")){
+  let arena=if arena=="dojo"{"autumn"}else{arena};
   for a in &mut f.actors{physics::set_physical_arena(a,arena);}
  }""",
-        """let arena=arena.or_else(||session.stage.is_none().then_some("dojo"));
+        """let arena=arena.or_else(||session.stage.is_none().then_some("autumn"));
+ let arena=match arena{Some("dojo")=>Some("autumn"),other=>other};
  for a in &mut f.actors{physics::set_physical_arena(a,arena.unwrap_or(""));}""",
         "clear stale arena limits if the new arena cannot be resolved")
     s = replace_once(s,
