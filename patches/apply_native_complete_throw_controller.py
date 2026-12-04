@@ -345,6 +345,7 @@ fn frame2(a:&Actor)->Option<Vec<Vec3>>{
  let clip=crate::physics::source_data_clip(a);
  let spec=crate::original_regular_transition::spec(name,clip)?;
  let (_,raw)=crate::original_absolute_pose::raw_frame(clip,spec.first)?;
+ let raw=raw.into_iter().map(|p|Vec3::new(p.x,-p.y,p.z)).collect();
  Some(crate::physics::native_pair_alignment_world_frame(a,raw))
 }
 fn node_index(a:&Actor,part:&str,len:usize)->Option<usize>{
