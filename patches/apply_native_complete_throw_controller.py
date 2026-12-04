@@ -279,7 +279,7 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
    "Weapon"=>actor.weapon_id==subtype||crate::equipment::family(actor)==subtype,
    "Magic"=>actor.magic_id==subtype,"Ranged"=>actor.ranged_id==subtype,
    "Armor"=>actor.armor_id==subtype,"Helm"=>actor.helm_id==subtype,_=>return None}},
-  "Name"=>{let v=get("Value").or(get("Name"))?;[actor_for("Me",a,b)?,actor_for("Enemy",a,b)?].iter().any(|x|crate::physics::source_move(x)==Some(v)||x.weapon_id==v||x.magic_id==v||x.ranged_id==v||x.armor_id==v||x.helm_id==v)},
+  "Name"=>{let v=get("Value").or(get("Name"))?;let matches=|x:&Actor|crate::physics::source_move(x)==Some(v)||x.weapon_id==v||x.magic_id==v||x.ranged_id==v||x.armor_id==v||x.helm_id==v;if let Some(p)=get("Player"){matches(actor_for(p,a,b)?)}else{matches(a)||matches(b)}},
   "Player"=>{let n=get("Number").or(get("Value"))?.parse::<usize>().ok()?;n==owner_number},
   "Perk"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;actor.enchants.iter().any(|x|x.id==get("Name")?)},
   "Distance"=>{let axis=get("Axis").unwrap_or("X");let d=match axis{"X"|"Horizontal"=>(a.x-b.x).abs(),"Y"|"Vertical"=>(a.motion.elevation-b.motion.elevation).abs(),_=>return None};
