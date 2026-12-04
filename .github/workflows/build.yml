@@ -61,6 +61,7 @@ jobs:
       ANDROID_NDK_VERSION: '27.2.12479018'
       CARGO_TERM_COLOR: always
       CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
       CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS: '-C link-arg=-Wl,-z,max-page-size=16384'
@@ -115,6 +116,18 @@ jobs:
           fi
           sudo apt-get clean
           df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+      - name: Choose safe compilation parallelism
+        shell: bash
+        run: |
+          set -euo pipefail
+          cores="$(nproc)"
+          memory_kib="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
+          jobs=2
+          if (( cores >= 4 && memory_kib >= 14 * 1024 * 1024 )); then jobs=3; fi
+          if (( cores >= 4 && memory_kib >= 20 * 1024 * 1024 )); then jobs=4; fi
+          if (( cores < jobs )); then jobs="$cores"; fi
+          echo "CARGO_BUILD_JOBS=$jobs" >> "$GITHUB_ENV"
+          echo "Compiler jobs: $jobs (CPU: $cores, available memory: $memory_kib KiB)" >> "$GITHUB_STEP_SUMMARY"
       - name: Fetch and automatically extract complete source package
         id: prepare
         env:
@@ -173,7 +186,7 @@ jobs:
               for name in names:
                   digest=hashlib.sha256()
                   with (base/name).open('rb') as f:
-                      while data:=f.read(1024*1024):digest.update(data);complete.update(data);out.write(data)
+                      while data:=f.read(8*1024*1024):digest.update(data);complete.update(data);out.write(data)
                   assert digest.hexdigest()==rows[name],f'Invalid SHA256: {name}'
           assert complete.hexdigest()==rows[prefix], 'Invalid complete archive SHA256'
           # These are disposable runner copies (release assets / Git files remain untouched).
@@ -186,7 +199,8 @@ jobs:
                   assert not stat.S_ISLNK(i.external_attr>>16), i.filename
                   assert i.filename not in seen; seen.add(i.filename)
                   if allow is not None and not i.is_dir(): assert i.filename in allow, i.filename
-              assert z.testzip() is None
+              # ZipExtFile checks CRC as each member is read to EOF during
+              # extraction. Archive and split parts already passed SHA256.
               z.extractall(dest)
           game.mkdir(parents=True,exist_ok=True)
           with zipfile.ZipFile(archive) as z:safe_extract(z,game)
@@ -220,19 +234,62 @@ jobs:
       - name: Android SDK 35 and NDK 27
         if: steps.prepare.outputs.ready == 'true'
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+          set -euo pipefail
+          missing=()
+          [[ -f "$ANDROID_HOME/platforms/android-35/android.jar" ]] || missing+=('platforms;android-35')
+          [[ -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" && -x "$ANDROID_HOME/build-tools/35.0.0/zipalign" && -x "$ANDROID_HOME/build-tools/35.0.0/d8" && -x "$ANDROID_HOME/build-tools/35.0.0/aapt" ]] || missing+=('build-tools;35.0.0')
+          ndk="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          if [[ ! -f "$ndk/source.properties" || ! -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]] || ! grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*27\.2\.12479018[[:space:]]*$' "$ndk/source.properties"; then
+            missing+=("ndk;$ANDROID_NDK_VERSION")
+          fi
+          if (( ${#missing[@]} )); then sdkmanager "${missing[@]}"; fi
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
         if: steps.prepare.outputs.ready == 'true'
         with:
           targets: aarch64-linux-android
+      - name: Restore Cargo dependency downloads
+        if: steps.prepare.outputs.ready == 'true' && github.event_name != 'pull_request'
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+          key: rf-cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('game/Cargo.lock', 'Cargo.lock') }}
+          restore-keys: |
+            rf-cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Set up optional Rust compiler cache
+        if: steps.prepare.outputs.ready == 'true' && github.event_name != 'pull_request'
+        id: sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+        continue-on-error: true
+      - name: Enable compiler cache with uncached fallback
+        if: steps.prepare.outputs.ready == 'true' && steps.sccache.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SCCACHE_GHA_ENABLED=true
+          if sccache --start-server; then
+            echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
+            echo "SCCACHE_IGNORE_SERVER_IO_ERROR=1" >> "$GITHUB_ENV"
+            echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Compiler cache unavailable; using normal Rust compilation."
+          fi
       - name: Install build and test dependencies (no resource conversion)
         if: steps.prepare.outputs.ready == 'true'
         run: |
           python -m pip install --no-cache-dir 'Pillow==11.3.0' 'lz4==4.4.4' 'cryptography>=44,<49' 'numpy>=2,<2.3' 'numba>=0.61,<0.62'
-          sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libgl1-mesa-dri libx11-dev libxi-dev libxkbcommon-dev libudev-dev libasound2-dev
+          missing=()
+          for pkg in libegl1 libgl1 libgl1-mesa-dri libx11-dev libxi-dev libxkbcommon-dev libudev-dev libasound2-dev; do
+            if ! dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx 'install ok installed'; then missing+=("$pkg"); fi
+          done
+          if (( ${#missing[@]} )); then
+            sudo apt-get update
+            sudo apt-get install -y "${missing[@]}"
+          fi
       - name: Verify the already packaged resources (no APK or audio import)
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
@@ -593,14 +650,25 @@ jobs:
           # Host artifacts cannot be reused for ARM64 and consume several GB.
           cargo clean
           df -h "$PWD" "$RUNNER_TEMP"
+      - name: Restore pinned cargo-apk executable
+        if: steps.prepare.outputs.ready == 'true' && github.event_name != 'pull_request'
+        id: cargo_apk_cache
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: ~/.cargo/bin/cargo-apk
+          key: rf-cargo-apk-v1-ubuntu24-${{ runner.arch }}-0.10.0
       - name: Install cargo-apk
         if: steps.prepare.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/rf-cargo-apk-build"
-          cargo install cargo-apk --version 0.10.0 --locked
-          rm -rf -- "$CARGO_TARGET_DIR"
+          if [[ "${{ steps.cargo_apk_cache.outputs.cache-hit }}" != 'true' || ! -x "$HOME/.cargo/bin/cargo-apk" ]]; then
+            export CARGO_TARGET_DIR="$RUNNER_TEMP/rf-cargo-apk-build"
+            cargo install cargo-apk --version 0.10.0 --locked
+            rm -rf -- "$CARGO_TARGET_DIR"
+          fi
+          test -x "$HOME/.cargo/bin/cargo-apk"
           sudo apt-get clean
       - name: Create test signing key or use repository secret
         if: steps.prepare.outputs.ready == 'true'
@@ -793,6 +861,14 @@ jobs:
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" \
             --notes "Latest verified Preview 39 ARM64 APK. Build run: $GITHUB_RUN_NUMBER ($GITHUB_SHA)."
           echo "APK release: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/RazerFight-Rust-arm64.apk" >> "$GITHUB_STEP_SUMMARY"
+      - name: Report compiler cache statistics
+        if: always() && steps.sccache.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [[ "${RUSTC_WRAPPER:-}" == sccache ]]; then
+            sccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Report source audit availability without Actions artifacts
         if: always() && steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
