@@ -4252,23 +4252,45 @@ print("AUTUMN_HOME_PICTURE_FACTORY:",json.dumps({"regions":factory_regions,
 home_depth_evidence["native_material_literal_candidates"]=material_literals
 print("AUTUMN_HOME_MATERIAL_LITERAL_EVIDENCE:",json.dumps(material_literals[:80],
     ensure_ascii=True,sort_keys=True),flush=True)
-del metadata
-
 # Record every explicit native material override request, including the
 # foreground pixel outside the previous background-only depth inventory.
 # IsOpaque requests a factory material, not proof of camera depth writes.
 opaque_route_words={0x312df3c:"391dfc97", 0x312df40:"20020036", 0x312df48:"c06cff97", 0x312df58:"83db2894", 0x312df70:"666bff97", 0x312df80:"88db2894"}
 for pc,word in opaque_route_words.items():
     assert native_bytes(pc,4,True).hex()==word,hex(pc)
+# Exact geometry factory, not the separate UI-opaque factory at 0x3109090.
+assert {"pc":"0x3108da0","target":"0x3108dc0"} in source_bl_targets(0x3108d08,native_bytes(0x3108d08,0xb8,True))
+factory_literal_rows=native_literal_refs(0x3108dc0,native_bytes(0x3108dc0,0x158,True))
+assert any(v["pc"]=="0x3108e60" and v["literal"]=="Custom/Sprite-Geometry-Opaque" for v in factory_literal_rows)
+opaque_shader_entry="assets/bin/Data/d9e6e09317ae4b8c935e8f9d195d16b1"
+opaque_shader_digest="518a75d755bfb9ae5248c11e1dca6d2f5f8485fbebec3dd3c52e9d1aac585d5e"
+with zipfile.ZipFile(apk) as z:
+    opaque_env=UnityPy.load(z.read(opaque_shader_entry))
+    opaque_shader_objects=[o for o in opaque_env.objects if o.type.name=="Shader" and o.path_id==1
+        and hashlib.sha256(o.get_raw_data()).hexdigest()==opaque_shader_digest]
+    assert len(opaque_shader_objects)==1
+    opaque_shader_state=source_pass_state(opaque_shader_objects[0].read_typetree())
+assert opaque_shader_state["name"]=="Custom/Sprite-Geometry-Opaque"
+opaque_shader_policy=source_camera_depth_policy(opaque_shader_state,-1,{},{},[])
+assert opaque_shader_policy["eligible"] is False and len(opaque_shader_policy["passes"])==1
+opaque_pass=opaque_shader_policy["passes"][0]
+assert (opaque_pass["queue"],opaque_pass["zwrite"],opaque_pass["ztest"])==(3000,0.,4.)
+assert (opaque_pass["blend"]["srcBlend"],opaque_pass["blend"]["destBlend"])==(1.,0.)
+opaque_factory_shader={"name":opaque_shader_state["name"],"entry":opaque_shader_entry,"path_id":1,
+    "sha256":opaque_shader_digest,"serialized_pass_state":opaque_shader_state,
+    "serialized_depth_policy":opaque_shader_policy,"factory_literal_rows":factory_literal_rows}
 opaque_requests=[{"layer":li,"index":oi,"name":obj.get("ClassName"),
     "attribute":obj.get("IsOpaque"),"factory":"0x3108d08",
+    "factory_shader":opaque_factory_shader["name"],"serialized_camera_depth_eligible":False,
     "shader_assignment_verified":False,"camera_depth_eligible":None}
     for li,layer in enumerate(ET.parse(xml).getroot().findall("Layer"))
     for oi,obj in enumerate(layer) if obj.tag=="Image" and obj.get("IsOpaque")=="1"]
 assert [(o["layer"],o["index"],o["name"]) for o in opaque_requests]==[(0,0,"background_1"),(3,13,"pixel_1")]
 home_depth_manifest["native_opaque_requests"]=opaque_requests
 home_depth_evidence["native_opaque_material_route"]={"instructions":{hex(pc):word for pc,word in opaque_route_words.items()},
-    "requests":opaque_requests,"runtime_assignment_verified":False}
+    "requests":opaque_requests,"factory_shader":opaque_factory_shader,"runtime_assignment_verified":False}
+home_depth_manifest["native_opaque_factory_shader"]=opaque_factory_shader
+del metadata
 del elf
 print("AUTUMN_HOME_NATIVE_DEPTH_CALLS:",json.dumps(native_depth_calls,sort_keys=True),flush=True)
 home_depth_evidence["native_depth_calls"]=native_depth_calls
@@ -4682,7 +4704,8 @@ r'''/// Only an axis-aligned original orthographic camera is eligible for
 /// native 3D picture and particle vertex positions instead.
 #[derive(Clone,Deserialize)]
 struct NativeOpaqueRequest{
-    layer:usize,index:usize,name:String,shader_assignment_verified:bool,camera_depth_eligible:Option<bool>,
+    layer:usize,index:usize,name:String,factory_shader:String,serialized_camera_depth_eligible:bool,
+    shader_assignment_verified:bool,camera_depth_eligible:Option<bool>,
 }
 #[derive(Clone,Deserialize)]
 struct NativeHomeCamera{
@@ -4790,7 +4813,8 @@ s+=r'''
         let source=source_home_depth();
         let requests:Vec<_>=source.native_opaque_requests.iter().map(|r|(r.layer,r.index,r.name.as_str())).collect();
         assert_eq!(requests,vec![(0,0,"background_1"),(3,13,"pixel_1")]);
-        assert!(source.native_opaque_requests.iter().all(|r|!r.shader_assignment_verified&&r.camera_depth_eligible.is_none()));
+        assert!(source.native_opaque_requests.iter().all(|r|r.factory_shader=="Custom/Sprite-Geometry-Opaque"
+            &&!r.serialized_camera_depth_eligible&&!r.shader_assignment_verified&&r.camera_depth_eligible.is_none()));
     }
     #[test]fn original_constructor_z_sequence(){
         let source=source_home_depth();
