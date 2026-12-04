@@ -469,7 +469,7 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_source_throw_pair.py"
-      - name: Complete original throw conditions, pair Align and Titan controller
+      - name: Validate and apply full native throw controller (Align, conditions, Titan)
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 -m py_compile "$GITHUB_WORKSPACE/patches/apply_native_complete_throw_controller.py" && python3 "$GITHUB_WORKSPACE/patches/apply_native_complete_throw_controller.py"
