@@ -74,8 +74,10 @@ for ordinal,m in enumerate(root):
  if (name,clip) in targets:by_key[(name,clip)].append((ordinal,m))
 for key,(_,expected_first) in paired_throw_roles.items():
  if key[1].startswith("armed_"):continue
- assert len(by_key[key])==1 and key in specs and key[1] in raw,key
- assert specs[key]["first"]==expected_first,key
+ assert len(by_key[key])==1,(key,"move_rows",len(by_key[key]))
+ assert key in specs,(key,"regular_transition_spec_missing",len(specs))
+ assert key[1] in raw,(key,"raw_pose_clip_missing",len(raw),[x for x in raw if key[1].split("_")[0] in x][:20])
+ assert specs[key]["first"]==expected_first,(key,"first_frame",specs[key]["first"],expected_first)
 rows={};unresolved=[]
 for (name,clip),kinds in sorted(targets.items()):
  key=name+"|"+clip
