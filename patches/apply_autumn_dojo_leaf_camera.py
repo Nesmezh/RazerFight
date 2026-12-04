@@ -1615,6 +1615,11 @@ def unity_read(address,n):
             return unity[off+address-va:off+address-va+n]
     raise ValueError(hex(address))
 unity_regions=[
+ ("ParticleSystemRenderer.transfer_mesh_reference",0xb2b5ec,0x150,"c6786bc879f038b7ef7f526909b2d4abb2f14d367fd9efccfc2c1e146c6b5902"),
+ ("ParticleSystemRenderer.transfer_fields",0xb2a854,0xa1c,"e9dc6551ed98651432e95d79a6ef37499680bbfb3176b412bac2ab2e08f34ff4"),
+ ("ParticleSystemRenderer.validate_size_and_flip",0xb257e0,0xb4,"4c042616dea1a3123057c63d764187dd0d3b9828ae5ccc90640a99814be5fe99"),
+ ("ParticleSystemRenderer.copy_config",0xb27364,0xb4,"a2c0e1b3fb6af94c4cd32a22238ebf428f4aaef4ca78775b043c3a5b78f692fa"),
+ ("ParticleSystemRenderer.mesh_vs_billboard_dispatch",0xb26f7c,0xec,"a91ac6d6feba964d8147800c956faebc68abd8279051802250f530607a9075b8"),
  ("InitialModule.inverse_lifetime",0xb0e0b0,0x40,"497425f6b941d3ed6470cb0bbe2e63c36d354b992f57063efeefb48ca88257dd"),
  ("ParticleSystem.normalized_age_update",0xb379ec,0x58,"c66c64f9eb88176744f30171143f7c4897115b92ab565da3b1da7cda63e0d680"),
  ("ParticleSystem.expired_age_mask",0xb37f78,0xd4,"7637c80505b5d93076f751355626cf1dc3da88e9478c7f89bf47f4e757e8ac53"),
@@ -2306,6 +2311,196 @@ native["leaf_generator"]["unity_rng"].update({
  "not_verified":"Native renderer billboard matrix, parent-space reflection and screen-size clamp remain open. Original source TimeManager value and complete APK/device rendering comparison still require build verification."
 })
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
+
+# Decode original Unity 2022.3.62f2 ParticleSystemRenderer components.
+# All offsets below follow the base Renderer transfer at 0x479a9c and the
+# ParticleSystemRenderer transfer at 0xb2a854. Read actual PPtr externals;
+# do not infer a quad geometry from its built-in path ID.
+def external_refs(blob):
+    import io
+    f=io.BytesIO(blob)
+    def read(fmt):
+        return struct.unpack("<"+fmt,f.read(struct.calcsize("<"+fmt)))[0]
+    def string():
+        out=bytearray()
+        while True:
+            x=f.read(1)
+            if not x:raise EOFError("serialized string")
+            if x==b"\0":return out.decode("utf-8")
+            out.extend(x)
+    assert struct.unpack_from(">I",blob,8)[0]==22
+    f.seek(48)
+    version=string()
+    read("i")
+    tree=read("?")
+    for _ in range(read("i")):
+        klass=read("i");read("?");read("h")
+        f.read((16 if klass==114 else 0)+16)
+        if tree:
+            nodes=read("i");strings=read("i");f.read(nodes*32+strings)
+            f.read(4*read("i"))
+    for _ in range(read("i")):
+        f.seek((f.tell()+3)//4*4);f.read(24)
+    f.read(12*read("i"))
+    refs=[]
+    for _ in range(read("i")):
+        asset=string();guid=f.read(16).hex();kind=read("i");path=string()
+        refs.append({"asset":asset,"guid":guid,"type":kind,"path":path})
+    return version,refs
+
+def read_renderer(raw):
+    assert len(raw)==312
+    def u(o):return struct.unpack_from("<I",raw,o)[0]
+    def h(o):return struct.unpack_from("<H",raw,o)[0]
+    def fl(o,n=1):
+        a=struct.unpack_from("<"+"f"*n,raw,o)
+        return a[0] if n==1 else list(a)
+    def ref(o):
+        f,p=struct.unpack_from("<iq",raw,o)
+        return {"file_id":f,"path_id":p}
+    assert u(68)==2
+    assert u(220)==5 and u(236)==4
+    return {
+     "game_object":ref(0),
+     "enabled":bool(raw[12]),"cast_shadows":raw[13],"receive_shadows":bool(raw[14]),
+     "dynamic_occludee":bool(raw[15]),"static_shadow_caster":bool(raw[16]),
+     "motion_vectors":raw[17],"light_probe_usage":raw[18],"reflection_probe_usage":raw[19],
+     "ray_tracing_mode":raw[20],"ray_trace_procedural":bool(raw[21]),
+     "rendering_layer_mask":u(24),"renderer_priority":struct.unpack_from("<i",raw,28)[0],
+     "lightmap_index":h(32),"lightmap_index_dynamic":h(34),
+     "lightmap_tiling_offset":fl(36,4),"lightmap_tiling_offset_dynamic":fl(52,4),
+     "materials":[ref(72),ref(84)],
+     "static_batch_info":[h(96),h(98)],"static_batch_root":ref(100),
+     "probe_anchor":ref(112),"light_probe_volume_override":ref(124),
+     "sorting_layer_id":u(136),"sorting_layer":struct.unpack_from("<h",raw,140)[0],
+     "sorting_order":struct.unpack_from("<h",raw,142)[0],
+     "render_mode":h(144),"mesh_distribution":raw[146],"sort_mode":raw[147],
+     "min_particle_size":fl(148),"max_particle_size":fl(152),
+     "camera_velocity_scale":fl(156),"velocity_scale":fl(160),"length_scale":fl(164),
+     "sorting_fudge":fl(168),"normal_direction":fl(172),"shadow_bias":fl(176),
+     "render_alignment":u(180),"pivot":fl(184,3),"flip":fl(196,3),
+     "enable_gpu_instancing":bool(raw[208]),"apply_active_color_space":bool(raw[209]),
+     "allow_roll":bool(raw[210]),"freeform_stretching":bool(raw[211]),
+     "rotate_with_stretch_direction":bool(raw[212]),
+     "use_custom_vertex_streams":bool(raw[216]),"vertex_streams":list(raw[224:229]),
+     "use_custom_trail_vertex_streams":bool(raw[232]),"trail_vertex_streams":list(raw[240:244]),
+     "meshes":[ref(o) for o in (244,256,268,280)],
+     "mesh_weighting":fl(292,4),"mask_interaction":u(308),
+    }
+
+renderer_rows={}
+mesh_candidates=[]
+mesh_errors=[]
+# Source raw renderer components and prefab externals were retained in
+# Preview 28. Cross-check the original APK when it is available in CI.
+with zipfile.ZipFile(apk) as z:
+    names=set(z.namelist())
+    for leaf in leaves:
+        name=leaf["name"];record=particle_report["prefabs"][name]
+        folder=R/"source_data/particles_preview28"
+        raw=(folder/record["components"]["199"]["file"]).read_bytes()
+        assert hashlib.sha256(raw).hexdigest()==record["components"]["199"]["sha256"]
+        serialized=(folder/record["serialized_file"]).read_bytes()
+        ver,refs=external_refs(serialized)
+        assert ver=="2022.3.62f2" and len(refs)==2
+        assert refs[0]["path"]==record["material_source"].rsplit("/",1)[-1]
+        assert refs[1]["path"]=="Library/unity default resources"
+        assert refs[1]["guid"]=="00000000000000000e00000000000000"
+        assert next(d for pid,cl,d in unity_objects(serialized) if pid==4 and cl==199)==raw
+        cfg=read_renderer(raw)
+        assert cfg["render_mode"]==4 and cfg["render_alignment"]==2
+        assert cfg["sort_mode"]==0 and cfg["mesh_distribution"]==0
+        assert cfg["meshes"]==[{"file_id":2,"path_id":10210}]+[{"file_id":0,"path_id":0}]*3
+        assert cfg["pivot"]==cfg["flip"]==[0.,0.,0.]
+        assert cfg["min_particle_size"]==0. and cfg["max_particle_size"]==0.5
+        assert cfg["materials"][0]=={"file_id":1,"path_id":1}
+        assert cfg["materials"][1]==({"file_id":1,"path_id":1} if name=="leafs_orange_small" else {"file_id":0,"path_id":0})
+        cfg["prefab_sha256"]=hashlib.sha256(serialized).hexdigest()
+        cfg["renderer_sha256"]=hashlib.sha256(raw).hexdigest()
+        cfg["externals"]=refs
+        cfg["material_source"]=record["material_source"]
+        cfg["shader"]=record["shader"]
+        cfg["texture"]=record["texture"]
+        cfg["apk_exact_prefab"]=record["source"] in names and hashlib.sha256(z.read(record["source"])).hexdigest()==record["source_sha256"]
+        renderer_rows[name]=cfg
+    # The built-in mesh is not in the prefab. Resolve only the declared
+    # built-in resource files, then identify the exact class and path ID.
+    for entry in sorted(names):
+        if entry.rsplit("/",1)[-1].lower() not in ("unity default resources","unity_builtin_extra"):continue
+        try:
+            raw=z.read(entry)
+            for pid,cl,body in unity_objects(raw):
+                if pid!=10210 or cl!=43:continue
+                size=struct.unpack_from("<I",body)[0]
+                if not 0<size<=len(body)-4:continue
+                mesh_name=body[4:4+size].decode("utf-8")
+                mesh_candidates.append({"entry":entry,"resource_sha256":hashlib.sha256(raw).hexdigest(),
+                    "path_id":pid,"class_id":cl,"name":mesh_name,"sha256":hashlib.sha256(body).hexdigest(),"size":len(body)})
+                # Retain exact original mesh object bytes for later vertex
+                # decoding. Do not substitute invented mesh topology.
+                (R/"analysis"/("leaf_mesh_10210_"+hashlib.sha256(body).hexdigest()[:16]+".bin")).write_bytes(body)
+        except (AssertionError,EOFError,ValueError,struct.error,UnicodeError,IndexError) as e:
+            mesh_errors.append({"entry":entry,"error":str(e)})
+mesh_status="resolved" if len(mesh_candidates)==1 else "unresolved_or_ambiguous"
+save(D/"autumn_leaf_renderer.json",renderer_rows)
+save(R/"analysis/autumn_leaf_renderer_report.json",{
+ "renderer_parameters":renderer_rows,
+ "native_regions":[{"name":name,"va":hex(a),"length":n,"sha256":d} for name,a,n,d in unity_regions if name.startswith("ParticleSystemRenderer.")],
+ "mesh_reference":{"file_id":2,"path_id":10210,"external":"Library/unity default resources","status":mesh_status,"candidates":mesh_candidates,"errors":mesh_errors},
+ "renderer_validation":"native OnValidate clamps min >=0, max >=min, normalDirection and flip channels to [0,1]; no source mesh-mode screen-size clamp formula claimed",
+ "runtime_limitation":"Rust still displays the mesh through its existing 2D adapter. Original vertex/index geometry, parent matrices, material passes and native draw bounds are not yet bound."
+})
+# Load and validate the renderer profile at runtime rather than ignoring
+# the recovered fields. For now leave its existing image/sprite projection
+# unchanged; no invented billboard clamp, transform or second material pass.
+p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
+s+=r'''
+#[derive(Debug,Deserialize)]
+struct AutumnRendererProfile{
+ render_mode:u16,render_alignment:u32,sort_mode:u8,mesh_distribution:u8,
+ pivot:[f32;3],flip:[f32;3],min_particle_size:f32,max_particle_size:f32,
+ normal_direction:f32,sorting_fudge:f32,enable_gpu_instancing:bool,
+ apply_active_color_space:bool,allow_roll:bool,freeform_stretching:bool,
+ rotate_with_stretch_direction:bool,materials:Vec<AutumnRendererRef>,meshes:Vec<AutumnRendererRef>,
+}
+#[derive(Debug,Deserialize)]
+struct AutumnRendererRef{file_id:i32,path_id:i64}
+fn autumn_renderer(name:&str)->Option<&'static AutumnRendererProfile>{
+ static D:std::sync::OnceLock<BTreeMap<String,AutumnRendererProfile>>=std::sync::OnceLock::new();
+ D.get_or_init(||serde_json::from_str(include_str!("../assets/data/autumn_leaf_renderer.json")).expect("original autumn particle renderer")).get(name)
+}
+impl AutumnRendererProfile{
+ fn supports_current_projection(&self)->bool{
+  self.render_mode==4&&self.render_alignment==2&&self.sort_mode==0&&self.mesh_distribution==0&&
+  self.pivot==[0.;3]&&self.flip==[0.;3]&&self.meshes.first().is_some_and(|r|r.file_id==2&&r.path_id==10210)
+ }
+}
+#[cfg(test)]mod source_leaf_renderer_tests{
+ use super::*;
+ #[test]fn exact_source_mesh_and_material_bindings(){
+  for name in ["leafs_red","leafs_orange","leafs_red_small","leafs_orange_small"]{
+   let p=autumn_renderer(name).unwrap();
+   assert!(p.supports_current_projection());
+   assert_eq!([p.min_particle_size,p.max_particle_size,p.normal_direction,p.sorting_fudge],[0.,0.5,1.,0.]);
+   assert!(!p.enable_gpu_instancing&&!p.apply_active_color_space&&p.allow_roll&&!p.freeform_stretching&&p.rotate_with_stretch_direction);
+   assert_eq!((p.materials[0].file_id,p.materials[0].path_id),(1,1));
+   assert_eq!((p.materials[1].file_id,p.materials[1].path_id),if name=="leafs_orange_small"{(1,1)}else{(0,0)});
+  }
+ }
+}
+'''
+s=replace(s," let Some(p)=o.controller.as_ref()else{return false;};\n let (Some(m),Some(g))=", """ let Some(renderer)=autumn_renderer(&o.name)else{return false;};
+ if !renderer.supports_current_projection(){return false;}
+ let Some(p)=o.controller.as_ref()else{return false;};
+ let (Some(m),Some(g))=""")
+p.write_text(s,encoding="utf-8")
+native["leaf_generator"]["renderer"]={
+ "parameters":"all four original class 199 components decoded; distinct material PPtrs preserved",
+ "report":"analysis/autumn_leaf_renderer_report.json",
+ "mesh_mode":4,"alignment":2,"mesh":{"file_id":2,"path_id":10210,"external":"Library/unity default resources","status":mesh_status},
+ "limitation":"source parameters loaded and validated, not full native mesh rendering; original vertex decoding and projection still pending"}
+save(R/"analysis/autumn_dojo_native_evidence.json",native)
+print("Autumn original ParticleSystemRenderer: four source configurations decoded; mesh 10210:",mesh_status)
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
