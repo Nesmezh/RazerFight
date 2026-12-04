@@ -333,8 +333,9 @@ fn frame2(a:&Actor)->Option<Vec<Vec3>>{
 }
 fn node_index(a:&Actor,part:&str,len:usize)->Option<usize>{
  let normal=crate::original_transition_xml::standard_node(part).map(|x|x as i32).unwrap_or(-1);
- let name=crate::physics::source_move(a)?;let clip=crate::physics::source_data_clip(a);
- let selector=crate::original_orientation_loop::selector(name,clip)?;
+ if normal<0{return None}
+ let name=crate::physics::source_move(a).unwrap_or("Idle");let clip=crate::physics::source_data_clip(a);
+ let selector=crate::original_orientation_loop::selector(name,clip).unwrap_or(crate::original_orientation_loop::Selector{disabled:true,indices:None});
  let alternate=selector.indices.map(|[x,y]|if normal==x as i32{y as i32}else if normal==y as i32{x as i32}else{-1}).unwrap_or(-1);
  crate::original_entry_alignment::source_node_index(normal,alternate,!selector.disabled&&a.facing<0.0,len)
 }
