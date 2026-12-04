@@ -153,7 +153,7 @@ if align_path.is_file():
         if len(defs)!=1:return []
         t=defs[0];out=[]
         for parent in split_templates(t.get("Template")):out.extend(template_aligns(parent,seen))
-        out.extend(t.findall("Align"))
+        out.extend(t.findall(".//Align"))
         return out
     for rule in rules:
         for name,clip in [(rule["name"],rule["clip"]),(rule["victim"],rule["victim_clip"])]:
@@ -161,7 +161,7 @@ if align_path.is_file():
             if key in catalog.get("direct",{}):
                 align_report["direct"][key]=catalog["direct"][key];continue
             move=by_name[name][0]
-            direct_aligns=move.findall("Align")
+            direct_aligns=move.findall(".//Align")
             if direct_aligns:
                 aligns=direct_aligns
             else:
