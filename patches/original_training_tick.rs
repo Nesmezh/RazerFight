@@ -164,3 +164,26 @@ mod training_policy_tests{
         assert_eq!(keep_alive(false,-50.),-50.);
     }
 }
+
+/// Convert the authored left-origin ModelsViewer anchor to the centered
+/// arena coordinates used by the live fighter. No device-dependent scaling.
+pub fn home_spawn_x(world_width:f32,player_x:f32)->f32{player_x-world_width*0.5}
+pub fn home_actor_rect(mut rect:[f32;4],world_width:f32,offset:f32)->[f32;4]{
+    if world_width.is_finite()&&world_width>0.&&offset.is_finite(){rect[0]+=offset/world_width;}
+    rect
+}
+#[cfg(test)]
+mod home_binding_tests{
+    use super::*;
+    #[test]fn source_autumn_spawn_and_motion_share_one_coordinate_space(){
+        assert_eq!(home_spawn_x(1936.,868.),-100.);
+        let r=[0.25,0.2,0.25,0.4];
+        assert_eq!(home_actor_rect(r,1936.,484.),[0.5,0.2,0.25,0.4]);
+        assert_eq!(home_actor_rect(r,1936.,-484.),[0.,0.2,0.25,0.4]);
+    }
+    #[test]fn invalid_projection_does_not_move_the_actor(){
+        let r=[0.25,0.2,0.25,0.4];
+        assert_eq!(home_actor_rect(r,0.,20.),r);
+        assert_eq!(home_actor_rect(r,1936.,f32::NAN),r);
+    }
+}

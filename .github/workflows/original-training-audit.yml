@@ -12,6 +12,7 @@ on:
       - 'patches/original_training_native_trace.py'
       - 'patches/original_training_tick.rs'
       - 'patches/apply_original_training_live.py'
+      - 'patches/apply_original_training_home.py'
       - 'patches/original_training_physics.rs'
       - 'patches/original_training_solver.rs'
       - 'patches/original_training_contact.rs'
@@ -105,6 +106,8 @@ jobs:
           test "$(grep -c '^pub mod original_training_contact;$' "$p/training-overlay/src/lib.rs")" = 1
           python -m py_compile patches/apply_native_edge_contact.py patches/original_training_special_trace.py
           python3 patches/apply_original_training_live.py --preflight
+          python3 -m py_compile patches/apply_original_training_home.py
+          python3 patches/apply_original_training_home.py --preflight
           rustc --edition=2021 --test "$p/training-overlay/src/lib.rs" -o "$p/training-overlay-test"
           "$p/training-overlay-test"
       - name: Preserve exact evidence in job logs without Actions artifacts
