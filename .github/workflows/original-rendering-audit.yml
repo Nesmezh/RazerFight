@@ -48,14 +48,23 @@ jobs:
         run: |
           set -euo pipefail
           python -u patches/audit_original_rendering.py --apk "$RUNNER_TEMP/rf-rendering/SF2_mod.apk" --out "$RUNNER_TEMP/rf-rendering/report"
-      - name: Retain small JSON evidence only
+      - name: Retain exact JSON evidence in audit logs (no artifact quota)
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: original-rendering-evidence-${{ github.run_id }}
-          path: ${{ runner.temp }}/rf-rendering/report/*.json
-          retention-days: 3
-          if-no-files-found: warn
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import base64, gzip, hashlib, os
+          from pathlib import Path
+          report = Path(os.environ["RUNNER_TEMP"]) / "rf-rendering/report"
+          for path in sorted(report.glob("*.json")):
+              raw = path.read_bytes()
+              packed = base64.b64encode(gzip.compress(raw, mtime=0)).decode("ascii")
+              chunks = [packed[i:i+3000] for i in range(0, len(packed), 3000)]
+              print(f"RF_REPORT_SHA256 {path.name} {hashlib.sha256(raw).hexdigest()} {len(chunks)}", flush=True)
+              for i, chunk in enumerate(chunks, 1):
+                  print(f"RF_REPORT_CHUNK {path.name} {i}/{len(chunks)} {chunk}", flush=True)
+          PY
       - name: Remove runner copy of original APK
         if: always()
         run: rm -f -- "$RUNNER_TEMP/rf-rendering/SF2_mod.apk"
