@@ -2975,6 +2975,203 @@ depth_contract={"source_shader":material_passes["leafs_orange"]["shader"],
     "camera_candidates":camera_depth_candidates,"camera_errors":camera_depth_errors,
     "runtime_depth_attachment_bound":False}
 save(D/"autumn_leaf_depth_contract.json",depth_contract)
+
+# GPU bridge for the original legacy leaf shader. The source camera and
+# runtime keyword are still unproven, so no scene is marked for capture by
+# default. This is a real depth copy, not a synthetic sprite ordering map.
+(R/"assets/shaders").mkdir(parents=True,exist_ok=True)
+(R/"assets/shaders/autumn_leaf_soft.wgsl").write_text(r'''
+#import bevy_sprite::mesh2d_vertex_output::VertexOutput
+
+// x: original _InvFade, y/z: verified linear eye depth at device z=0/1.
+// w: unused. Only a proven orthographic source transform may set y/z.
+@group(2) @binding(0) var<uniform> source_depth: vec4<f32>;
+@group(2) @binding(1) var leaf_texture: texture_2d<f32>;
+@group(2) @binding(2) var leaf_sampler: sampler;
+@group(2) @binding(3) var camera_depth: texture_depth_2d;
+
+@fragment
+fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
+    let pixel = vec2<i32>(mesh.position.xy);
+    let extent = vec2<i32>(textureDimensions(camera_depth));
+    var color = textureSample(leaf_texture, leaf_sampler, mesh.uv);
+    if any(pixel < vec2<i32>(0)) || any(pixel >= extent) {
+        return color;
+    }
+    let scene_z = textureLoad(camera_depth, pixel, 0);
+    let scene_eye = mix(source_depth.y, source_depth.z, scene_z);
+    let particle_eye = mix(source_depth.y, source_depth.z, mesh.position.z);
+    color.a *= clamp((scene_eye - particle_eye) * source_depth.x, 0.0, 1.0);
+    return color;
+}
+''',encoding="utf-8")
+(R/"src/autumn_leaf_depth.rs").write_text(r'''
+//! Explicit Core2d opaque-depth capture and original legacy leaf material.
+//! Not enabled by a guessed Android tier or by Bevy sprite sort-Z.
+use bevy::{
+    prelude::*,
+    core_pipeline::core_2d::{prepare_core_2d_depth_textures, CORE_2D_DEPTH_FORMAT,
+        graph::{Core2d, Node2d}},
+    ecs::query::QueryItem,
+    render::{
+        camera::ExtractedCamera,
+        extract_component::{ExtractComponent, ExtractComponentPlugin},
+        render_asset::{RenderAssetUsages, RenderAssets},
+        render_graph::{NodeRunError, RenderGraphApp, RenderGraphContext, RenderLabel, ViewNode, ViewNodeRunner},
+        render_resource::*,
+        renderer::{RenderContext, RenderDevice},
+        texture::{GpuImage, TextureCache},
+        view::{Msaa, ViewDepthTexture},
+        Render, RenderApp, RenderSet,
+    },
+    sprite::{AlphaMode2d, Material2d, Material2dPlugin},
+};
+
+/// Attach only to the uniquely selected original camera after its original
+/// quality setting, orthographic projection and opaque draw list are verified.
+/// The capture target must have the complete physical target's pixel size.
+#[derive(Component, Clone, ExtractComponent)]
+pub(crate) struct LeafDepthCapture {
+    pub image: Handle<Image>,
+}
+
+/// Allocate a single-sample, GPU-only copy of actual hardware depth.
+/// Caller must recreate on physical viewport resize and keep the handle.
+pub(crate) fn allocate_depth_copy(size: UVec2, images: &mut Assets<Image>) -> Option<Handle<Image>> {
+    if size.x == 0 || size.y == 0 { return None; }
+    let mut image = Image::new_uninit(
+        Extent3d { width:size.x, height:size.y, depth_or_array_layers:1 },
+        TextureDimension::D2, CORE_2D_DEPTH_FORMAT, RenderAssetUsages::RENDER_WORLD,
+    );
+    image.texture_descriptor.usage = TextureUsages::COPY_DST | TextureUsages::TEXTURE_BINDING;
+    Some(images.add(image))
+}
+
+/// Replace only the explicitly selected camera's attachment, preserving
+/// Bevy's normal depth format and reverse-Z clear. No MSAA change is forced.
+fn prepare_copyable_depth(
+    mut cache: ResMut<TextureCache>,
+    device: Res<RenderDevice>,
+    images: Res<RenderAssets<GpuImage>>,
+    mut views: Query<(&ExtractedCamera,&Msaa,&LeafDepthCapture,&mut ViewDepthTexture)>,
+) {
+    for (camera,msaa,capture,mut depth) in &mut views {
+        if msaa.samples()!=1 { continue; }
+        let Some(size)=camera.physical_target_size else {continue;};
+        let Some(target)=images.get(&capture.image) else {continue;};
+        let extent=Extent3d {width:size.x,height:size.y,depth_or_array_layers:1};
+        if target.size!=extent || target.texture_format!=CORE_2D_DEPTH_FORMAT {continue;}
+        let attachment=cache.get(&device,TextureDescriptor{
+            label:Some("autumn_original_opaque_depth"),
+            size:extent,mip_level_count:1,sample_count:1,
+            dimension:TextureDimension::D2,format:CORE_2D_DEPTH_FORMAT,
+            usage:TextureUsages::RENDER_ATTACHMENT|TextureUsages::COPY_SRC,
+            view_formats:&[],
+        });
+        *depth=ViewDepthTexture::new(attachment,Some(0.0));
+    }
+}
+
+#[derive(Debug,Hash,PartialEq,Eq,Clone,RenderLabel)]
+struct CopyLeafDepth;
+#[derive(Default)]
+struct CopyLeafDepthNode;
+impl ViewNode for CopyLeafDepthNode {
+    type ViewQuery=(&'static LeafDepthCapture,&'static ViewDepthTexture,&'static Msaa);
+    fn run<'w>(&self,_:&mut RenderGraphContext,ctx:&mut RenderContext<'w>,
+        (capture,depth,msaa):QueryItem<'w,Self::ViewQuery>,world:&'w World)->Result<(),NodeRunError>{
+        if msaa.samples()!=1 || !depth.texture.usage().contains(TextureUsages::COPY_SRC){return Ok(());}
+        let images=world.resource::<RenderAssets<GpuImage>>();
+        let Some(target)=images.get(&capture.image)else{return Ok(());};
+        let extent=depth.texture.size();
+        if target.size!=extent||target.texture_format!=CORE_2D_DEPTH_FORMAT||
+            !target.texture.usage().contains(TextureUsages::COPY_DST){return Ok(());}
+        // Never sample the attachment while the main pass writes to it.
+        // Copy the entire depth subresource after opaque and before transparent.
+        ctx.command_encoder().copy_texture_to_texture(
+            TexelCopyTextureInfo{texture:&depth.texture,mip_level:0,origin:Origin3d::ZERO,aspect:TextureAspect::DepthOnly},
+            TexelCopyTextureInfo{texture:&target.texture,mip_level:0,origin:Origin3d::ZERO,aspect:TextureAspect::DepthOnly},
+            extent,
+        );
+        Ok(())
+    }
+}
+
+#[derive(Asset,TypePath,AsBindGroup,Debug,Clone)]
+pub(crate) struct SoftLeafMaterial {
+    #[uniform(0)]
+    source_depth:Vec4,
+    #[texture(1)]
+    #[sampler(2)]
+    leaf:Handle<Image>,
+    #[texture(3,sample_type="depth")]
+    depth:Handle<Image>,
+}
+impl Material2d for SoftLeafMaterial {
+    fn fragment_shader()->ShaderRef{"shaders/autumn_leaf_soft.wgsl".into()}
+    fn alpha_mode(&self)->AlphaMode2d{AlphaMode2d::Blend}
+}
+
+/// No guessed _InvFade or eye-depth coefficients. Only legacy orange material,
+/// enabled source tier, source camera depth, and a proven projection qualify.
+pub(crate) fn original_material(name:&str, runtime_soft:bool, camera_verified:bool,
+    eye_at_zero:f32,eye_at_one:f32,leaf:Handle<Image>,depth:Handle<Image>
+)->Option<SoftLeafMaterial>{
+    if !runtime_soft||!camera_verified||!matches!(name,"leafs_orange"|"leafs_orange_small")
+        ||!eye_at_zero.is_finite()||!eye_at_one.is_finite()||eye_at_zero<=eye_at_one{return None;}
+    let inv_fade=source_inv_fade()?;
+    Some(SoftLeafMaterial{source_depth:Vec4::new(inv_fade,eye_at_zero,eye_at_one,0.),leaf,depth})
+}
+fn source_inv_fade()->Option<f32>{
+    let value:serde_json::Value=serde_json::from_str(include_str!("../assets/data/autumn_leaf_passes.json")).ok()?;
+    let inv=value.get("leafs_orange")?.get("inv_fade")?.as_f64()? as f32;
+    (inv.is_finite()&&inv>=0.).then_some(inv)
+}
+pub(crate) struct LeafDepthPlugin;
+impl Plugin for LeafDepthPlugin {
+    fn build(&self,app:&mut App){
+        app.add_plugins((ExtractComponentPlugin::<LeafDepthCapture>::default(),
+            Material2dPlugin::<SoftLeafMaterial>::default()));
+        let Some(render)=app.get_sub_app_mut(RenderApp)else{return;};
+        render.add_systems(Render,prepare_copyable_depth.in_set(RenderSet::PrepareResources)
+            .after(prepare_core_2d_depth_textures))
+            .add_render_graph_node::<ViewNodeRunner<CopyLeafDepthNode>>(Core2d,CopyLeafDepth)
+            .add_render_graph_edges(Core2d,(Node2d::MainOpaquePass,CopyLeafDepth,Node2d::MainTransparentPass));
+    }
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]fn source_depth_fade_endpoints(){
+        let inv=source_inv_fade().expect("verified original legacy _InvFade");
+        let fade=|scene:f32,particle:f32|((scene-particle)*inv).clamp(0.,1.);
+        assert_eq!(fade(1.,2.),0.);
+        assert_eq!(fade(2.,2.),0.);
+        if inv>0.{assert!((fade(2.+0.5/inv,2.)-0.5).abs()<0.0001);assert_eq!(fade(2.+2./inv,2.),1.);}
+    }
+    #[test]fn reject_unproven_camera_and_nonlegacy_shader(){
+        let make=|name,soft,verified,far,near|original_material(name,soft,verified,far,near,Handle::default(),Handle::default());
+        assert!(make("leafs_red",true,true,10.,1.).is_none());
+        assert!(make("leafs_orange",false,true,10.,1.).is_none());
+        assert!(make("leafs_orange",true,false,10.,1.).is_none());
+        assert!(make("leafs_orange",true,true,1.,10.).is_none());
+        assert!(make("leafs_orange",true,true,10.,1.).is_some());
+    }
+}
+''',encoding="utf-8")
+p=R/"src/lib.rs";s=p.read_text(encoding="utf-8")
+s+="\nmod autumn_leaf_depth;\n"
+s=replace(s,".init_resource::<android::DisplayMetrics>()",
+    ".add_plugins(autumn_leaf_depth::LeafDepthPlugin)\n        .init_resource::<android::DisplayMetrics>()")
+p.write_text(s,encoding="utf-8")
+depth_contract["gpu_bridge"]={
+    "format":"Depth32Float","schedule":"Core2d MainOpaquePass -> copy -> MainTransparentPass",
+    "shader":"shaders/autumn_leaf_soft.wgsl","material":"SoftLeafMaterial",
+    "single_sample_only":True,"camera_capture_default":False,
+    "remaining":["select original runtime tier and camera","recover original opaque depth draw list",
+        "bind material to actual leaf mesh entities","map Unity eye-space units","Home UI depth pass","Android GPU validation"]}
+save(D/"autumn_leaf_depth_contract.json",depth_contract)
+
 print("AUTUMN_DEPTH_SOURCE_EVIDENCE:",json.dumps(depth_contract,sort_keys=True,default=str),flush=True)
 
 render_audit=load(R/"analysis/autumn_leaf_mesh_report.json")
