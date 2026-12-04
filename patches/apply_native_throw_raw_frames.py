@@ -6,7 +6,7 @@ poses. Missing clips are read from the original APK's own archive entries,
 validated against the native 67-node frame layout, and their Z tracks are
 appended byte-for-byte to the source depth catalog.
 """
-import hashlib, json, os, struct, zipfile, xml.etree.ElementTree as ET
+import hashlib, json, math, os, struct, sys, zipfile, xml.etree.ElementTree as ET
 from pathlib import Path
 
 R=Path(os.environ.get("PROJECT_DIR",".")).resolve()
@@ -70,7 +70,9 @@ def parse_native_bytes(data,source):
                 return None
             marker,nodes=struct.unpack_from("<BI",data,offset)
             offset+=5
-            if nodes<67 or nodes>256 or offset+nodes*12>len(data):
+            if marker not in range(6) or nodes<67 or nodes>256 or offset+nodes*12>len(data):
+                return None
+            if not all(math.isfinite(v[0]) for v in struct.iter_unpack('<f',data[offset:offset+nodes*12])):
                 return None
             root=struct.unpack_from("<III",data,offset+18*12)
             frames.append([marker,nodes,*root])
@@ -108,6 +110,7 @@ apks=[apk_root] if apk_root.is_file() else list(apk_root.glob("*.apk")) if apk_r
 assert len(apks)==1,("expected exactly one original APK", [str(p) for p in apks])
 apk=apks[0]
 apk_entries={clip:[] for clip in missing}
+apk_search_errors=[]
 with zipfile.ZipFile(apk) as z:
     source_moves=z.read("assets/sfml_data/mod/gamedata/animations/moves.xml")
     assert hashlib.sha256(source_moves).hexdigest()==EXPECTED_MOVES_SHA
@@ -117,9 +120,86 @@ with zipfile.ZipFile(apk) as z:
             try:
                 entry=parse_native_bytes(z.read(info),"")
                 if entry is not None:
+                    entry['_native_bytes']=z.read(info)
                     apk_entries[stem].append((info.filename,entry))
             except (OSError,RuntimeError,zipfile.BadZipFile):
                 pass
+
+    # Native animations are commonly Unity TextAssets, not ZIP members named
+    # after their clip. Reuse the project's original importer's exact parser.
+    if missing:
+        sys.path.insert(0,str(R/"tools"))
+        from probe import unpack
+        from serial import objects
+        from import_apk import text as text_asset
+
+        def asset_stem(value):
+            return Path(str(value).replace("\\","/")).stem.lower()
+
+        indexed={}
+        def register(source,name):
+            clip=asset_stem(name)
+            if clip in apk_entries and source:
+                indexed.setdefault(source,set()).add(clip)
+
+        report_file=R/"analysis/apk_report.json"
+        if report_file.is_file():
+            for row in json.loads(report_file.read_text(encoding="utf-8")).get("text_assets",[]):
+                register(str(row.get("source","")).split(":")[0],row.get("name",""))
+        report_file=R/"analysis/bundle_catalog.json"
+        if report_file.is_file():
+            for bundle in json.loads(report_file.read_text(encoding="utf-8")):
+                for asset in bundle.get("text_assets",[]):
+                    register(bundle.get("name",""),asset.get("name",""))
+
+        searched=set()
+        members={info.filename:info for info in z.infolist() if not info.is_dir()}
+        def scan_member(member,wanted):
+            if member in searched or not wanted:
+                return
+            searched.add(member)
+            try:
+                with z.open(members[member]) as stream:
+                    head=stream.read(48)
+                    if not (head.startswith(b"UnityFS\\0") or
+                            (len(head)>=48 and struct.unpack_from(">I",head,8)[0]==22)):
+                        return
+                    blob=head+stream.read()
+                containers=unpack(blob) if blob.startswith(b"UnityFS\\0") else [(b"",blob)]
+                for cab,data in containers:
+                    if len(data)<48 or struct.unpack_from(">I",data,8)[0]!=22:
+                        continue
+                    for pid,kind,payload in objects(data):
+                        if kind!=49:
+                            continue
+                        try:
+                            name,native=text_asset(payload)
+                        except (ValueError,AssertionError,struct.error,UnicodeError):
+                            continue
+                        clip=asset_stem(name)
+                        if clip not in wanted:
+                            continue
+                        entry=parse_native_bytes(native,"")
+                        if entry is not None:
+                            entry["_native_bytes"]=native
+                            apk_entries[clip].append((f"{member}:{cab!r}:{pid}",entry))
+            except (OSError,ValueError,AssertionError,RuntimeError,struct.error,zipfile.BadZipFile) as exc:
+                apk_search_errors.append({"member":member,"reason":str(exc)[:300]})
+
+        for member in sorted(indexed):
+            if member in members:
+                scan_member(member,set(missing))
+            else:
+                apk_search_errors.append({"member":member,"reason":"indexed member absent from original APK"})
+
+        # Catalogs are from the prepacked import and may omit the exact clips
+        # that caused this failure. If unresolved, examine original Unity
+        # containers directly instead of generating replacement animations.
+        remaining={clip for clip in missing if not apk_entries[clip]}
+        if remaining:
+            for member in sorted(members):
+                if member.startswith("assets/"):
+                    scan_member(member,remaining)
 
 added=[]
 unresolved={}
@@ -142,12 +222,14 @@ for clip in missing:
         if "_apk_member" in entry:
             folder=R/"analysis/native_throw_raw"
             folder.mkdir(parents=True,exist_ok=True)
-            with zipfile.ZipFile(apk) as z:
-                (folder/(clip+".bin")).write_bytes(z.read(entry.pop("_apk_member")))
+            native=entry.pop("_native_bytes")
+            assert hashlib.sha256(native).hexdigest()==entry["sha256"]
+            (folder/(clip+".bin")).write_bytes(native)
         pending_depth[clip]=entry.pop("_depth_bytes")
         raw[clip]={k:v for k,v in entry.items() if not k.startswith("_")}
         added.append({"clip":clip,"source":raw[clip]["source"],
-                      "sha256":raw[clip]["sha256"],"frames":len(raw[clip]["frames"])})
+                      "sha256":raw[clip]["sha256"],"frames":len(raw[clip]["frames"]),
+                      "apk_member":entry.get("_apk_member")})
     elif len(unique)>1:
         unresolved[clip]={"reason":"multiple distinct native buffers match this clip",
                           "candidates":[e.get("source","") for _,e in valid]}
@@ -192,7 +274,7 @@ for clip,z_bytes in sorted(pending_depth.items()):
 report={"moves_sha256":moves_sha,"required_throw_clips":len(clips),
         "already_present":len(clips)-len(missing),"added":added,
         "depth_tracks_added":len(new_depth),"depth_tracks_verified":len(pending_depth)-len(new_depth),
-        "missing":unresolved}
+        "missing":unresolved,"apk_search_errors":apk_search_errors}
 report_path=R/"analysis/native_throw_raw_frame_report.json"
 report_path.parent.mkdir(parents=True,exist_ok=True)
 report_path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
