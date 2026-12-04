@@ -26,13 +26,28 @@ assert moves_sha==EXPECTED_MOVES_SHA, moves_sha
 moves_root=ET.fromstring(moves_bytes).find("Moves")
 assert moves_root is not None
 
+move_rows=[m for m in moves_root.iter("Move") if m.get("Name")]
+by_name={}
+for move in move_rows:
+    by_name.setdefault(move.get("Name"),[]).append(move)
+required_names=("ThrowForward","ThrowThroughTheBack","ThrowSuplex","TitanThrowForward")
 clips={}
-for move in moves_root.iter("Move"):
-    name=move.get("Name","")
-    filename=move.get("FileName","")
-    clip=Path(filename).stem.lower()
-    if name and clip and ("throw" in clip or "suplex" in clip or name.lower().startswith(("throw","titanthrow"))):
-        clips.setdefault(clip,[]).append(name)
+for name in required_names:
+    rows=by_name.get(name,[])
+    assert len(rows)==1,("source throw Move identity",name,len(rows))
+    move=rows[0]
+    clip=Path(move.get("FileName","")).stem.lower()
+    assert clip,("source throw Move has no FileName",name)
+    clips.setdefault(clip,[]).append(name)
+    for action in move.findall("Actions/PlayAnimation"):
+        if action.get("Player")!="Enemy":
+            continue
+        victim_name=action.get("Animation","")
+        victims=by_name.get(victim_name,[])
+        assert len(victims)==1,("source throw victim identity",name,victim_name,len(victims))
+        victim_clip=Path(victims[0].get("FileName","")).stem.lower()
+        assert victim_clip,("source throw victim has no FileName",victim_name)
+        clips.setdefault(victim_clip,[]).append(victim_name)
 
 raw=json.loads(raw_path.read_text(encoding="utf-8"))
 depth_doc=json.loads(depth_path.read_text(encoding="utf-8"))
