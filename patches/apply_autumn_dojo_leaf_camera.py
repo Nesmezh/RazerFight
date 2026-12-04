@@ -2981,11 +2981,120 @@ with zipfile.ZipFile(apk) as z:
                     "rendering_path":q.get("m_RenderingPath"),"target_texture":q.get("m_TargetTexture")})
         except Exception as exc:
             camera_depth_errors.append({"entry":entry,"error":str(exc)})
+
+# The serialized Camera alone does not determine eye-space depth. Resolve
+# its GameObject and actual Transform hierarchy, including parent rotation
+# and scale, in the same original serialized level. Preserve object hashes
+# so the static authored transform cannot be mistaken for a runtime capture.
+import numpy as np
+def camera_pptr(value):
+    if not isinstance(value,dict):return None
+    f,p=value.get("m_FileID"),value.get("m_PathID")
+    return (f,p) if isinstance(f,int) and isinstance(p,int) else None
+
+def source_xyz(v,keys):
+    if not isinstance(v,dict):raise ValueError("vector fields unavailable")
+    a=np.asarray([float(v[k]) for k in keys],dtype=np.float64)
+    if not np.isfinite(a).all():raise ValueError("nonfinite source transform")
+    return a
+
+def source_trs(position,rotation,scale):
+    p=source_xyz(position,"xyz")
+    x,y,z,w=source_xyz(rotation,"xyzw")
+    sc=source_xyz(scale,"xyz")
+    if abs(x*x+y*y+z*z+w*w-1.)>1e-4 or np.any(sc==0.):
+        raise ValueError("nonunit quaternion or singular transform")
+    m=np.eye(4,dtype=np.float64)
+    m[:3,:3]=np.asarray([
+       [1.-2.*(y*y+z*z),2.*(x*y-z*w),2.*(x*z+y*w)],
+       [2.*(x*y+z*w),1.-2.*(x*x+z*z),2.*(y*z-x*w)],
+       [2.*(x*z-y*w),2.*(y*z+x*w),1.-2.*(x*x+y*y)]],dtype=np.float64)@np.diag(sc)
+    m[:3,3]=p
+    return m
+
+# Validate the hierarchy calculation independently of scene data.
+_t=source_trs({"x":2.,"y":3.,"z":4.},{"x":0.,"y":0.,"z":0.,"w":1.},{"x":1.,"y":1.,"z":1.})
+assert np.array_equal(_t@np.array([0.,0.,1.,1.]),[2.,3.,5.,1.])
+
+home_camera_transforms=[]
+home_camera_transform_errors=[]
+with zipfile.ZipFile(apk) as z:
+    # DojoScene is uniquely identified by its original component and level3
+    # path, as found in the prior scene graph. Also record other cameras
+    # because the actual runtime camera can be shared across scenes.
+    for entry in sorted({c["entry"] for c in camera_depth_candidates}|
+                        {"assets/bin/Data/level3"}):
+        try:
+            env=UnityPy.load(z.read(entry))
+            by_file={}
+            for obj in env.objects:
+                by_file.setdefault(obj.assets_file.name,{})[obj.path_id]=obj
+            for candidate in (c for c in camera_depth_candidates if c["entry"]==entry):
+                matches=[(cab,objects[candidate["path_id"]],objects) for cab,objects in by_file.items()
+                    if candidate["path_id"] in objects and objects[candidate["path_id"]].type.name=="Camera"]
+                if len(matches)!=1:continue
+                cab,cam,objects=matches[0]
+                try:
+                    q=cam.read_typetree(check_read=candidate["decode_mode"]=="strict")
+                    game=camera_pptr(q.get("m_GameObject"))
+                    if not game or game[0]!=0 or game[1] not in objects:
+                        raise ValueError("camera GameObject PPtr unresolved")
+                    go=objects[game[1]]
+                    g=go.read_typetree()
+                    trs=[]
+                    for comp in g.get("m_Component",[]):
+                        if isinstance(comp,dict):
+                            pointer=camera_pptr(comp.get("component",comp.get("second",comp)))
+                        elif isinstance(comp,(tuple,list)) and len(comp)==2:
+                            pointer=camera_pptr(comp[1])
+                        else:pointer=None
+                        if pointer and pointer[0]==0 and pointer[1] in objects and objects[pointer[1]].type.name in ("Transform","RectTransform"):
+                            trs.append(objects[pointer[1]])
+                    if len(trs)!=1:raise ValueError("camera Transform not unique")
+                    chain=[]
+                    world=np.eye(4,dtype=np.float64)
+                    seen=set()
+                    cur=trs[0]
+                    while cur:
+                        if cur.path_id in seen:raise ValueError("transform cycle")
+                        seen.add(cur.path_id)
+                        t=cur.read_typetree()
+                        pos,rot,scale=(t[k] for k in ("m_LocalPosition","m_LocalRotation","m_LocalScale"))
+                        matrix=source_trs(pos,rot,scale)
+                        world=matrix@world
+                        father=camera_pptr(t.get("m_Father"))
+                        chain.append({"path_id":cur.path_id,"sha256":hashlib.sha256(cur.get_raw_data()).hexdigest(),
+                            "position":pos,"rotation":rot,"scale":scale,"father":father})
+                        if father is None:raise ValueError("missing parent PPtr")
+                        if father[1]==0:break
+                        if father[0]!=0 or father[1] not in objects:
+                            raise ValueError("external transform parent unresolved")
+                        cur=objects[father[1]]
+                    inv=np.linalg.inv(world)
+                    home_camera_transforms.append({"entry":entry,"cab":cab,"camera_path_id":cam.path_id,
+                        "camera_sha256":candidate["object_sha256"],"game_object_path_id":go.path_id,
+                        "game_object_name":g.get("m_Name"),"game_object_active":g.get("m_IsActive"),
+                        "camera_enabled":q.get("m_Enabled"),"orthographic_size":q.get("orthographic size"),
+                        "near_clip":candidate["near_clip"],"far_clip":candidate["far_clip"],
+                        "transform_chain":chain,"local_to_world":world.tolist(),
+                        "world_to_local":inv.tolist(),"source_eye_depth_row":inv[2].tolist(),
+                        "serialized_decode_mode":candidate["decode_mode"],
+                        "runtime_verified":False})
+                except Exception as exc:
+                    home_camera_transform_errors.append({"entry":entry,"path_id":cam.path_id,"error":str(exc)})
+        except Exception as exc:
+            home_camera_transform_errors.append({"entry":entry,"error":str(exc)})
+save(D/"autumn_home_camera_transforms.json",{"candidates":home_camera_transforms,"errors":home_camera_transform_errors,
+    "limitation":"authored Transform chain only; exact runtime Camera.worldToCameraMatrix overrides and scene selection require native proof"})
+print("AUTUMN_HOME_CAMERA_TRANSFORMS:",json.dumps({"candidates":home_camera_transforms,
+    "errors":home_camera_transform_errors},sort_keys=True,default=str),flush=True)
+
 depth_contract={"source_shader":material_passes["leafs_orange"]["shader"],
     "source_shader_sha256":material_passes["leafs_orange"]["shader_sha256"],
     "inv_fade":material_passes["leafs_orange"]["inv_fade"],
     "requires":["runtime quality tier","SOFTPARTICLES_ON","source camera depth texture","linear eye depth"],
     "camera_candidates":camera_depth_candidates,"camera_errors":camera_depth_errors,
+    "authored_camera_transforms":"assets/data/autumn_home_camera_transforms.json",
     "runtime_depth_attachment_bound":False}
 save(D/"autumn_leaf_depth_contract.json",depth_contract)
 
