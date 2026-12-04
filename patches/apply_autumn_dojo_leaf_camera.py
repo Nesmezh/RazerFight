@@ -285,6 +285,11 @@ regions=[
  ("OBGKPOKNPBH.IIAFMMAMDMI",0x30bc9a4,0x204,"204b361e322545cf0aa6fcfd0f2912771ecfc8d6c4e2e34d2297f27ea5e68363"),
  ("OBGKPOKNPBH.BGBHGBDBMGM",0x30bcfdc,0x90,"8f76c670ffda5a0b51310e5b75b98b4d5a6b2f953379dbb5840c8cfd60f6bb41"),
  ("OBGKPOKNPBH.ELNANBINBHI",0x30bd780,0x320,"f1cb4b094a0f57314cd9e0847212c4238340c54f053b2a8086c7ffee157de023"),
+ ("OBGKPOKNPBH.NAKIMBDKMKM",0x30bd5cc,0x134,"95565ab36d5dbc61cd7b1fbe92e899d5ef15dff9e7897ca46401f174a8a03a0f"),
+ ("ILLIPBFOIJK.BDLINCMDLOH",0x332115c,0x24,"c5548098653e68a9b4b85d8eb07fad6de417b5ff71d87da4d0edda104bd4a7c5"),
+ ("ILLIPBFOIJK.LODMPBBLOPJ",0x3321460,0x1c,"ea13b51c9d489a9d57372de601b31f050c42f80ca4caf03f5fab63a84fdb1c2c"),
+ ("HPBNEIIKOKK.FIDLGMIHABJ",0x2fa6ac0,0x24,"b994064a460fef31675f6c152c7fedec08ce446f4d8a70ce4ed443ab979db0b4"),
+ ("HPBNEIIKOKK.EKCFMELCDAC",0x2fa6c98,0x24,"0715602019754d66814d74bcab0cce45778933c2586b0aacdae5bb0faae4409d"),
  ("OBGKPOKNPBH.EKGMBBDGMFJ",0x30bced4,0x94,"d5111b0a3737698815502a2d217a9a725d080a7ac593663cce6e56b9d7fab82c"),
  ("ILLIPBFOIJK.FCJMPLKMNDO",0x3320e90,0x148,"83c143d02e9c67f7308f044e0bafed97d85813d16bb0dbcc90d931036c32eb34"),
  ("BJAHDOHJIKI.DJBJCIONEHA",0x318aa3c,0x44,"2c3d712ce9442e595631d67228b9c39597eeda656ef199e6964c43f1f1c575db"),
@@ -317,7 +322,7 @@ del elf,metadata
 native={"status":"verified_math_kernel","il2cpp_sha256":NATIVE_SHA,"metadata_sha256":METADATA_SHA,
     "regions":verified,"xml_offsets":{"CameraNode":"0x10","BindingNode":"0x18","BindingLength":"0x20","MaxWidthDelta":"0x24","MaxWidth":"0x28"},
     "constants":{"proxy_vector_factor":0.15,"proxy_vector_limit":200.0,"proxy_residual_limit":50.0,"distance_padding":300.0,"zero_weight_epsilon_bits":"0x2edbe6ff","border_threshold_bits":"0x3fe38e39","source_visible_width_returns_input":True},
-    "limitations":["Native framing, timed scale, shake and secondary proxy arithmetic recovered; upstream live proxy roles and renderer binding still pending.","Home uses the native projection, frame and source layer/leaf transformations with static authored model anchors, not live follow.","Native special scale and shake kernels are tested independently; event dispatch still needs live integration. Home layer and leaf transforms use the recovered source scaling/offsets."]}
+    "limitations":["Native framing, timed scale, shake, proxy prediction and secondary correction arithmetic recovered. Primary Home pose sampling uses the 60 Hz fixed schedule; secondary activation and upstream roles remain unresolved.","Home uses the native projection, frame and source layer/leaf transformations with static authored model anchors, not live follow.","Native special scale and shake kernels are tested independently; event dispatch still needs live integration. Home layer and leaf transforms use the recovered source scaling/offsets."]}
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
 print("Autumn original native camera:",json.dumps(native,ensure_ascii=False))
 (R/"src/native_dojo_camera.rs").write_text(r'''//! Original ARM64 camera math, separately testable from Bevy scene wiring.
@@ -422,6 +427,32 @@ pub(super) fn secondary_proxy(a:[f32;2],b:[f32;2],c:[f32;2],d:[f32;2])->[f32;2]{
  let correction=cap(sub(sub(d,v),mul(sub(b,d),0.15)),200.);
  let result=add(d,correction);
  add(c,cap(sub(result,c),50.))
+}
+/// ILLIPBFOIJK::FCJMPLKMNDO (0x3320e90): predict from the current
+/// and previous proxy positions, optionally attenuating the displacement.
+/// This is extrapolation, not the former render-delta exponential easing.
+/// The secondary proxy's caller supplies vertical_delta=0 in ELNANBINBHI.
+/// Do not enable this on the primary COM by inventing the flag or coefficient.
+pub(super) fn predict_proxy(current:[f32;2],previous:[f32;2],
+ attenuation:Option<f32>,vertical_delta:f32)->[f32;2]{
+ let mut displacement=sub(current,previous);
+ if let Some(factor)=attenuation{displacement=mul(displacement,1.-factor);}
+ let mut next=add(displacement,current);
+ next[1]+=vertical_delta;
+ next
+}
+#[cfg(test)]
+mod native_fixed_proxy_tests{
+ use super::*;
+ #[test]fn prediction_preserves_native_operation_order(){
+  assert_eq!(predict_proxy([30.,20.],[10.,16.],None,0.),[50.,24.]);
+  assert_eq!(predict_proxy([30.,20.],[10.,16.],Some(0.75),0.),[35.,21.]);
+  assert_eq!(predict_proxy([30.,20.],[10.,16.],Some(1.),3.),[30.,23.]);
+ }
+ #[test]fn stationary_proxy_does_not_drift(){
+  let p=[24.,-12.];
+  assert_eq!(predict_proxy(p,p,None,0.),p);
+ }
 }
 pub(super) fn layer_offset(frame:Frame,factor:f32)->f32{
  // System.Math.Round(double, 2, AwayFromZero).
@@ -604,11 +635,89 @@ s=replace(s,"camera_x:c.center_x,binding_x:[d.player_x,d.viewer.enemy_x]","camer
 # Move the rendered actor with the same model-layer transform as the foreground.
 s=replace(s,"attach(c,canvas,actor);}","attach(c,canvas,actor);c.entity(actor).insert(HomeLayer{rect:[(d.player_x-size/2.)/w,(floor-bottom*size)/h,size/w,size/h],layer:NativeLayer{factor:1.,scaling:true}});}")
 p.write_text(s,encoding="utf-8")
+
+# Home animation and the primary camera input use the actual 60 Hz
+# FixedUpdate schedule. Never advance the Home timeline in render().
+# The primary proxy is sampled directly, as in EKGMBBDGMFJ. The separate
+# two-model predictor stays isolated until its native dispatch is recovered.
+p=R/"src/menu_preview.rs";s=p.read_text(encoding="utf-8")
+s=replace(s," preview.home_camera_nodes=None;\n if !active{preview.fitting=None;"," if s.screen!=Screen::Home{preview.home_camera_nodes=None;}\n if !active{preview.fitting=None;preview.home_camera_nodes=None;")
+s=replace(s,"preview.elapsed=0.;preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();preview.fitting=fitting(&lib,selected);","preview.elapsed=0.;preview.home_camera_nodes=None;preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();preview.fitting=fitting(&lib,selected);")
+s=replace(s,"preview.elapsed=0.;preview.try_attack=true;","preview.elapsed=0.;preview.home_camera_nodes=None;preview.try_attack=true;")
+a=''' if preview.try_attack{if advance_trial(&mut preview.elapsed,delta,trial_duration){preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();}}
+ else if idle_duration>0.{preview.elapsed=(preview.elapsed+delta).rem_euclid(idle_duration);}'''
+b=''' // The shop retains its existing real-time trial playback. Home has a
+ // single writer of elapsed: fixed_home_preview.
+ if !fit.selection.home{
+  if preview.try_attack{if advance_trial(&mut preview.elapsed,delta,trial_duration){preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();}}
+  else if idle_duration>0.{preview.elapsed=(preview.elapsed+delta).rem_euclid(idle_duration);}
+ }'''
+s=replace(s,a,b)
+s=replace(s," if fit.selection.home{\n  preview.home_camera_nodes=home_nodes(&frame,&fit.fit);\n }"," if fit.selection.home&&preview.home_camera_nodes.is_none(){\n  // Initial sample on entering Home or replacing the fitted model.\n  preview.home_camera_nodes=home_nodes(&frame,&fit.fit);\n }")
+s+=r'''
+/// Home has one live preview model. Advance its original clip and sample
+/// its camera nodes once per simulation tick, not once per rendered frame.
+pub fn fixed_home_preview(s:Res<Session>,lib:Option<Res<Library>>,
+ fixed:Res<Time<Fixed>>,preview:Option<ResMut<Preview>>){
+ let (Some(lib),Some(mut preview))=(lib,preview)else{return;};
+ if s.screen!=Screen::Home{preview.home_camera_nodes=None;return;}
+ let p=&mut *preview;
+ let Some(fit)=p.fitting.as_ref().filter(|f|f.selection.home)else{p.home_camera_nodes=None;return;};
+ let duration=fit.attack.and_then(|name|lib.db.clips.get(name)).map(|clip|FrameWindow::full(clip).duration(clip)).unwrap_or(0.);
+ let sub=if p.try_attack&&fit.selection.action==Move::Cast{crate::enchant::magic(&fit.actor.magic_id).map(|m|m.subtype.as_str())}else{None};
+ let trial_duration=sub.and_then(crate::magic_vfx_controller::shop_duration).map(|t|t.max(duration)).unwrap_or(duration);
+ let idle_duration=lib.db.clips.get(fit.idle).map(|clip|fit.idle_window.duration(clip)).unwrap_or(0.);
+ let dt=fixed.delta_secs();
+ if p.try_attack{
+  if advance_trial(&mut p.elapsed,dt,trial_duration){
+   p.try_attack=false;p.visual=Default::default();p.shop_visual=Default::default();
+  }
+ }else if idle_duration>0.{p.elapsed=advance_home_idle(p.elapsed,dt,idle_duration);}
+ let frame=if p.try_attack{
+  let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{p.home_camera_nodes=None;return;};
+  let offset=sub.map(crate::magic_vfx_controller::shop_pose_offset).unwrap_or(0.);
+  sample(clip,p.elapsed+offset,false)
+ }else{
+  let Some(clip)=lib.db.clips.get(fit.idle)else{p.home_camera_nodes=None;return;};
+  sample_window(clip,p.elapsed,fit.idle_window,fit.loop_idle)
+ };
+ p.home_camera_nodes=home_nodes(&frame,&fit.fit);
+}
+fn advance_home_idle(elapsed:f32,dt:f32,duration:f32)->f32{
+ (elapsed+dt).rem_euclid(duration)
+}
+#[cfg(test)]mod fixed_home_camera_tests{
+ use super::*;
+ #[test]fn home_sample_is_independent_of_render_frequency(){
+  let mk=|x|Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:vec![[x,0.];67]};
+  let clip=Clip{fps:30.,frames:vec![mk(0.),mk(10.),mk(20.),mk(30.)]};
+  let run=|fps:usize|{
+   let mut elapsed=0.;let mut ticks=0;
+   let mut nodes=Vec::new();
+   for render in 1..=fps*2{
+    let next=render*60/fps;
+    while ticks<next{
+     elapsed=advance_home_idle(elapsed,1./60.,4./30.);
+     let frame=sample(&clip,elapsed,true);
+     nodes.push(home_nodes(&frame,&Transform::default()).unwrap());
+     ticks+=1;
+    }
+   }
+   assert_eq!(ticks,120);
+   nodes
+  };
+  assert_eq!(run(30),run(60));assert_eq!(run(60),run(120));assert_eq!(run(60),run(144));
+ }
+}
+'''
+p.write_text(s,encoding="utf-8")
+patch("src/lib.rs",".add_systems(FixedUpdate, core::tick)",".add_systems(FixedUpdate, (core::tick,menu_preview::fixed_home_preview).chain())")
+patch("src/lib.rs","(original_dojo::fit,original_dojo::animate,original_dojo::animate_leaves).after(menu::draw)","(original_dojo::fit,original_dojo::animate,original_dojo::animate_leaves).after(menu_preview::render)")
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
- "limitations":["Home reads COM/NPivot from the rendered preview pose; native single-model weighting, fixed-tick smoothing and special event dispatch remain unresolved.",
+ "limitations":["Home animation and live COM/NPivot sampling advance in FixedUpdate, with one initial render sample on model changes. Native secondary proxy prediction arithmetic is recovered; its activation flags and model assignment, native single-model weighting, and special event dispatch remain unresolved.",
  "Training camera uses the existing reconstructed controller at original scale, not a fully decoded DojoScene camera.",
  "Particle source curves and textures reused; native RNG, projection and Unity renderer behavior still require verification."]}
 save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
-print("Autumn Home: four original leaf controllers; verified native camera math and static projection; live source-node binding pending.")
+print("Autumn Home: four original leaf controllers; fixed-tick COM/NPivot sampling and native proxy arithmetic; secondary dispatch pending.")
