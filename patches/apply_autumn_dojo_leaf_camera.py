@@ -3033,7 +3033,9 @@ use bevy::{
 #[derive(Component, Clone, ExtractComponent)]
 pub(crate) struct LeafDepthCapture {
     pub image: Handle<Image>,
-    // Set only from the verified original camera-to-world depth transform.
+    pub size: UVec2,
+    // Coefficients from the selected actual orthographic render camera.
+    // Unity world-unit parity is still audited separately.
     pub eye_at_zero: f32,
     pub eye_at_one: f32,
     pub runtime_soft: bool,
@@ -3117,8 +3119,9 @@ impl Material2d for SoftLeafMaterial {
     fn alpha_mode(&self)->AlphaMode2d{AlphaMode2d::Blend}
 }
 
-/// No guessed _InvFade or eye-depth coefficients. Only legacy orange material,
-/// enabled source tier, source camera depth, and a proven projection qualify.
+/// No guessed _InvFade or device-depth coefficients. Only the original legacy
+/// orange shader, a requested soft pass and a valid orthographic camera qualify.
+/// The Unity-to-port world-unit conversion is not yet a verified native match.
 pub(crate) fn original_material(name:&str, runtime_soft:bool, camera_verified:bool,
     eye_at_zero:f32,eye_at_one:f32,leaf:Handle<Image>,depth:Handle<Image>
 )->Option<SoftLeafMaterial>{
@@ -3259,11 +3262,60 @@ struct SourceDrawState {
 }
 #[derive(Component)]
 struct SourceLeafVisual;
+
+/// The requested effect is enabled for autumn practice only. The original
+/// mobile red shader has no soft variant, so its rendering stays unchanged.
+fn autumn_practice(session:&crate::campaign::Session)->bool{
+    session.battle_visible()&&session.training&&session.stage.is_none()&&
+        session.arena.as_deref().is_none_or(|id|matches!(id,"dojo"|"autumn"))
+}
+fn eye_depth_endpoints(near:f32,far:f32)->Option<(f32,f32)>{
+    // Bevy's orthographic projection uses reversed device depth:
+    // z=0 maps to the far plane, z=1 to the near plane.
+    (near.is_finite()&&far.is_finite()&&far>near).then_some((far,near))
+}
+
+/// Create the real GPU depth-copy target when entering autumn practice,
+/// recreate on resize, and remove it when exiting. No preview-camera or
+/// shop resources are modified. Existing multisample settings are preserved.
+fn activate_leaf_depth(
+    mut commands:Commands,session:Res<crate::campaign::Session>,
+    mut images:ResMut<Assets<Image>>,
+    cameras:Query<(Entity,&Camera,&Projection,&Msaa,Option<&LeafDepthCapture>),
+        (With<Camera2d>,Without<crate::menu_preview::PreviewCamera>)>,
+){
+    let active=autumn_practice(&session);
+    let unique=cameras.iter().filter(|(_,c,_,_,_)|c.is_active&&c.viewport.is_none()).count()==1;
+    for (entity,camera,projection,msaa,previous) in &cameras{
+        let desired=if active&&unique&&camera.is_active&&camera.viewport.is_none()&&msaa.samples()==1{
+            match (camera.physical_target_size(),projection){
+                (Some(size),Projection::Orthographic(p)) if size.x>0&&size.y>0=>
+                    eye_depth_endpoints(p.near,p.far).map(|(far,near)|(size,far,near)),
+                _=>None,
+            }
+        }else{None};
+        let Some((size,far,near))=desired else{
+            if previous.is_some(){commands.entity(entity).remove::<LeafDepthCapture>();}
+            continue;
+        };
+        if let Some(old)=previous{
+            if old.size==size&&old.eye_at_zero==far&&old.eye_at_one==near&&old.runtime_soft&&old.camera_verified{
+                continue;
+            }
+        }
+        let image=match previous.filter(|old|old.size==size){
+            Some(old)=>old.image.clone(),
+            None=>match allocate_depth_copy(size,&mut images){Some(h)=>h,None=>continue},
+        };
+        commands.entity(entity).insert(LeafDepthCapture{image,size,eye_at_zero:far,eye_at_one:near,
+            runtime_soft:true,camera_verified:true});
+    }
+}
 fn sync_leaf_meshes(
     mut commands:Commands,session:Res<crate::campaign::Session>,server:Res<AssetServer>,
     mut meshes:ResMut<Assets<Mesh>>,mut normal:ResMut<Assets<ColorMaterial>>,
     mut soft_materials:ResMut<Assets<SoftLeafMaterial>>,mut state:ResMut<SourceDrawState>,
-    captures:Query<(&LeafDepthCapture,&Camera,&Msaa),With<Camera2d>>,
+    captures:Query<(&LeafDepthCapture,&Camera,&Msaa),(With<Camera2d>,Without<crate::menu_preview::PreviewCamera>)>,
     mut sprites:Query<(Entity,&mut Sprite,&Visibility),Without<SourceLeafVisual>>,
     mut children:Query<(&mut Transform,&mut Visibility),With<SourceLeafVisual>>,
 ){
@@ -3281,10 +3333,11 @@ fn sync_leaf_meshes(
         }
     }
     let mut active=HashSet::new();
-    if session.battle_visible()&&state.geometry.is_some(){
+    if autumn_practice(&session)&&state.geometry.is_some(){
         // A single, active, full-target, single-sample verified camera is
         // required. No guessed source camera or quality tier is activated.
-        let capture=captures.single().ok().filter(|(c,cam,msaa)|c.runtime_soft&&c.camera_verified&&cam.is_active&&cam.viewport.is_none()&&msaa.samples()==1);
+        let capture=captures.single().ok().filter(|(c,cam,msaa)|c.runtime_soft&&c.camera_verified&&cam.is_active&&cam.viewport.is_none()&&msaa.samples()==1&&cam.physical_target_size()==Some(c.size));
+        state.soft.retain(|(_,depth_id,_,_),_|capture.is_some_and(|(c,_,_)|c.image.id()==*depth_id));
         for (entity,mut sprite,vis) in &mut sprites{
             if *vis==Visibility::Hidden{continue;}
             let mut candidates=state.bindings.iter().filter(|b|b.image==sprite.image&&
@@ -3342,6 +3395,12 @@ fn sync_leaf_meshes(
 #[cfg(test)]
 mod mesh_binding_tests{
     use super::*;
+    #[test]fn reversed_orthographic_depth_endpoints(){
+        assert_eq!(eye_depth_endpoints(0.1,100.),Some((100.,0.1)));
+        assert_eq!(eye_depth_endpoints(-1000.,1000.),Some((1000.,-1000.)));
+        assert!(eye_depth_endpoints(2.,2.).is_none());
+        assert!(eye_depth_endpoints(f32::NAN,100.).is_none());
+    }
     #[test]fn decoded_mesh_keeps_indices_and_reflected_uv(){
         let src=MeshSourceFile{status:"geometry_decoded_projection_unsupported".into(),mesh:Some(MeshSource{
             vertices:vec![[0.,0.,0.],[2.,0.,0.],[0.,1.,0.]],uv0:vec![[0.,0.],[1.,0.],[0.,1.]],
@@ -3359,7 +3418,7 @@ mod mesh_binding_tests{
 # Register after the existing Update-based arena render, but before transform
 # propagation and visibility extraction. Other scenes retain their sprites.
 s=replace(s,"app.add_plugins((ExtractComponentPlugin::<LeafDepthCapture>::default(),",
-    "app.init_resource::<SourceDrawState>()\n            .add_systems(PostUpdate,sync_leaf_meshes.before(TransformSystem::TransformPropagate));\n        app.add_plugins((ExtractComponentPlugin::<LeafDepthCapture>::default(),")
+    "app.init_resource::<SourceDrawState>()\n            .add_systems(PostUpdate,(activate_leaf_depth,sync_leaf_meshes).chain().before(TransformSystem::TransformPropagate));\n        app.add_plugins((ExtractComponentPlugin::<LeafDepthCapture>::default(),")
 p.write_text(s,encoding="utf-8")
 
 p=R/"src/lib.rs";s=p.read_text(encoding="utf-8")
@@ -3370,10 +3429,11 @@ p.write_text(s,encoding="utf-8")
 depth_contract["gpu_bridge"]={
     "format":"Depth32Float","schedule":"Core2d MainOpaquePass -> copy -> MainTransparentPass",
     "shader":"shaders/autumn_leaf_soft.wgsl","material":"SoftLeafMaterial",
-    "single_sample_only":True,"camera_capture_default":False,
+    "single_sample_only":True,"camera_capture_default":"enabled on request for autumn practice with a unique single-sample orthographic battle camera",
+    "activation":"user explicitly requested soft particles; uses original shader fade with real Bevy hardware depth, not a claim of original Unity runtime tier or world-unit equivalence",
     "arena_mesh_binding":"validated original texture, source triangle mesh, pooled leaf child; conditional legacy soft material",
-    "remaining":["select original runtime tier and camera","recover original opaque depth draw list",
-        "map Unity eye-space units","Home UI depth pass","Android GPU validation"]}
+    "remaining":["confirm original runtime tier and camera","recover original opaque depth draw list",
+        "map Unity eye-space units","multisample depth path","Home UI depth pass","Android GPU validation"]}
 save(D/"autumn_leaf_depth_contract.json",depth_contract)
 
 print("AUTUMN_DEPTH_SOURCE_EVIDENCE:",json.dumps(depth_contract,sort_keys=True,default=str),flush=True)
@@ -3390,7 +3450,7 @@ render_audit["soft_particles"]={
  "android_default_soft_particles":soft,
  "native_field":"softParticles","keyword":"SOFTPARTICLES_ON","source_depth_contract":depth_contract,
  "source_legacy_depth_variant":"fade=clamp((sceneEyeDepth-particleEyeDepth)*_InvFade,0,1)",
- "runtime":"normal pass; no guessed depth texture or keyword activation",
+ "runtime":"explicit user activation for autumn practice; real Core2d opaque depth and original legacy fade; single-sample orthographic camera only",
  "limitation":"source Android default does not establish runtime selected tier or camera depth texture"}
 render_audit["material_binding_order"]=[
  {"name":row["name"],"materials":renderer_rows[row["name"]]["materials"],
@@ -3461,7 +3521,7 @@ native["leaf_generator"]["renderer"].update({
  "parent_transform":"original parenting and local depth sequence verified; exact source emitter placement and rounded non-scaling parent offsets now used in the shared sampler and practice camera bridge",
  "quality_report":"analysis/autumn_leaf_mesh_report.json",
  "android_default_soft_particles":soft,
- "remaining":"original actual runtime tier, camera depth attachment, additional material pass dispatch, exact local axis conversion and device comparison"
+ "remaining":"original actual runtime tier, source eye-space unit mapping, additional material pass dispatch, exact local axis conversion, main menu depth and device comparison"
 })
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
 print("Autumn source leaf parent transforms bound; Android default Soft Particles:",soft)
