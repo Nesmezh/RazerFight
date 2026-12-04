@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Add source-authored paired-throw pose buffers to the native raw-frame catalog.
+"""Recover exact native pose buffers for source-defined throw animations.
 
-The native transition pipeline must never silently omit a Move clip needed by
-paired throws. Existing catalog entries are preserved; missing clips are
-accepted only when an on-disk source buffer passes the exact native frame
-layout checks used by apply_native_absolute_pose.py.
+The source raw-frame catalog is intentionally not populated with synthetic
+poses. Missing clips are read from the original APK's own archive entries,
+validated against the native 67-node frame layout, and their Z tracks are
+appended byte-for-byte to the source depth catalog.
 """
 import hashlib, json, os, struct, zipfile, xml.etree.ElementTree as ET
 from pathlib import Path
@@ -12,21 +12,33 @@ from pathlib import Path
 R=Path(os.environ.get("PROJECT_DIR",".")).resolve()
 moves_path=R/"source_data/config/animations/moves.xml"
 raw_path=R/"analysis/native_transition_raw_frames.json"
+depth_path=R/"assets/equipment/ragdoll.json"
+depth_bin_path=R/"assets/equipment/ragdoll_depth.bin"
+EXPECTED_MOVES_SHA="9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
 assert moves_path.is_file(),moves_path
 assert raw_path.is_file(),raw_path
-moves_root=ET.parse(moves_path).getroot()
-moves=moves_root.find("Moves")
-assert moves is not None
-raw=json.loads(raw_path.read_text(encoding="utf-8"))
+assert depth_path.is_file(),depth_path
+assert depth_bin_path.is_file(),depth_bin_path
+
+moves_bytes=moves_path.read_bytes()
+moves_sha=hashlib.sha256(moves_bytes).hexdigest()
+assert moves_sha==EXPECTED_MOVES_SHA, moves_sha
+moves_root=ET.fromstring(moves_bytes).find("Moves")
+assert moves_root is not None
+
 clips={}
-for move in moves.iter("Move"):
+for move in moves_root.iter("Move"):
     name=move.get("Name","")
     filename=move.get("FileName","")
     clip=Path(filename).stem.lower()
-    if not name or not clip:
-        continue
-    if any(token in clip for token in ("throw","suplex")) or name.lower().startswith(("throw","titanthrow")):
+    if name and clip and ("throw" in clip or "suplex" in clip or name.lower().startswith(("throw","titanthrow"))):
         clips.setdefault(clip,[]).append(name)
+
+raw=json.loads(raw_path.read_text(encoding="utf-8"))
+depth_doc=json.loads(depth_path.read_text(encoding="utf-8"))
+depth=depth_doc.get("depth")
+assert isinstance(depth,dict),"ragdoll.json depth catalog is not a mapping"
+depth_bytes=bytearray(depth_bin_path.read_bytes())
 
 def parse_native_bytes(data,source):
     try:
@@ -37,6 +49,7 @@ def parse_native_bytes(data,source):
             return None
         offset=4
         frames=[]
+        z_track=bytearray()
         for _ in range(count):
             if offset+5>len(data):
                 return None
@@ -46,79 +59,138 @@ def parse_native_bytes(data,source):
                 return None
             root=struct.unpack_from("<III",data,offset+18*12)
             frames.append([marker,nodes,*root])
+            for node in range(67):
+                z_track.extend(data[offset+node*12+8:offset+node*12+12])
             offset+=nodes*12
         if offset!=len(data) and not (offset+1==len(data) and data[offset:]==b"\1"):
             return None
         return {"source":source,
                 "sha256":hashlib.sha256(data).hexdigest(),
-                "frames":frames}
+                "frames":frames,
+                "_depth_bytes":bytes(z_track)}
     except (OSError,ValueError,struct.error):
         return None
 
 def parse_native_buffer(path):
     try:
         return parse_native_bytes(path.read_bytes(),path.relative_to(R).as_posix())
-    except OSError:
+    except (OSError,ValueError):
         return None
 
 missing=sorted(set(clips)-set(raw))
-if not missing:
-    print("Paired-throw raw pose buffers already present:",len(clips),"clips.")
-    report={"required_throw_clips":len(clips),"added":[],"already_present":len(clips),"missing":[]}
-else:
-    skip={".git","target","node_modules","__pycache__",".venv"}
-    candidates={}
+skip={".git","target","node_modules","__pycache__",".venv"}
+candidates={}
+if missing:
     for root,dirs,files in os.walk(R):
         dirs[:]=[d for d in dirs if d not in skip]
         for filename in files:
             p=Path(root)/filename
-            stem=p.stem.lower()
-            if stem in missing:
-                candidates.setdefault(stem,[]).append(p)
-    added=[];unresolved={}
-    apk_root=Path(os.environ.get("RF_ORIGINAL_APK",""))
-    apks=[apk_root] if apk_root.is_file() else list(apk_root.glob("*.apk")) if apk_root.is_dir() else []
-    apk_entries={clip:[] for clip in missing}
-    for apk in apks:
-        try:
-            with zipfile.ZipFile(apk) as z:
-                for info in z.infolist():
-                    stem=Path(info.filename).stem.lower()
-                    if stem in apk_entries and not info.is_dir():
-                        try:
-                            data=z.read(info)
-                            entry=parse_native_bytes(data,"")
-                            if entry is not None:apk_entries[stem].append((apk,info.filename,entry))
-                        except (OSError,RuntimeError,zipfile.BadZipFile):
-                            pass
-        except (OSError,zipfile.BadZipFile):
-            pass
-    for clip in missing:
-        valid=[]
-        for p in candidates.get(clip,[]):
-            entry=parse_native_buffer(p)
-            if entry is not None:
-                valid.append((entry["sha256"],entry))
-        for apk,member,entry in apk_entries.get(clip,[]):
-            folder=R/"analysis/native_throw_raw";folder.mkdir(parents=True,exist_ok=True)
-            out=folder/(clip+".bin")
-            with zipfile.ZipFile(apk) as z:out.write_bytes(z.read(member))
-            entry["source"]=out.relative_to(R).as_posix()
+            if p.stem.lower() in missing:
+                candidates.setdefault(p.stem.lower(),[]).append(p)
+
+apk_root=Path(os.environ.get("RF_ORIGINAL_APK",""))
+apks=[apk_root] if apk_root.is_file() else list(apk_root.glob("*.apk")) if apk_root.is_dir() else []
+assert len(apks)==1,("expected exactly one original APK", [str(p) for p in apks])
+apk=apks[0]
+apk_entries={clip:[] for clip in missing}
+with zipfile.ZipFile(apk) as z:
+    source_moves=z.read("assets/sfml_data/mod/gamedata/animations/moves.xml")
+    assert hashlib.sha256(source_moves).hexdigest()==EXPECTED_MOVES_SHA
+    for info in z.infolist():
+        stem=Path(info.filename).stem.lower()
+        if stem in apk_entries and not info.is_dir():
+            try:
+                entry=parse_native_bytes(z.read(info),"")
+                if entry is not None:
+                    apk_entries[stem].append((info.filename,entry))
+            except (OSError,RuntimeError,zipfile.BadZipFile):
+                pass
+
+added=[]
+unresolved={}
+pending_depth={}
+for clip in missing:
+    valid=[]
+    for p in candidates.get(clip,[]):
+        entry=parse_native_buffer(p)
+        if entry is not None:
             valid.append((entry["sha256"],entry))
-        unique={sha:entry for sha,entry in valid}
-        if len(unique)==1:
-            entry=next(iter(unique.values()))
-            raw[clip]=entry
-            added.append({"clip":clip,"source":entry["source"],"sha256":entry["sha256"],"frames":len(entry["frames"])})
-        elif len(unique)>1:
-            unresolved[clip]={"reason":"multiple distinct native buffers match this clip","candidates":[e["source"] for _,e in valid]}
-        else:
-            unresolved[clip]={"reason":"no file with the exact native frame-buffer layout was found","candidates":[p.relative_to(R).as_posix() for p in candidates.get(clip,[])[:12]]}
-    if added:
-        raw_path.write_text(json.dumps(raw,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
-    report={"required_throw_clips":len(clips),"added":added,"already_present":len(clips)-len(missing),"missing":unresolved}
-    (R/"analysis/native_throw_raw_frame_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
-    if unresolved:
-        raise SystemExit("Cannot reconstruct all original throw pose buffers without guessing: "+json.dumps(unresolved,ensure_ascii=False))
-print("Verified original paired-throw raw pose buffers:",len(clips),"clips; added",len(report.get("added",[])),".")
-(R/"analysis/native_throw_raw_frame_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    for member,entry in apk_entries.get(clip,[]):
+        entry["source"]=f"analysis/native_throw_raw/{clip}.bin"
+        entry["_apk_member"]=member
+        valid.append((entry["sha256"],entry))
+    unique={}
+    for digest,entry in valid:
+        unique.setdefault(digest,entry)
+    if len(unique)==1:
+        entry=next(iter(unique.values()))
+        if "_apk_member" in entry:
+            folder=R/"analysis/native_throw_raw"
+            folder.mkdir(parents=True,exist_ok=True)
+            with zipfile.ZipFile(apk) as z:
+                (folder/(clip+".bin")).write_bytes(z.read(entry.pop("_apk_member")))
+        pending_depth[clip]=entry.pop("_depth_bytes")
+        raw[clip]={k:v for k,v in entry.items() if not k.startswith("_")}
+        added.append({"clip":clip,"source":raw[clip]["source"],
+                      "sha256":raw[clip]["sha256"],"frames":len(raw[clip]["frames"])})
+    elif len(unique)>1:
+        unresolved[clip]={"reason":"multiple distinct native buffers match this clip",
+                          "candidates":[e.get("source","") for _,e in valid]}
+    else:
+        unresolved[clip]={"reason":"no exact native frame buffer found in source files or original APK",
+                          "source_files":[p.relative_to(R).as_posix() for p in candidates.get(clip,[])[:12]],
+                          "apk_members":[name for name,_ in apk_entries.get(clip,[])[:12]]}
+
+# Existing raw entries can also need a depth track when they are later selected
+# by the paired-throw clock. Re-read only their source bytes; never synthesize.
+for clip in sorted(set(clips).intersection(raw)):
+    if clip in depth or clip in pending_depth:
+        continue
+    info=raw[clip]
+    source=R/info.get("source","")
+    entry=parse_native_buffer(source) if source.is_file() else None
+    if entry is None or entry["sha256"]!=info.get("sha256"):
+        unresolved[clip]={"reason":"raw source exists but its exact depth bytes cannot be verified",
+                          "source":info.get("source")}
+    else:
+        pending_depth[clip]=entry["_depth_bytes"]
+
+# Validate every pending track against an existing source depth entry or append
+# the exact Z components from the native frame bytes.
+new_depth={}
+for clip,z_bytes in sorted(pending_depth.items()):
+    frames=len(z_bytes)//(67*4)
+    if len(z_bytes)!=(frames*67*4) or frames<1:
+        unresolved[clip]={"reason":"invalid native depth byte count","bytes":len(z_bytes)}
+        continue
+    if clip in depth:
+        record=depth[clip]
+        offset=int(record["offset"]);count=int(record["frames"])
+        actual=bytes(depth_bytes[offset:offset+count*67*4])
+        if count!=frames or actual!=z_bytes:
+            unresolved[clip]={"reason":"existing depth track differs from exact native Z bytes",
+                              "existing_frames":count,"source_frames":frames}
+    else:
+        new_depth[clip]={"offset":len(depth_bytes),"frames":frames}
+        depth_bytes.extend(z_bytes)
+
+report={"moves_sha256":moves_sha,"required_throw_clips":len(clips),
+        "already_present":len(clips)-len(missing),"added":added,
+        "depth_tracks_added":len(new_depth),"depth_tracks_verified":len(pending_depth)-len(new_depth),
+        "missing":unresolved}
+report_path=R/"analysis/native_throw_raw_frame_report.json"
+report_path.parent.mkdir(parents=True,exist_ok=True)
+report_path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+if unresolved:
+    raise SystemExit("Cannot recover all required original throw buffers without guessing: "+
+                     json.dumps(unresolved,ensure_ascii=False))
+
+if added:
+    raw_path.write_text(json.dumps(raw,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+if new_depth:
+    depth.update(new_depth)
+    depth_path.write_text(json.dumps(depth_doc,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+    depth_bin_path.write_bytes(depth_bytes)
+
+print("Verified original throw buffers:",len(clips),"clips; added",len(added),
+      "raw tracks and",len(new_depth),"exact Z tracks.")
