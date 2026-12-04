@@ -789,6 +789,68 @@ def collect_native(z, out):
     emit("RF_QUALITY_SELECTION_LITERALS",quality_literals[:100])
     for label,rows in quality_names.items():emit("RF_QUALITY_SELECTION_NAMES",{"binary":label,"count":len(rows),"names":rows[:100]})
     for row in quality_configs[:30]:emit("RF_QUALITY_SELECTION_CONFIG",row)
+    # Resolve exact game-side graphics configuration, without exposing
+    # unrelated player save fields. Game HIGH is not Unity tier 4 or 5.
+    base="assets/sfml_data/mod/gamedata/"
+    device_bytes=z.read(base+"devices.xml")
+    settings_bytes=z.read(base+"internalSettings.xml")
+    user_bytes=z.read(base+"usersDefault.xml")
+    devices=ET.fromstring(device_bytes)
+    settings=ET.fromstring(settings_bytes)
+    user=ET.fromstring(user_bytes).find("CurrentUser")
+    def xml_record(node):
+        return {"tag":node.tag,"attributes":dict(node.attrib),
+                "children":[xml_record(child) for child in node]}
+    conditions=devices.find("QualityConditions")
+    options=settings.find("QualityOptions")
+    assert conditions is not None and options is not None and user is not None
+    game_quality={"device_config_sha256":sha(device_bytes),
+        "settings_config_sha256":sha(settings_bytes),
+        "quality_conditions":xml_record(conditions),
+        "quality_options":xml_record(options),
+        "default_graphics_settings":user.get("GraphicsSettings"),
+        "default_textures_quality":user.get("TexturesQuality"),
+        "default_locations_quality":user.get("LocationsQuality"),
+        "unity_tier_mapping_verified":False}
+    # IL2CPP metadata literal tokens are encoded as 0xa0000001 | index<<1.
+    # Scan file-backed data for these exact tokens, then follow pointer
+    # slots to the adjacent native ADRP/LDR pairs verified by Native.refs.
+    wanted={"GraphicsSettings","QualityCondition","QualityConditions","QualityOptions",
+        "TexturesQuality","LocationsQuality","Settings_Graphics_Quality",
+        "QualityOption::getOptionFromString - unknown type: {0}",
+        "QualityOption::turnOption - unknown type: {0}"}
+    token_index={0xa0000001|(v["index"]<<1):v for v in quality_literals if v["value"] in wanted}
+    token_addresses={}
+    for off,va,fs,flags in n.segments:
+        if flags&1:continue
+        aligned=(-va)%8
+        words=np.frombuffer(n.elf,dtype="<u8",offset=off+aligned,count=max(0,(fs-aligned)//8))
+        for i in np.flatnonzero(np.isin(words,list(token_index))).tolist():
+            token_addresses[va+aligned+i*8]=token_index[int(words[i])]
+    token_slots,_=engine_pointer_slots(n.elf,n.segments,set(token_addresses))
+    literal_slot_candidates={addr:[token_addresses[target] for target,_ in sorted(values)]
+        for addr,values in token_slots.items()}
+    literal_xrefs=engine_depth_indirect_refs(n,[{"va":hex(addr)} for addr in literal_slot_candidates],
+        detail_cs,global_access=True)["references"] if literal_slot_candidates else []
+    confirmed=[]
+    seen_refs=set()
+    for ref in literal_xrefs:
+        if ref["distance"]!=1 or ref["kind"]!="ADRP+LDR X":continue
+        pc=int(ref["pc"],16)
+        if pc in seen_refs:continue
+        for item in n.refs(pc,n.read(pc,8,True)):
+            if item["literal"] not in wanted:continue
+            seen_refs.add(pc)
+            try:region=n.region(pc-0x40,"game_quality_literal_context",0x100)
+            except ValueError:continue
+            confirmed.append({"literal":item,"region":region})
+    game_quality["literal_token_count"]=len(token_addresses)
+    game_quality["literal_slot_count"]=len(literal_slot_candidates)
+    game_quality["confirmed_native_xrefs"]=confirmed
+    save(out/"game_graphics_quality_route.json",game_quality)
+    emit("RF_GAME_QUALITY_CONFIG",{k:v for k,v in game_quality.items() if k!="confirmed_native_xrefs"})
+    emit("RF_GAME_QUALITY_XREF_COUNT",len(confirmed))
+    for row in confirmed[:80]:emit("RF_GAME_QUALITY_XREF",row)
     depth_tokens={}
     for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
         depth_tokens[label]={}
