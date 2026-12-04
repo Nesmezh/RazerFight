@@ -3496,6 +3496,154 @@ s=replace(s,"app.add_plugins((ExtractComponentPlugin::<LeafDepthCapture>::defaul
     "app.init_resource::<SourceDrawState>()\n            .add_systems(PostUpdate,(activate_leaf_depth,sync_leaf_meshes).chain().before(TransformSystem::TransformPropagate));\n        app.add_plugins((ExtractComponentPlugin::<LeafDepthCapture>::default(),")
 p.write_text(s,encoding="utf-8")
 
+
+# UI has independent screen-space depth. Never reuse the 512-pixel actor
+# preview texture or the battle camera's sort depth for the Home leaf effect.
+(R/"assets/shaders/autumn_home_leaf_soft.wgsl").write_text(r'''
+#import bevy_ui::ui_vertex_output::UiVertexOutput
+@group(1) @binding(0) var<uniform> source_depth: vec4<f32>;
+@group(1) @binding(1) var leaf_texture: texture_2d<f32>;
+@group(1) @binding(2) var leaf_sampler: sampler;
+@group(1) @binding(3) var camera_depth: texture_depth_2d;
+@group(1) @binding(4) var<uniform> uv_flags: vec4<f32>;
+@fragment
+fn fragment(input:UiVertexOutput)->@location(0) vec4<f32>{
+    let uv=mix(input.uv,vec2<f32>(1.0)-input.uv,uv_flags.xy);
+    var color=textureSample(leaf_texture,leaf_sampler,uv);
+    let pixel=vec2<i32>(input.position.xy);
+    let extent=vec2<i32>(textureDimensions(camera_depth));
+    if any(pixel<vec2<i32>(0))||any(pixel>=extent){return color;}
+    let scene_z=textureLoad(camera_depth,pixel,0);
+    let scene_eye=mix(source_depth.y,source_depth.z,scene_z);
+    // The UI's stack index is not physical eye depth. The actual source
+    // particle eye depth is supplied by the depth-scene producer.
+    color.a*=clamp((scene_eye-source_depth.w)*source_depth.x,0.0,1.0);
+    return color;
+}
+''',encoding="utf-8")
+
+# Recover source scene/camera identity and the available serialized opaque
+# renderer references. Do not equate an opaque PNG with a ZWrite shader.
+home_scene_evidence=[]
+home_renderer_evidence=[]
+for source_scene in graph["scenes"]:
+    home_nodes=[n for n in source_scene["nodes"] if any(
+        "dojo" in (c.get("script") or "").lower() for c in n["components"])]
+    if not home_nodes:continue
+    home_scene_evidence.append({"source":source_scene["source"],
+        "dojo_nodes":[{"name":n["name"],"path_id":n["path_id"]} for n in home_nodes],
+        "cameras":[{"node":n["name"],"node_path_id":n["path_id"],"component":c}
+          for n in source_scene["nodes"] for c in n["components"] if c["class_id"]==20]})
+    for n in source_scene["nodes"]:
+        for c in n["components"]:
+            if c["class_id"] in (23,137,212,33):
+                home_renderer_evidence.append({"source":source_scene["source"],"node":n["name"],
+                    "node_path_id":n["path_id"],"component":c})
+home_depth_evidence={
+    "scene_candidates":home_scene_evidence,"renderer_references":home_renderer_evidence,
+    "camera_candidates":camera_depth_candidates,"source_shader_inv_fade":material_passes["leafs_orange"]["inv_fade"],
+    "opaque_draw_list_verified":False,"source_particle_eye_depth_verified":False,
+    "reason":"serialized renderer references alone do not prove native runtime material ZWrite, parent Z, or eye-space conversion"}
+save(D/"autumn_home_depth_evidence.json",home_depth_evidence)
+print("AUTUMN_HOME_DEPTH_EVIDENCE:",json.dumps({"scene_candidates":home_scene_evidence,
+    "renderer_count":len(home_renderer_evidence),"renderer_sample":home_renderer_evidence[:24],
+    "opaque_draw_list_verified":False},ensure_ascii=True,sort_keys=True,default=str),flush=True)
+
+p=R/"src/autumn_leaf_depth.rs";s=p.read_text(encoding="utf-8")
+s+=r'''
+// The Home UI material is bound to the existing ImageNode entity, preserving
+// clipping, rotation, stack ordering and the fixed tick particle scheduler.
+use bevy::ui::{MaterialNode,UiMaterial,UiMaterialPlugin};
+#[derive(Asset,TypePath,AsBindGroup,Debug,Clone)]
+pub(crate) struct HomeSoftLeafMaterial{
+    #[uniform(0)] source_depth:Vec4,
+    #[texture(1)] #[sampler(2)] leaf:Handle<Image>,
+    #[texture(3,sample_type="depth",filterable=false)] depth:Handle<Image>,
+    #[uniform(4)] uv_flags:Vec4,
+}
+impl UiMaterial for HomeSoftLeafMaterial{
+    fn fragment_shader()->ShaderRef{"shaders/autumn_home_leaf_soft.wgsl".into()}
+}
+
+/// A separate depth producer may publish only the actual full-screen opaque
+/// depth of the Home scene. This contract intentionally rejects the preview
+/// actor camera, synthetic stack indices, and incomplete source material data.
+#[derive(Resource,Default)]
+pub(crate) struct HomeDepthFrame{
+    pub capture:Option<LeafDepthCapture>,
+    pub source_opaque_verified:bool,
+    pub source_eye_units_verified:bool,
+    pub particle_eye:HashMap<(usize,usize,usize),f32>,
+}
+fn home_material_parameters(frame:&HomeDepthFrame,key:(usize,usize,usize),size:UVec2)->Option<(Vec4,Handle<Image>)>{
+    if !frame.source_opaque_verified||!frame.source_eye_units_verified||size.x==0||size.y==0||
+        !matches!((key.0,key.1),(0,2)|(1,2)){return None;}
+    let capture=frame.capture.as_ref()?;
+    if !capture.runtime_soft||!capture.camera_verified||capture.size!=size||
+       !capture.eye_at_zero.is_finite()||!capture.eye_at_one.is_finite()||
+       capture.eye_at_zero<=capture.eye_at_one{return None;}
+    let eye=*frame.particle_eye.get(&key)?;
+    if !eye.is_finite(){return None;}
+    Some((Vec4::new(source_inv_fade()?,capture.eye_at_zero,capture.eye_at_one,eye),capture.image.clone()))
+}
+fn sync_home_leaf_material(
+    mut commands:Commands,session:Res<crate::campaign::Session>,
+    frame:Res<HomeDepthFrame>,mut materials:ResMut<Assets<HomeSoftLeafMaterial>>,
+    windows:Query<&Window,With<bevy::window::PrimaryWindow>>,
+    mut leaves:Query<(Entity,&crate::original_dojo::DojoLeaf,&mut ImageNode,&Visibility,
+        Option<&MaterialNode<HomeSoftLeafMaterial>>)>,
+){
+    let size=windows.single().ok().map_or(UVec2::ZERO,|w|UVec2::new(w.physical_width(),w.physical_height()));
+    for (entity,leaf,mut image,visibility,existing) in &mut leaves{
+        let params=if session.screen==crate::campaign::Screen::Home&&*visibility!=Visibility::Hidden{
+            home_material_parameters(&frame,leaf.source_slot(),size)
+        }else{None};
+        let Some((source_depth,depth))=params else{
+            if existing.is_some(){
+                commands.entity(entity).remove::<MaterialNode<HomeSoftLeafMaterial>>();
+                // Original particle tint is verified constant white.
+                image.color=Color::WHITE;
+            }
+            continue;
+        };
+        let material=HomeSoftLeafMaterial{source_depth,depth,leaf:image.image.clone(),
+            uv_flags:Vec4::new(if image.flip_x{1.}else{0.},if image.flip_y{1.}else{0.},0.,0.)};
+        if let Some(old)=existing{
+            if let Some(target)=materials.get_mut(&old.0){*target=material;}
+            else{commands.entity(entity).insert(MaterialNode(materials.add(material)));}
+        }else{commands.entity(entity).insert(MaterialNode(materials.add(material)));}
+        // Avoid drawing both the ordinary UI image and the source material.
+        image.color=Color::NONE;
+    }
+}
+#[cfg(test)]mod home_depth_tests{
+    use super::*;
+    #[test]fn no_home_material_from_unverified_depth(){
+        let mut frame=HomeDepthFrame::default();
+        frame.capture=Some(LeafDepthCapture{image:Handle::default(),size:UVec2::new(1920,1080),
+            eye_at_zero:100.,eye_at_one:0.1,runtime_soft:true,camera_verified:true});
+        frame.particle_eye.insert((0,2,0),10.);
+        let size=UVec2::new(1920,1080);
+        assert!(home_material_parameters(&frame,(0,2,0),size).is_none());
+        frame.source_opaque_verified=true;frame.source_eye_units_verified=true;
+        assert!(home_material_parameters(&frame,(0,2,0),size).is_some());
+        assert!(home_material_parameters(&frame,(0,1,0),size).is_none());
+        assert!(home_material_parameters(&frame,(0,2,0),UVec2::new(1280,720)).is_none());
+        assert!(home_material_parameters(&frame,(0,2,1),size).is_none());
+    }
+}
+'''
+s=replace(s,"app.init_resource::<SourceDrawState>()",
+    "app.init_resource::<SourceDrawState>().init_resource::<HomeDepthFrame>()")
+s=replace(s,"(activate_leaf_depth,sync_leaf_meshes).chain().before(TransformSystem::TransformPropagate)",
+    "(activate_leaf_depth,sync_leaf_meshes,sync_home_leaf_material).chain().before(TransformSystem::TransformPropagate)")
+s=replace(s,"Material2dPlugin::<SoftLeafMaterial>::default()));",
+    "Material2dPlugin::<SoftLeafMaterial>::default(),UiMaterialPlugin::<HomeSoftLeafMaterial>::default()));")
+p.write_text(s,encoding="utf-8")
+p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
+s+="\nimpl DojoLeaf{pub(crate) fn source_slot(&self)->(usize,usize,usize){(self.layer,self.index,self.slot)}}\n"
+p.write_text(s,encoding="utf-8")
+
 p=R/"src/lib.rs";s=p.read_text(encoding="utf-8")
 s+="\nmod autumn_leaf_depth;\n"
 s=replace(s,".init_resource::<android::DisplayMetrics>()",
@@ -3506,11 +3654,11 @@ depth_contract["gpu_bridge"]={
     "shader":"shaders/autumn_leaf_soft.wgsl","material":"SoftLeafMaterial",
     "single_sample_only":False,"camera_capture_default":"enabled on request for autumn practice with a unique orthographic battle camera",
     "msaa_resolve":"GPU nearest covered reversed-Z depth sample; original Unity platform resolve policy remains unverified",
-    "home_ui":"exact source Quad geometry/UV adapter; separate UI opaque depth pass still required",
+    "home_ui":"source Quad UV adapter, dedicated screen-space depth material, verified frame/particle binding; no activation until original opaque draw list and eye-space mapping are recovered",
     "activation":"user explicitly requested soft particles; uses original shader fade with real Bevy hardware depth, not a claim of original Unity runtime tier or world-unit equivalence",
     "arena_mesh_binding":"validated original texture, source triangle mesh, pooled leaf child; conditional legacy soft material",
     "remaining":["confirm original runtime tier and camera","recover original opaque depth draw list",
-        "map Unity eye-space units","verify MSAA resolve policy and Android support","Home UI depth pass","Android GPU validation"]}
+        "map Unity eye-space units","verify MSAA resolve policy and Android support","produce verified Home opaque depth frame and per-particle eye depth","Android GPU validation"]}
 save(D/"autumn_leaf_depth_contract.json",depth_contract)
 
 print("AUTUMN_DEPTH_SOURCE_EVIDENCE:",json.dumps(depth_contract,sort_keys=True,default=str),flush=True)
