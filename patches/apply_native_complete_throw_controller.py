@@ -322,7 +322,7 @@ pub(crate) fn select(a:&Actor,b:&Actor,direction:Option<Move>,controlled:bool,ow
  let titan=crate::original_mod_namespace::titan_flag(a,b);
  let inferred=if direction_enemy(a,b){Move::Back}else{Move::Forward};
  let dir=direction.unwrap_or(inferred);
- let r=db().rules.iter().filter(|r|{
+ let exact=db().rules.iter().filter(|r|{
   if r.titan&&!titan{return false}
   if r.not_titan&&titan{return false}
   if r.templates.iter().any(|x|x=="TitanThrow")&&!titan{return false}
@@ -333,8 +333,14 @@ pub(crate) fn select(a:&Actor,b:&Actor,direction:Option<Move>,controlled:bool,ow
   if r.templates.iter().any(|x|x=="2key")&&controlled&&direction.is_none(){return false}
   if !conditions_match(r,a,b,dir,controlled,owner_number,titan){return false}
   true
- }).max_by_key(|r|(r.priority,std::cmp::Reverse(r.order)))?;
- Some(make_pair(r,a.weapon.armed()))
+ }).max_by_key(|r|(r.priority,std::cmp::Reverse(r.order)));
+ if let Some(r)=exact{return Some(make_pair(r,a.weapon.armed()))}
+ // Preserve the already source-bound standard throw controller while the
+ // complete condition graph is being verified. Callers still enforce
+ // normal grab eligibility; never use this path for Titan or Suplex.
+ if titan||mod_no_move(a)||mod_no_move(b)||!crate::ai::can_grab(a,b){return None}
+ if controlled&&!matches!(direction,Some(Move::Forward|Move::Back)){return None}
+ pair_for_name(if direction_enemy(a,b){"ThrowThroughTheBack"}else{"ThrowForward"},a.weapon.armed())
 }
 pub(crate) fn end_frame(name:&str)->Option<usize>{db().rules.iter().find(|r|r.name==name)?.uninterrupt_end}
 #[cfg(test)]mod tests{
@@ -461,7 +467,7 @@ def physics(s):
     s=rep(s,"pub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{\n a.motion.kinematic.as_ref().map(|p|p.to_vec())\n}",
       "pub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{a.motion.kinematic.map(|p|p.to_vec())}")
     s=rep(s,"pub fn source_move(a:&Actor)->Option<&'static str>{",
-      "pub(crate) fn source_data_clip(a:&Actor)->&'static str{let c=a.clip().strip_prefix(\"boss191_\").unwrap_or(a.clip());c.strip_prefix(\"armed_\").unwrap_or(c)}\npub(crate) fn native_pair_alignment_previous_pose(a:&Actor)->Option<Vec<Vec3>>{a.motion.previous_world.map(|p|p.to_vec())}\npub(crate) fn native_pair_animation_vector(a:&Actor)->Option<Vec3>{a.motion.native_animation_vector}\npub(crate) fn native_pair_alignment_bounds(a:&Actor)->(f32,f32){let [l,r]=arena_bounds(a);(l,r)}\npub(crate) fn native_pair_depth(a:&Actor)->f32{a.motion.depth_offset}\npub fn source_move(a:&Actor)->Option<&'static str>{")
+      "pub(crate) fn source_data_clip(a:&Actor)->&'static str{let clip=a.clip();if matches!(a.anim.action,Move::Throw|Move::Thrown){match clip{\"armed_throw_forward_a\"=>\"throw_forward_a\",\"armed_throw_forward_v\"=>\"throw_forward_v\",\"armed_throw_through_the_back_a\"=>\"throw_through_the_back_a\",\"armed_throw_through_the_back_v\"=>\"throw_through_the_back_v\",\"boss191_titan_throw_forward_a\"=>\"titan_throw_forward_a\",\"boss191_titan_throw_forward_v\"=>\"titan_throw_forward_v\",_=>clip}}else{clip}}\npub(crate) fn native_pair_alignment_previous_pose(a:&Actor)->Option<Vec<Vec3>>{a.motion.previous_world.map(|p|p.to_vec())}\npub(crate) fn native_pair_animation_vector(a:&Actor)->Option<Vec3>{a.motion.native_animation_vector}\npub(crate) fn native_pair_alignment_bounds(a:&Actor)->(f32,f32){let [l,r]=arena_bounds(a);(l,r)}\npub(crate) fn native_pair_depth(a:&Actor)->f32{a.motion.depth_offset}\npub fn source_move(a:&Actor)->Option<&'static str>{")
     s=rep(s,"state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_regular=regular;",
       "state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_animation_vector=state.native_sample_root.map(|x|Vec3::new(x,state.elevation,state.depth_offset));state.native_regular=regular;")
     # Replace the bounded regular-entry gate with a pair-aware gate. Non-pair
@@ -469,10 +475,11 @@ def physics(s):
     start=s.index("fn regular_entry_spec(");end=s.index("fn regular_for_step(",start)
     s=s[:start]+r'''fn regular_entry_spec(a:&Actor,lib:&Library)->Option<(crate::original_regular_transition::Spec,usize)>{
   let pair=a.motion.pair_alignment.is_some()&&matches!(a.anim.action,Move::Throw|Move::Thrown);
-  if !matches!(a.facing,1.0|-1.0)||(!pair&&a.reaction.is_some())||(a.status.slow!=0&&!a.status.native_clock.time_shift())||a.status.stun!=0||a.hp<=0.||
+  let freeze=crate::original_freeze_slow::selected(a);
+  if !matches!(a.facing,1.0|-1.0)||(!pair&&!freeze&&a.reaction.is_some())||(a.status.slow!=0&&!a.status.native_clock.time_shift())||a.status.stun!=0||a.hp<=0.||
      a.motion.elevation!=0.||a.motion.vertical_speed!=0.||a.push!=0.||
      crate::boss::flight(a)||a.motion.ragdoll.is_some()||recovering(a)||
-     !(pair||a.anim.action.free()||a.anim.action.attack()||matches!(a.anim.action,Move::Roll|Move::BackRoll)){return None}
+     !(pair||freeze||a.anim.action.free()||a.anim.action.attack()||matches!(a.anim.action,Move::Roll|Move::BackRoll)){return None}
   let runtime_clip=a.clip();let clip=source_data_clip(a);let name=source_move(a)?;
   let c=lib.db.clips.get(runtime_clip)?;
   if c.fps!=30.||crate::original_absolute_pose::frame_count(clip)?!=c.frames.len(){return None}
@@ -528,9 +535,9 @@ edit("src/original_regular_transition.rs",regular)
 # source clocks. The waiting victim is deliberately frozen until PlayAnimation.
 def timing(s):
     s=rep(s,"fn spec_for(name:&str,clip:&str)->Option<Spec>{\n let db=db();\n db.moves.get(&format!(\"{name}|{clip}\"))\n  .or_else(||clip.strip_prefix(\"armed_\").and_then(|c|db.moves.get(&format!(\"{name}|{c}\")))).copied()\n}",
-      "fn spec_for(name:&str,clip:&str)->Option<Spec>{\n let db=db();let clip=clip.strip_prefix(\"boss191_\").unwrap_or(clip);let clip=clip.strip_prefix(\"armed_\").unwrap_or(clip);\n db.moves.get(&format!(\"{name}|{clip}\")).copied()\n}")
+      "fn spec_for(name:&str,clip:&str)->Option<Spec>{\n let db=db();\n db.moves.get(&format!(\"{name}|{clip}\")).or_else(||clip.strip_prefix(\"armed_\").and_then(|c|db.moves.get(&format!(\"{name}|{c}\")))).or_else(||clip.strip_prefix(\"boss191_\").and_then(|c|db.moves.get(&format!(\"{name}|{c}\")))).copied()\n}")
     s=rep(s,"let exact=crate::original_ai_state::spec(name,clip)\n   .or_else(||clip.strip_prefix(\"armed_\").and_then(|c|crate::original_ai_state::spec(name,c)));",
-      "let clip=clip.strip_prefix(\"boss191_\").unwrap_or(clip);let clip=clip.strip_prefix(\"armed_\").unwrap_or(clip);\n  let exact=crate::original_ai_state::spec(name,clip);")
+      "let exact=crate::original_ai_state::spec(name,clip)\n   .or_else(||clip.strip_prefix(\"armed_\").and_then(|c|crate::original_ai_state::spec(name,c)))\n   .or_else(||clip.strip_prefix(\"boss191_\").and_then(|c|crate::original_ai_state::spec(name,c)));")
     anchor="if a.anim.action==Move::Hit{"
     s=rep(s,anchor,"""if matches!(a.anim.action,Move::Throw|Move::Thrown){
   let (_,clip,name)=a.reaction?;
@@ -663,6 +670,8 @@ def throw_damage_patch(s):
     start=s.index("fn source_throw_attack(");end=s.index("\nfn throw_damage",start)
     s=s[:start]+r'''fn source_throw_attack(clip:&str)->Option<&'static crate::physics::Attack>{
   let pair=crate::original_throw_controller::pair_for_clip(clip)?;
+  // Titan owns two authored strike intervals in boss191::pair_tick.
+  if pair.titan{return None}
   crate::physics::named_attack(pair.attacker_name,pair.attack_id?)
  }'''+s[end:]
     return s
@@ -721,7 +730,10 @@ report={"moves_sha256":moves_sha,"rules":rules,"align":align_report,"xml_parse_a
   "Nonstandard child-rig node names outside the original 67-node main rig remain fail-closed",
   "Offset tables owned by a non-null native child model are not fabricated; main-fighter pairs use the verified NativeOwnerAbsent branch",
   "Template definitions absent from the source config are recorded as missing and their conditions are not guessed",
-  "Named ShiftModelNode correction requires a target pose history and is skipped when the source model has no matching standard node"
+  "Named ShiftModelNode correction requires a target pose history and is skipped when the source model has no matching standard node",
+  "If the complete condition graph does not select a move, ordinary eligible non-Titan grabs retain the previously source-bound forward/back pair. Full condition parity is not established."
  ]}
 (R/"analysis/native_complete_throw_controller_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
 print("Completed source-driven throw selection, paired Align bridge, +0x18 seed preservation and Titan interval-end controller.")
+for rule in rules:
+    print("Source throw condition evidence:",json.dumps({k:rule[k] for k in ("name","templates","conditions","template_conditions","missing_templates")},ensure_ascii=False,separators=(",",":")))
