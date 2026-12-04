@@ -105,6 +105,7 @@ assert next(x for x in rules if x["name"]=="ThrowThroughTheBack")["event_frame"]
 assert next(x for x in rules if x["name"]=="TitanThrowForward")["event_frame"]==2
 titan=next(x for x in rules if x["name"]=="TitanThrowForward")
 assert titan["uninterrupt_end"]==85,(titan["uninterrupt_end"],titan["intervals"])
+assert titan["event_frame"]==titan["attacker_first"],(titan["event_frame"],titan["attacker_first"])
 assert len(titan["attack_ids"])>=2,(titan["attack_ids"])
 def walk_condition(c):
     yield c
