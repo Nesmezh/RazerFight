@@ -73,7 +73,10 @@ def rag(s):
 edit("src/ragdoll.rs",rag)
 def core(s):
     s=rep(s,"fn throw_damage(a:&mut Actor,b:&mut Actor,seed:&mut u64){if a.hp>0.&&b.hp>0.&&a.anim.action==Move::Throw&&a.anim.frame()>=20&&!a.anim.connected&&b.anim.action==Move::Thrown{a.anim.connected=true;crate::damage::resolve(a,b,18.,crate::enchant::Source::Unarmed,false,false,false,false,seed);}}",
-             """fn source_throw_attack(clip:&str)->Option<&'static crate::physics::Attack>{
+             """fn source_throw_strike_active(index:i32,rule:&crate::physics::Attack)->bool{
+  crate::original_event_dispatch::imported_active(index,rule.start,rule.end)
+ }
+ fn source_throw_attack(clip:&str)->Option<&'static crate::physics::Attack>{
  let (name,id)=match clip{
   "throw_forward_a"|"armed_throw_forward_a"=>("ThrowForward","424"),
   "throw_through_the_back_a"|"armed_throw_through_the_back_a"=>("ThrowThroughTheBack","426"),
@@ -84,7 +87,8 @@ def core(s):
 fn throw_damage(a:&mut Actor,b:&mut Actor,seed:&mut u64){
  if a.hp<=0.||b.hp<=0.||a.anim.action!=Move::Throw||a.anim.connected||b.anim.action!=Move::Thrown{return;}
  if let Some(rule)=source_throw_attack(a.clip()){
-  if a.anim.frame()<rule.start{return;}
+  let source_index=a.anim.frame() as i32+1;
+  if !source_throw_strike_active(source_index,rule){return;}
   a.anim.connected=true;
   crate::damage::resolve_authored(a,b,rule.damage,crate::enchant::Source::Unarmed,false,false,false,false,Some(rule),seed);
  }else if a.anim.frame()>=20{
@@ -95,6 +99,10 @@ fn throw_damage(a:&mut Actor,b:&mut Actor,seed:&mut u64){
 #[cfg(test)]mod source_throw_attack_tests{
  use super::*;
  #[test]fn original_throw_strike_frames_and_damage(){
+  let rule=source_throw_attack("throw_forward_a").unwrap();
+  assert!(!source_throw_strike_active(25,rule));
+  assert!(source_throw_strike_active(26,rule));
+  assert!(!source_throw_strike_active(27,rule));
   for clip in ["throw_forward_a","armed_throw_forward_a","throw_through_the_back_a","armed_throw_through_the_back_a"]{
    let a=source_throw_attack(clip).unwrap();
    assert_eq!((a.start,a.end,a.damage),(25,25,35.));
@@ -147,7 +155,7 @@ def damage(s):
     return s
 edit("src/damage.rs",damage)
 report={"moves_sha256":hashlib.sha256(moves).hexdigest(),"physical_states":{n:ET.tostring(v,encoding="unicode") for n,v in records.items()},
- "changes":["Native Lying predicate uses original horizontal displacement or physical age without legacy 12-step minimum; legacy timeout failsafe remains","Native ground/lying transitions inspect previous phase rather than cascading in one step","Standard throw strike uses source interval 26 (imported zero-based 25), damage value 0.35 (imported 35), UnarmedDamage and BodyDefense","Flex uses original arena limits","Dropped weapon contact gate includes angular point velocity"],
+ "changes":["Native Lying predicate uses original horizontal displacement or physical age without legacy 12-step minimum; legacy timeout failsafe remains","Native ground/lying transitions inspect previous phase rather than cascading in one step","Standard throw strike uses exact source interval 26 through the shared one-based frame dispatcher (imported zero-based 25), damage value 0.35 (imported 35), UnarmedDamage and BodyDefense","Flex uses original arena limits","Dropped weapon contact gate includes angular point velocity"],
  "limitations":["PhysicalAfterThrow selection, template modifier gates, round result and exact phase event ordering still require native verification; existing mode eligibility and failsafe retained","Paired victim animation start, native alignment and direction selection recorded as XML, not fully executed","Dropped weapon remains a single rigid reconstructed body; chain/flex substeps, reciprocal impulses and source controller inheritance remain reconstructed","CI and Android trajectory comparison pending"]}
 (R/"analysis/source_physics_state_throw_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
 print("Source state/throw rules validated; bound flex arena and angular contact adapter.")
