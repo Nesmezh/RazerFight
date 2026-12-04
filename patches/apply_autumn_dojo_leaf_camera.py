@@ -2603,6 +2603,25 @@ if len(decoded_meshes)==1:
 geometry_status=("source_quad_adapter" if mesh_geometry and mesh_geometry["projection"] else
                  "geometry_decoded_projection_unsupported" if mesh_geometry else "source_mesh_unresolved")
 save(D/"autumn_leaf_mesh.json",{"status":geometry_status,"mesh":mesh_geometry})
+# CI cannot inspect the binary release from the GitHub text connector.
+# Emit the actual decoded mesh evidence, not merely the adapter status.
+# Limit the console output for unexpected meshes; retain full geometry in JSON.
+mesh_console=[]
+for m in decoded_meshes:
+    mesh_console.append({
+        "entry":m["entry"],"path_id":m["path_id"],"name":m["name"],
+        "mesh_sha256":m["mesh_sha256"],"resource_sha256":m["resource_sha256"],
+        "vertex_count":len(m["vertices"]),"uv_count":len(m["uv0"]),
+        "submesh_triangle_counts":[len(t) for t in m["triangles"]],
+        "vertices":m["vertices"][:64],"uv0":m["uv0"][:64],
+        "colors":m["colors"][:64],"normals":m["normals"][:64],
+        "tangents":m["tangents"][:64],
+        "triangles":[t[:128] for t in m["triangles"][:8]],
+        "projection":m["projection"],
+        "truncated":len(m["vertices"])>64 or len(m["triangles"])>8 or any(len(t)>128 for t in m["triangles"])})
+print("AUTUMN_MESH_SOURCE_EVIDENCE:",json.dumps({"status":geometry_status,
+    "candidates":mesh_console,"errors":geometry_errors},ensure_ascii=True,sort_keys=True),flush=True)
+
 # Verify exact original material object, shader object and GLES3 programs.
 # The ordinary mobile and legacy passes both yield the original texture
 # for a white particle, since the original legacy tint is exactly 0.5.
@@ -2794,6 +2813,10 @@ with zipfile.ZipFile(apk) as z:
             quality_errors.append({"entry":entry,"type":type(e).__name__,"error":str(e)})
 quality=quality_candidates[0] if len(quality_candidates)==1 else None
 soft=quality["android_default"]["soft_particles"] if quality and quality["android_default"] else None
+print("AUTUMN_QUALITY_SOURCE_EVIDENCE:",json.dumps({"quality":quality,
+    "candidates":quality_candidates,"errors":quality_errors,"android_default_soft_particles":soft},
+    ensure_ascii=True,sort_keys=True),flush=True)
+
 # The source shader implements the depth variant using eye-space depth.
 # Only the normal pass is connected today; a depth-texture adapter would
 # require the original camera depth mode and the matching Unity depth convention.
