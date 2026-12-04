@@ -475,6 +475,7 @@ def regular(s):
     s=rep(s,"pub(crate) struct Regular{","pub(crate) struct Regular{\n pub(crate) seed_flag18:bool,")
     s=rep(s,"facing:i32,selector:crate::original_orientation_loop::Selector)->Option<Self>{",
       "facing:i32,selector:crate::original_orientation_loop::Selector,pair:Option<crate::original_throw_alignment::Plan>)->Option<Self>{")
+    s=rep(s,"if s.looped||s.no_interpolation||anchor>=N{return None}","if s.looped||(s.no_interpolation&&pair.is_none())||anchor>=N{return None}")
     s=rep(s,"Self::prepare_oriented(clip,s,anchor,current,previous,1,crate::original_orientation_loop::Selector{disabled:true,indices:None})",
       "Self::prepare_oriented(clip,s,anchor,current,previous,1,crate::original_orientation_loop::Selector{disabled:true,indices:None},None)")
     s=rep(s,"let shift=Vec3::new(diff.x,0.,diff.z);",
