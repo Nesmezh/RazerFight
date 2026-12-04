@@ -4429,6 +4429,142 @@ p.write_text(s,encoding="utf-8")
 depth_contract["gpu_bridge"]["home_ui"]="active source-local layer depth adapter; source Z for each particle; actual opaque picture geometry; original cross-layer ZWrite unverified"
 save(D/"autumn_leaf_depth_contract.json",depth_contract)
 
+
+# The common native-depth path has priority over the previously requested
+# source-local adapter. Its inputs are deliberately absent until the native
+# layer caller, actual camera and runtime opaque assignments are verified.
+home_depth_manifest["native_camera"]=None
+home_depth_manifest["native_layer_z"]=None
+home_depth_manifest["native_opaque_assignment_verified"]=False
+save(D/"autumn_home_depth_source.json",home_depth_manifest)
+p=R/"src/autumn_leaf_depth.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"    port_local_depth_enabled:bool,\n    objects:Vec<HomeDepthObject>,",
+    """    port_local_depth_enabled:bool,
+    native_camera:Option<NativeHomeCamera>,
+    native_layer_z:Option<HashMap<usize,f32>>,
+    native_opaque_assignment_verified:bool,
+    objects:Vec<HomeDepthObject>,""")
+s=replace(s,"fn source_home_depth()->&'static HomeDepthSource{",
+r'''/// Only an axis-aligned original orthographic camera is eligible for
+/// this depth-only UI bridge. General camera rotations require the full
+/// native 3D picture and particle vertex positions instead.
+#[derive(Clone,Deserialize)]
+struct NativeHomeCamera{
+    world_to_local:[[f32;4];4],
+    near_clip:f32,
+    far_clip:f32,
+    orthographic:bool,
+    runtime_verified:bool,
+}
+impl NativeHomeCamera{
+    fn endpoints(&self)->Option<(f32,f32)>{
+        let r=self.world_to_local[2];
+        if !self.runtime_verified||!self.orthographic||
+            !self.world_to_local.iter().flatten().all(|v|v.is_finite())||
+            r[0]!=0.||r[1]!=0.||r[2].abs()!=1.||
+            !self.near_clip.is_finite()||!self.far_clip.is_finite()||
+            self.far_clip<=self.near_clip{return None;}
+        Some((self.far_clip,self.near_clip))
+    }
+    fn eye(&self,layer_z:f32,local_z:f32)->Option<f32>{
+        let (far,near)=self.endpoints()?;
+        let row=self.world_to_local[2];
+        // Positive source camera local Z is forward in Unity.
+        let eye=row[2]*(layer_z+local_z)+row[3];
+        (eye.is_finite()&&eye>=near&&eye<=far).then_some(eye)
+    }
+}
+fn source_home_depth()->&'static HomeDepthSource{''')
+# Prefer the verified complete frame to the temporary local-layer material.
+s=replace(s,"    if matches!((key.0,key.1),(0,2)|(1,2)){\n        if let Some(layer)=frame.port_layers.get(&key.0){",
+"""    if !frame.source_opaque_verified&&matches!((key.0,key.1),(0,2)|(1,2)){
+        if let Some(layer)=frame.port_layers.get(&key.0){""")
+s=replace(s,"    if !source.port_local_depth_enabled{frame.port_layers.clear();return;}\n    let Ok(window)=windows.single()else{frame.port_layers.clear();return;};",
+"""    let Ok(window)=windows.single()else{*frame=HomeDepthFrame::default();return;};""")
+s=replace(s,"    if size.x==0||size.y==0{frame.port_layers.clear();return;}\n    let Some(inv)=source_inv_fade().filter(|v|*v>0.)else{frame.port_layers.clear();return;};",
+r'''    if size.x==0||size.y==0{*frame=HomeDepthFrame::default();return;}
+    // Attempt the exact source contract first. Do not mix buffers from
+    // different camera conventions or publish a partially resolved list.
+    let native=(||{
+        if !source.opaque_draw_list_verified||!source.native_opaque_assignment_verified{return None;}
+        let camera=source.native_camera.as_ref()?;
+        let (far,near)=camera.endpoints()?;
+        let layer_z=source.native_layer_z.as_ref()?;
+        let mut particles=HashMap::new();
+        for (leaf,vis) in leaves.iter(){
+            let key=leaf.source_slot();
+            if key.1!=2||*vis==Visibility::Hidden{continue;}
+            let eye=camera.eye(*layer_z.get(&key.0)?,leaf.source_z())?;
+            particles.insert(key,eye);
+        }
+        let mut triangles=Vec::new();
+        for row in source.objects.iter().filter(|r|r.opaque_quad_verified){
+            let mut candidates=decorations.iter().filter(|(d,_,_,_)|(d.layer,d.index)==(row.layer,row.index));
+            let (_,node,tr,visible)=candidates.next()?;
+            if candidates.next().is_some(){return None;}
+            if !visible.get(){continue;}
+            let eye=camera.eye(*layer_z.get(&row.layer)?,row.local_z)?;
+            triangles.extend(home_clip_quad(node.size(),tr,size,(far-eye)/(far-near))?);
+        }
+        if !valid_opaque_triangles(&triangles){return None;}
+        let image=match frame.capture.as_ref().filter(|r|r.size==size){
+            Some(old)=>old.image.clone(),
+            None=>allocate_depth_copy(size,&mut images)?,
+        };
+        Some((LeafDepthCapture{image,size,eye_at_zero:far,eye_at_one:near,
+            runtime_soft:true,camera_verified:true},particles,triangles))
+    })();
+    if let Some((capture,particles,triangles))=native{
+        frame.port_layers.clear();
+        frame.capture=Some(capture);
+        frame.particle_eye=particles;
+        frame.opaque_clip_triangles=triangles;
+        frame.source_opaque_verified=true;
+        frame.source_eye_units_verified=true;
+        return;
+    }
+    frame.capture=None;
+    frame.particle_eye.clear();
+    frame.opaque_clip_triangles.clear();
+    frame.source_opaque_verified=false;
+    frame.source_eye_units_verified=false;
+    if !source.port_local_depth_enabled{frame.port_layers.clear();return;}
+    let Some(inv)=source_inv_fade().filter(|v|*v>0.)else{frame.port_layers.clear();return;};''')
+s=replace(s,"        for layer in frame.port_layers.values(){\n            let capture=&layer.capture;\n            let vertices=&layer.triangles;",
+r'''        let unified=frame.capture.as_ref().filter(|c|c.camera_verified&&c.runtime_soft&&
+            frame.source_opaque_verified&&frame.source_eye_units_verified)
+            .map(|c|(c,&frame.opaque_clip_triangles));
+        for (capture,vertices) in unified.into_iter().chain(
+            frame.port_layers.values().map(|layer|(&layer.capture,&layer.triangles))){
+''')
+s+=r'''
+#[cfg(test)]mod native_home_camera_depth_tests{
+    use super::*;
+    fn camera()->NativeHomeCamera{
+        NativeHomeCamera{world_to_local:[[1.,0.,0.,0.],[0.,1.,0.,0.],
+            [0.,0.,1.,20.],[0.,0.,0.,1.]],near_clip:0.3,far_clip:100.,
+            orthographic:true,runtime_verified:true}
+    }
+    #[test]fn absolute_eye_depth_preserves_layer_separation(){
+        let c=camera();
+        assert_eq!(c.eye(3.,-0.25),Some(22.75));
+        assert_eq!(c.eye(1.,-0.25),Some(20.75));
+        assert_eq!(c.endpoints(),Some((100.,0.3)));
+    }
+    #[test]fn rejects_unverified_nonorthographic_or_nonaxial_camera(){
+        let mut c=camera();c.runtime_verified=false;
+        assert!(c.eye(3.,0.).is_none());
+        c.runtime_verified=true;c.orthographic=false;
+        assert!(c.eye(3.,0.).is_none());
+        c.orthographic=true;c.world_to_local[2][0]=0.1;
+        assert!(c.eye(3.,0.).is_none());
+    }
+}
+'''
+p.write_text(s,encoding="utf-8")
+depth_contract["gpu_bridge"]["home_native_depth"]="single shared GPU buffer and original camera world-to-local depth row; requires actual verified layer Z, camera runtime and complete opaque assignment; no guessed inputs"
+save(D/"autumn_leaf_depth_contract.json",depth_contract)
+
 native["leaf_generator"]["renderer"].update({
  "parent_transform":"original parenting and local depth sequence verified; exact source emitter placement and rounded non-scaling parent offsets now used in the shared sampler and practice camera bridge",
  "quality_report":"analysis/autumn_leaf_mesh_report.json",
