@@ -272,7 +272,7 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
    if let Some(want)=get("Value"){v==(want=="Toward"||want=="Forward")}else{v}},
   "CurrentAnimation"=>{let actor=actor_for(get("Player")?,a,b)?;let expected=get("Name").or(get("Animation")).or(get("Value"))?;crate::physics::source_move(actor)==Some(expected)},
   "ModExists"=>{let n=get("Name")?;let ns=get("Namespace").unwrap_or(crate::original_mod_namespace::TITAN_NAMESPACE);if n=="MOD_TITAN"{titan}else{actor_for(get("Player").unwrap_or("Me"),a,b)?.status.native_mod_namespace.exists(ns,n)}},
-  "Item"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let subtype=get("SubType")?;match get("Type")?{
+  "Item"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let subtype=get("SubType").or(get("Name")).or(get("Value"))?;match get("Type")?{
    "Weapon"=>actor.weapon_id==subtype||crate::equipment::family(actor)==subtype,
    "Magic"=>actor.magic_id==subtype,"Ranged"=>actor.ranged_id==subtype,
    "Armor"=>actor.armor_id==subtype,"Helm"=>actor.helm_id==subtype,_=>return None}},
@@ -280,8 +280,8 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
   "Player"=>{let n=get("Number")?.parse::<usize>().ok()?;n==owner_number},
   "Perk"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;actor.enchants.iter().any(|x|x.id==get("Name")?)},
   "Distance"=>{let axis=get("Axis").unwrap_or("X");let d=match axis{"X"=>(a.x-b.x).abs(),"Y"=>(a.motion.elevation-b.motion.elevation).abs(),_=>return None};
-   let min=get("Min").and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::NEG_INFINITY);
-   let max=get("Max").and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::INFINITY);d>=min&&d<=max},
+   let min=get("Min").or(get("MinDistance")).and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::NEG_INFINITY);
+   let max=get("Max").or(get("MaxDistance")).and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::INFINITY);d>=min&&d<=max},
   "RoundStage"=>get("Name")==Some("Fight"),
   "Bullets"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let min=get("Min").and_then(|x|x.parse::<u32>().ok()).unwrap_or(0);let max=get("Max").and_then(|x|x.parse::<u32>().ok()).unwrap_or(u32::MAX);actor.ammo>=min&&actor.ammo<=max},
   "CurrentInterval"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let name=get("Name").or(get("ID"))?;let movement=crate::physics::source_move(actor)?;let clip=crate::physics::source_data_clip(actor);let key=format!("{movement}|{clip}");let frame=crate::physics::sampled_move_frame(actor).unwrap_or(actor.anim.frame() as f32).floor().max(0.) as usize+1;
