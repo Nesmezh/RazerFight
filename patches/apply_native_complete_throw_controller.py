@@ -396,8 +396,9 @@ def edit(path,fn):
 
 # Explicitly carry the native +0x18 seed flag into the working-list operation.
 def entry(s):
-    return rep(s,"pub(crate) fn translate_frames(frames:&mut [Vec<Vec3>],flag18:bool,shift:Vec3){",
+    s=rep(s,"pub(crate) fn translate_frames(frames:&mut [Vec<Vec3>],flag18:bool,shift:Vec3){",
       "pub(crate) fn translate_pose_frames<const N:usize>(frames:&mut [[Vec3;N]],flag18:bool,shift:Vec3){for f in frames.iter_mut().skip(if flag18{2}else{0}){for p in f.iter_mut(){*p+=shift;}}}\npub(crate) fn translate_frames(frames:&mut [Vec<Vec3>],flag18:bool,shift:Vec3){")
+    return rep(s,"#[cfg(test)]mod tests{","#[cfg(test)]mod tests{\n #[test]fn native_flag18_preserves_the_two_seed_frames(){let mut frames=[[Vec3::ZERO;3];4];translate_pose_frames(&mut frames,true,Vec3::new(1.,2.,3.));assert_eq!(frames[0][0],Vec3::ZERO);assert_eq!(frames[1][2],Vec3::ZERO);assert_eq!(frames[2][1],Vec3::new(1.,2.,3.));assert_eq!(frames[3][0],Vec3::new(1.,2.,3.));}\n #[test]fn native_flag18_disabled_translates_the_complete_buffer(){let mut frames=[[Vec3::ZERO;3];4];translate_pose_frames(&mut frames,false,Vec3::new(1.,0.,0.));assert!(frames.iter().all(|f|f.iter().all(|p|p.x==1.)));}")
 edit("src/original_entry_alignment.rs",entry)
 
 # Add a per-actor pair plan and expose the model vectors used by native selectors.
