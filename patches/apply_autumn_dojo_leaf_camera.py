@@ -4254,6 +4254,21 @@ print("AUTUMN_HOME_MATERIAL_LITERAL_EVIDENCE:",json.dumps(material_literals[:80]
     ensure_ascii=True,sort_keys=True),flush=True)
 del metadata
 
+# Record every explicit native material override request, including the
+# foreground pixel outside the previous background-only depth inventory.
+# IsOpaque requests a factory material, not proof of camera depth writes.
+opaque_route_words={0x312df3c:"391dfc97", 0x312df40:"20020036", 0x312df48:"c06cff97", 0x312df58:"83db2894", 0x312df70:"666bff97", 0x312df80:"88db2894"}
+for pc,word in opaque_route_words.items():
+    assert native_bytes(pc,4,True).hex()==word,hex(pc)
+opaque_requests=[{"layer":li,"index":oi,"name":obj.get("ClassName"),
+    "attribute":obj.get("IsOpaque"),"factory":"0x3108d08",
+    "shader_assignment_verified":False,"camera_depth_eligible":None}
+    for li,layer in enumerate(ET.parse(xml).getroot().findall("Layer"))
+    for oi,obj in enumerate(layer) if obj.tag=="Image" and obj.get("IsOpaque")=="1"]
+assert [(o["layer"],o["index"],o["name"]) for o in opaque_requests]==[(0,0,"background_1"),(3,13,"pixel_1")]
+home_depth_manifest["native_opaque_requests"]=opaque_requests
+home_depth_evidence["native_opaque_material_route"]={"instructions":{hex(pc):word for pc,word in opaque_route_words.items()},
+    "requests":opaque_requests,"runtime_assignment_verified":False}
 del elf
 print("AUTUMN_HOME_NATIVE_DEPTH_CALLS:",json.dumps(native_depth_calls,sort_keys=True),flush=True)
 home_depth_evidence["native_depth_calls"]=native_depth_calls
@@ -4658,12 +4673,17 @@ s=replace(s,"    port_local_depth_enabled:bool,\n    objects:Vec<HomeDepthObject
     native_camera:Option<NativeHomeCamera>,
     native_layer_z:Option<HashMap<usize,f32>>,
     #[serde(default)] native_layer_constructor_z:HashMap<usize,i32>,
+    #[serde(default)] native_opaque_requests:Vec<NativeOpaqueRequest>,
     native_opaque_assignment_verified:bool,
     objects:Vec<HomeDepthObject>,""")
 s=replace(s,"fn source_home_depth()->&'static HomeDepthSource{",
 r'''/// Only an axis-aligned original orthographic camera is eligible for
 /// this depth-only UI bridge. General camera rotations require the full
 /// native 3D picture and particle vertex positions instead.
+#[derive(Clone,Deserialize)]
+struct NativeOpaqueRequest{
+    layer:usize,index:usize,name:String,shader_assignment_verified:bool,camera_depth_eligible:Option<bool>,
+}
 #[derive(Clone,Deserialize)]
 struct NativeHomeCamera{
     world_to_local:[[f32;4];4],
@@ -4703,6 +4723,11 @@ r'''    if size.x==0||size.y==0{*frame=HomeDepthFrame::default();return;}
     // different camera conventions or publish a partially resolved list.
     let native=(||{
         if !source.opaque_draw_list_verified||!source.native_opaque_assignment_verified{return None;}
+        // Every requested override must be classified before sharing depth.
+        for request in &source.native_opaque_requests{
+            if !request.shader_assignment_verified||request.camera_depth_eligible.is_none(){return None;}
+            if request.camera_depth_eligible==Some(true)&&!source.objects.iter().any(|o|o.layer==request.layer&&o.index==request.index&&o.opaque_quad_verified){return None;}
+        }
         let camera=source.native_camera.as_ref()?;
         let (far,near)=camera.endpoints()?;
         let layer_z=source.native_layer_z.as_ref()?;
@@ -4760,6 +4785,12 @@ s+=r'''
         NativeHomeCamera{world_to_local:[[1.,0.,0.,0.],[0.,1.,0.,0.],
             [0.,0.,1.,20.],[0.,0.,0.,1.]],near_clip:0.3,far_clip:100.,
             orthographic:true,runtime_verified:true}
+    }
+    #[test]fn original_opaque_requests_are_not_depth_proof(){
+        let source=source_home_depth();
+        let requests:Vec<_>=source.native_opaque_requests.iter().map(|r|(r.layer,r.index,r.name.as_str())).collect();
+        assert_eq!(requests,vec![(0,0,"background_1"),(3,13,"pixel_1")]);
+        assert!(source.native_opaque_requests.iter().all(|r|!r.shader_assignment_verified&&r.camera_depth_eligible.is_none()));
     }
     #[test]fn original_constructor_z_sequence(){
         let source=source_home_depth();
