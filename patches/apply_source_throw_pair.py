@@ -65,6 +65,9 @@ fn begin_throw(a:&mut Actor,b:&mut Actor){
  a.react(Move::Throw,Some((attacker_clip,attacker_name)));a.anim.tick=((attacker_first-1)*2) as u32;
  b.react(Move::Thrown,Some((victim_clip,"ThrowWait")));
  b.facing=-a.facing;b.x=(a.x+a.facing*45.).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);
+ // The source PlayAnimation frame equals the attacker's FirstFrame. Dispatch
+ // it on entry, before either actor advances its newly selected source clock.
+ throw_pair_trigger(a,b);
 }
 fn source_pair_event_due(index:i32,event_frame:usize)->bool{
  crate::original_event_dispatch::frame_event(0,event_frame as i32,index,true)
@@ -94,7 +97,8 @@ fn throw_pair_trigger(a:&mut Actor,b:&mut Actor){
   a.weapon=Weapon::Fists;a.x=0.;a.facing=1.;b.x=30.;b.facing=1.;
   begin_throw(a,b);
   assert_eq!(a.clip(),"throw_forward_a");assert_eq!(b.clip(),"throw_forward_v");
-  assert_eq!(a.anim.tick,2);assert_eq!(b.anim.tick,0);assert_eq!(b.reaction.unwrap().2,"ThrowWait");
+  assert_eq!(a.anim.tick,2);
+  assert_eq!(b.reaction.unwrap().2,"ThrowForwardV");assert_eq!(b.anim.tick,4);
   throw_pair_trigger(a,b);
   assert_eq!(b.reaction.unwrap().2,"ThrowForwardV");assert_eq!(b.anim.tick,4);
  }
@@ -103,9 +107,10 @@ fn throw_pair_trigger(a:&mut Actor,b:&mut Actor){
   a.weapon=Weapon::Fists;a.x=0.;a.facing=1.;b.x=30.;b.facing=-1.;
   begin_throw(a,b);
   assert_eq!(a.clip(),"throw_through_the_back_a");assert_eq!(b.clip(),"throw_through_the_back_v");
-  assert_eq!(a.anim.tick,4);assert_eq!(b.anim.tick,0);
-  a.anim.tick=2;throw_pair_trigger(a,b);assert_eq!(b.reaction.unwrap().2,"ThrowWait");
-  a.anim.tick=4;throw_pair_trigger(a,b);assert_eq!(b.reaction.unwrap().2,"ThrowThroughTheBackV");assert_eq!(b.anim.tick,12);
+  assert_eq!(a.anim.tick,4);
+  assert_eq!(b.reaction.unwrap().2,"ThrowThroughTheBackV");assert_eq!(b.anim.tick,12);
+  a.anim.tick=2;throw_pair_trigger(a,b);assert_eq!(b.reaction.unwrap().2,"ThrowThroughTheBackV");
+  a.anim.tick=4;throw_pair_trigger(a,b);assert_eq!(b.anim.tick,12);
  }
  #[test]fn armed_back_pair_uses_armed_source_clips(){
   let mut f=Fight::default();let [a,b]=&mut f.actors;
@@ -113,7 +118,8 @@ fn throw_pair_trigger(a:&mut Actor,b:&mut Actor){
   begin_throw(a,b);
   assert_eq!(a.clip(),"armed_throw_through_the_back_a");
   assert_eq!(b.clip(),"armed_throw_through_the_back_v");
-  assert_eq!(a.anim.tick,4);throw_pair_trigger(a,b);assert_eq!(b.anim.tick,12);
+  assert_eq!(a.anim.tick,4);assert_eq!(b.anim.tick,12);
+  assert_eq!(b.reaction.unwrap().2,"ThrowThroughTheBackV");
  }
 }
 '''
@@ -124,7 +130,7 @@ if report.is_file():
     d=json.loads(report.read_text(encoding="utf-8"))
     d["changes"].append("Paired throw clips selected from source Direction condition; victim animation starts on exact original PlayAnimation frame 2 or 3")
     d["changes"].append("Throw and Thrown pair members now use the shared original FirstFrame/MidFrames reaction clock; ThrowWait remains frozen and no longer advances on a compatibility tick")
-    d["changes"].append("PlayAnimation dispatch uses the original exact one-based frame event, not a late >= threshold")
+    d["changes"].append("PlayAnimation dispatch uses the original exact one-based frame event on pair entry, before either source clock advances")
     d["limitations"]=[x for x in d["limitations"] if not x.startswith("Paired victim animation start")]
     d["limitations"].append("Native Align transforms, complete throw-selection condition graph, and Titan-specific pair controller remain unresolved")
     report.write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding="utf-8")
