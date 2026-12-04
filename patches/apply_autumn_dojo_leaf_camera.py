@@ -3901,7 +3901,7 @@ def render_queue(tag,override):
     if isinstance(override,int) and override>=0:return override
     if not isinstance(tag,str):return None
     import re
-    match=re.fullmatch(r"(Background|Geometry|AlphaTest|Transparent|Overlay)([+-]\\d+)?",tag,re.I)
+    match=re.fullmatch(r"(Background|Geometry|AlphaTest|Transparent|Overlay)([+-]\d+)?",tag,re.I)
     if not match:
         return int(tag) if tag.isdecimal() else None
     base={"background":1000,"geometry":2000,"alphatest":2450,"transparent":3000,"overlay":4000}
