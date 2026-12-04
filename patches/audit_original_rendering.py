@@ -197,6 +197,96 @@ def native_icall_refs(n, rows):
                 for row in by_address[int(address[i])]:
                     row["references"].append({"pc":hex(int(pc[i])),"kind":"adjacent ADRP+ADD"})
 
+def engine_pointer_slots(blob,segments,targets):
+    """Exact raw pointer and ELF RELA relative relocation evidence only."""
+    slots={}
+    def add(address,target,kind):
+        if target in targets:
+            slots.setdefault(address,set()).add((target,kind))
+    wanted=np.asarray(sorted(targets),dtype=np.uint64)
+    for off,va,size,flags in segments:
+        if flags&1:continue
+        aligned=(-va)%8
+        words=np.frombuffer(blob,dtype="<u8",offset=off+aligned,count=max(0,(size-aligned)//8))
+        for i in np.flatnonzero(np.isin(words,wanted)).tolist():
+            add(va+aligned+8*i,int(words[i]),"raw_pointer_candidate")
+    # SHT_RELA, R_AARCH64_RELATIVE. Android packed relocations are
+    # not treated as ordinary RELA; report their presence separately.
+    shoff=struct.unpack_from("<Q",blob,40)[0]
+    shentsize,shnum=struct.unpack_from("<HH",blob,58)
+    relocation_sections=[]
+    if shoff and shentsize>=64:
+        for i in range(shnum):
+            _,typ,_,_,off,size,_,_,_,entsize=struct.unpack_from("<IIQQQQIIQQ",blob,shoff+i*shentsize)
+            if typ in (4,9,19,0x60000001,0x60000002):
+                relocation_sections.append({"type":hex(typ),"size":size,"entry_size":entsize})
+            if typ!=4 or entsize!=24 or off+size>len(blob):continue
+            for address,info,addend in struct.iter_unpack("<QQq",blob[off:off+size-size%24]):
+                if info==1027:add(address,addend,"R_AARCH64_RELATIVE")
+    return slots,relocation_sections
+
+def engine_depth_indirect_refs(n, rows, cs):
+    # Find addresses held in relocation slots or literal pointer tables,
+    # then exact references to those addresses. Do not equate xrefs with
+    # actual camera-depth generation.
+    targets={int(r["va"],16) for r in rows}
+    slots,sections=engine_pointer_slots(n.elf,n.segments,targets)
+    lookup={}
+    for address,values in slots.items():
+        lookup[address]=[{"target":hex(t),"kind":k} for t,k in sorted(values)]
+    all_addresses=targets|set(slots)
+    wanted=np.asarray(sorted(all_addresses),dtype=np.int64)
+    refs=[]
+    for off,va,size,flags in n.segments:
+        if not flags&1:continue
+        words=np.frombuffer(n.elf,dtype="<u4",count=size//4,offset=off)
+        # Match ADRP followed by ADD or unsigned 64-bit LDR within a
+        # short window. For nonadjacent pairs, disassemble intervening
+        # instructions and reject any control transfer or register write.
+        for begin in range(0,len(words),1024*1024):
+            chunk=words[begin:min(len(words),begin+1024*1024+6)]
+            aidx=np.flatnonzero((chunk[:min(1024*1024,len(chunk))]&0x9f000000)==0x90000000)
+            av=chunk[aidx]
+            pc=va+(begin+aidx.astype(np.int64))*4
+            imm=(((av>>5)&0x7ffff)<<2|((av>>29)&3)).astype(np.int64)
+            imm=np.where(imm>=0x100000,imm-0x200000,imm)
+            page=(pc&~0xfff)+(imm<<12)
+            for distance in range(1,7):
+                valid=aidx+distance<len(chunk)
+                ix=np.flatnonzero(valid)
+                if not len(ix):continue
+                b=chunk[aidx[ix]+distance]
+                add=(b&0xffc00000)==0x91000000
+                ldr=(b&0xffc00000)==0xf9400000
+                match=(add|ldr)&((av[ix]&31)==((b>>5)&31))
+                effective=page[ix]+(((b>>10)&0xfff).astype(np.int64)*np.where(ldr,8,1))
+                for j in np.flatnonzero(match&np.isin(effective,wanted)).tolist():
+                    k=ix[j];start=int(pc[k]);address=int(effective[j])
+                    if ldr[j] and address not in slots:continue
+                    reg=int(av[k]&31)
+                    raw=n.elf[off+start-va:off+start-va+4*(distance+1)]
+                    ins=list(cs.disasm(raw,start))
+                    if len(ins)!=distance+1:continue
+                    safe=True
+                    for mid in ins[1:-1]:
+                        if mid.mnemonic.startswith(("b","cb","tb","ret","eret")):
+                            safe=False;break
+                        try:
+                            _,written=mid.regs_access()
+                            names={mid.reg_name(v) for v in written}
+                        except Exception:
+                            safe=False;break
+                        if {"x"+str(reg),"w"+str(reg)}&names:safe=False;break
+                    if not safe:continue
+                    refs.append({"pc":hex(start),"address":hex(address),
+                        "kind":"ADRP+LDR" if ldr[j] else "ADRP+ADD",
+                        "distance":distance,"slot_targets":lookup.get(address,[]),
+                        "instructions":[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in ins]})
+    return {"pointer_slots":[{"address":hex(a),"targets":v} for a,v in sorted(lookup.items())],
+        "relocation_sections":sections,"references":refs,
+        "limitations":["Raw pointers are candidates; packed relocations are not decoded.",
+            "Static string references do not establish an executed camera-depth branch."]}
+
 def collect_native(z, out):
     meta=[n for n in z.namelist() if n.endswith("/global-metadata.dat")]
     assert len(meta)==1
@@ -307,7 +397,7 @@ def collect_native(z, out):
     unity_view=SimpleNamespace(elf=unity,segments=unity_segments)
     unity_depth_refs=[]
     for token in (b"_CameraDepthTexture",b"SOFTPARTICLES_ON",b"softParticles"):
-        for match in re.finditer(re.escape(token)+b"\x00",unity):
+        for match in re.finditer(re.escape(token),unity):
             offset=match.start()
             addr=next((va+offset-off for off,va,size,_ in unity_segments if off<=offset and match.end()<=off+size),None)
             if addr is not None:
@@ -322,6 +412,19 @@ def collect_native(z, out):
                     raw=unity[off+start-va:off+start-va+0x100]
                     ref["assembly"]=[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in n.cs.disasm(raw,start)]
                     break
+    # Keep both exact substring occurrences and data-pointer routes. Capstone
+    # detail mode supplies the register-clobber checks for separated pairs.
+    detail_cs=Cs(CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN)
+    detail_cs.detail=True
+    indirect=engine_depth_indirect_refs(unity_view,unity_depth_refs,detail_cs)
+    for ref in indirect["references"]:
+        pc=int(ref["pc"],16)
+        start=pc-0x60
+        for off,va,size,flags in unity_segments:
+            if flags&1 and va<=start and start+0x180<=va+size:
+                raw=unity[off+start-va:off+start-va+0x180]
+                ref["context"]=[f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in n.cs.disasm(raw,start)]
+                break
     depth_tokens={}
     for label,blob in (("il2cpp",n.elf),("unity",unity),("metadata",n.metadata)):
         depth_tokens[label]={}
@@ -331,7 +434,7 @@ def collect_native(z, out):
     report={"native_sha256":NATIVE_SHA,"metadata_sha256":METADATA_SHA,"regions":regions,"callers":callers,
         "il2cpp_icall_strings":icalls,"unity_sha256":sha(unity),"unity_icall_strings":unity_strings,
         "layer_dispatch_trace":trace,"material_wrapper_candidates":wrapper_trace,"depth_token_occurrences":depth_tokens,
-        "layer_z_rule":layer_z_rule,"unity_depth_refs":unity_depth_refs,
+        "layer_z_rule":layer_z_rule,"unity_depth_refs":unity_depth_refs,"unity_depth_indirect":indirect,
         "opaque_material_route":opaque_route,"opaque_factory_trace":factory_trace,
         "limitations":["Disassembly windows without known method length are not complete functions.",
                        "Direct BL/B callers, adjacent metadata literal loads and internal-call string references; no inferred runtime assignment."]}
@@ -349,6 +452,8 @@ def collect_native(z, out):
     emit("RF_OPAQUE_MATERIAL_ROUTE",opaque_route)
     for row in factory_trace:emit("RF_OPAQUE_FACTORY_TARGET",row)
     emit("RF_UNITY_DEPTH_REFS",unity_depth_refs)
+    emit("RF_UNITY_DEPTH_POINTERS",{k:v for k,v in indirect.items() if k!="references"})
+    for row in indirect["references"]:emit("RF_UNITY_DEPTH_XREF",row)
     return report
 
 def decode_camera(entry, cam, objects):
