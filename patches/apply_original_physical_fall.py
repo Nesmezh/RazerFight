@@ -877,10 +877,97 @@ pub(crate) fn advance_with_landing_gate(a:&mut Actor,first_half:bool,lib:&Librar
   // The host KO controller cannot animate a zero-health fighter getting up.
   if a.hp>0.&&ready{recover(a,lib,r,first_half);}else{a.motion.ragdoll=Some(r);}""",
         "gate live native recovery by original round and modifier predicates")
-    return s
+    # Reuse the already imported native arena Wall/Width in the existing
+    # standard movement adapter. Compute bounds before borrowing MotionState.
+    # Do not infer native camera restrictions or special boss movement rules.
+    s = replace_once(s,
+        "pub(crate) fn set_physical_arena(a:&mut Actor,arena:&str){",
+        """pub(crate) fn clamp_arena_x(a:&Actor,x:f32)->f32{
+ let [left,right]=arena_bounds(a);x.clamp(left,right)
+}
+pub(crate) fn set_physical_arena(a:&mut Actor,arena:&str){""",
+        "shared original arena X clamp")
+    s = replace_once(s,
+        "if let Some(r)=&mut a.motion.ragdoll{if r.native_physical(){r.set_native_bounds(bounds);}}",
+        "if let Some(r)=&mut a.motion.ragdoll{r.set_native_bounds(bounds);}",
+        "refresh source bounds for existing body solvers")
+    s = replace_once(s,
+        "pub(crate) fn advance_with_landing_gate(a:&mut Actor,first_half:bool,lib:&Library,landing_allowed:bool,round_defeat:bool,round_timeout:bool){",
+        """pub(crate) fn advance_with_landing_gate(a:&mut Actor,first_half:bool,lib:&Library,landing_allowed:bool,round_defeat:bool,round_timeout:bool){
+ let [arena_left,arena_right]=arena_bounds(a);""",
+        "capture source arena before updating motion state")
+    for old in ("(a.x+delta*a.facing+a.push*DT+shift)", "(a.x+root_remaining)"):
+        s = replace_once(s,old+".clamp(-ragdoll::WALL,ragdoll::WALL)",
+            old+".clamp(arena_left,arena_right)", "source arena movement: "+old)
+    for old in ("(r.anchor(back).x-target.points[anchor][0]*a.facing)",
+                "(target_x+root)", "(from[pivot].x-target[pivot].x)"):
+        s = replace_once(s,old+".clamp(-ragdoll::WALL,ragdoll::WALL)",
+            "clamp_arena_x(a,"+old[1:-1]+")", "source arena recovery: "+old)
+    s = replace_once(s,
+        "if !native_throw{r.kick(point,vector+extra,dir);}",
+        "r.set_native_bounds(a.motion.physical_arena);if !native_throw{r.kick(point,vector+extra,dir);}",
+        "retain arena bounds for fallback body simulation")
+    s = replace_once(s,
+        "ragdoll::stabilize_recovery(&mut p,&blend.from,&target,blend.progress());",
+        "ragdoll::stabilize_recovery(&mut p,&blend.from,&target,blend.progress(),[arena_left,arena_right]);",
+        "keep legacy recovery projection inside the same arena")
+    for actor,coord in (("a","a.x-sign*shift"),("b","b.x+sign*shift"),
+                        ("a","ax-sign*right"),("b","bx+sign*left")):
+        s = replace_once(s,"("+coord+").clamp(-420.,420.)",
+            "clamp_arena_x("+actor+","+coord+")", "source arena separation: "+coord)
+    return s+r'''
+#[cfg(test)]mod source_body_arena_tests{
+ use super::*;
+ #[test]fn source_arena_clamps_preserve_positions_outside_old_420_limit(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  set_physical_arena(&mut a,"dojo");
+  assert_eq!(arena_bounds(&a),[-680.,680.]);
+  assert_eq!(clamp_arena_x(&a,600.),600.);
+  assert_eq!(clamp_arena_x(&a,-700.),-680.);
+  assert_eq!(clamp_arena_x(&a,700.),680.);
+  set_physical_arena(&mut a,"bamboo_grove");
+  assert_eq!(clamp_arena_x(&a,700.),700.);
+  set_physical_arena(&mut a,"");
+  assert_eq!(arena_bounds(&a),[-ragdoll::WALL,ragdoll::WALL]);
+ }
+}
+'''
 edit("src/physics.rs", physics)
 
 def landing_ragdoll(s):
+    s = replace_once(s,
+        "fn physical_bounds(&self)->[f32;2]{if self.native_physical{self.native_bounds.unwrap_or([-WALL,WALL])}else{[-WALL,WALL]}}",
+        "fn physical_bounds(&self)->[f32;2]{self.native_bounds.filter(|b|b[0].is_finite()&&b[1].is_finite()&&b[0]<b[1]).unwrap_or([-WALL,WALL])}",
+        "use one source arena for native and compatibility body coordinates")
+    s = replace_once(s,
+        "fn boundaries(points: &mut [Vec3;N], grounded: &mut [bool;N], walled: &mut [bool;N]) {",
+        "fn boundaries(points: &mut [Vec3;N], grounded: &mut [bool;N], walled: &mut [bool;N], bounds:[f32;2]) {",
+        "pass source bounds to compatibility contact projection")
+    s = replace_once(s,"let dx=p.x.clamp(-WALL+c.radius,WALL-c.radius)-p.x;",
+        "let radius=c.radius.min((bounds[1]-bounds[0])*0.5);let dx=p.x.clamp(bounds[0]+radius,bounds[1]-radius)-p.x;",
+        "retain compatibility contact radius with source wall coordinates")
+    s = replace_once(s,"let d=data(); let r=rig(); let com0=self.points[d.com];let backup=self.points;",
+        "let body_bounds=self.physical_bounds();let d=data(); let r=rig(); let com0=self.points[d.com];let backup=self.points;",
+        "capture body bounds before mutably borrowing node positions")
+    s = replace_once(s,"derived(&mut self.points);boundaries(&mut self.points,&mut floor,&mut walls);}",
+        "derived(&mut self.points);boundaries(&mut self.points,&mut floor,&mut walls,body_bounds);}",
+        "use source walls in compatibility constraint iterations")
+    s = replace_once(s,
+        "let mut floor=[false;N];let mut walls=[false;N]; boundaries(&mut self.points,&mut floor,&mut walls);derived(&mut self.points);",
+        "let bounds=self.physical_bounds();let mut floor=[false;N];let mut walls=[false;N]; boundaries(&mut self.points,&mut floor,&mut walls,bounds);derived(&mut self.points);",
+        "preserve source walls during compatibility body contact")
+    s = replace_once(s,"pub fn stabilize_recovery(p:&mut [Vec3;N],from:&[Vec3;N],to:&[Vec3;N],u:f32){",
+        "pub fn stabilize_recovery(p:&mut [Vec3;N],from:&[Vec3;N],to:&[Vec3;N],u:f32,bounds:[f32;2]){",
+        "source walls for compatibility recovery blend")
+    s = replace_once(s,
+        """let wall=WALL-c.radius;
+            let lo=(-wall).min(a.x)*(1.-w)+(-wall).min(b.x)*w;
+            let hi=wall.max(a.x)*(1.-w)+wall.max(b.x)*w;""",
+        """let radius=c.radius.min((bounds[1]-bounds[0])*0.5);
+            let left=bounds[0]+radius;let right=bounds[1]-radius;
+            let lo=left.min(a.x)*(1.-w)+left.min(b.x)*w;
+            let hi=right.max(a.x)*(1.-w)+right.max(b.x)*w;""",
+        "retain endpoint continuity at actual source walls")
     s = replace_once(s, "    pub fn step(&mut self) {",
         """    pub fn step(&mut self) { self.step_with_landing_gate(true); }
     pub(crate) fn step_with_landing_gate(&mut self,landing_allowed:bool) {""",
@@ -1029,6 +1116,17 @@ def core(s):
   let b_landing=physics::source_landing_allowed(b,a);
   physics::advance_with_landing_gate(a,first,&lib,a_landing,false,false);physics::advance_with_landing_gate(b,first,&lib,b_landing,false,false);""",
         "pass original landing gates in active round")
+    s = replace_once(s,
+        """if let Some(arena)=arena.or_else(||session.stage.is_none().then_some("dojo")){
+  for a in &mut f.actors{physics::set_physical_arena(a,arena);}
+ }""",
+        """let arena=arena.or_else(||session.stage.is_none().then_some("dojo"));
+ for a in &mut f.actors{physics::set_physical_arena(a,arena.unwrap_or(""));}""",
+        "clear stale arena limits if the new arena cannot be resolved")
+    s = replace_once(s,
+        "(a.x+a.facing*45.).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL)",
+        "physics::clamp_arena_x(b,a.x+a.facing*45.)",
+        "keep existing throw placement adapter within source arena")
     return s
 edit("src/core.rs", core)
 
@@ -1153,6 +1251,7 @@ report = {
         "StandupAfterThrowFall Recovery invulnerability is read from the original End=40 interval; defeated fighters remain in the final ThrowFall pose",
         "PERK_NO_MOVE registers the original Raid_Bosses MOD_NO_MOVE namespace flag at round start; the PhysicalFall predicate checks both fighters",
     ],
+    "arena_binding": {"source":"original_physical_arena::bounds / 96 XML Wall and Width records", "floor":"native node plane Y=0 unchanged; XML Floor is not assumed to be world-space altitude", "scope":"body movement, recovery, separation, ordinary throw placement and compatibility body wall contacts; special camera and boss paths not established"},
     "landing_source_records": landing_records,
     "standup_source_records": standup_records,
     "after_throw_recovery": {
@@ -1173,6 +1272,7 @@ report = {
         "Only the original PERK_NO_MOVE producer is connected for Raid_Bosses MOD_NO_MOVE; other namespace producers remain unbound",
         "Native landing uses existing Floor/COM coordinate adapters; full COM membership, PhysicalFallSuperHit producer and exact GroundHit audio dispatch remain to verify; legacy unsupported rigs and finite-value failsafe unchanged",
         "Fallback melee time-of-impact and weapon surface sweep remain reconstructed; projectile contacts, degenerate cached-line state, special rigs and original inter-fighter separation are not changed",
+        "Original arena Wall/Width coordinates now feed the existing body movement/recovery/separation and compatibility wall adapters; native camera-derived limits, boss/magic/AI wall consumers and cloth coupling remain separate and unverified",
         "No Android on-device trajectory comparison has been performed",
     ],
 }
