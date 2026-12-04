@@ -3838,6 +3838,126 @@ try:
             depth_art_errors.append({"cab":cab,"path_id":pid,"error":str(exc)})
 except Exception as exc:
     depth_art_errors.append({"stage":"ZONE_2 depth state extraction","error":str(exc)})
+
+# The original pictures are created dynamically; ZONE_2 contains their
+# Sprite/atlas data but no proven assigned Material. Resolve the exact
+# serialized shader objects already referenced by the retained material
+# catalog, including source files outside ZONE_2. Never infer ZWrite from
+# the opacity of a texture or the shader's human-readable name.
+material_state_rows=[]
+material_state_errors=[]
+shader_state_cache={}
+def scalar_shader_state(value):
+    if not isinstance(value,dict):return {"literal":None,"property":None,"raw":value}
+    return {"literal":value.get("val",value.get("m_Val")),
+        "property":value.get("name",value.get("m_Name")),"raw":value}
+def source_pass_state(tree):
+    result=shader_depth_state(tree)
+    parsed=tree.get("m_ParsedForm",{})
+    for row in result["passes"]:
+        sub=parsed["m_SubShaders"][row["subshader"]]
+        pa=sub["m_Passes"][row["pass"]]
+        state=pa.get("m_State",{})
+        row["zwrite"]=scalar_shader_state(state.get("m_ZWrite"))
+        row["ztest"]=scalar_shader_state(state.get("m_ZTest"))
+        row["cull"]=scalar_shader_state(state.get("m_Culling"))
+        row["subshader_lod"]=sub.get("m_LOD")
+        row["pass_name"]=pa.get("m_Name",state.get("m_Name"))
+        row["pass_program_mask"]=pa.get("m_ProgramMask")
+    return result
+
+# Use exact atlas names and the extracted source material/shader identities
+# for candidates. Generic sprite shaders are included as candidates for
+# runtime-created materials, not as verified assignments.
+atlas_keys={m.get("texture") for m in scene_art["sprites"].values() if m.get("texture")}
+picture_names={key.rsplit(".",1)[-1] for key in scene_art["sprites"]}
+def catalog_material_candidate(row):
+    name=row.get("name","")
+    shader=row.get("shader_object") or {}
+    shader_name=str(shader.get("name","")).lower()
+    texs=row.get("textures",{})
+    references=json.dumps(texs,ensure_ascii=False,default=str)
+    reasons=[]
+    if name in picture_names or name in atlas_keys:reasons.append("exact original picture/atlas name")
+    if any(n in references for n in atlas_keys):reasons.append("atlas reference in source catalog")
+    if name in ("leafs_red","leafs_orange"):reasons.append("verified leaf material")
+    if any(k in shader_name for k in ("sprite","unlit","transparent","mobile/particles","particles/alpha")):
+        reasons.append("candidate runtime picture/particle shader family")
+    return reasons
+
+selected_materials=[(row,catalog_material_candidate(row)) for row in material_source]
+selected_materials=[(row,reasons) for row,reasons in selected_materials if reasons and row.get("shader_object")]
+# Decode each original serialized file only once per group. Keep references
+# keyed by file and path ID, never by a non-unique shader name.
+material_groups={}
+shader_groups={}
+for row,reasons in selected_materials:
+    if isinstance(row.get("source"),str):
+        material_groups.setdefault(row["source"],[]).append((row,reasons))
+    sh=row["shader_object"]
+    if isinstance(sh.get("source"),str):
+        shader_groups.setdefault(sh["source"],{})[sh.get("path_id")]=sh
+with zipfile.ZipFile(apk) as z:
+    for entry,by_id in shader_groups.items():
+        try:
+            blob=z.read(entry)
+            env=UnityPy.load(blob)
+            for obj in env.objects:
+                if obj.type.name!="Shader" or obj.path_id not in by_id:continue
+                sh=by_id[obj.path_id]
+                raw=obj.get_raw_data()
+                if hashlib.sha256(raw).hexdigest()!=sh["sha256"]:continue
+                q=obj.read_typetree()
+                shader_state_cache[(entry,obj.path_id,sh["sha256"])]=source_pass_state(q)
+        except Exception as exc:
+            material_state_errors.append({"kind":"shader","entry":entry,"error":str(exc)})
+    for entry,items in material_groups.items():
+        try:
+            blob=z.read(entry)
+            env=UnityPy.load(blob)
+            by_id={}
+            for obj in env.objects:
+                if obj.type.name=="Material":by_id.setdefault(obj.path_id,[]).append(obj)
+            for row,reasons in items:
+                try:
+                    options=[obj for obj in by_id.get(row["path_id"],[])
+                        if hashlib.sha256(obj.get_raw_data()).hexdigest()==row["sha256"]]
+                    if len(options)!=1:raise ValueError("material identity unresolved")
+                    obj=options[0]
+                    q=obj.read_typetree()
+                    sh=row["shader_object"]
+                    floats=as_pairs(q.get("m_SavedProperties",{}).get("m_Floats",[]))
+                    ints=as_pairs(q.get("m_SavedProperties",{}).get("m_Ints",[]))
+                    state=shader_state_cache.get((sh.get("source"),sh.get("path_id"),sh.get("sha256")))
+                    material_state_rows.append({"material":row["name"],"source":entry,
+                        "path_id":row["path_id"],"sha256":row["sha256"],"reasons":reasons,
+                        "shader":sh,"serialized_shader_pptr":q.get("m_Shader"),
+                        "custom_render_queue":q.get("m_CustomRenderQueue"),
+                        "string_tag_map":q.get("stringTagMap",q.get("m_StringTagMap")),
+                        "disabled_passes":q.get("disabledShaderPasses",q.get("m_DisabledShaderPasses")),
+                        "valid_keywords":q.get("m_ValidKeywords"),
+                        "float_properties":dict(floats),"int_properties":dict(ints),
+                        "shader_state":state,"runtime_assignment_verified":False})
+                except Exception as exc:
+                    material_state_errors.append({"kind":"material","entry":entry,
+                        "path_id":row.get("path_id"),"error":str(exc)})
+        except Exception as exc:
+            material_state_errors.append({"kind":"material_file","entry":entry,"error":str(exc)})
+# Keep this exact source audit separate from the current port depth choice.
+material_state_audit=json.loads(json.dumps({"materials":material_state_rows,
+    "errors":material_state_errors,"selected_material_count":len(selected_materials),
+    "resolved_shader_count":len(shader_state_cache),
+    "runtime_assignment_verified":False},default=str))
+save(R/"analysis/autumn_home_material_state.json",material_state_audit)
+print("AUTUMN_HOME_MATERIAL_STATE:",json.dumps({"selected":len(selected_materials),
+    "resolved_materials":len(material_state_rows),"resolved_shaders":len(shader_state_cache),
+    "materials":[{"name":r["material"],"queue":r["custom_render_queue"],
+        "shader":r["shader"].get("name"),"passes":[{"name":p["pass_name"],
+            "zwrite":p["zwrite"],"ztest":p["ztest"],"queue":p["serialized_render_queue"],
+            "tags":p["subshader_tags"]} for p in (r["shader_state"] or {}).get("passes",[])]}
+       for r in material_state_rows[:24]],"errors":material_state_errors[:12]},sort_keys=True,default=str),flush=True)
+home_depth_evidence["material_state_audit"]="analysis/autumn_home_material_state.json"
+
 home_depth_evidence["art_material_depth_candidates"]=depth_art_rows
 home_depth_evidence["art_material_depth_errors"]=depth_art_errors
 home_depth_evidence["depth_rules"]={"camera_depth":"opaque/cutout source queue and matching shadow/depth pass",
@@ -4048,6 +4168,54 @@ home_depth_evidence["native_layer_constructor"]={"z_argument":"signed w1 convert
     "picture_assignment":"current cursor before decrement (0x317cbfc..0x317cc18)",
     "callers":depth_callers}
 print("AUTUMN_HOME_DEPTH_CALLERS:",json.dumps({"count":len(depth_callers),"callers":depth_callers[:80]},sort_keys=True),flush=True)
+
+# Follow actual IL2CPP string-literal slots in picture-registration callers.
+# A literal is accepted only if its native metadata-usage token resolves to
+# the exact original global-metadata literal table. These references can
+# establish material/shader names without guessing by sprite appearance.
+with zipfile.ZipFile(apk) as z:
+    metadata=z.read(next(n for n in z.namelist() if n.endswith("/global-metadata.dat")))
+assert hashlib.sha256(metadata).hexdigest()==METADATA_SHA
+sections=list(zip(struct.unpack_from("<64I",metadata)[2::2],struct.unpack_from("<64I",metadata)[3::2]))
+literal_count=sections[0][1]//8
+def native_literal_refs(start,code):
+    result=[]
+    words=struct.unpack("<"+"I"*(len(code)//4),code[:len(code)//4*4])
+    for i,op in enumerate(words):
+        if op&0x9f000000!=0x90000000:continue # ADRP
+        reg=op&31
+        imm=((op>>5)&0x7ffff)<<2|((op>>29)&3)
+        if imm&0x100000:imm-=0x200000
+        page=((start+4*i)&~0xfff)+(imm<<12)
+        # Match only adjacent ADRP/LDR pairs, so there is no unsupported
+        # register dataflow guess across branches or clobbered registers.
+        if i+1>=len(words):continue
+        ldr=words[i+1]
+        if ldr&0xffc00000!=0xf9400000 or ((ldr>>5)&31)!=reg:continue
+        slot=page+((ldr>>10)&0xfff)*8
+        try:
+            ptr=struct.unpack("<Q",native_bytes(slot,8))[0]
+            token=struct.unpack("<Q",native_bytes(ptr,8))[0]
+            if token>>32 or token&0xe0000001!=0xa0000001:continue
+            idx=(token&0x1fffffff)>>1
+            if idx>=literal_count:continue
+            n,o=struct.unpack_from("<II",metadata,sections[0][0]+idx*8)
+            if o+n>sections[1][1] or n>4096:continue
+            literal=metadata_literal(idx)
+            result.append({"pc":hex(start+4*i),"slot":hex(slot),
+                "metadata_token":hex(token),"literal_index":idx,"literal":literal})
+        except (ValueError,UnicodeError,struct.error):continue
+    return result
+material_literals=[]
+for row in depth_callers:
+    start=int(row["window_start"],16)
+    refs=native_literal_refs(start,bytes.fromhex(row["instructions"]))
+    if refs:material_literals.append({"callee":row["callee"],"callsite":row["pc"],"references":refs})
+home_depth_evidence["native_material_literal_candidates"]=material_literals
+print("AUTUMN_HOME_MATERIAL_LITERAL_EVIDENCE:",json.dumps(material_literals[:80],
+    ensure_ascii=True,sort_keys=True),flush=True)
+del metadata
+
 del elf
 print("AUTUMN_HOME_NATIVE_DEPTH_CALLS:",json.dumps(native_depth_calls,sort_keys=True),flush=True)
 home_depth_evidence["native_depth_calls"]=native_depth_calls
