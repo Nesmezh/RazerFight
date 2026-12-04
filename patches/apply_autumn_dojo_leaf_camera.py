@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""Share original leaf controller data with Home; bind source camera limits.
+The native camera framing equation and Unity particle RNG are not decoded."""
+import hashlib
+import json
+import math
+from pathlib import Path
+import xml.etree.ElementTree as ET
+R=Path.cwd()
+D=R/"assets/data"
+def load(p):return json.loads(p.read_text(encoding="utf-8"))
+def save(p,v):p.write_text(json.dumps(v,ensure_ascii=False,indent=2),encoding="utf-8")
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def replace(s,a,b):
+    if s.count(a)!=1:raise RuntimeError(f"Expected one anchor, found {s.count(a)}: {a[:160]}")
+    return s.replace(a,b,1)
+def patch(path,a,b):
+    p=R/path;p.write_text(replace(p.read_text(encoding="utf-8"),a,b),encoding="utf-8")
+
+xml=R/"source_data/config/locations/autumn/autumn_params.xml"
+source=ET.parse(xml).getroot()
+camera_xml=R/"source_data/config/internalSettings.xml"
+camera=ET.parse(camera_xml).getroot().find("Camera/CameraSettings").attrib
+assert camera["CameraNode"]=="COM" and camera["BindingNode"]=="NPivot"
+assert all(float(camera[k])>0 for k in ("MaxWidth","BindingLength","MaxWidthDelta"))
+cinematic=load(D/"cinematic.json")
+assert cinematic["camera"]==dict(camera)
+manifest=load(D/"autumn_dojo_ui.json")
+arena=load(D/"live_arenas_autumn_full.json")["autumn"]
+profiles=[load(D/f"particles_preview{v}.json") for v in (28,29,30)]
+leaves=[]
+layer_ids=[]
+for li,l in enumerate(source.findall("Layer")):
+    for ei,e in enumerate(l):
+        if e.tag in ("Image","SimpleEffect"):layer_ids.append(li)
+        if e.tag not in ("NewParticleEffect","ParticleEffect"):continue
+        name=e.get("ClassName")
+        p,m,g=(v[name] for v in profiles)
+        assert m["rotation_enabled"] and g["force_enabled"]
+        row=next(o for o in arena["objects"] if (o["layer"],o["index"])==(li,ei))
+        assert row["name"]==name and row["source_attrs"]==dict(e.attrib)
+        assert row["factor"]==float(l.get("Factor"))
+        file=R/"assets"/p["file"]
+        assert file.is_file()
+        count=max(1,min(p["max_particles"],math.ceil(p["rate"]*p["life"][1])))
+        leaves.append({"name":name,"layer":li,"index":ei,"file":p["file"],
+            "count":count,"sha256":sha(file),"source_xml":dict(e.attrib),"factor":row["factor"],
+            "rate":p["rate"],"life":p["life"],"size":p["size"]})
+assert {l["name"] for l in leaves}=={"leafs_red","leafs_orange","leafs_red_small","leafs_orange_small"}
+assert len(layer_ids)==len(manifest["layers"])
+for layer,li in zip(manifest["layers"],layer_ids):layer["source_layer"]=li
+viewer=manifest["viewer"]
+center=(float(viewer["PlayerPositionX"])+float(viewer["EnemyPositionX"]))/2
+assert center==manifest["world"][0]/2
+manifest["leaves"]=leaves
+manifest["camera"]={"max_width":float(camera["MaxWidth"]),
+    "binding_length":float(camera["BindingLength"]),"max_width_delta":float(camera["MaxWidthDelta"]),
+    "center_x":center}
+save(D/"autumn_dojo_ui.json",manifest)
+
+# Expose the existing recovered source particle sampler, not its procedural
+# fallback. If any controller binding is absent, do not draw a fake particle.
+p=R/"src/live_arenas.rs";s=p.read_text(encoding="utf-8")
+s+=r'''
+/// Home and the autumn practice arena sample identical original controllers.
+pub(crate) fn autumn_leaf_sample(db:&LiveArenas,layer:usize,index:usize,slot:usize,count:usize,seconds:f32)->Option<(Vec2,Vec2,f32,Color)>{
+ let arena=db.get("autumn")?;
+ let o=arena.objects.iter().find(|o|o.layer==layer&&o.index==index)?;
+ if !matches!(o.name.as_str(),"leafs_red"|"leafs_orange"|"leafs_red_small"|"leafs_orange_small"){return None;}
+ let p=o.controller.as_ref()?;
+ if p.motion.is_none()||p.spatial.is_none()||count!=o.particle_count()||slot>=count{return None;}
+ let mut sprite=Sprite::default();
+ let mut transform=Transform::default();
+ if !source_particle(o,p,slot,count,seconds,0.,0.,0.,&mut sprite,&mut transform){return None;}
+ let size=sprite.custom_size?;
+ let (_,_,angle)=transform.rotation.to_euler(EulerRot::XYZ);
+ Some((transform.translation.truncate(),size,angle,sprite.color))
+}
+#[cfg(test)]
+mod autumn_menu_leaf_tests{
+ use super::*;
+ #[test]fn all_four_source_leaf_controllers_sample_without_fallback(){
+  let db=LiveArenas::load();
+  let a=db.get("autumn").unwrap();
+  for (layer,index,name) in [(0,1,"leafs_red_small"),(0,2,"leafs_orange_small"),(1,1,"leafs_red"),(1,2,"leafs_orange")]{
+   let o=a.objects.iter().find(|o|o.layer==layer&&o.index==index).unwrap();
+   assert_eq!(o.name,name);let count=o.particle_count();
+   assert_eq!(count,15);
+   let mut seen=false;
+   for i in 0..count{if let Some((pos,size,angle,_))=autumn_leaf_sample(&db,layer,index,i,count,1.){
+    assert!(pos.is_finite()&&size.is_finite()&&size.min_element()>0.&&angle.is_finite());seen=true;
+   }}
+   assert!(seen,name);
+  }
+ }
+}
+'''
+# assert! expects a literal format string.
+s=s.replace("assert!(seen,name);",'assert!(seen,"{name}");')
+p.write_text(s,encoding="utf-8")
+
+p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"struct Layer{file:Option<String>,","struct Layer{#[serde(default)]source_layer:usize,file:Option<String>,")
+s=replace(s,'#[derive(Deserialize)]struct Dojo{world:[f32;2],floor:f32,player_x:f32,viewer:Viewer,layers:Vec<Layer>,#[serde(default="shop_color")]color:[f32;3]}',
+'''#[derive(Deserialize)]struct Leaf{layer:usize,index:usize,file:String,count:usize}
+#[derive(Deserialize)]struct CameraBinding{max_width:f32,binding_length:f32,max_width_delta:f32,center_x:f32}
+#[derive(Deserialize)]struct Dojo{world:[f32;2],floor:f32,player_x:f32,viewer:Viewer,layers:Vec<Layer>,#[serde(default="shop_color")]color:[f32;3],#[serde(default)]leaves:Vec<Leaf>,camera:Option<CameraBinding>}''')
+s=replace(s,"pub struct DojoCanvas{aspect:f32}","pub struct DojoCanvas{aspect:f32,home:bool}")
+s=replace(s,"DojoCanvas{aspect:w/h}","DojoCanvas{aspect:w/h,home:preview.is_some()}")
+s=replace(s,' for l in d.layers.iter().filter(|l|!l.front){art(c,canvas,server,l);}',
+''' for (i,l) in d.layers.iter().enumerate().filter(|(_,l)|!l.front){
+  art(c,canvas,server,l);
+  if preview.is_some()&&d.layers.get(i+1).is_none_or(|n|n.source_layer!=l.source_layer){
+   for emitter in d.leaves.iter().filter(|e|e.layer==l.source_layer){spawn_leaves(c,canvas,server,emitter);}
+  }
+ }''')
+s=replace(s,"let (x,y)=cover(size.x,size.y,canvas.aspect);",
+'''let (x,y)=if canvas.home{home_cover(size.x,size.y,data())}else{cover(size.x,size.y,canvas.aspect)};''')
+s+=r'''
+#[derive(Component)]
+pub struct DojoLeaf{layer:usize,index:usize,slot:usize,count:usize,elapsed:f32}
+fn spawn_leaves(c:&mut Commands,p:Entity,server:&AssetServer,e:&Leaf){
+ let image=server.load(e.file.clone());
+ for slot in 0..e.count{
+  let leaf=c.spawn((DojoLeaf{layer:e.layer,index:e.index,slot,count:e.count,elapsed:0.},
+   node([0.,0.,0.,0.]),ImageNode::new(image.clone()),Transform::default(),
+   Visibility::Hidden,FocusPolicy::Pass)).id();
+  attach(c,p,leaf);
+ }
+}
+pub fn animate_leaves(time:Res<Time<Real>>,db:Res<crate::live_arenas::LiveArenas>,
+ mut q:Query<(&mut DojoLeaf,&mut Node,&mut ImageNode,&mut Transform,&mut Visibility)>){
+ let [w,h]=data().world;
+ for (mut f,mut n,mut img,mut tr,mut vis) in &mut q{
+  f.elapsed+=time.delta_secs().min(0.1);
+  let sample=crate::live_arenas::autumn_leaf_sample(&db,f.layer,f.index,f.slot,f.count,f.elapsed);
+  let Some((pos,size,angle,color))=sample else{*vis=Visibility::Hidden;continue;};
+  n.left=Val::Percent((0.5+(pos.x-size.x*0.5)/w)*100.);
+  n.top=Val::Percent((0.5+(-pos.y-size.y*0.5)/h)*100.);
+  n.width=Val::Percent(size.x/w*100.);n.height=Val::Percent(size.y/h*100.);
+  tr.rotation=Quat::from_rotation_z(angle);
+  img.color=color;*vis=Visibility::Inherited;
+ }
+}
+/// Source camera width cap, centered on the authored ModelsViewer anchors.
+/// This is a fixed menu-camera adapter, not the recovered native tracking law.
+fn home_cover(w:f32,h:f32,d:&Dojo)->(f32,f32){
+ if w<=0.||h<=0.{return (1.,1.);}
+ let Some(cam)=&d.camera else{return cover(w,h,d.world[0]/d.world[1]);};
+ let [world_w,world_h]=d.world;
+ let aspect=w/h;
+ let visible_h=world_h.min(cam.max_width/aspect);
+ // On extreme aspect ratios preserve the source floor rather than crop it
+ // entirely. Native device-specific framing has not been recovered.
+ if visible_h<=world_h-2.*d.floor{return cover(w,h,world_w/world_h);}
+ let scale=h/visible_h;
+ (world_w*scale/w,world_h*scale/h)
+}
+#[cfg(test)]mod autumn_camera_tests{
+ use super::*;
+ #[test]fn source_camera_and_leaf_bindings(){
+  let d=data();let c=d.camera.as_ref().unwrap();
+  assert_eq!(c.max_width,1100.);assert_eq!(c.binding_length,100.);assert_eq!(c.max_width_delta,50.);
+  assert_eq!(c.center_x,(d.player_x+d.viewer.enemy_x)*0.5);
+  assert_eq!(d.leaves.len(),4);assert_eq!(d.leaves.iter().map(|l|l.count).sum::<usize>(),60);
+  assert!(shop_data().camera.is_none()&&shop_data().leaves.is_empty());
+  for (w,h) in [(640.,360.),(1536.,691.),(2400.,1080.),(2560.,1080.)]{
+   let (x,y)=home_cover(w,h,d);
+   assert!((w*x/(h*y)-d.world[0]/d.world[1]).abs()<0.00001);
+   assert!(d.world[0]/x<=c.max_width+0.01);
+   assert!(d.world[1]/y>d.world[1]-2.*d.floor);
+  }
+ }
+}
+'''
+p.write_text(s,encoding="utf-8")
+patch("src/lib.rs","(original_dojo::fit,original_dojo::animate).after(menu::draw)","(original_dojo::fit,original_dojo::animate,original_dojo::animate_leaves).after(menu::draw)")
+
+# Dojo practice alone uses the original width cap, not the earlier requested
+# +10% battle camera zoom-out. Keep the existing battle camera untouched.
+p=R/"src/cinematic.rs";s=p.read_text(encoding="utf-8")
+sig="fn target(lo:f32,hi:f32,top:f32,aspect:f32,focus:f32,close:bool)->(f32,f32,f32){"
+s=replace(s,sig,'''fn target(lo:f32,hi:f32,top:f32,aspect:f32,focus:f32,close:bool)->(f32,f32,f32){
+ target_scaled(lo,hi,top,aspect,focus,close,BATTLE_VIEW_SCALE)
+}
+fn target_scaled(lo:f32,hi:f32,top:f32,aspect:f32,focus:f32,close:bool,view_scale:f32)->(f32,f32,f32){''')
+s=replace(s,".min(max_width)*BATTLE_VIEW_SCALE;",".min(max_width)*view_scale;")
+s=replace(s,"let (center,height,y)=target(l0.min(l1),h0.max(h1),t0.max(t1),aspect,focus,close);",
+'''let dojo_practice=s.training&&s.stage.is_none()&&s.arena.as_deref().is_none_or(|id|matches!(id,"dojo"|"autumn"));
+   let view_scale=if dojo_practice{1.}else{BATTLE_VIEW_SCALE};
+   let (center,height,y)=target_scaled(l0.min(l1),h0.max(h1),t0.max(t1),aspect,focus,close,view_scale);''')
+s=replace(s,".min(max_width*BATTLE_VIEW_SCALE/aspect);",".min(max_width*view_scale/aspect);")
+s+=r'''
+#[cfg(test)]mod dojo_practice_camera_tests{
+ use super::*;
+ #[test]fn dojo_cap_does_not_change_other_battle_zoom(){
+  for aspect in [1.77,2.1,2.4]{
+   let (_,h,_)=target_scaled(-400.,400.,240.,aspect,0.,false,1.);
+   let (_,battle,_)=target(-400.,400.,240.,aspect,0.,false);
+   assert!(h*aspect<=1100.01);assert!((battle/h-BATTLE_VIEW_SCALE).abs()<0.00001);
+  }
+ }
+}
+'''
+p.write_text(s,encoding="utf-8")
+# Retain exact source camera and Dojo controller identifiers from the original
+# scene catalog as evidence for later native decoding. Do not assign arbitrary
+# serialized byte offsets to projection or runtime fields.
+graph=load(R/"analysis/original_ui_scene_graph.json")
+evidence=[]
+for scene in graph["scenes"]:
+    for n in scene["nodes"]:
+        for c in n["components"]:
+            name=c.get("script","") or ""
+            if c["class_id"]==20 or "camera" in name.lower() or "dojo" in name.lower():
+                evidence.append({"source":scene["source"],"node":n["name"],"node_id":n["path_id"],"component":c})
+report={"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
+ "camera_component_evidence":evidence,"leaf_controllers":leaves,
+ "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
+ "limitations":["Menu camera uses source midpoint and MaxWidth; native tracking equation still unresolved.",
+ "Training camera uses the existing reconstructed controller at original scale, not a fully decoded DojoScene camera.",
+ "Particle source curves and textures reused; native RNG, projection and Unity renderer behavior still require verification."]}
+save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
+print("Autumn Home: four original leaf controllers, 60 slots; original camera width cap and source viewer center bound; native tracking remains unresolved.")
