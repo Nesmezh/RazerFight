@@ -1,0 +1,62 @@
+name: Inspect training scene Rust source (no APK build)
+on:
+  push:
+    branches: [preview39-original-map]
+    paths: ['.github/workflows/original-training-source.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PACK_PREFIX: RazerFight_Rust_0.20.0-preview39_Full_Offline.zip
+      PACK_MANIFEST: RazerFight_Rust_0.20.0-preview39_SHA256SUMS.txt
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download verified source parts and read only requested Rust files
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/rf-source"
+          mkdir -p "$p"
+          export RF_SOURCE_PARTS="$p"
+          python3 patches/download_release_verified.py --tag v0.20.0-preview39 --repo "$GITHUB_REPOSITORY" --pattern "$PACK_PREFIX.*" --pattern "$PACK_MANIFEST" --dir "$p" --jobs 3
+          python3 - <<'PY'
+          import os,hashlib,zipfile,base64,gzip,re
+          from pathlib import Path
+          p=Path(os.environ["RF_SOURCE_PARTS"]); prefix=os.environ["PACK_PREFIX"]
+          rows={}
+          for line in (p/os.environ["PACK_MANIFEST"]).read_text(encoding="ascii").splitlines():
+              h,n=line.split(maxsplit=1); n=n.lstrip("*")
+              assert re.fullmatch(r"[a-f0-9]{64}",h) and n not in rows
+              assert n==prefix or re.fullmatch(re.escape(prefix)+r"\.[0-9]{3}",n)
+              rows[n]=h
+          parts=sorted(n for n in rows if n!=prefix)
+          assert parts==[f"{prefix}.{i:03d}" for i in range(1,len(parts)+1)] and parts
+          archive=p/prefix; all_hash=hashlib.sha256()
+          with archive.open("wb") as out:
+              for name in parts:
+                  h=hashlib.sha256()
+                  with (p/name).open("rb") as f:
+                      while data:=f.read(8*1024*1024):
+                          h.update(data);all_hash.update(data);out.write(data)
+                  assert h.hexdigest()==rows[name],name
+                  (p/name).unlink()
+          assert all_hash.hexdigest()==rows[prefix]
+          with zipfile.ZipFile(archive) as z:
+              for name in z.namelist():
+                  if name.startswith("src/") and name.endswith(".rs"):
+                      print("RF_SOURCE_INDEX",name)
+              wanted=["src/original_dojo.rs","src/menu.rs","src/combat.rs","src/combat_ccd.rs","src/physics.rs","src/actor.rs","src/lib.rs","src/android.rs","src/magic_casts.rs","src/arena.rs","src/session.rs","src/controls.rs"]
+              for name in wanted:
+                  if name not in z.namelist():
+                      print("RF_SOURCE_ABSENT",name);continue
+                  raw=z.read(name)
+                  packed=base64.b64encode(gzip.compress(raw,mtime=0)).decode("ascii")
+                  chunks=[packed[i:i+3000] for i in range(0,len(packed),3000)]
+                  print("RF_SOURCE_SHA256",name,hashlib.sha256(raw).hexdigest(),len(chunks))
+                  for i,chunk in enumerate(chunks,1):print(f"RF_SOURCE_CHUNK {name} {i}/{len(chunks)} {chunk}")
+          archive.unlink()
+          PY
