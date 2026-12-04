@@ -2998,6 +2998,19 @@ with zipfile.ZipFile(apk) as z:
             quality_errors.append({"entry":entry,"type":type(e).__name__,"error":str(e)})
 quality=quality_candidates[0] if len(quality_candidates)==1 else None
 soft=quality["android_default"]["soft_particles"] if quality and quality["android_default"] else None
+# The verified APK snapshot is a separate input from the live runtime
+# selection. Keep the serialized default and all six tiers, with no
+# inference from unrelated FPS/MSAA/lighting options in the Rust UI.
+assert quality is not None
+assert quality["object_sha256"]=="130a46e17f2f21c19ef1f698872c241ef8f4a3eaad80c32c25130e71684812ee"
+assert quality["serialized_current_quality"]==1
+assert [(v["name"],v["soft_particles"]) for v in quality["quality_levels"]]==[
+    ("Fastest",False),("Fast",False),("Simple",False),("Good",False),
+    ("Beautiful",True),("Fantastic",True)]
+save(D/"autumn_original_quality.json",{
+    "serialized_current_quality":quality["serialized_current_quality"],
+    "quality_levels":quality["quality_levels"],"object_sha256":quality["object_sha256"],
+    "android_default":quality["android_default"],"runtime_selection_verified":False})
 print("AUTUMN_QUALITY_SOURCE_EVIDENCE:",json.dumps({"quality":quality,
     "candidates":quality_candidates,"errors":quality_errors,"android_default_soft_particles":soft},
     ensure_ascii=True,sort_keys=True),flush=True)
@@ -5001,4 +5014,74 @@ s+=r'''
 '''
 p.write_text(s,encoding="utf-8")
 depth_contract["gpu_bridge"]["physical_adapter_gate"]="Bevy RenderAdapter depth format usages, sample counts and max texture size; no unsupported allocation; normal leaf rendering remains available. Not native quality selection."
+save(D/"autumn_leaf_depth_contract.json",depth_contract)
+
+# Source quality policy applied after the adapter gate. This preserves
+# the previously requested explicit practice soft preview; Home requires
+# a confirmed original quality selection, never an invented UI mapping.
+p=R/"src/autumn_leaf_depth.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"/// Physical ability to allocate, render, copy and sample the port depth",
+r'''#[derive(Clone,Deserialize)]
+struct SourceQualityLevel{
+    index:usize,
+    name:String,
+    soft_particles:Option<bool>,
+}
+#[derive(Deserialize)]
+struct SourceQualitySnapshot{
+    serialized_current_quality:usize,
+    quality_levels:Vec<SourceQualityLevel>,
+}
+fn source_quality_snapshot()->&'static SourceQualitySnapshot{
+    static DATA:std::sync::OnceLock<SourceQualitySnapshot>=std::sync::OnceLock::new();
+    DATA.get_or_init(||serde_json::from_str(include_str!("../assets/data/autumn_original_quality.json"))
+        .expect("verified original quality snapshot"))
+}
+fn source_quality_soft(index:usize)->Option<bool>{
+    source_quality_snapshot().quality_levels.iter().find(|q|q.index==index)?.soft_particles
+}
+/// The live original tier remains unknown until its selection route is
+/// recovered. A future verified selector can publish its exact index.
+#[derive(Resource,Default)]
+pub(crate) struct OriginalQualitySelection{
+    verified_tier:Option<usize>,
+}
+impl OriginalQualitySelection{
+    pub(crate) fn set_verified_tier(&mut self,index:Option<usize>){
+        self.verified_tier=index.filter(|i|source_quality_soft(*i).is_some());
+    }
+    fn soft_requested(&self)->bool{
+        self.verified_tier.and_then(source_quality_soft)==Some(true)
+    }
+}
+/// Physical ability to allocate, render, copy and sample the port depth''')
+s=replace(s,"app.init_resource::<LeafGpuCapabilities>().init_resource::<SourceDrawState>()",
+    "app.init_resource::<OriginalQualitySelection>().init_resource::<LeafGpuCapabilities>().init_resource::<SourceDrawState>()")
+s=replace(s,"fn update_home_opaque_geometry(\n    caps:Res<LeafGpuCapabilities>,",
+    "fn update_home_opaque_geometry(\n    quality:Res<OriginalQualitySelection>,\n    caps:Res<LeafGpuCapabilities>,")
+s=replace(s,"    if !caps.supports(size,1,false){*frame=HomeDepthFrame::default();return;}",
+    "    if !quality.soft_requested()||!caps.supports(size,1,false){*frame=HomeDepthFrame::default();return;}")
+s+=r'''
+#[cfg(test)]mod source_quality_tests{
+    use super::*;
+    #[test]fn source_quality_tiers_and_unknown_runtime(){
+        let snapshot=source_quality_snapshot();
+        assert_eq!(snapshot.serialized_current_quality,1);
+        assert_eq!(snapshot.quality_levels.iter().map(|q|q.name.as_str()).collect::<Vec<_>>(),
+            vec!["Fastest","Fast","Simple","Good","Beautiful","Fantastic"]);
+        let mut selection=OriginalQualitySelection::default();
+        assert!(!selection.soft_requested());
+        for i in 0..6{
+            selection.set_verified_tier(Some(i));
+            assert_eq!(source_quality_soft(i),Some(i>=4));
+            assert_eq!(selection.soft_requested(),i>=4);
+        }
+        selection.set_verified_tier(Some(99));assert!(!selection.soft_requested());
+        selection.set_verified_tier(Some(5));assert!(selection.soft_requested());
+        selection.set_verified_tier(None);assert!(!selection.soft_requested());
+    }
+}
+'''
+p.write_text(s,encoding="utf-8")
+depth_contract["gpu_bridge"]["source_quality_gate"]="Exact six-tier serialized table; Home requires an independently verified live source tier and physical GPU support. Original serialized Fast is not asserted as live Android selection. Explicit practice preview unchanged."
 save(D/"autumn_leaf_depth_contract.json",depth_contract)
