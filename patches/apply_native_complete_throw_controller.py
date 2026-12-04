@@ -277,9 +277,9 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
    "Magic"=>actor.magic_id==subtype,"Ranged"=>actor.ranged_id==subtype,
    "Armor"=>actor.armor_id==subtype,"Helm"=>actor.helm_id==subtype,_=>return None}},
   "Name"=>{let v=get("Value").or(get("Name"))?;[actor_for("Me",a,b)?,actor_for("Enemy",a,b)?].iter().any(|x|crate::physics::source_move(x)==Some(v)||x.weapon_id==v||x.magic_id==v||x.ranged_id==v||x.armor_id==v||x.helm_id==v)},
-  "Player"=>{let n=get("Number")?.parse::<usize>().ok()?;n==owner_number},
+  "Player"=>{let n=get("Number").or(get("Value"))?.parse::<usize>().ok()?;n==owner_number},
   "Perk"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;actor.enchants.iter().any(|x|x.id==get("Name")?)},
-  "Distance"=>{let axis=get("Axis").unwrap_or("X");let d=match axis{"X"=>(a.x-b.x).abs(),"Y"=>(a.motion.elevation-b.motion.elevation).abs(),_=>return None};
+  "Distance"=>{let axis=get("Axis").unwrap_or("X");let d=match axis{"X"|"Horizontal"=>(a.x-b.x).abs(),"Y"|"Vertical"=>(a.motion.elevation-b.motion.elevation).abs(),_=>return None};
    let min=get("Min").or(get("MinDistance")).and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::NEG_INFINITY);
    let max=get("Max").or(get("MaxDistance")).and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::INFINITY);d>=min&&d<=max},
   "RoundStage"=>get("Name")==Some("Fight"),
