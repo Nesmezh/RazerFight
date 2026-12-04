@@ -380,7 +380,7 @@ jobs:
       - name: Recover missing original throw pose buffers
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
-        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_throw_raw_frames.py"
+        run: python3 -m py_compile "$GITHUB_WORKSPACE/patches/apply_native_throw_raw_frames.py" && python3 "$GITHUB_WORKSPACE/patches/apply_native_throw_raw_frames.py"
       - name: Recover absolute native source poses and buffer consumption
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
