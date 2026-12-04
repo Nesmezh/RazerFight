@@ -1050,7 +1050,62 @@ def combat(s):
   Some(false)=>{},
   None=>if physics::physical_hit_source(victim,attacker,lib,hit.direction,hit.impulse,Some(hit.point),hit.reaction,hit.blocked){return;},
  }'''
-    return replace_once(s, old, new, "source PhysicalFall eligibility result")
+    s = replace_once(s, old, new, "source PhysicalFall eligibility result")
+    # The source standard skeleton lists only 13 Collisible edges. Even when
+    # an attack lacks a recovered native event/impulse mapping, the fallback
+    # melee CCD can use that exact target list at both ends of its sweep.
+    # Do not zip a source list with a compatibility list when modes change.
+    s = replace_once(s,
+        " let targets:Vec<_>=b0.targets.iter().zip(&b1.targets).map(|(p,q)|(p.shape.at(q.shape,w.lo),p.shape.at(q.shape,w.hi),q.head,q.legs)).collect();",
+        """ let (targets0,targets1)=melee_target_lists(b0,b1);
+ let targets:Vec<_>=targets0.iter().zip(targets1).map(|(p,q)|(p.shape.at(q.shape,w.lo),p.shape.at(q.shape,w.hi),q.head,q.legs)).collect();""",
+        "use original collidable edges for standard-skeleton fallback melee sweeps")
+    s = replace_once(s,
+        "/// Sweep only the active portion; a zero-time opening boundary is tested as a pose,",
+        """/// A sweep must retain the same ordered edge identity at both endpoints.
+fn melee_target_lists<'a>(start:&'a Snapshot,end:&'a Snapshot)->(&'a [Target],&'a [Target]){
+ match (&start.native_targets,&end.native_targets){
+  (Some(a),Some(b)) if a.len()==crate::original_edge_contact::body().len()&&b.len()==a.len()=>(a.as_slice(),b.as_slice()),
+  _=>(start.targets.as_slice(),end.targets.as_slice()),
+ }
+}
+/// Sweep only the active portion; a zero-time opening boundary is tested as a pose,""",
+        "preserve source collision edge identity across both sampled poses")
+    return s+r'''
+#[cfg(test)]mod source_standard_melee_targets_tests{
+ use super::*;
+ fn target(x:f32,head:bool,legs:bool)->Target{
+  Target{shape:Segment{a:Vec2::new(x,0.),b:Vec2::new(x,1.),radius:1.},head,legs}
+ }
+ fn snapshot_with_source(native:bool,offset:f32)->Snapshot{
+  let source:Vec<_>=crate::original_edge_contact::body().iter().enumerate()
+   .map(|(i,e)|target(i as f32+offset,e.head,e.legs)).collect();
+  let mut legacy=source.clone();
+  for i in 0..8{legacy.push(target(100.+i as f32+offset,false,false));}
+  Snapshot{x:offset,targets:legacy,native_targets:native.then_some(source),edges:BTreeMap::new(),surface:vec![]}
+ }
+ #[test]fn standard_fallback_melee_uses_only_original_edges_in_source_order(){
+  let a=snapshot_with_source(true,0.);let b=snapshot_with_source(true,10.);
+  let (p,q)=melee_target_lists(&a,&b);
+  assert_eq!(p.len(),13);assert_eq!(q.len(),13);
+  for (i,e) in crate::original_edge_contact::body().iter().enumerate(){
+   assert_eq!(p[i].shape.a.x,i as f32);assert_eq!(q[i].shape.a.x,i as f32+10.);
+   assert_eq!((p[i].head,p[i].legs),(e.head,e.legs));
+   assert_eq!((q[i].head,q[i].legs),(e.head,e.legs));
+  }
+  let groin=crate::original_edge_contact::body().iter().position(|e|e.name=="EGroin").unwrap();
+  assert!(p[groin].legs&&q[groin].legs);
+ }
+ #[test]fn unsupported_or_mixed_skeleton_mode_retains_matching_compatibility_lists(){
+  let a=snapshot_with_source(true,0.);let b=snapshot_with_source(false,10.);
+  for (p,q) in [melee_target_lists(&a,&b),melee_target_lists(&b,&a),melee_target_lists(&b,&b)]{
+   assert_eq!(p.len(),21);assert_eq!(q.len(),21);
+  }
+  let mut c=snapshot_with_source(true,0.);c.native_targets.as_mut().unwrap().pop();
+  let (p,q)=melee_target_lists(&a,&c);assert_eq!(p.len(),21);assert_eq!(q.len(),21);
+ }
+}
+'''
 edit("src/combat.rs", combat)
 
 report = {
@@ -1091,6 +1146,7 @@ report = {
         "All known original ThrowFall template moves reject PhysicalFall before native or compatibility contact selection, including slow and enchanted contexts; unknown identities retain fallback",
         "The same source predicate gates the legacy standard-skeleton hit path when both fighters have no active enchantments or slow effects",
         "Original 13 body colliders remain available against an already-active native Ragdoll for source-gated repeat hits",
+        "Standard-skeleton fallback melee CCD now uses the same ordered 13 source Collisible edges and original HeadDefense/Legs labels at both sweep endpoints, not eight non-collidable arm/finger helpers; unsupported or mixed skeleton modes retain matched compatibility lists",
         "Native PhysicalGroundHit and PhysicalLying now validate complete original conditions, EveryFrame, priority, locks and source sound action; fixed 60 Hz phase transitions require global MOD_TITAN/MOD_NO_MOVE absence and standard native rig armor lock",
         "Standup and StandupBack complete XML predicates, source intervals, direction and anchors validated; native PhysicalLying recovery uses global locks, not Defeat or Timeout, COM X delta within [-3,3] or physical frame >=180, without legacy MAX_AGE override",
         "AnimationEnd ThrowFall is dispatched for all ten original ThrowFall template moves and selects StandupAfterThrowFall at FirstFrame 30 with NPivot X|Z alignment",
@@ -1116,6 +1172,7 @@ report = {
         "PhysicalFallBlock has a separate source-validated lifetime for TimeShift, Itu and Freeze; the coarse no-fall timer remains a compatibility gate, and other area, Wrath, Chaos and boss ModFlag producers remain unbound",
         "Only the original PERK_NO_MOVE producer is connected for Raid_Bosses MOD_NO_MOVE; other namespace producers remain unbound",
         "Native landing uses existing Floor/COM coordinate adapters; full COM membership, PhysicalFallSuperHit producer and exact GroundHit audio dispatch remain to verify; legacy unsupported rigs and finite-value failsafe unchanged",
+        "Fallback melee time-of-impact and weapon surface sweep remain reconstructed; projectile contacts, degenerate cached-line state, special rigs and original inter-fighter separation are not changed",
         "No Android on-device trajectory comparison has been performed",
     ],
 }
