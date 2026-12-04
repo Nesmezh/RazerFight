@@ -6,12 +6,7 @@ import json
 import math
 import os
 import zipfile
-import bisect
-import re
-import shutil
-import subprocess
-import tempfile
-import urllib.request
+import struct
 from pathlib import Path
 import xml.etree.ElementTree as ET
 R=Path.cwd()
@@ -258,94 +253,187 @@ if apk.is_file():
             matching=[n for n in candidates if hashlib.sha256(z.read(n)).hexdigest()==sha(src)]
             xml_evidence[suffix]={"sha256":sha(src),"matching_apk_entries":matching}
 print("Autumn XML source evidence:",json.dumps(xml_evidence,ensure_ascii=False))
-# Obtain candidate native methods from the original ARM64 binary and metadata.
-# This produces evidence for decoding, not a replacement tracking equation.
-def native_evidence(apk):
-    result={"status":"unresolved","methods":[]}
-    if not apk.is_file():
-        return {**result,"reason":"Direct APK not available"}
-    with tempfile.TemporaryDirectory(prefix="rf-dojo-native-") as temp:
-        temp=Path(temp)
-        elf=temp/"libil2cpp.so";metadata=temp/"global-metadata.dat"
-        with zipfile.ZipFile(apk) as z:
-            metas=[n for n in z.namelist() if n.endswith("/global-metadata.dat")]
-            if len(metas)!=1:return {**result,"reason":"No unique global metadata entry"}
-            for entry,target in (("lib/arm64-v8a/libil2cpp.so",elf),(metas[0],metadata)):
-                with z.open(entry) as inp,target.open("wb") as out:shutil.copyfileobj(inp,out,1024*1024)
-        result["il2cpp_sha256"]=sha(elf);result["metadata_sha256"]=sha(metadata)
-        dotnet=shutil.which("dotnet")
-        if not dotnet:return {**result,"reason":"dotnet unavailable"}
-        tool=temp/"tool";tool.mkdir()
-        archive=temp/"dumper.zip"
-        url="https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net6-v6.7.46.zip"
-        with urllib.request.urlopen(url,timeout=25) as inp,archive.open("wb") as out:shutil.copyfileobj(inp,out)
-        if archive.stat().st_size!=406027:raise ValueError("Unexpected Il2CppDumper asset length")
-        with zipfile.ZipFile(archive) as z:z.extractall(tool)
-        dll=next(tool.rglob("Il2CppDumper.dll"))
-        config=dll.parent/"config.json"
-        if config.is_file():
-            conf=load(config);conf.update({"GenerateDummyDll":False,"GenerateStruct":False,"DumpMethod":True,"DumpField":True,"DumpMethodOffset":True})
-            save(config,conf)
-        output=temp/"out";output.mkdir()
-        run=subprocess.run([dotnet,str(dll),str(elf),str(metadata),str(output)],cwd=dll.parent,env={**os.environ,"DOTNET_ROLL_FORWARD":"Major"},stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors="replace",timeout=120)
-        scripts=output/"script.json"
-        if not scripts.is_file():return {**result,"reason":"Method address map unavailable","diagnostic":run.stdout[-1500:]}
-        methods=load(scripts).get("ScriptMethod",[])
-        # Search original names and serialized field identifiers. Obfuscated
-        # classes that cannot be identified remain unresolved.
-        pattern=re.compile(r"camera|dojo|leaf|particle|modelsviewer",re.I)
-        excluded=("UnityEngine.","UnityEngine_","Unity.","System.","TMPro.")
-        names={str(v["component"].get("script") or "") for v in evidence}
-        names={n.rsplit(".",1)[-1] for n in names if n and pattern.search(n)}
-        dump=output/"dump.cs"
-        classes=set(names)
-        if dump.is_file():
-            current=""
-            for line in dump.open(encoding="utf-8",errors="replace"):
-                match=re.match(r"^(?:public|internal|private|protected)\s+.*?\b(?:class|struct)\s+([^\s:{]+)",line)
-                if match:current=match.group(1)
-                if current and re.search(r"\b(?:MaxWidthDelta|BindingLength|CameraNode|BindingNode)\b",line):
-                    classes.add(current)
-        chosen=[]
-        for m in methods:
-            name=m.get("Name","")
-            owner=name.split("$",1)[0].rsplit(".",1)[-1]
-            if owner in classes or (pattern.search(name) and not name.startswith(excluded)):
-                chosen.append(m)
-        # Prioritize actual source-linked owners, followed by game camera and
-        # dojo names, then the remaining particle candidates.
-        chosen.sort(key=lambda m:(0 if m.get("Name","").split("$",1)[0].rsplit(".",1)[-1] in classes else 1 if re.search(r"camera|dojo|modelsviewer",m.get("Name",""),re.I) else 2,m.get("Address",0)))
-        addresses=sorted({m["Address"] for m in methods if isinstance(m.get("Address"),int) and m["Address"]>0})
-        ndk=os.environ.get("ANDROID_NDK_HOME","")
-        objdump=Path(ndk)/"toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump"
-        for m in chosen[:80]:
-            addr=m.get("Address")
-            if not isinstance(addr,int) or addr<=0:continue
-            row={"name":m["Name"],"address":hex(addr),"signature":m.get("Signature")}
-            i=bisect.bisect_right(addresses,addr)
-            if objdump.is_file() and i<len(addresses) and len(result["methods"])<12:
-                end=min(addresses[i],addr+2048)
-                if end>addr:
-                    dis=subprocess.run([str(objdump),"-d","--start-address="+str(addr),"--stop-address="+str(end),str(elf)],capture_output=True,text=True,errors="replace",timeout=15)
-                    if dis.returncode==0:row["arm64"]=dis.stdout
-            result["methods"].append(row)
-        result.update({"status":"method_candidates_only","candidate_count":len(chosen),"configuration_classes":sorted(classes)})
-        return result
-try:
-    native=native_evidence(apk)
-except Exception as exc:
-    native={"status":"unresolved","reason":type(exc).__name__+": "+str(exc)}
+# Native camera decoding from the user-supplied ARM64 ELF + metadata.
+# Recheck identical executable regions in the exact APK before using the port.
+NATIVE_SHA="989303f321fc6abfc8dc4e7a15fb348b5038adc2a042b93aa7f7d36de98ed4d9"
+METADATA_SHA="2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2"
+regions=[
+ ("DojoScene.FixedUpdate",0x3108844,0x1c,"a7d9d9f8d59e320255770eda6a38f7a9d78d04a3ba02e3370632b3e4de579c72"),
+ ("CPPLNBDPBGM.MCHCIFLLNLO",0x34ec2e4,0xe8,"444aaaf3bc76cc7c015b6c1f0fc78f0435c32e7de99e3b03c23e671555ee4f5d"),
+ ("OOJNGNDHFKF.ALMCELPPLOF",0x33cb908,0x210,"c2e5602566c2986fc6f44394f0f2406211b6eedd7e10d25ebf3c6ce13eb8526f"),
+ ("BJAHDOHJIKI.CEPBMJEECNN",0x318b3e4,0x250,"dd22ea1d54c3184e4d28b953a66825bdf95e82937e5ec1a7d54c48cbffc9ce3f"),
+ ("OBGKPOKNPBH.HNCMACIKHHJ",0x30bc8f8,0x70,"de9d7f2cb93a77f50af2fc138a394394110987205f5763142b1575d8e13fc63f"),
+ ("BJAHDOHJIKI.FPCGLHGCLJP",0x318a060,0x5a4,"760c675144cdebf8a4ba3816a6d76d917588cb4aec567ee707cc19e4e5f18de4"),
+ ("BJAHDOHJIKI.PDOHDNLKFFM",0x318a604,0x50,"0d733f42255519d2a74174df8443a5411461c2e426e0c5dd1c79c9c715e2be45"),
+ ("BJAHDOHJIKI.GBKMLLEOKDN",0x318a654,0xdc,"a7757773f5a3ef7f991900515e2d69a8e8d69bfdd02ed645c991acc5df0fd6ac"),
+ ("BNCMGAJIOCB.BKOAMLCILNH",0x32d513c,0x5c,"4acb8ae90371e191fe82e6e2e2f03455bb21a542d5d570eeb60a70474debe07d"),
+ ("MKOAKJBABIJ.BCJBEELDLAB",0x32b82d4,0x1c,"7b4ba7d1d1207597c35f72d4a27de1e877c45384cbed8167975d28b6483577ab"),
+ ("IINCCLPPDFL.GCIDEHKIHCP",0x3125948,0x64,"1115b3626be19971dd08b1b0caeeca2f3db0bf0368253f1df76a51346670e105"),
+ ("Util.EJOHDLOJOFF",0x30f7ba0,0x8,"978be4c24d409b61d38dcc0da6384ec439a4d7ea0c344e53facd54805e84980e"),
+ ("Util.GFDPBKANCJO",0x30f8030,0x10,"85f92f919fcfacc89e968ef9f0507717a02f2dfec9d98e782a31d1d754e3b74f"),
+ ("FJBGJKLAEGA.IJGKAKEEFKM",0x317c618,0x98,"1098bf4b993c8b50b8ad6375b89b7b08443ac186059867e81e4869c5d89b5d45"),
+ ("FJBGJKLAEGA.PCDGMOJPACE",0x317cfa8,0x40,"d199290972f768f11aa96a4e5b62788df4239db27edf36c9efe2e36638f26ef6"),
+ ("FJBGJKLAEGA.HNGOMDIHAKJ",0x317ca30,0x98,"ee3febb161e3e743a01e6d3d679f93a27aac725ad65d3add821a1e91e24ad4b5"),
+ ("WideScreenController.GetVisibleSceneWidth",0x30e3bc0,0x1c,"889a0869b08a285dbc1afd031631a9dcf2d84d8d3c9483e465fef0f55ff5376a"),
+ ("WideScreenController.ShouldRenderBorders",0x30d03d0,0x3c,"e0fd6454fbba7a4ecbb71170c33f21e57382fed495bc4a90206add6142daeba9"),
+ ("CPPLNBDPBGM.AJJONIOCIKI",0x34f29f4,0x1c,"1d06b3f8e7a85d82ef41380ad4c28b9aa320c89c3140a5b5333b1d5bd83efacd"),
+ ("BJAHDOHJIKI.EEEJHDMDJBG",0x318a730,0x1a8,"e6bdb61678552d97638b4bc8a0c21766d37d1ce0379400d33bb3f8e1e2c11263"),
+]
+assert apk.is_file(),"Native dojo camera requires the original APK"
+with zipfile.ZipFile(apk) as z:
+    elf=z.read("lib/arm64-v8a/libil2cpp.so")
+    metas=[n for n in z.namelist() if n.endswith("/global-metadata.dat")]
+    assert len(metas)==1
+    metadata=z.read(metas[0])
+assert hashlib.sha256(elf).hexdigest()==NATIVE_SHA
+assert hashlib.sha256(metadata).hexdigest()==METADATA_SHA
+assert struct.unpack_from("<II",metadata)==(0xfab11baf,31)
+assert elf[:6]==b"\x7fELF\x02\x01" and struct.unpack_from("<H",elf,18)[0]==183
+phoff=struct.unpack_from("<Q",elf,32)[0];entsize,num=struct.unpack_from("<HH",elf,54)
+def native_bytes(addr,size,executable=False):
+    for i in range(num):
+        kind,flags,off,va,_,fs,_,_=struct.unpack_from("<IIQQQQQQ",elf,phoff+i*entsize)
+        if kind==1 and (not executable or flags&1) and va<=addr and addr+size<=va+fs:
+            return elf[off+addr-va:off+addr-va+size]
+    raise ValueError(hex(addr))
+verified=[]
+for name,addr,size,digest in regions:
+    assert hashlib.sha256(native_bytes(addr,size,True)).hexdigest()==digest,name
+    verified.append({"name":name,"address":hex(addr),"size":size,"sha256":digest})
+assert native_bytes(0xc66d78,4)==bytes.fromhex("398ee33f")
+assert native_bytes(0xc66e30,4)==bytes.fromhex("ffe6db2e")
+del elf,metadata
+native={"status":"verified_math_kernel","il2cpp_sha256":NATIVE_SHA,"metadata_sha256":METADATA_SHA,
+    "regions":verified,"xml_offsets":{"CameraNode":"0x10","BindingNode":"0x18","BindingLength":"0x20","MaxWidthDelta":"0x24","MaxWidth":"0x28"},
+    "constants":{"distance_padding":300.0,"zero_weight_epsilon_bits":"0x2edbe6ff","border_threshold_bits":"0x3fe38e39","source_visible_width_returns_input":True},
+    "limitations":["Pure native framing math recovered; live model-node selection and renderer binding not yet ported.","Home uses the native projection and width limit with an explicit scale of 1, not live follow.","Layer transform and special timed scale input are not wired into the live Rust arena."]}
 save(R/"analysis/autumn_dojo_native_evidence.json",native)
-print("Autumn original native evidence:",json.dumps({k:v for k,v in native.items() if k!="methods"},ensure_ascii=False))
-for row in native.get("methods",[]):
-    print("Autumn native method candidate:",json.dumps({k:v for k,v in row.items() if k!="arm64"},ensure_ascii=False))
-for row in native.get("methods",[])[:12]:
-    if row.get("arm64"):print(row["arm64"][:16000])
+print("Autumn original native camera:",json.dumps(native,ensure_ascii=False))
+(R/"src/native_dojo_camera.rs").write_text(r'''//! Original ARM64 camera math, separately testable from Bevy scene wiring.
+//! Source: BJAHDOHJIKI 0x318b3e4, 0x318a060, 0x318a604, 0x318a654.
+#[derive(Clone,Copy,Debug)]
+pub(super) struct Projection{
+ pub visible_width:f32,pub nominal_scale:f32,pub vertical_offset:f32,
+}
+pub(super) fn projection(screen_width:f32,screen_height:f32,world_width:f32,world_height:f32,floor:f32)->Projection{
+ // The actual GetVisibleSceneWidth entry in this APK immediately returns its
+ // first argument (0x30e3bc0 RET), even when the border test is true.
+ let pixels_per_unit=screen_height/world_height;
+ let visible_width=screen_width/pixels_per_unit;
+ Projection{visible_width,nominal_scale:visible_width/world_width,
+   vertical_offset:(world_height*0.5-floor)*0.5}
+}
+pub(super) fn min_scale(nominal:f32,world_width:f32,max_width:f32)->f32{
+ let ratio=if max_width>0.{max_width/world_width}else{1.};
+ nominal/ratio
+}
+pub(super) fn distance(a:[f32;2],b:[f32;2])->f32{
+ let x=a[0]-b[0];let y=a[1]-b[1];(x*x+y*y).sqrt()
+}
+pub(super) fn automatic_scale(visible_width:f32,distance:f32)->f32{
+ (visible_width/(distance+300.)).min(1.)
+}
+pub(super) fn binding_correction(half_visible:f32,delta:f32,weight:f32,binding_length:f32)->f32{
+ let magnitude=delta.abs();
+ if magnitude+binding_length<=half_visible{return 0.}
+ let excess=(magnitude-half_visible)+binding_length;
+ (if delta>0.{-excess}else{excess})*weight
+}
+#[derive(Clone,Copy,Debug)]
+pub(super) struct FrameInput{
+ pub world_width:f32,pub visible_width:f32,pub nominal_scale:f32,
+ pub camera_x:f32,pub binding_x:[f32;2],pub pair_distance:f32,
+ pub requested_scale:f32,pub binding_weight:[f32;2],pub force_nominal:bool,
+ pub max_width:f32,pub max_width_delta:f32,pub binding_length:f32,
+}
+#[derive(Clone,Copy,Debug)]
+pub(super) struct Frame{pub scale:f32,pub offset_x:f32}
+pub(super) fn frame(i:FrameInput)->Frame{
+ let mut offset=i.world_width*0.5-i.camera_x;
+ let mut scale=if i.requested_scale>0.{i.requested_scale}else{automatic_scale(i.visible_width,i.pair_distance)};
+ let minimum=min_scale(i.nominal_scale,i.world_width,i.max_width);
+ if scale<minimum{
+  scale=minimum;
+  let half=(i.visible_width/scale)*0.5;
+  let da=offset+(i.binding_x[0]+i.world_width*(-0.5));
+  let db=offset+(i.binding_x[1]+i.world_width*(-0.5));
+  offset+=binding_correction(half,da,i.binding_weight[0],i.binding_length);
+  if i.binding_weight[1]>0.{offset+=binding_correction(half,db,i.binding_weight[1],i.binding_length);}
+ }
+ scale=if i.force_nominal{i.nominal_scale}else if scale>i.nominal_scale{scale}else{i.nominal_scale};
+ let bound=((i.world_width-i.max_width_delta)*scale)*0.5-i.visible_width*0.5;
+ let eps=f32::from_bits(0x2edbe6ff);
+ if i.binding_weight[0].abs()<eps||i.binding_weight[1].abs()<eps{offset*=scale;}
+ // Keep ARM64 comparison order even if the source bound is negative.
+ let high=if offset>bound{bound}else{offset};
+ offset=if offset>=-bound{high}else{-bound};
+ Frame{scale,offset_x:offset}
+}
+pub(super) fn layer_offset(frame:Frame,factor:f32)->f32{
+ // System.Math.Round(double, 2, AwayFromZero).
+ (((frame.offset_x*factor) as f64*100.).round()/100.) as f32
+}
+pub(super) fn layer_y(projection:Projection,frame:Frame)->f32{
+ (((projection.vertical_offset*(1.-frame.scale)) as f64*100.).round()/100.) as f32
+}
+#[cfg(test)]
+mod tests{
+ use super::*;
+ fn close(a:f32,b:f32){assert!((a-b).abs()<0.001,"{a} != {b}");}
+ #[test]fn native_projection_and_distance(){
+  let p=projection(2400.,1080.,1936.,512.,80.);
+  close(p.visible_width,1137.7778);close(p.vertical_offset,88.);
+  close(distance([0.,0.],[300.,400.]),500.);
+  close(automatic_scale(800.,500.),1.);
+  close(automatic_scale(800.,700.),0.8);
+  close(min_scale(p.nominal_scale,1936.,1100.),p.visible_width/1100.);
+ }
+ #[test]fn native_binding_and_parallax(){
+  close(binding_correction(500.,450.,1.,100.),-50.);
+  close(binding_correction(500.,-450.,0.5,100.),25.);
+  close(binding_correction(500.,399.,1.,100.),0.);
+  let f=Frame{scale:1.25,offset_x:123.456};
+  close(layer_offset(f,0.5),61.73);
+  close(layer_y(projection(640.,360.,1936.,512.,80.),f),-22.);
+ }
+ #[test]fn native_follow_normal_and_clamp(){
+  let p=projection(640.,360.,1936.,512.,80.);
+  let mut i=FrameInput{world_width:1936.,visible_width:p.visible_width,nominal_scale:p.nominal_scale,
+   camera_x:968.,binding_x:[868.,1068.],pair_distance:200.,requested_scale:0.,
+   binding_weight:[1.,0.],force_nominal:false,max_width:1100.,max_width_delta:50.,binding_length:100.};
+  let f=frame(i);close(f.scale,1.);close(f.offset_x,0.);
+  i.camera_x=0.;let f=frame(i);
+  close(f.offset_x,(1936.-50.-p.visible_width)*0.5);
+  i.requested_scale=0.1;i.camera_x=968.;
+  let f=frame(i);close(f.scale,p.visible_width/1100.);
+ }
+}
+''',encoding="utf-8")
+# Wire the proven source projection into Home's existing static scene adapter.
+# Actual animated COM/NPivot inputs are intentionally not fabricated.
+p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
+s='#[path="native_dojo_camera.rs"] mod native_camera;\n'+s
+old=''' let [world_w,world_h]=d.world;
+ let aspect=w/h;
+ let visible_h=world_h.min(cam.max_width/aspect);
+ // On extreme aspect ratios preserve the source floor rather than crop it
+ // entirely. Native device-specific framing has not been recovered.
+ if visible_h<=world_h-2.*d.floor{return cover(w,h,world_w/world_h);}
+ let scale=h/visible_h;
+ (world_w*scale/w,world_h*scale/h)'''
+new=''' let [world_w,world_h]=d.world;
+ let p=native_camera::projection(w,h,world_w,world_h,d.floor);
+ // Explicit static-menu scale; live model-driven scale and offsets use the
+ // recovered frame kernel once the original model-node producers are bound.
+ let scale=1.0_f32.max(native_camera::min_scale(p.nominal_scale,world_w,cam.max_width));
+ (world_w*scale/p.visible_width,scale)'''
+s=replace(s,old,new)
+p.write_text(s,encoding="utf-8")
 report={"native_evidence_status":native["status"],"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
- "limitations":["Menu camera uses source midpoint and MaxWidth; native tracking equation still unresolved.",
+ "limitations":["Home uses the recovered native projection and width limit; live COM/NPivot source-node wiring remains unresolved.",
  "Training camera uses the existing reconstructed controller at original scale, not a fully decoded DojoScene camera.",
  "Particle source curves and textures reused; native RNG, projection and Unity renderer behavior still require verification."]}
 save(R/"analysis/autumn_dojo_leaf_camera_report.json",report)
-print("Autumn Home: four original leaf controllers, 60 slots; original camera width cap and source viewer center bound; native tracking remains unresolved.")
+print("Autumn Home: four original leaf controllers; verified native camera math and static projection; live source-node binding pending.")
