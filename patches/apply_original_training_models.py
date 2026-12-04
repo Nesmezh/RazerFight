@@ -68,14 +68,14 @@ mod graph_tests {
     #[test]
     fn exact_geometry_counts() {
         let a=source_model("mdl_punching_bag").unwrap();
-        assert_eq!(a.figures.iter().filter(|e|e.attr("Type")==Some("Capsule")).count(),11);
+        assert_eq!(a.figures.iter().filter(|e|e.attr("Type").unwrap_or(e.name)=="Capsule").count(),11);
         let b=source_model("mdl_punch_bag_anniversity").unwrap();
-        assert_eq!(b.figures.iter().filter(|e|e.attr("Type")==Some("Triangle")).count(),622);
-        assert_eq!(b.figures.iter().filter(|e|e.attr("Type")==Some("Capsule")).count(),7);
+        assert_eq!(b.figures.iter().filter(|e|e.attr("Type").unwrap_or(e.name)=="Triangle").count(),622);
+        assert_eq!(b.figures.iter().filter(|e|e.attr("Type").unwrap_or(e.name)=="Capsule").count(),7);
     }
 }
-//! Original APK dojo geometry and skeletons. Asset availability only;
-//! the native model selection and live controller are not yet bound.
+// Original APK dojo geometry and skeletons. Asset availability only;
+// the native model selection and live controller are not yet bound.
 pub const STANDARD_SKELETON: &str = include_str!("../assets/original_training/mdl_skeleton_punching_bag.xml");
 pub const STANDARD_MODEL: &str = include_str!("../assets/original_training/mdl_punching_bag.xml");
 pub const ANNIVERSARY_SKELETON: &str = include_str!("../assets/original_training/mdl_punch_bag_anniversity_skelet.xml");
