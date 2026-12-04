@@ -3644,6 +3644,185 @@ p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
 s+="\nimpl DojoLeaf{pub(crate) fn source_slot(&self)->(usize,usize,usize){(self.layer,self.index,self.slot)}}\n"
 p.write_text(s,encoding="utf-8")
 
+
+# Recover shader state and material-to-atlas PPtrs directly from ZONE_2.
+# Texture identity is evidence for a candidate, not proof of runtime material
+# assignment. Transparent render queues do not enter Unity's camera depth
+# pass merely because a PNG contains opaque pixels.
+scene_art=load(R/"analysis/original_autumn_dojo_report.json")
+depth_art_rows=[]
+depth_art_errors=[]
+def pptr_pair(value):
+    if not isinstance(value,dict):return None
+    f,p=value.get("m_FileID"),value.get("m_PathID")
+    return (f,p) if isinstance(f,int) and isinstance(p,int) else None
+
+def shader_depth_state(tree):
+    parsed=tree.get("m_ParsedForm",{})
+    out=[]
+    for si,sub in enumerate(parsed.get("m_SubShaders",[])):
+        for pi,pa in enumerate(sub.get("m_Passes",[])):
+            state=pa.get("m_State",{})
+            out.append({"subshader":si,"pass":pi,"name":state.get("m_Name"),
+                "pass_type":pa.get("m_Type"),"queue":state.get("m_GpuProgramID"),
+                "zwrite":state.get("m_ZWrite"),"ztest":state.get("m_ZTest"),
+                "cull":state.get("m_Culling"),"alpha_to_mask":state.get("m_AlphaToMask"),
+                "blend":state.get("m_RtBlend0"),"pass_tags":state.get("m_Tags"),
+                "subshader_tags":sub.get("m_Tags")})
+    return {"name":parsed.get("m_Name",tree.get("m_Name")),"passes":out}
+
+try:
+    import UnityPy
+    with zipfile.ZipFile(apk) as z:
+        zone_blob=z.read(scene_art["bundle"])
+    assert hashlib.sha256(zone_blob).hexdigest()==scene_art["bundle_sha256"]
+    env=UnityPy.load(zone_blob)
+    local={}
+    for obj in env.objects:
+        if obj.type.name in ("Material","Shader","Texture2D","Sprite"):
+            local[(obj.assets_file.name,obj.path_id)]=obj
+    shader_cache={}
+    art_by_texture={}
+    for key,art in scene_art["sprites"].items():
+        if isinstance(art.get("texture_path_id"),int) and art.get("cab"):
+            art_by_texture.setdefault((art["cab"].rsplit("/",1)[-1],art["texture_path_id"]),[]).append(key)
+    for (cab,pid),obj in local.items():
+        if obj.type.name!="Material":continue
+        try:
+            q=obj.read_typetree()
+            texs=q.get("m_SavedProperties",{}).get("m_TexEnvs",[])
+            for prop,envprop in as_pairs(texs):
+                if not isinstance(envprop,dict):continue
+                pointer=pptr_pair(envprop.get("m_Texture"))
+                if not pointer or pointer[0]!=0:continue
+                art_keys=art_by_texture.get((cab.rsplit("/",1)[-1],pointer[1]),[])
+                if not art_keys:continue
+                sp=pptr_pair(q.get("m_Shader"))
+                shader=None
+                # Resolve only a local PPtr. External file IDs are retained
+                # for the next exact dependency lookup, not guessed by name.
+                if sp and sp[0]==0:
+                    sk=(cab,sp[1]);shader_obj=local.get(sk)
+                    if shader_obj and shader_obj.type.name=="Shader":
+                        if sk not in shader_cache:
+                            shader_cache[sk]={"sha256":hashlib.sha256(shader_obj.get_raw_data()).hexdigest(),
+                                **shader_depth_state(shader_obj.read_typetree())}
+                        shader=shader_cache[sk]
+                depth_art_rows.append({"cab":cab,"material_path_id":pid,
+                    "material_name":q.get("m_Name"),"material_sha256":hashlib.sha256(obj.get_raw_data()).hexdigest(),
+                    "texture_property":prop,"texture_pptr":pointer,"art_candidates":art_keys,
+                    "shader_pptr":sp,"shader_state":shader,
+                    "runtime_assignment_verified":False})
+        except Exception as exc:
+            depth_art_errors.append({"cab":cab,"path_id":pid,"error":str(exc)})
+except Exception as exc:
+    depth_art_errors.append({"stage":"ZONE_2 depth state extraction","error":str(exc)})
+home_depth_evidence["art_material_depth_candidates"]=depth_art_rows
+home_depth_evidence["art_material_depth_errors"]=depth_art_errors
+home_depth_evidence["depth_rules"]={"camera_depth":"opaque/cutout source queue and matching shadow/depth pass",
+    "transparent_sprite":"do not write depth by alpha coverage alone",
+    "runtime_binding":"require exact native picture material assignment and camera transform"}
+save(D/"autumn_home_depth_evidence.json",home_depth_evidence)
+print("AUTUMN_HOME_ZWRITE_EVIDENCE:",json.dumps({"rows":depth_art_rows[:24],
+    "row_count":len(depth_art_rows),"errors":depth_art_errors[:24]},sort_keys=True,default=str),flush=True)
+
+# Separate GPU depth-only pass for verified Home opaque geometry. It consumes
+# clip-space triangles from the source camera/geometry adapter, never UI stack
+# indices. No unverified data is published by this patch.
+(R/"assets/shaders/autumn_home_depth_only.wgsl").write_text(r'''
+@vertex
+fn vertex(@location(0) position:vec3<f32>)->@builtin(position) vec4<f32>{
+    return vec4<f32>(position,1.0);
+}
+''',encoding="utf-8")
+p=R/"src/autumn_leaf_depth.rs";s=p.read_text(encoding="utf-8")
+s=replace(s,"#[derive(Resource,Default)]\npub(crate) struct HomeDepthFrame{",
+    "#[derive(Resource,Default,Clone,bevy::render::extract_resource::ExtractResource)]\npub(crate) struct HomeDepthFrame{")
+s=replace(s,"    pub particle_eye:HashMap<(usize,usize,usize),f32>,",
+    "    pub particle_eye:HashMap<(usize,usize,usize),f32>,\n    pub opaque_clip_triangles:Vec<[f32;3]>,")
+s=replace(s,"app.add_plugins((ExtractComponentPlugin::<LeafDepthCapture>::default(),",
+    "app.add_plugins((bevy::render::extract_resource::ExtractResourcePlugin::<HomeDepthFrame>::default(),ExtractComponentPlugin::<LeafDepthCapture>::default(),")
+s=replace(s,".add_render_graph_edges(Core2d,(Node2d::MainOpaquePass,CopyLeafDepth,Node2d::MainTransparentPass));",
+    ".add_render_graph_edges(Core2d,(Node2d::MainOpaquePass,CopyLeafDepth,Node2d::MainTransparentPass))\n            .add_render_graph_node::<ViewNodeRunner<HomeOpaqueDepthNode>>(Core2d,HomeOpaqueDepth)\n            .add_render_graph_edges(Core2d,(Node2d::MainOpaquePass,HomeOpaqueDepth,Node2d::MainTransparentPass));")
+s=replace(s,'let shader=server.load("shaders/autumn_leaf_depth_resolve.wgsl");',
+    'let shader=server.load("shaders/autumn_leaf_depth_resolve.wgsl");\n        let home_shader=server.load("shaders/autumn_home_depth_only.wgsl");')
+s=replace(s,"create_resolve_pipeline(render.world_mut(),shader);",
+    "create_resolve_pipeline(render.world_mut(),shader);\n            create_home_depth_pipeline(render.world_mut(),home_shader);")
+s+=r'''
+#[derive(Resource)]
+struct HomeDepthPipeline(CachedRenderPipelineId);
+fn create_home_depth_pipeline(world:&mut World,shader:Handle<Shader>){
+    let id=world.resource::<PipelineCache>().queue_render_pipeline(RenderPipelineDescriptor{
+        label:Some("autumn_home_opaque_depth".into()),layout:vec![],push_constant_ranges:vec![],
+        vertex:VertexState{shader,shader_defs:vec![],entry_point:"vertex".into(),
+            buffers:vec![VertexBufferLayout{array_stride:12,step_mode:VertexStepMode::Vertex,
+                attributes:vec![VertexAttribute{format:VertexFormat::Float32x3,offset:0,shader_location:0}]}]},
+        primitive:PrimitiveState::default(),
+        depth_stencil:Some(DepthStencilState{format:CORE_2D_DEPTH_FORMAT,depth_write_enabled:true,
+            depth_compare:CompareFunction::GreaterEqual,stencil:StencilState::default(),bias:DepthBiasState::default()}),
+        multisample:MultisampleState::default(),fragment:None,zero_initialize_workgroup_memory:true,
+    });
+    world.insert_resource(HomeDepthPipeline(id));
+}
+fn valid_opaque_triangles(vertices:&[[f32;3]])->bool{
+    vertices.len()%3==0&&vertices.len()<=3_000_000&&vertices.iter().all(|v|
+        v.iter().all(|x|x.is_finite())&&(0. ..=1.).contains(&v[2]))
+}
+#[derive(Debug,Hash,PartialEq,Eq,Clone,RenderLabel)]
+struct HomeOpaqueDepth;
+#[derive(Default)]
+struct HomeOpaqueDepthNode;
+impl ViewNode for HomeOpaqueDepthNode{
+    type ViewQuery=&'static ExtractedCamera;
+    fn run<'w>(&self,_:&mut RenderGraphContext,ctx:&mut RenderContext<'w>,
+        camera:QueryItem<'w,Self::ViewQuery>,world:&'w World)->Result<(),NodeRunError>{
+        let Some(frame)=world.get_resource::<HomeDepthFrame>()else{return Ok(());};
+        if !frame.source_opaque_verified||!frame.source_eye_units_verified||
+            !valid_opaque_triangles(&frame.opaque_clip_triangles){return Ok(());}
+        let Some(capture)=frame.capture.as_ref()else{return Ok(());};
+        if !capture.runtime_soft||!capture.camera_verified||
+            camera.physical_target_size!=Some(capture.size){return Ok(());}
+        let images=world.resource::<RenderAssets<GpuImage>>();
+        let Some(target)=images.get(&capture.image)else{return Ok(());};
+        if target.texture_format!=CORE_2D_DEPTH_FORMAT||
+            target.size.width!=capture.size.x||target.size.height!=capture.size.y||
+            !target.texture.usage().contains(TextureUsages::RENDER_ATTACHMENT){return Ok(());}
+        let Some(pipeline)=world.get_resource::<HomeDepthPipeline>()
+            .and_then(|p|world.resource::<PipelineCache>().get_render_pipeline(p.0))else{return Ok(());};
+        let vertices=&frame.opaque_clip_triangles;
+        let buffer=if vertices.is_empty(){None}else{
+            let bytes:Vec<u8>=vertices.iter().flat_map(|v|v.iter().flat_map(|f|f.to_le_bytes())).collect();
+            Some(world.resource::<RenderDevice>().create_buffer_with_data(&BufferInitDescriptor{
+                label:Some("autumn_home_source_opaque_triangles"),contents:&bytes,usage:BufferUsages::VERTEX,
+            }))
+        };
+        let mut pass=ctx.command_encoder().begin_render_pass(&RenderPassDescriptor{
+            label:Some("autumn_home_opaque_depth"),color_attachments:&[],
+            depth_stencil_attachment:Some(RenderPassDepthStencilAttachment{
+                view:&target.texture_view,depth_ops:Some(Operations{load:LoadOp::Clear(0.),store:StoreOp::Store}),stencil_ops:None,
+            }),timestamp_writes:None,occlusion_query_set:None,
+        });
+        if let Some(buffer)=buffer.as_ref(){
+            pass.set_pipeline(pipeline);
+            pass.set_vertex_buffer(0,buffer.slice(..));
+            pass.draw(0..vertices.len() as u32,0..1);
+        }
+        Ok(())
+    }
+}
+#[cfg(test)]mod home_opaque_geometry_tests{
+    use super::*;
+    #[test]fn only_finite_reversed_z_triangles(){
+        assert!(valid_opaque_triangles(&[]));
+        assert!(valid_opaque_triangles(&[[-1.,-1.,0.2],[1.,-1.,0.2],[0.,1.,0.2]]));
+        assert!(!valid_opaque_triangles(&[[0.,0.,0.2]]));
+        assert!(!valid_opaque_triangles(&[[0.,0.,-0.1];3]));
+        assert!(!valid_opaque_triangles(&[[f32::NAN,0.,0.2];3]));
+    }
+}
+'''
+p.write_text(s,encoding="utf-8")
+
 p=R/"src/lib.rs";s=p.read_text(encoding="utf-8")
 s+="\nmod autumn_leaf_depth;\n"
 s=replace(s,".init_resource::<android::DisplayMetrics>()",
@@ -3654,7 +3833,7 @@ depth_contract["gpu_bridge"]={
     "shader":"shaders/autumn_leaf_soft.wgsl","material":"SoftLeafMaterial",
     "single_sample_only":False,"camera_capture_default":"enabled on request for autumn practice with a unique orthographic battle camera",
     "msaa_resolve":"GPU nearest covered reversed-Z depth sample; original Unity platform resolve policy remains unverified",
-    "home_ui":"source Quad UV adapter, dedicated screen-space depth material, verified frame/particle binding; no activation until original opaque draw list and eye-space mapping are recovered",
+    "home_ui":"source Quad UV adapter, dedicated screen-space depth material and separate GPU depth-only pass for verified opaque triangles; native material assignment and eye-space mapping still required",
     "activation":"user explicitly requested soft particles; uses original shader fade with real Bevy hardware depth, not a claim of original Unity runtime tier or world-unit equivalence",
     "arena_mesh_binding":"validated original texture, source triangle mesh, pooled leaf child; conditional legacy soft material",
     "remaining":["confirm original runtime tier and camera","recover original opaque depth draw list",
