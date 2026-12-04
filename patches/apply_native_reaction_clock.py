@@ -53,6 +53,19 @@ for kind,entries in reaction.items():
   targets[(name,e["clip"])].add(kind)
 targets[("Standup","standup")].add("recovery")
 targets[("StandupBack","standup_back")].add("recovery")
+# Paired throws are two source-selected ordinary animation clocks. Role 1 is
+# the attacker; role 2 is the victim started by the source PlayAnimation event.
+paired_throw_roles={
+ ("ThrowForward","throw_forward_a"):(1,2),
+ ("ThrowForward","armed_throw_forward_a"):(1,2),
+ ("ThrowThroughTheBack","throw_through_the_back_a"):(1,3),
+ ("ThrowThroughTheBack","armed_throw_through_the_back_a"):(1,3),
+ ("ThrowForwardV","throw_forward_v"):(2,3),
+ ("ThrowForwardV","armed_throw_forward_v"):(2,3),
+ ("ThrowThroughTheBackV","throw_through_the_back_v"):(2,7),
+ ("ThrowThroughTheBackV","armed_throw_through_the_back_v"):(2,7),
+}
+for key in paired_throw_roles:targets[key].add("paired_throw")
 by_key=collections.defaultdict(list);physical=[]
 for ordinal,m in enumerate(root):
  name=m.get("Name","");clip=Path(m.get("FileName","")).stem.lower()
@@ -73,15 +86,22 @@ for (name,clip),kinds in sorted(targets.items()):
  if not first<end<count:
   unresolved.append({"key":key,"reason":"unsupported source range"});continue
  templates=m.get("Template","").split("|")
+ pair_role,expected_first=paired_throw_roles.get((name,clip),(0,0))
+ if "paired_throw" in kinds:
+  assert pair_role in (1,2) and s["first"]==expected_first,(key,s["first"],expected_first)
+  assert m.get("Physics")!="1" and not s["looped"],key
  if "recovery" in kinds:
   assert "GetUp" in templates and "AfterPhysics" in templates
+ elif "paired_throw" in kinds:
+  pass
  elif not any(t in templates for t in ("Hit","Block","Fall","Recoil")):
   unresolved.append({"key":key,"reason":"not an ordinary reaction template"});continue
  # Timing only: retain special alignment/conditions for the upcoming
  # pose transition stage rather than treating them as solved geometry.
  rows[key]={"first":first,"end":end,"midframes":s["midframes"],"count":count,
   "recovery":"recovery" in kinds,"fall":"fall" in kinds,
-  "hit":bool(kinds.intersection({"hit","guard"})),"no_interpolation":s["no_interpolation"],
+  "hit":bool(kinds.intersection({"hit","guard"})),"pair_role":pair_role,
+  "no_interpolation":s["no_interpolation"],
   "ordinal":ordinal,"templates":templates,"source_sha256":raw[clip]["sha256"],
   "xml":ET.tostring(m,encoding="unicode")}
 for key,first in [("MiddleHit|middle_hit",3),("HighHitFall|high_hit_fall",3),("Standup|standup",7),("StandupBack|standup_back",6)]:
@@ -115,19 +135,23 @@ use crate::{animation::Move,assets::Library,core::Actor,combat_timing::Window};
 #[derive(Clone,Copy,Debug,Deserialize)]
 struct Source{
  first:usize,end:usize,midframes:u32,count:usize,
- recovery:bool,fall:bool,hit:bool,
+ recovery:bool,fall:bool,hit:bool,pair_role:u8,
 }
 fn source(name:&str,clip:&str)->Option<Source>{
  static DB:OnceLock<BTreeMap<String,Source>>=OnceLock::new();
  DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_reaction_clock.json")).expect("original reaction clocks"))
  .get(&format!("{name}|{clip}")).copied()
 }
+fn role_matches(action:Move,role:u8)->bool{
+ match role{1=>action==Move::Throw,2=>action==Move::Thrown,_=>false}
+}
 fn selected(a:&Actor,lib:&Library)->Option<Source>{
  if a.motion.ragdoll.is_some()||crate::physics::recovering(a){return None}
  let(action,clip,name)=a.reaction?;
  if action!=a.anim.action||clip!=a.clip(){return None}
  let s=source(name,clip)?;
- if !(action==Move::Hit&&(s.hit||s.recovery)||action==Move::Fall&&s.fall){return None}
+ let paired=role_matches(action,s.pair_role);
+ if !(paired||action==Move::Hit&&(s.hit||s.recovery)||action==Move::Fall&&s.fall){return None}
  let c=lib.db.clips.get(clip)?;
  if c.fps!=30.||c.frames.len()!=s.count||crate::original_absolute_pose::frame_count(clip)!=Some(s.count){return None}
  Some(s)
@@ -144,7 +168,8 @@ pub(crate) fn window(a:&Actor,lib:&Library)->Option<Window>{
  // Explicit reactions normally enter at zero. The existing physical
  // recovery bridge sets exactly (FirstFrame-1)*2 and holds it until its
  // pose blend is over. Never rewind manually entered intermediate poses.
- if a.anim.tick==0&&!s.recovery||s.recovery&&a.anim.tick==(first*2) as u32{Some(w)}else{None}
+ if s.pair_role!=0&&a.anim.tick==(first*2) as u32||
+    s.pair_role==0&&(a.anim.tick==0&&!s.recovery||s.recovery&&a.anim.tick==(first*2) as u32){Some(w)}else{None}
 }
 pub(crate) fn finished(a:&Actor,lib:&Library)->bool{
  let Some(s)=selected(a,lib)else{return false};
@@ -171,6 +196,30 @@ pub(crate) fn can_use(a:&Actor,lib:&Library)->bool{
   }
   assert!(source("MiddleHit","high_hit").is_none());
   assert!(source("PhysicalFall","middle_hit").is_none());
+ }
+}
+#[cfg(test)]mod paired_throw_clock_tests{
+ use super::*;
+ #[test]fn both_sides_use_exact_original_first_frames(){
+  for (name,clip,role,first) in [
+   ("ThrowForward","throw_forward_a",1,2),
+   ("ThrowForward","armed_throw_forward_a",1,2),
+   ("ThrowThroughTheBack","throw_through_the_back_a",1,3),
+   ("ThrowThroughTheBack","armed_throw_through_the_back_a",1,3),
+   ("ThrowForwardV","throw_forward_v",2,3),
+   ("ThrowForwardV","armed_throw_forward_v",2,3),
+   ("ThrowThroughTheBackV","throw_through_the_back_v",2,7),
+   ("ThrowThroughTheBackV","armed_throw_through_the_back_v",2,7)]{
+   let s=source(name,clip).expect("exact source paired throw");
+   assert_eq!((s.pair_role,s.first),(role,first),"{name}|{clip}");
+  }
+ }
+ #[test]fn paired_role_is_limited_to_its_original_actor_action(){
+  assert!(role_matches(Move::Throw,1));
+  assert!(!role_matches(Move::Thrown,1));
+  assert!(role_matches(Move::Thrown,2));
+  assert!(!role_matches(Move::Throw,2));
+  assert!(!role_matches(Move::Throw,0));
  }
 }
 ''',encoding="utf-8")
@@ -266,12 +315,13 @@ report={"native_sha256":SHA,"source_moves_sha256":sha(moves),
  "rows":rows,"unresolved":unresolved,"physical_state_source_rows":physical,
  "confirmed_recovery_conditions":{"PhysicalAfterThrow":"direct permitted branch; other original conditions still apply",
  "PhysicalLying":"COM X displacement [-3,3] OR PhysicsFrameNumber >=180; other original conditions still apply"},
- "live_scope":"Existing source-selected Hit/Fall animations, source get-up clock after existing recovery blend, and nonphysical KO final hold. Actual owner mode latched per generated triple, no change to physical solver or fixed rate.",
- "regression_tests":4,
+ "live_scope":"Existing source-selected Hit/Fall and paired Throw/Thrown clips, source get-up clock after existing recovery blend, and nonphysical KO final hold. Paired throw attacker and victim use exact original FirstFrame and MidFrames under the shared owner clock; no change to physical solver or fixed rate.",
+ "regression_tests":6,
  "limitations":["Exact source timing is implemented independently of the remaining reaction pose/Align transition solver; the compatibility geometry sampling remains for reaction paths",
  "PhysicalFall/GroundHit/Lying/AfterThrow eligibility, native event ordering and ragdoll entry/exit conditions retained as evidence, not activated or replaced",
  "Recovery blend and collision logic retain previous implementation; only post-blend animation clock changes",
  "Unsupported, duplicate or unverified identities retain existing fallback, no inferred source mapping",
+  "Native pair Align transforms, complete throw-selection condition graph, and Titan-specific pair controller remain unresolved",
  "CI and on-device frame traces not yet verified"]}
 (R/"analysis/native_reaction_clock_report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
 print("Native reaction clocks:",len(rows),"of",len(targets),"exact imported identities; four tests; physical solver unchanged")
