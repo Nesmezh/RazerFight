@@ -79,6 +79,10 @@ def main():
         controller=trace(n,methods_from_dump(a.dump))
         (a.out/"original_training_controller.json").write_text(json.dumps(controller,indent=2),encoding="utf-8")
         print("DOJO_CONTROLLER_ROOTS",json.dumps([{k:r[k] for k in ('address','label','metadata','sha256','direct_branches')} for r in controller['regions'] if r['depth']==0],ensure_ascii=True))
+        # Print the exact two downstream stage wrappers for targeted review.
+        for region in controller["regions"]:
+            if region["address"] in {"0x34ec2e4","0x34f0d30","0x34eee70","0x34eeeac","0x34e92e8","0x33a849c","0x318b078"}:
+                print("DOJO_STAGE_EVIDENCE",json.dumps({k:region[k] for k in ("address","metadata","sha256","assembly","direct_branches","literals")},ensure_ascii=True))
         level=z.read("assets/bin/Data/level3")
         scene=[]
         for o in UnityPy.load(level).objects:

@@ -116,8 +116,14 @@ def apply(root, apk):
         report=models(z,z.read(metadata[0]),dest)
     (dest/"manifest.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n",encoding="utf-8")
     (root/"src/original_training_models.rs").write_text(RUST+"\n"+generate(dest),encoding="utf-8")
+    tick_path=Path(__file__).with_name("original_training_tick.rs")
+    (root/"src/original_training_tick.rs").write_bytes(tick_path.read_bytes())
     marker="pub mod original_training_models;"
     source=lib.read_text(encoding="utf-8")
+    if marker not in source.splitlines():
+        lib.write_text(source.rstrip()+"\n\n"+marker+"\n",encoding="utf-8")
+    source=lib.read_text(encoding="utf-8")
+    marker="pub mod original_training_tick;"
     if marker not in source.splitlines():
         lib.write_text(source.rstrip()+"\n\n"+marker+"\n",encoding="utf-8")
     print("Embedded original dojo model XML:", ", ".join(row["name"] for row in report))

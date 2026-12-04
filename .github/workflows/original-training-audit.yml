@@ -10,6 +10,7 @@ on:
       - 'patches/apply_original_training_models.py'
       - 'patches/original_training_graph.py'
       - 'patches/original_training_native_trace.py'
+      - 'patches/original_training_tick.rs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -92,6 +93,7 @@ jobs:
           for model in "$p/training-report/"*.xml; do
             cmp "$model" "$p/training-overlay/assets/original_training/$(basename "$model")"
           done
+          test "$(grep -c '^pub mod original_training_tick;$' "$p/training-overlay/src/lib.rs")" = 1
           rustc --edition=2021 --test "$p/training-overlay/src/lib.rs" -o "$p/training-overlay-test"
           "$p/training-overlay-test"
       - name: Preserve exact evidence in job logs without Actions artifacts
