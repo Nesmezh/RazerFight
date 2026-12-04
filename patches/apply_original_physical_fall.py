@@ -490,6 +490,9 @@ pub(crate) fn current_interval_block(a:&Actor)->Option<bool>{
  Some(m.guards.iter().any(|r|r[0]<=frame&&frame<=r[1]))
 }
 fn source_physical_fall_mod_blocked(a:&Actor,other:&Actor)->bool{
+ // A known original ThrowFall template excludes PhysicalFall independently of
+ // enchantments, slow effects, or the availability of the contact evaluator.
+ current_source_move(a).and_then(crate::original_physical_fall::is_throw_fall)==Some(true)||
  a.status.native_clock.local_mod_exists("PhysicalFallBlock")||
  a.status.boss.no_fall>0||
  crate::original_mod_namespace::titan_flag(a,other)||
@@ -497,6 +500,7 @@ fn source_physical_fall_mod_blocked(a:&Actor,other:&Actor)->bool{
  other.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG)
 }
 fn source_physical_fall_allowed(a:&Actor,other:&Actor,event:&str,standard_skeleton:bool)->Option<bool>{
+ if source_physical_fall_mod_blocked(a,other){return Some(false);}
  if !a.enchants.is_empty()||!other.enchants.is_empty()||a.status.slow!=0||other.status.slow!=0{return None;}
  let name=current_source_move(a)?;
  let throw_fall=crate::original_physical_fall::is_throw_fall(name)?;
@@ -671,6 +675,18 @@ fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
   assert_eq!(a.anim.tick,58);assert!(a.motion.ragdoll.is_none());assert!(protected(a));
   assert_eq!(before,current_world(a,&lib));
  }
+ #[test]fn original_throw_fall_blocks_fallback_physical_hit_during_slow(){
+  let lib=library();let mut f=Fight::default();let [a,b]=&mut f.actors;
+  a.weapon=Weapon::Fists;
+  for name in ["ThrowForwardV","ThrowThroughTheBackV","ItuSoulPierceHit","LynxSuperSlashHit","LynxToyingWithFoodHit","ElectrocutionHit","KiboHit","ThrowSuplexV","HoaxenPierceHit","ElectrocutionPowerfieldHit"]{
+   a.react(Move::Thrown,Some(("throw_forward_v",name)));
+   a.status.slow=1;
+   assert_eq!(current_source_move(a),Some(name));
+   assert_eq!(source_physical_fall_allowed(a,b,"Physycal",true),Some(false),"{name}");
+   assert!(!physical_hit_source(a,b,&lib,1.,[1.,2.,0.],None,"Physycal",false),"{name}");
+   assert!(a.motion.ragdoll.is_none());assert_eq!(a.anim.action,Move::Thrown);
+  }
+ }
  #[test]fn defeated_throw_fall_does_not_start_get_up(){
   let lib=library();let mut f=Fight::default();let a=&mut f.actors[0];a.weapon=Weapon::Fists;a.anim.set(Move::Thrown);
   a.reaction=Some((Move::Thrown,"throw_forward_v","ThrowForwardV"));
@@ -809,6 +825,7 @@ report = {
         "CurrentInterval Unstable and Block are read from source-derived Unstable and Block intervals",
         "TimeShift, Itu and Freeze register an independent original PhysicalFallBlock lifetime; existing no-fall timer retained for compatibility producers",
         "A supported native miss no longer falls through to the reconstructed PhysicalFall gate",
+        "All known original ThrowFall template moves reject PhysicalFall before native or compatibility contact selection, including slow and enchanted contexts; unknown identities retain fallback",
         "The same source predicate gates the legacy standard-skeleton hit path when both fighters have no active enchantments or slow effects",
         "Original 13 body colliders remain available against an already-active native Ragdoll for source-gated repeat hits",
         "AnimationEnd ThrowFall is dispatched for all ten original ThrowFall template moves and selects StandupAfterThrowFall at FirstFrame 30 with NPivot X|Z alignment",
