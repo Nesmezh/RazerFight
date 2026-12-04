@@ -108,7 +108,7 @@ assert len(titan["attack_ids"])>=2,(titan["attack_ids"])
 def walk_condition(c):
     yield c
     for child in c.get("children",[]):yield from walk_condition(child)
-current_interval_names={c["attributes"].get("Name") for r in rules for root_cond in r["conditions"]+r["template_conditions"] for c in walk_condition(root_cond) if c["tag"]=="CurrentInterval" and c["attributes"].get("Name")}
+current_interval_names={c["attributes"].get("Name") for r in rules for root_cond in r["conditions"]+r["template_conditions"] for c in walk_condition(root_cond) if c["tag"]=="CurrentInterval" and (c["attributes"].get("Name") or c["attributes"].get("ID"))}
 move_intervals={}
 for m in move_rows:
     name=m.get("Name","");clip=Path(m.get("FileName","")).stem.lower()
@@ -280,7 +280,7 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
    let max=get("Max").and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::INFINITY);d>=min&&d<=max},
   "RoundStage"=>get("Name")==Some("Fight"),
   "Bullets"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let min=get("Min").and_then(|x|x.parse::<u32>().ok()).unwrap_or(0);let max=get("Max").and_then(|x|x.parse::<u32>().ok()).unwrap_or(u32::MAX);actor.ammo>=min&&actor.ammo<=max},
-  "CurrentInterval"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let name=get("Name")?;let movement=crate::physics::source_move(actor)?;let clip=crate::physics::source_data_clip(actor);let key=format!("{movement}|{clip}");let frame=crate::physics::sampled_move_frame(actor).unwrap_or(actor.anim.frame() as f32).floor().max(0.) as usize+1;
+  "CurrentInterval"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let name=get("Name").or(get("ID"))?;let movement=crate::physics::source_move(actor)?;let clip=crate::physics::source_data_clip(actor);let key=format!("{movement}|{clip}");let frame=crate::physics::sampled_move_frame(actor).unwrap_or(actor.anim.frame() as f32).floor().max(0.) as usize+1;
    db().move_intervals.get(&key)?.iter().any(|iv|iv.name==name&&iv.start<=frame&&frame<=iv.end)},
   "Birth"=>return None,
   _=>return None,
