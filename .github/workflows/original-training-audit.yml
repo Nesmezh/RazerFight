@@ -12,6 +12,7 @@ on:
       - 'patches/original_training_native_trace.py'
       - 'patches/original_training_tick.rs'
       - 'patches/original_training_physics.rs'
+      - 'patches/original_training_solver.rs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -96,6 +97,7 @@ jobs:
           done
           test "$(grep -c '^pub mod original_training_tick;$' "$p/training-overlay/src/lib.rs")" = 1
           test "$(grep -c '^pub mod original_training_physics;$' "$p/training-overlay/src/lib.rs")" = 1
+          test "$(grep -c '^pub mod original_training_solver;$' "$p/training-overlay/src/lib.rs")" = 1
           rustc --edition=2021 --test "$p/training-overlay/src/lib.rs" -o "$p/training-overlay-test"
           "$p/training-overlay-test"
       - name: Preserve exact evidence in job logs without Actions artifacts

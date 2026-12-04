@@ -100,6 +100,9 @@ def trace(n, methods):
         (0x3326234,0x108,"168df31833684c8e6b633bd48989c57a4607ac483c8f2e8ff9df14fd90402e51"),
         (0x33264a0,0x120,"7d2f486a2cac7c3593484834f78c6f446540438a7078d7e2293f2cd9bb49b6a6"),
         (0x354ab10,0xf4,"e1f99250153e41851fcd5f802fd93b12a5cc2c5ce10a6d304b2a4819d1c5da01"),
+        (0x354ada4,0xa8,"9c7aa9f867679889ba54caec0ae2f7fe82c2a1c9e3fa1cc7b3a680412029eacc"),
+        (0x354b308,0x68,"154c8143b17e632a251cc6c627b9a7d8aab3bcec410bd352d4cf53a0dad2de0f"),
+        (0x354ae5c,0x7c,"4fb31eb75b2225c35f009a5c4875a9176f68b1a90a7bb6cd0c3d36f100fbcc0f"),
     ]
     verified=[n.region(a,"shared_physical_kernel",size,digest) for a,size,digest in physical_regions]
     for row in verified:

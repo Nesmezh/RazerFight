@@ -88,7 +88,7 @@ def main():
             if region["address"] in {"0x33a1e38","0x3470624","0x3470ba0","0x347f9f8","0x33a8c4c","0x345710c","0x3456db4"}:
                 print("DOJO_PHYSICS_CHAIN",json.dumps({k:region[k] for k in ("address","metadata","sha256","assembly","direct_branches","literals")},ensure_ascii=True))
         for region in controller["shared_physical_kernels"]:
-            if region["address"] in {"0x354aae0","0x354ac04","0x3321304","0x3320724","0x3320688","0x32b5e74","0x32b8228","0x3326234","0x33264a0","0x354ab10"}:
+            if region["address"] in {"0x354aae0","0x354ac04","0x3321304","0x3320724","0x3320688","0x32b5e74","0x32b8228","0x3326234","0x33264a0","0x354ab10","0x354ada4","0x354b308","0x354ae5c"}:
                 print("DOJO_SUSPENSION_EVIDENCE",json.dumps(region,ensure_ascii=True))
         level=z.read("assets/bin/Data/level3")
         scene=[]
