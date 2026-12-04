@@ -261,11 +261,11 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
  let not=|v|negate(c,v);
  let value=match c.tag.as_str(){
   "Operator"=>match get("Type")?{
-   "And"=>c.children.iter().all(|x|condition(x,a,b,direction,controlled,owner_number,titan,rule).unwrap_or(false)),
-   "Or"=>c.children.iter().any(|x|condition(x,a,b,direction,controlled,owner_number,titan,rule).unwrap_or(false)),
-   "Not"=>!condition(c.children.first()?,a,b,direction,controlled,owner_number,titan,rule)?,
+   "And"=>c.children.iter().all(|x|condition(x,a,b,direction,controlled,owner_number,titan,_rule).unwrap_or(false)),
+   "Or"=>c.children.iter().any(|x|condition(x,a,b,direction,controlled,owner_number,titan,_rule).unwrap_or(false)),
+   "Not"=>!condition(c.children.first()?,a,b,direction,controlled,owner_number,titan,_rule)?,
    _=>return None},
-  "Keys"=>if !controlled{true}else{c.children.iter().all(|x|condition(x,a,b,direction,controlled,owner_number,titan,rule).unwrap_or(false))},
+  "Keys"=>if !controlled{true}else{c.children.iter().all(|x|condition(x,a,b,direction,controlled,owner_number,titan,_rule).unwrap_or(false))},
   "Key"=>match get("Type")?{"Punch"=>controlled,"Forward"=>direction==Move::Forward,"Back"=>direction==Move::Back,_=>return None},
   "Direction"=>{let p=get("Player")?;let v=match p{"Enemy"=>direction_enemy(a,b),"Me"=>!direction_enemy(a,b),_=>return None};
    if let Some(want)=get("Value"){v==(want=="Toward"||want=="Forward")}else{v}},
