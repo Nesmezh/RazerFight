@@ -1,0 +1,121 @@
+"""Preserve original training descriptors and rule trees, without inventing RNG."""
+import hashlib,json
+import xml.etree.ElementTree as ET
+from pathlib import Path
+STAGES="assets/sfml_data/mod/gamedata/stages.xml"
+ITEMS="assets/sfml_data/mod/gamedata/list.xml"
+STAGES_SHA="63c2382d89c83fc7e82444078300a6bd2dbaff5d475e04663ba0abcfeed1989c"
+ITEMS_SHA="eb33d512189061b396068b286b33479b6dc1b30200cec235746cad31e92342b4"
+
+def read(z,path,digest):
+    raw=z.read(path)
+    if hashlib.sha256(raw).hexdigest()!=digest:
+        raise ValueError("Unexpected original source: "+path)
+    return ET.fromstring(raw)
+
+def record(e):
+    return {"tag":e.tag,"attributes":dict(e.attrib),"text":e.text.strip() if e.text and e.text.strip() else "",
+        "children":[record(c) for c in e]}
+
+def extract(z):
+    stages=read(z,STAGES,STAGES_SHA)
+    items=read(z,ITEMS,ITEMS_SHA)
+    zones=[n for n in stages.iter("Zone") if n.get("Name")=="Punchbag"]
+    if len(zones)!=1:raise ValueError("Expected unique Punchbag zone")
+    battles=[n for n in zones[0].iter("Battle") if n.get("Name")=="Training"]
+    if len(battles)!=1:raise ValueError("Expected unique Training battle")
+    battle=battles[0]
+    fights=list(battle.iter("Fight"))
+    if len(fights)<2:raise ValueError("Original training fight list is incomplete")
+    # Native 0x33cb788 selects count-1 if Disciple is enabled. Keep the
+    # full source ordering, not a catalog of guessed random weapons.
+    rival=fights[-1]
+    weapon_items={}
+    for n in items.iter("Item"):
+        if n.get("Type")=="Weapon" and n.get("Name"):
+            weapon_items[n.get("Name")]=dict(n.attrib)
+    refs=[]
+    for n in rival.iter():
+        for key,val in n.attrib.items():
+            if val in weapon_items:
+                refs.append({"rule":n.tag,"attribute":key,"id":val,"source_item":weapon_items[val]})
+    return {"stage_sha256":STAGES_SHA,"item_sha256":ITEMS_SHA,
+            "zone":record(zones[0]),"battle_attributes":dict(battle.attrib),
+            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,
+            "explicit_weapon_references":refs,
+            "limitations":["Weapon references alone do not prove eligibility or RNG. Preserve rule order, attributes, and nested branches."]}
+
+def rust_string(s):
+    # JSON's default escaped unicode is not Rust string syntax.
+    return json.dumps(s,ensure_ascii=False)
+
+def rust_node(n):
+    attrs=",".join("("+rust_string(k)+","+rust_string(v)+")" for k,v in n["attributes"].items())
+    children=",".join(rust_node(c) for c in n["children"])
+    return "TrainingRule{tag:"+rust_string(n["tag"])+",attributes:&["+attrs+"],text:"+rust_string(n["text"])+",children:&["+children+"]}"
+
+RUST=r'''
+/// Authored XML tree, with child order and every attribute retained.
+#[derive(Clone,Copy,Debug)]
+pub struct TrainingRule{
+    pub tag:&'static str,
+    pub attributes:&'static [(&'static str,&'static str)],
+    pub text:&'static str,
+    pub children:&'static [TrainingRule],
+}
+impl TrainingRule{
+    pub fn attr(&self,key:&str)->Option<&'static str>{
+        self.attributes.iter().find(|(k,_)|*k==key).map(|(_,v)|*v)
+    }
+    pub fn walk(&self,visit:&mut impl FnMut(&TrainingRule)){
+        visit(self);
+        for child in self.children{child.walk(visit);}
+    }
+}
+/// Source descriptor selection from 0x33cb788. The first supplied fight
+/// is the existing bag descriptor; Disciple uses the last source fight.
+/// Rule execution remains separate, not flattened into a uniform RNG.
+pub fn source_training_fight(disciple:bool)->Option<&'static TrainingRule>{
+    let base=TRAINING_FIGHTS.first()?;
+    crate::original_training_tick::disciple_fight_descriptor(disciple,base,TRAINING_FIGHTS)
+}
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]fn source_descriptor_order_and_factory_branch(){
+        assert!(TRAINING_FIGHTS.len()>=2);
+        assert!(TRAINING_FIGHTS.iter().all(|n|n.tag=="Fight"));
+        assert!(std::ptr::eq(source_training_fight(false).unwrap(),TRAINING_FIGHTS.first().unwrap()));
+        assert!(std::ptr::eq(source_training_fight(true).unwrap(),TRAINING_FIGHTS.last().unwrap()));
+    }
+    #[test]fn original_bag_rule_tree_retains_equipment_variants(){
+        let mut ids=Vec::new();
+        source_training_fight(false).unwrap().walk(&mut |n|{
+            if matches!(n.tag,"Item"|"EquipItem"){if let Some(id)=n.attr("Name"){ids.push(id);}}
+        });
+        assert!(ids.contains(&"SkeletonPunchingBag"));
+        assert!(ids.contains(&"PunchingBag"));
+        assert!(ids.contains(&"Anniversary10ThSkeletonPunchingBag"));
+        assert!(ids.contains(&"Anniversary10ThPunchingBag"));
+    }
+    #[test]fn authored_weapon_references_are_nonempty_and_preserve_rule_provenance(){
+        for &(tag,attr,id) in TRAINING_WEAPON_REFERENCES{
+            assert!(!tag.is_empty()&&!attr.is_empty()&&!id.is_empty());
+            let mut found=false;
+            source_training_fight(true).unwrap().walk(&mut |n|{
+                if n.tag==tag&&n.attr(attr)==Some(id){found=true;}
+            });
+            assert!(found);
+        }
+    }
+}
+'''
+def write(z,dest,src=None):
+    data=extract(z)
+    dest=Path(dest);dest.mkdir(parents=True,exist_ok=True)
+    (dest/"original_training_descriptors.json").write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    if src is not None:
+        text=RUST+"\npub static TRAINING_FIGHTS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["fights"])+"];\n"
+        text+="pub static TRAINING_WEAPON_REFERENCES:&[(&str,&str,&str)]=&["+ ",".join("("+",".join(rust_string(r[k]) for k in ("rule","attribute","id"))+")" for r in data["explicit_weapon_references"])+"];\n"
+        Path(src).write_text(text,encoding="utf-8")
+    return data

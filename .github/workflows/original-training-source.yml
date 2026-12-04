@@ -49,7 +49,7 @@ jobs:
               for name in z.namelist():
                   if name.startswith("src/") and name.endswith(".rs"):
                       print("RF_SOURCE_INDEX",name)
-              wanted=["src/original_dojo.rs","src/menu.rs","src/combat.rs","src/combat_ccd.rs","src/physics.rs","src/core.rs","src/special.rs","src/input.rs","src/menu_preview.rs","src/rendering.rs","src/animation.rs","src/lib.rs","src/android.rs","src/magic_casts.rs","src/arena.rs","src/campaign.rs","src/damage.rs","src/enchant.rs","src/ui.rs","src/equipment.rs","src/inventory.rs","assets/data/magic_attack_preview7.json","source_data/config/internalSettings.xml","assets/data/original_dojo_ui.json","assets/data/original_contact_body.json","src/surface_normals.rs","src/silhouette_material.rs","assets/data/original_ui3_plans.json"]
+              wanted=["src/original_dojo.rs","src/menu.rs","src/combat.rs","src/combat_ccd.rs","src/physics.rs","src/core.rs","src/special.rs","src/input.rs","src/menu_preview.rs","src/rendering.rs","src/animation.rs","src/lib.rs","src/android.rs","src/magic_casts.rs","src/arena.rs","src/campaign.rs","src/damage.rs","src/enchant.rs","src/ui.rs","src/equipment.rs","src/inventory.rs","src/audio.rs","src/content.rs","src/profile.rs","assets/data/magic_attack_preview7.json","source_data/config/internalSettings.xml","assets/data/original_dojo_ui.json","assets/data/original_contact_body.json","src/surface_normals.rs","src/silhouette_material.rs","assets/data/original_ui3_plans.json"]
               for name in z.namelist():
                   if name.startswith(("source_data/","assets/data/")) and re.search(r"throwing|projectile|magic_attack",name,re.I):
                       print("RF_SPECIAL_SOURCE_INDEX",name)
@@ -73,6 +73,14 @@ jobs:
                   raw=z.read("assets/"+result[k])
                   print("RF_DOJO_TOGGLE_SPRITE",k,result[k],hashlib.sha256(raw).hexdigest())
               print("RF_DOJO_TOGGLE_LAYOUT",json.dumps(result,ensure_ascii=True))
+              for name in z.namelist():
+                  if "snd_click_1" in name.lower():
+                      print("RF_DOJO_CLICK_ASSET",name,hashlib.sha256(z.read(name)).hexdigest())
+              if "src/audio.rs" in z.namelist():
+                  audio=z.read("src/audio.rs").decode("utf-8")
+                  for line in audio.splitlines():
+                      if "snd_click_1" in line or "ui_feedback" in line:
+                          print("RF_DOJO_CLICK_BINDING",line)
               for name in wanted:
                   if name not in z.namelist():
                       print("RF_SOURCE_ABSENT",name);continue

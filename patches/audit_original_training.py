@@ -11,6 +11,7 @@ from original_training_models import models
 from original_training_native_trace import trace
 from original_training_special_trace import special_trace
 from original_training_initialization import trace_initialization
+from original_training_descriptors import write as write_descriptors
 
 INTEREST = re.compile(r"dojo|punch.?bag|punching.?bag|training|practice|sparring|immortal|invincib|btn_enemy|btn_fighter", re.I)
 def methods_from_dump(path):
@@ -175,6 +176,10 @@ def main():
                 ui_names.append({"index":i,"value":value})
         (a.out/"original_training_ui_literals.json").write_text(json.dumps(ui_names,indent=2,ensure_ascii=True),encoding="utf-8")
         print("DOJO_UI_LITERAL_EVIDENCE",json.dumps(ui_names,ensure_ascii=True))
+        descriptors=write_descriptors(z,a.out)
+        print("DOJO_TRAINING_FIGHTS",json.dumps(descriptors["fights"],ensure_ascii=True))
+        print("DOJO_DISCIPLE_WEAPON_REFS",json.dumps(descriptors["explicit_weapon_references"],ensure_ascii=True))
+        print("DOJO_CLICK_ASSET_PATHS",json.dumps([name for name in z.namelist() if "snd_click_1" in name.lower()],ensure_ascii=True))
         config=[]
         for path in z.namelist():
             if not path.lower().endswith((".xml",".zml")): continue

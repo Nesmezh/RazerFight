@@ -4,6 +4,7 @@ import argparse, json, os, zipfile
 from pathlib import Path
 from original_training_models import models
 from original_training_graph import generate
+from original_training_descriptors import write as write_descriptors
 
 RUST = '''
 #[derive(Debug, Clone, Copy)]
@@ -114,6 +115,7 @@ def apply(root, apk):
         if len(metadata)!=1:
             raise ValueError("Expected exactly one original metadata file")
         report=models(z,z.read(metadata[0]),dest)
+        write_descriptors(z,dest,root/"src/original_training_descriptors.rs")
     (dest/"manifest.json").write_text(json.dumps(report,indent=2,sort_keys=True)+"\n",encoding="utf-8")
     (root/"src/original_training_models.rs").write_text(RUST+"\n"+generate(dest),encoding="utf-8")
     tick_path=Path(__file__).with_name("original_training_tick.rs")
@@ -148,6 +150,10 @@ def apply(root, apk):
     (root/"src/original_training_bag.rs").write_bytes(bag_path.read_bytes())
     source=lib.read_text(encoding="utf-8")
     marker="pub mod original_training_bag;"
+    if marker not in source.splitlines():
+        lib.write_text(source.rstrip()+"\n\n"+marker+"\n",encoding="utf-8")
+    source=lib.read_text(encoding="utf-8")
+    marker="pub mod original_training_descriptors;"
     if marker not in source.splitlines():
         lib.write_text(source.rstrip()+"\n\n"+marker+"\n",encoding="utf-8")
     print("Embedded original dojo model XML:", ", ".join(row["name"] for row in report))

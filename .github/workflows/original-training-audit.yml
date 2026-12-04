@@ -21,6 +21,7 @@ on:
       - 'patches/apply_original_training_switch.py'
       - 'patches/original_training_toggle.py'
       - 'patches/original_training_initialization.py'
+      - 'patches/original_training_descriptors.py'
       - 'patches/original_training_special_trace.py'
       - 'patches/apply_native_edge_contact.py'
   workflow_dispatch:
@@ -119,6 +120,9 @@ jobs:
           python3 -m py_compile patches/apply_original_training_switch.py
           python3 patches/apply_original_training_switch.py --preflight
           python3 -m py_compile patches/audit_original_training.py patches/original_training_toggle.py patches/original_training_initialization.py
+          python3 -m py_compile patches/original_training_descriptors.py
+          test "$(grep -c '^pub mod original_training_descriptors;$' "$p/training-overlay/src/lib.rs")" = 1
+          cmp "$p/training-report/original_training_descriptors.json" "$p/training-overlay/assets/original_training/original_training_descriptors.json"
           rustc --edition=2021 --test "$p/training-overlay/src/lib.rs" -o "$p/training-overlay-test"
           "$p/training-overlay-test"
       - name: Preserve exact evidence in job logs without Actions artifacts
