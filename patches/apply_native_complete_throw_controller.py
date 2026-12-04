@@ -410,7 +410,7 @@ def physics(s):
     s=rep(s,"pub fn source_move(a:&Actor)->Option<&'static str>{",
       "pub(crate) fn source_data_clip(a:&Actor)->&'static str{let c=a.clip().strip_prefix(\"boss191_\").unwrap_or(a.clip());c.strip_prefix(\"armed_\").unwrap_or(c)}\npub(crate) fn native_pair_alignment_previous_pose(a:&Actor)->Option<Vec<Vec3>>{a.motion.previous_world.map(|p|p.to_vec())}\npub(crate) fn native_pair_animation_vector(a:&Actor)->Option<Vec3>{a.motion.native_animation_vector}\npub(crate) fn native_pair_alignment_bounds(a:&Actor)->(f32,f32){let [l,r]=arena_bounds(a);(l,r)}\npub fn source_move(a:&Actor)->Option<&'static str>{")
     s=rep(s,"state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_regular=regular;",
-      "state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_animation_vector=state.native_sample_root.map(|x|Vec3::new(a.x+x,state.elevation,state.depth_offset));state.native_regular=regular;")
+      "state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_animation_vector=state.native_sample_root.map(|x|Vec3::new(x,state.elevation,state.depth_offset));state.native_regular=regular;")
     # Replace the bounded regular-entry gate with a pair-aware gate. Non-pair
     # moves retain the old eligibility contract.
     start=s.index("fn regular_entry_spec(");end=s.index("fn regular_for_step(",start)
