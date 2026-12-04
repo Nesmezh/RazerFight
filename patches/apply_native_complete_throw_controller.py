@@ -302,7 +302,7 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
   "Name"=>{let v=get("Value").or(get("Name"))?;let matches=|x:&Actor|crate::physics::source_move(x)==Some(v)||x.weapon_id==v||x.magic_id==v||x.ranged_id==v||x.armor_id==v||x.helm_id==v;if let Some(p)=get("Player"){matches(actor_for(p,a,b)?)}else{matches(a)||matches(b)}},
   "Player"=>{let n=get("Number").or(get("Value"))?.parse::<usize>().ok()?;n==owner_number},
   "Perk"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;{let name=get("Name")?;actor.enchants.iter().any(|x|x.id==name)}},
-  "Distance"=>{let axis=get("Axis").unwrap_or("X");let d=match axis{"X"|"Horizontal"=>(a.x-b.x).abs(),"Y"|"Vertical"=>(a.motion.elevation-b.motion.elevation).abs(),"Z"|"Depth"=>(a.motion.depth_offset-b.motion.depth_offset).abs(),_=>return None};
+  "Distance"=>{let axis=get("Axis").unwrap_or("X");let d=match axis{"X"|"Horizontal"=>(a.x-b.x).abs(),"Y"|"Vertical"=>(a.motion.elevation-b.motion.elevation).abs(),"Z"|"Depth"=>(crate::physics::native_pair_depth(a)-crate::physics::native_pair_depth(b)).abs(),_=>return None};
    let min=get("Min").or(get("MinDistance")).and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::NEG_INFINITY);
    let max=get("Max").or(get("MaxDistance")).and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::INFINITY);d>=min&&d<=max},
   "RoundStage"=>get("Name")==Some("Fight"),
@@ -461,7 +461,7 @@ def physics(s):
     s=rep(s,"pub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{\n a.motion.kinematic.as_ref().map(|p|p.to_vec())\n}",
       "pub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{a.motion.kinematic.map(|p|p.to_vec())}")
     s=rep(s,"pub fn source_move(a:&Actor)->Option<&'static str>{",
-      "pub(crate) fn source_data_clip(a:&Actor)->&'static str{let c=a.clip().strip_prefix(\"boss191_\").unwrap_or(a.clip());c.strip_prefix(\"armed_\").unwrap_or(c)}\npub(crate) fn native_pair_alignment_previous_pose(a:&Actor)->Option<Vec<Vec3>>{a.motion.previous_world.map(|p|p.to_vec())}\npub(crate) fn native_pair_animation_vector(a:&Actor)->Option<Vec3>{a.motion.native_animation_vector}\npub(crate) fn native_pair_alignment_bounds(a:&Actor)->(f32,f32){let [l,r]=arena_bounds(a);(l,r)}\npub fn source_move(a:&Actor)->Option<&'static str>{")
+      "pub(crate) fn source_data_clip(a:&Actor)->&'static str{let c=a.clip().strip_prefix(\"boss191_\").unwrap_or(a.clip());c.strip_prefix(\"armed_\").unwrap_or(c)}\npub(crate) fn native_pair_alignment_previous_pose(a:&Actor)->Option<Vec<Vec3>>{a.motion.previous_world.map(|p|p.to_vec())}\npub(crate) fn native_pair_animation_vector(a:&Actor)->Option<Vec3>{a.motion.native_animation_vector}\npub(crate) fn native_pair_alignment_bounds(a:&Actor)->(f32,f32){let [l,r]=arena_bounds(a);(l,r)}\npub(crate) fn native_pair_depth(a:&Actor)->f32{a.motion.depth_offset}\npub fn source_move(a:&Actor)->Option<&'static str>{")
     s=rep(s,"state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_regular=regular;",
       "state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_animation_vector=state.native_sample_root.map(|x|Vec3::new(x,state.elevation,state.depth_offset));state.native_regular=regular;")
     # Replace the bounded regular-entry gate with a pair-aware gate. Non-pair
@@ -547,9 +547,9 @@ edit("src/combat_timing.rs",timing)
 def input_patch(s):
     s=rep(s,"pub grab:bool,pub double:bool,","pub grab:bool,pub grab_direction:Option<Move>,pub double:bool,")
     s=rep(s,"if !session.active()||!fight.ready||fight.vs_left>0||fight.cinematic.intro_age.is_some(){*c=default();return;}",
-      "if !session.active()||!fight.ready||fight.vs_left>0||fight.cinematic.intro_age.is_some(){*c=default();return;}c.grab_direction=None;")
+      "if !session.active()||!fight.ready||fight.vs_left>0||fight.cinematic.intro_age.is_some(){*c=default();return;}if !c.grab{c.grab_direction=None;}")
     s=rep(s,"if sector.horizontal()&&c.punch&&!c.last_punch&&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){c.grab=true;}",
-      "if sector.horizontal()&&c.punch&&!c.last_punch&&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){c.grab=true;let forward=(right&&fight.actors[0].facing>0.)||(left&&fight.actors[0].facing<0.);c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});}")
+      "if sector.horizontal()&&c.punch&&!c.last_punch&&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){c.grab=true;let (left,right,_,_)=sector.directions();let forward=(right&&fight.actors[0].facing>0.)||(left&&fight.actors[0].facing<0.);c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});}")
     return s
 edit("src/input.rs",input_patch)
 
