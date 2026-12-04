@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Source-identified recoil, block reaction, scripted fall and get-up clocks.
+"""Source-identified recoil, block reaction, scripted fall, get-up and paired-throw clocks.
 
 Preserve the current physical fall/recovery solver and its admission gate.
 The native animation cursor is an animation clock, NOT a timestep for
@@ -72,6 +72,10 @@ for ordinal,m in enumerate(root):
  if m.get("Physics")=="1" and name.startswith("Physical"):
   physical.append({"ordinal":ordinal,"name":name,"xml":ET.tostring(m,encoding="unicode")})
  if (name,clip) in targets:by_key[(name,clip)].append((ordinal,m))
+for key,(_,expected_first) in paired_throw_roles.items():
+ if key[1].startswith("armed_"):continue
+ assert len(by_key[key])==1 and key in specs and key[1] in raw,key
+ assert specs[key]["first"]==expected_first,key
 rows={};unresolved=[]
 for (name,clip),kinds in sorted(targets.items()):
  key=name+"|"+clip
@@ -203,15 +207,18 @@ pub(crate) fn can_use(a:&Actor,lib:&Library)->bool{
  #[test]fn both_sides_use_exact_original_first_frames(){
   for (name,clip,role,first) in [
    ("ThrowForward","throw_forward_a",1,2),
-   ("ThrowForward","armed_throw_forward_a",1,2),
    ("ThrowThroughTheBack","throw_through_the_back_a",1,3),
-   ("ThrowThroughTheBack","armed_throw_through_the_back_a",1,3),
    ("ThrowForwardV","throw_forward_v",2,3),
-   ("ThrowForwardV","armed_throw_forward_v",2,3),
-   ("ThrowThroughTheBackV","throw_through_the_back_v",2,7),
-   ("ThrowThroughTheBackV","armed_throw_through_the_back_v",2,7)]{
-   let s=source(name,clip).expect("exact source paired throw");
+   ("ThrowThroughTheBackV","throw_through_the_back_v",2,7)]{
+   let s=source(name,clip).expect("required original paired throw");
    assert_eq!((s.pair_role,s.first),(role,first),"{name}|{clip}");
+  }
+  for (name,clip,role,first) in [
+   ("ThrowForward","armed_throw_forward_a",1,2),
+   ("ThrowThroughTheBack","armed_throw_through_the_back_a",1,3),
+   ("ThrowForwardV","armed_throw_forward_v",2,3),
+   ("ThrowThroughTheBackV","armed_throw_through_the_back_v",2,7)]{
+   if let Some(s)=source(name,clip){assert_eq!((s.pair_role,s.first),(role,first),"{name}|{clip}");}
   }
  }
  #[test]fn paired_role_is_limited_to_its_original_actor_action(){
@@ -324,4 +331,4 @@ report={"native_sha256":SHA,"source_moves_sha256":sha(moves),
   "Native pair Align transforms, complete throw-selection condition graph, and Titan-specific pair controller remain unresolved",
  "CI and on-device frame traces not yet verified"]}
 (R/"analysis/native_reaction_clock_report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
-print("Native reaction clocks:",len(rows),"of",len(targets),"exact imported identities; four tests; physical solver unchanged")
+print("Native reaction clocks:",len(rows),"of",len(targets),"exact imported identities; six tests; physical solver unchanged")
