@@ -47,7 +47,8 @@ on:
         default: false
 
 permissions:
-  contents: read
+  actions: write
+  contents: write
 concurrency:
   group: razerfight-${{ github.ref }}
   cancel-in-progress: false
@@ -67,6 +68,753 @@ jobs:
       PACK_MANIFEST: RazerFight_Rust_0.20.0-preview39_SHA256SUMS.txt
     steps:
       - uses: actions/checkout@v4
+      - name: Prune stale Actions artifacts and preserve the latest APK
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          listing="$RUNNER_TEMP/rf-artifacts.tsv"
+          gh api --paginate "repos/$repo/actions/artifacts?per_page=100" --jq '.artifacts[] | [.id, .name] | @tsv' > "$listing"
+          keep_id="$(awk -F '\t' '$2 == "RazerFight-Rust-ARM64" { print $1; exit }' "$listing")"
+          deleted=0
+          while IFS=
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+          # Hosted Linux runner only. Keep Java, Python, Rust and Android essentials.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/swift /usr/local/share/powershell
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ -d "$sdk" && "$sdk" != / ]]; then
+            sudo rm -rf "$sdk/emulator" "$sdk/system-images" "$sdk/ndk-bundle"
+            for version in "$sdk"/ndk/*; do
+              [[ -d "$version" ]] || continue
+              [[ "${version##*/}" == "$ANDROID_NDK_VERSION" ]] || sudo rm -rf -- "$version"
+            done
+          fi
+          sudo apt-get clean
+          df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+      - name: Fetch and automatically extract complete source package
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag || (github.ref_name == 'preview39-original-map' && 'v0.20.0-preview39') || (github.base_ref == 'preview39-original-map' && 'v0.20.0-preview39') || '' }}
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A direct checkout of the already extracted full project is also supported.
+          if [[ -z "$RELEASE_TAG" && ! -f "payload/$PACK_MANIFEST" && -f Cargo.toml && -f assets/data/audio_complete.json ]]; then
+            echo "dir=$GITHUB_WORKSPACE" >> "$GITHUB_OUTPUT"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          PACK_DIR="$RUNNER_TEMP/rf-payload"
+          export PACK_DIR
+          mkdir -p "$PACK_DIR"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$PACK_PREFIX.*" --pattern "$PACK_MANIFEST" --dir "$PACK_DIR" --clobber
+          elif [[ -d payload ]]; then
+            # Avoid a redundant copy of the archive parts from the checkout.
+            PACK_DIR="$GITHUB_WORKSPACE/payload"
+          fi
+          if [[ ! -f "$PACK_DIR/$PACK_MANIFEST" ]]; then
+            if [[ "$EVENT_NAME" == push ]]; then
+              echo 'Waiting for the complete payload or a published release.' >> "$GITHUB_STEP_SUMMARY"
+              echo 'ready=false' >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo 'Missing SHA256 manifest. Publish all full-source parts and the manifest in one release.' >&2; exit 1
+          fi
+          export GAME_DIR="$GITHUB_WORKSPACE/game"
+          python3 - <<'PY'
+          import os, sys, re, hashlib, shutil, zipfile, stat
+          from pathlib import Path, PurePosixPath
+          base=Path(os.environ['PACK_DIR']); prefix=os.environ['PACK_PREFIX']; manifest=base/os.environ['PACK_MANIFEST']; game=Path(os.environ['GAME_DIR'])
+          rows={}
+          for line in manifest.read_text(encoding='ascii').splitlines():
+              h,n=line.split(maxsplit=1); n=n.lstrip('*')
+              assert re.fullmatch(r'[0-9a-f]{64}',h) and n not in rows
+              assert n==prefix or re.fullmatch(re.escape(prefix)+r'\.[0-9]{3}',n),n
+              rows[n]=h
+          assert prefix in rows
+          names=sorted(n for n in rows if n!=prefix)
+          assert names and names==[f'{prefix}.{i:03d}' for i in range(1,len(names)+1)]
+          absent=[n for n in names if not (base/n).is_file()]
+          if absent:
+              print('Missing archive parts:',', '.join(absent))
+              if os.environ['EVENT_NAME']=='push' and not os.environ.get('RELEASE_TAG'):
+                  with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write('ready=false\n')
+                  sys.exit(0)
+              raise SystemExit(1)
+          archive=Path(os.environ['RUNNER_TEMP'])/prefix; complete=hashlib.sha256()
+          with archive.open('wb') as out:
+              for name in names:
+                  digest=hashlib.sha256()
+                  with (base/name).open('rb') as f:
+                      while data:=f.read(1024*1024):digest.update(data);complete.update(data);out.write(data)
+                  assert digest.hexdigest()==rows[name],f'Invalid SHA256: {name}'
+          assert complete.hexdigest()==rows[prefix], 'Invalid complete archive SHA256'
+          # These are disposable runner copies (release assets / Git files remain untouched).
+          for name in names: (base/name).unlink()
+          def safe_extract(z,dest,allow=None):
+              seen=set()
+              for i in z.infolist():
+                  p=PurePosixPath(i.filename)
+                  assert not p.is_absolute() and '..' not in p.parts and '\\' not in i.filename and ':' not in i.filename, i.filename
+                  assert not stat.S_ISLNK(i.external_attr>>16), i.filename
+                  assert i.filename not in seen; seen.add(i.filename)
+                  if allow is not None and not i.is_dir(): assert i.filename in allow, i.filename
+              assert z.testzip() is None
+              z.extractall(dest)
+          game.mkdir(parents=True,exist_ok=True)
+          with zipfile.ZipFile(archive) as z:safe_extract(z,game)
+          archive.unlink()
+          if base == Path(os.environ['RUNNER_TEMP'])/'rf-payload':
+              shutil.rmtree(base)
+          assert (game/'Cargo.toml').is_file() and (game/'assets/data/audio_complete.json').is_file()
+          import json
+          fonts=json.loads((game/'analysis/font_report.json').read_text()); assert len(fonts)==11
+          for v in fonts.values():
+              f=game/v['file']; assert f.is_file() and f.stat().st_size==v['bytes'] and hashlib.sha256(f.read_bytes()).hexdigest()==v['sha256'], v['file']
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write(f'dir={game}\nready=true\n')
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write(f'PROJECT_DIR={game}\n')
+          print(f'Verified and extracted {len(names)} parts to {game}')
+          PY
+      - uses: actions/setup-java@v4
+        if: steps.prepare.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        if: steps.prepare.outputs.ready == 'true'
+        with:
+          python-version: '3.12'
+      - uses: android-actions/setup-android@v4
+        if: steps.prepare.outputs.ready == 'true'
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Android SDK 35 and NDK 27
+        if: steps.prepare.outputs.ready == 'true'
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.prepare.outputs.ready == 'true'
+        with:
+          targets: aarch64-linux-android
+      - name: Install build and test dependencies (no resource conversion)
+        if: steps.prepare.outputs.ready == 'true'
+        run: |
+          python -m pip install --no-cache-dir 'Pillow==11.3.0' 'lz4==4.4.4' 'cryptography>=44,<49' 'numpy>=2,<2.3' 'numba>=0.61,<0.62'
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libgl1-mesa-dri libx11-dev libxi-dev libxkbcommon-dev libudev-dev libasound2-dev
+      - name: Verify the already packaged resources (no APK or audio import)
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,hashlib
+          from pathlib import Path
+          m=json.loads(Path('analysis/ui3_update_manifest.json').read_text())
+          assert m['version']=='preview39-ui3'
+          for name,meta in m['files'].items():
+              p=Path(name)
+              assert p.is_file() and p.stat().st_size==meta['bytes'] and hashlib.sha256(p.read_bytes()).hexdigest()==meta['sha256'],name
+          print('UI3 cumulative source and asset manifest verified:',len(m['files']))
+          PY
+          python tools/verify_audio.py
+          python tools/verify_coverage.py
+          python tools/verify_assets.py
+          python tools/verify_extended.py
+          python tools/verify_magic.py
+          python tools/verify_magic14.py
+          python tools/verify_vfx18.py
+          python tools/verify_vfx_fps.py
+          python tools/verify_boss19.py
+          python tools/verify_boss191.py
+          python tools/verify_ui20.py
+          python tools/verify_ui20_preview2.py
+          python tools/verify_ui20_preview3.py
+          python tools/verify_ui20_preview4.py
+          python tools/verify_ui20_preview5.py
+          python tools/verify_control_editor.py
+          python tools/verify_magic_preview7.py
+          python tools/verify_save_preview8.py
+          python tools/verify_live_arenas.py
+          python tools/verify_vfx_preview17.py
+          python tools/verify_vfx_preview18.py
+          python tools/verify_vfx_preview19.py
+          python tools/verify_shaders_preview20.py
+          python tools/verify_surface_normals_preview21.py
+          python tools/verify_tmp_preview22.py
+          python tools/verify_glow_preview23.py
+          python tools/verify_materials_preview24.py
+          python tools/verify_motion_blur_preview25.py
+          python tools/verify_motion_blur_preview26.py
+          python tools/verify_motion_blur_settings_preview27.py
+          python tools/verify_particles_preview28.py
+          python tools/verify_particles_preview29.py
+          python tools/verify_particles_preview30.py
+          python tools/verify_magic_vfx_preview31.py
+          python tools/verify_magic_controller_preview32.py
+          python tools/verify_magic_nodes_preview33.py
+          python tools/verify_magic_graphs_preview34.py
+          python tools/verify_magic_graphs_preview35.py
+          python tools/verify_magic_shop_preview36.py
+          python tools/verify_magic_shop_preview36_fix.py
+          python tools/verify_shaders_preview37.py
+          python tools/verify_shaders_preview37_1.py
+          python tools/verify_lighting_preview38.py
+          python tools/verify_lighting_preview38_1.py
+          python tools/verify_lighting_preview38_2.py
+          python tools/verify_shadows_preview39.py
+          python tools/verify_cinematic.py
+          python tools/verify_combat_preview11.py
+          python tools/verify_combat_preview12.py
+          python tools/verify_native_damage_preview13.py
+          python tools/verify_native_damage_preview14.py
+          python tools/verify_native_damage_preview15.py
+          python tools/verify_ui20_preview16.py
+          python tools/verify_equipment.py
+          python tools/verify_ui.py
+          python tools/verify_original_ui_scene.py
+          python tools/verify_ui2_layout.py
+          python tools/verify_ui3.py
+          python tools/verify_weapon_preview_fix.py
+          python tools/verify_combat_timing.py
+          python tools/verify_fonts.py
+          python tools/verify_physics.py
+          python tools/verify_ragdoll.py
+          python tools/verify_flex.py
+          python tools/verify_ccd.py
+          python tools/verify_combat.py
+          python tools/verify_ai.py
+          python tools/verify_auto_tactics.py
+      - name: Apply version-locked 60 Hz simulation overlay
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_physics60.py"
+      - name: Apply original VS/FIGHT and local boss damage overlay
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_vs_boss.py"
+      - name: Fetch exact original APK for map recovery
+        if: steps.prepare.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORIGINAL_TAG: ${{ inputs.original_apk_release_tag || 'original-apk' }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/rf-original-apk"
+          mkdir -p "$dir"
+          gh release download "$ORIGINAL_TAG" --repo "$GITHUB_REPOSITORY" --pattern "SF2_mod.apk" --pattern "SF2_mod.zip.*" --dir "$dir" --clobber
+          echo "RF_ORIGINAL_APK=$dir" >> "$GITHUB_ENV"
+          ls -lh "$dir"
+      - name: Apply source-bound original map interface
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_map.py"
+      - name: Apply exact original localization and font bindings
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_fonts.py"
+      - name: Apply original Russian localization and translate Rust UI
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_russian_localization.py"
+      - name: Apply original shared scroll and adaptive viewport
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_scroll.py"
+      - name: Disable generic hit flashes and untextured weapon trails
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_clean_combat_visuals.py"
+      - name: Apply source-derived original settings, equipment and forge UI
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_equipment_ui.py"
+      - name: Apply source-bound battle HUD and uniform control scaling
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_battle_hud.py"
+      - name: Apply screenshot-matched original shop and VS composition
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_shop_vs_reference.py"
+      - name: Preserve original VS proportions and repair currency formatter
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_vs_uniform_canvas.py"
+      - name: Apply recovered native joystick and source gesture bindings
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_stick.py"
+      - name: Apply source combat pacing and step interval correction
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_source_combat_pacing.py"
+      - name: Recover original AI tables and native tactic factors
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_ai.py"
+      - name: Recover original AI state coordinates and animation indices
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_ai_state.py"
+      - name: Apply verified regular native animation interval
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_animation_playback.py"
+      - name: Bind native quadratic samples to shared 3D pose representation
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_pose_bridge.py"
+      - name: Recover native transition buffer and synchronize sampled AI frame
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_transition_state.py"
+      - name: Recover native initial pose alignment and wall correction
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_entry_alignment.py"
+      - name: Import original transition XML and bind native offset evaluator
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_transition_xml.py"
+      - name: Recover missing original throw pose buffers
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 -m py_compile "$GITHUB_WORKSPACE/patches/apply_native_throw_raw_frames.py" && python3 "$GITHUB_WORKSPACE/patches/apply_native_throw_raw_frames.py"
+      - name: Recover absolute native source poses and buffer consumption
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_absolute_pose.py"
+      - name: Integrate original quadratic kernel into eligible live combat poses
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_live_interior.py"
+      - name: Apply recovered entry seeds and regular native transition buffer
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_regular_transition.py"
+      - name: Recover source mirror pairs and regular repeat cursor
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_orientation_loop.py"
+      - name: Bind native reported indices to combat interval and audio dispatch
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_event_dispatch.py"
+      - name: Port native named edge contact and verify attack impulse data
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_edge_contact.py"
+      - name: Recover source edge impulses and native physical node integration
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_ragdoll_impulse.py"
+      - name: Apply original muscle link ordering and node ground wall response
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_ragdoll_constraints.py"
+      - name: Recover native macro node constraints and source arena extents
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_ragdoll_macro_arena.py"
+      - name: Remove reconstructed Ragdoll self-contact and recovery corrections
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_ragdoll_cleanup.py"
+      - name: Bind original TimeShift lifecycle and native buffer clock
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_animation_clock_live.py"
+      - name: Recover native perk event and condition predicates
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_perk_predicates.py"
+      - name: Bind source CreatePlayer assistants to the native root clock
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_dependent_clock.py"
+      - name: Apply native modifier lifetime and deferred cleanup
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_mod_lifetime.py"
+      - name: Restore original namespaced modifier registry and Titan flag
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_mod_namespace.py"
+      - name: Bind original Freeze Slow Ability cast and interval end
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_freeze_slow.py"
+      - name: Restore source MagicMissile and PerkStart hit predicates
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_slow_hit.py"
+      - name: Complete common native animation clock buffer handoff and mode selection
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_clock_handoff.py"
+      - name: Restore native NoInterpolationFrames working list and clock
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_no_interpolation.py"
+      - name: Bind source hit fall and recovery animation clocks
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_reaction_clock.py"
+      - name: Bind source physics continuity and weapon arena boundaries
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_physics_continuity.py"
+      - name: Bind original physical state and throw strike rules
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_source_physics_state_throw.py"
+      - name: Bind exact original paired throw animations
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_source_throw_pair.py"
+      - name: Validate and apply full native throw controller (Align, conditions, Titan)
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 -m py_compile "$GITHUB_WORKSPACE/patches/apply_native_complete_throw_controller.py" && python3 "$GITHUB_WORKSPACE/patches/apply_native_complete_throw_controller.py"
+      - name: Recover source Chaos System time action handlers
+        if: steps.prepare.outputs.ready == 'true' && inputs.experimental_chaos == true
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_chaos_clock.py"
+      - name: Import original Chaos poses and bind source event provenance
+        if: steps.prepare.outputs.ready == 'true' && inputs.experimental_chaos == true
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_chaos_events.py"
+      - name: Recover Chaos selection trees, child rig and Overdrive modifier registry
+        if: steps.prepare.outputs.ready == 'true' && inputs.experimental_chaos == true
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_chaos_selection.py"
+      - name: Restore original PhysicalFall conditions from APK
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_physical_fall.py"
+      - name: Report exact map resource recovery and free original APK storage
+        if: always() && steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf -- "$RUNNER_TEMP/rf-original-apk"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p=Path('analysis/original_map_recovery.json')
+          if not p.is_file():
+              raise SystemExit('Original map extraction report was not created')
+          d=json.loads(p.read_text())
+          assert d['original_apk_supplied'], 'Original APK was not supplied to recovery'
+          missing=d['unresolved']
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as out:
+              out.write('## Original map resource recovery\n')
+              out.write(f"Exact resource identities recovered: {len(d['recovered'])}\n\n")
+              out.write(f"Unresolved identities: {len(missing)}\n\n")
+              for name in missing: out.write(f'- {name}\n')
+              out.write('\nSee RazerFight-original-map-source-audit for images and source metadata.\n')
+          if missing:
+              print('::warning::Unresolved original map resources: '+', '.join(missing))
+          PY
+      - name: Rust unit tests (host) - FIX 5 with mandatory source patches
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "FIX 5 | workflow=$GITHUB_WORKFLOW_REF | commit=$GITHUB_SHA | project=$PWD"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('src/profile.rs')
+          old = 'p.control_layout=p.control_layout.normalized();'
+          new = 'p.control_layout=p.control_layout.clone().normalized();'
+          s = p.read_text(encoding='utf-8')
+          if s.count(old) == 1 and new not in s:
+              p.write_text(s.replace(old, new, 1), encoding='utf-8')
+          elif s.count(new) != 1 or old in s:
+              raise SystemExit('FIX 5: unexpected profile.rs; refusing to compile')
+          s = p.read_text(encoding='utf-8')
+          if old in s or s.count(new) != 1:
+              raise SystemExit('FIX 5: patch verification failed')
+          print('FIX 5: verified E0507 patch in', p.resolve())
+          print('FIX 5: ' + new)
+          p = Path('src/menu_fidelity.rs')
+          old_fit = 'fn fit(w:f32,h:f32,aspect:f32)->(f32,f32){if w<=0.||h<=0.||aspect<=0.{return (0.,0.);}let width=w.min(h*aspect);(width/w,width/aspect/h)}'
+          new_fit = """fn fit(w:f32,h:f32,aspect:f32)->(f32,f32){
+              if !w.is_finite()||!h.is_finite()||!aspect.is_finite()||w<=0.||h<=0.||aspect<=0.{return (0.,0.);}
+              let viewport=w as f64/h as f64;
+              let aspect=aspect as f64;
+              if aspect>=viewport{(1.,(viewport/aspect) as f32)}else{((aspect/viewport) as f32,1.)}
+          }"""
+          s = p.read_text(encoding='utf-8')
+          if s.count(old_fit) == 1 and new_fit not in s:
+              p.write_text(s.replace(old_fit, new_fit, 1), encoding='utf-8')
+          elif s.count(new_fit) != 1 or old_fit in s:
+              raise SystemExit('FIX 5: unexpected menu_fidelity.rs; refusing to compile')
+          s = p.read_text(encoding='utf-8')
+          if old_fit in s or s.count(new_fit) != 1:
+              raise SystemExit('FIX 5: map fit patch verification failed')
+          print('FIX 5: verified map aspect ratio patch in', p.resolve())
+          PY
+          cargo test --lib
+          # Host artifacts cannot be reused for ARM64 and consume several GB.
+          cargo clean
+          df -h "$PWD" "$RUNNER_TEMP"
+      - name: Install cargo-apk
+        if: steps.prepare.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/rf-cargo-apk-build"
+          cargo install cargo-apk --version 0.10.0 --locked
+          rm -rf -- "$CARGO_TARGET_DIR"
+          sudo apt-get clean
+      - name: Create test signing key or use repository secret
+        if: steps.prepare.outputs.ready == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_BASE64 }}
+          SIGN_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/razerfight.jks"
+          if [[ -n "$KEYSTORE_B64" && -n "$SIGN_PASSWORD" ]]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$key"
+            pass="$SIGN_PASSWORD"
+          elif [[ -z "$KEYSTORE_B64" && -z "$SIGN_PASSWORD" ]]; then
+            pass=android
+            keytool -genkeypair -keystore "$key" -storepass "$pass" -keypass "$pass" -alias razerfight -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=RazerFight local development' -storetype JKS
+            echo 'Test key regenerated each run: updates require a persistent key.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Set both signing secrets or neither.' >&2; exit 1
+          fi
+          echo "CARGO_APK_RELEASE_KEYSTORE=$key" >> "$GITHUB_ENV"
+          echo "CARGO_APK_RELEASE_KEYSTORE_PASSWORD=$pass" >> "$GITHUB_ENV"
+          echo "SIGN_KEY=$key" >> "$GITHUB_ENV"
+          echo "SIGN_PASS=$pass" >> "$GITHUB_ENV"
+      - name: Compile native Android ARM64
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq 'p.control_layout=p.control_layout.clone().normalized();' src/profile.rs
+          if grep -Fq 'p.control_layout=p.control_layout.normalized();' src/profile.rs; then
+            echo 'FIX 5: unpatched profile.rs; refusing Android compilation' >&2
+            exit 1
+          fi
+          grep -Fq 'let viewport=w as f64/h as f64;' src/menu_fidelity.rs
+          echo 'FIX 5: source patches verified before Android build'
+          # Reserve room for ARM64 dependencies, linking, APK packaging and signing.
+          df -h "$PWD" "$RUNNER_TEMP"
+          for path in "$PWD" "$RUNNER_TEMP"; do
+            available=$(df -PB1 "$path" | awk 'NR==2 {print $4}')
+            if (( available < 8 * 1024 * 1024 * 1024 )); then
+              echo "::error::FIX 5: Less than 8 GiB available before ARM64 build on $path: $available bytes"
+              exit 1
+            fi
+          done
+          # Link the C++ ABI from the same NDK used to build the APK.
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CPP_RUNTIME="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          test -f "$CPP_RUNTIME"
+          test -x "$NDK_BIN/llvm-readelf"
+          mkdir -p android_runtime/arm64-v8a
+          cp "$CPP_RUNTIME" android_runtime/arm64-v8a/libc++_shared.so
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('Cargo.toml')
+          s = p.read_text(encoding='utf-8')
+          header = '[package.metadata.android]'
+          setting = 'runtime_libs = "android_runtime"'
+          assert s.count(header) == 1, 'Android metadata missing or duplicated'
+          if setting not in s:
+              assert 'runtime_libs' not in s, 'Unexpected runtime_libs setting'
+              p.write_text(s.replace(header, header+'\n'+setting, 1), encoding='utf-8')
+          p = Path('build.rs')
+          s = p.read_text(encoding='utf-8')
+          marker = '    // FIX5_ANDROID_CPP_ABI'
+          if marker not in s:
+              assert s.count('fn main() {') == 1, 'Unexpected build.rs entry point'
+              patch = """
+              // FIX5_ANDROID_CPP_ABI
+              if std::env::var("TARGET").as_deref() == Ok("aarch64-linux-android") {
+                  println!("cargo:rerun-if-env-changed=ANDROID_NDK_HOME");
+                  let ndk = std::env::var("ANDROID_NDK_HOME").expect("ANDROID_NDK_HOME is required");
+                  let cpp = std::path::Path::new(&ndk).join("toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so");
+                  assert!(cpp.is_file(), "Missing NDK C++ runtime: {}", cpp.display());
+                  println!("cargo:rustc-link-arg-cdylib=-Wl,--no-as-needed");
+                  println!("cargo:rustc-link-arg-cdylib={}", cpp.display());
+                  println!("cargo:rustc-link-arg-cdylib=-Wl,--as-needed");
+                  println!("cargo:rustc-link-arg-cdylib=-Wl,--no-undefined");
+                  println!("cargo:rustc-link-arg-cdylib=-Wl,-z,max-page-size=16384");
+              }
+          """
+              p.write_text(s.replace('fn main() {', 'fn main() {\n'+patch, 1), encoding='utf-8')
+          assert marker in p.read_text(encoding='utf-8')
+          print('FIX 5: Android C++ ABI link patch and runtime packaging configured')
+          PY
+          # Inspect the actual ELF files inside the APK, not only the ZIP/manifest.
+          cat > "$RUNNER_TEMP/rf-check-native.py" <<'PY'
+          import os, re, subprocess, sys, tempfile, zipfile
+          from pathlib import Path
+          reader = Path(os.environ['ANDROID_NDK_HOME']) / 'toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf'
+          def inspect(path, *args):
+              return subprocess.check_output([str(reader), *args, str(path)], text=True)
+          def exported(table, symbol):
+              for line in table.splitlines():
+                  fields = line.split()
+                  if len(fields) >= 8 and fields[0].endswith(':') and fields[7].split('@')[0] == symbol:
+                      if fields[6] != 'UND' and fields[4] in ('GLOBAL','WEAK') and fields[5] in ('DEFAULT','PROTECTED'):
+                          return True
+              return False
+          with zipfile.ZipFile(sys.argv[1]) as apk, tempfile.TemporaryDirectory() as tmp:
+              paths = {}
+              for name in ('librazerfight_port.so', 'libc++_shared.so'):
+                  entry = 'lib/arm64-v8a/' + name
+                  assert apk.namelist().count(entry) == 1, f'Missing or duplicate {entry}'
+                  path = Path(apk.extract(entry, tmp))
+                  paths[name] = path
+                  h = inspect(path, '-h')
+                  assert 'AArch64' in h and 'ELF64' in h, f'Wrong architecture: {name}'
+              game = paths['librazerfight_port.so']
+              runtime = paths['libc++_shared.so']
+              assert re.search(r'\(NEEDED\).*\[libc\+\+_shared\.so\]', inspect(game, '-d')), 'Missing DT_NEEDED libc++_shared.so'
+              assert re.search(r'\(SONAME\).*\[libc\+\+_shared\.so\]', inspect(runtime, '-d')), 'Incorrect C++ runtime SONAME'
+              assert exported(inspect(runtime, '--dyn-syms', '--wide'), '__cxa_pure_virtual'), 'C++ ABI symbol not exported'
+              assert exported(inspect(game, '--dyn-syms', '--wide'), 'ANativeActivity_onCreate'), 'NativeActivity entry point missing'
+              print('FIX 5: ARM64 ELF, C++ runtime dependency, ABI symbol and NativeActivity entry point verified')
+          PY
+          cargo apk build --release --lib
+          APK="$(find target -type f -name 'RazerFight-Rust.apk' -print -quit)"
+          if [[ -z "$APK" ]]; then APK="$(find target -type f -name '*.apk' -print -quit)"; fi
+          test -n "$APK"
+          python3 "$RUNNER_TEMP/rf-check-native.py" "$APK"
+      - name: Align, sign, verify and inspect the APK and bundled audio
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          APK="$(find target -type f -name 'RazerFight-Rust.apk' -print -quit)"
+          if [[ -z "$APK" ]]; then APK="$(find target -type f -name '*.apk' -print -quit)"; fi
+          test -n "$APK"
+          mkdir -p dist
+          # Keep only the packaged APK. Free the Android compiler intermediates
+          # before building the SAF bridge, alignment and the final signature.
+          native="$PWD/dist/.native.apk"
+          mv -- "$APK" "$native"
+          cargo clean
+          df -h "$PWD" "$RUNNER_TEMP"
+          require_space() {
+            local input="$1" output_dir="$2" bytes free
+            bytes=$(stat -c %s "$input")
+            free=$(df -PB1 "$output_dir" | awk 'NR==2 {print $4}')
+            # Two input-sized copies plus 512 MiB headroom for signer scratch.
+            if (( free < 2 * bytes + 512 * 1024 * 1024 )); then
+              echo "::error::FIX 5: Insufficient space for APK transformation: $output_dir ($free bytes free, input $bytes bytes)"
+              exit 1
+            fi
+          }
+          # NativeActivity stays the entry point; a small Java Fragment only handles SAF.
+          mkdir -p "$RUNNER_TEMP/rf-java" "$RUNNER_TEMP/rf-dex"
+          javac --release 8 -encoding UTF-8 -classpath "$ANDROID_HOME/platforms/android-35/android.jar" -d "$RUNNER_TEMP/rf-java" android_bridge/com/razerfight/bridge/SaveBridge.java
+          jar cf "$RUNNER_TEMP/rf-bridge.jar" -C "$RUNNER_TEMP/rf-java" .
+          "$BT/d8" --min-api 24 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output "$RUNNER_TEMP/rf-dex" "$RUNNER_TEMP/rf-bridge.jar"
+          require_space "$native" "$RUNNER_TEMP"
+          python tools/add_save_bridge.py "$native" "$RUNNER_TEMP/rf-dex/classes.dex" "$RUNNER_TEMP/with-bridge.apk"
+          rm -- "$native"
+          require_space "$RUNNER_TEMP/with-bridge.apk" "$RUNNER_TEMP"
+          "$BT/zipalign" -P 16 -f 4 "$RUNNER_TEMP/with-bridge.apk" "$RUNNER_TEMP/aligned.apk"
+          rm -- "$RUNNER_TEMP/with-bridge.apk"
+          require_space "$RUNNER_TEMP/aligned.apk" "$PWD/dist"
+          "$BT/apksigner" sign --ks "$SIGN_KEY" --ks-key-alias razerfight --ks-pass env:SIGN_PASS --key-pass env:SIGN_PASS --out dist/RazerFight-Rust-arm64.apk "$RUNNER_TEMP/aligned.apk"
+          rm -- "$RUNNER_TEMP/aligned.apk"
+          df -h "$PWD" "$RUNNER_TEMP"
+          "$BT/apksigner" verify --verbose --print-certs dist/RazerFight-Rust-arm64.apk | tee dist/signature.txt
+          "$BT/zipalign" -c -P 16 4 dist/RazerFight-Rust-arm64.apk
+          unzip -tq dist/RazerFight-Rust-arm64.apk
+          "$BT/aapt" dump badging dist/RazerFight-Rust-arm64.apk | tee dist/badging.txt
+          "$BT/aapt" dump xmltree dist/RazerFight-Rust-arm64.apk AndroidManifest.xml > dist/manifest.txt
+          grep -Eq 'android:hasCode.*0xffffffff' dist/manifest.txt
+          "$BT/aapt" dump permissions dist/RazerFight-Rust-arm64.apk | tee dist/permissions.txt
+          if grep -q 'android.permission.INTERNET' dist/permissions.txt; then echo 'Unexpected network permission'; exit 1; fi
+          python tools/verify_apk.py dist/RazerFight-Rust-arm64.apk
+          python3 "$RUNNER_TEMP/rf-check-native.py" dist/RazerFight-Rust-arm64.apk | tee dist/native-linkage.txt
+          (cd dist && sha256sum RazerFight-Rust-arm64.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: steps.prepare.outputs.ready == 'true' && github.event_name != 'pull_request'
+        with:
+          name: RazerFight-Rust-ARM64
+          path: ${{ steps.prepare.outputs.dir }}/dist/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Upload optional source audit after APK
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        if: always() && steps.prepare.outputs.ready == 'true' && github.event_name != 'pull_request'
+        with:
+          name: RazerFight-original-map-source-audit
+          path: |
+            ${{ steps.prepare.outputs.dir }}/analysis/original_map_port_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_font_binding_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/russian_localization_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_menu_scroll_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_equipment_ui_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_battle_hud_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/shop_vs_reference_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_stick_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/source_combat_pacing_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_ai_native_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_animation_playback_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_reaction_clock_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_physics_continuity_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/source_physics_state_throw_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/source_throw_pair_controller_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_complete_throw_controller_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_throw_raw_frame_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_clock_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_events_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_selection_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/ui_import_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_ui_scene_graph.json
+            ${{ steps.prepare.outputs.dir }}/analysis/original_rect_transforms.json
+            ${{ steps.prepare.outputs.dir }}/assets/data/prefight_portraits.json
+            ${{ steps.prepare.outputs.dir }}/assets/data/ui20_panels.json
+            ${{ steps.prepare.outputs.dir }}/assets/data/ui20_source_geometry.json
+            ${{ steps.prepare.outputs.dir }}/src/menu.rs
+            ${{ steps.prepare.outputs.dir }}/src/menu_equipment.rs
+            ${{ steps.prepare.outputs.dir }}/src/menu_fidelity.rs
+            ${{ steps.prepare.outputs.dir }}/src/prefight.rs
+          if-no-files-found: warn
+          retention-days: 3
+\t' read -r artifact_id artifact_name; do
+            [[ -n "$artifact_id" ]] || continue
+            if [[ -n "$keep_id" && "$artifact_id" == "$keep_id" ]]; then
+              echo "Keeping latest APK artifact: $artifact_id"
+              continue
+            fi
+            gh api --method DELETE "repos/$repo/actions/artifacts/$artifact_id" >/dev/null
+            deleted=$((deleted+1))
+          done < "$listing"
+          echo "Deleted $deleted stale Actions artifacts; preserved latest APK artifact ${keep_id:-none}."
+          echo "Pruned $deleted stale Actions artifacts before build." >> "$GITHUB_STEP_SUMMARY"
       - name: Reclaim runner disk space before unpacking
         shell: bash
         run: |
