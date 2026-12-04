@@ -5,7 +5,7 @@ Literal references and direct call edges are evidence, not proof of dispatch.
 import bisect,collections,struct,re
 import numpy as np
 
-LITERALS={"Disciple","ShowDojoDisciple","Punchbag","MenuButtons.btn_disciple","MenuButtons.btn_punching_bag","/dojo_buttons"}
+LITERALS={"RandomAquiredItem","RandomRule","EquipItem","Dojo_Disciple","EachFight","Disciple","ShowDojoDisciple","Punchbag","MenuButtons.btn_disciple","MenuButtons.btn_punching_bag","/dojo_buttons"}
 ROOTS={0x30349a0:"XML float reader",0x349a874:"XML float reader implementation",0x3321194:"node reset",0x332051c:"effective mass setter",0x3320d00:"configured mass setter",0x33212b4:"fixed setter",0x30789c8:"preference presence",0x30747f8:"preference setter",0x3077b64:"preference getter",0x32b6f88:"model reset",0x32b70e8:"model post-reset child reference resolver",0x3326128:"append resolved macro child and coefficient",0x31db134:"native toggle action",0x33cb788:"disciple descriptor factory",0x32b46b4:"toggle sound snd_click_1",0x3328858:"named sound dispatch",0x3328518:"named sound dispatch overload",0x35255b4:"scene 3 request",0x3321304:"effective mass reader",0x3320af0:"node initializer",
 0x31fe218:"node cloth parser slice",0x3549d0c:"cloth parser slice B",
 0x33c289c:"participant preparation",0x33c1af0:"participant source candidate",

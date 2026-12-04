@@ -176,6 +176,18 @@ def main():
                 ui_names.append({"index":i,"value":value})
         (a.out/"original_training_ui_literals.json").write_text(json.dumps(ui_names,indent=2,ensure_ascii=True),encoding="utf-8")
         print("DOJO_UI_LITERAL_EVIDENCE",json.dumps(ui_names,ensure_ascii=True))
+        template_records=[]
+        for path in z.namelist():
+            if not path.lower().endswith((".xml",".zml")):continue
+            raw=z.read(path)
+            if b"Dojo_Disciple" not in raw and b"RandomAquiredItem" not in raw:continue
+            try:tree=ET.fromstring(raw)
+            except ET.ParseError:continue
+            for node in tree.iter():
+                if any(v=="Dojo_Disciple" for v in node.attrib.values()):
+                    template_records.append({"path":path,"sha256":sha(raw),"tag":node.tag,"xml":ET.tostring(node,encoding="unicode")})
+        (a.out/"original_training_disciple_template.json").write_text(json.dumps(template_records,ensure_ascii=True,indent=2),encoding="utf-8")
+        print("DOJO_DISCIPLE_TEMPLATE",json.dumps(template_records,ensure_ascii=True))
         descriptors=write_descriptors(z,a.out)
         print("DOJO_TRAINING_FIGHTS",json.dumps(descriptors["fights"],ensure_ascii=True))
         print("DOJO_DISCIPLE_WEAPON_REFS",json.dumps(descriptors["explicit_weapon_references"],ensure_ascii=True))

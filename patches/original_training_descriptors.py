@@ -109,6 +109,80 @@ mod tests{
         }
     }
 }
+
+/// Ordered execution of the actual Disciple equipment rules. The selector
+/// is injected: the native RandomAquiredItem RNG is not yet recovered.
+/// Non-equipment rules are retained separately, not silently executed.
+#[derive(Debug,PartialEq,Eq)]
+pub struct DiscipleEquipment{
+ pub weapon:String,pub armor:String,pub helm:String,pub ranged:String,pub magic:String,
+ pub no_perks:Vec<&'static str>,pub no_buttons:Vec<&'static str>,
+}
+pub fn disciple_equipment(
+ mut item_kind:impl FnMut(&str)->Option<&'static str>,
+ mut random_acquired:impl FnMut(&str)->Option<String>,
+)->Option<DiscipleEquipment>{
+ let fight=source_training_fight(true)?;
+ let rules=fight.children.iter().find(|r|r.tag=="Rules")?;
+ let mut out=DiscipleEquipment{weapon:"Fists".into(),armor:"Body".into(),helm:"Head".into(),ranged:"NoRanged".into(),magic:"NoMagic".into(),no_perks:vec![],no_buttons:vec![]};
+ for rule in rules.children{
+  let (kind,id)=match rule.tag{
+   "EquipItem"=>{
+    if rule.attr("ApplyTo")!=Some("Bot"){return None;}
+    let id=rule.attr("Name")?;
+    (item_kind(id)?,Some(id.to_owned()))
+   },
+   "RandomAquiredItem"=>{
+    if rule.attr("ApplyTo")!=Some("Bot"){return None;}
+    let kind=rule.attr("Type")?;
+    let id=random_acquired(kind);
+    if let Some(ref id)=id{if item_kind(id)!=Some(kind){return None;}}
+    (kind,id)
+   },
+   "NoPerks"=>{out.no_perks.push(rule.attr("Name")?);continue;},
+   "NoButton"=>{out.no_buttons.push(rule.attr("Name")?);continue;},
+   _=>return None,
+  };
+  if let Some(id)=id{
+   match kind{
+    "Weapon"=>out.weapon=id,"Armor"=>out.armor=id,"Helm"=>out.helm=id,
+    "Ranged"=>out.ranged=id,"Magic"=>out.magic=id,_=>return None,
+   }
+  }
+ }
+ Some(out)
+}
+/// Acquisition is a distinct predicate from runtime support. Preserve the
+/// catalog order; the caller's RNG decides how the eligible list is sampled.
+pub fn acquired_pool<'a>(kind:&str,catalog:impl IntoIterator<Item=(&'a str,&'a str,bool,bool)>)->Vec<&'a str>{
+ catalog.into_iter().filter_map(|(id,ty,owned,supported)|
+  (ty==kind&&owned&&supported&&!id.is_empty()).then_some(id)).collect()
+}
+#[cfg(test)]
+mod equipment_rules_tests{
+ use super::*;
+ fn kind(id:&str)->Option<&'static str>{
+  match id{"HEAD_KENJI"=>Some("Helm"),"ARMOR_SENSEI_KENDO"=>Some("Armor"),
+  "w"=>Some("Weapon"),"r"=>Some("Ranged"),"m"=>Some("Magic"),_=>None}
+ }
+ #[test]fn source_order_fixed_equipment_and_acquired_slots(){
+  let mut order=Vec::new();
+  let r=disciple_equipment(kind,|k|{order.push(k.to_owned());Some(match k{"Weapon"=>"w","Ranged"=>"r","Magic"=>"m",_=>panic!("unexpected rule")}.into())}).unwrap();
+  assert_eq!(order,["Weapon","Ranged","Magic"]);
+  assert_eq!((&*r.helm,&*r.armor),("HEAD_KENJI","ARMOR_SENSEI_KENDO"));
+  assert_eq!((&*r.weapon,&*r.ranged,&*r.magic),("w","r","m"));
+  assert_eq!(r.no_perks,["EndStanceClear"]);assert_eq!(r.no_buttons,["RaidCharge"]);
+ }
+ #[test]fn empty_acquired_pool_keeps_default_slots(){
+  let r=disciple_equipment(kind,|_|None).unwrap();
+  assert_eq!((&*r.weapon,&*r.ranged,&*r.magic),("Fists","NoRanged","NoMagic"));
+ }
+ #[test]fn acquired_candidates_exclude_unowned_wrong_type_and_unsupported(){
+  assert_eq!(acquired_pool("Weapon",[("a","Weapon",true,true),("b","Weapon",false,true),
+  ("c","Magic",true,true),("d","Weapon",true,false),("e","Weapon",true,true)]),["a","e"]);
+  assert!(disciple_equipment(kind,|_|Some("m".into())).is_none());
+ }
+}
 '''
 def write(z,dest,src=None):
     data=extract(z)

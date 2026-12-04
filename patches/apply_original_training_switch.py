@@ -44,13 +44,27 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  let mut rng=f.rng;
  let mut last=std::mem::take(&mut f.home_last_weapon);
  let player_x=if f.home_player_active{f.actors[0].x}else{crate::original_dojo::home_spawn_x()};
- let weapon=if target==HomeTarget::Rival{
-  let pool:Vec<&str>=content.items.iter().filter(|item|item.kind=="Weapon"&&
-   crate::equipment::item(&item.id).is_some_and(|e|e.renderable&&e.kind=="Weapon"&&e.subtype!="Fists"&&!e.subtype.is_empty()))
-   .map(|item|item.id.as_str()).collect();
-  next_weapon(&pool,&last,&mut rng).map(str::to_owned)
+ let gear=if target==HomeTarget::Rival{
+  use crate::original_training_descriptors::{disciple_equipment,acquired_pool};
+  disciple_equipment(|id|match content.item(id)?.kind.as_str(){
+    "Weapon"=>Some("Weapon"),"Armor"=>Some("Armor"),"Helm"=>Some("Helm"),
+    "Ranged"=>Some("Ranged"),"Magic"=>Some("Magic"),_=>None
+   },|kind|{
+    let pool=acquired_pool(kind,content.items.iter().map(|item|{
+     let supported=match kind{
+      "Magic"=>crate::enchant::magic(&item.id).is_some(),
+      "Weapon"|"Ranged"=>crate::equipment::item(&item.id).is_some_and(|e|e.renderable),
+      _=>false,
+     };
+     (item.id.as_str(),item.kind.as_str(),p.owned.contains_key(&item.id),supported)
+    }));
+    // Port RNG and no-repeat behavior remain temporary until the exact
+    // RandomAquiredItem controller has been decoded.
+    let previous=if kind=="Weapon"{last.as_str()}else{""};
+    next_weapon(&pool,previous,&mut rng).map(str::to_owned)
+   })
  }else{None};
- if target==HomeTarget::Rival&&weapon.is_none(){target=HomeTarget::Bag;}
+ if target==HomeTarget::Rival&&gear.is_none(){target=HomeTarget::Bag;}
  // Reset transient attack/throw/projectile state with the same round
  // initializer, but only on a temporary session: never save a win or
  // navigate out of Home. Preserve the player's horizontal position.
@@ -63,11 +77,16 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  f.actors[0].facing=if x>=f.actors[0].x{1.}else{-1.};
  f.actors[1].x=x;f.actors[1].facing=-f.actors[0].facing;
  f.actors[1].dummy=target==HomeTarget::Bag;
- if let Some(weapon)=weapon{
-  last=weapon.clone();
-  // Original default equipment IDs in internalSettings.xml.
-  crate::equipment::equip(&mut f.actors[1],weapon,"Body".into(),"Head".into(),"NoRanged".into());
-  crate::enchant::init_round(&mut f.actors[1]);crate::damage::start(&mut f.actors[1]);
+ if let Some(gear)=gear{
+  last=gear.weapon.clone();
+  let a=&mut f.actors[1];
+  crate::equipment::equip(a,gear.weapon,gear.armor,gear.helm,gear.ranged);
+  a.ranged=!matches!(a.ranged_id.as_str(),""|"NoRanged");
+  a.magic_id=gear.magic;
+  a.magic=crate::enchant::magic(&a.magic_id).is_some();
+  // Source equipment and its existing combat handlers are reused.
+  // Exact template attributes, perk disabling and native RNG remain open.
+  crate::enchant::init_round(a);crate::damage::start(a);
  }
  f.home_last_weapon=last;
  for a in &mut f.actors{
