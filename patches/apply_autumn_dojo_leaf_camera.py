@@ -4197,6 +4197,23 @@ assert native_bytes(0x312ee9c,4,True)==bytes.fromhex("0d370194")
 assert native_bytes(0x3131044,4,True)==bytes.fromhex("e103162a")
 assert native_bytes(0x318b2a0,4,True)==bytes.fromhex("c10e0051")
 assert native_bytes(0x325f5a8,4,True)==bytes.fromhex("e1031f2a")
+# Original ParseLayer iterator, verified in audit 47407670688:
+# W21 starts at zero, becomes W2 at ParseLayer, then decrements by three.
+# W22 preserves W2 for the layer constructor. These are constructor-space
+# values only; the Render parent and later runtime changes remain separate.
+layer_z_words={0x3130c28:"f5031f2a",0x3130d20:"e203152a",
+    0x3130d24:"5f000094",0x3130d28:"b50e0051",0x3130ec4:"f603022a",
+    0x3131044:"e103162a",0x317cc78:"f403012a"}
+for pc,word in layer_z_words.items():
+    assert native_bytes(pc,4,True).hex()==word,hex(pc)
+original_layer_count=len(ET.parse(xml).getroot().findall("Layer"))
+assert original_layer_count==4
+native_layer_constructor_z={i:-3*i for i in range(original_layer_count)}
+home_depth_evidence["native_layer_constructor_sequence"]={
+    "initial":0,"step":-3,"arguments":native_layer_constructor_z,
+    "instruction_words":{hex(pc):word for pc,word in layer_z_words.items()},
+    "xml_order_candidate":True,"world_z_verified":False}
+print("AUTUMN_NATIVE_LAYER_Z:",json.dumps(home_depth_evidence["native_layer_constructor_sequence"],sort_keys=True),flush=True)
 def source_bl_targets(addr,raw):
     calls=[]
     for offset in range(0,len(raw)-3,4):
@@ -4631,6 +4648,7 @@ home_depth_manifest["native_camera"]=None if authored_dojo_camera is None else {
     **authored_dojo_camera,"orthographic":next((c["orthographic"] for c in camera_depth_candidates
         if c["entry"]=="assets/bin/Data/level3" and c["path_id"]==9),False),
     "runtime_verified":False}
+home_depth_manifest["native_layer_constructor_z"]=native_layer_constructor_z
 home_depth_manifest["native_layer_z"]=None
 home_depth_manifest["native_opaque_assignment_verified"]=False
 save(D/"autumn_home_depth_source.json",home_depth_manifest)
@@ -4639,6 +4657,7 @@ s=replace(s,"    port_local_depth_enabled:bool,\n    objects:Vec<HomeDepthObject
     """    port_local_depth_enabled:bool,
     native_camera:Option<NativeHomeCamera>,
     native_layer_z:Option<HashMap<usize,f32>>,
+    #[serde(default)] native_layer_constructor_z:HashMap<usize,i32>,
     native_opaque_assignment_verified:bool,
     objects:Vec<HomeDepthObject>,""")
 s=replace(s,"fn source_home_depth()->&'static HomeDepthSource{",
@@ -4741,6 +4760,12 @@ s+=r'''
         NativeHomeCamera{world_to_local:[[1.,0.,0.,0.],[0.,1.,0.,0.],
             [0.,0.,1.,20.],[0.,0.,0.,1.]],near_clip:0.3,far_clip:100.,
             orthographic:true,runtime_verified:true}
+    }
+    #[test]fn original_constructor_z_sequence(){
+        let source=source_home_depth();
+        for (i,z) in [0,-3,-6,-9].into_iter().enumerate(){
+            assert_eq!(source.native_layer_constructor_z.get(&i),Some(&z));
+        }
     }
     #[test]fn absolute_eye_depth_preserves_layer_separation(){
         let c=camera();
