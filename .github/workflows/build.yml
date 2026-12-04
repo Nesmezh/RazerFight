@@ -768,6 +768,8 @@ jobs:
             ${{ steps.prepare.outputs.dir }}/analysis/native_reaction_clock_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_physics_continuity_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/source_physics_state_throw_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/source_throw_pair_controller_report.json
+            ${{ steps.prepare.outputs.dir }}/analysis/native_complete_throw_controller_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_clock_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_events_report.json
             ${{ steps.prepare.outputs.dir }}/analysis/native_chaos_selection_report.json
