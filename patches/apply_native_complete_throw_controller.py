@@ -121,9 +121,11 @@ for m in move_rows:
             intervals.append({"name":iname,"start":int(iv.get("Start","0") or 0),
                               "end":int(iv.get("End","0") or 0),"type":iv.get("Type","")})
     if intervals:move_intervals[f"{name}|{clip}"]=intervals
+supported_condition_tags={"Operator","Keys","Key","Direction","CurrentAnimation","ModExists","Item","Name","Player","Perk","Distance","RoundStage","Bullets","CurrentInterval"}
+condition_tags=sorted({t for r in rules for t in r["condition_tags"]})
 controller={"moves_sha256":moves_sha,"rules":rules,"move_intervals":move_intervals,
  "template_definition_count":len(templates),
- "condition_tags":sorted({t for r in rules for t in r["condition_tags"]}),
+ "condition_tags":condition_tags,"unsupported_condition_tags":sorted(set(condition_tags)-supported_condition_tags),
  "source_order":"the original Move XML order is retained as the stable tie-break after Priority",
  "selection":"template direction, Titan/NotTitan gates, direct and inherited condition trees, then original Priority",
  "titan_end":"the source Uninterrupt IntervalEnd frame, not a hard-coded animation duration"}
