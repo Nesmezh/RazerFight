@@ -347,7 +347,7 @@ pub(crate) struct Plan{pub translation:Vec3,pub named:Option<(Vec3,Vec3)>}
 fn actor_for<'a>(player:i32,me:&'a Actor,enemy:&'a Actor)->Option<&'a Actor>{match player{1=>Some(me),2=>Some(enemy),_=>None}}
 fn facing(a:&Actor)->i32{if a.facing<0.0{-1}else{1}}
 fn wall_equal(part:&str)->Option<bool>{match part{"Back"=>Some(true),"Front"=>Some(false),_=>None}}
-fn frame2(a:&Actor)->Option<Vec<Vec3>>{
+fn entry_pose(a:&Actor)->Option<Vec<Vec3>>{
  let name=crate::physics::source_move(a)?;
  let clip=crate::physics::source_data_clip(a);
  let spec=crate::original_regular_transition::spec(name,clip)?;
@@ -355,6 +355,7 @@ fn frame2(a:&Actor)->Option<Vec<Vec3>>{
  let raw=raw.into_iter().map(|p|Vec3::new(p.x,-p.y,p.z)).collect();
  Some(crate::physics::native_pair_alignment_world_frame(a,raw))
 }
+fn frame2(a:&Actor)->Option<Vec<Vec3>>{entry_pose(a)}
 fn node_index(a:&Actor,part:&str,len:usize)->Option<usize>{
  let normal=crate::original_transition_xml::standard_node(part).map(|x|x as i32).unwrap_or(-1);
  if normal<0{return None}
@@ -375,10 +376,14 @@ pub(crate) fn resolve(owner:&Actor,other:&Actor)->Option<Plan>{
  let source_frames=if needs_source{frame2(source_actor)?}else{Vec::new()};
  let pivot=crate::original_transition_xml::standard_node("NPivot")?;
  let source_node=if src.object==1{node_index(source_actor,&src.part,source_frames.len())?}else{0};
- let target_pose=if matches!(dst.object,1|4){Some(crate::physics::native_pair_alignment_pose(target_actor)?)}else{None};
+ let target_pose=if matches!(dst.object,1|4)||row.shift_model_index.is_some()||row.shift_model_node.is_some(){
+  Some(entry_pose(target_actor).or_else(||crate::physics::native_pair_alignment_pose(target_actor))?)
+ }else{None};
  let target_node=if dst.object==1{Some(*target_pose.as_ref()?.get(node_index(target_actor,&dst.part,target_pose.as_ref()?.len())?)?)}else{None};
  let target_pivot=if dst.object==4{target_pose.as_ref().and_then(|p|p.get(pivot)).copied()}else{None};
- let target_animation=if dst.object==3{crate::physics::native_pair_animation_vector(target_actor)}else{None};
+ let target_animation=if dst.object==3{
+  target_pose.as_ref().and_then(|p|p.get(pivot)).copied().or_else(||crate::physics::native_pair_animation_vector(target_actor))
+ }else{None};
  let (left,right)=crate::physics::native_pair_alignment_bounds(owner);
  let source_wall=if src.object==2{wall_equal(&src.part)?}else{false};
  let target_wall=if dst.object==2{wall_equal(&dst.part)?}else{false};
