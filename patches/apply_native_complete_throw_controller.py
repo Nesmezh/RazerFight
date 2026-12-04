@@ -34,7 +34,8 @@ def expand_template(name,seen=None):
     if name in seen: return [],[]
     seen.add(name)
     defs=templates.get(name,[])
-    if len(defs)!=1: return [],(["missing:"+name] if not defs else ["duplicate:"+name])
+    if not defs:return [],["missing:"+name]
+    if len({ET.tostring(x,encoding="unicode") for x in defs})!=1:return [],["duplicate:"+name]
     t=defs[0]; cond=[]; missing=[]
     for parent in split_templates(t.get("Template")):
         c,m=expand_template(parent,seen);cond.extend(c);missing.extend(m)
@@ -169,7 +170,7 @@ if align_path.is_file():
         if name in seen:return []
         seen.add(name)
         defs=templates.get(name,[])
-        if len(defs)!=1:return []
+        if not defs or len({ET.tostring(x,encoding="unicode") for x in defs})!=1:return []
         t=defs[0];out=[]
         for parent in split_templates(t.get("Template")):out.extend(template_aligns(parent,seen))
         out.extend(t.findall(".//Align"))
