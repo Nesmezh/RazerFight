@@ -442,6 +442,20 @@ def replace_once(text, old, new, label):
         raise SystemExit(f"{label}: expected one anchor, found {count}: {old[:140]!r}")
     return text.replace(old, new, 1)
 
+def replace_once_between(text, before, after, old, new, label):
+    if text.count(before) != 1:
+        raise SystemExit(f"{label}: expected one opening context, found {text.count(before)}")
+    start = text.index(before) + len(before)
+    end = text.find(after, start)
+    if end < 0:
+        raise SystemExit(f"{label}: closing context not found: {after[:140]!r}")
+    region = text[start:end]
+    count = region.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected one contextual anchor, found {count}: {old[:140]!r}")
+    region = region.replace(old, new, 1)
+    return text[:start] + region + text[end:]
+
 def edit(path, transform):
     target = ROOT / path
     original = target.read_text(encoding="utf-8")
@@ -717,11 +731,13 @@ def core(s):
   for (i,a) in f.actors.iter_mut().enumerate(){""",
         "derive original round result for ended throw recovery",
     )
-    s = replace_once(
+    s = replace_once_between(
         s,
+        "for (i,a) in f.actors.iter_mut().enumerate(){",
+        ' if !matches!(a.reaction,Some((Move::Thrown,c,_)) if c.starts_with("boss191_")){physics::finish_throw(a,&lib);}',
         "physics::finish_throw(a,&lib);",
         "physics::finish_throw(a,&lib,a.hp<=0.&&round_hp[1-i]>a.hp);",
-        "pass original Defeat result in ended round",
+        "pass original Defeat result in ended round inside the per-actor loop",
     )
     s = replace_once(
         s,
