@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bind the source paired-throw animation event to the two fighter clocks."""
+"""Bind source paired-throw events, shared clocks and guarded native Align transforms."""
 import hashlib, json, os, zipfile, xml.etree.ElementTree as ET
 from pathlib import Path
 R=Path.cwd()
@@ -229,12 +229,33 @@ if report.is_file():
     d["changes"].append("Paired throw clips selected from source Direction condition; victim animation starts on exact original PlayAnimation frame 2 or 3")
     d["changes"].append("Throw and Thrown pair members now use the shared original FirstFrame/MidFrames reaction clock; ThrowWait remains frozen and no longer advances on a compatibility tick")
     d["changes"].append("PlayAnimation dispatch uses the original exact one-based frame event on pair entry, before either source clock advances")
+    d["changes"].append("Added guarded paired Align execution for source None/Pivot objects, literal offsets and Me/Enemy references; actor transform and captured world-pose history move together")
     d["limitations"]=[x for x in d["limitations"] if not x.startswith("Paired victim animation start")]
     d["limitations"]=[x for x in d["limitations"] if not x.startswith("Native Align transforms")]
     d["limitations"].append("Align branches using Nodes, Wall, Animation, symbolic offset tables, named-node correction, alternate-node flags or non-Me/Enemy model references retain the compatibility fallback")
     d["limitations"].append("Complete throw-selection condition graph and Titan-specific pair controller remain unresolved")
     report.write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding="utf-8")
-# Preserve complete pair XML evidence for the next alignment/condition pass.
+# Preserve complete pair XML evidence and record whether each exact Align row
+# meets the runtime's intentionally narrow, verified selector contract.
+align_catalog=json.loads((R/"assets/data/original_transition_align.json").read_text(encoding="utf-8"))
+def align_runtime(move):
+ key=move.get("Name","")+"|"+Path(move.get("FileName","")).stem.lower()
+ index=align_catalog["direct"].get(key)
+ if index is None:return {"key":key,"row":None,"supported":False,"reason":"no unique direct Align row"}
+ row=align_catalog["rows"][index]
+ if row.get("invalid"):return {"key":key,"row":index,"supported":False,"reason":"invalid source Align"}
+ src=row.get("source") or {};dst=row.get("target") or {}
+ ok=(src.get("object") in (0,4) and dst.get("object") in (0,4)
+     and src.get("player") in (1,2) and dst.get("player") in (1,2)
+     and row.get("shift_model_index") is None
+     and row.get("shift_x",{}).get("key") is None
+     and row.get("shift_y",{}).get("key") is None
+     and row.get("axes") is not None)
+ return {"key":key,"row":index,"supported":ok,
+         "source":{"object":src.get("object"),"player":src.get("player")},
+         "target":{"object":dst.get("object"),"player":dst.get("player")},
+         "axes":row.get("axes"),"shift_x":row.get("shift_x"),"shift_y":row.get("shift_y"),
+         "reason":None if ok else "selector/offset branch is not implemented"}
 pair_audit={}
 for name,victim,frame,attacker_first,victim_first,attack_id in expected:
  row=records[name];victim_row=records[victim]
@@ -251,10 +272,11 @@ for name,victim,frame,attacker_first,victim_first,attack_id in expected:
   "victim_actions":[ET.tostring(e,encoding="unicode") for e in victim_row.findall("Actions/*")],
   "attack_interval":ET.tostring(row.find("Intervals/Interval[@ID='"+attack_id+"']"),encoding="unicode"),
   "attacker_template":row.get("Template",""),"victim_template":victim_row.get("Template",""),
+  "attacker_align_runtime":align_runtime(row),"victim_align_runtime":align_runtime(victim_row),
  }
 report={"source_moves_sha256":hashlib.sha256(moves).hexdigest(),"pairs":pair_audit,
  "runtime_scope":"exact PlayAnimation start frame and shared FirstFrame/MidFrames clocks; directly resolvable paired Align translations are applied to actor transforms and captured world-pose history",
  "alignment_scope":"direct unique Move/clip rows; literal ShiftX/ShiftY; Me/Enemy references; only None/Pivot object modes; standard NPivot; unsupported branches retain compatibility fallback",
  "unresolved":["Nodes selectors and alternate-node flags","Wall equality and boundary selectors","Animation object vector semantics","symbolic native offset tables","named ShiftModelNode correction","Parent/Child/SuperParent model references","complete throw-selection condition graph","Titan-specific pair controller"]}
 (R/"analysis/source_throw_pair_controller_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
-print("Bound original ThrowForward / ThrowThroughTheBack pair events to exact source events and shared clocks.")
+print("Bound original paired throw events, source clocks and supported Pivot/None Align rows.")
