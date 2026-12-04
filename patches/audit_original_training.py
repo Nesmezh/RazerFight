@@ -105,8 +105,17 @@ def main():
         (a.out/"original_training_initialization.json").write_text(json.dumps(initialization,indent=2),encoding="utf-8")
         print("DOJO_INIT_LITERAL_REFS",json.dumps(initialization["literal_references"],ensure_ascii=True))
         print("DOJO_INIT_MASS_WRITERS",json.dumps(initialization["mass_candidates"],ensure_ascii=True))
+        print("DOJO_INIT_REVERSE_CALLERS",json.dumps(initialization["reverse_callers"],ensure_ascii=True))
+        reset_proof=[]
+        for address,size,digest in [
+            (0x332051c,0x3c,"039bab19086073157d6d5b431b3c6fd42234421da96fda4a029f38eb21e7fa26"),
+            (0x3321194,0x120,"90b21ddacac27d51f15f92cb130f629c39653f7a6647802f0162c8b1dd5cac85"),
+            (0x31d8d04,0x1d8,"c68e3502d852cc6a8dd13df74f9a41440dc9dcd626f1ff2b78e7fa2c7f0c6cd1"),
+            (0x3083dc0,0x9c,"0b43e49c86f4b743e0c40dbd436a8a299b091dae1ced447fe853d53b52f6f130")]:
+            reset_proof.append(n.region(address,"native reset or icon selection",size,digest))
+        (a.out/"original_training_reset_proof.json").write_text(json.dumps(reset_proof,indent=2),encoding="utf-8")
         for row in initialization["regions"]:
-            if row["address"] in {"0x30349a0","0x33c1af0","0x33c1dc0","0x33c1524","0x1d0f680","0x1d1068c"}:
+            if row["address"] in {"0x349a874","0x3321194","0x30349a0","0x33c1af0","0x33c1dc0","0x33c1524","0x1d0f680","0x1d1068c"}:
                 print("DOJO_INIT_TARGET",json.dumps(row,ensure_ascii=True))
         cloth_regions=[]
         for address,size,digest in [

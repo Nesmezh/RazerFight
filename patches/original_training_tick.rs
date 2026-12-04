@@ -259,3 +259,18 @@ mod camera_pair_tests{
   assert!(camera_pair([[0.;2];2],[[f32::INFINITY,0.],[1.,2.]]).is_none());
  }
 }
+
+/// MainMenu.UpdateDojoDiscipleButton 0x31d8d04 selects the alternative
+/// target icon using the stored Disciple flag, not the current model image.
+/// The save-key/scene transition integration is separate.
+pub fn disciple_button_sprite(disciple:bool)->&'static str{
+ if disciple{"MenuButtons.btn_punching_bag"}else{"MenuButtons.btn_disciple"}
+}
+#[cfg(test)]
+mod disciple_sprite_tests{
+ use super::*;
+ #[test]fn original_icon_branch_presents_the_alternative_target(){
+  assert_eq!(disciple_button_sprite(false),"MenuButtons.btn_disciple");
+  assert_eq!(disciple_button_sprite(true),"MenuButtons.btn_punching_bag");
+ }
+}

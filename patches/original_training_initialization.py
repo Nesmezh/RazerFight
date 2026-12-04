@@ -6,7 +6,7 @@ import bisect,collections,struct,re
 import numpy as np
 
 LITERALS={"Disciple","ShowDojoDisciple","Punchbag","MenuButtons.btn_disciple","MenuButtons.btn_punching_bag","/dojo_buttons"}
-ROOTS={0x30349a0:"XML float reader",0x3321304:"effective mass reader",0x3320af0:"node initializer",
+ROOTS={0x30349a0:"XML float reader",0x349a874:"XML float reader implementation",0x3321194:"node reset",0x332051c:"effective mass setter",0x3320d00:"configured mass setter",0x33212b4:"fixed setter",0x30789c8:"preference presence",0x30747f8:"preference setter",0x3077b64:"preference getter",0x3321304:"effective mass reader",0x3320af0:"node initializer",
 0x31fe218:"node cloth parser slice",0x3549d0c:"cloth parser slice B",
 0x33c289c:"participant preparation",0x33c1af0:"participant source candidate",
 0x33c1dc0:"participant list candidate",0x33c1524:"participant selection candidate",0x329bcc8:"participant setup candidate",
@@ -81,6 +81,17 @@ def trace_initialization(n,methods):
         if writes or lit:
             mass_candidates.append({"address":hex(a),"metadata":items,"writes":writes,"literals":lit})
             if lit or any(x["class"]=="ILLIPBFOIJK" for x in items):roots.setdefault(a,"node mass write or parser")
+    # Resolve reverse edges into the effective-mass setter and reset, and
+    # into the exact Disciple preference setters/getters. These are the
+    # actual paths to inspect for subsequent mass and participant changes.
+    reverse_targets={0x332051c,0x3321194,0x3320d00,0x3077c34,0x3081638,0x3083dc0,0x31d8d04}
+    reverse=n.callers(reverse_targets)
+    reverse_rows=[]
+    for call in reverse:
+        a=owner(int(call["pc"],16))
+        row={**call,"owner":hex(a) if a is not None else None,"metadata":index.get(a,[])}
+        reverse_rows.append(row)
+        if a is not None:roots.setdefault(a,"direct caller of mass or disciple state")
     regions=[r for a,label in sorted(roots.items()) if (r:=region(a,label)) is not None]
-    return {"literal_references":refs,"mass_candidates":mass_candidates,"regions":regions,
+    return {"literal_references":refs,"mass_candidates":mass_candidates,"reverse_callers":reverse_rows,"regions":regions,
       "limitations":["Adjacent metadata bounds and direct references are candidates only; runtime mass aggregation and weapon dispatch not assumed."]}

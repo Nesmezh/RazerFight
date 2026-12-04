@@ -264,3 +264,61 @@ mod native_initialization_tests{
   b.step().unwrap();assert_eq!(b.body.counter_38,1);
  }
 }
+
+/// Original XML Mass -> effective +0x6c -> configured +0x58 (0x31fe3e8..428).
+/// Reset 0x3321194 copies configured mass and attenuation back to live fields.
+/// A subsequent native writer may change effective mass independently.
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub struct SourceMassState{
+ pub configured:f32,pub effective:f32,
+ pub configured_attenuation:f32,pub effective_attenuation:f32,
+}
+impl SourceMassState{
+ pub fn from_element(n:&crate::original_training_models::SourceElement)->Option<Self>{
+  let m=match n.attr("Mass"){Some(v)=>v.parse::<f32>().ok()?,None=>0.};
+  let a=source_attenuation(n)?;
+  if !m.is_finite()||m<0.{return None;}
+  Some(Self{configured:m,effective:m,configured_attenuation:a,effective_attenuation:a})
+ }
+ pub fn reset(&mut self){
+  self.effective=self.configured;
+  self.effective_attenuation=self.configured_attenuation;
+ }
+ pub fn set_effective(&mut self,m:f32)->Result<(),SolveError>{
+  if !m.is_finite()||m<0.{return Err(SolveError::Runtime);}
+  self.effective=m;Ok(())
+ }
+}
+/// Source snapshot immediately after node initialization/reset, not proof
+/// that the subsequent model-level mass redistribution has completed.
+pub fn reset_mass_snapshot(model:&SourceModel)->Option<Vec<SourceMassState>>{
+ model.nodes.iter().map(SourceMassState::from_element).collect()
+}
+#[cfg(test)]
+mod mass_reset_tests{
+ use super::*;
+ #[test]fn physical_cloth_mass_and_attenuation_are_source_initialized(){
+  let m=source_model(MODEL).unwrap();
+  let states=reset_mass_snapshot(m).unwrap();
+  assert_eq!(states.len(),381);
+  let mut count=0;
+  for (n,s) in m.nodes.iter().zip(states){
+   if n.attr("Type")==Some("Node"){
+    assert_eq!(s.configured,n.number("Mass").unwrap() as f32);
+    assert_eq!(s.configured,s.effective);
+    assert_eq!(s.effective_attenuation,0.);
+    count+=1;
+   }
+  }
+  assert_eq!(count,12);
+ }
+ #[test]fn reset_restores_configured_not_previous_effective_values(){
+  let m=source_model(MODEL).unwrap();
+  let n=m.nodes.iter().find(|n|n.attr("Type")==Some("Node")).unwrap();
+  let mut s=SourceMassState::from_element(n).unwrap();let original=s;
+  s.set_effective(2.).unwrap();s.effective_attenuation=0.5;
+  assert_eq!(s.configured,original.configured);
+  s.reset();assert_eq!(s,original);
+  assert_eq!(s.set_effective(f32::NAN),Err(SolveError::Runtime));assert_eq!(s,original);
+ }
+}

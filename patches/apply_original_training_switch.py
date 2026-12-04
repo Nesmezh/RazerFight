@@ -216,7 +216,8 @@ pub(crate) fn update_training_toggle(
  for (mut n,mut art) in &mut icons{
   n.left=Val::Px((i[0]-r[0])*unit);n.top=Val::Px((i[1]-r[1])*unit);
   n.width=Val::Px(i[2]*unit);n.height=Val::Px(i[3]*unit);
-  let path=if f.home_target==crate::original_training_tick::HomeTarget::Bag{&d.disciple}else{&d.bag};
+  let sprite=crate::original_training_tick::disciple_button_sprite(f.home_target==crate::original_training_tick::HomeTarget::Rival);
+  let path=if sprite=="MenuButtons.btn_disciple"{&d.disciple}else{&d.bag};
   let handle=server.load(path.clone());if art.image!=handle{art.image=handle;}
  }
 }
