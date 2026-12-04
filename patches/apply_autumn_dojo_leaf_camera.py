@@ -3007,6 +3007,28 @@ assert quality["serialized_current_quality"]==1
 assert [(v["name"],v["soft_particles"]) for v in quality["quality_levels"]]==[
     ("Fastest",False),("Fast",False),("Simple",False),("Good",False),
     ("Beautiful",True),("Fantastic",True)]
+# Preserve the independent game quality configuration exactly. Do not
+# connect its HIGH condition to Beautiful/Fantastic without native evidence.
+with zipfile.ZipFile(apk) as z:
+    quality_base="assets/sfml_data/mod/gamedata/"
+    device_bytes=z.read(quality_base+"devices.xml")
+    settings_bytes=z.read(quality_base+"internalSettings.xml")
+    user_bytes=z.read(quality_base+"usersDefault.xml")
+assert hashlib.sha256(device_bytes).hexdigest()=="3e2d31f4cc97a69ea4e44cf41c7a98b8b70bc3b33bced84ebea21e55d9a43151"
+assert hashlib.sha256(settings_bytes).hexdigest()=="c69865a003630d71feae3959c6bf741361c0e943abe43602a41a5bddd4d65148"
+game_conditions=ET.fromstring(device_bytes).find("QualityConditions")
+game_options=ET.fromstring(settings_bytes).find("QualityOptions")
+game_defaults=ET.fromstring(user_bytes).find("CurrentUser")
+assert game_conditions is not None and game_options is not None and game_defaults is not None
+game_rules={v.get("Name"):[c.get("Name") for c in v.findall("Condition")] for v in game_options.findall("Option")}
+assert game_rules=={"ReduceFPS":["LOW"],"ParticlesOff":["LOW","MEDIUM"],"SequencesOff":["LOW","MEDIUM"]}
+assert len(game_conditions)==1 and game_conditions[0].get("Name")=="HIGH"
+assert len(game_conditions[0])==1 and game_conditions[0][0].tag=="Less" and game_conditions[0][0].attrib=={"Value":"0","Than":"1"}
+assert game_defaults.get("GraphicsSettings")=="Default"
+save(D/"autumn_game_quality.json",{"conditions_xml":ET.tostring(game_conditions,encoding="unicode"),
+    "options":game_rules,"graphics_default":game_defaults.get("GraphicsSettings"),
+    "textures_default":game_defaults.get("TexturesQuality"),"locations_default":game_defaults.get("LocationsQuality"),
+    "unity_tier_mapping_verified":False})
 save(D/"autumn_original_quality.json",{
     "serialized_current_quality":quality["serialized_current_quality"],
     "quality_levels":quality["quality_levels"],"object_sha256":quality["object_sha256"],
