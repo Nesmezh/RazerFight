@@ -76,12 +76,14 @@ for key,(_,expected_first) in paired_throw_roles.items():
  if key[1].startswith("armed_"):continue
  if len(by_key[key])!=1:
   raise SystemExit("Paired throw Move XML identity mismatch: "+json.dumps({"key":key,"move_rows":len(by_key[key]),"available":[(m.get("Name"),Path(m.get("FileName","")).stem.lower()) for m in root if "throw" in Path(m.get("FileName","")).stem.lower()]},ensure_ascii=False))
- if key not in specs:
-  raise SystemExit("Paired throw has no validated native interval spec: "+json.dumps({"key":key,"spec_count":len(specs)},ensure_ascii=False))
+ # JSON transition specs use "Move|clip" string keys, not tuple keys.
+ spec_key="|".join(key)
+ if spec_key not in specs:
+  raise SystemExit("Paired throw has no validated native interval spec: "+json.dumps({"key":spec_key,"spec_count":len(specs)},ensure_ascii=False))
  if key[1] not in raw:
   raise SystemExit("Paired throw has no original raw pose buffer after recovery: "+json.dumps({"key":key,"raw_count":len(raw),"matching":[x for x in raw if key[1].split("_")[0] in x]},ensure_ascii=False))
- if specs[key]["first"]!=expected_first:
-  raise SystemExit("Paired throw FirstFrame differs from original role: "+json.dumps({"key":key,"actual":specs[key]["first"],"expected":expected_first},ensure_ascii=False))
+ if specs[spec_key]["first"]!=expected_first:
+  raise SystemExit("Paired throw FirstFrame differs from original role: "+json.dumps({"key":spec_key,"actual":specs[spec_key]["first"],"expected":expected_first},ensure_ascii=False))
 rows={};unresolved=[]
 for (name,clip),kinds in sorted(targets.items()):
  key=name+"|"+clip
@@ -114,6 +116,10 @@ for (name,clip),kinds in sorted(targets.items()):
   "no_interpolation":s["no_interpolation"],
   "ordinal":ordinal,"templates":templates,"source_sha256":raw[clip]["sha256"],
   "xml":ET.tostring(m,encoding="unicode")}
+for (name,clip),(role,expected_first) in paired_throw_roles.items():
+ if not clip.startswith("armed_"):
+  row=rows.get(name+"|"+clip)
+  assert row is not None and row["pair_role"]==role and row["first"]==expected_first, (name,clip,row)
 for key,first in [("MiddleHit|middle_hit",3),("HighHitFall|high_hit_fall",3),("Standup|standup",7),("StandupBack|standup_back",6)]:
  assert rows[key]["first"]==first and rows[key]["midframes"]==2,key
 for name in ("Standup","StandupBack"):
