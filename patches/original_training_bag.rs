@@ -43,6 +43,12 @@ impl Bag{
    gravity_base:gravity,gravity_multiplier:1,left:bounds[0],right:bounds[1],friction};
   Some(Self{body,nodes,origin_x,cloth:ClothState::source()?,cloth_runtime:None,targets,settings,last_error:None})
  }
+ /// Accept effective masses from a resolved native initializer, never
+ /// derive the runtime mass of a macro endpoint from a guessed coefficient.
+ pub fn bind_cloth_masses(&mut self,masses:Vec<f32>,macro_mass:std::collections::BTreeMap<&'static str,f32>)->Result<(),SolveError>{
+  let runtime=ClothRuntime::from_source(source_model(MODEL).ok_or(SolveError::Shape)?,&self.cloth,masses,macro_mass)?;
+  self.cloth_runtime=Some(runtime);Ok(())
+ }
  pub fn step(&mut self)->Result<(),SolveError>{
   let m=self.skeleton();let mut next=self.body.clone();
   let count=phys::source_links(m).ok_or(SolveError::Shape)?.len();
@@ -129,6 +135,36 @@ pub struct ClothRuntime{
  pub attenuation:Vec<f32>,pub effective_mass:Vec<f32>,
  pub macro_mass:std::collections::BTreeMap<&'static str,f32>,
 }
+/// Constructor 0x3320c90 initializes the field at +0x84 to zero.
+/// Parser 0x31fe29c passes 0.0 to GLFGNJLANLI for Attenuation.
+/// Preserve the distinction between absent XML and an explicit value in
+/// the source records. Only the runtime parameter uses the parser default.
+pub fn source_attenuation(n:&crate::original_training_models::SourceElement)->Option<f32>{
+ let value=match n.attr("Attenuation"){
+  None=>0.0,Some(raw)=>raw.parse::<f32>().ok()?,
+ };
+ value.is_finite().then_some(value)
+}
+impl ClothRuntime{
+ pub fn from_source(model:&SourceModel,cloth:&ClothState,effective_mass:Vec<f32>,
+ macro_mass:std::collections::BTreeMap<&'static str,f32>)->Result<Self,SolveError>{
+  if effective_mass.len()!=cloth.names.len()||effective_mass.iter().any(|m|!m.is_finite()||*m<=0.){return Err(SolveError::Runtime);}
+  let attenuation=cloth.names.iter().map(|name|{
+   let n=model.nodes.iter().find(|n|n.name==*name)?;
+   source_attenuation(n)
+  }).collect::<Option<Vec<_>>>().ok_or(SolveError::Runtime)?;
+  for (i,e) in model.edges.iter().enumerate(){
+   let ends=e.endpoints().ok_or(SolveError::Link(i))?;
+   if !ends.iter().any(|name|cloth.names.contains(name)){continue;}
+   for name in ends{
+    if !cloth.names.contains(&name)&&!macro_mass.get(name).is_some_and(|m|m.is_finite()&&*m>=0.){
+     return Err(SolveError::Link(i));
+    }
+   }
+  }
+  Ok(Self{attenuation,effective_mass,macro_mass})
+ }
+}
 impl ClothState{
  pub fn source()->Option<Self>{
   let m=source_model(MODEL)?;
@@ -197,5 +233,34 @@ mod cloth_tests{
     macro_mass:macros.keys().map(|&name|(name,1.)).collect()};
   c.step(m,&macros,&runtime,0.4,2).unwrap();
   assert_ne!(before,c.current);assert_eq!(before,c.previous);assert!(c.current.iter().all(|p|finite(*p)));
+ }
+}
+
+#[cfg(test)]
+mod native_initialization_tests{
+ use super::*;
+ #[test]fn constructor_default_is_distinct_from_absent_xml(){
+  let m=source_model(MODEL).unwrap();
+  for n in m.nodes.iter().filter(|n|n.attr("Type")==Some("Node")){
+   assert_eq!(n.attr("Attenuation"),None);
+   assert_eq!(source_attenuation(n),Some(0.));
+  }
+  let m=source_model(SKELETON).unwrap();
+  let n=m.nodes.iter().find(|n|n.attr("Attenuation")==Some("0.08"));
+  if let Some(n)=n{assert_eq!(source_attenuation(n),Some(0.08));}
+ }
+ #[test]fn missing_native_masses_cannot_activate_cloth(){
+  let mut b=Bag::new(100.,[-900.,900.],0.4,0.2,2).unwrap();
+  assert!(b.bind_cloth_masses(vec![],Default::default()).is_err());
+  assert!(b.cloth_runtime.is_none());
+ }
+ #[test]fn complete_explicit_mass_binding_uses_source_default(){
+  let mut b=Bag::new(100.,[-900.,900.],0.4,0.2,2).unwrap();
+  let m=source_model(MODEL).unwrap();
+  // Only test inputs, not production effective masses.
+  let macros=m.nodes.iter().filter(|n|n.attr("Type")==Some("MacroNode")).map(|n|(n.name,1.)).collect();
+  b.bind_cloth_masses(vec![0.001;12],macros).unwrap();
+  assert_eq!(b.cloth_runtime.as_ref().unwrap().attenuation,vec![0.;12]);
+  b.step().unwrap();assert_eq!(b.body.counter_38,1);
  }
 }

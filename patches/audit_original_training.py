@@ -10,6 +10,7 @@ from dojo_model_decode import parameters, decode
 from original_training_models import models
 from original_training_native_trace import trace
 from original_training_special_trace import special_trace
+from original_training_initialization import trace_initialization
 
 INTEREST = re.compile(r"dojo|punch.?bag|punching.?bag|training|practice|sparring|immortal|invincib|btn_enemy|btn_fighter", re.I)
 def methods_from_dump(path):
@@ -100,6 +101,13 @@ def main():
             print("DOJO_SPECIAL_CALLERS",json.dumps({"depth":layer["depth"],"count":len(layer["callers"]),
                 "truncated":layer["next_frontier_truncated"],"candidates":[{k:v for k,v in row.items() if k!="region"}
                 for row in layer["callers"] if row["name_match"] or row["interesting_literals"]][:60]},ensure_ascii=True))
+        initialization=trace_initialization(n,methods_from_dump(a.dump))
+        (a.out/"original_training_initialization.json").write_text(json.dumps(initialization,indent=2),encoding="utf-8")
+        print("DOJO_INIT_LITERAL_REFS",json.dumps(initialization["literal_references"],ensure_ascii=True))
+        print("DOJO_INIT_MASS_WRITERS",json.dumps(initialization["mass_candidates"],ensure_ascii=True))
+        for row in initialization["regions"]:
+            if row["address"] in {"0x30349a0","0x33c1af0","0x33c1dc0","0x33c1524","0x1d0f680","0x1d1068c"}:
+                print("DOJO_INIT_TARGET",json.dumps(row,ensure_ascii=True))
         cloth_regions=[]
         for address,size,digest in [
             (0x3320af0,0x210,"e6b49fc11baef41d4de896a0a47ad6f9de8506400d2d7c6f94ec1b7df364c496"),
