@@ -1,7 +1,9 @@
 {
-  "purpose": "User-requested single signed ARM64 checkpoint of accumulated autumn dojo improvements",
+  "purpose": "User-requested ARM64 build with experimental Home Soft Particles",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
-  "experimental_chaos": false
+  "experimental_chaos": false,
+  "home_soft_particles": true,
+  "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc"
 }
