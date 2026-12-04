@@ -4,6 +4,8 @@ The native camera framing equation and Unity particle RNG are not decoded."""
 import hashlib
 import json
 import math
+import os
+import zipfile
 from pathlib import Path
 import xml.etree.ElementTree as ET
 R=Path.cwd()
@@ -30,9 +32,12 @@ arena=load(D/"live_arenas_autumn_full.json")["autumn"]
 profiles=[load(D/f"particles_preview{v}.json") for v in (28,29,30)]
 leaves=[]
 layer_ids=[]
+layer_indices=[]
 for li,l in enumerate(source.findall("Layer")):
     for ei,e in enumerate(l):
-        if e.tag in ("Image","SimpleEffect"):layer_ids.append(li)
+        if e.tag in ("Image","SimpleEffect"):
+            layer_ids.append(li)
+            layer_indices.append(ei)
         if e.tag not in ("NewParticleEffect","ParticleEffect"):continue
         name=e.get("ClassName")
         p,m,g=(v[name] for v in profiles)
@@ -48,7 +53,14 @@ for li,l in enumerate(source.findall("Layer")):
             "rate":p["rate"],"life":p["life"],"size":p["size"]})
 assert {l["name"] for l in leaves}=={"leafs_red","leafs_orange","leafs_red_small","leafs_orange_small"}
 assert len(layer_ids)==len(manifest["layers"])
-for layer,li in zip(manifest["layers"],layer_ids):layer["source_layer"]=li
+for layer,li,ei in zip(manifest["layers"],layer_ids,layer_indices):
+    layer["source_layer"]=li
+    layer["source_index"]=ei
+    original=source.findall("Layer")[li][ei]
+    assert layer["source_xml"]==dict(original.attrib)
+    assert layer["name"]==original.get("ClassName")
+front_layers={l["source_layer"] for l in manifest["layers"] if l["front"]}
+assert all(e["layer"] not in front_layers for e in leaves)
 viewer=manifest["viewer"]
 center=(float(viewer["PlayerPositionX"])+float(viewer["EnemyPositionX"]))/2
 assert center==manifest["world"][0]/2
@@ -100,7 +112,7 @@ s=s.replace("assert!(seen,name);",'assert!(seen,"{name}");')
 p.write_text(s,encoding="utf-8")
 
 p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
-s=replace(s,"struct Layer{file:Option<String>,","struct Layer{#[serde(default)]source_layer:usize,file:Option<String>,")
+s=replace(s,"struct Layer{file:Option<String>,","struct Layer{#[serde(default)]source_layer:usize,#[serde(default)]source_index:usize,file:Option<String>,")
 s=replace(s,'#[derive(Deserialize)]struct Dojo{world:[f32;2],floor:f32,player_x:f32,viewer:Viewer,layers:Vec<Layer>,#[serde(default="shop_color")]color:[f32;3]}',
 '''#[derive(Deserialize)]struct Leaf{layer:usize,index:usize,file:String,count:usize}
 #[derive(Deserialize)]struct CameraBinding{max_width:f32,binding_length:f32,max_width_delta:f32,center_x:f32}
@@ -108,15 +120,24 @@ s=replace(s,'#[derive(Deserialize)]struct Dojo{world:[f32;2],floor:f32,player_x:
 s=replace(s,"pub struct DojoCanvas{aspect:f32}","pub struct DojoCanvas{aspect:f32,home:bool}")
 s=replace(s,"DojoCanvas{aspect:w/h}","DojoCanvas{aspect:w/h,home:preview.is_some()}")
 s=replace(s,' for l in d.layers.iter().filter(|l|!l.front){art(c,canvas,server,l);}',
-''' for (i,l) in d.layers.iter().enumerate().filter(|(_,l)|!l.front){
-  art(c,canvas,server,l);
-  if preview.is_some()&&d.layers.get(i+1).is_none_or(|n|n.source_layer!=l.source_layer){
-   for emitter in d.leaves.iter().filter(|e|e.layer==l.source_layer){spawn_leaves(c,canvas,server,emitter);}
-  }
+''' // Merge source image and particle objects in exact XML order instead of
+ // drawing all particles at the end of their layer.
+ for (_,_,image,emitter) in background_order(d,preview.is_some()){
+  if let Some(l)=image{art(c,canvas,server,l);}
+  if let Some(e)=emitter{spawn_leaves(c,canvas,server,e);}
  }''')
 s=replace(s,"let (x,y)=cover(size.x,size.y,canvas.aspect);",
 '''let (x,y)=if canvas.home{home_cover(size.x,size.y,data())}else{cover(size.x,size.y,canvas.aspect)};''')
 s+=r'''
+fn background_order(d:&Dojo,with_leaves:bool)->Vec<(usize,usize,Option<&Layer>,Option<&Leaf>)>{
+ let mut order:Vec<_>=d.layers.iter().filter(|l|!l.front).map(|l|(l.source_layer,l.source_index,Some(l),None)).collect();
+ // Ordinary shop background keeps its existing order and has no particles.
+ if with_leaves{
+  order.extend(d.leaves.iter().map(|e|(e.layer,e.index,None,Some(e))));
+  order.sort_by_key(|r|(r.0,r.1));
+ }
+ order
+}
 #[derive(Component)]
 pub struct DojoLeaf{layer:usize,index:usize,slot:usize,count:usize,elapsed:f32}
 fn spawn_leaves(c:&mut Commands,p:Entity,server:&AssetServer,e:&Leaf){
@@ -164,6 +185,10 @@ fn home_cover(w:f32,h:f32,d:&Dojo)->(f32,f32){
   assert_eq!(c.center_x,(d.player_x+d.viewer.enemy_x)*0.5);
   assert_eq!(d.leaves.len(),4);assert_eq!(d.leaves.iter().map(|l|l.count).sum::<usize>(),60);
   assert!(shop_data().camera.is_none()&&shop_data().leaves.is_empty());
+  let ordered=background_order(d,true);
+  assert!(ordered.windows(2).all(|p|(p[0].0,p[0].1)<(p[1].0,p[1].1)));
+  assert_eq!(ordered.iter().filter_map(|p|p.3.map(|e|(e.layer,e.index))).collect::<Vec<_>>(),vec![(0,1),(0,2),(1,1),(1,2)]);
+  assert!(background_order(shop_data(),false).iter().all(|p|p.3.is_none()));
   for (w,h) in [(640.,360.),(1536.,691.),(2400.,1080.),(2560.,1080.)]{
    let (x,y)=home_cover(w,h,d);
    assert!((w*x/(h*y)-d.world[0]/d.world[1]).abs()<0.00001);
@@ -214,7 +239,20 @@ for scene in graph["scenes"]:
             name=c.get("script","") or ""
             if c["class_id"]==20 or "camera" in name.lower() or "dojo" in name.lower():
                 evidence.append({"source":scene["source"],"node":n["name"],"node_id":n["path_id"],"component":c})
-report={"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
+# Compare the retained camera and arena XML with the actual runner APK.
+apk=Path(os.environ["RF_ORIGINAL_APK"])
+if apk.is_dir():apk=apk/"SF2_mod.apk"
+xml_evidence={}
+if apk.is_file():
+    with zipfile.ZipFile(apk) as z:
+        names=z.namelist()
+        for src in (xml,camera_xml):
+            suffix=str(src.relative_to(R/"source_data/config")).replace(os.sep,"/")
+            candidates=[n for n in names if n.endswith("/"+suffix)]
+            matching=[n for n in candidates if hashlib.sha256(z.read(n)).hexdigest()==sha(src)]
+            xml_evidence[suffix]={"sha256":sha(src),"matching_apk_entries":matching}
+print("Autumn XML source evidence:",json.dumps(xml_evidence,ensure_ascii=False))
+report={"original_apk_xml_evidence":xml_evidence,"camera":dict(camera),"camera_xml_sha256":sha(camera_xml),"models_viewer":viewer,
  "camera_component_evidence":evidence,"leaf_controllers":leaves,
  "particle_data_hashes":{str(v):sha(D/f"particles_preview{v}.json") for v in (28,29,30)},
  "limitations":["Menu camera uses source midpoint and MaxWidth; native tracking equation still unresolved.",
