@@ -201,7 +201,7 @@ struct Rule{
  #[serde(default)]attack_ids:Vec<String>,#[serde(default)]intervals:Vec<Interval>,
  #[serde(default)]conditions:Vec<Cond>,#[serde(default)]template_conditions:Vec<Cond>,
 }
-#[derive(Clone,Debug,Deserialize)]struct Interval{name:String,start:usize,end:usize,#[serde(default)]kind:String}
+#[derive(Clone,Debug,Deserialize)]struct Interval{name:String,start:usize,end:usize,#[serde(default,rename="type")]kind:String}
 #[derive(Deserialize)]struct Db{rules:Vec<Rule>}
 fn db()->&'static Db{static DB:OnceLock<Db>=OnceLock::new();DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_throw_controller.json")).expect("original throw controller"))}
 #[derive(Clone,Copy,Debug)]
@@ -252,7 +252,7 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
   "Direction"=>{let p=get("Player")?;let v=match p{"Enemy"=>direction_enemy(a,b),"Me"=>!direction_enemy(a,b),_=>return None};
    if let Some(want)=get("Value"){v==(want=="Toward"||want=="Forward")}else{v}},
   "CurrentAnimation"=>{let actor=actor_for(get("Player")?,a,b)?;crate::physics::source_move(actor)==Some(get("Name")?)},
-  "ModExists"=>{let n=get("Name")?;if n=="MOD_TITAN"{titan}else if n=="MOD_NO_MOVE"{actor_for("Me",a,b)?.status.native_mod_namespace.exists(crate::original_mod_namespace::TITAN_NAMESPACE,n)}else{actor_for(get("Player").unwrap_or("Me"),a,b)?.status.native_mod_namespace.exists(crate::original_mod_namespace::TITAN_NAMESPACE,n)}},
+  "ModExists"=>{let n=get("Name")?;if n=="MOD_TITAN"{titan}else if n=="MOD_NO_MOVE"{actor_for(get("Player").unwrap_or("Me"),a,b)?.status.native_mod_namespace.exists(crate::original_mod_namespace::TITAN_NAMESPACE,n)}else{actor_for(get("Player").unwrap_or("Me"),a,b)?.status.native_mod_namespace.exists(crate::original_mod_namespace::TITAN_NAMESPACE,n)}},
   "Item"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let subtype=get("SubType")?;match get("Type")?{
    "Weapon"=>actor.weapon_id==subtype||crate::equipment::family(actor)==subtype,
    "Magic"=>actor.magic_id==subtype,"Ranged"=>actor.ranged_id==subtype,
@@ -264,8 +264,8 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
    let min=get("Min").and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::NEG_INFINITY);
    let max=get("Max").and_then(|x|x.parse::<f32>().ok()).unwrap_or(f32::INFINITY);d>=min&&d<=max},
   "RoundStage"=>get("Name")==Some("Fight"),
-  "Bullets"=>{let min=get("Min").and_then(|x|x.parse::<u32>().ok()).unwrap_or(0);let max=get("Max").and_then(|x|x.parse::<u32>().ok()).unwrap_or(u32::MAX);a.ammo>=min&&a.ammo<=max},
-  "CurrentInterval"=>{let name=get("Name")?;let frame=crate::physics::sampled_move_frame(a).unwrap_or(a.anim.frame() as f32).floor().max(0.) as usize+1;
+  "Bullets"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let min=get("Min").and_then(|x|x.parse::<u32>().ok()).unwrap_or(0);let max=get("Max").and_then(|x|x.parse::<u32>().ok()).unwrap_or(u32::MAX);actor.ammo>=min&&actor.ammo<=max},
+  "CurrentInterval"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let name=get("Name")?;let frame=crate::physics::sampled_move_frame(actor).unwrap_or(actor.anim.frame() as f32).floor().max(0.) as usize+1;
    rule.intervals.iter().any(|iv|iv.name==name&&iv.start<=frame&&frame<=iv.end)},
   "Birth"=>return None,
   _=>return None,
@@ -307,7 +307,7 @@ pub(crate) fn end_frame(name:&str)->Option<usize>{db().rules.iter().find(|r|r.na
   assert_eq!(pair_for_clip("boss191_titan_throw_forward_a").unwrap().victim_clip,"boss191_titan_throw_forward_v");
  }
  #[test]fn source_condition_direction_is_relative_to_the_enemy_model(){
-  let f=Fight::default();let a=&f.actors[0];let mut b=f.actors[1].clone();b.x=30.;b.facing=-1.;
+  let f=crate::core::Fight::default();let a=&f.actors[0];let mut b=f.actors[1].clone();b.x=30.;b.facing=-1.;
   assert!(direction_enemy(a,&b));b.facing=1.;assert!(!direction_enemy(a,&b));
  }
 }
@@ -405,7 +405,7 @@ def physics(s):
     s=rep(s,"native_regular:Option<crate::original_regular_transition::Regular>, planned_event:",
       "native_regular:Option<crate::original_regular_transition::Regular>, pub(crate) pair_alignment:Option<crate::original_throw_alignment::Plan>, native_animation_vector:Option<Vec3>, planned_event:")
     s=rep(s,"pub fn source_move(a:&Actor)->Option<&'static str>{",
-      "pub(crate) fn source_data_clip(a:&Actor)->&'static str{let c=a.clip().strip_prefix(\"boss191_\").unwrap_or(a.clip());c.strip_prefix(\"armed_\").unwrap_or(c)}\npub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{let p=a.motion.kinematic?;Some(p.iter().map(|v|Vec3::new((v.x-a.x)*a.facing,v.y-a.motion.elevation,v.z-a.motion.depth_offset)).collect())}\npub(crate) fn native_pair_alignment_previous_pose(a:&Actor)->Option<Vec<Vec3>>{let p=a.motion.previous_world?;Some(p.iter().map(|v|Vec3::new((v.x-a.x)*a.facing,v.y-a.motion.elevation,v.z-a.motion.depth_offset)).collect())}\npub(crate) fn native_pair_animation_vector(a:&Actor)->Option<Vec3>{a.motion.native_animation_vector}\npub(crate) fn native_pair_alignment_bounds(a:&Actor)->(f32,f32){let [l,r]=arena_bounds(a);(l,r)}\npub fn source_move(a:&Actor)->Option<&'static str>{")
+      "pub(crate) fn source_data_clip(a:&Actor)->&'static str{let c=a.clip().strip_prefix(\"boss191_\").unwrap_or(a.clip());c.strip_prefix(\"armed_\").unwrap_or(c)}\npub(crate) fn native_pair_alignment_pose(a:&Actor)->Option<Vec<Vec3>>{let p=a.motion.kinematic?;Some(p.iter().map(|v|Vec3::new((v.x-a.motion.anchor_x)*a.facing,v.y-a.motion.anchor_y,v.z-a.motion.depth_offset)).collect())}\npub(crate) fn native_pair_alignment_previous_pose(a:&Actor)->Option<Vec<Vec3>>{let p=a.motion.previous_world?;Some(p.iter().map(|v|Vec3::new((v.x-a.x)*a.facing,v.y-a.motion.elevation,v.z-a.motion.depth_offset)).collect())}\npub(crate) fn native_pair_animation_vector(a:&Actor)->Option<Vec3>{a.motion.native_animation_vector}\npub(crate) fn native_pair_alignment_bounds(a:&Actor)->(f32,f32){let [l,r]=arena_bounds(a);(l,r)}\npub fn source_move(a:&Actor)->Option<&'static str>{")
     s=rep(s,"state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_regular=regular;",
       "state.native_sample_root=regular_sample.as_ref().or(native.as_ref()).map(|(_,r)|*r);state.native_animation_vector=state.native_sample_root.map(|x|Vec3::new(x,state.elevation,state.depth_offset));state.native_regular=regular;")
     # Replace the bounded regular-entry gate with a pair-aware gate. Non-pair
@@ -565,7 +565,8 @@ def boss(s):
     s=s[:start]+r'''pub fn start_titan(f:&mut Fight,owner:usize,direction:Option<Move>,controlled:bool,owner_number:usize){
  if f.boss191.pair.is_some(){return;}
  let (a,b)=if owner==0{let [a,b]=&mut f.actors;(a,b)}else{let [b,a]=&mut f.actors;(a,b)};
- let Some(pair)=crate::original_throw_controller::select(a,b,direction.or(Some(Move::Forward)),controlled,owner_number).filter(|p|p.titan)else{return;};
+ let selected_direction=if controlled{direction}else{direction.or(Some(Move::Forward))};
+ let Some(pair)=crate::original_throw_controller::select(a,b,selected_direction,controlled,owner_number).filter(|p|p.titan)else{return;};
  play(a,Move::Throw,pair.attacker_name);play(b,Move::Thrown,pair.victim_name);
  b.facing=-a.facing;
  let pa=crate::original_throw_alignment::resolve(a,b);
@@ -605,7 +606,8 @@ report={"moves_sha256":moves_sha,"rules":rules,"align":align_report,
   "Parent/Child/Both/SuperParent model references require the original child-model graph and remain fail-closed in the two-Actor pair bridge",
   "Nonstandard child-rig node names outside the original 67-node main rig remain fail-closed",
   "Offset tables owned by a non-null native child model are not fabricated; main-fighter pairs use the verified NativeOwnerAbsent branch",
-  "Template definitions absent from the source config are recorded as missing and their conditions are not guessed"
+  "Template definitions absent from the source config are recorded as missing and their conditions are not guessed",
+  "Named ShiftModelNode correction requires a target pose history and is skipped when the source model has no matching standard node"
  ]}
 (R/"analysis/native_complete_throw_controller_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
 print("Completed source-driven throw selection, paired Align bridge, +0x18 seed preservation and Titan interval-end controller.")
