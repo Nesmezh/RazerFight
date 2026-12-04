@@ -81,7 +81,8 @@ for order,name in enumerate(required):
     victim_first=int(victim.get("FirstFrame","1") or 1)
     event_frame=int(action.get("Frame","0") or 0)
     assert first>0 and victim_first>0 and event_frame>0,(name,first,victim_first,event_frame)
-    priority=int(m.get("Priority","0") or 0)
+    try: priority=int(m.get("Priority","0") or 0)
+    except ValueError: priority=0
     titan=("TitanThrow" in templates_chain or name.startswith("Titan"))
     not_titan=("NotTitan" in templates_chain)
     direction_key="Forward" if "Forward" in templates_chain else ("Back" if "Back" in templates_chain else "")
