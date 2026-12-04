@@ -1,0 +1,61 @@
+name: Audit original APK rendering (no Android build)
+run-name: Original rendering audit - ${{ github.ref_name }} - ${{ github.sha }}
+on:
+  push:
+    branches: [preview39-original-map]
+    paths:
+      - '.github/workflows/original-rendering-audit.yml'
+      - 'patches/audit_original_rendering.py'
+      - 'patches/original_rendering_core.py'
+      - 'patches/download_release_verified.py'
+  workflow_dispatch:
+    inputs:
+      original_apk_release_tag:
+        description: 'Release containing the exact original SF2_mod.apk'
+        type: string
+        required: false
+        default: original-apk
+permissions:
+  contents: read
+concurrency:
+  group: razerfight-rendering-audit-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install only APK decoding dependencies
+        run: |
+          python -m pip install --no-cache-dir 'UnityPy==1.25.4' 'numpy>=2,<2.3' 'capstone==5.0.3'
+      - name: Check decoder syntax and regression tests
+        run: |
+          set -euo pipefail
+          python -m compileall -q patches
+          python patches/original_rendering_core.py
+      - name: Download verified original APK only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORIGINAL_TAG: ${{ inputs.original_apk_release_tag || 'original-apk' }}
+        run: |
+          set -euo pipefail
+          python patches/download_release_verified.py --repo "$GITHUB_REPOSITORY" --tag "$ORIGINAL_TAG" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-rendering" --jobs 1
+      - name: Decode original rendering, camera, shaders and native calls
+        run: |
+          set -euo pipefail
+          python -u patches/audit_original_rendering.py --apk "$RUNNER_TEMP/rf-rendering/SF2_mod.apk" --out "$RUNNER_TEMP/rf-rendering/report"
+      - name: Retain small JSON evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: original-rendering-evidence-${{ github.run_id }}
+          path: ${{ runner.temp }}/rf-rendering/report/*.json
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Remove runner copy of original APK
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/rf-rendering/SF2_mod.apk"
