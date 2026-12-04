@@ -2961,8 +2961,19 @@ with zipfile.ZipFile(apk) as z:
             env=UnityPy.load(z.read(entry))
             for obj in env.objects:
                 if obj.type.name!="Camera":continue
-                q=obj.read_typetree()
+                try:
+                    q=obj.read_typetree()
+                    decode_mode="strict"
+                except Exception as exc:
+                    # Three exact APK Camera objects have a four-byte
+                    # schema-length discrepancy. Keep the relaxed decode
+                    # clearly marked; do not activate from it blindly.
+                    if "Expected to read" not in str(exc):raise
+                    q=obj.read_typetree(check_read=False)
+                    decode_mode="relaxed_typetree_unverified"
                 camera_depth_candidates.append({"entry":entry,"path_id":obj.path_id,
+                    "decode_mode":decode_mode,"raw_size":len(obj.get_raw_data()),
+                    "game_object":q.get("m_GameObject"),"serialized_keys":list(q),
                     "object_sha256":hashlib.sha256(obj.get_raw_data()).hexdigest(),
                     "depth_texture_mode":q.get("m_DepthTextureMode"),
                     "near_clip":q.get("near clip plane"),"far_clip":q.get("far clip plane"),
@@ -3805,7 +3816,7 @@ impl ViewNode for HomeOpaqueDepthNode{
         });
         if let Some(buffer)=buffer.as_ref(){
             pass.set_pipeline(pipeline);
-            pass.set_vertex_buffer(0,buffer.slice(..));
+            pass.set_vertex_buffer(0,*buffer.slice(..));
             pass.draw(0..vertices.len() as u32,0..1);
         }
         Ok(())
@@ -3846,11 +3857,14 @@ for li,layer in enumerate(ET.parse(xml).getroot().findall("Layer")):
     zcursor=0.
     for index,obj in enumerate(layer):
         if obj.tag=="Image":
+            # 0x317cbfc loads the current cursor; 0x317cc04 sets Z.
+            # Only AFTER the assignment does 0x317cc14 add -0.01.
+            picture_z=zcursor
             zcursor=f32(zcursor+picture_step)
             atlas_key=layer.get("Atlas","")+"."+obj.get("ClassName","")
             source_sprite=scene_art["sprites"].get(atlas_key)
             home_depth_objects.append({"layer":li,"index":index,"name":obj.get("ClassName"),
-                "local_z":zcursor,"source_sprite":source_sprite,
+                "local_z":picture_z,"source_sprite":source_sprite,
                 "material_candidates":[r["material_sha256"] for r in depth_art_rows
                     if atlas_key in r["art_candidates"]],
                 "source_camera_eye":None,"opaque_quad_verified":False})
@@ -3859,7 +3873,7 @@ for li,layer in enumerate(ET.parse(xml).getroot().findall("Layer")):
             zcursor=f32(zcursor+particle_step)
 home_depth_manifest={"camera_eye_endpoints":None,"opaque_draw_list_verified":False,
     "objects":home_depth_objects,"particles":parent_rows,
-    "limitations":["Native per-layer depth increments and XML object identities are verified.",
+    "limitations":["Native picture assignment uses the pre-increment cursor; layer constructor converts its signed integer Z argument to float; XML object identities are verified.",
       "Absolute layer transforms, runtime material assignment and per-particle eye depth are not yet proven."]}
 save(D/"autumn_home_depth_source.json",home_depth_manifest)
 
@@ -3872,7 +3886,7 @@ with zipfile.ZipFile(apk) as z:
 assert hashlib.sha256(elf).hexdigest()==NATIVE_SHA
 native_depth_calls=[]
 for name,addr,size,digest in regions:
-    if name not in ("FJBGJKLAEGA.BJHHAGFEIMM.parent_picture","FJBGJKLAEGA.ctor.layer_transform",
+    if name not in ("FJBGJKLAEGA.NOHFANBIAJM.parent_particle","FJBGJKLAEGA.BJHHAGFEIMM.parent_picture","FJBGJKLAEGA.ctor.layer_transform",
         "BJAHDOHJIKI.ctor.scene_parent","FJBGJKLAEGA.IJGKAKEEFKM",
         "FJBGJKLAEGA.PCDGMOJPACE","FJBGJKLAEGA.HNGOMDIHAKJ"):continue
     raw=native_bytes(addr,size,True)
@@ -3886,6 +3900,45 @@ for name,addr,size,digest in regions:
             calls.append({"pc":hex(addr+offset),"target":hex(addr+offset+imm*4)})
     native_depth_calls.append({"method":name,"address":hex(addr),"sha256":digest,
         "instructions":raw.hex(),"direct_calls":calls})
+# Verify the instruction order, not merely the stored constants.
+assert native_bytes(0x317cbfc,4,True)==bytes.fromhex("602240bd") # LDR S0,[X19,#0x20]
+assert native_bytes(0x317cc04,4,True)==bytes.fromhex("8ed10a94") # BL SetLocalPositionZ
+assert native_bytes(0x317cc14,8,True)==bytes.fromhex("0028211e602200bd") # FADD / STR
+assert native_bytes(0x317cd68,16,True)==bytes.fromhex("8202221ee003271ee103271ee1031faa") # SCVTF S2,W20; X=Y=0
+# The constructor takes a signed integer layer-Z argument, not the UI
+# stack position. Find its actual callers and the material-wrapper callers
+# from the exact executable segment, with no synthetic addresses.
+import numpy as np
+depth_targets={
+  0x317cc2c:"layer_constructor",
+  0x317cad0:"picture_registration",
+  0x317ce74:"particle_registration",
+  0x318b634:"scene_parent_constructor",
+}
+depth_callers=[]
+for segment in range(num):
+    kind,flags,off,va,_,fs,_,_=struct.unpack_from("<IIQQQQQQ",elf,phoff+segment*entsize)
+    if kind!=1 or not flags&1:continue
+    for target,label in depth_targets.items():
+        # BL imm26, signed PC-relative word displacement. A vectorized
+        # comparison avoids walking each unrelated IL2CPP method in Python.
+        for begin in range(0,fs-fs%4,4*1024*1024):
+            length=min(4*1024*1024,fs-fs%4-begin)
+            words=np.frombuffer(elf,dtype="<u4",count=length//4,offset=off+begin)
+            hits=np.flatnonzero((words&0xfc000000)==0x94000000)
+            raw=words[hits]&0x03ffffff
+            delta=raw.astype(np.int64)
+            delta=np.where(delta>=0x02000000,delta-0x04000000,delta)
+            pcs=va+begin+hits.astype(np.int64)*4
+            for pc in pcs[pcs+4*delta==target].tolist():
+                lo=max(va,pc-96);hi=min(va+fs,pc+40)
+                depth_callers.append({"callee":label,"target":hex(target),"pc":hex(pc),
+                    "window_start":hex(lo),"instructions":native_bytes(lo,hi-lo,True).hex()})
+depth_callers.sort(key=lambda r:(r["callee"],int(r["pc"],16)))
+home_depth_evidence["native_layer_constructor"]={"z_argument":"signed w1 converted by SCVTF S2,W20 at 0x317cd68; x=y=0; original caller supplies Z",
+    "picture_assignment":"current cursor before decrement (0x317cbfc..0x317cc18)",
+    "callers":depth_callers}
+print("AUTUMN_HOME_DEPTH_CALLERS:",json.dumps({"count":len(depth_callers),"callers":depth_callers[:80]},sort_keys=True),flush=True)
 del elf
 print("AUTUMN_HOME_NATIVE_DEPTH_CALLS:",json.dumps(native_depth_calls,sort_keys=True),flush=True)
 home_depth_evidence["native_depth_calls"]=native_depth_calls
@@ -4249,7 +4302,7 @@ s=s[:start]+r'''
             });
             if let Some(buffer)=buffer.as_ref(){
                 pass.set_pipeline(pipeline);
-                pass.set_vertex_buffer(0,buffer.slice(..));
+                pass.set_vertex_buffer(0,*buffer.slice(..));
                 pass.draw(0..vertices.len() as u32,0..1);
             }
         }
