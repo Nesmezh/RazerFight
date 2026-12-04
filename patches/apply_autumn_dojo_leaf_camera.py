@@ -412,7 +412,7 @@ mod tests{
 # Wire the proven source projection into Home's existing static scene adapter.
 # Actual animated COM/NPivot inputs are intentionally not fabricated.
 p=R/"src/original_dojo.rs";s=p.read_text(encoding="utf-8")
-s='#[path="native_dojo_camera.rs"] mod native_camera;\n'+s
+s+='\n#[path="native_dojo_camera.rs"] mod native_camera;\n'
 old=''' let [world_w,world_h]=d.world;
  let aspect=w/h;
  let visible_h=world_h.min(cam.max_width/aspect);
