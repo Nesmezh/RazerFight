@@ -170,6 +170,66 @@ assert node_signature(one_move("PhysicalGroundHit").find("Actions")) == node_sig
     ET.fromstring('<Actions><Sound Name="snd_bodyfall1" Frame="1" /></Actions>'))
 assert node_signature(one_move("PhysicalLying").find("Actions")) == ("Actions", (), ())
 
+# Original Standup and StandupBack records from the same hashed moves.xml.
+# Verify the full predicates, intervals, locks and alignment before enabling
+# the recovered standard PhysicalLying path.
+standup_records = {}
+for name, filename, first, anchor, side, uninterrupt, unstable in (
+    ("Standup", "standup.bytes", 7, "NPivot", "Min", 25, 23),
+    ("StandupBack", "standup_back.bytes", 6, "NNeck", "Max", 18, 17),
+):
+    row = one_move(name)
+    assert row.attrib == {
+        "Name": name, "Template": "GetUp|AfterPhysics|NoMove|NotTitan",
+        "FileName": filename, "MidFrames": "2", "FirstFrame": str(first),
+        "Priority": "400", "MirrorNode": "NHeel_1",
+    }, name
+    expected = f"""<Conditions>
+        <Distance {side}="0" Axis="Y">
+            <From Player="Me" Object="Nodes" Part="NPivot" />
+            <To Player="Me" Object="Nodes" Part="NNeck" />
+        </Distance>
+        <Operator Type="Or">
+            <RoundResult Name="Defeat" Not="1" />
+            <RoundResult Type="Timeout" />
+        </Operator>
+        <Operator Type="Or">
+            <CurrentAnimation Name="PhysicalAfterThrow" />
+            <Operator Type="And">
+                <CurrentAnimation Name="PhysicalLying" />
+                <Operator Type="Or">
+                    <Distance Min="-3" Max="3" Axis="X">
+                        <From Object="COM" Frame="Previous" />
+                        <To Object="COM" />
+                    </Distance>
+                    <PhysicsFrameNumber Min="180" />
+                </Operator>
+            </Operator>
+        </Operator>
+        <ModExists Name="MOD_TITAN" Not="1" />
+        <ModExists Name="MOD_NO_MOVE" Not="1" />
+    </Conditions>"""
+    assert node_signature(row.find("Conditions")) == node_signature(ET.fromstring(expected)), name
+    assert node_signature(row.find("Events")) == node_signature(
+        ET.fromstring("<Events><EveryFrame /></Events>")), name
+    assert node_signature(row.find("Locks")) == node_signature(fall.find("Locks")), name
+    assert node_signature(row.find("Align")) == node_signature(ET.fromstring(f"""<Align Axis="X|Z">
+        <Pivot Object="Nodes" Part="{anchor}" />
+        <Position Player="Me" Object="Pivot" />
+    </Align>""")), name
+    assert node_signature(row.find("SetDirection")) == node_signature(ET.fromstring("""<SetDirection>
+        <From Player="Me" Object="Nodes" Part="NNeck" />
+        <To Player="Me" Object="Nodes" Part="NPivot" />
+    </SetDirection>""")), name
+    assert node_signature(row.find("Intervals")) == node_signature(ET.fromstring(f"""<Intervals>
+        <Interval Name="Uninterrupt" End="{uninterrupt}" />
+        <Interval Type="Block" Start="{uninterrupt+1}" />
+        <Interval Name="Unstable" End="{unstable}" />
+        <Interval Type="Invulnerable" Name="Recovery" End="{uninterrupt}" />
+        <Interval Name="Throwable" Start="{uninterrupt+1}" />
+    </Intervals>""")), name
+    standup_records[name] = ET.tostring(row, encoding="unicode")
+
 # AnimationEnd Name="ThrowFall" selects the original post-throw get-up move.
 after_throw = one_move("StandupAfterThrowFall")
 after_throw_attrs = {
@@ -801,13 +861,22 @@ fn start_standup_after_throw_fall(a:&mut Actor,lib:&Library)->bool{
         "pub fn advance(a:&mut Actor,first_half:bool,lib:&Library){",
         """pub fn advance(a:&mut Actor,first_half:bool,lib:&Library){
  let landing_allowed=source_landing_allowed(a,a);
- advance_with_landing_gate(a,first_half,lib,landing_allowed);
+ let defeat=a.hp<=0.;
+ advance_with_landing_gate(a,first_half,lib,landing_allowed,defeat,false);
 }
-pub(crate) fn advance_with_landing_gate(a:&mut Actor,first_half:bool,lib:&Library,landing_allowed:bool){""",
+pub(crate) fn advance_with_landing_gate(a:&mut Actor,first_half:bool,lib:&Library,landing_allowed:bool,round_defeat:bool,round_timeout:bool){""",
         "bind original landing context to physics update")
     s = replace_once(s, "r.step();a.x=r.x();",
         "r.step_with_landing_gate(landing_allowed);a.x=r.x();",
         "pass source landing gate to physical state update")
+    s = replace_once(s,
+        "if a.hp>0.&&r.ready_for_recovery(){recover(a,lib,r,first_half);}else{a.motion.ragdoll=Some(r);}",
+        """let ready=if r.native_physical(){
+   r.ready_for_source_recovery(landing_allowed,round_defeat,round_timeout)
+  }else{r.ready_for_recovery()};
+  // The host KO controller cannot animate a zero-health fighter getting up.
+  if a.hp>0.&&ready{recover(a,lib,r,first_half);}else{a.motion.ragdoll=Some(r);}""",
+        "gate live native recovery by original round and modifier predicates")
     return s
 edit("src/physics.rs", physics)
 
@@ -827,7 +896,46 @@ def landing_ragdoll(s):
             if self.phase==Phase::GroundHit && self.delta_com.y.abs()<=rules.lying_delta && (y<=rules.lying_y || self.age>=rules.lying_timeout*RATE) {self.phase=Phase::Lying;}
         }""",
         "evaluate exact source landing transitions one phase per fixed step")
+    s = replace_once(s,
+        "return self.phase==Phase::Lying&&(self.delta_com.x.abs()<=r.recovery_dx||self.age>=r.recovery_timeout*RATE)||self.age>=MAX_AGE;",
+        "return self.ready_for_source_recovery(true,false,false);",
+        "remove reconstructed MAX_AGE bypass from verified native recovery")
     return s+r'''
+/// Standup / StandupBack share the same source eligibility; their Y
+/// comparisons select the existing authored front/back clips via back().
+/// PhysicalAfterThrow is a separate original branch, not inferred here.
+fn native_recovery_eligible(phase:Phase,age:u32,dx:f32,allowed:bool,defeat:bool,timeout:bool,r:&Rules)->bool{
+    allowed&&(!defeat||timeout)&&phase==Phase::Lying&&
+        ((dx>=-r.recovery_dx&&dx<=r.recovery_dx)||age>=r.recovery_timeout)
+}
+impl Ragdoll{
+    pub(crate) fn ready_for_source_recovery(&self,allowed:bool,defeat:bool,timeout:bool)->bool{
+        native_recovery_eligible(self.phase,self.age,self.delta_com.x,allowed,defeat,timeout,&data().rules)
+    }
+}
+#[cfg(test)]mod original_standup_predicate_tests{
+ use super::*;
+ #[test]fn source_standup_round_result_and_modifier_locks(){
+  let r=&data().rules;
+  assert_eq!((r.recovery_dx,r.recovery_timeout),(3.,180));
+  assert!(native_recovery_eligible(Phase::Lying,1,0.,true,false,false,r));
+  assert!(!native_recovery_eligible(Phase::Lying,180,0.,true,true,false,r));
+  assert!(native_recovery_eligible(Phase::Lying,180,0.,true,true,true,r));
+  assert!(!native_recovery_eligible(Phase::Lying,MAX_AGE,0.,false,false,true,r));
+  assert!(!native_recovery_eligible(Phase::GroundHit,MAX_AGE,0.,true,false,false,r));
+  assert!(!native_recovery_eligible(Phase::Falling,MAX_AGE,0.,true,false,false,r));
+ }
+ #[test]fn source_standup_horizontal_displacement_or_age(){
+  let r=&data().rules;
+  for dx in [-3.,3.]{
+   assert!(native_recovery_eligible(Phase::Lying,179,dx,true,false,false,r));
+  }
+  for dx in [-3.01,3.01]{
+   assert!(!native_recovery_eligible(Phase::Lying,179,dx,true,false,false,r));
+   assert!(native_recovery_eligible(Phase::Lying,180,dx,true,false,false,r));
+  }
+ }
+}
 /// Standard native physical states: one original EveryFrame selection, with
 /// Floor->COM and Previous COM->COM in port Y-up space. No legacy cascade.
 /// The fixed physics step is 60 Hz; age counts physical frames, not render frames.
@@ -910,15 +1018,16 @@ def core(s):
     s = replace_once(s,
         "  let round_hp=[f.actors[0].hp,f.actors[1].hp];",
         """  let round_hp=[f.actors[0].hp,f.actors[1].hp];
-  let landing_gates=[physics::source_landing_allowed(&f.actors[0],&f.actors[1]),physics::source_landing_allowed(&f.actors[1],&f.actors[0])];""",
+  let landing_gates=[physics::source_landing_allowed(&f.actors[0],&f.actors[1]),physics::source_landing_allowed(&f.actors[1],&f.actors[0])];
+  let recovery_timeout=f.remaining==0;""",
         "read original landing locks from both fighter registries in ended round")
     s = replace_once(s,"physics::advance(a,first,&lib);\n",
-        "physics::advance_with_landing_gate(a,first,&lib,landing_gates[i]);\n",
+        "physics::advance_with_landing_gate(a,first,&lib,landing_gates[i],round_hp[i]<round_hp[1-i],recovery_timeout);\n",
         "pass original landing gates in ended round")
     s = replace_once(s,"physics::advance(a,first,&lib);physics::advance(b,first,&lib);",
         """let a_landing=physics::source_landing_allowed(a,b);
   let b_landing=physics::source_landing_allowed(b,a);
-  physics::advance_with_landing_gate(a,first,&lib,a_landing);physics::advance_with_landing_gate(b,first,&lib,b_landing);""",
+  physics::advance_with_landing_gate(a,first,&lib,a_landing,false,false);physics::advance_with_landing_gate(b,first,&lib,b_landing,false,false);""",
         "pass original landing gates in active round")
     return s
 edit("src/core.rs", core)
@@ -983,11 +1092,13 @@ report = {
         "The same source predicate gates the legacy standard-skeleton hit path when both fighters have no active enchantments or slow effects",
         "Original 13 body colliders remain available against an already-active native Ragdoll for source-gated repeat hits",
         "Native PhysicalGroundHit and PhysicalLying now validate complete original conditions, EveryFrame, priority, locks and source sound action; fixed 60 Hz phase transitions require global MOD_TITAN/MOD_NO_MOVE absence and standard native rig armor lock",
+        "Standup and StandupBack complete XML predicates, source intervals, direction and anchors validated; native PhysicalLying recovery uses global locks, not Defeat or Timeout, COM X delta within [-3,3] or physical frame >=180, without legacy MAX_AGE override",
         "AnimationEnd ThrowFall is dispatched for all ten original ThrowFall template moves and selects StandupAfterThrowFall at FirstFrame 30 with NPivot X|Z alignment",
         "StandupAfterThrowFall Recovery invulnerability is read from the original End=40 interval; defeated fighters remain in the final ThrowFall pose",
         "PERK_NO_MOVE registers the original Raid_Bosses MOD_NO_MOVE namespace flag at round start; the PhysicalFall predicate checks both fighters",
     ],
     "landing_source_records": landing_records,
+    "standup_source_records": standup_records,
     "after_throw_recovery": {
         "move": after_throw_data["move_name"],
         "clip": after_throw_data["clip"],
@@ -999,6 +1110,7 @@ report = {
     },
     "limitations": [
         "The generic PhysicalAfterThrow branch referenced by Standup/StandupBack remains unresolved; only the explicit StandupAfterThrowFall animation-end path is wired",
+        "Standup source predicates are live for standard native PhysicalLying; existing front/back tie choice, positive-HP host guard, timeout/defeat derivation, alignment/direction adapter and recovery blend remain port compatibility behavior; exact native priority tie, zero-health round result and blend/event execution are not claimed",
         "The source ModExpires Player=Me Name=ThornHit event is retained as evidence but not wired; its PERK_RULE_THORNS producer is a non-transfer trial rule",
         "The exact native path is limited to verified standard-skeleton contacts with no active enchantments or slow effects; WhirlEffectPhysicalFall producer contexts remain outside this path",
         "PhysicalFallBlock has a separate source-validated lifetime for TimeShift, Itu and Freeze; the coarse no-fall timer remains a compatibility gate, and other area, Wrath, Chaos and boss ModFlag producers remain unbound",
