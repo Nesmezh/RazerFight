@@ -2534,7 +2534,9 @@ def planar_quad_projection(vertices,uvs,triangles,colors):
     if colors and (len(colors)!=4 or any(any(abs(c-1.)>1e-6 for c in col) for col in colors)):
         return None
     xs=sorted(set(v[0] for v in vertices));ys=sorted(set(v[1] for v in vertices))
-    if len(xs)!=2 or len(ys)!=2 or len(set(v[2] for v in vertices))!=1:return None
+    # Verified Unity Quad 10210 has z = +/-3.0616168e-17 from its
+    # serialized rotation; this is planar to float precision.
+    if len(xs)!=2 or len(ys)!=2 or max(v[2] for v in vertices)-min(v[2] for v in vertices)>1e-6:return None
     if len({(v[0],v[1]) for v in vertices})!=4:return None
     w=xs[1]-xs[0];h=ys[1]-ys[0]
     if w<=0. or h<=0.:return None
@@ -3005,6 +3007,27 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     return color;
 }
 ''',encoding="utf-8")
+(R/"assets/shaders/autumn_leaf_depth_resolve.wgsl").write_text(r'''
+// Resolve actual multisampled opaque depth to a separate single-sample
+// depth texture. Reversed-Z nearest covered sample is the port's explicit
+// conservative resolve policy; Unity's device-specific resolve is unverified.
+@group(0) @binding(0) var msaa_depth: texture_depth_multisampled_2d;
+
+@vertex
+fn vertex(@builtin(vertex_index) i:u32) -> @builtin(position) vec4<f32> {
+    let uv=vec2<f32>(f32(i >> 1u),f32(i & 1u))*2.0;
+    return vec4<f32>(uv*vec2<f32>(2.0,-2.0)+vec2<f32>(-1.0,1.0),0.0,1.0);
+}
+@fragment
+fn fragment(@builtin(position) pixel:vec4<f32>) -> @builtin(frag_depth) f32 {
+    var nearest=0.0;
+    let count=textureNumSamples(msaa_depth);
+    for(var i=0u;i<count;i+=1u){
+        nearest=max(nearest,textureLoad(msaa_depth,vec2<i32>(pixel.xy),i32(i)));
+    }
+    return nearest;
+}
+''',encoding="utf-8")
 (R/"src/autumn_leaf_depth.rs").write_text(r'''
 //! Explicit Core2d opaque-depth capture and original legacy leaf material.
 //! Not enabled by a guessed Android tier or by Bevy sprite sort-Z.
@@ -3050,7 +3073,7 @@ pub(crate) fn allocate_depth_copy(size: UVec2, images: &mut Assets<Image>) -> Op
         Extent3d { width:size.x, height:size.y, depth_or_array_layers:1 },
         TextureDimension::D2, CORE_2D_DEPTH_FORMAT, RenderAssetUsages::RENDER_WORLD,
     );
-    image.texture_descriptor.usage = TextureUsages::COPY_DST | TextureUsages::TEXTURE_BINDING;
+    image.texture_descriptor.usage = TextureUsages::COPY_DST | TextureUsages::TEXTURE_BINDING | TextureUsages::RENDER_ATTACHMENT;
     Some(images.add(image))
 }
 
@@ -3063,22 +3086,47 @@ fn prepare_copyable_depth(
     mut views: Query<(&ExtractedCamera,&Msaa,&LeafDepthCapture,&mut ViewDepthTexture)>,
 ) {
     for (camera,msaa,capture,mut depth) in &mut views {
-        if msaa.samples()!=1 { continue; }
         let Some(size)=camera.physical_target_size else {continue;};
         let Some(target)=images.get(&capture.image) else {continue;};
         let extent=Extent3d {width:size.x,height:size.y,depth_or_array_layers:1};
         if target.size!=extent || target.texture_format!=CORE_2D_DEPTH_FORMAT {continue;}
         let attachment=cache.get(&device,TextureDescriptor{
             label:Some("autumn_original_opaque_depth"),
-            size:extent,mip_level_count:1,sample_count:1,
+            size:extent,mip_level_count:1,sample_count:msaa.samples(),
             dimension:TextureDimension::D2,format:CORE_2D_DEPTH_FORMAT,
-            usage:TextureUsages::RENDER_ATTACHMENT|TextureUsages::COPY_SRC,
+            usage:TextureUsages::RENDER_ATTACHMENT|if msaa.samples()==1{TextureUsages::COPY_SRC}else{TextureUsages::TEXTURE_BINDING},
             view_formats:&[],
         });
         *depth=ViewDepthTexture::new(attachment,Some(0.0));
     }
 }
 
+#[derive(Resource)]
+struct LeafMsaaResolve{
+    layout:BindGroupLayout,
+    pipeline:CachedRenderPipelineId,
+}
+fn create_resolve_pipeline(world:&mut World,shader:Handle<Shader>){
+    let device=world.resource::<RenderDevice>();
+    let layout=device.create_bind_group_layout("autumn_msaa_depth_layout",&[BindGroupLayoutEntry{
+        binding:0,visibility:ShaderStages::FRAGMENT,
+        ty:BindingType::Texture{sample_type:TextureSampleType::Depth,
+            view_dimension:TextureViewDimension::D2,multisampled:true},
+        count:None,
+    }]);
+    let pipeline=world.resource::<PipelineCache>().queue_render_pipeline(RenderPipelineDescriptor{
+        label:Some("autumn_msaa_depth_resolve".into()),
+        layout:vec![layout.clone()],push_constant_ranges:vec![],
+        vertex:VertexState{shader:shader.clone(),shader_defs:vec![],entry_point:"vertex".into(),buffers:vec![]},
+        primitive:PrimitiveState::default(),
+        depth_stencil:Some(DepthStencilState{format:CORE_2D_DEPTH_FORMAT,depth_write_enabled:true,
+            depth_compare:CompareFunction::Always,stencil:StencilState::default(),bias:DepthBiasState::default()}),
+        multisample:MultisampleState::default(),
+        fragment:Some(FragmentState{shader,shader_defs:vec![],entry_point:"fragment".into(),targets:vec![]}),
+        zero_initialize_workgroup_memory:true,
+    });
+    world.insert_resource(LeafMsaaResolve{layout,pipeline});
+}
 #[derive(Debug,Hash,PartialEq,Eq,Clone,RenderLabel)]
 struct CopyLeafDepth;
 #[derive(Default)]
@@ -3087,14 +3135,34 @@ impl ViewNode for CopyLeafDepthNode {
     type ViewQuery=(&'static LeafDepthCapture,&'static ViewDepthTexture,&'static Msaa);
     fn run<'w>(&self,_:&mut RenderGraphContext,ctx:&mut RenderContext<'w>,
         (capture,depth,msaa):QueryItem<'w,Self::ViewQuery>,world:&'w World)->Result<(),NodeRunError>{
-        if msaa.samples()!=1 || !depth.texture.usage().contains(TextureUsages::COPY_SRC){return Ok(());}
+        if msaa.samples()==1 && !depth.texture.usage().contains(TextureUsages::COPY_SRC){return Ok(());}
+        if msaa.samples()>1 && !depth.texture.usage().contains(TextureUsages::TEXTURE_BINDING){return Ok(());}
         let images=world.resource::<RenderAssets<GpuImage>>();
         let Some(target)=images.get(&capture.image)else{return Ok(());};
         let extent=depth.texture.size();
         if target.size!=extent||target.texture_format!=CORE_2D_DEPTH_FORMAT||
             !target.texture.usage().contains(TextureUsages::COPY_DST){return Ok(());}
         // Never sample the attachment while the main pass writes to it.
-        // Copy the entire depth subresource after opaque and before transparent.
+        if msaa.samples()>1{
+            let Some(resolve)=world.get_resource::<LeafMsaaResolve>()else{return Ok(());};
+            let Some(pipeline)=world.resource::<PipelineCache>().get_render_pipeline(resolve.pipeline)else{return Ok(());};
+            let group=world.resource::<RenderDevice>().create_bind_group("autumn_msaa_depth_bind_group",
+                &resolve.layout,&[BindGroupEntry{binding:0,resource:BindingResource::TextureView(depth.view())}]);
+            let mut pass=ctx.command_encoder().begin_render_pass(&RenderPassDescriptor{
+                label:Some("autumn_msaa_depth_resolve"),
+                color_attachments:&[],
+                depth_stencil_attachment:Some(RenderPassDepthStencilAttachment{
+                    view:&target.texture_view,
+                    depth_ops:Some(Operations{load:LoadOp::Clear(0.),store:StoreOp::Store}),
+                    stencil_ops:None,
+                }),timestamp_writes:None,occlusion_query_set:None,
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0,&group,&[]);
+            pass.draw(0..3,0..1);
+            return Ok(());
+        }
+        // Single-sample depth can be copied without another draw.
         ctx.command_encoder().copy_texture_to_texture(
             TexelCopyTextureInfo{texture:&depth.texture,mip_level:0,origin:Origin3d::ZERO,aspect:TextureAspect::DepthOnly},
             TexelCopyTextureInfo{texture:&target.texture,mip_level:0,origin:Origin3d::ZERO,aspect:TextureAspect::DepthOnly},
@@ -3145,6 +3213,13 @@ impl Plugin for LeafDepthPlugin {
             .after(prepare_core_2d_depth_textures))
             .add_render_graph_node::<ViewNodeRunner<CopyLeafDepthNode>>(Core2d,CopyLeafDepth)
             .add_render_graph_edges(Core2d,(Node2d::MainOpaquePass,CopyLeafDepth,Node2d::MainTransparentPass));
+    }
+    fn finish(&self,app:&mut App){
+        let Some(server)=app.world().get_resource::<AssetServer>()else{return;};
+        let shader=server.load("shaders/autumn_leaf_depth_resolve.wgsl");
+        if let Some(render)=app.get_sub_app_mut(RenderApp){
+            create_resolve_pipeline(render.world_mut(),shader);
+        }
     }
 }
 #[cfg(test)]
@@ -3286,8 +3361,8 @@ fn activate_leaf_depth(
 ){
     let active=autumn_practice(&session);
     let unique=cameras.iter().filter(|(_,c,_,_,_)|c.is_active&&c.viewport.is_none()).count()==1;
-    for (entity,camera,projection,msaa,previous) in &cameras{
-        let desired=if active&&unique&&camera.is_active&&camera.viewport.is_none()&&msaa.samples()==1{
+    for (entity,camera,projection,_msaa,previous) in &cameras{
+        let desired=if active&&unique&&camera.is_active&&camera.viewport.is_none(){
             match (camera.physical_target_size(),projection){
                 (Some(size),Projection::Orthographic(p)) if size.x>0&&size.y>0=>
                     eye_depth_endpoints(p.near,p.far).map(|(far,near)|(size,far,near)),
@@ -3334,9 +3409,9 @@ fn sync_leaf_meshes(
     }
     let mut active=HashSet::new();
     if autumn_practice(&session)&&state.geometry.is_some(){
-        // A single, active, full-target, single-sample verified camera is
-        // required. No guessed source camera or quality tier is activated.
-        let capture=captures.single().ok().filter(|(c,cam,msaa)|c.runtime_soft&&c.camera_verified&&cam.is_active&&cam.viewport.is_none()&&msaa.samples()==1&&cam.physical_target_size()==Some(c.size));
+        // A single active full-target orthographic camera is required.
+        // MSAA depth resolves separately without changing camera AA.
+        let capture=captures.single().ok().filter(|(c,cam,_)|c.runtime_soft&&c.camera_verified&&cam.is_active&&cam.viewport.is_none()&&cam.physical_target_size()==Some(c.size));
         state.soft.retain(|(_,depth_id,_,_),_|capture.is_some_and(|(c,_,_)|c.image.id()==*depth_id));
         for (entity,mut sprite,vis) in &mut sprites{
             if *vis==Visibility::Hidden{continue;}
@@ -3429,11 +3504,13 @@ p.write_text(s,encoding="utf-8")
 depth_contract["gpu_bridge"]={
     "format":"Depth32Float","schedule":"Core2d MainOpaquePass -> copy -> MainTransparentPass",
     "shader":"shaders/autumn_leaf_soft.wgsl","material":"SoftLeafMaterial",
-    "single_sample_only":True,"camera_capture_default":"enabled on request for autumn practice with a unique single-sample orthographic battle camera",
+    "single_sample_only":False,"camera_capture_default":"enabled on request for autumn practice with a unique orthographic battle camera",
+    "msaa_resolve":"GPU nearest covered reversed-Z depth sample; original Unity platform resolve policy remains unverified",
+    "home_ui":"exact source Quad geometry/UV adapter; separate UI opaque depth pass still required",
     "activation":"user explicitly requested soft particles; uses original shader fade with real Bevy hardware depth, not a claim of original Unity runtime tier or world-unit equivalence",
     "arena_mesh_binding":"validated original texture, source triangle mesh, pooled leaf child; conditional legacy soft material",
     "remaining":["confirm original runtime tier and camera","recover original opaque depth draw list",
-        "map Unity eye-space units","multisample depth path","Home UI depth pass","Android GPU validation"]}
+        "map Unity eye-space units","verify MSAA resolve policy and Android support","Home UI depth pass","Android GPU validation"]}
 save(D/"autumn_leaf_depth_contract.json",depth_contract)
 
 print("AUTUMN_DEPTH_SOURCE_EVIDENCE:",json.dumps(depth_contract,sort_keys=True,default=str),flush=True)
@@ -3450,7 +3527,7 @@ render_audit["soft_particles"]={
  "android_default_soft_particles":soft,
  "native_field":"softParticles","keyword":"SOFTPARTICLES_ON","source_depth_contract":depth_contract,
  "source_legacy_depth_variant":"fade=clamp((sceneEyeDepth-particleEyeDepth)*_InvFade,0,1)",
- "runtime":"explicit user activation for autumn practice; real Core2d opaque depth and original legacy fade; single-sample orthographic camera only",
+ "runtime":"explicit user activation for autumn practice; real Core2d opaque depth and original legacy fade; orthographic single-sample copy or MSAA resolve",
  "limitation":"source Android default does not establish runtime selected tier or camera depth texture"}
 render_audit["material_binding_order"]=[
  {"name":row["name"],"materials":renderer_rows[row["name"]]["materials"],
