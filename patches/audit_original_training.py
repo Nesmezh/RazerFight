@@ -9,6 +9,7 @@ from dojo_model_decode import parameters, decode
 
 from original_training_models import models
 from original_training_native_trace import trace
+from original_training_special_trace import special_trace
 
 INTEREST = re.compile(r"dojo|punch.?bag|punching.?bag|training|practice|sparring|immortal|invincib|btn_enemy|btn_fighter", re.I)
 def methods_from_dump(path):
@@ -93,6 +94,12 @@ def main():
         for region in controller["shared_physical_kernels"]:
             if region["address"] in {"0x3124d28","0x31b59dc","0x306d380","0x339becc","0x339c008"}:
                 print("DOJO_CONTACT_EVIDENCE",json.dumps({k:region[k] for k in ("address","metadata","sha256","calls")},ensure_ascii=True))
+        special=special_trace(n,methods_from_dump(a.dump))
+        (a.out/"original_training_special.json").write_text(json.dumps(special,indent=2),encoding="utf-8")
+        for layer in special["levels"]:
+            print("DOJO_SPECIAL_CALLERS",json.dumps({"depth":layer["depth"],"count":len(layer["callers"]),
+                "truncated":layer["next_frontier_truncated"],"candidates":[{k:v for k,v in row.items() if k!="region"}
+                for row in layer["callers"] if row["name_match"] or row["interesting_literals"]][:60]},ensure_ascii=True))
         level=z.read("assets/bin/Data/level3")
         scene=[]
         for o in UnityPy.load(level).objects:

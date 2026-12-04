@@ -101,3 +101,76 @@ mod tests{
         assert_eq!((p,q),([2.,4.],[5.,10.]));
     }
 }
+
+/// Original special controllers must supply their resolved geometry and impulse.
+/// No substitute circle/radius, generic damage, or synthetic magic force.
+#[derive(Clone,Copy,Debug)]
+pub struct ResolvedSpecial<'a>{
+    pub attack_segments:&'a [Segment],
+    pub impulse:Point,
+    pub skip_endpoints:[bool;2],
+    pub damping_nodes:&'a [usize],
+}
+/// For special events whose original dispatch is established to use ordered
+/// XY edge contacts. The dispatcher must supply the actual target eligibility
+/// and hit lifetime; this function does not consume projectiles or magic.
+pub fn apply_special(
+    model:&SourceModel,body:&mut BodyState,nodes:&[NodeRuntime],
+    targets:&[TargetGeometry],event:ResolvedSpecial<'_>,
+    kernel:impl FnMut(Segment,Segment)->PairResult,
+)->Result<Option<TargetHit>,SolveError>{
+    if !event.impulse.iter().all(|v|v.is_finite()){return Err(SolveError::Contact);}
+    let Some(hit)=scan(model,body,event.attack_segments,targets,kernel)? else{return Ok(None);};
+    apply(model,body,nodes,hit,event.impulse,event.skip_endpoints,event.damping_nodes)?;
+    Ok(Some(hit))
+}
+
+/// Exact identity fields supplied by the existing source-authored magic
+/// attack table. Compare raw impulse before any runtime modifiers.
+pub fn magic_identity_matches(expected:(&str,&str,Point),actual:(&str,&str,Point))->bool{
+    !expected.0.is_empty()&&!expected.1.is_empty()&&
+    expected.2.iter().all(|v|v.is_finite())&&expected==actual
+}
+#[cfg(test)]
+mod special_tests{
+    use super::*;
+    use crate::original_training_models::source_model;
+    fn fixture()->(&'static SourceModel,BodyState,Vec<NodeRuntime>,Vec<TargetGeometry>){
+        let m=source_model("mdl_skeleton_punching_bag").unwrap();
+        let body=BodyState::new(m).unwrap();
+        let nodes=m.nodes.iter().map(|n|NodeRuntime{
+            type_zero:n.attr("Type")==Some("Node"),flag_a4:n.flag("Cloth")==Some(true),
+            flag_a5:n.flag("Fixed")==Some(true),flag_a9:false,
+            collisible:n.flag("Collisible")==Some(true),
+            effective_mass:n.number("Mass").unwrap_or(0.) as f32,
+            attenuation:n.number("Attenuation").map(|v|v as f32),
+        }).collect();
+        let targets=phys::source_links(m).unwrap().iter().enumerate().filter(|(_,l)|l.collisible).map(|(i,l)|
+            TargetGeometry{link_index:i,radius:l.radius.unwrap(),margins:l.margins.map(|x|x.unwrap())}).collect();
+        (m,body,nodes,targets)
+    }
+    #[test]fn verified_special_contact_reaches_body_and_miss_does_not(){
+        let (m,mut b,n,t)=fixture();
+        let segments=[Segment{a:[0.,0.],b:[0.,1.],radius:1.}];
+        let event=ResolvedSpecial{attack_segments:&segments,impulse:[5.,0.,0.],skip_endpoints:[false,false],damping_nodes:&[]};
+        let saved=b.clone();
+        assert_eq!(apply_special(m,&mut b,&n,&t,event,|_,_|PairResult::Miss),Ok(None));
+        assert_eq!(b,saved);
+        let hit=apply_special(m,&mut b,&n,&t,event,|_,s|PairResult::Hit{first:s.a,second:s.a}).unwrap().unwrap();
+        assert_eq!(hit.link_index,t[0].link_index);
+        assert_ne!(b.current,saved.current);
+    }
+    #[test]fn invalid_special_contact_is_transactional(){
+        let (m,mut b,n,t)=fixture();let saved=b.clone();
+        let segments=[Segment{a:[0.,0.],b:[0.,1.],radius:1.}];
+        let e=ResolvedSpecial{attack_segments:&segments,impulse:[f32::NAN,0.,0.],skip_endpoints:[false,false],damping_nodes:&[]};
+        assert_eq!(apply_special(m,&mut b,&n,&t,e,|_,_|PairResult::Miss),Err(SolveError::Contact));assert_eq!(b,saved);
+    }
+    #[test]fn magic_identity_requires_child_attack_and_raw_vector(){
+        let id=("source_child","source_attack",[1.,2.,3.]);
+        assert!(magic_identity_matches(id,id));
+        assert!(!magic_identity_matches(id,("other","source_attack",[1.,2.,3.])));
+        assert!(!magic_identity_matches(id,("source_child","other",[1.,2.,3.])));
+        assert!(!magic_identity_matches(id,("source_child","source_attack",[1.,2.,4.])));
+    }
+}

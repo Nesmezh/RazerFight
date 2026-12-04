@@ -331,6 +331,46 @@ pub(crate) fn training_apply_named_contact(
     let impulse=crate::original_edge_contact::impulse(w.attack.impulse,direction,scale).to_array();
     crate::original_training_contact::apply(model,body,nodes,hit,impulse,skip,damping_nodes)
 }
+
+// Reuse the exact existing native collision kernel for already resolved
+// projectile/child-model edge events. Actual original dispatch, hit lifetime,
+// target eligibility and special impulse modifiers remain caller-owned.
+pub(crate) fn training_special_edges(
+    model:&crate::original_training_models::SourceModel,
+    body:&mut crate::original_training_solver::BodyState,
+    nodes:&[crate::original_training_solver::NodeRuntime],
+    targets:&[crate::original_training_contact::TargetGeometry],
+    event:crate::original_training_contact::ResolvedSpecial<'_>,
+)->std::result::Result<Option<crate::original_training_contact::TargetHit>,crate::original_training_solver::SolveError>{
+    use crate::original_training_contact as tr;
+    tr::apply_special(model,body,nodes,targets,event,|a,b|{
+        let seg=|s:tr::Segment|crate::combat_ccd::Segment{a:Vec2::from_array(s.a),b:Vec2::from_array(s.b),radius:s.radius};
+        match crate::original_edge_contact::contact(seg(a),seg(b)){
+            crate::original_edge_contact::Result::Unsupported=>tr::PairResult::Unsupported,
+            crate::original_edge_contact::Result::Miss=>tr::PairResult::Miss,
+            crate::original_edge_contact::Result::Hit(p)=>tr::PairResult::Hit{first:p.first.to_array(),second:p.second.to_array()},
+        }
+    })
+}
+/// Source magic identity is checked before accepting an already resolved
+/// special edge event. Raw source impulse is not treated as final impulse.
+pub(crate) fn training_magic_edges(
+    subtype:&str,child:&str,attack_id:&str,raw_impulse:[f32;3],
+    model:&crate::original_training_models::SourceModel,
+    body:&mut crate::original_training_solver::BodyState,
+    nodes:&[crate::original_training_solver::NodeRuntime],
+    targets:&[crate::original_training_contact::TargetGeometry],
+    event:crate::original_training_contact::ResolvedSpecial<'_>,
+)->std::result::Result<Option<crate::original_training_contact::TargetHit>,crate::original_training_solver::SolveError>{
+    use crate::original_training_solver::SolveError;
+    let rule=crate::magic_casts::attack(subtype).ok_or(SolveError::Contact)?;
+    if !crate::original_training_contact::magic_identity_matches(
+        (&rule.child,&rule.attack_id,rule.impulse),(child,attack_id,raw_impulse)){
+        return Err(SolveError::Contact);
+    }
+    training_special_edges(model,body,nodes,targets,event)
+}
+
 '''
  return s
 edit("src/combat.rs",combat)
