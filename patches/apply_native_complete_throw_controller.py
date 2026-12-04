@@ -266,13 +266,13 @@ fn condition(c:&Cond,a:&Actor,b:&Actor,direction:Move,controlled:bool,owner_numb
   "Key"=>match get("Type")?{"Punch"=>controlled,"Forward"=>direction==Move::Forward,"Back"=>direction==Move::Back,_=>return None},
   "Direction"=>{let p=get("Player")?;let v=match p{"Enemy"=>direction_enemy(a,b),"Me"=>!direction_enemy(a,b),_=>return None};
    if let Some(want)=get("Value"){v==(want=="Toward"||want=="Forward")}else{v}},
-  "CurrentAnimation"=>{let actor=actor_for(get("Player")?,a,b)?;crate::physics::source_move(actor)==Some(get("Name")?)},
-  "ModExists"=>{let n=get("Name")?;if n=="MOD_TITAN"{titan}else if n=="MOD_NO_MOVE"{actor_for(get("Player").unwrap_or("Me"),a,b)?.status.native_mod_namespace.exists(crate::original_mod_namespace::TITAN_NAMESPACE,n)}else{actor_for(get("Player").unwrap_or("Me"),a,b)?.status.native_mod_namespace.exists(crate::original_mod_namespace::TITAN_NAMESPACE,n)}},
+  "CurrentAnimation"=>{let actor=actor_for(get("Player")?,a,b)?;let expected=get("Name").or(get("Animation")).or(get("Value"))?;crate::physics::source_move(actor)==Some(expected)},
+  "ModExists"=>{let n=get("Name")?;let ns=get("Namespace").unwrap_or(crate::original_mod_namespace::TITAN_NAMESPACE);if n=="MOD_TITAN"{titan}else{actor_for(get("Player").unwrap_or("Me"),a,b)?.status.native_mod_namespace.exists(ns,n)}},
   "Item"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;let subtype=get("SubType")?;match get("Type")?{
    "Weapon"=>actor.weapon_id==subtype||crate::equipment::family(actor)==subtype,
    "Magic"=>actor.magic_id==subtype,"Ranged"=>actor.ranged_id==subtype,
    "Armor"=>actor.armor_id==subtype,"Helm"=>actor.helm_id==subtype,_=>return None}},
-  "Name"=>{let v=get("Value")?;[actor_for("Me",a,b)?,actor_for("Enemy",a,b)?].iter().any(|x|crate::physics::source_move(x)==Some(v)||x.weapon_id==v||x.magic_id==v||x.ranged_id==v||x.armor_id==v||x.helm_id==v)},
+  "Name"=>{let v=get("Value").or(get("Name"))?;[actor_for("Me",a,b)?,actor_for("Enemy",a,b)?].iter().any(|x|crate::physics::source_move(x)==Some(v)||x.weapon_id==v||x.magic_id==v||x.ranged_id==v||x.armor_id==v||x.helm_id==v)},
   "Player"=>{let n=get("Number")?.parse::<usize>().ok()?;n==owner_number},
   "Perk"=>{let actor=actor_for(get("Player").unwrap_or("Me"),a,b)?;actor.enchants.iter().any(|x|x.id==get("Name")?)},
   "Distance"=>{let axis=get("Axis").unwrap_or("X");let d=match axis{"X"=>(a.x-b.x).abs(),"Y"=>(a.motion.elevation-b.motion.elevation).abs(),_=>return None};
