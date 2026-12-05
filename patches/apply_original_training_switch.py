@@ -147,10 +147,10 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
 def special(s):
  # Per-instance resolved contacts travel with the actual Shot. Ordinary
  # shots have None and retain the existing combat path.
- s=rep(s,"pub wave_delay:u32}","pub wave_delay:u32,pub(crate) home_contact:Option<HomeShotContact>}")
+ s=rep(s,"pub wave_delay:u32}","pub wave_delay:u32,pub(crate) home_contact:Option<HomeShotContact>,pub(crate) home_native_interval:Option<HomeNativeProjectileInterval>}")
  if s.count("Shot{visual:Default::default(),")!=2:raise RuntimeError("Unexpected shot constructor count")
- s=s.replace("Shot{visual:Default::default(),","Shot{home_contact:None,visual:Default::default(),")
- s=rep(s,"next.visual=Default::default();next.last_pulse=None;","next.visual=Default::default();next.last_pulse=None;next.home_contact=None;")
+ s=s.replace("Shot{visual:Default::default(),","Shot{home_contact:None,home_native_interval:None,visual:Default::default(),")
+ s=rep(s,"next.visual=Default::default();next.last_pulse=None;","next.visual=Default::default();next.last_pulse=None;next.home_contact=None;next.home_native_interval=None;")
  # Anchors from exact special.rs emitted by host run 47511027915.
  # Reuse the production launch and lifetime code; do not invent a
  # second speed/radius/delay table or run damage on the hidden actor.
@@ -701,7 +701,81 @@ pub(crate) struct HomeShotContact{
  pub gate:crate::original_training_contact::ContactObjectGate<u8>,
  pub pending:Option<HomeShotFrame>,
 }
+/// One interval of the original child controller. All flags, ranges,
+/// offsets and cursor fields must come from the resolved CreatePlayer
+/// controller, never from the sprite's age, speed or approximate shape.
+#[derive(Clone,Debug)]
+pub(crate) struct HomeNativeProjectileSetup{
+ pub identity:HomeShotIdentity,
+ pub move_name:String,pub attack_id:String,pub clip_key:String,
+ pub range:[usize;2],pub flag18:bool,pub mirror:bool,
+ pub input:ProjectileIntervalInput,pub cursor:ProjectileSampleCursor,
+ pub nodes:Vec<crate::original_absolute_pose::Node>,
+ pub model_flag3c:bool,pub accumulated:Vec3,pub offset100:Vec3,pub offset108:Vec3,
+ pub multiplier:i32,pub divisor:i32,pub special_offset_active:bool,
+ pub impulse:[f32;3],pub damping_nodes:Vec<usize>,pub suppress_same:bool,
+}
+#[derive(Clone,Debug)]
+pub(crate) struct HomeNativeProjectileInterval{
+ setup:HomeNativeProjectileSetup,model_keys:Vec<&'static str>,
+ order:Vec<&'static str>,rows:Vec<Vec<Vec3>>,raw_impulse:[f32;3],clip:&'static str,
+}
+impl HomeNativeProjectileInterval{
+ fn prepare(setup:HomeNativeProjectileSetup,model_keys:Vec<&'static str>)->Option<Self>{
+  let db=source_projectile_geometry();
+  let attack=db.attacks.get(&format!("{}|{}",setup.move_name,setup.attack_id))?;
+  if setup.clip_key.split_once('|')?.0!=attack.clip.as_str()||
+   setup.special_offset_active||setup.cursor.complete33||
+   setup.cursor.limit144!=setup.input.limit144||setup.divisor<=0||
+   setup.multiplier<=0||!setup.accumulated.is_finite()||
+   !setup.offset100.is_finite()||!setup.offset108.is_finite()||
+   !setup.impulse.iter().all(|v|v.is_finite()){return None;}
+  if let HomeShotIdentity::Magic{child,attack_id,raw_impulse}=&setup.identity{
+   if child!=&setup.move_name||attack_id!=&setup.attack_id||*raw_impulse!=attack.impulse{return None;}
+  }
+  let order=projectile_single_node_order(&model_keys)?;
+  if setup.nodes.len()!=order.len()||
+   setup.nodes.iter().any(|n|!n.current.is_finite()||!n.previous.is_finite()){return None;}
+  let working=source_projectile_working_frames(&setup.clip_key,setup.range[0],setup.range[1],setup.flag18,setup.mirror)?;
+  if working.iter().any(|frame|frame.len()!=order.len()){return None;}
+  let rows=setup.input.produce(&working)?;
+  setup.cursor.select(&rows)?;
+  setup.cursor.after_consume(rows.first()?.len(),setup.divisor)?;
+  Some(Self{setup,model_keys,order,rows,raw_impulse:attack.impulse,clip:attack.clip.as_str()})
+ }
+ /// Preserve the last consumed pose and cursor for the native dispatcher.
+ pub(crate) fn state(&self)->&HomeNativeProjectileSetup{&self.setup}
+}
 impl Shot{
+ /// Attach a source-resolved interval to the newly created child.
+ /// The original CreatePlayer scheduler must supply the actual action
+ /// index and controller state. Unresolved actions stay disabled.
+ pub(crate) fn install_home_native_interval(&mut self,creator:&str,action_index:usize,
+  parent_item:impl FnMut(&str)->Option<String>,setup:HomeNativeProjectileSetup)->bool{
+  if self.owner!=0||self.ttl==0||
+   self.home_native_interval.as_ref().is_some_and(|s|!s.setup.cursor.complete33)||
+   !self.home_identity_matches(&setup.identity){return false;}
+  let Some(items)=source_projectile_child_models(creator,action_index,parent_item)else{return false;};
+  let keys=items.into_iter().map(|(_,key)|key).collect();
+  let Some(interval)=HomeNativeProjectileInterval::prepare(setup,keys)else{return false;};
+  self.home_native_interval=Some(interval);true
+ }
+ /// Consume only after actual shot movement and before bag contact.
+ /// Completed intervals retain state but are not restarted or extrapolated.
+ /// The native event dispatcher must install the next interval explicitly.
+ fn advance_home_native_interval(&mut self){
+  if self.delay>0||self.ttl==0{return;}
+  let Some(mut interval)=self.home_native_interval.take()else{return;};
+  if interval.setup.cursor.complete33{self.home_native_interval=Some(interval);return;}
+  let cfg=&mut interval.setup;
+  let ok=self.bind_home_native_buffer(cfg.identity.clone(),&cfg.move_name,&cfg.attack_id,
+   interval.clip,interval.raw_impulse,&interval.model_keys,&interval.order,&mut cfg.nodes,
+   &interval.rows,&mut cfg.cursor,cfg.model_flag3c,&mut cfg.accumulated,
+   &mut cfg.offset100,cfg.offset108,cfg.multiplier,cfg.divisor,cfg.special_offset_active,
+   cfg.impulse,cfg.damping_nodes.clone(),cfg.suppress_same);
+  if ok{self.home_native_interval=Some(interval);}
+  else if let Some(contact)=self.home_contact.as_mut(){contact.pending=None;}
+ }
  /// Consume the native child animation sample and bind its actual contact
  /// edges to this shot after movement, before collect_home_bag_shots.
  /// This entry point does NOT select a clip, advance its clock or infer
@@ -749,17 +823,19 @@ impl Shot{
    impulse,damping_nodes,suppress_same){return false;}
   *cursor=next;*offset100=offset;true
  }
- /// Attach a source-resolved frame to this specific shot; the native
- /// object's suppression flag is provided by its producer on creation.
- pub(crate) fn bind_home_contact(&mut self,frame:HomeShotFrame,suppress_same:bool)->bool{
-  let valid=match &frame.identity{
+ fn home_identity_matches(&self,identity:&HomeShotIdentity)->bool{
+  match identity{
    HomeShotIdentity::Magic{child,attack_id,raw_impulse}=>self.magic&&
     crate::magic_casts::attack(&self.subtype).is_some_and(|r|
      crate::original_training_contact::magic_identity_matches(
       (&r.child,&r.attack_id,r.impulse),(child,attack_id,*raw_impulse))),
    HomeShotIdentity::Ranged{item}=>!self.magic&&!item.is_empty()&&*item==self.ranged_id,
-  };
-  if self.owner!=0||!valid||frame.age!=self.age||!frame.world_x.is_finite()||
+  }
+ }
+ /// Attach a source-resolved frame to this specific shot; the native
+ /// object's suppression flag is provided by its producer on creation.
+ pub(crate) fn bind_home_contact(&mut self,frame:HomeShotFrame,suppress_same:bool)->bool{
+  if self.owner!=0||!self.home_identity_matches(&frame.identity)||frame.age!=self.age||!frame.world_x.is_finite()||
    frame.segments.is_empty()||!frame.impulse.iter().all(|v|v.is_finite()){return false;}
   let contact=self.home_contact.get_or_insert_with(||HomeShotContact{
    gate:crate::original_training_contact::ContactObjectGate::new(suppress_same),pending:None});
@@ -806,6 +882,7 @@ pub(crate) fn tick_home_bag(f:&mut Fight,c:&mut Controls,lib:&crate::assets::Lib
  // Only already-created player shots, not AI or dummy actor projectiles.
  f.shots.retain(|s|s.owner==0);
  advance_shots_inner(f,lib,true);
+ for shot in &mut f.shots{shot.advance_home_native_interval();}
  collect_home_bag_shots(f);
  finish_shot_tick(f,Some(target));
 }
@@ -842,6 +919,36 @@ mod home_bag_shot_clock_tests{
   assert!(f.shots.is_empty());
   assert_ne!(f.home_bag.as_ref().unwrap().body.current,before);
   assert_eq!(f.actors[1].hp,hp);
+ }
+ #[test]fn native_interval_prepares_verified_child_order_and_samples(){
+  use crate::original_absolute_pose::Node;
+  let skeleton="mdl_skeleton_magic|5a2d04bc5005b4620040d931526e0a740843927c7f71afaf8a602c35508a663d";
+  let weapon="mdl_magic_fireball|539e85c4e722a0e8f0a1b66f723a8d555d497ad02a20c2dd0a5ed302261d3ab6";
+  // Explicit controller fixture values, not recovered spawn defaults.
+  let setup=HomeNativeProjectileSetup{
+   identity:HomeShotIdentity::Magic{child:"FireballStart".into(),attack_id:"455".into(),raw_impulse:[500.,0.,0.]},
+   move_name:"FireballStart".into(),attack_id:"455".into(),
+   clip_key:"fireball_start|70e13d8fccc8bd5a52a7d9b83e34b9a69462148317e11a01b173c7d35a639216".into(),
+   range:[0,2],flag18:false,mirror:false,
+   input:ProjectileIntervalInput::resolve(0,1,0,3,2,0).unwrap(),
+   cursor:ProjectileSampleCursor{index140:0,limit144:2,complete33:false},
+   nodes:vec![Node{current:Vec3::ZERO,previous:Vec3::ZERO,flag_a9:false,applied:false};4],
+   model_flag3c:true,accumulated:Vec3::ZERO,offset100:Vec3::ZERO,offset108:Vec3::ZERO,
+   multiplier:1,divisor:1,special_offset_active:false,impulse:[500.,0.,0.],
+   damping_nodes:vec![],suppress_same:true,
+  };
+  let keys=vec![skeleton,weapon];
+  let interval=HomeNativeProjectileInterval::prepare(setup.clone(),keys.clone()).unwrap();
+  assert_eq!(interval.order,projectile_single_node_order(&keys).unwrap());
+  assert_eq!(interval.rows.len(),4);assert!(interval.rows.iter().all(|r|r.len()==2));
+  assert_eq!(interval.state().cursor,setup.cursor);
+  let mut unsupported=setup.clone();unsupported.special_offset_active=true;
+  assert!(HomeNativeProjectileInterval::prepare(unsupported,keys.clone()).is_none());
+  let mut wrong=setup.clone();wrong.nodes.pop();
+  assert!(HomeNativeProjectileInterval::prepare(wrong,keys.clone()).is_none());
+  let mut wrong=setup.clone();wrong.cursor.index140=2;
+  assert!(HomeNativeProjectileInterval::prepare(wrong,keys.clone()).is_none());
+  assert!(HomeNativeProjectileInterval::prepare(setup,vec![skeleton,skeleton]).is_none());
  }
  #[test]fn isolated_shot_lifetime_advances_without_actor_damage(){
   use crate::assets::{ClipDb,Library};
