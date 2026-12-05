@@ -63,8 +63,9 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
      };
      (item.id.as_str(),item.kind.as_str(),p.owned.contains_key(&item.id),supported)
     }));
-    // Native arithmetic; inventory filtering and no-repeat policy remain
-    // temporary. Separate stream avoids changing ordinary combat RNG.
+    // Native selector preserves the incoming order and permits repeated items.
+    // The Rust owned/supported inventory adapter and separate RNG stream
+    // are still provisional until source inventory construction is recovered.
     let previous=if kind=="Weapon"{last.as_str()}else{""};
     if pool.is_empty(){return None;}
     next_weapon(&pool,previous,equipment_rng.get_or_insert_with(NativeTrainingRng::from_clock)).map(str::to_owned)
