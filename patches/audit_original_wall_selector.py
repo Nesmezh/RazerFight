@@ -624,6 +624,14 @@ for cls in ("ONIBDJPEFIG","ONIBDJPEFIG.IMJDGLJIHOF","PPIDMIFCGHM","DFHBMNPLGGG",
             declaration=dump[match.start():end+2]
             fields=[line.strip() for line in declaration.splitlines() if re.search(r"// 0x[0-9A-Fa-f]+$",line)]
             emit("PERK_COMMIT_FIELDS",{"class":cls,"fields":fields[:80]})
+# Follow the exact admission guard, list lookup and profile persistence
+# call after the previously pinned acquisition routine.
+for address,digest in {0x332de50:"31ade898d8d408c7d52714e0208d5d06c111d3e96fa7c19354799381bb0affb2",
+                       0x33081e4:"fe47198eeb42a051125e7cf29c89716477e6b87d6ee56ac10d2f80c74cd27b6b"}.items():
+    assert body(address)["sha256"]==digest,hex(address)
+for address in (0x332dcf8,0x353ce78,0x2faee5c,0x3307640,0x3308234,0x3307e8c,0x33082d4,0x353d090,0x30b6448,0x30b680c,0x30b6740):
+    record=body(address)
+    if record:emit("PERK_RECORD_CALLEE",record)
 emit("PERK_COMMIT_SCOPE",{"mutation_targets":sorted(hex(a) for a in perk_mutators),
      "verified_persistence":False,"verified_ui_callers":False})
 
