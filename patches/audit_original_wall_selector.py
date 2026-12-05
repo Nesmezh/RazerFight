@@ -699,19 +699,24 @@ for addr in sorted(methods):
 consumer=body(0x339cbc8)
 assert consumer and consumer["sha256"]=="4decd9ab35409f9a669f0f7cd51ab6246425f92f9bc43f88f138c6fa04b7654b"
 assert {"0x339cc14: ldp x8, x5, [x9, #0x1c8]","0x339cc1c: blr x8"}<=set(consumer["instructions"])
-signature=re.compile(r"\\bbool\\s+\\w+\\(IADCIOMJMEI\\s+\\w+(?:\\s*=\\s*[^,]+)?,\\s*int\\s+\\w+(?:\\s*=\\s*[^,]+)?,\\s*bool\\s+\\w+(?:\\s*=\\s*[^,]+)?,\\s*int\\s+\\w+(?:\\s*=\\s*[^,)]+)?\\)")
+signature=re.compile(r"\bbool\s+\w+\(IADCIOMJMEI\s+\w+(?:\s*=\s*[^,]+)?,\s*int\s+\w+(?:\s*=\s*[^,]+)?,\s*bool\s+\w+(?:\s*=\s*[^,]+)?,\s*int\s+\w+(?:\s*=\s*[^,)]+)?\)")
+# Regression checks for dump.cs syntax and optional default arguments.
+assert signature.search("public virtual bool Example(IADCIOMJMEI a, int b, bool c, int d) { }")
+assert signature.search("public override bool Example(IADCIOMJMEI a, int b = 0, bool c = False, int d = -1) { }")
+assert not signature.search("public void Example(IADCIOMJMEI a, int b, bool c, int d) { }")
+assert isinstance(metadata,bytes), "original metadata bytes must remain intact"
 candidate_rows=[]
 current_owner=""
 current_rva=None
 current_slot=None
 for line in dump.splitlines():
-    declaration=re.search(r"\\b(?:class|struct|interface|enum)\\s+([\\w.$<>]+)",line)
+    declaration=re.search(r"\b(?:class|struct|interface|enum)\s+([\w.$<>]+)",line)
     if declaration and not line.lstrip().startswith("//") and not line.rstrip().endswith(";"):
         current_owner=declaration.group(1)
-    metadata=re.search(r"//\\s*RVA:\\s*(0x[0-9a-fA-F]+|-1)\\s+Offset:\\s*\\S+\\s+VA:\\s*(0x[0-9a-fA-F]+|-1)",line)
-    if metadata:
-        current_rva=int(metadata.group(2),16) if metadata.group(2)!="-1" else None
-        slot=re.search(r"Slot:\\s*(\\d+)",line)
+    rva_match=re.search(r"//\s*RVA:\s*(0x[0-9a-fA-F]+|-1)\s+Offset:\s*\S+\s+VA:\s*(0x[0-9a-fA-F]+|-1)",line)
+    if rva_match:
+        current_rva=int(rva_match.group(2),16) if rva_match.group(2)!="-1" else None
+        slot=re.search(r"Slot:\s*(\d+)",line)
         current_slot=int(slot.group(1)) if slot else None
         continue
     if current_rva is None or not line.strip() or line.lstrip().startswith(("//","[")):
@@ -724,11 +729,11 @@ emit("FRAME_SHIFT_VIRTUAL_CANDIDATES",{"dispatch_pc":"0x339cc1c","class_offset":
 header=p/"dump/il2cpp.h"
 if header.is_file():
     header_text=header.read_text(encoding="utf-8",errors="replace")
-    vtable=re.search(r"struct\\s+HPDIKFPFIEI_VTable\\s*\\{(.*?)\\};",header_text,re.S)
+    vtable=re.search(r"struct\s+HPDIKFPFIEI_VTable\s*\{(.*?)\};",header_text,re.S)
     if vtable:
         emit("FRAME_SHIFT_ACTOR_VTABLE",{"entries":vtable.group(1).strip().splitlines()[:60]})
     for class_name in ("Il2CppClass_1","Il2CppClass_2","HPDIKFPFIEI_c"):
-        layout=re.search(r"struct\\s+"+class_name+r"\\s*\\{(.*?)\\};",header_text,re.S)
+        layout=re.search(r"struct\s+"+class_name+r"\s*\{(.*?)\};",header_text,re.S)
         if layout:emit("FRAME_SHIFT_CLASS_LAYOUT",{"name":class_name,"fields":layout.group(1).strip().splitlines()[:80]})
 # Only inspect the actor's exact-signature methods and same-slot overrides.
 # Candidate status is not proof of dispatch or frame arithmetic.
@@ -743,6 +748,7 @@ for target in sorted(virtual_targets)[:12]:
     for child in sorted(children)[:12]:
         child_body=body(child)
         if child_body:emit("FRAME_SHIFT_VIRTUAL_CALLEE",child_body)
+assert isinstance(metadata,bytes), "virtual scan must not overwrite metadata bytes"
 emit("FRAME_SHIFT_VIRTUAL_SCOPE",{"actor_slots":sorted(actor_slots),"candidate_count":len(virtual_targets),"cursor_arithmetic_verified":False})
 emit("FRAME_SHIFT_PENDING_SCOPE",{"methods":len(pending_candidates),
     "read_candidates":sum(n>0 for _,n,_ in pending_candidates),
