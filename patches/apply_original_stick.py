@@ -193,7 +193,7 @@ report={
  "source_settings_sha256":sha(settings),"source_moves_sha256":sha(moves),
  "primary_angle":angle,"grip_relative_radius":grip,"touch_extension_factor":extension,"source_move_keys":keys,
  "implemented":["native eight angular sectors and radial deadzone","initial local grip offset","circular expanded capture","single lower-diagonal roll tap latched to fixed update","horizontal hold plus punch tap for either throw direction"],
- "native_buffer_subset":{"general_reset":30,"sequence_reset":15,"max_press_records":2,"key_records":150,"native_update":"0x31d09f0","update_frequency_verified":False,"live_dispatch":False},
+ "native_buffer_subset":{"general_reset":30,"sequence_reset":15,"max_press_records":2,"key_records":150,"native_update":"0x31d09f0","source_sequence_seconds":0.25,"native_caller":"HPDIKFPFIEI.NAKIMBDKMKM","update_frequency_verified":False,"port_observation_clock_hz":60,"live_dispatch":False},
  "limitations":["Native buffer counter comparisons recovered; caller frequency, snapshot semantics and animation-condition interpreter not yet recovered","The port still uses its existing throw eligibility and single throw clip instead of wall-specific throw variants","Upper-diagonal flips and double-direction moves are documented from XML but still mapped by the existing Move enum; not fully implemented","Runtime device comparison pending"]
 }
 (R/"analysis/original_stick_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")

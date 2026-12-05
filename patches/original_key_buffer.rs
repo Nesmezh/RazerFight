@@ -8,6 +8,10 @@
 
 pub const GENERAL_RESET: u32 = 30;
 pub const SEQUENCE_RESET: u32 = 15;
+// GFPBHHBHBMA.PIDPFINMDOG, verified in metadata v31.
+// Fifteen native ticks correspond to this declared interval; the
+// existing Rust port advances combat on a 60 Hz fixed schedule.
+pub const SOURCE_SEQUENCE_SECONDS: f32 = 0.25;
 pub const KEY_COUNT: usize = 150;
 pub const CONDITIONAL_DIRECTION_TABLE: [u8; 8] = [5,6,7,8,1,2,3,4];
 
@@ -19,16 +23,36 @@ pub struct Reset {
     pub sequence: bool,
 }
 
+/// CMOEHGCMIHD.JHNMJNMKHGE discriminants. The source recomputes
+/// this on a newly accepted press, not on every held input.
+#[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
+pub enum SequenceMode { #[default] Both=0, Sequence=1 }
+/// Verified subset of the native snapshot: ordered +0x10,
+/// held +0x18 and mode +0x28. The +0x20 release-event list
+/// and complete matcher still need a separate migration.
+#[derive(Clone,Debug,Default,PartialEq,Eq)]
+pub struct Snapshot {
+    pub recent: Vec<u8>,
+    pub held: Vec<u8>,
+    pub mode: SequenceMode,
+}
+impl Snapshot {
+    fn classify(&mut self) {
+        self.mode = if self.recent.len()==1 || self.recent.iter().any(|k|self.held.contains(k)) {
+            SequenceMode::Both
+        } else { SequenceMode::Sequence };
+    }
+}
 #[derive(Debug)]
 pub struct NativeKeyHistory {
     pressed: [bool; KEY_COUNT],
-    recent: Vec<u8>,
+    snapshot: Snapshot,
     general_age: u32,
     sequence_age: u32,
 }
 impl Default for NativeKeyHistory {
     fn default() -> Self {
-        Self { pressed: [false; KEY_COUNT], recent: Vec::with_capacity(2),
+        Self { pressed: [false; KEY_COUNT], snapshot: Snapshot::default(),
             general_age: 0, sequence_age: 0 }
     }
 }
@@ -44,8 +68,13 @@ impl NativeKeyHistory {
         if self.pressed[i] { return false; }
         self.pressed[i] = true;
         self.sequence_age = 0;
-        self.recent.push(key);
-        if self.recent.len() > 2 { self.recent.remove(0); }
+        self.snapshot.recent.push(key);
+        if self.snapshot.recent.len() > 2 { self.snapshot.recent.remove(0); }
+        // GMCMNJPELLH calls BCDGMAJIHMI, EIOAPICFLPF and GMKGCBHJBHI.
+        // Clear mode and rebuild the held list from records in ID order.
+        self.snapshot.mode = SequenceMode::Both;
+        self.rebuild_held();
+        self.snapshot.classify();
         true
     }
     pub fn release(&mut self, key: u8) {
@@ -55,23 +84,34 @@ impl NativeKeyHistory {
         Self::index(key).is_some_and(|i| self.pressed[i])
     }
     /// Raw press identities, not a fully evaluated Tap/Hold sequence.
-    pub fn recent(&self) -> &[u8] { &self.recent }
+    pub fn recent(&self) -> &[u8] { &self.snapshot.recent }
+    pub fn snapshot(&self) -> &Snapshot { &self.snapshot }
+    fn rebuild_held(&mut self) {
+        self.snapshot.held.clear();
+        for (i,pressed) in self.pressed.iter().enumerate() {
+            if *pressed { self.snapshot.held.push((i+1) as u8); }
+        }
+    }
     pub fn ages(&self) -> (u32,u32) { (self.general_age,self.sequence_age) }
     /// One invocation of 0x31d09f0, not elapsed milliseconds.
     /// Reset at equality for the general counter and >= for sequence.
-    /// Return the general clear request rather than inventing the
-    /// not-yet-recovered snapshot clear semantics.
+    /// BCDGMAJIHMI clears +0x18/+0x20 and mode, but NOT +0x10.
+    /// EIOAPICFLPF then rebuilds held records. The release list remains
+    /// outside this subset; do not use it as a complete Tap/Hold matcher.
     pub fn advance(&mut self) -> Reset {
         let mut result = Reset::default();
         if self.general_age == GENERAL_RESET {
             result.general = true;
+            self.snapshot.held.clear();
+            self.snapshot.mode = SequenceMode::Both;
             self.general_age = 0;
         }
         if self.sequence_age >= SEQUENCE_RESET {
-            self.recent.clear();
+            self.snapshot.recent.clear();
             self.sequence_age = 0;
             result.sequence = true;
         }
+        self.rebuild_held();
         self.general_age += 1;
         self.sequence_age += 1;
         result
@@ -124,6 +164,37 @@ mod tests {
         assert_eq!(b.ages(),(30,15));
         assert_eq!(b.advance(), Reset { general:true, sequence:true });
         assert_eq!(b.ages(),(1,1));
+    }
+    #[test]
+    fn source_snapshot_preserves_press_history_but_rebuilds_held_in_key_order() {
+        let mut b=NativeKeyHistory::default();
+        b.press(7);b.press(3);
+        assert_eq!(b.snapshot().recent,&[7,3]);
+        assert_eq!(b.snapshot().held,&[3,7]);
+        assert_eq!(b.snapshot().mode,SequenceMode::Both);
+        b.release(7);b.advance();
+        assert_eq!(b.snapshot().held,&[3]);
+        b.release(3);b.advance();
+        assert!(b.snapshot().held.is_empty());
+        assert_eq!(b.snapshot().recent,&[7,3]);
+        assert_eq!(b.snapshot().mode,SequenceMode::Both);
+        let mut snapshot=b.snapshot().clone();
+        snapshot.classify();
+        assert_eq!(snapshot.mode,SequenceMode::Sequence);
+        b.press(3);
+        assert_eq!(b.snapshot().recent,&[3,3]);
+        assert_eq!(b.snapshot().mode,SequenceMode::Both);
+    }
+    #[test]
+    fn general_clear_keeps_recent_when_sequence_counter_has_not_expired() {
+        let mut b=NativeKeyHistory::default();
+        for _ in 0..29 {b.advance();}
+        assert!(b.press(7));b.advance();
+        assert_eq!(b.ages(),(30,1));
+        assert_eq!(b.advance(),Reset{general:true,sequence:false});
+        assert_eq!(b.snapshot().recent,&[7]);
+        assert_eq!(b.snapshot().held,&[7]);
+        assert_eq!(b.ages(),(1,2));
     }
     #[test]
     fn direction_table_is_the_actual_eight_entry_elf_table() {

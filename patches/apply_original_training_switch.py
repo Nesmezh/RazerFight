@@ -1681,15 +1681,18 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
         c.roll_tap=Some(if back{Move::BackRoll}else{Move::Roll});
       }'''
  new='''      let signals=if new_touch||previous_touch!=c.joystick_touch{
+        let released=c.stick_signals.end();
+        feed_stick_history(&mut c.stick_history,released);
         c.stick_signals.begin(sector)
       }else{c.stick_signals.drag(sector)};
+      feed_stick_history(&mut c.stick_history,signals);
       if let Some(entry)=crate::original_stick::entered(signals).filter(|_|!c.punch&&!c.kick){
         if let Some(action)=source_diagonal_tap(entry,fight.actors[0].facing){
           // FrontFlip/BackFlip exclude BODY_GATEKEEPER in original Locks.
@@ -1699,8 +1702,20 @@ def flip_input(s):
         }
       }'''
  s=rep(s,old,new)
- s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let _=c.stick_signals.end();c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
+ s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let signals=c.stick_signals.end();feed_stick_history(&mut c.stick_history,signals);c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
  return s+r'''
+/// Translate source Stick callbacks to physical key-record identities.
+ // This is a live observation of the recovered buffer subset, not yet
+ // the original move-condition evaluator. Do not select dashes from it.
+fn feed_stick_history(history:&mut crate::original_key_buffer::NativeKeyHistory,signals:[Option<crate::original_stick::Signal>;2]){
+ use crate::original_stick::Signal::*;
+ for signal in signals.into_iter().flatten(){
+  match signal{
+   Begin(s)|Change(s)=>{history.press(s as u8);}
+   End(s)=>history.release(s as u8),
+  }
+ }
+}
 /// Original moves.xml defines four distinct single diagonal Tap gestures.
 /// Convert the physical sector relative to the fighter, never the screen.
 /// The existing fixed-tick latch consumes each event exactly once.
@@ -1718,6 +1733,21 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn live_touch_signals_feed_original_key_history_without_duplicate_press(){
+  let mut c=Controls::default();
+  let first=c.stick_signals.begin(Right);feed_stick_history(&mut c.stick_history,first);
+  c.stick_history.advance();
+  let held=c.stick_signals.drag(Right);feed_stick_history(&mut c.stick_history,held);
+  assert_eq!(c.stick_history.recent(),&[3]);
+  let center=c.stick_signals.drag(Neutral);feed_stick_history(&mut c.stick_history,center);
+  assert!(!c.stick_history.is_pressed(3));
+  let second=c.stick_signals.drag(Right);feed_stick_history(&mut c.stick_history,second);
+  assert_eq!(c.stick_history.recent(),&[3,3]);
+  let end=c.stick_signals.end();feed_stick_history(&mut c.stick_history,end);
+  assert!(!c.stick_history.is_pressed(3));
+  for _ in 0..16{c.stick_history.advance();}
+  assert!(c.stick_history.recent().is_empty());
+ }
  #[test]fn all_four_diagonals_follow_fighter_orientation(){
   for (sector,right,left) in [(UpRight,Move::FrontFlip,Move::BackFlip),(UpLeft,Move::BackFlip,Move::FrontFlip),(DownRight,Move::Roll,Move::BackRoll),(DownLeft,Move::BackRoll,Move::Roll)]{
    assert_eq!(source_diagonal_tap(sector,1.),Some(right));
@@ -3243,6 +3273,11 @@ def apply(root):
  out["src/input.rs"]=flip_input(out["src/input.rs"])
  out["src/combat_timing.rs"]=itu_spin_timing(flip_timing((root/"src/combat_timing.rs").read_text(encoding="utf-8")))
  out["src/core.rs"]=itu_spin_core(out["src/core.rs"])
+ # Advance observational native history once beside each fixed-tick
+ # consumer in bag practice and two-fighter combat, never in render input.
+ # These two existing tap-consumption points are mutually exclusive.
+ assert out["src/core.rs"].count("c.roll_tap=None;")==2
+ out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;let _=c.stick_history.advance();")
  out["src/physics.rs"]=itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8")))))
  out["src/original_regular_transition.rs"]=itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8"))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
