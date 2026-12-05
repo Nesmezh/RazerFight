@@ -73,6 +73,27 @@ def special_trace(n,methods):
             row["metadata"]=index[address]
             for c in row["calls"]:c["metadata"]=index.get(int(c["target"],16),[])
             special_regions.append(row)
-    print("DOJO_SPECIAL_DISPATCH",len(dojo_regions),"scene methods;",len(special_regions),"direct special callers",flush=True)
-    return {"dojo_regions":dojo_regions,"special_regions":special_regions,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
+    # The earlier reverse trace actually reached the fixed model loop,
+    # its special model constructor and the battle-level collision wrapper.
+    # Preserve these obfuscated callers even if they have no Magic literal.
+    exact_chain={0x325f68c,0x325e1a8,0x3260c6c,0x3470ba0,0x3470624,
+        0x34eeeac,0x34eee70,0x34ec2e4,0x3143788,0x339d4ec,
+        0x311637c,0x33a20f8,0x33a1e38,0x306d724,0x306da00}
+    chain_regions=[]
+    for address in sorted(exact_chain):
+        i=bisect.bisect_right(starts,address)
+        if i>=len(starts):continue
+        size=min(starts[i]-address,8192)&~3
+        if size<4:continue
+        try:row=n.region(address,"source special collision chain",size)
+        except ValueError:continue
+        row["metadata"]=index[address]
+        for c in row["calls"]:c["metadata"]=index.get(int(c["target"],16),[])
+        chain_regions.append(row)
+    import json
+    for row in chain_regions:
+        if int(row["address"],16) in {0x3470624,0x3470ba0,0x325e1a8,0x34eeeac,0x306d724,0x306da00}:
+            print("DOJO_SPECIAL_CHAIN",json.dumps(row,ensure_ascii=True),flush=True)
+    print("DOJO_SPECIAL_DISPATCH",len(dojo_regions),"scene methods;",len(special_regions),"direct special callers;",len(chain_regions),"chain methods",flush=True)
+    return {"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
         "Direct branches only. Indirect dispatch, special target eligibility and event execution remain unproven."]}
