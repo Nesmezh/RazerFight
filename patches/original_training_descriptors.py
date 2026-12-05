@@ -918,8 +918,23 @@ mod local_animation_context_tests{
 /// 0x334b714. These are native entry arguments, not a cursor index.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub struct SourceTransitionEntry{pub relative:bool,pub frame:i32}
+/// Native launch 0x347e334 has two distinct frame values: the raw
+/// argument later passed to 0x33f1bc8 and the upper-limited controller
+/// field at +0x48. Do not silently substitute one for the other.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct SourceResolvedTransitionFrame{pub raw:i32,pub stored:i32}
 impl SourceTransitionEntry{
  pub const ORDINARY:Self=Self{relative:false,frame:-1};
+ /// 0x347e5bc..0x347e5e4: relative uses the old controller's
+ /// NKPDMCEOGLD() value, not elapsed render ticks or the target FirstFrame.
+ /// ARM64 W-register ADD/SUB use signed 32-bit wrapping arithmetic.
+ /// 0x347e660..0x347e69c limits only the stored field to end-1.
+ /// The raw value is still forwarded at 0x347e71c.
+ pub fn resolve_frame(self,old_reported:Option<i32>,target_first:i32,target_end:i32)->Option<SourceResolvedTransitionFrame>{
+  let raw=if self.relative{self.frame.wrapping_add(old_reported?).wrapping_add(1)}
+   else if self.frame<0{target_first}else{self.frame};
+  Some(SourceResolvedTransitionFrame{raw,stored:raw.min(target_end.wrapping_sub(1))})
+ }
  fn from_row(row:&TrainingRule)->Option<Self>{
   // Constructor defaults (false,0). FirstFrame writes the absolute
   // value first; FrameShift, if present, overrides both fields.
@@ -976,6 +991,30 @@ mod double_sweep_transition_tests{
    }else{SourceTransitionEntry::ORDINARY}));
    assert_eq!(double_sweep_transition_entry(&low),Some(SourceTransitionEntry::ORDINARY));
   }
+ }
+ #[test]fn native_launch_resolves_absolute_relative_and_stored_limit_separately(){
+  let resolve=|relative,frame,old,first,end|SourceTransitionEntry{relative,frame}.resolve_frame(old,first,end);
+  let result=|raw,stored|Some(SourceResolvedTransitionFrame{raw,stored});
+  assert_eq!(resolve(false,-1,None,2,20),result(2,2));
+  assert_eq!(resolve(false,-8,None,2,20),result(2,2));
+  assert_eq!(resolve(false,0,None,2,20),result(0,0));
+  assert_eq!(resolve(false,25,None,2,20),result(25,19));
+  assert_eq!(resolve(true,0,Some(5),2,20),result(6,6));
+  assert_eq!(resolve(true,3,Some(5),2,8),result(9,7));
+  assert_eq!(resolve(true,-8,Some(5),2,20),result(-2,-2));
+  assert_eq!(resolve(true,0,None,2,20),None);
+  assert_eq!(resolve(true,0,Some(i32::MAX),2,20),result(i32::MIN,i32::MIN));
+ }
+ #[test]fn sweep_early_transition_uses_next_native_frame_not_target_first(){
+  for i in 2..=5{
+   let state=source_local_animation_state("Sweep","sweep",i,2,19).unwrap();
+   let entry=double_sweep_transition_entry(&state).unwrap();
+   assert_eq!(entry.resolve_frame(Some(i),2,20),
+     Some(SourceResolvedTransitionFrame{raw:i+1,stored:i+1}));
+  }
+  let state=source_local_animation_state("Sweep","sweep",6,2,19).unwrap();
+  assert_eq!(double_sweep_transition_entry(&state).unwrap().resolve_frame(Some(6),2,20),
+   Some(SourceResolvedTransitionFrame{raw:2,stored:2}));
  }
  #[test]fn native_dispatch_keeps_first_match_and_signed_argument(){
   let absolute=SourceTransitionEntry{relative:false,frame:7};
