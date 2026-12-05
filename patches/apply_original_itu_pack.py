@@ -314,6 +314,52 @@ def build_itu_rig(root, found):
     print("RF_ITU_EXTENDED_RIG",json.dumps(report,ensure_ascii=True),flush=True)
     return report
 
+
+def import_spin_chain(root,moves_bytes,found):
+    """Preserve the two authored AnimationEnd branches and enable the
+    ordinary cooldown. The enemy-specific reaction controller is separate."""
+    names=("LaidoKatanaSpinningSlash1","LaidoKatanaSpinningSlashCoolDown1",
+           "LaidoKatanaSpinningSlash2")
+    moves=ET.fromstring(moves_bytes).find("Moves")
+    by_name={}
+    for name in names:
+        rows=[m for m in moves if m.get("Name")==name]
+        assert len(rows)==1,name
+        by_name[name]=rows[0]
+    start,cool,follow=(by_name[n] for n in names)
+    clip=lambda m:Path(m.get("FileName")).stem.casefold()
+    assert clip(start)==clip(cool)=="laido_katana_spinning_slash_1"
+    assert clip(follow)=="laido_katana_spinning_slash_2"
+    assert (start.get("FirstFrame"),start.get("EndFrame"))==("2","24")
+    assert cool.get("FirstFrame")==follow.get("FirstFrame")=="25"
+    assert all(m.get("MidFrames")=="1" for m in (start,cool,follow))
+    assert all(m.find("./Events/AnimationEnd") is not None for m in (start,cool,follow))
+    assert cool.find("./Conditions/Operator/CurrentAnimation").attrib=={"Name":names[0]}
+    assert follow.find("./Conditions/Operator/CurrentAnimation").attrib=={"Player":"Enemy","Name":"LaidoKatanaSpinningSlashHit"}
+    assert int(follow.get("Priority"))==550>int(cool.get("Priority"))==450
+    assert {clip(start),clip(follow)}<=set(found)
+    motion_path=root/"assets/equipment/moves.json"
+    motion=read(motion_path)
+    family=motion["LaidoKatana"]
+    assert family["Spin"]["name"]==names[0] and family["Spin"]["clip"]==clip(start)
+    # No damage intervals in the original cooldown; do not repeat first
+    # phase's collision windows or invent a second strike.
+    assert not cool.findall(".//Attack")
+    assert not any(i.get("Name")=="Attack" for i in cool.findall("./Intervals/Interval"))
+    family["ItuSpinCooldown"]={"name":names[1],"clip":clip(cool),"types":["LaidoKatana"],
+        "action":"ItuSpinCooldown","priority":int(cool.get("Priority")),"intervals":[]}
+    timing=read(root/"assets/data/combat_timing.json")
+    assert all(n+"|"+clip(by_name[n]) in timing["moves"] for n in names), "original spin timing missing"
+    save(motion_path,motion)
+    report={"first":names[0],"cooldown":names[1],"follow":names[2],
+        "cooldown_current":names[0],"follow_enemy":"LaidoKatanaSpinningSlashHit",
+        "branches":[{"name":m.get("Name"),"priority":int(m.get("Priority")),
+            "clip":clip(m),"first":int(m.get("FirstFrame")),
+            "end":int(m.get("EndFrame","0")),"xml":ET.tostring(m,encoding="unicode")} for m in (start,cool,follow)],
+        "follow_runtime_enabled":False}
+    save(root/"assets/data/itu_spin_chain.json",report)
+    print("RF_ITU_SPIN_CHAIN",json.dumps({k:v for k,v in report.items() if k!="branches"}),flush=True)
+
 def import_itu(root):
     root=Path(root)
     raw_path=root/"analysis/native_transition_raw_frames.json"
@@ -371,6 +417,7 @@ def import_itu(root):
     save(clips_path,clips);save(phys_path,phys)
     (data_dir/"itu_child_frames.bin").write_bytes(child_payload)
     rig_report=build_itu_rig(root,found)
+    import_spin_chain(root,moves_bytes,found)
     manifest={"pack_sha256":PACK_SHA,"clips":report,"rig_geometry":rig_report,"missing":sorted(set(EXPECTED)-set(found)),
               "bundles":bundles,"errors":errors,"rig_binding_verified":False}
     save(data_dir/"itu_original_clips.json",manifest)
