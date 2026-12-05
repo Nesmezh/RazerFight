@@ -78,7 +78,8 @@ def special_trace(n,methods):
     # Preserve these obfuscated callers even if they have no Magic literal.
     exact_chain={0x325f68c,0x325e1a8,0x3260c6c,0x3470ba0,0x3470624,
         0x34eeeac,0x34eee70,0x34ec2e4,0x3143788,0x339d4ec,
-        0x311637c,0x33a20f8,0x33a1e38,0x306d724,0x306da00}
+        0x311637c,0x33a20f8,0x33a1e38,0x306d724,0x306da00,
+        0x307ce78,0x308311c,0x3083a74,0x3078a4c,0x3084968}
     chain_regions=[]
     for address in sorted(exact_chain):
         i=bisect.bisect_right(starts,address)
@@ -377,6 +378,11 @@ def special_trace(n,methods):
         0x3260cf0: "UpdateModel_Parameters child model dispatcher candidate",
         0x3267528: "static child model update dispatcher candidate",
         0x3260ae8: "child actor PlayAnimation dispatcher",
+        0x307ce78: "XML child model item constructor candidate",
+        0x308311c: "child model action handler candidate",
+        0x3083a74: "child model action query candidate",
+        0x3078a4c: "child model owner accessor candidate",
+        0x3084968: "child model callback candidate",
         0x33a1e38: "child actor model initialization",
         0x33a2f08: "child actor animation-controller assignment",
         0x347cda0: "animation controller model assignment",
@@ -531,12 +537,14 @@ def special_trace(n,methods):
             print("DOJO_SPECIAL_PRODUCER",json.dumps(row,ensure_ascii=True),flush=True)
     print("DOJO_SPECIAL_PRODUCER_CALLERS",json.dumps(producer_callers,ensure_ascii=True),flush=True)
     for row in chain_regions:
-        if int(row["address"],16) in {0x3470624,0x3470ba0,0x325e1a8,0x34eeeac,0x306d724,0x306da00}:
+        if int(row["address"],16) in {0x3470624,0x3470ba0,0x325e1a8,0x34eeeac,0x306d724,0x306da00,
+                                       0x307ce78,0x308311c,0x3083a74,0x3078a4c,0x3084968,
+                                       0x325f68c,0x33a1e38,0x33a2f08}:
             print("DOJO_SPECIAL_CHAIN",json.dumps(row,ensure_ascii=True),flush=True)
     print("DOJO_SPECIAL_DISPATCH",len(dojo_regions),"scene methods;",len(special_regions),"direct special callers;",len(chain_regions),"chain methods",flush=True)
     return {"projectile_animation":{"roots":animation_regions,"calls":animation_calls,"caller_regions":animation_callers,"exact_call_sites":animation_sites,
         "handoff_regions":handoff_regions,"verified_handoff_edges":verified_handoff,
         "ordered_node_list_callers":ordered_callers,"native_node_order":node_order_evidence,"rotation_constant":rotation_constant,
         "interpolation_producer_sites":producer_sites,
-        "limitations":["Native ordered node list, child-specific dispatch and active interval must be resolved from actual callers; candidate windows are not proof of execution."]},"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"edge_parser":edge_parser,"producer_regions":producer_regions,"producer_callers":producer_callers,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
+        "limitations":["Native XML child-node order and animation-controller list are verified; combat CreatePlayer dispatch and active interval remain unresolved."]},"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"edge_parser":edge_parser,"producer_regions":producer_regions,"producer_callers":producer_callers,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
         "Direct branches only. Indirect dispatch, special target eligibility and event execution remain unproven."]}
