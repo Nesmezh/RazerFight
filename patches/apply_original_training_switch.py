@@ -339,6 +339,113 @@ mod disciple_attack_cache_tests{
  }
 }
 '''
+def combat(s):
+ return s+r'''
+#[cfg(test)]
+mod disciple_live_contact_tests{
+ use super::*;
+ use crate::{assets::ClipDb,inventory::Weapon};
+ fn library()->Library{
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()}
+ }
+ fn trainee(sign:f32)->Actor{
+  let mut a=Actor::new(0.,sign,Weapon::Fists);
+  crate::equipment::equip(&mut a,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+  a.training_immortal=true;
+  a.training_move_perks=crate::original_training_descriptors::disciple_template().unwrap().perks;
+  a
+ }
+ #[test]
+ fn authored_intervals_match_live_collision_catalog(){
+  for m in Move::DISCIPLE_ATTACKS{
+   let mut a=trainee(1.);a.anim.set(m);
+   let name=m.disciple_name().unwrap();
+   let source=crate::original_training_descriptors::disciple_attacks(name).unwrap();
+   let rules=physics::attacks(&a);
+   assert_eq!(source.len(),rules.len(),"{name}");
+   for (original,actual) in source.iter().zip(rules){
+    assert_eq!(actual.attack_id,original.id);
+    assert_eq!((actual.start+1,actual.end+1),(original.first as usize,original.last as usize));
+    assert!((actual.damage-original.damage*100.).abs()<0.0001);
+    assert_eq!(actual.impulse,original.impulse);
+    assert_eq!(actual.reaction,original.hit);
+    assert_eq!(actual.edges.iter().map(String::as_str).collect::<Vec<_>>(),original.edges);
+    assert!(crate::original_edge_contact::verified_attack(name,a.clip(),&actual.attack_id,&actual.edges,actual.impulse),"{name} {}",actual.attack_id);
+   }
+  }
+ }
+ #[test]
+ fn live_native_clock_dispatches_every_disciple_attack_interval(){
+  let lib=library();
+  for m in Move::DISCIPLE_ATTACKS{
+   let mut a=trainee(1.);
+   for _ in 0..2{physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);}
+   a.anim.set(m);
+   let w=crate::combat_timing::window(&a,&lib).expect("source timing");a.anim.begin_source(w);
+   let count=physics::attacks(&a).len();
+   let mut seen=0u64;let mut previous=None;
+   for _ in 0..300{
+    let Some(c)=a.anim.clock.as_mut()else{break};
+    if c.done(){break}
+    c.advance(true);a.anim.tick=c.tick();
+    physics::prepare_event_step(&mut a,&lib);
+    let i=physics::native_event_index(&a).expect("source event index");
+    if let Some(old)=previous{assert!(i>=old,"{} event cursor",a.clip());}
+    previous=Some(i);
+    for w in windows(&a,true){
+     assert!(crate::original_event_dispatch::imported_active(i,w.attack.start,w.attack.end));
+     seen|=1u64<<w.index;
+    }
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    if physics::native_regular_finished(&a){break}
+   }
+   assert_eq!(seen,(1u64<<count)-1,"{} skipped source interval",a.clip());
+  }
+ }
+ #[test]
+ fn real_attack_edges_hit_and_each_interval_registers_only_once(){
+  let lib=library();
+  for m in Move::DISCIPLE_ATTACKS{
+   for sign in [1.,-1.]{
+    let mut a=trainee(sign);a.anim.set(m);
+    let rules=physics::attacks(&a);let count=rules.len();
+    let mut connected=0u64;
+    // Search authored attack frames against an actual standing fighter,
+    // not synthetic target capsules. Each interval must produce a hit
+    // somewhere in the tested distance envelope in either facing.
+    for (index,rule) in rules.iter().enumerate(){
+     'frames:for frame in rule.start..=rule.end{
+      a.anim.tick=(frame*2+1) as u32;
+      let active=windows(&a,false);
+      let active:Vec<_>=active.into_iter().filter(|w|w.index==index).collect();
+      if active.is_empty(){continue}
+      let p=snapshot(&a,&lib,&active);
+      for distance in (0..=500).step_by(10){
+       let mut b=Actor::new(sign*distance as f32,-sign,Weapon::Fists);
+       b.training_immortal=true;
+       let q=snapshot(&b,&lib,&[]);
+       let hits=detect(&a,&b,&active,&p,&p,&p,&q,&q,&q,false);
+       if let Some(hit)=hits.iter().find(|h|h.interval==index){
+        assert_eq!(hit.impulse,rule.impulse);
+        assert_eq!(hit.reaction,rule.reaction.as_str());
+        assert!(!hit.weapon,"unarmed source attack misclassified");
+        register(&mut a,hit);
+        assert!(windows(&a,false).iter().all(|w|w.index!=index));
+        connected|=1u64<<index;
+        break 'frames;
+       }
+      }
+     }
+    }
+    assert_eq!(connected,(1u64<<count)-1,"{} facing {sign} missing contact",a.clip());
+    assert_eq!(a.anim.hit_mask,connected);
+   }
+  }
+ }
+}
+'''
 def assets(s):
  return s+r'''
 #[cfg(test)]
@@ -413,7 +520,7 @@ pub(crate) fn audit_disciple_visual_slots(a:&Actor){
  }
 }
 '''
-PATCH={"src/core.rs":core,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
+PATCH={"src/core.rs":core,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 def apply(root):
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
