@@ -367,9 +367,14 @@ def special_trace(n,methods):
     # the exact list order; no indirect call is silently treated as resolved.
     node_order_callers = []
     node_order_targets = {
+        0x31fda78: "XML node-list iterator",
         0x31fde38: "XML node parser",
         0x31fd150: "model finalizer",
         0x3549e64: "alternate model parser",
+        0x325f68c: "CreatePlayer child-model constructor",
+        0x325e1a8: "ModelContainer child-model initialization",
+        0x33a1e38: "child actor model initialization",
+        0x33a2f08: "child actor animation-controller assignment",
         0x347cda0: "animation controller model assignment",
     }
     for target, label in node_order_targets.items():
@@ -392,12 +397,28 @@ def special_trace(n,methods):
                 "owner": hex(owner), "metadata": index.get(owner, []),
                 "context": context,
             })
+    parser_parent = next((row for row in node_order_callers
+                          if row["target"] == hex(0x31fde38)
+                          and row["owner"] == hex(0x31fda78)), None)
+    if parser_parent is None or not parser_parent["context"]:
+        raise ValueError("native XML node-list iterator callsite was not recovered")
+    parser_loop_instructions = (
+        "0x31fdbb0: ldur x11, [x10, #-8]",
+        "0x31fdbbc: subs x9, x9, #1",
+        "0x31fdbc0: add x10, x10, #0x10",
+        "0x31fdbc4: b.ne #0x31fdbb0",
+    )
+    for instruction in parser_loop_instructions:
+        if instruction not in parser_parent["context"]["assembly"]:
+            raise ValueError("native XML child traversal order changed")
     node_order_evidence = {
         "getter": "0x32b6434 -> [model+0x10]+0x28",
         "parser": "0x31fde38 assigns node index from list Count and appends node",
+        "source_order": "KMGJMADMHKN.DKOBGPECKLP traverses XmlNodeList forward (stride 0x10)",
         "controller": "0x347cda0 reads the same getter",
         "consumer": "0x34806ec reads the same list by integer index",
         "verified_instructions": list(node_list_instructions),
+        "verified_parser_loop": list(parser_loop_instructions),
         "direct_callers": node_order_callers,
     }
     print("DOJO_PROJECTILE_NODE_ORDER", json.dumps({
