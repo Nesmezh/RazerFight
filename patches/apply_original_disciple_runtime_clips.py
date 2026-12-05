@@ -10,7 +10,7 @@ No animation key is aliased to an unrelated clip.
 import hashlib,json,math,struct
 from pathlib import Path
 R=Path.cwd()
-NAMES={"Sweep":"sweep","DoubleSweep":"double_sweep","TitanLowKick":"titan_low_kick","DoubleJumpKick":"double_jump_kick",
+NAMES={"Sweep":"sweep","DoubleSweep":"double_sweep","TitanLowKick":"titan_low_kick","SuckerKick":"sucker_kick","DoubleJumpKick":"double_jump_kick",
        "TwoFootJumpKick":"two_foot_jump_kick","ElbowStrike":"elbow_strike",
        "BackFlipKick":"back_flip_kick","FrontFlip":"front_flip","BackFlip":"back_flip",
        "DoubleStepForward":"double_step_forward","BackHandflip":"back_handflip","DashBackwards":"dash_backwards",
@@ -104,6 +104,40 @@ for name,key in NAMES.items():
         assert [(e.get("Name"),e.get("Frame")) for e in move.findall("./Actions/Sound")]==[("snd_titan_attack1","3"),("snd_super_hit2","13")]
         assert len(frames)>23 and all(len(p)>=67 for p in frames)
         print("RF_TITAN_LOW_KICK_SOURCE",json.dumps({"frames":len(frames),"sha256":raw[key]["sha256"],"move":dict(move.attrib),"attack":dict(hit.attrib),"sounds":[dict(e.attrib) for e in move.findall("./Actions/Sound")]}),flush=True)
+    if name=="SuckerKick":
+        import xml.etree.ElementTree as ET
+        tree=ET.parse(R/"source_data/config/animations/moves.xml").getroot()
+        rows=[m for m in tree.findall("./Moves/Move") if m.get("Name")==name]
+        assert len(rows)==1,name
+        move=rows[0]
+        assert move.get("FileName")=="sucker_kick.bytes"
+        assert move.get("FirstFrame")=="2" and move.get("MidFrames")=="2"
+        assert move.get("Priority")=="165" and move.get("MirrorNode")=="NHeel_1"
+        assert [(k.get("Type"),k.get("PressType")) for k in move.findall("./Conditions//Key")]==[("Kick","Tap"),("Down","Hold")]
+        groups=move.findall("./Conditions/Operator")
+        distances=groups[0].findall("Distance")
+        assert groups[0].attrib=={"Type":"Or"} and len(distances)==6
+        assert [d.find("To").get("Part") for d in distances]==["NPivot","NTop","NKnee_1","NKnee_2","NHeel_1","NHeel_2"]
+        for d in distances:
+            assert d.attrib=={"Max":"110","Axis":"X"}
+            assert d.find("From").attrib=={"Player":"Me","Object":"Pivot"}
+            assert d.find("To").get("Player")=="Enemy" and d.find("To").get("Object")=="Nodes"
+        assert groups[1].attrib=={"Type":"Or"}
+        assert [e.attrib for e in groups[1].findall("CurrentAnimation")]==[{"Name":"Fall","Player":"Enemy"},{"Name":"Physical","Player":"Enemy"}]
+        assert move.find("./Intervals/Interval[@Name='Uninterrupt']").get("End")=="18"
+        assert move.find("./Intervals/Interval[@Type='Block']").get("Start")=="19"
+        assert move.find("./Intervals/Interval[@Name='Throwable']").get("Start")=="19"
+        hits=move.findall("./Intervals/Interval[@Type='Attack']")
+        assert len(hits)==1 and (hits[0].get("ID"),hits[0].get("Start"),hits[0].get("End"))==("17","8","9")
+        hit=hits[0]
+        assert [e.get("Name") for e in hit.findall("./AttackingParts/Edge")]==["EThigh_1","ECalf_1","EInstep_1","EToe_1","EFoot_1"]
+        assert hit.find("Damage").attrib=={"Value":"0.08"}
+        assert hit.find("Damage/Damage").attrib=={"Type":"UnarmedDamage"}
+        assert hit.find("Impulse").attrib=={"X":"245","Y":"0","Z":"245"}
+        assert hit.find("Hit").attrib=={"Name":"LowHeavy"}
+        assert [(e.get("Name"),e.get("Frame"),e.get("Voice")) for e in move.findall("./Actions/Sound")]==[("snd_m_pl_attack4","8","Male"),("snd_low_pl_attack4","8","MaleLow"),("snd_f_pl_attack4","8","Female"),("snd_swish5","9",None)]
+        assert len(frames)>19 and all(len(p)>=67 for p in frames)
+        print("RF_SUCKER_KICK_SOURCE",json.dumps({"frames":len(frames),"sha256":raw[key]["sha256"],"move":dict(move.attrib),"attack":dict(hit.attrib),"sounds":[dict(e.attrib) for e in move.findall("./Actions/Sound")]}),flush=True)
     # Keep any existing original rows only if all actual coordinates match.
     row={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,"offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
          "source":key+".bytes","armed":False}
