@@ -3369,6 +3369,56 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_eq!(source_double_sweep_regular_entry(&low),i>=13);
   }
  }
+ #[test]fn first_down_kick_routes_to_source_sweep_only_when_competitors_are_excluded(){
+  use crate::assets::ClipDb;
+  use crate::original_key_buffer::NativeKeyHistory;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for sign in [1.,-1.]{
+   let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+   let mut far=Actor::new(sign*400.,-sign,crate::inventory::Weapon::Fists);
+   let mut near=Actor::new(sign*50.,-sign,crate::inventory::Weapon::Fists);
+   for actor in [&mut a,&mut far,&mut near]{
+    crate::equipment::equip(actor,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+    actor.source_skeleton_compatible=Some(true);
+    for _ in 0..3{
+     animate(actor,Move::Idle,&lib);
+     physics::prepare_event_step(actor,&lib);
+     physics::advance(actor,true,&lib);physics::capture(actor,&lib);
+    }
+   }
+   let mut h=NativeKeyHistory::default();
+   h.press_event(5);let first=h.press_event(10).unwrap();
+   let mut c=Controls::default();c.down=true;c.kick=true;
+   // Locate a real sampled free pose before exercising the dispatcher.
+   let mut ready=false;
+   for _ in 0..180{
+    if source_player_advanced_candidates(&first,&a,Some(&far),Some(true)).is_some()&&
+       crate::combat_timing::may_change_free_move(&a,Move::Sweep){ready=true;break;}
+    animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+   }
+   assert!(ready,"no sampled free state for Sweep facing {sign}");
+   c.native_advanced_events.push(first.clone());
+   assert_ne!(player_control_action(&mut c,&a,Some(&near),Some(true),&lib),Move::Sweep);
+   c.native_advanced_events.push(first.clone());
+   assert_ne!(player_control_action(&mut c,&a,Some(&far),None,&lib),Move::Sweep);
+   c.native_advanced_events.push(first.clone());
+   a.source_skeleton_compatible=None;
+   assert_ne!(player_control_action(&mut c,&a,Some(&far),Some(true),&lib),Move::Sweep);
+   a.source_skeleton_compatible=Some(true);
+   c.native_advanced_events.push(first);
+   let chosen=player_control_action(&mut c,&a,Some(&far),Some(true),&lib);
+   assert_eq!(chosen,Move::Sweep,"unambiguous first tap at far distance facing {sign}");
+   assert!(c.native_advanced_events.is_empty());
+   animate(&mut a,chosen,&lib);
+   assert_eq!(a.anim.action,Move::Sweep);
+   assert_eq!(physics::source_move(&a),Some("Sweep"));
+   assert!(a.anim.source_clock().is_some());
+   assert_ne!(player_control_action(&mut c,&a,Some(&far),Some(true),&lib),Move::Sweep);
+  }
+ }
  #[test]fn distinct_sweep_uses_original_clip_and_attack_interval(){
   use crate::assets::ClipDb;
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
