@@ -1737,6 +1737,7 @@ def ui(s):
     matches!(p.0,ControlId::Magic)&&(f.home_target==crate::original_training_tick::HomeTarget::Rival||
     crate::special::can_cast(&f.actors[0]))));''')
 def preview(s):
+ s=rep(s,"if let Some(w)=equipment::weapon_model(a){w.append(f,out);}","if let Some(w)=equipment::weapon_model_for_frame(a,f){w.append(f,out);}")
  s=rep(s,"pub bag_image:Handle<Image>,","pub bag_image:Handle<Image>,pub(crate) home_target_offset:f32,pub(crate) home_target_visible:bool,pub(crate) home_pair_camera:Option<crate::original_training_tick::CameraPair>,")
  s=rep(s,"Preview{image,bag_image,","Preview{image,bag_image,home_target_offset:0.,home_target_visible:false,home_pair_camera:None,")
  s=rep(s,"if s.screen!=Screen::Home{preview.home_camera_nodes=None;preview.home_follow=None;return;}",
@@ -2433,6 +2434,37 @@ mod home_disciple_alignment_tests{
 '''
 def equipment(s):
  return s+r'''
+
+/// The shop preview already supplies all authored points, unlike the current
+/// live fighter Pose ([Vec3;67]). Select the alternate geometry only there
+/// when a full Itu frame is actually present. Keep the 67-node fallback.
+pub(crate) fn weapon_model_for_frame(a:&Actor,f:&Frame)->Option<&'static Geometry>{
+ if a.weapon.armed()&&a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&f.points.len()==75{
+  static EXTENDED:OnceLock<Geometry>=OnceLock::new();
+  return Some(EXTENDED.get_or_init(||serde_json::from_str(include_str!("../assets/data/itu_extended_geometry.json")).expect("verified Itu extended geometry")));
+ }
+ weapon_model(a)
+}
+#[cfg(test)]mod itu_extended_geometry_tests{
+ use super::*;
+ #[test]fn preview_uses_authored_extra_anchors_and_keeps_generic_fallback(){
+  let mut a=Actor::new(0.,1.,Weapon::Fists);
+  a.weapon=Weapon::Other;a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  add_clips(&mut db);
+  let frame=&db.clips["laido_katana_basic_slash_1"].frames[10];
+  assert_eq!(frame.points.len(),75);
+  let g=weapon_model_for_frame(&a,frame).unwrap();
+  assert_eq!(g.triangles.len(),1577);
+  let extra= g.vertices.iter().flatten().map(|(i,_)|*i).filter(|i|*i>=67).collect::<std::collections::BTreeSet<_>>();
+  assert_eq!(extra,(67..75).collect());
+  let mut mesh=vec![];g.append(frame,&mut mesh);
+  assert_eq!(mesh.len(),1577*3);
+  assert!(mesh.iter().flatten().all(|v|v.is_finite()));
+  let mut generic=frame.clone();generic.points.truncate(67);
+  assert!(std::ptr::eq(weapon_model_for_frame(&a,&generic).unwrap(),weapon_model(&a).unwrap()));
+ }
+}
 /// Compare the fixed training gear against list.xml, not against a guessed
 /// model key. Existing armor/head dispatch continues to select the mesh.
 pub(crate) fn audit_disciple_visual_slots(a:&Actor){

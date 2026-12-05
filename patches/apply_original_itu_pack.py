@@ -173,6 +173,124 @@ def collect(root,raw):
                 if name in EXPECTED and name not in found:accept(name,z.read(n),n)
     return found,sources,errors,bundles
 
+
+def build_itu_rig(root, found):
+    """Compile the alternate 75-node geometry from the original named macro graph.
+    Preserve the old 67-node model for generic moves and ragdoll. The candidate
+    order is validated by original idle positions and original model XML order;
+    it is not evidence that the live native animation buffer is already wired.
+    """
+    import ast, copy, sys
+    model_path=root/"source_data/equipment/mdl_weapon_itu_cosmic_katana.xml"
+    skeleton_path=root/"source_data/equipment/mdl_skeleton.xml"
+    model_bytes=model_path.read_bytes();skeleton_bytes=skeleton_path.read_bytes()
+    assert sha(model_bytes)=="c167cf3fb675ea509c3a556b0d80492a31e0dd4a40535b290ef1990cada50168"
+    assert sha(skeleton_bytes)=="c8e77fd9b5d3808b1c730d2f9d65e49c40470e5bbcf1af8f745d6c30a88e78fc"
+    model=ET.fromstring(model_bytes);skeleton=ET.fromstring(skeleton_bytes)
+    base=list(skeleton.find("Nodes"));nodes=list(model.find("Nodes"))
+    assert len(base)==67 and len(nodes)==1292
+    names=[n.tag for n in base]
+    extra=["kNode"+str(i) for i in range(1,5)]+["sNode"+str(i) for i in range(1,5)]
+    assert [n.tag for n in nodes[:8]]==extra
+    assert all(n.get("Type")=="MacroNode" and n.get("NodesCount")=="4" for n in nodes[:8])
+    weights=[]
+    for n in nodes[:8]:
+        children=[names.index(n.get("ChildNode"+str(i))) for i in range(1,5)]
+        assert children==[22,21,20,19],(n.tag,children)
+        weights.append([(j,float(n.get("LCC"+str(i+1)))) for i,j in enumerate(children)])
+    def raw_pose(clip,frame):
+        b=found[clip];offset=4
+        for i in range(EXPECTED[clip][0]):
+            marker,n=struct.unpack_from("<BI",b,offset);offset+=5
+            if i==frame:
+                assert n==75
+                return list(struct.iter_unpack("<fff",b[offset:offset+12*n]))
+            offset+=n*12
+        raise ValueError("invalid original frame")
+    def projected(p,w):
+        return tuple(sum(p[j][axis]*v for j,v in w) for axis in range(3))
+    def distance(a,b):
+        return math.sqrt(sum((x-y)**2 for x,y in zip(a,b)))
+    idle=raw_pose("laido_katana_idle",0)
+    error=max(distance(projected(idle,w),idle[67+i]) for i,w in enumerate(weights))
+    assert error<1.0,("candidate macro order does not match idle",error)
+    # The independent authored nodes are genuinely required in the draw phase.
+    attack=raw_pose("laido_katana_basic_slash_1",10)
+    displacement=max(distance(projected(attack,w),attack[67+i]) for i,w in enumerate(weights))
+    assert displacement>100.0,("no independently animated macro anchor",displacement)
+    # Reuse the versioned source geometry importer itself. Execute definitions
+    # and imports only (not its APK import entry point or top-level writes).
+    converter=root/"tools/import_equipment.py"
+    source=ast.parse(converter.read_text(encoding="utf-8"),filename=str(converter))
+    allowed=[]
+    for node in source.body:
+        if isinstance(node,(ast.Import,ast.ImportFrom,ast.FunctionDef,ast.ClassDef)):
+            allowed.append(node)
+        elif isinstance(node,(ast.Assign,ast.AnnAssign)):
+            try:ast.literal_eval(node.value)
+            except (ValueError,TypeError,SyntaxError):continue
+            allowed.append(node)
+    scope={"__file__":str(converter),"__name__":"itu_source_geometry"}
+    sys.path.insert(0,str(converter.parent))
+    try:exec(compile(ast.Module(body=allowed,type_ignores=[]),str(converter),"exec"),scope)
+    finally:sys.path.pop(0)
+    def get_geometry(value):
+        if isinstance(value,dict) and {"vertices","triangles","edges","capsules"}<=set(value):
+            return {k:value[k] for k in ("vertices","triangles","edges","capsules")}
+        if isinstance(value,(tuple,list)):
+            for v in value:
+                result=get_geometry(v)
+                if result is not None:return result
+        return None
+    convert=scope["geometry"]
+    old=get_geometry(convert(model_bytes,skeleton))
+    assert old is not None,"source converter geometry schema changed"
+    expected=read(root/"assets/equipment/geometry.json")["mdl_weapon_itu_cosmic_katana"]
+    # Confirm the existing converter and exact source topology before changing anchors.
+    assert json.loads(json.dumps(old))=={k:expected[k] for k in old},"baseline source geometry differs"
+    extended_skeleton=copy.deepcopy(skeleton)
+    extended_model=copy.deepcopy(model)
+    sknodes=extended_skeleton.find("Nodes");mnodes=extended_model.find("Nodes")
+    for n in list(mnodes)[:8]:
+        sknodes.append(copy.deepcopy(n))
+        mnodes.remove(n)
+    extended=get_geometry(convert(ET.tostring(extended_model,encoding="utf-8"),extended_skeleton))
+    assert extended is not None,"extended source geometry missing"
+    assert len(old["triangles"])==len(extended["triangles"])==1577
+    assert len(old["capsules"])==len(extended["capsules"])
+    assert set(old["edges"])==set(extended["edges"])
+    used={j for v in extended["vertices"] for j,w in v if w!=0.0}
+    assert used<=set(range(75)) and set(range(67,75))<=used,("incomplete extra anchors",sorted(used))
+    def flatten(vertex,extended_flag):
+        out=[0.0]*67
+        for j,w in vertex:
+            if j<67:out[j]+=w
+            else:
+                assert extended_flag and j<75
+                for i,k in weights[j-67]:out[i]+=w*k
+        return out
+    before=[flatten(v,False) for v in old["vertices"]]
+    after=[flatten(v,True) for v in extended["vertices"]]
+    def match(a,b):
+        assert max(abs(x-y) for x,y in zip(before[a],after[b]))<0.0002,("changed source LCC",a,b)
+    # The converter retains source figure order. Validate every triangle and
+    # named edge by collapsing the new anchors back through their original LCC.
+    for a,b in zip(old["triangles"],extended["triangles"]):
+        for i,j in zip(a,b):match(i,j)
+    for name,e in old["edges"].items():
+        for i,j in zip(e,extended["edges"][name]):match(i,j)
+    for a,b in zip(old["capsules"],extended["capsules"]):
+        match(a[0],b[0]);match(a[1],b[1]);assert a[2:]==b[2:]
+    save(root/"assets/data/itu_extended_geometry.json",extended)
+    report={"model_sha256":sha(model_bytes),"skeleton_sha256":sha(skeleton_bytes),
+            "candidate_node_order":dict(zip(extra,range(67,75))),
+            "idle_lcc_error":error,"attack_anchor_displacement":displacement,
+            "triangles":len(extended["triangles"]),"vertices":len(extended["vertices"]),
+            "extra_indices":sorted(used&set(range(67,75))),
+            "source_topology_verified":True,"live_native_binding_verified":False}
+    print("RF_ITU_EXTENDED_RIG",json.dumps(report,ensure_ascii=True),flush=True)
+    return report
+
 def import_itu(root):
     root=Path(root)
     raw_path=root/"analysis/native_transition_raw_frames.json"
@@ -229,7 +347,8 @@ def import_itu(root):
     save(raw_path,raw);save(depth_path,rd);depth_bin.write_bytes(zdata)
     save(clips_path,clips);save(phys_path,phys)
     (data_dir/"itu_child_frames.bin").write_bytes(child_payload)
-    manifest={"pack_sha256":PACK_SHA,"clips":report,"missing":sorted(set(EXPECTED)-set(found)),
+    rig_report=build_itu_rig(root,found)
+    manifest={"pack_sha256":PACK_SHA,"clips":report,"rig_geometry":rig_report,"missing":sorted(set(EXPECTED)-set(found)),
               "bundles":bundles,"errors":errors,"rig_binding_verified":False}
     save(data_dir/"itu_original_clips.json",manifest)
     print("RF_ITU_IMPORT",json.dumps(manifest,ensure_ascii=True),flush=True)
