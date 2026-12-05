@@ -65,6 +65,9 @@ def extract(z):
     # BOTH original Move name and byte clip. Shared clips are not aliases.
     # This is deliberately a local-row catalogue, not expanded templates.
     animation_context_rows=[]
+    # Preserve named animation declarations verbatim; duplicates and
+    # nontrivial declarations remain explicit, not flattened heuristically.
+    animation_template_rows=[record(n) for n in moves_tree.iter("Template") if n.get("Name")]
     for move in moves_tree.findall("./Moves/Move"):
         name=move.get("Name")
         clip=Path(move.get("FileName","")).stem.lower()
@@ -115,7 +118,7 @@ def extract(z):
                 refs.append({"rule":n.tag,"attribute":key,"id":val,"source_item":weapon_items[val]})
     return {"stage_sha256":STAGES_SHA,"item_sha256":ITEMS_SHA,
             "zone":record(zones[0]),"battle_attributes":dict(battle.attrib),
-            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,"disciple_templates":chain,"disciple_perk_moves":moves,"player_perk_levels":player_perk_levels,"disciple_move_definitions":definitions,"disciple_move_requirements":requirements,"animation_context_rows":animation_context_rows,
+            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,"disciple_templates":chain,"disciple_perk_moves":moves,"player_perk_levels":player_perk_levels,"disciple_move_definitions":definitions,"disciple_move_requirements":requirements,"animation_context_rows":animation_context_rows,"animation_template_rows":animation_template_rows,
             "explicit_weapon_references":refs,"disciple_source_items":visual_items,
             "limitations":["Weapon references alone do not prove eligibility or RNG. Preserve rule order, attributes, and nested branches."]}
 
@@ -815,6 +818,26 @@ pub struct SourceLocalAnimationState{
  pub name:&'static str,pub clip:&'static str,pub tags:Vec<&'static str>,
  pub semi_uninterrupt:bool,pub uninterrupt:bool,
 }
+/// A negative XML membership result is only supported for a fully
+/// resolved set of flat named declarations. Positive direct membership
+/// does not depend on resolving unrelated template names.
+/// Nontrivial template bodies and duplicate declarations are deliberately
+/// left unknown until native template expansion is recovered.
+fn flat_template_membership(name:&str,tags:&[&str],wanted:&str,rows:&[TrainingRule])->Option<bool>{
+ if name==wanted||tags.contains(&wanted){return Some(true)}
+ for tag in tags{
+  let mut matches=rows.iter().filter(|r|r.attr("Name")==Some(*tag));
+  let row=matches.next()?;
+  if matches.next().is_some()||row.attributes.iter().any(|(key,_)|*key!="Name")||
+     !row.children.is_empty()||!row.text.is_empty(){return None}
+ }
+ Some(false)
+}
+/// Source XML membership only, not a proof of native CurrentAnimation
+/// semantics or the identity of a currently physical actor.
+pub fn source_flat_animation_membership(state:&SourceLocalAnimationState,wanted:&str)->Option<bool>{
+ flat_template_membership(state.name,&state.tags,wanted,SOURCE_ANIMATION_TEMPLATE_ROWS)
+}
 fn source_animation_row(name:&str,clip:&str)->Option<&'static TrainingRule>{
  let mut rows=SOURCE_ANIMATION_CONTEXT_ROWS.iter()
    .filter(|r|r.attr("Name")==Some(name)&&r.attr("Clip")==Some(clip));
@@ -860,6 +883,22 @@ pub fn source_local_animation_state(name:&str,clip:&str,index:i32,first:i32,last
 #[cfg(test)]
 mod local_animation_context_tests{
  use super::*;
+ #[test]fn flat_source_membership_preserves_positive_and_unknown_results(){
+  let state=source_local_animation_state("Sweep","sweep",2,2,23).unwrap();
+  assert_eq!(source_flat_animation_membership(&state,"Sweep"),Some(true));
+  assert_eq!(source_flat_animation_membership(&state,"Down"),Some(true));
+  assert_eq!(flat_template_membership("Other",&["__missing_template__"],"Fall",SOURCE_ANIMATION_TEMPLATE_ROWS),None);
+  assert_eq!(flat_template_membership("Other",&["__missing_template__","Physical"],"Physical",SOURCE_ANIMATION_TEMPLATE_ROWS),Some(true));
+  assert_eq!(flat_template_membership("Other",&[],"Physical",SOURCE_ANIMATION_TEMPLATE_ROWS),Some(false));
+ }
+ #[test]fn source_fall_physical_template_declarations_are_preserved(){
+  for name in ["Fall","Physical"]{
+   assert!(SOURCE_ANIMATION_TEMPLATE_ROWS.iter().any(|r|r.attr("Name")==Some(name))||
+    SOURCE_ANIMATION_CONTEXT_ROWS.iter().any(|r|r.attr("Name")==Some(name)||
+     r.attr("Template").is_some_and(|t|t.split('|').any(|v|v==name))),
+    "missing original state {name}");
+  }
+ }
  #[test]fn source_context_requires_exact_name_clip_and_valid_frame(){
   let state=source_local_animation_state("DoubleSweep","double_sweep",2,2,80).unwrap();
   assert!(state.tags.contains(&"3key")&&state.tags.contains(&"Down"));
@@ -1121,5 +1160,6 @@ def write(z,dest,src=None):
         text+="pub static SOURCE_PLAYER_PERK_LEVELS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["player_perk_levels"])+"];\n"
         text+="pub static DISCIPLE_SOURCE_MOVES:&[TrainingRule]=&["+ ",\n".join(rust_node(n["record"]) for n in data["disciple_move_definitions"])+"];\n"
         text+="pub static SOURCE_ANIMATION_CONTEXT_ROWS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["animation_context_rows"])+"];\n"
+        text+="pub static SOURCE_ANIMATION_TEMPLATE_ROWS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["animation_template_rows"])+"];\n"
         Path(src).write_text(text,encoding="utf-8")
     return data
