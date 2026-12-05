@@ -375,7 +375,8 @@ pub enum DownKickSelection{None,Unique(DownKickCandidate),Unresolved}
 /// Verified native group insertion (0x34709d0, audit 47579080106):
 /// compare against the first member, reject a lower value, clear on
 /// a higher value, append on equality. Preserve insertion order.
-/// The XML field binding and final player tie choice remain unverified.
+/// XML Priority is stored at +0x34 by 0x3346df8 (audit 47579459399).
+/// Final player tie choice and group assignment remain unverified.
 fn insert_native_max_group<T>(group:&mut Vec<(T,i32)>,candidate:T,value:i32){
     let previous=group.first().map_or(0,|(_,v)|*v);
     if value<previous{return}
@@ -442,6 +443,44 @@ mod down_kick_predicate_tests{
         assert_eq!(source_down_kick_selection(&rows),Unique(SuckerKick));
         rows[0].1=Some(false);rows[1].1=Some(false);
         assert_eq!(source_down_kick_selection(&rows),Unique(LowKick));
+    }
+    #[test]fn down_kick_group_exhaustive_tristate_and_xml_order(){
+        let candidates=[Sweep,DoubleSweep,LowKick,TitanLowKick,SuckerKick];
+        let priorities=[120,130,160,160,165];
+        let states=[Some(false),Some(true),None];
+        // Independent expected result from the five original XML values.
+        // Cover every predicate combination and every registration order.
+        fn permute(rows:&mut [(DownKickCandidate,Option<bool>);5],i:usize,
+                   expected:DownKickSelection){
+            if i==rows.len(){
+                assert_eq!(source_down_kick_selection(rows),expected,"{rows:?}");
+                return
+            }
+            for j in i..rows.len(){
+                rows.swap(i,j);
+                permute(rows,i+1,expected);
+                rows.swap(i,j);
+            }
+        }
+        for code in 0..243usize{
+            let mut n=code;
+            let mut rows=candidates.map(|a|(a,Some(false)));
+            for row in &mut rows{
+                row.1=states[n%3];n/=3;
+            }
+            let best=(0..5).filter(|&i|rows[i].1==Some(true)).map(|i|priorities[i]).max();
+            let expected=match best{
+                None if rows.iter().all(|r|r.1==Some(false))=>DownKickSelection::None,
+                None=>Unresolved,
+                Some(p)=>{
+                    let winners:Vec<_>=(0..5).filter(|&i|priorities[i]==p&&rows[i].1==Some(true)).collect();
+                    if winners.len()!=1||(0..5).any(|i|priorities[i]>=p&&rows[i].1.is_none()){
+                        Unresolved
+                    }else{Unique(candidates[winners[0]])}
+                }
+            };
+            permute(&mut rows,0,expected);
+        }
     }
     #[test]fn native_down_kick_distance_priority_and_unknown_enemy_membership(){
         let mut c=context(&[],&["PERK_DOUBLE_SWEEP"]);
