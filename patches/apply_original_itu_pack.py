@@ -260,7 +260,12 @@ def build_itu_rig(root, found):
     assert len(old["capsules"])==len(extended["capsules"])
     assert set(old["edges"])==set(extended["edges"])
     used={j for v in extended["vertices"] for j,w in v if w!=0.0}
-    assert used<=set(range(75)) and set(range(67,75))<=used,("incomplete extra anchors",sorted(used))
+    # The pinned 1577-figure model conversion uses kNode1..4. The other
+    # four coordinates remain in the original pose buffer; do not require
+    # them to appear in the rendered vertex weights or fabricate geometry.
+    used_extra=used&set(range(67,75))
+    assert used<=set(range(75)) and used_extra==set(range(67,71)),("unexpected source anchor set",sorted(used))
+    source_macro_references={name:sum(v==name for e in nodes[8:] for k,v in e.attrib.items() if k.startswith("ChildNode")) for name in extra}
     def flatten(vertex,extended_flag):
         out=[0.0]*67
         for j,w in vertex:
@@ -286,7 +291,8 @@ def build_itu_rig(root, found):
             "candidate_node_order":dict(zip(extra,range(67,75))),
             "idle_lcc_error":error,"attack_anchor_displacement":displacement,
             "triangles":len(extended["triangles"]),"vertices":len(extended["vertices"]),
-            "extra_indices":sorted(used&set(range(67,75))),
+            "extra_indices":sorted(used_extra),"unreferenced_extended_indices":sorted(set(range(67,75))-used_extra),
+            "source_macro_references":source_macro_references,
             "source_topology_verified":True,"live_native_binding_verified":False}
     print("RF_ITU_EXTENDED_RIG",json.dumps(report,ensure_ascii=True),flush=True)
     return report

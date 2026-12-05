@@ -2569,8 +2569,8 @@ pub(crate) fn weapon_model_for_frame(a:&Actor,f:&Frame)->Option<&'static Geometr
   assert_eq!(frame.points.len(),75);
   let g=weapon_model_for_frame(&a,frame).unwrap();
   assert_eq!(g.triangles.len(),1577);
-  let extra= g.vertices.iter().flatten().map(|(i,_)|*i).filter(|i|*i>=67).collect::<std::collections::BTreeSet<_>>();
-  assert_eq!(extra,(67..75).collect());
+  let extra=g.vertices.iter().flatten().filter(|(_,w)|*w!=0.).map(|(i,_)|*i).filter(|i|*i>=67).collect::<std::collections::BTreeSet<_>>();
+  assert_eq!(extra,(67..71).collect());
   let mut mesh=vec![];g.append(frame,&mut mesh);
   assert_eq!(mesh.len(),1577*3);
   assert!(mesh.iter().flatten().all(|v|v.is_finite()));
@@ -2927,6 +2927,9 @@ def preflight():
  assert "let [left,right]=flex_arena_limits(pose,bounds);" in composed
  assert "p.x=p.x.clamp(left,right);" in composed
  assert "p.x.clamp(left+margin,right-margin)" not in composed
+ # Verify late extended-pose edits still match the original base physics overlay.
+ itu=itu_physics(data["src/physics.rs"]["content"])
+ assert "itu_previous=std::mem::replace" in itu and "append_itu_frame(&mut frame" in itu
  print("Home target core/input/HUD/flex preflight passed; full game compile not verified")
 if __name__=="__main__":
  if "--preflight" in sys.argv:preflight()
