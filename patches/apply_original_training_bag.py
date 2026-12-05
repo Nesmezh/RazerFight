@@ -30,7 +30,7 @@ def preview(s):
  s=rep(s,"mut cameras:Query<&mut Camera,With<PreviewCamera>>","mut cameras:Query<&mut Camera,(With<PreviewCamera>,Without<HomeBagCamera>)>")
  return s+r'''
 #[derive(Component)]pub(crate) struct HomeBagCamera;
-#[derive(Component)]struct HomeBagMesh;
+#[derive(Component)]pub(crate) struct HomeBagMesh;
 pub(crate) fn render_home_bag(s:Res<Session>,f:Res<crate::core::Fight>,mut camera:Query<&mut Camera,With<HomeBagCamera>>,
  mut q:Query<(&Mesh2d,&mut Visibility),With<HomeBagMesh>>,mut meshes:ResMut<Assets<Mesh>>){
  let geometry=if s.screen==Screen::Home&&f.home_player_active&&f.ready{f.home_bag.as_ref().and_then(|b|b.geometry())}else{None};

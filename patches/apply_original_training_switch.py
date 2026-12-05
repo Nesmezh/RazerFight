@@ -271,6 +271,74 @@ pub(crate) fn update_training_toggle(
 '''
  return s
 
+def animation(s):
+ s=rep(s,"Double, Super }","Double, Super, DoubleSweep, DoubleJumpKick, TwoFootJumpKick, ElbowStrike, BackFlipKick }")
+ s=rep(s,"Self::HighKick|Self::JumpKick)}","Self::HighKick|Self::JumpKick|Self::DoubleSweep|Self::DoubleJumpKick|Self::TwoFootJumpKick|Self::ElbowStrike|Self::BackFlipKick)}")
+ s=rep(s,"use Move::*;match (self,w.armed()) {","use Move::*;match (self,w.armed()) {\n            (DoubleSweep,_)=>\"double_sweep\",(DoubleJumpKick,_)=>\"double_jump_kick\",(TwoFootJumpKick,_)=>\"two_foot_jump_kick\",(ElbowStrike,_)=>\"elbow_strike\",(BackFlipKick,_)=>\"back_flip_kick\",")
+ return s+r'''
+impl Move{
+ pub(crate) const DISCIPLE_ATTACKS:[Self;5]=[Self::DoubleSweep,Self::DoubleJumpKick,Self::TwoFootJumpKick,Self::ElbowStrike,Self::BackFlipKick];
+ pub(crate) fn disciple_name(self)->Option<&'static str>{
+  match self{
+   Self::DoubleSweep=>Some("DoubleSweep"),Self::DoubleJumpKick=>Some("DoubleJumpKick"),
+   Self::TwoFootJumpKick=>Some("TwoFootJumpKick"),Self::ElbowStrike=>Some("ElbowStrike"),
+   Self::BackFlipKick=>Some("BackFlipKick"),_=>None,
+  }
+ }
+}
+'''
+def ai(s):
+ s=rep(s,"key:Option<(Weapon,String,String,String)>","key:Option<(Weapon,String,String,String,Vec<String>,bool)>")
+ s=rep(s,"k.3==a.helm_id){return;}","k.3==a.helm_id&&k.4==a.training_move_perks&&k.5==a.training_immortal){return;}")
+ s=rep(s,"a.helm_id.clone()));self.attacks.clear();","a.helm_id.clone(),a.training_move_perks.clone(),a.training_immortal));self.attacks.clear();")
+ s=rep(s,"  for action in ATTACKS{",r'''  for action in ATTACKS.into_iter().chain(Move::DISCIPLE_ATTACKS){
+   if let Some(name)=action.disciple_name(){
+    if !disciple_candidate(a,name){continue;}
+   }''')
+ s=rep(s,"  let (begin,mid,root)=state.own.timing(*m);",r'''  if let Some(name)=m.disciple_name(){
+   // Original Tactics distance selector: own Pivot to enemy NPivot.
+   let Some((lo,hi))=crate::original_training_descriptors::disciple_attack_range(name)else{continue;};
+   let distance=(a.x-conditions.ep[18].x).abs();
+   if !distance.is_finite()||distance<lo||distance>hi||!disciple_candidate(a,name){continue;}
+  }
+  let (begin,mid,root)=state.own.timing(*m);''')
+ s=rep(s,"let explicit=equipment::motion(a,m).map(|m|weight(p,&m.name,c,\"\")).unwrap_or(0.);","let explicit=m.disciple_name().map(|name|weight(p,name,c,\"\")).or_else(||equipment::motion(a,m).map(|m|weight(p,&m.name,c,\"\"))).unwrap_or(0.);")
+ return s+r'''
+// Only the specific training opponent receives these authored move perks.
+// Current port's AI scores and collision prediction remain approximations.
+fn disciple_candidate(a:&Actor,name:&str)->bool{
+ a.training_immortal&&crate::original_training_descriptors::disciple_move_enabled(&a.training_move_perks,name)&&
+ (name=="ElbowStrike"||a.armor_id!="BODY_GATEKEEPER")
+}
+#[cfg(test)]
+mod disciple_attack_cache_tests{
+ use super::*;
+ use crate::assets::ClipDb;
+ use bevy::prelude::Handle;
+ #[test]fn disciple_only_cache_contains_five_real_source_attacks(){
+  let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let mut a=Actor::new(0.,1.,Weapon::Fists);
+  crate::equipment::equip(&mut a,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+  let mut cache=Cache::default();
+  cache.refresh(&a,&lib);
+  assert!(Move::DISCIPLE_ATTACKS.iter().all(|m|cache.samples(*m).is_empty()));
+  a.training_immortal=true;
+  a.training_move_perks=crate::original_training_descriptors::disciple_template().unwrap().perks;
+  cache.refresh(&a,&lib);
+  for m in Move::DISCIPLE_ATTACKS{
+   let name=m.disciple_name().unwrap();
+   a.anim.set(m);
+   assert_eq!(physics::source_move(&a),Some(name));
+   assert!(!physics::attacks(&a).is_empty());
+   assert!(!cache.samples(m).is_empty(),"{name}");
+  }
+  a.training_move_perks.clear();
+  cache.refresh(&a,&lib);
+  assert!(Move::DISCIPLE_ATTACKS.iter().all(|m|cache.samples(*m).is_empty()));
+ }
+}
+'''
 def assets(s):
  return s+r'''
 #[cfg(test)]
@@ -345,7 +413,7 @@ pub(crate) fn audit_disciple_visual_slots(a:&Actor){
  }
 }
 '''
-PATCH={"src/core.rs":core,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
+PATCH={"src/core.rs":core,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 def apply(root):
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}

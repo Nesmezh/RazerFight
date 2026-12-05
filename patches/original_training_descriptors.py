@@ -492,6 +492,33 @@ mod source_attack_tests{
   assert_eq!((a[0].damage,a[1].damage),(0.08,0.06));
  }
 }
+
+/// Read the exact authored AI horizontal-distance rule. Reject unknown
+/// selector layouts instead of manufacturing a range.
+pub fn disciple_attack_range(name:&str)->Option<(f32,f32)>{
+ let row=disciple_source_move(name)?;
+ let rule=row.children.iter().find(|r|r.tag=="Tactics")?.children.iter().find(|r|r.tag=="Conditions")?;
+ if rule.children.len()!=1{return None;}
+ let d=rule.children.first()?;
+ if d.tag!="Distance"||d.attr("Axis")!=Some("X"){return None;}
+ let from=d.children.iter().find(|r|r.tag=="From")?;
+ let to=d.children.iter().find(|r|r.tag=="To")?;
+ if from.attr("Player")!=Some("Me")||from.attr("Object")!=Some("Pivot")||
+  to.attr("Player")!=Some("Enemy")||to.attr("Object")!=Some("Nodes")||to.attr("Part")!=Some("NPivot"){return None;}
+ let lo=d.attr("Min")?.parse::<f32>().ok()?;
+ let hi=d.attr("Max")?.parse::<f32>().ok()?;
+ (lo.is_finite()&&hi.is_finite()&&lo<=hi).then_some((lo,hi))
+}
+#[cfg(test)]
+mod move_range_tests{
+ use super::*;
+ #[test]fn ranges_are_exact_authored_pivot_conditions(){
+  for (n,lo,hi) in [("DoubleSweep",100.,500.),("DoubleJumpKick",0.,400.),("TwoFootJumpKick",100.,450.),("ElbowStrike",0.,300.),("BackFlipKick",50.,350.)]{
+   assert_eq!(disciple_attack_range(n),Some((lo,hi)));
+  }
+  assert!(disciple_attack_range("Unknown").is_none());
+ }
+}
 '''
 def write(z,dest,src=None):
     data=extract(z)
