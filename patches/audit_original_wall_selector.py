@@ -1028,6 +1028,94 @@ for name in sorted(allowed):
             declaration=dump[m.start():end+2]
             fields=[line.strip() for line in declaration.splitlines() if re.search(r"// 0x[0-9A-Fa-f]+$",line)]
             emit("FIELDS",{"name":name,"fields":fields[:100]})
+# Equal-priority investigation: separate dependency registration from the
+# actual player winner. The previous native audit proved the following
+# strict comparison of two ObscuredInt fields, but not their XML meaning
+# or the final equal-priority winner.
+registration = body(0x333de9c)
+assert registration and registration["sha256"] == "13adda67e6c360fee6ea62ec8727aab35300a8fd84c7e0a6c9f6e0e6b5908653"
+for instruction in ("0x333dfe8: ldur x0, [x19, #0x34]",
+                    "0x333e000: ldur x0, [x21, #0x34]",
+                    "0x333e010: cmp w22, w0",
+                    "0x333e014: b.ge #0x333dfd4",
+                    "0x333e0c0: bl #0x328ec08",
+                    "0x333e1c4: str x21, [x8, #0x20]!"):
+    assert instruction in registration["instructions"], instruction
+emit("PRIORITY_REGISTRATION_EVIDENCE", {
+    "address":registration["address"],"sha256":registration["sha256"],
+    "field_offset":"0x34","equal_field_skips_dependency":True,
+    "field_is_xml_priority_verified":False,"player_winner_verified":False})
+# Map the exact Priority literal in only the move definition class.
+# A literal reference is not sufficient: emit the corresponding method
+# so the conversion and field store can be traced in the next audit.
+def priority_literal_refs(addr, raw):
+    ops=list(cs.disasm(raw,addr))
+    refs=[]
+    for i,op in enumerate(ops):
+        if op.mnemonic!="adrp":continue
+        parts=op.op_str.split(", ")
+        if len(parts)!=2 or not parts[1].startswith("#0x"):continue
+        register,page=parts[0],int(parts[1][1:],16)
+        for follow in ops[i+1:i+13]:
+            match=re.fullmatch(r"x[0-9]+, \["+re.escape(register)+r"(?:, #(0x[0-9a-f]+|[0-9]+))?\]",follow.op_str)
+            if follow.mnemonic!="ldr" or not match:continue
+            slot=page+int(match.group(1) or "0",0)
+            literal=resolve_literal(slot)
+            if literal["value"]=="Priority":
+                refs.append({"pc":hex(follow.address),"slot":hex(slot)})
+    return refs
+priority_methods=[]
+for addr in starts:
+    if not any(cls=="IADCIOMJMEI" for cls,_ in methods[addr]):continue
+    index=bisect.bisect_right(starts,addr)
+    if index==len(starts):continue
+    size=starts[index]-addr
+    if not 0<size<=16384 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    refs=priority_literal_refs(addr,raw)
+    if refs:
+        priority_methods.append(addr)
+        if len(priority_methods)<=6:
+            record=body(addr)
+            if record:emit("PRIORITY_XML_FIELD_BODY",dict(record,literal_refs=refs))
+# Exact inbound edges to dependency registration, key-condition extraction
+# and queue insertion. No recursive repository or native call graph traversal.
+priority_targets={0x333de9c,0x33f1ebc,0x33a2f08}
+priority_inbound=defaultdict(list)
+priority_counts=defaultdict(int)
+for off,va,length in segments:
+    for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+length-length%4])):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=va+i*4
+        target=pc+imm*4
+        if target not in priority_targets:continue
+        k=bisect.bisect_right(starts,pc)-1
+        if k<0:continue
+        owner=starts[k]
+        priority_counts[target]+=1
+        if len(priority_inbound[target])<30:
+            priority_inbound[target].append({"pc":hex(pc),"owner":hex(owner),"metadata":methods[owner]})
+for target in sorted(priority_targets):
+    emit("PRIORITY_INBOUND",{"target":hex(target),"count":priority_counts[target],"sites":priority_inbound[target]})
+# Inspect only direct registration callers and common actor/controller
+# callers of the condition extraction and queue functions.
+priority_owners=defaultdict(set)
+for target,sites in priority_inbound.items():
+    for site in sites:
+        priority_owners[int(site["owner"],16)].add(target)
+ranked=sorted((a for a,t in priority_owners.items()
+               if 0x333de9c in t or (0x33a2f08 in t and 0x33f1ebc in t)),
+              key=lambda a:(0x333de9c not in priority_owners[a],a))
+for addr in ranked[:8]:
+    record=body(addr)
+    if record:
+        emit("PRIORITY_CALLER_BODY",dict(record,targets=[hex(t) for t in sorted(priority_owners[addr])]))
+emit("PRIORITY_INVESTIGATION_SCOPE",{"xml_literal_methods":len(priority_methods),
+     "caller_candidates":len(ranked),"caller_body_limit":8,
+     "equal_priority_verified":False,"player_selection_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
