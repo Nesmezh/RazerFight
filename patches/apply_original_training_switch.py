@@ -1570,6 +1570,30 @@ impl Profile{
   let Some(record)=crate::original_training_descriptors::source_new_perk_choice(&self.source_perk_choices,name,source_index)else{return false};
   self.source_perk_choices.push(record);true
  }
+ /// Native 0x307abdc reads EFPINIIBPLJ.HEJCJGECODL (+0x1f8).
+ /// Audit 47566222164: 0x307ce78 loads XML attribute Level via
+ /// 0x3036500 (default 0), then calls 0x307a98c; the latter writes
+ /// the ObscuredInt and persists the same Level key (slot 0x40b47d8).
+ /// The Rust profile stores the decoded level, not the obscured bytes.
+ /// An explicit override wins even when it is zero or negative.
+ pub(crate) fn source_profile_perk_threshold(&self,override_value:Option<i32>)->i32{
+  crate::original_training_descriptors::source_perk_threshold(
+   override_value,i32::try_from(self.level).ok())
+ }
+ /// Profile-side commit for an explicit selected Level-group perk.
+ /// The UI/controller must supply its real selected row state and
+ /// coroutine status; this function never manufactures either one.
+ /// 0x30506a4 reads the selected row's +0x1c index, not profile.level.
+ /// No implicit grant and no fabricated selection of non-Level groups.
+ pub(crate) fn try_improve_source_level_perk(&mut self,name:&str,source_index:i32,
+  row_state:i32,coroutine_active:bool,override_value:Option<i32>)->bool{
+  use crate::original_training_descriptors as source;
+  if !source::source_can_start_perk_improve(!name.is_empty(),coroutine_active)||
+     !source::source_player_level_declares_perk(source_index,name)||
+     !source::source_has_available_perk(&[(row_state,source_index)],
+       self.source_profile_perk_threshold(override_value)){return false}
+  self.record_source_perk_choice(name,source_index)
+ }
  /// Current catalog projection only: explicit saved choices, not level.
  pub(crate) fn source_perk_is_recorded(&self,name:&str)->bool{
   self.source_perk_choices.iter().any(|(id,_)|id==name)||
@@ -1621,6 +1645,28 @@ mod acquired_profile_order_tests{
   assert!(!p.record_source_move_perk("DoubleSweep"));
   p.owned_source_move_perks.push("UNKNOWN".into());
   let restored:Profile=serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+  assert_eq!(restored.verified_source_move_perks(),["PERK_DOUBLE_SWEEP"]);
+ }
+ #[test]fn native_level_threshold_and_explicit_improve_commit(){
+  let mut p:Profile=serde_json::from_str(r#"{"owned":{}}"#).unwrap();
+  p.level=1;
+  assert_eq!(p.source_profile_perk_threshold(None),1);
+  assert!(!p.try_improve_source_level_perk("PERK_DOUBLE_SWEEP",2,0,false,None));
+  p.level=2;
+  assert_eq!(p.source_profile_perk_threshold(None),2);
+  assert_eq!(p.source_profile_perk_threshold(Some(0)),0);
+  assert_eq!(p.source_profile_perk_threshold(Some(-1)),-1);
+  assert!(p.verified_source_move_perks().is_empty());
+  assert!(!p.try_improve_source_level_perk("PERK_DOUBLE_SWEEP",2,0,false,Some(0)));
+  assert!(!p.try_improve_source_level_perk("PERK_DOUBLE_SWEEP",2,0,true,None));
+  assert!(!p.try_improve_source_level_perk("PERK_DOUBLE_SWEEP",2,1,false,None));
+  assert!(!p.try_improve_source_level_perk("PERK_DOUBLE_SWEEP",2,2,false,None));
+  assert!(!p.try_improve_source_level_perk("PERK_ELBOW_STRIKE",2,0,false,None));
+  assert!(!p.try_improve_source_level_perk("PERK_DOUBLE_SWEEP",1,0,false,None));
+  assert!(p.try_improve_source_level_perk("PERK_DOUBLE_SWEEP",2,0,false,None));
+  assert!(!p.try_improve_source_level_perk("PERK_DOUBLE_SWEEP",2,0,false,None));
+  let restored:Profile=serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+  assert_eq!(restored.source_perk_choices,vec![("PERK_DOUBLE_SWEEP".into(),2)]);
   assert_eq!(restored.verified_source_move_perks(),["PERK_DOUBLE_SWEEP"]);
  }
  #[test]fn native_choice_records_roundtrip_and_expose_only_known_move_perks(){
@@ -1707,7 +1753,8 @@ mod home_target_lifetime_tests{
  use super::*;
  #[test]fn source_move_perks_follow_player_through_both_round_initializers(){
   let content=Content::load();let mut profile=Profile::default();
-  assert!(profile.record_source_perk_choice("PERK_DOUBLE_SWEEP",2));
+  profile.level=2;
+  assert!(profile.try_improve_source_level_perk("PERK_DOUBLE_SWEEP",2,0,false,None));
   let mut session=Session::default();session.mode="Duel".into();
   let mut f=Fight::default();let mut controls=crate::input::Controls::default();
   round(&mut session,&profile,&content,&mut f,&mut controls);
