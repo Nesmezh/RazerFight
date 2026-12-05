@@ -1736,6 +1736,113 @@ def ui(s):
     !p.1&&(matches!(p.0,ControlId::Joystick|ControlId::Punch|ControlId::Kick|ControlId::Ranged)||
     matches!(p.0,ControlId::Magic)&&(f.home_target==crate::original_training_tick::HomeTarget::Rival||
     crate::special::can_cast(&f.actors[0]))));''')
+def itu_physics(s):
+ # Do not change the standard rig length used by ragdoll, cloth or throws.
+ s=rep(s,"pub struct MotionState{","pub struct MotionState{itu_last:Option<[Vec3;8]>,itu_previous:Option<[Vec3;8]>,")
+ s=rep(s,"let p=current_world(a,lib);a.motion.previous_world=a.motion.last_world.replace(p);",
+  """let p=current_world(a,lib);let itu=current_itu_nodes(a,lib,&p);
+ a.motion.itu_previous=std::mem::replace(&mut a.motion.itu_last,itu);
+ a.motion.previous_world=a.motion.last_world.replace(p);""")
+ s=rep(s,"(ragdoll::frame(&p,x,a.facing),x)",
+  """{let mut frame=ragdoll::frame(&p,x,a.facing);
+ if let Some(extra)=presented_itu_nodes(a,alpha){append_itu_frame(&mut frame,&extra,x,a.facing);}
+ (frame,x)}""")
+ return s+r'''
+/// Extend only the already verified 75-point Ito weapon animation.
+/// The legacy source sample uses linear interpolation in authored-frame units.
+/// Do not attach this sample to an unresolved native transition or ragdoll.
+fn current_itu_nodes(a:&Actor,lib:&Library,pose:&crate::transition::Pose)->Option<[Vec3;8]>{
+ let state=&a.motion;
+ if a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!a.weapon.armed()||
+ state.ragdoll.is_some()||state.blend.is_some()||state.native_regular.is_some()||
+ state.native_sample_root.is_some()||state.kinematic.is_none()||
+ state.facing!=a.facing||!state.sample_tick.is_finite()||state.sample_tick<0.||
+ !state.clip.starts_with("laido_katana_"){return None}
+ let clip=&state.clip;
+ let count=crate::original_absolute_pose::frame_count(clip)?;
+ let q=state.sample_tick*0.5;
+ let lo=(q.floor() as usize).min(count.checked_sub(1)?);
+ let hi=lo.saturating_add(1).min(count-1);
+ let fraction=(q-q.floor()).clamp(0.,1.);
+ let (_,left)=crate::original_absolute_pose::raw_frame(clip,lo)?;
+ let (_,right)=crate::original_absolute_pose::raw_frame(clip,hi)?;
+ if left.len()!=75||right.len()!=75{return None;}
+ let f=lib.sample_at(clip,state.sample_tick);
+ if f.points.len()!=75{return None;}
+ let origin=pose[18];
+ let z=|i:usize| (left[i].z-left[18].z)+(right[i].z-right[18].z-left[i].z+left[18].z)*fraction;
+ let result=std::array::from_fn(|i|{let j=67+i;
+  Vec3::new(origin.x+(f.points[j][0]-f.points[18][0])*a.facing,
+   origin.y+f.points[j][1]-f.points[18][1],origin.z+z(j))
+ });
+ result.iter().all(|v|v.is_finite()).then_some(result)
+}
+pub(crate) fn presented_itu_nodes(a:&Actor,alpha:f32)->Option<[Vec3;8]>{
+ if a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!a.weapon.armed()||a.motion.ragdoll.is_some(){return None;}
+ let current=a.motion.itu_last?;
+ let previous=a.motion.itu_previous.unwrap_or(current);
+ Some(std::array::from_fn(|i|previous[i].lerp(current[i],alpha.clamp(0.,1.))))
+}
+fn append_itu_frame(frame:&mut Frame,extra:&[Vec3;8],x:f32,facing:f32){
+ debug_assert_eq!(frame.points.len(),67);
+ frame.points.extend(extra.iter().map(|p|[(p.x-x)*facing,p.y]));
+}
+pub(crate) fn itu_contact_frame(a:&Actor,lib:&Library,pose:&crate::transition::Pose)->Option<Frame>{
+ let extra=current_itu_nodes(a,lib,pose)?;
+ let x=pose[18].x;let mut f=ragdoll::frame(pose,x,a.facing);
+ append_itu_frame(&mut f,&extra,x,a.facing);Some(f)
+}
+#[cfg(test)]mod itu_live_pose_tests{
+ use super::*;
+ #[test]fn authored_extra_points_are_captured_and_presented_without_changing_body_rig(){
+  use crate::assets::{ClipDb,Library};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let clip="laido_katana_basic_slash_1";
+  for facing in [1.,-1.]{
+   let mut a=Actor::new(12.,facing,crate::inventory::Weapon::Other);
+   a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();a.motion.clip=clip.into();
+   a.motion.sample_tick=20.;a.motion.facing=facing;
+   let f=lib.sample_at(clip,20.);
+   let pose=ragdoll::world_points_at(&f,clip,20.,12.,facing,0.);
+   a.motion.kinematic=Some(pose);a.motion.anchor_x=a.x;a.motion.anchor_y=0.;
+   capture(&mut a,&lib);
+   let (frame,x)=render_pose(&a,&lib,1.);
+   assert_eq!(frame.points.len(),75);
+   let (_,raw)=crate::original_absolute_pose::raw_frame(clip,10).unwrap();
+   let extra=presented_itu_nodes(&a,1.).unwrap();
+   for i in 0..8{
+    let j=67+i;
+    assert!((frame.points[j][0]-(f.points[j][0]-f.points[18][0])).abs()<0.001);
+    assert!((frame.points[j][1]-f.points[j][1]).abs()<0.001);
+    assert!((extra[i].z-pose[18].z-raw[j].z+raw[18].z).abs()<0.001);
+   }
+   assert_eq!(x,pose[18].x);
+   assert_eq!(current_world(&a,&lib).len(),67);
+   a.weapon_id.clear();
+   assert_eq!(render_pose(&a,&lib,1.).0.points.len(),67);
+  }
+ }
+}
+'''
+def itu_rendering(s):
+ s=rep(s,"let depth=pose.iter().take(19).any(|p|(p.z-pose[18].z).abs()>0.001);",
+ """let itu=if !staged&&frame.points.len()==75{crate::physics::presented_itu_nodes(a,alpha)}else{None};
+ let depth=pose.iter().take(19).any(|p|(p.z-pose[18].z).abs()>0.001)||itu.is_some();""")
+ s=rep(s,"let Some(g)=g else{continue};\n  if !staged&&depth{",
+ """let Some(g)=g else{continue};
+  if let Some(extra)=itu.as_ref().filter(|_|equipment::weapon_model(a).is_some_and(|w|std::ptr::eq(w,g))){
+   let mut full=pose.to_vec();full.extend_from_slice(extra);
+   if let Some(w)=equipment::weapon_model_for_frame(a,frame){w.append_surface(&full,&mut surface,None,x,a.facing,alpha);}
+   continue;
+  }
+  if !staged&&depth{""")
+ s=rep(s,"let depth:Vec<f32>=pose.iter().map(|p|p.z-pose[18].z).collect();",
+ """let mut depth:Vec<f32>=pose.iter().map(|p|p.z-pose[18].z).collect();
+  if !staged&&frame.points.len()==75{if let Some(extra)=crate::physics::presented_itu_nodes(a,alpha){depth.extend(extra.iter().map(|p|p.z-pose[18].z));}}""")
+ return s
+
 def preview(s):
  s=rep(s,"if let Some(w)=equipment::weapon_model(a){w.append(f,out);}","if let Some(w)=equipment::weapon_model_for_frame(a,f){w.append(f,out);}")
  s=rep(s,"pub bag_image:Handle<Image>,","pub bag_image:Handle<Image>,pub(crate) home_target_offset:f32,pub(crate) home_target_visible:bool,pub(crate) home_pair_camera:Option<crate::original_training_tick::CameraPair>,")
@@ -2433,6 +2540,12 @@ mod home_disciple_alignment_tests{
 }
 '''
 def equipment(s):
+ s=rep(s,"pub(crate) fn append_surface(&self,pose:&crate::transition::Pose,","pub(crate) fn append_surface(&self,pose:&[Vec3],")
+ s=rep(s,"let key=model_keys(a)[2];let flex=a.motion.flex.weapon.as_ref().filter(|s|key.is_some_and(|k|s.matches_key(k)));w.append_flex(&frame,&mut vertices,flex,x,a.facing,1.);",'''if let Some(extended)=crate::physics::itu_contact_frame(a,lib,&p){
+  weapon_model_for_frame(a,&extended).expect("equipped Itu geometry").append_flex(&extended,&mut vertices,None,x,a.facing,1.);
+ }else{
+  let key=model_keys(a)[2];let flex=a.motion.flex.weapon.as_ref().filter(|s|key.is_some_and(|k|s.matches_key(k)));w.append_flex(&frame,&mut vertices,flex,x,a.facing,1.);
+ }''')
  return s+r'''
 
 /// The shop preview already supplies all authored points, unlike the current
@@ -2783,7 +2896,8 @@ def apply(root):
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
  out["src/input.rs"]=flip_input(out["src/input.rs"])
  out["src/combat_timing.rs"]=flip_timing((root/"src/combat_timing.rs").read_text(encoding="utf-8"))
- out["src/physics.rs"]=flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))
+ out["src/physics.rs"]=itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8")))
+ out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
 def preflight():
