@@ -1541,8 +1541,8 @@ mod home_bag_shot_clock_tests{
 '''
 def profile(s):
  # Anchors from actual offline src/profile.rs (integration 47509125654).
- s=rep(s,"pub owned:BTreeMap<String,i64>,","pub owned:BTreeMap<String,i64>,pub acquired_order:Vec<String>,pub owned_source_move_perks:Vec<String>,")
- s=rep(s,"owned:default(),equipped:default(),","owned:default(),acquired_order:default(),owned_source_move_perks:default(),equipped:default(),")
+ s=rep(s,"pub owned:BTreeMap<String,i64>,","pub owned:BTreeMap<String,i64>,pub acquired_order:Vec<String>,pub owned_source_move_perks:Vec<String>,pub source_perk_choices:Vec<(String,i32)>,")
+ s=rep(s,"owned:default(),equipped:default(),","owned:default(),acquired_order:default(),owned_source_move_perks:default(),source_perk_choices:default(),equipped:default(),")
  s=rep(s,'}Self{money:val(&c.profile.attrs,"Money"),','}let mut p=Self{money:val(&c.profile.attrs,"Money"),')
  s=rep(s,"owned:c.profile.owned.clone(),equipped:c.profile.equipped.clone(),..default()}}",
        "owned:c.profile.owned.clone(),equipped:c.profile.equipped.clone(),..default()};p.sync_acquired_order(c);p}")
@@ -1563,9 +1563,15 @@ impl Profile{
      self.owned_source_move_perks.iter().any(|p|p==id){return false}
   self.owned_source_move_perks.push(id.to_owned());true
  }
+ /// Accept the native record only after the caller has resolved the original
+ /// lookup. The event producer / lookup itself is still not wired.
+ pub(crate) fn record_source_perk_choice(&mut self,name:&str,source_index:i32,lookup_found:bool)->bool{
+  let Some(record)=crate::original_training_descriptors::source_new_perk_choice(name,source_index,lookup_found)else{return false};
+  self.source_perk_choices.push(record);true
+ }
  pub(crate) fn verified_source_move_perks(&self)->Vec<String>{
   let mut out=Vec::new();
-  for id in &self.owned_source_move_perks{
+  for id in self.owned_source_move_perks.iter().chain(self.source_perk_choices.iter().map(|(name,_)|name)){
    if crate::original_training_descriptors::disciple_perk_move(id).is_some()&&!out.contains(id){
     out.push(id.clone());
    }
@@ -1608,6 +1614,18 @@ mod acquired_profile_order_tests{
   assert!(!p.record_source_move_perk("DoubleSweep"));
   p.owned_source_move_perks.push("UNKNOWN".into());
   let restored:Profile=serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+  assert_eq!(restored.verified_source_move_perks(),["PERK_DOUBLE_SWEEP"]);
+ }
+ #[test]fn native_choice_records_roundtrip_and_expose_only_known_move_perks(){
+  let mut p:Profile=serde_json::from_str(r#"{"owned":{}}"#).unwrap();
+  assert!(p.source_perk_choices.is_empty());
+  assert!(!p.record_source_perk_choice("PERK_DOUBLE_SWEEP",2,true));
+  assert!(!p.record_source_perk_choice("",2,false));
+  assert!(p.verified_source_move_perks().is_empty());
+  assert!(p.record_source_perk_choice("PERK_DOUBLE_SWEEP",2,false));
+  assert!(p.record_source_perk_choice("OTHER",9,false));
+  let restored:Profile=serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+  assert_eq!(restored.source_perk_choices,vec![("PERK_DOUBLE_SWEEP".into(),2),("OTHER".into(),9)]);
   assert_eq!(restored.verified_source_move_perks(),["PERK_DOUBLE_SWEEP"]);
  }
  #[test]fn ordered_profile_roundtrip_and_existing_item_replacement(){
