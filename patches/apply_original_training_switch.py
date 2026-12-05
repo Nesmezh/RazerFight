@@ -1717,7 +1717,10 @@ def flip_input(s):
  s=rep(s,old,new)
  # Replace the earlier touch throw shortcut with the native Keys gate
  # below, after accepted physical button events have populated history.
- s=rep(s,"if sector.horizontal()&&c.punch&&!c.last_punch&&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){c.grab=true;}","// Source throw key gate is evaluated on the accepted Punch event below.")
+ # apply_native_complete_throw_controller runs after the Stick overlay
+ # and extends this exact anchor with the throw direction. Remove that
+ # complete shortcut, then preserve its direction latch in the new gate.
+ s=rep(s,"if sector.horizontal()&&c.punch&&!c.last_punch&&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){c.grab=true;let (left,right,_,_)=sector.directions();let forward=(right&&fight.actors[0].facing>0.)||(left&&fight.actors[0].facing<0.);c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});}","// Source throw key gate is evaluated on the accepted Punch event below.")
  s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let signals=c.stick_signals.end();feed_stick_history(&mut c.stick_history,signals);c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
  # Ranged/Magic are one-shot gameplay latches in Controls; do not
  # translate their consumed flags into physical releases. Sample actual
@@ -1739,6 +1742,9 @@ def flip_input(s):
       &&combat_events.iter().any(|e|crate::original_key_buffer::source_throw_key_gate(e,facing as i32))
       &&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){
       c.grab=true;
+      let (left,right,_,_)=c.stick_sector.directions();
+      let forward=(right&&facing>0.)||(left&&facing<0.);
+      c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});
     }
     // Verified cardinal candidates map to existing port actions only.
     // Keep the existing attack priority and consume once on a fixed tick.
