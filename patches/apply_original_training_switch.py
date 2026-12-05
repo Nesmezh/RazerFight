@@ -3209,6 +3209,44 @@ fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,
     !crate::combat_timing::may_change_free_move(a,Move::Sweep){return None}
  Some(Move::Sweep)
 }
+/// Evaluate the original down-kick competitors from a single physical
+/// event before admitting either of the already migrated live moves.
+/// This bounded bridge intentionally leaves armed weapon locks and
+/// inherited enemy Fall/Physical membership unresolved.
+fn source_live_down_kick_selection(c:&Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library)
+ ->crate::original_key_buffer::DownKickSelection{
+ use crate::original_key_buffer::{AdvancedAttackContext,DownKickContext,DownKickSelection,source_down_kick_candidates,source_down_kick_selection};
+ let [(event,Some(_))]=c.native_advanced_candidates.as_slice()else{return DownKickSelection::Unresolved};
+ let rows=source_down_kick_candidates(event,a.facing as i32);
+ if rows.is_empty(){return DownKickSelection::None}
+ let Some(state)=physics::source_live_local_animation(a)else{return DownKickSelection::Unresolved};
+ let owned:Vec<&str>=a.source_move_perks.iter().map(String::as_str).collect();
+ let Some(local)=AdvancedAttackContext::from_verified_state(
+  &owned,a.source_skeleton_compatible,a.armor_id=="BODY_GATEKEEPER",
+  &state.tags,state.name,Some((state.semi_uninterrupt,state.uninterrupt)),round,
+  crate::original_mod_namespace::titan_flag(a,b),
+  a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG)
+ )else{return DownKickSelection::Unresolved};
+ let ep=physics::current_world(b,lib);
+ let distance=|name:&str|->Option<f32>{
+  let i=crate::original_transition_xml::standard_node(name)?;
+  let d=(a.x-ep.get(i)?.x).abs();
+  d.is_finite().then_some(d)
+ };
+ let enemy_nodes_x=["NPivot","NTop","NKnee_1","NKnee_2","NHeel_1","NHeel_2"].map(distance);
+ // A direct positive tag is evidence; absence of a local tag is not
+ // evidence of absence of inherited membership. Far nodes can still
+ // disprove SuckerKick irrespective of unknown enemy membership.
+ let enemy_fall_or_physical=physics::source_live_local_animation(b)
+  .and_then(|state|(state.name=="Fall"||state.name=="Physical"||
+    state.tags.contains(&"Fall")||state.tags.contains(&"Physical")).then_some(true));
+ let context=DownKickContext{
+  local,titan_giant_sword:(!a.weapon.armed()).then_some(false),
+  enemy_pivot_x:enemy_nodes_x[0],enemy_nodes_x,enemy_fall_or_physical
+ };
+ let evaluated:Vec<_>=rows.into_iter().map(|row|(row,row.eligibility(&context))).collect();
+ source_down_kick_selection(&evaluated)
+}
 /// Ordinary skeleton horizontal gestures. Wall-specific variants and
 /// full original template interruption predicates are separate stages.
 fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library)->Move{
@@ -3217,8 +3255,17 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  // Preserve each event's candidate set separately, including unresolved
  // context, instead of selecting among incomplete competing move families.
  refresh_player_advanced_candidates(c,a,b,round_is_fight);
- if let Some(action)=source_player_double_sweep(c,a,lib){return action}
- if let Some(action)=source_player_sweep(c,a,b,round_is_fight,lib){return action}
+ // Preserve the existing isolated no-opponent probe used by the
+ // ordinary-entry tests; live combat has an actual opponent and must
+ // evaluate all five contenders before admitting the migrated moves.
+ use crate::original_key_buffer::{DownKickCandidate,DownKickSelection};
+ let down_winner=b.map(|b|source_live_down_kick_selection(c,a,b,round_is_fight,lib));
+ if down_winner.is_none()||down_winner==Some(DownKickSelection::Unique(DownKickCandidate::DoubleSweep)){
+  if let Some(action)=source_player_double_sweep(c,a,lib){return action}
+ }
+ if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::Sweep)){
+  if let Some(action)=source_player_sweep(c,a,b,round_is_fight,lib){return action}
+ }
  let desired=c.action(a.facing);
  let tap=c.wall_tap.take();
  if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged{
@@ -3558,6 +3605,13 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert!(ready,"no sampled free state for Sweep facing {sign}");
    c.native_advanced_events.push(first.clone());
    assert_ne!(player_control_action(&mut c,&a,Some(&near),Some(true),&lib),Move::Sweep);
+   // A near higher-priority or unresolved SuckerKick/LowKick prevents
+   // either migrated lower-priority move from being declared the winner.
+   use crate::original_key_buffer::{DownKickCandidate,DownKickSelection};
+   assert_ne!(source_live_down_kick_selection(&c,&a,&near,Some(true),&lib),
+      DownKickSelection::Unique(DownKickCandidate::Sweep));
+   assert_eq!(source_live_down_kick_selection(&c,&a,&far,Some(true),&lib),
+      DownKickSelection::Unique(DownKickCandidate::Sweep));
    c.native_advanced_events.push(first.clone());
    assert_ne!(player_control_action(&mut c,&a,Some(&far),None,&lib),Move::Sweep);
    c.native_advanced_events.push(first.clone());
