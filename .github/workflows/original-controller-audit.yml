@@ -1,0 +1,171 @@
+name: Audit original APK joystick and Itu model anchors (no game build)
+on:
+  push:
+    branches: [preview39-original-map]
+    paths: ['.github/workflows/original-controller-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch original APK from private release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rf-native"
+          gh release download original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-native"
+          python3 - <<'PY'
+          import os, zipfile, shutil, hashlib
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"rf-native"
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              for name,dest in [("lib/arm64-v8a/libil2cpp.so","libil2cpp.so"),(next(n for n in z.namelist() if n.endswith("/global-metadata.dat")),"global-metadata.dat")]:
+                  with z.open(name) as a,(p/dest).open("wb") as b: shutil.copyfileobj(a,b)
+                  print(dest,hashlib.sha256((p/dest).read_bytes()).hexdigest())
+          PY
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '7.0.x'
+      - name: Resolve actual IL2CPP method addresses
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/rf-native"
+          mkdir -p "$p/dumper" "$p/dump"
+          curl --fail --location --retry 3 'https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net7-v6.7.46.zip' -o "$p/dumper.zip"
+          unzip -q "$p/dumper.zip" -d "$p/dumper"
+          dll="$(find "$p/dumper" -name Il2CppDumper.dll -print -quit)"
+          test -n "$dll"
+          cd "$(dirname "$dll")"
+          # Il2CppDumper v6.7.46 calls Console.ReadKey after successful export.
+          # Preserve exit status but tolerate only that exact post-export exception.
+          set +e
+          ulimit -c 0
+          timeout 300 dotnet "$dll" "$p/libil2cpp.so" "$p/global-metadata.dat" "$p/dump" </dev/null 2>&1 | tee "$p/dumper.log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          test -s "$p/dump/dump.cs"
+          test -s "$p/dump/script.json"
+          if [ "$rc" -ne 0 ]; then
+            test "$rc" -eq 134
+            grep -q 'Generate dummy dll' "$p/dumper.log"
+            grep -q 'Press any key to exit' "$p/dumper.log"
+            grep -q 'Cannot read keys' "$p/dumper.log"
+            echo 'Verified complete export; ignoring only post-export ReadKey failure.'
+          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Extract exact directional gestures and native input call graph
+        run: |
+          set -euo pipefail
+          python -m pip install --no-cache-dir 'capstone==5.0.3'
+          python3 - <<'PY'
+          import os,zipfile,hashlib,json,re,bisect,struct
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          from collections import defaultdict, Counter
+          from capstone import Cs,CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN
+          p=Path(os.environ["RUNNER_TEMP"])/"rf-native"
+          def emit(tag,value):
+              print("RF_CONTROL_"+tag,json.dumps(value,ensure_ascii=True,separators=(",",":")),flush=True)
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              raw=z.read("assets/sfml_data/mod/gamedata/animations/moves.xml")
+              assert sha(raw)=="9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
+              moves=ET.fromstring(raw)
+              directions={"Forward","Back","Up","Down","Up-Forward","Up-Back","Down-Forward","Down-Back","Left","Right"}
+              groups=Counter()
+              for m in moves.findall("./Moves/Move"):
+                  keys=m.findall("./Conditions//Key")
+                  names=[k.get("Type") for k in keys]
+                  if not any(n in directions for n in names):continue
+                  groups[tuple((k.get("Type"),k.get("PressType")) for k in keys)]+=1
+                  # Movement without attack buttons; also retain the three native throw variants.
+                  if set(names)<=directions or m.get("Name") in {"ThrowForward","ThrowThroughTheBack","ThrowSuplex"}:
+                      emit("MOVE",{"attributes":m.attrib,"conditions":ET.tostring(m.find("Conditions"),encoding="unicode"),"locks":ET.tostring(m.find("Locks"),encoding="unicode") if m.find("Locks") is not None else None,"transitions":ET.tostring(m.find("Transitions"),encoding="unicode") if m.find("Transitions") is not None else None,"intervals":ET.tostring(m.find("Intervals"),encoding="unicode") if m.find("Intervals") is not None else None,"align":ET.tostring(m.find("Align"),encoding="unicode") if m.find("Align") is not None else None,"events":ET.tostring(m.find("Events"),encoding="unicode") if m.find("Events") is not None else None,"actions":ET.tostring(m.find("Actions"),encoding="unicode") if m.find("Actions") is not None else None})
+              emit("GESTURE_SIGNATURES", [{"keys":k,"moves":v} for k,v in sorted(groups.items(),key=lambda kv:str(kv[0]))])
+              for name in z.namelist():
+                  if not name.startswith("assets/sfml_data/"):continue
+                  if Path(name).name.casefold() not in ("buildsettings.json","internalsettings.xml"):continue
+                  data=z.read(name)
+                  emit("SETTINGS_ID",{"path":name,"sha256":sha(data)})
+                  if name.lower().endswith(".json"):
+                      cfg=json.loads(data.decode("utf-8-sig"))
+                      emit("SETTINGS",{k:v for k,v in cfg.items() if re.search(r"stick|control|input|key|tap|hold|press|double|gesture|swipe",k,re.I)})
+                  else:
+                      tree=ET.fromstring(data)
+                      for e in tree.iter():
+                          if re.search(r"stick|control|input|key|tap|hold|press|double|gesture|swipe",e.tag+" "+str(e.attrib),re.I):
+                              emit("SETTING_XML",{"tag":e.tag,"attributes":e.attrib,"text":(e.text or "").strip()[:250]})
+              item_data=z.read("assets/sfml_data/mod/gamedata/list.xml")
+              assert sha(item_data)=="eb33d512189061b396068b286b33479b6dc1b30200cec235746cad31e92342b4"
+              items=ET.fromstring(item_data)
+              for e in items.iter():
+                  if e.get("Name")=="WPN_ITU_IPRAXHIM_MADE" or e.get("SubType") in ("LaidoKatana","Skeleton") and e.get("Type")=="Skeleton":
+                      emit("ITU_ITEM",ET.tostring(e,encoding="unicode")[:8000])
+              # Original model/controller records in the APK's XML, not an arbitrary extra-node mapping.
+              for name in z.namelist():
+                  if not name.startswith("assets/sfml_data/") or not name.lower().endswith(".xml"):continue
+                  if Path(name).stem.casefold() in {"mdl_weapon_itu_cosmic_katana","mdl_skeleton","mdl_skeleton_laido_katana"}:
+                      raw=z.read(name)
+                      emit("ITU_MODEL_PATH",{"path":name,"sha256":sha(raw)})
+                      try: root=ET.fromstring(raw)
+                      except ET.ParseError: continue
+                      nodes=root.find("Nodes")
+                      if nodes is not None:
+                          emit("ITU_MODEL_ANCHORS",{"path":name,"nodes":[{"index":i,"name":e.tag,"attrs":e.attrib} for i,e in enumerate(nodes) if "weapon-node" in e.tag.casefold() or e.tag in {"kNode1","kNode2","kNode3","kNode4","sNode1","sNode2","sNode3","sNode4"}]})
+          # Resolve only input classes and their direct call edges in the pinned native binary.
+          elf=(p/"libil2cpp.so").read_bytes()
+          metadata=(p/"global-metadata.dat").read_bytes()
+          emit("NATIVE_ID",{"elf":sha(elf),"metadata":sha(metadata)})
+          assert elf[:6]==b"\x7fELF\x02\x01" and struct.unpack_from("<H",elf,18)[0]==183
+          assert sha(metadata)=="2bd627b8e4170f7a30ff596ca2fda7c75a4e1edb2a5d4774c1b105ccc0ffcad2"
+          ph=struct.unpack_from("<Q",elf,32)[0];es,ct=struct.unpack_from("<HH",elf,54)
+          segments=[]
+          for i in range(ct):
+              kind,flags,off,va,_,size,_,_=struct.unpack_from("<IIQQQQQQ",elf,ph+i*es)
+              if kind==1 and flags&1:segments.append((off,va,size))
+          def region(addr,size):
+              for off,va,fs in segments:
+                  if va<=addr and addr+size<=va+fs:return elf[off+addr-va:off+addr-va+size]
+              return None
+          rows=defaultdict(list);owner="";pending=None
+          for line in (p/"dump/dump.cs").read_text(encoding="utf-8").splitlines():
+              c=re.search(r"\b(?:class|struct|interface|enum)\s+([\w.$<>]+)",line)
+              if c and not line.lstrip().startswith("//") and not line.rstrip().endswith(";"):owner=c.group(1)
+              m=re.search(r"//\s*RVA:\s*(0x[0-9a-fA-F]+|-1)\s+Offset:\s*\S+\s+VA:\s*(0x[0-9a-fA-F]+|-1)",line)
+              if m:
+                  pending=int(m.group(2),16) if m.group(2)!="-1" else None
+                  continue
+              if pending is None or not line.strip() or line.lstrip().startswith(("//","[")):continue
+              if "(" in line and pending>0 and region(pending,4):rows[pending].append((owner,line.strip()))
+              pending=None
+          starts=sorted(rows)
+          interest=re.compile(r"^(?:Stick|KeyManager|KeyBuffer|KeyController|InputController|InputManager|ControlManager|GameController|BattleController|BattleInput|KeyboardController|PlayerInput|KeyState|KeyEvent|ControllerKey|KeySequence|KeysCondition|KeyPressedCondition|KeyCondition)$",re.I)
+          chosen=[a for a in starts if any(interest.fullmatch(c) for c,_ in rows[a])]
+          assert any(c=="Stick" for a in chosen for c,_ in rows[a]),"Stick metadata unavailable"
+          cs=Cs(CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN)
+          for a in chosen:
+              i=bisect.bisect_right(starts,a)
+              if i>=len(starts):continue
+              size=min(starts[i]-a,4096);size-=size%4
+              raw=region(a,size)
+              if not raw:continue
+              ins=list(cs.disasm(raw,a))
+              calls=[]
+              for op in ins:
+                  if op.mnemonic in ("b","bl") and op.op_str.startswith("#0x"):
+                      target=int(op.op_str[1:],16)
+                      calls.append({"pc":hex(op.address),"target":hex(target),"metadata":rows.get(target,[])})
+              emit("NATIVE_METHOD",{"address":hex(a),"metadata":rows[a],"size":size,"sha256":sha(raw),"calls":calls,"instructions":[f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in ins] if any(c=="Stick" for c,_ in rows[a]) else []})
+          emit("NATIVE_METHOD_COUNT",len(chosen))
+          print("RF_CONTROL_AUDIT_COMPLETE: APK evidence, not a runtime parity claim")
+          PY
+      - name: Remove original APK from runner
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/rf-native/SF2_mod.apk"
