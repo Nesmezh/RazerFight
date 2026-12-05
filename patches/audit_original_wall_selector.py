@@ -1116,6 +1116,104 @@ for addr in ranked[:8]:
 emit("PRIORITY_INVESTIGATION_SCOPE",{"xml_literal_methods":len(priority_methods),
      "caller_candidates":len(ranked),"caller_body_limit":8,
      "equal_priority_verified":False,"player_selection_verified":False})
+# Trace the exact candidate-list insertion helper invoked at 0x346ebe4.
+# Random.Range is observed in the caller, but this alone cannot prove
+# that the player's equal-priority moves reach either randomized list.
+route=body(0x346ea3c)
+assert route
+route_calls={(int(c["pc"],16),int(c["target"],16)) for c in route["calls"]}
+assert {(0x346ebe4,0x34709d0),(0x346ec10,0x3b7a28c),
+        (0x346ec4c,0x3b7a28c),(0x346ed34,0x346f4a0),
+        (0x346ed64,0x34707f4)}<=route_calls
+emit("PRIORITY_GROUP_ROUTE",route)
+group_insert=body(0x34709d0)
+if group_insert:
+    emit("PRIORITY_GROUP_INSERT",group_insert)
+# The earlier exact-class search yielded no XML literal methods. Locate
+# the actual metadata string and its GOT slots, then check only move
+# loading/definition classes (including nested owners and large parsers).
+priority_literals={addr:value for addr,value in script_strings.items()
+                   if value=="Priority"}
+priority_slots=set(priority_literals)
+priority_slots.update(slot for slot,target in relative_addends.items()
+                      if target in priority_literals)
+for off,va,length in load_segments:
+    if (off,va,length) in segments:continue
+    for i,(word,) in enumerate(struct.iter_unpack("<Q",memoryview(elf)[off:off+length-length%8])):
+        if word in priority_literals:
+            priority_slots.add(va+i*8)
+emit("PRIORITY_LITERAL_LOCATIONS",{
+    "literal_addresses":[hex(a) for a in sorted(priority_literals)],
+    "slot_count":len(priority_slots),"slots":[hex(a) for a in sorted(priority_slots)[:32]]})
+# Match raw ADRP plus LDR/ADD for the known slots. Restrict disassembly to
+# the methods with exact references, not all methods in a class.
+priority_pages={a&~0xfff for a in priority_slots}
+loader_owners={"ABANGAIPMIH","IADCIOMJMEI","GDLFKAADEPJ"}
+priority_loader_hits=[]
+for j,addr in enumerate(starts[:-1]):
+    if not any(cls.split(".")[0] in loader_owners for cls,_ in methods[addr]):continue
+    size=starts[j+1]-addr
+    if not 0<size<=131072 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    refs=[]
+    for i,(word,) in enumerate(struct.iter_unpack("<I",raw)):
+        if word&0x9f000000!=0x90000000:continue
+        pc=addr+i*4
+        imm=((word>>5)&0x7ffff)<<2 | ((word>>29)&3)
+        if imm&0x100000:imm-=0x200000
+        page=(pc&~0xfff)+(imm<<12)
+        if page not in priority_pages:continue
+        register=word&31
+        for k in range(i+1,min(i+13,size//4)):
+            op=struct.unpack_from("<I",raw,k*4)[0]
+            if (op>>5)&31!=register:continue
+            if op&0xffc00000==0xf9400000:
+                slot=page+((op>>10)&0xfff)*8
+            elif op&0xffc00000==0x91000000:
+                slot=page+((op>>10)&0xfff)
+            else:continue
+            if slot in priority_slots:
+                refs.append({"pc":hex(addr+k*4),"slot":hex(slot)})
+    if refs:
+        priority_loader_hits.append(addr)
+        if len(priority_loader_hits)<=8:
+            excerpts=[]
+            for ref in refs[:8]:
+                pc=int(ref["pc"],16)
+                lo=max(addr,pc-32);hi=min(addr+size,pc+160)
+                excerpts.append({"ref":ref,"instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}"
+                    for op in cs.disasm(raw[lo-addr:hi-addr],lo)]})
+            emit("PRIORITY_LOADER_REFERENCES",{"address":hex(addr),"metadata":methods[addr],
+                 "size":size,"sha256":sha(raw),"refs":refs[:16],"excerpts":excerpts})
+# Exact caller edges for candidate-group insertion and selection. Keep the
+# search bounded to the controller/actor classes and these three functions.
+group_targets={0x346ea3c,0x34709d0,0x346f4a0}
+group_inbound=defaultdict(list)
+for j,addr in enumerate(starts[:-1]):
+    if not any(cls.split(".")[0] in {"GDLFKAADEPJ","HPDIKFPFIEI"} for cls,_ in methods[addr]):continue
+    size=starts[j+1]-addr
+    if not 0<size<=131072 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    for i,(word,) in enumerate(struct.iter_unpack("<I",raw)):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=addr+i*4
+        target=pc+imm*4
+        if target in group_targets:
+            group_inbound[target].append({"pc":hex(pc),"owner":hex(addr),"metadata":methods[addr]})
+for target in sorted(group_targets):
+    emit("PRIORITY_GROUP_INBOUND",{"target":hex(target),"count":len(group_inbound[target]),
+         "sites":group_inbound[target][:24]})
+group_callers=sorted({int(site["owner"],16) for site in group_inbound[0x346ea3c]})
+for addr in group_callers[:6]:
+    record=body(addr)
+    if record:emit("PRIORITY_GROUP_CALLER",record)
+emit("PRIORITY_GROUP_SCOPE",{"insert_body_found":group_insert is not None,
+     "loader_reference_methods":len(priority_loader_hits),"selection_callers":len(group_callers),
+     "equal_priority_verified":False,"player_selection_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
