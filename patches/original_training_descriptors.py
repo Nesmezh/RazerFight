@@ -438,6 +438,60 @@ mod disciple_move_eligibility_tests{
   assert!(!disciple_move_enabled(&[],"DoubleSweep"));
  }
 }
+
+/// Authored attack interval data; values are in original XML units.
+/// No guessed conversion of impulse signs, damage or animation indices.
+#[derive(Debug,PartialEq)]
+pub struct DiscipleAttack{
+ pub id:&'static str,pub first:u32,pub last:u32,pub damage:f32,
+ pub impulse:[f32;3],pub hit:&'static str,pub edges:Vec<&'static str>,
+}
+pub fn disciple_source_move(name:&str)->Option<&'static TrainingRule>{
+ let mut matches=DISCIPLE_SOURCE_MOVES.iter().filter(|n|n.attr("Name")==Some(name));
+ let result=matches.next()?;
+ if matches.next().is_some(){return None;}
+ Some(result)
+}
+pub fn disciple_attacks(name:&str)->Option<Vec<DiscipleAttack>>{
+ let m=disciple_source_move(name)?;
+ let group=m.children.iter().find(|r|r.tag=="Intervals")?;
+ group.children.iter().filter(|r|r.attr("Type")==Some("Attack")).map(|r|{
+  let find=|tag:&str|r.children.iter().find(|n|n.tag==tag);
+  let impulse=find("Impulse")?;
+  let damage=find("Damage")?;
+  let first=r.attr("Start")?.parse::<u32>().ok()?;
+  let last=r.attr("End")?.parse::<u32>().ok()?;
+  let value=damage.attr("Value")?.parse::<f32>().ok()?;
+  let xyz=[impulse.attr("X")?.parse::<f32>().ok()?,impulse.attr("Y")?.parse::<f32>().ok()?,impulse.attr("Z")?.parse::<f32>().ok()?];
+  let edges=find("AttackingParts")?.children.iter().filter(|n|n.tag=="Edge").map(|n|n.attr("Name")).collect::<Option<Vec<_>>>()?;
+  if last<first||!value.is_finite()||xyz.iter().any(|v|!v.is_finite())||edges.is_empty(){return None;}
+  Some(DiscipleAttack{id:r.attr("ID")?,first,last,damage:value,impulse:xyz,hit:find("Hit")?.attr("Name")?,edges})
+ }).collect()
+}
+#[cfg(test)]
+mod source_attack_tests{
+ use super::*;
+ #[test]fn all_five_moves_keep_seven_original_attack_intervals(){
+  let mut total=0;
+  for (name,file,count) in [("DoubleSweep","double_sweep.bytes",2),("DoubleJumpKick","double_jump_kick.bytes",2),("TwoFootJumpKick","two_foot_jump_kick.bytes",1),("ElbowStrike","elbow_strike.bytes",1),("BackFlipKick","back_flip_kick.bytes",1)]{
+   let m=disciple_source_move(name).unwrap();
+   assert_eq!(m.attr("FileName"),Some(file));assert_eq!(m.attr("MidFrames"),Some("2"));
+   let attacks=disciple_attacks(name).unwrap();assert_eq!(attacks.len(),count);
+   total+=attacks.len();
+  }
+  assert_eq!(total,7);
+ }
+ #[test]fn multi_hit_intervals_keep_distinct_ids_and_signed_impulses(){
+  let a=disciple_attacks("DoubleJumpKick").unwrap();
+  assert_eq!((a[0].id,a[0].first,a[0].last),("5",15,16));
+  assert_eq!((a[1].id,a[1].first,a[1].last),("6",24,26));
+  assert_eq!(a[1].impulse,[525.,-175.,0.]);
+  assert_eq!(a[1].damage,0.12);assert_eq!(a[1].hit,"High");
+  let a=disciple_attacks("DoubleSweep").unwrap();
+  assert_eq!((a[0].id,a[1].id),("12","13"));
+  assert_eq!((a[0].damage,a[1].damage),(0.08,0.06));
+ }
+}
 '''
 def write(z,dest,src=None):
     data=extract(z)
@@ -449,5 +503,6 @@ def write(z,dest,src=None):
         text+="pub static DISCIPLE_TEMPLATES:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["disciple_templates"])+"];\n"
         text+="pub static DISCIPLE_SOURCE_ITEMS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["disciple_source_items"])+"];\n"
         text+="pub static DISCIPLE_PERK_MOVES:&[(&str,&str)]=&["+ ",".join("("+rust_string(k)+","+rust_string(v)+")" for k,v in data["disciple_perk_moves"].items())+"];\n"
+        text+="pub static DISCIPLE_SOURCE_MOVES:&[TrainingRule]=&["+ ",\n".join(rust_node(n["record"]) for n in data["disciple_move_definitions"])+"];\n"
         Path(src).write_text(text,encoding="utf-8")
     return data

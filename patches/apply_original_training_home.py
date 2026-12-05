@@ -16,11 +16,16 @@ def rep(s,a,b):
 def core(s):
     s=rep(s,"pub struct Fight{","pub struct Fight{pub home_player_active:bool,")
     s=rep(s,"Self{drops:Default::default(),","Self{home_player_active:false,drops:Default::default(),")
-    s=rep(s,"mut profile:ResMut<crate::profile::Profile>){",
-        "mut profile:ResMut<crate::profile::Profile>,content:Option<Res<crate::content::Content>>){")
+    # The native ragdoll/arena overlay already adds Content to tick.
+    # Older standalone fixtures do not have it. Never bind it twice.
+    signature=s[s.index("pub fn tick("):s.index("){",s.index("pub fn tick("))]
+    parameter="content:Option<Res<crate::content::Content>>"
+    if parameter not in signature:
+        s=rep(s,"mut profile:ResMut<crate::profile::Profile>){",
+            "mut profile:ResMut<crate::profile::Profile>,"+parameter+"){")
     s=rep(s," if !session.active(){return}\n let endless=",
         """ if session.screen==crate::campaign::Screen::Home{
-  let Some(content)=content else{return;};
+  let Some(content)=content.as_ref() else{return;};
   if !f.home_player_active{
    // Use the ordinary equipment, damage and perk initialization without
    // mutating the real menu session or recording a practice result.
@@ -171,7 +176,15 @@ def preflight():
     root=Path(__file__).parent
     t=ast.parse((root/"apply_vs_boss.py").read_text(encoding="utf-8"))
     data=next(json.loads(ast.literal_eval(n.value.args[0])) for n in t.body if isinstance(n,ast.Assign) and any(isinstance(v,ast.Name) and v.id=="PATCHES" for v in n.targets))
-    assert "tick_home_player" in core(endless_core(data["src/core.rs"]["content"]))
+    base_core=endless_core(data["src/core.rs"]["content"])
+    assert "tick_home_player" in core(base_core)
+    # Exact parameter injection performed by the earlier arena overlay.
+    arena_core=rep(base_core,"session:Res<crate::campaign::Session>,mut profile:ResMut<crate::profile::Profile>",
+        "session:Res<crate::campaign::Session>,content:Option<Res<crate::content::Content>>,mut profile:ResMut<crate::profile::Profile>")
+    live=core(arena_core)
+    signature=live[live.index("pub fn tick("):live.index("){",live.index("pub fn tick("))]
+    assert signature.count("content:Option<Res<crate::content::Content>>")==1
+    assert "let Some(content)=content.as_ref()" in live
     original=data["src/input.rs"]["content"]
     assert "home_player_active" in input_patch(original)
     # Exact aspect-aware rewrite from the original battle HUD overlay.

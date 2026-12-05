@@ -107,6 +107,18 @@ jobs:
                       for i,v in enumerate(node):visit(v,path+(i,))
               visit(moves)
               print("RF_DISCIPLE_MOVE_CATALOG",json.dumps(matches,ensure_ascii=True))
+              stems=["double_sweep","double_jump_kick","two_foot_jump_kick","elbow_strike","back_flip_kick"]
+              for name in z.namelist():
+                  lower=name.lower()
+                  if any(stem in lower for stem in stems):
+                      print("RF_DISCIPLE_CLIP_PATH",name)
+              for name in z.namelist():
+                  if not name.startswith("assets/") or not name.endswith(".json"):continue
+                  if not re.search(r"anim|clip|attack|move|physics|timing|pose",name,re.I):continue
+                  if z.getinfo(name).file_size>64*1024*1024:continue
+                  raw=z.read(name)
+                  found=[stem for stem in stems if stem.encode() in raw.lower()]
+                  if found:print("RF_DISCIPLE_CLIP_INDEX",name,json.dumps(found))
               for name in wanted:
                   if name not in z.namelist():
                       print("RF_SOURCE_ABSENT",name);continue

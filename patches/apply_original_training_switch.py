@@ -21,11 +21,11 @@ def core(s):
  a=s.index(start);b=s.index(end,a)
  s=s[:a]+''' let home=session.screen==crate::campaign::Screen::Home;
  if home{
-  let Some(content)=content else{return;};
+  let Some(content)=content.as_ref() else{return;};
   let switch=std::mem::take(&mut f.home_toggle_requested);
   if !f.home_player_active||switch{
    let target=if switch{f.home_target.toggled()}else{crate::original_training_tick::HomeTarget::Bag};
-   reset_home_target(&mut f,&mut c,&profile,&content,&lib,target);
+   reset_home_target(&mut f,&mut c,&profile,content,&lib,target);
   }
   if session.menu_open{*c=default();return;}
   if f.home_target==crate::original_training_tick::HomeTarget::Bag{
