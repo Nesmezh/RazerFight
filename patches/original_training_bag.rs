@@ -98,6 +98,34 @@ impl Bag{
   for (n,state) in self.nodes.iter_mut().zip(&sk){n.effective_mass=state.effective;}
   self.skeleton_masses=sk;self.skin_masses=geometry;self.cloth_runtime=Some(runtime);Ok(())
  }
+ /// Apply a resolved contact to the actual live bag, not a dummy actor.
+ /// The endpoint mask is resolved from the hit link AFTER collision,
+ /// so a different hit edge cannot reuse a stale pair of fixed flags.
+ /// Impulse, damping list and dispatch eligibility remain producer-owned.
+ pub fn apply_resolved_contact(&mut self,hit:crate::original_training_contact::TargetHit,
+  impulse:Point,damping_nodes:&[usize])->Result<(),SolveError>{
+  let model=self.skeleton();
+  let links=phys::source_links(model).ok_or(SolveError::Shape)?;
+  let link=links.get(hit.link_index).filter(|l|l.collisible).ok_or(SolveError::Contact)?;
+  let [i,j]=link.endpoints;
+  let skip=[self.nodes.get(i).ok_or(SolveError::Contact)?.flag_a5,
+   self.nodes.get(j).ok_or(SolveError::Contact)?.flag_a5];
+  crate::original_training_contact::apply(model,&mut self.body,&self.nodes,hit,impulse,skip,damping_nodes)
+ }
+ /// Entry point for source-resolved special edges. No replacement circle,
+ /// generic impulse, event lifetime or collision eligibility is fabricated.
+ /// Use the same first-hit order and actual bag solver as regular contacts.
+ pub fn contact_special(&mut self,segments:&[crate::original_training_contact::Segment],
+  impulse:Point,damping_nodes:&[usize],
+  kernel:impl FnMut(crate::original_training_contact::Segment,crate::original_training_contact::Segment)->crate::original_training_contact::PairResult,
+ )->Result<Option<crate::original_training_contact::TargetHit>,SolveError>{
+  if !finite(impulse){return Err(SolveError::Contact);}
+  let model=self.skeleton();
+  let targets=self.targets.as_ref().ok_or(SolveError::Contact)?;
+  let Some(hit)=crate::original_training_contact::scan(model,&self.body,segments,targets,kernel)? else{return Ok(None);};
+  self.apply_resolved_contact(hit,impulse,damping_nodes)?;
+  Ok(Some(hit))
+ }
  pub fn step(&mut self)->Result<(),SolveError>{
   let m=self.skeleton();let mut next=self.body.clone();
   let count=phys::source_links(m).ok_or(SolveError::Shape)?.len();
@@ -154,6 +182,33 @@ impl Bag{
 mod tests{
  use super::*;
  fn bag()->Bag{Bag::new(100.,[-900.,900.],0.4,0.2,2).unwrap()}
+ #[test]fn resolved_special_contacts_use_live_anniversary_body_and_preserve_misses(){
+  use crate::original_training_contact::{Segment,PairResult};
+  let mut b=bag();
+  let source=b.skeleton();
+  let links=phys::source_links(source).unwrap();
+  let targets=b.targets.as_ref().unwrap();
+  let target=targets.iter().find(|t|{
+   let [i,j]=links[t.link_index].endpoints;
+   !b.nodes[i].flag_a5&&!b.nodes[j].flag_a5&&b.nodes[i].effective_mass>0.&&b.nodes[j].effective_mass>0.
+  }).unwrap();
+  let expected=target.link_index;
+  let index=targets.iter().position(|t|t.link_index==expected).unwrap();
+  let segments=[Segment{a:[0.,0.],b:[0.,1.],radius:1.}];
+  let before=b.body.clone();
+  assert_eq!(b.contact_special(&segments,[5.,0.,0.],&[],|_,_|PairResult::Miss),Ok(None));
+  assert_eq!(b.body,before);
+  let mut calls=0;
+  let hit=b.contact_special(&segments,[5.,0.,0.],&[],|_,s|{
+   let i=calls;calls+=1;
+   if i==index{PairResult::Hit{first:s.a,second:s.a}}else{PairResult::Miss}
+  }).unwrap().unwrap();
+  assert_eq!(hit.link_index,expected);
+  assert_ne!(b.body.current,before.current);
+  let saved=b.body.clone();
+  assert_eq!(b.contact_special(&segments,[f32::NAN,0.,0.],&[],|_,_|PairResult::Miss),Err(SolveError::Contact));
+  assert_eq!(b.body,saved);
+ }
  #[test]fn exact_source_figures_and_cross_model_references(){
   let g=bag().geometry().unwrap();assert_eq!(g.triangles.len(),622);assert_eq!(g.capsules.len(),7);
   assert!(g.triangles.iter().flatten().all(|p|finite(*p)));
