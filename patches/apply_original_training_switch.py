@@ -50,25 +50,23 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  let mut last=std::mem::take(&mut f.home_last_weapon);
  let player_x=if f.home_player_active{f.actors[0].x}else{crate::original_dojo::home_spawn_x()};
  let gear=if target==HomeTarget::Rival{
-  use crate::original_training_descriptors::{disciple_equipment,acquired_pool};
+  use crate::original_training_descriptors::{disciple_equipment,acquired_pool,supported_acquired_result};
   disciple_equipment(|id|match content.item(id)?.kind.as_str(){
     "Weapon"=>Some("Weapon"),"Armor"=>Some("Armor"),"Helm"=>Some("Helm"),
     "Ranged"=>Some("Ranged"),"Magic"=>Some("Magic"),_=>None
    },|kind|{
-    let pool=acquired_pool(kind,content.items.iter().map(|item|{
-     let supported=match kind{
-      "Magic"=>crate::enchant::magic(&item.id).is_some(),
-      "Weapon"|"Ranged"=>crate::equipment::item(&item.id).is_some_and(|e|e.renderable),
-      _=>false,
-     };
-     (item.id.as_str(),item.kind.as_str(),p.owned.contains_key(&item.id),supported)
-    }));
-    // Native selector preserves the incoming order and permits repeated items.
-    // The Rust owned/supported inventory adapter and separate RNG stream
-    // are still provisional until source inventory construction is recovered.
-    let previous=if kind=="Weapon"{last.as_str()}else{""};
+    // Source acquired-list construction appends XML entries. The port
+    // still uses catalog order for legacy profiles; no prefilter by assets.
+    let pool=acquired_pool(kind,content.items.iter().map(|item|
+     (item.id.as_str(),item.kind.as_str(),p.owned.contains_key(&item.id),true)));
     if pool.is_empty(){return None;}
-    next_weapon(&pool,previous,equipment_rng.get_or_insert_with(NativeTrainingRng::from_clock)).map(str::to_owned)
+    let selected=next_weapon(&pool,"",equipment_rng.get_or_insert_with(NativeTrainingRng::from_clock));
+    // Port-only safety fallback after sampling, without another RNG draw.
+    supported_acquired_result(selected,|id|match kind{
+      "Magic"=>crate::enchant::magic(id).is_some(),
+      "Weapon"|"Ranged"=>crate::equipment::item(id).is_some_and(|e|e.renderable),
+      _=>false,
+    }).map(str::to_owned)
    })
  }else{None};
  let template=if target==HomeTarget::Rival{crate::original_training_descriptors::disciple_template()}else{None};
