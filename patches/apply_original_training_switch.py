@@ -3172,11 +3172,11 @@ fn source_player_double_sweep(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  if a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt)&&source_double_sweep_early_window(a,lib).is_none(){return None}
  Some(Move::DoubleSweep)
 }
-/// Narrow first-tap bridge for the verified ordinary skeleton family.
-/// The other authored down-kick competitors must be excluded, rather
-/// than treating the presence of a Sweep clip as a selection rule.
+/// Final runtime admission for an already uniquely selected Sweep.
+/// Competitor distances and Tap sequence eligibility belong exclusively
+/// to the five-row selector; they are not additional Sweep predicates.
 fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:&Library)->Option<Move>{
- use crate::original_key_buffer::{source_down_kick_candidates,DownKickCandidate};
+ use crate::original_key_buffer::{DownKickSelection,DownKickCandidate};
  if round!=Some(true)||!a.anim.action.free()||a.source_skeleton_compatible!=Some(true)||
     a.weapon.armed()||a.armor_id=="BODY_GATEKEEPER"||a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
@@ -3184,26 +3184,10 @@ fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,
  let b=b?;
  if crate::boss191::titan(a)||crate::original_mod_namespace::titan_flag(a,b)||
     a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG){return None}
- let [(event,Some(_))]=c.native_advanced_candidates.as_slice()else{return None};
- if source_down_kick_candidates(event,a.facing as i32)!=
-    [DownKickCandidate::Sweep,DownKickCandidate::LowKick,DownKickCandidate::TitanLowKick,DownKickCandidate::SuckerKick]{return None}
+ if source_live_down_kick_selection(c,a,b,round,lib)!=DownKickSelection::Unique(DownKickCandidate::Sweep){return None}
  let state=physics::source_live_local_animation(a)?;
  if state.uninterrupt||state.tags.contains(&"Physical")||
     (state.semi_uninterrupt&&(!state.tags.contains(&"1key")||!state.tags.contains(&"Down")||state.name=="Sweep")){return None}
- // Original LowKick uses the enemy NPivot, SuckerKick uses ANY of
- // six nodes. Exclude both by their own Distance predicates, not the
- // opponent actor root alone. This subset does not need to guess the
- // enemy Fall/Physical membership or the native equal-priority policy.
- let ep=physics::current_world(b,lib);
- let far=|name:&str,limit:f32|->Option<bool>{
-  let i=crate::original_transition_xml::standard_node(name)?;
-  let distance=(a.x-ep.get(i)?.x).abs();
-  distance.is_finite().then_some(distance>limit)
- };
- if !far("NPivot",100.)?{return None}
- for name in ["NPivot","NTop","NKnee_1","NKnee_2","NHeel_1","NHeel_2"]{
-  if !far(name,110.)?{return None}
- }
  if !lib.db.clips.contains_key("sweep")||
     crate::original_regular_transition::spec("Sweep","sweep").is_none()||
     !crate::combat_timing::may_change_free_move(a,Move::Sweep){return None}
@@ -3757,6 +3741,21 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    a.source_skeleton_compatible=None;
    assert_ne!(player_control_action(&mut c,&a,Some(&far),Some(true),&lib),Move::Sweep);
    a.source_skeleton_compatible=Some(true);
+   // A second physical Kick also matches the ordinary Sweep row. With
+   // no purchased DoubleSweep perk, its presence cannot veto Sweep.
+   let mut second_history=NativeKeyHistory::default();
+   second_history.press_event(5);second_history.press_event(10).unwrap();
+   let _=second_history.release_event(10);
+   let second=second_history.press_event(10).unwrap();
+   assert!(crate::original_key_buffer::source_down_kick_candidates(&second,sign as i32)
+     .contains(&DownKickCandidate::DoubleSweep));
+   a.source_move_perks.clear();
+   c.native_advanced_events.push(second);
+   let second_choice=player_control_action(&mut c,&a,Some(&far),Some(true),&lib);
+   assert_eq!(source_live_down_kick_selection(&c,&a,&far,Some(true),&lib),
+      DownKickSelection::Unique(DownKickCandidate::Sweep));
+   assert_eq!(second_choice,Move::Sweep,"second tap without perk facing {sign}");
+   assert!(c.native_advanced_events.is_empty());
    c.native_advanced_events.push(first);
    let chosen=player_control_action(&mut c,&a,Some(&far),Some(true),&lib);
    assert_eq!(chosen,Move::Sweep,"unambiguous first tap at far distance facing {sign}");
