@@ -492,6 +492,88 @@ for slot,role in literal_slots.items():
         literal_results[role]=record["value"]
 emit("KEY_XML_LITERAL_SCOPE",{"resolved":literal_results,"missing":[v for v in literal_slots.values() if v not in literal_results]})
 
+# Target the acquisition producer rather than the move's Perk lock.
+# IL2CPP names can be obfuscated; the original progress XML literals and
+# exact event-like names are a more useful first cross-reference than names
+# of guessed classes. A literal reference is evidence of a candidate only.
+def audit_player_perk_acquisition():
+    exact={"perktree","characterprogress","characterprogress.xml","perks",
+           "perk_double_sweep","perk_double_jump_kick","perk_two_foot_jump_kick",
+           "perk_elbow_strike","perk_back_flip_kick"}
+    event_pattern=re.compile(r"(?i)(?:perk|talent).{0,24}(?:acquir|unlock|learn|select|grant|add|purchase|choose|obtain)|(?:acquir|unlock|learn|select|grant|add|purchase|choose|obtain).{0,24}(?:perk|talent)")
+    def relevant(value):
+        return value.lower() in exact or bool(event_pattern.search(value))
+    usage={address:value for address,value in script_strings.items()
+           if len(value)<=128 and relevant(value)}
+    emit("PERK_ACQUISITION_LITERAL_TARGETS",{"count":len(usage),
+         "rows":[{"address":hex(a),"value":v} for a,v in sorted(usage.items())][:100]})
+    # Recover direct GOT indirections, both RELA and raw file-backed values.
+    slots=defaultdict(set)
+    for address,value in usage.items():
+        slots[address].add(value)
+    for slot,target in relative_addends.items():
+        if target in usage:
+            slots[slot].add(usage[target])
+    for off,va,length in load_segments:
+        if (off,va,length) in segments:continue
+        for i,(word,) in enumerate(struct.iter_unpack("<Q",memoryview(elf)[off:off+length-length%8])):
+            if word in usage:
+                slots[va+8*i].add(usage[word])
+    pages={address&~0xfff for address in slots}
+    hits=defaultdict(list)
+    counts=defaultdict(int)
+    # A bounded ADRP + unsigned 64-bit LDR / ADD window. The subsequent
+    # instruction body is required to establish actual register use;
+    # candidate references are not treated as an acquisition event.
+    for off,va,length in segments:
+        data=memoryview(elf)[off:off+length-length%4]
+        for i,(word,) in enumerate(struct.iter_unpack("<I",data)):
+            if word&0x9f000000!=0x90000000:continue
+            pc=va+i*4
+            imm=((word>>5)&0x7ffff)<<2 | ((word>>29)&3)
+            if imm&0x100000:imm-=0x200000
+            page=(pc&~0xfff)+(imm<<12)
+            if page not in pages:continue
+            register=word&31
+            for j in range(i+1,min(i+13,len(data)//4)):
+                op=struct.unpack_from("<I",data,j*4)[0]
+                if (op>>5)&31!=register:continue
+                if op&0xffc00000==0xf9400000:
+                    address=page+((op>>10)&0xfff)*8
+                elif op&0xffc00000==0x91000000:
+                    address=page+((op>>10)&0xfff)
+                else:continue
+                if address not in slots:continue
+                site=va+j*4
+                k=bisect.bisect_right(starts,site)-1
+                if k<0:continue
+                owner=starts[k]
+                for value in sorted(slots[address]):
+                    counts[value]+=1
+                    if len(hits[value])<24:
+                        hits[value].append({"pc":hex(site),"adrp":hex(pc),
+                             "slot":hex(address),"owner":hex(owner),"metadata":methods[owner]})
+    for value in sorted(set(usage.values())):
+        emit("PERK_ACQUISITION_XREF",{"value":value,"count":counts[value],
+             "sites":hits[value]})
+    # Prefer the rare and specific progress/event literals, not generic
+    # Perks references in the combat enchantment and lock interpreters.
+    candidates=defaultdict(set)
+    for value,sites in hits.items():
+        if value.lower()=="perks":continue
+        for site in sites:
+            candidates[int(site["owner"],16)].add(value)
+    ranked=sorted(candidates,key=lambda a:(-len(candidates[a]),
+                  min(counts[v] for v in candidates[a]),a))
+    for address in ranked[:12]:
+        record=body(address)
+        if record:
+            emit("PERK_ACQUISITION_CANDIDATE_BODY",dict(record,literals=sorted(candidates[address])))
+    emit("PERK_ACQUISITION_SCOPE",{"candidate_methods":len(ranked),"body_limit":12,
+         "producer_verified":False})
+
+audit_player_perk_acquisition()
+
 # Recover the dictionary producer, not just its consumer at 0x33385d4.
 # Resolve literal references from ADRP/LDR pairs, retaining instruction
 # positions and exact call/argument evidence for the numeric key IDs.
