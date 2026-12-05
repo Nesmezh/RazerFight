@@ -129,6 +129,23 @@ impl Bag{
   self.apply_resolved_contact(hit,impulse,damping_nodes)?;
   Ok(Some(hit))
  }
+ /// The native object-overload dispatcher caches the identity on a
+ /// collision hit, before the physical response. The gate is owned by
+ /// the caller's attack instance, never by the training bag.
+ pub fn contact_special_for_object<T:Copy+Eq>(&mut self,
+  gate:&mut crate::original_training_contact::ContactObjectGate<T>,target:Option<T>,
+  segments:&[crate::original_training_contact::Segment],impulse:Point,damping_nodes:&[usize],
+  kernel:impl FnMut(crate::original_training_contact::Segment,crate::original_training_contact::Segment)->crate::original_training_contact::PairResult,
+ )->Result<Option<crate::original_training_contact::TargetHit>,SolveError>{
+  if !gate.permits(target){return Ok(None);}
+  if !finite(impulse){return Err(SolveError::Contact);}
+  let model=self.skeleton();
+  let targets=self.targets.as_ref().ok_or(SolveError::Contact)?;
+  let Some(hit)=gate.scan(target,||crate::original_training_contact::scan(model,&self.body,segments,targets,kernel))?
+   else{return Ok(None);};
+  self.apply_resolved_contact(hit,impulse,damping_nodes)?;
+  Ok(Some(hit))
+ }
  pub fn step(&mut self)->Result<(),SolveError>{
   let m=self.skeleton();let mut next=self.body.clone();
   let count=phys::source_links(m).ok_or(SolveError::Shape)?.len();
@@ -210,6 +227,23 @@ mod tests{
   assert_ne!(b.body.current,before.current);
   let saved=b.body.clone();
   assert_eq!(b.contact_special(&segments,[f32::NAN,0.,0.],&[],|_,_|PairResult::Miss),Err(SolveError::Contact));
+  assert_eq!(b.body,saved);
+ }
+ #[test]fn special_object_gate_is_per_attack_and_skips_duplicate_geometry_scan(){
+  use crate::original_training_contact::{ContactObjectGate,Segment,PairResult};
+  let mut b=bag();
+  let segments=[Segment{a:[0.,0.],b:[0.,1.],radius:1.}];
+  let mut gate=ContactObjectGate::new(true);
+  gate.record_hit(Some(7u32));
+  let saved=b.body.clone();
+  assert_eq!(b.contact_special_for_object(&mut gate,Some(7),&segments,[5.,0.,0.],&[],
+   |_,_|panic!("repeated target must not be scanned")),Ok(None));
+  let mut other=ContactObjectGate::new(true);
+  let mut calls=0;
+  assert_eq!(b.contact_special_for_object(&mut other,Some(7),&segments,[5.,0.,0.],&[],
+   |_,_|{calls+=1;PairResult::Miss}),Ok(None));
+  assert_eq!(calls,4);
+  assert_eq!(other.last_object,None);
   assert_eq!(b.body,saved);
  }
  #[test]fn exact_source_figures_and_cross_model_references(){
