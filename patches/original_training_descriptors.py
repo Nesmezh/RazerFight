@@ -164,6 +164,37 @@ mod tests{
     }
 }
 
+/// Native EquipItem side parser at 0x30ac1ec (field +0x64).
+/// Player and unmatched/absent strings produce 1, Bot 2, All 3.
+/// Keep exact case and do not infer a side from the equipment slot.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+#[repr(u8)]
+pub enum EquipRuleSide{Player=1,Bot=2,All=3}
+pub fn equip_rule_side(value:Option<&str>)->EquipRuleSide{
+ match value{
+  Some("Bot")=>EquipRuleSide::Bot,
+  Some("All")=>EquipRuleSide::All,
+  _=>EquipRuleSide::Player,
+ }
+}
+impl EquipRuleSide{
+ pub fn applies_to_bot(self)->bool{matches!(self,Self::Bot|Self::All)}
+}
+#[cfg(test)]
+mod equipment_side_tests{
+ use super::*;
+ #[test]fn native_apply_to_values_and_default(){
+  assert_eq!(equip_rule_side(Some("Player")) as u8,1);
+  assert_eq!(equip_rule_side(Some("Bot")) as u8,2);
+  assert_eq!(equip_rule_side(Some("All")) as u8,3);
+  for value in [None,Some(""),Some("bot"),Some("unknown")]{
+   assert_eq!(equip_rule_side(value),EquipRuleSide::Player);
+   assert!(!equip_rule_side(value).applies_to_bot());
+  }
+  assert!(equip_rule_side(Some("Bot")).applies_to_bot());
+  assert!(equip_rule_side(Some("All")).applies_to_bot());
+ }
+}
 /// Ordered execution of the actual Disciple equipment rules. The selector
 /// is injected: the native RandomAquiredItem RNG is not yet recovered.
 /// Non-equipment rules are retained separately, not silently executed.
@@ -182,12 +213,12 @@ pub fn disciple_equipment(
  for rule in rules.children{
   let (kind,id)=match rule.tag{
    "EquipItem"=>{
-    if rule.attr("ApplyTo")!=Some("Bot"){return None;}
+    if !equip_rule_side(rule.attr("ApplyTo")).applies_to_bot(){continue;}
     let id=rule.attr("Name")?;
     (item_kind(id)?,Some(id.to_owned()))
    },
    "RandomAquiredItem"=>{
-    if rule.attr("ApplyTo")!=Some("Bot"){return None;}
+    if !equip_rule_side(rule.attr("ApplyTo")).applies_to_bot(){continue;}
     let kind=rule.attr("Type")?;
     let id=random_acquired(kind);
     if let Some(ref id)=id{if item_kind(id)!=Some(kind){return None;}}
