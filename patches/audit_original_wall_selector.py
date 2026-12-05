@@ -115,27 +115,86 @@ for addr, expected in pinned.items():
     assert record and record["sha256"] == expected, hex(addr)
     emit("BODY",record)
 assert any(int(c["target"],16)==0x302c034 for c in body(0x339da88)["calls"])
-# The selector, native reported-index event dispatcher and interval predicate
-# are already identified by prior audits. Follow only direct game-code edges,
-# never a whole executable or unconstrained recursive call graph.
-seed = [0x302c034,0x33f08e4,0x3480b20,0x33ee914]
-allowed = {"NDABNAKKEFE","IADCIOMJMEI","HPDIKFPFIEI","FOEDLNHCMNF","LKGHJMAEKCL"}
+# Run 47557602349 exposed this exact selection tail:
+# 0x302c6a8 DJGFEFCGJEM -> 0x302c6b0 GJCIBBCBAIM ->
+# 0x302c6bc HEJPAKCNFIF -> get candidate by returned index.
+# It is not yet established that the player input uses this same list.
+selector=body(0x302c034)
+assert selector and selector["sha256"]=="2f927185549a92f88e45bc15369c1486111bfd6fb3be1221dde74a2ecba5d8cf"
+calls={int(c["target"],16) for c in selector["calls"]}
+required=[0x302add0,0x302ec90,0x302b188,0x302d3a4,0x302e704,0x302e81c]
+assert set(required)<=calls
 seen=set(pinned)
-pending=[(a,0) for a in seed]
-while pending and len(seen)<20:
-    addr,depth=pending.pop(0)
-    if addr in seen:
-        continue
-    seen.add(addr)
+for addr in required:
     record=body(addr)
-    if not record:
-        continue
-    emit("BODY",record)
-    if depth<2:
-        for c in record["calls"]:
-            target=int(c["target"],16)
-            if target not in seen and any(cls in allowed for cls,_ in c["metadata"]):
-                pending.append((target,depth+1))
+    assert record, hex(addr)
+    emit("SELECTION_BODY",record)
+    seen.add(addr)
+
+# The interval membership predicate 0x33ee914 is an interior address,
+# not a metadata method start. Read the actual byte-pinned native regions
+# already used by the event-dispatch overlay instead of looking it up
+# through the method index and silently skipping it.
+regions=[
+    (0x3480b34,0x44,"a7532abe0179138c3b3db8e83b0de0451038926fa8d2eeb5b4ec9ad46b826e3e"),
+    (0x34815e0,0x2c0,"2a063ef4752babb3a62e7d6f6ad2dab8853f9b0f873b506770cb7d291c142c74"),
+    (0x33ee7c4,0x34c,"1566f2a7ecaf3b0087717b54a24fa23f6484ed974289a569ffa9e3dac2c7eeb9"),
+    (0x348011c,0x2d8,"0836a724ee2dd764514f241ce9455892a801cbdca80f46c54f52ded4a5c192c1"),
+    (0x30bb948,0x28,"4e036dfe30d8c109927ed5d201d194d232ae802ec7e0374df60d7f608527b5cc"),
+]
+event_targets=set()
+for addr,size,expected in regions:
+    raw=region(addr,size)
+    assert raw and sha(raw)==expected,hex(addr)
+    ops=list(cs.disasm(raw,addr))
+    calls=[]
+    for op in ops:
+        if op.mnemonic in ("b","bl") and op.op_str.startswith("#0x"):
+            target=int(op.op_str[1:],16)
+            if target in methods:
+                calls.append({"pc":hex(op.address),"target":hex(target),"metadata":methods[target]})
+                event_targets.add(target)
+    emit("EVENT_REGION",{"address":hex(addr),"sha256":expected,"size":size,
+         "calls":calls,"instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in ops]})
+    seen.add(addr)
+# Distinguish the automated selector from the actual event-driven move
+# selection. Retain the direct caller sites of these exact functions.
+targets={0x302b188,0x3480b34,0x34815e0,0x348011c,0x33ee7c4,0x30bb948}
+inbound=defaultdict(list)
+for off,va,fs in segments:
+    for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+fs-fs%4])):
+        if word&0x7c000000!=0x14000000:
+            continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:
+            imm-=0x04000000
+        pc=va+i*4
+        target=pc+imm*4
+        if target in targets:
+            j=bisect.bisect_right(starts,pc)-1
+            if j>=0:
+                inbound[target].append({"pc":hex(pc),"owner":hex(starts[j]),"metadata":methods[starts[j]]})
+for addr in sorted(targets):
+    emit("INBOUND",{"target":hex(addr),"count":len(inbound[addr]),"sites":inbound[addr][:40]})
+allowed={"NDABNAKKEFE","IADCIOMJMEI","HPDIKFPFIEI","FOEDLNHCMNF","LKGHJMAEKCL"}
+# Exact direct callees of the candidate-selection and event functions,
+# capped separately so a large selector cannot starve the event analysis.
+selection_targets=set()
+for addr in required:
+    for c in body(addr)["calls"]:
+        selection_targets.add(int(c["target"],16))
+for tag,edges in [("SELECTION_CALLEE",selection_targets),("EVENT_CALLEE",event_targets)]:
+    emitted=0
+    for addr in sorted(edges):
+        if addr in seen or emitted>=8:
+            continue
+        if not any(cls in allowed or cls.startswith(("NDABNAKKEFE.","IADCIOMJMEI.","FOEDLNHCMNF.")) for cls,_ in methods[addr]):
+            continue
+        record=body(addr)
+        if record:
+            emit(tag,record)
+            seen.add(addr)
+            emitted+=1
 # Output only field layouts and signatures of the exact selection classes.
 for name in sorted(allowed):
     m=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+re.escape(name)+r"(?=\s|:)[^\n]*\n\{",dump)
