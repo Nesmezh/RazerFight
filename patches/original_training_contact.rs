@@ -102,6 +102,50 @@ mod tests{
     }
 }
 
+/// Original LOBGICHDANH object-overload contact gate (0x306d724):
+/// if +0x28 is true and +0x18 equals the incoming object, skip the scan.
+/// On a successful scan only, replace +0x18 with that object. The gate
+/// compares the last object, not a set of every previous target.
+/// The producer owns the instance, flag and target identity; a bag does
+/// not globally suppress distinct casts or projectiles.
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub struct ContactObjectGate<T>{
+ pub suppress_same:bool,
+ pub last_object:Option<T>,
+}
+impl<T:Copy+Eq> ContactObjectGate<T>{
+ pub fn new(suppress_same:bool)->Self{Self{suppress_same,last_object:None}}
+ pub fn permits(&self,target:Option<T>)->bool{
+  !self.suppress_same||self.last_object!=target
+ }
+ pub fn record_hit(&mut self,target:Option<T>){self.last_object=target;}
+ /// Run exactly one source scan if eligible. Misses and unsupported
+ /// events must not change the stored identity.
+ pub fn scan<R,E>(&mut self,target:Option<T>,scan:impl FnOnce()->Result<Option<R>,E>)->Result<Option<R>,E>{
+  if !self.permits(target){return Ok(None);}
+  let hit=scan()?;
+  if hit.is_some(){self.record_hit(target);}
+  Ok(hit)
+ }
+}
+#[cfg(test)]
+mod object_gate_tests{
+ use super::*;
+ #[test]fn native_gate_skips_only_last_matching_object_when_enabled(){
+  let mut gate=ContactObjectGate::new(true);
+  assert!(!gate.permits(None));assert!(gate.permits(Some(1u32)));
+  assert_eq!(gate.scan(Some(1),||Ok::<_,()>(Some(10))),Ok(Some(10)));
+  assert_eq!(gate.scan(Some(1),||->Result<Option<i32>,()>{panic!("duplicate scan")}),Ok(None));
+  assert_eq!(gate.scan(Some(2),||Ok::<_,()>(None::<i32>)),Ok(None));
+  assert_eq!(gate.last_object,Some(1));
+  assert_eq!(gate.scan(Some(2),||Err::<Option<i32>,_>("unsupported")),Err("unsupported"));
+  assert_eq!(gate.last_object,Some(1));
+  assert_eq!(gate.scan(Some(2),||Ok::<_,()>(Some(20))),Ok(Some(20)));
+  assert!(gate.permits(Some(1)));
+  gate.suppress_same=false;
+  assert_eq!(gate.scan(Some(2),||Ok::<_,()>(Some(30))),Ok(Some(30)));
+ }
+}
 /// Original special controllers must supply their resolved geometry and impulse.
 /// No substitute circle/radius, generic damage, or synthetic magic force.
 #[derive(Clone,Copy,Debug)]
