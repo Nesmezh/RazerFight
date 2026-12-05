@@ -1696,11 +1696,14 @@ def flip_input(s):
       if let Some(entry)=crate::original_stick::entered(signals).filter(|_|!c.punch&&!c.kick){
         // Keep the physical sector and sequence evidence until the fixed
         // tick, where the actual fighter facing and wall position are known.
-        let double=entry.horizontal()&&c.stick_history.recent()==[entry as u8,entry as u8];
+        // Use the separate source condition-read snapshot for both
+        // gesture decisions, not two reads of mutable key history.
+        let keys=c.stick_history.read_snapshot();
+        let double=entry.horizontal()&&keys.recent.as_slice()==[entry as u8,entry as u8];
         if matches!(entry,Sector::UpLeft|Sector::UpRight)||double{
           c.wall_tap=Some((entry,double));
         }
-        if let Some(action)=source_horizontal_double(&c.stick_history,entry,fight.actors[0].facing,
+        if let Some(action)=source_horizontal_double(&keys,entry,fight.actors[0].facing,
            fight.actors[0].armor_id=="BODY_GATEKEEPER"){
           c.roll_tap=Some(action);
         }else if let Some(action)=source_diagonal_tap(entry,fight.actors[0].facing){
@@ -1729,11 +1732,11 @@ fn feed_stick_history(history:&mut crate::original_key_buffer::NativeKeyHistory,
 /// two newly accepted equal physical keys; a repeated Change is never
 /// a new entry. The full native snapshot matcher (including release
 /// and button combinations) is not claimed to be implemented here.
-fn source_horizontal_double(history:&crate::original_key_buffer::NativeKeyHistory,
+fn source_horizontal_double(history:&crate::original_key_buffer::Snapshot,
  sector:crate::original_stick::Sector,facing:f32,gatekeeper:bool)->Option<Move>{
  if !sector.horizontal()||!matches!(facing,1.0|-1.0){return None}
  let key=sector as u8;
- if history.recent()!=[key,key]{return None}
+ if history.recent.as_slice()!=[key,key]{return None}
  let forward=matches!(sector,crate::original_stick::Sector::Right)==(facing>0.);
  Some(if forward{Move::DoubleStepForward}else if gatekeeper{Move::DashBackwards}else{Move::BackHandflip})
 }
@@ -1772,21 +1775,21 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
  #[test]fn horizontal_double_requires_two_equal_entries_and_selects_source_variant(){
   let mut h=crate::original_key_buffer::NativeKeyHistory::default();
   h.press(3);
-  assert_eq!(source_horizontal_double(&h,Right,1.,false),None);
+  assert_eq!(source_horizontal_double(h.snapshot(),Right,1.,false),None);
   assert!(!h.press(3));
-  assert_eq!(source_horizontal_double(&h,Right,1.,false),None);
+  assert_eq!(source_horizontal_double(h.snapshot(),Right,1.,false),None);
   h.release(3);h.press(3);
-  assert_eq!(source_horizontal_double(&h,Right,1.,false),Some(Move::DoubleStepForward));
-  assert_eq!(source_horizontal_double(&h,Right,-1.,false),Some(Move::BackHandflip));
-  assert_eq!(source_horizontal_double(&h,Right,-1.,true),Some(Move::DashBackwards));
-  assert_eq!(source_horizontal_double(&h,Right,0.,false),None);
+  assert_eq!(source_horizontal_double(h.snapshot(),Right,1.,false),Some(Move::DoubleStepForward));
+  assert_eq!(source_horizontal_double(h.snapshot(),Right,-1.,false),Some(Move::BackHandflip));
+  assert_eq!(source_horizontal_double(h.snapshot(),Right,-1.,true),Some(Move::DashBackwards));
+  assert_eq!(source_horizontal_double(h.snapshot(),Right,0.,false),None);
   h.release(3);h.press(7);
-  assert_eq!(source_horizontal_double(&h,Left,1.,false),None);
+  assert_eq!(source_horizontal_double(h.snapshot(),Left,1.,false),None);
   h.release(7);h.press(7);
-  assert_eq!(source_horizontal_double(&h,Left,-1.,true),Some(Move::DoubleStepForward));
-  assert_eq!(source_horizontal_double(&h,Left,1.,false),Some(Move::BackHandflip));
+  assert_eq!(source_horizontal_double(h.snapshot(),Left,-1.,true),Some(Move::DoubleStepForward));
+  assert_eq!(source_horizontal_double(h.snapshot(),Left,1.,false),Some(Move::BackHandflip));
   for _ in 0..16{h.advance();}
-  assert_eq!(source_horizontal_double(&h,Left,1.,false),None);
+  assert_eq!(source_horizontal_double(h.snapshot(),Left,1.,false),None);
  }
  #[test]fn all_four_diagonals_follow_fighter_orientation(){
   for (sector,right,left) in [(UpRight,Move::FrontFlip,Move::BackFlip),(UpLeft,Move::BackFlip,Move::FrontFlip),(DownRight,Move::Roll,Move::BackRoll),(DownLeft,Move::BackRoll,Move::Roll)]{

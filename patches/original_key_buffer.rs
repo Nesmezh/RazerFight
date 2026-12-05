@@ -3,6 +3,8 @@
 //! 0x31d0cf8 accepts a new down, resets +0x38, appends to +0x28/+0x10,
 //! and trims that list to two. 0x31d0498 marks the key released.
 //! 0x31d09f0 checks counters before incrementing them.
+//! 0x31d07c4 / 0x328e430 copy the current snapshot into a separate read buffer.
+//! 0x31d0e58 clears both snapshot transient fields, live recent keys and physical flags.
 //! This is NOT a complete CMOEHGCMIHD snapshot or Move-condition evaluator.
 //! Do not bind to a simulation frequency before verifying the native caller.
 
@@ -37,6 +39,12 @@ pub struct Snapshot {
     pub mode: SequenceMode,
 }
 impl Snapshot {
+    /// BCDGMAJIHMI (0x328dc38). The ordered recent list is retained.
+    /// The unported +0x20 release-event list is outside this subset.
+    fn clear_transient(&mut self) {
+        self.held.clear();
+        self.mode=SequenceMode::Both;
+    }
     fn classify(&mut self) {
         self.mode = if self.recent.len()==1 || self.recent.iter().any(|k|self.held.contains(k)) {
             SequenceMode::Both
@@ -47,13 +55,14 @@ impl Snapshot {
 pub struct NativeKeyHistory {
     pressed: [bool; KEY_COUNT],
     snapshot: Snapshot,
+    read_buffer: Snapshot,
     general_age: u32,
     sequence_age: u32,
 }
 impl Default for NativeKeyHistory {
     fn default() -> Self {
         Self { pressed: [false; KEY_COUNT], snapshot: Snapshot::default(),
-            general_age: 0, sequence_age: 0 }
+            read_buffer: Snapshot::default(), general_age: 0, sequence_age: 0 }
     }
 }
 impl NativeKeyHistory {
@@ -72,7 +81,7 @@ impl NativeKeyHistory {
         if self.snapshot.recent.len() > 2 { self.snapshot.recent.remove(0); }
         // GMCMNJPELLH calls BCDGMAJIHMI, EIOAPICFLPF and GMKGCBHJBHI.
         // Clear mode and rebuild the held list from records in ID order.
-        self.snapshot.mode = SequenceMode::Both;
+        self.snapshot.clear_transient();
         self.rebuild_held();
         self.snapshot.classify();
         true
@@ -86,6 +95,23 @@ impl NativeKeyHistory {
     /// Raw press identities, not a fully evaluated Tap/Hold sequence.
     pub fn recent(&self) -> &[u8] { &self.snapshot.recent }
     pub fn snapshot(&self) -> &Snapshot { &self.snapshot }
+    /// GFPBHHBHBMA.LDMCIOHIGNF (0x31d07c4) invokes CFKLJJHPOEB
+    /// (0x328e430): clear then copy the represented snapshot fields.
+    /// Return an owned copy so later callbacks cannot mutate the decision.
+    pub fn read_snapshot(&mut self) -> Snapshot {
+        self.read_buffer.clone_from(&self.snapshot);
+        self.read_buffer.clone()
+    }
+    /// APENGIDNBEM (0x31d0e58): both snapshots clear transient
+    /// fields; only the live recent list is emptied. Physical record
+    /// flags are cleared, not the general/sequence counter fields.
+    /// This represents only recovered fields; no event emission.
+    pub fn clear_native_records(&mut self) {
+        self.read_buffer.clear_transient();
+        self.snapshot.clear_transient();
+        self.snapshot.recent.clear();
+        self.pressed.fill(false);
+    }
     fn rebuild_held(&mut self) {
         self.snapshot.held.clear();
         for (i,pressed) in self.pressed.iter().enumerate() {
@@ -102,8 +128,7 @@ impl NativeKeyHistory {
         let mut result = Reset::default();
         if self.general_age == GENERAL_RESET {
             result.general = true;
-            self.snapshot.held.clear();
-            self.snapshot.mode = SequenceMode::Both;
+            self.snapshot.clear_transient();
             self.general_age = 0;
         }
         if self.sequence_age >= SEQUENCE_RESET {
@@ -195,6 +220,36 @@ mod tests {
         assert_eq!(b.snapshot().recent,&[7]);
         assert_eq!(b.snapshot().held,&[7]);
         assert_eq!(b.ages(),(1,2));
+    }
+    #[test]
+    fn native_read_snapshot_is_separate_from_mutable_key_records() {
+        let mut b=NativeKeyHistory::default();
+        b.press(7);b.release(7);b.press(7);
+        let frozen=b.read_snapshot();
+        assert_eq!(frozen.recent,&[7,7]);
+        b.release(7);b.press(3);
+        assert_eq!(frozen.recent,&[7,7]);
+        assert_eq!(b.read_buffer.recent,&[7,7]);
+        assert_eq!(b.read_snapshot().recent,&[7,3]);
+        assert_eq!(frozen.held,&[7]);
+    }
+    #[test]
+    fn native_clear_preserves_counters_and_read_recent_but_clears_live_records() {
+        let mut b=NativeKeyHistory::default();
+        b.press(3);b.advance();b.press(7);b.advance();
+        let frozen=b.read_snapshot();
+        let ages=b.ages();
+        b.clear_native_records();
+        assert_eq!(b.ages(),ages);
+        assert!(b.recent().is_empty());
+        assert!(b.snapshot().held.is_empty());
+        assert_eq!(b.snapshot().mode,SequenceMode::Both);
+        assert!(!b.is_pressed(3)&&!b.is_pressed(7));
+        assert_eq!(b.read_buffer.recent,&[3,7]);
+        assert!(b.read_buffer.held.is_empty());
+        assert_eq!(frozen.held,&[3,7]);
+        assert!(b.press(7));
+        assert_eq!(b.read_snapshot().recent,&[7]);
     }
     #[test]
     fn direction_table_is_the_actual_eight_entry_elf_table() {

@@ -195,6 +195,57 @@ for tag,edges in [("SELECTION_CALLEE",selection_targets),("EVENT_CALLEE",event_t
             emit(tag,record)
             seen.add(addr)
             emitted+=1
+
+# Exact next layer discovered in run 47557866177. Do not equate the
+# AI-scoring route with the player's event-driven candidate selection.
+additional=[
+    (0x302b188,"9e738d632ff5b00034f3815dda017c4ccf2e33acb2df242a08bdafdd5b1c3712"),
+    (0x3579c2c,None),
+    (0x346fab4,None),
+    (0x30bb970,None),
+    (0x33eebc8,None),
+    (0x33a6224,"2a9dca7e996e010183763694b6d960e9fcf17201f6eb59457cadee96a9bbea7b"),
+    (0x31d07c4,"bc8c7fcd12b6b1877aa8be40f17866b229d11fcd032bfcb58e6feca733d7d873"),
+    (0x328e430,"2f91da796cf5e374ddc18851233efdfc58b2ddb957dc6f1d0eafd98d50170714"),
+    (0x31d0e58,"c52341d7cc7f8ca5a7f8b0f36b32906e3312f087136ce228c35c3690ff486ede"),
+    (0x328dc38,"088e40cda4037800dbbcb575c2a0b5fb2112d6e0b018d3cd6b2aee6d552e6b80"),
+]
+assert any(int(c["target"],16)==0x3579c2c for c in body(0x302b188)["calls"])
+for addr,expected in additional:
+    record=body(addr)
+    assert record, hex(addr)
+    if expected is not None:
+        assert record["sha256"]==expected,hex(addr)
+    emit("NEXT_LAYER",record)
+    seen.add(addr)
+# Direct calls from the actual scoring/condition methods, not an
+# arbitrary recursive traversal. Preserve metadata for later comparison.
+specific={0x3579c2c,0x346fab4,0x30bb970,0x33eebc8}
+edge_targets={int(c["target"],16) for addr in specific for c in body(addr)["calls"]}
+next_owners={"PFIODMAFNPM","GDLFKAADEPJ","EIGLKFAJGKC","IADCIOMJMEI","PHIBLBGGKJO","FOEDLNHCMNF","HPDIKFPFIEI"}
+for addr in sorted(edge_targets):
+    if addr in seen or len(seen)>=55:
+        continue
+    if not any(cls.split(".")[0] in next_owners for cls,_ in methods[addr]):
+        continue
+    record=body(addr)
+    if record:
+        emit("NEXT_EDGE",record)
+        seen.add(addr)
+# The generic list call identities in the release handler are not all
+# represented as dump.cs RVA declarations. Retrieve only exact address
+# matches from the dumper's script table to resolve +0x20 semantics.
+generic_targets={0x2648e14,0x2649718,0x2649f98,0x2648ca8,0x2210fd4}
+script=json.loads((p/"dump/script.json").read_text(encoding="utf-8"))
+for category in ("ScriptMethod","ScriptMetadataMethod"):
+    for row in script.get(category,[]):
+        address=row.get("Address")
+        if isinstance(address,str):
+            try: address=int(address,0)
+            except ValueError: continue
+        if address in generic_targets:
+            emit("GENERIC_CALL",{"category":category,"record":row})
+
 # Output only field layouts and signatures of the exact selection classes.
 for name in sorted(allowed):
     m=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+re.escape(name)+r"(?=\s|:)[^\n]*\n\{",dump)

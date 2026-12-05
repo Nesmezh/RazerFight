@@ -12,6 +12,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Test native key snapshot copy and clear primitives
+        run: |
+          rustc --edition=2021 --test patches/original_key_buffer.rs -o "$RUNNER_TEMP/rf-key-buffer-tests"
+          "$RUNNER_TEMP/rf-key-buffer-tests"
       - name: Fetch original APK from private release
         env:
           GH_TOKEN: ${{ github.token }}
