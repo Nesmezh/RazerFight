@@ -3209,10 +3209,19 @@ fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,
     !crate::combat_timing::may_change_free_move(a,Move::Sweep){return None}
  Some(Move::Sweep)
 }
+/// The original TitanLowKick lock requires exact Weapon/SubType.
+fn source_titan_giant_sword(a:&Actor)->Option<bool>{
+ if !a.weapon.armed(){return Some(false)}
+ if a.weapon_id.is_empty(){return None}
+ let item=crate::equipment::item(&a.weapon_id)?;
+ if item.subtype.is_empty(){return None}
+ Some(item.subtype=="TitanGiantSword")
+}
 /// Evaluate the original down-kick competitors from a single physical
 /// event before admitting either of the already migrated live moves.
-/// This bounded bridge intentionally leaves armed weapon locks and
-/// inherited enemy Fall/Physical membership unresolved.
+/// The weapon lock is evaluated against the current active equipment,
+/// not the broad Rust weapon enum or the player's saved inventory.
+/// Inherited enemy Fall/Physical membership remains unresolved.
 fn source_live_down_kick_selection(c:&Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library)
  ->crate::original_key_buffer::DownKickSelection{
  use crate::original_key_buffer::{AdvancedAttackContext,DownKickContext,DownKickSelection,source_down_kick_candidates,source_down_kick_selection};
@@ -3241,7 +3250,7 @@ fn source_live_down_kick_selection(c:&Controls,a:&Actor,b:&Actor,round:Option<bo
   .and_then(|state|(state.name=="Fall"||state.name=="Physical"||
     state.tags.contains(&"Fall")||state.tags.contains(&"Physical")).then_some(true));
  let context=DownKickContext{
-  local,titan_giant_sword:(!a.weapon.armed()).then_some(false),
+  local,titan_giant_sword:source_titan_giant_sword(a),
   enemy_pivot_x:enemy_nodes_x[0],enemy_nodes_x,enemy_fall_or_physical
  };
  let evaluated:Vec<_>=rows.into_iter().map(|row|(row,row.eligibility(&context))).collect();
@@ -3571,6 +3580,29 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    animate(&mut a,Move::Idle,&lib);
    assert_eq!(crate::combat_timing::double_sweep_clock_entry(&a,&lib),Some((old+1) as usize));
   }
+ }
+ #[test]fn titan_down_kick_lock_uses_exact_equipped_source_weapon_subtype(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  assert_eq!(source_titan_giant_sword(&a),Some(false));
+  a.weapon=crate::inventory::Weapon::Other;
+  assert_eq!(source_titan_giant_sword(&a),None);
+  a.weapon_id="__missing_source_weapon__".into();
+  assert_eq!(source_titan_giant_sword(&a),None);
+  let content=crate::content::Content::load();
+  let mut titan=0;
+  let mut ordinary=0;
+  for item in content.items.iter().filter(|i|i.kind=="Weapon"){
+   let Some(subtype)=item.attrs.get("SubType").filter(|s|!s.is_empty())else{continue};
+   let Some(e)=crate::equipment::item(&item.id)else{continue};
+   if e.subtype.is_empty(){continue}
+   a.weapon_id=item.id.clone();
+   assert_eq!(source_titan_giant_sword(&a),Some(subtype=="TitanGiantSword"),"{}",item.id);
+   if subtype=="TitanGiantSword"{titan+=1}else{ordinary+=1}
+  }
+  assert!(titan>0,"source TitanGiantSword not in runtime equipment catalog");
+  assert!(ordinary>0);
+  a.weapon=crate::inventory::Weapon::Fists;
+  assert_eq!(source_titan_giant_sword(&a),Some(false));
  }
  #[test]fn first_down_kick_routes_to_source_sweep_only_when_competitors_are_excluded(){
   use crate::assets::ClipDb;
