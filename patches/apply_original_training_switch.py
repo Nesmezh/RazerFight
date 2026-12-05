@@ -24,7 +24,7 @@ def core(s):
   let Some(content)=content.as_ref() else{return;};
   let switch=std::mem::take(&mut f.home_toggle_requested);
   if !f.home_player_active||switch{
-   let target=if switch{f.home_target.toggled()}else{crate::original_training_tick::HomeTarget::Bag};
+   let target=if switch{f.home_target.toggled()}else{f.home_target};
    reset_home_target(&mut f,&mut c,&profile,content,&lib,target);
   }
   if session.menu_open{*c=default();return;}
@@ -35,7 +35,9 @@ def core(s):
   // below. Both actors are immortal and no round result is generated.
  }else{
   f.home_player_active=false;f.home_bag=None;
-  f.home_target=Default::default();f.home_toggle_requested=false;
+  // The native Disciple preference survives a scene change. Keep the
+  // selected mode in memory; do not retain the old opponent or toggle event.
+  f.home_toggle_requested=false;
   if !session.active(){return}
  }
 '''+s[b:]
@@ -123,6 +125,37 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  }
  if target==HomeTarget::Bag{
   f.home_bag=crate::original_physical_arena::bounds("autumn").and_then(|bounds|crate::original_training_bag::Bag::new_live(x,bounds,0.4,0.2,2));
+ }
+}
+'''
+def campaign(s):
+ # Native toggle 0x31db134 writes Disciple before requesting scene 3.
+ # Preserve selection through the existing round reconstruction. This is
+ # only session lifetime: persistent profile storage is not yet bound.
+ s=rep(s,"*f=Fight{ready,wins,..default()};",
+       "let home_target=f.home_target;*f=Fight{ready,wins,home_target,..default()};")
+ return s+r'''
+#[cfg(test)]
+mod home_target_lifetime_tests{
+ use super::*;
+ #[test]fn ordinary_round_preserves_home_selection_without_immortality(){
+  use crate::original_training_tick::HomeTarget;
+  let content=Content::load();
+  let profile=Profile::default();
+  let mut session=Session::default();
+  session.mode="Duel".into();session.training=false;
+  let mut f=Fight::default();
+  let mut controls=crate::input::Controls::default();
+  assert_eq!(f.home_target,HomeTarget::Bag);
+  for target in [HomeTarget::Rival,HomeTarget::Bag]{
+   f.home_target=target;f.home_player_active=true;f.home_toggle_requested=true;
+   for a in &mut f.actors{a.training_immortal=true;}
+   round(&mut session,&profile,&content,&mut f,&mut controls);
+   assert_eq!(f.home_target,target);
+   assert!(!f.home_player_active&&!f.home_toggle_requested);
+   assert!(f.home_bag.is_none());
+   assert!(f.actors.iter().all(|a|!a.training_immortal));
+  }
  }
 }
 '''
@@ -520,19 +553,20 @@ pub(crate) fn audit_disciple_visual_slots(a:&Actor){
  }
 }
 '''
-PATCH={"src/core.rs":core,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
+PATCH={"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 def apply(root):
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
 def preflight():
- from apply_original_training_live import core as endless_core,ui as endless_ui
+ from apply_original_training_live import core as endless_core,ui as endless_ui,campaign as endless_campaign
  from apply_original_training_home import core as home_core,input_patch,ui as home_ui
  from apply_original_training_bag import core as bag_core
  root=Path(__file__).parent;t=ast.parse((root/"apply_vs_boss.py").read_text(encoding="utf-8"))
  data=next(json.loads(ast.literal_eval(n.value.args[0])) for n in t.body if isinstance(n,ast.Assign) and any(isinstance(v,ast.Name) and v.id=="PATCHES" for v in n.targets))
  assert "reset_home_target" in core(bag_core(home_core(endless_core(data["src/core.rs"]["content"]))))
+ assert "let home_target=f.home_target;*f=Fight{ready,wins,home_target,..default()};" in campaign(endless_campaign(data["src/campaign.rs"]["content"]))
  assert "HomeTarget::Rival" in input_(input_patch(data["src/input.rs"]["content"]))
  assert "HomeTarget::Rival" in ui(home_ui(endless_ui(data["src/ui.rs"]["content"])))
  print("Home target core/input/HUD preflight passed; full game compile not verified")
