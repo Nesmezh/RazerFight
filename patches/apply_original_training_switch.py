@@ -1681,7 +1681,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
@@ -1716,7 +1716,25 @@ def flip_input(s):
       }'''
  s=rep(s,old,new)
  s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let signals=c.stick_signals.end();feed_stick_history(&mut c.stick_history,signals);c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
+ # Ranged/Magic are one-shot gameplay latches in Controls; do not
+ # translate their consumed flags into physical releases. Sample actual
+ # held keyboard keys and the existing per-touch control captures.
+ s=rep(s,"    c.since_punch=(c.since_punch+real.delta_secs()).min(1.);",'''    let combat_down=[
+      keys.pressed(KeyCode::KeyJ)||c.touch_targets.values().any(|id|*id==Id::Punch),
+      keys.pressed(KeyCode::KeyK)||c.touch_targets.values().any(|id|*id==Id::Kick),
+      keys.pressed(KeyCode::KeyU)||c.touch_targets.values().any(|id|*id==Id::Ranged),
+      keys.pressed(KeyCode::KeyI)||c.touch_targets.values().any(|id|*id==Id::Magic),
+    ];
+    // Observational bridge: existing move selection remains unchanged.
+    // The sample follows stick callbacks; exact simultaneous OS callback
+    // ordering and delivery to the native command queue remain open.
+    let _=feed_combat_history(&mut c,combat_down);
+    c.since_punch=(c.since_punch+real.delta_secs()).min(1.);''')
  return s+r'''
+/// Feed physical combat-button edges into the same history as Stick.
+fn feed_combat_history(c:&mut Controls,down:[bool;4])->Vec<crate::original_key_buffer::KeyEvent>{
+ c.combat_button_edges.sample(&mut c.stick_history,down)
+}
 /// Translate source Stick callbacks to physical key-record identities.
  // The native release list is populated by End; this is not yet a
  // full KeyPressed/KeyReleased condition evaluator.
@@ -1765,6 +1783,29 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn combat_buttons_and_live_stick_callbacks_share_one_history(){
+  use crate::original_key_buffer::{KeyCondition,KeyEventKind};
+  let mut c=Controls::default();
+  let first=c.stick_signals.begin(Right);feed_stick_history(&mut c.stick_history,first);
+  for _ in 0..16{c.stick_history.advance();}
+  let events=feed_combat_history(&mut c,[true,false,false,false]);
+  assert_eq!(events.len(),1);
+  assert_eq!((events[0].kind,events[0].key),(KeyEventKind::Pressed,9));
+  let rule=KeyCondition::from_xml_keys(&[("Forward","Hold"),("Punch","Tap")],false);
+  assert!(rule.matches_context(&events[0].snapshot,false,1,true));
+  assert!(feed_combat_history(&mut c,[true,false,false,false]).is_empty());
+  // One-shot gameplay flags can clear while the physical button is held.
+  c.ranged=true;
+  let ranged=feed_combat_history(&mut c,[true,false,true,false]);
+  assert_eq!(ranged[0].key,11);
+  c.ranged=false;
+  assert!(feed_combat_history(&mut c,[true,false,true,false]).is_empty());
+  assert!(c.stick_history.is_pressed(11));
+  for _ in 0..16{c.stick_history.advance();}
+  let released=feed_combat_history(&mut c,[true,false,false,false]);
+  assert_eq!((released[0].kind,released[0].key),(KeyEventKind::Released,11));
+  assert!(!c.stick_history.is_pressed(11));
+ }
  #[test]fn live_touch_signals_feed_original_key_history_without_duplicate_press(){
   let mut c=Controls::default();
   let first=c.stick_signals.begin(Right);feed_stick_history(&mut c.stick_history,first);

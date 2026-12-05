@@ -197,6 +197,30 @@ pub struct KeyEvent {
     pub key:u8,
     pub snapshot:Snapshot,
 }
+/// Host input adapter for four verified original combat key IDs.
+/// The native history receives edges, never repeated held samples.
+/// Physical capture state is deliberately independent of the history's
+/// clear/reset flags and of one-shot gameplay commands.
+#[derive(Debug,Default)]
+pub struct CombatButtonEdges {
+    down:[bool;4],
+}
+impl CombatButtonEdges {
+    pub const IDS:[u8;4]=[9,10,11,12];
+    /// Samples are in Punch/Kick/Ranged/Magic order. The original
+    /// order of simultaneous OS callbacks is not reconstructed here.
+    /// Returned snapshots are observational, not the native command queue.
+    pub fn sample(&mut self,history:&mut NativeKeyHistory,down:[bool;4])->Vec<KeyEvent>{
+        let mut events=Vec::new();
+        for (i,key) in Self::IDS.into_iter().enumerate(){
+            if self.down[i]==down[i]{continue}
+            self.down[i]=down[i];
+            let event=if down[i]{history.press_event(key)}else{history.release_event(key)};
+            if let Some(event)=event{events.push(event);}
+        }
+        events
+    }
+}
 #[derive(Debug)]
 pub struct NativeKeyHistory {
     pressed: [bool; KEY_COUNT],
@@ -497,6 +521,52 @@ mod tests {
         assert_eq!(frozen.held,&[3,7]);
         assert!(b.press(7));
         assert_eq!(b.read_snapshot().recent,&[7]);
+    }
+    #[test]
+    fn combat_buttons_feed_the_same_native_history_without_repeated_press(){
+        for (i,key) in CombatButtonEdges::IDS.into_iter().enumerate(){
+            let mut h=NativeKeyHistory::default();
+            let mut b=CombatButtonEdges::default();
+            let mut state=[false;4];state[i]=true;
+            let events=b.sample(&mut h,state);
+            assert_eq!(events.len(),1);
+            assert_eq!((events[0].kind,events[0].key),(KeyEventKind::Pressed,key));
+            assert!(h.is_pressed(key));
+            assert!(b.sample(&mut h,state).is_empty());
+            for _ in 0..16{h.advance();}
+            let events=b.sample(&mut h,[false;4]);
+            assert_eq!(events.len(),1);
+            assert_eq!((events[0].kind,events[0].key),(KeyEventKind::Released,key));
+            assert_eq!(events[0].snapshot.released,[key]);
+            assert!(!h.is_pressed(key));
+            assert!(b.sample(&mut h,[false;4]).is_empty());
+        }
+    }
+    #[test]
+    fn combat_buttons_and_stick_share_original_hold_tap_lists(){
+        let mut h=NativeKeyHistory::default();
+        let mut b=CombatButtonEdges::default();
+        h.press_event(native_xml_key_id("Forward"));
+        for _ in 0..16{h.advance();}
+        let e=b.sample(&mut h,[true,false,false,false]);
+        let rule=KeyCondition::from_xml_keys(&[("Forward","Hold"),("Punch","Tap")],false);
+        assert!(rule.matches_context(&e[0].snapshot,false,1,true));
+        assert_eq!(e[0].snapshot.held,[3,9]);
+        assert_eq!(e[0].snapshot.recent,[9]);
+        assert!(b.sample(&mut h,[true,false,false,false]).is_empty());
+    }
+    #[test]
+    fn native_clear_does_not_turn_still_held_button_into_new_press(){
+        let mut h=NativeKeyHistory::default();
+        let mut b=CombatButtonEdges::default();
+        b.sample(&mut h,[false,false,true,false]);
+        h.clear_native_records();
+        assert!(b.sample(&mut h,[false,false,true,false]).is_empty());
+        assert!(!h.is_pressed(11));
+        b.sample(&mut h,[false;4]);
+        let e=b.sample(&mut h,[false,false,true,false]);
+        assert_eq!(e.len(),1);
+        assert_eq!(e[0].key,11);
     }
     #[test]
     fn xml_dictionary_and_press_types_match_original_literals(){
