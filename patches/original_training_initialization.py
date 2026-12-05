@@ -320,7 +320,48 @@ def trace_initialization(n,methods):
         (0x31d39a4,912,"2b0afd70e564072b880b896de6fed739e880d2dddf293b282c235df7af8c4ed7"),
         (0x31d482c,208,"217243f04c80fd86dba9b2fe071b3633ff8d924a1c0abf673f9f3ca65508ea79"),
         (0x31cdd14,444,"ff157d29fd0ca30f1ecd9b970ac7f9d60d6a95e8149bab0ae238456195d831e4")]]
-    inventory_report={"verified_inventory":inventory_proof,"methods":[{"address":hex(a),"metadata":index[a]} for a in sorted(inventory_methods)],
+    # Refresh is called from participant assignment 0x34ecde8 before
+    # applying equipment at 0x316c4b0. Find the actual caller of assignment
+    # and the rules constructor; do not assume two draws per Home entry.
+    assignment=0x34ecde8
+    apply_roots={assignment,0x316c4b0,0x316ffa8,0x33cb788,0x31db134,
+                 0x33c289c,0x33c1af0,0x33c1dc0,0x33c1524,0x329bcc8,0x2fd1a28}
+    assignment_proof=n.region(assignment,"verified participant equipment refresh before apply",220,
+        "08c4fdb59d22e7d445309bc587e4a0d0096e56da745647f5311ec667b19598d6")
+    clock_proof=n.region(0x1d1068c,"verified UTC tick reseed",180,
+        "63edf053a63ca0a180efe6fc21eb17166dc67d53e5a4dcda233bc59db554cd2c")
+    assert any(c["pc"]=="0x34ece5c" and c["target"]=="0x31cdd14" for c in assignment_proof["calls"])
+    assert any(c["pc"]=="0x34ece78" and c["target"]=="0x316c4b0" for c in assignment_proof["calls"])
+    assignment_regions=[]
+    assignment_edges=[]
+    visited_assignment=set()
+    frontier_assignment=set(apply_roots)
+    for depth in range(3):
+        following=set()
+        for address in sorted(frontier_assignment):
+            if address in visited_assignment:continue
+            visited_assignment.add(address)
+            row=region(address,"participant construction and equipment application")
+            if row is not None:
+                row["depth"]=depth
+                row["direct_targets"]=[{"address":hex(dst),"metadata":index.get(dst,[])} for dst in targets(row)]
+                assignment_regions.append(row)
+        for call in n.callers(frontier_assignment):
+            a=owner(int(call["pc"],16))
+            assignment_edges.append({**call,"owner":hex(a) if a is not None else None,"metadata":index.get(a,[])})
+            if a is not None and a not in visited_assignment and any(re.fullmatch(r"[A-Z]{11}",m["class"]) for m in index[a]):
+                following.add(a)
+        frontier_assignment=set(sorted(following)[:64])
+    assignment_report={"assignment":assignment_proof,"clock_reseed":clock_proof,
+        "regions":assignment_regions,"reverse_edges":assignment_edges,
+        "remaining_frontier":[hex(a) for a in sorted(frontier_assignment-visited_assignment)],
+        "limitations":["Constructor refresh and participant refresh are separate native paths. The number of constructor executions per dojo scene and intervening shared RNG draws must be established before changing the port's draw count."]}
+    for row in assignment_regions:
+        if int(row["address"],16) in {assignment,0x316c4b0,0x316ffa8}:
+            print("DOJO_EQUIPMENT_APPLY",json.dumps(row,ensure_ascii=True),flush=True)
+    print("DOJO_EQUIPMENT_ASSIGNMENT_CALLERS",json.dumps([r for r in assignment_edges
+        if r["target"] in {hex(assignment),"0x33cb788","0x31db134","0x316c4b0"}],ensure_ascii=True),flush=True)
+    inventory_report={"verified_inventory":inventory_proof,"assignment":assignment_report,"methods":[{"address":hex(a),"metadata":index[a]} for a in sorted(inventory_methods)],
         "regions":inventory_regions,"field_access_candidates":inventory_access,
         "callers":refresh_callers,"lifecycle":lifecycle,"verified_lifecycle":lifecycle_proof,
         "limitations":["Field offsets in disassembly alone do not prove receiver identity or list mutation. Refresh of a general battle rule is not automatically a dojo-specific event."]}
