@@ -22,11 +22,7 @@ def core(s):
  s=s[:a]+''' let home=session.screen==crate::campaign::Screen::Home;
  if home{
   let Some(content)=content.as_ref() else{return;};
-  let switch=std::mem::take(&mut f.home_toggle_requested);
-  if !f.home_player_active||switch{
-   let target=if switch{f.home_target.toggled()}else{f.home_target};
-   reset_home_target(&mut f,&mut c,&profile,content,&lib,target);
-  }
+  update_home_target(&mut f,&mut c,&profile,content,&lib);
   if session.menu_open{*c=default();return;}
   if f.home_target==crate::original_training_tick::HomeTarget::Bag{
    tick_home_player(&mut f,&mut c,&lib);return;
@@ -133,6 +129,15 @@ fn release_orphaned_home_throw_wait(victim:&mut Actor,attacker:&Actor){
    assert!(b.reaction.is_none());
    assert!(b.motion.pair_alignment.is_none());
   }
+ }
+}
+
+pub(crate) fn update_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
+ content:&crate::content::Content,lib:&Library){
+ let switch=std::mem::take(&mut f.home_toggle_requested);
+ if !f.home_player_active||switch{
+  let target=if switch{f.home_target.toggled()}else{f.home_target};
+  reset_home_target(f,c,p,content,lib,target);
  }
 }
 
@@ -1181,6 +1186,71 @@ mod home_bag_shot_clock_tests{
   let mut wrong=setup.clone();wrong.cursor.index140=2;
   assert!(HomeNativeProjectileInterval::prepare(wrong,keys.clone()).is_none());
   assert!(HomeNativeProjectileInterval::prepare(setup,vec![skeleton,skeleton]).is_none());
+ }
+ #[test]fn rival_bag_rival_clears_the_previous_combat_at_each_switch(){
+  use crate::assets::{ClipDb,Library};
+  use crate::original_training_tick::{HomeTarget,NativeTrainingRng};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let content=crate::content::Content::load();
+  let profile=crate::profile::Profile::default();
+  let mut f=Fight::default();
+  f.home_target=HomeTarget::Rival;
+  f.home_equipment_rng=Some(NativeTrainingRng::new(1));
+  let mut controls=Controls::default();
+  crate::core::update_home_target(&mut f,&mut controls,&profile,&content,&lib);
+  assert_eq!(f.home_target,HomeTarget::Rival);
+  assert!(!f.actors[1].dummy);
+  f.actors[0].x=42.;
+
+  let id="PERK_ITEM_SPECIAL_TIME_BOMB_RANGED";
+  let mut bomb=enchant::for_item("Fists",Some(id),true).into_iter().find(|e|e.id==id).unwrap();
+  for (name,value) in [("Chance","1"),("ChanceFactor","100000"),("Aspect","1000")]{
+   bomb.params.insert(name.into(),value.into());
+  }
+  let [attacker,victim]=&mut f.actors;
+  attacker.enchants=vec![bomb];victim.enchants.clear();
+  enchant::init_dojo_round(attacker,true);enchant::init_dojo_round(victim,true);
+  attacker.hp=100.;victim.hp=100.;
+  attacker.damage_stats=None;victim.damage_stats=None;
+  let hit=ShotHit{visual_strike:false,source_animation:None,owner:0,damage:10.,rule:None,
+   magic:false,style:"projectile".into(),subtype:String::new(),point:Vec2::new(victim.x,124.),
+   time:0.5,head:false,allow_critical:false,critical:false,blocked:false,direction:1.};
+  apply_hit(attacker,victim,hit,&mut f.rng,&lib);
+  assert!(victim.status.bomb>0);
+  f.shots.push(shot(0,attacker,victim.x,false,None));
+  victim.react(Move::Thrown,Some(("throw_forward_v","ThrowWait")));
+  victim.motion.pair_alignment=Some(Default::default());
+  controls.grab=true;controls.ranged=true;controls.magic=true;
+  crate::core::update_home_target(&mut f,&mut controls,&profile,&content,&lib);
+  assert_eq!(f.home_target,HomeTarget::Rival);
+  assert_eq!(f.shots.len(),1);
+  assert!(f.actors[1].status.bomb>0);
+  assert_eq!(f.actors[1].anim.action,Move::Thrown);
+
+  for (target,dummy) in [(HomeTarget::Bag,true),(HomeTarget::Rival,false)]{
+   f.home_toggle_requested=true;
+   crate::core::update_home_target(&mut f,&mut controls,&profile,&content,&lib);
+   assert_eq!(f.home_target,target);
+   assert!(!f.home_toggle_requested);
+   assert!(f.home_player_active);
+   assert_eq!(f.actors[0].x,42.);
+   assert_eq!(f.actors[1].dummy,dummy);
+   assert_eq!(f.home_bag.is_some(),dummy);
+   assert!(f.shots.is_empty());
+   assert!(f.actors.iter().all(|actor|actor.training_immortal&&actor.hp>0.&&
+    actor.anim.action!=Move::Thrown&&actor.motion.pair_alignment.is_none()&&
+    actor.status.bomb==0&&actor.status.poison==0&&actor.status.bleed==0));
+   assert!(!controls.grab&&!controls.ranged&&!controls.magic);
+   assert!(!f.ended);
+
+   if target==HomeTarget::Bag{
+    let [a,b]=&mut f.actors;
+    a.status.poison=10;
+    f.shots.push(shot(0,a,b.x,true,None));
+   }
+  }
  }
  #[test]fn ordinary_magic_catalog_dispatches_in_training(){
   for (id,subtype) in [("MAGIC_ENERGY_BALL","EnergyBall"),("MAGIC_FIRE_PILLAR","FirePillar"),
