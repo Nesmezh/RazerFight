@@ -782,7 +782,53 @@ pub enum NativeAlternateKeyEffect{
     NoChange,
     ClearContext{emit_alternate:bool},
 }
-/// Result of actor update 0x33a8c4c; mode names remain unresolved.
+/// Exact PFIODMAFNPM.DIMFCAKGMBO from audit 47584019733.
+/// These are tactic modes, not player/AI identities.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+#[repr(i32)]
+pub enum NativeTacticMode{
+    TacticNone=0,
+    TacticRandom=1,
+    TacticTabular=2,
+}
+impl NativeTacticMode{
+    pub fn from_raw(value:i32)->Option<Self>{
+        match value{0=>Some(Self::TacticNone),1=>Some(Self::TacticRandom),
+            2=>Some(Self::TacticTabular),_=>None}
+    }
+}
+/// Decoded rule fields in 0x31ef93c. Keep source rule order and the
+/// two bounds verbatim; this uses Unity Random.Range, not NativeScoreRng.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct NativeAlternateDelayRule<'a>{
+    pub name:&'a str,
+    pub min_inclusive:i32,
+    pub max_exclusive:i32,
+}
+/// Iterate configured rules first, then current move names. The first
+/// exact match draws once and returns the signed ARM add result.
+/// No match returns zero without consuming Unity RNG.
+pub fn native_alternate_delay(
+    rules:&[NativeAlternateDelayRule<'_>],move_names:&[&str],
+    mut unity_range:impl FnMut(i32,i32)->i32,
+)->i32{
+    for rule in rules{
+        for name in move_names{
+            if rule.name==*name{
+                return unity_range(rule.min_inclusive,rule.max_exclusive).wrapping_add(1)
+            }
+        }
+    }
+    0
+}
+impl Default for NativeAlternateKeyGate{
+    fn default()->Self{
+        // Constructor 0x33987c0: w27=-1 at 0x3399dec and
+        // store at 0x3399f74; ObscuredBool(false) at 0x3399f60.
+        Self{counter:-1,one_shot:false}
+    }
+}
+/// Result of actor update 0x33a8c4c; tactic mode is not actor ownership.
 /// A direct selection is not a physical KeyPressed event.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum NativeActorKeyRoute{
@@ -804,9 +850,9 @@ impl NativeAlternateKeyGate{
         if !(descriptor_flag||global_flag)||actor_state!=2{
             return NativeActorKeyRoute::NoChange;
         }
-        match mode{
-            Some(1)=>NativeActorKeyRoute::Alternate(self.advance(true,controller_available)),
-            Some(2)=>NativeActorKeyRoute::DirectSelection,
+        match mode.and_then(NativeTacticMode::from_raw){
+            Some(NativeTacticMode::TacticRandom)=>NativeActorKeyRoute::Alternate(self.advance(true,controller_available)),
+            Some(NativeTacticMode::TacticTabular)=>NativeActorKeyRoute::DirectSelection,
             _=>NativeActorKeyRoute::NoChange,
         }
     }
@@ -923,6 +969,43 @@ mod down_kick_predicate_tests{
         assert_eq!(gate.counter,-1);
         assert!(!gate.one_shot);
         assert_eq!(gate.advance(true,true),NoChange);
+    }
+    #[test]fn native_actor_gate_constructor_starts_inactive(){
+        let mut gate=NativeAlternateKeyGate::default();
+        assert_eq!(gate.counter,-1);
+        assert!(!gate.one_shot);
+        assert_eq!(gate.advance(true,true),NativeAlternateKeyEffect::NoChange);
+    }
+    #[test]fn native_tactic_mode_is_not_actor_identity(){
+        use NativeTacticMode::*;
+        assert_eq!(NativeTacticMode::from_raw(0),Some(TacticNone));
+        assert_eq!(NativeTacticMode::from_raw(1),Some(TacticRandom));
+        assert_eq!(NativeTacticMode::from_raw(2),Some(TacticTabular));
+        assert_eq!(NativeTacticMode::from_raw(-1),None);
+        assert_eq!(NativeTacticMode::from_raw(3),None);
+    }
+    #[test]fn native_alternate_delay_rule_order_precedes_move_name_order(){
+        let rules=[
+            NativeAlternateDelayRule{name:"first",min_inclusive:3,max_exclusive:7},
+            NativeAlternateDelayRule{name:"second",min_inclusive:20,max_exclusive:30},
+        ];
+        let mut draws=0;
+        let result=native_alternate_delay(&rules,&["second","first","first"],|min,max|{
+            draws+=1;assert_eq!((min,max),(3,7));6
+        });
+        assert_eq!(result,7);
+        assert_eq!(draws,1);
+    }
+    #[test]fn native_alternate_delay_no_match_does_not_draw(){
+        let rules=[NativeAlternateDelayRule{name:"Exact",min_inclusive:1,max_exclusive:4}];
+        assert_eq!(native_alternate_delay(&rules,&["exact"],|_,_|panic!("unexpected draw")),0);
+        assert_eq!(native_alternate_delay(&[],&["Exact"],|_,_|panic!("unexpected draw")),0);
+    }
+    #[test]fn native_alternate_delay_uses_wrapping_arm_add(){
+        let rules=[NativeAlternateDelayRule{name:"A",min_inclusive:i32::MAX,max_exclusive:i32::MAX}];
+        assert_eq!(native_alternate_delay(&rules,&["A"],|lo,hi|{
+            assert_eq!(lo,hi);lo
+        }),i32::MIN);
     }
     #[test]fn native_actor_counter_setter_preserves_one_shot(){
         let mut gate=NativeAlternateKeyGate{counter:4,one_shot:true};
