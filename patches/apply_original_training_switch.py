@@ -172,14 +172,25 @@ def special(s):
        "next.x=bag_target.unwrap_or(actors[1-s.owner].x);next.previous_x=next.x;")
  s=rep(s,"if s.delay==0&&s.style==\"teleport\"{teleport.push(s.owner);return false;}",
        "if s.delay==0&&s.style==\"teleport\"{if bag_target.is_none(){teleport.push(s.owner);}return false;}")
- s=rep(s,'if s.ttl==0&&s.magic&&s.style!="thorn_dot"', 'if s.ttl==0&&s.magic&&!(bag_target.is_some()&&s.home_training_projectile)&&s.style!="thorn_dot"')
+ s=rep(s,'if s.ttl==0&&s.magic&&s.style!="thorn_dot"&&s.last_pulse.is_none()&&crate::magic_vfx_controller::finite_duration(&s.subtype).is_none()',r'''if s.ttl==0&&s.magic&&s.style!="thorn_dot"&&
+  (if bag_target.is_some()&&s.home_training_projectile{s.interval!=0&&s.last_pulse.is_some()}
+   else{s.last_pulse.is_none()&&crate::magic_vfx_controller::finite_duration(&s.subtype).is_none()})''')
  # No extended controller may read a hidden Actor's position in Bag mode.
  # Keep the existing visual sync for ordinary combat; for the isolated
  # bag phase only non-extended graphs are eligible for this shared path.
  s=rep(s,"pub fn advance_shots(f:&mut Fight,_first:bool,lib:&crate::assets::Library){let now=f.physics_ticks;",
        "pub fn advance_shots(f:&mut Fight,_first:bool,lib:&crate::assets::Library){advance_shots_inner(f,lib,false)}\nfn advance_shots_inner(f:&mut Fight,lib:&crate::assets::Library,bag:bool){let now=f.physics_ticks;")
  s=rep(s,"if s.magic{if let Some(global_age)=visual_age(s)", "if s.magic&&(!bag||!crate::magic_vfx_controller::extended_graph(&s.subtype)){if let Some(global_age)=visual_age(s)")
+ s=rep(s,'let cycle=if s.subtype=="Mushroom"{s.age/s.interval.max(1)}else{s.age};let pulse=s.interval==0||(s.age%s.interval<(if s.subtype=="Mushroom"{36}else{1})&&s.last_pulse!=Some(cycle));if !pulse{return true;}','let Some(cycle)=shot_hit_cycle(s)else{return true;};')
  return s+r'''
+fn shot_hit_cycle(s:&Shot)->Option<u32>{
+ let mushroom=s.subtype=="Mushroom";
+ let cycle=if mushroom{s.age/s.interval.max(1)}else{s.age};
+ if s.interval==0||(s.age%s.interval<(if mushroom{36}else{1})&&s.last_pulse!=Some(cycle)){
+  Some(cycle)
+ }else{None}
+}
+
 /// Source geometry catalogue: exact decoded XML edges and raw frame bytes.
  /// Model selection and node order are supplied by the native model
  /// constructor; shared edge names do not prove which model was selected.
@@ -909,6 +920,14 @@ impl Shot{
   contact.pending=Some(frame);true
  }
 }
+/// The same active windows and pulse spacing as an ordinary cast.
+fn home_magic_pulse(s:&Shot)->Option<u32>{
+ if !s.magic{return Some(s.age);}
+ if s.style=="mine"&&s.age<44{return None;}
+ if crate::combat_fidelity::stage(&s.subtype,s.age).is_some_and(|(p,age)|
+  age<p.active_from||age>=p.active_until){return None;}
+ shot_hit_cycle(s)
+}
 /// Sweep a RazerFight projectile against the bag's current collidable links.
 fn sweep_home_projectile(s:&Shot,bag:&mut crate::original_training_bag::Bag)->Option<Vec2>{
  use crate::combat_ccd::{Segment,sweep};
@@ -916,7 +935,12 @@ fn sweep_home_projectile(s:&Shot,bag:&mut crate::original_training_bag::Bag)->Op
  let start=shape(s,s.previous_x);
  let end=shape(s,s.x);
  let segment=tr::Segment{a:start.a.to_array(),b:start.b.to_array(),radius:start.radius};
- let hit=bag.contact_special(&[segment],[s.speed,0.,0.],&[],|_,target|{
+ let impulse=if s.magic{
+  crate::magic_casts::attack(&s.subtype)
+   .map(|r|crate::original_edge_contact::impulse(r.impulse,s.facing,Vec3::ONE).to_array())
+   .unwrap_or([s.speed,0.,0.])
+ }else{[s.speed,0.,0.]};
+ let hit=bag.contact_special(&[segment],impulse,&[],|_,target|{
   let target=Segment{a:Vec2::from_array(target.a),b:Vec2::from_array(target.b),radius:target.radius};
   let Some(contact)=sweep(start,end,target,target)else{return tr::PairResult::Miss;};
   let edge=target.b-target.a;
@@ -938,6 +962,7 @@ fn collect_home_bag_shots(f:&mut Fight){
    if let Some(contact)=s.home_contact.as_mut(){contact.pending=None;}
    return true;
   }
+  let mut cycle=s.age;
   let contact_point=if let Some(contact)=s.home_contact.as_mut(){
    let Some(frame)=contact.pending.take()else{return true;};
    if frame.age!=s.age||frame.world_x!=s.x{return true;}
@@ -950,13 +975,15 @@ fn collect_home_bag_shots(f:&mut Fight){
    };
    hit.ok().flatten().map(|hit|Vec2::from_array(hit.contact))
   }else if s.home_training_projectile&&s.home_native_interval.is_none(){
+   let Some(pulse)=home_magic_pulse(s)else{return true;};
+   cycle=pulse;
    sweep_home_projectile(s,bag)
   }else{None};
   let Some(contact_point)=contact_point else{return true;};
-  s.last_pulse=Some(s.age);
+  s.last_pulse=Some(cycle);
   if s.interval!=0{return true;}
-  if s.home_training_projectile&&s.magic&&s.subtype=="FireBall"{
-   vfx.impact(now,contact_point,false,false,Some("FireBall"),false,s.facing);
+  if s.home_training_projectile&&s.magic{
+   vfx.impact(now,contact_point,false,false,Some(&s.subtype),false,s.facing);
   }
   let point=Vec2::new(s.x,s.y.unwrap_or_else(||crate::vfx::shot_y(&s.style)));
   release_visual(s,now,point,&mut detached,&mut tails);
@@ -964,16 +991,11 @@ fn collect_home_bag_shots(f:&mut Fight){
  });
  f.vfx.append_detached(detached);f.vfx.append_magic_tails(tails);
 }
-pub(crate) fn supports_home_bag_magic(actor:&crate::core::Actor)->bool{
- can_cast(actor)&&enchant::magic(enchant::cast_magic_id(actor)).is_some_and(|magic|
-  magic.subtype=="FireBall"&&magic.style=="projectile"&&crate::vfx::has_home_fireball_art())
-}
-
 /// Stage a training projectile on the shared shot clock and spend resources once.
 fn begin_home_bag_attack(f:&mut Fight,ranged:bool,cast:bool,target:f32){
  let actor=&mut f.actors[0];
  actor.cooldown=actor.cooldown.saturating_sub(1);
- let supports_magic=supports_home_bag_magic(actor);
+ let supports_magic=can_cast(actor);
  if actor.hp>0.&&supports_magic{actor.charge=(actor.charge+1).min(360);}
  if actor.cooldown>0||actor.hp<=0.||actor.dummy||actor.status.stun>0||
   actor.motion.ragdoll.is_some()||crate::physics::recovering(actor)||!actor.anim.action.free(){return;}
@@ -1071,6 +1093,26 @@ mod home_bag_shot_clock_tests{
   assert!(HomeNativeProjectileInterval::prepare(wrong,keys.clone()).is_none());
   assert!(HomeNativeProjectileInterval::prepare(setup,vec![skeleton,skeleton]).is_none());
  }
+ #[test]fn ordinary_magic_catalog_dispatches_in_training(){
+  for (id,subtype) in [("MAGIC_ENERGY_BALL","EnergyBall"),("MAGIC_FIRE_PILLAR","FirePillar"),
+   ("MAGIC_NY2024_AMULET","MagicColdAura"),("MAGIC_VERTICAL_TRIGGER","VerticalTrigger")]{
+   let mut f=Fight::default();
+   let actor=&mut f.actors[0];
+   actor.hp=100.;actor.dummy=false;actor.magic=true;actor.magic_id=id.into();actor.charge=360;
+   begin_home_bag_attack(&mut f,false,true,100.);
+   assert_eq!(f.shots.len(),1,"{id}");
+   assert_eq!(f.shots[0].subtype,subtype);
+   assert!(f.shots[0].magic&&f.shots[0].home_training_projectile);
+   assert_eq!(f.actors[0].charge,0);
+  }
+ }
+ #[test]fn sustained_magic_contacts_once_per_pulse(){
+  let mut p=shot(0,&Fight::default().actors[0],100.,false,None);
+  p.magic=true;p.subtype="Mushroom".into();p.interval=60;
+  p.age=0;assert_eq!(shot_hit_cycle(&p),Some(0));
+  p.last_pulse=Some(0);p.age=1;assert_eq!(shot_hit_cycle(&p),None);
+  p.age=60;assert_eq!(shot_hit_cycle(&p),Some(1));
+ }
  #[test]fn training_fireball_charges_and_spends_only_one_cast(){
   let mut f=Fight::default();
   let actor=&mut f.actors[0];
@@ -1104,21 +1146,21 @@ mod home_bag_shot_clock_tests{
   collect_home_bag_shots(&mut f);
   finish_shot_tick(&mut f,Some(100.));
   assert_eq!(f.shots.len(),1);
-  assert_eq!(f.vfx.home_fireball_impacts(f.physics_ticks,0.).count(),0);
+  assert_eq!(f.vfx.home_magic_impacts(f.physics_ticks,0.).count(),0);
 
   let p=&mut f.shots[0];
   p.delay=0;p.y=Some((before[i][1]+before[j][1])*0.5);
   p.previous_x=before.iter().map(|p|p[0]).fold(f32::INFINITY,f32::min)-p.radius-1.;
   p.x=before.iter().map(|p|p[0]).fold(f32::NEG_INFINITY,f32::max)+p.radius+1.;
   let hp=[f.actors[0].hp,f.actors[1].hp];
-  assert_eq!(f.vfx.home_fireball_impacts(f.physics_ticks,0.).count(),0);
+  assert_eq!(f.vfx.home_magic_impacts(f.physics_ticks,0.).count(),0);
   collect_home_bag_shots(&mut f);
   assert!(f.shots.is_empty());
   assert_ne!(f.home_bag.as_ref().unwrap().body.current,before);
   assert_eq!([f.actors[0].hp,f.actors[1].hp],hp);
-  assert_eq!(f.vfx.home_fireball_impacts(f.physics_ticks,0.).count(),1);
+  assert_eq!(f.vfx.home_magic_impacts(f.physics_ticks,0.).count(),1);
   collect_home_bag_shots(&mut f);
-  assert_eq!(f.vfx.home_fireball_impacts(f.physics_ticks,0.).count(),1);
+  assert_eq!(f.vfx.home_magic_impacts(f.physics_ticks,0.).count(),1);
  }
  #[test]fn bag_ranged_input_releases_once_from_the_live_pose(){
   use crate::assets::{ClipDb,Library};
@@ -1380,14 +1422,14 @@ def input_(s):
  s=rep(s,"if home&&!matches!(id,Id::Joystick|Id::Punch|Id::Kick){continue;}",
  '''if home&&!matches!(id,Id::Joystick|Id::Punch|Id::Kick|Id::Ranged)&&
           !(id==Id::Magic&&(fight.home_target==crate::original_training_tick::HomeTarget::Rival||
-            crate::special::supports_home_bag_magic(&fight.actors[0]))){continue;}''')
+            crate::special::can_cast(&fight.actors[0]))){continue;}''')
  return s
 def ui(s):
  return rep(s,"let home_control=stick.is_some()||control.is_some_and(|p|matches!(p.0,ControlId::Joystick|ControlId::Punch|ControlId::Kick)&&!p.1);",
  '''let home_control=stick.is_some()||control.is_some_and(|p|
     !p.1&&(matches!(p.0,ControlId::Joystick|ControlId::Punch|ControlId::Kick|ControlId::Ranged)||
     matches!(p.0,ControlId::Magic)&&(f.home_target==crate::original_training_tick::HomeTarget::Rival||
-    crate::special::supports_home_bag_magic(&f.actors[0]))));''')
+    crate::special::can_cast(&f.actors[0]))));''')
 def preview(s):
  s=rep(s,"pub bag_image:Handle<Image>,","pub bag_image:Handle<Image>,pub(crate) home_target_offset:f32,pub(crate) home_target_visible:bool,pub(crate) home_pair_camera:Option<crate::original_training_tick::CameraPair>,pub(crate) home_bag_binding:Option<f32>,")
  s=rep(s,"Preview{image,bag_image,","Preview{image,bag_image,home_target_offset:0.,home_target_visible:false,home_pair_camera:None,home_bag_binding:None,")
@@ -1529,7 +1571,7 @@ fn home_projectile_draw(shot:&crate::special::Shot,alpha:f32)->Option<crate::vfx
  if !shot.home_training_projectile||shot.delay!=0||shot.ttl==0{return None;}
  let point=crate::vfx::projectile_position(shot,alpha);
  if shot.magic{
-  crate::vfx::home_fireball_flight(shot,point,alpha)
+  crate::vfx::home_magic_flight(shot,point,alpha)
  }else{
   let (file,size)=crate::vfx::ranged_sprite(&shot.ranged_id)?;
   Some(crate::vfx::HomeProjectileArt{file,atlas:None,size,point,flip_x:shot.facing<0.,flip_y:false})
@@ -1553,7 +1595,7 @@ pub(crate) fn render_home_projectiles(
  let alpha=fixed.overstep_fraction().clamp(0.,1.);
  let actor_x=home_spawn_x()+preview.home_player_offset;
  let mut draws=f.shots.iter().filter_map(|shot|home_projectile_draw(shot,alpha))
-  .chain(f.vfx.home_fireball_impacts(f.physics_ticks,alpha));
+  .chain(f.vfx.home_magic_impacts(f.physics_ticks,alpha));
  for (entity,sprite,mut bounds,mut image,mut visibility) in &mut sprites{
   if Some(sprite.0)==actor{
    if let Some(draw)=draws.next(){
@@ -1813,17 +1855,11 @@ def vfx(s):
 pub(crate) struct HomeProjectileArt{
  pub file:&'static str,pub atlas:Option<Rect>,pub size:Vec2,pub point:Vec2,pub flip_x:bool,pub flip_y:bool,
 }
-fn home_fireball_phase(stage:&str)->Option<&'static Seq>{db().sequences.get(phase("FireBall",stage)?)}
-pub(crate) fn has_home_fireball_art()->bool{
- ["loop","end"].into_iter().all(|stage|home_fireball_phase(stage).is_some_and(|s|!s.frames.is_empty()))
-}
-fn home_fireball_frame(stage:&str,ticks:f32,point:Vec2,size:f32,facing:f32)->Option<HomeProjectileArt>{
- let key=phase("FireBall",stage)?;
- let seq=home_fireball_phase(stage)?;
- let repeat=stage=="loop";
- let profile=magic_visual_profile("FireBall",stage,key);
+fn home_magic_frame(key:&str,profile:Option<&MagicVisualProfile>,ticks:f32,repeat:bool,point:Vec2,size:f32,facing:f32)->Option<HomeProjectileArt>{
+ let seq=db().sequences.get(key)?;
  let (elapsed,repeat,sx,sy)=profile.map_or((ticks,repeat,1.,1.),|p|
   (ticks*p.clock_rate,repeat&&p.looped,p.scale[0],p.scale[1]));
+ if sx==0.||sy==0.{return None;}
  let sample=crate::vfx_clock::sample(seq.frames.len(),elapsed,repeat)?;
  let direction=if sx<0.{-facing}else{facing};
  let (atlas,mut size,mut at)=frame_layout(seq,sample.current,point,size*sx.abs(),direction)?;
@@ -1831,18 +1867,27 @@ fn home_fireball_frame(stage:&str,ticks:f32,point:Vec2,size:f32,facing:f32)->Opt
  if sy<0.{at.y=2.*point.y-at.y;}
  Some(HomeProjectileArt{file:seq.file.as_str(),atlas:Some(atlas),size,point:at,flip_x:direction<0.,flip_y:sy<0.})
 }
-pub(crate) fn home_fireball_flight(shot:&crate::special::Shot,point:Vec2,alpha:f32)->Option<HomeProjectileArt>{
- if shot.subtype!="FireBall"{return None;}
- home_fireball_frame("loop",(shot.age as f32+alpha)*2.,point,shot_size(shot),shot.facing)
+pub(crate) fn home_magic_flight(shot:&crate::special::Shot,point:Vec2,alpha:f32)->Option<HomeProjectileArt>{
+ let subtype=&shot.subtype;
+ let size=shot_size(shot);
+ let ticks=(shot.age as f32+alpha)*2.;
+ for stage in ["loop","start","end"]{
+  if let Some(key)=phase(subtype,stage){
+   let profile=magic_visual_profile(subtype,stage,key);
+   if let Some(frame)=home_magic_frame(key,profile,ticks,stage=="loop",point,size,shot.facing){
+    return Some(frame);
+   }
+  }
+ }
+ let file=crate::special::fx().get(subtype)?.as_str();
+ Some(HomeProjectileArt{file,atlas:None,size:Vec2::splat(size),point,flip_x:shot.facing<0.,flip_y:false})
 }
 impl State{
- pub(crate) fn home_fireball_impacts(&self,now:u64,alpha:f32)->impl Iterator<Item=HomeProjectileArt>+'_{
-  let end=phase("FireBall","end");
+ pub(crate) fn home_magic_impacts(&self,now:u64,alpha:f32)->impl Iterator<Item=HomeProjectileArt>+'_{
   self.bursts.iter().filter_map(move |b|{
-   if Some(b.key)!=end{return None;}
    let elapsed=now.saturating_sub(b.born) as f32+alpha*2.;
    if elapsed>=b.ttl as f32{return None;}
-   home_fireball_frame("end",elapsed,b.at,b.size,b.facing)
+   home_magic_frame(b.key,b.profile,elapsed,false,b.at,b.size,b.facing)
   })
  }
 }
@@ -1850,14 +1895,18 @@ impl State{
  use super::*;
  #[test]fn fireball_atlases_advance_and_impact_expires(){
   let at=Vec2::new(30.,124.);
-  let first=home_fireball_frame("loop",0.,at,60.,1.).unwrap();
-  let next=home_fireball_frame("loop",FRAME_TICKS as f32,at,60.,1.).unwrap();
+  let key=phase("FireBall","loop").unwrap();
+  let first=home_magic_frame(key,None,0.,true,at,60.,1.).unwrap();
+  let next=home_magic_frame(key,None,FRAME_TICKS as f32,true,at,60.,1.).unwrap();
+  let energy=phase("EnergyBall","loop").unwrap();
+  let other=home_magic_frame(energy,None,0.,true,at,60.,1.).unwrap();
+  assert_ne!(first.file,other.file);
   assert_eq!(first.file,next.file);
   assert_ne!(first.atlas,next.atlas);
   let mut state=State::default();
   state.impact(100,at,false,false,Some("FireBall"),false,1.);
-  assert_eq!(state.home_fireball_impacts(100,0.).count(),1);
-  assert_eq!(state.home_fireball_impacts(1000,0.).count(),0);
+  assert_eq!(state.home_magic_impacts(100,0.).count(),1);
+  assert_eq!(state.home_magic_impacts(1000,0.).count(),0);
  }
 }
 pub(crate) fn ranged_sprite(id:&str)->Option<(&'static str,Vec2)>{
