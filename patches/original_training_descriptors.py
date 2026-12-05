@@ -646,6 +646,17 @@ pub fn source_new_perk_choice(choices:&[(String,i32)],name:&str,source_index:i32
  if source_perk_choice_at(choices,source_index).is_some()||name.is_empty(){return None}
  Some((name.to_owned(),source_index))
 }
+/// 0x3308234, SHA256 6503fcf263555090e49a15b5e6b3d8cdce3019473eb5eb50997cd2f54e52d525.
+/// The next group is the first in the actual list with a strictly larger
+/// integer field. Do not sort the list or compute current + 1.
+pub fn source_next_perk_group<T>(groups:&[T],current:i32,index:impl Fn(&T)->i32)->Option<&T>{
+ groups.iter().find(|row|index(row)>current)
+}
+/// 0x3307640 removes only the first matching name from the resolved list.
+/// Callers supply the list; its owning subsystem is not assumed here.
+pub fn source_remove_first_perk<T>(rows:&mut Vec<T>,selected:&str,name:impl Fn(&T)->&str)->bool{
+ if let Some(i)=rows.iter().position(|row|name(row)==selected){rows.remove(i);true}else{false}
+}
 /// 0x33082d4: for the first resolved group, assign state 2 to the
 /// selected name and 1 to all others; the second resolved group gets 0.
 /// Group membership is supplied by the caller, not reconstructed here.
@@ -666,6 +677,15 @@ mod original_perk_choice_record_tests{
   assert_eq!(record,("FIRST".into(),3));records.push(record);
   assert_eq!(source_perk_choice_at(&records,3),records.last());
   assert_eq!(source_new_perk_choice(&records,"OTHER",-1),Some(("OTHER".into(),-1)));
+ }
+ #[test]fn next_group_is_first_strictly_greater_and_removal_is_first_exact_match(){
+  assert_eq!(source_next_perk_group(&[2,9,4,10],2,|x|*x),Some(&9));
+  assert_eq!(source_next_perk_group(&[2,2,4],2,|x|*x),Some(&4));
+  assert_eq!(source_next_perk_group(&[2,9,4],9,|x|*x),None);
+  let mut names=vec!["A","B","A","a"];
+  assert!(source_remove_first_perk(&mut names,"A",|x|*x));
+  assert_eq!(names,["B","A","a"]);
+  assert!(!source_remove_first_perk(&mut names,"X",|x|*x));
  }
  #[test]fn native_group_states_follow_exact_name_and_second_group_order(){
   assert_eq!(source_perk_group_states("A",&["B","A","A"],&["A","C"]),
