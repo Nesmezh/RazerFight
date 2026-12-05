@@ -13,8 +13,11 @@ R=Path.cwd()
 NAMES={"DoubleSweep":"double_sweep","DoubleJumpKick":"double_jump_kick",
        "TwoFootJumpKick":"two_foot_jump_kick","ElbowStrike":"elbow_strike",
        "BackFlipKick":"back_flip_kick","FrontFlip":"front_flip","BackFlip":"back_flip",
-       "DoubleStepForward":"double_step_forward","BackHandflip":"back_handflip","DashBackwards":"dash_backwards"}
-MOVEMENT={"FrontFlip","BackFlip","DoubleStepForward","BackHandflip","DashBackwards"}
+       "DoubleStepForward":"double_step_forward","BackHandflip":"back_handflip","DashBackwards":"dash_backwards",
+       "WallJump_50":"wall_jump_4","WallJump_100":"wall_jump_2",
+       "WallJump_200":"wall_jump","WallJump_250":"wall_jump_3"}
+WALL_JUMPS={"WallJump_50","WallJump_100","WallJump_200","WallJump_250"}
+MOVEMENT={"FrontFlip","BackFlip","DoubleStepForward","BackHandflip","DashBackwards"}|WALL_JUMPS
 def read(p):return json.loads((R/p).read_text())
 def save(p,v):(R/p).write_text(json.dumps(v,separators=(",",":"),allow_nan=False),encoding="utf-8")
 raw=read("analysis/native_transition_raw_frames.json")
@@ -108,10 +111,88 @@ for name,key in NAMES.items():
         else:phys["by_clip"][key]=name
         assert all(len(p)==67 for p in frames)
         assert not attack
+    elif name in WALL_JUMPS:
+        # PvP variants share the same source frame buffers. Do not
+        # substitute their Move identity in the future controller.
+        import xml.etree.ElementTree as ET
+        xml=ET.parse(R/"source_data/config/animations/moves.xml").getroot().find("Moves")
+        valid={m.get("Name") for m in xml if Path(m.get("FileName","")).stem.lower()==key}
+        assert name in valid and name+"_PVP" in valid and all(len(p)==67 for p in frames)
+        if key in phys["by_clip"]:assert phys["by_clip"][key] in valid,(key,phys["by_clip"][key])
+        else:phys["by_clip"][key]=name
     else:
         if key in phys["by_clip"]:assert phys["by_clip"][key]==name,key
         phys["by_clip"][key]=name
     report.append({"move":name,"clip":key,"frames":len(frames),"attacks":len(attack),"sha256":raw[key]["sha256"]})
+# Preserve exact Move rows, including shared-clips, PVP exclusions,
+# source wall intervals and NoWallRepulsion. The Rust candidate catalogue
+# is validated against this APK-derived XML before it is compiled.
+import xml.etree.ElementTree as ET
+xml=ET.parse(R/"source_data/config/animations/moves.xml").getroot().find("Moves")
+wall_specs=[
+ ("WallJump_50","wall_jump_4",None,100,-50,17),
+ ("WallJump_100","wall_jump_2",100,150,-125,17),
+ ("WallJump_200","wall_jump",150,230,-200,18),
+ ("WallJump_250","wall_jump_3",230,300,-250,19),
+ ("WallDashForward_50","double_step_forward",None,100,-50,13),
+ ("WallDashForward_100","double_step_forward",100,150,-125,13),
+]
+wall_rows=[]
+for base,key,lo,hi,shift,evade in wall_specs:
+    is_dash=base.startswith("WallDash")
+    for pvp in ([False] if is_dash else [False,True]):
+        name=base+("_PVP" if pvp else "")
+        rows=[m for m in xml if m.get("Name")==name]
+        assert len(rows)==1,name
+        m=rows[0]
+        assert Path(m.get("FileName")).stem.lower()==key
+        assert m.get("Type")=="MOVE" and m.get("Priority")=="50"
+        assert m.get("FirstFrame")==("5" if is_dash else "3") and m.get("MidFrames")=="2"
+        assert m.get("NoWallRepulsion")=="1" and m.get("MirrorNode")=="NHeel_1"
+        assert m.get("TacticWalNode")=="NHeel_1" and int(m.get("TacticWallShift"))==shift
+        cond=m.find("Conditions")
+        key_groups=[[(k.get("Type"),k.get("PressType")) for k in g.findall("Key")] for g in cond.findall(".//Keys")]
+        assert key_groups==[[("Up-Back","Tap")],[("Back","Tap"),("Back","Tap")]],name
+        d=cond.find("Distance")
+        expected={"Axis":"X","Max":str(hi)}
+        if lo is not None:expected["Min"]=str(lo)
+        assert d.attrib==expected,name
+        assert d.find("From").attrib=={"Player":"Me","Object":"Wall","Part":"Back"}
+        assert d.find("To").attrib=={"Player":"Me","Object":"Nodes","Part":"NHeel_1"}
+        battle=cond.find("BattleType")
+        assert battle.get("Value")=="FightPVP" and battle.get("Not","0")==("0" if pvp else "1")
+        armor=m.findall("./Locks//Item[@Type='Armor']")
+        if pvp:assert not armor
+        else:
+            assert len(armor)==1 and armor[0].get("Name")=="BODY_GATEKEEPER"
+            assert armor[0].get("Not","0")==("0" if is_dash else "1")
+        align=m.find("Align")
+        assert align.attrib=={"Axis":"X|Z"}
+        assert align.find("Pivot").attrib==({"Object":"Nodes","Part":"NHeel_2"} if is_dash else {"Object":"Animation"})
+        assert align.find("Position").attrib==({"Player":"Me","Object":"Pivot"} if is_dash else {"Player":"Me","Object":"Wall","Part":"Back"})
+        intervals={i.get("Name",i.get("Type")):i.attrib for i in m.findall("./Intervals/Interval")}
+        assert intervals["Evade"]["Type"]=="Invulnerable" and int(intervals["Evade"]["End"])==evade
+        assert intervals["Uninterrupt"]["Start"]=="5" and intervals["Uninterrupt"]["End"]==("13" if is_dash else "33")
+        assert intervals["SemiUninterrupt"]["End"]=="4"
+        assert intervals["Block"]["Start"]==intervals["Throwable"]["Start"]==("14" if is_dash else "34")
+        assert m.find("./Events/KeyPressed") is not None and m.find("./Events/AnimationEnd") is not None
+        assert m.find("./Events/IntervalEnd[@Name='Uninterrupt']") is not None
+        assert name in phys["moves"] and not phys["moves"][name]["attacks"],name
+        assert name+"|"+key in timing["moves"],name
+        assert key in clips["clips"] and key in phys["tracks"],key
+        wall_rows.append({"name":name,"clip":key,"min":lo,"max":hi,"pvp":pvp,
+            "gatekeeper":None if pvp else is_dash,"priority":50,"first":int(m.get("FirstFrame")),
+            "midframes":2,"tactic_wall_shift":shift,"evade_end":evade,"xml":ET.tostring(m,encoding="unicode")})
+assert len(wall_rows)==10
+save("assets/data/original_wall_moves.json",wall_rows)
+print("RF_WALL_MOVES",json.dumps([{k:v for k,v in row.items() if k!="xml"} for row in wall_rows]),flush=True)
+# This typed candidate selector is compiled with the game. It deliberately
+# returns both boundary candidates until original tie selection is recovered.
+(R/"src/original_wall_moves.rs").write_text((Path(__file__).parent/"original_wall_moves.rs").read_text(encoding="utf-8"),encoding="utf-8")
+lib=R/"src/lib.rs"
+lib_source=lib.read_text(encoding="utf-8")
+assert "mod original_wall_moves;" not in lib_source
+lib.write_text(lib_source+"\n#[allow(dead_code)] mod original_wall_moves;\n",encoding="utf-8")
 save("assets/fight/clips.json",clips)
 save("assets/equipment/physics.json",phys)
 save("analysis/native_disciple_runtime_clips.json",{"reference_clips":references,"clips":report})
