@@ -651,6 +651,37 @@ emit("PERK_UI_HOOKS",{"count":len(ui_hooks),"rows":[{"address":hex(a),"metadata"
 for address in ui_hooks[:24]:
     record=body(address)
     if record:emit("PERK_UI_HOOK_BODY",record)
+# Availability was proven to use DFHBMNPLGGG +0x18/+0x1c
+# and 0x307abdc. Resolve the real threshold getter before binding it
+# to the Rust profile's level. Inspect the group-kind parser as well.
+for address,digest in {
+    0x304e928:"a41439399edb29d810dbe6cf7ab8caf745765ff1e1a0de14509a000ef4e0c71a",
+    0x304ea28:"468e4b5a82c7affbbe478214a006a41787f991c73d6f640f8da4a48331f4e01b",
+    0x31e5d8c:"053db7e644c465e838f4e5c58c77822dbb88a25bbd3a8f699abb3b3e32562993",
+    0x3307914:"ec8a49a698605eee21a89551710e833ada202caa473faf0fa5a5992b3416fdaf",
+    0x3308bbc:"6a728c689c701b58665f64b8188594fad4eea4ea65b2535c672bac712221c900",
+}.items():
+    assert body(address)["sha256"]==digest,hex(address)
+for slot in (0x4094bf0,0x4091f28,0x408b3c0):
+    emit("PERK_TREE_LITERAL",resolve_literal(slot))
+for address in (0x307abdc,0x3308ae4,0x3308dd8,0x3308a50,0x3307874,0x304ea38,0x337423c):
+    record=body(address)
+    if record:emit("PERK_AVAILABILITY_CALLEE",record)
+# Find actual callers of ImprovePerk (not every method in ProfileScene).
+improve_sites=[]
+for off,va,length in segments:
+    for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+length-length%4])):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=va+i*4
+        if pc+imm*4!=0x304e928:continue
+        k=bisect.bisect_right(starts,pc)-1
+        if k>=0:improve_sites.append({"pc":hex(pc),"owner":hex(starts[k]),"metadata":methods[starts[k]]})
+emit("PERK_IMPROVE_INBOUND",{"count":len(improve_sites),"sites":improve_sites[:40]})
+for address in sorted({int(site["owner"],16) for site in improve_sites})[:12]:
+    record=body(address)
+    if record:emit("PERK_IMPROVE_CALLER_BODY",record)
 emit("PERK_COMMIT_SCOPE",{"mutation_targets":sorted(hex(a) for a in perk_mutators),
      "verified_persistence":False,"verified_ui_callers":False})
 
