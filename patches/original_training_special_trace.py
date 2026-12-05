@@ -47,5 +47,32 @@ def special_trace(n,methods):
         levels[-1]["next_frontier_truncated"]=len(candidates)>96
         seen.update(frontier)
         if not frontier:break
-    return {"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
+    # Resolve special paths against actual DojoScene and rule descriptors.
+    # A name match alone is insufficient to enable magic/ranged in Home.
+    dojo_roots={address for address,rows in index.items() if any(
+        m["class"]=="DojoScene" for m in rows)}
+    dojo_regions=[]
+    for address in sorted(dojo_roots):
+        i=bisect.bisect_right(starts,address)
+        if i>=len(starts):continue
+        size=min(starts[i]-address,8192)&~3
+        if size<4:continue
+        try:row=n.region(address,"source DojoScene special target gate",size)
+        except ValueError:continue
+        row["metadata"]=index[address]
+        for c in row["calls"]:c["metadata"]=index.get(int(c["target"],16),[])
+        dojo_regions.append(row)
+    # Keep direct projectile/magic contact callers even when obfuscated.
+    special_regions=[]
+    for level in levels:
+        for caller in level["callers"]:
+            if not any(c["target"] in {"0x311637c","0x3470624"} for c in caller["calls_to_frontier"]):continue
+            address=int(caller["address"],16)
+            try:row=n.region(address,"special event producer or dispatcher",min(caller["window_size"],8192))
+            except ValueError:continue
+            row["metadata"]=index[address]
+            for c in row["calls"]:c["metadata"]=index.get(int(c["target"],16),[])
+            special_regions.append(row)
+    print("DOJO_SPECIAL_DISPATCH",len(dojo_regions),"scene methods;",len(special_regions),"direct special callers",flush=True)
+    return {"dojo_regions":dojo_regions,"special_regions":special_regions,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
         "Direct branches only. Indirect dispatch, special target eligibility and event execution remain unproven."]}
