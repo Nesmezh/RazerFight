@@ -55,6 +55,20 @@ def extract(z):
             moves[name]=move
     if set(moves)!=ids:raise ValueError("Incomplete disciple move perk source")
     moves_tree=read(z,"assets/sfml_data/mod/gamedata/animations/moves.xml","9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14")
+    # Keep direct authored animation tags and lock intervals indexed by
+    # BOTH original Move name and byte clip. Shared clips are not aliases.
+    # This is deliberately a local-row catalogue, not expanded templates.
+    animation_context_rows=[]
+    for move in moves_tree.findall("./Moves/Move"):
+        name=move.get("Name")
+        clip=Path(move.get("FileName","")).stem.lower()
+        if not name or not clip:continue
+        row={"tag":"Move","attributes":{"Name":name,"Clip":clip,
+             "Template":move.get("Template","")},"text":"","children":[]}
+        for iv in move.findall("./Intervals/Interval"):
+            if iv.get("Name") in ("Uninterrupt","SemiUninterrupt") or iv.get("Type") in ("Uninterrupt","SemiUninterrupt"):
+                row["children"].append(record(iv))
+        animation_context_rows.append(row)
     parents={c:p for p in moves_tree.iter() for c in p}
     definitions=[]
     for node in moves_tree.iter():
@@ -95,7 +109,7 @@ def extract(z):
                 refs.append({"rule":n.tag,"attribute":key,"id":val,"source_item":weapon_items[val]})
     return {"stage_sha256":STAGES_SHA,"item_sha256":ITEMS_SHA,
             "zone":record(zones[0]),"battle_attributes":dict(battle.attrib),
-            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,"disciple_templates":chain,"disciple_perk_moves":moves,"disciple_move_definitions":definitions,"disciple_move_requirements":requirements,
+            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,"disciple_templates":chain,"disciple_perk_moves":moves,"disciple_move_definitions":definitions,"disciple_move_requirements":requirements,"animation_context_rows":animation_context_rows,
             "explicit_weapon_references":refs,"disciple_source_items":visual_items,
             "limitations":["Weapon references alone do not prove eligibility or RNG. Preserve rule order, attributes, and nested branches."]}
 
@@ -652,6 +666,62 @@ mod original_owned_key_priority_tests{
  }
 }
 
+/// The direct source animation row. Tags are the exact pipe-separated
+/// Template attribute, not a reconstruction of inherited membership.
+#[derive(Debug)]
+pub struct SourceLocalAnimationState{
+ pub name:&'static str,pub clip:&'static str,pub tags:Vec<&'static str>,
+ pub semi_uninterrupt:bool,pub uninterrupt:bool,
+}
+fn source_animation_row(name:&str,clip:&str)->Option<&'static TrainingRule>{
+ let mut rows=SOURCE_ANIMATION_CONTEXT_ROWS.iter()
+   .filter(|r|r.attr("Name")==Some(name)&&r.attr("Clip")==Some(clip));
+ let row=rows.next()?;
+ // Duplicate source rows can carry distinct predicates even if the
+ // presentation clip is identical. Never silently pick the first.
+ if rows.next().is_some(){None}else{Some(row)}
+}
+pub fn source_local_animation_state(name:&str,clip:&str,index:i32,first:i32,last:i32)->Option<SourceLocalAnimationState>{
+ if first>last||index<first||index>last{return None}
+ let row=source_animation_row(name,clip)?;
+ let active=|key:&str|->Option<bool>{
+  let mut found=false;
+  for interval in row.children{
+   if interval.attr("Name")!=Some(key)&&interval.attr("Type")!=Some(key){continue}
+   let start=match interval.attr("Start"){Some(v)=>v.parse::<i32>().ok()?,None=>first};
+   let end=match interval.attr("End"){Some(v)=>v.parse::<i32>().ok()?,None=>last};
+   if start>end{return None}
+   found|=crate::original_event_dispatch::membership(index,start,end,first,last)==crate::original_event_dispatch::Membership::Active;
+  }
+  Some(found)
+ };
+ Some(SourceLocalAnimationState{name:row.attr("Name")?,clip:row.attr("Clip")?,
+    tags:row.attr("Template")?.split('|').filter(|v|!v.is_empty()).collect(),
+    semi_uninterrupt:active("SemiUninterrupt")?,uninterrupt:active("Uninterrupt")?})
+}
+#[cfg(test)]
+mod local_animation_context_tests{
+ use super::*;
+ #[test]fn source_context_requires_exact_name_clip_and_valid_frame(){
+  let state=source_local_animation_state("DoubleSweep","double_sweep",2,2,80).unwrap();
+  assert!(state.tags.contains(&"3key")&&state.tags.contains(&"Down"));
+  assert!(!state.tags.contains(&"Up"));
+  assert!(source_local_animation_state("DoubleSweep","double_jump_kick",2,2,80).is_none());
+  assert!(source_local_animation_state("DoubleSweep","double_sweep",1,2,80).is_none());
+  assert!(source_local_animation_state("DoubleSweep","double_sweep",81,2,80).is_none());
+ }
+ #[test]fn shared_clip_wall_rows_keep_separate_identity_and_source_lock_ranges(){
+  for (name,clip,first,end,last) in [("WallJump_50","wall_jump_4",3,33,40),
+      ("WallDashForward_50","double_step_forward",5,13,20)]{
+   for index in first..=last{
+    let s=source_local_animation_state(name,clip,index,first,last).unwrap();
+    assert_eq!(s.semi_uninterrupt,index<=4);
+    assert_eq!(s.uninterrupt,(5..=end).contains(&index));
+   }
+  }
+  assert!(source_local_animation_state("WallJump_50","wall_jump_2",3,3,40).is_none());
+ }
+}
 /// Authored attack interval data; values are in original XML units.
 /// No guessed conversion of impulse signs, damage or animation indices.
 #[derive(Debug,PartialEq)]
@@ -744,5 +814,6 @@ def write(z,dest,src=None):
         text+="pub static DISCIPLE_SOURCE_ITEMS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["disciple_source_items"])+"];\n"
         text+="pub static DISCIPLE_PERK_MOVES:&[(&str,&str)]=&["+ ",".join("("+rust_string(k)+","+rust_string(v)+")" for k,v in data["disciple_perk_moves"].items())+"];\n"
         text+="pub static DISCIPLE_SOURCE_MOVES:&[TrainingRule]=&["+ ",\n".join(rust_node(n["record"]) for n in data["disciple_move_definitions"])+"];\n"
+        text+="pub static SOURCE_ANIMATION_CONTEXT_ROWS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["animation_context_rows"])+"];\n"
         Path(src).write_text(text,encoding="utf-8")
     return data

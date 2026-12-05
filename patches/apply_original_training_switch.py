@@ -2615,7 +2615,26 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
  })?;
  Some((index,last))
 }
-/// Source KeyPressed conditions explicitly exclude both lock intervals.
+/// Read actual actor animation identity and reported source frame.
+ /// Unknown rows and stale render samples cannot become an unlocked
+ /// condition. This exposes direct tags/intervals only; inherited
+ /// membership and player perk ownership still require their own bridge.
+ pub(crate) fn source_live_local_animation(a:&Actor)->Option<crate::original_training_descriptors::SourceLocalAnimationState>{
+  let name=source_move(a)?;
+  let clip=source_data_clip(a);
+  let spec=crate::original_regular_transition::spec(name,clip)?;
+  let first=i32::try_from(spec.first).ok()?;
+  let last=i32::try_from(if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end}).ok()?;
+  let index=native_event_index(a).or_else(||{
+    if a.motion.ragdoll.is_some()||a.motion.sampled_action!=Some(a.anim.action)||a.motion.sampled_source!=Some(name){return None}
+    let clock=a.anim.source_clock()?;
+    let r=a.motion.native_regular.as_ref()?;
+    if r.age!=clock.age(){return None}
+    Some(r.reported_index(r.age))
+  })?;
+  crate::original_training_descriptors::source_local_animation_state(name,clip,index,first,last)
+ }
+ /// Source KeyPressed conditions explicitly exclude both lock intervals.
 /// Unknown native pose is not an unlocked interval.
 pub(crate) fn wall_key_ready(a:&Actor)->bool{
  let Some(rule)=a.anim.action.wall_rule()else{return false};
@@ -2667,6 +2686,15 @@ pub fn guard(a:&Actor,attacker:&Actor)->bool{''')
     prepare_event_step(&mut a,&lib);
     let frame=native_event_index(&a).expect("planned wall interval index");
     assert_eq!(wall_uninterrupt_end(&a),rule.interval_end_event("Uninterrupt",previous,frame,last));
+    // The new general source-context reader must agree with the
+    // previously validated live wall interval implementation.
+    if frame>=rule.first as i32&&frame<=last{
+     let state=source_live_local_animation(&a).expect("exact live source context");
+     assert_eq!(state.name,rule.name.as_str());
+     assert_eq!(state.clip,rule.clip.as_str());
+     assert_eq!(state.semi_uninterrupt,rule.interval_at("SemiUninterrupt",frame,last));
+     assert_eq!(state.uninterrupt,rule.interval_at("Uninterrupt",frame,last));
+    }
     assert_eq!(wall_key_ready(&a),!rule.interval_at("SemiUninterrupt",frame,last)&&!rule.interval_at("Uninterrupt",frame,last));
     previous=Some(frame);
     for name in ["Invulnerable","Evade","Unstable","SemiUninterrupt","Uninterrupt","Block","Throwable","WaspSplit"]{
@@ -2679,6 +2707,7 @@ pub fn guard(a:&Actor,attacker:&Actor)->bool{''')
    assert!(frames>0);
    a.anim.set(Move::Idle);
    assert_eq!(wall_interval(&a,"Evade"),None);
+   assert!(source_live_local_animation(&a).is_none());
   }
  }
 }
