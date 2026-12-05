@@ -474,6 +474,60 @@ pub fn native_additional_dependency_filter<T:Copy>(
 pub fn native_additional_selected_index<T:Copy>(candidates:&[T],index:i32)->Option<T>{
     usize::try_from(index).ok().and_then(|i|candidates.get(i)).copied()
 }
+/// Verified event producer 0x346d1bc, audit 47581306662.
+/// KeyPressed has two distinct entry points with different flag values.
+/// Do not infer which entry point the player uses merely from the code 2.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum NativeEventProducerPath{
+    KeyPressedDefault,KeyPressedAlternate,KeyReleased,
+    AnimationStart,AnimationEnd,AnimationInterrupted,
+    IntervalStart,IntervalEnd,EveryFrame,
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct NativeEventRoute{
+    pub code:u8,
+    pub event_flag:bool,
+    pub interval_end_queue:bool,
+}
+impl NativeEventProducerPath{
+    pub fn route(self)->NativeEventRoute{
+        use NativeEventProducerPath::*;
+        let (code,event_flag)=match self{
+            KeyPressedDefault=>(2,false),KeyPressedAlternate=>(2,true),
+            KeyReleased=>(3,false),AnimationStart=>(9,false),
+            AnimationEnd=>(10,false),AnimationInterrupted=>(11,false),
+            IntervalStart=>(12,false),IntervalEnd=>(13,false),EveryFrame=>(14,false),
+        };
+        NativeEventRoute{code,event_flag,interval_end_queue:code==13}
+    }
+}
+/// Verified two-pass weight traversal at 0x3579c2c. The caller must
+/// supply original score and draw semantics; None means missing evidence.
+/// A missing candidate uses the original fallback when available.
+/// The returned index counts effective non-null candidates, not null rows.
+/// Some(-1) is the original no-selection return, distinct from unknown.
+/// No clamping, sorting, normalization or substitute RNG is performed.
+pub fn native_weighted_candidate_index<T:Copy>(
+    candidates:&[Option<T>],fallback:Option<T>,
+    mut score:impl FnMut(T)->Option<f32>,mut draw:impl FnMut(f32)->Option<f32>,
+)->Option<i32>{
+    let mut total=0.0_f32;
+    for &candidate in candidates{
+        if let Some(value)=candidate.or(fallback){total+=score(value)?;}
+    }
+    // ARM FCMP + B.LE also takes the unordered (NaN) branch.
+    if !(total>0.0){return Some(-1)}
+    let mut remaining=draw(total)?;
+    let mut index=0_i32;
+    for &candidate in candidates{
+        if let Some(value)=candidate.or(fallback){
+            remaining-=score(value)?;
+            if remaining<0.0{return Some(index)}
+            index=index.checked_add(1)?;
+        }
+    }
+    Some(-1)
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
     // All five XML priorities are positive. The verified group shape
     // can replace max/filter without assuming the final random choice
@@ -520,6 +574,45 @@ mod down_kick_predicate_tests{
         let evaluated:Vec<_>=rows.into_iter().filter(|a|double||*a!=DoubleSweep)
             .map(|a|(a,a.eligibility(c))).collect();
         source_down_kick_selection(&evaluated)
+    }
+    #[test]fn native_key_pressed_routes_preserve_distinct_flags(){
+        use NativeEventProducerPath::*;
+        assert_eq!(KeyPressedDefault.route(),NativeEventRoute{code:2,event_flag:false,interval_end_queue:false});
+        assert_eq!(KeyPressedAlternate.route(),NativeEventRoute{code:2,event_flag:true,interval_end_queue:false});
+        for path in [KeyReleased,AnimationStart,AnimationEnd,AnimationInterrupted,IntervalStart,EveryFrame]{
+            assert!(!path.route().event_flag);
+            assert!(!path.route().interval_end_queue);
+        }
+        assert_eq!(IntervalEnd.route(),NativeEventRoute{code:13,event_flag:false,interval_end_queue:true});
+    }
+    #[test]fn native_weighted_selection_uses_strict_negative_remainder(){
+        let candidates=[Some(1_f32),Some(2_f32),Some(3_f32)];
+        let choose=|threshold|native_weighted_candidate_index(&candidates,None,Some,|sum|{
+            assert_eq!(sum,6.0);Some(threshold)
+        });
+        assert_eq!(choose(0.0),Some(0));
+        assert_eq!(choose(1.0),Some(1));
+        assert_eq!(choose(3.0),Some(2));
+        assert_eq!(choose(6.0),Some(-1));
+    }
+    #[test]fn native_weighted_selection_recomputes_weights_in_order(){
+        let mut calls=Vec::new();
+        let index=native_weighted_candidate_index(&[Some(1),Some(2),Some(3)],None,
+            |n|{calls.push(n);Some(n as f32)},|_|Some(1.0));
+        assert_eq!(index,Some(1));
+        assert_eq!(calls,[1,2,3,1,2]);
+    }
+    #[test]fn native_weighted_selection_preserves_null_and_fallback_behavior(){
+        let candidates=[None,Some(2_f32),None,Some(3_f32)];
+        assert_eq!(native_weighted_candidate_index(&candidates,None,Some,|_|Some(2.0)),Some(1));
+        assert_eq!(native_weighted_candidate_index(&candidates,Some(1.0),Some,|_|Some(3.0)),Some(2));
+    }
+    #[test]fn native_weighted_selection_distinguishes_unknown_and_no_selection(){
+        let candidates=[Some(1_f32),Some(-1_f32)];
+        assert_eq!(native_weighted_candidate_index(&candidates,None,Some,|_|panic!("nonpositive total")),Some(-1));
+        assert_eq!(native_weighted_candidate_index(&[Some(f32::NAN)],None,Some,|_|panic!("unordered total")),Some(-1));
+        assert_eq!(native_weighted_candidate_index(&[Some(1)],None,|_|None,|_|Some(0.0)),None);
+        assert_eq!(native_weighted_candidate_index(&[Some(1.0)],None,Some,|_|None),None);
     }
     #[test]fn native_dependency_compaction_observes_overwritten_prefix(){
         let filtered=native_additional_dependency_filter(vec![1,2,3],|a,b|
