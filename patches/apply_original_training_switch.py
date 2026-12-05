@@ -1570,6 +1570,12 @@ impl Profile{
   let Some(record)=crate::original_training_descriptors::source_new_perk_choice(&self.source_perk_choices,name,source_index)else{return false};
   self.source_perk_choices.push(record);true
  }
+ /// Current catalog projection only: explicit saved choices, not level.
+ pub(crate) fn source_perk_is_recorded(&self,name:&str)->bool{
+  self.source_perk_choices.iter().any(|(id,_)|id==name)||
+   (crate::original_training_descriptors::disciple_perk_move(name).is_some()&&
+    self.owned_source_move_perks.iter().any(|id|id==name))
+ }
  pub(crate) fn verified_source_move_perks(&self)->Vec<String>{
   let mut out=Vec::new();
   for id in self.owned_source_move_perks.iter().chain(self.source_perk_choices.iter().map(|(name,_)|name)){
@@ -1629,6 +1635,9 @@ mod acquired_profile_order_tests{
   let mut restored:Profile=serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
   assert_eq!(restored.source_perk_choices,vec![("PERK_DOUBLE_SWEEP".into(),2),("OTHER".into(),9)]);
   assert!(!restored.record_source_perk_choice("PERK_BACK_FLIP_KICK",9));
+  assert!(restored.source_perk_is_recorded("PERK_DOUBLE_SWEEP"));
+  assert!(restored.source_perk_is_recorded("OTHER"));
+  assert!(!restored.source_perk_is_recorded("PERK_BACK_FLIP_KICK"));
   assert_eq!(restored.verified_source_move_perks(),["PERK_DOUBLE_SWEEP"]);
  }
  #[test]fn ordered_profile_roundtrip_and_existing_item_replacement(){
@@ -1698,7 +1707,7 @@ mod home_target_lifetime_tests{
  use super::*;
  #[test]fn source_move_perks_follow_player_through_both_round_initializers(){
   let content=Content::load();let mut profile=Profile::default();
-  assert!(profile.record_source_move_perk("PERK_DOUBLE_SWEEP"));
+  assert!(profile.record_source_perk_choice("PERK_DOUBLE_SWEEP",2));
   let mut session=Session::default();session.mode="Duel".into();
   let mut f=Fight::default();let mut controls=crate::input::Controls::default();
   round(&mut session,&profile,&content,&mut f,&mut controls);
@@ -1708,7 +1717,7 @@ mod home_target_lifetime_tests{
   prepare_home_round(&mut session,&profile,&content,&mut f,&mut controls);
   assert_eq!(f.actors[0].source_move_perks,["PERK_DOUBLE_SWEEP"]);
   assert!(f.actors[1].source_move_perks.is_empty());
-  profile.owned_source_move_perks.clear();
+  profile.source_perk_choices.clear();
   round(&mut session,&profile,&content,&mut f,&mut controls);
   assert!(f.actors[0].source_move_perks.is_empty());
  }
@@ -1737,6 +1746,10 @@ mod home_target_lifetime_tests{
 }
 '''
 def menu(s):
+ # Existing read-only catalog, not a reconstruction of ProfileScene.
+ # Expose only actually saved choices; do not unlock a row from level.
+ s=rep(s,'for x in c.perks.iter().skip(s.page*7).take(7){label(&mut cmd,root,c.tr(&x.id),16.);}',
+       'for x in c.perks.iter().skip(s.page*7).take(7){let name=c.tr(&x.id);let name=if p.source_perk_is_recorded(&x.id){format!("{name} · Изучено")}else{name.to_string()};label(&mut cmd,root,name,16.);}')
  return rep(s,'Act::Practice(m)=>campaign::begin(&mut s,&p,&c,&mut f,&mut ctr,None,m),',
  '''Act::Practice(m)=>{
     if s.screen==Screen::Home&&m=="Training"{f.home_toggle_requested=true;}
