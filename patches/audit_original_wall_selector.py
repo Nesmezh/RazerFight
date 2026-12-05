@@ -693,6 +693,57 @@ for addr in sorted(methods):
     if nested or excerpts:
         record=body(addr)
         if record:emit("FRAME_SHIFT_PENDING_BODY",record)
+# PGFEEDOCJNF reads the queued fields and invokes a virtual method.
+# Resolve candidates from the exact four-argument signature and metadata slot,
+# rather than treating a BLR as a resolved direct call.
+consumer=body(0x339cbc8)
+assert consumer and consumer["sha256"]=="4decd9ab35409f9a669f0f7cd51ab6246425f92f9bc43f88f138c6fa04b7654b"
+assert {"0x339cc14: ldp x8, x5, [x9, #0x1c8]","0x339cc1c: blr x8"}<=set(consumer["instructions"])
+signature=re.compile(r"\\bbool\\s+\\w+\\(IADCIOMJMEI\\s+\\w+(?:\\s*=\\s*[^,]+)?,\\s*int\\s+\\w+(?:\\s*=\\s*[^,]+)?,\\s*bool\\s+\\w+(?:\\s*=\\s*[^,]+)?,\\s*int\\s+\\w+(?:\\s*=\\s*[^,)]+)?\\)")
+candidate_rows=[]
+current_owner=""
+current_rva=None
+current_slot=None
+for line in dump.splitlines():
+    declaration=re.search(r"\\b(?:class|struct|interface|enum)\\s+([\\w.$<>]+)",line)
+    if declaration and not line.lstrip().startswith("//") and not line.rstrip().endswith(";"):
+        current_owner=declaration.group(1)
+    metadata=re.search(r"//\\s*RVA:\\s*(0x[0-9a-fA-F]+|-1)\\s+Offset:\\s*\\S+\\s+VA:\\s*(0x[0-9a-fA-F]+|-1)",line)
+    if metadata:
+        current_rva=int(metadata.group(2),16) if metadata.group(2)!="-1" else None
+        slot=re.search(r"Slot:\\s*(\\d+)",line)
+        current_slot=int(slot.group(1)) if slot else None
+        continue
+    if current_rva is None or not line.strip() or line.lstrip().startswith(("//","[")):
+        continue
+    if signature.search(line):
+        candidate_rows.append({"owner":current_owner,"address":hex(current_rva),"slot":current_slot,"signature":line.strip()})
+    current_rva=None
+    current_slot=None
+emit("FRAME_SHIFT_VIRTUAL_CANDIDATES",{"dispatch_pc":"0x339cc1c","class_offset":"0x1c8","rows":candidate_rows})
+header=p/"dump/il2cpp.h"
+if header.is_file():
+    header_text=header.read_text(encoding="utf-8",errors="replace")
+    vtable=re.search(r"struct\\s+HPDIKFPFIEI_VTable\\s*\\{(.*?)\\};",header_text,re.S)
+    if vtable:
+        emit("FRAME_SHIFT_ACTOR_VTABLE",{"entries":vtable.group(1).strip().splitlines()[:60]})
+    for class_name in ("Il2CppClass_1","Il2CppClass_2","HPDIKFPFIEI_c"):
+        layout=re.search(r"struct\\s+"+class_name+r"\\s*\\{(.*?)\\};",header_text,re.S)
+        if layout:emit("FRAME_SHIFT_CLASS_LAYOUT",{"name":class_name,"fields":layout.group(1).strip().splitlines()[:80]})
+# Only inspect the actor's exact-signature methods and same-slot overrides.
+# Candidate status is not proof of dispatch or frame arithmetic.
+actor_slots={row["slot"] for row in candidate_rows if row["owner"]=="HPDIKFPFIEI" and row["slot"] is not None}
+virtual_targets={int(row["address"],16) for row in candidate_rows if row["owner"]=="HPDIKFPFIEI" or (row["slot"] is not None and row["slot"] in actor_slots)}
+for target in sorted(virtual_targets)[:12]:
+    record=body(target)
+    if not record:continue
+    emit("FRAME_SHIFT_VIRTUAL_BODY",record)
+    # Follow the actor, move definition and animation-clock calls only.
+    children={int(edge["target"],16) for edge in record["calls"] if any(owner in {"HPDIKFPFIEI","IADCIOMJMEI","FOEDLNHCMNF"} for owner,_ in edge["metadata"])}
+    for child in sorted(children)[:12]:
+        child_body=body(child)
+        if child_body:emit("FRAME_SHIFT_VIRTUAL_CALLEE",child_body)
+emit("FRAME_SHIFT_VIRTUAL_SCOPE",{"actor_slots":sorted(actor_slots),"candidate_count":len(virtual_targets),"cursor_arithmetic_verified":False})
 emit("FRAME_SHIFT_PENDING_SCOPE",{"methods":len(pending_candidates),
     "read_candidates":sum(n>0 for _,n,_ in pending_candidates),
     "cursor_arithmetic_verified":False})
