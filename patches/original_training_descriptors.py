@@ -30,6 +30,21 @@ def extract(z):
     # Native 0x33cb788 selects count-1 if Disciple is enabled. Keep the
     # full source ordering, not a catalog of guessed random weapons.
     rival=fights[-1]
+    # Resolve template inheritance within the same authored template group.
+    parent={c:p for p in stages.iter() for c in p}
+    disciple=[n for n in stages.iter("Template") if n.get("Name")=="Dojo_Disciple"]
+    if len(disciple)!=1:raise ValueError("Expected unique Dojo_Disciple")
+    group=parent[disciple[0]]
+    templates={n.get("Name"):n for n in group if n.tag=="Template" and n.get("Name")}
+    chain=[];seen=set();node=disciple[0]
+    while node is not None:
+        name=node.get("Name")
+        if name in seen:raise ValueError("Cyclic disciple template inheritance")
+        seen.add(name);chain.append(record(node))
+        base=node.get("Template")
+        if base and base not in templates:raise ValueError("Missing source template "+base)
+        node=templates.get(base) if base else None
+    chain.reverse()
     weapon_items={}
     for n in items.iter("Item"):
         if n.get("Type")=="Weapon" and n.get("Name"):
@@ -41,7 +56,7 @@ def extract(z):
                 refs.append({"rule":n.tag,"attribute":key,"id":val,"source_item":weapon_items[val]})
     return {"stage_sha256":STAGES_SHA,"item_sha256":ITEMS_SHA,
             "zone":record(zones[0]),"battle_attributes":dict(battle.attrib),
-            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,
+            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,"disciple_templates":chain,
             "explicit_weapon_references":refs,
             "limitations":["Weapon references alone do not prove eligibility or RNG. Preserve rule order, attributes, and nested branches."]}
 
@@ -183,6 +198,72 @@ mod equipment_rules_tests{
   assert!(disciple_equipment(kind,|_|Some("m".into())).is_none());
  }
 }
+
+/// Template inheritance: parent attributes first, local warrior overrides last.
+/// Keep all source item records and alignment rules in order. Item replacement
+/// and numeric alignment are distinct phases of the original battle loader.
+#[derive(Debug)]
+pub struct DiscipleTemplate{
+ pub attrs:std::collections::BTreeMap<String,String>,
+ pub items:Vec<String>,
+ pub alignment:Vec<TrainingRule>,
+}
+pub fn disciple_template()->Option<DiscipleTemplate>{
+ let fight=source_training_fight(true)?;
+ let warriors=fight.children.iter().find(|r|r.tag=="Warriors")?;
+ let warrior=warriors.children.iter().find(|r|r.tag=="Warrior")?;
+ if warrior.attr("Template")!=DISCIPLE_TEMPLATES.last()?.attr("Name"){return None;}
+ let mut out=DiscipleTemplate{attrs:Default::default(),items:vec![],alignment:vec![]};
+ for row in DISCIPLE_TEMPLATES.iter().chain(std::iter::once(warrior)){
+  for &(k,v) in row.attributes{
+   if !matches!(k,"Name"|"Template"){out.attrs.insert(k.into(),v.into());}
+  }
+  for child in row.children{
+   match child.tag{
+    "Items"=>for item in child.children{
+     if item.tag=="Item"{out.items.push(item.attr("Name")?.into());}
+    },
+    "AttributesAlign"=>out.alignment.extend_from_slice(child.children),
+    _=>{},
+   }
+  }
+ }
+ Some(out)
+}
+pub fn training_rule_disabled(disciple:bool,tag:&str,name:&str)->bool{
+ let Some(fight)=source_training_fight(disciple)else{return false;};
+ fight.children.iter().find(|n|n.tag=="Rules").is_some_and(|r|
+  r.children.iter().any(|n|n.tag==tag&&n.attr("Name")==Some(name)))
+}
+#[cfg(test)]
+mod template_tests{
+ use super::*;
+ #[test]fn inherited_disciple_attributes_and_body_are_source_authored(){
+  let d=disciple_template().unwrap();
+  for (k,v) in [("FirstName","NAME_KENJI"),("Avatar","character_disciple"),("Voice","Male"),
+   ("Tactic","Standard"),("WeaponDamage","2"),("UnarmedDamage","2"),("BodyDefense","2"),
+   ("HeadDefense","-3"),("CriticalChance","0")]{
+    assert_eq!(d.attrs.get(k).map(String::as_str),Some(v));
+  }
+  for id in ["Fists","BODY_KENJI","ARMOR_KENDO","HEAD_DISCIPLE","Skeleton"]{
+   assert!(d.items.iter().any(|v|v==id));
+  }
+ }
+ #[test]fn source_alignment_values_remain_signed_and_ordered(){
+  let d=disciple_template().unwrap();
+  let rules=&d.alignment;
+  assert!(rules.windows(2).any(|p|p[0].tag=="Delta"&&p[0].attr("Factor")==Some("0")&&
+   p[0].attr("Shift")==Some("0")&&p[0].attr("Priority")==Some("1")&&
+   p[1].tag=="Delta"&&p[1].attr("Factor")==Some("1")&&p[1].attr("Shift")==Some("-10")&&p[1].attr("Priority")==Some("1")));
+ }
+ #[test]fn both_targets_share_authored_training_restrictions(){
+  for rival in [false,true]{
+   assert!(training_rule_disabled(rival,"NoPerks","EndStanceClear"));
+   assert!(training_rule_disabled(rival,"NoButton","RaidCharge"));
+   assert!(!training_rule_disabled(rival,"NoPerks","Critical"));
+  }
+ }
+}
 '''
 def write(z,dest,src=None):
     data=extract(z)
@@ -191,5 +272,6 @@ def write(z,dest,src=None):
     if src is not None:
         text=RUST+"\npub static TRAINING_FIGHTS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["fights"])+"];\n"
         text+="pub static TRAINING_WEAPON_REFERENCES:&[(&str,&str,&str)]=&["+ ",".join("("+",".join(rust_string(r[k]) for k in ("rule","attribute","id"))+")" for r in data["explicit_weapon_references"])+"];\n"
+        text+="pub static DISCIPLE_TEMPLATES:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["disciple_templates"])+"];\n"
         Path(src).write_text(text,encoding="utf-8")
     return data

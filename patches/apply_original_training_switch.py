@@ -64,7 +64,8 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
     next_weapon(&pool,previous,&mut rng).map(str::to_owned)
    })
  }else{None};
- if target==HomeTarget::Rival&&gear.is_none(){target=HomeTarget::Bag;}
+ let template=if target==HomeTarget::Rival{crate::original_training_descriptors::disciple_template()}else{None};
+ if target==HomeTarget::Rival&&(gear.is_none()||template.is_none()){target=HomeTarget::Bag;}
  // Reset transient attack/throw/projectile state with the same round
  // initializer, but only on a temporary session: never save a win or
  // navigate out of Home. Preserve the player's horizontal position.
@@ -77,20 +78,35 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  f.actors[0].facing=if x>=f.actors[0].x{1.}else{-1.};
  f.actors[1].x=x;f.actors[1].facing=-f.actors[0].facing;
  f.actors[1].dummy=target==HomeTarget::Bag;
- if let Some(gear)=gear{
-  last=gear.weapon.clone();
-  let a=&mut f.actors[1];
-  crate::equipment::equip(a,gear.weapon,gear.armor,gear.helm,gear.ranged);
-  a.ranged=!matches!(a.ranged_id.as_str(),""|"NoRanged");
-  a.magic_id=gear.magic;
-  a.magic=crate::enchant::magic(&a.magic_id).is_some();
-  // Source equipment and its existing combat handlers are reused.
-  // Exact template attributes, perk disabling and native RNG remain open.
-  crate::enchant::init_round(a);crate::damage::start(a);
+ if target==HomeTarget::Rival{
+  if let (Some(gear),Some(template))=(gear,template){
+   last=gear.weapon.clone();
+   // Existing damage loader combines authored warrior attributes and
+   // final equipment. Keep the template body and skeleton records intact
+   // in the Warrior descriptor; separate body render binding remains open.
+   let mut items=template.items;
+   items.extend([gear.weapon.clone(),gear.armor.clone(),gear.helm.clone(),gear.ranged.clone(),gear.magic.clone()]);
+   let warrior=crate::content::Warrior{attrs:template.attrs,items};
+   if let Some(tactic)=warrior.attrs.get("Tactic"){f.ai.configure(tactic,rng);}
+   let a=&mut f.actors[1];
+   if let Some(voice)=warrior.attrs.get("Voice"){a.voice=voice.clone();}
+   crate::equipment::equip(a,gear.weapon,gear.armor,gear.helm,gear.ranged);
+   a.ranged=!matches!(a.ranged_id.as_str(),""|"NoRanged");
+   a.magic_id=gear.magic;
+   a.magic=crate::enchant::magic(&a.magic_id).is_some();
+   a.damage_stats=crate::damage::enemy(&warrior,content);
+   // AttributesAlign is preserved but not yet passed into a fabricated
+   // native battle alignment binding. No guessed damage multipliers.
+   for id in [&a.weapon_id,&a.armor_id,&a.helm_id,&a.ranged_id,&a.magic_id]{
+    a.enchants.extend(crate::enchant::for_item(id,None,false));
+   }
+   crate::enchant::init_round(a);crate::damage::start(a);
+  }
  }
  f.home_last_weapon=last;
  for a in &mut f.actors{
   a.training_immortal=true;a.keep_training_alive();
+  crate::enchant::apply_dojo_perk_restrictions(a,target==HomeTarget::Rival);
   physics::set_physical_arena(a,"autumn");physics::capture(a,lib);
  }
  if target==HomeTarget::Bag{
@@ -245,7 +261,15 @@ pub(crate) fn update_training_toggle(
 
 def lib(s):
  return rep(s,"        .run();","        .add_systems(Update, original_dojo::update_training_toggle.after(menu_preview::render_home_bag))\n        .run();")
-PATCH={"src/core.rs":core,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
+def enchant(s):
+ return s+r'''
+/// Apply the explicitly authored NoPerks rules to the training actors.
+/// Ordinary battles never invoke this function.
+pub(crate) fn apply_dojo_perk_restrictions(a:&mut crate::core::Actor,disciple:bool){
+ a.enchants.retain(|e|!crate::original_training_descriptors::training_rule_disabled(disciple,"NoPerks",&e.id));
+}
+'''
+PATCH={"src/core.rs":core,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 def apply(root):
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}

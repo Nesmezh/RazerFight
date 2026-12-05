@@ -189,6 +189,7 @@ def main():
         (a.out/"original_training_disciple_template.json").write_text(json.dumps(template_records,ensure_ascii=True,indent=2),encoding="utf-8")
         print("DOJO_DISCIPLE_TEMPLATE",json.dumps(template_records,ensure_ascii=True))
         descriptors=write_descriptors(z,a.out)
+        print("DOJO_DISCIPLE_INHERITANCE",json.dumps(descriptors["disciple_templates"],ensure_ascii=True))
         print("DOJO_TRAINING_FIGHTS",json.dumps(descriptors["fights"],ensure_ascii=True))
         print("DOJO_DISCIPLE_WEAPON_REFS",json.dumps(descriptors["explicit_weapon_references"],ensure_ascii=True))
         print("DOJO_CLICK_ASSET_PATHS",json.dumps([name for name in z.namelist() if "snd_click_1" in name.lower()],ensure_ascii=True))
