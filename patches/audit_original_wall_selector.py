@@ -2136,7 +2136,7 @@ emit("ACTOR_GATE_SOURCE_SCOPE",{"mode_access_sites":mode_accesses,
     "constructor_value_verified":False,"physical_input_verified":False})
 # Trace the actual XML producers of tactic modes and counter delays.
 # Reuse the current APK, not the older AI overlay's native digest.
-tactic_xml_functions=(0x35787cc,0x357a6c0,0x31efc28,0x31ef93c)
+tactic_xml_functions=(0x35787cc,0x357a6c0,0x31efc28,0x31ef93c,0x31eee48,0x3499dec)
 tactic_xml_literals=set()
 for addr in tactic_xml_functions:
     record=body(addr)
@@ -2185,14 +2185,21 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
         for node in xml.iter():counts[node.tag]+=1
         emit("TACTIC_XML_SCHEMA",{"file":name,"sha256":sha(data),"root":xml.tag,
             "root_attributes":dict(xml.attrib),"tag_counts":dict(counts)})
-        rows=0
+        # Always include the Random subtree separately: generic Animation
+        # matches can exhaust the general logging budget before reaching it.
+        if name=="tacticSettings.xml":
+            for node in xml.iter("Random"):
+                emit("TACTIC_RANDOM_SOURCE",{"xml":ET.tostring(node,encoding="unicode")})
+            for node in xml.iter("Tactic"):
+                emit("TACTIC_PROFILE_HEADER",{"attributes":dict(node.attrib)})
+        xml_rows=0
         for node in xml.iter():
             vocabulary={node.tag,*node.attrib.keys(),*node.attrib.values()}
             matches=sorted(vocabulary & tactic_xml_literals)
             if not matches and not any(re.search(r"tactic|delay|reaction|random",v,re.I)
                 for v in (node.tag,*node.attrib.keys())):continue
-            rows+=1
-            if rows>80:continue
+            xml_rows+=1
+            if xml_rows>80:continue
             ancestry=[]; parent=parent_of.get(node)
             while parent is not None:
                 ancestry.append({"tag":parent.tag,"attributes":dict(parent.attrib)})
@@ -2201,7 +2208,7 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
                 "attributes":dict(node.attrib),"ancestors":list(reversed(ancestry))[-5:],
                 "children":[{"tag":child.tag,"attributes":dict(child.attrib)}
                     for child in list(node)[:8]]})
-        emit("TACTIC_XML_SCOPE",{"file":name,"matching_rows":rows,"log_limit":80})
+        emit("TACTIC_XML_SCOPE",{"file":name,"matching_rows":xml_rows,"log_limit":80})
 # The existing AI overlay expects an older libil2cpp digest. Report the
 # exact current-region hashes for its scalar core; do not activate the
 # old Rust overlay just because the method addresses still resolve.
