@@ -338,6 +338,74 @@ def special_trace(n,methods):
             context=None
         ordered_callers.append({"call":call,"owner":hex(owner),
             "metadata":index[owner],"context":context})
+    # Prove the native model-node list construction and its animation handoff.
+    # The getter is a List<ILLIPBFOIJK>; the parser assigns each node's index
+    # from Count before appending that same node to the list.
+    parser = by_address[0x31fde38]
+    node_list_instructions = (
+        "0x31fe3a4: bl #0x32b6434",
+        "0x31fe3ac: ldr w8, [x0, #0x18]",
+        "0x31fe3b4: str w8, [x21, #0x54]",
+        "0x31fe598: bl #0x32b6434",
+        "0x31fe5d4: str x21, [x8, #0x20]!",
+    )
+    for instruction in node_list_instructions:
+        if instruction not in parser["assembly"]:
+            raise ValueError("native model-node append/index sequence changed")
+    controller_model = by_address[0x347cda0]
+    if "0x347ce10: bl #0x32b6434" not in controller_model["assembly"]:
+        raise ValueError("animation controller no longer reads the native node list")
+    consumer = by_address[0x34806ec]
+    for instruction in ("0x3480798: bl #0x32b6434",
+                        "0x34807a4: mov w1, w20"):
+        if instruction not in consumer["assembly"]:
+            raise ValueError("animation consumer no longer indexes the native node list")
+
+    # Recover direct callers of the XML node parser, finalizer, alternate
+    # parser and animation-controller model assignment. Their contexts show
+    # whether the XML child traversal and CreatePlayer model handoff preserve
+    # the exact list order; no indirect call is silently treated as resolved.
+    node_order_callers = []
+    node_order_targets = {
+        0x31fde38: "XML node parser",
+        0x31fd150: "model finalizer",
+        0x3549e64: "alternate model parser",
+        0x347cda0: "animation controller model assignment",
+    }
+    for target, label in node_order_targets.items():
+        for call in n.callers({target}):
+            pc = int(call["pc"], 16)
+            i = bisect.bisect_right(starts, pc)
+            if i <= 0 or i >= len(starts):
+                continue
+            owner = starts[i - 1]
+            lo = max(owner, pc - 0x100)
+            hi = min(starts[i], pc + 0x44)
+            context = None
+            if hi > lo:
+                try:
+                    context = n.region(lo, "native node-order handoff caller", hi - lo)
+                except ValueError:
+                    pass
+            node_order_callers.append({
+                "target": hex(target), "label": label, "call": call,
+                "owner": hex(owner), "metadata": index.get(owner, []),
+                "context": context,
+            })
+    node_order_evidence = {
+        "getter": "0x32b6434 -> [model+0x10]+0x28",
+        "parser": "0x31fde38 assigns node index from list Count and appends node",
+        "controller": "0x347cda0 reads the same getter",
+        "consumer": "0x34806ec reads the same list by integer index",
+        "verified_instructions": list(node_list_instructions),
+        "direct_callers": node_order_callers,
+    }
+    print("DOJO_PROJECTILE_NODE_ORDER", json.dumps({
+        k: v for k, v in node_order_evidence.items() if k != "direct_callers"
+    }, ensure_ascii=True), flush=True)
+    for row in node_order_callers:
+        print("DOJO_PROJECTILE_NODE_ORDER_CALLER",
+              json.dumps(row, ensure_ascii=True), flush=True)
     # 0x34809e0 loads this exact scalar before the sin/cos helper call.
     # Record the bytes, not a guessed degrees-to-radians constant.
     import struct
@@ -388,7 +456,7 @@ def special_trace(n,methods):
     print("DOJO_SPECIAL_DISPATCH",len(dojo_regions),"scene methods;",len(special_regions),"direct special callers;",len(chain_regions),"chain methods",flush=True)
     return {"projectile_animation":{"roots":animation_regions,"calls":animation_calls,"caller_regions":animation_callers,"exact_call_sites":animation_sites,
         "handoff_regions":handoff_regions,"verified_handoff_edges":verified_handoff,
-        "ordered_node_list_callers":ordered_callers,"rotation_constant":rotation_constant,
+        "ordered_node_list_callers":ordered_callers,"native_node_order":node_order_evidence,"rotation_constant":rotation_constant,
         "interpolation_producer_sites":producer_sites,
         "limitations":["Native ordered node list, child-specific dispatch and active interval must be resolved from actual callers; candidate windows are not proof of execution."]},"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"edge_parser":edge_parser,"producer_regions":producer_regions,"producer_callers":producer_callers,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
         "Direct branches only. Indirect dispatch, special target eligibility and event execution remain unproven."]}
