@@ -318,6 +318,124 @@ impl DownKickCandidate {
         }
     }
 }
+/// Source Conditions and Locks for the five down-kick rows. Distances
+/// are native X distances from Me/Pivot, not actor-to-actor distance.
+/// Enemy membership and Titan weapon subtype are tri-state: missing
+/// evidence must not become a negative predicate.
+pub struct DownKickContext<'a>{
+    pub local:AdvancedAttackContext<'a>,
+    pub titan_giant_sword:Option<bool>,
+    pub enemy_pivot_x:Option<f32>,
+    pub enemy_nodes_x:[Option<f32>;6],
+    pub enemy_fall_or_physical:Option<bool>,
+}
+fn source_and(a:Option<bool>,b:Option<bool>)->Option<bool>{
+    match (a,b){(Some(false),_)|(_,Some(false))=>Some(false),
+        (Some(true),Some(true))=>Some(true),_=>None}
+}
+fn source_any_distance(values:&[Option<f32>],limit:f32)->Option<bool>{
+    let mut unknown=false;
+    for value in values{
+        match value.filter(|v|v.is_finite()&&*v>=0.){
+            Some(v) if v<=limit=>return Some(true),
+            Some(_)=>{},None=>unknown=true,
+        }
+    }
+    if unknown{None}else{Some(false)}
+}
+impl DownKickCandidate{
+    /// Exact direct predicates in the original five XML rows, excluding
+    /// further inherited template rules and final runtime move admission.
+    pub fn eligibility(self,c:&DownKickContext<'_>)->Option<bool>{
+        use DownKickCandidate::*;
+        let l=&c.local;
+        if self==DoubleSweep{return Some(AdvancedAttack::DoubleSweep.admits(l))}
+        let has=|name:&str|l.current_animation_tags.contains(&name);
+        let shared=l.skeleton_is_source_type&&l.round_is_fight&&!l.uninterrupt
+            &&!has("Physical")&&(!l.semi_uninterrupt||
+                (has("1key")&&has("Down")&&l.current_move!=self.source_name()));
+        if !shared{return Some(false)}
+        // TitanLowKick has a distinct weapon lock and no MOD_TITAN,
+        // MOD_NO_MOVE or Gatekeeper predicates in its direct row.
+        if self==TitanLowKick{return c.titan_giant_sword}
+        if l.gatekeeper||l.mod_titan||l.mod_no_move{return Some(false)}
+        match self{
+            Sweep=>Some(true),
+            LowKick=>source_any_distance(&[c.enemy_pivot_x],100.),
+            SuckerKick=>source_and(source_any_distance(&c.enemy_nodes_x,110.),
+                                  c.enemy_fall_or_physical),
+            _=>unreachable!(),
+        }
+    }
+}
+/// A unique winner is safe only when every unresolved competitor has
+/// strictly lower priority. Equal priorities are deliberately unresolved.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum DownKickSelection{None,Unique(DownKickCandidate),Unresolved}
+pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
+    let best=rows.iter().filter(|(_,ok)|*ok==Some(true)).map(|(a,_)|a.source_priority()).max();
+    let Some(priority)=best else{
+        return if rows.iter().any(|(_,ok)|ok.is_none()){DownKickSelection::Unresolved}else{DownKickSelection::None}
+    };
+    if rows.iter().any(|(a,ok)|ok.is_none()&&a.source_priority()>=priority){
+        return DownKickSelection::Unresolved
+    }
+    let mut winners=rows.iter().filter(|(a,ok)|*ok==Some(true)&&a.source_priority()==priority).map(|(a,_)|*a);
+    let winner=winners.next().expect("highest known candidate");
+    if winners.any(|a|a!=winner){DownKickSelection::Unresolved}else{DownKickSelection::Unique(winner)}
+}
+#[cfg(test)]
+mod down_kick_predicate_tests{
+    use super::*;
+    use DownKickCandidate::*;
+    use DownKickSelection::{Unique,Unresolved};
+    fn context<'a>(tags:&'a [&'a str],perks:&'a [&'a str])->DownKickContext<'a>{
+        DownKickContext{local:AdvancedAttackContext{
+            owned_perks:perks,skeleton_is_source_type:true,gatekeeper:false,
+            current_animation_tags:tags,current_move:"Idle",semi_uninterrupt:false,
+            uninterrupt:false,round_is_fight:true,mod_titan:false,mod_no_move:false},
+            titan_giant_sword:Some(false),enemy_pivot_x:Some(101.),
+            enemy_nodes_x:[Some(111.);6],enemy_fall_or_physical:None}
+    }
+    fn select(c:&DownKickContext<'_>,double:bool)->DownKickSelection{
+        let rows=[Sweep,DoubleSweep,LowKick,TitanLowKick,SuckerKick];
+        let evaluated:Vec<_>=rows.into_iter().filter(|a|double||*a!=DoubleSweep)
+            .map(|a|(a,a.eligibility(c))).collect();
+        source_down_kick_selection(&evaluated)
+    }
+    #[test]fn native_down_kick_distance_priority_and_unknown_enemy_membership(){
+        let mut c=context(&[],&["PERK_DOUBLE_SWEEP"]);
+        assert_eq!(select(&c,false),Unique(Sweep));
+        assert_eq!(select(&c,true),Unique(DoubleSweep));
+        c.enemy_pivot_x=Some(100.);
+        assert_eq!(select(&c,true),Unique(LowKick));
+        c.enemy_nodes_x[4]=Some(110.);
+        assert_eq!(select(&c,true),Unresolved);
+        c.enemy_fall_or_physical=Some(true);
+        assert_eq!(select(&c,true),Unique(SuckerKick));
+        c.enemy_fall_or_physical=Some(false);
+        assert_eq!(select(&c,true),Unique(LowKick));
+        c.titan_giant_sword=Some(true);
+        assert_eq!(select(&c,true),Unresolved);
+        c.local.mod_titan=true;
+        assert_eq!(select(&c,true),Unique(TitanLowKick));
+        c.local.uninterrupt=true;
+        assert_eq!(select(&c,true),DownKickSelection::None);
+    }
+    #[test]fn native_down_kick_early_sweep_conditions_and_owned_perk(){
+        let mut c=context(&["1key","Down"],&["PERK_DOUBLE_SWEEP"]);
+        c.local.current_move="Sweep";c.local.semi_uninterrupt=true;
+        assert_eq!(Sweep.eligibility(&c),Some(false));
+        assert_eq!(select(&c,true),Unique(DoubleSweep));
+        c.enemy_pivot_x=Some(99.);
+        assert_eq!(select(&c,true),Unique(LowKick));
+        c.local.owned_perks=&[];
+        c.enemy_pivot_x=None;
+        assert_eq!(select(&c,true),Unresolved);
+        c.enemy_pivot_x=Some(101.);
+        assert_eq!(select(&c,true),DownKickSelection::None);
+    }
+}
 /// Preserve every matched row in its original XML order. No assumed
 /// condition/template inheritance and no resolution of priority ties.
 pub fn source_down_kick_candidates(event:&KeyEvent,facing:i32)->Vec<DownKickCandidate>{
