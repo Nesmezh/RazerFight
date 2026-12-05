@@ -585,6 +585,50 @@ pub fn native_score_mode_zero(value:f32,center:f32,positive:f32,negative:f32,
 pub fn native_scale_weight_draw(total:f32,source_draw:f32)->f32{
     source_draw*total
 }
+/// Verified float composition at 0x1d26f34. Keep source call order
+/// and unsigned conversions. The underlying RNG state is supplied by
+/// the caller, not substituted with a different generator.
+pub fn native_rng_fraction(
+    mut word:impl FnMut()->Option<u32>,
+    mut denominator:impl FnMut()->Option<u32>,
+)->Option<f32>{
+    let a=word()? as f32;
+    let d1=denominator()? as f32;
+    let b=word()? as f32;
+    let d2=denominator()? as f32;
+    let d3=denominator()? as f32;
+    Some(a/d1+(b/d2)/d3)
+}
+/// Original 0x33f2be0 and 0x33f23d4 compare the primary movement
+/// name and then each alias using exact string equality.
+pub fn native_score_name_matches(name:&str,aliases:Option<&[&str]>,query:&str)->Option<bool>{
+    if name==query{return Some(true)}
+    Some(aliases?.iter().any(|alias|*alias==query))
+}
+/// First matching movement pointer at 0x2ffbd9c. T is a resolved
+/// movement identity, not a display name or approximate animation tag.
+/// Absent list evidence remains unresolved.
+pub fn native_score_related_correction<T:PartialEq>(
+    movement:&T,entries:Option<&[(T,f32)]>,
+)->Option<f32>{
+    Some(entries?.iter().find(|(id,_)|id==movement).map_or(0.0,|(_,v)|*v))
+}
+/// Verified accumulation order of 0x2ffb6d8 after its base calculation.
+/// Each row holds three already-resolved context values and coefficients
+/// at +0x24, +0x38, +0xb0. The optional final bonus is present only
+/// if original membership has been established by the caller.
+pub fn native_score_corrections(base:f32,rows:&[([f32;3],[f32;3])],
+    related_first:f32,related_second:f32,bonus:Option<f32>)->f32{
+    let mut total=base;
+    for &(v,c) in rows{
+        let correction=(v[0]*c[0]+v[1]*c[1])+v[2]*c[2];
+        total+=correction;
+    }
+    total+=related_first;
+    total+=related_second;
+    if let Some(value)=bonus{total+=value;}
+    total
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
     // All five XML priorities are positive. The verified group shape
     // can replace max/filter without assuming the final random choice
@@ -641,6 +685,41 @@ mod down_kick_predicate_tests{
             assert!(!path.route().interval_end_queue);
         }
         assert_eq!(IntervalEnd.route(),NativeEventRoute{code:13,event_flag:false,interval_end_queue:true});
+    }
+    #[test]fn native_rng_fraction_preserves_two_words_three_denominators(){
+        use std::cell::RefCell;
+        let calls=RefCell::new(Vec::new());
+        let mut words=[2_u32,3].into_iter();
+        let mut denominators=[4_u32,8,2].into_iter();
+        let value=native_rng_fraction(||{calls.borrow_mut().push('w');words.next()},
+            ||{calls.borrow_mut().push('d');denominators.next()});
+        assert_eq!(value,Some(0.6875));
+        assert_eq!(*calls.borrow(),['w','d','w','d','d']);
+        assert_eq!(native_rng_fraction(||None,||Some(4)),None);
+    }
+    #[test]fn native_rng_fraction_converts_words_as_unsigned(){
+        let mut words=[u32::MAX,0].into_iter();
+        assert_eq!(native_rng_fraction(||words.next(),||Some(u32::MAX)),Some(1.0));
+    }
+    #[test]fn native_score_name_matches_only_exact_name_or_alias(){
+        assert_eq!(native_score_name_matches("LowKick",None,"LowKick"),Some(true));
+        assert_eq!(native_score_name_matches("LowKick",Some(&["Kick"]),"Kick"),Some(true));
+        assert_eq!(native_score_name_matches("LowKick",Some(&["Kick"]),"kick"),Some(false));
+        assert_eq!(native_score_name_matches("LowKick",None,"Kick"),None);
+    }
+    #[test]fn native_related_score_uses_first_identity_and_zero_if_absent(){
+        let entries=[(1,2.0),(1,3.0),(2,-1.0)];
+        assert_eq!(native_score_related_correction(&1,Some(&entries)),Some(2.0));
+        assert_eq!(native_score_related_correction(&2,Some(&entries)),Some(-1.0));
+        assert_eq!(native_score_related_correction(&3,Some(&entries)),Some(0.0));
+        assert_eq!(native_score_related_correction(&3,None),None);
+    }
+    #[test]fn native_score_corrections_preserve_native_accumulation_order(){
+        let rows=[([1.0,2.0,3.0],[2.0,3.0,4.0]),([0.0,1.0,0.0],[0.0,-2.0,0.0])];
+        assert_eq!(native_score_corrections(1.0,&rows,3.0,-1.0,Some(4.0)),25.0);
+        assert_eq!(native_score_corrections(1.0,&[],3.0,-1.0,None),3.0);
+        // Group the three terms before adding the row to the total.
+        assert_eq!(native_score_corrections(1.0,&[([1.0;3],[1e20,-1e20,2.0])],0.0,0.0,None),3.0);
     }
     #[test]fn native_score_base_preserves_feature_order_and_complements(){
         let f=NativeScoreFeatures{f10:2.0,f14:3.0,f18:0.25,f1c:0.5,
