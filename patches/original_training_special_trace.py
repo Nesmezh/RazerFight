@@ -129,7 +129,56 @@ def special_trace(n,methods):
         i=bisect.bisect_right(starts,pc)-1
         owner=starts[i] if i>=0 else None
         producer_callers.append({**call,"owner":hex(owner) if owner is not None else None,"metadata":index.get(owner,[])})
+    # Reuse the SHA-pinned native animation windows from the absolute
+    # pose overlay. Follow actual callers of the model parser, raw frame
+    # loader, working-buffer construction and consumer, without claiming
+    # that an XML node order is the order of the native animation list.
+    animation_roots=[
+        (0x31fb7f8,2156,"990391255849da104cf71d8a94cefed3828e7ebd4f3b03a10648ccddd395f9ba","model parser"),
+        (0x33efdc0,0x2a8,"1006480830c734d3e8ea6341d8caa80458d387c91cb76082865892ddd8c5237e","raw frame loader"),
+        (0x349b0bc,0xf8,"d0eb52867a1a14d0e448cb577d0e90709bcb12afe737c63d0924cc11d4187628","working frame construction candidate"),
+        (0x349b230,0x160,"71d53c1f9e959f3d6ad53ef4d75a067ac0d62f404b69378f79993ac638236d65","working frame construction candidate"),
+        (0x34806ec,0x238,"118eca9869d722da77f2c12989af655f1243a442f246e6232023a30fc19e4615","node buffer consumption"),
+        (0x347fe1c,0x98,"a433506d6707c309d44dfd29e30b2de594dcec49c158929f504a3bf66bed14ce","animation controller candidate"),
+        (0x347f598,0x98,"b13107d7839f053d5ad2ffd723ab52e93eb5689ff421ed98c6e4f65d0f3dbe9b","next offset update"),
+        (0x347f1d0,0x1e8,"be577c320f6f15526dd40cee9494b0da9d91c41497feb04d7d3210a523445597","animation controller candidate"),
+    ]
+    animation_regions=[]
+    for address,size,digest,label in animation_roots:
+        row=n.region(address,label,size,digest)
+        row["metadata"]=index.get(address,[])
+        for call in row["calls"]:
+            call["metadata"]=index.get(int(call["target"],16),[])
+        animation_regions.append(row)
+    animation_calls=[]
+    for call in n.callers({a for a,_,_,_ in animation_roots}):
+        pc=int(call["pc"],16)
+        i=bisect.bisect_right(starts,pc)-1
+        owner=starts[i] if i>=0 else None
+        animation_calls.append({**call,"owner":hex(owner) if owner is not None else None,
+            "metadata":index.get(owner,[])})
+    # Preserve all direct call sites; inspect bounded caller windows for
+    # exact list writes and controller handoff. No inferred vtable calls.
+    animation_callers=[]
+    grouped=collections.defaultdict(list)
+    for call in animation_calls:
+        if call["owner"] is not None:
+            grouped[int(call["owner"],16)].append(call)
+    for address,edges in sorted(grouped.items()):
+        i=bisect.bisect_right(starts,address)
+        if i>=len(starts):continue
+        size=min(starts[i]-address,8192)&~3
+        if size<4:continue
+        try:row=n.region(address,"native projectile animation caller candidate",size)
+        except ValueError:continue
+        row["metadata"]=index.get(address,[])
+        row["calls_to_animation_roots"]=edges
+        for c in row["calls"]:c["metadata"]=index.get(int(c["target"],16),[])
+        animation_callers.append(row)
     import json
+    for row in animation_regions:
+        print("DOJO_PROJECTILE_ANIMATION_ROOT",json.dumps(row,ensure_ascii=True),flush=True)
+    print("DOJO_PROJECTILE_ANIMATION_CALLERS",len(animation_calls),"direct sites;",len(animation_callers),"caller windows",flush=True)
     for row in producer_regions:
         if int(row["address"],16) in producer_roots:
             print("DOJO_SPECIAL_PRODUCER",json.dumps(row,ensure_ascii=True),flush=True)
@@ -138,5 +187,6 @@ def special_trace(n,methods):
         if int(row["address"],16) in {0x3470624,0x3470ba0,0x325e1a8,0x34eeeac,0x306d724,0x306da00}:
             print("DOJO_SPECIAL_CHAIN",json.dumps(row,ensure_ascii=True),flush=True)
     print("DOJO_SPECIAL_DISPATCH",len(dojo_regions),"scene methods;",len(special_regions),"direct special callers;",len(chain_regions),"chain methods",flush=True)
-    return {"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"edge_parser":edge_parser,"producer_regions":producer_regions,"producer_callers":producer_callers,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
+    return {"projectile_animation":{"roots":animation_regions,"calls":animation_calls,"caller_regions":animation_callers,
+        "limitations":["Native ordered node list, child-specific dispatch and active interval must be resolved from actual callers; candidate windows are not proof of execution."]},"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"edge_parser":edge_parser,"producer_regions":producer_regions,"producer_callers":producer_callers,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
         "Direct branches only. Indirect dispatch, special target eligibility and event execution remain unproven."]}

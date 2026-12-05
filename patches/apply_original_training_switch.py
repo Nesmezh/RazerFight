@@ -293,6 +293,38 @@ pub(crate) fn projectile_frame_world(key:&str,frame:usize,order:&[&str],
  }
  Some(out)
 }
+/// Bridge the original 0x34806ec node-consumption kernel to the
+/// selected child models. The producer MUST supply the native ordered
+/// node list, already-resolved working sample, flags and offsets. XML
+/// order and raw frame count alone are not a proof of native order.
+fn projectile_controller_world(model_keys:&[&str],order:&[&str],
+ nodes:&mut [crate::original_absolute_pose::Node],sample:&[Vec3],
+ model_flag3c:bool,accumulated:&mut Vec3,offset100:Vec3,multiplier:i32)
+ ->Option<BTreeMap<String,[f32;3]>>{
+ if model_keys.is_empty()||order.is_empty()||order.len()!=nodes.len()||
+  order.len()!=sample.len()||multiplier<=0||!accumulated.is_finite()||
+  !offset100.is_finite()||sample.iter().any(|p|!p.is_finite())||
+  nodes.iter().any(|n|!n.current.is_finite()||!n.previous.is_finite()){return None;}
+ let db=source_projectile_geometry();
+ let mut declared=BTreeMap::new();
+ for key in model_keys{
+  for node in &db.models.get(*key)?.nodes{
+   if node.attributes.get("Type").map(String::as_str)==Some("Node")&&
+    declared.insert(node.name.as_str(),()).is_some(){return None;}
+  }
+ }
+ if declared.len()!=order.len(){return None;}
+ for name in order{declared.remove(*name)?;}
+ // Consume a copy first so rejection never partially updates the pose.
+ let mut next=nodes.to_vec();let mut offset=*accumulated;
+ crate::original_absolute_pose::consume(&mut next,sample,model_flag3c,
+  &mut offset,offset100,multiplier)?;
+ if !offset.is_finite()||next.iter().any(|n|!n.current.is_finite()){return None;}
+ let live=order.iter().zip(&next).map(|(name,node)|
+  ((*name).to_owned(),node.current.to_array())).collect();
+ nodes.copy_from_slice(&next);*accumulated=offset;
+ Some(live)
+}
 pub(crate) fn source_projectile_live_segments(move_name:&str,attack_id:&str,clip:&str,
  raw_impulse:[f32;3],model_keys:&[&str],live:&BTreeMap<String,[f32;3]>)
  ->Option<Vec<crate::original_training_contact::Segment>>{
@@ -368,6 +400,28 @@ mod projectile_source_geometry_tests{
   assert_eq!(db.clips[key].frames.len(),16);
   assert!(projectile_frame_world(key,0,&["x","x","y","z"],[0.;3],1.).is_none());
  }
+ #[test]fn controller_sample_uses_original_consumption_and_rejects_bad_order(){
+  use crate::original_absolute_pose::Node;
+  let db=source_projectile_geometry();
+  let skeleton="mdl_skeleton_magic|5a2d04bc5005b4620040d931526e0a740843927c7f71afaf8a602c35508a663d";
+  // XML order is only a TEST fixture here. No production order is inferred.
+  let order=db.models[skeleton].nodes.iter().map(|n|n.name.as_str()).collect::<Vec<_>>();
+  let key="fireball_start|70e13d8fccc8bd5a52a7d9b83e34b9a69462148317e11a01b173c7d35a639216";
+  let sample=source_projectile_frame(key,0).unwrap().into_iter().map(Vec3::from_array).collect::<Vec<_>>();
+  let mut nodes=vec![Node{current:Vec3::ZERO,previous:Vec3::ZERO,flag_a9:false,applied:false};order.len()];
+  nodes[0].flag_a9=true;
+  let old=nodes.clone();let mut offset=Vec3::ZERO;
+  let mut bad=order.clone();bad[1]=bad[0];
+  assert!(projectile_controller_world(&[skeleton],&bad,&mut nodes,&sample,true,&mut offset,Vec3::X,2).is_none());
+  assert_eq!(nodes,old);assert_eq!(offset,Vec3::ZERO);
+  let live=projectile_controller_world(&[skeleton],&order,&mut nodes,&sample,true,&mut offset,Vec3::X,2).unwrap();
+  assert_eq!(offset,Vec3::X*0.5);assert_eq!(nodes[0],old[0]);
+  for i in 1..order.len(){
+   assert_eq!(nodes[i].current,sample[i]+offset);
+   assert_eq!(live[order[i]],nodes[i].current.to_array());
+   assert!(nodes[i].applied);
+  }
+ }
  #[test]fn source_create_player_preserves_copy_parent_slots(){
   let db=source_projectile_geometry();
   let action=&db.creators["RangedShurikenPlayer"][0];
@@ -412,6 +466,30 @@ pub(crate) struct HomeShotContact{
  pub pending:Option<HomeShotFrame>,
 }
 impl Shot{
+ /// Consume the native child animation sample and bind its actual contact
+ /// edges to this shot after movement, before collect_home_bag_shots.
+ /// This entry point does NOT select a clip, advance its clock or infer
+ /// an attack interval: only the verified original producer may call it.
+ #[allow(clippy::too_many_arguments)]
+ pub(crate) fn bind_home_native_sample(&mut self,identity:HomeShotIdentity,
+  move_name:&str,attack_id:&str,clip:&str,raw_impulse:[f32;3],
+  model_keys:&[&str],order:&[&str],
+  nodes:&mut [crate::original_absolute_pose::Node],sample:&[Vec3],
+  model_flag3c:bool,accumulated:&mut Vec3,offset100:Vec3,multiplier:i32,
+  impulse:[f32;3],damping_nodes:Vec<usize>,suppress_same:bool)->bool{
+  if self.owner!=0||self.delay>0||self.ttl==0{return false;}
+  if let HomeShotIdentity::Magic{child,attack_id:id,raw_impulse:raw}=&identity{
+   if child!=move_name||id!=attack_id||*raw!=raw_impulse{return false;}
+  }
+  let mut next=nodes.to_vec();let mut offset=*accumulated;
+  let Some(live)=projectile_controller_world(model_keys,order,&mut next,sample,
+   model_flag3c,&mut offset,offset100,multiplier)else{return false;};
+  let Some(segments)=source_projectile_live_segments(move_name,attack_id,clip,
+   raw_impulse,model_keys,&live)else{return false;};
+  if !self.bind_home_contact(HomeShotFrame{age:self.age,world_x:self.x,identity,
+   segments,impulse,damping_nodes},suppress_same){return false;}
+  nodes.copy_from_slice(&next);*accumulated=offset;true
+ }
  /// Attach a source-resolved frame to this specific shot; the native
  /// object's suppression flag is provided by its producer on creation.
  pub(crate) fn bind_home_contact(&mut self,frame:HomeShotFrame,suppress_same:bool)->bool{
