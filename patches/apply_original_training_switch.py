@@ -1732,7 +1732,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:Vec<crate::original_key_buffer::KeyEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
@@ -1785,6 +1785,10 @@ def flip_input(s):
     // The sample follows stick callbacks. Native ordering of simultaneous
     // OS callbacks and the command queue are not yet reconstructed.
     let combat_events=feed_combat_history(&mut c,combat_down);
+    // Transport accepted physical attack edges with their event-time snapshots.
+    // This batch is consumed at the existing fixed-tick selector, not a
+    // reconstruction of the native command queue or its ordering policy.
+    retain_source_advanced_events(&mut c,&combat_events);
     // Only the verified key gate is replaced. Preserve existing
     // touch-sector guard, gameplay latch and actor eligibility checks.
     let facing=fight.actors[0].facing;
@@ -1830,6 +1834,11 @@ fn source_directional_move(event:&crate::original_key_buffer::KeyEvent,facing:i3
  Some(match crate::original_key_buffer::source_directional_attack(event,facing)?{
    Upper=>Move::Upper,Low=>Move::Low,Spin=>Move::Spin,Heavy=>Move::Heavy,FrontKick=>Move::Kick,
  })
+}
+/// Only Pressed Punch/Kick can start the five recovered XML candidates.
+pub(crate) fn retain_source_advanced_events(c:&mut Controls,events:&[crate::original_key_buffer::KeyEvent]){
+ use crate::original_key_buffer::KeyEventKind;
+ c.native_advanced_events.extend(events.iter().filter(|e|e.kind==KeyEventKind::Pressed&&matches!(e.key,9|10)).cloned());
 }
 /// Feed physical combat-button edges into the same history as Stick.
 fn feed_combat_history(c:&mut Controls,down:[bool;4])->Vec<crate::original_key_buffer::KeyEvent>{
@@ -2807,9 +2816,9 @@ def horizontal_dash_core(s):
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
- "let desired=player_control_action(c,a,lib);\n // Consume the lower-diagonal tap")
+ "let desired=player_control_action(c,a,None,None,lib);\n // Consume the lower-diagonal tap")
  s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
- "let pa=if kibo_cast{Move::Idle}else{player_control_action(&mut c,a,&lib)};")
+ "let pa=if kibo_cast{c.native_advanced_events.clear();c.native_advanced_candidates.clear();Move::Idle}else{player_control_action(&mut c,a,Some(&*b),if home{None}else{Some(true)},&lib)};")
  return s+r'''
 /// Bind the recovered advanced Keys interpreter to actual actor state.
  /// The caller must pass explicit ownership and the verified source
@@ -2841,9 +2850,25 @@ def horizontal_dash_core(s):
    let owned:Vec<&str>=a.source_move_perks.iter().map(String::as_str).collect();
    source_live_advanced_candidates(event,a,b,&owned,a.source_skeleton_compatible,round_is_fight)
  }
+/// Fixed-tick candidate stage of the live player selector. No event is
+/// re-read from the mutable history or replayed on the next simulation tick.
+/// This does not yet admit a new animation: the global native selector,
+/// inherited membership and acquisition-event producer are still missing.
+fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>){
+ let events=std::mem::take(&mut c.native_advanced_events);
+ c.native_advanced_candidates=events.into_iter().map(|event|{
+  let candidates=source_player_advanced_candidates(&event,a,b,round_is_fight);
+  (event,candidates)
+ }).collect();
+}
 /// Ordinary skeleton horizontal gestures. Wall-specific variants and
 /// full original template interruption predicates are separate stages.
-fn player_control_action(c:&mut Controls,a:&Actor,lib:&Library)->Move{
+fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library)->Move{
+ // Normal combat reaches this point after the VS/intro/result gates.
+ // Home's native RoundStage mapping remains unverified (None).
+ // Preserve each event's candidate set separately, including unresolved
+ // context, instead of selecting among incomplete competing move families.
+ refresh_player_advanced_candidates(c,a,b,round_is_fight);
  let desired=c.action(a.facing);
  let tap=c.wall_tap.take();
  if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged{
@@ -2920,6 +2945,22 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
 }
 #[cfg(test)]mod source_horizontal_dash_tests{
  use super::*;
+ #[test]fn live_advanced_batch_preserves_event_snapshots_and_consumes_once(){
+  use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
+  let mut c=Controls::default();
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let first=KeyEvent{kind:KeyEventKind::Pressed,key:10,snapshot:Snapshot{recent:vec![10],held:vec![5],..Default::default()}};
+  let second=KeyEvent{kind:KeyEventKind::Pressed,key:10,snapshot:Snapshot{recent:vec![10,10],held:vec![5],..Default::default()}};
+  let released=KeyEvent{kind:KeyEventKind::Released,..first.clone()};
+  crate::input::retain_source_advanced_events(&mut c,&[first.clone(),released]);
+  crate::input::retain_source_advanced_events(&mut c,&[second.clone()]);
+  assert_eq!(c.native_advanced_events,[first.clone(),second.clone()]);
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert!(c.native_advanced_events.is_empty());
+  assert_eq!(c.native_advanced_candidates,vec![(first,None),(second,None)]);
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert!(c.native_advanced_candidates.is_empty());
+ }
  #[test]fn advanced_live_candidate_probe_rejects_missing_animation_state(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
   let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
@@ -4083,10 +4124,10 @@ def apply(root):
  # consumer in bag practice and two-fighter combat, never in render input.
  # These two existing tap-consumption points are mutually exclusive.
  assert out["src/core.rs"].count("c.roll_tap=None;")==2
- out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;c.native_directional_attack=None;let _=c.stick_history.advance();")
+ out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;c.native_directional_attack=None;c.native_advanced_events.clear();let _=c.stick_history.advance();")
  # Clear the event-time variant at every existing double-command consumer.
  assert "c.double=false;" in out["src/core.rs"]
- out["src/core.rs"]=out["src/core.rs"].replace("c.double=false;","c.double=false;c.native_punch_sequence=None;")
+ out["src/core.rs"]=out["src/core.rs"].replace("c.double=false;","c.double=false;c.native_punch_sequence=None;c.native_advanced_events.clear();")
  out["src/physics.rs"]=wall_intervals_physics(wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))))
  out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
