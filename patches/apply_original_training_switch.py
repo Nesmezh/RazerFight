@@ -2945,7 +2945,11 @@ def wall_intervals_core(s):
  # another wall move after both locks. Ordinary actions are unchanged.
  s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some()||matches!(desired,Move::Sweep|Move::DoubleSweep){desired}else{crate::equipment::resolve(a,desired)};")
  s=rep(s,"}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}",
- r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a)))&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}''')
+ r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a)))&&crate::combat_timing::may_change_free_move(a,desired){
+  if desired==Move::DoubleSweep&&a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt){
+   if let Some(w)=source_double_sweep_early_window(a,lib){a.anim.set(desired);a.anim.begin_source(w);}
+  }else{a.anim.set(desired);}
+ }''')
  # Reject melee contacts before consuming the attack interval's hit mask.
  # Projectile producers have separate lifecycle semantics; do not destroy
  # a projectile merely because a target is currently evading.
@@ -2969,6 +2973,63 @@ def wall_intervals_timing(s):
          crate::physics::wall_interval(a,"SemiUninterrupt")==Some(false);
  }
  if !matches!(a.anim.action,Move::Forward|Move::Back){return true;}''')
+
+def frame_shift_timing(s):
+ s=rep(s,"pub(crate) fn window(a:&Actor,lib:&Library)->Option<Window>{","fn source_base_window(a:&Actor,lib:&Library)->Option<Window>{")
+ return s+r'''
+/// The shifted entry belongs to the current Animator clock. A new action
+/// resets that clock, so no sticky offset can leak into the next move.
+impl Clock{
+ pub(crate) fn source_entry_first(self)->usize{self.window.first as usize}
+}
+pub(crate) fn double_sweep_shifted_window(a:&Actor,lib:&Library,first:usize)->Option<Window>{
+ if a.anim.action!=Move::DoubleSweep{return None}
+ let mut w=source_base_window(a,lib)?;
+ if first<=w.first as usize||first>=w.end as usize{return None}
+ w.first=first as _;
+ Some(w)
+}
+pub(crate) fn window(a:&Actor,lib:&Library)->Option<Window>{
+ let w=source_base_window(a,lib)?;
+ if a.anim.action==Move::DoubleSweep{
+  if let Some(c)=a.anim.source_clock(){
+   let first=c.source_entry_first();
+   if first>w.first as usize{return double_sweep_shifted_window(a,lib,first)}
+  }
+ }
+ Some(w)
+}
+'''
+
+def frame_shift_physics(s):
+ s=rep(s,"fn regular_entry_spec(a:&Actor,lib:&Library)->Option<(crate::original_regular_transition::Spec,usize)>{","fn base_regular_entry_spec(a:&Actor,lib:&Library)->Option<(crate::original_regular_transition::Spec,usize)>{")
+ return s+r'''
+fn regular_entry_spec(a:&Actor,lib:&Library)->Option<(crate::original_regular_transition::Spec,usize)>{
+ let (spec,anchor)=base_regular_entry_spec(a,lib)?;
+ if a.anim.action!=Move::DoubleSweep{return Some((spec,anchor))}
+ let first=a.anim.source_clock()?.source_entry_first();
+ if first==spec.first{return Some((spec,anchor))}
+ let first=i32::try_from(first).ok()?;
+ Some((spec.with_transition_entry(source_data_clip(a),first,first)?,anchor))
+}
+/// Match the actual consumed native frame of the old action. Do not use
+/// presentation ticks or a sample left over from a different movement.
+pub(crate) fn double_sweep_shift_source_frame(a:&Actor)->Option<i32>{
+ if a.anim.action!=Move::Sweep||source_move(a)!=Some("Sweep")||
+  a.motion.sampled_action!=Some(Move::Sweep)||a.motion.sampled_source!=Some("Sweep")||
+  !state_clip_same(a,a.clip()){return None}
+ let clock=a.anim.source_clock()?;
+ let r=a.motion.native_regular.as_ref()?;
+ if r.age!=clock.age(){return None}
+ Some(r.reported_index(r.age))
+}
+pub(crate) fn double_sweep_shift_ready(a:&Actor,lib:&Library)->bool{
+ if a.status.slow!=0||a.status.native_clock.multiplier()!=1{return false}
+ let Some((spec,_))=regular_entry_spec(a,lib)else{return false};
+ let Some(c)=a.anim.source_clock()else{return false};
+ spec.first==c.source_entry_first()&&can_start_native_clock(a,lib)
+}
+'''
 
 def wall_intervals_throw(s):
  # The generic throw adapter currently reads closed numeric ranges. Wall
@@ -3047,13 +3108,33 @@ fn unique_advanced_winner(batch:&[(crate::original_key_buffer::KeyEvent,Option<V
  if tied{None}else{best}
 }
 /// Inspect the authored transition separately from ordinary entry.
-/// A matched FrameShift is not equivalent to restarting at FirstFrame.
-/// Until its native cursor operation is recovered, admit only regular
-/// entry after the first Sweep or LowKick has unlocked.
+/// The relative branch requires a valid shifted clock and pose buffer;
+/// ordinary entry remains locked until the original intervals allow it.
 fn source_double_sweep_regular_entry(state:&crate::original_training_descriptors::SourceLocalAnimationState)->bool{
  if !matches!(state.name,"Sweep"|"LowKick")||state.uninterrupt||state.tags.contains(&"Physical"){return false}
- if crate::original_training_descriptors::double_sweep_transition_shift(state)!=Some(None){return false}
+ match crate::original_training_descriptors::double_sweep_transition_shift(state){
+  Some(Some(0))=>return state.name=="Sweep"&&state.semi_uninterrupt,
+  Some(None)=>{},
+  _=>return false,
+ }
  !state.semi_uninterrupt||((state.tags.contains(&"1key")||state.tags.contains(&"2key"))&&state.tags.contains(&"Down"))
+}
+fn source_double_sweep_early_window(a:&Actor,lib:&Library)->Option<crate::combat_timing::Window>{
+ let state=physics::source_live_local_animation(a)?;
+ if state.name!="Sweep"||!state.semi_uninterrupt||state.uninterrupt{return None}
+ let old=physics::double_sweep_shift_source_frame(a)?;
+ if !(2..=5).contains(&old){return None}
+ let entry=crate::original_training_descriptors::double_sweep_transition_entry(&state)?;
+ if !entry.relative||entry.frame!=0{return None}
+ let spec=crate::original_regular_transition::spec("DoubleSweep","double_sweep")?;
+ let end=if spec.end==0{crate::original_absolute_pose::frame_count("double_sweep")?.checked_sub(1)?}else{spec.end};
+ let resolved=entry.resolve_frame(Some(old),i32::try_from(spec.first).ok()?,i32::try_from(end).ok()?)?;
+ let shifted=spec.with_transition_entry("double_sweep",resolved.raw,resolved.stored)?;
+ let mut probe=a.clone();
+ probe.anim.set(Move::DoubleSweep);
+ let w=crate::combat_timing::double_sweep_shifted_window(&probe,lib,shifted.first)?;
+ probe.anim.begin_source(w);
+ physics::double_sweep_shift_ready(&probe,lib).then_some(w)
 }
 fn source_double_sweep_interruptible(a:&Actor)->bool{
  if !matches!(a.anim.action,Move::Sweep|Move::LowKick)||!a.source_move_perks.iter().any(|id|id=="PERK_DOUBLE_SWEEP")||
@@ -3076,6 +3157,7 @@ fn source_player_double_sweep(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  // to an ordinary kick or an animation synthesized by the port.
  if !lib.db.clips.contains_key("double_sweep")||
   crate::original_regular_transition::spec("DoubleSweep","double_sweep").is_none(){return None}
+ if a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt)&&source_double_sweep_early_window(a,lib).is_none(){return None}
  Some(Move::DoubleSweep)
 }
 /// Narrow first-tap bridge for the verified ordinary skeleton family.
@@ -3360,12 +3442,12 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert!(locked>0,"no locked LowKick frame with a valid second tap for facing {sign}");
   }
  }
- #[test]fn double_sweep_regular_entry_does_not_consume_authored_shift_as_restart(){
+ #[test]fn double_sweep_entry_admits_authored_shift_only_in_semi_interval(){
   use crate::original_training_descriptors::source_local_animation_state;
   for i in 2..=19{
    let sweep=source_local_animation_state("Sweep","sweep",i,2,19).unwrap();
    let low=source_local_animation_state("LowKick","low_kick",i,2,19).unwrap();
-   assert_eq!(source_double_sweep_regular_entry(&sweep),i>=19);
+   assert_eq!(source_double_sweep_regular_entry(&sweep),i<=5||i>=19);
    assert_eq!(source_double_sweep_regular_entry(&low),i>=13);
   }
  }
@@ -4589,6 +4671,7 @@ def apply(root):
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
  out["src/input.rs"]=flip_input(out["src/input.rs"])
  out["src/combat_timing.rs"]=wall_intervals_timing(wall_runtime_timing(itu_spin_timing(flip_timing((root/"src/combat_timing.rs").read_text(encoding="utf-8")))))
+ out["src/combat_timing.rs"]=frame_shift_timing(out["src/combat_timing.rs"])
  out["src/core.rs"]=wall_intervals_core(wall_runtime_core(horizontal_dash_core(itu_spin_core(out["src/core.rs"]))))
  out["src/animation.rs"]=wall_runtime_animation(out["src/animation.rs"])
  # Advance observational native history once beside each fixed-tick
@@ -4600,6 +4683,7 @@ def apply(root):
  assert "c.double=false;" in out["src/core.rs"]
  out["src/core.rs"]=out["src/core.rs"].replace("c.double=false;","c.double=false;c.native_punch_sequence=None;c.native_advanced_events.clear();")
  out["src/physics.rs"]=wall_intervals_physics(wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))))
+ out["src/physics.rs"]=frame_shift_physics(out["src/physics.rs"])
  out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
