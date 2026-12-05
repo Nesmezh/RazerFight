@@ -1738,11 +1738,12 @@ fn source_horizontal_double(history:&crate::original_key_buffer::Snapshot,
  // snapshots instead of rotating the live input. The existing port
  // supplies fighter facing as the context sign; it does not yet
  // implement the original snapshot +0x2c flag or all XML conditions.
- use crate::original_key_buffer::{KeyCondition,KeyList};
+ use crate::original_key_buffer::KeyCondition;
  use crate::original_stick::Sector::{Right,Left};
- let pair=|key:u8|KeyCondition::from_native_keys(&[(key,KeyList::Recent),(key,KeyList::Recent)],false);
- let forward=pair(Right as u8).matches_context(history,false,facing as i32,true);
- let backward=pair(Left as u8).matches_context(history,false,facing as i32,true);
+ // Original XML Type/PressType strings resolved in audit 47560668168.
+ let pair=|key:&str|KeyCondition::from_xml_keys(&[(key,"Tap"),(key,"Tap")],false);
+ let forward=pair("Forward").matches_context(history,false,facing as i32,true);
+ let backward=pair("Back").matches_context(history,false,facing as i32,true);
  let relative=crate::original_key_buffer::snapshot_direction(sector as u8,facing<0.);
  if !(forward&&relative==Right as u8||backward&&relative==Left as u8){return None}
  Some(if forward{Move::DoubleStepForward}else if gatekeeper{Move::DashBackwards}else{Move::BackHandflip})

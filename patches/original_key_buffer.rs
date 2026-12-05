@@ -83,7 +83,7 @@ impl Snapshot {
         (!compare||self.contains_required(required))^negated
     }
     /// Restricted two-identical-key subset used by the existing live
-    /// directional gestures. The XML Tap/Hold parser is not implied.
+    /// directional gestures. Other XML conditions use KeyCondition.
     pub fn has_double_recent(&self,key:u8)->bool{
         native_list_contains(&self.recent,&[key,key])
     }
@@ -112,12 +112,34 @@ impl Snapshot {
         out
     }
 }
-/// Three list destinations written by the original XML constructor
-/// LKGHJMAEKCL (0x330c138). The literal PressType spelling and
-/// native key-name lookup must be verified before an XML adapter maps
-/// arbitrary text to these destinations.
+/// Three list destinations written by LKGHJMAEKCL (0x330c138).
+/// Exact metadata v31 literals verified by audit 47560668168.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum KeyList { Recent, Held, Released }
+impl KeyList {
+    /// Unknown or missing PressType is ignored by the native constructor.
+    pub fn from_xml(value:&str)->Option<Self>{
+        match value {
+            "Tap"=>Some(Self::Recent),
+            "Hold"=>Some(Self::Held),
+            "Release"=>Some(Self::Released),
+            _=>None,
+        }
+    }
+}
+/// BLDKGFDPPIJ.CEPBMJEECNN (0x3337a58), dictionary writes
+/// 0x33381b8..0x33383c0; KEY_TYPE lookup at 0x33385d4.
+/// Audit 47560668168 resolved both string tokens and ARM64 w2 values.
+/// The original lookup returns zero for unknown names, including "".
+pub fn native_xml_key_id(name:&str)->u8{
+    match name {
+        "Up"=>1,"Up-Forward"=>2,"Forward"=>3,"Down-Forward"=>4,
+        "Down"=>5,"Down-Back"=>6,"Back"=>7,"Up-Back"=>8,
+        "Punch"=>9,"Kick"=>10,"Ranged"=>11,"Magic"=>12,
+        "RaidCharge"=>13,"Super"=>14,
+        _=>0,
+    }
+}
 /// Constructor snapshots at condition offsets +0x28 and +0x30.
 #[derive(Clone,Debug,PartialEq,Eq)]
 pub struct KeyCondition {
@@ -126,6 +148,15 @@ pub struct KeyCondition {
     pub negated:bool,
 }
 impl KeyCondition {
+    /// Parsed (Type, PressType) attributes, in source child order.
+    /// Missing attributes are represented by the native default "".
+    /// An unknown key name with a recognized PressType retains ID 0;
+    /// an unknown PressType appends nothing. Do not normalize spellings.
+    pub fn from_xml_keys(keys:&[(&str,&str)],negated:bool)->Self{
+        let decoded:Vec<_>=keys.iter().filter_map(|&(name,press)|
+            KeyList::from_xml(press).map(|list|(native_xml_key_id(name),list))).collect();
+        Self::from_native_keys(&decoded,negated)
+    }
     /// Build the native condition from decoded key/list pairs, preserving
     /// order and duplicates. 0x330c5ec recomputes mode and 0x330c650
     /// mirrors a clone with orientation -1.
@@ -466,6 +497,43 @@ mod tests {
         assert_eq!(frozen.held,&[3,7]);
         assert!(b.press(7));
         assert_eq!(b.read_snapshot().recent,&[7]);
+    }
+    #[test]
+    fn xml_dictionary_and_press_types_match_original_literals(){
+        let names=["Up","Up-Forward","Forward","Down-Forward","Down","Down-Back",
+            "Back","Up-Back","Punch","Kick","Ranged","Magic","RaidCharge","Super"];
+        for (i,name) in names.iter().enumerate(){assert_eq!(native_xml_key_id(name),(i+1) as u8);}
+        for name in ["","forward","Ability","Low","Unknown"]{assert_eq!(native_xml_key_id(name),0);}
+        assert_eq!(KeyList::from_xml("Tap"),Some(KeyList::Recent));
+        assert_eq!(KeyList::from_xml("Hold"),Some(KeyList::Held));
+        assert_eq!(KeyList::from_xml("Release"),Some(KeyList::Released));
+        for value in ["","tap","Released"," TAP"]{assert_eq!(KeyList::from_xml(value),None);}
+    }
+    #[test]
+    fn xml_condition_preserves_duplicates_and_unknown_branch_semantics(){
+        let c=KeyCondition::from_xml_keys(&[("Forward","Tap"),("Forward","Tap"),
+            ("Punch","Hold"),("Up-Back","Release"),("Kick","Unknown"),("","Tap")],false);
+        assert_eq!(c.normal.recent,[3,3,0]);
+        assert_eq!(c.normal.held,[9]);
+        assert_eq!(c.normal.released,[8]);
+        assert_eq!(c.mirrored.recent,[7,7,0]);
+        assert_eq!(c.mirrored.held,[9]);
+        assert_eq!(c.mirrored.released,[2]);
+        assert!(!c.matches_context(&Snapshot{recent:vec![3,3],held:vec![9],released:vec![8],..Snapshot::default()},false,1,true));
+    }
+    #[test]
+    fn xml_mixed_keys_match_real_press_and_release_snapshots(){
+        let mut h=NativeKeyHistory::default();
+        h.press_event(9);
+        h.press_event(1);
+        let e=h.press_event(3).unwrap();
+        let held=KeyCondition::from_xml_keys(&[("Forward","Tap"),("Punch","Hold")],false);
+        assert!(held.matches_context(&e.snapshot,false,1,true));
+        let e=h.release_event(9).unwrap();
+        let release=KeyCondition::from_xml_keys(&[("Forward","Tap"),("Punch","Release")],false);
+        assert!(release.matches_context(&e.snapshot,false,1,true));
+        assert!(!held.matches_context(&e.snapshot,false,1,true));
+        assert!(!release.matches_context(&h.snapshot().clone(),false,-1,true));
     }
     #[test]
     fn native_constructor_builds_both_snapshots_with_all_list_destinations(){
