@@ -107,7 +107,7 @@ def projectile_geometry(z,md,out):
     family=re.compile(rb"mdl_(?:magic|ranged|skeleton_missile|skeleton_magic|skelet_magic)[a-z0-9_]*",re.I)
     key=parameters(md)
     found_models={};found_clips={};failures=[]
-    scanned=0
+    scanned=0;bundle_count=0;bundle_inventory=[]
     def animation(payload):
         if len(payload)<4:return None
         count=struct.unpack_from("<I",payload)[0]
@@ -125,25 +125,40 @@ def projectile_geometry(z,md,out):
         if pos!=len(payload) and payload[pos:]!=b"\x01":return None
         return index
     for entry in z.infolist():
-        if not re.fullmatch(r"assets/bin/Data/[0-9a-fA-F]{32}",entry.filename):continue
+        path=entry.filename
+        if entry.is_dir() or not path.startswith("assets/"):continue
+        serialized=re.fullmatch(r"assets/bin/Data/[0-9a-fA-F]{32}",path) is not None
+        # The original animation and zone bundles are under sfml_data/
+        # gamedata/bundles. Names inside a compressed UnityFS container
+        # cannot be found by a raw substring prefilter.
+        with z.open(entry) as stream:
+            header=stream.read(32)
+        bundle=header.startswith((b"UnityFS\0",b"UnityRaw\0",b"UnityWeb\0",b"UnityArchive\0"))
+        if not serialized and not bundle:continue
         raw=z.read(entry)
-        scanned+=1
-        low=raw.lower()
-        if not pattern.search(low) and not family.search(low):continue
+        if bundle:bundle_count+=1
+        else:
+            scanned+=1
+            low=raw.lower()
+            if not pattern.search(low) and not family.search(low):continue
         try: env=UnityPy.load(raw)
         except Exception as exc:
-            failures.append({"entry":entry.filename,"stage":"UnityPy","error":str(exc)[:240]})
+            failures.append({"entry":path,"stage":"UnityPy","error":str(exc)[:240]})
             continue
+        text_count=0;matched_count=0
+        container_sha=sha(raw)
         for obj in env.objects:
             if obj.type.name!="TextAsset":continue
+            text_count+=1
             try:name,payload=text_asset(obj.get_raw_data())
             except (ValueError,UnicodeError,struct.error):continue
             stem=Path(name).stem.casefold()
             is_model=stem in model_names or family.fullmatch(stem.encode()) is not None
             is_clip=stem in clips
             if not (is_model or is_clip):continue
-            provenance={"name":name,"entry":entry.filename,"path_id":obj.path_id,
-                "asset_sha256":sha(raw),"payload_sha256":sha(payload)}
+            matched_count+=1
+            provenance={"name":name,"entry":entry.filename,"cab":str(obj.assets_file.name),"path_id":obj.path_id,
+                "asset_sha256":container_sha,"payload_sha256":sha(payload)}
             if is_model:
                 try:
                     xml=decode(payload,key)
@@ -162,12 +177,14 @@ def projectile_geometry(z,md,out):
                     continue
                 row={**provenance,"frame_index":frames,"raw_base64":base64.b64encode(payload).decode("ascii")}
                 found_clips.setdefault(stem,[]).append(row)
+        if bundle:
+            bundle_inventory.append({"entry":path,"sha256":container_sha,"text_assets":text_count,"matched":matched_count})
     edge_index=collections.defaultdict(list)
     for model,variants in found_models.items():
         for variant in variants:
             for e in variant["edges"]:
                 edge_index[e["tag"]].append({"model":model,"entry":variant["entry"],
-                    "path_id":variant["path_id"],"xml_sha256":variant["xml_sha256"],
+                    "cab":variant["cab"],"path_id":variant["path_id"],"xml_sha256":variant["xml_sha256"],
                     "attributes":e["attributes"]})
     attacks=[]
     for m in selected:
@@ -178,20 +195,22 @@ def projectile_geometry(z,md,out):
             attacks.append({"move":m.get("Name"),"clip":clip,"move_attributes":dict(m.attrib),
                 "interval":record(i),"ordered_edges":edges,
                 "edge_candidates":{e:edge_index[e] for e in edges},
-                "clip_candidates":[{"entry":c["entry"],"path_id":c["path_id"],"payload_sha256":c["payload_sha256"],
+                "clip_candidates":[{"entry":c["entry"],"cab":c["cab"],"path_id":c["path_id"],"payload_sha256":c["payload_sha256"],
                     "frame_count":len(c["frame_index"])} for c in found_clips.get(clip,[])]})
-    summary={"scanned_serialized_files":scanned,"attack_intervals":len(attacks),
+    summary={"scanned_serialized_files":scanned,"scanned_unity_bundles":bundle_count,"attack_intervals":len(attacks),
         "model_names":len(found_models),"clip_names":len(found_clips),
         "attacks_with_all_edges_and_clip":sum(bool(a["clip_candidates"]) and all(a["edge_candidates"].values()) for a in attacks),
         "missing_edges":sorted({e for a in attacks for e in a["ordered_edges"] if not edge_index[e]}),
         "missing_clips":sorted(clips-found_clips.keys()),
         "failed_decodes":len(failures)}
-    report={"summary":summary,"source_items":source_items,"creators":creators,
+    report={"summary":summary,"bundle_inventory":bundle_inventory,"source_items":source_items,"creators":creators,
         "attacks":attacks,"models":found_models,"clips":found_clips,"failures":failures,
         "limitations":["Exact bytes and names only; candidates sharing an edge name are not a proven model selection.",
           "Raw frame positions retain authored XYZ; native loader flips Y. Node order, transforms, template inheritance and child lifetime require runtime binding."]}
     (out/"original_training_projectile_geometry.json").write_text(json.dumps(report,separators=(",",":"),ensure_ascii=True),encoding="utf-8")
     print("DOJO_PROJECTILE_GEOMETRY",json.dumps(summary,ensure_ascii=True),flush=True)
+    print("DOJO_PROJECTILE_BUNDLES",json.dumps([r for r in bundle_inventory if r["matched"]],ensure_ascii=True),flush=True)
+    print("DOJO_PROJECTILE_HASHES",json.dumps({"models":{k:sorted({v["xml_sha256"] for v in rows}) for k,rows in found_models.items()},"clips":{k:sorted({v["payload_sha256"] for v in rows}) for k,rows in found_clips.items()}},ensure_ascii=True),flush=True)
     for a in attacks:
         if a["move"] in {"FireballStart","MagicWaveStart","MassBombMiddle","RangedShurikenWeapon","RangedHeavyWeapon"}:
             print("DOJO_PROJECTILE_EDGE",json.dumps(a,ensure_ascii=True),flush=True)
