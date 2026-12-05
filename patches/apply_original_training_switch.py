@@ -47,7 +47,10 @@ def core(s):
    a.facing=crate::original_training_tick::facing_toward(a.x,bag.live_pivot()[0],a.facing);
   }
  }
- let desired=c.action(a.facing);""")
+ let desired=c.action(a.facing);
+ // Consume the lower-diagonal tap on exactly one simulation tick,
+ // just like the normal two-fighter dispatcher.
+ c.roll_tap=None;""")
  s=rep(s," physics::advance(a,true,lib);\n physics::advance_flex(a,lib);\n if let Some(bag)=f.home_bag.as_mut(){combat::training_bag_contacts(a,bag,lib);let _=bag.step();}\n physics::capture(a,lib);",
        """ let windows=combat::windows(a,true);
  let before=(!windows.is_empty()).then(||combat::snapshot(a,lib,&windows));
@@ -2674,7 +2677,10 @@ def preflight():
  from apply_original_training_bag import core as bag_core
  root=Path(__file__).parent;t=ast.parse((root/"apply_vs_boss.py").read_text(encoding="utf-8"))
  data=next(json.loads(ast.literal_eval(n.value.args[0])) for n in t.body if isinstance(n,ast.Assign) and any(isinstance(v,ast.Name) and v.id=="PATCHES" for v in n.targets))
- assert "reset_home_target" in core(bag_core(home_core(endless_core(data["src/core.rs"]["content"]))))
+ composed_core=core(bag_core(home_core(endless_core(data["src/core.rs"]["content"]))))
+ assert "reset_home_target" in composed_core
+ assert composed_core.count("let desired=c.action(a.facing);\n // Consume the lower-diagonal tap")==1
+ assert "c.roll_tap=None;\n if a.anim.action.free()" in composed_core
  assert "let home_target=f.home_target;let home_equipment_rng=f.home_equipment_rng;*f=Fight{ready,wins,home_target,home_equipment_rng,..default()};" in campaign(endless_campaign(data["src/campaign.rs"]["content"]))
  assert "HomeTarget::Rival" in input_(input_patch(data["src/input.rs"]["content"]))
  assert "HomeTarget::Rival" in ui(home_ui(endless_ui(data["src/ui.rs"]["content"])))
