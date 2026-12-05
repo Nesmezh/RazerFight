@@ -2431,25 +2431,53 @@ def wall_intervals_physics(s):
 /// to the render clock or a different move sharing the same clip.
 pub(crate) fn wall_interval(a:&Actor,key:&str)->Option<bool>{
  let rule=a.anim.action.wall_rule()?;
- if a.motion.ragdoll.is_some()||a.hp<=0.{return Some(false)}
- let active=(||{
-  let spec=crate::original_regular_transition::spec(&rule.name,&rule.clip)?;
-  let last=if spec.end==0{crate::original_absolute_pose::frame_count(&rule.clip)?.checked_sub(1)?}else{spec.end};
-  let index=native_event_index(a).or_else(||{
+ Some(wall_frame_bounds(a).is_some_and(|(index,last)|rule.interval_at(key,index,last)))
+}
+fn wall_last_index(rule:&crate::original_wall_moves::Rule)->Option<i32>{
+ let spec=crate::original_regular_transition::spec(&rule.name,&rule.clip)?;
+ let last=if spec.end==0{crate::original_absolute_pose::frame_count(&rule.clip)?.checked_sub(1)?}else{spec.end};
+ i32::try_from(last).ok()
+}
+fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
+ let rule=a.anim.action.wall_rule()?;
+ if a.motion.ragdoll.is_some()||a.hp<=0.{return None}
+ let last=wall_last_index(rule)?;
+ let index=native_event_index(a).or_else(||{
    let clock=a.anim.source_clock()?;
    if a.motion.sampled_action!=Some(a.anim.action)||a.motion.sampled_source!=Some(rule.name.as_str()){return None}
    let r=a.motion.native_regular.as_ref()?;
    if r.age!=clock.age(){return None}
    Some(r.reported_index(r.age))
-  })?;
-  Some(rule.interval_at(key,index,i32::try_from(last).ok()?))
- })();
- Some(active.unwrap_or(false))
+ })?;
+ Some((index,last))
+}
+/// Source KeyPressed conditions explicitly exclude both lock intervals.
+/// Unknown native pose is not an unlocked interval.
+pub(crate) fn wall_key_ready(a:&Actor)->bool{
+ let Some(rule)=a.anim.action.wall_rule()else{return false};
+ let Some((index,last))=wall_frame_bounds(a)else{return false};
+ !rule.interval_at("SemiUninterrupt",index,last)&&!rule.interval_at("Uninterrupt",index,last)
+}
+/// The exact native IntervalEnd event for this scheduled frame. Consumers
+/// must not infer the original action from the event alone.
+pub(crate) fn wall_uninterrupt_end(a:&Actor)->bool{
+ let Some((action,age,index))=a.motion.wall_end_event else{return false};
+ a.anim.action==action&&a.anim.source_clock().is_some_and(|c|c.age()==age)&&native_event_index(a)==Some(index)
 }
 pub fn guard(a:&Actor,attacker:&Actor)->bool{''')
  s=rep(s,"if a.anim.action==Move::Block{return true}let f=a.anim.frame();","if a.anim.action==Move::Block{return true}if let Some(active)=wall_interval(a,\"Block\"){return active}let f=a.anim.frame();")
  s=rep(s,"if a.anim.action==Move::Block{return true;}motion(a).is_some_and","if a.anim.action==Move::Block{return true;}if let Some(active)=wall_interval(a,\"Block\"){return active;}motion(a).is_some_and")
  s=rep(s,"pub fn unstable(a:&Actor)->bool{","pub fn unstable(a:&Actor)->bool{\n if let Some(active)=wall_interval(a,\"Unstable\"){return a.motion.ragdoll.is_some()||active;}")
+ s=rep(s,"planned_event:Option<(&'static str,Move,&'static str,u32,i32)>,","planned_event:Option<(&'static str,Move,&'static str,u32,i32)>,wall_end_event:Option<(Move,u32,i32)>,")
+ s=rep(s,"  a.motion.planned_event=plan;",r'''  // Compare the actual reported indices, not elapsed fixed ticks.
+  // Repeated samples of the same index do not repeat IntervalEnd.
+  let previous=a.motion.planned_event;
+  a.motion.wall_end_event=plan.and_then(|(source,action,clip,age,index)|{
+   let rule=action.wall_rule()?;
+   let prior=previous.filter(|(s,m,c,t,_)|*s==source&&*m==action&&*c==clip&&*t<=age).map(|(_,_,_,_,i)|i);
+   rule.interval_end_event("Uninterrupt",prior,index,wall_last_index(rule)?).then_some((action,age,index))
+  });
+  a.motion.planned_event=plan;''')
  return s+r'''
 #[cfg(test)]mod source_wall_interval_live_tests{
  use super::*;
@@ -2468,11 +2496,15 @@ pub fn guard(a:&Actor,attacker:&Actor)->bool{''')
    let spec=crate::original_regular_transition::spec(&rule.name,&rule.clip).unwrap();
    let last=if spec.end==0{crate::original_absolute_pose::frame_count(&rule.clip).unwrap()-1}else{spec.end} as i32;
    let mut frames=0;
+   let mut previous=None;
    for _ in 0..300{
     let c=a.anim.clock.as_mut().unwrap();if c.done(){break}
     c.advance(true);a.anim.tick=c.tick();
     prepare_event_step(&mut a,&lib);
     let frame=native_event_index(&a).expect("planned wall interval index");
+    assert_eq!(wall_uninterrupt_end(&a),rule.interval_end_event("Uninterrupt",previous,frame,last));
+    assert_eq!(wall_key_ready(&a),!rule.interval_at("SemiUninterrupt",frame,last)&&!rule.interval_at("Uninterrupt",frame,last));
+    previous=Some(frame);
     for name in ["Invulnerable","Evade","Unstable","SemiUninterrupt","Uninterrupt","Block","Throwable","WaspSplit"]{
      assert_eq!(wall_interval(&a,name),Some(rule.interval_at(name,frame,last)));
     }
@@ -2489,6 +2521,11 @@ pub fn guard(a:&Actor,attacker:&Actor)->bool{''')
 '''
 
 def wall_intervals_core(s):
+ # Only a fresh source-selected, different wall movement may interrupt
+ # another wall move after both locks. Ordinary actions are unchanged.
+ s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
+ s=rep(s,"}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}",
+ r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a)))&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}''')
  # Reject melee contacts before consuming the attack interval's hit mask.
  # Projectile producers have separate lifecycle semantics; do not destroy
  # a projectile merely because a target is currently evading.
@@ -2571,9 +2608,9 @@ fn unique_wall_move(distance:f32,gatekeeper:bool,pvp:bool,gesture:crate::origina
  Move::WALL_MOVES.into_iter().find(|m|m.wall_name()==Some(row.name.as_str()))
 }
 fn source_wall_action(a:&Actor,lib:&Library,gesture:crate::original_wall_moves::Gesture)->Option<Move>{
- // Only the existing offline standard-skeleton free-move dispatcher
- // is admitted here. Do not invent a FightPVP mode or general interrupt.
- if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
+ // Existing offline free movements plus an explicitly unlocked wall
+ // action. Other action/template interruptions remain unverified.
+ if !(a.anim.action.free()||physics::wall_key_ready(a))||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
   physics::recovering(a)||crate::boss191::titan(a)||a.reaction.is_some()||
   a.status.native_mod_namespace.exists(crate::original_mod_namespace::TITAN_NAMESPACE,"MOD_NO_MOVE"){
   return None
@@ -2583,7 +2620,8 @@ fn source_wall_action(a:&Actor,lib:&Library,gesture:crate::original_wall_moves::
  let (left,right)=physics::native_pair_alignment_bounds(a);
  let distance=backward_wall_distance(pose.get(index)?.x,left,right,a.facing)?;
  let action=unique_wall_move(distance,a.armor_id=="BODY_GATEKEEPER",false,gesture)?;
- if !crate::combat_timing::may_change_free_move(a,action){return None}
+ // Same-identity restart needs a separate native clock reset path.
+ if action==a.anim.action||!crate::combat_timing::may_change_free_move(a,action){return None}
  // Do not admit a source movement until its real clip is available.
  let rule=action.wall_rule()?;
  if !lib.db.clips.contains_key(rule.clip.as_str()){return None}

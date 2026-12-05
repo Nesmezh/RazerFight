@@ -77,13 +77,22 @@ pub(crate) fn align_entry_frames(rule:&Rule,frames:&mut [Vec<Vec3>],flag18:bool,
 /// Match either the original Name (Evade) or Type (Invulnerable).
 impl Rule{
  pub(crate) fn interval_at(&self,key:&str,index:i32,last:i32)->bool{
+  self.has_membership(key,index,last,crate::original_event_dispatch::Membership::Active)
+ }
+ /// 0x33eea1c: ended iff the previous integer index equals the
+ /// clamped end, and the interval was not active at the new index.
+ /// A skipped index must not synthesize a late IntervalEnd event.
+ pub(crate) fn interval_end_event(&self,key:&str,previous:Option<i32>,index:i32,last:i32)->bool{
+  previous!=Some(index)&&self.has_membership(key,index,last,crate::original_event_dispatch::Membership::Ended)
+ }
+ fn has_membership(&self,key:&str,index:i32,last:i32,want:crate::original_event_dispatch::Membership)->bool{
   let first=self.first as i32;
   if last<first{return false}
   self.intervals.iter().any(|row|{
    if !row.get("Name").is_some_and(|v|v==key)&&!row.get("Type").is_some_and(|v|v==key){return false}
    let start=match row.get("Start"){Some(v)=>match v.parse::<i32>(){Ok(n)=>n,Err(_)=>return false},None=>first};
    let end=match row.get("End"){Some(v)=>match v.parse::<i32>(){Ok(n)=>n,Err(_)=>return false},None=>last};
-   crate::original_event_dispatch::membership(index,start,end,first,last)==crate::original_event_dispatch::Membership::Active
+   crate::original_event_dispatch::membership(index,start,end,first,last)==want
   })
  }
 }
@@ -106,6 +115,19 @@ mod tests{
             assert_eq!(names(200.,true,true,gesture),["WallJump_200_PVP"]);
             assert!(names(301.,false,false,gesture).is_empty());
             assert!(names(f32::NAN,false,false,gesture).is_empty());
+        }
+    }
+    #[test]fn native_wall_uninterrupt_end_fires_only_on_the_exact_changed_index(){
+        for r in rules(){
+            let end=if r.name.starts_with("WallDash"){13}else{33};
+            let last=end+5;
+            assert!(!r.interval_end_event("Uninterrupt",Some(end-1),end,last));
+            assert!(r.interval_end_event("Uninterrupt",Some(end),end+1,last));
+            assert!(!r.interval_end_event("Uninterrupt",Some(end+1),end+1,last));
+            assert!(!r.interval_end_event("Uninterrupt",Some(end),end+2,last));
+            assert!(!r.interval_end_event("Unknown",Some(end),end+1,last));
+            // End clamp matches the original predicate even on shortened moves.
+            assert!(r.interval_end_event("Uninterrupt",Some(end-1),end,end-1));
         }
     }
     #[test]fn overlapping_source_ranges_do_not_invent_tie_breaks(){
