@@ -1,5 +1,5 @@
 """Reverse direct branch evidence for original projectile and magic hit paths."""
-import bisect, collections, json, re
+import bisect, collections, json, re, struct
 
 ROOTS={0x3124d28,0x306d380,0x339becc,0x339c008,0x311637c,0x3470624}
 INTEREST=re.compile(r"throw(?:ing|able)?|projectile|magic|childmodel|child_model|create.?player|player.?create|spawn.?child|punch.?bag|dojo|disciple",re.I)
@@ -490,7 +490,6 @@ def special_trace(n,methods):
               json.dumps(row, ensure_ascii=True), flush=True)
     # 0x34809e0 loads this exact scalar before the sin/cos helper call.
     # Record the bytes, not a guessed degrees-to-radians constant.
-    import struct
     rotation_raw=n.read(0xc66cd8,4,False)
     if rotation_raw.hex()!="35fa8e3c":
         raise ValueError("projectile rotation constant changed")
