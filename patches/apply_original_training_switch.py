@@ -1594,6 +1594,38 @@ impl Profile{
        self.source_profile_perk_threshold(override_value)){return false}
   self.record_source_perk_choice(name,source_index)
  }
+ /// Narrow catalog adapter for the first authored Level group. Do
+ /// not expose later groups until the original group/Upgrade replay is
+ /// implemented. Read the actual first group and require its exact
+ /// singleton DoubleSweep row rather than infer an arbitrary unlock.
+ pub(crate) fn source_first_perk_row_state(&self,name:&str)->Option<i32>{
+  use crate::original_training_descriptors as source;
+  let group=source::SOURCE_PLAYER_PERK_LEVELS.first()?;
+  if group.attr("Value")!=Some("2")||name!="PERK_DOUBLE_SWEEP"||
+     !source::source_player_level_declares_perk(2,name){return None}
+  let mut names=group.children.iter().filter(|r|r.tag=="Perk");
+  if names.next()?.attr("Name")!=Some(name)||names.next().is_some(){return None}
+  if let Some((selected,_))=source::source_perk_choice_at(&self.source_perk_choices,2){
+   return Some(if selected==name{2}else{1})
+  }
+  // An old explicitly recorded move is already owned; do not grant it
+  // twice merely because its historical index was not migrated.
+  if self.source_perk_is_recorded(name){return Some(2)}
+  Some(0)
+ }
+ /// Synchronous catalog adapter: no in-flight coroutine is retained.
+ /// Original button 0x3373a00 hides states 1..3 and blocked rows;
+ /// the temporary catalog additionally requires threshold availability.
+ pub(crate) fn source_first_perk_can_improve(&self,name:&str)->bool{
+  self.source_first_perk_row_state(name).is_some_and(|state|
+   crate::original_training_descriptors::source_has_available_perk(
+    &[(state,2)],self.source_profile_perk_threshold(None)))
+ }
+ pub(crate) fn source_click_first_perk(&mut self,name:&str)->bool{
+  if !self.source_first_perk_can_improve(name){return false}
+  let Some(state)=self.source_first_perk_row_state(name)else{return false};
+  self.try_improve_source_level_perk(name,2,state,false,None)
+ }
  /// Current catalog projection only: explicit saved choices, not level.
  pub(crate) fn source_perk_is_recorded(&self,name:&str)->bool{
   self.source_perk_choices.iter().any(|(id,_)|id==name)||
@@ -1668,6 +1700,27 @@ mod acquired_profile_order_tests{
   let restored:Profile=serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
   assert_eq!(restored.source_perk_choices,vec![("PERK_DOUBLE_SWEEP".into(),2)]);
   assert_eq!(restored.verified_source_move_perks(),["PERK_DOUBLE_SWEEP"]);
+ }
+ #[test]fn first_catalog_perk_click_requires_level_and_rejects_repeated_or_other_choices(){
+  let mut p:Profile=serde_json::from_str(r#"{"owned":{}}"#).unwrap();
+  p.level=1;
+  assert_eq!(p.source_first_perk_row_state("PERK_DOUBLE_SWEEP"),Some(0));
+  assert!(!p.source_first_perk_can_improve("PERK_DOUBLE_SWEEP"));
+  assert!(!p.source_click_first_perk("PERK_DOUBLE_SWEEP"));
+  p.level=2;
+  assert!(p.source_first_perk_can_improve("PERK_DOUBLE_SWEEP"));
+  assert!(!p.source_click_first_perk("PERK_ELBOW_STRIKE"));
+  assert!(p.source_click_first_perk("PERK_DOUBLE_SWEEP"));
+  assert_eq!(p.source_first_perk_row_state("PERK_DOUBLE_SWEEP"),Some(2));
+  assert!(!p.source_click_first_perk("PERK_DOUBLE_SWEEP"));
+  let restored:Profile=serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+  assert_eq!(restored.source_first_perk_row_state("PERK_DOUBLE_SWEEP"),Some(2));
+  assert!(!restored.source_first_perk_can_improve("PERK_DOUBLE_SWEEP"));
+  let mut other:Profile=serde_json::from_str(r#"{"owned":{}}"#).unwrap();
+  other.level=99;
+  assert!(other.record_source_perk_choice("OTHER",2));
+  assert_eq!(other.source_first_perk_row_state("PERK_DOUBLE_SWEEP"),Some(1));
+  assert!(!other.source_click_first_perk("PERK_DOUBLE_SWEEP"));
  }
  #[test]fn native_choice_records_roundtrip_and_expose_only_known_move_perks(){
   let mut p:Profile=serde_json::from_str(r#"{"owned":{}}"#).unwrap();
@@ -1754,7 +1807,7 @@ mod home_target_lifetime_tests{
  #[test]fn source_move_perks_follow_player_through_both_round_initializers(){
   let content=Content::load();let mut profile=Profile::default();
   profile.level=2;
-  assert!(profile.try_improve_source_level_perk("PERK_DOUBLE_SWEEP",2,0,false,None));
+  assert!(profile.source_click_first_perk("PERK_DOUBLE_SWEEP"));
   let mut session=Session::default();session.mode="Duel".into();
   let mut f=Fight::default();let mut controls=crate::input::Controls::default();
   round(&mut session,&profile,&content,&mut f,&mut controls);
@@ -1793,10 +1846,33 @@ mod home_target_lifetime_tests{
 }
 '''
 def menu(s):
- # Existing read-only catalog, not a reconstruction of ProfileScene.
- # Expose only actually saved choices; do not unlock a row from level.
+ # Existing catalog is a temporary event adapter, not the original
+ # ProfileScene layout. Use its own text label and Bevy button action.
+ s=rep(s,'enum Act{Go(Screen),','enum Act{ImproveSourceLevelPerk(usize),Go(Screen),')
  s=rep(s,'for x in c.perks.iter().skip(s.page*7).take(7){label(&mut cmd,root,c.tr(&x.id),16.);}',
-       'for x in c.perks.iter().skip(s.page*7).take(7){let name=c.tr(&x.id);let name=if p.source_perk_is_recorded(&x.id){format!("{name} · Изучено")}else{name.to_string()};label(&mut cmd,root,name,16.);}')
+       '''for (index,x) in c.perks.iter().enumerate().skip(s.page*7).take(7){
+        let name=c.tr(&x.id);
+        let name=if p.source_perk_is_recorded(&x.id){format!("{name} · Изучено")}else{name.to_string()};
+        if p.source_first_perk_can_improve(&x.id){
+         let button=cmd.spawn((Button,Act::ImproveSourceLevelPerk(index),Node{min_height:Val::Px(36.),..default()})).id();
+         cmd.entity(root).add_child(button);
+         label(&mut cmd,button,format!("{name} · Изучить"),16.);
+        }else{label(&mut cmd,root,name,16.);}
+       }''')
+ s=rep(s,'Act::Practice(m)=>campaign::begin(&mut s,&p,&c,&mut f,&mut ctr,None,m),',
+       '''Act::ImproveSourceLevelPerk(index)=>{
+        if s.screen==Screen::Perks{
+         if let Some(row)=c.perks.get(index){
+          if p.source_click_first_perk(&row.id){
+           if let Err(e)=p.save(){
+            p.source_perk_choices.pop();
+            warn!("Perk save failed: {e}");
+           }
+          }
+         }
+        }
+       },
+       Act::Practice(m)=>campaign::begin(&mut s,&p,&c,&mut f,&mut ctr,None,m),''')
  return rep(s,'Act::Practice(m)=>campaign::begin(&mut s,&p,&c,&mut f,&mut ctr,None,m),',
  '''Act::Practice(m)=>{
     if s.screen==Screen::Home&&m=="Training"{f.home_toggle_requested=true;}
