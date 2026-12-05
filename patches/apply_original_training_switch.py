@@ -3224,6 +3224,81 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_ne!(player_control_action(&mut c,&a,None,Some(true),&lib),Move::DoubleSweep);
   }
  }
+ #[test]fn double_sweep_second_physical_tap_after_low_kick_uses_live_frame_and_native_window(){
+  use crate::assets::ClipDb;
+  use crate::original_key_buffer::{AdvancedAttack,NativeKeyHistory,KeyEventKind,SEQUENCE_RESET};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for sign in [1.,-1.]{
+   let mut admitted=0;
+   let mut expired=0;
+   let mut checked=0;
+   for delay in 1..=SEQUENCE_RESET+2{
+    let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+    crate::equipment::equip(&mut a,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+    a.source_skeleton_compatible=Some(true);
+    a.source_move_perks=vec!["PERK_DOUBLE_SWEEP".into()];
+    // Start from a genuinely sampled pose before the first physical tap.
+    for _ in 0..3{
+     animate(&mut a,Move::Idle,&lib);
+     physics::prepare_event_step(&mut a,&lib);
+     physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    }
+    let mut c=Controls::default();c.down=true;c.kick=true;
+    let mut history=NativeKeyHistory::default();
+    history.press_event(5);
+    let first=history.press_event(10).unwrap();
+    crate::input::retain_source_advanced_events(&mut c,&[first]);
+    let first_action=player_control_action(&mut c,&a,None,Some(true),&lib);
+    assert_eq!(first_action,Move::LowKick);
+    animate(&mut a,first_action,&lib);
+    assert_eq!(a.anim.action,Move::LowKick);
+    physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    let release=history.release_event(10).unwrap();
+    assert_eq!(release.kind,KeyEventKind::Released);
+    crate::input::retain_source_advanced_events(&mut c,&[release]);
+    assert!(c.native_advanced_events.is_empty());
+    c.kick=false;
+    for _ in 0..delay{
+     let _=history.advance();
+     animate(&mut a,Move::Idle,&lib);
+     physics::prepare_event_step(&mut a,&lib);
+     physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    }
+    let second=history.press_event(10).unwrap();
+    let matches_keys=crate::original_key_buffer::source_advanced_attack_candidates(&second,sign as i32).contains(&AdvancedAttack::DoubleSweep);
+    if !matches_keys{expired+=1;}
+    // Only the verified predecessor is under test here. If its native
+    // clock already finished, the independent idle-entry test covers it.
+    if a.anim.action!=Move::LowKick{continue}
+    checked+=1;
+    let eligible=source_player_advanced_candidates(&second,&a,None,Some(true))
+     .is_some_and(|v|v==[AdvancedAttack::DoubleSweep]);
+    let can_enter=eligible&&source_double_sweep_interruptible(&a)&&
+     crate::combat_timing::may_change_free_move(&a,Move::DoubleSweep);
+    c.kick=true;
+    crate::input::retain_source_advanced_events(&mut c,&[second]);
+    let desired=player_control_action(&mut c,&a,None,Some(true),&lib);
+    assert_eq!(desired==Move::DoubleSweep,can_enter,"facing {sign}, delay {delay}");
+    assert!(c.native_advanced_events.is_empty());
+    if can_enter{
+     assert!(matches_keys);
+     animate(&mut a,desired,&lib);
+     assert_eq!(a.anim.action,Move::DoubleSweep);
+     assert_eq!(a.clip(),"double_sweep");
+     assert_eq!(physics::source_move(&a),Some("DoubleSweep"));
+     assert!(a.anim.source_clock().is_some());
+     admitted+=1;
+    }
+    assert_ne!(player_control_action(&mut c,&a,None,Some(true),&lib),Move::DoubleSweep);
+   }
+   assert!(checked>0,"no active first low kick frames for facing {sign}");
+   assert!(expired>0,"native sequence expiry not exercised");
+   assert!(admitted>0,"no live LowKick to DoubleSweep transition within the native sequence window for facing {sign}");
+  }
+ }
  #[test]fn source_wall_gestures_are_player_relative_and_require_double_entry(){
   use crate::original_stick::Sector::*;
   use crate::original_wall_moves::Gesture::*;
