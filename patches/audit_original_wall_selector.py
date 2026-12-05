@@ -632,6 +632,25 @@ for address,digest in {0x332de50:"31ade898d8d408c7d52714e0208d5d06c111d3e96fa7c1
 for address in (0x332dcf8,0x353ce78,0x2faee5c,0x3307640,0x3308234,0x3307e8c,0x33082d4,0x353d090,0x30b6448,0x30b680c,0x30b6740):
     record=body(address)
     if record:emit("PERK_RECORD_CALLEE",record)
+# Resolve exact persistence element/attribute names and source group
+# constructors. The observed dirty flag does not establish UI eligibility.
+for slot in (0x40e3ab8,0x40b47d8,0x4094bf0,0x40b6e68):
+    emit("PERK_PERSIST_LITERAL",resolve_literal(slot))
+for address in (0x3307914,0x3308bbc,0x330774c,0x3307fb0,0x33084bc,0x3308fe4,0x34c4298):
+    record=body(address)
+    if record:emit("PERK_GROUP_CALLEE",record)
+# Find actual UI methods with named perk/learn/choose/improve hooks.
+# Include only the three known source UI owner types and bounded bodies.
+ui_hooks=[]
+for address in starts:
+    for cls,sig in methods[address]:
+        if cls in ("ProfileScene","PerkCell","InfoPanel","PerksController") and re.search(r"(?i)perk|learn|choose|improve",sig):
+            ui_hooks.append(address)
+            break
+emit("PERK_UI_HOOKS",{"count":len(ui_hooks),"rows":[{"address":hex(a),"metadata":methods[a]} for a in ui_hooks[:64]]})
+for address in ui_hooks[:24]:
+    record=body(address)
+    if record:emit("PERK_UI_HOOK_BODY",record)
 emit("PERK_COMMIT_SCOPE",{"mutation_targets":sorted(hex(a) for a in perk_mutators),
      "verified_persistence":False,"verified_ui_callers":False})
 
