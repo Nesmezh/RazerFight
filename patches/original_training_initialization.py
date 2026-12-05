@@ -119,6 +119,63 @@ def trace_initialization(n,methods):
                 if any(c["class"].startswith(("MKOAKJBABIJ","ILLIPBFOIJK","NJBJOBKIPLM","KAKCDLAOCKF","EAGDEBBPMII","GCIIPDNLCOL","KIDNDKJAKKL")) or re.fullmatch(r"[A-Z]{11}",c["class"]) for c in index[dst]):
                     following.add(dst)
         frontier=set(sorted(following)[:64])
+    # RandomAquiredItem is BFDGAOPLJMF, derived from EquipItem
+    # (CEDKKMMCJFN). The source constructor calls the base constructor
+    # before setting +0x60; the base uses virtual slot +0x208 and parses
+    # UseDefaultItem into +0x61. Resolve the overrides and their call
+    # targets instead of treating the constructor as the random selector.
+    equipment_types={"BFDGAOPLJMF","CEDKKMMCJFN","HJFENCBEFMD"}
+    rng_types={"GCIIPDNLCOL","EAGDEBBPMII"}
+    equipment_roots={a for a,items in index.items() if any(x["class"] in equipment_types for x in items)}
+    assert {0x31ade70,0x30ac668}.issubset(equipment_roots)
+    fingerprints={0x31ade70:"08afbb59f4781ad61eb425cda20f0c49ca9f3360b9d2be836b4e05c8ca4bd1ba",
+                  0x30ac668:"fad3ab325a25b215fcd9ee58281303aba613c26b26eff78e6643ee9b5938525e"}
+    for addr,digest in fingerprints.items():
+        row=region(addr,"verified constructor window")
+        assert row is not None and row["sha256"]==digest, f"equipment constructor changed: {addr:#x}"
+    def targets(row):
+        result={int(c["target"],16) for c in row["calls"]}
+        for line in row["assembly"]:
+            m=re.search(r": b #0x([0-9a-f]+)$",line)
+            if m:
+                pc=int(line.split(":")[0],16);dst=int(m[1],16)
+                if owner(pc)!=owner(dst):result.add(dst)
+        return sorted(result)
+    equipment_graph=[]
+    visited=set()
+    frontier=equipment_roots|{0x30ac1ec,0x1d27064,0x1d0f680,0x1d1068c}
+    omitted=[]
+    for depth in range(3):
+        following=set()
+        for address in sorted(frontier):
+            if address in visited:continue
+            visited.add(address)
+            row=region(address,"equipment rule dispatch or RNG candidate")
+            if row is None:
+                omitted.append({"address":hex(address),"reason":"unmapped or missing method bound"});continue
+            row["depth"]=depth
+            row["direct_targets"]=[{"address":hex(dst),"metadata":index.get(dst,[])} for dst in targets(row)]
+            row["indirect_sites"]=[line for line in row["assembly"] if re.search(r": (?:blr|br) x[0-9]+",line)]
+            equipment_graph.append(row)
+            for dst in targets(row):
+                if dst in visited or dst not in index:continue
+                names=index[dst]
+                if any(c["class"] in equipment_types|rng_types or re.fullmatch(r"[A-Z]{11}",c["class"]) or c["class"] in {"Random","Math","RandomNumberGenerator"} for c in names):
+                    following.add(dst)
+        ranked=sorted(following,key=lambda a:(not any(c["class"] in equipment_types|rng_types for c in index[a]),a))
+        omitted.extend({"address":hex(a),"reason":"next-level evidence budget"} for a in ranked[96:])
+        frontier=set(ranked[:96])
+    reverse_equipment=[]
+    for call in n.callers(equipment_roots):
+        a=owner(int(call["pc"],16))
+        reverse_equipment.append({**call,"owner":hex(a) if a is not None else None,"metadata":index.get(a,[])})
+    equipment_report={"root_methods":[{"address":hex(a),"metadata":index[a]} for a in sorted(equipment_roots)],
+        "constructor_fingerprints":{hex(a):v for a,v in fingerprints.items()},
+        "regions":equipment_graph,"direct_callers":reverse_equipment,"omitted":omitted,
+        "remaining_frontier":[hex(a) for a in sorted(frontier-visited)],
+        "limitations":["Virtual slots require actual override resolution; no RNG or acquired-item eligibility is inferred from a candidate call."]}
+    print("DOJO_RANDOM_ACQUIRED_ROOTS", equipment_report["root_methods"],flush=True)
+    print("DOJO_RANDOM_ACQUIRED_GRAPH",len(equipment_graph),"regions;",len(reverse_equipment),"direct caller sites",flush=True)
     regions=[r for a,label in sorted(roots.items()) if (r:=region(a,label)) is not None]
-    return {"literal_references":refs,"mass_candidates":mass_candidates,"reverse_callers":reverse_rows,"post_reset_and_disciple":post,"regions":regions,
+    return {"literal_references":refs,"mass_candidates":mass_candidates,"reverse_callers":reverse_rows,"post_reset_and_disciple":post,"regions":regions,"random_acquired_item":equipment_report,
       "limitations":["Adjacent metadata bounds and direct references are candidates only; runtime mass aggregation and weapon dispatch not assumed."]}
