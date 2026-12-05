@@ -678,6 +678,13 @@ pub fn source_perk_rows_after<T>(rows:&[T],current:i32,index:impl Fn(&T)->i32)->
 pub fn source_can_start_perk_improve(selected:bool,coroutine_active:bool)->bool{
  selected&&!coroutine_active
 }
+/// 0x307abdc, SHA256 f591f21f70fb9cb8572704976082d7111cc169ee361bcd30909c4eabd2b5c193.
+/// Preserve the explicit override and the absent-object zero branch.
+/// The normal value must already be decoded from the verified profile
+/// object; this function never substitutes XP or a guessed level.
+pub fn source_perk_threshold(override_value:Option<i32>,decoded_owner_value:Option<i32>)->i32{
+ override_value.or(decoded_owner_value).unwrap_or(0)
+}
 /// 0x31e5d8c: native get_IsAvailablePerk scans state +0x18 and
 /// threshold +0x1c. The caller must supply the actual 0x307abdc result.
 pub fn source_has_available_perk(rows:&[(i32,i32)],profile_threshold:i32)->bool{
@@ -720,6 +727,12 @@ mod original_perk_choice_record_tests{
   assert!(source_perk_rows_after(&rows,9,|x|x.0).is_empty());
   let unordered=[(5,"A"),(3,"B"),(4,"C")];
   assert_eq!(source_perk_rows_after(&unordered,2,|x|x.0),[&unordered[0],&unordered[1]]);
+ }
+ #[test]fn native_threshold_prefers_override_even_zero_and_preserves_signed_values(){
+  assert_eq!(source_perk_threshold(Some(0),Some(9)),0);
+  assert_eq!(source_perk_threshold(Some(-2),Some(9)),-2);
+  assert_eq!(source_perk_threshold(None,Some(9)),9);
+  assert_eq!(source_perk_threshold(None,None),0);
  }
  #[test]fn improve_gate_and_availability_match_native_fields(){
   assert!(source_can_start_perk_improve(true,false));
