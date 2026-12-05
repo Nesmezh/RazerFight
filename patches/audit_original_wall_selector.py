@@ -2024,7 +2024,7 @@ emit("PRIORITY_ACTOR_FIELD_WRITE_SCOPE",{"methods":len(actor_field_sites),
      "sites":sum(actor_field_sites.values()),"receiver_alias_verified":False})
 # Direct callers of the two branches: include tail calls, but do not
 # mistake direct-edge coverage for virtual/delegate dispatch coverage.
-route_targets={0x302ec50,0x33a8c4c}
+route_targets={0x302ec50,0x33a8c4c,0x339f07c,0x339aad8,0x339cad4,0x33a7134,0x33a4cac,0x34eeeac}
 route_sites=defaultdict(int)
 for j,addr in enumerate(starts[:-1]):
     size=starts[j+1]-addr
@@ -2057,6 +2057,83 @@ for name in ("HPDIKFPFIEI","EFPINIIBPLJ","NDABNAKKEFE"):
     fields=[line.strip() for line in dump[match.start():end+2].splitlines()
             if re.search(r"// 0x(?:10|21|60|68|69|88|148|170|178|1F0|2D0|2DC|2E4)$",line,re.I)]
     emit("PRIORITY_ACTOR_MODE_FIELDS",{"name":name,"fields":fields})
+# Audit 47583688956 located the counter writers and the mode object.
+# Inspect exact source bodies and direct callers without guessing that
+# mode 1/2 is player/AI or that counter values are physical input delays.
+for addr,required in (
+    (0x339f07c,("0x339f07c: str w1, [x0, #0x2d0]",)),
+    (0x339aad8,("0x339ac08: bl #0x31ef93c","0x339ac0c: str w0, [x19, #0x2d0]")),
+    (0x339cad4,("0x339cb18: mov w8, #-1","0x339cb24: str w8, [x19, #0x2d0]")),
+    (0x33a7134,("0x33a7140: tbz w1, #0, #0x33a715c","0x33a7158: str wzr, [x19, #0x2d0]")),
+    (0x33a4cac,("0x33a4d28: bl #0x33a4d40","0x33a4d2c: str wzr, [x20, #0x2d0]")),
+    (0x34eeeac,("0x34ef288: bl #0x33a8c4c","0x34ef2a8: bl #0x3470ba0"))):
+    record=body(addr)
+    assert record,hex(addr)
+    for op in required:assert op in record["instructions"],op
+    emit("ACTOR_GATE_WRITER_BODY",record)
+for addr in (0x31ef93c,0x33a4d40,0x3470ba0,0x31d0e58,0x339d538):
+    record=body(addr)
+    if record:
+        emit("ACTOR_GATE_SOURCE_BODY",record)
+    else:
+        emit("ACTOR_GATE_SOURCE_UNRESOLVED",{"address":hex(addr)})
+# Constructor register provenance: the counter is written from w27.
+# Emit all instructions that mention that register, plus the neighboring
+# instructions, so its value is not inferred from the final store alone.
+constructor=body(0x33987c0)
+if constructor:
+    ins=constructor["instructions"]
+    assert "0x3399f74: str w27, [x19, #0x2d0]" in ins
+    chosen=set()
+    for i,op in enumerate(ins):
+        if re.search(r"\b(?:w27|x27)\b",op) or "#0x2d0]" in op or "#0x2dc" in op:
+            chosen.update(range(max(0,i-3),min(len(ins),i+4)))
+    emit("ACTOR_GATE_CONSTRUCTOR",{"address":constructor["address"],
+        "sha256":constructor["sha256"],"metadata":constructor["metadata"],
+        "instructions":[ins[i] for i in sorted(chosen)]})
+else:
+    emit("ACTOR_GATE_SOURCE_UNRESOLVED",{"address":"0x33987c0"})
+# Resolve the real mode field's declared type and enum constants, if it
+# is an enum. Include only declarations and exact field-access methods.
+mode_match=re.search(r"(?m)^[^\n;]*\b(?:class|struct)\s+PFIODMAFNPM(?=\s|:)[^\n]*\n\{",dump)
+if mode_match:
+    end=dump.find("\n}",mode_match.end())
+    if end>=0:
+        declaration=dump[mode_match.start():end+2]
+        mode_fields=[line.strip() for line in declaration.splitlines()
+            if re.search(r"// 0x10$",line,re.I)]
+        emit("ACTOR_GATE_MODE_DECLARATION",{"name":"PFIODMAFNPM","fields":mode_fields})
+        for field in mode_fields:
+            match=re.search(r"\b([\w.]+)\s+\w+;\s*// 0x10$",field)
+            if not match:continue
+            type_name=match.group(1).split(".")[-1]
+            enum_match=re.search(r"(?m)^[^\n;]*\benum\s+(?:[\w.]+\.)?"+re.escape(type_name)+r"(?=\s|:)[^\n]*\n\{",dump)
+            if enum_match:
+                enum_end=dump.find("\n}",enum_match.end())
+                if enum_end>=0:
+                    emit("ACTOR_GATE_MODE_ENUM",{"type":match.group(1),
+                        "declaration":dump[enum_match.start():enum_end+2]})
+mode_accesses=0
+for addr in starts:
+    if not any(owner=="PFIODMAFNPM" for owner,_ in methods[addr]):continue
+    index=bisect.bisect_right(starts,addr)
+    if index==len(starts):continue
+    size=starts[index]-addr
+    if not 0<size<=16384 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    ops=list(cs.disasm(raw,addr))
+    for i,op in enumerate(ops):
+        if not (op.mnemonic.startswith(("str","stur","stp","ldr","ldur","ldp"))
+            and re.search(r"\[[^]]+, #0x10\]",op.op_str)):continue
+        mode_accesses+=1
+        if mode_accesses>80:continue
+        emit("ACTOR_GATE_MODE_ACCESS",{"owner":hex(addr),"metadata":methods[addr],
+            "pc":hex(op.address),"instructions":[f"{x.address:#x}: {x.mnemonic} {x.op_str}"
+            for x in ops[max(0,i-7):i+8]]})
+emit("ACTOR_GATE_SOURCE_SCOPE",{"mode_access_sites":mode_accesses,
+    "mode_access_log_limit":80,"receiver_alias_verified":False,
+    "constructor_value_verified":False,"physical_input_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
