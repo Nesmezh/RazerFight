@@ -634,21 +634,42 @@ mod disciple_move_eligibility_tests{
 }
 
 /// 0x332de50, SHA256 31ade898d8d408c7d52714e0208d5d06c111d3e96fa7c19354799381bb0affb2.
-/// Non-null string subset: existing lookup result and exact empty string
-/// reject insertion. The native caller supplies the original integer and
-/// the result of 0x332dcf8; do not substitute level or infer its lookup.
-pub fn source_new_perk_choice(name:&str,source_index:i32,lookup_found:bool)->Option<(String,i32)>{
- if lookup_found||name.is_empty(){return None}
+/// 0x332dcf8, SHA256 8b69ad8022b66107354f0fce10367e87a7e119114d9ce833af5c614dde04710b.
+/// Iterate in insertion order; return the first record whose +0x18 i32
+/// equals the argument. Names are NOT part of the duplicate check.
+pub fn source_perk_choice_at(choices:&[(String,i32)],source_index:i32)->Option<&(String,i32)>{
+ choices.iter().find(|(_,index)|*index==source_index)
+}
+/// Non-null string subset of 0x332de50: reject a used index or empty name,
+/// preserve the exact integer, then append. No level is inferred here.
+pub fn source_new_perk_choice(choices:&[(String,i32)],name:&str,source_index:i32)->Option<(String,i32)>{
+ if source_perk_choice_at(choices,source_index).is_some()||name.is_empty(){return None}
  Some((name.to_owned(),source_index))
+}
+/// 0x33082d4: for the first resolved group, assign state 2 to the
+/// selected name and 1 to all others; the second resolved group gets 0.
+/// Group membership is supplied by the caller, not reconstructed here.
+pub fn source_perk_group_states<'a>(selected:&str,group:&[&'a str],other:&[&'a str])->Vec<(&'a str,u8)>{
+ group.iter().map(|&name|(name,if name==selected{2}else{1}))
+  .chain(other.iter().map(|&name|(name,0))).collect()
 }
 #[cfg(test)]
 mod original_perk_choice_record_tests{
  use super::*;
  #[test]fn native_record_preserves_name_index_and_rejects_existing_or_empty(){
-  assert_eq!(source_new_perk_choice("PERK_DOUBLE_SWEEP",2,false),Some(("PERK_DOUBLE_SWEEP".into(),2)));
-  assert!(source_new_perk_choice("PERK_DOUBLE_SWEEP",2,true).is_none());
-  assert!(source_new_perk_choice("",2,false).is_none());
-  assert_eq!(source_new_perk_choice("OTHER",-1,false),Some(("OTHER".into(),-1)));
+  let mut records=vec![("FIRST".to_owned(),2),("SECOND".to_owned(),2)];
+  assert_eq!(source_perk_choice_at(&records,2),records.first());
+  assert!(source_perk_choice_at(&records,3).is_none());
+  assert!(source_new_perk_choice(&records,"PERK_DOUBLE_SWEEP",2).is_none());
+  assert!(source_new_perk_choice(&records,"",3).is_none());
+  let record=source_new_perk_choice(&records,"FIRST",3).unwrap();
+  assert_eq!(record,("FIRST".into(),3));records.push(record);
+  assert_eq!(source_perk_choice_at(&records,3),records.last());
+  assert_eq!(source_new_perk_choice(&records,"OTHER",-1),Some(("OTHER".into(),-1)));
+ }
+ #[test]fn native_group_states_follow_exact_name_and_second_group_order(){
+  assert_eq!(source_perk_group_states("A",&["B","A","A"],&["A","C"]),
+    [("B",1),("A",2),("A",2),("A",0),("C",0)]);
  }
 }
 /// Exact level-group rows from CharacterProgress.xml. These are choices,
