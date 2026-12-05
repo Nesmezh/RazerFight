@@ -782,7 +782,34 @@ pub enum NativeAlternateKeyEffect{
     NoChange,
     ClearContext{emit_alternate:bool},
 }
+/// Result of actor update 0x33a8c4c; mode names remain unresolved.
+/// A direct selection is not a physical KeyPressed event.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum NativeActorKeyRoute{
+    NoChange,
+    Alternate(NativeAlternateKeyEffect),
+    DirectSelection,
+}
 impl NativeAlternateKeyGate{
+    /// Exact actor counter setter 0x339f07c; does not modify the bool.
+    pub fn set_counter(&mut self,counter:i32){self.counter=counter;}
+    /// Exact decoded flag clear from 0x33a6594 / 0x33a7b18.
+    /// These stores do not themselves write the counter.
+    pub fn clear_one_shot(&mut self){self.one_shot=false;}
+    /// 0x33a8c4c: caller supplies decoded actor and descriptor fields.
+    /// The actor descriptor is assumed valid (native null is exceptional).
+    /// A missing mode object is a normal return, not mode zero.
+    pub fn actor_update(&mut self,descriptor_flag:bool,global_flag:bool,
+        actor_state:i32,mode:Option<i32>,controller_available:bool)->NativeActorKeyRoute{
+        if !(descriptor_flag||global_flag)||actor_state!=2{
+            return NativeActorKeyRoute::NoChange;
+        }
+        match mode{
+            Some(1)=>NativeActorKeyRoute::Alternate(self.advance(true,controller_available)),
+            Some(2)=>NativeActorKeyRoute::DirectSelection,
+            _=>NativeActorKeyRoute::NoChange,
+        }
+    }
     pub fn advance(&mut self,checked:bool,controller_available:bool)->NativeAlternateKeyEffect{
         if checked{
             // SUBS/B.LT compares the signed counter against one,
@@ -896,6 +923,48 @@ mod down_kick_predicate_tests{
         assert_eq!(gate.counter,-1);
         assert!(!gate.one_shot);
         assert_eq!(gate.advance(true,true),NoChange);
+    }
+    #[test]fn native_actor_counter_setter_preserves_one_shot(){
+        let mut gate=NativeAlternateKeyGate{counter:4,one_shot:true};
+        for value in [-1,0,9,i32::MIN]{
+            gate.set_counter(value);
+            assert_eq!(gate.counter,value);
+            assert!(gate.one_shot);
+        }
+        gate.clear_one_shot();
+        assert_eq!(gate.counter,i32::MIN);
+        assert!(!gate.one_shot);
+    }
+    #[test]fn native_actor_update_guards_do_not_consume_counter_or_flag(){
+        let mut gate=NativeAlternateKeyGate{counter:0,one_shot:true};
+        let before=gate;
+        for (local,global,state,mode) in [
+            (false,false,2,Some(1)),(true,false,1,Some(1)),
+            (false,true,0,Some(1)),(true,true,2,None),
+            (true,false,2,Some(0)),(true,true,2,Some(3))
+        ]{
+            assert_eq!(gate.actor_update(local,global,state,mode,true),NativeActorKeyRoute::NoChange);
+            assert_eq!(gate,before);
+        }
+    }
+    #[test]fn native_actor_update_mode_one_uses_checked_gate(){
+        let mut gate=NativeAlternateKeyGate{counter:1,one_shot:false};
+        assert_eq!(gate.actor_update(false,true,2,Some(1),true),
+            NativeActorKeyRoute::Alternate(NativeAlternateKeyEffect::NoChange));
+        assert_eq!(gate.counter,0);
+        assert_eq!(gate.actor_update(true,false,2,Some(1),true),
+            NativeActorKeyRoute::Alternate(NativeAlternateKeyEffect::ClearContext{emit_alternate:true}));
+        assert_eq!(gate.counter,-1);
+        assert!(!gate.one_shot);
+    }
+    #[test]fn native_actor_update_mode_two_does_not_consume_gate(){
+        let mut gate=NativeAlternateKeyGate{counter:0,one_shot:true};
+        let before=gate;
+        for controller in [true,false]{
+            assert_eq!(gate.actor_update(true,false,2,Some(2),controller),
+                NativeActorKeyRoute::DirectSelection);
+            assert_eq!(gate,before);
+        }
     }
     #[test]fn native_rng_unsigned_range_preserves_float_conversion_and_wrapping(){
         let mut rng=NativeScoreRng::from_seed(1);
