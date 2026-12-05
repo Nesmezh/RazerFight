@@ -1659,6 +1659,47 @@ emit("PRIORITY_EVENT_QUEUE_PHASES",{"initial_candidate_list":"0x40",
      "conditional_secondary_list":"0x48","dispatch_order":["0x40","0x48"],
      "final_transfer":"0x38 -> 0x30","transfer_call":"0x2663b2c",
      "event_enum_sort_verified":False,"player_path_verified":False})
+# Pin decoded score arithmetic and the RNG scaling operation.
+for addr,expected,instructions in (
+    (0x1d27044,"f4e2d90327f79eb442e06fe9ae3299429badc902532f093cdf3a9122b47efe05",
+     ("0x1d27050: bl #0x1d26f34","0x1d27058: fmul s0, s0, s8")),
+    (0x2ffb6d8,"42648546347c72227c40c2122c71140f5c99708edc3db6a8e67271a1531c6bff",
+     ("0x2ffb94c: fmul s1, s1, s2","0x2ffb968: fsub s7, s3, s7",
+      "0x2ffb974: fadd s1, s1, s2","0x2ffb978: fsub s3, s3, s16",
+      "0x2ffb984: fadd s1, s1, s3","0x2ffb9bc: fadd s10, s1, s0",
+      "0x2ffbaa8: fadd s10, s10, s0","0x2ffbad8: fadd s8, s8, s0",
+      "0x2ffbb18: fadd s8, s8, s0","0x2ffbb1c: ldr w8, [x19, #0x13c]",
+      "0x2ffbb38: bl #0x2ffb12c","0x2ffbb48: bl #0x2ffb23c")),
+    (0x2ffb23c,"bbd34233e993eb1099406b57046bb64f5582d94adec5aa3746529f465d6cf618",
+     ("0x2ffb2c0: fneg s1, s8","0x2ffb2c8: fmin s1, s1, s2",
+      "0x2ffb330: fmin s1, s8, s1","0x2ffb334: fsub s0, s10, s0",
+      "0x2ffb338: fmul s0, s1, s0","0x2ffb33c: fadd s0, s9, s0")),
+    (0x2ffb12c,"e4bc5fa8f2d7881c28869fcc1bc5082d466cb7df961077c94b0135858da9fd87",
+     ("0x2ffb214: fneg s0, s8","0x2ffb218: bl #0x3e1f1b0",
+      "0x2ffb21c: fsub s1, s10, s11","0x2ffb220: fmul s0, s0, s1",
+      "0x2ffb224: fadd s0, s9, s0"))):
+    record=body(addr)
+    assert record and record["sha256"]==expected,hex(addr)
+    for instruction in instructions:
+        assert instruction in record["instructions"],instruction
+emit("PRIORITY_SCORE_ARITHMETIC",{
+    "base_features":["0x10","0x14","1-0x18","1-0x1c","0x20","0x28","0x24","0x30","0x34","0x38"],
+    "coefficient_offsets":["0x24","0x38","0x4c","0x60","0x74","0x88","0x9c","0xb0","0xc4","0xd8"],
+    "bias":"0x114","mode":"0x13c","mode1":"bounded piecewise linear",
+    "mode0_unresolved_call":"0x3e1f1b0","rng_scale":"0x1d27044",
+    "player_selection_verified":False})
+for addr in (0x1d26f34,0x33f23d4,0x3e1f1b0):
+    record=body(addr)
+    if record:emit("PRIORITY_SCORE_RNG_DEEP",record)
+# Identify original field names for the score coefficients and RNG state.
+for name in ("AANMPJMFOJN","KNCKHFCIABM","GCIIPDNLCOL","EAGDEBBPMII"):
+    match=re.search(r"(?m)^[^\n;]*\b(?:class|struct)\s+"+re.escape(name)+r"(?=\s|:)[^\n]*\n\{",dump)
+    if not match:continue
+    end=dump.find("\n}",match.end())
+    if end<0:continue
+    fields=[line.strip() for line in dump[match.start():end+2].splitlines()
+            if re.search(r"// 0x[0-9A-Fa-f]+$",line)]
+    emit("PRIORITY_SCORE_RNG_FIELDS",{"name":name,"fields":fields[:100]})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
