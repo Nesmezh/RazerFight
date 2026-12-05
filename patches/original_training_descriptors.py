@@ -691,7 +691,10 @@ pub fn source_local_animation_state(name:&str,clip:&str,index:i32,first:i32,last
    let start=match interval.attr("Start"){Some(v)=>v.parse::<i32>().ok()?,None=>first};
    let end=match interval.attr("End"){Some(v)=>v.parse::<i32>().ok()?,None=>last};
    if start>end{return None}
-   found|=crate::original_event_dispatch::membership(index,start,end,first,last)==crate::original_event_dispatch::Membership::Active;
+   // Exact Active branch of original_event_dispatch::membership.
+   // Keep the source descriptor audit independently compilable:
+   // this reader does not consume the separate Ended event.
+   found|=start.max(first)<=index&&index<=end.min(last);
   }
   Some(found)
  };
