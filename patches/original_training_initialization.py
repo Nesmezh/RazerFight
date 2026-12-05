@@ -169,9 +169,63 @@ def trace_initialization(n,methods):
     for call in n.callers(equipment_roots):
         a=owner(int(call["pc"],16))
         reverse_equipment.append({**call,"owner":hex(a) if a is not None else None,"metadata":index.get(a,[])})
+    # The override is only descriptor construction, not selection. Scan
+    # actual references to the source rule type slots observed in the
+    # factory and constructor, and resolve the native generator class
+    # reached by the seed setter. Direct calls into tiny getters are
+    # absent because the compiler can inline them.
+    proof_specs=[
+        (0x31adee8,484,"f2ea6cccccd601af524716c73c9105beaec4af2ce545664c8c7ed5ebff7145c6"),
+        (0x30ac1ec,292,"b5161a0d62129c9e5e0eb90a1d0b0e4b647777b84a8e365ad857868adb868fe3"),
+        (0x312b470,312,"2c6bbcc60100d842b3e1fca0e8ba3bfef19ad021b6556437b0fc755687225b9d"),
+        (0x1cc2704,8,"e5a5a8e826ac6ea384adecd27063ac602a87edf9762c758256c8e97271f4b199")]
+    proof=[n.region(a,"verified acquired item and RNG evidence",size,digest) for a,size,digest in proof_specs]
+    type_slots={0x40b6cd8:"RandomAquiredItem factory type",0x40b6ce0:"EquipItem base type"}
+    type_refs=[]
+    for off,va,fs,flags in n.segments:
+        if not flags&1:continue
+        words=np.frombuffer(n.elf,dtype="<u4",count=fs//4,offset=off)
+        for begin in range(0,len(words)-1,1024*1024):
+            chunk=words[begin:min(len(words),begin+1024*1024+1)]
+            a,b=chunk[:-1],chunk[1:]
+            ii=np.flatnonzero(((a&0x9f000000)==0x90000000)&((b&0xffc00000)==0xf9400000)&((a&31)==((b>>5)&31)))
+            av,bv=a[ii],b[ii]
+            pc=va+(begin+ii.astype(np.int64))*4
+            imm=(((av>>5)&0x7ffff)<<2|((av>>29)&3)).astype(np.int64)
+            imm=np.where(imm>=0x100000,imm-0x200000,imm)
+            addr=(pc&~0xfff)+(imm<<12)+(((bv>>10)&0xfff).astype(np.int64)*8)
+            for k in np.flatnonzero(np.isin(addr,list(type_slots))):
+                p=int(pc[k]);o=owner(p)
+                type_refs.append({"pc":hex(p),"slot":hex(int(addr[k])),"label":type_slots[int(addr[k])],
+                    "owner":hex(o) if o is not None else None,"metadata":index.get(o,[])})
+    assert any(r["pc"]=="0x2fd1d8c" for r in type_refs), "RandomAquiredItem factory reference not recovered"
+    assert any(r["pc"]=="0x30abfec" for r in type_refs), "EquipItem type reference not recovered"
+    generator_classes={"GBKACKOEGLB","GCIIPDNLCOL","EAGDEBBPMII"}
+    generator_roots={a for a,items in index.items() if any(x["class"] in generator_classes for x in items)}
+    assert 0x1cc2704 in generator_roots
+    runtime_owners={int(r["owner"],16) for r in type_refs if r["owner"] is not None}
+    runtime_owners.update(int(r["owner"],16) for r in reverse_equipment if r["owner"] is not None)
+    # Include preparation paths already observed for the source battle.
+    runtime_owners.update({0x33c289c,0x33c1af0,0x33c1dc0,0x33c1524,0x329bcc8})
+    runtime_regions=[]
+    for address in sorted(runtime_owners|generator_roots):
+        row=region(address,"source equipment consumer or RNG method")
+        if row is None:continue
+        row["direct_targets"]=[{"address":hex(dst),"metadata":index.get(dst,[])} for dst in targets(row)]
+        row["indirect_sites"]=[line for line in row["assembly"] if re.search(r": (?:blr|br) x[0-9]+",line)]
+        runtime_regions.append(row)
+    rng_callers=[]
+    for call in n.callers(generator_roots):
+        a=owner(int(call["pc"],16))
+        rng_callers.append({**call,"owner":hex(a) if a is not None else None,"metadata":index.get(a,[])})
+    runtime_report={"proof":proof,"type_references":type_refs,
+        "generator_methods":[{"address":hex(a),"metadata":index[a]} for a in sorted(generator_roots)],
+        "generator_callers":rng_callers,"regions":runtime_regions,
+        "limitations":["Type references and RNG calls are candidate links, not proven selection or eligibility."]}
+    print("DOJO_RANDOM_RUNTIME",len(runtime_regions),"regions;",len(type_refs),"type references;",len(generator_roots),"generator methods",flush=True)
     equipment_report={"root_methods":[{"address":hex(a),"metadata":index[a]} for a in sorted(equipment_roots)],
         "constructor_fingerprints":{hex(a):v for a,v in fingerprints.items()},
-        "regions":equipment_graph,"direct_callers":reverse_equipment,"omitted":omitted,
+        "regions":equipment_graph,"direct_callers":reverse_equipment,"omitted":omitted,"runtime_selection":runtime_report,
         "remaining_frontier":[hex(a) for a in sorted(frontier-visited)],
         "limitations":["Virtual slots require actual override resolution; no RNG or acquired-item eligibility is inferred from a candidate call."]}
     print("DOJO_RANDOM_ACQUIRED_ROOTS", equipment_report["root_methods"],flush=True)
