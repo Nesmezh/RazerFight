@@ -284,6 +284,36 @@ pub(crate) fn source_projectile_working_frames(
  if mirror{crate::original_absolute_pose::mirror_working(&mut frames,flag18);}
  Some(frames)
 }
+/// Native node-major sample cursor (FOEDLNHCMNF.AAIAGBNNNKK,
+/// 0x3480898..0x348091c, verified by training audit 47516362924).
+/// The rows are the producer's interpolated buffer at +0x138, NOT
+/// the authored/working frames returned by source_projectile_working_frames.
+/// limit144 is the original controller field, not the row length.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(crate) struct ProjectileSampleCursor{
+ pub index140:i32,pub limit144:i32,pub complete33:bool,
+}
+impl ProjectileSampleCursor{
+ pub(crate) fn after_consume(self,count:usize,divisor:i32)->Option<Self>{
+  let last=i32::try_from(count).ok()?.checked_sub(1)?;
+  if last<0||self.index140<0||self.index140>last||self.limit144<0||divisor<=0{return None;}
+  let next=if self.index140==last{
+   self.index140.checked_add(1)?
+  }else{
+   let step=if self.limit144<2{1}else{self.limit144/divisor};
+   self.index140.checked_add(step)?.min(last)
+  };
+  Some(Self{index140:next,limit144:self.limit144,complete33:next>=self.limit144})
+ }
+ /// Transpose exactly one column from the native per-node sample lists.
+ /// A ragged or exhausted buffer is rejected before any pose mutation.
+ pub(crate) fn select(self,rows:&[Vec<Vec3>])->Option<Vec<Vec3>>{
+  let count=rows.first()?.len();
+  let i=usize::try_from(self.index140).ok()?;
+  if i>=count||rows.iter().any(|r|r.len()!=count){return None;}
+  rows.iter().map(|r|{let p=*r.get(i)?;p.is_finite().then_some(p)}).collect()
+ }
+}
 /// Resolve a node using the native ordered LCC child accumulation. The
 /// caller supplies the named live skeleton coordinates after animation
 /// mirroring/offset, not raw frame indices inferred from the node count.
@@ -463,6 +493,26 @@ mod projectile_source_geometry_tests{
   assert!(source_projectile_child_models("RangedShurikenPlayer",0,|_|None).is_none());
   let _=called;
  }
+ #[test]fn projectile_native_cursor_preserves_integer_stride_and_completion(){
+  let c=|i,l|ProjectileSampleCursor{index140:i,limit144:l,complete33:false};
+  assert_eq!(c(0,1).after_consume(5,2),Some(ProjectileSampleCursor{index140:1,limit144:1,complete33:true}));
+  assert_eq!(c(0,5).after_consume(9,2),Some(c(2,5)));
+  assert_eq!(c(2,5).after_consume(4,2),Some(c(3,5)));
+  assert_eq!(c(3,5).after_consume(4,2),Some(c(4,5)));
+  assert_eq!(c(1,2).after_consume(4,3),Some(c(1,2)));
+  assert_eq!(c(2,2).after_consume(4,1),Some(ProjectileSampleCursor{index140:3,limit144:2,complete33:true}));
+  assert!(c(4,5).after_consume(4,2).is_none());
+  assert!(c(0,5).after_consume(0,2).is_none());
+  assert!(c(0,5).after_consume(4,0).is_none());
+ }
+ #[test]fn projectile_native_cursor_reads_node_major_sample_column(){
+  let rows=vec![vec![Vec3::X,Vec3::Y],vec![Vec3::Z,Vec3::ONE]];
+  let c=ProjectileSampleCursor{index140:1,limit144:2,complete33:false};
+  assert_eq!(c.select(&rows),Some(vec![Vec3::Y,Vec3::ONE]));
+  assert!(c.select(&[rows[0].clone(),vec![Vec3::ZERO]]).is_none());
+  assert!(c.select(&[vec![Vec3::ZERO,Vec3::splat(f32::NAN)]]).is_none());
+  assert!(ProjectileSampleCursor{index140:2,..c}.select(&rows).is_none());
+ }
  #[test]fn projectile_native_working_buffer_matches_original_seed_and_mirror(){
   let key="fireball_start|70e13d8fccc8bd5a52a7d9b83e34b9a69462148317e11a01b173c7d35a639216";
   let raw=|i|source_projectile_frame(key,i).unwrap().into_iter().map(Vec3::from_array).collect::<Vec<_>>();
@@ -540,6 +590,29 @@ impl Shot{
   if !self.bind_home_contact(HomeShotFrame{age:self.age,world_x:self.x,identity,
    segments,impulse,damping_nodes},suppress_same){return false;}
   nodes.copy_from_slice(&next);*accumulated=offset;true
+ }
+ /// Advance one verified native interpolated sample and contact frame
+ /// transactionally. The caller must provide actual model list order,
+ /// controller +0x144, +0x100/+0x108, divisor and resolved interval.
+ /// The nonzero 0x33f096c branch (0x348092c) is not decoded here.
+ #[allow(clippy::too_many_arguments)]
+ pub(crate) fn bind_home_native_buffer(&mut self,identity:HomeShotIdentity,
+  move_name:&str,attack_id:&str,clip:&str,raw_impulse:[f32;3],
+  model_keys:&[&str],order:&[&str],nodes:&mut [crate::original_absolute_pose::Node],
+  rows:&[Vec<Vec3>],cursor:&mut ProjectileSampleCursor,model_flag3c:bool,
+  accumulated:&mut Vec3,offset100:&mut Vec3,offset108:Vec3,multiplier:i32,
+  divisor:i32,special_offset_active:bool,impulse:[f32;3],
+  damping_nodes:Vec<usize>,suppress_same:bool)->bool{
+  if special_offset_active||rows.len()!=order.len(){return false;}
+  let Some(sample)=cursor.select(rows)else{return false;};
+  let Some(next)=cursor.after_consume(rows[0].len(),divisor)else{return false;};
+  let Some(offset)=crate::original_absolute_pose::next_offset(*offset100,offset108,multiplier)
+   else{return false;};
+  if !offset.is_finite(){return false;}
+  if !self.bind_home_native_sample(identity,move_name,attack_id,clip,raw_impulse,
+   model_keys,order,nodes,&sample,model_flag3c,accumulated,*offset100,multiplier,
+   impulse,damping_nodes,suppress_same){return false;}
+  *cursor=next;*offset100=offset;true
  }
  /// Attach a source-resolved frame to this specific shot; the native
  /// object's suppression flag is provided by its producer on creation.
