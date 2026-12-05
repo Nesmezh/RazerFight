@@ -687,6 +687,41 @@ pub fn native_additional_second_pass<T:Copy>(
     }
     Some(result)
 }
+/// Verified GBKACKOEGLB recurrence at 0x1cc2744 and denominator
+/// at 0x1cc2714 (audit 47582198992). Construct only from a known
+/// source state; seed lifecycle is not yet established.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct NativeScoreRng{state:u32}
+impl NativeScoreRng{
+    pub const DENOMINATOR:u32=0x80000000;
+    pub fn from_state(state:u32)->Self{Self{state}}
+    pub fn state(&self)->u32{self.state}
+    pub fn next_word(&mut self)->u32{
+        self.state=self.state.wrapping_mul(1103515245).wrapping_add(12345)&0x7fff_ffff;
+        self.state
+    }
+    pub fn next_fraction(&mut self)->f32{
+        native_rng_fraction(||Some(self.next_word()),||Some(Self::DENOMINATOR))
+            .expect("native RNG always returns both words and its fixed denominator")
+    }
+    pub fn next_scaled(&mut self,total:f32)->f32{
+        native_scale_weight_draw(total,self.next_fraction())
+    }
+}
+/// ELF relocation at 0x4115078 identifies exp2f for mode zero.
+/// Rust exp2 has the same mathematical meaning; platform libm last-bit
+/// parity must still be measured against the original Android binary.
+pub fn native_evaluate_score(input:&NativeResolvedScore<'_>)->Option<f32>{
+    native_evaluate_resolved_score(input,|x|Some(x.exp2()))
+}
+/// Compose the weighted traversal and the confirmed source RNG. A
+/// caller must supply the original state and resolved score context.
+pub fn native_weighted_index_with_rng<T:Copy>(
+    candidates:&[Option<T>],fallback:Option<T>,score:impl FnMut(T)->Option<f32>,
+    rng:&mut NativeScoreRng,
+)->Option<i32>{
+    native_weighted_candidate_index(candidates,fallback,score,|total|Some(rng.next_scaled(total)))
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
     // All five XML priorities are positive. The verified group shape
     // can replace max/filter without assuming the final random choice
@@ -743,6 +778,43 @@ mod down_kick_predicate_tests{
             assert!(!path.route().interval_end_queue);
         }
         assert_eq!(IntervalEnd.route(),NativeEventRoute{code:13,event_flag:false,interval_end_queue:true});
+    }
+    #[test]fn native_lcg_matches_original_unsigned_recurrence(){
+        let mut rng=NativeScoreRng::from_state(1);
+        for expected in [1103527590,377401575,662824084,1147902781,2035015474]{
+            assert_eq!(rng.next_word(),expected);
+            assert_eq!(rng.state(),expected);
+        }
+        let mut a=NativeScoreRng::from_state(0xffff_ffff);
+        let mut b=NativeScoreRng::from_state(0x7fff_ffff);
+        assert_eq!(a.next_word(),b.next_word());
+    }
+    #[test]fn native_lcg_fraction_consumes_exactly_two_words(){
+        let mut rng=NativeScoreRng::from_state(1);
+        assert_eq!(rng.next_fraction().to_bits(),0x3f038cfd);
+        assert_eq!(rng.state(),377401575);
+        assert_eq!(rng.next_word(),662824084);
+    }
+    #[test]fn native_weighted_rng_consumption_is_conditional(){
+        let mut rng=NativeScoreRng::from_state(1);
+        assert_eq!(native_weighted_index_with_rng(&[Some(0.0_f32)],None,Some,&mut rng),Some(-1));
+        assert_eq!(rng.state(),1);
+        assert_eq!(native_weighted_index_with_rng(&[Some(1.0_f32),Some(1.0)],None,Some,&mut rng),Some(1));
+        assert_eq!(rng.state(),377401575);
+    }
+    #[test]fn native_score_exp2_uses_confirmed_mode_zero(){
+        let mut input=NativeResolvedScore{
+            features:NativeScoreFeatures{f10:0.0,f14:0.0,f18:0.0,f1c:0.0,
+                i20:0,i28:0,i24:0,f30:0.0,i34:0,f38:0.0},
+            coefficients:[0.0;10],bias:1.0,correction_rows:&[],
+            related_first:0.0,related_second:0.0,bonus:None,
+            mode:0,center:4.0,positive:8.0,negative:2.0,
+        };
+        assert_eq!(native_evaluate_score(&input),Some(6.0));
+        input.bias=-1.0;
+        assert_eq!(native_evaluate_score(&input),Some(3.0));
+        input.bias=0.0;
+        assert_eq!(native_evaluate_score(&input),Some(4.0));
     }
     #[test]fn native_resolved_score_composes_base_corrections_and_mode(){
         let mut input=NativeResolvedScore{
