@@ -1694,7 +1694,10 @@ def flip_input(s):
       }else{c.stick_signals.drag(sector)};
       feed_stick_history(&mut c.stick_history,signals);
       if let Some(entry)=crate::original_stick::entered(signals).filter(|_|!c.punch&&!c.kick){
-        if let Some(action)=source_diagonal_tap(entry,fight.actors[0].facing){
+        if let Some(action)=source_horizontal_double(&c.stick_history,entry,fight.actors[0].facing,
+           fight.actors[0].armor_id=="BODY_GATEKEEPER"){
+          c.roll_tap=Some(action);
+        }else if let Some(action)=source_diagonal_tap(entry,fight.actors[0].facing){
           // FrontFlip/BackFlip exclude BODY_GATEKEEPER in original Locks.
           if !matches!(action,Move::FrontFlip|Move::BackFlip)||fight.actors[0].armor_id!="BODY_GATEKEEPER"{
             c.roll_tap=Some(action);
@@ -1715,6 +1718,18 @@ fn feed_stick_history(history:&mut crate::original_key_buffer::NativeKeyHistory,
    End(s)=>history.release(s as u8),
   }
  }
+}
+/// Restricted horizontal subset of original 2key conditions. Require
+/// two newly accepted equal physical keys; a repeated Change is never
+/// a new entry. The full native snapshot matcher (including release
+/// and button combinations) is not claimed to be implemented here.
+fn source_horizontal_double(history:&crate::original_key_buffer::NativeKeyHistory,
+ sector:crate::original_stick::Sector,facing:f32,gatekeeper:bool)->Option<Move>{
+ if !sector.horizontal()||!matches!(facing,1.0|-1.0){return None}
+ let key=sector as u8;
+ if history.recent()!=[key,key]{return None}
+ let forward=matches!(sector,crate::original_stick::Sector::Right)==(facing>0.);
+ Some(if forward{Move::DoubleStepForward}else if gatekeeper{Move::DashBackwards}else{Move::BackHandflip})
 }
 /// Original moves.xml defines four distinct single diagonal Tap gestures.
 /// Convert the physical sector relative to the fighter, never the screen.
@@ -1747,6 +1762,25 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   assert!(!c.stick_history.is_pressed(3));
   for _ in 0..16{c.stick_history.advance();}
   assert!(c.stick_history.recent().is_empty());
+ }
+ #[test]fn horizontal_double_requires_two_equal_entries_and_selects_source_variant(){
+  let mut h=crate::original_key_buffer::NativeKeyHistory::default();
+  h.press(3);
+  assert_eq!(source_horizontal_double(&h,Right,1.,false),None);
+  assert!(!h.press(3));
+  assert_eq!(source_horizontal_double(&h,Right,1.,false),None);
+  h.release(3);h.press(3);
+  assert_eq!(source_horizontal_double(&h,Right,1.,false),Some(Move::DoubleStepForward));
+  assert_eq!(source_horizontal_double(&h,Right,-1.,false),Some(Move::BackHandflip));
+  assert_eq!(source_horizontal_double(&h,Right,-1.,true),Some(Move::DashBackwards));
+  assert_eq!(source_horizontal_double(&h,Right,0.,false),None);
+  h.release(3);h.press(7);
+  assert_eq!(source_horizontal_double(&h,Left,1.,false),None);
+  h.release(7);h.press(7);
+  assert_eq!(source_horizontal_double(&h,Left,-1.,true),Some(Move::DoubleStepForward));
+  assert_eq!(source_horizontal_double(&h,Left,1.,false),Some(Move::BackHandflip));
+  for _ in 0..16{h.advance();}
+  assert_eq!(source_horizontal_double(&h,Left,1.,false),None);
  }
  #[test]fn all_four_diagonals_follow_fighter_orientation(){
   for (sector,right,left) in [(UpRight,Move::FrontFlip,Move::BackFlip),(UpLeft,Move::BackFlip,Move::FrontFlip),(DownRight,Move::Roll,Move::BackRoll),(DownLeft,Move::BackRoll,Move::Roll)]{
@@ -2195,10 +2229,84 @@ fn itu_spin_animation_end(a:&Actor,enemy_reaction:Option<&str>)->Option<Move>{
 '''
 def itu_spin_timing(s):
  return rep(s,"Move::Jump|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip)",
- "Move::Jump|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown)")
+ "Move::Jump|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards)")
 def itu_spin_physics(s):
  return rep(s,"Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip)",
- "Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown)")
+ "Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards)")
+
+def horizontal_dash_physics(s):
+ # WallDash variants share a clip; never resolve these three named
+ # movements through the generic by-clip alias.
+ s=rep(s,"pub fn source_move(a:&Actor)->Option<&'static str>{",
+ "pub fn source_move(a:&Actor)->Option<&'static str>{if let Some(name)=a.anim.action.horizontal_dash_name(){return Some(name);}")
+ s=rep(s,"fn motion(a:&Actor)->Option<&'static Motion>{",
+ "fn motion(a:&Actor)->Option<&'static Motion>{if let Some(name)=a.anim.action.horizontal_dash_name(){return data().moves.get(name);}")
+ return s
+
+def horizontal_dash_core(s):
+ # Only the existing single-tick input consumer selects a new move.
+ # Keep the port's current free-action gate and source step locks.
+ s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
+ "let desired=player_control_action(c,a,lib);\n // Consume the lower-diagonal tap")
+ s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
+ "let pa=if kibo_cast{Move::Idle}else{player_control_action(&mut c,a,&lib)};")
+ return s+r'''
+/// Ordinary skeleton horizontal gestures. Wall-specific variants and
+/// full original template interruption predicates are separate stages.
+fn player_control_action(c:&mut Controls,a:&Actor,lib:&Library)->Move{
+ let desired=c.action(a.facing);
+ if desired.horizontal_dash_name().is_none(){return desired;}
+ if horizontal_dash_allowed(a,desired,lib){return desired;}
+ // Rejected double gesture must not disable ordinary held movement.
+ let pending=c.roll_tap.take();let fallback=c.action(a.facing);c.roll_tap=pending;
+ fallback
+}
+fn horizontal_dash_allowed(a:&Actor,desired:Move,lib:&Library)->bool{
+ if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
+  physics::recovering(a)||crate::boss191::titan(a)||a.reaction.is_some()||
+  a.status.native_mod_namespace.exists(crate::original_mod_namespace::TITAN_NAMESPACE,"MOD_NO_MOVE")||
+  !crate::combat_timing::may_change_free_move(a,desired){return false}
+ if desired==Move::DoubleStepForward{return true}
+ if (desired==Move::DashBackwards)!=(a.armor_id=="BODY_GATEKEEPER"){return false}
+ let Some(index)=crate::original_transition_xml::standard_node("NHeel_2")else{return false};
+ let pose=physics::current_world(a,lib);
+ let Some(heel)=pose.get(index)else{return false};
+ let (left,right)=physics::native_pair_alignment_bounds(a);
+ backward_wall_distance(heel.x,left,right,a.facing).is_some_and(|distance|distance>=51.)
+}
+fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
+ if !heel.is_finite()||!left.is_finite()||!right.is_finite()||left>right{return None}
+ match facing{1.0=>Some((heel-left).abs()),-1.0=>Some((right-heel).abs()),_=>None}
+}
+#[cfg(test)]mod source_horizontal_dash_tests{
+ use super::*;
+ #[test]fn original_back_wall_distance_both_facings(){
+  assert_eq!(backward_wall_distance(-249.,-300.,300.,1.),Some(51.));
+  assert_eq!(backward_wall_distance(249.,-300.,300.,-1.),Some(51.));
+  assert_eq!(backward_wall_distance(-250.,-300.,300.,1.),Some(50.));
+  assert_eq!(backward_wall_distance(250.,-300.,300.,-1.),Some(50.));
+  assert_eq!(backward_wall_distance(0.,-300.,300.,0.),None);
+ }
+ #[test]fn exact_source_dash_names_and_clips_have_original_clock(){
+  use crate::assets::ClipDb;
+  let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for (m,name,clip,frames) in [
+    (Move::DoubleStepForward,"DoubleStepForward","double_step_forward",17),
+    (Move::BackHandflip,"BackHandflip","back_handflip",34),
+    (Move::DashBackwards,"DashBackwards","dash_backwards",17)]{
+   let mut a=Actor::new(0.,1.,Weapon::Fists);a.anim.set(m);
+   assert!(!m.free()&&!m.attack());
+   assert_eq!(a.clip(),clip);assert_eq!(physics::source_move(&a),Some(name));
+   assert_eq!(lib.db.clips[clip].frames.len(),frames);
+   assert!(physics::attacks(&a).is_empty());
+   let window=crate::combat_timing::window(&a,&lib).expect("exact source movement timing");
+   a.anim.begin_source(window);
+   assert!(a.anim.source_clock().is_some());
+  }
+ }
+}
+'''
 
 def itu_rendering(s):
  s=rep(s,"let depth=pose.iter().take(19).any(|p|(p.z-pose[18].z).abs()>0.001);",
@@ -2411,12 +2519,18 @@ pub(crate) fn render_home_projectiles(
  return s
 
 def animation(s):
- s=rep(s,"Double, Super }","Double, Super, DoubleSweep, DoubleJumpKick, TwoFootJumpKick, ElbowStrike, BackFlipKick, FrontFlip, BackFlip, ItuSpinCooldown, ItuSpinFollow }")
+ s=rep(s,"Double, Super }","Double, Super, DoubleSweep, DoubleJumpKick, TwoFootJumpKick, ElbowStrike, BackFlipKick, FrontFlip, BackFlip, ItuSpinCooldown, ItuSpinFollow, DoubleStepForward, BackHandflip, DashBackwards }")
  s=rep(s,"Self::Spin|Self::Double|Self::Super)}","Self::Spin|Self::Double|Self::Super|Self::ItuSpinFollow)}")
  s=rep(s,"Self::HighKick|Self::JumpKick)}","Self::HighKick|Self::JumpKick|Self::DoubleSweep|Self::DoubleJumpKick|Self::TwoFootJumpKick|Self::ElbowStrike|Self::BackFlipKick)}")
- s=rep(s,"use Move::*;match (self,w.armed()) {","use Move::*;match (self,w.armed()) {\n            (DoubleSweep,_)=>\"double_sweep\",(DoubleJumpKick,_)=>\"double_jump_kick\",(TwoFootJumpKick,_)=>\"two_foot_jump_kick\",(ElbowStrike,_)=>\"elbow_strike\",(BackFlipKick,_)=>\"back_flip_kick\",(FrontFlip,_)=>\"front_flip\",(BackFlip,_)=>\"back_flip\",(ItuSpinCooldown,_)=>\"laido_katana_spinning_slash_1\",(ItuSpinFollow,_)=>\"laido_katana_spinning_slash_2\",")
+ s=rep(s,"use Move::*;match (self,w.armed()) {","use Move::*;match (self,w.armed()) {\n            (DoubleSweep,_)=>\"double_sweep\",(DoubleJumpKick,_)=>\"double_jump_kick\",(TwoFootJumpKick,_)=>\"two_foot_jump_kick\",(ElbowStrike,_)=>\"elbow_strike\",(BackFlipKick,_)=>\"back_flip_kick\",(FrontFlip,_)=>\"front_flip\",(BackFlip,_)=>\"back_flip\",(ItuSpinCooldown,_)=>\"laido_katana_spinning_slash_1\",(ItuSpinFollow,_)=>\"laido_katana_spinning_slash_2\",(DoubleStepForward,_)=>\"double_step_forward\",(BackHandflip,_)=>\"back_handflip\",(DashBackwards,_)=>\"dash_backwards\",")
  return s+r'''
 impl Move{
+ pub(crate) fn horizontal_dash_name(self)->Option<&'static str>{
+  match self{
+   Self::DoubleStepForward=>Some("DoubleStepForward"),Self::BackHandflip=>Some("BackHandflip"),
+   Self::DashBackwards=>Some("DashBackwards"),_=>None,
+  }
+ }
  pub(crate) const DISCIPLE_ATTACKS:[Self;5]=[Self::DoubleSweep,Self::DoubleJumpKick,Self::TwoFootJumpKick,Self::ElbowStrike,Self::BackFlipKick];
  pub(crate) fn disciple_name(self)->Option<&'static str>{
   match self{
@@ -3272,13 +3386,13 @@ def apply(root):
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
  out["src/input.rs"]=flip_input(out["src/input.rs"])
  out["src/combat_timing.rs"]=itu_spin_timing(flip_timing((root/"src/combat_timing.rs").read_text(encoding="utf-8")))
- out["src/core.rs"]=itu_spin_core(out["src/core.rs"])
+ out["src/core.rs"]=horizontal_dash_core(itu_spin_core(out["src/core.rs"]))
  # Advance observational native history once beside each fixed-tick
  # consumer in bag practice and two-fighter combat, never in render input.
  # These two existing tap-consumption points are mutually exclusive.
  assert out["src/core.rs"].count("c.roll_tap=None;")==2
  out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;let _=c.stick_history.advance();")
- out["src/physics.rs"]=itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8")))))
+ out["src/physics.rs"]=horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))
  out["src/original_regular_transition.rs"]=itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8"))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")

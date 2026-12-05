@@ -90,6 +90,19 @@ for name,key in NAMES.items():
         assert int(move.get("FirstFrame"))==(5 if direction=="Forward" else 3)
         assert move.get("MidFrames")=="2" and move.get("Priority")=="20"
         assert all(len(p)==67 for p in frames)
+        assert move.get("MirrorNode")=="NHeel_1"
+        align=move.find("Align")
+        assert align is not None and align.attrib=={"Axis":"X|Z"}
+        assert align.find("Pivot").attrib=={"Object":"Nodes","Part":"NHeel_2"}
+        assert align.find("Position").attrib=={"Player":"Me","Object":"Pivot"}
+        if direction=="Back":
+            distance=move.find("./Conditions/Distance")
+            assert distance.attrib=={"Min":"51","Axis":"X"}
+            assert distance.find("From").attrib=={"Player":"Me","Object":"Wall","Part":"Back"}
+            assert distance.find("To").attrib=={"Player":"Me","Object":"Nodes","Part":"NHeel_2"}
+            armors=move.findall("./Locks//Item[@Type='Armor']")
+            assert len(armors)==1 and armors[0].get("Name")=="BODY_GATEKEEPER"
+            assert armors[0].get("Not","0")==("1" if name=="BackHandflip" else "0")
         valid={m.get("Name") for m in xml if Path(m.get("FileName","")).stem.lower()==key}
         if key in phys["by_clip"]:assert phys["by_clip"][key] in valid,(key,phys["by_clip"][key])
         else:phys["by_clip"][key]=name
