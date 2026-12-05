@@ -496,16 +496,19 @@ emit("KEY_XML_LITERAL_SCOPE",{"resolved":literal_results,"missing":[v for v in l
 # IL2CPP names can be obfuscated; the original progress XML literals and
 # exact event-like names are a more useful first cross-reference than names
 # of guessed classes. A literal reference is evidence of a candidate only.
-def audit_player_perk_acquisition():
+def audit_player_perk_acquisition(transition=False):
     exact={"perktree","characterprogress","characterprogress.xml","perks",
            "perk_double_sweep","perk_double_jump_kick","perk_two_foot_jump_kick",
            "perk_elbow_strike","perk_back_flip_kick"}
     event_pattern=re.compile(r"(?i)(?:perk|talent).{0,24}(?:acquir|unlock|learn|select|grant|add|purchase|choose|obtain)|(?:acquir|unlock|learn|select|grant|add|purchase|choose|obtain).{0,24}(?:perk|talent)")
+    if transition:
+        exact={"frameshift","transitions","transition"}
+    prefix="TRANSITION_FRAME" if transition else "PERK_ACQUISITION"
     def relevant(value):
-        return value.lower() in exact or bool(event_pattern.search(value))
+        return value.lower() in exact or (not transition and bool(event_pattern.search(value)))
     usage={address:value for address,value in script_strings.items()
            if len(value)<=128 and relevant(value)}
-    emit("PERK_ACQUISITION_LITERAL_TARGETS",{"count":len(usage),
+    emit(prefix+"_LITERAL_TARGETS",{"count":len(usage),
          "rows":[{"address":hex(a),"value":v} for a,v in sorted(usage.items())][:100]})
     # Recover direct GOT indirections, both RELA and raw file-backed values.
     slots=defaultdict(set)
@@ -554,13 +557,13 @@ def audit_player_perk_acquisition():
                         hits[value].append({"pc":hex(site),"adrp":hex(pc),
                              "slot":hex(address),"owner":hex(owner),"metadata":methods[owner]})
     for value in sorted(set(usage.values())):
-        emit("PERK_ACQUISITION_XREF",{"value":value,"count":counts[value],
+        emit(prefix+"_XREF",{"value":value,"count":counts[value],
              "sites":hits[value]})
     # Prefer the rare and specific progress/event literals, not generic
     # Perks references in the combat enchantment and lock interpreters.
     candidates=defaultdict(set)
     for value,sites in hits.items():
-        if value.lower()=="perks":continue
+        if value.lower()==("transition" if transition else "perks"):continue
         for site in sites:
             candidates[int(site["owner"],16)].add(value)
     ranked=sorted(candidates,key=lambda a:(-len(candidates[a]),
@@ -568,11 +571,15 @@ def audit_player_perk_acquisition():
     for address in ranked[:12]:
         record=body(address)
         if record:
-            emit("PERK_ACQUISITION_CANDIDATE_BODY",dict(record,literals=sorted(candidates[address])))
-    emit("PERK_ACQUISITION_SCOPE",{"candidate_methods":len(ranked),"body_limit":12,
+            emit(prefix+"_CANDIDATE_BODY",dict(record,literals=sorted(candidates[address])))
+    emit(prefix+"_SCOPE",{"candidate_methods":len(ranked),"body_limit":12,
          "producer_verified":False})
 
 audit_player_perk_acquisition()
+
+# Trace the native XML FrameShift parser and transition-list producers.
+# The literal xrefs identify candidate methods, not the meaning of zero.
+audit_player_perk_acquisition(transition=True)
 
 # Follow the direct data calls from the byte-pinned ProfileScene coroutine.
 perk_pins={
