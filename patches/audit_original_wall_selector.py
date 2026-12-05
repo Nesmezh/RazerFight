@@ -1481,6 +1481,73 @@ emit("PRIORITY_EVENT_TRACE_SCOPE",{"methods_scanned":event_scan_count,
      "event_signature_methods":len(event_methods),"event_class_methods":len(event_roots),
      "offset_store_candidates":event_write_count,"receiver_type_verified":False,
      "event_lifecycle_verified":False,"player_selection_verified":False})
+# The previous audit found the event producer by its direct constructor
+# call. Read its entire body, including negative-offset stores through
+# adjusted pointers that a literal +0x28 search cannot detect.
+for addr in (0x346d1bc,0x3498200):
+    record=body(addr)
+    assert record,hex(addr)
+    emit("PRIORITY_EVENT_PRODUCER_BODY",record)
+# Find exact direct calls to the event producer, including tail calls.
+# Restrict the search to this single target; do not infer indirect edges.
+event_producer_target=0x346d1bc
+event_producer_sites=[]
+for j,addr in enumerate(starts[:-1]):
+    size=starts[j+1]-addr
+    if not 0<size<=131072 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    for i,(word,) in enumerate(struct.iter_unpack("<I",raw)):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=addr+i*4
+        if pc+imm*4!=event_producer_target:continue
+        event_producer_sites.append((addr,pc))
+        if len(event_producer_sites)<=40:
+            lo=max(addr,pc-64)
+            hi=min(addr+size,pc+12)
+            emit("PRIORITY_EVENT_PRODUCER_CALLER",{"owner":hex(addr),"pc":hex(pc),
+                 "metadata":methods[addr],"instructions":[
+                     f"{op.address:#x}: {op.mnemonic} {op.op_str}"
+                     for op in cs.disasm(raw[lo-addr:hi-addr],lo)]})
+emit("PRIORITY_EVENT_PRODUCER_SCOPE",{"direct_sites":len(event_producer_sites),
+     "indirect_sites_resolved":False,"event_lifecycle_verified":False})
+# Pin the additional-handler compaction and selector index semantics.
+extra_handler=body(0x346f4a0)
+dependency_test=body(0x33f3068)
+extra_index=body(0x346fab4)
+assert extra_handler and extra_handler["sha256"]=="e13f775f3aaa78dd33885ad778f4bd09715e282e65ea50272149aa6b7e7100f1"
+assert dependency_test and dependency_test["sha256"]=="da78c88cfe9b189467107873add58b50666c9c49c1bc0cb92f3b53a8244b3ac9"
+assert extra_index and extra_index["sha256"]=="ba93d88352a1c33ea45d09c67640e79660ac0cd5713038412d8bca65ce12174d"
+for instruction in ("0x346f5d0: ldr x25, [x8, #0x160]",
+                    "0x346f618: bl #0x33f3068",
+                    "0x346f61c: tbnz w0, #0, #0x346f5f0",
+                    "0x346f65c: bl #0x26636a4",
+                    "0x346f660: add w22, w22, #1",
+                    "0x346f6e4: bl #0x1e9d26c",
+                    "0x346f7b8: bl #0x33ee010",
+                    "0x346f818: bl #0x346fab4",
+                    "0x346f81c: cbz x0, #0x346f9b8",
+                    "0x346f8c0: bl #0x330c0f4",
+                    "0x346f9a8: mov w3, #1",
+                    "0x346f9b4: bl #0x346ea3c"):
+    assert instruction in extra_handler["instructions"],instruction
+for instruction in ("0x33f30d4: cmp x0, x19",
+                    "0x33f30d8: b.eq #0x33f30ec",
+                    "0x33f30f8: cset w0, ge"):
+    assert instruction in dependency_test["instructions"],instruction
+for instruction in ("0x346fc68: bl #0x302b188",
+                    "0x346fc74: tbnz w1, #0x1f, #0x346fc9c",
+                    "0x346fc7c: b.ge #0x346fc9c",
+                    "0x346fc90: bl #0x2663650"):
+    assert instruction in extra_index["instructions"],instruction
+emit("PRIORITY_ADDITIONAL_HANDLER_VERIFIED",{
+    "dependency_field":"0x160","dependency_membership":"pointer identity",
+    "dependency_compaction":"in-place stable prefix, then truncate",
+    "conditions_rechecked":True,"selector_index":"signed, bounds checked",
+    "selector":"0x302b188","second_pass":True,
+    "player_selection_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
