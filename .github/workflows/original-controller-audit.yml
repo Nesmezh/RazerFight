@@ -164,6 +164,55 @@ jobs:
                       calls.append({"pc":hex(op.address),"target":hex(target),"metadata":rows.get(target,[])})
               emit("NATIVE_METHOD",{"address":hex(a),"metadata":rows[a],"size":size,"sha256":sha(raw),"calls":calls,"instructions":[f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in ins] if any(c=="Stick" for c,_ in rows[a]) else []})
           emit("NATIVE_METHOD_COUNT",len(chosen))
+          # The public Stick delegates carry an obfuscated event type.
+          # Inspect actual consumers, not a name-based guess at KeyBuffer.
+          event_type="KKNBFJDJBFH"
+          direction_type="NDPELCOAPFH"
+          dump=(p/"dump/dump.cs").read_text(encoding="utf-8")
+          for type_name in (event_type,direction_type):
+              match=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+type_name+r"\b[^\n]*\n\{",dump)
+              if match:
+                  end=dump.find("\n}",match.end())
+                  if end>=0:emit("EVENT_TYPE",{"name":type_name,"declaration":dump[match.start():end+2][:16000]})
+          subscribers=[a for a in starts if any(c!="Stick" and re.search(r"\b"+event_type+r"\b",sig) for c,sig in rows[a])]
+          assert subscribers,"No original Stick event consumers found"
+          emit("EVENT_CONSUMERS", [{"address":hex(a),"metadata":rows[a]} for a in subscribers])
+          # Bounded disassembly of event consumers and one-hop callees;
+          # the remaining native timeout/sequence rules must be verified
+          # from these instructions before enabling double-tap dispatch.
+          def method_body(a):
+              i=bisect.bisect_right(starts,a)
+              if i>=len(starts):return None
+              size=min(starts[i]-a,4096);size-=size%4
+              raw=region(a,size)
+              if not raw:return None
+              ins=list(cs.disasm(raw,a))
+              calls=[]
+              for op in ins:
+                  if op.mnemonic in ("b","bl") and op.op_str.startswith("#0x"):
+                      target=int(op.op_str[1:],16)
+                      calls.append({"pc":hex(op.address),"target":hex(target),"metadata":rows.get(target,[])})
+              return {"address":hex(a),"metadata":rows[a],"size":size,"sha256":sha(raw),"calls":calls,
+                      "instructions":[f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in ins]}
+          # Exclude trivial delegate wrappers and Unity framework helpers
+          # only in the detailed output; all identities remain reported.
+          def gameplay(a):
+              return any(not re.search(r"^(Action|Func|Unity|System|MulticastDelegate|Delegate)",c) and not re.search(r"\b(?:add_|remove_|Invoke|BeginInvoke|EndInvoke)\w*\(",s) for c,s in rows[a])
+          candidates=[a for a in subscribers if gameplay(a)]
+          emit("EVENT_GAMEPLAY_CANDIDATES",[{"address":hex(a),"metadata":rows[a]} for a in candidates])
+          callees=set()
+          for a in candidates[:36]:
+              body=method_body(a)
+              if not body:continue
+              emit("EVENT_CONSUMER_BODY",body)
+              for call in body["calls"]:
+                  addr=int(call["target"],16)
+                  if addr in rows and gameplay(addr) and addr not in subscribers:callees.add(addr)
+          emit("EVENT_CALLEES",[{"address":hex(a),"metadata":rows[a]} for a in sorted(callees)])
+          for a in sorted(callees)[:48]:
+              body=method_body(a)
+              if body:emit("EVENT_CALLEE_BODY",body)
+          emit("EVENT_AUDIT_SCOPE",{"consumers":len(subscribers),"gameplay_candidates":len(candidates),"consumer_bodies_limit":36,"callee_bodies_limit":48,"native_tap_timeout_verified":False})
           print("RF_CONTROL_AUDIT_COMPLETE: APK evidence, not a runtime parity claim")
           PY
       - name: Remove original APK from runner

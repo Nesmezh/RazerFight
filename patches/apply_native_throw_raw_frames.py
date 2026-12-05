@@ -33,7 +33,8 @@ for move in move_rows:
 # Reuse the exact same original native binary parser for disciple clips.
 # The default throw invocation is unchanged.
 disciple="--disciple" in sys.argv
-required_names=("DoubleSweep","DoubleJumpKick","TwoFootJumpKick","ElbowStrike","BackFlipKick","FrontFlip","BackFlip") if disciple else ("ThrowForward","ThrowThroughTheBack","ThrowSuplex","TitanThrowForward")
+# The joystick uses distinct source movements, not accelerated ordinary steps.
+required_names=("DoubleSweep","DoubleJumpKick","TwoFootJumpKick","ElbowStrike","BackFlipKick","FrontFlip","BackFlip","DoubleStepForward","BackHandflip","DashBackwards") if disciple else ("ThrowForward","ThrowThroughTheBack","ThrowSuplex","TitanThrowForward")
 raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
 report_name="native_disciple_raw_frame_report.json" if disciple else "native_throw_raw_frame_report.json"
 clips={}
