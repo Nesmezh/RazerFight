@@ -2933,9 +2933,9 @@ pub fn guard(a:&Actor,attacker:&Actor)->bool{''')
 def wall_intervals_core(s):
  # Only a fresh source-selected, different wall movement may interrupt
  # another wall move after both locks. Ordinary actions are unchanged.
- s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
+ s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some()||desired==Move::DoubleSweep{desired}else{crate::equipment::resolve(a,desired)};")
  s=rep(s,"}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}",
- r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a)))&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}''')
+ r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a)))&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}''')
  # Reject melee contacts before consuming the attack interval's hit mask.
  # Projectile producers have separate lifecycle semantics; do not destroy
  # a projectile merely because a target is currently evading.
@@ -3009,14 +3009,59 @@ def horizontal_dash_core(s):
  }
 /// Fixed-tick candidate stage of the live player selector. No event is
 /// re-read from the mutable history or replayed on the next simulation tick.
-/// This does not yet admit a new animation: the global native selector,
-/// inherited membership and acquisition-event producer are still missing.
+/// Only the narrow DoubleSweep bridge below admits an animation; the
+/// global native selector and inherited membership remain separate work.
 fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>){
  let events=std::mem::take(&mut c.native_advanced_events);
  c.native_advanced_candidates=events.into_iter().map(|event|{
   let candidates=source_player_advanced_candidates(&event,a,b,round_is_fight);
   (event,candidates)
  }).collect();
+}
+/// Rank recovered candidates without manufacturing a tie-break. Repeated
+/// snapshots of the same identity do not create a second move identity.
+fn unique_advanced_winner(batch:&[(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)])
+ ->Option<crate::original_key_buffer::AdvancedAttack>{
+ let mut best:Option<crate::original_key_buffer::AdvancedAttack>=None;
+ let mut tied=false;
+ for (_,candidates) in batch{
+  for &candidate in candidates.as_ref()?{
+   match best{
+    None=>{best=Some(candidate);tied=false;}
+    Some(old) if candidate.source_priority()>old.source_priority()=>{best=Some(candidate);tied=false;}
+    Some(old) if candidate.source_priority()==old.source_priority()&&candidate!=old=>{tied=true;}
+    _=>{}
+   }
+  }
+ }
+ if tied{None}else{best}
+}
+/// A double tap may arrive after the ordinary first low kick has started.
+/// Permit only that narrow predecessor using the real reported source
+/// animation and local XML locks. Other non-free moves and restarts stay
+/// blocked until inherited template admission has been recovered.
+fn source_double_sweep_interruptible(a:&Actor)->bool{
+ if a.anim.action!=Move::LowKick||!a.source_move_perks.iter().any(|id|id=="PERK_DOUBLE_SWEEP")||
+  a.source_skeleton_compatible!=Some(true)||a.armor_id=="BODY_GATEKEEPER"||
+  a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return false}
+ let Some(state)=physics::source_live_local_animation(a)else{return false};
+ !state.uninterrupt&&!state.tags.contains(&"Physical")&&
+  (!state.semi_uninterrupt||((state.tags.contains(&"1key")||state.tags.contains(&"2key"))&&state.tags.contains(&"Down")))
+}
+fn source_player_double_sweep(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+ use crate::original_key_buffer::AdvancedAttack;
+ if c.punch||c.double||c.super_attack||c.grab||c.magic||c.ranged||c.wall_tap.is_some()||
+  !(a.anim.action.free()||source_double_sweep_interruptible(a))||
+  a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
+  crate::boss191::titan(a)||!crate::combat_timing::may_change_free_move(a,Move::DoubleSweep){return None}
+ let winner=unique_advanced_winner(&c.native_advanced_candidates)?;
+ if winner!=AdvancedAttack::DoubleSweep||winner.source_priority()!=130||
+  crate::original_training_descriptors::owned_source_move_priority(&a.source_move_perks,winner.source_name())!=Some(130){return None}
+ // Existing source clip and regular clock are mandatory, not a fallback
+ // to an ordinary kick or an animation synthesized by the port.
+ if !lib.db.clips.contains_key("double_sweep")||
+  crate::original_regular_transition::spec("DoubleSweep","double_sweep").is_none(){return None}
+ Some(Move::DoubleSweep)
 }
 /// Ordinary skeleton horizontal gestures. Wall-specific variants and
 /// full original template interruption predicates are separate stages.
@@ -3026,6 +3071,7 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  // Preserve each event's candidate set separately, including unresolved
  // context, instead of selecting among incomplete competing move families.
  refresh_player_advanced_candidates(c,a,b,round_is_fight);
+ if let Some(action)=source_player_double_sweep(c,a,lib){return action}
  let desired=c.action(a.facing);
  let tap=c.wall_tap.take();
  if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged{
@@ -3125,6 +3171,58 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     snapshot:Snapshot{recent:vec![10,10],held:vec![5],..Default::default()}};
   assert!(source_live_advanced_candidates(&e,&a,None,&["PERK_DOUBLE_SWEEP"],Some(true),Some(true)).is_none());
   assert!(source_live_advanced_candidates(&e,&a,None,&[],None,None).is_none());
+ }
+ #[test]fn double_sweep_unique_priority_does_not_invent_a_tie_break(){
+  use crate::original_key_buffer::{AdvancedAttack::*,KeyEvent,KeyEventKind,Snapshot};
+  let event=KeyEvent{kind:KeyEventKind::Pressed,key:10,snapshot:Snapshot::default()};
+  let batch=|v:Vec<_>|vec![(event.clone(),Some(v))];
+  assert_eq!(unique_advanced_winner(&batch(vec![ElbowStrike,DoubleSweep])),Some(DoubleSweep));
+  assert_eq!(unique_advanced_winner(&batch(vec![DoubleSweep,DoubleSweep])),Some(DoubleSweep));
+  assert_eq!(unique_advanced_winner(&batch(vec![DoubleSweep,DoubleJumpKick])),None);
+  assert_eq!(unique_advanced_winner(&[(event,None)]),None);
+ }
+ #[test]fn double_sweep_live_selector_starts_original_clip_only_with_owned_perk(){
+  use crate::assets::ClipDb;
+  use crate::original_key_buffer::{NativeKeyHistory,AdvancedAttack};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for sign in [1.,-1.]{
+   let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+   crate::equipment::equip(&mut a,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+   a.source_skeleton_compatible=Some(true);
+   a.source_move_perks=vec!["PERK_DOUBLE_SWEEP".into()];
+   let mut h=NativeKeyHistory::default();
+   h.press_event(5);let first=h.press_event(10).unwrap();
+   h.release_event(10);let second=h.press_event(10).unwrap();
+   // Locate a genuine reported source frame, not an invented Idle context.
+   let mut ready=false;
+   for _ in 0..180{
+    animate(&mut a,Move::Idle,&lib);
+    physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    if source_player_advanced_candidates(&second,&a,None,Some(true)).is_some_and(|v|v==[AdvancedAttack::DoubleSweep])&&
+       crate::combat_timing::may_change_free_move(&a,Move::DoubleSweep){ready=true;break}
+   }
+   assert!(ready,"no eligible live source idle frame");
+   let mut c=Controls::default();c.kick=true;
+   c.native_advanced_events.push(first);
+   assert_ne!(player_control_action(&mut c,&a,None,Some(true),&lib),Move::DoubleSweep);
+   a.source_move_perks.clear();
+   c.native_advanced_events.push(second.clone());
+   assert_ne!(player_control_action(&mut c,&a,None,Some(true),&lib),Move::DoubleSweep);
+   a.source_move_perks.push("PERK_DOUBLE_SWEEP".into());
+   c.native_advanced_events.push(second);
+   let action=player_control_action(&mut c,&a,None,Some(true),&lib);
+   assert_eq!(action,Move::DoubleSweep);
+   assert!(c.native_advanced_events.is_empty());
+   animate(&mut a,action,&lib);
+   assert_eq!(a.anim.action,Move::DoubleSweep);
+   assert_eq!(a.clip(),"double_sweep");
+   assert_eq!(physics::source_move(&a),Some("DoubleSweep"));
+   assert!(a.anim.source_clock().is_some());
+   assert_ne!(player_control_action(&mut c,&a,None,Some(true),&lib),Move::DoubleSweep);
+  }
  }
  #[test]fn source_wall_gestures_are_player_relative_and_require_double_entry(){
   use crate::original_stick::Sector::*;
