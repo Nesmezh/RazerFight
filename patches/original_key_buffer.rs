@@ -197,6 +197,44 @@ pub struct KeyEvent {
     pub key:u8,
     pub snapshot:Snapshot,
 }
+/// Key-only candidates verified against original moves.xml by audit
+/// 47561431124. The exact equipment, perk and interval rules still
+/// belong to the move selector, not to the physical key adapter.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum DirectionalAttack { Upper, Low, Spin, Heavy, FrontKick }
+pub fn source_directional_attack(event:&KeyEvent,facing:i32)->Option<DirectionalAttack>{
+    if event.kind!=KeyEventKind::Pressed||!matches!(facing,1|-1){return None}
+    let candidates:&[(&str,DirectionalAttack)]=match event.key{
+        9=>&[("Up",DirectionalAttack::Upper),("Down",DirectionalAttack::Low),
+            ("Back",DirectionalAttack::Spin),("Forward",DirectionalAttack::Heavy)],
+        10=>&[("Forward",DirectionalAttack::FrontKick)],
+        _=>return None,
+    };
+    let button=if event.key==9{"Punch"}else{"Kick"};
+    let mut matched=candidates.iter().filter(|(direction,_)|
+        KeyCondition::from_xml_keys(&[(button,"Tap"),(*direction,"Hold")],false)
+          .matches_context(&event.snapshot,false,facing,true));
+    let (_,action)=matched.next()?;
+    // Do not invent a tie-break for conflicting held directions.
+    if matched.next().is_some(){None}else{Some(*action)}
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum AdvancedAttack { DoubleSweep, DoubleJumpKick, TwoFootJumpKick, ElbowStrike, BackFlipKick }
+/// These five original clips are imported already. Return every matching
+/// key candidate; do not grant the perks or bypass native move locks.
+pub fn source_advanced_attack_candidates(event:&KeyEvent,facing:i32)->Vec<AdvancedAttack>{
+    if event.kind!=KeyEventKind::Pressed||!matches!(facing,1|-1){return Vec::new()}
+    let rules:&[(u8,&[(&str,&str)],AdvancedAttack)]=&[
+        (10,&[("Kick","Tap"),("Kick","Tap"),("Down","Hold")],AdvancedAttack::DoubleSweep),
+        (10,&[("Kick","Tap"),("Kick","Tap"),("Up","Hold")],AdvancedAttack::DoubleJumpKick),
+        (10,&[("Kick","Tap"),("Kick","Tap"),("Down-Forward","Hold")],AdvancedAttack::TwoFootJumpKick),
+        (9,&[("Punch","Tap"),("Down-Back","Hold")],AdvancedAttack::ElbowStrike),
+        (10,&[("Kick","Tap"),("Kick","Tap"),("Up-Back","Hold")],AdvancedAttack::BackFlipKick),
+    ];
+    rules.iter().filter_map(|(key,keys,action)|
+        (*key==event.key&&KeyCondition::from_xml_keys(keys,false)
+            .matches_context(&event.snapshot,false,facing,true)).then_some(*action)).collect()
+}
 /// Source Keys for ordinary double slash and forward super slash,
 /// verified by audit 47561431124. These are key candidates only;
 /// the actor/weapon/interval selector is not replaced by this function.
@@ -548,6 +586,49 @@ mod tests {
         assert_eq!(frozen.held,&[3,7]);
         assert!(b.press(7));
         assert_eq!(b.read_snapshot().recent,&[7]);
+    }
+    #[test]
+    fn directional_attack_uses_exact_held_sector_and_facing(){
+        for (physical,facing,expected) in [
+            (1,1,DirectionalAttack::Upper),(5,-1,DirectionalAttack::Low),
+            (3,1,DirectionalAttack::Heavy),(7,-1,DirectionalAttack::Heavy),
+            (7,1,DirectionalAttack::Spin),(3,-1,DirectionalAttack::Spin)]{
+            let mut h=NativeKeyHistory::default();h.press_event(physical);
+            let e=h.press_event(9).unwrap();
+            assert_eq!(source_directional_attack(&e,facing),Some(expected));
+        }
+        let mut h=NativeKeyHistory::default();h.press_event(3);
+        let e=h.press_event(10).unwrap();
+        assert_eq!(source_directional_attack(&e,1),Some(DirectionalAttack::FrontKick));
+        assert_eq!(source_directional_attack(&e,-1),None);
+        let mut h=NativeKeyHistory::default();h.press_event(2);
+        let e=h.press_event(9).unwrap();
+        assert_eq!(source_directional_attack(&e,1),None);
+        let e=KeyEvent{kind:KeyEventKind::Pressed,key:9,snapshot:Snapshot{recent:vec![9],held:vec![1,3],..Snapshot::default()}};
+        assert_eq!(source_directional_attack(&e,1),None);
+    }
+    #[test]
+    fn advanced_attack_keys_preserve_diagonals_and_double_taps(){
+        for (direction,key,expected) in [(5,10,AdvancedAttack::DoubleSweep),
+            (1,10,AdvancedAttack::DoubleJumpKick),(4,10,AdvancedAttack::TwoFootJumpKick),
+            (6,9,AdvancedAttack::ElbowStrike),(8,10,AdvancedAttack::BackFlipKick)]{
+            for facing in [1,-1]{
+                let mut h=NativeKeyHistory::default();
+                h.press_event(snapshot_direction(direction,facing<0));
+                let first=h.press_event(key).unwrap();
+                if key==9{
+                    assert_eq!(source_advanced_attack_candidates(&first,facing),[expected]);
+                }else{
+                    assert!(source_advanced_attack_candidates(&first,facing).is_empty());
+                    assert!(h.press_event(key).is_none());
+                    h.release_event(key);
+                    let second=h.press_event(key).unwrap();
+                    assert_eq!(source_advanced_attack_candidates(&second,facing),[expected]);
+                }
+            }
+        }
+        let e=KeyEvent{kind:KeyEventKind::Released,key:10,snapshot:Snapshot{recent:vec![10,10],held:vec![5],..Snapshot::default()}};
+        assert!(source_advanced_attack_candidates(&e,1).is_empty());
     }
     #[test]
     fn source_punch_sequence_requires_two_accepted_taps_and_forward_hold(){

@@ -129,6 +129,21 @@ for name,key in NAMES.items():
 # is validated against this APK-derived XML before it is compiled.
 import xml.etree.ElementTree as ET
 xml=ET.parse(R/"source_data/config/animations/moves.xml").getroot().find("Moves")
+# Validate the actual advanced Keys groups separately from their imported
+# frame buffers; the perk/other predicates remain authoritative.
+advanced_keys={
+ "DoubleSweep":[("Kick","Tap"),("Kick","Tap"),("Down","Hold")],
+ "DoubleJumpKick":[("Kick","Tap"),("Kick","Tap"),("Up","Hold")],
+ "TwoFootJumpKick":[("Kick","Tap"),("Kick","Tap"),("Down-Forward","Hold")],
+ "ElbowStrike":[("Punch","Tap"),("Down-Back","Hold")],
+ "BackFlipKick":[("Kick","Tap"),("Kick","Tap"),("Up-Back","Hold")],
+}
+for name,expected in advanced_keys.items():
+    rows=[m for m in xml if m.get("Name")==name]
+    assert len(rows)==1,name
+    groups=[[(k.get("Type"),k.get("PressType")) for k in g.findall("Key")]
+            for g in rows[0].findall("./Conditions//Keys")]
+    assert groups==[expected],(name,groups)
 wall_specs=[
  ("WallJump_50","wall_jump_4",None,100,-50,17),
  ("WallJump_100","wall_jump_2",100,150,-125,17),

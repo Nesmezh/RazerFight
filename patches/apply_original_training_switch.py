@@ -1681,7 +1681,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
@@ -1740,6 +1740,14 @@ def flip_input(s):
       &&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){
       c.grab=true;
     }
+    // Verified cardinal candidates map to existing port actions only.
+    // Keep the existing attack priority and consume once on a fixed tick.
+    if matches!(facing,1.0|-1.0){
+      if let Some(action)=combat_events.iter().filter_map(|event|
+         source_directional_move(event,facing as i32)).min_by_key(|m|if *m==Move::Kick{1}else{0}){
+        c.native_directional_attack=Some(action);
+      }
+    }
     if !c.double||keys.just_pressed(KeyCode::KeyL){c.native_punch_sequence=None;}
     if matches!(facing,1.0|-1.0){
       for event in &combat_events{
@@ -1753,7 +1761,19 @@ def flip_input(s):
  # as a source of physical Punch double commands.
  s=rep(s,"if c.punch&&!c.last_punch{if c.has_punched&&c.since_punch<0.3{c.double=true;}c.has_punched=true;c.since_punch=0.;}","if c.punch&&!c.last_punch{c.has_punched=true;c.since_punch=0.;}")
  s=rep(s,"else if self.double{if forward{Move::Super}else{Move::Double}}","else if self.double{match self.native_punch_sequence{Some(crate::original_key_buffer::PunchSequence::ForwardSuper)=>Move::Super,Some(crate::original_key_buffer::PunchSequence::Double)=>Move::Double,None=>if forward{Move::Super}else{Move::Double}}}")
+ # Apply the verified event-time directional choice only to its own
+ # existing button branch. The still-held fallback remains until the
+ # complete actor-specific selector and command queue are recovered.
+ s=rep(s,"else if self.punch {if self.up","else if self.punch {if let Some(action)=self.native_directional_attack.filter(|m|matches!(m,Move::Upper|Move::Low|Move::Spin|Move::Heavy)){action}else if self.up")
+ s=rep(s,"else if self.kick{if self.up","else if self.kick{if self.native_directional_attack==Some(Move::Kick){Move::Kick}else if self.up")
  return s+r'''
+/// Existing cardinal move mapping; no approximate diagonal clip aliases.
+fn source_directional_move(event:&crate::original_key_buffer::KeyEvent,facing:i32)->Option<Move>{
+ use crate::original_key_buffer::DirectionalAttack::*;
+ Some(match crate::original_key_buffer::source_directional_attack(event,facing)?{
+   Upper=>Move::Upper,Low=>Move::Low,Spin=>Move::Spin,Heavy=>Move::Heavy,FrontKick=>Move::Kick,
+ })
+}
 /// Feed physical combat-button edges into the same history as Stick.
 fn feed_combat_history(c:&mut Controls,down:[bool;4])->Vec<crate::original_key_buffer::KeyEvent>{
  c.combat_button_edges.sample(&mut c.stick_history,down)
@@ -1906,6 +1926,19 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   }
   for sector in [Neutral,Up,Down,Left,Right]{assert_eq!(source_diagonal_tap(sector,1.),None);}
   assert_eq!(source_diagonal_tap(UpRight,0.),None);
+ }
+ #[test]fn source_directional_latch_preserves_attack_on_first_tick(){
+  let mut c=Controls::default();let mut h=crate::original_key_buffer::NativeKeyHistory::default();
+  h.press_event(3);
+  let e=h.press_event(9).unwrap();
+  c.native_directional_attack=source_directional_move(&e,1);c.punch=true;c.up=true;
+  assert_eq!(c.action(1.),Move::Heavy);
+  c.native_directional_attack=None;
+  assert_eq!(c.action(1.),Move::Upper);
+  c.punch=false;c.kick=true;
+  let e=h.press_event(10).unwrap();
+  c.native_directional_attack=source_directional_move(&e,1);
+  assert_eq!(c.action(1.),Move::Kick);
  }
  #[test]fn native_punch_sequence_latch_does_not_reinterpret_later_direction(){
   use crate::original_key_buffer::PunchSequence;
@@ -3909,7 +3942,7 @@ def apply(root):
  # consumer in bag practice and two-fighter combat, never in render input.
  # These two existing tap-consumption points are mutually exclusive.
  assert out["src/core.rs"].count("c.roll_tap=None;")==2
- out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;let _=c.stick_history.advance();")
+ out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;c.native_directional_attack=None;let _=c.stick_history.advance();")
  # Clear the event-time variant at every existing double-command consumer.
  assert "c.double=false;" in out["src/core.rs"]
  out["src/core.rs"]=out["src/core.rs"].replace("c.double=false;","c.double=false;c.native_punch_sequence=None;")
