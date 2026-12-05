@@ -55,10 +55,13 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
     "Weapon"=>Some("Weapon"),"Armor"=>Some("Armor"),"Helm"=>Some("Helm"),
     "Ranged"=>Some("Ranged"),"Magic"=>Some("Magic"),_=>None
    },|kind|{
-    // Source acquired-list construction appends XML entries. The port
-    // still uses catalog order for legacy profiles; no prefilter by assets.
-    let pool=acquired_pool(kind,content.items.iter().map(|item|
-     (item.id.as_str(),item.kind.as_str(),p.owned.contains_key(&item.id),true)));
+    // Persisted acquisition order; legacy profiles have deterministic
+    // migration order. Missing descriptors are skipped by the source filter.
+    let ordered=p.acquired_inventory_ids(content);
+    let pool=acquired_pool(kind,ordered.iter().filter_map(|id|{
+     let item=content.item(id)?;
+     Some((item.id.as_str(),item.kind.as_str(),true,true))
+    }));
     if pool.is_empty(){return None;}
     let selected=next_weapon(&pool,"",equipment_rng.get_or_insert_with(NativeTrainingRng::from_clock));
     // Port-only safety fallback after sampling, without another RNG draw.
@@ -126,6 +129,87 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  }
  if target==HomeTarget::Bag{
   f.home_bag=crate::original_physical_arena::bounds("autumn").and_then(|bounds|crate::original_training_bag::Bag::new_live(x,bounds,0.4,0.2,2));
+ }
+}
+'''
+def profile(s):
+ # Anchors from actual offline src/profile.rs (integration 47509125654).
+ s=rep(s,"pub owned:BTreeMap<String,i64>,","pub owned:BTreeMap<String,i64>,pub acquired_order:Vec<String>,")
+ s=rep(s,"owned:default(),equipped:default(),","owned:default(),acquired_order:default(),equipped:default(),")
+ s=rep(s,'}Self{money:val(&c.profile.attrs,"Money"),','}let mut p=Self{money:val(&c.profile.attrs,"Money"),')
+ s=rep(s,"owned:c.profile.owned.clone(),equipped:c.profile.equipped.clone(),..default()}}",
+       "owned:c.profile.owned.clone(),equipped:c.profile.equipped.clone(),..default()};p.sync_acquired_order(c);p}")
+ s=rep(s,"p.control_layout=p.control_layout.normalized();","p.sync_acquired_order(c);p.control_layout=p.control_layout.normalized();")
+ s=rep(s,'self.owned.insert(i.id.clone(),val(&i.attrs,"UpgradeLevel"));Ok(())',
+       'self.record_acquired(&i.id,val(&i.attrs,"UpgradeLevel"));Ok(())')
+ s=rep(s,'self.owned.entry(id.clone()).or_insert(val(&i.attrs,"UpgradeLevel"));',
+       'if !self.owned.contains_key(id){self.record_acquired(id,val(&i.attrs,"UpgradeLevel"));}')
+ # Upgrade is intentionally left alone: an owned record's level changes,
+ # never its position. Unknown old orders cannot be reconstructed.
+ return s+r'''
+impl Profile{
+ pub(crate) fn acquired_inventory_ids(&self,c:&Content)->Vec<String>{
+  let mut order=self.acquired_order.clone();
+  // Deterministic migration fallback for legacy BTreeMap-only profiles.
+  // Catalog order is not represented as historical acquisition order.
+  let ids=c.items.iter().filter(|i|self.owned.contains_key(&i.id)).map(|i|i.id.clone())
+   .chain(self.owned.keys().cloned());
+  crate::original_training_descriptors::reconcile_acquired_order(&mut order,ids);
+  order
+ }
+ pub(crate) fn sync_acquired_order(&mut self,c:&Content){self.acquired_order=self.acquired_inventory_ids(c);}
+ fn record_acquired(&mut self,id:&str,level:i64){
+  if !self.owned.contains_key(id){
+   crate::original_training_descriptors::acquired_inventory_insert(&mut self.acquired_order,id.to_owned(),true,|s|s.as_str());
+  }
+  self.owned.insert(id.to_owned(),level);
+ }
+}
+#[cfg(test)]
+mod acquired_profile_order_tests{
+ use super::*;
+ #[test]fn ordered_profile_roundtrip_and_existing_item_replacement(){
+  let c=Content::load();
+  let mut p=Profile::default();
+  p.record_acquired("z",1);p.record_acquired("a",2);p.record_acquired("z",5);
+  assert_eq!(p.acquired_order,["z","a"]);
+  assert_eq!(p.owned["z"],5);
+  let mut restored:Profile=serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+  restored.sync_acquired_order(&c);
+  assert_eq!(restored.acquired_order,["z","a"]);
+  assert_eq!(restored.acquired_inventory_ids(&c),["z","a"]);
+ }
+ #[test]fn legacy_profile_migration_and_new_shop_purchase(){
+  let c=Content::load();
+  let mut p:Profile=serde_json::from_str(r#"{"owned":{"legacy_z":1,"legacy_a":2}}"#).unwrap();
+  p.sync_acquired_order(&c);
+  assert_eq!(p.acquired_order,["legacy_a","legacy_z"]);
+  p.money=i64::MAX;p.gems=i64::MAX;p.level=i64::MAX;
+  let candidates:Vec<_>=c.items.iter().filter(|i|val(&i.attrs,"ShopHide")==0&&
+   (val(&i.attrs,"Price")>0||val(&i.attrs,"BonusPrice")>0)).take(2).collect();
+  assert_eq!(candidates.len(),2);
+  for i in candidates.iter().rev(){p.buy(i).unwrap();}
+  let mut expected=vec!["legacy_a".to_owned(),"legacy_z".to_owned()];
+  expected.extend(candidates.iter().rev().map(|i|i.id.clone()));
+  assert_eq!(p.acquired_order,expected);
+  assert!(p.buy(candidates[0]).is_err());assert_eq!(p.acquired_order,expected);
+  let snapshot=serde_json::to_vec(&p).unwrap();
+  let mut loaded:Profile=serde_json::from_slice(&snapshot).unwrap();
+  loaded.sync_acquired_order(&c);
+  assert_eq!(loaded.acquired_order,expected);
+ }
+ #[test]fn reward_appends_new_items_once_in_stage_order(){
+  let c=Content::load();
+  let stage=c.fights.iter().find(|s|s.reward_items.iter().any(|id|c.item(id).is_some()));
+  if let Some(stage)=stage{
+   let mut p=Profile::default();p.reward(&c,stage);
+   let mut expected=Vec::new();
+   for id in &stage.reward_items{
+    if c.item(id).is_some()&&!expected.contains(id){expected.push(id.clone());}
+   }
+   assert_eq!(p.acquired_order,expected);
+   p.reward(&c,stage);assert_eq!(p.acquired_order,expected);
+  }
  }
 }
 '''
@@ -557,22 +641,8 @@ pub(crate) fn audit_disciple_visual_slots(a:&Actor){
  }
 }
 '''
-PATCH={"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
+PATCH={"src/profile.rs":profile,"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 def apply(root):
- # The offline release is unpacked in CI, not present as a full source
- # tree in this branch. Record the actual profile schema and ownership
- # mutation sites before changing save compatibility or acquisition order.
- # This reads source code only, never a user's save data.
- profile_source=(root/"src/profile.rs").read_text(encoding="utf-8")
- print("RF_PROFILE_SOURCE_BEGIN",flush=True)
- for i,line in enumerate(profile_source.splitlines(),1):
-  print(f"RF_PROFILE_SOURCE {i}: {line}",flush=True)
- print("RF_PROFILE_SOURCE_END",flush=True)
- for path in sorted((root/"src").rglob("*.rs")):
-  lines=path.read_text(encoding="utf-8").splitlines()
-  for i,line in enumerate(lines):
-   if ".owned" in line and any(k in line for k in (".insert(", ".entry(", ".remove(", ".clear(", ".extend(", ".retain(", "owned=", "owned =")):
-    print(f"RF_OWNED_WRITE {path.relative_to(root)}:{i+1}: {line}",flush=True)
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
