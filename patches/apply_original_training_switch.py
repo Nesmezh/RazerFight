@@ -721,16 +721,31 @@ pub(crate) fn audit_disciple_visual_slots(a:&Actor){
 '''
 PATCH={"src/special.rs":special,"src/profile.rs":profile,"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 def apply(root):
- # The existing projectile/cast code is in the extracted offline source.
- # Record the current producer, geometry and lifetime interfaces for the
- # next native dispatch binding, without reading any user profile data.
- for filename in ("special.rs","magic_casts.rs"):
-  path=root/"src"/filename
-  if not path.is_file():continue
-  print(f"RF_SPECIAL_SOURCE_BEGIN {filename}",flush=True)
-  for i,line in enumerate(path.read_text(encoding="utf-8").splitlines(),1):
-   print(f"RF_SPECIAL_SOURCE {filename}:{i}: {line}",flush=True)
-  print(f"RF_SPECIAL_SOURCE_END {filename}",flush=True)
+ # Inspect source-authored child attacks and original model/animation
+ # references in the unpacked release. Record exact XML, not substitute
+ # sprite radii. The source moves hash is verified by native edge overlay.
+ import xml.etree.ElementTree as ET
+ rule_file=root/"assets/data/magic_attack_preview7.json"
+ if rule_file.is_file():
+  rules=json.loads(rule_file.read_text(encoding="utf-8"))
+  print("RF_BAG_MAGIC_ATTACK_RULES",json.dumps(rules,ensure_ascii=True,separators=(",",":")),flush=True)
+  child_names={v["child"] for v in rules.values()}
+  moves=root/"source_data/config/animations/moves.xml"
+  if moves.is_file():
+   tree=ET.parse(moves).getroot()
+   for move in tree.iter():
+    if move.get("Name") in child_names:
+     print("RF_BAG_SOURCE_CHILD",ET.tostring(move,encoding="unicode").replace("\n"," "),flush=True)
+   for move in tree.iter():
+    name=move.get("Name","")
+    if any(v in name.lower() for v in ("ranged","throwing","missile","projectile")) and move.find("Intervals") is not None:
+     print("RF_BAG_SOURCE_RANGED",ET.tostring(move,encoding="unicode").replace("\n"," "),flush=True)
+  # Discover actual candidate files by their original names, preserving
+  # all matches rather than guessing child-model aliases.
+  for file in sorted((root/"source_data").rglob("*")):
+   if not file.is_file():continue
+   if any(v in file.name.lower() for v in ("magic","missile","ranged","projectile","throwing")):
+    print("RF_BAG_SOURCE_ASSET",str(file.relative_to(root)),flush=True)
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
