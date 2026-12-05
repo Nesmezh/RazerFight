@@ -192,6 +192,18 @@ def build_itu_rig(root, found):
     names=[n.tag for n in base]
     extra=["kNode"+str(i) for i in range(1,5)]+["sNode"+str(i) for i in range(1,5)]
     assert [n.tag for n in nodes[:8]]==extra
+    # MKOAKJBABIJ.IBDHACHOPIC: the pinned native parser pairs only
+    # names ending in "_1" with the same prefix followed by "_2".
+    # Verify the extended ordered model against exactly that rule.
+    def native_pairs(ordered):
+        return [(i,ordered.index(n[:-2]+"_2")) for i,n in enumerate(ordered)
+                if n.endswith("_1") and n[:-2]+"_2" in ordered]
+    ordinary_pairs=native_pairs(names)
+    extended_pairs=native_pairs(names+extra)
+    assert len(set(names+extra))==75
+    assert [31,30] in [list(p) for p in ordinary_pairs]
+    assert ordinary_pairs==extended_pairs,("extended mirror pairs differ",extended_pairs)
+    assert all(not n.endswith(("_1","_2")) for n in extra)
     assert all(n.get("Type")=="MacroNode" and n.get("NodesCount")=="4" for n in nodes[:8])
     weights=[]
     for n in nodes[:8]:
@@ -292,6 +304,8 @@ def build_itu_rig(root, found):
     save(root/"assets/data/itu_entry_weights.json",weights)
     report={"model_sha256":sha(model_bytes),"skeleton_sha256":sha(skeleton_bytes),
             "candidate_node_order":dict(zip(extra,range(67,75))),
+            "native_suffix_mirror_pairs":extended_pairs,
+            "extra_mirror_permutation":list(range(67,75)),
             "idle_lcc_error":error,"attack_anchor_displacement":displacement,
             "triangles":len(extended["triangles"]),"vertices":len(extended["vertices"]),
             "extra_indices":sorted(used_extra),"unreferenced_extended_indices":sorted(set(range(67,75))-used_extra),

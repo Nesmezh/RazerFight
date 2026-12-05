@@ -1849,17 +1849,17 @@ pub(crate) struct Regular{
  facing:i32,selector:crate::original_orientation_loop::Selector,itu:Option<([Vec3;8],[Vec3;8])>)->Option<Self>{
   if s.no_interpolation||anchor>=N{return None}''')
  s=rep(s,"let mut authored=Vec::with_capacity(end-first+1);","let mut authored=Vec::with_capacity(end-first+1);\n  let mut extra_authored:Vec<[Vec3;8]>=Vec::new();")
- s=rep(s,"if p.len()!=N{return None}\n   authored.push",r'''if p.len()!=N+if itu.is_some(){8}else{0}{return None}
+ s=rep(s,"if p.len()!=N{return None}\n   authored.push",r'''if p.len()!=N+(if itu.is_some(){8}else{0}){return None}
    if itu.is_some(){
     extra_authored.push(std::array::from_fn(|j|{let v=p[N+j];Vec3::new(v.x*facing as f32,-v.y,v.z)}));
    }
    authored.push''')
  s=rep(s,"let swapped=crate::original_orientation_loop::orient(&mut authored,&current,facing,selector)?;",
  """let swapped=crate::original_orientation_loop::orient(&mut authored,&current,facing,selector)?;
-  // Reflection is verified for every authored XYZ point. The extra eight
-  // nodes' permutation under a native pair swap is not yet resolved.
-  // Leave that entry to the existing fallback rather than guessing it.
-  if swapped&&itu.is_some(){return None}""")
+  // MKOAKJBABIJ.IBDHACHOPIC pairs only the "_1"/"_2" suffix.
+  // The importer checks that adding the original kNode1..4 and sNode1..4
+  // names does not add any pair. Reflect their X coordinates, but do
+  // not reorder them when the standard skeleton needs a pair swap.""")
  s=rep(s,"let last_world_root=current[18].x;",r'''let itu=if let Some((c,p))=itu{
    let (a,b)=entry_seeds(&c,&p,s.midframes)?;
    let mut extended=vec![a,b];
@@ -1888,6 +1888,51 @@ pub(crate) struct Regular{
  return s+r'''
 #[cfg(test)]mod itu_native_entry_tests{
  use super::*;
+ #[test]fn itu_mirror_uses_original_selector_without_reordering_extra_nodes(){
+  let clip="laido_katana_basic_slash_1";
+  let spec=spec("LaidoKatanaSlash",clip).unwrap();
+  let selector=crate::original_orientation_loop::selector("LaidoKatanaSlash",clip).unwrap();
+  assert!(!selector.disabled);
+  let [named,other]=selector.indices.unwrap();
+  assert_eq!(crate::original_orientation_loop::counterpart(named),Some(other));
+  let (_,raw)=crate::original_absolute_pose::raw_frame(clip,spec.first).unwrap();
+  assert_eq!(raw.len(),75);
+  for facing in [1,-1]{
+   let at=|i:usize|Vec3::new(raw[i].x*facing as f32,-raw[i].y,raw[i].z);
+   let mut current:Pose=std::array::from_fn(at);
+   // Force the opposite of the authored heel ordering. This exercises
+   // the actual XML selector, including its equality branch.
+   let ordered=at(other).x>=at(named).x;
+   current[other].x=current[named].x+if ordered{-10.}else{10.};
+   assert!(crate::original_orientation_loop::swap_needed(
+    current[other].x,current[named].x,at(other).x,at(named).x));
+   let previous=current.map(|p|p-Vec3::new(1.,2.,3.));
+   let c:[Vec3;8]=std::array::from_fn(|i|at(N+i)+Vec3::new(2.,3.,4.));
+   let p=c.map(|v|v-Vec3::new(1.,2.,3.));
+   let r=Regular::prepare_itu(clip,spec,named,current,previous,facing,selector,c,p).unwrap();
+   let diff=current[other]-at(named);
+   let shift=Vec3::new(diff.x,0.,diff.z);
+   assert!((r.frames[2][other]-at(named)-shift).length()<0.001);
+   for j in 0..N{
+    let source=crate::original_orientation_loop::counterpart(j).unwrap_or(j);
+    assert!((r.frames[2][j]-at(source)-shift).length()<0.001);
+   }
+   let extended=r.itu.as_ref().unwrap();
+   for i in 0..8{
+    assert!((extended.frames[2][i]-at(N+i)-shift).length()<0.001);
+   }
+   let (seed0,seed1)=entry_seeds(&c,&p,spec.midframes).unwrap();
+   assert_eq!(extended.frames[0],seed0);
+   assert_eq!(extended.frames[1],seed1);
+   assert_eq!(r.sample_itu(0),Some(c));
+   let w=crate::original_animation_playback::SampleWeights::at(spec.midframes+1,0).unwrap();
+   let sample=r.sample_itu(1).unwrap();
+   for i in 0..8{
+    assert!((sample[i]-w.vector(seed0[i],seed1[i],at(N+i)+shift)).length()<0.001);
+   }
+  }
+ }
+
  #[test]fn itu_original_entry_keeps_eight_nodes_in_the_same_native_cursor(){
   let clip="laido_katana_basic_slash_1";
   let spec=spec("LaidoKatanaSlash",clip).unwrap();
