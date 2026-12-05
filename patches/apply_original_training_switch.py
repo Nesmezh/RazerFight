@@ -3721,10 +3721,16 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     assert_ne!(near_action,Move::LowKick,"unresolved or different winner facing {sign}");
    }
    assert!(c.native_advanced_events.is_empty());
-   assert_ne!(player_control_action(&mut c,&a,Some(&near),Some(true),&lib),Move::LowKick,
-     "held kick must not bypass the native event gate facing {sign}");
+   // Compare near and far against the same captured physical snapshot
+   // before the next simulation tick replaces the candidate batch.
    assert_eq!(source_live_down_kick_selection(&c,&a,&far,Some(true),&lib),
       DownKickSelection::Unique(DownKickCandidate::Sweep));
+   assert_ne!(player_control_action(&mut c,&a,Some(&near),Some(true),&lib),Move::LowKick,
+     "held kick must not bypass the native event gate facing {sign}");
+   assert!(c.native_advanced_events.is_empty());
+   assert!(c.native_advanced_candidates.is_empty());
+   assert_eq!(source_live_down_kick_selection(&c,&a,&far,Some(true),&lib),
+      DownKickSelection::Unresolved,"no fresh snapshot facing {sign}");
    c.native_advanced_events.push(first.clone());
    assert_ne!(player_control_action(&mut c,&a,Some(&far),None,&lib),Move::Sweep);
    c.native_advanced_events.push(first.clone());
