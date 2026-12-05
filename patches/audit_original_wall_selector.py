@@ -1943,6 +1943,44 @@ for j,addr in enumerate(starts[:-1]):
              for op in cs.disasm(raw[lo-addr:hi-addr],lo)]})
 emit("PRIORITY_ACTOR_KEY_SCOPE",{"direct_sites":len(actor_key_sites),
      "indirect_sites_resolved":False,"physical_input_verified":False})
+# Audit 47582987702: the alternative KeyPressed producer is gated
+# by an actor counter and a consumed ObscuredBool, not by the event enum.
+actor_key=body(0x33a72f8)
+assert actor_key and actor_key["sha256"]=="caac9730d73f6318873fe40006bc942910b238a2d09aad79003b474e86904a36"
+for instruction in ("0x33a7328: tbz w20, #0, #0x33a73a0",
+                    "0x33a732c: ldr w8, [x19, #0x2d0]",
+                    "0x33a7330: subs w9, w8, #1",
+                    "0x33a7334: b.lt #0x33a7340",
+                    "0x33a7338: str w9, [x19, #0x2d0]",
+                    "0x33a7340: cbz w8, #0x33a7358",
+                    "0x33a7358: mov w0, #1",
+                    "0x33a736c: mov w8, #-1",
+                    "0x33a7378: str w8, [x19, #0x2d0]",
+                    "0x33a7384: bl #0x1b712c4",
+                    "0x33a7388: tbz w0, #0, #0x33a7468",
+                    "0x33a738c: mov w0, wzr",
+                    "0x33a73b0: str xzr, [x0, #0x20]!",
+                    "0x33a7408: cbz x8, #0x33a7468",
+                    "0x33a7464: b #0x34f5778"):
+    assert instruction in actor_key["instructions"],instruction
+emit("PRIORITY_ACTOR_KEY_GATE",{"counter":"0x2d0","one_shot_bool":"0x2dc",
+     "true_path":"positive counter decrements and returns; zero arms and consumes flag; negative tests flag",
+     "false_path":"bypasses counter and flag","descriptor_context_clear":"0xd8 -> 0x20",
+     "missing_controller":"return after context clear","physical_input_verified":False})
+# Keep caller origins separate: AI/controller method and actor update.
+for addr in (0x302ec50,0x33a8c4c):
+    record=body(addr)
+    assert record and any(c["target"]=="0x33a72f8" for c in record["calls"])
+    emit("PRIORITY_ACTOR_KEY_CALLER_BODY",record)
+# Find names and field declarations without guessing their semantics.
+for name in ("HPDIKFPFIEI","NDABNAKKEFE"):
+    match=re.search(r"(?m)^[^\n;]*\b(?:class|struct)\s+"+re.escape(name)+r"(?=\s|:)[^\n]*\n\{",dump)
+    if not match:continue
+    end=dump.find("\n}",match.end())
+    if end<0:continue
+    fields=[line.strip() for line in dump[match.start():end+2].splitlines()
+            if re.search(r"// 0x(?:2D0|2DC|2E4|148|D8|20|1F0)$",line,re.I)]
+    emit("PRIORITY_ACTOR_KEY_FIELDS",{"name":name,"fields":fields})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
