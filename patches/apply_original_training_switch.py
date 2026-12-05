@@ -3226,7 +3226,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
  }
  #[test]fn double_sweep_second_physical_tap_after_low_kick_uses_live_frame_and_native_window(){
   use crate::assets::ClipDb;
-  use crate::original_key_buffer::{AdvancedAttack,NativeKeyHistory,KeyEventKind,SEQUENCE_RESET};
+  use crate::original_key_buffer::{AdvancedAttack,NativeKeyHistory,SEQUENCE_RESET};
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
   crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
   let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
@@ -3256,9 +3256,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     assert_eq!(a.anim.action,Move::LowKick);
     physics::prepare_event_step(&mut a,&lib);
     physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
-    let release=history.release_event(10).unwrap();
-    assert_eq!(release.kind,KeyEventKind::Released);
-    crate::input::retain_source_advanced_events(&mut c,&[release]);
+    // Native release of a key still in the recent Tap list clears its
+    // physical flag without emitting a Released event (0x31d0498).
+    assert!(history.release_event(10).is_none());
+    assert!(!history.is_pressed(10));
     assert!(c.native_advanced_events.is_empty());
     c.kick=false;
     for _ in 0..delay{
