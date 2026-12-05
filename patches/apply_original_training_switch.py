@@ -169,6 +169,105 @@ def special(s):
        "pub fn advance_shots(f:&mut Fight,_first:bool,lib:&crate::assets::Library){advance_shots_inner(f,lib,false)}\nfn advance_shots_inner(f:&mut Fight,lib:&crate::assets::Library,bag:bool){let now=f.physics_ticks;")
  s=rep(s,"if s.magic{if let Some(global_age)=visual_age(s)", "if s.magic&&(!bag||!crate::magic_vfx_controller::extended_graph(&s.subtype)){if let Some(global_age)=visual_age(s)")
  return s+r'''
+/// Source geometry catalogue: exact decoded XML edges and raw frame bytes.
+ /// Model selection and node order are supplied by the native model
+ /// constructor; shared edge names do not prove which model was selected.
+#[derive(serde::Deserialize)]struct SourceProjectileAttack{
+ clip:String,edges:Vec<String>,impulse:[f32;3],
+}
+#[derive(serde::Deserialize)]struct SourceProjectileEdge{
+ name:String,endpoints:[String;2],radius:f32,margins:[f32;2],
+}
+#[derive(serde::Deserialize)]struct SourceProjectileModel{
+ edges:Vec<SourceProjectileEdge>,
+}
+#[derive(serde::Deserialize)]struct SourceProjectileClip{
+ base:usize,frames:Vec<[usize;3]>,
+}
+#[derive(serde::Deserialize)]struct SourceProjectileGeometry{
+ attacks:BTreeMap<String,SourceProjectileAttack>,
+ models:BTreeMap<String,SourceProjectileModel>,
+ clips:BTreeMap<String,SourceProjectileClip>,
+}
+fn source_projectile_geometry()->&'static SourceProjectileGeometry{
+ static DATA:OnceLock<SourceProjectileGeometry>=OnceLock::new();
+ DATA.get_or_init(||serde_json::from_str(include_str!("../assets/data/home_projectile_geometry.json")).expect("original projectile source catalogue"))
+}
+/// 0x33efdc0: load raw XYZ, negate Y only. No pivot-relative normalization
+/// or player-node count assumption. Exact source payload key is required.
+pub(crate) fn source_projectile_frame(key:&str,frame:usize)->Option<Vec<[f32;3]>>{
+ const RAW:&[u8]=include_bytes!("../assets/data/home_projectile_frames.bin");
+ let c=source_projectile_geometry().clips.get(key)?;
+ let [off,count,_marker]=*c.frames.get(frame)?;
+ let pos=c.base.checked_add(off)?;
+ let bytes=RAW.get(pos..pos.checked_add(count.checked_mul(12)?)?)?;
+ let mut nodes=Vec::with_capacity(count);
+ for row in bytes.chunks_exact(12){
+  let x=f32::from_le_bytes(row[0..4].try_into().ok()?);
+  let y=-f32::from_le_bytes(row[4..8].try_into().ok()?);
+  let z=f32::from_le_bytes(row[8..12].try_into().ok()?);
+  if ![x,y,z].iter().all(|v|v.is_finite()){return None;}
+  nodes.push([x,y,z]);
+ }
+ Some(nodes)
+}
+/// Materialize the exact ordered edge list of one attack from the
+/// actual named world node buffer. Caller must supply the original
+/// selected model keys, never all candidates sharing the edge name.
+pub(crate) fn source_projectile_segments(
+ move_name:&str,attack_id:&str,clip:&str,raw_impulse:[f32;3],
+ model_keys:&[&str],mut world_node:impl FnMut(&str,&str)->Option<[f32;3]>,
+)->Option<Vec<crate::original_training_contact::Segment>>{
+ use crate::original_training_contact::Segment;
+ let db=source_projectile_geometry();
+ let attack=db.attacks.get(&format!("{move_name}|{attack_id}"))?;
+ if attack.clip!=clip||attack.impulse!=raw_impulse||model_keys.is_empty(){return None;}
+ let models=model_keys.iter().map(|k|Some((*k,db.models.get(*k)?))).collect::<Option<Vec<_>>>()?;
+ attack.edges.iter().map(|name|{
+  let mut matches=models.iter().flat_map(|(key,m)|m.edges.iter().filter(|e|&e.name==name).map(move |e|(*key,e)));
+  let (key,edge)=matches.next()?;
+  if matches.next().is_some(){return None;}
+  let p=Vec3::from_array(world_node(key,&edge.endpoints[0])?);
+  let q=Vec3::from_array(world_node(key,&edge.endpoints[1])?);
+  if !p.is_finite()||!q.is_finite(){return None;}
+  let (a,b)=crate::original_edge_contact::margin_points(p.truncate(),q.truncate(),edge.margins[0],edge.margins[1]);
+  Some(Segment{a:a.to_array(),b:b.to_array(),radius:edge.radius})
+ }).collect()
+}
+#[cfg(test)]
+mod projectile_source_geometry_tests{
+ use super::*;
+ #[test]fn authored_attack_identity_and_named_edges_are_not_sprite_geometry(){
+  let db=source_projectile_geometry();
+  let fire=&db.attacks["FireballStart|455"];
+  assert_eq!(fire.clip,"fireball_start");
+  assert_eq!(fire.edges,["Fireball-Edge1"]);
+  assert_eq!(fire.impulse,[500.,0.,0.]);
+  let ranged=&db.attacks["RangedShurikenWeapon|432"];
+  assert_eq!(ranged.edges,["RANGED-Edge1","RANGED-Edge2"]);
+  assert_eq!(ranged.impulse,[400.,0.,0.]);
+  assert!(source_projectile_segments("FireballStart","455","fireball_start",[500.,0.,0.],&[],|_,_|None).is_none());
+  for (key,model) in &db.models{
+   if model.edges.iter().filter(|e|e.name=="Fireball-Edge1").count()!=1{continue;}
+   let edge=model.edges.iter().find(|e|e.name=="Fireball-Edge1").unwrap();
+   let out=source_projectile_segments("FireballStart","455","fireball_start",[500.,0.,0.],&[key.as_str()],|_,name|{
+    if name==edge.endpoints[0]{Some([10.,20.,0.])}
+    else if name==edge.endpoints[1]{Some([30.,40.,0.])}else{None}
+   }).unwrap();
+   assert_eq!(out.len(),1);assert_eq!(out[0].radius,edge.radius);
+   assert!(source_projectile_segments("FireballStart","455","fireball_start",[499.,0.,0.],&[key.as_str()],|_,_|Some([0.;3])).is_none());
+   break;
+  }
+ }
+ #[test]fn child_raw_frames_keep_their_own_node_count(){
+  for (key,clip) in &source_projectile_geometry().clips{
+   for (index,frame) in clip.frames.iter().enumerate(){
+    assert_eq!(source_projectile_frame(key,index).unwrap().len(),frame[1]);
+   }
+   assert!(source_projectile_frame(key,clip.frames.len()).is_none());
+  }
+ }
+}
 /// The decoded producer must supply a fresh frame of actual world-space
 /// edges and impulse. The existing approximate shape() is NEVER used here.
 #[derive(Clone,Debug)]
@@ -820,7 +919,90 @@ pub(crate) fn audit_disciple_visual_slots(a:&Actor){
 }
 '''
 PATCH={"src/special.rs":special,"src/profile.rs":profile,"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
+def write_projectile_geometry(root):
+ # The offline release already contains original decoded source model XML.
+ # Preserve provenance separately from the direct APK audit; do not claim
+ # APK identity until the audit hashes match. No edge-name-only model choice.
+ import hashlib,math,struct,xml.etree.ElementTree as ET
+ def digest(raw):return hashlib.sha256(raw).hexdigest()
+ source=root/"source_data"
+ moves_raw=(source/"config/animations/moves.xml").read_bytes()
+ assert digest(moves_raw)=="9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
+ tree=ET.fromstring(moves_raw)
+ attacks={}
+ for m in tree.findall("./Moves/Move"):
+  if not any(t.startswith(("MagicMissile","RangedMissile","RaidMissile","MissileStart","MissileFly")) for t in m.get("Template","").split("|")):continue
+  for i in m.findall("./Intervals/Interval[@Type='Attack']"):
+   names=[e.get("Name") for e in i.findall("./AttackingParts/Edge") if e.get("Name")]
+   impulse=i.find("Impulse")
+   if not names or impulse is None or not i.get("ID") or not m.get("Name") or not m.get("FileName"):continue
+   try:force=[float(impulse.get(axis,"0")) for axis in "XYZ"]
+   except ValueError:continue
+   if not all(math.isfinite(v) for v in force):continue
+   key=m.get("Name")+"|"+i.get("ID")
+   attacks.setdefault(key,[]).append({"clip":Path(m.get("FileName")).stem.lower(),
+    "first":m.get("FirstFrame"),"last":m.get("EndFrame"),"mid":m.get("MidFrames"),
+    "start":i.get("Start"),"end":i.get("End"),"edges":names,"impulse":force,
+    "move_xml":ET.tostring(m,encoding="unicode")})
+ # Ambiguous descriptors are excluded from executable lookup.
+ attacks={k:v[0] for k,v in attacks.items() if len(v)==1}
+ names={n for a in attacks.values() for n in a["edges"]}
+ models={}
+ for file in sorted(source.rglob("*.xml")):
+  if not file.name.lower().startswith("mdl_"):continue
+  raw=file.read_bytes()
+  try:scene=ET.fromstring(raw)
+  except ET.ParseError:continue
+  if scene.tag!="Scene":continue
+  edges=[]
+  for e in scene.findall("./Edges/*"):
+   if e.tag not in names or e.get("Type")!="Edge" or not e.get("End1") or not e.get("End2"):continue
+   try:radius,m1,m2=[float(e.get(key,"0")) for key in ("Radius","Margin1","Margin2")]
+   except ValueError:continue
+   if radius<0 or not all(math.isfinite(v) for v in (radius,m1,m2)):continue
+   edges.append({"name":e.tag,"endpoints":[e.get("End1"),e.get("End2")],
+    "radius":radius,"margins":[m1,m2],"attributes":dict(e.attrib)})
+  if not edges:continue
+  name=file.stem.lower();sha=digest(raw);key=name+"|"+sha
+  if key in models:continue
+  models[key]={"name":name,"sha256":sha,"source":str(file.relative_to(root)),
+   "nodes":[{"name":n.tag,"attributes":dict(n.attrib)} for n in scene.findall("./Nodes/*")],"edges":edges}
+ # Retain exact original child frame payloads even when the original
+ # skeleton/model assembly is not known. Never use a 67-node fighter
+ # assumption for the smaller projectile skeleton.
+ clips={};payload=bytearray();dedup={}
+ wanted={a["clip"] for a in attacks.values()}
+ for file in sorted(source.rglob("*.bytes")):
+  name=file.stem.lower()
+  if name not in wanted:continue
+  raw=file.read_bytes()
+  if len(raw)<4:continue
+  count=struct.unpack_from("<I",raw)[0]
+  if not 0<count<=100000:continue
+  pos=4;frames=[]
+  for _ in range(count):
+   if pos+5>len(raw):break
+   marker,n=struct.unpack_from("<BI",raw,pos);pos+=5
+   if not 0<n<=10000 or pos+n*12>len(raw):break
+   vals=struct.unpack_from("<"+"f"*(n*3),raw,pos)
+   if not all(math.isfinite(v) for v in vals):break
+   frames.append([pos,n,marker]);pos+=n*12
+  if len(frames)!=count or (pos!=len(raw) and raw[pos:]!=b"\x01"):continue
+  sha=digest(raw);key=name+"|"+sha
+  if key in clips:continue
+  if sha not in dedup:dedup[sha]=len(payload);payload.extend(raw)
+  clips[key]={"name":name,"sha256":sha,"source":str(file.relative_to(root)),
+   "base":dedup[sha],"frames":frames}
+ dst=root/"assets/data";dst.mkdir(parents=True,exist_ok=True)
+ report={"attacks":attacks,"models":models,"clips":clips,
+  "moves_sha256":digest(moves_raw),"provenance":"offline source_data; compare direct APK audit before activation"}
+ (dst/"home_projectile_geometry.json").write_text(json.dumps(report,separators=(",",":"),ensure_ascii=True),encoding="utf-8")
+ (dst/"home_projectile_frames.bin").write_bytes(payload)
+ print("RF_BAG_GEOMETRY_CATALOG",json.dumps({"attacks":len(attacks),"models":len(models),"clips":len(clips),
+  "model_keys":list(models),"clip_keys":list(clips)},ensure_ascii=True),flush=True)
+
 def apply(root):
+ write_projectile_geometry(root)
  # Inspect source-authored child attacks and original model/animation
  # references in the unpacked release. Record exact XML, not substitute
  # sprite radii. The source moves hash is verified by native edge overlay.
