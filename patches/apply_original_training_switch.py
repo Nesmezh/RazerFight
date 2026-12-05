@@ -266,6 +266,24 @@ pub(crate) fn source_projectile_frame(key:&str,frame:usize)->Option<Vec<[f32;3]>
  }
  Some(nodes)
 }
+/// Build the child animation's native working buffer from its exact APK
+/// payload, using the same FAMNIOOBAKP.GFKAPLJJLMN list construction as
+/// the fighter controller (0x349b5d0, calls at 0x349b664/67c/6a4).
+/// The caller must resolve native range and flags from the child controller.
+/// This is the working list, NOT the interpolated live consumption sample.
+/// 0x349b0bc mirrors X after skipping the two entry seeds when flag18 is set.
+pub(crate) fn source_projectile_working_frames(
+ key:&str,start:usize,end:usize,flag18:bool,mirror:bool,
+)->Option<Vec<Vec<Vec3>>>{
+ use crate::original_transition_state::{slots,Slot};
+ let len=source_projectile_geometry().clips.get(key)?.frames.len();
+ let mut frames=slots(len,start,end,flag18)?.into_iter().map(|slot|{
+  let index=match slot{Slot::EntrySeed(i)|Slot::Authored(i)=>i};
+  Some(source_projectile_frame(key,index)?.into_iter().map(Vec3::from_array).collect::<Vec<_>>())
+ }).collect::<Option<Vec<_>>>()?;
+ if mirror{crate::original_absolute_pose::mirror_working(&mut frames,flag18);}
+ Some(frames)
+}
 /// Resolve a node using the native ordered LCC child accumulation. The
 /// caller supplies the named live skeleton coordinates after animation
 /// mirroring/offset, not raw frame indices inferred from the node count.
@@ -444,6 +462,32 @@ mod projectile_source_geometry_tests{
   // A missing parent item must never fall back to another weapon.
   assert!(source_projectile_child_models("RangedShurikenPlayer",0,|_|None).is_none());
   let _=called;
+ }
+ #[test]fn projectile_native_working_buffer_matches_original_seed_and_mirror(){
+  let key="fireball_start|70e13d8fccc8bd5a52a7d9b83e34b9a69462148317e11a01b173c7d35a639216";
+  let raw=|i|source_projectile_frame(key,i).unwrap().into_iter().map(Vec3::from_array).collect::<Vec<_>>();
+  let a=raw(3);let b=raw(1);
+  let plain=source_projectile_working_frames(key,1,3,true,false).unwrap();
+  assert_eq!(plain,vec![a.clone(),a.clone(),b,raw(2),a]);
+  let mirrored=source_projectile_working_frames(key,1,3,true,true).unwrap();
+  assert_eq!(&mirrored[..2],&plain[..2]);
+  for (m,p) in mirrored[2..].iter().zip(&plain[2..]){
+   for (x,y) in m.iter().zip(p){
+    assert_eq!(x.x.to_bits(),y.x.to_bits()^0x80000000);
+    assert_eq!(x.y.to_bits(),y.y.to_bits());assert_eq!(x.z.to_bits(),y.z.to_bits());
+   }
+  }
+  let end=raw(15);
+  assert_eq!(source_projectile_working_frames(key,15,15,true,false).unwrap(),vec![end.clone(),end.clone(),end]);
+  let no_seed=source_projectile_working_frames(key,1,1,false,true).unwrap();
+  assert_eq!(no_seed.len(),1);
+  for (p,q) in no_seed[0].iter().zip(raw(1)){
+   assert_eq!(p.x.to_bits(),q.x.to_bits()^0x80000000);
+   assert_eq!(p.y.to_bits(),q.y.to_bits());assert_eq!(p.z.to_bits(),q.z.to_bits());
+  }
+  assert!(source_projectile_working_frames(key,3,1,true,false).is_none());
+  assert!(source_projectile_working_frames(key,0,16,false,false).is_none());
+  assert!(source_projectile_working_frames("fireball_start",0,0,false,false).is_none());
  }
  #[test]fn child_raw_frames_keep_their_own_node_count(){
   for (key,clip) in &source_projectile_geometry().clips{
