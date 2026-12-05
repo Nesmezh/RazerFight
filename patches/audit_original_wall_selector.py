@@ -791,6 +791,36 @@ for order,move in enumerate(root.findall("./Moves/Move")):
              "template":move.get("Template"),"priority":move.get("Priority"),
              "conditions":ET.tostring(conditions,encoding="unicode"),
              "locks":ET.tostring(move.find("Locks"),encoding="unicode") if move.find("Locks") is not None else None})
+# The DoubleSweep snapshot can also contain the ordinary Kick+Down
+# requirements: list containment does not require equal lengths. Capture
+# complete original rows and their exact referenced templates before
+# extending the live selector to these competing move families.
+down_kick_names={"Sweep","DoubleSweep","LowKick","TitanLowKick","SuckerKick"}
+down_kick_rows=[(i,m) for i,m in enumerate(root.findall("./Moves/Move"))
+                if m.get("Name") in down_kick_names]
+assert {m.get("Name") for _,m in down_kick_rows}==down_kick_names
+down_kick_templates={t for _,m in down_kick_rows for t in m.get("Template","").split("|") if t}
+for order,move in down_kick_rows:
+    emit("DOWN_KICK_COMPETING_ROW",{"order":order,"name":move.get("Name"),
+         "priority":move.get("Priority"),"xml":ET.tostring(move,encoding="unicode")})
+# Follow only named template declarations reachable from the five rows.
+# Preserve each declaration (including duplicates) rather than invent
+# a merge order or infer that a template name is a runtime predicate.
+template_nodes=list(root.iter("Template"))
+for _ in range(len(template_nodes)+1):
+    previous=set(down_kick_templates)
+    for node in template_nodes:
+        if node.get("Name") in previous:
+            down_kick_templates.update(t for t in node.get("Template","").split("|") if t)
+    if down_kick_templates==previous:break
+for node in template_nodes:
+    if node.get("Name") in down_kick_templates:
+        emit("DOWN_KICK_COMPETING_TEMPLATE",{"name":node.get("Name"),
+             "xml":ET.tostring(node,encoding="unicode")})
+emit("DOWN_KICK_COMPETING_SCOPE",{"rows":len(down_kick_rows),
+    "template_names":sorted(down_kick_templates),
+    "unresolved_templates":sorted(down_kick_templates-{n.get("Name") for n in template_nodes}),
+    "priority_resolution_verified":False})
 # Bounded representatives, with counts and actual priority values. The
 # projection intentionally omits non-Keys predicates and is not executable.
 for signature,items in list(attack_signatures.items())[:48]:
