@@ -251,7 +251,7 @@ def special(s):
  s=rep(s,"pub wave_delay:u32}","pub wave_delay:u32,pub(crate) home_contact:Option<HomeShotContact>,pub(crate) home_native_interval:Option<HomeNativeProjectileInterval>,pub(crate) home_training_projectile:bool}")
  if s.count("Shot{visual:Default::default(),")!=2:raise RuntimeError("Unexpected shot constructor count")
  s=s.replace("Shot{visual:Default::default(),","Shot{home_contact:None,home_native_interval:None,home_training_projectile:false,visual:Default::default(),")
- s=rep(s,"next.visual=Default::default();next.last_pulse=None;","next.visual=Default::default();next.last_pulse=None;next.home_contact=None;next.home_native_interval=None;next.home_training_projectile=false;")
+ s=rep(s,"next.visual=Default::default();next.last_pulse=None;","next.visual=Default::default();next.last_pulse=None;next.home_contact=None;next.home_native_interval=None;next.home_training_projectile=s.home_training_projectile;")
  # Share the ordinary straight-shot offset; use the live caster pose at release in Home.
  s=rep(s,"fn shot(i:usize,", "fn straight_projectile_launch_x(a:&crate::core::Actor)->f32{a.x+a.facing*30.}\nfn shot(i:usize,")
  s=rep(s,"_=>(a.x+a.facing*30.,if magic", "_=>(straight_projectile_launch_x(a),if magic")
@@ -1264,6 +1264,59 @@ mod home_bag_shot_clock_tests{
     f.shots.push(shot(0,a,b.x,true,None));
    }
   }
+ }
+ #[test]fn detached_wave_retains_bag_dispatch_and_resets_contact_state(){
+  let mut f=Fight::default();
+  f.home_bag=crate::original_training_bag::Bag::new_live(100.,[-900.,900.],0.4,0.2,2);
+  let b=f.home_bag.as_ref().unwrap();
+  let links=crate::original_training_physics::source_links(b.skeleton()).unwrap();
+  let target=b.targets.as_ref().unwrap().iter().find(|t|{
+   let [i,j]=links[t.link_index].endpoints;
+   !b.nodes[i].flag_a5&&!b.nodes[j].flag_a5
+  }).unwrap();
+  let [i,j]=links[target.link_index].endpoints;
+  let before=b.body.current.clone();
+  let pivot=b.live_pivot()[0];
+  let hp=[f.actors[0].hp,f.actors[1].hp];
+  // Exercise the real wave cloning path with a controlled two-wave fixture.
+  // This is not a claim that FireBall has two waves in the APK.
+  let a=&mut f.actors[0];
+  a.magic=true;a.magic_id="MAGIC_FIRE_BALL".into();a.anim.set(Move::Cast);
+  let mut parent=shot(0,a,pivot,true,None);
+  parent.home_training_projectile=true;
+  parent.delay=1;parent.initial_delay=1;parent.waves=2;parent.wave_delay=1;
+  parent.last_pulse=Some(0);
+  f.shots.push(parent);
+  finish_shot_tick(&mut f,Some(pivot));
+  assert_eq!(f.shots.len(),2);
+  let mut next=f.shots.pop().unwrap();
+  assert!(next.detached&&next.home_training_projectile);
+  assert_eq!(next.waves,1);
+  assert_eq!(next.x,pivot);
+  assert_eq!(next.last_pulse,None);
+  assert!(next.home_contact.is_none()&&next.home_native_interval.is_none());
+  f.shots.clear();
+  next.delay=0;next.interval=0;
+  next.age=crate::combat_fidelity::stages("FireBall").unwrap().stages[0].active_from;
+  next.y=Some((before[i][1]+before[j][1])*0.5);
+  next.previous_x=before.iter().map(|p|p[0]).fold(f32::INFINITY,f32::min)-next.radius-1.;
+  next.x=before.iter().map(|p|p[0]).fold(f32::NEG_INFINITY,f32::max)+next.radius+1.;
+  f.shots.push(next);
+  collect_home_bag_shots(&mut f);
+  assert!(f.shots.is_empty());
+  assert_ne!(f.home_bag.as_ref().unwrap().body.current,before);
+  assert_eq!([f.actors[0].hp,f.actors[1].hp],hp);
+ }
+ #[test]fn detached_ordinary_wave_does_not_enter_bag_dispatch(){
+  let mut f=Fight::default();
+  let a=&mut f.actors[0];
+  a.magic=true;a.magic_id="MAGIC_FIRE_BALL".into();a.anim.set(Move::Cast);
+  let mut parent=shot(0,a,100.,true,None);
+  parent.delay=1;parent.initial_delay=1;parent.waves=2;parent.wave_delay=1;
+  f.shots.push(parent);
+  finish_shot_tick(&mut f,None);
+  assert_eq!(f.shots.len(),2);
+  assert!(f.shots.iter().all(|s|!s.home_training_projectile));
  }
  #[test]fn ordinary_magic_catalog_dispatches_in_training(){
   for (id,subtype) in [("MAGIC_ENERGY_BALL","EnergyBall"),("MAGIC_FIRE_PILLAR","FirePillar"),
