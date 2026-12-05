@@ -2416,6 +2416,106 @@ def wall_runtime_core(s):
  "pub fn clip(&self)->&'static str{if self.anim.action.wall_name().is_some(){return self.anim.action.clip(self.weapon);}")
 
 
+
+def wall_intervals_physics(s):
+ # Direct source rows are authoritative for wall actions, including the
+ # two different wall-dash moves sharing double_step_forward.
+ s=rep(s,"pub fn guard(a:&Actor,attacker:&Actor)->bool{",r'''/// Current interval of an explicitly selected wall action. A planned
+/// event index or matching consumed buffer is required; never fall back
+/// to the render clock or a different move sharing the same clip.
+pub(crate) fn wall_interval(a:&Actor,key:&str)->Option<bool>{
+ let rule=a.anim.action.wall_rule()?;
+ if a.motion.ragdoll.is_some()||a.hp<=0.{return Some(false)}
+ let active=(||{
+  let spec=crate::original_regular_transition::spec(&rule.name,&rule.clip)?;
+  let last=if spec.end==0{crate::original_absolute_pose::frame_count(&rule.clip)?.checked_sub(1)?}else{spec.end};
+  let index=native_event_index(a).or_else(||{
+   let clock=a.anim.source_clock()?;
+   if a.motion.sampled_action!=Some(a.anim.action)||a.motion.sampled_source!=Some(rule.name.as_str()){return None}
+   let r=a.motion.native_regular.as_ref()?;
+   if r.age!=clock.age(){return None}
+   Some(r.reported_index(r.age))
+  })?;
+  Some(rule.interval_at(key,index,i32::try_from(last).ok()?))
+ })();
+ Some(active.unwrap_or(false))
+}
+pub fn guard(a:&Actor,attacker:&Actor)->bool{''')
+ s=rep(s,"if a.anim.action==Move::Block{return true}let f=a.anim.frame();","if a.anim.action==Move::Block{return true}if let Some(active)=wall_interval(a,\"Block\"){return active}let f=a.anim.frame();")
+ s=rep(s,"if a.anim.action==Move::Block{return true;}motion(a).is_some_and","if a.anim.action==Move::Block{return true;}if let Some(active)=wall_interval(a,\"Block\"){return active;}motion(a).is_some_and")
+ s=rep(s,"pub fn unstable(a:&Actor)->bool{","pub fn unstable(a:&Actor)->bool{\n if let Some(active)=wall_interval(a,\"Unstable\"){return a.motion.ragdoll.is_some()||active;}")
+ return s+r'''
+#[cfg(test)]mod source_wall_interval_live_tests{
+ use super::*;
+ #[test]fn wall_intervals_follow_native_reported_frame_not_tick(){
+  use crate::assets::{ClipDb,Library};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for action in Move::WALL_MOVES{
+   let rule=action.wall_rule().unwrap();
+   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+   for _ in 0..2{advance(&mut a,true,&lib);capture(&mut a,&lib);}
+   a.anim.set(action);
+   let w=crate::combat_timing::window(&a,&lib).unwrap();
+   a.anim.begin_source(w);
+   let spec=crate::original_regular_transition::spec(&rule.name,&rule.clip).unwrap();
+   let last=if spec.end==0{crate::original_absolute_pose::frame_count(&rule.clip).unwrap()-1}else{spec.end} as i32;
+   let mut frames=0;
+   for _ in 0..300{
+    let c=a.anim.clock.as_mut().unwrap();if c.done(){break}
+    c.advance(true);a.anim.tick=c.tick();
+    prepare_event_step(&mut a,&lib);
+    let frame=native_event_index(&a).expect("planned wall interval index");
+    for name in ["Invulnerable","Evade","Unstable","SemiUninterrupt","Uninterrupt","Block","Throwable","WaspSplit"]{
+     assert_eq!(wall_interval(&a,name),Some(rule.interval_at(name,frame,last)));
+    }
+    advance(&mut a,true,&lib);capture(&mut a,&lib);
+    frames+=1;
+    if native_regular_finished(&a){break}
+   }
+   assert!(frames>0);
+   a.anim.set(Move::Idle);
+   assert_eq!(wall_interval(&a,"Evade"),None);
+  }
+ }
+}
+'''
+
+def wall_intervals_core(s):
+ # Reject melee contacts before consuming the attack interval's hit mask.
+ # Projectile producers have separate lifecycle semantics; do not destroy
+ # a projectile merely because a target is currently evading.
+ import re
+ for key,victim in [("ab","b"),("ba","a")]:
+  pattern=r"let "+key+r"=(combat::detect\([^;\n]+\));"
+  found=list(re.finditer(pattern,s))
+  assert len(found)==1,("wall melee interval anchor",key,len(found))
+  m=found[0]
+  replacement="let "+key+"=if physics::wall_interval("+victim+',\"Invulnerable\")==Some(true){vec![]}else{'+m.group(1)+"};"
+  s=s[:m.start()]+replacement+s[m.end():]
+ return s
+
+def wall_intervals_timing(s):
+ # Expose source locks to the ordinary admission API without making
+ # SemiUninterrupt equivalent to a general KeyPressed transition.
+ return rep(s," if a.anim.action==desired{return true;}\n if !matches!(a.anim.action,Move::Forward|Move::Back){return true;}",
+ r''' if a.anim.action==desired{return true;}
+ if a.anim.action.wall_name().is_some(){
+  return crate::physics::wall_interval(a,"Uninterrupt")==Some(false)&&
+         crate::physics::wall_interval(a,"SemiUninterrupt")==Some(false);
+ }
+ if !matches!(a.anim.action,Move::Forward|Move::Back){return true;}''')
+
+def wall_intervals_throw(s):
+ # The generic throw adapter currently reads closed numeric ranges. Wall
+ # rows have open-ended Throwable and require the native index instead.
+ s=rep(s,'let name=get("Name").or(get("ID"))?;let movement=crate::physics::source_move(actor)?;',
+ 'let name=get("Name").or(get("ID"))?;if let Some(active)=crate::physics::wall_interval(actor,name){return Some(not(active));}let movement=crate::physics::source_move(actor)?;')
+ s=rep(s," let titan=crate::original_mod_namespace::titan_flag(a,b);"," if crate::physics::wall_interval(b,\"Throwable\")==Some(false){return None}\n let titan=crate::original_mod_namespace::titan_flag(a,b);")
+ return s
+
+
 def horizontal_dash_core(s):
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
@@ -3558,15 +3658,16 @@ def apply(root):
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
  out["src/input.rs"]=flip_input(out["src/input.rs"])
- out["src/combat_timing.rs"]=wall_runtime_timing(itu_spin_timing(flip_timing((root/"src/combat_timing.rs").read_text(encoding="utf-8"))))
- out["src/core.rs"]=wall_runtime_core(horizontal_dash_core(itu_spin_core(out["src/core.rs"])))
+ out["src/combat_timing.rs"]=wall_intervals_timing(wall_runtime_timing(itu_spin_timing(flip_timing((root/"src/combat_timing.rs").read_text(encoding="utf-8")))))
+ out["src/core.rs"]=wall_intervals_core(wall_runtime_core(horizontal_dash_core(itu_spin_core(out["src/core.rs"]))))
  out["src/animation.rs"]=wall_runtime_animation(out["src/animation.rs"])
  # Advance observational native history once beside each fixed-tick
  # consumer in bag practice and two-fighter combat, never in render input.
  # These two existing tap-consumption points are mutually exclusive.
  assert out["src/core.rs"].count("c.roll_tap=None;")==2
  out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;let _=c.stick_history.advance();")
- out["src/physics.rs"]=wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8")))))))
+ out["src/physics.rs"]=wall_intervals_physics(wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))))
+ out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")

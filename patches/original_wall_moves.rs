@@ -72,6 +72,21 @@ pub(crate) fn align_entry_frames(rule:&Rule,frames:&mut [Vec<Vec3>],flag18:bool,
     Some(plan)
 }
 
+/// Source intervals are one-based and inclusive. Missing Start/End are
+/// the open endpoints of the move; clamp with the recovered event evaluator.
+/// Match either the original Name (Evade) or Type (Invulnerable).
+impl Rule{
+ pub(crate) fn interval_at(&self,key:&str,index:i32,last:i32)->bool{
+  let first=self.first as i32;
+  if last<first{return false}
+  self.intervals.iter().any(|row|{
+   if !row.get("Name").is_some_and(|v|v==key)&&!row.get("Type").is_some_and(|v|v==key){return false}
+   let start=match row.get("Start"){Some(v)=>match v.parse::<i32>(){Ok(n)=>n,Err(_)=>return false},None=>first};
+   let end=match row.get("End"){Some(v)=>match v.parse::<i32>(){Ok(n)=>n,Err(_)=>return false},None=>last};
+   crate::original_event_dispatch::membership(index,start,end,first,last)==crate::original_event_dispatch::Membership::Active
+  })
+ }
+}
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -148,6 +163,25 @@ mod tests{
             assert_eq!(find("Uninterrupt").unwrap()["End"],if dash{"13"}else{"33"});
             for name in ["Block","Throwable"]{
                 assert_eq!(find(name).unwrap()["Start"],if dash{"14"}else{"34"});
+            }
+        }
+    }
+    #[test]fn original_wall_intervals_are_inclusive_and_keep_names_and_types(){
+        for r in rules(){
+            let dash=r.name.starts_with("WallDash");
+            let first=r.first as i32;let last=if dash{16}else{40};
+            let evade=r.evade_end as i32;
+            let (unstable_start,unstable_end,unlock)=if dash{(5,13,14)}else{(7,31,34)};
+            for frame in 0..=last+1{
+                let inside=frame>=first&&frame<=last;
+                assert_eq!(r.interval_at("Invulnerable",frame,last),inside&&frame<=evade);
+                assert_eq!(r.interval_at("Evade",frame,last),inside&&frame<=evade);
+                assert_eq!(r.interval_at("Unstable",frame,last),inside&&(unstable_start..=unstable_end).contains(&frame));
+                assert_eq!(r.interval_at("SemiUninterrupt",frame,last),inside&&frame<=4);
+                assert_eq!(r.interval_at("Uninterrupt",frame,last),inside&&(5..unlock).contains(&frame));
+                for key in ["Block","Throwable"]{assert_eq!(r.interval_at(key,frame,last),inside&&frame>=unlock);}
+                assert_eq!(r.interval_at("WaspSplit",frame,last),inside&&r.name.starts_with("WallJump_250")&&frame>=12);
+                assert!(!r.interval_at("NotASourceInterval",frame,last));
             }
         }
     }
