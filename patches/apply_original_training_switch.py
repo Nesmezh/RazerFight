@@ -190,6 +190,9 @@ def special(s):
 #[derive(serde::Deserialize)]struct SourceProjectileCreator{
  attributes:BTreeMap<String,String>,items:Vec<BTreeMap<String,String>>,
 }
+#[derive(serde::Deserialize)]struct SourceMagicCreateBinding{
+ creator:String,child:String,attack_id:String,frame:i32,action_index:usize,
+}
 #[derive(serde::Deserialize)]struct SourceProjectileClip{
  base:usize,frames:Vec<[usize;3]>,
 }
@@ -199,6 +202,8 @@ def special(s):
  clips:BTreeMap<String,SourceProjectileClip>,
  item_models:BTreeMap<String,SourceProjectileItem>,
  creators:BTreeMap<String,Vec<SourceProjectileCreator>>,
+ creator_move_attributes:BTreeMap<String,BTreeMap<String,String>>,
+ magic_create_bindings:BTreeMap<String,SourceMagicCreateBinding>,
 }
 fn source_projectile_geometry()->&'static SourceProjectileGeometry{
  static DATA:OnceLock<SourceProjectileGeometry>=OnceLock::new();
@@ -214,6 +219,26 @@ fn projectile_item_model(item:&str,kind:&str)->Option<&'static str>{
  let (key,_)=matches.next()?;
  if matches.next().is_some(){return None;}
  Some(key)
+}
+/// The dispatcher supplies the reported authored frame, not physics age
+/// or the interpolated buffer index. Ambiguous events fail closed.
+fn source_projectile_create_action(creator:&str,authored_frame:i32)
+ ->Option<(usize,&'static SourceProjectileCreator)>{
+ let db=source_projectile_geometry();
+ db.creator_move_attributes.get(creator)?;
+ let mut matches=db.creators.get(creator)?.iter().enumerate().filter(|(_,action)|
+  action.attributes.get("Frame").and_then(|v|v.parse::<i32>().ok())==Some(authored_frame));
+ let result=matches.next()?;
+ if matches.next().is_some(){return None;}
+ Some(result)
+}
+fn source_magic_create_action(subtype:&str,creator:&str,authored_frame:i32,
+ child:&str,attack_id:&str)->Option<usize>{
+ let binding=source_projectile_geometry().magic_create_bindings.get(subtype)?;
+ if binding.creator!=creator||binding.child!=child||binding.attack_id!=attack_id||
+  binding.frame!=authored_frame{return None;}
+ let (index,_)=source_projectile_create_action(creator,authored_frame)?;
+ (index==binding.action_index).then_some(index)
 }
 /// Materialize the explicit CreatePlayer item bindings in XML order.
  /// Frame/event scheduling and template-derived actions are not inferred.
@@ -578,6 +603,19 @@ mod projectile_source_geometry_tests{
    assert!(nodes[i].applied);
   }
  }
+ #[test]fn source_create_player_matches_reported_frame_and_exact_magic_identity(){
+  let (index,action)=source_projectile_create_action("FireballPlayer",2).unwrap();
+  assert_eq!(index,0);assert_eq!(action.attributes.get("Name").map(String::as_str),Some("Fireball"));
+  assert_eq!(source_magic_create_action("FireBall","FireballPlayer",2,"FireballStart","455"),Some(0));
+  assert_eq!(source_magic_create_action("EnergyBall","FireballPlayer",2,"FireballStart","455"),Some(0));
+  assert!(source_magic_create_action("FireBall","FireballPlayer",1,"FireballStart","455").is_none());
+  assert!(source_magic_create_action("FireBall","FireballPlayer",2,"FireballStart","456").is_none());
+  assert!(source_projectile_create_action("RangedShurikenPlayer",4).is_none());
+  assert_eq!(source_projectile_create_action("RangedShurikenPlayer",5).unwrap().0,0);
+  let (_,action)=source_projectile_create_action("WaterWavePlayer",18).unwrap();
+  assert_eq!(action.attributes.get("StartAnimation").map(String::as_str),Some("WaterWaveStart"));
+  assert_eq!(source_magic_create_action("WaterWave","WaterWavePlayer",18,"WaterWaveMiddle","623"),Some(0));
+ }
  #[test]fn source_create_player_preserves_copy_parent_slots(){
   let db=source_projectile_geometry();
   let action=&db.creators["RangedShurikenPlayer"][0];
@@ -750,12 +788,29 @@ impl Shot{
  /// Attach a source-resolved interval to the newly created child.
  /// The original CreatePlayer scheduler must supply the actual action
  /// index and controller state. Unresolved actions stay disabled.
- pub(crate) fn install_home_native_interval(&mut self,creator:&str,action_index:usize,
-  parent_item:impl FnMut(&str)->Option<String>,setup:HomeNativeProjectileSetup)->bool{
+ pub(crate) fn install_home_native_interval(&mut self,creator:&str,authored_frame:i32,
+  mut parent_item:impl FnMut(&str)->Option<String>,setup:HomeNativeProjectileSetup)->bool{
   if self.owner!=0||self.ttl==0||
    self.home_native_interval.as_ref().is_some_and(|s|!s.setup.cursor.complete33)||
    !self.home_identity_matches(&setup.identity){return false;}
-  let Some(items)=source_projectile_child_models(creator,action_index,parent_item)else{return false;};
+  let Some((action_index,action))=source_projectile_create_action(creator,authored_frame)else{return false;};
+  let source_slot=match &setup.identity{
+   HomeShotIdentity::Magic{child,attack_id,..}=>{
+    if source_magic_create_action(&self.subtype,creator,authored_frame,child,attack_id)!=Some(action_index){return false;}
+    "Magic"
+   },
+   HomeShotIdentity::Ranged{..}=>"Ranged",
+  };
+  if action.items.iter().filter(|item|
+   item.get("CopyParentType").map(String::as_str)==Some(source_slot)&&
+   item.get("Type").map(String::as_str)==Some("Weapon")).count()!=1{return false;}
+  let Some(equipped)=parent_item(source_slot)else{return false;};
+  if let HomeShotIdentity::Ranged{item}=&setup.identity{
+   if &equipped!=item{return false;}
+  }
+  let Some(items)=source_projectile_child_models(creator,action_index,|slot|{
+   if slot==source_slot{Some(equipped.clone())}else{parent_item(slot)}
+  })else{return false;};
   let keys=items.into_iter().map(|(_,key)|key).collect();
   let Some(interval)=HomeNativeProjectileInterval::prepare(setup,keys)else{return false;};
   self.home_native_interval=Some(interval);true
@@ -1640,8 +1695,8 @@ def write_projectile_geometry(root):
    "base":dedup[sha],"frames":frames}
  dst=root/"assets/data";dst.mkdir(parents=True,exist_ok=True)
  report={"attacks":attacks,"models":models,"clips":clips,"item_models":item_models,"creators":creators,
+  "creator_move_attributes":creator_move_attributes,"magic_create_bindings":{},
   "moves_sha256":digest(moves_raw),"provenance":"exact XML and raw frames pinned to APK audit 47514007336"}
- (dst/"home_projectile_geometry.json").write_text(json.dumps(report,separators=(",",":"),ensure_ascii=True),encoding="utf-8")
  (dst/"home_projectile_frames.bin").write_bytes(payload)
  print("RF_BAG_GEOMETRY_CATALOG",json.dumps({"attacks":len(attacks),"models":len(models),"clips":len(clips),
   "model_keys":list(models),"clip_keys":list(clips),"item_bindings":len(item_models),"creator_moves":len(creators)},ensure_ascii=True),flush=True)
@@ -1653,8 +1708,8 @@ def write_projectile_geometry(root):
    print("RF_BAG_CREATOR_BINDING",json.dumps({"move":move,"move_attributes":creator_move_attributes.get(move,{}),
     "actions":actions},ensure_ascii=True),flush=True)
 
- casts_path=Path("assets/data/magic_casts.json")
- attack_rules_path=Path("assets/data/magic_attack_preview7.json")
+ casts_path=root/"assets/data/magic_casts.json"
+ attack_rules_path=root/"assets/data/magic_attack_preview7.json"
  if casts_path.is_file() and attack_rules_path.is_file():
   casts_data=json.loads(casts_path.read_text(encoding="utf-8")).get("casts",{})
   attack_rules=json.loads(attack_rules_path.read_text(encoding="utf-8"))
@@ -1667,6 +1722,10 @@ def write_projectile_geometry(root):
    spawn_frame=cast.get("spawn_frame")
    matches=[i for i,a in enumerate(actions)
      if spawn_frame is not None and a["attributes"].get("Frame")==str(spawn_frame)]
+   if (len(matches)==1 and isinstance(spawn_frame,int) and not isinstance(spawn_frame,bool)
+       and caster==cast_move and rule.get("child") and rule.get("attack_id")):
+    report["magic_create_bindings"][subtype]={"creator":creator,"child":rule["child"],
+     "attack_id":str(rule["attack_id"]),"frame":spawn_frame,"action_index":matches[0]}
    print("RF_BAG_MAGIC_CAST_BINDING",json.dumps({
     "subtype":subtype,"caster":caster,"cast_move":cast_move,"selected_creator":creator,
     "child":rule.get("child"),"attack_id":rule.get("attack_id"),
@@ -1674,6 +1733,9 @@ def write_projectile_geometry(root):
     "spawn_frame":spawn_frame,"matching_action_indices":matches,
     "matching_actions":[actions[i] for i in matches],
    },ensure_ascii=True),flush=True)
+
+ (dst/"home_projectile_geometry.json").write_text(json.dumps(report,separators=(",",":"),ensure_ascii=True),encoding="utf-8")
+ print("RF_BAG_VERIFIED_CREATE_PLAYER_BINDINGS",len(report["magic_create_bindings"]),flush=True)
 
 def apply(root):
  write_projectile_geometry(root)
