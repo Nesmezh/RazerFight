@@ -682,6 +682,43 @@ emit("PERK_IMPROVE_INBOUND",{"count":len(improve_sites),"sites":improve_sites[:4
 for address in sorted({int(site["owner"],16) for site in improve_sites})[:12]:
     record=body(address)
     if record:emit("PERK_IMPROVE_CALLER_BODY",record)
+# Identify the actual object behind ENOAFJPMDNB +0x290, not a
+# guessed Rust field. Follow the declared owner type and getter/setter
+# methods touching its +0x1f8 field and the temporary override.
+assert body(0x307abdc)["sha256"]=="f591f21f70fb9cb8572704976082d7111cc169ee361bcd30909c4eabd2b5c193"
+assert body(0x3373adc)["sha256"]=="442f5146b814942d44cef92fa37411bf0c700783f441927b6e8ef0d0a6332f5e"
+def perk_class_declaration(cls):
+    match=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+re.escape(cls)+r"(?=\s|:)[^\n]*\n\{",dump)
+    if not match:return None
+    end=dump.find("\n}",match.end())
+    return dump[match.start():end+2] if end>=0 else None
+owner_decl=perk_class_declaration("ENOAFJPMDNB")
+assert owner_decl
+owner_fields=[line.strip() for line in owner_decl.splitlines() if re.search(r"// 0x[0-9A-Fa-f]+$",line)]
+emit("PERK_THRESHOLD_OWNER_FIELDS",{"class":"ENOAFJPMDNB","fields":owner_fields})
+owner_type=None
+for line in owner_fields:
+    m=re.search(r"(\w+)\s+\w+;\s*// 0x290$",line)
+    if m:owner_type=m[1];break
+assert owner_type
+owner_data=perk_class_declaration(owner_type)
+assert owner_data
+emit("PERK_THRESHOLD_DATA_FIELDS",{"class":owner_type,"fields":[line.strip() for line in owner_data.splitlines() if re.search(r"// 0x[0-9A-Fa-f]+$",line)]})
+# A bounded scan of only methods belonging to these two exact classes.
+for cls,offsets in (("ENOAFJPMDNB",("#0x288]","#0x28c]","#0x290]")),(owner_type,("#0x1f8]","#0x1f8"))):
+    hits=[]
+    for address in starts:
+        if not any(c==cls for c,_ in methods[address]):continue
+        record=body(address)
+        if not record:continue
+        ins=[v for v in record["instructions"] if any(offset in v for offset in offsets)]
+        if ins:hits.append((record,ins))
+    emit("PERK_THRESHOLD_FIELD_ACCESS",{"class":cls,"count":len(hits),"rows":[{"address":row["address"],"metadata":row["metadata"],"hits":ins[:12]} for row,ins in hits[:48]]})
+    for row,_ in hits[:12]:emit("PERK_THRESHOLD_FIELD_BODY",row)
+emit("PERK_TREE_SECOND_KIND",resolve_literal(0x40c32f8))
+for address in (0x33098f0,0x3373a00,0x337405c):
+    record=body(address)
+    if record:emit("PERK_BUTTON_STATE_BODY",record)
 emit("PERK_COMMIT_SCOPE",{"mutation_targets":sorted(hex(a) for a in perk_mutators),
      "verified_persistence":False,"verified_ui_callers":False})
 
