@@ -1563,10 +1563,11 @@ impl Profile{
      self.owned_source_move_perks.iter().any(|p|p==id){return false}
   self.owned_source_move_perks.push(id.to_owned());true
  }
- /// Accept the native record only after the caller has resolved the original
- /// lookup. The event producer / lookup itself is still not wired.
- pub(crate) fn record_source_perk_choice(&mut self,name:&str,source_index:i32,lookup_found:bool)->bool{
-  let Some(record)=crate::original_training_descriptors::source_new_perk_choice(name,source_index,lookup_found)else{return false};
+ /// Apply the recovered 0x332dcf8 / 0x332de50 lookup and append
+ /// against this profile's actual records. The event producer must
+ /// supply the original name and index, not an inferred character level.
+ pub(crate) fn record_source_perk_choice(&mut self,name:&str,source_index:i32)->bool{
+  let Some(record)=crate::original_training_descriptors::source_new_perk_choice(&self.source_perk_choices,name,source_index)else{return false};
   self.source_perk_choices.push(record);true
  }
  pub(crate) fn verified_source_move_perks(&self)->Vec<String>{
@@ -1619,13 +1620,15 @@ mod acquired_profile_order_tests{
  #[test]fn native_choice_records_roundtrip_and_expose_only_known_move_perks(){
   let mut p:Profile=serde_json::from_str(r#"{"owned":{}}"#).unwrap();
   assert!(p.source_perk_choices.is_empty());
-  assert!(!p.record_source_perk_choice("PERK_DOUBLE_SWEEP",2,true));
-  assert!(!p.record_source_perk_choice("",2,false));
+  assert!(!p.record_source_perk_choice("",2));
   assert!(p.verified_source_move_perks().is_empty());
-  assert!(p.record_source_perk_choice("PERK_DOUBLE_SWEEP",2,false));
-  assert!(p.record_source_perk_choice("OTHER",9,false));
-  let restored:Profile=serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+  assert!(p.record_source_perk_choice("PERK_DOUBLE_SWEEP",2));
+  assert!(!p.record_source_perk_choice("PERK_DOUBLE_SWEEP",2));
+  assert!(!p.record_source_perk_choice("PERK_ELBOW_STRIKE",2));
+  assert!(p.record_source_perk_choice("OTHER",9));
+  let mut restored:Profile=serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
   assert_eq!(restored.source_perk_choices,vec![("PERK_DOUBLE_SWEEP".into(),2),("OTHER".into(),9)]);
+  assert!(!restored.record_source_perk_choice("PERK_BACK_FLIP_KICK",9));
   assert_eq!(restored.verified_source_move_perks(),["PERK_DOUBLE_SWEEP"]);
  }
  #[test]fn ordered_profile_roundtrip_and_existing_item_replacement(){
