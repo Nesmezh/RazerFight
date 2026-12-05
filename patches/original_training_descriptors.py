@@ -237,6 +237,45 @@ pub fn disciple_equipment(
  }
  Some(out)
 }
+/// Source inventory list mutation (0x31d3728, predicate 0x31d6154).
+/// XML loading appends every record; an explicit replace operation finds
+/// the first equal item name and writes that same position, or appends.
+pub fn acquired_inventory_insert<T>(inventory:&mut Vec<T>,record:T,replace:bool,id:impl Fn(&T)->&str){
+ if replace{
+  if let Some(i)=inventory.iter().position(|old|id(old)==id(&record)){
+   inventory[i]=record;return;
+  }
+ }
+ inventory.push(record);
+}
+/// Reconcile a unique-ID Rust save adapter without reordering known entries.
+/// Unknown legacy records are appended in the caller's supplied order.
+/// This is migration policy, not an original native save format.
+pub fn reconcile_acquired_order(order:&mut Vec<String>,owned:impl IntoIterator<Item=String>){
+ let owned:Vec<String>=owned.into_iter().collect();
+ let mut seen=std::collections::BTreeSet::new();
+ order.retain(|id|owned.contains(id)&&seen.insert(id.clone()));
+ for id in owned{
+  if seen.insert(id.clone()){order.push(id);}
+ }
+}
+#[cfg(test)]
+mod acquired_inventory_order_tests{
+ use super::*;
+ #[test]fn native_append_and_replace_first_matching_name(){
+  let mut records=vec![("A",1),("B",2),("A",3)];
+  acquired_inventory_insert(&mut records,("A",4),true,|r|r.0);
+  assert_eq!(records,[("A",4),("B",2),("A",3)]);
+  acquired_inventory_insert(&mut records,("B",5),false,|r|r.0);
+  acquired_inventory_insert(&mut records,("C",6),true,|r|r.0);
+  assert_eq!(records,[("A",4),("B",2),("A",3),("B",5),("C",6)]);
+ }
+ #[test]fn legacy_migration_keeps_known_order_and_appends_new_records(){
+  let mut order=vec!["B".into(),"A".into(),"B".into(),"gone".into()];
+  reconcile_acquired_order(&mut order,["A","C","B","D"].into_iter().map(str::to_owned));
+  assert_eq!(order,["B","A","C","D"]);
+ }
+}
 /// Native list filtering at 0x31d3d34: skip records without a resolved
 /// descriptor (+0x18), compare its Type (+0x30) exactly, append in order.
 /// Do not deduplicate or apply an ownership/level/visual predicate here.
