@@ -3249,6 +3249,15 @@ fn source_titan_giant_sword(a:&Actor)->Option<bool>{
 /// matching live source animation can establish membership; coarse
 /// Move::Fall and ragdoll presence do not prove CurrentAnimation.
 fn source_enemy_fall_or_physical(b:&Actor)->Option<bool>{
+ // The verified PhysicalFall entry and its source-bound EveryFrame
+ // landing states all declare the Physical template. An active but
+ // unclassified ragdoll must not fall through to a stale clip sample.
+ if let Some(r)=&b.motion.ragdoll{
+  return match r.source_physical_move(){
+   Some("PhysicalFall"|"PhysicalGroundHit"|"PhysicalLying")=>Some(true),
+   _=>None,
+  };
+ }
  let state=physics::source_live_local_animation(b)?;
  use crate::original_training_descriptors::source_flat_animation_membership;
  match (source_flat_animation_membership(&state,"Fall"),source_flat_animation_membership(&state,"Physical")){
@@ -3801,6 +3810,59 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    a.weapon=crate::inventory::Weapon::Fists;
    assert_eq!(a.clip(),"low_kick");
    assert_eq!(physics::source_move(&a),Some("LowKick"));
+  }
+ }
+ #[test]fn source_sucker_kick_selects_against_verified_physical_fall(){
+  use crate::assets::ClipDb;
+  use crate::original_key_buffer::{NativeKeyHistory,DownKickCandidate,DownKickSelection};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for sign in [1.,-1.]{
+   let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+   let mut b=Actor::new(sign*50.,-sign,crate::inventory::Weapon::Fists);
+   for actor in [&mut a,&mut b]{
+    crate::equipment::equip(actor,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+    actor.source_skeleton_compatible=Some(true);
+    actor.enchants.clear();
+    for _ in 0..3{
+     animate(actor,Move::Idle,&lib);physics::prepare_event_step(actor,&lib);
+     physics::advance(actor,true,&lib);physics::capture(actor,&lib);
+    }
+   }
+   let mut history=NativeKeyHistory::default();
+   history.press_event(5);let first=history.press_event(10).unwrap();
+   let mut ready=false;
+   for _ in 0..180{
+    if source_player_advanced_candidates(&first,&a,Some(&b),Some(true)).is_some()&&
+       crate::combat_timing::may_change_free_move(&a,Move::SuckerKick){ready=true;break;}
+    animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+   }
+   assert!(ready,"no verified attacker state facing {sign}");
+   let world=physics::current_world(&b,&lib);
+   // A native solver created without the original PhysicalFall admission
+   // cannot establish CurrentAnimation membership, even with live nodes.
+   let mut unclassified=b.clone();
+   unclassified.motion.ragdoll=Some(crate::ragdoll::Ragdoll::new_native(world,&world));
+   assert_eq!(source_enemy_fall_or_physical(&unclassified),None);
+   let edge=crate::original_edge_contact::body().iter().position(|e|e.name=="EChest").unwrap();
+   let node=crate::original_edge_contact::body()[edge].a;
+   let point=world[node].truncate();
+   assert_eq!(physics::physical_hit_native(&mut b,&a,&lib,sign,[12.,0.,0.],edge,point,"Physycal"),Some(true));
+   assert_eq!(b.motion.ragdoll.as_ref().and_then(|r|r.source_physical_move()),Some("PhysicalFall"));
+   assert_eq!(source_enemy_fall_or_physical(&b),Some(true));
+   let mut c=Controls::default();c.down=true;c.kick=true;
+   c.native_advanced_events.push(first.clone());
+   let action=player_control_action(&mut c,&a,Some(&b),Some(true),&lib);
+   assert_eq!(source_live_down_kick_selection(&c,&a,&b,Some(true),&lib),
+      DownKickSelection::Unique(DownKickCandidate::SuckerKick));
+   assert_eq!(action,Move::SuckerKick,"native PhysicalFall facing {sign}");
+   assert!(c.native_advanced_events.is_empty());
+   assert_ne!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),Move::SuckerKick);
+   animate(&mut a,action,&lib);
+   assert_eq!(physics::source_move(&a),Some("SuckerKick"));
+   assert!(a.anim.source_clock().is_some());
   }
  }
  #[test]fn source_sucker_kick_selects_against_sampled_high_hit_fall(){
