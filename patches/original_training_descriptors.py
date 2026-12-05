@@ -823,6 +823,18 @@ fn source_animation_row(name:&str,clip:&str)->Option<&'static TrainingRule>{
  // presentation clip is identical. Never silently pick the first.
  if rows.next().is_some(){None}else{Some(row)}
 }
+/// For a unique original row with neither local lock interval, the
+/// two interval predicates are invariant over its entire clip. An idle
+/// sampler without a Regular cursor can use this only after verifying
+/// the actual sampled movement/clip identity. Do not apply to locked rows.
+pub fn source_local_animation_without_locks(name:&str,clip:&str)->Option<SourceLocalAnimationState>{
+ let row=source_animation_row(name,clip)?;
+ if row.children.iter().any(|r|["SemiUninterrupt","Uninterrupt"].iter().any(|&key|
+    r.attr("Name")==Some(key)||r.attr("Type")==Some(key))){return None}
+ Some(SourceLocalAnimationState{name:row.attr("Name")?,clip:row.attr("Clip")?,
+    tags:row.attr("Template")?.split('|').filter(|v|!v.is_empty()).collect(),
+    semi_uninterrupt:false,uninterrupt:false})
+}
 pub fn source_local_animation_state(name:&str,clip:&str,index:i32,first:i32,last:i32)->Option<SourceLocalAnimationState>{
  if first>last||index<first||index>last{return None}
  let row=source_animation_row(name,clip)?;
@@ -855,6 +867,37 @@ mod local_animation_context_tests{
   assert!(source_local_animation_state("DoubleSweep","double_jump_kick",2,2,80).is_none());
   assert!(source_local_animation_state("DoubleSweep","double_sweep",1,2,80).is_none());
   assert!(source_local_animation_state("DoubleSweep","double_sweep",81,2,80).is_none());
+ }
+ #[test]fn cursorless_local_state_never_opens_a_locked_or_unknown_row(){
+  assert!(source_local_animation_without_locks("DoubleSweep","double_sweep").is_none());
+  assert!(source_local_animation_without_locks("LowKick","low_kick").is_none());
+  assert!(source_local_animation_without_locks("Sweep","sweep").is_none());
+  assert!(source_local_animation_without_locks("UNKNOWN","unknown").is_none());
+  let mut count=0;
+  for row in SOURCE_ANIMATION_CONTEXT_ROWS{
+   let (Some(name),Some(clip))=(row.attr("Name"),row.attr("Clip"))else{continue};
+   if let Some(state)=source_local_animation_without_locks(name,clip){
+    assert_eq!((state.name,state.clip),(name,clip));
+    assert!(!state.semi_uninterrupt&&!state.uninterrupt);
+    count+=1;
+   }
+  }
+  assert!(count>0);
+ }
+ #[test]fn sweep_and_low_kick_keep_distinct_original_lock_windows(){
+  for i in 2..=18{
+   let sweep=source_local_animation_state("Sweep","sweep",i,2,18).unwrap();
+   let low=source_local_animation_state("LowKick","low_kick",i,2,18).unwrap();
+   assert_eq!((sweep.semi_uninterrupt,sweep.uninterrupt),(i<=5,i>=6));
+   assert_eq!((low.semi_uninterrupt,low.uninterrupt),(false,i<=12));
+  }
+  let m=disciple_source_move("DoubleSweep").unwrap();
+  let group=m.children.iter().find(|r|r.tag=="Transitions").unwrap();
+  let t=group.children.iter().find(|r|r.tag=="Transition").unwrap();
+  assert_eq!(t.attr("FrameShift"),Some("0"));
+  let cond=t.children.iter().find(|r|r.tag=="Conditions").unwrap();
+  assert!(cond.children.iter().any(|r|r.tag=="CurrentAnimation"&&r.attr("Name")==Some("Sweep")));
+  assert!(cond.children.iter().any(|r|r.tag=="CurrentInterval"&&r.attr("Name")==Some("SemiUninterrupt")));
  }
  #[test]fn shared_clip_wall_rows_keep_separate_identity_and_source_lock_ranges(){
   for (name,clip,first,end,last) in [("WallJump_50","wall_jump_4",3,33,40),
