@@ -648,6 +648,54 @@ for addr in sorted(entry_edges):
     if any(owner in {"HPDIKFPFIEI","FOEDLNHCMNF","IADCIOMJMEI","NLMJICGKDMM"} for owner,_ in methods[addr]):
         record=body(addr)
         if record:emit("FRAME_SHIFT_ENTRY_CALLEE",record)
+# Run 47570344231: entry 0x33a2f08 queues the request, rather than
+# calculating the frame in that function. Follow only the declared owner
+# of the +0x108 request, and the known nested request class.
+assert entry["sha256"]=="04e1dc87fb22f9b5b8e2556970567d4bfd88c812b279a0f3361107fb7c08b9a2"
+assert {"0x33a2f54: str x21, [x0, #0x10]!",
+        "0x33a2f6c: str w19, [x8, #0x18]",
+        "0x33a2f70: strb w9, [x8, #0x20]",
+        "0x33a2f74: str w22, [x8, #0x24]"}<=set(entry["instructions"])
+pending_name="HPDIKFPFIEI.FDEBDHGEOPM"
+pending_decl=re.search(r"(?m)^[^\n;]*\b(?:class|struct)\s+"+re.escape(pending_name)+r"(?=\s|:)[^\n]*\n\{",dump)
+if pending_decl:
+    end=dump.find("\n}",pending_decl.end())
+    if end>=0:emit("FRAME_SHIFT_PENDING_TYPE",{"declaration":dump[pending_decl.start():end+2][:12000]})
+pending_candidates=[]
+for addr in sorted(methods):
+    if not any(owner in {"HPDIKFPFIEI",pending_name} for owner,_ in methods[addr]):continue
+    index=bisect.bisect_right(starts,addr)
+    if index==len(starts):continue
+    size=starts[index]-addr
+    if not 0<size<=65536 or size%4:continue
+    raw_body=region(addr,size)
+    if raw_body is None:continue
+    # ARM64 LDR Xt,[Xn,#0x108]. Ignore Rt/Rn only; the fixed
+    # immediate and opcode must match. Only disassemble relevant bodies.
+    offset_hits=[i for i,(word,) in enumerate(struct.iter_unpack("<I",raw_body))
+                 if word&0xfffffc00==0xf9408400]
+    nested=any(owner==pending_name for owner,_ in methods[addr])
+    if not offset_hits and not nested:continue
+    ops=list(cs.disasm(raw_body,addr))
+    excerpts=[]
+    for i,op in enumerate(ops):
+        if not (op.mnemonic=="ldr" and re.fullmatch(r"x\d+, \[x\d+, #0x108\]",op.op_str)):continue
+        register=op.op_str.split(",")[0]
+        window=ops[i+1:i+41]
+        reads=[x for x in window if x.mnemonic in ("ldr","ldrb","ldur","ldurb","ldp") and
+               re.search(r"\["+register+r", #0x(?:10|18|20|24)\]",x.op_str)]
+        if reads:
+            excerpts.append({"load":hex(op.address),"reads":[f"{x.address:#x}: {x.mnemonic} {x.op_str}" for x in reads],
+                "instructions":[f"{x.address:#x}: {x.mnemonic} {x.op_str}" for x in ops[max(0,i-3):i+41]]})
+    pending_candidates.append((addr,len(excerpts),nested))
+    emit("FRAME_SHIFT_PENDING_ACCESS",{"address":hex(addr),"metadata":methods[addr],
+        "size":size,"sha256":sha(raw_body),"offset_hits":len(offset_hits),"read_windows":excerpts[:8]})
+    if nested or excerpts:
+        record=body(addr)
+        if record:emit("FRAME_SHIFT_PENDING_BODY",record)
+emit("FRAME_SHIFT_PENDING_SCOPE",{"methods":len(pending_candidates),
+    "read_candidates":sum(n>0 for _,n,_ in pending_candidates),
+    "cursor_arithmetic_verified":False})
 emit("FRAME_SHIFT_ENTRY_SCOPE",{"entry":entry["address"],"direct_callees":len(entry_edges),
     "first_matching_row_verified":True,"cursor_arithmetic_verified":False})
 emit("FRAME_SHIFT_RECORD_SCOPE",{"typed_methods":len(typed_shift_methods),
