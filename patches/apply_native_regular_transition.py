@@ -70,6 +70,20 @@ use serde::Deserialize;
 use std::{collections::BTreeMap,sync::{Arc,OnceLock}};
 #[derive(Clone,Copy,Debug,Deserialize)]
 pub(crate) struct Spec{pub first:usize,pub end:usize,pub midframes:u32,pub looped:bool,pub no_interpolation:bool}
+impl Spec{
+ /// A bounded ordinary Regular entry may share the stored/raw cursor
+ /// only when both values agree. Native 0x347e334 passes the raw value
+ /// separately to 0x33f1bc8; do not silently clamp the working list.
+ pub(crate) fn with_transition_entry(mut self,clip:&str,raw:i32,stored:i32)->Option<Self>{
+  if self.looped||self.no_interpolation||raw!=stored{return None}
+  let first=usize::try_from(raw).ok()?;
+  let count=crate::original_absolute_pose::frame_count(clip)?;
+  let end=if self.end==0{count.checked_sub(1)?}else{self.end};
+  if end>=count||first>=end{return None}
+  self.first=first;
+  Some(self)
+ }
+}
 pub(crate) fn spec(name:&str,clip:&str)->Option<Spec>{
  static DB:OnceLock<BTreeMap<String,Spec>>=OnceLock::new();
  DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_regular_transition.json")).expect("native transition spec")).get(&format!("{name}|{clip}")).copied()
@@ -167,6 +181,38 @@ pub(crate) fn loop_sample(frames:&[Pose],last_counter:usize,first:usize,interval
   assert_eq!(r.reported_index(1),s.first as i32);
   assert_eq!(r.reported_index(r.interval+1),s.first as i32);
   assert!(r.sample(r.duration()).is_some());assert!(r.sample(r.duration()+1).is_none());
+ }
+ #[test]fn double_sweep_shifted_native_buffer_starts_at_selected_frame_both_facings(){
+  let clip="double_sweep";
+  let base=spec("DoubleSweep",clip).unwrap();
+  assert_eq!(base.first,2);
+  let count=crate::original_absolute_pose::frame_count(clip).unwrap();
+  assert_eq!(count,31);
+  let end=if base.end==0{count-1}else{base.end};
+  let selector=crate::original_orientation_loop::selector("DoubleSweep",clip).unwrap();
+  for facing in [1,-1]{
+   for old_frame in 2..=5{
+    let state=crate::original_training_descriptors::source_local_animation_state("Sweep","sweep",old_frame,2,23).unwrap();
+    let entry=crate::original_training_descriptors::double_sweep_transition_entry(&state).unwrap();
+    let resolved=entry.resolve_frame(Some(old_frame),base.first as i32,end as i32).unwrap();
+    let shifted=base.with_transition_entry(clip,resolved.raw,resolved.stored).unwrap();
+    let (_,source)=crate::original_absolute_pose::raw_frame("sweep",old_frame as usize).unwrap();
+    let current:Pose=std::array::from_fn(|i|Vec3::new(source[i].x*facing as f32,-source[i].y,source[i].z));
+    let previous=current.map(|p|p-Vec3::new(facing as f32,0.,0.));
+    let r=Regular::prepare_oriented(clip,shifted,30,current,previous,facing,selector).unwrap();
+    assert_eq!(r.first,(old_frame+1) as usize);
+    assert_eq!(r.sample(0).unwrap().0,current);
+    let (a,b)=entry_seeds(&current,&previous,base.midframes).unwrap();
+    assert_eq!(r.frames[0],a);assert_eq!(r.frames[1],b);
+    assert_eq!(r.frames.len(),end-shifted.first+3);
+    assert_eq!(r.duration(),(end-shifted.first+1) as u32*(base.midframes+1));
+    assert_eq!(r.reported_index(1),old_frame+1);
+    assert!(r.sample(r.duration()).is_some());
+   }
+  }
+  assert!(base.with_transition_entry(clip,-1,-1).is_none());
+  assert!(base.with_transition_entry(clip,end as i32,(end-1) as i32).is_none());
+  assert!(base.with_transition_entry(clip,end as i32,end as i32).is_none());
  }
  #[test]fn native_loop_uses_last_counter_not_restart_seed(){
   let f=[0.,1.,2.,3.,4.,5.].map(|x|[Vec3::splat(x);N]);
