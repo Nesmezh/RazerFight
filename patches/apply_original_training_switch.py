@@ -1321,6 +1321,13 @@ mod home_bag_shot_clock_tests{
   let hp=[f.actors[0].hp,f.actors[1].hp];
   assert_eq!(f.vfx.home_magic_impacts(f.physics_ticks,0.).count(),0);
   collect_home_bag_shots(&mut f);
+  assert_eq!(f.shots.len(),1,"preparing spell must not affect the bag");
+  assert_eq!(f.home_bag.as_ref().unwrap().body.current,before);
+  assert_eq!(f.vfx.home_magic_impacts(f.physics_ticks,0.).count(),0);
+
+  let startup=&crate::combat_fidelity::stages("FireBall").unwrap().stages[0];
+  f.shots[0].age=startup.active_from;
+  collect_home_bag_shots(&mut f);
   assert!(f.shots.is_empty());
   assert_ne!(f.home_bag.as_ref().unwrap().body.current,before);
   assert_eq!([f.actors[0].hp,f.actors[1].hp],hp);
