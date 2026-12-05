@@ -2234,6 +2234,75 @@ def itu_spin_physics(s):
  return rep(s,"Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip)",
  "Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards)")
 
+
+def wall_regular(s):
+ # Reuse the composed native entry constructor, orientation, seeds and
+ # clock. Wall Align REPLACES ordinary root anchoring; pair/Itu paths
+ # retain their existing calculation.
+ s=rep(s,"selector,pair,None)\n }","selector,pair,None,None)\n }")
+ s=rep(s,"selector,None,Some((extra_current,extra_previous)))","selector,None,Some((extra_current,extra_previous)),None)")
+ s=rep(s,"itu:Option<([Vec3;8],[Vec3;8])>)->Option<Self>{",r'''itu:Option<([Vec3;8],[Vec3;8])>,wall:Option<(&crate::original_wall_moves::Rule,f32,f32)>)->Option<Self>{''')
+ s=rep(s,"let mut shift=Vec3::new(diff.x,0.,diff.z);if let Some(plan)=pair{shift+=plan.translation;}",r'''let mut shift=if let Some((rule,left,right))=wall{
+   let source_node=crate::original_transition_xml::standard_node("NHeel_2")?;
+   let source_node=if swapped{crate::original_orientation_loop::counterpart(source_node)?}else{source_node};
+   crate::original_wall_moves::entry_alignment(rule,authored.first()?,Some(source_node),
+     Some(current[18]),facing,left,right)?.translation
+  }else{Vec3::new(diff.x,0.,diff.z)};
+  if let Some(plan)=pair{shift+=plan.translation;}''')
+ s=rep(s,"pub(crate) seed_flag18:bool,", "pub(crate) seed_flag18:bool,\n wall_no_repulsion:bool,")
+ s=rep(s,"initial:current,interval,first,seed_flag18,shift_x:","initial:current,interval,first,seed_flag18,wall_no_repulsion:wall.is_some_and(|(rule,_,_)|rule.no_wall_repulsion),shift_x:")
+ return s+r'''
+impl Regular{
+ /// Explicit original Move identity is required (wall dashes share a
+ /// clip with DoubleStepForward). Never infer a wall entry from a clip.
+ pub(crate) fn prepare_wall(rule:&crate::original_wall_moves::Rule,current:Pose,previous:Pose,
+   facing:i32,left:f32,right:f32)->Option<Self>{
+  let s=spec(&rule.name,&rule.clip)?;
+  let selector=crate::original_orientation_loop::selector(&rule.name,&rule.clip)?;
+  if s.first!=rule.first as usize||s.midframes!=rule.midframes||s.looped{return None}
+  let anchor=crate::original_transition_xml::standard_node("NHeel_2")?;
+  Self::prepare_inner(&rule.clip,s,anchor,current,previous,facing,selector,None,None,Some((rule,left,right)))
+ }
+ /// Carried with the prepared movement only, not a persistent actor flag.
+ pub(crate) fn wall_no_repulsion(&self)->bool{self.wall_no_repulsion}
+}
+#[cfg(test)]mod source_wall_working_buffer_tests{
+ use super::*;
+ #[test]fn wall_entries_apply_source_align_once_after_orientation(){
+  for rule in crate::original_wall_moves::rules(){
+   let s=spec(&rule.name,&rule.clip).unwrap();
+   let (_,raw)=crate::original_absolute_pose::raw_frame(&rule.clip,s.first).unwrap();
+   assert_eq!(raw.len(),N);
+   for facing in [1,-1]{
+    let authored:Pose=std::array::from_fn(|i|Vec3::new(raw[i].x,-raw[i].y,raw[i].z));
+    let current:Pose=std::array::from_fn(|i|Vec3::new(authored[i].x*facing as f32+37.,authored[i].y+8.,authored[i].z+15.));
+    let previous=current.map(|p|p-Vec3::new(1.,2.,3.));
+    let selector=crate::original_orientation_loop::selector(&rule.name,&rule.clip).unwrap();
+    let mut oriented=[authored];
+    let swapped=crate::original_orientation_loop::orient(&mut oriented,&current,facing,selector).unwrap();
+    let heel=crate::original_transition_xml::standard_node("NHeel_2").unwrap();
+    let heel=if swapped{crate::original_orientation_loop::counterpart(heel).unwrap()}else{heel};
+    let plan=crate::original_wall_moves::entry_alignment(rule,&oriented[0],Some(heel),Some(current[18]),facing,-500.,650.).unwrap();
+    let r=Regular::prepare_wall(rule,current,previous,facing,-500.,650.).unwrap();
+    assert!(r.wall_no_repulsion());
+    assert_eq!(r.seed_flag18,!s.no_interpolation);
+    for i in 0..N{
+     assert!((r.frames[2][i]-oriented[0][i]-plan.translation).length()<0.001);
+    }
+    if r.seed_flag18{
+     let (a,b)=entry_seeds(&current,&previous,s.midframes).unwrap();
+     assert_eq!(r.frames[0],a);assert_eq!(r.frames[1],b);
+    }
+    assert_eq!(r.sample(0).unwrap().0,current);
+    let sample=r.sample(1).unwrap().0;
+    assert!(sample.iter().all(|p|p.is_finite()));
+   }
+  }
+ }
+}
+'''
+
+
 def horizontal_dash_physics(s):
  # WallDash variants share a clip; never resolve these three named
  # movements through the generic by-clip alias.
@@ -3393,7 +3462,7 @@ def apply(root):
  assert out["src/core.rs"].count("c.roll_tap=None;")==2
  out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;let _=c.stick_history.advance();")
  out["src/physics.rs"]=horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))
- out["src/original_regular_transition.rs"]=itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8"))
+ out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
@@ -3452,6 +3521,11 @@ def preflight():
  assert "let duplicate=if s.no_interpolation{Some(authored.pop()?)}else{None};" in result
  assert "pub(crate) fn sample_itu" in result
  assert "pair.and_then(|p|p.named)" in result
+ wall=wall_regular(result)
+ assert wall.count("pub(crate) fn prepare_wall(")==1
+ assert wall.count("crate::original_wall_moves::entry_alignment(rule,authored.first()?")==1
+ assert "selector,pair,None,None)" in wall
+ assert "wall_no_repulsion:wall.is_some_and" in wall
  print("RF_ITU_REGULAR_COMPOSITION_PASS: ordinary, mirror, clock, duplicate seed and paired throw overlays")
  print("Home target core/input/HUD/flex preflight passed; full game compile not verified")
 if __name__=="__main__":
