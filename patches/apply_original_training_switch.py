@@ -147,10 +147,10 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
 def special(s):
  # Per-instance resolved contacts travel with the actual Shot. Ordinary
  # shots have None and retain the existing combat path.
- s=rep(s,"pub wave_delay:u32}","pub wave_delay:u32,pub(crate) home_contact:Option<HomeShotContact>,pub(crate) home_native_interval:Option<HomeNativeProjectileInterval>}")
+ s=rep(s,"pub wave_delay:u32}","pub wave_delay:u32,pub(crate) home_contact:Option<HomeShotContact>,pub(crate) home_native_interval:Option<HomeNativeProjectileInterval>,pub(crate) home_training_ranged:bool}")
  if s.count("Shot{visual:Default::default(),")!=2:raise RuntimeError("Unexpected shot constructor count")
- s=s.replace("Shot{visual:Default::default(),","Shot{home_contact:None,home_native_interval:None,visual:Default::default(),")
- s=rep(s,"next.visual=Default::default();next.last_pulse=None;","next.visual=Default::default();next.last_pulse=None;next.home_contact=None;next.home_native_interval=None;")
+ s=s.replace("Shot{visual:Default::default(),","Shot{home_contact:None,home_native_interval:None,home_training_ranged:false,visual:Default::default(),")
+ s=rep(s,"next.visual=Default::default();next.last_pulse=None;","next.visual=Default::default();next.last_pulse=None;next.home_contact=None;next.home_native_interval=None;next.home_training_ranged=false;")
  # Share the ordinary straight-shot offset; use the live caster pose at release in Home.
  s=rep(s,"fn shot(i:usize,", "fn straight_projectile_launch_x(a:&crate::core::Actor)->f32{a.x+a.facing*30.}\nfn shot(i:usize,")
  s=rep(s,"_=>(a.x+a.facing*30.,if magic", "_=>(straight_projectile_launch_x(a),if magic")
@@ -908,27 +908,49 @@ impl Shot{
   contact.pending=Some(frame);true
  }
 }
-/// The bag's collision pass uses the current actual shot age and x after
-/// movement. Stale source samples are discarded, not used as a fallback.
+/// Sweep a RazerFight throw against the bag's current collidable links.
+fn sweep_home_ranged(s:&Shot,bag:&mut crate::original_training_bag::Bag)->bool{
+ use crate::combat_ccd::{Segment,sweep};
+ use crate::original_training_contact as tr;
+ let start=shape(s,s.previous_x);
+ let end=shape(s,s.x);
+ let segment=tr::Segment{a:start.a.to_array(),b:start.b.to_array(),radius:start.radius};
+ let hit=bag.contact_special(&[segment],[s.speed,0.,0.],&[],|_,target|{
+  let target=Segment{a:Vec2::from_array(target.a),b:Vec2::from_array(target.b),radius:target.radius};
+  let Some(contact)=sweep(start,end,target,target)else{return tr::PairResult::Miss;};
+  let edge=target.b-target.a;
+  let length_squared=edge.length_squared();
+  let point=if length_squared>0.{
+   target.a+edge*((contact.point-target.a).dot(edge)/length_squared).clamp(0.,1.)
+  }else{target.a};
+  tr::PairResult::Hit{first:contact.point.to_array(),second:point.to_array()}
+ });
+ matches!(hit,Ok(Some(_)))
+}
+/// Consume contact samples only at the projectile position they describe.
 fn collect_home_bag_shots(f:&mut Fight){
  let Some(bag)=f.home_bag.as_mut()else{return;};
  let now=f.physics_ticks;let mut detached=Vec::new();let mut tails=Vec::new();
  f.shots.retain_mut(|s|{
-  let Some(mut contact)=s.home_contact.take()else{return true;};
-  let Some(frame)=contact.pending.take()else{s.home_contact=Some(contact);return true;};
-  if s.owner!=0||s.delay>0||s.ttl==0||frame.age!=s.age||frame.world_x!=s.x{
-   s.home_contact=Some(contact);return true;
+  if s.owner!=0||s.delay>0||s.ttl==0{
+   if let Some(contact)=s.home_contact.as_mut(){contact.pending=None;}
+   return true;
   }
-  // Home has exactly one bag instance. Resetting Home clears all shots,
-  // so the identity is scoped to the current target lifecycle.
-  let hit=match &frame.identity{
-   HomeShotIdentity::Magic{child,attack_id,raw_impulse}=>crate::combat::training_bag_magic(
-    bag,&mut contact.gate,Some(0),&s.subtype,child,attack_id,*raw_impulse,&frame.segments,frame.impulse,&frame.damping_nodes),
-   HomeShotIdentity::Ranged{..}=>crate::combat::training_bag_special(
-    bag,&mut contact.gate,Some(0),&frame.segments,frame.impulse,&frame.damping_nodes),
+  let hit=if let Some(contact)=s.home_contact.as_mut(){
+   let Some(frame)=contact.pending.take()else{return true;};
+   if frame.age!=s.age||frame.world_x!=s.x{return true;}
+   // Home resets all shots on target change, so 0 names the current bag.
+   let hit=match &frame.identity{
+    HomeShotIdentity::Magic{child,attack_id,raw_impulse}=>crate::combat::training_bag_magic(
+     bag,&mut contact.gate,Some(0),&s.subtype,child,attack_id,*raw_impulse,&frame.segments,frame.impulse,&frame.damping_nodes),
+    HomeShotIdentity::Ranged{..}=>crate::combat::training_bag_special(
+     bag,&mut contact.gate,Some(0),&frame.segments,frame.impulse,&frame.damping_nodes),
+   };
+   matches!(hit,Ok(Some(_)))
+  }else{
+   s.home_training_ranged&&s.home_native_interval.is_none()&&sweep_home_ranged(s,bag)
   };
-  s.home_contact=Some(contact);
-  if !matches!(hit,Ok(Some(_))){return true;}
+  if !hit{return true;}
   s.last_pulse=Some(s.age);
   if s.interval!=0{return true;}
   let point=Vec2::new(s.x,s.y.unwrap_or_else(||crate::vfx::shot_y(&s.style)));
@@ -944,14 +966,15 @@ fn begin_home_bag_ranged(f:&mut Fight,requested:bool,target:f32){
  if !requested||!actor.ranged||actor.ammo<=0||actor.cooldown>0||actor.hp<=0.||actor.dummy||
   actor.status.stun>0||actor.motion.ragdoll.is_some()||crate::physics::recovering(actor)||
   !actor.anim.action.free(){return;}
- let projectile=shot(0,actor,target,false,None);
+ let mut projectile=shot(0,actor,target,false,None);
+ projectile.home_training_ranged=true;
  actor.ammo-=1;
  actor.cooldown=60;
  actor.anim.set(Move::Ranged);
  actor.anim.connected=true;
  f.shots.push(projectile);
 }
-/// Only a source-resolved frame may trigger physical impact.
+/// Advance only player projectiles in the bag simulation.
 pub(crate) fn tick_home_bag(f:&mut Fight,c:&mut Controls,lib:&crate::assets::Library){
  let ranged=std::mem::take(&mut c.ranged);
  let _=std::mem::take(&mut c.magic);
@@ -1064,6 +1087,41 @@ mod home_bag_shot_clock_tests{
   assert_eq!(f.shots.len(),1);
   let s=&f.shots[0];
   assert_eq!((s.age,s.previous_x,s.x),(1,start,start+speed));
+ }
+ #[test]fn bag_ranged_sweep_hits_between_ticks_without_damaging_actors(){
+  use crate::assets::{ClipDb,Library};
+  let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let mut f=Fight::default();
+  f.home_bag=crate::original_training_bag::Bag::new_live(100.,[-900.,900.],0.4,0.2,2);
+  let b=f.home_bag.as_ref().unwrap();
+  let links=crate::original_training_physics::source_links(b.skeleton()).unwrap();
+  let target=b.targets.as_ref().unwrap().iter().find(|t|{
+   let [i,j]=links[t.link_index].endpoints;
+   !b.nodes[i].flag_a5&&!b.nodes[j].flag_a5
+  }).unwrap();
+  let [i,j]=links[target.link_index].endpoints;
+  let before=b.body.current.clone();
+  let y=(before[i][1]+before[j][1])*0.5;
+  let left=before.iter().map(|p|p[0]).fold(f32::INFINITY,f32::min)-20.;
+  let right=before.iter().map(|p|p[0]).fold(f32::NEG_INFINITY,f32::max)+20.;
+  let hp=[f.actors[0].hp,f.actors[1].hp];
+  let mut projectile=shot(0,&f.actors[0],100.,false,None);
+  projectile.home_training_ranged=true;
+  projectile.ranged_id="test-fixture".into();
+  projectile.delay=0;projectile.x=left;projectile.previous_x=left;
+  projectile.y=Some(y+1000.);projectile.radius=2.;projectile.speed=right-left;
+  f.shots.push(projectile);
+
+  tick_home_bag(&mut f,&mut Controls::default(),&lib);
+  assert_eq!(f.shots.len(),1);
+  assert_eq!(f.home_bag.as_ref().unwrap().body.current,before);
+  let s=&mut f.shots[0];
+  s.x=left;s.previous_x=left;s.y=Some(y);
+  tick_home_bag(&mut f,&mut Controls::default(),&lib);
+  assert!(f.shots.is_empty());
+  assert_ne!(f.home_bag.as_ref().unwrap().body.current,before);
+  assert_eq!([f.actors[0].hp,f.actors[1].hp],hp);
  }
  #[test]fn ranged_release_preserves_the_first_active_tick(){
   use crate::assets::{ClipDb,Library};
