@@ -643,6 +643,16 @@ pub(crate) fn audit_disciple_visual_slots(a:&Actor){
 '''
 PATCH={"src/profile.rs":profile,"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 def apply(root):
+ # The existing projectile/cast code is in the extracted offline source.
+ # Record the current producer, geometry and lifetime interfaces for the
+ # next native dispatch binding, without reading any user profile data.
+ for filename in ("special.rs","magic_casts.rs"):
+  path=root/"src"/filename
+  if not path.is_file():continue
+  print(f"RF_SPECIAL_SOURCE_BEGIN {filename}",flush=True)
+  for i,line in enumerate(path.read_text(encoding="utf-8").splitlines(),1):
+   print(f"RF_SPECIAL_SOURCE {filename}:{i}: {line}",flush=True)
+  print(f"RF_SPECIAL_SOURCE_END {filename}",flush=True)
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
