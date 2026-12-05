@@ -199,7 +199,86 @@ def special_trace(n,methods):
         assert pc+4*delta==int(call["target"],16)
         animation_sites.append({"call":call,"instruction_bytes":word.hex(),
             "context":context,"owner_candidate":call["owner"]})
+    # Follow the concrete consumer's control flow upstream, not the
+    # authored frame list. Previous APK audit 47516362924 shows the
+    # three calls from NAKIMBDKMKM to AAIAGBNNNKK and the conditional
+    # offset branch. Capture the complete bounded producer candidates
+    # and direct callees for the next exact runtime port.
+    handoff_roots={
+        0x348199c:"controller tick / three sample-consumption callsites",
+        0x347cf30:"interval setup called before sample consumption",
+        0x347d164:"sample-consumption predicate",
+        0x3481030:"tick preparation",
+        0x348011c:"post-consumption update",
+        0x3480b34:"controller tick tail",
+        0x348092c:"nonzero offset branch",
+        0x33f096c:"offset branch scalar getter",
+        0x32b6434:"native ordered model node list getter",
+        0x339a634:"sample stride divisor getter",
+    }
+    # Recheck the exact BL/B edges recovered from the original audit.
+    # ARM64 direct branches use a signed 26-bit PC-relative displacement.
+    handoff_edges={
+        0x3481a10:0x3481030,0x3481a2c:0x347d164,
+        0x3481a38:0x34806ec,0x3481a4c:0x348011c,
+        0x3481b1c:0x347cf30,0x3481b38:0x34806ec,
+        0x3481b6c:0x347cf30,0x3481b80:0x34806ec,
+        0x3481bac:0x3480b34,0x348086c:0x33f096c,
+        0x348087c:0x348092c,0x3480798:0x32b6434,
+        0x34808dc:0x339a634,
+    }
+    verified_handoff=[]
+    for pc,target in handoff_edges.items():
+        raw=n.read(pc,4,True)
+        op=int.from_bytes(raw,"little")
+        if op&0xfc000000 not in (0x94000000,0x14000000):
+            raise ValueError(f"projectile handoff branch missing at {pc:#x}")
+        delta=op&0x03ffffff
+        if delta&0x02000000:delta-=0x04000000
+        if pc+4*delta!=target:
+            raise ValueError(f"projectile handoff branch changed at {pc:#x}")
+        verified_handoff.append({"pc":hex(pc),"target":hex(target),"bytes":raw.hex()})
+    handoff_regions=[]
+    seen_handoff=set()
+    frontier_handoff=set(handoff_roots)
+    for depth in range(2):
+        following=set()
+        for address in sorted(frontier_handoff-seen_handoff):
+            seen_handoff.add(address)
+            i=bisect.bisect_right(starts,address)
+            if i>=len(starts):continue
+            size=min(starts[i]-address,8192)&~3
+            if size<4:continue
+            try:
+                row=n.region(address,handoff_roots.get(address,"direct handoff callee candidate"),size)
+            except ValueError:
+                if address in handoff_roots:raise
+                continue
+            row["metadata"]=index.get(address,[])
+            row["depth"]=depth
+            row["next_metadata_start"]=hex(starts[i])
+            row["window_capped"]=size<starts[i]-address
+            for call in row["calls"]:
+                dst=int(call["target"],16)
+                call["metadata"]=index.get(dst,[])
+                if dst in index and any(re.fullmatch(r"[A-Z]{11}",m["class"]) for m in call["metadata"]):
+                    following.add(dst)
+            # Candidate writes only: the base register and object identity
+            # still need dataflow analysis before a Rust field is assigned.
+            row["buffer_field_write_candidates"]=[
+                line for line in row["assembly"]
+                if re.search(r":\s+(?:str\w*|stur\w*|stp)\s",line)
+                and re.search(r"#0x(?:138|140|144|120|100|108|130|158|33)\]",line)
+            ]
+            handoff_regions.append(row)
+        frontier_handoff=set(sorted(following-seen_handoff)[:40])
+    if not set(handoff_roots).issubset({int(row["address"],16) for row in handoff_regions}):
+        raise ValueError("missing projectile handoff root")
     import json
+    for row in handoff_regions:
+        if row["depth"]==0 or row["buffer_field_write_candidates"]:
+            print("DOJO_PROJECTILE_HANDOFF",json.dumps(row,ensure_ascii=True),flush=True)
+    print("DOJO_PROJECTILE_HANDOFF_EDGES",json.dumps(verified_handoff),flush=True)
     for row in animation_regions:
         print("DOJO_PROJECTILE_ANIMATION_ROOT",json.dumps(row,ensure_ascii=True),flush=True)
     print("DOJO_PROJECTILE_ANIMATION_CALLERS",len(animation_calls),"direct sites;",len(animation_callers),"caller windows",flush=True)
@@ -219,5 +298,6 @@ def special_trace(n,methods):
             print("DOJO_SPECIAL_CHAIN",json.dumps(row,ensure_ascii=True),flush=True)
     print("DOJO_SPECIAL_DISPATCH",len(dojo_regions),"scene methods;",len(special_regions),"direct special callers;",len(chain_regions),"chain methods",flush=True)
     return {"projectile_animation":{"roots":animation_regions,"calls":animation_calls,"caller_regions":animation_callers,"exact_call_sites":animation_sites,
+        "handoff_regions":handoff_regions,"verified_handoff_edges":verified_handoff,
         "limitations":["Native ordered node list, child-specific dispatch and active interval must be resolved from actual callers; candidate windows are not proof of execution."]},"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"edge_parser":edge_parser,"producer_regions":producer_regions,"producer_callers":producer_callers,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
         "Direct branches only. Indirect dispatch, special target eligibility and event execution remain unproven."]}
