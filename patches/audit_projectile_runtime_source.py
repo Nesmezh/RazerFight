@@ -7,21 +7,21 @@ import re
 ROOT = Path.cwd()
 TARGETS = {
     "src/special.rs": [
-        ("Shot definition", r"(?:pub\\s+)?struct\\s+Shot\\b", 2600),
-        ("Shot constructors", r"Shot\\s*\\{\\s*visual\\s*:\\s*Default::default\\(\\)", 3200),
-        ("collect_shots", r"(?:pub\\s+)?fn\\s+collect_shots\\b", 18000),
-        ("advance_shots", r"(?:pub\\s+)?fn\\s+advance_shots\\b", 14000),
-        ("apply_hit", r"(?:pub\\s+)?fn\\s+apply_hit\\b", 9000),
+        ("Shot definition", r"(?:pub\s+)?struct\s+Shot\b", 2600),
+        ("Shot constructors", r"Shot\s*\{\s*visual\s*:\s*Default::default\(\)", 3200),
+        ("collect_shots", r"(?:pub\s+)?fn\s+collect_shots\b", 18000),
+        ("advance_shots", r"(?:pub\s+)?fn\s+advance_shots\b", 14000),
+        ("apply_hit", r"(?:pub\s+)?fn\s+apply_hit\b", 9000),
         ("native child model binding", r"(?:source_projectile_child_models|bind_home_native_buffer|bind_home_native_sample)", 9000),
     ],
     "src/animation.rs": [
-        ("Animator definition", r"(?:pub\\s+)?struct\\s+Animator\\b", 9000),
-        ("animation source clock", r"(?:pub\\s+)?fn\\s+(?:begin_source|matches|frame)\\b", 7000),
+        ("Animator definition", r"(?:pub\s+)?struct\s+Animator\b", 9000),
+        ("animation source clock", r"(?:pub\s+)?fn\s+(?:begin_source|matches|frame)\b", 7000),
         ("CreatePlayer / child model dispatch", r"CreatePlayer|create_player|child_model", 5000),
     ],
     "src/assets.rs": [
-        ("Move / Library definitions", r"(?:pub\\s+)?struct\\s+(?:Move|Library)\\b", 6000),
-        ("move or clip lookup", r"(?:pub\\s+)?fn\\s+(?:move|load_move|clip)\\b", 6000),
+        ("Move / Library definitions", r"(?:pub\s+)?struct\s+(?:Move|Library)\b", 6000),
+        ("move or clip lookup", r"(?:pub\s+)?fn\s+(?:move|load_move|clip)\b", 6000),
     ],
     "src/core.rs": [
         ("projectile runtime callsites", r"special::(?:advance_shots|collect_shots|tick_home_bag)", 5000),
