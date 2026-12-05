@@ -266,13 +266,18 @@ def special(s):
        "pub fn advance_shots(f:&mut Fight,_first:bool,lib:&crate::assets::Library){advance_shots_inner(f,lib,false)}\nfn advance_shots_inner(f:&mut Fight,lib:&crate::assets::Library,bag:bool){let now=f.physics_ticks;")
  s=rep(s,"if s.magic{if let Some(global_age)=visual_age(s)", "if s.magic&&(!bag||!crate::magic_vfx_controller::extended_graph(&s.subtype)){if let Some(global_age)=visual_age(s)")
  s=rep(s,'let cycle=if s.subtype=="Mushroom"{s.age/s.interval.max(1)}else{s.age};let pulse=s.interval==0||(s.age%s.interval<(if s.subtype=="Mushroom"{36}else{1})&&s.last_pulse!=Some(cycle));if !pulse{return true;}','let Some(cycle)=shot_hit_cycle(s)else{return true;};')
+ s=rep(s,'if h.magic&&h.style!="mine"&&h.subtype!="RifleShot"{Source::Magic}else{Source::Ranged}',
+       'projectile_enchant_source(h.magic,&h.style,&h.subtype)')
  return s+r'''
+pub(crate) fn projectile_enchant_source(magic:bool,style:&str,subtype:&str)->Source{
+ if magic&&style!="mine"&&subtype!="RifleShot"{Source::Magic}else{Source::Ranged}
+}
+
 fn shot_hit_cycle(s:&Shot)->Option<u32>{
  let mushroom=s.subtype=="Mushroom";
  let cycle=if mushroom{s.age/s.interval.max(1)}else{s.age};
- if s.interval==0||(s.age%s.interval<(if mushroom{36}else{1})&&s.last_pulse!=Some(cycle)){
-  Some(cycle)
- }else{None}
+ if s.last_pulse==Some(cycle){return None;}
+ if s.interval==0||s.age%s.interval<(if mushroom{36}else{1}){Some(cycle)}else{None}
 }
 
 /// Source geometry catalogue: exact decoded XML edges and raw frame bytes.
@@ -1006,7 +1011,7 @@ impl Shot{
 }
 /// The same active windows and pulse spacing as an ordinary cast.
 fn home_magic_pulse(s:&Shot)->Option<u32>{
- if !s.magic{return Some(s.age);}
+ if !s.magic{return shot_hit_cycle(s);}
  if s.style=="mine"&&s.age<44{return None;}
  if crate::combat_fidelity::stage(&s.subtype,s.age).is_some_and(|(p,age)|
   age<p.active_from||age>=p.active_until){return None;}
@@ -1049,7 +1054,7 @@ fn collect_home_bag_shots(f:&mut Fight){
   let mut cycle=s.age;
   let contact_point=if let Some(contact)=s.home_contact.as_mut(){
    let Some(frame)=contact.pending.take()else{return true;};
-   if frame.age!=s.age||frame.world_x!=s.x{return true;}
+   if frame.age!=s.age||frame.world_x!=s.x||s.last_pulse==Some(frame.age){return true;}
    // Home resets all shots on target change, so 0 names the current bag.
    let hit=match &frame.identity{
     HomeShotIdentity::Magic{child,attack_id,raw_impulse}=>crate::combat::training_bag_magic(
@@ -1189,6 +1194,13 @@ mod home_bag_shot_clock_tests{
    assert!(f.shots[0].magic&&f.shots[0].home_training_projectile);
    assert_eq!(f.actors[0].charge,0);
   }
+ }
+ #[test]fn a_single_shot_cannot_repeat_a_consumed_contact(){
+  let mut p=shot(0,&Fight::default().actors[0],100.,false,None);
+  p.interval=0;p.age=7;
+  assert_eq!(shot_hit_cycle(&p),Some(7));
+  p.last_pulse=Some(7);
+  assert_eq!(shot_hit_cycle(&p),None);
  }
  #[test]fn sustained_magic_contacts_once_per_pulse(){
   let mut p=shot(0,&Fight::default().actors[0],100.,false,None);
@@ -2017,6 +2029,8 @@ fn draw_shots(out:''')
  return rep(s,"else if let Some(m)=crate::equipment::missile(&p.ranged_id){let size=Vec2::from_array(m.size);plain(out,server,m.file.clone(),point,size*(40./size.max_element().max(1.)),p.facing,4.);}",
             "else if let Some((file,size))=ranged_sprite(&p.ranged_id){plain(out,server,file.to_owned(),point,size,p.facing,4.);}")
 def enchant(s):
+ s=rep(s,'(e.has("Animation",source.name())||(source==Source::Ranged&&e.has("Animation","RangedMissile")))','matches_attack_source(e,source)')
+ s=rep(s,'!e.has("Animation",source.name())&&!(source==Source::Ranged&&e.has("Animation","RangedMissile"))','!matches_attack_source(e,source)')
  s=rep(s,"pub fn init_round(a:&mut Actor){a.status=Status::default();",
        """pub fn init_round(a:&mut Actor){init_round_with_perk_filter(a,|_|true);}
 fn init_round_with_perk_filter(a:&mut Actor,allowed:impl Fn(&str)->bool){
@@ -2025,6 +2039,10 @@ fn init_round_with_perk_filter(a:&mut Actor,allowed:impl Fn(&str)->bool){
  s=rep(s,"let guardian=active(a,Kind::Guardian).is_some();",
        "a.enchants.retain(|effect|allowed(&effect.id));let guardian=active(a,Kind::Guardian).is_some();")
  return s+r'''
+fn matches_attack_source(effect:&Effect,source:Source)->bool{
+ effect.has("Animation",source.name())||(source==Source::Ranged&&effect.has("Animation","RangedMissile"))
+}
+
 pub(crate) fn init_dojo_round(a:&mut Actor,disciple:bool){
  let allowed=|id:&str|!crate::original_training_descriptors::training_rule_disabled(disciple,"NoPerks",id);
  a.training_move_perks.retain(|id|allowed(id));
@@ -2033,8 +2051,8 @@ pub(crate) fn init_dojo_round(a:&mut Actor,disciple:bool){
 
 #[cfg(test)]mod dojo_enchantment_tests{
  use super::*;
- fn poison_weapon()->Effect{
-  compile(&Ref{id:"PERK_ITEM_SPECIAL_INTOXICATION_WEAPON".into(),params:Attr::from([
+ fn guaranteed_perk(id:&str)->Effect{
+  compile(&Ref{id:id.into(),params:Attr::from([
    ("Chance".into(),"1".into()),("ChanceFactor".into(),"100".into()),("Aspect".into(),"1000".into())
   ])}).unwrap()
  }
@@ -2043,7 +2061,7 @@ pub(crate) fn init_dojo_round(a:&mut Actor,disciple:bool){
   let mut fight=crate::core::Fight::default();
   let [a,b]=&mut fight.actors;
   a.hp=100.;b.hp=100.;a.training_immortal=true;b.training_immortal=true;
-  a.enchants.push(poison_weapon());
+  a.enchants.push(guaranteed_perk("PERK_ITEM_SPECIAL_INTOXICATION_WEAPON"));
   init_dojo_round(a,true);init_dojo_round(b,true);
   hit(a,b,10.,Source::Weapon,true,false,&mut fight.rng);
   assert_eq!(b.status.poison,0);
@@ -2055,10 +2073,38 @@ pub(crate) fn init_dojo_round(a:&mut Actor,disciple:bool){
   assert!(b.hp>0.);
  }
 
+ #[test]fn projectile_sources_are_exclusive_and_bombs_do_not_refresh(){
+  let source=crate::special::projectile_enchant_source;
+  assert_eq!(source(false,"projectile",""),Source::Ranged);
+  assert_eq!(source(true,"mine","MinePlayerBot"),Source::Ranged);
+  assert_eq!(source(true,"projectile","RifleShot"),Source::Ranged);
+  assert_eq!(source(true,"projectile","FireBall"),Source::Magic);
+
+  for (ranged,id) in [(true,"PERK_ITEM_SPECIAL_TIME_BOMB_RANGED"),(false,"PERK_ITEM_SPECIAL_TIME_BOMB_MAGIC")]{
+   let mut fight=crate::core::Fight::default();
+   let [a,b]=&mut fight.actors;
+   a.hp=100.;b.hp=100.;a.training_immortal=true;b.training_immortal=true;
+   a.enchants.push(guaranteed_perk(id));
+   init_dojo_round(a,true);init_dojo_round(b,true);
+   let matching=if ranged{Source::Ranged}else{Source::Magic};
+   let other=if ranged{Source::Magic}else{Source::Ranged};
+   assert!(matches_attack_source(&a.enchants[0],matching));
+   assert!(!matches_attack_source(&a.enchants[0],other));
+   hit(a,b,8.,other,false,false,&mut fight.rng);
+   hit(a,b,8.,matching,true,false,&mut fight.rng);
+   assert_eq!(b.status.bomb,0);
+   hit(a,b,8.,matching,false,false,&mut fight.rng);
+   assert_eq!(b.status.bomb,120);
+   for _ in 0..30{tick(b);}
+   hit(a,b,8.,matching,false,false,&mut fight.rng);
+   assert_eq!(b.status.bomb,90);
+  }
+ }
+
  #[test]fn filtering_and_target_setup_clear_transient_enchantments(){
   let mut fight=crate::core::Fight::default();
   let a=&mut fight.actors[0];
-  a.enchants.push(poison_weapon());
+  a.enchants.push(guaranteed_perk("PERK_ITEM_SPECIAL_INTOXICATION_WEAPON"));
   a.training_move_perks.extend(["EndStanceClear".into(),"Critical".into()]);
   a.status.poison=12;a.status.bomb=10;a.status.frenzy=20;
   init_dojo_round(a,false);
