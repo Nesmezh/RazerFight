@@ -53,7 +53,89 @@ def core(s):
  // No actor-target collision or damage/proc pass is entered here.
  crate::special::tick_home_bag(f,c,lib);
  if let Some(bag)=f.home_bag.as_mut(){let _=bag.step();}""")
+ # The normal pair dispatcher runs first so a valid release wins over cleanup.
+ s=rep(s,"throw_damage(a,b,&mut seed);a.keep_training_alive();",
+       """if home{release_orphaned_home_throw_wait(a,b);release_orphaned_home_throw_wait(b,a);}
+   throw_damage(a,b,&mut seed);a.keep_training_alive();""")
  return s+r'''
+/// Unpark a training victim if its throw partner can no longer release it.
+fn release_orphaned_home_throw_wait(victim:&mut Actor,attacker:&Actor){
+ if victim.anim.action!=Move::Thrown||
+  !victim.reaction.is_some_and(|(action,_,name)|action==Move::Thrown&&name=="ThrowWait"){return;}
+ let pending=attacker.anim.action==Move::Throw&&source_throw_pair(attacker.clip()).is_some_and(|pair|
+  pair.victim_clip==victim.clip()&&attacker.anim.frame()+1<=pair.event_frame);
+ if pending{return;}
+ victim.react(Move::Idle,None);
+ victim.motion.pair_alignment=None;
+}
+
+#[cfg(test)]mod home_throw_handoff_tests{
+ use super::*;
+ fn stage_forward_wait(f:&mut Fight){
+  let [a,b]=&mut f.actors;
+  a.training_immortal=true;b.training_immortal=true;
+  a.weapon=Weapon::Fists;b.weapon=Weapon::Fists;
+  a.react(Move::Throw,Some(("throw_forward_a","ThrowForward")));
+  b.react(Move::Thrown,Some(("throw_forward_v","ThrowWait")));
+  b.motion.pair_alignment=Some(Default::default());
+ }
+
+ fn recovery_library()->Library{
+  use crate::assets::{Clip,ClipDb,Frame};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  #[derive(serde::Deserialize)]struct Reactions{clips:std::collections::BTreeMap<String,Vec<Vec<[f32;2]>>>}
+  let reactions:Reactions=serde_json::from_str(include_str!("../assets/equipment/reactions.json")).unwrap();
+  for (name,frames) in reactions.clips{
+   let frames=frames.into_iter().map(|points|Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points}).collect();
+   db.clips.insert(name,Clip{fps:30.,frames});
+  }
+  Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()}
+ }
+
+ #[test]fn a_valid_release_keeps_the_fall_and_training_health(){
+  let mut f=Fight::default();stage_forward_wait(&mut f);
+  let [a,b]=&mut f.actors;
+  release_orphaned_home_throw_wait(b,a);
+  assert_eq!(b.reaction.unwrap().2,"ThrowWait");
+  let pair=source_throw_pair(a.clip()).unwrap();
+  a.anim.tick=((pair.event_frame-1)*2) as u32;
+  throw_pair_trigger(a,b);
+  assert_eq!(b.reaction.unwrap().2,pair.victim_name);
+  a.react(Move::Idle,None);
+  b.hp=0.;b.keep_training_alive();
+  release_orphaned_home_throw_wait(b,a);
+  assert_eq!(b.hp,1.);
+  assert_eq!(b.anim.action,Move::Thrown);
+  assert_eq!(b.reaction.unwrap().2,pair.victim_name);
+
+  let lib=recovery_library();
+  assert!(lib.db.clips.contains_key(pair.victim_clip));
+  b.anim.tick=((lib.len(b.clip())-1)*2) as u32;
+  physics::advance(b,false,&lib);physics::capture(b,&lib);
+  let pose=physics::current_world(b,&lib);
+  physics::finish_throw(b,&lib,false);
+  assert_eq!(b.reaction.unwrap().2,"StandupAfterThrowFall");
+  assert_eq!(b.anim.action,Move::Hit);
+  assert_eq!(b.hp,1.);
+  assert_eq!(physics::current_world(b,&lib),pose);
+ }
+
+ #[test]fn an_interrupted_or_missed_release_unparks_the_victim(){
+  for interrupted in [true,false]{
+   let mut f=Fight::default();stage_forward_wait(&mut f);
+   let [a,b]=&mut f.actors;
+   if interrupted{a.react(Move::Hit,None);}else{
+    a.anim.tick=(source_throw_pair(a.clip()).unwrap().event_frame*2) as u32;
+   }
+   release_orphaned_home_throw_wait(b,a);
+   assert_eq!(b.anim.action,Move::Idle);
+   assert!(b.reaction.is_none());
+   assert!(b.motion.pair_alignment.is_none());
+  }
+ }
+}
+
 fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  content:&crate::content::Content,lib:&Library,mut target:crate::original_training_tick::HomeTarget){
  use crate::original_training_tick::{HomeTarget,NativeTrainingRng,next_weapon};
