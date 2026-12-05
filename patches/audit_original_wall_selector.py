@@ -1214,6 +1214,86 @@ for addr in group_callers[:6]:
 emit("PRIORITY_GROUP_SCOPE",{"insert_body_found":group_insert is not None,
      "loader_reference_methods":len(priority_loader_hits),"selection_callers":len(group_callers),
      "equal_priority_verified":False,"player_selection_verified":False})
+# Audit 47579080106 confirmed group insertion and the per-actor dispatcher.
+# Pin both bodies and the exact literal slots before tracing their callers.
+assert group_insert and group_insert["sha256"]=="aab032a8603d8c4deeac94ff6f3658838c70cd8d8ac0579a367699292e6519f7"
+for instruction in ("0x3470a90: cmp w21, w0","0x3470a94: b.ge #0x3470aa4",
+                    "0x3470aa4: b.le #0x3470acc","0x3470ab4: stp wzr, w8, [x20, #0x18]",
+                    "0x3470b08: str x19, [x0, #0x20]!"):
+    assert instruction in group_insert["instructions"],instruction
+actor_route=body(0x346e754)
+assert actor_route and actor_route["sha256"]=="c697d50ca5efcff0b5f351df39deb29925df1fec7c3be69196bf456c39426702"
+assert any(c["pc"]=="0x346e850" and c["target"]=="0x346ea3c" for c in actor_route["calls"])
+assert priority_literals=={0x4213638:"Priority"}
+assert 0x40b82b8 in priority_slots
+emit("PRIORITY_GROUP_VERIFIED",{"offset":"0x34","lower":"reject",
+     "higher":"clear_and_append","equal":"append","player_winner_verified":False})
+# Previous class-restricted literal search returned zero hits. Scan the
+# executable instructions for only the two exact slots, together with the
+# incoming branches to the known per-actor dispatcher. No general traversal.
+route_targets={0x346e754,0x333d1bc}
+route_inbound=defaultdict(list)
+literal_sites=defaultdict(set)
+for off,va,length in segments:
+    data=memoryview(elf)[off:off+length-length%4]
+    for i,(word,) in enumerate(struct.iter_unpack("<I",data)):
+        pc=va+i*4
+        if word&0x7c000000==0x14000000:
+            imm=word&0x03ffffff
+            if imm&0x02000000:imm-=0x04000000
+            target=pc+imm*4
+            if target in route_targets:
+                k=bisect.bisect_right(starts,pc)-1
+                if k>=0:route_inbound[target].append({"pc":hex(pc),"owner":hex(starts[k]),"metadata":methods[starts[k]]})
+        if word&0x9f000000!=0x90000000:continue
+        imm=((word>>5)&0x7ffff)<<2 | ((word>>29)&3)
+        if imm&0x100000:imm-=0x200000
+        page=(pc&~0xfff)+(imm<<12)
+        if page not in priority_pages:continue
+        reg=word&31
+        for j in range(i+1,min(i+33,len(data)//4)):
+            op=struct.unpack_from("<I",data,j*4)[0]
+            if (op>>5)&31!=reg:continue
+            if op&0xffc00000==0xf9400000:
+                slot=page+((op>>10)&0xfff)*8
+            elif op&0xffc00000==0x91000000:
+                slot=page+((op>>10)&0xfff)
+            else:continue
+            if slot not in priority_slots:continue
+            site=va+j*4
+            k=bisect.bisect_right(starts,site)-1
+            if k>=0:literal_sites[starts[k]].add((site,slot))
+for target in sorted(route_targets):
+    emit("PRIORITY_ACTOR_ROUTE_INBOUND",{"target":hex(target),"count":len(route_inbound[target]),
+         "sites":route_inbound[target][:24]})
+route_callers=sorted({int(site["owner"],16) for sites in route_inbound.values() for site in sites})
+for addr in route_callers[:6]:
+    record=body(addr)
+    if record:
+        emit("PRIORITY_ACTOR_ROUTE_CALLER",record)
+# Only methods with literal references are candidates. Keep all names
+# within the output cap, and emit the bounded windows nearest those references.
+ranked_literal=sorted(literal_sites,key=lambda a:(
+    not any(cls.split(".")[0] in loader_owners for cls,_ in methods[a]),a))
+emit("PRIORITY_GLOBAL_LITERAL_XREF",{"method_count":len(ranked_literal),
+     "rows":[{"address":hex(a),"metadata":methods[a],
+          "sites":[{"pc":hex(pc),"slot":hex(slot)} for pc,slot in sorted(literal_sites[a])[:12]]}
+          for a in ranked_literal[:48]]})
+for addr in ranked_literal[:12]:
+    k=bisect.bisect_right(starts,addr)
+    if k==len(starts):continue
+    stop=starts[k]
+    windows=[]
+    for pc,slot in sorted(literal_sites[addr])[:4]:
+        lo=max(addr,pc-32);hi=min(stop,pc+224)
+        raw=region(lo,hi-lo)
+        if raw:
+            windows.append({"pc":hex(pc),"slot":hex(slot),
+                 "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in cs.disasm(raw,lo)]})
+    emit("PRIORITY_GLOBAL_LITERAL_BODY",{"address":hex(addr),"metadata":methods[addr],"windows":windows})
+emit("PRIORITY_ACTOR_ROUTE_SCOPE",{"caller_count":len(route_callers),
+     "literal_method_count":len(ranked_literal),"field_is_xml_priority_verified":False,
+     "player_selection_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
