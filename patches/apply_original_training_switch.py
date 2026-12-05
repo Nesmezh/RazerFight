@@ -1734,13 +1734,17 @@ fn feed_stick_history(history:&mut crate::original_key_buffer::NativeKeyHistory,
 fn source_horizontal_double(history:&crate::original_key_buffer::Snapshot,
  sector:crate::original_stick::Sector,facing:f32,gatekeeper:bool)->Option<Move>{
  if !sector.horizontal()||!matches!(facing,1.0|-1.0){return None}
- // Original DCDACBJIFGB maps the snapshot lists by the sign
- // of an orientation value. Use the same proven table for the
- // physical direction in the port's existing facing convention.
- let keys=history.oriented(facing as i32);
- let key=crate::original_key_buffer::snapshot_direction(sector as u8,facing<0.);
- if !keys.has_double_recent(key){return None}
- let forward=key==crate::original_stick::Sector::Right as u8;
+ // Match source conditions with their normal/mirrored required
+ // snapshots instead of rotating the live input. The existing port
+ // supplies fighter facing as the context sign; it does not yet
+ // implement the original snapshot +0x2c flag or all XML conditions.
+ use crate::original_key_buffer::{KeyCondition,KeyList};
+ use crate::original_stick::Sector::{Right,Left};
+ let pair=|key:u8|KeyCondition::from_native_keys(&[(key,KeyList::Recent),(key,KeyList::Recent)],false);
+ let forward=pair(Right as u8).matches_context(history,false,facing as i32,true);
+ let backward=pair(Left as u8).matches_context(history,false,facing as i32,true);
+ let relative=crate::original_key_buffer::snapshot_direction(sector as u8,facing<0.);
+ if !(forward&&relative==Right as u8||backward&&relative==Left as u8){return None}
  Some(if forward{Move::DoubleStepForward}else if gatekeeper{Move::DashBackwards}else{Move::BackHandflip})
 }
 /// Original moves.xml defines four distinct single diagonal Tap gestures.

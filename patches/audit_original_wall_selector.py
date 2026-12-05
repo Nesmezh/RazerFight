@@ -334,11 +334,14 @@ for addr in sorted(targets):
 # Run 47559269526 identifies the exact XML constructor and second
 # condition overload, plus a native candidate-filter caller. Inspect
 # these instead of assigning Tap/Hold to the snapshot lists by guess.
-xml_seeds=[0x330c138,0x330c7e8,0x346f4a0,0x333de9c]
+xml_seeds=[0x330c138,0x330c7e8,0x346f4a0,0x333de9c,0x33385d4]
 xml_edges=set()
 for addr in xml_seeds:
     record=body(addr)
     assert record,hex(addr)
+    pins={0x330c138:"c8f6248aba7f41677e644c73c6ffc9d7f6d9ba22eb02ca747bfe3305299439dd",
+          0x330c7e8:"f8dc8ef7d6b813dd126f022270965c794d2052320b1e570e91fdae28e1030c6d"}
+    if addr in pins: assert record["sha256"]==pins[addr],hex(addr)
     emit("KEY_XML_BODY",record)
     seen.add(addr)
     xml_edges.update(int(c["target"],16) for c in record["calls"])
@@ -352,6 +355,32 @@ for addr in sorted(xml_edges):
         seen.add(addr)
         if len(seen)>=85:
             break
+# Resolve the literal metadata-usage slots read by the XML constructor.
+# Do not infer PressType names from the branch ordering.
+literal_slots={
+    0x408da18:"key_type_attribute",
+    0x408b3c0:"attribute_default",
+    0x40d2990:"press_type_attribute",
+    0x40d2978:"destination_held_0x18",
+    0x40d2980:"destination_recent_0x10",
+    0x40d2988:"destination_released_0x20",
+}
+literal_results={}
+for row in script.get("ScriptString",[]):
+    addr=row.get("Address")
+    if isinstance(addr,str):
+        try: addr=int(addr,0)
+        except ValueError: continue
+    if addr in literal_slots:
+        literal_results[literal_slots[addr]]=row.get("Value")
+        emit("KEY_XML_LITERAL",{"slot":hex(addr),"role":literal_slots[addr],"record":row})
+emit("KEY_XML_LITERAL_SCOPE",{"resolved":literal_results,"missing":[v for v in literal_slots.values() if v not in literal_results]})
+# The key name conversion is selected by enum/category 0 in the constructor.
+# Capture only the exact converter owner declaration and nested enums.
+for m in re.finditer(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+BLDKGFDPPIJ(?:\.[\w]+)?(?=\s|:)[^\n]*\n\{",dump):
+    end=dump.find("\n}",m.end())
+    if end<0: continue
+    emit("KEY_TYPE_DECLARATION",{"declaration":dump[m.start():end+2][:16000]})
 # Output only field layouts and signatures of the exact selection classes.
 for name in sorted(allowed):
     m=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+re.escape(name)+r"(?=\s|:)[^\n]*\n\{",dump)

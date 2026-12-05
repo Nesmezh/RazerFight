@@ -112,6 +112,48 @@ impl Snapshot {
         out
     }
 }
+/// Three list destinations written by the original XML constructor
+/// LKGHJMAEKCL (0x330c138). The literal PressType spelling and
+/// native key-name lookup must be verified before an XML adapter maps
+/// arbitrary text to these destinations.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum KeyList { Recent, Held, Released }
+/// Constructor snapshots at condition offsets +0x28 and +0x30.
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub struct KeyCondition {
+    pub normal:Snapshot,
+    pub mirrored:Snapshot,
+    pub negated:bool,
+}
+impl KeyCondition {
+    /// Build the native condition from decoded key/list pairs, preserving
+    /// order and duplicates. 0x330c5ec recomputes mode and 0x330c650
+    /// mirrors a clone with orientation -1.
+    pub fn from_native_keys(keys:&[(u8,KeyList)],negated:bool)->Self{
+        let mut normal=Snapshot::default();
+        for &(key,list) in keys {
+            match list{
+                KeyList::Recent=>normal.recent.push(key),
+                KeyList::Held=>normal.held.push(key),
+                KeyList::Released=>normal.released.push(key),
+            }
+        }
+        normal.classify();
+        let mirrored=normal.oriented(-1);
+        Self{normal,mirrored,negated}
+    }
+    /// HGMAFEPKKGB(HEJIMFJIGDE), 0x330c7e8:
+    /// snapshot +0x2c set OR context +0xb4 positive selects +0x28;
+    /// otherwise select the mirrored condition +0x30. Context +0xd8
+    /// is the compare-enable flag; +0x24 negates the final result.
+    /// Keep the native flags explicit rather than conflating them with
+    /// a guessed touch-orientation or Tap/Hold setting.
+    pub fn matches_context(&self,input:&Snapshot,input_flag_2c:bool,
+        context_b4:i32,compare_d8:bool)->bool{
+        let required=if input_flag_2c||context_b4>0{&self.normal}else{&self.mirrored};
+        input.matches_condition(required,compare_d8,self.negated)
+    }
+}
 /// GFPBHHBHBMA.DDONPBJDBIP / FFCKHMFCBFD call native event
 /// dispatcher 0x2210fd4 with kind 0 / 1 and snapshot +0x28.
 /// An owned Rust payload preserves the event-time state across callbacks.
@@ -424,6 +466,37 @@ mod tests {
         assert_eq!(frozen.held,&[3,7]);
         assert!(b.press(7));
         assert_eq!(b.read_snapshot().recent,&[7]);
+    }
+    #[test]
+    fn native_constructor_builds_both_snapshots_with_all_list_destinations(){
+        let condition=KeyCondition::from_native_keys(&[
+            (3,KeyList::Recent),(3,KeyList::Recent),(20,KeyList::Held),
+            (2,KeyList::Released),(5,KeyList::Released)
+        ],false);
+        assert_eq!(condition.normal.recent,&[3,3]);
+        assert_eq!(condition.normal.held,&[20]);
+        assert_eq!(condition.normal.released,&[2,5]);
+        assert_eq!(condition.normal.mode,SequenceMode::Sequence);
+        assert_eq!(condition.mirrored.recent,&[7,7]);
+        assert_eq!(condition.mirrored.held,&[20]);
+        assert_eq!(condition.mirrored.released,&[8,5]);
+        assert_eq!(condition.mirrored.mode,condition.normal.mode);
+    }
+    #[test]
+    fn native_context_overload_selects_normal_or_mirrored_and_negates(){
+        let condition=KeyCondition::from_native_keys(&[(3,KeyList::Recent),(3,KeyList::Recent)],false);
+        let right=Snapshot{recent:vec![3,3],..Snapshot::default()};
+        let left=Snapshot{recent:vec![7,7],..Snapshot::default()};
+        assert!(condition.matches_context(&right,false,1,true));
+        assert!(condition.matches_context(&left,false,-1,true));
+        assert!(condition.matches_context(&left,false,0,true));
+        assert!(!condition.matches_context(&left,true,-1,true));
+        assert!(condition.matches_context(&right,true,-1,true));
+        assert!(condition.matches_context(&Snapshot::default(),false,-1,false));
+        let negated=KeyCondition::from_native_keys(&[(3,KeyList::Recent),(3,KeyList::Recent)],true);
+        assert!(!negated.matches_context(&right,false,1,true));
+        assert!(negated.matches_context(&left,false,1,true));
+        assert!(!negated.matches_context(&left,false,1,false));
     }
     #[test]
     fn native_multiset_comparison_preserves_multiplicity_not_order(){
