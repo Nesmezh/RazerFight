@@ -691,11 +691,26 @@ pub fn native_additional_second_pass<T:Copy>(
 /// at 0x1cc2714 (audit 47582198992). Construct only from a known
 /// source state; seed lifecycle is not yet established.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub struct NativeScoreRng{state:u32}
+pub struct NativeScoreRng{state:u32,seed:Option<u32>}
 impl NativeScoreRng{
     pub const DENOMINATOR:u32=0x80000000;
-    pub fn from_state(state:u32)->Self{Self{state}}
+    /// A captured current state alone does not establish the saved seed.
+    pub fn from_state(state:u32)->Self{Self{state,seed:None}}
+    pub fn from_seed(seed:u32)->Self{Self{state:seed,seed:Some(seed)}}
+    /// Restore both independently captured native fields (+0x10,+0x14).
+    pub fn from_snapshot(state:u32,seed:u32)->Self{Self{state,seed:Some(seed)}}
+    /// DateTime.UtcNow.Ticks is a signed 64-bit count of 100ns ticks
+    /// since 0001-01-01. The constructor passes its low 32 bits.
+    pub fn from_utc_ticks(ticks:i64)->Self{Self::from_seed(ticks as u32)}
     pub fn state(&self)->u32{self.state}
+    pub fn seed(&self)->Option<u32>{self.seed}
+    /// 0x1cc2704 stores the unmasked seed in both fields.
+    pub fn reseed(&mut self,seed:u32){self.state=seed;self.seed=Some(seed);}
+    pub fn reseed_utc_ticks(&mut self,ticks:i64)->u32{
+        let seed=ticks as u32;
+        self.reseed(seed);
+        seed
+    }
     pub fn next_word(&mut self)->u32{
         self.state=self.state.wrapping_mul(1103515245).wrapping_add(12345)&0x7fff_ffff;
         self.state
@@ -778,6 +793,36 @@ mod down_kick_predicate_tests{
             assert!(!path.route().interval_end_queue);
         }
         assert_eq!(IntervalEnd.route(),NativeEventRoute{code:13,event_flag:false,interval_end_queue:true});
+    }
+    #[test]fn native_rng_seed_and_live_state_are_separate(){
+        let mut rng=NativeScoreRng::from_seed(0xffff_ffff);
+        assert_eq!(rng.seed(),Some(0xffff_ffff));
+        assert_eq!(rng.state(),0xffff_ffff);
+        rng.next_word();
+        assert_ne!(rng.state(),0xffff_ffff);
+        assert_eq!(rng.seed(),Some(0xffff_ffff));
+        rng.reseed(1);
+        assert_eq!(rng.seed(),Some(1));
+        assert_eq!(rng.state(),1);
+        assert_eq!(rng.next_word(),1103527590);
+    }
+    #[test]fn native_rng_ticks_seed_uses_low_32_bits_without_masking(){
+        let ticks=0x08df_1234_fedc_ba98_i64;
+        let mut rng=NativeScoreRng::from_utc_ticks(ticks);
+        assert_eq!(rng.state(),0xfedc_ba98);
+        assert_eq!(rng.seed(),Some(0xfedc_ba98));
+        assert_eq!(rng.reseed_utc_ticks(0x08df_1235_0000_0001),1);
+        assert_eq!(rng.next_word(),1103527590);
+    }
+    #[test]fn native_rng_state_snapshot_does_not_invent_saved_seed(){
+        let mut captured=NativeScoreRng::from_state(377401575);
+        let mut restored=NativeScoreRng::from_snapshot(377401575,1);
+        assert_eq!(captured.seed(),None);
+        assert_eq!(restored.seed(),Some(1));
+        assert_eq!(captured.next_word(),restored.next_word());
+        assert_eq!(restored.seed(),Some(1));
+        captured.reseed(7);
+        assert_eq!(captured.seed(),Some(7));
     }
     #[test]fn native_lcg_matches_original_unsigned_recurrence(){
         let mut rng=NativeScoreRng::from_state(1);
