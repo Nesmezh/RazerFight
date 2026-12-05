@@ -42,8 +42,11 @@ impl Bag{
     effective_mass:mass.effective,attenuation})
   }).collect::<Option<Vec<_>>>()?;
   let links=phys::source_links(m)?;
-  let targets=links.iter().enumerate().filter(|(_,l)|l.collisible).map(|(i,l)|
-   Some(TargetGeometry{link_index:i,radius:l.radius?,margins:[l.margins[0]?,l.margins[1]?]})).collect();
+  // Original edge XML parser 0x31fb7f8 passes float zero as the
+  // default for Radius (0x31fba58), Margin1 (0x31fba94) and
+  // Margin2 (0x31fbad4), before writing the resolved values to the edge.
+  let targets=Some(links.iter().enumerate().filter(|(_,l)|l.collisible).map(|(i,l)|
+   TargetGeometry{link_index:i,radius:l.radius.unwrap_or(0.),margins:l.margins.map(|v|v.unwrap_or(0.))}).collect());
   let settings=SolverRuntime{flag_28:true,model_flag_3c:false,iterations,
    gravity_base:gravity,gravity_multiplier:1,left:bounds[0],right:bounds[1],friction};
   Some(Self{body,nodes,origin_x,cloth:ClothState::source()?,cloth_runtime:None,skeleton_masses,skin_masses,skin_bindings,targets,settings,last_error:None})
@@ -224,9 +227,18 @@ mod tests{
   let i=b.skeleton().nodes.iter().position(|n|n.name=="PunchbagSkelet-Node29").unwrap();
   b.body.current[i][0]+=10.;assert_ne!(b.geometry().unwrap().triangles[0],old);
  }
- #[test]fn no_guessed_contact_margins(){
+ #[test]fn native_edge_parser_defaults_resolve_all_four_contact_edges(){
   let b=bag();let links=phys::source_links(b.skeleton()).unwrap();
-  assert_eq!(b.targets.is_some(),links.iter().filter(|l|l.collisible).all(|l|l.radius.is_some()&&l.margins.iter().all(Option::is_some)));
+  let targets=b.targets.as_ref().unwrap();
+  assert_eq!(targets.len(),4);
+  for t in targets{
+   let l=&links[t.link_index];
+   assert!(l.collisible);
+   assert_eq!(l.radius,Some(12.));
+   assert_eq!(l.margins,[None,None]);
+   assert_eq!(t.radius,12.);
+   assert_eq!(t.margins,[0.,0.]);
+  }
  }
 }
 
