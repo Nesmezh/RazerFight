@@ -630,6 +630,26 @@ for target,sites in sorted(shift_inbound.items()):
 for addr in sorted(shift_callers)[:16]:
     record=body(addr)
     if record:emit("FRAME_SHIFT_RECORD_CALLER",record)
+# Run 47570081815 proved the first matching transition is passed to the
+# animation entry method, preserving a separate shift flag and signed value.
+shift_dispatch=body(0x34707f4)
+assert shift_dispatch and shift_dispatch["sha256"]=="99563141659002d4f191be9b547786e3b77e4c6ec1cacf36b9bb9f722c4c8c10"
+assert {"0x34708c0: bl #0x31c8b58","0x34708c4: tbz w0, #0, #0x347089c",
+        "0x34708c8: ldrb w8, [x23, #0x18]","0x34708ec: mov w22, wzr",
+        "0x34708f0: mov w23, #-1","0x3470910: mov w3, w22",
+        "0x3470914: mov w4, w23","0x347091c: bl #0x33a2f08"}<=set(shift_dispatch["instructions"])
+entry=body(0x33a2f08)
+assert entry, "missing native transition entry body"
+emit("FRAME_SHIFT_ENTRY_BODY",entry)
+# Preserve the actual callees and bounded instructions around uses of
+# the incoming w3/w4 arguments; do not identify a cursor by its offset alone.
+entry_edges={int(c["target"],16) for c in entry["calls"]}
+for addr in sorted(entry_edges):
+    if any(owner in {"HPDIKFPFIEI","FOEDLNHCMNF","IADCIOMJMEI","NLMJICGKDMM"} for owner,_ in methods[addr]):
+        record=body(addr)
+        if record:emit("FRAME_SHIFT_ENTRY_CALLEE",record)
+emit("FRAME_SHIFT_ENTRY_SCOPE",{"entry":entry["address"],"direct_callees":len(entry_edges),
+    "first_matching_row_verified":True,"cursor_arithmetic_verified":False})
 emit("FRAME_SHIFT_RECORD_SCOPE",{"typed_methods":len(typed_shift_methods),
     "record_targets":len(shift_record_targets),"callers":len(shift_callers),
     "cursor_arithmetic_verified":False})
