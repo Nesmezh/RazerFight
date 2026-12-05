@@ -49,7 +49,7 @@ jobs:
               for name in z.namelist():
                   if name.startswith("src/") and name.endswith(".rs"):
                       print("RF_SOURCE_INDEX",name)
-              wanted=["src/original_dojo.rs","src/menu.rs","src/combat.rs","src/combat_ccd.rs","src/physics.rs","src/core.rs","src/special.rs","src/input.rs","src/menu_preview.rs","src/rendering.rs","src/animation.rs","src/lib.rs","src/android.rs","src/magic_casts.rs","src/arena.rs","src/campaign.rs","src/damage.rs","src/enchant.rs","src/ui.rs","src/equipment.rs","src/inventory.rs","src/audio.rs","src/content.rs","src/profile.rs","src/ai.rs","assets/data/magic_attack_preview7.json","source_data/config/internalSettings.xml","assets/data/original_dojo_ui.json","assets/data/original_contact_body.json","src/surface_normals.rs","src/silhouette_material.rs","assets/data/original_ui3_plans.json"]
+              wanted=["src/original_dojo.rs","src/menu.rs","src/combat.rs","src/combat_ccd.rs","src/physics.rs","src/core.rs","src/special.rs","src/input.rs","src/menu_preview.rs","src/rendering.rs","src/animation.rs","src/lib.rs","src/android.rs","src/magic_casts.rs","src/arena.rs","src/campaign.rs","src/damage.rs","src/enchant.rs","src/ui.rs","src/equipment.rs","src/inventory.rs","src/audio.rs","src/content.rs","src/profile.rs","src/ai.rs","src/assets.rs","tools/import_apk.py","tools/serial.py","tools/probe.py","assets/data/magic_attack_preview7.json","source_data/config/internalSettings.xml","assets/data/original_dojo_ui.json","assets/data/original_contact_body.json","src/surface_normals.rs","src/silhouette_material.rs","assets/data/original_ui3_plans.json"]
               for name in z.namelist():
                   if name.startswith(("source_data/","assets/data/")) and re.search(r"throwing|projectile|magic_attack",name,re.I):
                       print("RF_SPECIAL_SOURCE_INDEX",name)
@@ -107,6 +107,20 @@ jobs:
                       for i,v in enumerate(node):visit(v,path+(i,))
               visit(moves)
               print("RF_DISCIPLE_MOVE_CATALOG",json.dumps(matches,ensure_ascii=True))
+              packed=json.loads(z.read("assets/fight/clips.json"))
+              clipmap=packed.get("clips",{})
+              if isinstance(clipmap,dict):
+                  for key in ["front_kick","low_kick","high_punch","front_jump_kick","stance_idle"]:
+                      if key not in clipmap:continue
+                      row=clipmap[key]
+                      print("RF_DISCIPLE_RUNTIME_CLIP_SCHEMA",key,json.dumps({**{k:v for k,v in row.items() if k!="frames"},"frame_count":len(row.get("frames",[])),"first_frame":next(iter(row.get("frames",[])),None)},ensure_ascii=True))
+              for name in z.namelist():
+                  if not name.startswith("tools/") or not name.endswith(".py"):continue
+                  raw=z.read(name)
+                  if b"clips.json" in raw or (b"iter_unpack" in raw and b"frame" in raw and b"pivot" in raw.lower()):
+                      print("RF_DISCIPLE_CONVERTER_PATH",name)
+                      if name not in wanted:wanted.append(name)
+
               # Inspect the packed runtime clip index, original raw catalog,
               # and depth index directly, rather than relying on filenames.
               stems=["double_sweep","double_jump_kick","two_foot_jump_kick","elbow_strike","back_flip_kick"]

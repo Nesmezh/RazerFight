@@ -6,7 +6,7 @@ on:
   # Explicit one-shot milestone request; ordinary source pushes do not build APKs.
   push:
     branches: [preview39-original-map]
-    paths: ['.github/workflows/original-training-integration.yml', 'patches/apply_original_training_home.py', 'patches/apply_original_training_bag.py', 'patches/apply_original_training_switch.py', 'patches/apply_native_throw_raw_frames.py']
+    paths: ['.github/workflows/original-training-integration.yml', 'patches/apply_original_training_home.py', 'patches/apply_original_training_bag.py', 'patches/apply_original_training_switch.py', 'patches/apply_native_throw_raw_frames.py', 'patches/verify_original_disciple_absolute.py']
   workflow_dispatch:
     inputs:
       release_tag:
@@ -429,6 +429,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_absolute_pose.py"
+      - name: Verify five disciple absolute frame buffers and depth byte-for-byte
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/verify_original_disciple_absolute.py"
       - name: Integrate original quadratic kernel into eligible live combat poses
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}

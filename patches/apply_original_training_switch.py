@@ -198,7 +198,7 @@ def preview(s):
 }
 '''
 def dojo(s):
- s=rep(s,"struct HomePlayerLayer;","struct HomePlayerLayer;\n#[derive(Component)]struct HomeTargetLayer;")
+ s=rep(s,"struct HomePlayerLayer;","pub(crate) struct HomePlayerLayer;\n#[derive(Component)]pub(crate) struct HomeTargetLayer;")
  s=rep(s,"ImageNode::new(preview.bag_image.clone()),node(rect),FocusPolicy::Pass,","HomeTargetLayer,ImageNode::new(preview.bag_image.clone()),node(rect),FocusPolicy::Pass,")
  s=rep(s,"mut layers:Query<(&HomeLayer,&mut Node,Option<&HomePlayerLayer>),Without<DojoCanvas>>",
    "mut layers:Query<(&HomeLayer,&mut Node,Option<&HomePlayerLayer>,Option<&HomeTargetLayer>,Option<&mut Visibility>),Without<DojoCanvas>>")
@@ -228,8 +228,8 @@ def dojo(s):
   attach(c,root,training);
   let icon=c.spawn((TrainingToggleIcon,ImageNode::new(server.load(toggle_data().disciple.clone())),node([0.;4]),FocusPolicy::Pass)).id();attach(c,training,icon);''')
  s+=r'''
-#[derive(Component)]struct TrainingToggle;
-#[derive(Component)]struct TrainingToggleIcon;
+#[derive(Component)]pub(crate) struct TrainingToggle;
+#[derive(Component)]pub(crate) struct TrainingToggleIcon;
 #[derive(Deserialize)]struct ToggleRect{
  anchor_min:[f32;2],anchor_max:[f32;2],anchored_position:[f32;2],size_delta:[f32;2],pivot:[f32;2],
 }
