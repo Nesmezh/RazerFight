@@ -2623,6 +2623,9 @@ def itu_spin_physics(s):
 
 
 def wall_regular(s):
+ # The final native constructor has the paired-throw argument added by
+ # the complete throw overlay. The new shifted test uses no pair.
+ s=rep(s,"Regular::prepare_oriented(clip,shifted,30,current,previous,facing,selector)","Regular::prepare_oriented(clip,shifted,30,current,previous,facing,selector,None)")
  # Reuse the composed native entry constructor, orientation, seeds and
  # clock. Wall Align REPLACES ordinary root anchoring; pair/Itu paths
  # retain their existing calculation.
@@ -2979,22 +2982,32 @@ def frame_shift_timing(s):
  return s+r'''
 /// The shifted entry belongs to the current Animator clock. A new action
 /// resets that clock, so no sticky offset can leak into the next move.
-impl Clock{
- pub(crate) fn source_entry_first(self)->usize{self.window.first as usize}
+/// Preserve the established Window coordinate convention: add the
+/// source-frame delta to its ordinary entry, not a guessed absolute index.
+pub(crate) fn double_sweep_clock_entry(a:&Actor,lib:&Library)->Option<usize>{
+ if a.anim.action!=Move::DoubleSweep{return None}
+ let base=source_base_window(a,lib)?;
+ let clock=a.anim.source_clock()?;
+ let delta=(clock.window.first as usize).checked_sub(base.first as usize)?;
+ crate::original_regular_transition::spec("DoubleSweep","double_sweep")?.first.checked_add(delta)
 }
 pub(crate) fn double_sweep_shifted_window(a:&Actor,lib:&Library,first:usize)->Option<Window>{
  if a.anim.action!=Move::DoubleSweep{return None}
  let mut w=source_base_window(a,lib)?;
- if first<=w.first as usize||first>=w.end as usize{return None}
- w.first=first as _;
+ let base=crate::original_regular_transition::spec("DoubleSweep","double_sweep")?;
+ let delta=first.checked_sub(base.first)?;
+ if delta==0{return None}
+ let shifted=(w.first as usize).checked_add(delta)?;
+ if shifted>=w.end as usize{return None}
+ w.first=shifted as _;
  Some(w)
 }
 pub(crate) fn window(a:&Actor,lib:&Library)->Option<Window>{
  let w=source_base_window(a,lib)?;
  if a.anim.action==Move::DoubleSweep{
-  if let Some(c)=a.anim.source_clock(){
-   let first=c.source_entry_first();
-   if first>w.first as usize{return double_sweep_shifted_window(a,lib,first)}
+  if let Some(first)=double_sweep_clock_entry(a,lib){
+   let base=crate::original_regular_transition::spec("DoubleSweep","double_sweep")?;
+   if first>base.first{return double_sweep_shifted_window(a,lib,first)}
   }
  }
  Some(w)
@@ -3007,7 +3020,7 @@ def frame_shift_physics(s):
 fn regular_entry_spec(a:&Actor,lib:&Library)->Option<(crate::original_regular_transition::Spec,usize)>{
  let (spec,anchor)=base_regular_entry_spec(a,lib)?;
  if a.anim.action!=Move::DoubleSweep{return Some((spec,anchor))}
- let first=a.anim.source_clock()?.source_entry_first();
+ let first=crate::combat_timing::double_sweep_clock_entry(a,lib)?;
  if first==spec.first{return Some((spec,anchor))}
  let first=i32::try_from(first).ok()?;
  Some((spec.with_transition_entry(source_data_clip(a),first,first)?,anchor))
@@ -3026,8 +3039,7 @@ pub(crate) fn double_sweep_shift_source_frame(a:&Actor)->Option<i32>{
 pub(crate) fn double_sweep_shift_ready(a:&Actor,lib:&Library)->bool{
  if a.status.slow!=0||a.status.native_clock.multiplier()!=1{return false}
  let Some((spec,_))=regular_entry_spec(a,lib)else{return false};
- let Some(c)=a.anim.source_clock()else{return false};
- spec.first==c.source_entry_first()&&can_start_native_clock(a,lib)
+ crate::combat_timing::double_sweep_clock_entry(a,lib)==Some(spec.first)&&can_start_native_clock(a,lib)
 }
 '''
 
@@ -3449,6 +3461,68 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    let low=source_local_animation_state("LowKick","low_kick",i,2,19).unwrap();
    assert_eq!(source_double_sweep_regular_entry(&sweep),i<=5||i>=19);
    assert_eq!(source_double_sweep_regular_entry(&low),i>=13);
+  }
+ }
+ #[test]fn early_double_sweep_live_physical_tap_preserves_shifted_entry_and_consumes_event(){
+  use crate::assets::ClipDb;
+  use crate::original_key_buffer::NativeKeyHistory;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for sign in [1.,-1.]{
+   let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+   let mut far=Actor::new(sign*400.,-sign,crate::inventory::Weapon::Fists);
+   for actor in [&mut a,&mut far]{
+    crate::equipment::equip(actor,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+    actor.source_skeleton_compatible=Some(true);
+    for _ in 0..3{
+     animate(actor,Move::Idle,&lib);physics::prepare_event_step(actor,&lib);
+     physics::advance(actor,true,&lib);physics::capture(actor,&lib);
+    }
+   }
+   a.source_move_perks.push("PERK_DOUBLE_SWEEP".into());
+   let mut h=NativeKeyHistory::default();
+   h.press_event(5);let first=h.press_event(10).unwrap();
+   let mut c=Controls::default();c.down=true;c.kick=true;
+   for _ in 0..180{
+    if source_player_advanced_candidates(&first,&a,Some(&far),Some(true)).is_some()&&
+     crate::combat_timing::may_change_free_move(&a,Move::Sweep){break}
+    animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+   }
+   c.native_advanced_events.push(first);
+   assert_eq!(player_control_action(&mut c,&a,Some(&far),Some(true),&lib),Move::Sweep);
+   animate(&mut a,Move::Sweep,&lib);
+   physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+   assert!(h.release_event(10).is_none());
+   c.kick=false;
+   for _ in 0..12{
+    if physics::double_sweep_shift_source_frame(&a).is_some_and(|i| (2..=5).contains(&i)){break}
+    let _=h.advance();
+    animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+   }
+   let old=physics::double_sweep_shift_source_frame(&a).expect("consumed native Sweep frame");
+   assert!((2..=5).contains(&old));
+   let second=h.press_event(10).unwrap();
+   c.kick=true;
+   a.source_move_perks.clear();
+   c.native_advanced_events.push(second.clone());
+   assert_ne!(player_control_action(&mut c,&a,Some(&far),Some(true),&lib),Move::DoubleSweep);
+   a.source_move_perks.push("PERK_DOUBLE_SWEEP".into());
+   c.native_advanced_events.push(second);
+   let selected=player_control_action(&mut c,&a,Some(&far),Some(true),&lib);
+   assert_eq!(selected,Move::DoubleSweep,"early transition facing {sign}, frame {old}");
+   animate(&mut a,selected,&lib);
+   assert_eq!(a.anim.action,Move::DoubleSweep);
+   assert_eq!(crate::combat_timing::double_sweep_clock_entry(&a,&lib),Some((old+1) as usize));
+   physics::prepare_event_step(&mut a,&lib);
+   assert_eq!(physics::native_event_index(&a),Some(old+1));
+   physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+   assert!(c.native_advanced_events.is_empty());
+   assert_ne!(player_control_action(&mut c,&a,Some(&far),Some(true),&lib),Move::DoubleSweep);
+   animate(&mut a,Move::Idle,&lib);
+   assert_eq!(crate::combat_timing::double_sweep_clock_entry(&a,&lib),Some((old+1) as usize));
   }
  }
  #[test]fn first_down_kick_routes_to_source_sweep_only_when_competitors_are_excluded(){
