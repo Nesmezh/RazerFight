@@ -768,6 +768,41 @@ pub fn native_weighted_index_with_rng<T:Copy>(
 )->Option<i32>{
     native_weighted_candidate_index(candidates,fallback,score,|total|Some(rng.next_scaled(total)))
 }
+/// Actor-side gate from 0x33a72f8 (audit 47582987702).
+/// These are decoded fields, not guessed joystick timing constants.
+/// The context descriptor is assumed valid; the original null descriptor
+/// follows an exception path, not a normal gate outcome.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct NativeAlternateKeyGate{
+    pub counter:i32,
+    pub one_shot:bool,
+}
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum NativeAlternateKeyEffect{
+    NoChange,
+    ClearContext{emit_alternate:bool},
+}
+impl NativeAlternateKeyGate{
+    pub fn advance(&mut self,checked:bool,controller_available:bool)->NativeAlternateKeyEffect{
+        if checked{
+            // SUBS/B.LT compares the signed counter against one,
+            // including the ARM overflow flag, not a wrapped result.
+            if self.counter>0{
+                self.counter-=1;
+                return NativeAlternateKeyEffect::NoChange
+            }
+            if self.counter==0{
+                self.counter=-1;
+                self.one_shot=true;
+            }
+            if !self.one_shot{return NativeAlternateKeyEffect::NoChange}
+            self.one_shot=false;
+        }
+        // The native actor clears descriptor +0x20 before checking the
+        // controller pointer. The unchecked path leaves the gate intact.
+        NativeAlternateKeyEffect::ClearContext{emit_alternate:controller_available}
+    }
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
     // All five XML priorities are positive. The verified group shape
     // can replace max/filter without assuming the final random choice
@@ -824,6 +859,43 @@ mod down_kick_predicate_tests{
             assert!(!path.route().interval_end_queue);
         }
         assert_eq!(IntervalEnd.route(),NativeEventRoute{code:13,event_flag:false,interval_end_queue:true});
+    }
+    #[test]fn native_alternate_key_countdown_emits_only_after_zero(){
+        use NativeAlternateKeyEffect::*;
+        let mut gate=NativeAlternateKeyGate{counter:2,one_shot:false};
+        assert_eq!(gate.advance(true,true),NoChange);
+        assert_eq!(gate.counter,1);
+        assert_eq!(gate.advance(true,true),NoChange);
+        assert_eq!(gate.counter,0);
+        assert_eq!(gate.advance(true,true),ClearContext{emit_alternate:true});
+        assert_eq!(gate.counter,-1);
+        assert!(!gate.one_shot);
+        assert_eq!(gate.advance(true,true),NoChange);
+    }
+    #[test]fn native_alternate_key_unchecked_bypasses_gate(){
+        use NativeAlternateKeyEffect::*;
+        let mut gate=NativeAlternateKeyGate{counter:3,one_shot:true};
+        let before=gate;
+        assert_eq!(gate.advance(false,true),ClearContext{emit_alternate:true});
+        assert_eq!(gate,before);
+        assert_eq!(gate.advance(false,false),ClearContext{emit_alternate:false});
+        assert_eq!(gate,before);
+    }
+    #[test]fn native_alternate_key_negative_counter_consumes_existing_flag(){
+        use NativeAlternateKeyEffect::*;
+        let mut gate=NativeAlternateKeyGate{counter:i32::MIN,one_shot:true};
+        assert_eq!(gate.advance(true,true),ClearContext{emit_alternate:true});
+        assert_eq!(gate.counter,i32::MIN);
+        assert!(!gate.one_shot);
+        assert_eq!(gate.advance(true,true),NoChange);
+    }
+    #[test]fn native_alternate_key_missing_controller_still_clears_context(){
+        use NativeAlternateKeyEffect::*;
+        let mut gate=NativeAlternateKeyGate{counter:0,one_shot:false};
+        assert_eq!(gate.advance(true,false),ClearContext{emit_alternate:false});
+        assert_eq!(gate.counter,-1);
+        assert!(!gate.one_shot);
+        assert_eq!(gate.advance(true,true),NoChange);
     }
     #[test]fn native_rng_unsigned_range_preserves_float_conversion_and_wrapping(){
         let mut rng=NativeScoreRng::from_seed(1);
