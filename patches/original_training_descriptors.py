@@ -657,6 +657,32 @@ pub fn source_next_perk_group<T>(groups:&[T],current:i32,index:impl Fn(&T)->i32)
 pub fn source_remove_first_perk<T>(rows:&mut Vec<T>,selected:&str,name:impl Fn(&T)->&str)->bool{
  if let Some(i)=rows.iter().position(|row|name(row)==selected){rows.remove(i);true}else{false}
 }
+/// 0x3307914: collect exact group rows until the first greater index.
+pub fn source_perk_rows_at<T>(rows:&[T],current:i32,index:impl Fn(&T)->i32)->Vec<&T>{
+ rows.iter().take_while(|r|index(r)<=current).filter(|r|index(r)==current).collect()
+}
+/// 0x3308bbc: collect the first encountered greater-index group, stop
+/// at the first row greater than the most recently collected index.
+/// The native traversal does not sort or assume contiguous integers.
+pub fn source_perk_rows_after<T>(rows:&[T],current:i32,index:impl Fn(&T)->i32)->Vec<&T>{
+ let mut last=current;let mut result=Vec::new();
+ for row in rows{
+  let key=index(row);
+  if last>current&&key>last{break}
+  if key>current{result.push(row);last=key;}
+ }
+ result
+}
+/// 0x304ea28 and 0x304e928: the coroutine slot must be empty and
+/// a selected record must exist before starting ImprovePerk.
+pub fn source_can_start_perk_improve(selected:bool,coroutine_active:bool)->bool{
+ selected&&!coroutine_active
+}
+/// 0x31e5d8c: native get_IsAvailablePerk scans state +0x18 and
+/// threshold +0x1c. The caller must supply the actual 0x307abdc result.
+pub fn source_has_available_perk(rows:&[(i32,i32)],profile_threshold:i32)->bool{
+ rows.iter().any(|&(state,index)|state==0&&profile_threshold>=index)
+}
 /// 0x33082d4: for the first resolved group, assign state 2 to the
 /// selected name and 1 to all others; the second resolved group gets 0.
 /// Group membership is supplied by the caller, not reconstructed here.
@@ -686,6 +712,23 @@ mod original_perk_choice_record_tests{
   assert!(source_remove_first_perk(&mut names,"A",|x|*x));
   assert_eq!(names,["B","A","a"]);
   assert!(!source_remove_first_perk(&mut names,"X",|x|*x));
+ }
+ #[test]fn native_group_scans_preserve_early_stop_and_gaps(){
+  let rows=[(2,"A"),(2,"B"),(5,"C"),(5,"D"),(9,"E"),(2,"F")];
+  assert_eq!(source_perk_rows_at(&rows,2,|x|x.0),[&rows[0],&rows[1]]);
+  assert_eq!(source_perk_rows_after(&rows,2,|x|x.0),[&rows[2],&rows[3]]);
+  assert!(source_perk_rows_after(&rows,9,|x|x.0).is_empty());
+  let unordered=[(5,"A"),(3,"B"),(4,"C")];
+  assert_eq!(source_perk_rows_after(&unordered,2,|x|x.0),[&unordered[0],&unordered[1]]);
+ }
+ #[test]fn improve_gate_and_availability_match_native_fields(){
+  assert!(source_can_start_perk_improve(true,false));
+  assert!(!source_can_start_perk_improve(false,false));
+  assert!(!source_can_start_perk_improve(true,true));
+  assert!(!source_has_available_perk(&[(0,2),(1,1),(2,0)],1));
+  assert!(source_has_available_perk(&[(0,2),(1,1),(2,0)],2));
+  assert!(!source_has_available_perk(&[(1,2),(2,3)],99));
+  assert!(!source_has_available_perk(&[],99));
  }
  #[test]fn native_group_states_follow_exact_name_and_second_group_order(){
   assert_eq!(source_perk_group_states("A",&["B","A","A"],&["A","C"]),
