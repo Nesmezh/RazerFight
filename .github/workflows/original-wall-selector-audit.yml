@@ -2,7 +2,7 @@ name: Audit native wall movement selection (no APK build)
 on:
   push:
     branches: [preview39-original-map]
-    paths: ['.github/workflows/original-wall-selector-audit.yml', 'patches/audit_original_wall_selector.py']
+    paths: ['.github/workflows/original-wall-selector-audit.yml', 'patches/audit_original_wall_selector.py', 'patches/original_key_buffer.rs']
   workflow_dispatch:
 permissions:
   contents: read

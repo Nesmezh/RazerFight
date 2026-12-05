@@ -1,7 +1,8 @@
 //! Verified subset of GFPBHHBHBMA, original ARM64 IL2CPP metadata v31.
 //! 0x31d0248 constructs key records 1..=150.
 //! 0x31d0cf8 accepts a new down, resets +0x38, appends to +0x28/+0x10,
-//! and trims that list to two. 0x31d0498 marks the key released.
+//! and trims that list to two. 0x31d0498 clears the physical flag and
+//! appends eligible held-key releases to snapshot +0x20.
 //! 0x31d09f0 checks counters before incrementing them.
 //! 0x31d07c4 / 0x328e430 copy the current snapshot into a separate read buffer.
 //! 0x31d0e58 clears both snapshot transient fields, live recent keys and physical flags.
@@ -19,8 +20,7 @@ pub const CONDITIONAL_DIRECTION_TABLE: [u8; 8] = [5,6,7,8,1,2,3,4];
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Reset {
-    /// Native call to CMOEHGCMIHD.BCDGMAJIHMI. Its complete
-    /// field effects are not part of this recovered subset.
+    /// Native call to CMOEHGCMIHD.BCDGMAJIHMI: clear held, released and mode.
     pub general: bool,
     pub sequence: bool,
 }
@@ -29,20 +29,21 @@ pub struct Reset {
 /// this on a newly accepted press, not on every held input.
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
 pub enum SequenceMode { #[default] Both=0, Sequence=1 }
-/// Verified subset of the native snapshot: ordered +0x10,
-/// held +0x18 and mode +0x28. The +0x20 release-event list
-/// and complete matcher still need a separate migration.
+/// Native snapshot lists: ordered +0x10, held +0x18,
+/// released +0x20 and mode +0x28. The condition interpreter and
+/// event dispatch consumers still need a separate migration.
 #[derive(Clone,Debug,Default,PartialEq,Eq)]
 pub struct Snapshot {
     pub recent: Vec<u8>,
     pub held: Vec<u8>,
+    pub released: Vec<u8>,
     pub mode: SequenceMode,
 }
 impl Snapshot {
     /// BCDGMAJIHMI (0x328dc38). The ordered recent list is retained.
-    /// The unported +0x20 release-event list is outside this subset.
     fn clear_transient(&mut self) {
         self.held.clear();
+        self.released.clear();
         self.mode=SequenceMode::Both;
     }
     fn classify(&mut self) {
@@ -86,8 +87,19 @@ impl NativeKeyHistory {
         self.snapshot.classify();
         true
     }
+    /// DNMLBBIAHJK (0x31d0498). Run 47558467364 resolved the
+    /// shared generic calls: 0x2648e14 Contains, 0x2649718 IndexOf,
+    /// 0x2649f98 Remove. Recent keys bypass release-list bookkeeping;
+    /// otherwise append a held key to +0x20 and remove it from +0x18.
+    /// The caller still owns native event kind 1 dispatch (0x31d0774).
     pub fn release(&mut self, key: u8) {
-        if let Some(i) = Self::index(key) { self.pressed[i] = false; }
+        let Some(i)=Self::index(key) else { return };
+        self.pressed[i]=false;
+        if self.snapshot.recent.contains(&key) { return; }
+        if let Some(pos)=self.snapshot.held.iter().position(|k|*k==key) {
+            self.snapshot.released.push(key);
+            self.snapshot.held.remove(pos);
+        }
     }
     pub fn is_pressed(&self, key: u8) -> bool {
         Self::index(key).is_some_and(|i| self.pressed[i])
@@ -122,8 +134,8 @@ impl NativeKeyHistory {
     /// One invocation of 0x31d09f0, not elapsed milliseconds.
     /// Reset at equality for the general counter and >= for sequence.
     /// BCDGMAJIHMI clears +0x18/+0x20 and mode, but NOT +0x10.
-    /// EIOAPICFLPF then rebuilds held records. The release list remains
-    /// outside this subset; do not use it as a complete Tap/Hold matcher.
+    /// EIOAPICFLPF then rebuilds held records. Sequence expiry alone
+    /// preserves +0x20; only transient clear or a new press clears it.
     pub fn advance(&mut self) -> Reset {
         let mut result = Reset::default();
         if self.general_age == GENERAL_RESET {
@@ -220,6 +232,56 @@ mod tests {
         assert_eq!(b.snapshot().recent,&[7]);
         assert_eq!(b.snapshot().held,&[7]);
         assert_eq!(b.ages(),(1,2));
+    }
+    #[test]
+    fn release_of_recent_key_clears_flag_but_not_snapshot_lists_until_tick() {
+        let mut b=NativeKeyHistory::default();
+        b.press(7);
+        let ages=b.ages();
+        b.release(7);
+        assert!(!b.is_pressed(7));
+        assert_eq!(b.snapshot().recent,&[7]);
+        assert_eq!(b.snapshot().held,&[7]);
+        assert!(b.snapshot().released.is_empty());
+        assert_eq!(b.ages(),ages);
+        b.advance();
+        assert!(b.snapshot().held.is_empty());
+        assert!(b.snapshot().released.is_empty());
+    }
+    #[test]
+    fn expired_recent_hold_releases_once_in_original_order() {
+        let mut b=NativeKeyHistory::default();
+        b.press(7);b.press(3);
+        for _ in 0..16 {b.advance();}
+        assert!(b.recent().is_empty());
+        assert_eq!(b.snapshot().held,&[3,7]);
+        let ages=b.ages();
+        b.release(7);b.release(7);b.release(3);
+        b.release(0);b.release(151);
+        assert_eq!(b.ages(),ages);
+        assert_eq!(b.snapshot().released,&[7,3]);
+        assert!(b.snapshot().held.is_empty());
+        let frozen=b.read_snapshot();
+        b.advance();
+        assert_eq!(b.snapshot().released,&[7,3]);
+        b.press(1);
+        assert!(b.snapshot().released.is_empty());
+        assert_eq!(frozen.released,&[7,3]);
+    }
+    #[test]
+    fn sequence_expiry_does_not_clear_release_list_but_general_clear_does() {
+        let mut b=NativeKeyHistory::default();
+        b.press(3);
+        for _ in 0..16 {b.advance();}
+        b.release(3);
+        assert_eq!(b.snapshot().released,&[3]);
+        // Advance to 30; the general reset happens on the next call.
+        for _ in 0..14 {b.advance();}
+        assert_eq!(b.snapshot().released,&[3]);
+        let frozen=b.read_snapshot();
+        assert_eq!(b.advance(),Reset{general:true,sequence:true});
+        assert!(b.snapshot().released.is_empty());
+        assert_eq!(frozen.released,&[3]);
     }
     #[test]
     fn native_read_snapshot_is_separate_from_mutable_key_records() {

@@ -1717,8 +1717,8 @@ def flip_input(s):
  s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let signals=c.stick_signals.end();feed_stick_history(&mut c.stick_history,signals);c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
  return s+r'''
 /// Translate source Stick callbacks to physical key-record identities.
- // This is a live observation of the recovered buffer subset, not yet
- // the original move-condition evaluator. Do not select dashes from it.
+ // The native release list is populated by End; this is not yet a
+ // full KeyPressed/KeyReleased condition evaluator.
 fn feed_stick_history(history:&mut crate::original_key_buffer::NativeKeyHistory,signals:[Option<crate::original_stick::Signal>;2]){
  use crate::original_stick::Signal::*;
  for signal in signals.into_iter().flatten(){
@@ -1771,6 +1771,23 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   assert!(!c.stick_history.is_pressed(3));
   for _ in 0..16{c.stick_history.advance();}
   assert!(c.stick_history.recent().is_empty());
+ }
+ #[test]fn native_stick_end_after_sequence_expiry_records_held_release(){
+  let mut c=Controls::default();
+  let first=c.stick_signals.begin(Right);feed_stick_history(&mut c.stick_history,first);
+  for _ in 0..16{c.stick_history.advance();}
+  assert!(c.stick_history.recent().is_empty());
+  assert_eq!(c.stick_history.snapshot().held,&[3]);
+  let end=c.stick_signals.end();feed_stick_history(&mut c.stick_history,end);
+  let snapshot=c.stick_history.read_snapshot();
+  assert_eq!(snapshot.released,&[3]);
+  assert!(snapshot.held.is_empty());
+  assert!(!c.stick_history.is_pressed(3));
+  let repeated=c.stick_signals.end();feed_stick_history(&mut c.stick_history,repeated);
+  assert_eq!(c.stick_history.snapshot().released,&[3]);
+  let next=c.stick_signals.begin(Left);feed_stick_history(&mut c.stick_history,next);
+  assert!(c.stick_history.snapshot().released.is_empty());
+  assert_eq!(snapshot.released,&[3]);
  }
  #[test]fn horizontal_double_requires_two_equal_entries_and_selects_source_variant(){
   let mut h=crate::original_key_buffer::NativeKeyHistory::default();
