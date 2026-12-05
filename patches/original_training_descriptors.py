@@ -846,6 +846,13 @@ fn source_animation_row(name:&str,clip:&str)->Option<&'static TrainingRule>{
  // presentation clip is identical. Never silently pick the first.
  if rows.next().is_some(){None}else{Some(row)}
 }
+/// CurrentAnimation membership is independent of frame lock intervals.
+/// Callers must first verify the live sampled Move and clip identity.
+pub fn source_animation_identity_membership(name:&str,clip:&str,wanted:&str)->Option<bool>{
+ let row=source_animation_row(name,clip)?;
+ let tags:Vec<_>=row.attr("Template")?.split('|').filter(|v|!v.is_empty()).collect();
+ flat_template_membership(row.attr("Name")?,&tags,wanted,SOURCE_ANIMATION_TEMPLATE_ROWS)
+}
 /// For a unique original row with neither local lock interval, the
 /// two interval predicates are invariant over its entire clip. An idle
 /// sampler without a Regular cursor can use this only after verifying
@@ -890,6 +897,11 @@ mod local_animation_context_tests{
   assert_eq!(flat_template_membership("Other",&["__missing_template__"],"Fall",SOURCE_ANIMATION_TEMPLATE_ROWS),None);
   assert_eq!(flat_template_membership("Other",&["__missing_template__","Physical"],"Physical",SOURCE_ANIMATION_TEMPLATE_ROWS),Some(true));
   assert_eq!(flat_template_membership("Other",&[],"Physical",SOURCE_ANIMATION_TEMPLATE_ROWS),Some(false));
+ }
+ #[test]fn reaction_membership_does_not_require_regular_frame_cursor(){
+  assert_eq!(source_animation_identity_membership("HighHitFall","high_hit_fall","Fall"),Some(true));
+  assert_eq!(source_animation_identity_membership("HighHitFall","middle_hit","Fall"),None);
+  assert_eq!(source_animation_identity_membership("Missing","high_hit_fall","Fall"),None);
  }
  #[test]fn source_fall_physical_template_declarations_are_preserved(){
   for name in ["Fall","Physical"]{
