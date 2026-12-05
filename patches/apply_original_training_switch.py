@@ -1837,17 +1837,19 @@ struct ItuEntry{frames:Arc<Vec<[Vec3;8]>>,initial:[Vec3;8]}
 #[derive(Clone,Debug)]
 pub(crate) struct Regular{
  itu:Option<ItuEntry>,''')
- s=rep(s," facing:i32,selector:crate::original_orientation_loop::Selector)->Option<Self>{\n  if s.no_interpolation||anchor>=N{return None}",r''' facing:i32,selector:crate::original_orientation_loop::Selector)->Option<Self>{
-  Self::prepare_inner(clip,s,anchor,current,previous,facing,selector,None)
+ # The complete throw-controller overlay runs before this one and adds
+ # a pair plan. Keep its signature and the ordinary no-interpolation path.
+ s=rep(s," facing:i32,selector:crate::original_orientation_loop::Selector,pair:Option<crate::original_throw_alignment::Plan>)->Option<Self>{\n  if anchor>=N{return None}",r''' facing:i32,selector:crate::original_orientation_loop::Selector,pair:Option<crate::original_throw_alignment::Plan>)->Option<Self>{
+  Self::prepare_inner(clip,s,anchor,current,previous,facing,selector,pair,None)
  }
  pub(crate) fn prepare_itu(clip:&str,s:Spec,anchor:usize,current:Pose,previous:Pose,
  facing:i32,selector:crate::original_orientation_loop::Selector,extra_current:[Vec3;8],extra_previous:[Vec3;8])->Option<Self>{
-  if !clip.starts_with("laido_katana_")||extra_current.iter().chain(&extra_previous).any(|p|!p.is_finite()){return None}
-  Self::prepare_inner(clip,s,anchor,current,previous,facing,selector,Some((extra_current,extra_previous)))
+  if s.no_interpolation||!clip.starts_with("laido_katana_")||extra_current.iter().chain(&extra_previous).any(|p|!p.is_finite()){return None}
+  Self::prepare_inner(clip,s,anchor,current,previous,facing,selector,None,Some((extra_current,extra_previous)))
  }
  fn prepare_inner(clip:&str,s:Spec,anchor:usize,current:Pose,previous:Pose,
- facing:i32,selector:crate::original_orientation_loop::Selector,itu:Option<([Vec3;8],[Vec3;8])>)->Option<Self>{
-  if s.no_interpolation||anchor>=N{return None}''')
+ facing:i32,selector:crate::original_orientation_loop::Selector,pair:Option<crate::original_throw_alignment::Plan>,itu:Option<([Vec3;8],[Vec3;8])>)->Option<Self>{
+  if anchor>=N{return None}''')
  s=rep(s,"let mut authored=Vec::with_capacity(end-first+1);","let mut authored=Vec::with_capacity(end-first+1);\n  let mut extra_authored:Vec<[Vec3;8]>=Vec::new();")
  s=rep(s,"if p.len()!=N{return None}\n   authored.push",r'''if p.len()!=N+(if itu.is_some(){8}else{0}){return None}
    if itu.is_some(){
@@ -1970,11 +1972,11 @@ pub(crate) struct Regular{
 }
 '''
 def itu_regular_physics(s):
- s=rep(s,"crate::original_regular_transition::Regular::prepare_oriented(a.clip(),spec,anchor,old,prev,a.facing as i32,selector)?.with_clock(clock)",r'''if a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&a.weapon.armed()&&a.clip().starts_with("laido_katana_"){
+ s=rep(s,"crate::original_regular_transition::Regular::prepare_oriented(source_data_clip(a),spec,anchor,old,prev,a.facing as i32,selector,pair)?.with_clock(clock)",r'''if pair.is_none()&&a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&a.weapon.armed()&&source_data_clip(a).starts_with("laido_katana_"){
   let (c,p)=itu_entry_history(a,&old,&prev)?;
-  crate::original_regular_transition::Regular::prepare_itu(a.clip(),spec,anchor,old,prev,a.facing as i32,selector,c,p)?.with_clock(clock)
+  crate::original_regular_transition::Regular::prepare_itu(source_data_clip(a),spec,anchor,old,prev,a.facing as i32,selector,c,p)?.with_clock(clock)
  }else{
-  crate::original_regular_transition::Regular::prepare_oriented(a.clip(),spec,anchor,old,prev,a.facing as i32,selector)?.with_clock(clock)
+  crate::original_regular_transition::Regular::prepare_oriented(source_data_clip(a),spec,anchor,old,prev,a.facing as i32,selector,pair)?.with_clock(clock)
  }''')
  s=rep(s,"state.ragdoll.is_some()||state.blend.is_some()||state.native_regular.is_some()||\n state.native_sample_root.is_some()||state.kinematic.is_none()||", "state.ragdoll.is_some()||state.kinematic.is_none()||")
  s=rep(s,' !state.clip.starts_with("laido_katana_"){return None}\n let clip=&state.clip;',r''' !state.clip.starts_with("laido_katana_"){return None}
