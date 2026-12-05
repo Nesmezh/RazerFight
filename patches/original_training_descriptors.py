@@ -46,6 +46,12 @@ def extract(z):
         node=templates.get(base) if base else None
     chain.reverse()
     progress=read(z,"assets/sfml_data/mod/gamedata/CharacterProgress.xml","224d92b8a8429ef611436e37047cca936915dc9522926cafba7e73f148925c9c")
+    # Preserve the authored level groups separately from unlocked ownership.
+    # PerkTree is not a grant event and absent entries are not synthesized.
+    tree=progress.find("./PerkTree")
+    if tree is None:raise ValueError("Missing original PerkTree")
+    player_perk_levels=[record(level) for level in tree.findall("Level")]
+    if not player_perk_levels:raise ValueError("Empty original PerkTree")
     ids={p["attributes"]["Name"] for t in chain for c in t["children"] if c["tag"]=="Perks" for p in c["children"] if p["tag"]=="Perk"}
     moves={}
     for p in progress.iter("Perk"):
@@ -109,7 +115,7 @@ def extract(z):
                 refs.append({"rule":n.tag,"attribute":key,"id":val,"source_item":weapon_items[val]})
     return {"stage_sha256":STAGES_SHA,"item_sha256":ITEMS_SHA,
             "zone":record(zones[0]),"battle_attributes":dict(battle.attrib),
-            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,"disciple_templates":chain,"disciple_perk_moves":moves,"disciple_move_definitions":definitions,"disciple_move_requirements":requirements,"animation_context_rows":animation_context_rows,
+            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,"disciple_templates":chain,"disciple_perk_moves":moves,"player_perk_levels":player_perk_levels,"disciple_move_definitions":definitions,"disciple_move_requirements":requirements,"animation_context_rows":animation_context_rows,
             "explicit_weapon_references":refs,"disciple_source_items":visual_items,
             "limitations":["Weapon references alone do not prove eligibility or RNG. Preserve rule order, attributes, and nested branches."]}
 
@@ -627,6 +633,27 @@ mod disciple_move_eligibility_tests{
  }
 }
 
+/// Exact level-group rows from CharacterProgress.xml. These are choices,
+/// not owned perks; no implicit grant, threshold or purchase is inferred.
+pub fn source_player_perk_level_rows(level:i32)->impl Iterator<Item=&'static TrainingRule>{
+ SOURCE_PLAYER_PERK_LEVELS.iter().filter(move |r|r.attr("Value").and_then(|v|v.parse::<i32>().ok())==Some(level))
+}
+pub fn source_player_level_declares_perk(level:i32,id:&str)->bool{
+ source_player_perk_level_rows(level).any(|r|r.children.iter().any(|p|p.tag=="Perk"&&p.attr("Name")==Some(id)))
+}
+#[cfg(test)]
+mod original_player_perk_tree_tests{
+ use super::*;
+ #[test]fn level_two_declares_double_sweep_without_granting_ownership(){
+  assert!(source_player_level_declares_perk(2,"PERK_DOUBLE_SWEEP"));
+  assert!(!source_player_level_declares_perk(1,"PERK_DOUBLE_SWEEP"));
+  assert!(!source_player_level_declares_perk(2,"DoubleSweep"));
+  assert!(!source_player_level_declares_perk(2,"UNKNOWN"));
+  assert!(!source_move_perk_owned(&[],"DoubleSweep"));
+  assert_eq!(source_player_perk_level_rows(2).flat_map(|r|r.children.iter())
+   .filter(|p|p.tag=="Perk").filter_map(|p|p.attr("Name")).collect::<Vec<_>>(),["PERK_DOUBLE_SWEEP"]);
+ }
+}
 /// The original player and AI selectors require further template and
 /// condition evaluation. This is only the shared perk admission gate;
 /// never synthesize an owned perk from a move name or a key match.
@@ -820,6 +847,7 @@ def write(z,dest,src=None):
         text+="pub static DISCIPLE_TEMPLATES:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["disciple_templates"])+"];\n"
         text+="pub static DISCIPLE_SOURCE_ITEMS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["disciple_source_items"])+"];\n"
         text+="pub static DISCIPLE_PERK_MOVES:&[(&str,&str)]=&["+ ",".join("("+rust_string(k)+","+rust_string(v)+")" for k,v in data["disciple_perk_moves"].items())+"];\n"
+        text+="pub static SOURCE_PLAYER_PERK_LEVELS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["player_perk_levels"])+"];\n"
         text+="pub static DISCIPLE_SOURCE_MOVES:&[TrainingRule]=&["+ ",\n".join(rust_node(n["record"]) for n in data["disciple_move_definitions"])+"];\n"
         text+="pub static SOURCE_ANIMATION_CONTEXT_ROWS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["animation_context_rows"])+"];\n"
         Path(src).write_text(text,encoding="utf-8")
