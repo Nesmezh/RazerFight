@@ -2,8 +2,8 @@
 """Home target toggle with real existing combat/AI; no hidden second actor.
 
 Experimental adapter: original bag/silhouette models and authored weapon
-IDs are used. Exact native toggle asset, placement, RNG and target
-constructor still need direct evidence. No synthetic second icon.
+IDs are used. Native RNG arithmetic is recovered; exact inventory filter,
+source RNG stream ownership and target constructor remain unresolved.
 """
 import os,sys,ast,json
 from pathlib import Path
@@ -13,8 +13,8 @@ from original_training_toggle import write as write_toggle
 def core(s):
  s=rep(s,"pub training_immortal:bool,","pub training_immortal:bool,pub training_move_perks:Vec<String>,")
  s=rep(s,"training_immortal:false,","training_immortal:false,training_move_perks:vec![],")
- s=rep(s,"pub home_player_active:bool,","pub home_player_active:bool,pub home_target:crate::original_training_tick::HomeTarget,pub home_toggle_requested:bool,pub home_last_weapon:String,")
- s=rep(s,"home_player_active:false,","home_player_active:false,home_target:Default::default(),home_toggle_requested:false,home_last_weapon:String::new(),")
+ s=rep(s,"pub home_player_active:bool,","pub home_player_active:bool,pub home_target:crate::original_training_tick::HomeTarget,pub home_toggle_requested:bool,pub home_last_weapon:String,pub home_equipment_rng:Option<crate::original_training_tick::NativeTrainingRng>,")
+ s=rep(s,"home_player_active:false,","home_player_active:false,home_target:Default::default(),home_toggle_requested:false,home_last_weapon:String::new(),home_equipment_rng:None,")
  start=" if session.screen==crate::campaign::Screen::Home{\n"
  end=" let endless=f.actors.iter().all(|a|a.training_immortal);"
  if s.count(start)!=1 or s.count(end)!=1:raise RuntimeError("Home fixed dispatch anchor missing")
@@ -44,8 +44,9 @@ def core(s):
  return s+r'''
 fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  content:&crate::content::Content,lib:&Library,mut target:crate::original_training_tick::HomeTarget){
- use crate::original_training_tick::{HomeTarget,next_weapon};
- let mut rng=f.rng;
+ use crate::original_training_tick::{HomeTarget,NativeTrainingRng,next_weapon};
+ let rng=f.rng;
+ let mut equipment_rng=f.home_equipment_rng;
  let mut last=std::mem::take(&mut f.home_last_weapon);
  let player_x=if f.home_player_active{f.actors[0].x}else{crate::original_dojo::home_spawn_x()};
  let gear=if target==HomeTarget::Rival{
@@ -62,10 +63,11 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
      };
      (item.id.as_str(),item.kind.as_str(),p.owned.contains_key(&item.id),supported)
     }));
-    // Port RNG and no-repeat behavior remain temporary until the exact
-    // RandomAquiredItem controller has been decoded.
+    // Native arithmetic; inventory filtering and no-repeat policy remain
+    // temporary. Separate stream avoids changing ordinary combat RNG.
     let previous=if kind=="Weapon"{last.as_str()}else{""};
-    next_weapon(&pool,previous,&mut rng).map(str::to_owned)
+    if pool.is_empty(){return None;}
+    next_weapon(&pool,previous,equipment_rng.get_or_insert_with(NativeTrainingRng::from_clock)).map(str::to_owned)
    })
  }else{None};
  let template=if target==HomeTarget::Rival{crate::original_training_descriptors::disciple_template()}else{None};
@@ -82,7 +84,7 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  let mut local=crate::campaign::Session::default();
  local.mode="Training".into();local.stage=None;local.training=true;
  crate::campaign::round(&mut local,p,content,f,c);
- f.rng=rng;f.home_player_active=true;f.home_target=target;
+ f.rng=rng;f.home_equipment_rng=equipment_rng;f.home_player_active=true;f.home_target=target;
  let x=crate::original_dojo::home_bag_spawn_x();
  f.actors[0].x=if player_x.is_finite(){player_x}else{crate::original_dojo::home_spawn_x()};
  f.actors[0].facing=if x>=f.actors[0].x{1.}else{-1.};
@@ -133,7 +135,7 @@ def campaign(s):
  # Preserve selection through the existing round reconstruction. This is
  # only session lifetime: persistent profile storage is not yet bound.
  s=rep(s,"*f=Fight{ready,wins,..default()};",
-       "let home_target=f.home_target;*f=Fight{ready,wins,home_target,..default()};")
+       "let home_target=f.home_target;let home_equipment_rng=f.home_equipment_rng;*f=Fight{ready,wins,home_target,home_equipment_rng,..default()};")
  return s+r'''
 #[cfg(test)]
 mod home_target_lifetime_tests{
@@ -147,11 +149,14 @@ mod home_target_lifetime_tests{
   let mut f=Fight::default();
   let mut controls=crate::input::Controls::default();
   assert_eq!(f.home_target,HomeTarget::Bag);
+  let mut rng=crate::original_training_tick::NativeTrainingRng::new(1);rng.next_u31();
+  f.home_equipment_rng=Some(rng);
   for target in [HomeTarget::Rival,HomeTarget::Bag]{
    f.home_target=target;f.home_player_active=true;f.home_toggle_requested=true;
    for a in &mut f.actors{a.training_immortal=true;}
    round(&mut session,&profile,&content,&mut f,&mut controls);
    assert_eq!(f.home_target,target);
+   assert_eq!(f.home_equipment_rng,Some(rng));
    assert!(!f.home_player_active&&!f.home_toggle_requested);
    assert!(f.home_bag.is_none());
    assert!(f.actors.iter().all(|a|!a.training_immortal));
@@ -566,7 +571,7 @@ def preflight():
  root=Path(__file__).parent;t=ast.parse((root/"apply_vs_boss.py").read_text(encoding="utf-8"))
  data=next(json.loads(ast.literal_eval(n.value.args[0])) for n in t.body if isinstance(n,ast.Assign) and any(isinstance(v,ast.Name) and v.id=="PATCHES" for v in n.targets))
  assert "reset_home_target" in core(bag_core(home_core(endless_core(data["src/core.rs"]["content"]))))
- assert "let home_target=f.home_target;*f=Fight{ready,wins,home_target,..default()};" in campaign(endless_campaign(data["src/campaign.rs"]["content"]))
+ assert "let home_target=f.home_target;let home_equipment_rng=f.home_equipment_rng;*f=Fight{ready,wins,home_target,home_equipment_rng,..default()};" in campaign(endless_campaign(data["src/campaign.rs"]["content"]))
  assert "HomeTarget::Rival" in input_(input_patch(data["src/input.rs"]["content"]))
  assert "HomeTarget::Rival" in ui(home_ui(endless_ui(data["src/ui.rs"]["content"])))
  print("Home target core/input/HUD preflight passed; full game compile not verified")
