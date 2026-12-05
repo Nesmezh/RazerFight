@@ -1548,6 +1548,59 @@ emit("PRIORITY_ADDITIONAL_HANDLER_VERIFIED",{
     "conditions_rechecked":True,"selector_index":"signed, bounds checked",
     "selector":"0x302b188","second_pass":True,
     "player_selection_verified":False})
+# Event producer: the adjusted receiver x22 is event +0x18,
+# so strb [x22,+0x10] writes event +0x28.
+event_producer=body(0x346d1bc)
+assert event_producer and event_producer["sha256"]=="bfca5a71d8a88e2276bc6783d2f077080f42e33cd1813e307eded535a5a6f6f5"
+for instruction in ("0x346d1dc: mov w22, w3",
+                    "0x346d288: and w23, w22, #1",
+                    "0x346d28c: mov x22, x19",
+                    "0x346d290: str x1, [x22, #0x18]!",
+                    "0x346d29c: cmp w21, #0xd",
+                    "0x346d2a0: strb w23, [x22, #0x10]",
+                    "0x346d2a8: ldr x0, [x20, #0x38]",
+                    "0x346d2b4: ldr x0, [x20, #0x30]"):
+    assert instruction in event_producer["instructions"],instruction
+event_paths=((0x346d1ac,2,False),(0x346d340,2,True),
+             (0x346ea0c,14,False),(0x346ea1c,12,False),
+             (0x346ea2c,13,False),(0x3470578,11,False),
+             (0x34707e4,10,False),(0x3470b90,3,False),
+             (0x3470bb8,9,False))
+for addr,code,flag in event_paths:
+    record=body(addr)
+    assert record,hex(addr)
+    assert any(op.endswith(f"mov w1, #{code:#x}") or op.endswith(f"mov w1, #{code}") for op in record["instructions"]),hex(addr)
+    assert any(op.endswith("mov w3, #1" if flag else "mov w3, wzr") for op in record["instructions"]),hex(addr)
+    assert any(c["target"]=="0x346d1bc" for c in record["calls"]),hex(addr)
+emit("PRIORITY_EVENT_FLAG_SOURCE_VERIFIED",{
+    "event_0x28":"producer boolean argument w3 & 1",
+    "key_pressed_false":"0x346d1ac","key_pressed_true":"0x346d340",
+    "interval_end_queue":"controller +0x38","other_event_queue":"controller +0x30",
+    "direct_paths":[{"address":hex(a),"code":c,"flag":f} for a,c,f in event_paths],
+    "player_path_verified":False,"event_lifecycle_verified":False})
+# Weight selection structure, without assuming the RNG implementation
+# or the source of the individual scoring rules.
+weighted=body(0x3579c2c)
+score=body(0x3578910)
+assert weighted and weighted["sha256"]=="38e1eb30a86737516c16a7c14c0043935242fc190f026bd596c41087ef5a9d38"
+assert score and score["sha256"]=="1cbd087025c8a567bd7ec4b3936a4487635765a07704d6bb09d0891a7d52df71"
+for instruction in ("0x3579cd4: fadd s8, s8, s0",
+                    "0x3579cec: b.le #0x3579d78",
+                    "0x3579d10: bl #0x1d0f8d8",
+                    "0x3579d54: bl #0x3578910",
+                    "0x3579d58: fsub s8, s8, s0",
+                    "0x3579d60: b.mi #0x3579d7c",
+                    "0x3579d78: mov w23, #-1"):
+    assert instruction in weighted["instructions"],instruction
+for addr in (0x1d0f8d8,0x2ffb6d8,0x346d340):
+    record=body(addr)
+    if record:emit("PRIORITY_SCORE_OR_EVENT_CALLEE",record)
+emit("PRIORITY_SCORE_DEFAULT_LITERAL",resolve_literal(0x408b3c0))
+emit("PRIORITY_WEIGHTED_SELECTION_VERIFIED",{
+    "weight_function":"0x3578910","draw_function":"0x1d0f8d8",
+    "accumulator":"f32","selection":"strictly negative remainder",
+    "no_selection":-1,"rng_semantics_verified":False,
+    "player_selection_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
