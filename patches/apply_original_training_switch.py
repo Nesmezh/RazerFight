@@ -172,6 +172,7 @@ def special(s):
        "next.x=bag_target.unwrap_or(actors[1-s.owner].x);next.previous_x=next.x;")
  s=rep(s,"if s.delay==0&&s.style==\"teleport\"{teleport.push(s.owner);return false;}",
        "if s.delay==0&&s.style==\"teleport\"{if bag_target.is_none(){teleport.push(s.owner);}return false;}")
+ s=rep(s,'if s.ttl==0&&s.magic&&s.style!="thorn_dot"', 'if s.ttl==0&&s.magic&&!(bag_target.is_some()&&s.home_training_projectile)&&s.style!="thorn_dot"')
  # No extended controller may read a hidden Actor's position in Bag mode.
  # Keep the existing visual sync for ordinary combat; for the isolated
  # bag phase only non-extended graphs are eligible for this shared path.
@@ -909,7 +910,7 @@ impl Shot{
  }
 }
 /// Sweep a RazerFight projectile against the bag's current collidable links.
-fn sweep_home_projectile(s:&Shot,bag:&mut crate::original_training_bag::Bag)->bool{
+fn sweep_home_projectile(s:&Shot,bag:&mut crate::original_training_bag::Bag)->Option<Vec2>{
  use crate::combat_ccd::{Segment,sweep};
  use crate::original_training_contact as tr;
  let start=shape(s,s.previous_x);
@@ -925,18 +926,19 @@ fn sweep_home_projectile(s:&Shot,bag:&mut crate::original_training_bag::Bag)->bo
   }else{target.a};
   tr::PairResult::Hit{first:contact.point.to_array(),second:point.to_array()}
  });
- matches!(hit,Ok(Some(_)))
+ hit.ok().flatten().map(|hit|Vec2::from_array(hit.contact))
 }
 /// Consume contact samples only at the projectile position they describe.
 fn collect_home_bag_shots(f:&mut Fight){
  let Some(bag)=f.home_bag.as_mut()else{return;};
  let now=f.physics_ticks;let mut detached=Vec::new();let mut tails=Vec::new();
+ let vfx=&mut f.vfx;
  f.shots.retain_mut(|s|{
   if s.owner!=0||s.delay>0||s.ttl==0{
    if let Some(contact)=s.home_contact.as_mut(){contact.pending=None;}
    return true;
   }
-  let hit=if let Some(contact)=s.home_contact.as_mut(){
+  let contact_point=if let Some(contact)=s.home_contact.as_mut(){
    let Some(frame)=contact.pending.take()else{return true;};
    if frame.age!=s.age||frame.world_x!=s.x{return true;}
    // Home resets all shots on target change, so 0 names the current bag.
@@ -946,13 +948,16 @@ fn collect_home_bag_shots(f:&mut Fight){
     HomeShotIdentity::Ranged{..}=>crate::combat::training_bag_special(
      bag,&mut contact.gate,Some(0),&frame.segments,frame.impulse,&frame.damping_nodes),
    };
-   matches!(hit,Ok(Some(_)))
-  }else{
-   s.home_training_projectile&&s.home_native_interval.is_none()&&sweep_home_projectile(s,bag)
-  };
-  if !hit{return true;}
+   hit.ok().flatten().map(|hit|Vec2::from_array(hit.contact))
+  }else if s.home_training_projectile&&s.home_native_interval.is_none(){
+   sweep_home_projectile(s,bag)
+  }else{None};
+  let Some(contact_point)=contact_point else{return true;};
   s.last_pulse=Some(s.age);
   if s.interval!=0{return true;}
+  if s.home_training_projectile&&s.magic&&s.subtype=="FireBall"{
+   vfx.impact(now,contact_point,false,false,Some("FireBall"),false,s.facing);
+  }
   let point=Vec2::new(s.x,s.y.unwrap_or_else(||crate::vfx::shot_y(&s.style)));
   release_visual(s,now,point,&mut detached,&mut tails);
   false
@@ -961,7 +966,7 @@ fn collect_home_bag_shots(f:&mut Fight){
 }
 pub(crate) fn supports_home_bag_magic(actor:&crate::core::Actor)->bool{
  can_cast(actor)&&enchant::magic(enchant::cast_magic_id(actor)).is_some_and(|magic|
-  magic.subtype=="FireBall"&&magic.style=="projectile"&&fx().contains_key(&magic.subtype))
+  magic.subtype=="FireBall"&&magic.style=="projectile"&&crate::vfx::has_home_fireball_art())
 }
 
 /// Stage a training projectile on the shared shot clock and spend resources once.
@@ -995,6 +1000,7 @@ pub(crate) fn tick_home_bag(f:&mut Fight,c:&mut Controls,lib:&crate::assets::Lib
   .and_then(|i|bag.body.current.get(i)).map(|p|p[0]).unwrap_or(bag.origin_x);
  // No projectile from the inactive actor can enter the bag simulation.
  f.shots.retain(|s|s.owner==0);
+ f.vfx.prune(f.physics_ticks);
  begin_home_bag_attack(f,ranged,cast,target);
  advance_shots_inner(f,lib,true);
  for shot in &mut f.shots{shot.advance_home_native_interval();}
@@ -1092,15 +1098,27 @@ mod home_bag_shot_clock_tests{
   let [i,j]=links[target.link_index].endpoints;
   let before=bag.body.current.clone();
   f.home_bag=Some(bag);
+  let mut miss=f.shots[0].clone();
+  miss.delay=0;miss.ttl=1;miss.x=100.;miss.previous_x=100.;miss.y=Some(2000.);
+  f.shots.push(miss);
+  collect_home_bag_shots(&mut f);
+  finish_shot_tick(&mut f,Some(100.));
+  assert_eq!(f.shots.len(),1);
+  assert_eq!(f.vfx.home_fireball_impacts(f.physics_ticks,0.).count(),0);
+
   let p=&mut f.shots[0];
   p.delay=0;p.y=Some((before[i][1]+before[j][1])*0.5);
   p.previous_x=before.iter().map(|p|p[0]).fold(f32::INFINITY,f32::min)-p.radius-1.;
   p.x=before.iter().map(|p|p[0]).fold(f32::NEG_INFINITY,f32::max)+p.radius+1.;
   let hp=[f.actors[0].hp,f.actors[1].hp];
+  assert_eq!(f.vfx.home_fireball_impacts(f.physics_ticks,0.).count(),0);
   collect_home_bag_shots(&mut f);
   assert!(f.shots.is_empty());
   assert_ne!(f.home_bag.as_ref().unwrap().body.current,before);
   assert_eq!([f.actors[0].hp,f.actors[1].hp],hp);
+  assert_eq!(f.vfx.home_fireball_impacts(f.physics_ticks,0.).count(),1);
+  collect_home_bag_shots(&mut f);
+  assert_eq!(f.vfx.home_fireball_impacts(f.physics_ticks,0.).count(),1);
  }
  #[test]fn bag_ranged_input_releases_once_from_the_live_pose(){
   use crate::assets::{ClipDb,Library};
@@ -1507,14 +1525,15 @@ fn home_projectile_rect(point:Vec2,size:Vec2,actor_x:f32)->[f32;4]{
   size.x/target_size,size.y/target_size]
 }
 
-fn home_projectile_draw(shot:&crate::special::Shot,alpha:f32,actor_x:f32)->Option<(&'static str,[f32;4],bool)>{
+fn home_projectile_draw(shot:&crate::special::Shot,alpha:f32)->Option<crate::vfx::HomeProjectileArt>{
  if !shot.home_training_projectile||shot.delay!=0||shot.ttl==0{return None;}
- let (file,size)=if shot.magic{
-  let asset=crate::special::fx().get(&shot.subtype)?;
-  (asset.as_str(),Vec2::splat(crate::vfx::shot_size(shot)))
- }else{crate::vfx::ranged_sprite(&shot.ranged_id)?};
  let point=crate::vfx::projectile_position(shot,alpha);
- Some((file,home_projectile_rect(point,size,actor_x),shot.facing<0.))
+ if shot.magic{
+  crate::vfx::home_fireball_flight(shot,point,alpha)
+ }else{
+  let (file,size)=crate::vfx::ranged_sprite(&shot.ranged_id)?;
+  Some(crate::vfx::HomeProjectileArt{file,atlas:None,size,point,flip_x:shot.facing<0.,flip_y:false})
+ }
 }
 
 fn projectile_visibility(images:&Assets<Image>,handle:&Handle<Image>)->Visibility{
@@ -1533,23 +1552,26 @@ pub(crate) fn render_home_projectiles(
  }else{None};
  let alpha=fixed.overstep_fraction().clamp(0.,1.);
  let actor_x=home_spawn_x()+preview.home_player_offset;
- let mut flight=f.shots.iter().filter_map(|shot|home_projectile_draw(shot,alpha,actor_x));
+ let mut draws=f.shots.iter().filter_map(|shot|home_projectile_draw(shot,alpha))
+  .chain(f.vfx.home_fireball_impacts(f.physics_ticks,alpha));
  for (entity,sprite,mut bounds,mut image,mut visibility) in &mut sprites{
   if Some(sprite.0)==actor{
-   if let Some((file,rect,flip))=flight.next(){
-    set_rect(&mut bounds,rect);
-    let handle=server.load(file);
+   if let Some(draw)=draws.next(){
+    set_rect(&mut bounds,home_projectile_rect(draw.point,draw.size,actor_x));
+    let handle=server.load(draw.file);
     *visibility=projectile_visibility(&images,&handle);
     if image.image!=handle{image.image=handle;}
-    image.flip_x=flip;
+    image.rect=draw.atlas;image.flip_x=draw.flip_x;image.flip_y=draw.flip_y;
     continue;
    }
   }
   commands.entity(entity).despawn();
  }
  if let Some(actor)=actor{
-  for (file,rect,flip) in flight{
-   let mut image=ImageNode::new(server.load(file));image.flip_x=flip;
+  for draw in draws{
+   let rect=home_projectile_rect(draw.point,draw.size,actor_x);
+   let mut image=ImageNode::new(server.load(draw.file));
+   image.rect=draw.atlas;image.flip_x=draw.flip_x;image.flip_y=draw.flip_y;
    let visibility=projectile_visibility(&images,&image.image);
    let child=commands.spawn((HomeProjectileSprite(actor),node(rect),image,visibility,FocusPolicy::Pass)).id();
    attach(&mut commands,actor,child);
@@ -1775,7 +1797,70 @@ def lib(s):
         .add_systems(Update, original_dojo::render_home_projectiles.after(menu_preview::render).before(original_dojo::fit))
         .run();""")
 def vfx(s):
- s=rep(s,"fn draw_shots(out:",r'''pub(crate) fn ranged_sprite(id:&str)->Option<(&'static str,Vec2)>{
+ s=rep(s,''' let [x,y,r,b]=*s.frames.get(i)?;let rect=Rect::new(x,y,r,b);let wh=rect.size();if wh.min_element()<=0.{return None}
+ let scale=size/Vec2::from_array(s.canvas).max_element().max(1.);let offset=Vec2::from_array(s.offsets.get(i).copied().unwrap_or([0.,0.]))*scale;let at=at+Vec2::new(offset.x*(if facing<0.{-1.}else{1.}),offset.y);
+ let sprite=Sprite{image:server.load(s.file.clone()),rect:Some(rect),custom_size:Some(wh*scale),''',
+ ''' let (rect,wh,at)=frame_layout(s,i,at,size,facing)?;
+ let sprite=Sprite{image:server.load(s.file.clone()),rect:Some(rect),custom_size:Some(wh),''')
+ s=rep(s,"fn draw_shots(out:",r'''fn frame_layout(s:&Seq,i:usize,at:Vec2,size:f32,facing:f32)->Option<(Rect,Vec2,Vec2)>{
+ let [x,y,r,b]=*s.frames.get(i)?;let rect=Rect::new(x,y,r,b);let wh=rect.size();if wh.min_element()<=0.{return None}
+ let scale=size/Vec2::from_array(s.canvas).max_element().max(1.);
+ let offset=Vec2::from_array(s.offsets.get(i).copied().unwrap_or([0.,0.]))*scale;
+ let at=at+Vec2::new(offset.x*(if facing<0.{-1.}else{1.}),offset.y);
+ Some((rect,wh*scale,at))
+}
+
+pub(crate) struct HomeProjectileArt{
+ pub file:&'static str,pub atlas:Option<Rect>,pub size:Vec2,pub point:Vec2,pub flip_x:bool,pub flip_y:bool,
+}
+fn home_fireball_phase(stage:&str)->Option<&'static Seq>{db().sequences.get(phase("FireBall",stage)?)}
+pub(crate) fn has_home_fireball_art()->bool{
+ ["loop","end"].into_iter().all(|stage|home_fireball_phase(stage).is_some_and(|s|!s.frames.is_empty()))
+}
+fn home_fireball_frame(stage:&str,ticks:f32,point:Vec2,size:f32,facing:f32)->Option<HomeProjectileArt>{
+ let key=phase("FireBall",stage)?;
+ let seq=home_fireball_phase(stage)?;
+ let repeat=stage=="loop";
+ let profile=magic_visual_profile("FireBall",stage,key);
+ let (elapsed,repeat,sx,sy)=profile.map_or((ticks,repeat,1.,1.),|p|
+  (ticks*p.clock_rate,repeat&&p.looped,p.scale[0],p.scale[1]));
+ let sample=crate::vfx_clock::sample(seq.frames.len(),elapsed,repeat)?;
+ let direction=if sx<0.{-facing}else{facing};
+ let (atlas,mut size,mut at)=frame_layout(seq,sample.current,point,size*sx.abs(),direction)?;
+ size.y*=sy.abs()/sx.abs();
+ if sy<0.{at.y=2.*point.y-at.y;}
+ Some(HomeProjectileArt{file:seq.file.as_str(),atlas:Some(atlas),size,point:at,flip_x:direction<0.,flip_y:sy<0.})
+}
+pub(crate) fn home_fireball_flight(shot:&crate::special::Shot,point:Vec2,alpha:f32)->Option<HomeProjectileArt>{
+ if shot.subtype!="FireBall"{return None;}
+ home_fireball_frame("loop",(shot.age as f32+alpha)*2.,point,shot_size(shot),shot.facing)
+}
+impl State{
+ pub(crate) fn home_fireball_impacts(&self,now:u64,alpha:f32)->impl Iterator<Item=HomeProjectileArt>+'_{
+  let end=phase("FireBall","end");
+  self.bursts.iter().filter_map(move |b|{
+   if Some(b.key)!=end{return None;}
+   let elapsed=now.saturating_sub(b.born) as f32+alpha*2.;
+   if elapsed>=b.ttl as f32{return None;}
+   home_fireball_frame("end",elapsed,b.at,b.size,b.facing)
+  })
+ }
+}
+#[cfg(test)]mod home_fireball_art_tests{
+ use super::*;
+ #[test]fn fireball_atlases_advance_and_impact_expires(){
+  let at=Vec2::new(30.,124.);
+  let first=home_fireball_frame("loop",0.,at,60.,1.).unwrap();
+  let next=home_fireball_frame("loop",FRAME_TICKS as f32,at,60.,1.).unwrap();
+  assert_eq!(first.file,next.file);
+  assert_ne!(first.atlas,next.atlas);
+  let mut state=State::default();
+  state.impact(100,at,false,false,Some("FireBall"),false,1.);
+  assert_eq!(state.home_fireball_impacts(100,0.).count(),1);
+  assert_eq!(state.home_fireball_impacts(1000,0.).count(),0);
+ }
+}
+pub(crate) fn ranged_sprite(id:&str)->Option<(&'static str,Vec2)>{
  let model=crate::equipment::missile(id)?;
  let size=Vec2::from_array(model.size);
  Some((model.file.as_str(),size*(40./size.max_element().max(1.))))
