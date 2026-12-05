@@ -2360,23 +2360,19 @@ pub fn capture(f:''')
  return rep(s,"if !p.sound||!s.active(){f.audio.queue.clear();return;}","if !p.sound||!fight_audio{f.audio.queue.clear();return;}")
 
 def flex(s):
- s=rep(s," fn step(&mut self,pose:&Pose)->Pose{",""" fn step(&mut self,pose:&Pose,arena:[f32;2])->Pose{
-  let [left,right]=flex_arena_limits(pose,arena);""")
- s=rep(s,"p.x=p.x.clamp(-crate::ragdoll::WALL+0.75,crate::ragdoll::WALL-0.75)","p.x=p.x.clamp(left,right)")
- s=rep(s,"if p.x.abs()>=crate::ragdoll::WALL-0.76{v.x=0.;}",
+ # The source-physics overlay already passes physical arena bounds into
+ # step_in_arena. Keep its test wrapper and runtime callers intact.
+ s=rep(s,"let [left,right]=bounds;let margin=0.75_f32.min((right-left)*0.5);",
+       "let [left,right]=flex_arena_limits(pose,bounds);")
+ s=rep(s,"p.x=p.x.clamp(left+margin,right-margin);","p.x=p.x.clamp(left,right);")
+ s=rep(s,"if p.x<=left+margin+0.01||p.x>=right-margin-0.01{v.x=0.;}",
        "if (p.x<=left+0.01&&v.x<0.)||(p.x>=right-0.01&&v.x>0.){v.x=0.;}")
- s=rep(s,"key:Option<&'static str>,pose:&Pose)->Pose{","key:Option<&'static str>,pose:&Pose,arena:[f32;2])->Pose{")
- s=rep(s,"s.step(pose)","s.step(pose,arena)")
- s=rep(s," let keys=equipment::model_keys(a);let f=&mut a.motion.flex;",
-       """ let arena=[crate::physics::clamp_arena_x(a,f32::MIN),crate::physics::clamp_arena_x(a,f32::MAX)];
- let keys=equipment::model_keys(a);let f=&mut a.motion.flex;""")
- s=rep(s,"update(slot,key,pose)","update(slot,key,pose,arena)")
- s=rep(s,"s.step(&pose)","s.step(&pose,[-crate::ragdoll::WALL,crate::ragdoll::WALL])")
  return s+r'''
 // A pin can extend past the root wall during an animation. Keep the cloth
 // solver's wall outside its pins so it cannot pull a seam across the actor.
 fn flex_arena_limits(pose:&Pose,arena:[f32;2])->[f32;2]{
- pose.iter().fold([arena[0]+0.75,arena[1]-0.75],|[left,right],pin|
+ let margin=0.75_f32.min((arena[1]-arena[0])*0.5);
+ pose.iter().fold([arena[0]+margin,arena[1]-margin],|[left,right],pin|
   [left.min(pin.x),right.max(pin.x)])
 }
 
@@ -2386,6 +2382,7 @@ mod live_arena_cloth_tests{
  #[test]fn cloth_uses_live_walls_and_keeps_extended_pins(){
   let mut pose=[Vec3::ZERO;N];
   assert_eq!(flex_arena_limits(&pose,[-700.,580.]),[-699.25,579.25]);
+  assert_eq!(flex_arena_limits(&pose,[-0.5,0.5]),[0.,0.]);
   pose[0].x=-710.;pose[1].x=612.;
   assert_eq!(flex_arena_limits(&pose,[-700.,580.]),[-710.,612.]);
  }
@@ -2628,7 +2625,21 @@ def preflight():
  assert "let home_target=f.home_target;let home_equipment_rng=f.home_equipment_rng;*f=Fight{ready,wins,home_target,home_equipment_rng,..default()};" in campaign(endless_campaign(data["src/campaign.rs"]["content"]))
  assert "HomeTarget::Rival" in input_(input_patch(data["src/input.rs"]["content"]))
  assert "HomeTarget::Rival" in ui(home_ui(endless_ui(data["src/ui.rs"]["content"])))
- print("Home target core/input/HUD preflight passed; full game compile not verified")
+ # Exercise the actual version-locked flex source and preceding overlay,
+ # without importing the latter's top-level file writes or reading the APK.
+ t=ast.parse((root/"apply_physics60.py").read_text(encoding="utf-8"))
+ data=next(json.loads(ast.literal_eval(n.value.args[0])) for n in t.body if isinstance(n,ast.Assign) and any(isinstance(v,ast.Name) and v.id=="PATCHES" for v in n.targets))
+ preceding=ast.parse((root/"apply_source_physics_state_throw.py").read_text(encoding="utf-8"))
+ fn=next(n for n in preceding.body if isinstance(n,ast.FunctionDef) and n.name=="flex")
+ scope={"rep":rep}
+ exec(compile(ast.Module(body=[fn],type_ignores=[]),"<source_physics_flex>","exec"),scope)
+ composed=flex(scope["flex"](data["src/flex.rs"]["content"]))
+ assert "s.step_in_arena(pose,bounds)" in composed
+ assert "s.step(&pose);" in composed
+ assert "let [left,right]=flex_arena_limits(pose,bounds);" in composed
+ assert "p.x=p.x.clamp(left,right);" in composed
+ assert "p.x.clamp(left+margin,right-margin)" not in composed
+ print("Home target core/input/HUD/flex preflight passed; full game compile not verified")
 if __name__=="__main__":
  if "--preflight" in sys.argv:preflight()
  else:apply(Path(os.environ.get("PROJECT_DIR",".")).resolve())
