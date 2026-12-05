@@ -202,6 +202,8 @@ def main():
                     perk_records.append({"path":path,"sha256":sha(raw),"tag":node.tag,"xml":ET.tostring(node,encoding="unicode")})
         (a.out/"original_training_disciple_perks.json").write_text(json.dumps(perk_records,ensure_ascii=True,indent=2),encoding="utf-8")
         print("DOJO_DISCIPLE_PERK_DEFINITIONS",json.dumps(perk_records,ensure_ascii=True))
+        print("DOJO_DISCIPLE_MOVE_DEFINITIONS",json.dumps(descriptors["disciple_move_definitions"],ensure_ascii=True))
+        print("DOJO_DISCIPLE_MOVE_REQUIREMENTS",json.dumps(descriptors["disciple_move_requirements"],ensure_ascii=True))
         print("DOJO_DISCIPLE_VISUAL_ITEMS",json.dumps(descriptors["disciple_source_items"],ensure_ascii=True))
         print("DOJO_DISCIPLE_INHERITANCE",json.dumps(descriptors["disciple_templates"],ensure_ascii=True))
         print("DOJO_TRAINING_FIGHTS",json.dumps(descriptors["fights"],ensure_ascii=True))

@@ -11,6 +11,8 @@ from apply_original_training_home import rep
 from original_training_toggle import write as write_toggle
 
 def core(s):
+ s=rep(s,"pub training_immortal:bool,","pub training_immortal:bool,pub training_move_perks:Vec<String>,")
+ s=rep(s,"training_immortal:false,","training_immortal:false,training_move_perks:vec![],")
  s=rep(s,"pub home_player_active:bool,","pub home_player_active:bool,pub home_target:crate::original_training_tick::HomeTarget,pub home_toggle_requested:bool,pub home_last_weapon:String,")
  s=rep(s,"home_player_active:false,","home_player_active:false,home_target:Default::default(),home_toggle_requested:false,home_last_weapon:String::new(),")
  start=" if session.screen==crate::campaign::Screen::Home{\n"
@@ -93,6 +95,7 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
    let warrior=crate::content::Warrior{attrs:template.attrs,items};
    if let Some(tactic)=warrior.attrs.get("Tactic"){f.ai.configure(tactic,rng);}
    let a=&mut f.actors[1];
+   a.training_move_perks=template.perks;
    if let Some(voice)=warrior.attrs.get("Voice"){a.voice=voice.clone();}
    crate::equipment::equip(a,gear.weapon,gear.armor,gear.helm,gear.ranged);
    a.ranged=!matches!(a.ranged_id.as_str(),""|"NoRanged");
@@ -276,6 +279,7 @@ def enchant(s):
 /// Ordinary battles never invoke this function.
 pub(crate) fn apply_dojo_perk_restrictions(a:&mut crate::core::Actor,disciple:bool){
  a.enchants.retain(|e|!crate::original_training_descriptors::training_rule_disabled(disciple,"NoPerks",&e.id));
+ a.training_move_perks.retain(|id|!crate::original_training_descriptors::training_rule_disabled(disciple,"NoPerks",id));
 }
 '''
 def damage(s):

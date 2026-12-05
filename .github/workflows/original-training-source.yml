@@ -93,6 +93,20 @@ jobs:
                   print("RF_DISCIPLE_MODEL",json.dumps({"id":id,"record":row,"geometry":None if mesh is None else {k:len(v) for k,v in mesh.items() if isinstance(v,(list,dict))}},ensure_ascii=True))
               alignment=json.loads(z.read("assets/data/battle_alignment_recovered.json"))
               print("RF_DISCIPLE_ALIGNMENT",json.dumps([r for r in alignment["stages"] if r["id"]=="Punchbag|Training|2"],ensure_ascii=True))
+              names={"DoubleSweep","DoubleJumpKick","TwoFootJumpKick","ElbowStrike","BackFlipKick"}
+              moves=json.loads(z.read("assets/equipment/moves.json"))
+              matches=[]
+              def visit(node,path=()):
+                  if isinstance(node,dict):
+                      if any(v in names for v in node.values() if isinstance(v,str)):
+                          matches.append({"path":path,"record":node})
+                      for k,v in node.items():
+                          if k in names:matches.append({"path":path+(k,),"record":v})
+                          if isinstance(v,(dict,list)):visit(v,path+(k,))
+                  elif isinstance(node,list):
+                      for i,v in enumerate(node):visit(v,path+(i,))
+              visit(moves)
+              print("RF_DISCIPLE_MOVE_CATALOG",json.dumps(matches,ensure_ascii=True))
               for name in wanted:
                   if name not in z.namelist():
                       print("RF_SOURCE_ABSENT",name);continue

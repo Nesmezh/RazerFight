@@ -54,6 +54,26 @@ def extract(z):
             if name in moves and moves[name]!=move:raise ValueError("Conflicting perk move "+name)
             moves[name]=move
     if set(moves)!=ids:raise ValueError("Incomplete disciple move perk source")
+    moves_tree=read(z,"assets/sfml_data/mod/gamedata/animations/moves.xml","9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14")
+    parents={c:p for p in moves_tree.iter() for c in p}
+    definitions=[]
+    for node in moves_tree.iter():
+        # Keep the complete authored movement record, including each
+        # condition, input variant and attack interval, in original order.
+        if node.get("Name") not in moves.values():continue
+        ancestors=[];p=parents.get(node)
+        while p is not None:
+            ancestors.append({"tag":p.tag,"attributes":dict(p.attrib)})
+            p=parents.get(p)
+        definitions.append({"ancestors":list(reversed(ancestors)),"record":record(node)})
+    requirements=[]
+    for node in moves_tree.iter("Perk"):
+        if node.get("Name") not in ids:continue
+        ancestors=[];p=parents.get(node)
+        while p is not None:
+            ancestors.append({"tag":p.tag,"attributes":dict(p.attrib)})
+            p=parents.get(p)
+        requirements.append({"perk":node.get("Name"),"ancestors":list(reversed(ancestors)),"record":record(node)})
     # Preserve the exact item types and model names, including BODY_KENJI.
     # An authored Body item can also be an Armor slot; do not infer layers
     # from ID prefixes or render an extra mesh without source slot evidence.
@@ -75,7 +95,7 @@ def extract(z):
                 refs.append({"rule":n.tag,"attribute":key,"id":val,"source_item":weapon_items[val]})
     return {"stage_sha256":STAGES_SHA,"item_sha256":ITEMS_SHA,
             "zone":record(zones[0]),"battle_attributes":dict(battle.attrib),
-            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,"disciple_templates":chain,"disciple_perk_moves":moves,
+            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,"disciple_templates":chain,"disciple_perk_moves":moves,"disciple_move_definitions":definitions,"disciple_move_requirements":requirements,
             "explicit_weapon_references":refs,"disciple_source_items":visual_items,
             "limitations":["Weapon references alone do not prove eligibility or RNG. Preserve rule order, attributes, and nested branches."]}
 
@@ -383,6 +403,39 @@ mod move_perk_source_tests{
    assert_eq!(disciple_perk_move(perk),Some(source));
   }
   assert!(disciple_perk_move("UNKNOWN").is_none());
+ }
+}
+
+/// A source move can be offered to the trainee only when its required
+/// inherited perk is actually present. Keep the port's current
+/// ordinary actions unchanged; no alias to a different movement.
+pub fn enabled_disciple_moves<'a>(perks:impl IntoIterator<Item=&'a str>)->Vec<&'static str>{
+ let mut out=Vec::new();
+ for perk in perks{
+  if training_rule_disabled(true,"NoPerks",perk){continue;}
+  if let Some(name)=disciple_perk_move(perk){
+   if !out.contains(&name){out.push(name);}
+  }
+ }
+ out
+}
+pub fn disciple_move_enabled(perks:&[String],name:&str)->bool{
+ enabled_disciple_moves(perks.iter().map(String::as_str)).contains(&name)
+}
+#[cfg(test)]
+mod disciple_move_eligibility_tests{
+ use super::*;
+ #[test]fn inherited_perks_enable_only_original_named_moves(){
+  let template=disciple_template().unwrap();
+  let moves=enabled_disciple_moves(template.perks.iter().map(String::as_str));
+  assert_eq!(moves,["DoubleSweep","DoubleJumpKick","TwoFootJumpKick","ElbowStrike","BackFlipKick"]);
+  assert!(disciple_move_enabled(&template.perks,"ElbowStrike"));
+  assert!(!disciple_move_enabled(&template.perks,"HeavyPunch"));
+ }
+ #[test]fn missing_or_duplicate_perks_do_not_create_extra_candidates(){
+  assert!(enabled_disciple_moves(["EndStanceClear","unknown"]).is_empty());
+  assert_eq!(enabled_disciple_moves(["PERK_DOUBLE_SWEEP","PERK_DOUBLE_SWEEP"]),["DoubleSweep"]);
+  assert!(!disciple_move_enabled(&[],"DoubleSweep"));
  }
 }
 '''
