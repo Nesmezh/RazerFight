@@ -243,12 +243,18 @@ pub fn disciple_equipment(
 pub fn native_acquired_pool<'a>(kind:&str,inventory:impl IntoIterator<Item=Option<(&'a str,&'a str)>>)->Vec<&'a str>{
  inventory.into_iter().flatten().filter_map(|(id,ty)|(ty==kind).then_some(id)).collect()
 }
-/// Provisional Rust inventory adapter: owned and currently renderable items.
-/// The source population of GAEHFGKOMGK +0x28 is not yet recovered.
-/// Keep these port-specific gates out of the verified selector itself.
+/// Provisional Rust inventory adapter: acquired records with descriptors.
+/// Original +0x28 is filled in XML order (0x31d39a4 -> 0x31d3728);
+/// a Rust catalog traversal still cannot reconstruct that saved order.
+/// Runtime support is deliberately NOT a sampling predicate.
 pub fn acquired_pool<'a>(kind:&str,catalog:impl IntoIterator<Item=(&'a str,&'a str,bool,bool)>)->Vec<&'a str>{
- native_acquired_pool(kind,catalog.into_iter().map(|(id,ty,owned,supported)|
-  (owned&&supported&&!id.is_empty()).then_some((id,ty))))
+ native_acquired_pool(kind,catalog.into_iter().map(|(id,ty,owned,_supported)|
+  (owned&&!id.is_empty()).then_some((id,ty))))
+}
+/// A missing port asset is handled after the original sampling decision,
+/// with no resampling; the caller retains the empty/default slot.
+pub fn supported_acquired_result<'a>(selected:Option<&'a str>,supported:impl FnOnce(&str)->bool)->Option<&'a str>{
+ selected.filter(|id|supported(id))
 }
 #[cfg(test)]
 mod equipment_rules_tests{
@@ -287,10 +293,19 @@ mod equipment_rules_tests{
   assert_eq!((&*gear.weapon,&*gear.ranged,&*gear.magic),("w","NoRanged","m"));
   assert_eq!(rng.current_state(),1147902781);
  }
- #[test]fn acquired_candidates_exclude_unowned_wrong_type_and_unsupported(){
+ #[test]fn acquired_candidates_exclude_unowned_wrong_type_but_not_unsupported(){
   assert_eq!(acquired_pool("Weapon",[("a","Weapon",true,true),("b","Weapon",false,true),
-  ("c","Magic",true,true),("d","Weapon",true,false),("e","Weapon",true,true)]),["a","e"]);
+  ("c","Magic",true,true),("d","Weapon",true,false),("e","Weapon",true,true)]),["a","d","e"]);
   assert!(disciple_equipment(kind,|_|Some("m".into())).is_none());
+ }
+ #[test]fn unsupported_selection_does_not_redraw(){
+  use crate::original_training_tick::{NativeTrainingRng,next_weapon};
+  let mut rng=NativeTrainingRng::new(1);
+  let pool=acquired_pool("Weapon",[("a","Weapon",true,true),("b","Weapon",true,false)]);
+  let picked=next_weapon(&pool,"",&mut rng);
+  assert_eq!(picked,Some("b"));
+  assert_eq!(supported_acquired_result(picked,|id|id!="b"),None);
+  assert_eq!(rng.current_state(),377401575);
  }
 }
 
