@@ -375,15 +375,13 @@ pub(crate) fn training_magic_edges(
 /// impulse and original target geometry. The bag-specific modifier and
 /// hit damping list remain unresolved; no damage or invisible target.
 pub(crate) fn training_bag_contacts(a:&mut Actor,bag:&mut crate::original_training_bag::Bag,lib:&Library){
- let Some(targets)=bag.targets.as_ref()else{return};
  let model=bag.skeleton();
  let windows=windows(a,true);let snap=snapshot(a,lib,&windows);
- let Some(links)=crate::original_training_physics::source_links(model)else{return};
  for w in &windows{
+  let Some(targets)=bag.targets.as_ref()else{return};
   let Ok(Some(hit))=training_named_contact(a,w,&snap,model,&bag.body,targets)else{continue};
-  let Some(link)=links.get(hit.link_index)else{continue};
-  let [i,j]=link.endpoints;let skip=[bag.nodes[i].flag_a5,bag.nodes[j].flag_a5];
-  if training_apply_named_contact(w,a.facing,Vec3::ONE,model,&mut bag.body,&bag.nodes,hit,skip,&[]).is_ok(){
+  let impulse=crate::original_edge_contact::impulse(w.attack.impulse,a.facing,Vec3::ONE).to_array();
+  if bag.apply_resolved_contact(hit,impulse,&[]).is_ok(){
    a.anim.hit_mask|=1u64<<w.index;a.anim.connected=true;
   }
  }
