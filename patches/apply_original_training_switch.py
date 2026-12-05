@@ -3866,11 +3866,14 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   }
  }
  #[test]fn source_sucker_kick_selects_against_sampled_high_hit_fall(){
-  use crate::assets::ClipDb;
   use crate::original_key_buffer::{NativeKeyHistory,DownKickCandidate,DownKickSelection};
-  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
-  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
-  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  // Use exactly the game's catalogue, including the original reaction
+  // clips. A base fight-only fixture omits reaction overlays and panics
+  // on Library::len before the real HighHitFall state can be sampled.
+  let lib=Library{db:crate::assets::load_clip_db(),pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let clip=lib.db.clips.get("high_hit_fall").expect("original HighHitFall reaction in runtime catalogue");
+  assert_eq!(clip.frames.len(),51);
+  assert_eq!(crate::original_absolute_pose::frame_count("high_hit_fall"),Some(51));
   for sign in [1.,-1.]{
    let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
    let mut b=Actor::new(sign*50.,-sign,crate::inventory::Weapon::Fists);
