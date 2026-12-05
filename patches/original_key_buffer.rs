@@ -372,17 +372,31 @@ impl DownKickCandidate{
 /// strictly lower priority. Equal priorities are deliberately unresolved.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum DownKickSelection{None,Unique(DownKickCandidate),Unresolved}
+/// Verified native group insertion (0x34709d0, audit 47579080106):
+/// compare against the first member, reject a lower value, clear on
+/// a higher value, append on equality. Preserve insertion order.
+/// The XML field binding and final player tie choice remain unverified.
+fn insert_native_max_group<T>(group:&mut Vec<(T,i32)>,candidate:T,value:i32){
+    let previous=group.first().map_or(0,|(_,v)|*v);
+    if value<previous{return}
+    if value>previous{group.clear();}
+    group.push((candidate,value));
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
-    let best=rows.iter().filter(|(_,ok)|*ok==Some(true)).map(|(a,_)|a.source_priority()).max();
-    let Some(priority)=best else{
+    // All five XML priorities are positive. The verified group shape
+    // can replace max/filter without assuming the final random choice
+    // or treating an unknown eligibility as a false condition.
+    let mut group=Vec::new();
+    for &(candidate,ok) in rows{
+        if ok==Some(true){insert_native_max_group(&mut group,candidate,candidate.source_priority());}
+    }
+    let Some(&(winner,priority))=group.first() else{
         return if rows.iter().any(|(_,ok)|ok.is_none()){DownKickSelection::Unresolved}else{DownKickSelection::None}
     };
     if rows.iter().any(|(a,ok)|ok.is_none()&&a.source_priority()>=priority){
         return DownKickSelection::Unresolved
     }
-    let mut winners=rows.iter().filter(|(a,ok)|*ok==Some(true)&&a.source_priority()==priority).map(|(a,_)|*a);
-    let winner=winners.next().expect("highest known candidate");
-    if winners.any(|a|a!=winner){DownKickSelection::Unresolved}else{DownKickSelection::Unique(winner)}
+    if group.iter().any(|(a,_)|*a!=winner){DownKickSelection::Unresolved}else{DownKickSelection::Unique(winner)}
 }
 #[cfg(test)]
 mod down_kick_predicate_tests{
@@ -402,6 +416,32 @@ mod down_kick_predicate_tests{
         let evaluated:Vec<_>=rows.into_iter().filter(|a|double||*a!=DoubleSweep)
             .map(|a|(a,a.eligibility(c))).collect();
         source_down_kick_selection(&evaluated)
+    }
+    #[test]fn native_max_group_keeps_equal_values_and_replaces_lower_group(){
+        let mut group=Vec::new();
+        insert_native_max_group(&mut group,Sweep,120);
+        insert_native_max_group(&mut group,DoubleSweep,130);
+        insert_native_max_group(&mut group,LowKick,160);
+        insert_native_max_group(&mut group,TitanLowKick,160);
+        insert_native_max_group(&mut group,Sweep,120);
+        assert_eq!(group,[(LowKick,160),(TitanLowKick,160)]);
+        insert_native_max_group(&mut group,SuckerKick,165);
+        assert_eq!(group,[(SuckerKick,165)]);
+        insert_native_max_group(&mut group,TitanLowKick,160);
+        assert_eq!(group,[(SuckerKick,165)]);
+    }
+    #[test]fn five_down_kick_competitors_keep_tie_unresolved_in_both_orders(){
+        let mut rows=[(Sweep,Some(true)),(DoubleSweep,Some(true)),
+            (LowKick,Some(true)),(TitanLowKick,Some(true)),(SuckerKick,Some(false))];
+        assert_eq!(source_down_kick_selection(&rows),Unresolved);
+        rows.reverse();
+        assert_eq!(source_down_kick_selection(&rows),Unresolved);
+        rows[0].1=None;
+        assert_eq!(source_down_kick_selection(&rows),Unresolved);
+        rows[0].1=Some(true);
+        assert_eq!(source_down_kick_selection(&rows),Unique(SuckerKick));
+        rows[0].1=Some(false);rows[1].1=Some(false);
+        assert_eq!(source_down_kick_selection(&rows),Unique(LowKick));
     }
     #[test]fn native_down_kick_distance_priority_and_unknown_enemy_membership(){
         let mut c=context(&[],&["PERK_DOUBLE_SWEEP"]);
