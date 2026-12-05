@@ -690,7 +690,8 @@ pub fn source_local_animation_state(name:&str,clip:&str,index:i32,first:i32,last
    if interval.attr("Name")!=Some(key)&&interval.attr("Type")!=Some(key){continue}
    let start=match interval.attr("Start"){Some(v)=>v.parse::<i32>().ok()?,None=>first};
    let end=match interval.attr("End"){Some(v)=>v.parse::<i32>().ok()?,None=>last};
-   if start>end{return None}
+   // An empty clamped range is inactive, not an unknown animation.
+   // In particular WallDash starts at frame 5 with SemiUninterrupt ending at 4.
    // Exact Active branch of original_event_dispatch::membership.
    // Keep the source descriptor audit independently compilable:
    // this reader does not consume the separate Ended event.
@@ -722,6 +723,9 @@ mod local_animation_context_tests{
     assert_eq!(s.uninterrupt,(5..=end).contains(&index));
    }
   }
+  let dash=source_local_animation_state("WallDashForward_50","double_step_forward",5,5,20).unwrap();
+  assert!(!dash.semi_uninterrupt);
+  assert!(dash.uninterrupt);
   assert!(source_local_animation_state("WallJump_50","wall_jump_2",3,3,40).is_none());
  }
 }
