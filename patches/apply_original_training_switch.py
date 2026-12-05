@@ -2048,21 +2048,39 @@ fn itu_entry_history(a:&Actor,current:&crate::transition::Pose,previous:&crate::
 '''
 
 def itu_spin_core(s):
+ # Snapshot both original reaction identities before either actor advances.
+ # Training with a bag and other single-actor callers have no enemy reaction.
+ s=rep(s,"fn animate(a:&mut Actor,desired:Move,lib:&Library){",
+ """fn animate(a:&mut Actor,desired:Move,lib:&Library){
+ animate_with_enemy_reaction(a,desired,lib,None);
+}
+fn animate_with_enemy_reaction(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>){""")
+ s=rep(s,"animate(a,pa,&lib);animate(b,pb,&lib);",
+ """let reaction_a=itu_live_enemy_reaction(a);let reaction_b=itu_live_enemy_reaction(b);
+  animate_with_enemy_reaction(a,pa,&lib,reaction_b);animate_with_enemy_reaction(b,pb,&lib,reaction_a);""")
  s=rep(s,"let action=if a.anim.action.free(){desired}else{Move::Idle};",
- "let action=if let Some(next)=itu_spin_animation_end(a){next}else if a.anim.action.free(){desired}else{Move::Idle};")
+ "let action=if let Some(next)=itu_spin_animation_end(a,enemy_reaction){next}else if a.anim.action.free(){desired}else{Move::Idle};")
  return s+r'''
 /// Original AnimationEnd transition from the first rotating strike.
 /// The higher-priority SpinningSlash2 requires the exact enemy reaction;
 /// it is deliberately not inferred from generic connected/hit_mask.
-fn itu_spin_animation_end(a:&Actor)->Option<Move>{
+fn itu_live_enemy_reaction(a:&Actor)->Option<&'static str>{
+ if a.hp<=0.||a.motion.ragdoll.is_some()||physics::recovering(a){return None}
+ let (action,clip,name)=a.reaction?;
+ if action!=Move::Hit||a.anim.action!=action||a.clip()!=clip{return None}
+ Some(name)
+}
+fn itu_spin_animation_end(a:&Actor,enemy_reaction:Option<&str>)->Option<Move>{
  if a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!a.weapon.armed()||a.anim.action!=Move::Spin||
  a.reaction.is_some()||a.hp<=0.{return None;}
- #[derive(serde::Deserialize)]struct Chain{cooldown_current:String,cooldown:String}
+ #[derive(serde::Deserialize)]struct Chain{cooldown_current:String,cooldown:String,follow:String,follow_enemy:String}
  static CHAIN:std::sync::OnceLock<Chain>=std::sync::OnceLock::new();
  let chain=CHAIN.get_or_init(||serde_json::from_str(include_str!("../assets/data/itu_spin_chain.json")).expect("original Itu spin chain"));
  if physics::source_move(a)!=Some(chain.cooldown_current.as_str()){return None}
- let next=Move::ItuSpinCooldown;
- (crate::equipment::motion(a,next)?.name==chain.cooldown).then_some(next)
+ let (next,name)=if enemy_reaction==Some(chain.follow_enemy.as_str()){
+  (Move::ItuSpinFollow,chain.follow.as_str())
+ }else{(Move::ItuSpinCooldown,chain.cooldown.as_str())};
+ (crate::equipment::motion(a,next)?.name==name).then_some(next)
 }
 #[cfg(test)]mod itu_spin_end_tests{
  use super::*;
@@ -2071,16 +2089,39 @@ fn itu_spin_animation_end(a:&Actor)->Option<Move>{
   a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();a.anim.set(Move::Spin);
   for hit in [false,true]{
    a.anim.connected=hit;
-   assert_eq!(itu_spin_animation_end(&a),Some(Move::ItuSpinCooldown));
+   assert_eq!(itu_spin_animation_end(&a,None),Some(Move::ItuSpinCooldown));
   }
   a.anim.set(Move::ItuSpinCooldown);
   assert_eq!(a.clip(),"laido_katana_spinning_slash_1");
   assert_eq!(physics::source_move(&a),Some("LaidoKatanaSpinningSlashCoolDown1"));
   assert!(!a.anim.action.free()&&!a.anim.action.attack());
   assert!(crate::equipment::motion(&a,a.anim.action).unwrap().intervals.is_empty());
-  assert_eq!(itu_spin_animation_end(&a),None);
+  assert_eq!(itu_spin_animation_end(&a,None),None);
   a.anim.set(Move::Spin);a.weapon_id.clear();
-  assert_eq!(itu_spin_animation_end(&a),None);
+  assert_eq!(itu_spin_animation_end(&a,None),None);
+ }
+ #[test]fn exact_enemy_reaction_selects_higher_priority_original_second_phase(){
+  let mut a=Actor::new(0.,1.,Weapon::Other);
+  a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();a.anim.set(Move::Spin);
+  let mut b=Actor::new(150.,-1.,Weapon::Fists);
+  a.anim.connected=true;
+  b.react(Move::Hit,Some(("middle_hit","MiddleHit")));
+  assert_eq!(itu_spin_animation_end(&a,itu_live_enemy_reaction(&b)),Some(Move::ItuSpinCooldown));
+  // Explicit fixture for the named reaction, not a claim that the
+  // original enemy-pivot entry controller has already been migrated.
+  b.react(Move::Hit,Some(("laido_katana_spinnish_slash_hit_sf3","LaidoKatanaSpinningSlashHit")));
+  assert_eq!(itu_spin_animation_end(&a,itu_live_enemy_reaction(&b)),Some(Move::ItuSpinFollow));
+  a.anim.set(Move::ItuSpinFollow);
+  assert_eq!(a.clip(),"laido_katana_spinning_slash_2");
+  assert!(a.anim.action.weapon_attack()&&!a.anim.action.free());
+  assert_eq!(physics::source_move(&a),Some("LaidoKatanaSpinningSlash2"));
+  let attacks=physics::attacks(&a);
+  assert_eq!(attacks.len(),2);
+  assert_eq!((attacks[0].attack_id.as_str(),attacks[0].start,attacks[0].end,attacks[0].reaction.as_str()),("914",32,34,"NoReaction"));
+  assert_eq!((attacks[1].attack_id.as_str(),attacks[1].start,attacks[1].end,attacks[1].reaction.as_str()),("915",61,63,"Spinning"));
+  a.anim.set(Move::Spin);
+  b.react(Move::Idle,None);
+  assert_eq!(itu_spin_animation_end(&a,itu_live_enemy_reaction(&b)),Some(Move::ItuSpinCooldown));
  }
  #[test]fn animation_end_starts_cooldown_clock_then_returns_to_idle(){
   use crate::assets::{ClipDb,Library};
@@ -2324,9 +2365,10 @@ pub(crate) fn render_home_projectiles(
  return s
 
 def animation(s):
- s=rep(s,"Double, Super }","Double, Super, DoubleSweep, DoubleJumpKick, TwoFootJumpKick, ElbowStrike, BackFlipKick, FrontFlip, BackFlip, ItuSpinCooldown }")
+ s=rep(s,"Double, Super }","Double, Super, DoubleSweep, DoubleJumpKick, TwoFootJumpKick, ElbowStrike, BackFlipKick, FrontFlip, BackFlip, ItuSpinCooldown, ItuSpinFollow }")
+ s=rep(s,"Self::Spin|Self::Double|Self::Super)}","Self::Spin|Self::Double|Self::Super|Self::ItuSpinFollow)}")
  s=rep(s,"Self::HighKick|Self::JumpKick)}","Self::HighKick|Self::JumpKick|Self::DoubleSweep|Self::DoubleJumpKick|Self::TwoFootJumpKick|Self::ElbowStrike|Self::BackFlipKick)}")
- s=rep(s,"use Move::*;match (self,w.armed()) {","use Move::*;match (self,w.armed()) {\n            (DoubleSweep,_)=>\"double_sweep\",(DoubleJumpKick,_)=>\"double_jump_kick\",(TwoFootJumpKick,_)=>\"two_foot_jump_kick\",(ElbowStrike,_)=>\"elbow_strike\",(BackFlipKick,_)=>\"back_flip_kick\",(FrontFlip,_)=>\"front_flip\",(BackFlip,_)=>\"back_flip\",(ItuSpinCooldown,_)=>\"laido_katana_spinning_slash_1\",")
+ s=rep(s,"use Move::*;match (self,w.armed()) {","use Move::*;match (self,w.armed()) {\n            (DoubleSweep,_)=>\"double_sweep\",(DoubleJumpKick,_)=>\"double_jump_kick\",(TwoFootJumpKick,_)=>\"two_foot_jump_kick\",(ElbowStrike,_)=>\"elbow_strike\",(BackFlipKick,_)=>\"back_flip_kick\",(FrontFlip,_)=>\"front_flip\",(BackFlip,_)=>\"back_flip\",(ItuSpinCooldown,_)=>\"laido_katana_spinning_slash_1\",(ItuSpinFollow,_)=>\"laido_katana_spinning_slash_2\",")
  return s+r'''
 impl Move{
  pub(crate) const DISCIPLE_ATTACKS:[Self;5]=[Self::DoubleSweep,Self::DoubleJumpKick,Self::TwoFootJumpKick,Self::ElbowStrike,Self::BackFlipKick];
@@ -2827,7 +2869,7 @@ mod home_disciple_alignment_tests{
 }
 '''
 def equipment(s):
- s=rep(s,'Move::Spin=>"Spin",','Move::Spin=>"Spin",Move::ItuSpinCooldown=>"ItuSpinCooldown",')
+ s=rep(s,'Move::Spin=>"Spin",','Move::Spin=>"Spin",Move::ItuSpinCooldown=>"ItuSpinCooldown",Move::ItuSpinFollow=>"ItuSpinFollow",')
  s=rep(s,"pub(crate) fn append_surface(&self,pose:&crate::transition::Pose,","pub(crate) fn append_surface(&self,pose:&[Vec3],")
  s=rep(s,"let key=model_keys(a)[2];let flex=a.motion.flex.weapon.as_ref().filter(|s|key.is_some_and(|k|s.matches_key(k)));w.append_flex(&frame,&mut vertices,flex,x,a.facing,1.);",'''if let Some(extended)=crate::physics::itu_contact_frame(a,lib,&p){
   weapon_model_for_frame(a,&extended).expect("equipped Itu geometry").append_flex(&extended,&mut vertices,None,x,a.facing,1.);

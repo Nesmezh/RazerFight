@@ -348,6 +348,50 @@ def import_spin_chain(root,moves_bytes,found):
     assert not any(i.get("Name")=="Attack" for i in cool.findall("./Intervals/Interval"))
     family["ItuSpinCooldown"]={"name":names[1],"clip":clip(cool),"types":["LaidoKatana"],
         "action":"ItuSpinCooldown","priority":int(cool.get("Priority")),"intervals":[]}
+    # Reuse the original build_physics.py attack conversion, checking
+    # every source field before the follow-up becomes an available action.
+    physics=read(root/"assets/equipment/physics.json")
+    def verified_intervals(m):
+        attacks=physics["moves"][m.get("Name")]["attacks"]
+        authored=[i for i in m.findall("./Intervals/Interval") if i.get("Type")=="Attack"]
+        assert len(attacks)==len(authored)
+        for a,i in zip(attacks,authored):
+            d=i.find("Damage");imp=i.find("Impulse")
+            assert a["attack_id"]==i.get("ID")
+            assert (a["start"],a["end"])==(int(i.get("Start"))-1,int(i.get("End"))-1)
+            assert math.isclose(a["damage"],float(d.get("Value"))*100,abs_tol=1e-6)
+            assert a["edges"]==[e.get("Name") for e in i.findall("./AttackingParts/Edge")]
+            assert a["impulse"]==[float(imp.get(k,"0")) for k in "XYZ"]
+            assert a["reaction"]==i.find("Hit").get("Name")
+            assert a["damage_types"]==[{"attribute":v.get("Type"),"shift":float(v.get("Shift","0"))} for v in d.findall("Damage")]
+        return attacks
+    first_attacks=verified_intervals(start)
+    follow_attacks=verified_intervals(follow)
+    assert [(a["attack_id"],a["start"],a["end"],a["reaction"]) for a in first_attacks]==[("913",16,22,"LaidoKatanaSpinningSlashHit")]
+    assert [(a["attack_id"],a["start"],a["end"],a["reaction"]) for a in follow_attacks]==[("914",32,34,"NoReaction"),("915",61,63,"Spinning")]
+    family["ItuSpinFollow"]={"name":names[2],"clip":clip(follow),"types":["LaidoKatana"],
+        "action":"ItuSpinFollow","priority":int(follow.get("Priority")),
+        "intervals":[{k:a[k] for k in ("start","end","damage","edges")} for a in follow_attacks]}
+    event="LaidoKatanaSpinningSlashHit"
+    reactions=[m for m in moves if m.get("Name")==event]
+    assert len(reactions)==1
+    reaction=reactions[0];reaction_clip=clip(reaction)
+    assert reaction_clip=="laido_katana_spinnish_slash_hit_sf3" and reaction_clip in found
+    assert EXPECTED[reaction_clip][:2]==(70,67)
+    assert reaction.find("./Events/Hit").attrib=={"Name":event}
+    assert reaction.find("Align").attrib=={"Axis":"X|Z","ShiftModelNode":"NPivot"}
+    assert reaction.find("./Align/Pivot").attrib=={"Object":"Nodes","Part":"NPivot"}
+    assert reaction.find("./Align/Position").attrib=={"Player":"Enemy","Object":"Pivot","ShiftX":"-155"}
+    assert reaction.find("./SetDirection/Impulse").attrib=={"Reverse":"1"}
+    assert reaction.find("./Conditions/ModExists").attrib=={"Name":"MOD_TITAN","Not":"1"}
+    assert reaction.find("./Conditions/CurrentAnimation").attrib=={"Name":"Physical","Not":"1"}
+    assert reaction.find("./Conditions/CurrentInterval").attrib=={"Name":"TitanUnhittable","Not":"1"}
+    # Do not silently force this named reaction through the generic hit
+    # handler. Its enemy-pivot alignment and exclusion predicates still
+    # require the original entry controller. Preserve the existing map.
+    mapped=read(root/"assets/equipment/reactions.json")["mapping"].get("hit",{}).get(event)
+    if mapped is not None:
+        assert mapped.get("move",mapped.get("name"))==event and mapped["clip"]==reaction_clip
     timing=read(root/"assets/data/combat_timing.json")
     assert all(n+"|"+clip(by_name[n]) in timing["moves"] for n in names), "original spin timing missing"
     save(motion_path,motion)
@@ -356,7 +400,9 @@ def import_spin_chain(root,moves_bytes,found):
         "branches":[{"name":m.get("Name"),"priority":int(m.get("Priority")),
             "clip":clip(m),"first":int(m.get("FirstFrame")),
             "end":int(m.get("EndFrame","0")),"xml":ET.tostring(m,encoding="unicode")} for m in (start,cool,follow)],
-        "follow_runtime_enabled":False}
+        "reaction":{"name":event,"clip":reaction_clip,"xml":ET.tostring(reaction,encoding="unicode"),
+            "existing_hit_mapping":mapped,"enemy_pivot_entry_verified":False},
+        "attack_ids":["913","914","915"],"follow_runtime_enabled":True}
     save(root/"assets/data/itu_spin_chain.json",report)
     print("RF_ITU_SPIN_CHAIN",json.dumps({k:v for k,v in report.items() if k!="branches"}),flush=True)
 

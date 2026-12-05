@@ -51,6 +51,9 @@ for kind,entries in reaction.items():
   name=e.get("move",e.get("name"))
   assert name and e.get("clip")
   targets[(name,e["clip"])].add(kind)
+# Source-verified Itu victim clip must have a timing entry even when
+# the generic hit map has not yet been wired to its special alignment.
+targets[("LaidoKatanaSpinningSlashHit","laido_katana_spinnish_slash_hit_sf3")].add("hit")
 targets[("Standup","standup")].add("recovery")
 targets[("StandupBack","standup_back")].add("recovery")
 # Paired throws are two source-selected ordinary animation clocks. Role 1 is
