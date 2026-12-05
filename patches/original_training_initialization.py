@@ -6,7 +6,7 @@ import bisect,collections,struct,re
 import numpy as np
 
 LITERALS={"AttributesAlign","EndStanceClear","NoPerks","NoButton","RaidCharge","RandomAquiredItem","RandomRule","EquipItem","Dojo_Disciple","EachFight","Disciple","ShowDojoDisciple","Punchbag","MenuButtons.btn_disciple","MenuButtons.btn_punching_bag","/dojo_buttons"}
-ROOTS={0x32989c4:"warrior XML parser",0x32a2eb4:"warrior template child block replacement",0x3554a6c:"alignment and raid XML parser",0x30365c4:"XML child copy helper",0x33b991c:"native alignment side dispatch",0x31ade70:"RandomAquiredItem constructor",0x30ac668:"EquipItem constructor",0x2fd1a28:"original rule factory EquipItem and RandomAquiredItem",0x355c518:"RandomRule refresh parser",0x30349a0:"XML float reader",0x349a874:"XML float reader implementation",0x3321194:"node reset",0x332051c:"effective mass setter",0x3320d00:"configured mass setter",0x33212b4:"fixed setter",0x30789c8:"preference presence",0x30747f8:"preference setter",0x3077b64:"preference getter",0x32b6f88:"model reset",0x32b70e8:"model post-reset child reference resolver",0x3326128:"append resolved macro child and coefficient",0x31db134:"native toggle action",0x33cb788:"disciple descriptor factory",0x32b46b4:"toggle sound snd_click_1",0x3328858:"named sound dispatch",0x3328518:"named sound dispatch overload",0x35255b4:"scene 3 request",0x3321304:"effective mass reader",0x3320af0:"node initializer",
+ROOTS={0x32989c4:"warrior XML parser",0x32a2eb4:"warrior template child block replacement",0x3554a6c:"alignment and raid XML parser",0x30365c4:"XML child copy helper",0x33b991c:"native alignment side dispatch",0x31ade70:"EquipItem constructor",0x30ac668:"RequireItem base constructor",0x34f8a68:"RandomAquiredItem constructor",0x34f8b5c:"RandomAquiredItem refresh",0x2fd1a28:"original rule factory EquipItem and RandomAquiredItem",0x355c518:"RandomRule refresh parser",0x30349a0:"XML float reader",0x349a874:"XML float reader implementation",0x3321194:"node reset",0x332051c:"effective mass setter",0x3320d00:"configured mass setter",0x33212b4:"fixed setter",0x30789c8:"preference presence",0x30747f8:"preference setter",0x3077b64:"preference getter",0x32b6f88:"model reset",0x32b70e8:"model post-reset child reference resolver",0x3326128:"append resolved macro child and coefficient",0x31db134:"native toggle action",0x33cb788:"disciple descriptor factory",0x32b46b4:"toggle sound snd_click_1",0x3328858:"named sound dispatch",0x3328518:"named sound dispatch overload",0x35255b4:"scene 3 request",0x3321304:"effective mass reader",0x3320af0:"node initializer",
 0x31fe218:"node cloth parser slice",0x3549d0c:"cloth parser slice B",
 0x33c289c:"participant preparation",0x33c1af0:"participant source candidate",
 0x33c1dc0:"participant list candidate",0x33c1524:"participant selection candidate",0x329bcc8:"participant setup candidate",
@@ -119,15 +119,14 @@ def trace_initialization(n,methods):
                 if any(c["class"].startswith(("MKOAKJBABIJ","ILLIPBFOIJK","NJBJOBKIPLM","KAKCDLAOCKF","EAGDEBBPMII","GCIIPDNLCOL","KIDNDKJAKKL")) or re.fullmatch(r"[A-Z]{11}",c["class"]) for c in index[dst]):
                     following.add(dst)
         frontier=set(sorted(following)[:64])
-    # RandomAquiredItem is BFDGAOPLJMF, derived from EquipItem
-    # (CEDKKMMCJFN). The source constructor calls the base constructor
-    # before setting +0x60; the base uses virtual slot +0x208 and parses
-    # UseDefaultItem into +0x61. Resolve the overrides and their call
-    # targets instead of treating the constructor as the random selector.
-    equipment_types={"BFDGAOPLJMF","CEDKKMMCJFN","HJFENCBEFMD"}
+    # Correct factory mapping from 0x2fd1a28: RequireItem -> CEDKKMMCJFN,
+    # EquipItem -> BFDGAOPLJMF, RandomAquiredItem -> FDFBDCBDIIA.
+    # The latter bypasses the base virtual parser, reads Type into +0x68,
+    # and invokes 0x34f8b5c to sample an acquired item.
+    equipment_types={"BFDGAOPLJMF","CEDKKMMCJFN","HJFENCBEFMD","FDFBDCBDIIA"}
     rng_types={"GCIIPDNLCOL","EAGDEBBPMII"}
     equipment_roots={a for a,items in index.items() if any(x["class"] in equipment_types for x in items)}
-    assert {0x31ade70,0x30ac668}.issubset(equipment_roots)
+    assert {0x31ade70,0x30ac668,0x34f8a68,0x34f8b5c}.issubset(equipment_roots)
     fingerprints={0x31ade70:"08afbb59f4781ad61eb425cda20f0c49ca9f3360b9d2be836b4e05c8ca4bd1ba",
                   0x30ac668:"fad3ab325a25b215fcd9ee58281303aba613c26b26eff78e6643ee9b5938525e"}
     for addr,digest in fingerprints.items():
@@ -180,7 +179,7 @@ def trace_initialization(n,methods):
         (0x312b470,312,"2c6bbcc60100d842b3e1fca0e8ba3bfef19ad021b6556437b0fc755687225b9d"),
         (0x1cc2704,8,"e5a5a8e826ac6ea384adecd27063ac602a87edf9762c758256c8e97271f4b199")]
     proof=[n.region(a,"verified acquired item and RNG evidence",size,digest) for a,size,digest in proof_specs]
-    type_slots={0x40b6cd8:"RandomAquiredItem factory type",0x40b6ce0:"EquipItem base type"}
+    type_slots={0x40b6cd8:"EquipItem factory type",0x40b6ce0:"RequireItem base type",0x40b6cf0:"RandomAquiredItem factory type"}
     type_refs=[]
     for off,va,fs,flags in n.segments:
         if not flags&1:continue
@@ -198,8 +197,9 @@ def trace_initialization(n,methods):
                 p=int(pc[k]);o=owner(p)
                 type_refs.append({"pc":hex(p),"slot":hex(int(addr[k])),"label":type_slots[int(addr[k])],
                     "owner":hex(o) if o is not None else None,"metadata":index.get(o,[])})
-    assert any(r["pc"]=="0x2fd1d8c" for r in type_refs), "RandomAquiredItem factory reference not recovered"
-    assert any(r["pc"]=="0x30abfec" for r in type_refs), "EquipItem type reference not recovered"
+    assert any(r["pc"]=="0x2fd1d8c" for r in type_refs), "EquipItem factory reference not recovered"
+    assert any(r["pc"]=="0x2fd1dcc" for r in type_refs), "RandomAquiredItem factory reference not recovered"
+    assert any(r["pc"]=="0x30abfec" for r in type_refs), "RequireItem base type reference not recovered"
     generator_classes={"GBKACKOEGLB","GCIIPDNLCOL","EAGDEBBPMII"}
     generator_roots={a for a,items in index.items() if any(x["class"] in generator_classes for x in items)}
     assert 0x1cc2704 in generator_roots
@@ -224,7 +224,7 @@ def trace_initialization(n,methods):
     selection_root=0x31d3d34
     assert any(r["owner"]==hex(selection_root) and r["pc"]=="0x31d3f2c"
                and r["target"]=="0x1d10740" for r in rng_callers)
-    selection_roots={selection_root,0x31ce04c,0x34f8b5c,0x311dc48,0x31ccf74}
+    selection_roots={selection_root,0x31ce04c,0x34f8a68,0x34f8b5c,0x311dc48,0x31ccf74}
     selection_regions=[]
     selection_seen=set()
     selection_frontier=set(selection_roots)
@@ -249,16 +249,21 @@ def trace_initialization(n,methods):
         selection_omitted.extend(hex(a) for a in ranked[64:])
         selection_frontier=set(ranked[:64])
     selector=next(r for r in selection_regions if r["address"]==hex(selection_root))
+    native_selector_proof=[n.region(a,"verified acquired-item selector",size,digest) for a,size,digest in [
+        (0x2fd1a28,2848,"32c13ccbde3a1d67141d044e1f1f2e8aad11ee5749540ea886a5a01af8f5f777"),
+        (0x34f8a68,244,"7060cd72fe6ee4e3b25d38e06d76474a8463bdfef4806a3bc3938c792afc86cf"),
+        (0x34f8b5c,284,"5c4c69fe44034d622803269bb1d70f2a30261f7ba97af180b29e15f49db0fba2"),
+        (0x31d3d34,692,"b71516d1bdab46c319f1694fa16b3f8a0f8af5b686a18b9046b62e677d865421")]]
     assert any(c["pc"]=="0x31d3f2c" and c["target"]=="0x1d10740" for c in selector["calls"])
     assert selector["length"]<8192, "selector window truncated"
     direct_selection_callers=[]
     for call in n.callers({selection_root,0x31ce04c}):
         a=owner(int(call["pc"],16))
         direct_selection_callers.append({**call,"owner":hex(a) if a is not None else None,"metadata":index.get(a,[])})
-    selector_report={"root":hex(selection_root),"regions":selection_regions,
+    selector_report={"root":hex(selection_root),"regions":selection_regions,"verified_selector":native_selector_proof,
         "direct_callers":direct_selection_callers,"omitted":selection_omitted,
         "remaining_frontier":[hex(a) for a in sorted(selection_frontier-selection_seen)],
-        "limitations":["The bounded RNG call is verified; the acquired inventory predicate and exact caller relationship to Disciple are not assumed."]}
+        "limitations":["RandomAquiredItem calls the acquired-item selector directly. Selector preserves inventory enumeration and filters non-null descriptors by exact Type. Construction/order of source inventory at +0x28 and refresh scheduling still require verification."]}
     # Publish small readable evidence separately from the compressed report.
     import json
     for row in selection_regions:
