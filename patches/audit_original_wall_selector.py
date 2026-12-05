@@ -1889,6 +1889,60 @@ for addr in (0x311dc48,0x31ccf74,0x31f2570,0x31f37b4,0x33c289c,0x34f5778):
 emit("PRIORITY_SEED_KEY_BRIDGE_SCOPE",{"direct_counts":{
     hex(a):trace_counts[a] for a in sorted(trace_targets)},
     "indirect_sites_resolved":False,"player_selection_verified":False})
+# Audit 47582766423: original integer range and probability consumers.
+for addr,expected,instructions in (
+    (0x1d26fec,"d30852a0327b1532ebaaee7b7a2104854f6846424a60bca2c774902a3aa05bc3",
+     ("0x1d26ff4: bl #0x1d26f34","0x1d26ff8: ucvtf s1, w19",
+      "0x1d26ffc: fmul s0, s0, s1","0x1d27004: fcvtzu w9, s0")),
+    (0x1d2715c,"ede75cc3226c14c2bc5df0bbdad5e151341e19714367dea8a604321d0b8f9b64",
+     ("0x1d27168: sub w20, w2, w1","0x1d2716c: bl #0x1d26f34",
+      "0x1d27170: ucvtf s1, w20","0x1d27174: fmul s0, s0, s1",
+      "0x1d27184: csel w8, w8, w9, mi","0x1d27188: add w0, w8, w19")),
+    (0x1d27018,"6f64274d69e81f6ccd2b62e9b673fc11b259b213c134a365b174621a51367b03",
+     ("0x1d27028: bl #0x1d26f34","0x1d27030: fmul s0, s0, s8",
+      "0x1d27034: fcmp s0, s9","0x1d27038: cset w0, mi")),
+    (0x1d0fa60,"4e84dcdad287e80f655cbdb9e38330137c1dad739b5a2edfefa08012227f0a7c",
+     ("0x1d0fa90: fcmp s9, s8","0x1d0fa94: b.le #0x1d0faa8",
+      "0x1d0fa9c: mov w0, #1","0x1d0fae4: b #0x1d27018")),
+    (0x1d27230,"8e097053a1d303fdb720d66f9709e18978ff4ef0ce9905d5eba99d23aec1cf61",
+     ("0x1d2723c: fsub s9, s1, s0","0x1d27240: bl #0x1d26f34",
+      "0x1d27248: fmul s0, s9, s0","0x1d2724c: fadd s0, s0, s8"))):
+    record=body(addr)
+    assert record and record["sha256"]==expected,hex(addr)
+    for instruction in instructions:
+        assert instruction in record["instructions"],instruction
+emit("PRIORITY_RNG_RANGE_VERIFIED",{"uint_range":"wrapping delta, f32 scale, native conversion, wrapping add",
+     "float_range":"min + (max-min)*fraction","chance":"strict less than",
+     "global_chance_shortcut":"threshold > maximum","seed_consumption":"two words per fraction"})
+# The alternate route's direct actor caller is now known; inspect the
+# actor's branch conditions and only exact inbound calls to this method.
+for addr in (0x33a72f8,0x31ccf74,0x311dc48):
+    record=body(addr)
+    if record:emit("PRIORITY_KEY_OR_RESEED_BODY",record)
+actor_key=body(0x33a72f8)
+assert actor_key and any(c["target"]=="0x34f5778" for c in actor_key["calls"])
+actor_key_sites=[]
+for j,addr in enumerate(starts[:-1]):
+    size=starts[j+1]-addr
+    if not 0<size<=131072 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    for i,(word,) in enumerate(struct.iter_unpack("<I",raw)):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=addr+i*4
+        if pc+imm*4!=0x33a72f8:continue
+        actor_key_sites.append((addr,pc))
+        if len(actor_key_sites)>24:continue
+        lo=max(addr,pc-64)
+        hi=min(addr+size,pc+12)
+        emit("PRIORITY_ACTOR_KEY_CALLER",{"owner":hex(addr),"pc":hex(pc),
+             "metadata":methods[addr],"instructions":[
+             f"{op.address:#x}: {op.mnemonic} {op.op_str}"
+             for op in cs.disasm(raw[lo-addr:hi-addr],lo)]})
+emit("PRIORITY_ACTOR_KEY_SCOPE",{"direct_sites":len(actor_key_sites),
+     "indirect_sites_resolved":False,"physical_input_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
