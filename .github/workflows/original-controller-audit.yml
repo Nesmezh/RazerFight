@@ -213,6 +213,61 @@ jobs:
               body=method_body(a)
               if body:emit("EVENT_CALLEE_BODY",body)
           emit("EVENT_AUDIT_SCOPE",{"consumers":len(subscribers),"gameplay_candidates":len(candidates),"consumer_bodies_limit":36,"callee_bodies_limit":48,"native_tap_timeout_verified":False})
+          # Exact call edges confirmed by the previous successful audit:
+          # HPDIKFPFIEI.KGBKDKHNDEL -> GFPBHHBHBMA.DNMLBBIAHJK
+          # HPDIKFPFIEI.FIHHLMKMPLE -> GFPBHHBHBMA.GMCMNJPELLH.
+          # Resolve the buffer type, the event constructor and its own
+          # declared data types, without an unbounded native graph walk.
+          buffer_owner="GFPBHHBHBMA"
+          for type_name in (buffer_owner,"ICEJFAAGIAG","APLGOOGHPBA"):
+              match=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+type_name+r"\b[^\n]*\n\{",dump)
+              assert match,type_name
+              end=dump.find("\n}",match.end())
+              assert end>=0,type_name
+              emit("BUFFER_TYPE",{"name":type_name,"declaration":dump[match.start():end+2][:24000]})
+          pinned={0x3397a10:"65bd44bb582bf6f495ea64e403cdafab1f4cdc5e8f9a58f90e48f1e75a52a1da",
+                  0x33a6224:"2a9dca7e996e010183763694b6d960e9fcf17201f6eb59457cadee96a9bbea7b",
+                  0x35714f0:"8c5c39b1e5bc7d744bdf2e15b63b819fe831f16da6274e65e507590803aae186",
+                  0x3571d04:"e940d19268dbf71ed845d550c7bd6d5168d45a61839e9b01e1c38e7554b46ae7",
+                  0x35726a8:"45499d241ed3b1d11e2dc7d0d45afb4cab2bacb8fb5fb75626a4ba3851c4a666"}
+          for addr,h in pinned.items():
+              body=method_body(addr)
+              assert body and body["sha256"]==h,hex(addr)
+          for addr,target in ((0x3397a10,0x31d0498),(0x33a6224,0x31d0cf8)):
+              assert any(int(x["target"],16)==target for x in method_body(addr)["calls"])
+          methods=[a for a in starts if any(c==buffer_owner for c,_ in rows[a])]
+          assert {0x31d0498,0x31d0cf8}<=set(methods)
+          emit("BUFFER_METHODS",[{"address":hex(a),"metadata":rows[a]} for a in methods])
+          # Prioritize the confirmed handlers and buffer constructor, then
+          # their internal calls. Remaining members are listed by identity.
+          seeds=[0x31d0498,0x31d0cf8,0x315d240]
+          seeds += [a for a in methods if any(".ctor(" in sig for _,sig in rows[a])]
+          pending=list(dict.fromkeys(seeds));visited=set();external=set()
+          while pending and len(visited)<36:
+              addr=pending.pop(0)
+              if addr in visited:continue
+              visited.add(addr);body=method_body(addr)
+              if not body:continue
+              emit("BUFFER_BODY",body)
+              for call in body["calls"]:
+                  target=int(call["target"],16)
+                  if target in methods and target not in visited:pending.append(target)
+                  elif target in rows and gameplay(target):external.add(target)
+          emit("BUFFER_EXTERNAL_CALLS",[{"address":hex(a),"metadata":rows[a]} for a in sorted(external)])
+          for addr in [a for a in methods if a not in visited][:24]:
+              body=method_body(addr)
+              if body:emit("BUFFER_OTHER_BODY",body)
+          # Facing reversal lookup at CPPLNBDPBGM +0x12e branch.
+          # Read from the actual ELF data segment, not a guessed table.
+          data_address=0xc89b2c
+          for i in range(ct):
+              kind,flags,off,va,_,size,_,_=struct.unpack_from("<IIQQQQQQ",elf,ph+i*es)
+              if kind==1 and va<=data_address and data_address+32<=va+size:
+                  table=elf[off+data_address-va:off+data_address-va+32]
+                  emit("BUFFER_FACING_TABLE",{"address":hex(data_address),"values":list(struct.unpack("<8i",table)),"sha256":sha(table)})
+                  break
+          else:raise AssertionError("Native facing table unavailable")
+          emit("BUFFER_SCOPE",{"methods":len(methods),"reachable_bodies":len(visited),"timeout_verified":False})
           print("RF_CONTROL_AUDIT_COMPLETE: APK evidence, not a runtime parity claim")
           PY
       - name: Remove original APK from runner

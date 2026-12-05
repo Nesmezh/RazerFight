@@ -1677,12 +1677,21 @@ def input_(s):
             crate::special::can_cast(&fight.actors[0]))){continue;}''')
  return s
 def flip_input(s):
+ # Native Stick callbacks emit End(old) then Change(new), rather than a
+ # repeated new tap while a direction stays held. Bevy's current Touches
+ # adapter is sampled per update; sub-update raw events and the native
+ # key-buffer clock remain separate tasks.
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,")
+ s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
         c.roll_tap=Some(if back{Move::BackRoll}else{Move::Roll});
       }'''
- new='''      if (sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
-        if let Some(action)=source_diagonal_tap(sector,fight.actors[0].facing){
+ new='''      let signals=if new_touch||previous_touch!=c.joystick_touch{
+        c.stick_signals.begin(sector)
+      }else{c.stick_signals.drag(sector)};
+      if let Some(entry)=crate::original_stick::entered(signals).filter(|_|!c.punch&&!c.kick){
+        if let Some(action)=source_diagonal_tap(entry,fight.actors[0].facing){
           // FrontFlip/BackFlip exclude BODY_GATEKEEPER in original Locks.
           if !matches!(action,Move::FrontFlip|Move::BackFlip)||fight.actors[0].armor_id!="BODY_GATEKEEPER"{
             c.roll_tap=Some(action);
@@ -1690,6 +1699,7 @@ def flip_input(s):
         }
       }'''
  s=rep(s,old,new)
+ s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let _=c.stick_signals.end();c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
  return s+r'''
 /// Original moves.xml defines four distinct single diagonal Tap gestures.
 /// Convert the physical sector relative to the fighter, never the screen.

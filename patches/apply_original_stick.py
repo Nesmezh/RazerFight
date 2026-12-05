@@ -33,7 +33,37 @@ pub const SAFE_RADIUS:f32=0.5;
 pub const GRIP_RADIUS:f32=0.5;
 pub const TOUCH_EXTENSION:f32=1.5;
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
-pub enum Sector{#[default] Neutral,Up,UpLeft,Left,DownLeft,Down,DownRight,Right,UpRight}
+pub enum Sector{#[default] Neutral=0,Up=1,UpRight=2,Right=3,DownRight=4,Down=5,DownLeft=6,Left=7,UpLeft=8}
+// NDPELCOAPFH in Root.dll metadata. At Stick output these are physical
+// quadrants; the native consumer subsequently mirrors relative to facing.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum Signal{Begin(Sector),Change(Sector),End(Sector)}
+/// Stick.OnPointerDown/OnDrag/OnPointerUp emit exactly these signals.
+/// A drag into another quadrant ends the old quadrant BEFORE changing
+/// to the new one; repeating a drag in one quadrant is only Change.
+#[derive(Clone,Copy,Debug,Default)]
+pub struct Signals{current:Option<Sector>}
+impl Signals{
+ pub fn begin(&mut self,sector:Sector)->[Option<Signal>;2]{
+  self.current=Some(sector);[Some(Signal::Begin(sector)),None]
+ }
+ pub fn drag(&mut self,sector:Sector)->[Option<Signal>;2]{
+  let Some(old)=self.current.replace(sector)else{return self.begin(sector)};
+  if old==sector{[Some(Signal::Change(sector)),None]}
+  else{[Some(Signal::End(old)),Some(Signal::Change(sector))]}
+ }
+ pub fn end(&mut self)->[Option<Signal>;2]{
+  [self.current.take().map(Signal::End),None]
+ }
+}
+/// A Change to the same quadrant is not a new directional entry.
+pub fn entered(signals:[Option<Signal>;2])->Option<Sector>{
+ match signals{
+  [Some(Signal::Begin(s)),None]=>Some(s),
+  [Some(Signal::End(_)),Some(Signal::Change(s))]=>Some(s),
+  _=>None,
+ }
+}
 impl Sector{
  pub fn directions(self)->(bool,bool,bool,bool){
   use Sector::*;
@@ -73,6 +103,21 @@ pub fn begin(d:Vec2)->Vec2{if d.length_squared()<=GRIP_RADIUS*GRIP_RADIUS{d}else
  #[test]fn native_cardinal_and_diagonal_angles(){
   use Sector::*;
   for (deg,expected) in [(0.,Right),(45.,UpRight),(90.,Up),(135.,UpLeft),(180.,Left),(225.,DownLeft),(270.,Down),(315.,DownRight),(27.,Right),(28.,UpRight),(62.,UpRight),(63.,Up),(117.,Up),(118.,UpLeft),(152.,UpLeft),(153.,Left),(207.,Left),(208.,DownLeft),(242.,DownLeft),(243.,Down),(297.,Down),(298.,DownRight),(332.,DownRight),(333.,Right)]{assert_eq!(sector(at(deg)),expected,"angle {deg}");}
+ }
+ #[test]fn native_quadrant_enum_ids(){
+  use Sector::*;
+  assert_eq!([Neutral,Up,UpRight,Right,DownRight,Down,DownLeft,Left,UpLeft].map(|s|s as i32),[0,1,2,3,4,5,6,7,8]);
+ }
+ #[test]fn native_event_order_on_sector_change_and_release(){
+  use Sector::*;use Signal::*;
+  let mut stick=Signals::default();
+  let first=stick.begin(Right);assert_eq!(first,[Some(Begin(Right)),None]);assert_eq!(entered(first),Some(Right));
+  let held=stick.drag(Right);assert_eq!(held,[Some(Change(Right)),None]);assert_eq!(entered(held),None);
+  let center=stick.drag(Neutral);assert_eq!(center,[Some(End(Right)),Some(Change(Neutral))]);
+  let second=stick.drag(Right);assert_eq!(second,[Some(End(Neutral)),Some(Change(Right))]);assert_eq!(entered(second),Some(Right));
+  let reverse=stick.drag(Left);assert_eq!(reverse,[Some(End(Right)),Some(Change(Left))]);assert_eq!(entered(reverse),Some(Left));
+  assert_eq!(stick.end(),[Some(End(Left)),None]);assert_eq!(stick.end(),[None,None]);
+  assert_eq!(entered(stick.begin(Left)),Some(Left));
  }
  #[test]fn radial_deadzone_and_initial_grip(){assert_eq!(sector(Vec2::new(0.49,0.)),Sector::Neutral);assert_eq!(sector(Vec2::new(0.5,0.)),Sector::Right);let d=Vec2::new(0.2,0.1);assert_eq!(begin(d),d);assert_eq!(sector(d-begin(d)),Sector::Neutral);assert_eq!(begin(Vec2::new(0.6,0.)),Vec2::ZERO);}
 }
