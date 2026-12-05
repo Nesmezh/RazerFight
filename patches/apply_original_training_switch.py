@@ -145,6 +145,12 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
 }
 '''
 def special(s):
+ # Per-instance resolved contacts travel with the actual Shot. Ordinary
+ # shots have None and retain the existing combat path.
+ s=rep(s,"pub wave_delay:u32}","pub wave_delay:u32,pub(crate) home_contact:Option<HomeShotContact>}")
+ if s.count("Shot{visual:Default::default(),")!=2:raise RuntimeError("Unexpected shot constructor count")
+ s=s.replace("Shot{visual:Default::default(),","Shot{home_contact:None,visual:Default::default(),")
+ s=rep(s,"next.visual=Default::default();next.last_pulse=None;","next.visual=Default::default();next.last_pulse=None;next.home_contact=None;")
  # Anchors from exact special.rs emitted by host run 47511027915.
  # Reuse the production launch and lifetime code; do not invent a
  # second speed/radius/delay table or run damage on the hidden actor.
@@ -163,12 +169,74 @@ def special(s):
        "pub fn advance_shots(f:&mut Fight,_first:bool,lib:&crate::assets::Library){advance_shots_inner(f,lib,false)}\nfn advance_shots_inner(f:&mut Fight,lib:&crate::assets::Library,bag:bool){let now=f.physics_ticks;")
  s=rep(s,"if s.magic{if let Some(global_age)=visual_age(s)", "if s.magic&&(!bag||!crate::magic_vfx_controller::extended_graph(&s.subtype)){if let Some(global_age)=visual_age(s)")
  return s+r'''
-/// Existing source-backed cast/launch tables and reconstructed shot flight
-/// are kept distinct. This is deliberately not yet a playable Bag special
-/// controller: no resolved original child geometry/eligibility or Home
-/// projectile renderer has been connected, and UI input remains gated.
-/// A resolved shot inserted by the eventual producer advances in this
-/// isolated loop, never through collect_shots or apply_hit on actor 1.
+/// The decoded producer must supply a fresh frame of actual world-space
+/// edges and impulse. The existing approximate shape() is NEVER used here.
+#[derive(Clone,Debug)]
+pub(crate) enum HomeShotIdentity{
+ Magic{child:String,attack_id:String,raw_impulse:[f32;3]},
+ Ranged{item:String},
+}
+#[derive(Clone,Debug)]
+pub(crate) struct HomeShotFrame{
+ pub age:u32,pub world_x:f32,pub identity:HomeShotIdentity,
+ pub segments:Vec<crate::original_training_contact::Segment>,
+ pub impulse:[f32;3],pub damping_nodes:Vec<usize>,
+}
+#[derive(Clone,Debug)]
+pub(crate) struct HomeShotContact{
+ pub gate:crate::original_training_contact::ContactObjectGate<u8>,
+ pub pending:Option<HomeShotFrame>,
+}
+impl Shot{
+ /// Attach a source-resolved frame to this specific shot; the native
+ /// object's suppression flag is provided by its producer on creation.
+ pub(crate) fn bind_home_contact(&mut self,frame:HomeShotFrame,suppress_same:bool)->bool{
+  let valid=match &frame.identity{
+   HomeShotIdentity::Magic{child,attack_id,raw_impulse}=>self.magic&&
+    crate::magic_casts::attack(&self.subtype).is_some_and(|r|
+     crate::original_training_contact::magic_identity_matches(
+      (&r.child,&r.attack_id,r.impulse),(child,attack_id,*raw_impulse))),
+   HomeShotIdentity::Ranged{item}=>!self.magic&&!item.is_empty()&&*item==self.ranged_id,
+  };
+  if self.owner!=0||!valid||frame.age!=self.age||!frame.world_x.is_finite()||
+   frame.segments.is_empty()||!frame.impulse.iter().all(|v|v.is_finite()){return false;}
+  let contact=self.home_contact.get_or_insert_with(||HomeShotContact{
+   gate:crate::original_training_contact::ContactObjectGate::new(suppress_same),pending:None});
+  contact.gate.suppress_same=suppress_same;
+  contact.pending=Some(frame);true
+ }
+}
+/// The bag's collision pass uses the current actual shot age and x after
+/// movement. Stale source samples are discarded, not used as a fallback.
+fn collect_home_bag_shots(f:&mut Fight){
+ let Some(bag)=f.home_bag.as_mut()else{return;};
+ let now=f.physics_ticks;let mut detached=Vec::new();let mut tails=Vec::new();
+ f.shots.retain_mut(|s|{
+  let Some(mut contact)=s.home_contact.take()else{return true;};
+  let Some(frame)=contact.pending.take()else{s.home_contact=Some(contact);return true;};
+  if s.owner!=0||s.delay>0||s.ttl==0||frame.age!=s.age||frame.world_x!=s.x{
+   s.home_contact=Some(contact);return true;
+  }
+  // Home has exactly one bag instance. Resetting Home clears all shots,
+  // so the identity is scoped to the current target lifecycle.
+  let hit=match &frame.identity{
+   HomeShotIdentity::Magic{child,attack_id,raw_impulse}=>crate::combat::training_bag_magic(
+    bag,&mut contact.gate,Some(0),&s.subtype,child,attack_id,*raw_impulse,&frame.segments,frame.impulse,&frame.damping_nodes),
+   HomeShotIdentity::Ranged{..}=>crate::combat::training_bag_special(
+    bag,&mut contact.gate,Some(0),&frame.segments,frame.impulse,&frame.damping_nodes),
+  };
+  s.home_contact=Some(contact);
+  if !matches!(hit,Ok(Some(_))){return true;}
+  s.last_pulse=Some(s.age);
+  if s.interval!=0{return true;}
+  let point=Vec2::new(s.x,s.y.unwrap_or_else(||crate::vfx::shot_y(&s.style)));
+  release_visual(s,now,point,&mut detached,&mut tails);
+  false
+ });
+ f.vfx.append_detached(detached);f.vfx.append_magic_tails(tails);
+}
+/// Only a source-resolved frame may trigger physical impact. Launch
+/// controls remain gated until the source producer and renderer exist.
 pub(crate) fn tick_home_bag(f:&mut Fight,c:&mut Controls,lib:&crate::assets::Library){
  let _=std::mem::take(&mut c.magic);let _=std::mem::take(&mut c.ranged);
  let Some(bag)=f.home_bag.as_ref()else{return;};
@@ -177,11 +245,43 @@ pub(crate) fn tick_home_bag(f:&mut Fight,c:&mut Controls,lib:&crate::assets::Lib
  // Only already-created player shots, not AI or dummy actor projectiles.
  f.shots.retain(|s|s.owner==0);
  advance_shots_inner(f,lib,true);
+ collect_home_bag_shots(f);
  finish_shot_tick(f,Some(target));
 }
 #[cfg(test)]
 mod home_bag_shot_clock_tests{
  use super::*;
+ #[test]fn actual_shot_frame_reaches_bag_and_expires_on_contact(){
+  use crate::assets::{ClipDb,Library};
+  use crate::original_training_contact::Segment;
+  let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let mut f=Fight::default();
+  f.home_bag=crate::original_training_bag::Bag::new_live(100.,[-900.,900.],0.4,0.2,2);
+  let b=f.home_bag.as_ref().unwrap();
+  let links=crate::original_training_physics::source_links(b.skeleton()).unwrap();
+  let target=b.targets.as_ref().unwrap().iter().find(|t|{
+   let [i,j]=links[t.link_index].endpoints;
+   !b.nodes[i].flag_a5&&!b.nodes[j].flag_a5
+  }).unwrap();
+  let [i,j]=links[target.link_index].endpoints;
+  let a=b.body.current[i];let z=b.body.current[j];
+  // Fixture only: a non-degenerate segment over the actual target edge.
+  // This is NOT a claimed original projectile geometry.
+  let segment=Segment{a:[a[0],a[1]],b:[z[0],z[1]],radius:1.};
+  let before=b.body.current.clone();
+  let hp=f.actors[1].hp;
+  let mut s=shot(0,&f.actors[0],100.,false,None);
+  s.ranged_id="test-fixture".into();s.delay=0;s.initial_delay=0;s.x=0.;s.previous_x=0.;
+  let frame=HomeShotFrame{age:0,world_x:s.speed,identity:HomeShotIdentity::Ranged{item:s.ranged_id.clone()},
+   segments:vec![segment],impulse:[5.,0.,0.],damping_nodes:vec![]};
+  assert!(s.bind_home_contact(frame,true));
+  f.shots.push(s);
+  tick_home_bag(&mut f,&mut Controls::default(),&lib);
+  assert!(f.shots.is_empty());
+  assert_ne!(f.home_bag.as_ref().unwrap().body.current,before);
+  assert_eq!(f.actors[1].hp,hp);
+ }
  #[test]fn isolated_shot_lifetime_advances_without_actor_damage(){
   use crate::assets::{ClipDb,Library};
   let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
