@@ -1734,9 +1734,13 @@ fn feed_stick_history(history:&mut crate::original_key_buffer::NativeKeyHistory,
 fn source_horizontal_double(history:&crate::original_key_buffer::Snapshot,
  sector:crate::original_stick::Sector,facing:f32,gatekeeper:bool)->Option<Move>{
  if !sector.horizontal()||!matches!(facing,1.0|-1.0){return None}
- let key=sector as u8;
- if history.recent.as_slice()!=[key,key]{return None}
- let forward=matches!(sector,crate::original_stick::Sector::Right)==(facing>0.);
+ // Original DCDACBJIFGB maps the snapshot lists by the sign
+ // of an orientation value. Use the same proven table for the
+ // physical direction in the port's existing facing convention.
+ let keys=history.oriented(facing as i32);
+ let key=crate::original_key_buffer::snapshot_direction(sector as u8,facing<0.);
+ if keys.recent.as_slice()!=[key,key]{return None}
+ let forward=key==crate::original_stick::Sector::Right as u8;
  Some(if forward{Move::DoubleStepForward}else if gatekeeper{Move::DashBackwards}else{Move::BackHandflip})
 }
 /// Original moves.xml defines four distinct single diagonal Tap gestures.
@@ -2628,11 +2632,11 @@ fn relative_wall_gesture(sector:crate::original_stick::Sector,double:bool,facing
  ->Option<crate::original_wall_moves::Gesture>{
  use crate::original_stick::Sector::*;
  use crate::original_wall_moves::Gesture::*;
- match (sector,facing,double){
-  (UpLeft,1.,_)|(UpRight,-1.,_)=>Some(UpBackTap),
-  (Left,1.,true)|(Right,-1.,true)=>Some(BackBackTap),
-  _=>None,
- }
+ if !matches!(facing,1.0|-1.0){return None}
+ let key=crate::original_key_buffer::snapshot_direction(sector as u8,facing<0.);
+ if key==UpLeft as u8{Some(UpBackTap)}
+ else if key==Left as u8&&double{Some(BackBackTap)}
+ else{None}
 }
 fn unique_wall_move(distance:f32,gatekeeper:bool,pvp:bool,gesture:crate::original_wall_moves::Gesture)->Option<Move>{
  let rows=crate::original_wall_moves::candidates(distance,gatekeeper,pvp,gesture);

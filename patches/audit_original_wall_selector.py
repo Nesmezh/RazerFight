@@ -278,10 +278,58 @@ for i in range(ct):
     kind,flags,off,va,_,size,_,_=struct.unpack_from("<IIQQQQQQ",elf,ph+i*es)
     if kind==1 and va<=addr and addr+28<=va+size:
         table=elf[off+addr-va:off+addr-va+28]
+        assert sha(table)=="ef81efe63901d49b9b880d467f6991e6d6fd3a845a035518102442b886317311"
+        assert struct.unpack("<7i",table)==(8,7,6,8,4,3,2)
         emit("KEY_SNAPSHOT_DIRECTION_TABLE",{"address":hex(addr),"mask":0x77,"values":list(struct.unpack("<7i",table)),"sha256":sha(table)})
         break
 else:
     raise AssertionError("snapshot direction table not found")
+# Run 47559027704 identified LKGHJMAEKCL.HGMAFEPKKGB as a
+# snapshot comparison condition. Recover its actual generic comparator
+# and native callers; equality of Rust vectors is NOT assumed here.
+match_pins={
+    0x330c0f4:"e771c1afc93f43422c3b3d4c6ff7d83a7f820a30d5bb35641763aab7f83a27eb",
+    0x328ec08:"f81de5ed14b4f6730693914d5b009f7da0c167acd4c46795dae9c9244f9dadb7",
+    0x328ead0:"2bcb3538a4da2e7ea797f143a7374ffb0d1ec65f2bd9437c2e566bb4dbbf4fd0",
+    0x328dca0:"d6f2e10292fdf8faed9a7f0688af87da33b0d744955a396aebb183ef4b03fffd",
+    0x328e328:"4d76d43477cebe2e36ba5471908bb35f5617f2518ac2496d477e0cc31aa28b79",
+}
+for addr,expected in match_pins.items():
+    record=body(addr)
+    assert record and record["sha256"]==expected,hex(addr)
+    emit("MATCH_BODY",record)
+    seen.add(addr)
+# Generic implementations appear in dump.cs comments, not in the
+# ordinary declaration map. Resolve size from the complete ScriptMethod
+# address table and verify an executable segment contains the bytes.
+method_rows=[m for m in script.get("ScriptMethod",[]) if isinstance(m.get("Address"),int)]
+script_starts=sorted({m["Address"] for m in method_rows if m["Address"]>0})
+addr=0x1e2fa50
+i=bisect.bisect_right(script_starts,addr)
+assert i<len(script_starts)
+size=script_starts[i]-addr
+assert 0<size<=8192 and size%4==0,hex(size)
+raw=region(addr,size)
+assert raw is not None
+emit("MATCH_GENERIC",{"address":hex(addr),"size":size,"sha256":sha(raw),
+    "metadata":[m["Name"] for m in method_rows if m["Address"]==addr],
+    "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in cs.disasm(raw,addr)]})
+# Capture only the caller sites of these exact native methods.
+targets={0x330c0f4,0x328e328,0x328dca0,0x328ec08,0x1e2fa50}
+inbound=defaultdict(list)
+for off,va,fs in segments:
+    for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+fs-fs%4])):
+        if word&0x7c000000!=0x14000000:
+            continue
+        imm=word&0x03ffffff
+        if imm&0x02000000: imm-=0x04000000
+        pc=va+i*4
+        target=pc+imm*4
+        if target in targets:
+            j=bisect.bisect_right(starts,pc)-1
+            if j>=0: inbound[target].append({"pc":hex(pc),"owner":hex(starts[j]),"metadata":methods[starts[j]]})
+for addr in sorted(targets):
+    emit("MATCH_INBOUND",{"target":hex(addr),"count":len(inbound[addr]),"sites":inbound[addr][:40]})
 # Output only field layouts and signatures of the exact selection classes.
 for name in sorted(allowed):
     m=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+re.escape(name)+r"(?=\s|:)[^\n]*\n\{",dump)

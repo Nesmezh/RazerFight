@@ -17,6 +17,18 @@ pub const SEQUENCE_RESET: u32 = 15;
 pub const SOURCE_SEQUENCE_SECONDS: f32 = 0.25;
 pub const KEY_COUNT: usize = 150;
 pub const CONDITIONAL_DIRECTION_TABLE: [u8; 8] = [5,6,7,8,1,2,3,4];
+/// DCDACBJIFGB/GLEOEJANKIC, 0x328e328/0x328e354.
+/// Raw table at 0xd0d76c, SHA256 ef81efe63901d49b9b880d467f6991e6d6fd3a845a035518102442b886317311.
+/// 0x77 excludes the fourth entry (key 5); do not apply that entry.
+pub const SNAPSHOT_MIRROR_MASK:u8=0x77;
+pub const SNAPSHOT_MIRROR_TABLE:[u8;7]=[8,7,6,8,4,3,2];
+pub fn snapshot_direction(key:u8,negative:bool)->u8{
+    if negative&&(2..=8).contains(&key){
+        let i=usize::from(key-2);
+        if SNAPSHOT_MIRROR_MASK&(1u8<<i)!=0{return SNAPSHOT_MIRROR_TABLE[i]}
+    }
+    key
+}
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Reset {
@@ -46,10 +58,23 @@ impl Snapshot {
         self.released.clear();
         self.mode=SequenceMode::Both;
     }
-    fn classify(&mut self) {
+    /// FMOBOOKJHGF, 0x328dca0: explicitly recompute mode from
+    /// current recent/held lists. Not called on each fixed tick.
+    pub fn classify(&mut self) {
         self.mode = if self.recent.len()==1 || self.recent.iter().any(|k|self.held.contains(k)) {
             SequenceMode::Both
         } else { SequenceMode::Sequence };
+    }
+    /// DCDACBJIFGB tests the sign bit of its integer argument.
+    /// Preserve order, duplicates and mode; remap all three lists.
+    pub fn oriented(&self,orientation:i32)->Self{
+        let mut out=self.clone();
+        if orientation<0{
+            for list in [&mut out.held,&mut out.recent,&mut out.released]{
+                for key in list{*key=snapshot_direction(*key,true);}
+            }
+        }
+        out
     }
 }
 /// GFPBHHBHBMA.DDONPBJDBIP / FFCKHMFCBFD call native event
@@ -364,6 +389,28 @@ mod tests {
         assert_eq!(frozen.held,&[3,7]);
         assert!(b.press(7));
         assert_eq!(b.read_snapshot().recent,&[7]);
+    }
+    #[test]
+    fn native_snapshot_mirror_respects_mask_and_preserves_non_direction_keys(){
+        assert_eq!([1,2,3,4,5,6,7,8].map(|k|snapshot_direction(k,true)),[1,8,7,6,5,4,3,2]);
+        for key in 0..=150{
+            assert_eq!(snapshot_direction(key,false),key);
+            assert_eq!(snapshot_direction(snapshot_direction(key,true),true),key);
+            if key>8{assert_eq!(snapshot_direction(key,true),key);}
+        }
+    }
+    #[test]
+    fn native_snapshot_orientation_maps_all_lists_without_reclassifying(){
+        let src=Snapshot{recent:vec![3,3],held:vec![2,5,20],released:vec![8,7,150],mode:SequenceMode::Sequence};
+        let mirrored=src.oriented(-1);
+        assert_eq!(mirrored.recent,&[7,7]);
+        assert_eq!(mirrored.held,&[8,5,20]);
+        assert_eq!(mirrored.released,&[2,3,150]);
+        assert_eq!(mirrored.mode,SequenceMode::Sequence);
+        assert_eq!(mirrored.oriented(-1),src);
+        assert_eq!(src.oriented(0),src);
+        assert_eq!(src.oriented(1),src);
+        assert_eq!(src.recent,&[3,3]);
     }
     #[test]
     fn direction_table_is_the_actual_eight_entry_elf_table() {
