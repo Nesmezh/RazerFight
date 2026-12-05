@@ -234,24 +234,42 @@ pub fn disciple_fixed_equipment(mut item_kind:impl FnMut(&str)->Option<&'static 
  }
  Some(out)
 }
-/// Refresh the three authored acquired rules in their source order,
-/// without resampling fixed helmet/armor or resetting other rules.
-/// No selected record replaces the previous selection with an empty slot.
-/// Fists/NoRanged/NoMagic are the port's safe fallback for missing items.
-pub fn refresh_disciple_equipment(out:&mut DiscipleEquipment,
+/// Mutable native rule results (+0x58), distinct from equipped slots.
+#[derive(Debug,Default,PartialEq,Eq)]
+pub struct AcquiredRuleSelections{
+ pub weapon:Option<String>,pub ranged:Option<String>,pub magic:Option<String>,
+}
+/// 0x31cdd14 refreshes the source rules in order, and 0x34f8b5c
+/// overwrites the cached result even when the acquired list is empty.
+pub fn refresh_acquired_rules(
  mut item_kind:impl FnMut(&str)->Option<&'static str>,
  mut random_acquired:impl FnMut(&str)->Option<String>,
-)->Option<()>{
+)->Option<AcquiredRuleSelections>{
  let fight=source_training_fight(true)?;
  let rules=fight.children.iter().find(|r|r.tag=="Rules")?;
+ let mut out=AcquiredRuleSelections::default();
  for rule in rules.children{
   if rule.tag!="RandomAquiredItem"||!equip_rule_side(rule.attr("ApplyTo")).applies_to_bot(){continue;}
   let kind=rule.attr("Type")?;
   let id=random_acquired(kind);
   if let Some(ref id)=id{if item_kind(id)!=Some(kind){return None;}}
-  let fallback=match kind{"Weapon"=>"Fists","Ranged"=>"NoRanged","Magic"=>"NoMagic",_=>return None};
-  out.set_slot(kind,id.unwrap_or_else(||fallback.to_owned()))?;
+  match kind{"Weapon"=>out.weapon=id,"Ranged"=>out.ranged=id,"Magic"=>out.magic=id,_=>return None}
  }
+ Some(out)
+}
+/// 0x316c4b0: a null rule item (+0x58) skips application, not the
+/// existing equipment slot. A fresh template already contains defaults.
+pub fn apply_acquired_rules(out:&mut DiscipleEquipment,selected:AcquiredRuleSelections){
+ if let Some(id)=selected.weapon{out.weapon=id;}
+ if let Some(id)=selected.ranged{out.ranged=id;}
+ if let Some(id)=selected.magic{out.magic=id;}
+}
+pub fn refresh_disciple_equipment(out:&mut DiscipleEquipment,
+ item_kind:impl FnMut(&str)->Option<&'static str>,
+ random_acquired:impl FnMut(&str)->Option<String>,
+)->Option<()>{
+ let selected=refresh_acquired_rules(item_kind,random_acquired)?;
+ apply_acquired_rules(out,selected);
  Some(())
 }
 /// Current Home adapter performs one refresh immediately before applying
@@ -338,19 +356,21 @@ mod equipment_rules_tests{
   assert_eq!((&*r.weapon,&*r.ranged,&*r.magic),("w","r","m"));
   assert_eq!(r.no_perks,["EndStanceClear"]);assert_eq!(r.no_buttons,["RaidCharge"]);
  }
- #[test]fn refresh_only_random_slots_and_clear_previous_selection(){
+ #[test]fn refresh_clears_cached_rule_results_but_null_application_keeps_equipped_slots(){
   let mut gear=disciple_fixed_equipment(kind).unwrap();
-  assert_eq!((&*gear.helm,&*gear.armor),("HEAD_KENJI","ARMOR_SENSEI_KENDO"));
   let mut calls=Vec::new();
-  refresh_disciple_equipment(&mut gear,kind,|slot|{
+  let selected=refresh_acquired_rules(kind,|slot|{
    calls.push(slot.to_owned());Some(match slot{"Weapon"=>"w","Ranged"=>"r","Magic"=>"m",_=>unreachable!()}.into())
   }).unwrap();
   assert_eq!(calls,["Weapon","Ranged","Magic"]);
+  apply_acquired_rules(&mut gear,selected);
   assert_eq!((&*gear.weapon,&*gear.ranged,&*gear.magic),("w","r","m"));
   calls.clear();
-  refresh_disciple_equipment(&mut gear,kind,|slot|{calls.push(slot.to_owned());None}).unwrap();
+  let empty=refresh_acquired_rules(kind,|slot|{calls.push(slot.to_owned());None}).unwrap();
+  assert_eq!(empty,AcquiredRuleSelections::default());
   assert_eq!(calls,["Weapon","Ranged","Magic"]);
-  assert_eq!((&*gear.weapon,&*gear.ranged,&*gear.magic),("Fists","NoRanged","NoMagic"));
+  apply_acquired_rules(&mut gear,empty);
+  assert_eq!((&*gear.weapon,&*gear.ranged,&*gear.magic),("w","r","m"));
   assert_eq!((&*gear.helm,&*gear.armor),("HEAD_KENJI","ARMOR_SENSEI_KENDO"));
   assert_eq!(gear.no_perks,["EndStanceClear"]);assert_eq!(gear.no_buttons,["RaidCharge"]);
  }
