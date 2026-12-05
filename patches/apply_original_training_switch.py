@@ -179,7 +179,13 @@ def special(s):
  name:String,endpoints:[String;2],radius:f32,margins:[f32;2],
 }
 #[derive(serde::Deserialize)]struct SourceProjectileModel{
- edges:Vec<SourceProjectileEdge>,
+ name:String,edges:Vec<SourceProjectileEdge>,
+}
+#[derive(serde::Deserialize)]struct SourceProjectileItem{
+ kind:String,model:String,
+}
+#[derive(serde::Deserialize)]struct SourceProjectileCreator{
+ attributes:BTreeMap<String,String>,items:Vec<BTreeMap<String,String>>,
 }
 #[derive(serde::Deserialize)]struct SourceProjectileClip{
  base:usize,frames:Vec<[usize;3]>,
@@ -188,10 +194,49 @@ def special(s):
  attacks:BTreeMap<String,SourceProjectileAttack>,
  models:BTreeMap<String,SourceProjectileModel>,
  clips:BTreeMap<String,SourceProjectileClip>,
+ item_models:BTreeMap<String,SourceProjectileItem>,
+ creators:BTreeMap<String,Vec<SourceProjectileCreator>>,
 }
 fn source_projectile_geometry()->&'static SourceProjectileGeometry{
  static DATA:OnceLock<SourceProjectileGeometry>=OnceLock::new();
  DATA.get_or_init(||serde_json::from_str(include_str!("../assets/data/home_projectile_geometry.json")).expect("original projectile source catalogue"))
+}
+/// Resolve only a unique model identity from the original item mapping.
+ /// Multiple decoded variants with different hashes remain unsupported.
+fn projectile_item_model(item:&str,kind:&str)->Option<&'static str>{
+ let db=source_projectile_geometry();
+ let item=db.item_models.get(item)?;
+ if item.kind!=kind{return None;}
+ let mut matches=db.models.iter().filter(|(_,m)|m.name==item.model);
+ let (key,_)=matches.next()?;
+ if matches.next().is_some(){return None;}
+ Some(key)
+}
+/// Materialize the explicit CreatePlayer item bindings in XML order.
+ /// Frame/event scheduling and template-derived actions are not inferred.
+ /// Caller provides the parent's current equipped item by source slot.
+pub(crate) fn source_projectile_child_models(
+ creator:&str,action_index:usize,
+ mut parent_item:impl FnMut(&str)->Option<String>,
+)->Option<Vec<(&'static str,&'static str)>>{
+ let db=source_projectile_geometry();
+ let action=db.creators.get(creator)?.get(action_index)?;
+ if action.items.is_empty(){return None;}
+ action.items.iter().map(|item|{
+  let slot=item.get("Type")?;
+  // CopyParentType can map Ranged or Magic to the child's Weapon slot.
+  // Lookup type remains the parent's actual item type.
+  let (id,kind)=if let Some(source)=item.get("CopyParentType"){
+   (parent_item(source)?,source.as_str())
+  }else{
+   let id=item.get("Name")?;
+   // Some internal child weapons use a different list type. Do not
+   // force them into the parent slot; require the explicit item record.
+   (id.clone(),db.item_models.get(id)?.kind.as_str())
+  };
+  let key=projectile_item_model(&id,kind)?;
+  Some((slot.as_str(),key))
+ }).collect()
 }
 /// 0x33efdc0: load raw XYZ, negate Y only. No pivot-relative normalization
 /// or player-node count assumption. Exact source payload key is required.
@@ -258,6 +303,22 @@ mod projectile_source_geometry_tests{
    assert!(source_projectile_segments("FireballStart","455","fireball_start",[499.,0.,0.],&[key.as_str()],|_,_|Some([0.;3])).is_none());
    break;
   }
+ }
+ #[test]fn source_create_player_preserves_copy_parent_slots(){
+  let db=source_projectile_geometry();
+  let action=&db.creators["RangedShurikenPlayer"][0];
+  assert_eq!(action.attributes.get("Frame").map(String::as_str),Some("5"));
+  assert_eq!(action.items[0].get("Name").map(String::as_str),Some("SkeletonMissile"));
+  assert_eq!(action.items[1].get("CopyParentType").map(String::as_str),Some("Ranged"));
+  assert_eq!(action.items[1].get("Type").map(String::as_str),Some("Weapon"));
+  let mut called=false;
+  let _=source_projectile_child_models("RangedShurikenPlayer",0,|slot|{
+   called=true;assert_eq!(slot,"Ranged");None
+  });
+  assert!(source_projectile_child_models("RangedShurikenPlayer",999,|_|None).is_none());
+  // A missing parent item must never fall back to another weapon.
+  assert!(source_projectile_child_models("RangedShurikenPlayer",0,|_|None).is_none());
+  let _=called;
  }
  #[test]fn child_raw_frames_keep_their_own_node_count(){
   for (key,clip) in &source_projectile_geometry().clips{
@@ -923,12 +984,40 @@ def write_projectile_geometry(root):
  # The offline release already contains original decoded source model XML.
  # Preserve provenance separately from the direct APK audit; do not claim
  # APK identity until the audit hashes match. No edge-name-only model choice.
- import hashlib,math,struct,xml.etree.ElementTree as ET
+ import hashlib,math,struct,zipfile,xml.etree.ElementTree as ET
+ from original_training_descriptors import ITEMS,ITEMS_SHA,read as read_source
  def digest(raw):return hashlib.sha256(raw).hexdigest()
  source=root/"source_data"
  moves_raw=(source/"config/animations/moves.xml").read_bytes()
  assert digest(moves_raw)=="9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
  tree=ET.fromstring(moves_raw)
+ # Bind item/model names through the original item catalogue. Do not infer
+ # a magic model from its subtype or a ranged model from an edge name.
+ apk=Path(os.environ["RF_ORIGINAL_APK"])
+ if apk.is_dir():
+  candidates=sorted(apk.glob("*.apk"))
+  if len(candidates)!=1:raise RuntimeError("Expected unique original APK")
+  apk=candidates[0]
+ with zipfile.ZipFile(apk) as z:items_tree=read_source(z,ITEMS,ITEMS_SHA)
+ item_candidates={}
+ for item in items_tree.iter("Item"):
+  if not item.get("Name") or not item.get("Model"):continue
+  name=Path(item.get("Model").replace("\\","/")).stem.lower()
+  if not name:continue
+  item_candidates.setdefault(item.get("Name"),set()).add((item.get("Type",""),name))
+ item_models={k:{"kind":next(iter(v))[0],"model":next(iter(v))[1]} for k,v in item_candidates.items() if len(v)==1}
+ creators={}
+ for m in tree.findall("./Moves/Move"):
+  if not m.get("Name"):continue
+  actions=[]
+  for c in m.findall("./Actions/CreatePlayer"):
+   # All attributes are retained, including named children and events.
+   actions.append({"attributes":dict(c.attrib),"items":[dict(i.attrib) for i in c.findall("./Item")],
+    "xml":ET.tostring(c,encoding="unicode")})
+  if actions:creators.setdefault(m.get("Name"),[]).append(actions)
+ creators={k:v[0] for k,v in creators.items() if len(v)==1}
+ referenced_items={i.get("Name") for actions in creators.values() for c in actions for i in c["items"] if i.get("Name")}
+ referenced_models={v["model"] for k,v in item_models.items() if k in referenced_items or v["kind"] in {"Magic","Ranged","Skeleton"}}
  attacks={}
  for m in tree.findall("./Moves/Move"):
   if not any(t.startswith(("MagicMissile","RangedMissile","RaidMissile","MissileStart","MissileFly")) for t in m.get("Template","").split("|")):continue
@@ -962,8 +1051,9 @@ def write_projectile_geometry(root):
    if radius<0 or not all(math.isfinite(v) for v in (radius,m1,m2)):continue
    edges.append({"name":e.tag,"endpoints":[e.get("End1"),e.get("End2")],
     "radius":radius,"margins":[m1,m2],"attributes":dict(e.attrib)})
-  if not edges:continue
-  name=file.stem.lower();sha=digest(raw);key=name+"|"+sha
+  name=file.stem.lower()
+  if not edges and name not in referenced_models:continue
+  sha=digest(raw);key=name+"|"+sha
   if key in models:continue
   models[key]={"name":name,"sha256":sha,"source":str(file.relative_to(root)),
    "nodes":[{"name":n.tag,"attributes":dict(n.attrib)} for n in scene.findall("./Nodes/*")],"edges":edges}
@@ -994,12 +1084,17 @@ def write_projectile_geometry(root):
   clips[key]={"name":name,"sha256":sha,"source":str(file.relative_to(root)),
    "base":dedup[sha],"frames":frames}
  dst=root/"assets/data";dst.mkdir(parents=True,exist_ok=True)
- report={"attacks":attacks,"models":models,"clips":clips,
+ report={"attacks":attacks,"models":models,"clips":clips,"item_models":item_models,"creators":creators,
   "moves_sha256":digest(moves_raw),"provenance":"offline source_data; compare direct APK audit before activation"}
  (dst/"home_projectile_geometry.json").write_text(json.dumps(report,separators=(",",":"),ensure_ascii=True),encoding="utf-8")
  (dst/"home_projectile_frames.bin").write_bytes(payload)
  print("RF_BAG_GEOMETRY_CATALOG",json.dumps({"attacks":len(attacks),"models":len(models),"clips":len(clips),
-  "model_keys":list(models),"clip_keys":list(clips)},ensure_ascii=True),flush=True)
+  "model_keys":list(models),"clip_keys":list(clips),"item_bindings":len(item_models),"creator_moves":len(creators)},ensure_ascii=True),flush=True)
+ for key,model in models.items():
+  if model["name"] in {"mdl_skeleton_magic","mdl_skeleton_missile","mdl_magic_fireball","mdl_magic_energy_ball","mdl_ranged_shurikens","mdl_ranged_kunai","mdl_magic_mass_bomb"}:
+   print("RF_BAG_MODEL_NODE_ORDER",json.dumps({"key":key,"nodes":model["nodes"],"edges":model["edges"]},ensure_ascii=True),flush=True)
+ for move in ("FireballPlayer","RangedShurikenPlayer","RangedKunaiPlayer","RangedHeavyPlayer","MassBombPlayer"):
+  if move in creators:print("RF_BAG_CREATOR_BINDING",json.dumps({"move":move,"actions":creators[move]},ensure_ascii=True),flush=True)
 
 def apply(root):
  write_projectile_geometry(root)
