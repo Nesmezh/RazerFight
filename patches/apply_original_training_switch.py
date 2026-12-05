@@ -3209,6 +3209,19 @@ fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,
     !crate::combat_timing::may_change_free_move(a,Move::Sweep){return None}
  Some(Move::Sweep)
 }
+/// Ordinary LowKick already has a port movement identity. Admit it only
+/// after the five-row selector establishes it as the unique winner.
+/// Keep the existing free-movement admission boundary until inherited
+/// interruption rules and same-identity restarts have been recovered.
+fn source_player_low_kick(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+ if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+    a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
+    c.punch||c.double||c.super_attack||c.grab||c.magic||c.ranged||c.wall_tap.is_some(){return None}
+ if !lib.db.clips.contains_key("low_kick")||
+    crate::original_regular_transition::spec("LowKick","low_kick").is_none()||
+    !crate::combat_timing::may_change_free_move(a,Move::LowKick){return None}
+ Some(Move::LowKick)
+}
 /// The original TitanLowKick lock requires exact Weapon/SubType.
 fn source_titan_giant_sword(a:&Actor)->Option<bool>{
  if !a.weapon.armed(){return Some(false)}
@@ -3282,7 +3295,21 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::Sweep)){
   if let Some(action)=source_player_sweep(c,a,b,round_is_fight,lib){return action}
  }
+ if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::LowKick)){
+  if let Some(action)=source_player_low_kick(c,a,lib){return action}
+ }
  let desired=c.action(a.facing);
+ // A live straight-down kick belongs to the five-row native selector.
+ // Do not turn a rejected, unresolved or not-yet-migrated winner into
+ // legacy LowKick, or replay a held kick without a new physical event.
+ // Keep the unverified Home round and isolated probes unchanged.
+ let native_down_event=c.native_advanced_candidates.iter().any(|(event,_)|
+  !crate::original_key_buffer::source_down_kick_candidates(event,a.facing as i32).is_empty());
+ if b.is_some()&&round_is_fight==Some(true)&&desired==Move::LowKick&&
+    !c.punch&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged&&
+    (native_down_event||(c.down&&!c.up&&!c.left&&!c.right)){
+  return Move::Idle
+ }
  let tap=c.wall_tap.take();
  if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged{
   if let Some((sector,double))=tap{
@@ -3662,12 +3689,25 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    }
    assert!(ready,"no sampled free state for Sweep facing {sign}");
    c.native_advanced_events.push(first.clone());
-   assert_ne!(player_control_action(&mut c,&a,Some(&near),Some(true),&lib),Move::Sweep);
+   let near_action=player_control_action(&mut c,&a,Some(&near),Some(true),&lib);
    // A near higher-priority or unresolved SuckerKick/LowKick prevents
    // either migrated lower-priority move from being declared the winner.
    use crate::original_key_buffer::{DownKickCandidate,DownKickSelection};
-   assert_ne!(source_live_down_kick_selection(&c,&a,&near,Some(true),&lib),
-      DownKickSelection::Unique(DownKickCandidate::Sweep));
+   let near_winner=source_live_down_kick_selection(&c,&a,&near,Some(true),&lib);
+   assert_ne!(near_winner,DownKickSelection::Unique(DownKickCandidate::Sweep));
+   assert_ne!(near_action,Move::Sweep);
+   if near_winner==DownKickSelection::Unique(DownKickCandidate::LowKick){
+    assert_eq!(near_action,Move::LowKick,"facing {sign}");
+    let mut probe=a.clone();
+    animate(&mut probe,near_action,&lib);
+    assert_eq!(probe.anim.action,Move::LowKick);
+    assert_eq!(probe.clip(),"low_kick");
+   }else{
+    assert_ne!(near_action,Move::LowKick,"unresolved or different winner facing {sign}");
+   }
+   assert!(c.native_advanced_events.is_empty());
+   assert_ne!(player_control_action(&mut c,&a,Some(&near),Some(true),&lib),Move::LowKick,
+     "held kick must not bypass the native event gate facing {sign}");
    assert_eq!(source_live_down_kick_selection(&c,&a,&far,Some(true),&lib),
       DownKickSelection::Unique(DownKickCandidate::Sweep));
    c.native_advanced_events.push(first.clone());
