@@ -25,6 +25,7 @@ TARGETS = {
     ],
     "src/core.rs": [
         ("projectile runtime callsites", r"special::(?:advance_shots|collect_shots|tick_home_bag)", 5000),
+        ("actor clip selection", r"(?:pub\s+)?fn\s+clip\b", 9000),
     ],
     "src/combat.rs": [
         ("CreatePlayer / child model dispatch", r"CreatePlayer|create_player|child_model", 5000),
@@ -33,10 +34,7 @@ TARGETS = {
         ("Cast and AttackRule definitions", r"^", 5000),
     ],
     "src/equipment.rs": [
-        ("ranged missile definition and lookup", r"(?:pub\\s+)?struct\\s+Missile\\b|(?:pub\\s+)?fn\\s+missile\\b", 9000),
-    ],
-    "src/core.rs": [
-        ("actor clip selection", r"(?:pub\\s+)?fn\\s+clip\\b", 9000),
+        ("ranged missile definition and lookup", r"(?:pub\s+)?struct\s+Missile\b|(?:pub\s+)?fn\s+missile\b", 9000),
     ],
     "src/magic_vfx_controller.rs": [
         ("projectile visual runtime", r"(?:pub\s+)?struct\s+Runtime\b|(?:pub\s+)?fn\s+(?:event|sync|draw)\b", 9000),
