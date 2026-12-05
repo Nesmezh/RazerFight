@@ -314,6 +314,43 @@ impl ProjectileIntervalInput{
    [a,b,c].into_iter().flatten().any(|p|!p.is_finite()){return None;}
   Some([a,b,c])
  }
+ /// Original 0x2fd6428 -> 0x2fd63bc -> 0x2fd6198, verified in
+ /// APK audit 47519920126. Each node gets its own sample row.
+ /// The two outer control points are midpoints of adjacent authored
+ /// frames (0x2fa7210); coefficients use the native float32 recurrence
+ /// rather than an algebraically simplified curve or generic lerp.
+ pub(crate) fn produce(&self,working:&[Vec<Vec3>])->Option<Vec<Vec<Vec3>>>{
+  if self.limit144<=0||self.capacity==0||self.capacity>i32::MAX as usize||
+   self.capacity%(self.limit144 as usize)!=0{return None;}
+  let [start,end,next]=self.select(working)?;
+  let n=self.capacity as f32;
+  // 0x2fd6428: fields +0x20, +0x24 and +0x28.
+  let inv=1.0_f32/n;
+  let initial=-inv/n;
+  let increment=-initial-initial;
+  let twice=inv+inv;
+  let mut rows=Vec::new();rows.try_reserve_exact(start.len()).ok()?;
+  for ((&a,&b),&c) in start.iter().zip(end).zip(next){
+   let left=a+(b-a)*0.5;
+   let right=b+(c-b)*0.5;
+   let mut delta=initial;
+   let (mut w0,mut w1,mut w2)=(1.0_f32,0.0_f32,0.0_f32);
+   let mut row=Vec::new();row.try_reserve_exact(self.capacity).ok()?;
+   for _ in 0..self.capacity{
+    // 0x2fd6320..0x2fd6348: ordered, non-fused additions.
+    delta+=increment;
+    let d=twice-delta;
+    w0-=d;
+    w1+=d-delta;
+    w2+=delta;
+    let p=(left*w0+b*w1)+right*w2;
+    if !p.is_finite(){return None;}
+    row.push(p);
+   }
+   rows.push(row);
+  }
+  Some(rows)
+ }
 }
 /// Native node-major sample cursor (FOEDLNHCMNF.AAIAGBNNNKK,
 /// 0x3480898..0x348091c, verified by training audit 47516362924).
@@ -537,6 +574,26 @@ mod projectile_source_geometry_tests{
   assert!(ProjectileIntervalInput::resolve(0,1,0,6,i32::MAX,1).is_none());
   let mut ragged=working.clone();ragged[2].clear();
   assert!(input.select(&ragged).is_none());
+ }
+ #[test]fn projectile_native_interpolator_uses_midpoints_and_node_major_rows(){
+  let input=ProjectileIntervalInput::resolve(0,1,0,3,2,1).unwrap();
+  let frames=vec![vec![Vec3::ZERO,Vec3::new(0.,2.,4.)],
+   vec![Vec3::splat(8.),Vec3::new(8.,10.,12.)],
+   vec![Vec3::ZERO,Vec3::new(16.,18.,20.)]];
+  let rows=input.produce(&frames).unwrap();
+  assert_eq!(rows.len(),2);
+  assert_eq!(rows[0],vec![Vec3::splat(5.5),Vec3::splat(6.),
+   Vec3::splat(5.5),Vec3::splat(4.)]);
+  assert_eq!(rows[1],vec![Vec3::new(6.,8.,10.),Vec3::new(8.,10.,12.),
+   Vec3::new(10.,12.,14.),Vec3::new(12.,14.,16.)]);
+  let cursor=ProjectileSampleCursor{index140:1,limit144:input.limit144,complete33:false};
+  assert_eq!(cursor.select(&rows).unwrap(),vec![rows[0][1],rows[1][1]]);
+  let one=ProjectileIntervalInput::resolve(0,1,0,3,1,0).unwrap();
+  assert_eq!(one.produce(&frames).unwrap()[0],vec![Vec3::splat(4.)]);
+  let mut invalid=frames.clone();invalid[2][0].x=f32::NAN;
+  assert!(input.produce(&invalid).is_none());
+  invalid[2].clear();assert!(input.produce(&invalid).is_none());
+  assert!(ProjectileIntervalInput{capacity:3,..input}.produce(&frames).is_none());
  }
  #[test]fn projectile_native_cursor_preserves_integer_stride_and_completion(){
   let c=|i,l|ProjectileSampleCursor{index140:i,limit144:l,complete33:false};
