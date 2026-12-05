@@ -1005,6 +1005,41 @@ mod home_bag_shot_clock_tests{
   assert!(HomeNativeProjectileInterval::prepare(wrong,keys.clone()).is_none());
   assert!(HomeNativeProjectileInterval::prepare(setup,vec![skeleton,skeleton]).is_none());
  }
+ #[test]fn ranged_release_preserves_the_first_active_tick(){
+  use crate::assets::{ClipDb,Library};
+  let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let mut f=Fight::default();
+  f.home_bag=crate::original_training_bag::Bag::new_live(100.,[-900.,900.],0.4,0.2,2);
+  assert!(f.home_bag.is_some());
+  f.actors[0].anim.set(Move::Ranged);
+  f.actors[0].anim.tick=0;
+  let mut projectile=shot(0,&f.actors[0],100.,false,None);
+  projectile.x=0.;projectile.previous_x=0.;
+  projectile.delay=2;projectile.initial_delay=2;projectile.ttl=2;
+  let speed=projectile.speed;
+  assert_ne!(speed,0.);
+  f.shots.push(projectile);
+  let mut c=Controls::default();
+
+  tick_home_bag(&mut f,&mut c,&lib);
+  assert_eq!(f.shots.len(),1);
+  let s=&f.shots[0];
+  assert_eq!((s.delay,s.age,s.ttl,s.x),(1,0,2,0.));
+
+  f.actors[0].anim.tick=1;
+  tick_home_bag(&mut f,&mut c,&lib);
+  assert_eq!(f.shots.len(),1);
+  let s=&f.shots[0];
+  assert_eq!((s.delay,s.age,s.ttl,s.x),(0,0,2,0.));
+
+  tick_home_bag(&mut f,&mut c,&lib);
+  assert_eq!(f.shots.len(),1);
+  let s=&f.shots[0];
+  assert_eq!((s.age,s.ttl,s.previous_x,s.x),(1,1,0.,speed));
+  tick_home_bag(&mut f,&mut c,&lib);
+  assert!(f.shots.is_empty());
+ }
  #[test]fn isolated_shot_lifetime_advances_without_actor_damage(){
   use crate::assets::{ClipDb,Library};
   let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
