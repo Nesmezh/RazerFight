@@ -8,10 +8,11 @@ ROOT = Path.cwd()
 TARGETS = {
     "src/special.rs": [
         ("Shot definition", r"(?:pub\s+)?struct\s+Shot\b", 2600),
-        ("Shot constructors", r"Shot\s*\{\s*visual\s*:\s*Default::default\(\)", 3200),
-        ("collect_shots", r"(?:pub\s+)?fn\s+collect_shots\b", 18000),
-        ("advance_shots", r"(?:pub\s+)?fn\s+advance_shots\b", 14000),
-        ("apply_hit", r"(?:pub\s+)?fn\s+apply_hit\b", 9000),
+        ("shot factory", r"(?:pub\s+)?fn\s+shot\b", 9000),
+        ("special tick / projectile producer", r"(?:pub\s+)?fn\s+tick\b", 18000),
+        ("shot insertion callsites", r"(?:f|fight)\.shots\.(?:push|extend|retain_mut)|shots\.push", 9000),
+        ("collect_shots", r"(?:pub\s+)?fn\s+collect_shots\b", 12000),
+        ("advance_shots", r"(?:pub\s+)?fn\s+advance_shots\b", 10000),
         ("native child model binding", r"(?:source_projectile_child_models|bind_home_native_buffer|bind_home_native_sample)", 9000),
     ],
     "src/animation.rs": [
@@ -28,6 +29,13 @@ TARGETS = {
     ],
     "src/combat.rs": [
         ("CreatePlayer / child model dispatch", r"CreatePlayer|create_player|child_model", 5000),
+    ],
+    "src/magic_casts.rs": [
+        ("magic cast / child creation entrypoints", r"(?:pub\s+)?fn\s+(?:attack|cast|spawn|tick)\b", 9000),
+        ("CreatePlayer / child actor dispatch", r"CreatePlayer|create_player|child_model|child_actor", 7000),
+    ],
+    "src/magic_vfx_controller.rs": [
+        ("projectile visual runtime", r"(?:pub\s+)?struct\s+Runtime\b|(?:pub\s+)?fn\s+(?:event|sync|draw)\b", 9000),
     ],
 }
 
