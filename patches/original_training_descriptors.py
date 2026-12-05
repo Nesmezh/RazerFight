@@ -633,6 +633,24 @@ mod disciple_move_eligibility_tests{
  }
 }
 
+/// 0x332de50, SHA256 31ade898d8d408c7d52714e0208d5d06c111d3e96fa7c19354799381bb0affb2.
+/// Non-null string subset: existing lookup result and exact empty string
+/// reject insertion. The native caller supplies the original integer and
+/// the result of 0x332dcf8; do not substitute level or infer its lookup.
+pub fn source_new_perk_choice(name:&str,source_index:i32,lookup_found:bool)->Option<(String,i32)>{
+ if lookup_found||name.is_empty(){return None}
+ Some((name.to_owned(),source_index))
+}
+#[cfg(test)]
+mod original_perk_choice_record_tests{
+ use super::*;
+ #[test]fn native_record_preserves_name_index_and_rejects_existing_or_empty(){
+  assert_eq!(source_new_perk_choice("PERK_DOUBLE_SWEEP",2,false),Some(("PERK_DOUBLE_SWEEP".into(),2)));
+  assert!(source_new_perk_choice("PERK_DOUBLE_SWEEP",2,true).is_none());
+  assert!(source_new_perk_choice("",2,false).is_none());
+  assert_eq!(source_new_perk_choice("OTHER",-1,false),Some(("OTHER".into(),-1)));
+ }
+}
 /// Exact level-group rows from CharacterProgress.xml. These are choices,
 /// not owned perks; no implicit grant, threshold or purchase is inferred.
 pub fn source_player_perk_level_rows(level:i32)->impl Iterator<Item=&'static TrainingRule>{
