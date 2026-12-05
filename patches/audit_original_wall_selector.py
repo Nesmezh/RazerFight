@@ -1338,6 +1338,78 @@ for name in ("GDLFKAADEPJ.HDCCPDEPJFP","GDLFKAADEPJ"):
             emit("PRIORITY_CANDIDATE_FIELDS",{"name":name,"fields":fields[:100]})
 emit("PRIORITY_PRODUCER_SCOPE",{"producer_found":producer is not None,
      "field_is_xml_priority_verified":True,"player_selection_verified":False})
+# Verified candidate construction at 0x346c978, audit 47579651869.
+# Preserve the numeric enum/flag evidence without giving the obfuscated
+# fields invented gameplay meanings.
+admission=body(0x346c978)
+assert admission and admission["sha256"]=="f86c8d9e40ac9a3ecada54c6c3d94d93b802a3bf30bcffb80878c480f62b2c14"
+for instruction in ("0x346cd74: str w8, [x29, #0x18]",
+                    "0x346cd78: ldr w8, [x23, #0x2c]",
+                    "0x346cd7c: cmp w8, #6",
+                    "0x346cd80: str w8, [x29, #0x24]",
+                    "0x346cd84: cset w8, eq",
+                    "0x346cd88: strb w8, [x29, #0x1c]",
+                    "0x346cd8c: ldrb w8, [x23, #0x28]",
+                    "0x346cd90: str x28, [x0, #0x28]!",
+                    "0x346cd98: sturb w8, [x0, #-0xb]"):
+    assert instruction in admission["instructions"],instruction
+for instruction in ("0x346eb54: ldrb w8, [x27, #0x1d]",
+                    "0x346eb64: ldrb w8, [x8, #0x9d]",
+                    "0x346ebd4: ldrb w8, [x8, #0x9d]",
+                    "0x346ebe0: csel x2, x25, x24, eq",
+                    "0x346ebe4: bl #0x34709d0",
+                    "0x346ece4: ldrb w2, [x22, #0x1c]"):
+    assert instruction in route["instructions"],instruction
+emit("PRIORITY_CANDIDATE_FLAG_EVIDENCE",{
+    "candidate_0x1c":"event_0x2c == 6","candidate_0x1d":"event_0x28",
+    "candidate_0x24":"event_0x2c","movement_0x9d":"partitions maximum priority groups",
+    "player_selection_verified":False})
+# Resolve the exact event enum, descriptor classes and candidate gate
+# helpers. Output field declarations and selected constructors only.
+for name in ("BILJGPLODGO.JKIPNAFFIHH","BILJGPLODGO","JOEGNGPGMGD","HEJIMFJIGDE",
+             "IADCIOMJMEI"):
+    match=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+re.escape(name)+r"(?=\s|:)[^\n]*\n\{",dump)
+    if not match:continue
+    end=dump.find("\n}",match.end())
+    if end<0:continue
+    declaration=dump[match.start():end+2]
+    fields=[line.strip() for line in declaration.splitlines() if
+            re.search(r"// 0x[0-9A-Fa-f]+$",line) or " const " in line]
+    emit("PRIORITY_EVENT_FIELDS",{"name":name,"fields":fields[:100]})
+for addr in (0x346cea4,0x346d00c,0x346d0b8,0x346d0fc,0x33eebc8,0x339d32c):
+    record=body(addr)
+    if record:emit("PRIORITY_ADMISSION_HELPER",record)
+# Identify accesses to the movement flag +0x9d in the exact XML loader.
+# Map nearby metadata literal slots to their real attribute names.
+loader_start=0x3346df8
+loader_end=starts[bisect.bisect_right(starts,loader_start)]
+loader_raw=region(loader_start,loader_end-loader_start)
+assert loader_raw is not None
+loader_ops=list(cs.disasm(loader_raw,loader_start))
+flag_sites=[]
+for i,op in enumerate(loader_ops):
+    if op.mnemonic not in {"strb","sturb"} or not re.search(r", \[x[0-9]+, #0x9d\]",op.op_str):continue
+    excerpt=loader_ops[max(0,i-26):min(len(loader_ops),i+5)]
+    literals=[]
+    for j,item in enumerate(excerpt):
+        if item.mnemonic!="adrp":continue
+        parts=item.op_str.split(", ")
+        if len(parts)!=2 or not parts[1].startswith("#0x"):continue
+        reg,page=parts[0],int(parts[1][1:],16)
+        for follow in excerpt[j+1:j+9]:
+            match=re.fullmatch(r"x[0-9]+, \["+re.escape(reg)+r"(?:, #(0x[0-9a-f]+|[0-9]+))?\]",follow.op_str)
+            if follow.mnemonic!="ldr" or not match:continue
+            slot=page+int(match.group(1) or "0",0)
+            value=resolve_literal(slot)["value"]
+            if value is not None:
+                literals.append({"pc":hex(follow.address),"slot":hex(slot),"value":value})
+    flag_sites.append(hex(op.address))
+    if len(flag_sites)<=8:
+        emit("PRIORITY_MOVEMENT_FLAG_XML_STORE",{"pc":hex(op.address),"literals":literals[:20],
+             "instructions":[f"{x.address:#x}: {x.mnemonic} {x.op_str}" for x in excerpt]})
+emit("PRIORITY_FLAG_SCOPE",{"movement_flag_store_count":len(flag_sites),
+     "event_enum_6_verified":False,"event_boolean_meaning_verified":False,
+     "player_selection_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
