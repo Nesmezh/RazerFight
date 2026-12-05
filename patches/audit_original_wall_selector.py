@@ -2134,6 +2134,89 @@ for addr in starts:
 emit("ACTOR_GATE_SOURCE_SCOPE",{"mode_access_sites":mode_accesses,
     "mode_access_log_limit":80,"receiver_alias_verified":False,
     "constructor_value_verified":False,"physical_input_verified":False})
+# Trace the actual XML producers of tactic modes and counter delays.
+# Reuse the current APK, not the older AI overlay's native digest.
+tactic_xml_functions=(0x35787cc,0x357a6c0,0x31efc28,0x31ef93c)
+tactic_xml_literals=set()
+for addr in tactic_xml_functions:
+    record=body(addr)
+    assert record,hex(addr)
+    emit("TACTIC_XML_BODY",record)
+    if addr==0x357a6c0:
+        assert "0x357ad1c: bl #0x35787cc" in record["instructions"]
+        assert "0x357ad20: str w0, [x21, #0x10]" in record["instructions"]
+    if addr==0x31ef93c:
+        assert record["sha256"]=="fae9423889d01aac8d6ef99de5731aa42416f48e80eeccae5aca536162ff1061"
+    size=record["size"]
+    ops=list(cs.disasm(region(addr,size),addr))
+    slots=set()
+    # Restrict to a same-register ADRP/LDR pair with no intervening
+    # instruction; unresolved indirect slots are not interpreted.
+    for left,right in zip(ops,ops[1:]):
+        if left.mnemonic!="adrp" or right.mnemonic!="ldr":continue
+        page=re.fullmatch(r"(x\d+), #0x([0-9a-f]+)",left.op_str)
+        load=re.fullmatch(r"x\d+, \[(x\d+)(?:, #0x([0-9a-f]+))?\]",right.op_str)
+        if not page or not load or page.group(1)!=load.group(1):continue
+        slot=int(page.group(2),16)+int(load.group(2) or "0",16)
+        slots.add(slot)
+    for slot in sorted(slots):
+        literal=resolve_literal(slot)
+        value=literal["value"]
+        if value is not None and 0<len(value)<=128:
+            tactic_xml_literals.add(value)
+            emit("TACTIC_XML_LITERAL",{"owner":hex(addr),"slot":hex(slot),"value":value})
+# The delay rule list is EKNJNHJPAIP +0x18. Include this class and
+# exact nested declarations to locate XML construction without naming
+# unknown obfuscated members according to guesswork.
+for addr in starts:
+    if not any(owner=="EKNJNHJPAIP" for owner,_ in methods[addr]):continue
+    record=body(addr)
+    if not record:continue
+    if ".ctor(" in str(record["metadata"]) or any("Xml" in signature for _,signature in methods[addr]):
+        emit("TACTIC_DELAY_XML_LOADER",record)
+# These two paths are independently established by apply_original_ai.py.
+# Emit bounded structural excerpts, preserving actual file order.
+with zipfile.ZipFile(p / "SF2_mod.apk") as z:
+    for name in ("tacticSettings.xml","ComputerSettings.xml"):
+        data=z.read("assets/sfml_data/mod/gamedata/"+name)
+        xml=ET.fromstring(data)
+        parent_of={child:parent for parent in xml.iter() for child in parent}
+        counts=defaultdict(int)
+        for node in xml.iter():counts[node.tag]+=1
+        emit("TACTIC_XML_SCHEMA",{"file":name,"sha256":sha(data),"root":xml.tag,
+            "root_attributes":dict(xml.attrib),"tag_counts":dict(counts)})
+        rows=0
+        for node in xml.iter():
+            vocabulary={node.tag,*node.attrib.keys(),*node.attrib.values()}
+            matches=sorted(vocabulary & tactic_xml_literals)
+            if not matches and not any(re.search(r"tactic|delay|reaction|random",v,re.I)
+                for v in (node.tag,*node.attrib.keys())):continue
+            rows+=1
+            if rows>80:continue
+            ancestry=[]; parent=parent_of.get(node)
+            while parent is not None:
+                ancestry.append({"tag":parent.tag,"attributes":dict(parent.attrib)})
+                parent=parent_of.get(parent)
+            emit("TACTIC_XML_ROW",{"file":name,"matches":matches,"tag":node.tag,
+                "attributes":dict(node.attrib),"ancestors":list(reversed(ancestry))[-5:],
+                "children":[{"tag":child.tag,"attributes":dict(child.attrib)}
+                    for child in list(node)[:8]]})
+        emit("TACTIC_XML_SCOPE",{"file":name,"matching_rows":rows,"log_limit":80})
+# The existing AI overlay expects an older libil2cpp digest. Report the
+# exact current-region hashes for its scalar core; do not activate the
+# old Rust overlay just because the method addresses still resolve.
+legacy_ai_regions=(
+    (0x2ffb12c,0x110,"e4bc5fa8f2d7881c28869fcc1bc5082d466cb7df961077c94b0135858da9fd87"),
+    (0x2ffb23c,0x11c,"bbd34233e993eb1099406b57046bb64f5582d94adec5aa3746529f465d6cf618"),
+    (0x2ffb358,0x380,"d75a67bdf29deade0fd155f716caaccedd4a96f204b850ca4c58e36b4c72fd95"),
+    (0x2ffb6d8,0x540,"42648546347c72227c40c2122c71140f5c99708edc3db6a8e67271a1531c6bff"),
+    (0x2ffc290,0x6dc,"7212bdfee14829f283b11cf095dc789251055fd3593b02c4b2c1b3ad8edfe2cf"),
+)
+for addr,size,old in legacy_ai_regions:
+    current=region(addr,size)
+    digest=sha(current) if current is not None else None
+    emit("TACTIC_LEGACY_SCALAR_REGION",{"address":hex(addr),"size":size,
+        "previous":old,"current":digest,"byte_match":digest==old})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
