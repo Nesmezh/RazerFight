@@ -1601,6 +1601,64 @@ emit("PRIORITY_WEIGHTED_SELECTION_VERIFIED",{
     "accumulator":"f32","selection":"strictly negative remainder",
     "no_selection":-1,"rng_semantics_verified":False,
     "player_selection_verified":False})
+# Verify the first matching score rule and the actual empty-string
+# default literal (audit 47581526360). Do not combine rule weights.
+assert resolve_literal(0x408b3c0)["value"]==""
+for instruction in ("0x35789e8: ldr x21, [x25, #0x10]",
+                    "0x35789f8: bl #0x2d0db3c",
+                    "0x35789fc: tbnz w0, #0, #0x3578a24",
+                    "0x3578a10: bl #0x33f2be0",
+                    "0x3578a14: tbz w0, #0, #0x35789d0",
+                    "0x3578a1c: fmov s8, wzr",
+                    "0x3578a28: ldr x0, [x25, #0x18]",
+                    "0x3578a30: ldr x2, [x20, #0x68]",
+                    "0x3578a3c: bl #0x2ffb6d8"):
+    assert instruction in score["instructions"],instruction
+emit("PRIORITY_SCORE_RULE_ORDER",{"default_literal":"",
+     "rule_selection":"first empty or matching tag","no_match":0.0,
+     "evaluation":"0x2ffb6d8","player_selection_verified":False})
+# Follow the direct RNG forwarding edge. Keep state/seed provenance
+# separate from the already proven weighted index traversal.
+rng_wrapper=body(0x1d0f8d8)
+assert rng_wrapper and rng_wrapper["sha256"]=="834d7af83c808993f93d84b80e1eebf3bf3016da62f845db83924dd0ee919890"
+assert any(c["target"]=="0x1d27044" for c in rng_wrapper["calls"])
+for addr in (0x1d27044,0x33f2be0,0x2ffbc18,0x2ffbd9c,0x2ffb12c,0x2ffb23c,0x346d340,0x346e49c):
+    record=body(addr)
+    if record:emit("PRIORITY_SCORE_RNG_NEXT",record)
+# Exact alternate KeyPressed registration sites, including the
+# method-pointer slots in metadata used to create delegates.
+alternate=body(0x346d340)
+assert alternate and alternate["sha256"]=="f51b9abffb5ea075d579f4a7075a337a0599aef51a569d95efc0b9af25ece3eb"
+for instruction in ("0x346d3b4: bl #0x346d1bc",
+                    "0x346d3b8: ldr x0, [x19, #0x18]",
+                    "0x346d3f8: ldr w0, [x19, #0x10]",
+                    "0x346d400: bl #0x1b73d0c",
+                    "0x346d408: add x8, x22, #0x1a4",
+                    "0x346d40c: stp x0, x1, [x8]"):
+    assert instruction in alternate["instructions"],instruction
+emit("PRIORITY_ALTERNATE_KEY_SIDE_EFFECT",{
+    "actor_list":"controller +0x18","source":"controller +0x10",
+    "destination":"actor +0x1a4","type":"ObscuredInt",
+    "player_path_verified":False})
+# Queue phase sequence, not a claim that events are sorted by enum.
+for instruction in ("0x346deec: bl #0x346e20c",
+                    "0x346def0: ldr x0, [x19, #0x30]",
+                    "0x346df70: bl #0x346e49c",
+                    "0x346dfc4: ldr x8, [x19, #0x30]",
+                    "0x346dfd8: stp wzr, w9, [x8, #0x18]",
+                    "0x346e09c: bl #0x346e20c",
+                    "0x346e0ac: bl #0x346e754",
+                    "0x346e0cc: bl #0x346e754",
+                    "0x346e0d0: ldr x1, [x19, #0x38]",
+                    "0x346e0e4: ldr x0, [x19, #0x30]",
+                    "0x346e0f0: bl #0x2663b2c",
+                    "0x346e108: stp wzr, w9, [x8, #0x18]"):
+    assert instruction in dispatch["instructions"],instruction
+emit("PRIORITY_EVENT_QUEUE_PHASES",{"initial_candidate_list":"0x40",
+     "notify_main_queue":True,"clear_main_before_dispatch":True,
+     "conditional_secondary_list":"0x48","dispatch_order":["0x40","0x48"],
+     "final_transfer":"0x38 -> 0x30","transfer_call":"0x2663b2c",
+     "event_enum_sort_verified":False,"player_path_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
