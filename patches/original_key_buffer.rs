@@ -52,6 +52,18 @@ impl Snapshot {
         } else { SequenceMode::Sequence };
     }
 }
+/// GFPBHHBHBMA.DDONPBJDBIP / FFCKHMFCBFD call native event
+/// dispatcher 0x2210fd4 with kind 0 / 1 and snapshot +0x28.
+/// An owned Rust payload preserves the event-time state across callbacks.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+#[repr(u8)]
+pub enum KeyEventKind { Pressed=0, Released=1 }
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub struct KeyEvent {
+    pub kind:KeyEventKind,
+    pub key:u8,
+    pub snapshot:Snapshot,
+}
 #[derive(Debug)]
 pub struct NativeKeyHistory {
     pressed: [bool; KEY_COUNT],
@@ -92,14 +104,31 @@ impl NativeKeyHistory {
     /// 0x2649f98 Remove. Recent keys bypass release-list bookkeeping;
     /// otherwise append a held key to +0x20 and remove it from +0x18.
     /// The caller still owns native event kind 1 dispatch (0x31d0774).
-    pub fn release(&mut self, key: u8) {
-        let Some(i)=Self::index(key) else { return };
+    pub fn release(&mut self,key:u8) {
+        let _=self.release_record(key);
+    }
+    fn release_record(&mut self,key:u8)->bool {
+        let Some(i)=Self::index(key) else { return false };
         self.pressed[i]=false;
-        if self.snapshot.recent.contains(&key) { return; }
+        if self.snapshot.recent.contains(&key) { return false; }
         if let Some(pos)=self.snapshot.held.iter().position(|k|*k==key) {
             self.snapshot.released.push(key);
             self.snapshot.held.remove(pos);
+            return true;
         }
+        false
+    }
+    /// Event kind 0 is emitted only after the native press is accepted
+    /// and the recent/held/mode fields have been populated.
+    pub fn press_event(&mut self,key:u8)->Option<KeyEvent>{
+        if !self.press(key){return None}
+        Some(KeyEvent{kind:KeyEventKind::Pressed,key,snapshot:self.read_snapshot()})
+    }
+    /// Event kind 1 follows only the recorded held-key release branch.
+    /// A release still in recent clears the flag without dispatching it.
+    pub fn release_event(&mut self,key:u8)->Option<KeyEvent>{
+        if !self.release_record(key){return None}
+        Some(KeyEvent{kind:KeyEventKind::Released,key,snapshot:self.read_snapshot()})
     }
     pub fn is_pressed(&self, key: u8) -> bool {
         Self::index(key).is_some_and(|i| self.pressed[i])
@@ -232,6 +261,29 @@ mod tests {
         assert_eq!(b.snapshot().recent,&[7]);
         assert_eq!(b.snapshot().held,&[7]);
         assert_eq!(b.ages(),(1,2));
+    }
+    #[test]
+    fn native_event_kinds_capture_only_accepted_press_and_held_release(){
+        let mut b=NativeKeyHistory::default();
+        assert_eq!(KeyEventKind::Pressed as u8,0);
+        assert_eq!(KeyEventKind::Released as u8,1);
+        assert!(b.press_event(0).is_none());
+        let first=b.press_event(3).unwrap();
+        assert_eq!(first.kind,KeyEventKind::Pressed);
+        assert_eq!(first.snapshot.recent,&[3]);
+        assert!(b.press_event(3).is_none());
+        assert!(b.release_event(3).is_none());
+        let second=b.press_event(3).unwrap();
+        assert_eq!(second.snapshot.recent,&[3,3]);
+        for _ in 0..16 {b.advance();}
+        let end=b.release_event(3).unwrap();
+        assert_eq!(end.kind,KeyEventKind::Released);
+        assert_eq!(end.key,3);
+        assert_eq!(end.snapshot.released,&[3]);
+        assert!(end.snapshot.held.is_empty());
+        assert!(b.release_event(3).is_none());
+        assert_eq!(first.snapshot.recent,&[3]);
+        assert_eq!(second.snapshot.recent,&[3,3]);
     }
     #[test]
     fn release_of_recent_key_clears_flag_but_not_snapshot_lists_until_tick() {

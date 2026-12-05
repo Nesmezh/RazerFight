@@ -1692,13 +1692,14 @@ def flip_input(s):
         feed_stick_history(&mut c.stick_history,released);
         c.stick_signals.begin(sector)
       }else{c.stick_signals.drag(sector)};
-      feed_stick_history(&mut c.stick_history,signals);
-      if let Some(entry)=crate::original_stick::entered(signals).filter(|_|!c.punch&&!c.kick){
+      let key_events=feed_stick_history(&mut c.stick_history,signals);
+      if let Some((entry,keys))=crate::original_stick::entered(signals)
+        .filter(|_|!c.punch&&!c.kick)
+        .and_then(|entry|key_events.into_iter().find(|e|e.kind==crate::original_key_buffer::KeyEventKind::Pressed&&e.key==entry as u8).map(|e|(entry,e.snapshot))){
         // Keep the physical sector and sequence evidence until the fixed
         // tick, where the actual fighter facing and wall position are known.
-        // Use the separate source condition-read snapshot for both
-        // gesture decisions, not two reads of mutable key history.
-        let keys=c.stick_history.read_snapshot();
+        // The accepted native event carries the original condition snapshot.
+        // Do not turn a repeated Change or invalid key into a fresh Tap.
         let double=entry.horizontal()&&keys.recent.as_slice()==[entry as u8,entry as u8];
         if matches!(entry,Sector::UpLeft|Sector::UpRight)||double{
           c.wall_tap=Some((entry,double));
@@ -1719,14 +1720,12 @@ def flip_input(s):
 /// Translate source Stick callbacks to physical key-record identities.
  // The native release list is populated by End; this is not yet a
  // full KeyPressed/KeyReleased condition evaluator.
-fn feed_stick_history(history:&mut crate::original_key_buffer::NativeKeyHistory,signals:[Option<crate::original_stick::Signal>;2]){
+fn feed_stick_history(history:&mut crate::original_key_buffer::NativeKeyHistory,signals:[Option<crate::original_stick::Signal>;2])->Vec<crate::original_key_buffer::KeyEvent>{
  use crate::original_stick::Signal::*;
- for signal in signals.into_iter().flatten(){
-  match signal{
-   Begin(s)|Change(s)=>{history.press(s as u8);}
-   End(s)=>history.release(s as u8),
-  }
- }
+ signals.into_iter().flatten().filter_map(|signal|match signal{
+   Begin(s)|Change(s)=>history.press_event(s as u8),
+   End(s)=>history.release_event(s as u8),
+ }).collect()
 }
 /// Restricted horizontal subset of original 2key conditions. Require
 /// two newly accepted equal physical keys; a repeated Change is never
@@ -1771,6 +1770,24 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   assert!(!c.stick_history.is_pressed(3));
   for _ in 0..16{c.stick_history.advance();}
   assert!(c.stick_history.recent().is_empty());
+ }
+ #[test]fn native_stick_dispatch_preserves_end_before_new_press(){
+  use crate::original_key_buffer::KeyEventKind::*;
+  let mut c=Controls::default();
+  let first=c.stick_signals.begin(Right);
+  let events=feed_stick_history(&mut c.stick_history,first);
+  assert_eq!(events.len(),1);assert_eq!(events[0].kind,Pressed);
+  for _ in 0..16{c.stick_history.advance();}
+  let held=c.stick_signals.drag(Right);
+  assert!(feed_stick_history(&mut c.stick_history,held).is_empty());
+  let changed=c.stick_signals.drag(Left);
+  let events=feed_stick_history(&mut c.stick_history,changed);
+  assert_eq!(events.len(),2);
+  assert_eq!((events[0].kind,events[0].key),(Released,3));
+  assert_eq!(events[0].snapshot.released,&[3]);
+  assert_eq!((events[1].kind,events[1].key),(Pressed,7));
+  assert_eq!(events[1].snapshot.recent,&[7]);
+  assert!(events[1].snapshot.released.is_empty());
  }
  #[test]fn native_stick_end_after_sequence_expiry_records_held_release(){
   let mut c=Controls::default();

@@ -246,6 +246,42 @@ for category in ("ScriptMethod","ScriptMetadataMethod"):
         if address in generic_targets:
             emit("GENERIC_CALL",{"category":category,"record":row})
 
+# Find the real snapshot-consuming condition methods rather than guessing
+# that the AI scorer is the player Keys matcher. Only explicit type
+# references in method signatures and verified dispatch targets are used.
+key_pins={
+    0x31d0448:"3fdf193b7b2a9d3ac01f76bbd65e19934c2ec3d4d99b0f1e53810c2afe552367",
+    0x31d0774:"82246f89b0b6986380b61290dc15756c15a95ea9c3e0110108e4ecea78a08e80",
+    0x31d0498:"d846ef81f53b9338e13c62aab45ca7a44371494831bf35ec5faa9d168aa7407a",
+    0x31d0cf8:"128d1831874c0ad4653f3c40cf1ce707b0bdf517ca0ef83a8e88ea333bdb2b31",
+    0x328e354:"c311a119f3db365af74c5a5bb96a4df7777ec484e587daa98dd16ca45ecbbd8e",
+}
+for addr,expected in key_pins.items():
+    record=body(addr)
+    assert record and record["sha256"]==expected,hex(addr)
+    emit("KEY_DISPATCH",record)
+    seen.add(addr)
+snapshot_consumers=[a for a in starts if any("CMOEHGCMIHD" in sig and cls not in ("CMOEHGCMIHD","GFPBHHBHBMA") for cls,sig in methods[a])]
+emit("SNAPSHOT_CONSUMERS",[{"address":hex(a),"metadata":methods[a]} for a in snapshot_consumers[:80]])
+# Include both condition dispatch variants and their explicitly identified
+# condition class; only a bounded set of relevant bodies is emitted.
+condition_seeds=list(dict.fromkeys([0x303c500,0x33ee010,0x3397434,0x33a6804]+snapshot_consumers))
+for addr in condition_seeds[:24]:
+    record=body(addr)
+    if record:
+        emit("KEY_CONDITION_BODY",record)
+        seen.add(addr)
+# Read the exact native direction replacement table of DCDACBJIFGB;
+# it is independent from the earlier eight-entry conditional rotation.
+addr=0xd0d76c
+for i in range(ct):
+    kind,flags,off,va,_,size,_,_=struct.unpack_from("<IIQQQQQQ",elf,ph+i*es)
+    if kind==1 and va<=addr and addr+28<=va+size:
+        table=elf[off+addr-va:off+addr-va+28]
+        emit("KEY_SNAPSHOT_DIRECTION_TABLE",{"address":hex(addr),"mask":0x77,"values":list(struct.unpack("<7i",table)),"sha256":sha(table)})
+        break
+else:
+    raise AssertionError("snapshot direction table not found")
 # Output only field layouts and signatures of the exact selection classes.
 for name in sorted(allowed):
     m=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+re.escape(name)+r"(?=\s|:)[^\n]*\n\{",dump)
