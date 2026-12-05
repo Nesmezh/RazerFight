@@ -277,7 +277,7 @@ def trace_initialization(n,methods):
     assert selection_root in inventory_methods
     inventory_regions=[]
     inventory_access=[]
-    refresh_roots={0x34f8b5c,0x31ccc1c,0x31ccf74,0x311dc48}
+    refresh_roots={0x34f8b5c,0x31cdd14,0x31ccc1c,0x31ccf74,0x311dc48}
     refresh_callers=[]
     for call in n.callers(refresh_roots|inventory_methods):
         a=owner(int(call["pc"],16))
@@ -298,7 +298,13 @@ def trace_initialization(n,methods):
     # class-external refresh consumers identified by actual BL/B edges.
     lifecycle_addresses={int(r["owner"],16) for r in refresh_callers
         if r["target"] in {hex(a) for a in refresh_roots} and r["owner"] is not None}
-    lifecycle_addresses.update({0x31cabe8,0x31cfaac,0x311e6e8,0x355cac8})
+    lifecycle_addresses.update({0x31cabe8,0x31cfaac,0x311e6e8,0x355cac8,0x312a838})
+    # Resolve the predicate of the optional in-place replacement branch,
+    # whose closure receives the new inventory record at +0x10.
+    lifecycle_addresses.update(a for a,items in index.items() if any(
+        m["class"] in {"GAEHFGKOMGK.LGHLCNIBLII","GAEHFGKOMGK.BDNCGMCLIBM"} for m in items))
+    lifecycle_addresses.update(int(r["owner"],16) for r in refresh_callers
+        if r["target"] in {"0x31d3728","0x31d39a4","0x31d482c"} and r["owner"] is not None)
     lifecycle=[]
     for address in sorted(lifecycle_addresses-(inventory_methods|refresh_roots)):
         row=region(address,"equipment refresh lifecycle caller")
@@ -309,10 +315,18 @@ def trace_initialization(n,methods):
         (0x31ce04c,416,"c85104bdd4d4ba44f9be898089ebd64e4304214a778894dde2ef11bbb0546d20"),
         (0x311dc48,512,"134f0ad59e4c5ffb61b94ae9ee08161e00fc5e2bcaf94fa293a28f0a64217e7b"),
         (0x31ccf74,204,"03f569ee1fa5e48df91b9514ae7a2858d2679f094b4a803c0c54394a5090aab5")]]
-    inventory_report={"methods":[{"address":hex(a),"metadata":index[a]} for a in sorted(inventory_methods)],
+    inventory_proof=[n.region(a,"verified acquired inventory mutation and refresh",size,digest) for a,size,digest in [
+        (0x31d3728,636,"303f7232980228ca8ac9105f1c306663da35f48f6ecbd1c5a1924130f84b7362"),
+        (0x31d39a4,912,"2b0afd70e564072b880b896de6fed739e880d2dddf293b282c235df7af8c4ed7"),
+        (0x31d482c,208,"217243f04c80fd86dba9b2fe071b3633ff8d924a1c0abf673f9f3ca65508ea79"),
+        (0x31cdd14,444,"ff157d29fd0ca30f1ecd9b970ac7f9d60d6a95e8149bab0ae238456195d831e4")]]
+    inventory_report={"verified_inventory":inventory_proof,"methods":[{"address":hex(a),"metadata":index[a]} for a in sorted(inventory_methods)],
         "regions":inventory_regions,"field_access_candidates":inventory_access,
         "callers":refresh_callers,"lifecycle":lifecycle,"verified_lifecycle":lifecycle_proof,
         "limitations":["Field offsets in disassembly alone do not prove receiver identity or list mutation. Refresh of a general battle rule is not automatically a dojo-specific event."]}
+    for row in lifecycle:
+        if int(row["address"],16) in lifecycle_addresses and (int(row["address"],16)==0x312a838 or any(m["class"].startswith("GAEHFGKOMGK.") for m in row["metadata"])):
+            print("DOJO_INVENTORY_PREDICATE",json.dumps(row,ensure_ascii=True),flush=True)
     print("DOJO_INVENTORY_METHODS",len(inventory_methods),"methods;",len(inventory_access),"field-access candidates",flush=True)
     for row in inventory_access:
         print("DOJO_INVENTORY_FIELD",json.dumps(row,ensure_ascii=True),flush=True)
