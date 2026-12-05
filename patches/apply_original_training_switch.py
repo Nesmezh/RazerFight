@@ -1513,6 +1513,28 @@ def write_projectile_geometry(root):
    print("RF_BAG_CREATOR_BINDING",json.dumps({"move":move,"move_attributes":creator_move_attributes.get(move,{}),
     "actions":actions},ensure_ascii=True),flush=True)
 
+ casts_path=Path("assets/data/magic_casts.json")
+ attack_rules_path=Path("assets/data/magic_attack_preview7.json")
+ if casts_path.is_file() and attack_rules_path.is_file():
+  casts_data=json.loads(casts_path.read_text(encoding="utf-8")).get("casts",{})
+  attack_rules=json.loads(attack_rules_path.read_text(encoding="utf-8"))
+  for subtype,rule in sorted(attack_rules.items()):
+   cast=casts_data.get(subtype,{})
+   caster=rule.get("caster","")
+   cast_move=cast.get("move","")
+   creator=caster or cast_move
+   actions=creators.get(creator,[])
+   spawn_frame=cast.get("spawn_frame")
+   matches=[i for i,a in enumerate(actions)
+     if spawn_frame is not None and a["attributes"].get("Frame")==str(spawn_frame)]
+   print("RF_BAG_MAGIC_CAST_BINDING",json.dumps({
+    "subtype":subtype,"caster":caster,"cast_move":cast_move,"selected_creator":creator,
+    "child":rule.get("child"),"attack_id":rule.get("attack_id"),
+    "clip":cast.get("clip"),"first_frame":cast.get("first_frame"),
+    "spawn_frame":spawn_frame,"matching_action_indices":matches,
+    "matching_actions":[actions[i] for i in matches],
+   },ensure_ascii=True),flush=True)
+
 def apply(root):
  write_projectile_geometry(root)
  # Inspect source-authored child attacks and original model/animation
