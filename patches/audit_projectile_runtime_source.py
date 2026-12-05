@@ -16,9 +16,8 @@ TARGETS = {
         ("native child model binding", r"(?:source_projectile_child_models|bind_home_native_buffer|bind_home_native_sample)", 9000),
     ],
     "src/animation.rs": [
-        ("Animator definition", r"(?:pub\s+)?struct\s+Animator\b", 9000),
+        ("Move and Animator definitions", r"^", 5000),
         ("animation source clock", r"(?:pub\s+)?fn\s+(?:begin_source|matches|frame)\b", 7000),
-        ("CreatePlayer / child model dispatch", r"CreatePlayer|create_player|child_model", 5000),
     ],
     "src/assets.rs": [
         ("Move / Library definitions", r"(?:pub\s+)?struct\s+(?:Move|Library)\b", 6000),
@@ -31,8 +30,13 @@ TARGETS = {
         ("CreatePlayer / child model dispatch", r"CreatePlayer|create_player|child_model", 5000),
     ],
     "src/magic_casts.rs": [
-        ("magic cast / child creation entrypoints", r"(?:pub\s+)?fn\s+(?:attack|cast|spawn|tick)\b", 9000),
-        ("CreatePlayer / child actor dispatch", r"CreatePlayer|create_player|child_model|child_actor", 7000),
+        ("Cast and AttackRule definitions", r"^", 5000),
+    ],
+    "src/equipment.rs": [
+        ("ranged missile definition and lookup", r"(?:pub\\s+)?struct\\s+Missile\\b|(?:pub\\s+)?fn\\s+missile\\b", 9000),
+    ],
+    "src/core.rs": [
+        ("actor clip selection", r"(?:pub\\s+)?fn\\s+clip\\b", 9000),
     ],
     "src/magic_vfx_controller.rs": [
         ("projectile visual runtime", r"(?:pub\s+)?struct\s+Runtime\b|(?:pub\s+)?fn\s+(?:event|sync|draw)\b", 9000),
