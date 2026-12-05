@@ -1,0 +1,159 @@
+name: Audit original Itu katana animation and blade bindings (no APK)
+on:
+  push:
+    branches: [preview39-original-map]
+    paths: ['.github/workflows/original-itu-weapon-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PACK_PREFIX: RazerFight_Rust_0.20.0-preview39_Full_Offline.zip
+      PACK_MANIFEST: RazerFight_Rust_0.20.0-preview39_SHA256SUMS.txt
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read only original Itu weapon records from verified source package
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/rf-source"
+          mkdir -p "$p"
+          export RF_SOURCE_PARTS="$p"
+          python3 patches/download_release_verified.py --tag v0.20.0-preview39 --repo "$GITHUB_REPOSITORY" --pattern "$PACK_PREFIX.*" --pattern "$PACK_MANIFEST" --dir "$p" --jobs 3
+          python3 - <<'PY'
+          import os,hashlib,zipfile,base64,gzip,re,json,sys
+          from pathlib import Path
+          p=Path(os.environ["RF_SOURCE_PARTS"]); prefix=os.environ["PACK_PREFIX"]
+          rows={}
+          for line in (p/os.environ["PACK_MANIFEST"]).read_text(encoding="ascii").splitlines():
+              h,n=line.split(maxsplit=1); n=n.lstrip("*")
+              assert re.fullmatch(r"[a-f0-9]{64}",h) and n not in rows
+              assert n==prefix or re.fullmatch(re.escape(prefix)+r"\.[0-9]{3}",n)
+              rows[n]=h
+          parts=sorted(n for n in rows if n!=prefix)
+          assert parts==[f"{prefix}.{i:03d}" for i in range(1,len(parts)+1)] and parts
+          archive=p/prefix; all_hash=hashlib.sha256()
+          with archive.open("wb") as out:
+              for name in parts:
+                  h=hashlib.sha256()
+                  with (p/name).open("rb") as f:
+                      while data:=f.read(8*1024*1024):
+                          h.update(data);all_hash.update(data);out.write(data)
+                  assert h.hexdigest()==rows[name],name
+                  (p/name).unlink()
+          assert all_hash.hexdigest()==rows[prefix]
+          with zipfile.ZipFile(archive) as z:
+              import struct, math, xml.etree.ElementTree as ET
+              from collections import Counter
+              names=set(z.namelist())
+              def read(name):
+                  return json.loads(z.read(name))
+              def report(kind,value):
+                  print("RF_ITU_"+kind,json.dumps(value,ensure_ascii=True,separators=(",",":")),flush=True)
+              item_id="WPN_ITU_IPRAXHIM_MADE"
+              item=read("assets/equipment/items.json")[item_id]
+              family=item["subtype"]
+              assert family=="LaidoKatana",item
+              model=item["model"]
+              report("ITEM",{"id":item_id,"record":item})
+              motions=read("assets/equipment/moves.json")[family]
+              report("RUNTIME_MOVES",motions)
+              geometry=read("assets/equipment/geometry.json")[model]
+              weights=geometry["vertices"]
+              report("RUNTIME_GEOMETRY",{"model":model,"vertices":len(weights),"triangles":len(geometry["triangles"]),"edges":geometry["edges"],"rig_indices":sorted({int(j) for vertex in weights for j,w in vertex})})
+              flex_path="assets/equipment/flex.json"
+              if flex_path in names:
+                  flex=read(flex_path).get(model)
+                  report("RUNTIME_FLEX",None if flex is None else {"particles":len(flex.get("particles",[])),"links":[{"name":v.get("name"),"weights":v.get("weights")} for v in flex.get("links",[])][:80]})
+              for stem in (model,"mdl_skeleton"):
+                  model_path="source_data/equipment/"+stem+".xml"
+                  if model_path not in names:
+                      report("SOURCE_MODEL_MISSING",model_path)
+                      continue
+                  raw=z.read(model_path)
+                  root=ET.fromstring(raw)
+                  nodes=root.find("Nodes")
+                  report("SOURCE_MODEL",{"path":model_path,"sha256":hashlib.sha256(raw).hexdigest(),"root":root.attrib,"sections":[{"tag":e.tag,"attributes":e.attrib,"children":len(e)} for e in root],"nodes":[{"index":i,"tag":e.tag,"attrs":e.attrib,"children":[{"tag":v.tag,"attrs":v.attrib} for v in e][:12]} for i,e in enumerate(nodes if nodes is not None else [])][:150]})
+              raw_moves=z.read("source_data/config/animations/moves.xml")
+              root=ET.fromstring(raw_moves).find("Moves")
+              assert root is not None
+              def move_name(m):
+                  return m.get("Name") or m.get("name") or ""
+              def file_stem(m):
+                  return Path(m.get("FileName","")).stem.lower()
+              source_names={m["name"] for m in motions.values()}
+              selected=[m for m in root if move_name(m) in source_names or any(e.get("Type")=="Weapon" and e.get("SubType")==family for e in m.findall("./Locks//Item"))]
+              report("SOURCE_MOVES_SHA256",hashlib.sha256(raw_moves).hexdigest())
+              assert selected,"No source moves identified"
+              for m in selected:
+                  report("SOURCE_MOVE",{"name":move_name(m),"attributes":m.attrib,"locks":ET.tostring(m.find("Locks"),encoding="unicode")[:2500] if m.find("Locks") is not None else None,"actions":[ET.tostring(e,encoding="unicode")[:1200] for e in m if e.tag not in ("Locks","Intervals")][:15]})
+              index=read("assets/equipment/motion_index.json")
+              blob=z.read("assets/equipment/motion.bin")
+              by_stem={}
+              for path in names:
+                  if path.startswith("source_data/") and path.lower().endswith(".bytes"):
+                      by_stem.setdefault(Path(path).stem.lower(),[]).append(path)
+              source_by_name={move_name(m):m for m in selected}
+              def unpack_source(raw):
+                  count,=struct.unpack_from("<I",raw)
+                  assert count<=20000
+                  off=4; frames=[]
+                  for _ in range(count):
+                      marker,n=struct.unpack_from("<BI",raw,off);off+=5
+                      assert marker in range(6) and 0<n<=2000
+                      points=list(struct.iter_unpack("<fff",raw[off:off+n*12]));off+=n*12
+                      assert len(points)==n and all(math.isfinite(v) for p in points for v in p)
+                      frames.append(points)
+                  assert off==len(raw)
+                  return frames
+              def unpack_runtime(clip):
+                  off=index[clip]
+                  count,=struct.unpack_from("<I",blob,off);off+=4
+                  frames=[]
+                  for _ in range(count):
+                      n,=struct.unpack_from("<H",blob,off);off+=2
+                      points=list(struct.iter_unpack("<ff",blob[off:off+n*8]));off+=n*8
+                      assert len(points)==n
+                      frames.append(points)
+                  return frames
+              for action,motion in sorted(motions.items()):
+                  clip=motion["clip"]
+                  source=source_by_name.get(motion["name"])
+                  stem=file_stem(source) if source is not None else clip.lower()
+                  packed=unpack_runtime(clip) if clip in index else None
+                  report("CLIP_BINDING",{"action":action,"move":motion["name"],"runtime_clip":clip,"source_clip":stem,"packed_counts":dict(Counter(map(len,packed))) if packed is not None else None,"packed_frames":len(packed) if packed is not None else None,"candidates":sorted(by_stem.get(stem,[]))})
+                  for path in sorted(by_stem.get(stem,[])):
+                      raw=z.read(path)
+                      try:
+                          frames=unpack_source(raw)
+                      except (AssertionError,struct.error,ValueError) as err:
+                          report("RAW_PARSE_UNSUPPORTED",{"path":path,"sha256":hashlib.sha256(raw).hexdigest(),"error":str(err)})
+                          continue
+                      comparison=None
+                      if packed is not None and len(packed)==len(frames) and frames:
+                          direct=relative=0.; common=0
+                          for source_points,packed_points in zip(frames,packed):
+                              if len(source_points)<=18:continue
+                              root_x=source_points[18][0]
+                              for (x,y,_),(px,py) in zip(source_points,packed_points):
+                                  direct=max(direct,abs(x-px),abs(y-py))
+                                  relative=max(relative,abs(x-root_x-px),abs(y-py));common+=1
+                          comparison={"common_points":common,"max_direct_xy_error":direct,"max_pivot_relative_xy_error":relative}
+                      report("ORIGINAL_CLIP",{"path":path,"sha256":hashlib.sha256(raw).hexdigest(),"frames":len(frames),"node_counts":dict(Counter(map(len,frames))),"packed_comparison":comparison})
+              converter="tools/import_equipment.py"
+              if converter in names:
+                  raw=z.read(converter); source=raw.decode("utf-8")
+                  report("CONVERTER_SHA256",hashlib.sha256(raw).hexdigest())
+                  lines=source.splitlines()
+                  hits=[i for i,line in enumerate(lines) if re.search(r"67|sheath|scabbard|laido|motion\.bin|unpack|nodes\s*=|anchor",line,re.I)]
+                  shown=set()
+                  for i in hits[:30]:
+                      for j in range(max(0,i-1),min(len(lines),i+2)):
+                          if j not in shown:
+                              print("RF_ITU_CONVERTER",j+1,lines[j][:700]);shown.add(j)
+              print("RF_ITU_AUDIT_COMPLETE: source evidence only; no runtime parity claim")
+          archive.unlink()
+          PY
