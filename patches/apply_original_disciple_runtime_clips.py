@@ -182,7 +182,10 @@ for base,key,lo,hi,shift,evade in wall_specs:
         assert key in clips["clips"] and key in phys["tracks"],key
         wall_rows.append({"name":name,"clip":key,"min":lo,"max":hi,"pvp":pvp,
             "gatekeeper":None if pvp else is_dash,"priority":50,"first":int(m.get("FirstFrame")),
-            "midframes":2,"tactic_wall_shift":shift,"evade_end":evade,"xml":ET.tostring(m,encoding="unicode")})
+            "midframes":2,"tactic_wall_shift":shift,"evade_end":evade,
+            "no_wall_repulsion":m.get("NoWallRepulsion")=="1",
+            "intervals":[dict(i.attrib) for i in m.findall("./Intervals/Interval")],
+            "xml":ET.tostring(m,encoding="unicode")})
 assert len(wall_rows)==10
 save("assets/data/original_wall_moves.json",wall_rows)
 print("RF_WALL_MOVES",json.dumps([{k:v for k,v in row.items() if k!="xml"} for row in wall_rows]),flush=True)

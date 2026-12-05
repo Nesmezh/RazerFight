@@ -1,6 +1,9 @@
 //! Candidate selection for exact moves.xml Wall moves, not a live action
-//! dispatcher. Alignment/NoWallRepulsion must be migrated before activation.
+//! dispatcher. Entry alignment uses the shared native selector and frame buffer.
+//! Live gesture admission and spatial-correction lifecycle remain separate.
 use serde::Deserialize;
+use bevy::prelude::Vec3;
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -10,6 +13,9 @@ pub struct Rule {
     pub name:String, pub clip:String, pub min:Option<f32>, pub max:f32,
     pub pvp:bool, pub gatekeeper:Option<bool>, pub priority:u32,
     pub first:u32, pub midframes:u32, pub tactic_wall_shift:i32, pub evade_end:u32,
+    pub no_wall_repulsion:bool,
+    // Preserve every original interval record in order, even repeated names.
+    pub intervals:Vec<BTreeMap<String,String>>,
 }
 pub fn rules()->&'static [Rule] {
     static DATA:OnceLock<Vec<Rule>>=OnceLock::new();
@@ -26,6 +32,46 @@ pub fn candidates(distance:f32,gatekeeper:bool,pvp:bool,_gesture:Gesture)->Vec<&
         && r.gatekeeper.is_none_or(|armor|armor==gatekeeper)
         && r.min.is_none_or(|lo|distance>=lo) && distance<=r.max).collect()
 }
+/// Exact direct Align row. The caller supplies the source node index resolved
+/// from the native alternate-node flag and the current (pre-entry) NPivot.
+/// Inputs are in the native working coordinate space, not projected pixels.
+pub(crate) fn entry_alignment(rule:&Rule,frame2:&[Vec3],source_node:Option<usize>,
+    current_pivot:Option<Vec3>,facing:i32,left:f32,right:f32)
+    ->Option<crate::original_entry_alignment::Alignment>{
+    use crate::original_transition_xml as xml;
+    if !matches!(facing,1|-1)||!left.is_finite()||!right.is_finite()||left>right{return None}
+    let row=xml::row(xml::direct_row(&rule.name,&rule.clip)?)?;
+    let src=row.source.as_ref()?;let dst=row.target.as_ref()?;
+    if row.axes!=Some([true,false,true])||src.player!=1||dst.player!=1{return None}
+    let (node,pivot,back)=match (src.object,dst.object){
+        (3,2) if dst.part=="Back"=>(0,None,true),
+        (1,4) if src.part=="NHeel_2"=>{
+            let n=source_node?;
+            // Standard heel or its verified mirrored counterpart only.
+            if Some(n)!=xml::standard_node("NHeel_2")&&Some(n)!=xml::standard_node("NHeel_1"){return None}
+            if !frame2.get(n)?.is_finite(){return None}
+            let p=current_pivot?;
+            if !p.is_finite(){return None}
+            (n,Some(p),false)
+        },
+        _=>return None,
+    };
+    let aligned=xml::resolved_alignment(row,frame2,node,xml::standard_node("NPivot")?,
+        None,None,pivot,facing,facing,false,back,left,right,false,&xml::Tables::NativeOwnerAbsent)?;
+    aligned.translation.is_finite().then_some(aligned)
+}
+
+/// Apply the authored Align once to the working list. Preserve the two
+/// physical seed poses when the native +0x18 flag is set. Do not combine
+/// this translation with a second generic root-anchor correction.
+pub(crate) fn align_entry_frames(rule:&Rule,frames:&mut [Vec<Vec3>],flag18:bool,
+    source_node:Option<usize>,current_pivot:Option<Vec3>,facing:i32,left:f32,right:f32)
+    ->Option<crate::original_entry_alignment::Alignment>{
+    let plan=entry_alignment(rule,frames.get(2)?,source_node,current_pivot,facing,left,right)?;
+    crate::original_entry_alignment::translate_frames(frames,flag18,plan.translation);
+    Some(plan)
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -52,6 +98,57 @@ mod tests{
             assert_eq!(names(100.,false,false,gesture),["WallJump_50","WallJump_100"]);
             assert_eq!(names(150.,false,false,gesture),["WallJump_100","WallJump_200"]);
             assert_eq!(names(230.,false,false,gesture),["WallJump_200","WallJump_250"]);
+        }
+    }
+    #[test]fn source_wall_align_uses_rear_wall_for_both_facings(){
+        for r in rules().iter().filter(|r|r.name.starts_with("WallJump")){
+            for (facing,expected) in [(1,-300.),(-1,450.)]{
+                let plan=entry_alignment(r,&[],None,None,facing,-300.,450.).unwrap();
+                assert_eq!(plan.translation,Vec3::new(expected,0.,0.));
+            }
+        }
+    }
+    #[test]fn source_dash_align_uses_resolved_heel_and_current_pivot_in_xz(){
+        let mut frame=vec![Vec3::ZERO;67];
+        frame[30]=Vec3::new(12.,7.,3.);
+        frame[31]=Vec3::new(-8.,4.,5.);
+        let pivot=Vec3::new(20.,100.,9.);
+        for r in rules().iter().filter(|r|r.name.starts_with("WallDash")){
+            for (facing,node,expected) in [(1,30,Vec3::new(8.,0.,6.)),(-1,31,Vec3::new(28.,0.,4.))]{
+                assert_eq!(entry_alignment(r,&frame,Some(node),Some(pivot),facing,-300.,450.).unwrap().translation,expected);
+            }
+            assert!(entry_alignment(r,&frame,None,Some(pivot),1,-300.,450.).is_none());
+            assert!(entry_alignment(r,&frame,Some(18),Some(pivot),1,-300.,450.).is_none());
+            assert!(entry_alignment(r,&frame,Some(30),None,1,-300.,450.).is_none());
+        }
+    }
+    #[test]fn source_wall_align_preserves_seed_frames_and_y(){
+        let r=rules().iter().find(|r|r.name=="WallJump_50").unwrap();
+        let initial=Vec3::new(4.,8.,12.);
+        for flag18 in [true,false]{
+            let mut frames=vec![vec![initial;67];4];
+            let plan=align_entry_frames(r,&mut frames,flag18,None,None,1,-300.,450.).unwrap();
+            assert_eq!(plan.translation,Vec3::new(-300.,0.,0.));
+            for (i,frame) in frames.iter().enumerate(){
+                let expected=if flag18&&i<2{initial}else{initial+plan.translation};
+                assert!(frame.iter().all(|p|*p==expected));
+            }
+        }
+    }
+    #[test]fn original_wall_repulsion_flag_and_interval_records_survive_import(){
+        for r in rules(){
+            assert!(r.no_wall_repulsion);
+            let find=|name:&str|r.intervals.iter().find(|i|i.get("Name").or_else(||i.get("Type")).is_some_and(|s|s==name));
+            let evade=find("Evade").unwrap();
+            assert_eq!(evade.get("Type").map(String::as_str),Some("Invulnerable"));
+            assert_eq!(evade["End"].parse::<u32>().unwrap(),r.evade_end);
+            assert_eq!(find("SemiUninterrupt").unwrap()["End"],"4");
+            assert_eq!(find("Uninterrupt").unwrap()["Start"],"5");
+            let dash=r.name.starts_with("WallDash");
+            assert_eq!(find("Uninterrupt").unwrap()["End"],if dash{"13"}else{"33"});
+            for name in ["Block","Throwable"]{
+                assert_eq!(find(name).unwrap()["Start"],if dash{"14"}else{"34"});
+            }
         }
     }
     #[test]fn all_wall_rows_keep_source_priority_and_timing(){
