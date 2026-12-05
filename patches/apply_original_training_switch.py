@@ -3217,11 +3217,23 @@ fn source_titan_giant_sword(a:&Actor)->Option<bool>{
  if item.subtype.is_empty(){return None}
  Some(item.subtype=="TitanGiantSword")
 }
+/// Preserve the original Or predicate's three-valued result. Only a
+/// matching live source animation can establish membership; coarse
+/// Move::Fall and ragdoll presence do not prove CurrentAnimation.
+fn source_enemy_fall_or_physical(b:&Actor)->Option<bool>{
+ let state=physics::source_live_local_animation(b)?;
+ use crate::original_training_descriptors::source_flat_animation_membership;
+ match (source_flat_animation_membership(&state,"Fall"),source_flat_animation_membership(&state,"Physical")){
+  (Some(true),_)|(_,Some(true))=>Some(true),
+  (Some(false),Some(false))=>Some(false),
+  _=>None,
+ }
+}
 /// Evaluate the original down-kick competitors from a single physical
 /// event before admitting either of the already migrated live moves.
 /// The weapon lock is evaluated against the current active equipment,
 /// not the broad Rust weapon enum or the player's saved inventory.
-/// Inherited enemy Fall/Physical membership remains unresolved.
+/// Enemy membership uses the exact sampled original row and flat source templates.
 fn source_live_down_kick_selection(c:&Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library)
  ->crate::original_key_buffer::DownKickSelection{
  use crate::original_key_buffer::{AdvancedAttackContext,DownKickContext,DownKickSelection,source_down_kick_candidates,source_down_kick_selection};
@@ -3243,12 +3255,7 @@ fn source_live_down_kick_selection(c:&Controls,a:&Actor,b:&Actor,round:Option<bo
   d.is_finite().then_some(d)
  };
  let enemy_nodes_x=["NPivot","NTop","NKnee_1","NKnee_2","NHeel_1","NHeel_2"].map(distance);
- // A direct positive tag is evidence; absence of a local tag is not
- // evidence of absence of inherited membership. Far nodes can still
- // disprove SuckerKick irrespective of unknown enemy membership.
- let enemy_fall_or_physical=physics::source_live_local_animation(b)
-  .and_then(|state|(state.name=="Fall"||state.name=="Physical"||
-    state.tags.contains(&"Fall")||state.tags.contains(&"Physical")).then_some(true));
+ let enemy_fall_or_physical=source_enemy_fall_or_physical(b);
  let context=DownKickContext{
   local,titan_giant_sword:source_titan_giant_sword(a),
   enemy_pivot_x:enemy_nodes_x[0],enemy_nodes_x,enemy_fall_or_physical
@@ -3579,6 +3586,25 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_ne!(player_control_action(&mut c,&a,Some(&far),Some(true),&lib),Move::DoubleSweep);
    animate(&mut a,Move::Idle,&lib);
    assert_eq!(crate::combat_timing::double_sweep_clock_entry(&a,&lib),Some((old+1) as usize));
+  }
+ }
+ #[test]fn live_enemy_membership_never_uses_unsampled_animation_identity(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for sign in [1.,-1.]{
+   let mut b=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+   crate::equipment::equip(&mut b,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+   assert_eq!(source_enemy_fall_or_physical(&b),None);
+   for _ in 0..3{
+    animate(&mut b,Move::Idle,&lib);physics::prepare_event_step(&mut b,&lib);
+    physics::advance(&mut b,true,&lib);physics::capture(&mut b,&lib);
+   }
+   assert!(physics::source_live_local_animation(&b).is_some());
+   assert_ne!(source_enemy_fall_or_physical(&b),Some(true));
+   b.anim.set(Move::Fall);
+   assert_eq!(source_enemy_fall_or_physical(&b),None);
   }
  }
  #[test]fn titan_down_kick_lock_uses_exact_equipped_source_weapon_subtype(){
