@@ -6,7 +6,7 @@ on:
   # Explicit one-shot milestone request; ordinary source pushes do not build APKs.
   push:
     branches: [preview39-original-map]
-    paths: ['.github/workflows/original-training-integration.yml']
+    paths: ['.github/workflows/original-training-integration.yml', 'patches/apply_original_training_home.py', 'patches/apply_original_training_bag.py', 'patches/apply_original_training_switch.py']
   workflow_dispatch:
     inputs:
       release_tag:
@@ -537,6 +537,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_original_training_live.py"
+      - name: Verify responsive training touch anchor
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_training_home.py" --preflight
       - name: Activate live player in the original autumn Home scene
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
@@ -617,3 +621,21 @@ jobs:
           cargo test --lib
           echo 'Full source overlays and host unit tests completed; no APK packaging.' >> "$GITHUB_STEP_SUMMARY"
           df -h "$PWD" "$RUNNER_TEMP"
+
+      - name: Report actual integration source anchors on failure
+        if: failure() && steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib,base64,gzip
+          from pathlib import Path
+          for name in ("src/input.rs","src/ui.rs","src/core.rs","src/menu_preview.rs","src/original_dojo.rs","src/rendering.rs","src/lib.rs","src/ai.rs","src/animation.rs","src/equipment.rs","src/physics.rs","src/campaign.rs"):
+              p=Path(name)
+              if not p.is_file():continue
+              raw=p.read_bytes()
+              packed=base64.b64encode(gzip.compress(raw,mtime=0)).decode("ascii")
+              chunks=[packed[i:i+3000] for i in range(0,len(packed),3000)]
+              print("RF_INTEGRATION_SOURCE",name,hashlib.sha256(raw).hexdigest(),len(chunks))
+              for i,chunk in enumerate(chunks,1):print(f"RF_INTEGRATION_CHUNK {name} {i}/{len(chunks)} {chunk}")
+          PY

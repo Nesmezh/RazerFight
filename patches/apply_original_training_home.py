@@ -67,14 +67,11 @@ def input_patch(s):
     if !(session.active()||home)||!fight.ready||fight.vs_left>0||fight.cinematic.intro_age.is_some()||(home&&session.menu_open){*c=default();return;}""")
     # Keep Home touch capture limited to the controls that are displayed.
     # This leaves menu buttons and navigation free to receive their touches.
-    needle="if let Some(id)=layout.pick(t.position()/scale){"
-    if needle not in s:
-        # The responsive joystick overlay uses the same layout pick but may
-        # supply a pre-normalized coordinate expression.
-        m=list(re.finditer(r"if let Some\(id\)=layout\.pick\([^;\n]+\)\{",s))
-        if len(m)!=1:raise RuntimeError("Cannot locate unique touch capture")
-        needle=m[0].group()
-    return rep(s,needle,needle+"\n        if home&&!matches!(id,Id::Joystick|Id::Punch|Id::Kick){continue;}")
+    # The HUD overlay changes pick to pick_for. Use the existing guard
+    # shared by both versions, before joystick initialization or capture.
+    needle="if id==Id::Joystick&&c.touch_targets.values().any(|v|*v==Id::Joystick){continue;}"
+    return rep(s,needle,"if home&&!matches!(id,Id::Joystick|Id::Punch|Id::Kick){continue;}\n        "+needle)
+
     
 def ui(s):
     s=rep(s,"mut q:Query<&mut Visibility,(With<FightUi>,Without<Loading>)>",
@@ -175,7 +172,13 @@ def preflight():
     t=ast.parse((root/"apply_vs_boss.py").read_text(encoding="utf-8"))
     data=next(json.loads(ast.literal_eval(n.value.args[0])) for n in t.body if isinstance(n,ast.Assign) and any(isinstance(v,ast.Name) and v.id=="PATCHES" for v in n.targets))
     assert "tick_home_player" in core(endless_core(data["src/core.rs"]["content"]))
-    assert "home_player_active" in input_patch(data["src/input.rs"]["content"])
+    original=data["src/input.rs"]["content"]
+    assert "home_player_active" in input_patch(original)
+    # Exact aspect-aware rewrite from the original battle HUD overlay.
+    responsive=rep(original,"layout.pick(t.position()/scale)","layout.pick_for(t.position()/scale,scale.x/scale.y)")
+    patched=input_patch(responsive)
+    assert "layout.pick_for(t.position()/scale,scale.x/scale.y)" in patched
+    assert patched.index("if home&&!matches!(id")<patched.index("c.touch_targets.insert(t.id(),id);")
     assert "home_control" in ui(endless_ui(data["src/ui.rs"]["content"]))
     print("Home core/input/HUD anchor preflight passed against post-VS source; not a full Rust compile")
 

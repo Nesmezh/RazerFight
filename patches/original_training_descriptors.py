@@ -45,6 +45,15 @@ def extract(z):
         if base and base not in templates:raise ValueError("Missing source template "+base)
         node=templates.get(base) if base else None
     chain.reverse()
+    progress=read(z,"assets/sfml_data/mod/gamedata/CharacterProgress.xml","224d92b8a8429ef611436e37047cca936915dc9522926cafba7e73f148925c9c")
+    ids={p["attributes"]["Name"] for t in chain for c in t["children"] if c["tag"]=="Perks" for p in c["children"] if p["tag"]=="Perk"}
+    moves={}
+    for p in progress.iter("Perk"):
+        if p.get("Name") in ids and p.get("Move"):
+            name=p.get("Name");move=p.get("Move")
+            if name in moves and moves[name]!=move:raise ValueError("Conflicting perk move "+name)
+            moves[name]=move
+    if set(moves)!=ids:raise ValueError("Incomplete disciple move perk source")
     # Preserve the exact item types and model names, including BODY_KENJI.
     # An authored Body item can also be an Armor slot; do not infer layers
     # from ID prefixes or render an extra mesh without source slot evidence.
@@ -66,7 +75,7 @@ def extract(z):
                 refs.append({"rule":n.tag,"attribute":key,"id":val,"source_item":weapon_items[val]})
     return {"stage_sha256":STAGES_SHA,"item_sha256":ITEMS_SHA,
             "zone":record(zones[0]),"battle_attributes":dict(battle.attrib),
-            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,"disciple_templates":chain,
+            "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,"disciple_templates":chain,"disciple_perk_moves":moves,
             "explicit_weapon_references":refs,"disciple_source_items":visual_items,
             "limitations":["Weapon references alone do not prove eligibility or RNG. Preserve rule order, attributes, and nested branches."]}
 
@@ -357,6 +366,25 @@ mod final_slot_tests{
   }
  }
 }
+
+/// CharacterProgress.xml links each inherited move perk to an exact source
+/// move name. This table is not an animation scheduler.
+pub fn disciple_perk_move(name:&str)->Option<&'static str>{
+ DISCIPLE_PERK_MOVES.iter().find(|(id,_)|*id==name).map(|(_,m)|*m)
+}
+#[cfg(test)]
+mod move_perk_source_tests{
+ use super::*;
+ #[test]fn all_inherited_move_perks_have_exact_source_moves(){
+  let t=disciple_template().unwrap();
+  assert_eq!(t.perks.len(),5);
+  for (perk,source) in [("PERK_DOUBLE_SWEEP","DoubleSweep"),("PERK_DOUBLE_JUMP_KICK","DoubleJumpKick"),("PERK_TWO_FOOT_JUMP_KICK","TwoFootJumpKick"),("PERK_ELBOW_STRIKE","ElbowStrike"),("PERK_BACK_FLIP_KICK","BackFlipKick")]{
+   assert!(t.perks.iter().any(|v|v==perk));
+   assert_eq!(disciple_perk_move(perk),Some(source));
+  }
+  assert!(disciple_perk_move("UNKNOWN").is_none());
+ }
+}
 '''
 def write(z,dest,src=None):
     data=extract(z)
@@ -367,5 +395,6 @@ def write(z,dest,src=None):
         text+="pub static TRAINING_WEAPON_REFERENCES:&[(&str,&str,&str)]=&["+ ",".join("("+",".join(rust_string(r[k]) for k in ("rule","attribute","id"))+")" for r in data["explicit_weapon_references"])+"];\n"
         text+="pub static DISCIPLE_TEMPLATES:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["disciple_templates"])+"];\n"
         text+="pub static DISCIPLE_SOURCE_ITEMS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["disciple_source_items"])+"];\n"
+        text+="pub static DISCIPLE_PERK_MOVES:&[(&str,&str)]=&["+ ",".join("("+rust_string(k)+","+rust_string(v)+")" for k,v in data["disciple_perk_moves"].items())+"];\n"
         Path(src).write_text(text,encoding="utf-8")
     return data
