@@ -41,6 +41,18 @@ def core(s):
   if !session.active(){return}
  }
 '''+s[b:]
+ # Bag-only path shares the actual shot clock, but cannot run the ordinary
+ # collect_shots against the hidden actor. Keep controls gated until the
+ # authored child edge producer and Home rendering are connected.
+ s=rep(s," c.grab=false;c.ranged=false;c.magic=false;c.switch=false;c.restart=false;c.exit=false;",
+       " c.grab=false;c.switch=false;c.restart=false;c.exit=false;")
+ s=rep(s," if let Some(bag)=f.home_bag.as_mut(){combat::training_bag_contacts(a,bag,lib);let _=bag.step();}\n physics::capture(a,lib);",
+       """ if let Some(bag)=f.home_bag.as_mut(){combat::training_bag_contacts(a,bag,lib);}
+ physics::capture(a,lib);
+ // The actual shot clock runs at the same fixed tick as the live bag.
+ // No actor-target collision or damage/proc pass is entered here.
+ crate::special::tick_home_bag(f,c,lib);
+ if let Some(bag)=f.home_bag.as_mut(){let _=bag.step();}""")
  return s+r'''
 fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  content:&crate::content::Content,lib:&Library,mut target:crate::original_training_tick::HomeTarget){
@@ -129,6 +141,72 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  }
  if target==HomeTarget::Bag{
   f.home_bag=crate::original_physical_arena::bounds("autumn").and_then(|bounds|crate::original_training_bag::Bag::new_live(x,bounds,0.4,0.2,2));
+ }
+}
+'''
+def special(s):
+ # Anchors from exact special.rs emitted by host run 47511027915.
+ # Reuse the production launch and lifetime code; do not invent a
+ # second speed/radius/delay table or run damage on the hidden actor.
+ # Factor shared projectile lifecycle from normal combat, leaving its
+ # existing caller ordering and ordinary behavior unchanged.
+ s=rep(s," let actors=&f.actors;let mut teleport=Vec::new();let mut launch=Vec::new();",
+       " finish_shot_tick(f,None);\n}\nfn finish_shot_tick(f:&mut Fight,bag_target:Option<f32>){\n let actors=&f.actors;let mut teleport=Vec::new();let mut launch=Vec::new();")
+ s=rep(s,"next.x=actors[1-s.owner].x;next.previous_x=next.x;",
+       "next.x=bag_target.unwrap_or(actors[1-s.owner].x);next.previous_x=next.x;")
+ s=rep(s,"if s.delay==0&&s.style==\"teleport\"{teleport.push(s.owner);return false;}",
+       "if s.delay==0&&s.style==\"teleport\"{if bag_target.is_none(){teleport.push(s.owner);}return false;}")
+ # No extended controller may read a hidden Actor's position in Bag mode.
+ # Keep the existing visual sync for ordinary combat; for the isolated
+ # bag phase only non-extended graphs are eligible for this shared path.
+ s=rep(s,"pub fn advance_shots(f:&mut Fight,_first:bool,lib:&crate::assets::Library){let now=f.physics_ticks;",
+       "pub fn advance_shots(f:&mut Fight,_first:bool,lib:&crate::assets::Library){advance_shots_inner(f,lib,false)}\nfn advance_shots_inner(f:&mut Fight,lib:&crate::assets::Library,bag:bool){let now=f.physics_ticks;")
+ s=rep(s,"if s.magic{if let Some(global_age)=visual_age(s)", "if s.magic&&(!bag||!crate::magic_vfx_controller::extended_graph(&s.subtype)){if let Some(global_age)=visual_age(s)")
+ return s+r'''
+/// Existing source-backed cast/launch tables and reconstructed shot flight
+/// are kept distinct. This is deliberately not yet a playable Bag special
+/// controller: no resolved original child geometry/eligibility or Home
+/// projectile renderer has been connected, and UI input remains gated.
+/// A resolved shot inserted by the eventual producer advances in this
+/// isolated loop, never through collect_shots or apply_hit on actor 1.
+pub(crate) fn tick_home_bag(f:&mut Fight,c:&mut Controls,lib:&crate::assets::Library){
+ let _=std::mem::take(&mut c.magic);let _=std::mem::take(&mut c.ranged);
+ let Some(bag)=f.home_bag.as_ref()else{return;};
+ let target=bag.skeleton().nodes.iter().position(|n|n.name=="NPivot")
+  .and_then(|i|bag.body.current.get(i)).map(|p|p[0]).unwrap_or(bag.origin_x);
+ // Only already-created player shots, not AI or dummy actor projectiles.
+ f.shots.retain(|s|s.owner==0);
+ advance_shots_inner(f,lib,true);
+ finish_shot_tick(f,Some(target));
+}
+#[cfg(test)]
+mod home_bag_shot_clock_tests{
+ use super::*;
+ #[test]fn isolated_shot_lifetime_advances_without_actor_damage(){
+  use crate::assets::{ClipDb,Library};
+  let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let mut f=Fight::default();
+  f.home_bag=crate::original_training_bag::Bag::new_live(100.,[-900.,900.],0.4,0.2,2);
+  assert!(f.home_bag.is_some());
+  let mut c=Controls::default();c.magic=true;c.ranged=true;
+  let mut projectile=shot(0,&f.actors[0],100.,false,None);
+  projectile.delay=0;projectile.initial_delay=0;projectile.ttl=3;
+  projectile.x=0.;projectile.previous_x=0.;
+  let speed=projectile.speed;
+  f.shots.push(projectile);
+  let hp=f.actors[1].hp;
+  tick_home_bag(&mut f,&mut c,&lib);
+  assert!(!c.magic&&!c.ranged);
+  assert_eq!(f.shots.len(),1);
+  assert_eq!(f.shots[0].previous_x,0.);
+  assert_eq!(f.shots[0].x,speed);
+  assert_eq!(f.shots[0].ttl,2);
+  assert_eq!(f.shots[0].age,1);
+  tick_home_bag(&mut f,&mut c,&lib);
+  tick_home_bag(&mut f,&mut c,&lib);
+  assert!(f.shots.is_empty());
+  assert_eq!(f.actors[1].hp,hp);
  }
 }
 '''
@@ -641,7 +719,7 @@ pub(crate) fn audit_disciple_visual_slots(a:&Actor){
  }
 }
 '''
-PATCH={"src/profile.rs":profile,"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
+PATCH={"src/special.rs":special,"src/profile.rs":profile,"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 def apply(root):
  # The existing projectile/cast code is in the extracted offline source.
  # Record the current producer, geometry and lifetime interfaces for the
