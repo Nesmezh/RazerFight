@@ -197,6 +197,21 @@ pub struct KeyEvent {
     pub key:u8,
     pub snapshot:Snapshot,
 }
+/// Source Keys for ordinary double slash and forward super slash,
+/// verified by audit 47561431124. These are key candidates only;
+/// the actor/weapon/interval selector is not replaced by this function.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum PunchSequence { Double, ForwardSuper }
+pub fn source_punch_sequence(event:&KeyEvent,facing:i32)->Option<PunchSequence>{
+    if event.kind!=KeyEventKind::Pressed||event.key!=native_xml_key_id("Punch")
+        || !matches!(facing,1|-1){return None}
+    let matches=|keys:&[(&str,&str)]|
+        KeyCondition::from_xml_keys(keys,false).matches_context(&event.snapshot,false,facing,true);
+    if !matches(&[("Punch","Tap"),("Punch","Tap")]){return None}
+    if matches(&[("Punch","Tap"),("Punch","Tap"),("Forward","Hold")]){
+        Some(PunchSequence::ForwardSuper)
+    }else{Some(PunchSequence::Double)}
+}
 /// The original ThrowForward/ThrowThroughTheBack source XML contains
 /// Punch Tap + Forward Hold and Punch Tap + Back Hold alternatives
 /// (moves.xml SHA pinned in apply_original_stick.py). This is only
@@ -533,6 +548,36 @@ mod tests {
         assert_eq!(frozen.held,&[3,7]);
         assert!(b.press(7));
         assert_eq!(b.read_snapshot().recent,&[7]);
+    }
+    #[test]
+    fn source_punch_sequence_requires_two_accepted_taps_and_forward_hold(){
+        let mut h=NativeKeyHistory::default();
+        h.press_event(3);
+        let first=h.press_event(9).unwrap();
+        assert_eq!(source_punch_sequence(&first,1),None);
+        assert!(h.press_event(9).is_none());
+        h.release_event(9);
+        let second=h.press_event(9).unwrap();
+        assert_eq!(source_punch_sequence(&second,1),Some(PunchSequence::ForwardSuper));
+        assert_eq!(source_punch_sequence(&second,-1),Some(PunchSequence::Double));
+        assert_eq!(source_punch_sequence(&second,0),None);
+        h.release_event(3);
+        assert_eq!(source_punch_sequence(&second,1),Some(PunchSequence::ForwardSuper));
+        h.release_event(9);
+        for _ in 0..16{h.advance();}
+        let late=h.press_event(9).unwrap();
+        assert_eq!(source_punch_sequence(&late,1),None);
+    }
+    #[test]
+    fn source_punch_sequence_is_not_a_release_or_other_button(){
+        let snapshot=Snapshot{recent:vec![9,9],held:vec![7],..Snapshot::default()};
+        let mut e=KeyEvent{kind:KeyEventKind::Pressed,key:9,snapshot};
+        assert_eq!(source_punch_sequence(&e,-1),Some(PunchSequence::ForwardSuper));
+        assert_eq!(source_punch_sequence(&e,1),Some(PunchSequence::Double));
+        e.kind=KeyEventKind::Released;
+        assert_eq!(source_punch_sequence(&e,-1),None);
+        e.kind=KeyEventKind::Pressed;e.key=10;
+        assert_eq!(source_punch_sequence(&e,-1),None);
     }
     #[test]
     fn source_throw_gate_uses_event_time_punch_and_horizontal_hold(){

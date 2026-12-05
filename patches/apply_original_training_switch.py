@@ -1681,7 +1681,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
@@ -1740,7 +1740,19 @@ def flip_input(s):
       &&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){
       c.grab=true;
     }
+    if !c.double||keys.just_pressed(KeyCode::KeyL){c.native_punch_sequence=None;}
+    if matches!(facing,1.0|-1.0){
+      for event in &combat_events{
+        if let Some(sequence)=crate::original_key_buffer::source_punch_sequence(event,facing as i32){
+          c.native_punch_sequence=Some(sequence);c.double=true;
+        }
+      }
+    }
     c.since_punch=(c.since_punch+real.delta_secs()).min(1.);''')
+ # Keep legacy keyboard L/O shortcuts, but remove the approximate timer
+ # as a source of physical Punch double commands.
+ s=rep(s,"if c.punch&&!c.last_punch{if c.has_punched&&c.since_punch<0.3{c.double=true;}c.has_punched=true;c.since_punch=0.;}","if c.punch&&!c.last_punch{c.has_punched=true;c.since_punch=0.;}")
+ s=rep(s,"else if self.double{if forward{Move::Super}else{Move::Double}}","else if self.double{match self.native_punch_sequence{Some(crate::original_key_buffer::PunchSequence::ForwardSuper)=>Move::Super,Some(crate::original_key_buffer::PunchSequence::Double)=>Move::Double,None=>if forward{Move::Super}else{Move::Double}}}")
  return s+r'''
 /// Feed physical combat-button edges into the same history as Stick.
 fn feed_combat_history(c:&mut Controls,down:[bool;4])->Vec<crate::original_key_buffer::KeyEvent>{
@@ -1894,6 +1906,20 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   }
   for sector in [Neutral,Up,Down,Left,Right]{assert_eq!(source_diagonal_tap(sector,1.),None);}
   assert_eq!(source_diagonal_tap(UpRight,0.),None);
+ }
+ #[test]fn native_punch_sequence_latch_does_not_reinterpret_later_direction(){
+  use crate::original_key_buffer::PunchSequence;
+  let mut c=Controls::default();c.double=true;
+  c.native_punch_sequence=Some(PunchSequence::Double);
+  c.right=true;
+  assert_eq!(c.action(1.),Move::Double);
+  c.native_punch_sequence=Some(PunchSequence::ForwardSuper);
+  c.right=false;
+  assert_eq!(c.action(1.),Move::Super);
+  c.double=false;
+  assert_eq!(c.action(1.),Move::Idle);
+  c.double=true;c.native_punch_sequence=None;c.right=true;
+  assert_eq!(c.action(1.),Move::Super); // explicit legacy shortcut
  }
  #[test]fn diagonal_tap_dispatch_preserves_original_attack_priority(){
   let mut c=Controls::default();c.roll_tap=Some(Move::FrontFlip);
@@ -3884,6 +3910,9 @@ def apply(root):
  # These two existing tap-consumption points are mutually exclusive.
  assert out["src/core.rs"].count("c.roll_tap=None;")==2
  out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;let _=c.stick_history.advance();")
+ # Clear the event-time variant at every existing double-command consumer.
+ assert "c.double=false;" in out["src/core.rs"]
+ out["src/core.rs"]=out["src/core.rs"].replace("c.double=false;","c.double=false;c.native_punch_sequence=None;")
  out["src/physics.rs"]=wall_intervals_physics(wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))))
  out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
