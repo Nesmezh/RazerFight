@@ -65,7 +65,13 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
    })
  }else{None};
  let template=if target==HomeTarget::Rival{crate::original_training_descriptors::disciple_template()}else{None};
- if target==HomeTarget::Rival&&(gear.is_none()||template.is_none()){target=HomeTarget::Bag;}
+ let final_items=gear.as_ref().zip(template.as_ref()).and_then(|(g,t)|{
+  crate::original_training_descriptors::final_disciple_items(t,g,|id|match content.item(id)?.kind.as_str(){
+   "Weapon"=>Some("Weapon"),"Armor"=>Some("Armor"),"Helm"=>Some("Helm"),
+   "Ranged"=>Some("Ranged"),"Magic"=>Some("Magic"),"Skeleton"=>Some("Skeleton"),_=>None
+  })
+ });
+ if target==HomeTarget::Rival&&final_items.is_none(){target=HomeTarget::Bag;}
  // Reset transient attack/throw/projectile state with the same round
  // initializer, but only on a temporary session: never save a win or
  // navigate out of Home. Preserve the player's horizontal position.
@@ -79,13 +85,11 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  f.actors[1].x=x;f.actors[1].facing=-f.actors[0].facing;
  f.actors[1].dummy=target==HomeTarget::Bag;
  if target==HomeTarget::Rival{
-  if let (Some(gear),Some(template))=(gear,template){
+  if let (Some(gear),Some(template),Some(items))=(gear,template,final_items){
    last=gear.weapon.clone();
-   // Existing damage loader combines authored warrior attributes and
-   // final equipment. Keep the template body and skeleton records intact
-   // in the Warrior descriptor; separate body render binding remains open.
-   let mut items=template.items;
-   items.extend([gear.weapon.clone(),gear.armor.clone(),gear.helm.clone(),gear.ranged.clone(),gear.magic.clone()]);
+   // BODY_KENJI and ARMOR_KENDO are both Armor in list.xml; the
+   // final EquipItem replaces the slot with ARMOR_SENSEI_KENDO.
+   // Preserve the template skeleton; no duplicate body/head mesh.
    let warrior=crate::content::Warrior{attrs:template.attrs,items};
    if let Some(tactic)=warrior.attrs.get("Tactic"){f.ai.configure(tactic,rng);}
    let a=&mut f.actors[1];
@@ -96,8 +100,6 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
    a.magic=crate::enchant::magic(&a.magic_id).is_some();
    a.damage_stats=crate::damage::enemy(&warrior,content);
    // Confirm fixed source visual slots use the original item/model mapping.
-   // Do not invent a separate BODY_KENJI layer: slot type and native
-   // model composition must decide that in a later verified renderer pass.
    crate::equipment::audit_disciple_visual_slots(a);
    for id in [&a.weapon_id,&a.armor_id,&a.helm_id,&a.ranged_id,&a.magic_id]{
     a.enchants.extend(crate::enchant::for_item(id,None,false));

@@ -189,6 +189,19 @@ def main():
         (a.out/"original_training_disciple_template.json").write_text(json.dumps(template_records,ensure_ascii=True,indent=2),encoding="utf-8")
         print("DOJO_DISCIPLE_TEMPLATE",json.dumps(template_records,ensure_ascii=True))
         descriptors=write_descriptors(z,a.out)
+        perk_ids={p["attributes"]["Name"] for t in descriptors["disciple_templates"] for c in t["children"] if c["tag"]=="Perks" for p in c["children"] if p["tag"]=="Perk"}
+        perk_records=[]
+        for path in z.namelist():
+            if not path.lower().endswith((".xml",".zml")):continue
+            raw=z.read(path)
+            if not any(id.encode() in raw for id in perk_ids):continue
+            try:tree=ET.fromstring(raw)
+            except ET.ParseError:continue
+            for node in tree.iter():
+                if node.get("Name") in perk_ids:
+                    perk_records.append({"path":path,"sha256":sha(raw),"tag":node.tag,"xml":ET.tostring(node,encoding="unicode")})
+        (a.out/"original_training_disciple_perks.json").write_text(json.dumps(perk_records,ensure_ascii=True,indent=2),encoding="utf-8")
+        print("DOJO_DISCIPLE_PERK_DEFINITIONS",json.dumps(perk_records,ensure_ascii=True))
         print("DOJO_DISCIPLE_VISUAL_ITEMS",json.dumps(descriptors["disciple_source_items"],ensure_ascii=True))
         print("DOJO_DISCIPLE_INHERITANCE",json.dumps(descriptors["disciple_templates"],ensure_ascii=True))
         print("DOJO_TRAINING_FIGHTS",json.dumps(descriptors["fights"],ensure_ascii=True))

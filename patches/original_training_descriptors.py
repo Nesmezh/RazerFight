@@ -318,6 +318,45 @@ mod native_merge_tests{
   assert_eq!(training_stage_id(true).as_deref(),Some("Punchbag|Training|2"));
  }
 }
+
+/// Reduce the template and equipment rule records to one item per slot.
+/// The source catalog, not the item's ID prefix, determines its type.
+/// Replacing a slot retains its original position in the participant list.
+pub fn final_disciple_items(template:&DiscipleTemplate,gear:&DiscipleEquipment,
+ mut kind:impl FnMut(&str)->Option<&'static str>)->Option<Vec<String>>{
+ let mut slots:Vec<(&str,String)>=Vec::new();
+ for id in template.items.iter().map(String::as_str).chain([
+  gear.weapon.as_str(),gear.armor.as_str(),gear.helm.as_str(),
+  gear.ranged.as_str(),gear.magic.as_str()
+ ]){
+  let ty=kind(id).or_else(||disciple_source_item(id)?.attr("Type"))?;
+  if let Some((_,existing))=slots.iter_mut().find(|(k,_)|*k==ty){*existing=id.to_owned();}
+  else{slots.push((ty,id.to_owned()));}
+ }
+ Some(slots.into_iter().map(|(_,id)|id).collect())
+}
+#[cfg(test)]
+mod final_slot_tests{
+ use super::*;
+ #[test]fn source_armor_slot_replaces_both_old_body_and_armor(){
+  let t=disciple_template().unwrap();
+  let gear=disciple_equipment(|id|disciple_source_item(id)?.attr("Type"),|_|None).unwrap();
+  let ids=final_disciple_items(&t,&gear,|id|disciple_source_item(id)?.attr("Type")).unwrap();
+  assert!(ids.contains(&"ARMOR_SENSEI_KENDO".into()));
+  assert!(ids.contains(&"HEAD_KENJI".into()));
+  assert!(ids.contains(&"Skeleton".into()));
+  for obsolete in ["BODY_KENJI","ARMOR_KENDO","HEAD_DISCIPLE"]{
+   assert!(!ids.iter().any(|id|id==obsolete));
+  }
+  assert_eq!(ids.len(),6);
+ }
+ #[test]fn fixed_gear_uses_exact_catalog_models(){
+  for (id,kind,model) in [("BODY_KENJI","Armor","mdl_body_kenji"),("ARMOR_SENSEI_KENDO","Armor","mdl_armor_kendo"),("HEAD_KENJI","Helm","mdl_head_kenji")]{
+   let row=disciple_source_item(id).unwrap();
+   assert_eq!(row.attr("Type"),Some(kind));assert_eq!(row.attr("Model"),Some(model));
+  }
+ }
+}
 '''
 def write(z,dest,src=None):
     data=extract(z)
