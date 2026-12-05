@@ -215,6 +215,12 @@ def special_trace(n,methods):
         0x33f096c:"offset branch scalar getter",
         0x32b6434:"native ordered model node list getter",
         0x339a634:"sample stride divisor getter",
+        0x347d140:"interval interpolation count getter",
+        0x349b1bc:"native working frame selector",
+        0x2fd6428:"native interpolation capacity setup",
+        0x2fd63bc:"native three-frame interpolation producer",
+        0x2fa66b4:"special offset node position decode",
+        0x2fa625c:"special offset node position encode",
     }
     # Recheck the exact BL/B edges recovered from the original audit.
     # ARM64 direct branches use a signed 26-bit PC-relative displacement.
@@ -226,6 +232,15 @@ def special_trace(n,methods):
         0x3481bac:0x3480b34,0x348086c:0x33f096c,
         0x348087c:0x348092c,0x3480798:0x32b6434,
         0x34808dc:0x339a634,
+        # Verified in successful APK audit 47518949312: three working
+        # frame lists enter the actual per-node interpolation producer.
+        0x347cfc0:0x339a634,0x347cfdc:0x347d140,
+        0x347cffc:0x349b1bc,0x347d01c:0x349b1bc,
+        0x347d03c:0x349b1bc,0x347d060:0x2fd6428,
+        0x347d10c:0x2fd63bc,0x3480988:0x32b6434,
+        0x3480a34:0x2fa66b4,0x3480a4c:0x33f096c,
+        0x3480a64:0x3e1f150,0x3480a94:0x2fa625c,
+        0x3480aa4:0x3321460,
     }
     verified_handoff=[]
     for pc,target in handoff_edges.items():
@@ -274,7 +289,51 @@ def special_trace(n,methods):
         frontier_handoff=set(sorted(following-seen_handoff)[:40])
     if not set(handoff_roots).issubset({int(row["address"],16) for row in handoff_regions}):
         raise ValueError("missing projectile handoff root")
+    # Pin the complete native interval setup, predicate, list getter
+    # and rotation branch to the windows verified by audit 47518949312.
+    handoff_pins={
+        0x347cf30:"94c402af71ea2649098d80c304cd4fa134ae7695010ffaac38c188c34c8495a8",
+        0x347d164:"f83e6b6776c2c42abc94e85f585f0ba374da2a4c7d5674788fa358c46c201041",
+        0x32b6434:"39dbaa7a2463c3b0f1edd00dd3a1df26d3e0676707ed5727f29d04815c27d414",
+        0x348092c:"8ffe9cf217adca37a5e35a0412e5c21f16cb8448adb9e9514609a350bfc1bc16",
+    }
+    by_address={int(row["address"],16):row for row in handoff_regions}
+    for address,digest in handoff_pins.items():
+        if by_address[address]["sha256"]!=digest:
+            raise ValueError(f"projectile handoff window changed at {address:#x}")
+    # Getter loads [model+0x10]+0x28; this is not the XML node array.
+    # Record concrete callers and all direct field accesses in the getter
+    # owner's methods. These are candidate accesses, not inferred writes
+    # to the same object. Capture exact callsite context for later tracing.
+    ordered_getter=by_address[0x32b6434]
+    for instruction in ("0x32b6438: ldr x8, [x0, #0x10]",
+                        "0x32b6440: ldr x0, [x8, #0x28]"):
+        if instruction not in ordered_getter["assembly"]:
+            raise ValueError("native ordered node list getter changed")
+    ordered_callers=[]
+    for call in n.callers({0x32b6434}):
+        pc=int(call["pc"],16)
+        i=bisect.bisect_right(starts,pc)-1
+        if i<0 or i+1>=len(starts):continue
+        owner=starts[i]
+        lo=max(owner,pc-0x40)
+        hi=min(starts[i+1],pc+0x24)
+        try:
+            context=n.region(lo,"native ordered node list callsite",hi-lo)
+        except ValueError:
+            context=None
+        ordered_callers.append({"call":call,"owner":hex(owner),
+            "metadata":index[owner],"context":context})
+    # 0x34809e0 loads this exact scalar before the sin/cos helper call.
+    # Record the bytes, not a guessed degrees-to-radians constant.
+    import struct
+    rotation_raw=n.read(0xc66cd8,4,False)
+    rotation_constant={"address":"0xc66cd8","bytes":rotation_raw.hex(),
+        "float32":struct.unpack("<f",rotation_raw)[0]}
     import json
+    print("DOJO_PROJECTILE_ROTATION_CONSTANT",json.dumps(rotation_constant,allow_nan=False),flush=True)
+    for row in ordered_callers:
+        print("DOJO_PROJECTILE_ORDER_CALLER",json.dumps(row,ensure_ascii=True),flush=True)
     for row in handoff_regions:
         if row["depth"]==0 or row["buffer_field_write_candidates"]:
             print("DOJO_PROJECTILE_HANDOFF",json.dumps(row,ensure_ascii=True),flush=True)
@@ -299,5 +358,6 @@ def special_trace(n,methods):
     print("DOJO_SPECIAL_DISPATCH",len(dojo_regions),"scene methods;",len(special_regions),"direct special callers;",len(chain_regions),"chain methods",flush=True)
     return {"projectile_animation":{"roots":animation_regions,"calls":animation_calls,"caller_regions":animation_callers,"exact_call_sites":animation_sites,
         "handoff_regions":handoff_regions,"verified_handoff_edges":verified_handoff,
+        "ordered_node_list_callers":ordered_callers,"rotation_constant":rotation_constant,
         "limitations":["Native ordered node list, child-specific dispatch and active interval must be resolved from actual callers; candidate windows are not proof of execution."]},"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"edge_parser":edge_parser,"producer_regions":producer_regions,"producer_callers":producer_callers,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
         "Direct branches only. Indirect dispatch, special target eligibility and event execution remain unproven."]}
