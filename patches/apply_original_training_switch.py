@@ -2184,6 +2184,32 @@ def assets(s):
 #[cfg(test)]
 mod original_disciple_runtime_clip_tests{
  use super::*;
+ #[test]fn itu_original_fighter_frames_retain_every_authored_node(){
+  let report:serde_json::Value=serde_json::from_str(include_str!("../assets/data/itu_original_clips.json")).unwrap();
+  let clips=report["clips"].as_object().unwrap();
+  let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  let mut base_count=0;
+  for (name,row) in clips{
+   let n=row["nodes"].as_u64().unwrap() as usize;
+   let count=row["frames"].as_u64().unwrap() as usize;
+   if n<67{continue;}
+   if n==75{base_count+=1;}
+   assert_eq!(crate::original_absolute_pose::frame_count(name),Some(count),"{name}");
+   let clip=&db.clips[name];
+   assert_eq!(clip.frames.len(),count);
+   for (i,f) in clip.frames.iter().enumerate(){
+    let (_,raw)=crate::original_absolute_pose::raw_frame(name,i).unwrap();
+    assert_eq!(raw.len(),n,"{name} frame {i}");
+    assert_eq!(f.points.len(),n);
+    for (p,r) in f.points.iter().zip(&raw){
+     assert!((p[0]-(r.x-raw[18].x)).abs()<0.001);
+     assert!((p[1]+r.y).abs()<0.001);
+    }
+   }
+  }
+  assert!(base_count>=10,"missing baseline Itu frames");
+ }
+
  #[test]fn source_attack_and_flip_clips_are_present_in_runtime_catalogue(){
   let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
   for key in ["double_sweep","double_jump_kick","two_foot_jump_kick","elbow_strike","back_flip_kick","front_flip","back_flip"]{

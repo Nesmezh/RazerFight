@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Import only byte-verified Itu source clips from the supplied ITU_ANIMS bundle.
+
+The uploaded bundle is identified by its exact SHA-256; a differently packed
+original APK bundle is accepted only when each TextAsset matches its pinned
+payload SHA-256. Never map the extra eight coordinates to guessed bone names.
+The five-node collision controller is deliberately separate from fighter poses.
+"""
+import hashlib,json,math,os,struct,zipfile
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+PACK_SHA="a501cc24768844f299b17ec55a3f233fc1f9fd7eb0f92a8a510eab2b4ad009a8"
+PACK_SIZE=1440758
+XML_SHA="9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
+# Captured from the actual ITU PACK.zip TextAsset payloads, not filenames alone.
+EXPECTED={
+"collision_box_trigger":(11,5,"c96d8eb749efc40dfca443de25a6147f0a57ce39609314467c7783031ccadd95"),
+"hoaxen_ability_hit":(71,67,"5d6e3a07f6679c6856ac069e4769b9ced0b78a7619207e44edd49aa1310f1c15"),
+"laido_katana_basic_slash_1":(52,75,"4c5868a8a6a84458bee3a9760438820e3aade8ab617e368b11791928f9d139bf"),
+"laido_katana_basic_slash_3":(87,75,"e50d3798bf65adb4ba7d27acca7ed72ad3f2847e5168e1d857523f0b5c2449dc"),
+"laido_katana_concentrate":(67,75,"576c19f4d77dd93d9107ed1b775cd0150d538bb6fb7ab779168f4dd9c0aa76bf"),
+"laido_katana_heavy_slash":(52,75,"3f480a2aa69ccfcb309d4ad1dd82ada51ba494f5bb476e17d8544135f7354d2c"),
+"laido_katana_idle":(102,75,"e44028fce8b6ea4586731abe60c6997fd447911fd5e91580f463eac025924085"),
+"laido_katana_low_slash_2":(78,75,"6b4ba7f500e06ef6e2f981c12493cb92bfe8809756464c7cda22cf986649a103"),
+"laido_katana_sf3_front_shadow_space_slash":(132,75,"72a73ac5a98ee266bbaae63751d164b117db7853b2531e647ecb71729a92bea6"),
+"laido_katana_sf3_shadow_back_1":(67,75,"b0ebc516add12aac35f4202fd7de3de11bdc936234f9b874a3c03b8f0bf95861"),
+"laido_katana_sf3_shadow_back_2":(107,75,"bf09829edb4f0bf7806518ad9dd461beeb05705ce41f23dc78df47d86acf328b"),
+"laido_katana_sf3_shadow_back_hit":(65,67,"19dfaddfb21d99937dd032a541ca87f49da7df079f520810271998a8b0765b22"),
+"laido_katana_space_cuts":(145,75,"427ac132ed0d4eb3e1d9731845d7d777d4ef2a0750ae766db1b61ecff71497ee"),
+"laido_katana_spacetime_slash":(82,75,"2f84b11cb733aaf1fb17d60e9e905c1b723c243812bf7edc223a9f773af3bede"),
+"laido_katana_spinning_slash_1":(55,75,"ab8a599fe70c34caac7b53697f6c7933ac350957603405099eca61e60c293619"),
+"laido_katana_spinning_slash_2":(100,75,"43d95c2cb0845529c02c5b51dd4f43de06e4257b999f9cf05002664a3086bc7c"),
+"laido_katana_spinnish_slash_hit_sf3":(70,67,"4f3ece80a06a0cd4a9e8271aae569f56f65bb41d4a4ef8162a1429965b53f1fc"),
+"laido_katana_stance_e":(96,75,"35c16baca11fdc91a9d92a70d7d2da04d8abdebcd5e13cdab98a8cf63db04a49"),
+"laido_katana_stance_e_idle":(73,75,"71e599b78880c1332ba36d3e1a3da4c82c66688e32ddacd3d6fe3b7f372ff7fa"),
+"laido_katana_step_back":(23,75,"5802a4e6f492c79a43f5b923d71993db20e20801a0c1bb28286ad1132b716275"),
+"laido_katana_step_forward":(23,75,"31b2a7d25525837ad727f88fcdba421d7b38d17aa70713d3f7cb2b36e0823fd5"),
+"laido_katana_super_slash_4":(121,75,"b9ce9d2b25d059e89dbab9d177492c7a6bdb22536739cdb6c8b3c3f7a086b282"),
+"laido_katana_upper_slash":(59,75,"3d01bb8886db3caefa27ead98fe0886ae6fdf20f6a42ee4c67b4cbdb06038c71"),
+"laido_katana_win_e":(144,75,"a3f7d083e40a68eb98fa51dc0a5b429031281bb4eaf2581e0b2b53ba8e1809ea"),
+}
+BASE={"laido_katana_"+s for s in ("basic_slash_1","basic_slash_3","heavy_slash","idle","low_slash_2","spinning_slash_1","step_back","step_forward","super_slash_4","upper_slash")}
+assert len(EXPECTED)==24 and sum(v[1]==75 for v in EXPECTED.values())==20
+def sha(data):return hashlib.sha256(data).hexdigest()
+def read(path):return json.loads(path.read_text(encoding="utf-8"))
+def save(path,data):path.write_text(json.dumps(data,separators=(",",":"),allow_nan=False),encoding="utf-8")
+def parse(name,b):
+    count,nodes,digest=EXPECTED[name]
+    if sha(b)!=digest:raise ValueError("unverified Itu payload "+name)
+    assert struct.unpack_from("<I",b)[0]==count
+    off=4; frames=[]; points=[]; roots=[]; depth=bytearray()
+    for _ in range(count):
+        marker,n=struct.unpack_from("<BI",b,off);off+=5
+        assert marker in range(6) and n==nodes and off+n*12<=len(b),name
+        p=list(struct.iter_unpack("<fff",b[off:off+n*12]))
+        assert all(math.isfinite(x) for v in p for x in v),name
+        if n>=67:
+            roots.append(p[18][0])
+            frames.append([marker,n,*struct.unpack_from("<III",b,off+18*12)])
+            points.append([[x-p[18][0],y] for x,y,z in p])
+            for i in range(67):depth.extend(b[off+i*12+8:off+i*12+12])
+        off+=n*12
+    assert off==len(b) or b[off:]==b"\1",name
+    return frames,points,roots,bytes(depth)
+
+def bundle_assets(blob):
+    # This UnityFS v8 bundle has compressed block info at the end (0x80).
+    # Decode just its storage blocks, then match the exact length-prefixed
+    # TextAsset name and payload hash. False textual hits cannot be accepted.
+    import lz4.block
+    assert blob.startswith(b"UnityFS\0") and struct.unpack_from(">I",blob,8)[0] in (6,7,8)
+    version=struct.unpack_from(">I",blob,8)[0]
+    off=12
+    for _ in range(2):off=blob.index(b"\0",off)+1
+    size,compressed,uncompressed,flags=struct.unpack_from(">QIII",blob,off);off+=20
+    assert size==len(blob) and 0<compressed<=size and 20<=uncompressed<=1_000_000
+    if version>=7:off=(off+15)&~15
+    def inflate(b,n,kind):
+        if kind==0:assert len(b)==n;return b
+        if kind in (2,3):return lz4.block.decompress(b,uncompressed_size=n)
+        if kind==1:
+            import lzma
+            out=lzma.decompress(b)
+            assert len(out)==n
+            return out
+        raise ValueError("unsupported UnityFS compression "+str(kind))
+    info_start=size-compressed if flags&0x80 else off
+    info=inflate(blob[info_start:info_start+compressed],uncompressed,flags&63)
+    if not flags&0x80:off+=compressed
+    if flags&0x200:off=(off+15)&~15
+    block_count=struct.unpack_from(">I",info,16)[0]
+    assert 0<block_count<=10000
+    p=20;storage=bytearray()
+    for _ in range(block_count):
+        n,c,f=struct.unpack_from(">IIH",info,p);p+=10
+        assert n<=64*1024*1024 and c<=len(blob)-off
+        storage.extend(inflate(blob[off:off+c],n,f&63));off+=c
+    lower=bytes(storage).lower()
+    result={}
+    for name in EXPECTED:
+        needle=name.encode("ascii");start=0
+        while True:
+            i=lower.find(needle,start)
+            if i<0:break
+            start=i+len(needle)
+            if i<4 or i%4 or struct.unpack_from("<I",storage,i-4)[0]!=len(needle):continue
+            j=(start+3)&~3
+            if j+4>len(storage):continue
+            n=struct.unpack_from("<I",storage,j)[0]
+            if j+4+n>len(storage):continue
+            payload=bytes(storage[j+4:j+4+n])
+            if sha(payload)==EXPECTED[name][2]:
+                parse(name,payload)
+                result[name]=payload
+    return result
+
+def collect(root,raw):
+    found={};sources={};errors=[];bundles=[]
+    def accept(name,data,source):
+        if name in EXPECTED and sha(data)==EXPECTED[name][2]:
+            parse(name,data);found[name]=data;sources[name]=source
+    def bundle(data,source,strict=False):
+        if strict and sha(data)!=PACK_SHA:raise ValueError("supplied ITU_ANIMS identity changed")
+        try:
+            rows=bundle_assets(data)
+            bundles.append({"source":source,"sha256":sha(data),"matching_clips":len(rows)})
+            for name,b in rows.items():accept(name,b,source+":"+name)
+        except (ValueError,AssertionError,struct.error,ImportError,RuntimeError) as err:
+            errors.append({"source":source,"error":str(err)[:250]})
+            if strict:raise
+    provided=os.environ.get("RF_ITU_PACK")
+    if provided:
+        p=Path(provided)
+        if zipfile.is_zipfile(p):
+            with zipfile.ZipFile(p) as z:
+                names=[n for n in z.namelist() if Path(n).name.casefold()=="itu_anims"]
+                assert len(names)==1,names
+                bundle(z.read(names[0]),str(p)+":"+names[0],True)
+        else:bundle(p.read_bytes(),str(p),True)
+        assert set(found)==set(EXPECTED),"supplied pack incomplete"
+    for name in EXPECTED:
+        if name in found:continue
+        row=raw.get(name,{})
+        paths=[root/row["source"]] if row.get("source") else []
+        names=[name]
+        if name.endswith("_e"):names.append(name[:-1]+"E")
+        if name.endswith("_e_idle"):names.append(name.replace("_e_idle","_E_idle"))
+        for folder in ("equipment","reactions","boss191","clips"):
+            paths.extend(root/"source_data"/folder/(n+".bytes") for n in names)
+        for p in paths:
+            if p.is_file():accept(name,p.read_bytes(),str(p.relative_to(root)))
+            if name in found:break
+    apk=Path(os.environ.get("RF_ORIGINAL_APK",""))
+    apks=[apk] if apk.is_file() else list(apk.glob("*.apk")) if apk.is_dir() else []
+    if len(apks)==1 and len(found)!=len(EXPECTED):
+        with zipfile.ZipFile(apks[0]) as z:
+            # Use named bundle or exact uploaded size, plus existing catalogue
+            # entries for these particular TextAssets. Never crawl all bundles.
+            members={i.filename:i for i in z.infolist() if not i.is_dir()}
+            candidates={n for n,i in members.items() if Path(n).name.casefold()=="itu_anims" or i.file_size==PACK_SIZE}
+            catalog=root/"analysis/bundle_catalog.json"
+            if catalog.is_file():
+                for row in read(catalog):
+                    if any(Path(str(a.get("name",""))).stem.casefold() in EXPECTED for a in row.get("text_assets",[])):
+                        if row.get("name") in members:candidates.add(row["name"])
+            for n in sorted(candidates):
+                if len(found)==len(EXPECTED):break
+                data=z.read(n)
+                if data.startswith(b"UnityFS\0"):bundle(data,n)
+            for n in members:
+                name=Path(n).stem.casefold()
+                if name in EXPECTED and name not in found:accept(name,z.read(n),n)
+    return found,sources,errors,bundles
+
+def import_itu(root):
+    root=Path(root)
+    raw_path=root/"analysis/native_transition_raw_frames.json"
+    depth_path=root/"assets/equipment/ragdoll.json"
+    depth_bin=root/"assets/equipment/ragdoll_depth.bin"
+    clips_path=root/"assets/fight/clips.json"
+    phys_path=root/"assets/equipment/physics.json"
+    raw=read(raw_path);rd=read(depth_path);depth=rd["depth"];zdata=bytearray(depth_bin.read_bytes())
+    clips=read(clips_path);phys=read(phys_path)
+    found,sources,errors,bundles=collect(root,raw)
+    assert BASE<=set(found),("ten known base clips no longer match",sorted(BASE-set(found)))
+    moves_bytes=(root/"source_data/config/animations/moves.xml").read_bytes()
+    assert sha(moves_bytes)==XML_SHA
+    source_moves={}
+    for m in ET.fromstring(moves_bytes).find("Moves"):
+        name=Path(m.get("FileName","")).stem.casefold()
+        if name in EXPECTED:
+            source_moves.setdefault(name,[]).append(m.get("Name") or m.get("name"))
+    out=root/"analysis/itu_raw";out.mkdir(parents=True,exist_ok=True)
+    data_dir=root/"assets/data";data_dir.mkdir(parents=True,exist_ok=True)
+    report={};child_payload=bytearray()
+    for name,b in sorted(found.items()):
+        frames,points,roots,z=parse(name,b)
+        count,nodes,digest=EXPECTED[name]
+        report[name]={"sha256":digest,"frames":count,"nodes":nodes,"source":sources[name],
+                      "source_moves":source_moves.get(name,[])}
+        path=out/(name+".bin");path.write_bytes(b)
+        if nodes<67:
+            report[name]["child_offset"]=len(child_payload)
+            report[name]["child_bytes"]=len(b)
+            child_payload.extend(b)
+            continue
+        if name in raw:
+            assert raw[name]["sha256"]==digest and raw[name]["frames"]==frames,(name,"raw index conflict")
+        raw[name]={"source":path.relative_to(root).as_posix(),"sha256":digest,"frames":frames}
+        if name in depth:
+            row=depth[name];off=row["offset"]
+            assert row["frames"]==count and zdata[off:off+len(z)]==z,(name,"depth conflict")
+        else:
+            depth[name]={"frames":count,"offset":len(zdata)};zdata.extend(z)
+        if name in phys["tracks"]:assert phys["tracks"][name]==roots,(name,"root conflict")
+        phys["tracks"][name]=roots
+        if name in clips["clips"]:
+            existing=clips["clips"][name]["frames"]
+            assert len(existing)==count
+            for f,expected in zip(existing,points):
+                assert len(f["points"])==nodes and all(math.isclose(x,y,abs_tol=1e-5,rel_tol=0.) for u,v in zip(f["points"],expected) for x,y in zip(u,v)),(name,"point conflict")
+        else:
+            clips["clips"][name]={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,"offset":[0.]*2,"size":[0.]*2,"points":p} for p in points],
+                                  "source":name+".bytes","armed":False}
+        names=set(source_moves.get(name,[]))
+        if len(names)==1 and next(iter(names)) in phys["moves"]:
+            phys["by_clip"].setdefault(name,next(iter(names)))
+    save(raw_path,raw);save(depth_path,rd);depth_bin.write_bytes(zdata)
+    save(clips_path,clips);save(phys_path,phys)
+    (data_dir/"itu_child_frames.bin").write_bytes(child_payload)
+    manifest={"pack_sha256":PACK_SHA,"clips":report,"missing":sorted(set(EXPECTED)-set(found)),
+              "bundles":bundles,"errors":errors,"rig_binding_verified":False}
+    save(data_dir/"itu_original_clips.json",manifest)
+    print("RF_ITU_IMPORT",json.dumps(manifest,ensure_ascii=True),flush=True)
+    return manifest
+
+if __name__=="__main__":
+    # Standalone extraction check for the original supplied file.
+    import sys
+    p=Path(sys.argv[1])
+    with zipfile.ZipFile(p) as z:
+        names=[n for n in z.namelist() if Path(n).name.casefold()=="itu_anims"]
+        assert len(names)==1
+        b=z.read(names[0])
+    assert sha(b)==PACK_SHA
+    rows=bundle_assets(b);assert set(rows)==set(EXPECTED),sorted(set(EXPECTED)-set(rows))
+    print("PASS: verified all 24 original payloads",sum(EXPECTED[n][0] for n in rows),"frames")

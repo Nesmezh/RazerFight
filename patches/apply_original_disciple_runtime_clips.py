@@ -81,3 +81,7 @@ save("assets/fight/clips.json",clips)
 save("assets/equipment/physics.json",phys)
 save("analysis/native_disciple_runtime_clips.json",{"reference_clips":references,"clips":report})
 print("RF_DISCIPLE_RUNTIME_CLIPS",json.dumps(report))
+
+# Import byte-verified Itu frames before the shared native absolute catalogue.
+from apply_original_itu_pack import import_itu
+import_itu(R)
