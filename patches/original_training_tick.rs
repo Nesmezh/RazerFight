@@ -189,22 +189,53 @@ mod home_binding_tests{
 }
 
 /// Port-side target lifecycle. The original controller's exact selection
-/// and random generator have not yet been decoded.
+/// and inventory selection have not yet been fully decoded.
 #[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
 pub enum HomeTarget{#[default] Bag,Rival}
 impl HomeTarget{
     pub fn toggled(self)->Self{match self{Self::Bag=>Self::Rival,Self::Rival=>Self::Bag}}
 }
-/// Choose among the source-authored, supported item IDs supplied by the
-/// runtime. Avoid an immediate repeat if another eligible weapon exists.
-/// This is a port-side selection rule, not recovered native RNG.
-pub fn next_weapon<'a>(ids:&[&'a str],last:&str,seed:&mut u64)->Option<&'a str>{
+/// Original GBKACKOEGLB + GCIIPDNLCOL generator (ARM64).
+/// The two stored words are current state (+0x10) and initial seed (+0x14).
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct NativeTrainingRng{state:u32,seed:u32}
+impl NativeTrainingRng{
+ pub const fn new(seed:u32)->Self{Self{state:seed,seed}}
+ pub fn reseed(&mut self,seed:u32){*self=Self::new(seed);}
+ pub fn initial_seed(&self)->u32{self.seed}
+ pub fn current_state(&self)->u32{self.state}
+ /// 0x1cc2744 and 0x1cc2768.
+ pub fn step_value(state:u32)->u32{state.wrapping_mul(1103515245).wrapping_add(12345)&0x7fffffff}
+ pub fn next_u31(&mut self)->u32{self.state=Self::step_value(self.state);self.state}
+ /// 0x1d26e60: DateTime.UtcNow.Ticks truncated to u32.
+ pub fn from_utc_ticks(ticks:u64)->Self{Self::new(ticks as u32)}
+ pub fn from_clock()->Self{
+  let unix_ticks=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+    .map(|d|d.as_secs().wrapping_mul(10_000_000).wrapping_add(u64::from(d.subsec_nanos()/100))).unwrap_or(0);
+  Self::from_utc_ticks(621_355_968_000_000_000u64.wrapping_add(unix_ticks))
+ }
+ /// 0x1d26f34: two draws, separate f32 conversions/divisions/add.
+ pub fn unit(&mut self)->f32{
+  const D:f32=2147483648.0;
+  let a=self.next_u31() as f32;
+  let b=self.next_u31() as f32;
+  a/D+(b/D)/D
+ }
+ /// 0x1d26fec: float multiplication and truncation, even for zero bound.
+ pub fn below(&mut self,bound:u32)->u32{(self.unit()*bound as f32) as u32}
+ /// 0x1d2715c: unsigned wrapping subtraction and addition.
+ pub fn range(&mut self,min:u32,max:u32)->u32{min.wrapping_add(self.below(max.wrapping_sub(min)))}
+}
+/// Temporary candidate adapter: the RNG arithmetic is original, but the
+/// source inventory enumeration and no-repeat rule remain unverified.
+/// Clamp only at the Rust indexing boundary: f32 can round a sample to 1.
+pub fn next_weapon<'a>(ids:&[&'a str],last:&str,rng:&mut NativeTrainingRng)->Option<&'a str>{
     let mut candidates:Vec<_>=ids.iter().copied().filter(|x|!x.is_empty()).collect();
     candidates.sort_unstable();candidates.dedup();
     if candidates.len()>1{candidates.retain(|id|*id!=last);}
-    if candidates.is_empty(){return None;}
-    *seed=seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-    Some(candidates[((*seed>>32) % candidates.len() as u64) as usize])
+    let n=u32::try_from(candidates.len()).ok()?;
+    if n==0{return None;}
+    Some(candidates[rng.below(n).min(n-1) as usize])
 }
 #[cfg(test)]
 mod home_target_tests{
@@ -214,16 +245,35 @@ mod home_target_tests{
     assert_eq!(HomeTarget::Bag.toggled(),HomeTarget::Rival);
     assert_eq!(HomeTarget::Rival.toggled(),HomeTarget::Bag);
  }
+ #[test]fn native_rng_words_and_float_sequence(){
+    let mut r=NativeTrainingRng::new(1);
+    assert_eq!(r.next_u31(),1103527590);
+    assert_eq!(r.next_u31(),377401575);
+    assert_eq!(r.initial_seed(),1);
+    assert_eq!(r.current_state(),377401575);
+    r.reseed(1);
+    assert_eq!(r.unit().to_bits(),0x3f038cfd);
+    assert_eq!(r.below(100),30);
+    assert_eq!(r.current_state(),1147902781);
+    r.reseed(1);
+    assert_eq!(r.range(10,110),61);
+    assert_eq!(NativeTrainingRng::from_utc_ticks(0x123456789).initial_seed(),0x23456789);
+ }
+ #[test]fn zero_bound_still_consumes_two_source_draws(){
+    let mut r=NativeTrainingRng::new(1);
+    assert_eq!(r.below(0),0);
+    assert_eq!(r.current_state(),377401575);
+ }
  #[test]fn source_weapon_pool_no_immediate_repeat(){
-    let mut rng=7;let mut previous="";
+    let mut rng=NativeTrainingRng::new(7);let mut previous="";
     for _ in 0..100{
       let next=next_weapon(&["WPN_B","WPN_A","WPN_C","WPN_A"],previous,&mut rng).unwrap();
       assert!(["WPN_A","WPN_B","WPN_C"].contains(&next));assert_ne!(next,previous);previous=next;
     }
  }
  #[test]fn empty_pool_and_single_weapon_are_safe(){
-    let mut rng=7;
-    assert_eq!(next_weapon(&[],"",&mut rng),None);assert_eq!(rng,7);
+    let mut rng=NativeTrainingRng::new(7);
+    assert_eq!(next_weapon(&[],"",&mut rng),None);assert_eq!(rng.current_state(),7);
     assert_eq!(next_weapon(&["WPN_A","WPN_A"],"WPN_A",&mut rng),Some("WPN_A"));
  }
 }
