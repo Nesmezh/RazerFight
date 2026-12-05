@@ -792,6 +792,12 @@ pub enum NativeTacticMode{
     TacticTabular=2,
 }
 impl NativeTacticMode{
+    /// 0x35787cc, exact Type string after XML inheritance has resolved.
+    /// Missing Type on a derived profile is NOT evidence of TacticNone.
+    pub fn from_xml_type(value:&str)->Self{
+        match value{"Random"=>Self::TacticRandom,"Tabular"=>Self::TacticTabular,
+            _=>Self::TacticNone}
+    }
     pub fn from_raw(value:i32)->Option<Self>{
         match value{0=>Some(Self::TacticNone),1=>Some(Self::TacticRandom),
             2=>Some(Self::TacticTabular),_=>None}
@@ -821,6 +827,16 @@ pub fn native_alternate_delay(
     }
     0
 }
+/// Original tacticSettings.xml / Random, audit 47584629612.
+/// XML SHA256 5b73c8974d2ebd8ca8cffa83e747bfddc9a5bfbac21bc23d0d2c837463f2371c.
+pub const SOURCE_RANDOM_TACTIC_INTERVALS:[&str;2]=["Uninterrupt","SelfUninterrupt"];
+pub const SOURCE_RANDOM_TACTIC_DELAYS:[NativeAlternateDelayRule<'static>;4]=[
+    NativeAlternateDelayRule{name:"Step",min_inclusive:0,max_exclusive:0},
+    NativeAlternateDelayRule{name:"Controlled",min_inclusive:0,max_exclusive:10},
+    NativeAlternateDelayRule{name:"SweepHit",min_inclusive:15,max_exclusive:20},
+    NativeAlternateDelayRule{name:"MiddleHit",min_inclusive:5,max_exclusive:20},
+];
+pub const SOURCE_RANDOM_BEGINNER_THRESHOLD:f32=0.4;
 impl Default for NativeAlternateKeyGate{
     fn default()->Self{
         // Constructor 0x33987c0: w27=-1 at 0x3399dec and
@@ -837,6 +853,18 @@ pub enum NativeActorKeyRoute{
     DirectSelection,
 }
 impl NativeAlternateKeyGate{
+    /// Counter-write branch of actor method 0x339aad8: check the
+    /// descriptor name against configured intervals (0x31efc28),
+    /// then require a present current move and use its source names.
+    /// None denotes an unavailable move; an empty known list yields 0.
+    /// Other effects of the actor method are deliberately not modeled.
+    pub fn source_interval_changed(&mut self,interval:&str,move_names:Option<&[&str]>,
+        unity_range:impl FnMut(i32,i32)->i32)->bool{
+        if !SOURCE_RANDOM_TACTIC_INTERVALS.contains(&interval){return false}
+        let Some(names)=move_names else{return false};
+        self.set_counter(native_alternate_delay(&SOURCE_RANDOM_TACTIC_DELAYS,names,unity_range));
+        true
+    }
     /// Exact actor counter setter 0x339f07c; does not modify the bool.
     pub fn set_counter(&mut self,counter:i32){self.counter=counter;}
     /// Exact decoded flag clear from 0x33a6594 / 0x33a7b18.
@@ -969,6 +997,44 @@ mod down_kick_predicate_tests{
         assert_eq!(gate.counter,-1);
         assert!(!gate.one_shot);
         assert_eq!(gate.advance(true,true),NoChange);
+    }
+    #[test]fn source_tactic_type_preserves_xml_spelling(){
+        use NativeTacticMode::*;
+        assert_eq!(NativeTacticMode::from_xml_type("Random"),TacticRandom);
+        assert_eq!(NativeTacticMode::from_xml_type("Tabular"),TacticTabular);
+        for unknown in ["","random","TacticRandom"," Tabular"]{
+            assert_eq!(NativeTacticMode::from_xml_type(unknown),TacticNone);
+        }
+    }
+    #[test]fn source_random_interval_writes_exact_ordered_delay(){
+        let mut gate=NativeAlternateKeyGate{counter:-1,one_shot:true};
+        assert!(gate.source_interval_changed("Uninterrupt",Some(&["MiddleHit","SweepHit"]),|lo,hi|{
+            assert_eq!((lo,hi),(15,20));19
+        }));
+        assert_eq!(gate.counter,20);
+        assert!(gate.one_shot);
+        assert!(gate.source_interval_changed("SelfUninterrupt",Some(&["Step"]),|lo,hi|{
+            assert_eq!((lo,hi),(0,0));0
+        }));
+        assert_eq!(gate.counter,1);
+    }
+    #[test]fn source_random_interval_distinguishes_missing_and_empty_move(){
+        let mut gate=NativeAlternateKeyGate{counter:9,one_shot:true};
+        assert!(!gate.source_interval_changed("uninterrupt",Some(&["Step"]),|_,_|panic!("draw")));
+        assert!(!gate.source_interval_changed("Uninterrupt",None,|_,_|panic!("draw")));
+        assert_eq!(gate.counter,9);
+        assert!(gate.source_interval_changed("Uninterrupt",Some(&[]),|_,_|panic!("draw")));
+        assert_eq!(gate.counter,0);
+        assert!(gate.one_shot);
+    }
+    #[test]fn source_random_interval_countdown_reaches_alternate_once(){
+        let mut gate=NativeAlternateKeyGate::default();
+        assert!(gate.source_interval_changed("SelfUninterrupt",Some(&["Controlled"]),|lo,hi|{
+            assert_eq!((lo,hi),(0,10));0
+        }));
+        assert_eq!(gate.advance(true,true),NativeAlternateKeyEffect::NoChange);
+        assert_eq!(gate.advance(true,true),NativeAlternateKeyEffect::ClearContext{emit_alternate:true});
+        assert_eq!(gate.advance(true,true),NativeAlternateKeyEffect::NoChange);
     }
     #[test]fn native_actor_gate_constructor_starts_inactive(){
         let mut gate=NativeAlternateKeyGate::default();
