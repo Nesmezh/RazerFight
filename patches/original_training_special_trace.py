@@ -90,10 +90,53 @@ def special_trace(n,methods):
         row["metadata"]=index[address]
         for c in row["calls"]:c["metadata"]=index.get(int(c["target"],16),[])
         chain_regions.append(row)
+    # Pin the original parser defaults used for the four anniversary
+    # collidable links. The XML omits margins, but the native reader
+    # receives float zero explicitly and writes the parsed values.
+    edge_parser=n.region(0x31fb7f8,"original edge XML defaults",2156,
+        "990391255849da104cf71d8a94cefed3828e7ebd4f3b03a10648ccddd395f9ba")
+    for pc in (0x31fba58,0x31fba94,0x31fbad4):
+        assert f"{pc:#x}: fmov s0, wzr" in edge_parser["assembly"]
+    # Recover the specific contact record producer, plus its direct
+    # callees and reverse call sites of the object-identity hit gate.
+    producer_roots={0x346fd48,0x306d724,0x32b82f0,0x30349a0,0x349a874}
+    producer_regions=[]
+    seen_producers=set()
+    frontier_producers=set(producer_roots)
+    for depth in range(3):
+        following=set()
+        for address in sorted(frontier_producers):
+            if address in seen_producers:continue
+            seen_producers.add(address)
+            i=bisect.bisect_right(starts,address)
+            if i>=len(starts):continue
+            size=min(starts[i]-address,8192)&~3
+            if size<4:continue
+            try:row=n.region(address,"source contact producer and edge defaults",size)
+            except ValueError:continue
+            row["metadata"]=index.get(address,[])
+            row["depth"]=depth
+            for c in row["calls"]:
+                dst=int(c["target"],16)
+                c["metadata"]=index.get(dst,[])
+                if any(re.fullmatch(r"[A-Z]{11}",m["class"]) for m in c["metadata"]):
+                    following.add(dst)
+            producer_regions.append(row)
+        frontier_producers=set(sorted(following-seen_producers)[:48])
+    producer_callers=[]
+    for call in n.callers({0x306d724,0x346fd48}):
+        pc=int(call["pc"],16)
+        i=bisect.bisect_right(starts,pc)-1
+        owner=starts[i] if i>=0 else None
+        producer_callers.append({**call,"owner":hex(owner) if owner is not None else None,"metadata":index.get(owner,[])})
     import json
+    for row in producer_regions:
+        if int(row["address"],16) in producer_roots:
+            print("DOJO_SPECIAL_PRODUCER",json.dumps(row,ensure_ascii=True),flush=True)
+    print("DOJO_SPECIAL_PRODUCER_CALLERS",json.dumps(producer_callers,ensure_ascii=True),flush=True)
     for row in chain_regions:
         if int(row["address"],16) in {0x3470624,0x3470ba0,0x325e1a8,0x34eeeac,0x306d724,0x306da00}:
             print("DOJO_SPECIAL_CHAIN",json.dumps(row,ensure_ascii=True),flush=True)
     print("DOJO_SPECIAL_DISPATCH",len(dojo_regions),"scene methods;",len(special_regions),"direct special callers;",len(chain_regions),"chain methods",flush=True)
-    return {"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
+    return {"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"edge_parser":edge_parser,"producer_regions":producer_regions,"producer_callers":producer_callers,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
         "Direct branches only. Indirect dispatch, special target eligibility and event execution remain unproven."]}
