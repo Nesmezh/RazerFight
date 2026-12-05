@@ -175,10 +175,41 @@ def special_trace(n,methods):
         row["calls_to_animation_roots"]=edges
         for c in row["calls"]:c["metadata"]=index.get(int(c["target"],16),[])
         animation_callers.append(row)
+    # A caller's first 8192 bytes need not include its actual call.
+    # Preserve the exact instruction and nearby register producers for
+    # every direct loader/constructor/consumer call, including calls
+    # later in a large method. Metadata bounds remain candidates only.
+    animation_sites=[]
+    for call in animation_calls:
+        pc=int(call["pc"],16)
+        owner=int(call["owner"],16) if call["owner"] is not None else None
+        i=bisect.bisect_right(starts,pc)
+        lo=max(pc-0x100,owner if owner is not None else pc-0x100)
+        hi=min(pc+0x44,starts[i] if i<len(starts) else pc+0x44)
+        try:
+            context=n.region(lo,"exact projectile animation callsite",hi-lo)
+            word=n.read(pc,4,True)
+        except ValueError:
+            animation_sites.append({"call":call,"context":None})
+            continue
+        op=int.from_bytes(word,"little")
+        assert op&0xfc000000 in (0x94000000,0x14000000)
+        delta=op&0x03ffffff
+        if delta&0x02000000:delta-=0x04000000
+        assert pc+4*delta==int(call["target"],16)
+        animation_sites.append({"call":call,"instruction_bytes":word.hex(),
+            "context":context,"owner_candidate":call["owner"]})
     import json
     for row in animation_regions:
         print("DOJO_PROJECTILE_ANIMATION_ROOT",json.dumps(row,ensure_ascii=True),flush=True)
     print("DOJO_PROJECTILE_ANIMATION_CALLERS",len(animation_calls),"direct sites;",len(animation_callers),"caller windows",flush=True)
+    for site in animation_sites:
+        if site["context"] is None:continue
+        if site["call"]["target"] not in {"0x33efdc0","0x34806ec","0x349b0bc","0x349b230"}:continue
+        # Compact uncompressed evidence for the next controller pass.
+        print("DOJO_PROJECTILE_CALLSITE",json.dumps({
+            "call":site["call"],"instruction_bytes":site["instruction_bytes"],
+            "assembly":site["context"]["assembly"][-32:]},ensure_ascii=True),flush=True)
     for row in producer_regions:
         if int(row["address"],16) in producer_roots:
             print("DOJO_SPECIAL_PRODUCER",json.dumps(row,ensure_ascii=True),flush=True)
@@ -187,6 +218,6 @@ def special_trace(n,methods):
         if int(row["address"],16) in {0x3470624,0x3470ba0,0x325e1a8,0x34eeeac,0x306d724,0x306da00}:
             print("DOJO_SPECIAL_CHAIN",json.dumps(row,ensure_ascii=True),flush=True)
     print("DOJO_SPECIAL_DISPATCH",len(dojo_regions),"scene methods;",len(special_regions),"direct special callers;",len(chain_regions),"chain methods",flush=True)
-    return {"projectile_animation":{"roots":animation_regions,"calls":animation_calls,"caller_regions":animation_callers,
+    return {"projectile_animation":{"roots":animation_regions,"calls":animation_calls,"caller_regions":animation_callers,"exact_call_sites":animation_sites,
         "limitations":["Native ordered node list, child-specific dispatch and active interval must be resolved from actual callers; candidate windows are not proof of execution."]},"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"edge_parser":edge_parser,"producer_regions":producer_regions,"producer_callers":producer_callers,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
         "Direct branches only. Indirect dispatch, special target eligibility and event execution remain unproven."]}

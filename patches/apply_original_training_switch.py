@@ -246,8 +246,15 @@ pub(crate) fn source_projectile_child_models(
 pub(crate) fn source_projectile_frame(key:&str,frame:usize)->Option<Vec<[f32;3]>>{
  const RAW:&[u8]=include_bytes!("../assets/data/home_projectile_frames.bin");
  let c=source_projectile_geometry().clips.get(key)?;
- let [off,count,_marker]=*c.frames.get(frame)?;
+ let [off,count,marker]=*c.frames.get(frame)?;
+ // The original frame record has a one-byte marker (discarded by
+ // the native loader) followed by the little-endian node count.
+ // Verify the raw record rather than trusting catalogue offsets alone.
+ if off<5||count==0{return None;}
  let pos=c.base.checked_add(off)?;
+ let header=RAW.get(pos.checked_sub(5)?..pos)?;
+ if usize::from(header[0])!=marker||
+  usize::try_from(u32::from_le_bytes(header[1..5].try_into().ok()?)).ok()?!=count{return None;}
  let bytes=RAW.get(pos..pos.checked_add(count.checked_mul(12)?)?)?;
  let mut nodes=Vec::with_capacity(count);
  for row in bytes.chunks_exact(12){
