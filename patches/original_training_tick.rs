@@ -226,16 +226,16 @@ impl NativeTrainingRng{
  /// 0x1d2715c: unsigned wrapping subtraction and addition.
  pub fn range(&mut self,min:u32,max:u32)->u32{min.wrapping_add(self.below(max.wrapping_sub(min)))}
 }
-/// Temporary candidate adapter: the RNG arithmetic is original, but the
-/// source inventory enumeration and no-repeat rule remain unverified.
-/// Clamp only at the Rust indexing boundary: f32 can round a sample to 1.
-pub fn next_weapon<'a>(ids:&[&'a str],last:&str,rng:&mut NativeTrainingRng)->Option<&'a str>{
-    let mut candidates:Vec<_>=ids.iter().copied().filter(|x|!x.is_empty()).collect();
-    candidates.sort_unstable();candidates.dedup();
-    if candidates.len()>1{candidates.retain(|id|*id!=last);}
-    let n=u32::try_from(candidates.len()).ok()?;
+/// Native selector 0x31d3d34 appends matching inventory entries in their
+/// enumeration order, then samples once using the nonempty list count.
+/// No sorting, deduplication, or previous-item exclusion occurs here.
+/// Input is the port's eligible inventory adapter, not yet the verified
+/// original inventory construction. Out-of-bounds float rounding is
+/// handled safely at the Rust indexing boundary rather than inventing a draw.
+pub fn next_weapon<'a>(ids:&[&'a str],_last:&str,rng:&mut NativeTrainingRng)->Option<&'a str>{
+    let n=u32::try_from(ids.len()).ok()?;
     if n==0{return None;}
-    Some(candidates[rng.below(n).min(n-1) as usize])
+    ids.get(rng.below(n) as usize).copied()
 }
 #[cfg(test)]
 mod home_target_tests{
@@ -264,18 +264,25 @@ mod home_target_tests{
     assert_eq!(r.below(0),0);
     assert_eq!(r.current_state(),377401575);
  }
- #[test]fn source_weapon_pool_no_immediate_repeat(){
-    let mut rng=NativeTrainingRng::new(7);let mut previous="";
-    for _ in 0..100{
-      let next=next_weapon(&["WPN_B","WPN_A","WPN_C","WPN_A"],previous,&mut rng).unwrap();
-      assert!(["WPN_A","WPN_B","WPN_C"].contains(&next));assert_ne!(next,previous);previous=next;
-    }
+ #[test]fn native_selector_preserves_order_duplicates_and_allows_repeats(){
+    let mut r=NativeTrainingRng::new(1);
+    // Seed 1: sample 0.51387006 -> index 2 of four. Sorting or
+    // deduplicating the same candidates would change the selection.
+    assert_eq!(next_weapon(&["B","A","B","C"],"B",&mut r),Some("B"));
+    assert_eq!(r.current_state(),377401575);
+    r.reseed(1);
+    assert_eq!(next_weapon(&["C","A","B","B"],"B",&mut r),Some("B"));
+    r.reseed(1);
+    assert_eq!(next_weapon(&["B","A"],"A",&mut r),Some("A"));
+    assert_eq!(r.current_state(),377401575);
  }
- #[test]fn empty_pool_and_single_weapon_are_safe(){
-    let mut rng=NativeTrainingRng::new(7);
-    assert_eq!(next_weapon(&[],"",&mut rng),None);assert_eq!(rng.current_state(),7);
-    assert_eq!(next_weapon(&["WPN_A","WPN_A"],"WPN_A",&mut rng),Some("WPN_A"));
+ #[test]fn empty_pool_and_single_weapon_follow_source_draw_count(){
+    let mut r=NativeTrainingRng::new(1);
+    assert_eq!(next_weapon(&[],"",&mut r),None);assert_eq!(r.current_state(),1);
+    assert_eq!(next_weapon(&["A"],"A",&mut r),Some("A"));
+    assert_eq!(r.current_state(),377401575);
  }
+
 }
 
 /// Two source-model camera coordinates, in the same world coordinate space.
