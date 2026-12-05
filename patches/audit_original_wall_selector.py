@@ -1410,6 +1410,77 @@ for i,op in enumerate(loader_ops):
 emit("PRIORITY_FLAG_SCOPE",{"movement_flag_store_count":len(flag_sites),
      "event_enum_6_verified":False,"event_boolean_meaning_verified":False,
      "player_selection_verified":False})
+# Trace the event flag from the candidate's actual consumer back to
+# event producers. Offsets alone do not identify the receiver's type.
+# Limit scans to the event class and methods explicitly mentioning it.
+for instruction in ("0x346eb44: tbz w22, #0, #0x346eb50",
+                    "0x346eb58: cbz w8, #0x346ebcc",
+                    "0x346eb68: cbnz w8, #0x346ebcc",
+                    "0x346eba4: str x27, [x0, #0x20]!",
+                    "0x346ebb0: b #0x346ebcc",
+                    "0x346ec80: cmp w8, #1",
+                    "0x346ec84: b.lt #0x346eccc",
+                    "0x346ecbc: str x22, [x0, #0x20]!",
+                    "0x346ed34: b #0x346f4a0"):
+    assert instruction in route["instructions"],instruction
+emit("PRIORITY_ADDITIONAL_LIST_EVIDENCE",{
+    "initial_pass":"event flag true and NoAnimation false",
+    "also_enters_maximum_group":True,
+    "additional_list_has_no_priority_filter":True,
+    "append_selected_animated_if_present":True,
+    "next_handler":"0x346f4a0",
+    "flag_meaning_verified":False,"player_selection_verified":False})
+event_methods={addr for addr,entries in methods.items() if any(
+    cls.split(".")[0]=="JOEGNGPGMGD" or
+    re.search(r"\bJOEGNGPGMGD\b",signature) for cls,signature in entries)}
+event_roots={addr for addr in event_methods if any(
+    cls.split(".")[0]=="JOEGNGPGMGD" for cls,_ in methods[addr])}
+event_callers=defaultdict(list)
+event_scan_count=0
+event_write_count=0
+# Scan direct constructor callers across the actor/controller family.
+# Report offset writes as candidates, never as proven typed stores.
+for j,addr in enumerate(starts[:-1]):
+    if addr not in event_methods and not any(
+        cls.split(".")[0] in {"GDLFKAADEPJ","HPDIKFPFIEI"} for cls,_ in methods[addr]):continue
+    size=starts[j+1]-addr
+    if not 0<size<=16384 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    event_scan_count+=1
+    ops=list(cs.disasm(raw,addr))
+    refs=[]
+    for i,op in enumerate(ops):
+        if op.mnemonic in ("b","bl") and op.op_str.startswith("#0x"):
+            target=int(op.op_str[1:],16)
+            if target in event_roots:
+                event_callers[target].append((addr,op.address))
+                refs.append(i)
+    if addr not in event_methods and not refs:continue
+    stores=[]
+    for i,op in enumerate(ops):
+        if op.mnemonic in ("strb","sturb","strh","sturh","str","stur","stp") and re.search(
+            r"\[x[0-9]+, #0x(?:28|2c)\](?:!|$)",op.op_str):
+            stores.append(i)
+    if stores:
+        event_write_count+=len(stores)
+    if addr in event_roots or stores or refs:
+        windows=[]
+        for i in sorted(set(stores+refs))[:12]:
+            windows.append({"pc":hex(ops[i].address),"instructions":[
+                f"{o.address:#x}: {o.mnemonic} {o.op_str}" for o in ops[max(0,i-8):i+6]]})
+        emit("PRIORITY_EVENT_FLAG_TRACE",{"address":hex(addr),"metadata":methods[addr],
+             "event_class_method":addr in event_roots,"store_count":len(stores),
+             "direct_event_calls":len(refs),"windows":windows})
+for target in sorted(event_roots):
+    sites=event_callers[target]
+    emit("PRIORITY_EVENT_CONSTRUCTOR_INBOUND",{"target":hex(target),"metadata":methods[target],
+         "count":len(sites),"sites":[{"owner":hex(a),"pc":hex(pc),"metadata":methods[a]}
+                                      for a,pc in sites[:20]]})
+emit("PRIORITY_EVENT_TRACE_SCOPE",{"methods_scanned":event_scan_count,
+     "event_signature_methods":len(event_methods),"event_class_methods":len(event_roots),
+     "offset_store_candidates":event_write_count,"receiver_type_verified":False,
+     "event_lifecycle_verified":False,"player_selection_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
