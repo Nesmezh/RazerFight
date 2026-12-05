@@ -299,20 +299,57 @@ pub fn source_advanced_eligible(event:&KeyEvent,facing:i32,c:&AdvancedAttackCont
     candidates.sort_by_key(|a|std::cmp::Reverse(a.source_priority()));
     candidates
 }
+/// Source XML order and priorities from COMBAT_KEY_GROUP, audit
+/// 47567879775. These are Keys candidates, not an eligibility ranking:
+/// LowKick/TitanLowKick/SuckerKick can match a DoubleSweep snapshot too.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum DownKickCandidate { Sweep, DoubleSweep, LowKick, TitanLowKick, SuckerKick }
+impl DownKickCandidate {
+    pub fn source_name(self)->&'static str{
+        match self{
+            Self::Sweep=>"Sweep",Self::DoubleSweep=>"DoubleSweep",
+            Self::LowKick=>"LowKick",Self::TitanLowKick=>"TitanLowKick",Self::SuckerKick=>"SuckerKick",
+        }
+    }
+    pub fn source_priority(self)->i32{
+        match self{
+            Self::Sweep=>120,Self::DoubleSweep=>130,Self::LowKick|Self::TitanLowKick=>160,
+            Self::SuckerKick=>165,
+        }
+    }
+}
+/// Preserve every matched row in its original XML order. No assumed
+/// condition/template inheritance and no resolution of priority ties.
+pub fn source_down_kick_candidates(event:&KeyEvent,facing:i32)->Vec<DownKickCandidate>{
+    use DownKickCandidate::*;
+    if event.kind!=KeyEventKind::Pressed||event.key!=native_xml_key_id("Kick")||
+        !matches!(facing,1|-1){return Vec::new()}
+    let matches=|keys:&[(&str,&str)]|
+        KeyCondition::from_xml_keys(keys,false).matches_context(&event.snapshot,false,facing,true);
+    if !matches(&[("Kick","Tap"),("Down","Hold")]){return Vec::new()}
+    let mut out=vec![Sweep];
+    if matches(&[("Kick","Tap"),("Kick","Tap"),("Down","Hold")]){out.push(DoubleSweep);}
+    out.extend([LowKick,TitanLowKick,SuckerKick]);
+    out
+}
 /// These five original clips are imported already. Return every matching
 /// key candidate; do not grant the perks or bypass native move locks.
 pub fn source_advanced_attack_candidates(event:&KeyEvent,facing:i32)->Vec<AdvancedAttack>{
     if event.kind!=KeyEventKind::Pressed||!matches!(facing,1|-1){return Vec::new()}
     let rules:&[(u8,&[(&str,&str)],AdvancedAttack)]=&[
-        (10,&[("Kick","Tap"),("Kick","Tap"),("Down","Hold")],AdvancedAttack::DoubleSweep),
         (10,&[("Kick","Tap"),("Kick","Tap"),("Up","Hold")],AdvancedAttack::DoubleJumpKick),
         (10,&[("Kick","Tap"),("Kick","Tap"),("Down-Forward","Hold")],AdvancedAttack::TwoFootJumpKick),
         (9,&[("Punch","Tap"),("Down-Back","Hold")],AdvancedAttack::ElbowStrike),
         (10,&[("Kick","Tap"),("Kick","Tap"),("Up-Back","Hold")],AdvancedAttack::BackFlipKick),
     ];
-    rules.iter().filter_map(|(key,keys,action)|
+    let mut out=Vec::new();
+    if source_down_kick_candidates(event,facing).contains(&DownKickCandidate::DoubleSweep){
+        out.push(AdvancedAttack::DoubleSweep);
+    }
+    out.extend(rules.iter().filter_map(|(key,keys,action)|
         (*key==event.key&&KeyCondition::from_xml_keys(keys,false)
-            .matches_context(&event.snapshot,false,facing,true)).then_some(*action)).collect()
+            .matches_context(&event.snapshot,false,facing,true)).then_some(*action)));
+    out
 }
 /// Source Keys for ordinary double slash and forward super slash,
 /// verified by audit 47561431124. These are key candidates only;
@@ -766,6 +803,38 @@ mod tests {
         assert_eq!(source_advanced_eligible(&e,1,&c),[DoubleJumpKick]);
         c.owned_perks=&[];
         assert!(source_advanced_eligible(&e,1,&c).is_empty());
+    }
+    #[test]
+    fn down_kick_source_candidates_keep_competing_rows_and_multiplicity(){
+        use DownKickCandidate::*;
+        for facing in [1,-1]{
+            let mut h=NativeKeyHistory::default();
+            h.press_event(5);
+            let first=h.press_event(10).unwrap();
+            assert_eq!(source_down_kick_candidates(&first,facing),[Sweep,LowKick,TitanLowKick,SuckerKick]);
+            assert!(h.press_event(10).is_none());
+            assert!(h.release_event(10).is_none());
+            let second=h.press_event(10).unwrap();
+            let rows=source_down_kick_candidates(&second,facing);
+            assert_eq!(rows,[Sweep,DoubleSweep,LowKick,TitanLowKick,SuckerKick]);
+            assert_eq!(rows.iter().map(|r|r.source_priority()).collect::<Vec<_>>(),[120,130,160,160,165]);
+            assert_eq!(rows.iter().map(|r|r.source_name()).collect::<Vec<_>>(),
+                ["Sweep","DoubleSweep","LowKick","TitanLowKick","SuckerKick"]);
+            assert_eq!(source_advanced_attack_candidates(&second,facing),[AdvancedAttack::DoubleSweep]);
+            let released=KeyEvent{kind:KeyEventKind::Released,..second.clone()};
+            assert!(source_down_kick_candidates(&released,facing).is_empty());
+            h.release_event(10);
+            for _ in 0..=SEQUENCE_RESET{h.advance();}
+            let late=h.press_event(10).unwrap();
+            assert_eq!(source_down_kick_candidates(&late,facing),[Sweep,LowKick,TitanLowKick,SuckerKick]);
+            assert!(!source_advanced_attack_candidates(&late,facing).contains(&AdvancedAttack::DoubleSweep));
+        }
+        let no_direction=KeyEvent{kind:KeyEventKind::Pressed,key:10,
+            snapshot:Snapshot{recent:vec![10,10],..Snapshot::default()}};
+        assert!(source_down_kick_candidates(&no_direction,1).is_empty());
+        let up=KeyEvent{snapshot:Snapshot{recent:vec![10,10],held:vec![1],..Snapshot::default()},..no_direction};
+        assert!(source_down_kick_candidates(&up,1).is_empty());
+        assert_eq!(source_advanced_attack_candidates(&up,1),[AdvancedAttack::DoubleJumpKick]);
     }
     #[test]
     fn advanced_attack_keys_preserve_diagonals_and_double_taps(){
