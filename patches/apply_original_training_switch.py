@@ -2736,9 +2736,9 @@ def wall_runtime_physics(s):
  # DoubleStepForward must never share a Move row just because they share
  # an authored animation. Input admission is still a separate stage.
  s=rep(s,"if let Some(name)=a.anim.action.horizontal_dash_name(){return Some(name);}",
- "if a.anim.action==Move::Sweep{return Some(\"Sweep\");}if let Some(name)=a.anim.action.wall_name().or_else(||a.anim.action.horizontal_dash_name()){return Some(name);}")
+ "if a.anim.action==Move::Sweep{return Some(\"Sweep\");}if a.anim.action==Move::TitanLowKick{return Some(\"TitanLowKick\");}if let Some(name)=a.anim.action.wall_name().or_else(||a.anim.action.horizontal_dash_name()){return Some(name);}")
  s=rep(s,"if let Some(name)=a.anim.action.horizontal_dash_name(){return data().moves.get(name);}",
- "if a.anim.action==Move::Sweep{return data().moves.get(\"Sweep\");}if let Some(name)=a.anim.action.wall_name().or_else(||a.anim.action.horizontal_dash_name()){return data().moves.get(name);}")
+ "if a.anim.action==Move::Sweep{return data().moves.get(\"Sweep\");}if a.anim.action==Move::TitanLowKick{return data().moves.get(\"TitanLowKick\");}if let Some(name)=a.anim.action.wall_name().or_else(||a.anim.action.horizontal_dash_name()){return data().moves.get(name);}")
  s=rep(s,"Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards)","Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards|Move::WallJump50|Move::WallJump100|Move::WallJump200|Move::WallJump250|Move::WallDashForward50|Move::WallDashForward100|Move::WallJump50Pvp|Move::WallJump100Pvp|Move::WallJump200Pvp|Move::WallJump250Pvp)")
  s=rep(s,"  let anchor=if pair{",r'''  let anchor=if let Some(rule)=a.anim.action.wall_rule(){
    if rule.name!=name||rule.clip!=clip||spec.first!=rule.first as usize||spec.midframes!=rule.midframes{return None}
@@ -2803,7 +2803,7 @@ def wall_runtime_timing(s):
 def wall_runtime_core(s):
  # Bypass equipment clip selection for these source-defined moves.
  return rep(s,"pub fn clip(&self)->&'static str{",
- "pub fn clip(&self)->&'static str{if self.anim.action.wall_name().is_some()||self.anim.action==Move::Sweep{return self.anim.action.clip(self.weapon);}")
+ "pub fn clip(&self)->&'static str{if self.anim.action.wall_name().is_some()||matches!(self.anim.action,Move::Sweep|Move::TitanLowKick){return self.anim.action.clip(self.weapon);}")
 
 
 
@@ -2946,7 +2946,7 @@ pub fn guard(a:&Actor,attacker:&Actor)->bool{''')
 def wall_intervals_core(s):
  # Only a fresh source-selected, different wall movement may interrupt
  # another wall move after both locks. Ordinary actions are unchanged.
- s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some()||matches!(desired,Move::Sweep|Move::DoubleSweep){desired}else{crate::equipment::resolve(a,desired)};")
+ s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some()||matches!(desired,Move::Sweep|Move::DoubleSweep|Move::TitanLowKick){desired}else{crate::equipment::resolve(a,desired)};")
  s=rep(s,"}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}",
  r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a)))&&crate::combat_timing::may_change_free_move(a,desired){
   if desired==Move::DoubleSweep&&a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt){
@@ -3222,6 +3222,18 @@ fn source_player_low_kick(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
     !crate::combat_timing::may_change_free_move(a,Move::LowKick){return None}
  Some(Move::LowKick)
 }
+/// TitanLowKick has its own original clip and equipment lock. No
+/// fallback to LowKick, and no distance from the AI Tactics predicate.
+fn source_player_titan_low_kick(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+ if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+    a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
+    a.source_skeleton_compatible!=Some(true)||source_titan_giant_sword(a)!=Some(true)||
+    c.punch||c.double||c.super_attack||c.grab||c.magic||c.ranged||c.wall_tap.is_some(){return None}
+ if !lib.db.clips.contains_key("titan_low_kick")||
+    crate::original_regular_transition::spec("TitanLowKick","titan_low_kick").is_none()||
+    !crate::combat_timing::may_change_free_move(a,Move::TitanLowKick){return None}
+ Some(Move::TitanLowKick)
+}
 /// The original TitanLowKick lock requires exact Weapon/SubType.
 fn source_titan_giant_sword(a:&Actor)->Option<bool>{
  if !a.weapon.armed(){return Some(false)}
@@ -3297,6 +3309,9 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  }
  if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::LowKick)){
   if let Some(action)=source_player_low_kick(c,a,lib){return action}
+ }
+ if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::TitanLowKick)){
+  if let Some(action)=source_player_titan_low_kick(c,a,lib){return action}
  }
  let desired=c.action(a.facing);
  // A live straight-down kick belongs to the five-row native selector.
@@ -3727,6 +3742,31 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_ne!(player_control_action(&mut c,&a,Some(&far),Some(true),&lib),Move::Sweep);
   }
  }
+ #[test]fn distinct_titan_low_kick_uses_original_clip_and_attack_interval(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let spec=crate::original_regular_transition::spec("TitanLowKick","titan_low_kick").unwrap();
+  assert_eq!((spec.first,spec.midframes),(1,2));
+  assert!(Move::TitanLowKick.attack()&&!Move::TitanLowKick.weapon_attack());
+  for sign in [1.,-1.]{
+   let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+   let c=Controls::default();
+   assert_eq!(source_player_titan_low_kick(&c,&a,&lib),None);
+   a.anim.set(Move::TitanLowKick);
+   assert_eq!(a.clip(),"titan_low_kick");
+   assert_eq!(physics::source_move(&a),Some("TitanLowKick"));
+   let attacks=physics::attacks(&a);
+   assert_eq!(attacks.len(),1);
+   let hit=&attacks[0];
+   assert_eq!(hit.attack_id,"15");
+   assert_eq!((hit.start+1,hit.end+1),(11,13));
+   assert_eq!(hit.impulse,[345.,0.,245.]);
+   assert_eq!(hit.reaction,"LowHeavy");
+   assert!(crate::combat_timing::window(&a,&lib).is_some());
+  }
+ }
  #[test]fn distinct_sweep_uses_original_clip_and_attack_interval(){
   use crate::assets::ClipDb;
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
@@ -4013,10 +4053,10 @@ pub(crate) fn render_home_projectiles(
  return s
 
 def animation(s):
- s=rep(s,"Double, Super }","Double, Super, Sweep, DoubleSweep, DoubleJumpKick, TwoFootJumpKick, ElbowStrike, BackFlipKick, FrontFlip, BackFlip, ItuSpinCooldown, ItuSpinFollow, DoubleStepForward, BackHandflip, DashBackwards }")
+ s=rep(s,"Double, Super }","Double, Super, Sweep, TitanLowKick, DoubleSweep, DoubleJumpKick, TwoFootJumpKick, ElbowStrike, BackFlipKick, FrontFlip, BackFlip, ItuSpinCooldown, ItuSpinFollow, DoubleStepForward, BackHandflip, DashBackwards }")
  s=rep(s,"Self::Spin|Self::Double|Self::Super)}","Self::Spin|Self::Double|Self::Super|Self::ItuSpinFollow)}")
- s=rep(s,"Self::HighKick|Self::JumpKick)}","Self::HighKick|Self::JumpKick|Self::Sweep|Self::DoubleSweep|Self::DoubleJumpKick|Self::TwoFootJumpKick|Self::ElbowStrike|Self::BackFlipKick)}")
- s=rep(s,"use Move::*;match (self,w.armed()) {","use Move::*;match (self,w.armed()) {\n            (Sweep,_)=>\"sweep\",(DoubleSweep,_)=>\"double_sweep\",(DoubleJumpKick,_)=>\"double_jump_kick\",(TwoFootJumpKick,_)=>\"two_foot_jump_kick\",(ElbowStrike,_)=>\"elbow_strike\",(BackFlipKick,_)=>\"back_flip_kick\",(FrontFlip,_)=>\"front_flip\",(BackFlip,_)=>\"back_flip\",(ItuSpinCooldown,_)=>\"laido_katana_spinning_slash_1\",(ItuSpinFollow,_)=>\"laido_katana_spinning_slash_2\",(DoubleStepForward,_)=>\"double_step_forward\",(BackHandflip,_)=>\"back_handflip\",(DashBackwards,_)=>\"dash_backwards\",")
+ s=rep(s,"Self::HighKick|Self::JumpKick)}","Self::HighKick|Self::JumpKick|Self::Sweep|Self::TitanLowKick|Self::DoubleSweep|Self::DoubleJumpKick|Self::TwoFootJumpKick|Self::ElbowStrike|Self::BackFlipKick)}")
+ s=rep(s,"use Move::*;match (self,w.armed()) {","use Move::*;match (self,w.armed()) {\n            (Sweep,_)=>\"sweep\",(TitanLowKick,_)=>\"titan_low_kick\",(DoubleSweep,_)=>\"double_sweep\",(DoubleJumpKick,_)=>\"double_jump_kick\",(TwoFootJumpKick,_)=>\"two_foot_jump_kick\",(ElbowStrike,_)=>\"elbow_strike\",(BackFlipKick,_)=>\"back_flip_kick\",(FrontFlip,_)=>\"front_flip\",(BackFlip,_)=>\"back_flip\",(ItuSpinCooldown,_)=>\"laido_katana_spinning_slash_1\",(ItuSpinFollow,_)=>\"laido_katana_spinning_slash_2\",(DoubleStepForward,_)=>\"double_step_forward\",(BackHandflip,_)=>\"back_handflip\",(DashBackwards,_)=>\"dash_backwards\",")
  return s+r'''
 impl Move{
  pub(crate) fn horizontal_dash_name(self)->Option<&'static str>{
@@ -4524,7 +4564,7 @@ mod home_disciple_alignment_tests{
 }
 '''
 def equipment(s):
- s=rep(s,'Move::Spin=>"Spin",','Move::Spin=>"Spin",Move::Sweep=>"Sweep",Move::ItuSpinCooldown=>"ItuSpinCooldown",Move::ItuSpinFollow=>"ItuSpinFollow",')
+ s=rep(s,'Move::Spin=>"Spin",','Move::Spin=>"Spin",Move::Sweep=>"Sweep",Move::TitanLowKick=>"TitanLowKick",Move::ItuSpinCooldown=>"ItuSpinCooldown",Move::ItuSpinFollow=>"ItuSpinFollow",')
  s=rep(s,"pub(crate) fn append_surface(&self,pose:&crate::transition::Pose,","pub(crate) fn append_surface(&self,pose:&[Vec3],")
  s=rep(s,"let key=model_keys(a)[2];let flex=a.motion.flex.weapon.as_ref().filter(|s|key.is_some_and(|k|s.matches_key(k)));w.append_flex(&frame,&mut vertices,flex,x,a.facing,1.);",'''if let Some(extended)=crate::physics::itu_contact_frame(a,lib,&p){
   weapon_model_for_frame(a,&extended).expect("equipped Itu geometry").append_flex(&extended,&mut vertices,None,x,a.facing,1.);
@@ -4978,6 +5018,8 @@ def preflight():
  wall_anim=wall_runtime_animation(animation(data["src/animation.rs"]["content"]))
  assert wall_anim.count("pub(crate) const WALL_MOVES:[Self;10]")==1
  assert 'Self::WallDashForward100=>Some("WallDashForward_100")' in wall_anim
+ assert '(TitanLowKick,_)=>"titan_low_kick"' in wall_anim
+ assert "Self::Sweep|Self::TitanLowKick|Self::DoubleSweep" in wall_anim
  print("RF_ITU_REGULAR_COMPOSITION_PASS: ordinary, mirror, clock, duplicate seed and paired throw overlays")
  print("Home target core/input/HUD/flex preflight passed; full game compile not verified")
 if __name__=="__main__":
