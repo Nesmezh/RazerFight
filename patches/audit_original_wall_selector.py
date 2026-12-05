@@ -365,16 +365,132 @@ literal_slots={
     0x40d2980:"destination_recent_0x10",
     0x40d2988:"destination_released_0x20",
 }
-literal_results={}
+# ADRP/LDR loads a GOT entry, not necessarily the metadata usage itself.
+# Resolve one pointer level through file-backed PT_LOAD segments and RELA
+# relative addends. Keep unresolved records explicit; never guess strings.
+load_segments=[]
+for i in range(ct):
+    kind, flags, off, va, _, size, _, _ = struct.unpack_from("<IIQQQQQQ", elf, ph+i*es)
+    if kind == 1:
+        load_segments.append((off,va,size))
+
+def file_region(addr,size):
+    for off,va,length in load_segments:
+        if va <= addr and addr+size <= va+length:
+            return elf[off+addr-va:off+addr-va+size]
+    return None
+
+def read_qword(addr):
+    data=file_region(addr,8)
+    return struct.unpack("<Q",data)[0] if data is not None else None
+
+# Only the selected GOT slots (including the converter's initialization
+# routine) are relevant. Standard AArch64 R_AARCH64_RELATIVE is 1027.
+relative_addends={}
+shoff=struct.unpack_from("<Q",elf,40)[0]
+shentsize,shnum=struct.unpack_from("<HH",elf,58)
+for i in range(shnum):
+    _,kind,_,_,off,size,_,_,_,entsize=struct.unpack_from("<IIQQQQIIQQ",elf,shoff+i*shentsize)
+    if kind != 4 or entsize != 24:
+        continue
+    for target,info,addend in struct.iter_unpack("<QQq",elf[off:off+size]):
+        if info & 0xffffffff == 1027 and addend >= 0:
+            relative_addends[target]=addend
+
+script_strings={}
 for row in script.get("ScriptString",[]):
     addr=row.get("Address")
     if isinstance(addr,str):
         try: addr=int(addr,0)
         except ValueError: continue
-    if addr in literal_slots:
-        literal_results[literal_slots[addr]]=row.get("Value")
-        emit("KEY_XML_LITERAL",{"slot":hex(addr),"role":literal_slots[addr],"record":row})
+    if isinstance(addr,int) and isinstance(row.get("Value"),str):
+        script_strings[addr]=row["Value"]
+
+metadata=(p/"global-metadata.dat").read_bytes()
+magic,version,literal_off,literal_size,data_off,data_size=struct.unpack_from("<6I",metadata)
+assert magic==0xfab11baf and version==31
+assert literal_size%8==0 and literal_off+literal_size<=len(metadata)
+assert data_off+data_size<=len(metadata)
+
+def decode_literal_token(word):
+    # IL2CPP metadata usage kind 5 = string literal. Modern encoded
+    # indices are shifted left one bit and marked with low bit 1.
+    if word is None or word>>32 or word>>29!=5 or not word&1:
+        return None
+    index=(word&0x1ffffffe)>>1
+    if index>=literal_size//8:
+        return None
+    length,offset=struct.unpack_from("<II",metadata,literal_off+index*8)
+    if offset+length>data_size or length>512:
+        return None
+    try:
+        return metadata[data_off+offset:data_off+offset+length].decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+def resolve_literal(slot):
+    raw=read_qword(slot)
+    relocated=relative_addends.get(slot)
+    candidates=[slot]+[v for v in (relocated,raw) if v is not None and v!=slot and file_region(v,8) is not None]
+    matches=[]
+    for addr in dict.fromkeys(candidates):
+        if addr in script_strings:
+            matches.append((addr,"Il2CppDumper",script_strings[addr]))
+        value=decode_literal_token(read_qword(addr))
+        if value is not None:
+            matches.append((addr,"metadata-v31-token",value))
+    values={m[2] for m in matches}
+    return {"slot":hex(slot),"raw":hex(raw) if raw is not None else None,
+            "rela":hex(relocated) if relocated is not None else None,
+            "targets":[{"address":hex(a),"word":hex(read_qword(a)) if read_qword(a) is not None else None} for a in dict.fromkeys(candidates)],
+            "matches":[{"address":hex(a),"source":s,"value":v} for a,s,v in matches],
+            "value":next(iter(values)) if len(values)==1 else None}
+
+literal_results={}
+for slot,role in literal_slots.items():
+    record=resolve_literal(slot)
+    emit("KEY_XML_LITERAL",dict(record,role=role))
+    if record["value"] is not None:
+        literal_results[role]=record["value"]
 emit("KEY_XML_LITERAL_SCOPE",{"resolved":literal_results,"missing":[v for v in literal_slots.values() if v not in literal_results]})
+
+# Recover the dictionary producer, not just its consumer at 0x33385d4.
+# Resolve literal references from ADRP/LDR pairs, retaining instruction
+# positions and exact call/argument evidence for the numeric key IDs.
+key_init=body(0x3337a58)
+assert key_init is not None
+emit("KEY_DICTIONARY_INIT",key_init)
+pages={}
+key_strings={}
+for op in cs.disasm(region(0x3337a58,key_init["size"]),0x3337a58):
+    if op.mnemonic=="adrp":
+        m=re.fullmatch(r"(x\d+), #0x([0-9a-f]+)",op.op_str)
+        if m:
+            pages[m[1]]=int(m[2],16)
+    elif op.mnemonic=="ldr":
+        m=re.fullmatch(r"(x\d+), \[(x\d+)(?:, #(0x[0-9a-f]+|\d+))?\]",op.op_str)
+        if m:
+            page=pages.get(m[2])
+            pages.pop(m[1],None)
+            if page is not None:
+                slot=page+int(m[3] or "0",0)
+                if slot not in key_strings:
+                    key_strings[slot]=resolve_literal(slot)
+                record=key_strings[slot]
+                if record["value"] is not None:
+                    emit("KEY_DICTIONARY_LITERAL",dict(record,pc=hex(op.address)))
+        else:
+            pages.pop(op.op_str.split(",")[0],None)
+    elif op.mnemonic not in ("str","stp","cmp","tst","b","bl","blr","ret","cbz","cbnz","tbz","tbnz"):
+        pages.pop(op.op_str.split(",")[0],None)
+# Bounded source XML vocabulary for independent comparison of recovered
+# identifiers. Preserve multiplicity and original spelling.
+key_counts=defaultdict(int)
+press_counts=defaultdict(int)
+for node in root.iter("Key"):
+    key_counts[node.get("Type","")]+=1
+    press_counts[node.get("PressType","")]+=1
+emit("KEY_XML_VOCABULARY",{"types":dict(sorted(key_counts.items())),"press_types":dict(sorted(press_counts.items()))})
 # The key name conversion is selected by enum/category 0 in the constructor.
 # Capture only the exact converter owner declaration and nested enums.
 for m in re.finditer(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+BLDKGFDPPIJ(?:\.[\w]+)?(?=\s|:)[^\n]*\n\{",dump):
