@@ -30,7 +30,12 @@ move_rows=[m for m in moves_root.iter("Move") if m.get("Name")]
 by_name={}
 for move in move_rows:
     by_name.setdefault(move.get("Name"),[]).append(move)
-required_names=("ThrowForward","ThrowThroughTheBack","ThrowSuplex","TitanThrowForward")
+# Reuse the exact same original native binary parser for disciple clips.
+# The default throw invocation is unchanged.
+disciple="--disciple" in sys.argv
+required_names=("DoubleSweep","DoubleJumpKick","TwoFootJumpKick","ElbowStrike","BackFlipKick") if disciple else ("ThrowForward","ThrowThroughTheBack","ThrowSuplex","TitanThrowForward")
+raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
+report_name="native_disciple_raw_frame_report.json" if disciple else "native_throw_raw_frame_report.json"
 clips={}
 for name in required_names:
     rows=by_name.get(name,[])
@@ -211,7 +216,7 @@ for clip in missing:
         if entry is not None:
             valid.append((entry["sha256"],entry))
     for member,entry in apk_entries.get(clip,[]):
-        entry["source"]=f"analysis/native_throw_raw/{clip}.bin"
+        entry["source"]=f"analysis/{raw_folder}/{clip}.bin"
         entry["_apk_member"]=member
         valid.append((entry["sha256"],entry))
     unique={}
@@ -220,7 +225,7 @@ for clip in missing:
     if len(unique)==1:
         entry=next(iter(unique.values()))
         if "_apk_member" in entry:
-            folder=R/"analysis/native_throw_raw"
+            folder=R/"analysis"/raw_folder
             folder.mkdir(parents=True,exist_ok=True)
             native=entry.pop("_native_bytes")
             assert hashlib.sha256(native).hexdigest()==entry["sha256"]
@@ -252,6 +257,16 @@ for clip in sorted(set(clips).intersection(raw)):
     else:
         pending_depth[clip]=entry["_depth_bytes"]
 
+if disciple:
+    for clip in sorted(set(clips).intersection(raw)):
+        info=raw[clip]
+        path=R/info["source"]
+        entry=parse_native_buffer(path)
+        if entry is None or entry["sha256"]!=info.get("sha256") or entry["frames"]!=info.get("frames"):
+            unresolved[clip]={"reason":"source raw buffer differs from indexed frame identity","source":info.get("source")}
+        else:
+            pending_depth[clip]=entry["_depth_bytes"]
+
 # Validate every pending track against an existing source depth entry or append
 # the exact Z components from the native frame bytes.
 new_depth={}
@@ -271,15 +286,15 @@ for clip,z_bytes in sorted(pending_depth.items()):
         new_depth[clip]={"offset":len(depth_bytes),"frames":frames}
         depth_bytes.extend(z_bytes)
 
-report={"moves_sha256":moves_sha,"required_throw_clips":len(clips),
+report={"moves_sha256":moves_sha,"required_throw_clips":len(clips) if not disciple else 0,"required_disciple_clips":len(clips) if disciple else 0,
         "already_present":len(clips)-len(missing),"added":added,
         "depth_tracks_added":len(new_depth),"depth_tracks_verified":len(pending_depth)-len(new_depth),
         "missing":unresolved,"apk_search_errors":apk_search_errors}
-report_path=R/"analysis/native_throw_raw_frame_report.json"
+report_path=R/"analysis"/report_name
 report_path.parent.mkdir(parents=True,exist_ok=True)
 report_path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
 if unresolved:
-    raise SystemExit("Cannot recover all required original throw buffers without guessing: "+
+    raise SystemExit("Cannot recover all required original pose buffers without guessing: "+
                      json.dumps(unresolved,ensure_ascii=False))
 
 if added:
@@ -289,5 +304,5 @@ if new_depth:
     depth_path.write_text(json.dumps(depth_doc,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     depth_bin_path.write_bytes(depth_bytes)
 
-print("Verified original throw buffers:",len(clips),"clips; added",len(added),
+print("Verified original disciple buffers:" if disciple else "Verified original throw buffers:",len(clips),"clips; added",len(added),
       "raw tracks and",len(new_depth),"exact Z tracks.")

@@ -107,6 +107,22 @@ jobs:
                       for i,v in enumerate(node):visit(v,path+(i,))
               visit(moves)
               print("RF_DISCIPLE_MOVE_CATALOG",json.dumps(matches,ensure_ascii=True))
+              # Inspect the packed runtime clip index, original raw catalog,
+              # and depth index directly, rather than relying on filenames.
+              stems=["double_sweep","double_jump_kick","two_foot_jump_kick","elbow_strike","back_flip_kick"]
+              for path in ["assets/fight/clips.json","analysis/native_transition_raw_frames.json","assets/equipment/ragdoll.json","assets/equipment/physics.json","assets/data/combat_timing.json"]:
+                  if path not in z.namelist():continue
+                  data=json.loads(z.read(path))
+                  result={}
+                  def inspect(node,trail=()):
+                      if not isinstance(node,dict):return
+                      for k,v in node.items():
+                          if any(stem in k.lower() for stem in stems):
+                              result["/".join(trail+(k,))]={"fields":list(v) if isinstance(v,dict) else None,"frames":len(v.get("frames",[])) if isinstance(v,dict) and isinstance(v.get("frames"),list) else None}
+                          if isinstance(v,dict) and len(trail)<2:inspect(v,trail+(k,))
+                  inspect(data)
+                  print("RF_DISCIPLE_PACKED_INDEX",path,json.dumps(result,ensure_ascii=True))
+
               stems=["double_sweep","double_jump_kick","two_foot_jump_kick","elbow_strike","back_flip_kick"]
               for name in z.namelist():
                   lower=name.lower()

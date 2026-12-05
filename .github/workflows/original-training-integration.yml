@@ -6,7 +6,7 @@ on:
   # Explicit one-shot milestone request; ordinary source pushes do not build APKs.
   push:
     branches: [preview39-original-map]
-    paths: ['.github/workflows/original-training-integration.yml', 'patches/apply_original_training_home.py', 'patches/apply_original_training_bag.py', 'patches/apply_original_training_switch.py']
+    paths: ['.github/workflows/original-training-integration.yml', 'patches/apply_original_training_home.py', 'patches/apply_original_training_bag.py', 'patches/apply_original_training_switch.py', 'patches/apply_native_throw_raw_frames.py']
   workflow_dispatch:
     inputs:
       release_tag:
@@ -421,6 +421,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 -m py_compile "$GITHUB_WORKSPACE/patches/apply_native_throw_raw_frames.py" && python3 "$GITHUB_WORKSPACE/patches/apply_native_throw_raw_frames.py"
+      - name: Recover exact five disciple native pose buffers
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_native_throw_raw_frames.py" --disciple
       - name: Recover absolute native source poses and buffer consumption
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
