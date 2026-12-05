@@ -12,7 +12,7 @@ from pathlib import Path
 R=Path.cwd()
 NAMES={"DoubleSweep":"double_sweep","DoubleJumpKick":"double_jump_kick",
        "TwoFootJumpKick":"two_foot_jump_kick","ElbowStrike":"elbow_strike",
-       "BackFlipKick":"back_flip_kick"}
+       "BackFlipKick":"back_flip_kick","FrontFlip":"front_flip","BackFlip":"back_flip"}
 def read(p):return json.loads((R/p).read_text())
 def save(p,v):(R/p).write_text(json.dumps(v,separators=(",",":"),allow_nan=False),encoding="utf-8")
 raw=read("analysis/native_transition_raw_frames.json")
@@ -57,13 +57,20 @@ for name,key in NAMES.items():
     frames,roots=parse(key)
     assert name in phys["moves"],(name,"source move")
     attack=phys["moves"][name]["attacks"]
-    assert len(attack)==(2 if name in {"DoubleSweep","DoubleJumpKick"} else 1),name
+    assert len(attack)==(0 if name in {"FrontFlip","BackFlip"} else 2 if name in {"DoubleSweep","DoubleJumpKick"} else 1),name
     assert name+"|"+key in timing["moves"],(name,"source timing")
     # Keep any existing original rows only if all actual coordinates match.
     row={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,"offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
          "source":key+".bytes","armed":False}
     if key in clips["clips"]:
-        assert clips["clips"][key]==row,(key,"unexpected existing runtime clip")
+        existing=clips["clips"][key]
+        if name in {"FrontFlip","BackFlip"}:
+            # Keep source metadata on existing clips; validate all authored points.
+            assert existing["fps"]==row["fps"] and len(existing["frames"])==len(frames),key
+            for a,b in zip(existing["frames"],frames):
+                assert len(a["points"])==len(b) and all(math.isclose(x,y,abs_tol=1e-5,rel_tol=0.) for u,v in zip(a["points"],b) for x,y in zip(u,v)),key
+            row=existing
+        else: assert existing==row,(key,"unexpected existing runtime clip")
     if key in phys["tracks"]:assert phys["tracks"][key]==roots,key
     clips["clips"][key]=row
     phys["tracks"][key]=roots

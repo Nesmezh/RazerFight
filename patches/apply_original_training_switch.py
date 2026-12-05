@@ -1676,6 +1676,60 @@ def input_(s):
           !(id==Id::Magic&&(fight.home_target==crate::original_training_tick::HomeTarget::Rival||
             crate::special::can_cast(&fight.actors[0]))){continue;}''')
  return s
+def flip_input(s):
+ old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
+        let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
+        c.roll_tap=Some(if back{Move::BackRoll}else{Move::Roll});
+      }'''
+ new='''      if (sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
+        if let Some(action)=source_diagonal_tap(sector,fight.actors[0].facing){
+          // FrontFlip/BackFlip exclude BODY_GATEKEEPER in original Locks.
+          if !matches!(action,Move::FrontFlip|Move::BackFlip)||fight.actors[0].armor_id!="BODY_GATEKEEPER"{
+            c.roll_tap=Some(action);
+          }
+        }
+      }'''
+ s=rep(s,old,new)
+ return s+r'''
+/// Original moves.xml defines four distinct single diagonal Tap gestures.
+/// Convert the physical sector relative to the fighter, never the screen.
+/// The existing fixed-tick latch consumes each event exactly once.
+fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<Move>{
+ use crate::original_stick::Sector::*;
+ if !facing.is_finite()||facing==0.{return None;}
+ match sector{
+  UpRight=>Some(if facing>0.{Move::FrontFlip}else{Move::BackFlip}),
+  UpLeft=>Some(if facing>0.{Move::BackFlip}else{Move::FrontFlip}),
+  DownRight=>Some(if facing>0.{Move::Roll}else{Move::BackRoll}),
+  DownLeft=>Some(if facing>0.{Move::BackRoll}else{Move::Roll}),
+  _=>None,
+ }
+}
+#[cfg(test)]mod source_diagonal_tap_tests{
+ use super::*;
+ use crate::original_stick::Sector::*;
+ #[test]fn all_four_diagonals_follow_fighter_orientation(){
+  for (sector,right,left) in [(UpRight,Move::FrontFlip,Move::BackFlip),(UpLeft,Move::BackFlip,Move::FrontFlip),(DownRight,Move::Roll,Move::BackRoll),(DownLeft,Move::BackRoll,Move::Roll)]{
+   assert_eq!(source_diagonal_tap(sector,1.),Some(right));
+   assert_eq!(source_diagonal_tap(sector,-1.),Some(left));
+  }
+  for sector in [Neutral,Up,Down,Left,Right]{assert_eq!(source_diagonal_tap(sector,1.),None);}
+  assert_eq!(source_diagonal_tap(UpRight,0.),None);
+ }
+ #[test]fn diagonal_tap_dispatch_preserves_original_attack_priority(){
+  let mut c=Controls::default();c.roll_tap=Some(Move::FrontFlip);
+  assert_eq!(c.action(1.),Move::FrontFlip);
+  c.punch=true;c.up=true;c.right=true;
+  assert_eq!(c.action(1.),Move::Upper);
+  c.punch=false;c.roll_tap=None;
+  assert_eq!(c.action(1.),Move::Jump);
+ }
+}
+'''
+def flip_timing(s):
+ return rep(s,"matches!(a.anim.action,Move::Jump|Move::Roll|Move::BackRoll)","matches!(a.anim.action,Move::Jump|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip)")
+def flip_physics(s):
+ return rep(s,"matches!(a.anim.action,Move::Roll|Move::BackRoll)","matches!(a.anim.action,Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip)")
 def ui(s):
  return rep(s,"let home_control=stick.is_some()||control.is_some_and(|p|matches!(p.0,ControlId::Joystick|ControlId::Punch|ControlId::Kick)&&!p.1);",
  '''let home_control=stick.is_some()||control.is_some_and(|p|
@@ -1875,9 +1929,9 @@ pub(crate) fn render_home_projectiles(
  return s
 
 def animation(s):
- s=rep(s,"Double, Super }","Double, Super, DoubleSweep, DoubleJumpKick, TwoFootJumpKick, ElbowStrike, BackFlipKick }")
+ s=rep(s,"Double, Super }","Double, Super, DoubleSweep, DoubleJumpKick, TwoFootJumpKick, ElbowStrike, BackFlipKick, FrontFlip, BackFlip }")
  s=rep(s,"Self::HighKick|Self::JumpKick)}","Self::HighKick|Self::JumpKick|Self::DoubleSweep|Self::DoubleJumpKick|Self::TwoFootJumpKick|Self::ElbowStrike|Self::BackFlipKick)}")
- s=rep(s,"use Move::*;match (self,w.armed()) {","use Move::*;match (self,w.armed()) {\n            (DoubleSweep,_)=>\"double_sweep\",(DoubleJumpKick,_)=>\"double_jump_kick\",(TwoFootJumpKick,_)=>\"two_foot_jump_kick\",(ElbowStrike,_)=>\"elbow_strike\",(BackFlipKick,_)=>\"back_flip_kick\",")
+ s=rep(s,"use Move::*;match (self,w.armed()) {","use Move::*;match (self,w.armed()) {\n            (DoubleSweep,_)=>\"double_sweep\",(DoubleJumpKick,_)=>\"double_jump_kick\",(TwoFootJumpKick,_)=>\"two_foot_jump_kick\",(ElbowStrike,_)=>\"elbow_strike\",(BackFlipKick,_)=>\"back_flip_kick\",(FrontFlip,_)=>\"front_flip\",(BackFlip,_)=>\"back_flip\",")
  return s+r'''
 impl Move{
  pub(crate) const DISCIPLE_ATTACKS:[Self;5]=[Self::DoubleSweep,Self::DoubleJumpKick,Self::TwoFootJumpKick,Self::ElbowStrike,Self::BackFlipKick];
@@ -2130,9 +2184,9 @@ def assets(s):
 #[cfg(test)]
 mod original_disciple_runtime_clip_tests{
  use super::*;
- #[test]fn all_five_source_clips_are_present_in_runtime_catalogue(){
+ #[test]fn source_attack_and_flip_clips_are_present_in_runtime_catalogue(){
   let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
-  for key in ["double_sweep","double_jump_kick","two_foot_jump_kick","elbow_strike","back_flip_kick"]{
+  for key in ["double_sweep","double_jump_kick","two_foot_jump_kick","elbow_strike","back_flip_kick","front_flip","back_flip"]{
    let clip=&db.clips[key];
    assert_eq!(clip.fps,30.);
    assert_eq!(Some(clip.frames.len()),crate::original_absolute_pose::frame_count(key));
@@ -2669,6 +2723,9 @@ def apply(root):
     print("RF_BAG_SOURCE_ASSET",str(file.relative_to(root)),flush=True)
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
+ out["src/input.rs"]=flip_input(out["src/input.rs"])
+ out["src/combat_timing.rs"]=flip_timing((root/"src/combat_timing.rs").read_text(encoding="utf-8"))
+ out["src/physics.rs"]=flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
 def preflight():
