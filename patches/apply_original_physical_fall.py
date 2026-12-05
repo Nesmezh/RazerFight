@@ -669,6 +669,9 @@ pub(crate) fn physical_hit_native(a:&mut Actor,other:&Actor,lib:&Library,dir:f32
  let old=std::array::from_fn(|i|world[i]-velocity[i]*crate::transition::DT);
  let mut r=ragdoll::Ragdoll::new_native(world,&old);
  if !r.kick_edge(edge,point,impulse){return Some(false)}
+ // Only an admitted original PhysicalFall contact establishes this
+ // provenance; a native solver alone is not an animation identity.
+ r.mark_source_physical_fall();
  a.anim=crate::animation::Animator{action:Move::Fall,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;
  a.motion.elevation=0.;a.motion.vertical_speed=0.;a.push=0.;a.x=r.x();a.motion.ragdoll=Some(r);a.motion.blend=None;Some(true)
 }'''
@@ -935,6 +938,10 @@ pub(crate) fn set_physical_arena(a:&mut Actor,arena:&str){""",
 edit("src/physics.rs", physics)
 
 def landing_ragdoll(s):
+    s = replace_once(s,"native_physical:bool,", "native_physical:bool, source_physical_fall:bool,",
+        "retain original PhysicalFall entry provenance")
+    s = replace_once(s,"native_physical:false", "native_physical:false,source_physical_fall:false",
+        "do not identify compatibility ragdolls as source PhysicalFall")
     s = replace_once(s,
         "fn physical_bounds(&self)->[f32;2]{if self.native_physical{self.native_bounds.unwrap_or([-WALL,WALL])}else{[-WALL,WALL]}}",
         "fn physical_bounds(&self)->[f32;2]{self.native_bounds.filter(|b|b[0].is_finite()&&b[1].is_finite()&&b[0]<b[1]).unwrap_or([-WALL,WALL])}",
@@ -996,6 +1003,19 @@ fn native_recovery_eligible(phase:Phase,age:u32,dx:f32,allowed:bool,defeat:bool,
         ((dx>=-r.recovery_dx&&dx<=r.recovery_dx)||age>=r.recovery_timeout)
 }
 impl Ragdoll{
+    pub(crate) fn mark_source_physical_fall(&mut self){
+        if self.native_physical{self.source_physical_fall=true;}
+    }
+    /// Read the live source-bound phase only for an admitted original
+    /// PhysicalFall. Unknown physical entry paths remain unresolved.
+    pub(crate) fn source_physical_move(&self)->Option<&'static str>{
+        if !self.native_physical||!self.source_physical_fall{return None}
+        Some(match self.phase{
+            Phase::Falling=>"PhysicalFall",
+            Phase::GroundHit=>"PhysicalGroundHit",
+            Phase::Lying=>"PhysicalLying",
+        })
+    }
     pub(crate) fn ready_for_source_recovery(&self,allowed:bool,defeat:bool,timeout:bool)->bool{
         native_recovery_eligible(self.phase,self.age,self.delta_com.x,allowed,defeat,timeout,&data().rules)
     }
@@ -1037,6 +1057,21 @@ fn native_landing_phase(phase:Phase,age:u32,y:f32,dy:f32,allowed:bool,r:&Rules)-
 }
 #[cfg(test)]mod original_landing_tests{
  use super::*;
+ #[test]fn source_physical_identity_requires_verified_entry_and_tracks_phase(){
+  let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  let world=world_points(&db.clips["stance_idle"].frames[0],"stance_idle",0,0.,1.,0.);
+  let mut legacy=Ragdoll::new(world,Some(&world));
+  legacy.mark_source_physical_fall();
+  assert_eq!(legacy.source_physical_move(),None);
+  let mut native=Ragdoll::new_native(world,&world);
+  assert_eq!(native.source_physical_move(),None);
+  native.mark_source_physical_fall();
+  assert_eq!(native.source_physical_move(),Some("PhysicalFall"));
+  native.phase=native_landing_phase(native.phase,120,0.,0.,true,&data().rules);
+  assert_eq!(native.source_physical_move(),Some("PhysicalGroundHit"));
+  native.phase=native_landing_phase(native.phase,240,0.,0.,true,&data().rules);
+  assert_eq!(native.source_physical_move(),Some("PhysicalLying"));
+ }
  #[test]fn source_landing_height_age_and_previous_phase(){
   let r=&data().rules;
   assert_eq!((r.ground_y,r.ground_timeout,r.lying_y,r.lying_timeout,r.lying_delta),(45.,120,30.,240,1.));
