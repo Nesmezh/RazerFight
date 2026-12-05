@@ -513,6 +513,11 @@ for order,move in enumerate(root.findall("./Moves/Move")):
     signature=json.dumps(projection,sort_keys=True,separators=(",",":"))
     attack_signatures[signature].append({"order":order,"name":move.get("Name"),
         "template":move.get("Template"),"priority":move.get("Priority")})
+    if move.get("Name") in ("DoubleSweep","DoubleJumpKick","TwoFootJumpKick","ElbowStrike","BackFlipKick"):
+        emit("ADVANCED_ATTACK_XML",{"name":move.get("Name"),"attrs":dict(move.attrib),
+            "conditions":ET.tostring(conditions,encoding="unicode"),
+            "locks":ET.tostring(move.find("Locks"),encoding="unicode") if move.find("Locks") is not None else None,
+            "templates":move.get("Template","").split("|")})
     if move.get("Name") in ("ThrowForward","ThrowThroughTheBack","ThrowSuplex"):
         emit("COMBAT_THROW_XML",{"order":order,"name":move.get("Name"),
              "template":move.get("Template"),"priority":move.get("Priority"),

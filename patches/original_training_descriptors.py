@@ -613,6 +613,45 @@ mod disciple_move_eligibility_tests{
  }
 }
 
+/// The original player and AI selectors require further template and
+/// condition evaluation. This is only the shared perk admission gate;
+/// never synthesize an owned perk from a move name or a key match.
+pub fn source_move_perk_owned(perks:&[String],name:&str)->bool{
+ DISCIPLE_PERK_MOVES.iter().any(|(perk,m)|*m==name&&perks.iter().any(|p|p.as_str()==*perk))
+}
+/// Return the authored priority of an explicitly owned, matched source
+/// move. Do not rank missing, duplicate or unrecognized definitions.
+pub fn owned_source_move_priority(perks:&[String],name:&str)->Option<i32>{
+ if !source_move_perk_owned(perks,name){return None}
+ disciple_source_move(name)?.attr("Priority")?.parse().ok()
+}
+/// Filter and sort Keys candidates by the exact authored priorities.
+/// Equal priorities remain in the output, in input order. The native
+/// tie-break and other conditions have not been verified.
+pub fn rank_owned_source_keys<'a>(perks:&[String],keys:&[&'a str])->Vec<(&'a str,i32)>{
+ let mut out=Vec::new();
+ for &name in keys{
+  if out.iter().any(|(n,_)|*n==name){continue}
+  if let Some(priority)=owned_source_move_priority(perks,name){out.push((name,priority));}
+ }
+ out.sort_by(|a,b|b.1.cmp(&a.1));
+ out
+}
+#[cfg(test)]
+mod original_owned_key_priority_tests{
+ use super::*;
+ #[test]fn no_owned_perks_means_no_advanced_candidates(){
+  assert!(rank_owned_source_keys(&[],&["DoubleSweep","ElbowStrike"]).is_empty());
+  let owned=vec!["PERK_DOUBLE_SWEEP".into()];
+  assert_eq!(rank_owned_source_keys(&owned,&["ElbowStrike","DoubleSweep","DoubleSweep","unknown"]),[("DoubleSweep",130)]);
+ }
+ #[test]fn original_priority_order_preserves_equal_priority_candidates(){
+  let owned=disciple_template().unwrap().perks;
+  assert_eq!(rank_owned_source_keys(&owned,&["ElbowStrike","BackFlipKick","DoubleJumpKick","DoubleSweep","TwoFootJumpKick"]),
+    [("BackFlipKick",130),("DoubleJumpKick",130),("DoubleSweep",130),("TwoFootJumpKick",130),("ElbowStrike",120)]);
+ }
+}
+
 /// Authored attack interval data; values are in original XML units.
 /// No guessed conversion of impulse signs, damage or animation indices.
 #[derive(Debug,PartialEq)]

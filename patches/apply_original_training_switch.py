@@ -3118,6 +3118,7 @@ def ai(s):
 // Current port's AI scores and collision prediction remain approximations.
 fn disciple_candidate(a:&Actor,name:&str)->bool{
  a.training_immortal&&crate::original_training_descriptors::disciple_move_enabled(&a.training_move_perks,name)&&
+ crate::original_training_descriptors::owned_source_move_priority(&a.training_move_perks,name).is_some()&&
  (name=="ElbowStrike"||a.armor_id!="BODY_GATEKEEPER")
 }
 #[cfg(test)]
@@ -3938,6 +3939,22 @@ def apply(root):
    if not file.is_file():continue
    if any(v in file.name.lower() for v in ("magic","missile","ranged","projectile","throwing")):
     print("RF_BAG_SOURCE_ASSET",str(file.relative_to(root)),flush=True)
+ # Targeted player-perk evidence, from the composed Rust release source
+ # before training overlay. Never infer ownership from available moves.
+ # Output only nearby source lines concerning ownership/progression.
+ import re
+ for relative in ("src/profile.rs","src/save_system.rs","src/campaign.rs","src/content.rs","src/core.rs"):
+  file=root/relative
+  if not file.is_file():
+   print("RF_PLAYER_PERK_SOURCE_MISSING",relative,flush=True)
+   continue
+  matches=[]
+  for i,line in enumerate(file.read_text(encoding="utf-8").splitlines(),1):
+   for m in list(re.finditer(r"(?i)perk|talent|skill.point|learned|unlocked",line))[:8]:
+    matches.append({"line":i,"excerpt":line[max(0,m.start()-110):m.end()+160]})
+    if len(matches)>=24:break
+   if len(matches)>=24:break
+  print("RF_PLAYER_PERK_SOURCE",json.dumps({"file":relative,"matches":matches},ensure_ascii=True),flush=True)
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
  out["src/input.rs"]=flip_input(out["src/input.rs"])
