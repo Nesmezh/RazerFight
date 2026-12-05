@@ -1981,6 +1981,82 @@ for name in ("HPDIKFPFIEI","NDABNAKKEFE"):
     fields=[line.strip() for line in dump[match.start():end+2].splitlines()
             if re.search(r"// 0x(?:2D0|2DC|2E4|148|D8|20|1F0)$",line,re.I)]
     emit("PRIORITY_ACTOR_KEY_FIELDS",{"name":name,"fields":fields})
+# Verify the two caller bodies from audit 47583227729 before interpreting
+# actor/controller mode. Numeric mode values alone do not identify player/AI.
+for addr,digest,required_ops in (
+    (0x302ec50,"997613fbab1f85220803ef92aed5541b0962300b441d26ffdfa6d8e361f64420",
+     ("0x302ec60: mov w1, wzr","0x302ec68: bl #0x33a72f8",
+      "0x302ec78: str w8, [x19, #0x88]","0x302ec7c: strb w9, [x19, #0x69]",
+      "0x302ec80: str w10, [x19, #0x60]")),
+    (0x33a8c4c,"2318e7016bf8759896116c1aeb952dae353fa0fd97f9f6a07d86e1b7654c434e",
+     ("0x33a8c80: ldrb w8, [x8, #0x68]","0x33a8cd8: ldrb w8, [x8, #0x21]",
+      "0x33a8ce0: ldp x0, x1, [x19, #0x170]","0x33a8cec: cmp w0, #2",
+      "0x33a8cfc: ldr x8, [x8, #0x1f0]","0x33a8d08: cmp w8, #2",
+      "0x33a8d10: cmp w8, #1","0x33a8d28: b #0x33a72f8",
+      "0x33a8d44: b #0x339da88"))):
+    record=body(addr)
+    assert record and record["sha256"]==digest,hex(addr)
+    for op in required_ops:
+        assert op in record["instructions"],op
+# Look for writes/address-taking to the two actor fields and their gate
+# inputs only within the actual actor class. Offsets can refer to other
+# objects; emit surrounding instructions as evidence, not inferred writers.
+actor_field_sites=defaultdict(int)
+actor_field_offsets=re.compile(r"#0x(?:2d0|2dc|2e4|170|178)(?![0-9a-f])",re.I)
+for addr in starts:
+    if not any(owner=="HPDIKFPFIEI" for owner,_ in methods[addr]):continue
+    index=bisect.bisect_right(starts,addr)
+    if index==len(starts):continue
+    size=starts[index]-addr
+    if not 0<size<=131072 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    ops=list(cs.disasm(raw,addr))
+    for i,op in enumerate(ops):
+        if not (op.mnemonic.startswith(("str","stur","stp","add")) and actor_field_offsets.search(op.op_str)):
+            continue
+        actor_field_sites[addr]+=1
+        if actor_field_sites[addr]>12:continue
+        emit("PRIORITY_ACTOR_FIELD_WRITE_CANDIDATE",{"owner":hex(addr),"metadata":methods[addr],
+             "pc":hex(op.address),"instructions":[f"{x.address:#x}: {x.mnemonic} {x.op_str}"
+             for x in ops[max(0,i-12):i+9]]})
+emit("PRIORITY_ACTOR_FIELD_WRITE_SCOPE",{"methods":len(actor_field_sites),
+     "sites":sum(actor_field_sites.values()),"receiver_alias_verified":False})
+# Direct callers of the two branches: include tail calls, but do not
+# mistake direct-edge coverage for virtual/delegate dispatch coverage.
+route_targets={0x302ec50,0x33a8c4c}
+route_sites=defaultdict(int)
+for j,addr in enumerate(starts[:-1]):
+    size=starts[j+1]-addr
+    if not 0<size<=131072 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    for i,(word,) in enumerate(struct.iter_unpack("<I",raw)):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=addr+i*4
+        target=pc+imm*4
+        if target not in route_targets:continue
+        route_sites[target]+=1
+        if route_sites[target]>24:continue
+        lo=max(addr,pc-64)
+        hi=min(addr+size,pc+36)
+        emit("PRIORITY_ACTOR_ROUTE_CALLER",{"owner":hex(addr),"target":hex(target),
+             "pc":hex(pc),"metadata":methods[addr],"instructions":[
+             f"{x.address:#x}: {x.mnemonic} {x.op_str}"
+             for x in cs.disasm(raw[lo-addr:hi-addr],lo)]})
+emit("PRIORITY_ACTOR_ROUTE_SCOPE",{"direct_sites":{hex(x):route_sites[x] for x in sorted(route_targets)},
+     "indirect_sites_resolved":False,"physical_input_verified":False})
+# Resolve declarations of the mode-holder and the actor's descriptor.
+for name in ("HPDIKFPFIEI","EFPINIIBPLJ","NDABNAKKEFE"):
+    match=re.search(r"(?m)^[^\n;]*\b(?:class|struct)\s+"+re.escape(name)+r"(?=\s|:)[^\n]*\n\{",dump)
+    if not match:continue
+    end=dump.find("\n}",match.end())
+    if end<0:continue
+    fields=[line.strip() for line in dump[match.start():end+2].splitlines()
+            if re.search(r"// 0x(?:10|21|60|68|69|88|148|170|178|1F0|2D0|2DC|2E4)$",line,re.I)]
+    emit("PRIORITY_ACTOR_MODE_FIELDS",{"name":name,"fields":fields})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
