@@ -2312,6 +2312,110 @@ def horizontal_dash_physics(s):
  "fn motion(a:&Actor)->Option<&'static Motion>{if let Some(name)=a.anim.action.horizontal_dash_name(){return data().moves.get(name);}")
  return s
 
+
+def wall_runtime_animation(s):
+ s=rep(s,"DashBackwards }","DashBackwards, WallJump50, WallJump100, WallJump200, WallJump250, WallDashForward50, WallDashForward100, WallJump50Pvp, WallJump100Pvp, WallJump200Pvp, WallJump250Pvp }")
+ s=rep(s,'(DashBackwards,_)=>"dash_backwards",','(DashBackwards,_)=>"dash_backwards",(WallJump50,_)=>"wall_jump_4",(WallJump100,_)=>"wall_jump_2",(WallJump200,_)=>"wall_jump",(WallJump250,_)=>"wall_jump_3",(WallDashForward50,_)=>"double_step_forward",(WallDashForward100,_)=>"double_step_forward",(WallJump50Pvp,_)=>"wall_jump_4",(WallJump100Pvp,_)=>"wall_jump_2",(WallJump200Pvp,_)=>"wall_jump",(WallJump250Pvp,_)=>"wall_jump_3",')
+ return s+r'''
+impl Move{
+ pub(crate) const WALL_MOVES:[Self;10]=[Self::WallJump50,Self::WallJump100,Self::WallJump200,Self::WallJump250,Self::WallDashForward50,Self::WallDashForward100,Self::WallJump50Pvp,Self::WallJump100Pvp,Self::WallJump200Pvp,Self::WallJump250Pvp];
+ pub(crate) fn wall_name(self)->Option<&'static str>{
+  match self{
+   Self::WallJump50=>Some("WallJump_50"),
+   Self::WallJump100=>Some("WallJump_100"),
+   Self::WallJump200=>Some("WallJump_200"),
+   Self::WallJump250=>Some("WallJump_250"),
+   Self::WallDashForward50=>Some("WallDashForward_50"),
+   Self::WallDashForward100=>Some("WallDashForward_100"),
+   Self::WallJump50Pvp=>Some("WallJump_50_PVP"),
+   Self::WallJump100Pvp=>Some("WallJump_100_PVP"),
+   Self::WallJump200Pvp=>Some("WallJump_200_PVP"),
+   Self::WallJump250Pvp=>Some("WallJump_250_PVP"),
+   _=>None,
+  }
+ }
+ pub(crate) fn wall_rule(self)->Option<&'static crate::original_wall_moves::Rule>{
+  let name=self.wall_name()?;
+  crate::original_wall_moves::rules().iter().find(|r|r.name==name)
+ }
+}
+'''
+
+def wall_runtime_physics(s):
+ # Direct source identity is required: WallDashForward and
+ # DoubleStepForward must never share a Move row just because they share
+ # an authored animation. Input admission is still a separate stage.
+ s=rep(s,"if let Some(name)=a.anim.action.horizontal_dash_name(){return Some(name);}",
+ "if let Some(name)=a.anim.action.wall_name().or_else(||a.anim.action.horizontal_dash_name()){return Some(name);}")
+ s=rep(s,"if let Some(name)=a.anim.action.horizontal_dash_name(){return data().moves.get(name);}",
+ "if let Some(name)=a.anim.action.wall_name().or_else(||a.anim.action.horizontal_dash_name()){return data().moves.get(name);}")
+ s=rep(s,"Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards)","Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards|Move::WallJump50|Move::WallJump100|Move::WallJump200|Move::WallJump250|Move::WallDashForward50|Move::WallDashForward100|Move::WallJump50Pvp|Move::WallJump100Pvp|Move::WallJump200Pvp|Move::WallJump250Pvp)")
+ s=rep(s,"  let anchor=if pair{",r'''  let anchor=if let Some(rule)=a.anim.action.wall_rule(){
+   if rule.name!=name||rule.clip!=clip||spec.first!=rule.first as usize||spec.midframes!=rule.midframes{return None}
+   crate::original_orientation_loop::selector(name,clip)?;
+   crate::original_transition_xml::standard_node("NHeel_2")?
+  }else if pair{''')
+ s=rep(s,'if pair.is_none()&&a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&a.weapon.armed()&&source_data_clip(a).starts_with("laido_katana_"){',r'''if let Some(rule)=a.anim.action.wall_rule(){
+  let (left,right)=native_pair_alignment_bounds(a);
+  crate::original_regular_transition::Regular::prepare_wall(rule,old,prev,a.facing as i32,left,right)?.with_clock(clock)
+ }else if pair.is_none()&&a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&a.weapon.armed()&&source_data_clip(a).starts_with("laido_katana_"){''')
+ # The native buffer root is already in world X after facing orientation.
+ # The legacy movement integrator multiplies delta by facing below.
+ s=rep(s,"delta=p[18].x-r.last_world_root;",r'''delta=p[18].x-r.last_world_root;
+  if r.wall_no_repulsion(){delta*=a.facing;}''')
+ # Only the successfully prepared wall sample may bypass the ordinary
+ # root repulsion. Preserve damping and physical ragdoll collision code.
+ import re
+ pattern=r"a\.x=\(a\.x\+delta\*a\.facing\+a\.push\*DT\+shift\)\.clamp\(([^;\n]+)\);"
+ found=list(re.finditer(pattern,s))
+ assert len(found)==1,("wall root integration anchor",len(found))
+ m=found[0]
+ replacement=r'''let root_next=a.x+delta*a.facing+a.push*DT+shift;
+ let no_wall_repulsion=regular_sample.is_some()&&regular.as_ref().is_some_and(|r|r.wall_no_repulsion());
+ a.x=if no_wall_repulsion{root_next}else{root_next.clamp('''+m.group(1)+''')};'''
+ s=s[:m.start()]+replacement+s[m.end():]
+ return s+r'''
+#[cfg(test)]mod source_wall_runtime_tests{
+ use super::*;
+ #[test]fn explicit_wall_moves_reach_the_native_physics_buffer(){
+  use crate::assets::{ClipDb,Library};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for action in Move::WALL_MOVES{
+   let rule=action.wall_rule().unwrap();
+   for facing in [1.,-1.]{
+    let mut a=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
+    for _ in 0..2{advance(&mut a,true,&lib);capture(&mut a,&lib);}
+    a.anim.set(action);
+    assert_eq!(a.clip(),rule.clip.as_str());
+    assert_eq!(source_move(&a),Some(rule.name.as_str()));
+    assert!(attacks(&a).is_empty());
+    let w=crate::combat_timing::window(&a,&lib).expect("exact wall movement clock");
+    a.anim.begin_source(w);
+    let c=a.anim.clock.as_mut().unwrap();c.advance(true);a.anim.tick=c.tick();
+    advance(&mut a,true,&lib);
+    let r=a.motion.native_regular.as_ref().expect("live wall native entry");
+    assert!(r.wall_no_repulsion());
+    assert!(a.motion.blend.is_none());
+    assert_eq!(r.age,1);
+    let p=r.sample(1).unwrap().0;
+    assert!((a.x-p[18].x).abs()<0.01);
+   }
+  }
+ }
+}
+'''
+
+def wall_runtime_timing(s):
+ return rep(s,"Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards)","Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards|Move::WallJump50|Move::WallJump100|Move::WallJump200|Move::WallJump250|Move::WallDashForward50|Move::WallDashForward100|Move::WallJump50Pvp|Move::WallJump100Pvp|Move::WallJump200Pvp|Move::WallJump250Pvp)")
+
+def wall_runtime_core(s):
+ # Bypass equipment clip selection for these source-defined moves.
+ return rep(s,"pub fn clip(&self)->&'static str{",
+ "pub fn clip(&self)->&'static str{if self.anim.action.wall_name().is_some(){return self.anim.action.clip(self.weapon);}")
+
+
 def horizontal_dash_core(s):
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
@@ -3454,14 +3558,15 @@ def apply(root):
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
  out["src/input.rs"]=flip_input(out["src/input.rs"])
- out["src/combat_timing.rs"]=itu_spin_timing(flip_timing((root/"src/combat_timing.rs").read_text(encoding="utf-8")))
- out["src/core.rs"]=horizontal_dash_core(itu_spin_core(out["src/core.rs"]))
+ out["src/combat_timing.rs"]=wall_runtime_timing(itu_spin_timing(flip_timing((root/"src/combat_timing.rs").read_text(encoding="utf-8"))))
+ out["src/core.rs"]=wall_runtime_core(horizontal_dash_core(itu_spin_core(out["src/core.rs"])))
+ out["src/animation.rs"]=wall_runtime_animation(out["src/animation.rs"])
  # Advance observational native history once beside each fixed-tick
  # consumer in bag practice and two-fighter combat, never in render input.
  # These two existing tap-consumption points are mutually exclusive.
  assert out["src/core.rs"].count("c.roll_tap=None;")==2
  out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;let _=c.stick_history.advance();")
- out["src/physics.rs"]=horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))
+ out["src/physics.rs"]=wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8")))))))
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
@@ -3526,6 +3631,9 @@ def preflight():
  assert wall.count("crate::original_wall_moves::entry_alignment(rule,authored.first()?")==1
  assert "selector,pair,None,None)" in wall
  assert "wall_no_repulsion:wall.is_some_and" in wall
+ wall_anim=wall_runtime_animation(animation(data["src/animation.rs"]["content"]))
+ assert wall_anim.count("pub(crate) const WALL_MOVES:[Self;10]")==1
+ assert 'Self::WallDashForward100=>Some("WallDashForward_100")' in wall_anim
  print("RF_ITU_REGULAR_COMPOSITION_PASS: ordinary, mirror, clock, duplicate seed and paired throw overlays")
  print("Home target core/input/HUD/flex preflight passed; full game compile not verified")
 if __name__=="__main__":
