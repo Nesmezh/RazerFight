@@ -195,46 +195,74 @@ mod equipment_side_tests{
   assert!(equip_rule_side(Some("All")).applies_to_bot());
  }
 }
-/// Ordered execution of the actual Disciple equipment rules. The selector
-/// is injected; native sampling math is recovered, inventory population is not.
-/// Non-equipment rules are retained separately, not silently executed.
+/// Fixed descriptor and mutable acquired slots. Source 0x34f8a68
+/// constructs a random rule; 0x31cdd14 refreshes rule kind 2 before
+/// participant equipment application (0x34ecde8).
 #[derive(Debug,PartialEq,Eq)]
 pub struct DiscipleEquipment{
  pub weapon:String,pub armor:String,pub helm:String,pub ranged:String,pub magic:String,
  pub no_perks:Vec<&'static str>,pub no_buttons:Vec<&'static str>,
 }
-pub fn disciple_equipment(
- mut item_kind:impl FnMut(&str)->Option<&'static str>,
- mut random_acquired:impl FnMut(&str)->Option<String>,
-)->Option<DiscipleEquipment>{
+impl DiscipleEquipment{
+ fn set_slot(&mut self,kind:&str,id:String)->Option<()>{
+  match kind{
+   "Weapon"=>self.weapon=id,"Armor"=>self.armor=id,"Helm"=>self.helm=id,
+   "Ranged"=>self.ranged=id,"Magic"=>self.magic=id,_=>return None,
+  }
+  Some(())
+ }
+}
+/// Construct the fixed portion of the source dojo descriptor. Random
+/// records are not materialized here by the port: their constructor
+/// lifetime relative to scene setup is not yet established.
+pub fn disciple_fixed_equipment(mut item_kind:impl FnMut(&str)->Option<&'static str>)->Option<DiscipleEquipment>{
  let fight=source_training_fight(true)?;
  let rules=fight.children.iter().find(|r|r.tag=="Rules")?;
  let mut out=DiscipleEquipment{weapon:"Fists".into(),armor:"Body".into(),helm:"Head".into(),ranged:"NoRanged".into(),magic:"NoMagic".into(),no_perks:vec![],no_buttons:vec![]};
  for rule in rules.children{
-  let (kind,id)=match rule.tag{
+  match rule.tag{
    "EquipItem"=>{
     if !equip_rule_side(rule.attr("ApplyTo")).applies_to_bot(){continue;}
     let id=rule.attr("Name")?;
-    (item_kind(id)?,Some(id.to_owned()))
+    out.set_slot(item_kind(id)?,id.to_owned())?;
    },
-   "RandomAquiredItem"=>{
-    if !equip_rule_side(rule.attr("ApplyTo")).applies_to_bot(){continue;}
-    let kind=rule.attr("Type")?;
-    let id=random_acquired(kind);
-    if let Some(ref id)=id{if item_kind(id)!=Some(kind){return None;}}
-    (kind,id)
-   },
-   "NoPerks"=>{out.no_perks.push(rule.attr("Name")?);continue;},
-   "NoButton"=>{out.no_buttons.push(rule.attr("Name")?);continue;},
+   "RandomAquiredItem"=>{},
+   "NoPerks"=>out.no_perks.push(rule.attr("Name")?),
+   "NoButton"=>out.no_buttons.push(rule.attr("Name")?),
    _=>return None,
-  };
-  if let Some(id)=id{
-   match kind{
-    "Weapon"=>out.weapon=id,"Armor"=>out.armor=id,"Helm"=>out.helm=id,
-    "Ranged"=>out.ranged=id,"Magic"=>out.magic=id,_=>return None,
-   }
   }
  }
+ Some(out)
+}
+/// Refresh the three authored acquired rules in their source order,
+/// without resampling fixed helmet/armor or resetting other rules.
+/// No selected record replaces the previous selection with an empty slot.
+/// Fists/NoRanged/NoMagic are the port's safe fallback for missing items.
+pub fn refresh_disciple_equipment(out:&mut DiscipleEquipment,
+ mut item_kind:impl FnMut(&str)->Option<&'static str>,
+ mut random_acquired:impl FnMut(&str)->Option<String>,
+)->Option<()>{
+ let fight=source_training_fight(true)?;
+ let rules=fight.children.iter().find(|r|r.tag=="Rules")?;
+ for rule in rules.children{
+  if rule.tag!="RandomAquiredItem"||!equip_rule_side(rule.attr("ApplyTo")).applies_to_bot(){continue;}
+  let kind=rule.attr("Type")?;
+  let id=random_acquired(kind);
+  if let Some(ref id)=id{if item_kind(id)!=Some(kind){return None;}}
+  let fallback=match kind{"Weapon"=>"Fists","Ranged"=>"NoRanged","Magic"=>"NoMagic",_=>return None};
+  out.set_slot(kind,id.unwrap_or_else(||fallback.to_owned()))?;
+ }
+ Some(())
+}
+/// Current Home adapter performs one refresh immediately before applying
+/// the descriptor. Additional native construction-time RNG draws remain
+/// unbound until the actual scene lifetime is established.
+pub fn disciple_equipment(
+ mut item_kind:impl FnMut(&str)->Option<&'static str>,
+ random_acquired:impl FnMut(&str)->Option<String>,
+)->Option<DiscipleEquipment>{
+ let mut out=disciple_fixed_equipment(&mut item_kind)?;
+ refresh_disciple_equipment(&mut out,&mut item_kind,random_acquired)?;
  Some(out)
 }
 /// Source inventory list mutation (0x31d3728, predicate 0x31d6154).
@@ -309,6 +337,22 @@ mod equipment_rules_tests{
   assert_eq!((&*r.helm,&*r.armor),("HEAD_KENJI","ARMOR_SENSEI_KENDO"));
   assert_eq!((&*r.weapon,&*r.ranged,&*r.magic),("w","r","m"));
   assert_eq!(r.no_perks,["EndStanceClear"]);assert_eq!(r.no_buttons,["RaidCharge"]);
+ }
+ #[test]fn refresh_only_random_slots_and_clear_previous_selection(){
+  let mut gear=disciple_fixed_equipment(kind).unwrap();
+  assert_eq!((&*gear.helm,&*gear.armor),("HEAD_KENJI","ARMOR_SENSEI_KENDO"));
+  let mut calls=Vec::new();
+  refresh_disciple_equipment(&mut gear,kind,|slot|{
+   calls.push(slot.to_owned());Some(match slot{"Weapon"=>"w","Ranged"=>"r","Magic"=>"m",_=>unreachable!()}.into())
+  }).unwrap();
+  assert_eq!(calls,["Weapon","Ranged","Magic"]);
+  assert_eq!((&*gear.weapon,&*gear.ranged,&*gear.magic),("w","r","m"));
+  calls.clear();
+  refresh_disciple_equipment(&mut gear,kind,|slot|{calls.push(slot.to_owned());None}).unwrap();
+  assert_eq!(calls,["Weapon","Ranged","Magic"]);
+  assert_eq!((&*gear.weapon,&*gear.ranged,&*gear.magic),("Fists","NoRanged","NoMagic"));
+  assert_eq!((&*gear.helm,&*gear.armor),("HEAD_KENJI","ARMOR_SENSEI_KENDO"));
+  assert_eq!(gear.no_perks,["EndStanceClear"]);assert_eq!(gear.no_buttons,["RaidCharge"]);
  }
  #[test]fn empty_acquired_pool_keeps_default_slots(){
   let r=disciple_equipment(kind,|_|None).unwrap();
