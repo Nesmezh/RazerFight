@@ -914,6 +914,39 @@ mod local_animation_context_tests{
   assert!(source_local_animation_state("WallJump_50","wall_jump_2",3,3,40).is_none());
  }
 }
+/// Decode only the verified original DoubleSweep transition row.
+/// Some(Some(shift)) is a matched authored transition, Some(None) is
+/// an ordinary entry, None is an unsupported or ambiguous definition.
+/// FrameShift is not yet a reconstructed native cursor operation.
+pub fn double_sweep_transition_shift(state:&SourceLocalAnimationState)->Option<Option<i32>>{
+ let move_row=disciple_source_move("DoubleSweep")?;
+ let mut groups=move_row.children.iter().filter(|n|n.tag=="Transitions");
+ let group=groups.next()?;
+ if groups.next().is_some()||group.children.len()!=1{return None}
+ let transition=group.children.first()?;
+ if transition.tag!="Transition"||transition.children.len()!=1{return None}
+ let shift=transition.attr("FrameShift")?.parse::<i32>().ok()?;
+ let conditions=transition.children.first()?;
+ if conditions.tag!="Conditions"||conditions.children.len()!=2{return None}
+ let current=&conditions.children[0];
+ let interval=&conditions.children[1];
+ if current.tag!="CurrentAnimation"||current.attr("Name")!=Some("Sweep")||
+    interval.tag!="CurrentInterval"||interval.attr("Name")!=Some("SemiUninterrupt")||
+    current.attr("Not").is_some()||interval.attr("Not").is_some(){return None}
+ Some((state.name=="Sweep"&&state.semi_uninterrupt).then_some(shift))
+}
+#[cfg(test)]
+mod double_sweep_transition_tests{
+ use super::*;
+ #[test]fn source_transition_matches_sweep_semi_interval_not_low_kick_or_other_frames(){
+  for i in 2..=19{
+   let sweep=source_local_animation_state("Sweep","sweep",i,2,19).unwrap();
+   let low=source_local_animation_state("LowKick","low_kick",i,2,19).unwrap();
+   assert_eq!(double_sweep_transition_shift(&sweep),Some((i<=5).then_some(0)));
+   assert_eq!(double_sweep_transition_shift(&low),Some(None));
+  }
+ }
+}
 /// Authored attack interval data; values are in original XML units.
 /// No guessed conversion of impulse signs, damage or animation indices.
 #[derive(Debug,PartialEq)]
