@@ -50,6 +50,12 @@ for node in progress.iter():
     emit("PLAYER_ADVANCED_PERK_SOURCE",{"node":ET.tostring(node,encoding="unicode"),
          "ancestors":list(reversed(ancestry))})
 assert found==wanted,(found,wanted)
+# Inspect the actual level-two choice group, not only the perk's name.
+# The definition alone does not establish a grant or purchase event.
+for level in progress.findall("./PerkTree/Level"):
+    if any(n.get("Name") in wanted for n in level.iter("Perk")):
+        emit("PLAYER_ADVANCED_PERK_LEVEL",{"attrs":dict(level.attrib),
+            "xml":ET.tostring(level,encoding="unicode")})
 skeleton_rows=[dict(n.attrib) for n in items.iter("Item") if n.get("Type")=="Skeleton"]
 emit("PLAYER_SKELETON_SOURCE",{"count":len(skeleton_rows),"rows":skeleton_rows[:40]})
 # Audit actual animation-template declarations in this source, preserving

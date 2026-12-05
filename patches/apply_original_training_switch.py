@@ -11,8 +11,8 @@ from apply_original_training_home import rep
 from original_training_toggle import write as write_toggle
 
 def core(s):
- s=rep(s,"pub training_immortal:bool,","pub training_immortal:bool,pub training_move_perks:Vec<String>,")
- s=rep(s,"training_immortal:false,","training_immortal:false,training_move_perks:vec![],")
+ s=rep(s,"pub training_immortal:bool,","pub training_immortal:bool,pub training_move_perks:Vec<String>,pub source_move_perks:Vec<String>,pub source_skeleton_compatible:Option<bool>,")
+ s=rep(s,"training_immortal:false,","training_immortal:false,training_move_perks:vec![],source_move_perks:vec![],source_skeleton_compatible:None,")
  s=rep(s,"pub home_player_active:bool,","pub home_player_active:bool,pub home_target:crate::original_training_tick::HomeTarget,pub home_toggle_requested:bool,pub home_last_weapon:String,pub home_equipment_rng:Option<crate::original_training_tick::NativeTrainingRng>,")
  s=rep(s,"home_player_active:false,","home_player_active:false,home_target:Default::default(),home_toggle_requested:false,home_last_weapon:String::new(),home_equipment_rng:None,")
  start=" if session.screen==crate::campaign::Screen::Home{\n"
@@ -1541,8 +1541,8 @@ mod home_bag_shot_clock_tests{
 '''
 def profile(s):
  # Anchors from actual offline src/profile.rs (integration 47509125654).
- s=rep(s,"pub owned:BTreeMap<String,i64>,","pub owned:BTreeMap<String,i64>,pub acquired_order:Vec<String>,")
- s=rep(s,"owned:default(),equipped:default(),","owned:default(),acquired_order:default(),equipped:default(),")
+ s=rep(s,"pub owned:BTreeMap<String,i64>,","pub owned:BTreeMap<String,i64>,pub acquired_order:Vec<String>,pub owned_source_move_perks:Vec<String>,")
+ s=rep(s,"owned:default(),equipped:default(),","owned:default(),acquired_order:default(),owned_source_move_perks:default(),equipped:default(),")
  s=rep(s,'}Self{money:val(&c.profile.attrs,"Money"),','}let mut p=Self{money:val(&c.profile.attrs,"Money"),')
  s=rep(s,"owned:c.profile.owned.clone(),equipped:c.profile.equipped.clone(),..default()}}",
        "owned:c.profile.owned.clone(),equipped:c.profile.equipped.clone(),..default()};p.sync_acquired_order(c);p}")
@@ -1555,6 +1555,30 @@ def profile(s):
  # never its position. Unknown old orders cannot be reconstructed.
  return s+r'''
 impl Profile{
+ /// Persist only explicitly acquired original move perk identities.
+ /// Do not infer ownership from character level or the Disciple template.
+ /// The producer of acquisition events is not yet reconstructed.
+ pub(crate) fn record_source_move_perk(&mut self,id:&str)->bool{
+  if crate::original_training_descriptors::disciple_perk_move(id).is_none()||
+     self.owned_source_move_perks.iter().any(|p|p==id){return false}
+  self.owned_source_move_perks.push(id.to_owned());true
+ }
+ pub(crate) fn verified_source_move_perks(&self)->Vec<String>{
+  let mut out=Vec::new();
+  for id in &self.owned_source_move_perks{
+   if crate::original_training_descriptors::disciple_perk_move(id).is_some()&&!out.contains(id){
+    out.push(id.clone());
+   }
+  }
+  out
+ }
+ /// Source item type and subtype, not the presence of a rendered mesh.
+ /// Unknown or absent slot remains None.
+ pub(crate) fn source_skeleton_compatible(&self,c:&Content)->Option<bool>{
+  let id=self.equipped.get("Skeleton").or_else(||c.profile.equipped.get("Skeleton"))?;
+  let item=c.item(id)?;
+  Some(item.kind=="Skeleton"&&item.attrs.get("SubType").map(String::as_str)==Some("Skeleton"))
+ }
  pub(crate) fn acquired_inventory_ids(&self,c:&Content)->Vec<String>{
   let mut order=self.acquired_order.clone();
   // Deterministic migration fallback for legacy BTreeMap-only profiles.
@@ -1575,6 +1599,17 @@ impl Profile{
 #[cfg(test)]
 mod acquired_profile_order_tests{
  use super::*;
+ #[test]fn original_move_perks_are_explicit_persistent_and_not_granted_by_level(){
+  let mut p:Profile=serde_json::from_str(r#"{"owned":{}}"#).unwrap();
+  p.level=99;
+  assert!(p.verified_source_move_perks().is_empty());
+  assert!(p.record_source_move_perk("PERK_DOUBLE_SWEEP"));
+  assert!(!p.record_source_move_perk("PERK_DOUBLE_SWEEP"));
+  assert!(!p.record_source_move_perk("DoubleSweep"));
+  p.owned_source_move_perks.push("UNKNOWN".into());
+  let restored:Profile=serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+  assert_eq!(restored.verified_source_move_perks(),["PERK_DOUBLE_SWEEP"]);
+ }
  #[test]fn ordered_profile_roundtrip_and_existing_item_replacement(){
   let c=Content::load();
   let mut p=Profile::default();
@@ -1630,7 +1665,7 @@ pub(crate) fn prepare_home_round(s:&mut Session,p:&Profile,c:&Content,f:&mut Fig
 }
 fn round_impl(s:&mut Session,p:&Profile,c:&Content,f:&mut Fight,controls:&mut Controls,initialize_actors:bool){""")
  s=rep(s,"for a in &mut f.actors{crate::enchant::init_round(a);crate::damage::start(a); }",
-       "if initialize_actors{for a in &mut f.actors{crate::enchant::init_round(a);crate::damage::start(a);}}")
+       "f.actors[0].source_move_perks=p.verified_source_move_perks();f.actors[0].source_skeleton_compatible=p.source_skeleton_compatible(c);if initialize_actors{for a in &mut f.actors{crate::enchant::init_round(a);crate::damage::start(a);}}")
  # Native toggle 0x31db134 writes Disciple before requesting scene 3.
  # Preserve selection through the existing round reconstruction. This is
  # only session lifetime: persistent profile storage is not yet bound.
@@ -1640,6 +1675,22 @@ fn round_impl(s:&mut Session,p:&Profile,c:&Content,f:&mut Fight,controls:&mut Co
 #[cfg(test)]
 mod home_target_lifetime_tests{
  use super::*;
+ #[test]fn source_move_perks_follow_player_through_both_round_initializers(){
+  let content=Content::load();let mut profile=Profile::default();
+  assert!(profile.record_source_move_perk("PERK_DOUBLE_SWEEP"));
+  let mut session=Session::default();session.mode="Duel".into();
+  let mut f=Fight::default();let mut controls=crate::input::Controls::default();
+  round(&mut session,&profile,&content,&mut f,&mut controls);
+  assert_eq!(f.actors[0].source_move_perks,["PERK_DOUBLE_SWEEP"]);
+  assert!(f.actors[1].source_move_perks.is_empty());
+  assert_eq!(f.actors[0].source_skeleton_compatible,profile.source_skeleton_compatible(&content));
+  prepare_home_round(&mut session,&profile,&content,&mut f,&mut controls);
+  assert_eq!(f.actors[0].source_move_perks,["PERK_DOUBLE_SWEEP"]);
+  assert!(f.actors[1].source_move_perks.is_empty());
+  profile.owned_source_move_perks.clear();
+  round(&mut session,&profile,&content,&mut f,&mut controls);
+  assert!(f.actors[0].source_move_perks.is_empty());
+ }
  #[test]fn ordinary_round_preserves_home_selection_without_immortality(){
   use crate::original_training_tick::HomeTarget;
   let content=Content::load();
@@ -2781,6 +2832,14 @@ def horizontal_dash_core(s):
      &state.tags,state.name,Some((state.semi_uninterrupt,state.uninterrupt)),
      round_is_fight,titan,no_move)?;
    Some(source_advanced_eligible(event,a.facing as i32,&context))
+ }
+/// Player-facing adapter: use the round-bound, persisted ownership and
+ /// actual Skeleton slot. No implicit grant and no opponent perks.
+ pub(crate) fn source_player_advanced_candidates(
+   event:&crate::original_key_buffer::KeyEvent,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,
+ )->Option<Vec<crate::original_key_buffer::AdvancedAttack>>{
+   let owned:Vec<&str>=a.source_move_perks.iter().map(String::as_str).collect();
+   source_live_advanced_candidates(event,a,b,&owned,a.source_skeleton_compatible,round_is_fight)
  }
 /// Ordinary skeleton horizontal gestures. Wall-specific variants and
 /// full original template interruption predicates are separate stages.
