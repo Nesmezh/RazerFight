@@ -270,9 +270,57 @@ def trace_initialization(n,methods):
         if int(row["address"],16) in selection_roots:
             print("DOJO_ACQUIRED_SELECTOR",json.dumps(row,ensure_ascii=True),flush=True)
     print("DOJO_ACQUIRED_SELECTOR_CALLERS",json.dumps(direct_selection_callers,ensure_ascii=True),flush=True)
+    # Acquired inventory is the list at GAEHFGKOMGK +0x28, read by
+    # 0x31d3d34. Trace every method of this class, including aliases of
+    # the list field (loads, not just stores), and refresh call sites.
+    inventory_methods={a for a,items in index.items() if any(m["class"]=="GAEHFGKOMGK" for m in items)}
+    assert selection_root in inventory_methods
+    inventory_regions=[]
+    inventory_access=[]
+    refresh_roots={0x34f8b5c,0x31ccc1c,0x31ccf74,0x311dc48}
+    refresh_callers=[]
+    for call in n.callers(refresh_roots|inventory_methods):
+        a=owner(int(call["pc"],16))
+        row={**call,"owner":hex(a) if a is not None else None,"metadata":index.get(a,[])}
+        refresh_callers.append(row)
+    for address in sorted(inventory_methods|refresh_roots):
+        row=region(address,"inventory list construction, mutation or rule refresh")
+        if row is None:continue
+        row["direct_targets"]=[{"address":hex(dst),"metadata":index.get(dst,[])} for dst in targets(row)]
+        row["indirect_sites"]=[line for line in row["assembly"] if re.search(r": (?:blr|br) x[0-9]+",line)]
+        row["inventory_field_access"]=[line for line in row["assembly"]
+            if re.search(r": (?:ldr|ldur|str|stur|ldp|stp)\w* .*\[x[0-9]+, #0x28\]",line)]
+        inventory_regions.append(row)
+        if address in inventory_methods and row["inventory_field_access"]:
+            inventory_access.append({"address":row["address"],"metadata":row["metadata"],
+                "field_access":row["inventory_field_access"],"direct_targets":row["direct_targets"]})
+    # Follow the known lifecycle refresh and collection initializers, plus
+    # class-external refresh consumers identified by actual BL/B edges.
+    lifecycle_addresses={int(r["owner"],16) for r in refresh_callers
+        if r["target"] in {hex(a) for a in refresh_roots} and r["owner"] is not None}
+    lifecycle_addresses.update({0x31cabe8,0x31cfaac,0x311e6e8,0x355cac8})
+    lifecycle=[]
+    for address in sorted(lifecycle_addresses-(inventory_methods|refresh_roots)):
+        row=region(address,"equipment refresh lifecycle caller")
+        if row is None:continue
+        row["direct_targets"]=[{"address":hex(dst),"metadata":index.get(dst,[])} for dst in targets(row)]
+        lifecycle.append(row)
+    lifecycle_proof=[n.region(a,"verified refresh controller",size,digest) for a,size,digest in [
+        (0x31ce04c,416,"c85104bdd4d4ba44f9be898089ebd64e4304214a778894dde2ef11bbb0546d20"),
+        (0x311dc48,512,"134f0ad59e4c5ffb61b94ae9ee08161e00fc5e2bcaf94fa293a28f0a64217e7b"),
+        (0x31ccf74,204,"03f569ee1fa5e48df91b9514ae7a2858d2679f094b4a803c0c54394a5090aab5")]]
+    inventory_report={"methods":[{"address":hex(a),"metadata":index[a]} for a in sorted(inventory_methods)],
+        "regions":inventory_regions,"field_access_candidates":inventory_access,
+        "callers":refresh_callers,"lifecycle":lifecycle,"verified_lifecycle":lifecycle_proof,
+        "limitations":["Field offsets in disassembly alone do not prove receiver identity or list mutation. Refresh of a general battle rule is not automatically a dojo-specific event."]}
+    print("DOJO_INVENTORY_METHODS",len(inventory_methods),"methods;",len(inventory_access),"field-access candidates",flush=True)
+    for row in inventory_access:
+        print("DOJO_INVENTORY_FIELD",json.dumps(row,ensure_ascii=True),flush=True)
+    print("DOJO_ACQUIRED_REFRESH_CALLERS",json.dumps([r for r in refresh_callers
+        if r["target"] in {hex(a) for a in refresh_roots}],ensure_ascii=True),flush=True)
     runtime_report={"proof":proof,"type_references":type_refs,
         "generator_methods":[{"address":hex(a),"metadata":index[a]} for a in sorted(generator_roots)],
-        "generator_callers":rng_callers,"regions":runtime_regions,"selector":selector_report,
+        "generator_callers":rng_callers,"regions":runtime_regions,"selector":selector_report,"inventory_lifecycle":inventory_report,
         "limitations":["Type references and RNG calls are candidate links, not proven selection or eligibility."]}
     print("DOJO_RANDOM_RUNTIME",len(runtime_regions),"regions;",len(type_refs),"type references;",len(generator_roots),"generator methods",flush=True)
     equipment_report={"root_methods":[{"address":hex(a),"metadata":index[a]} for a in sorted(equipment_roots)],
