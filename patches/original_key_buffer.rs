@@ -438,6 +438,42 @@ impl<T:Copy> NativeCandidateGroups<T>{
         Some(self.additional)
     }
 }
+/// First stage of 0x346f4a0. The dependency list at movement +0x160
+/// excludes a candidate if any movement in the working list is found
+/// in that dependency list (0x33f3068 compares pointer identity).
+/// The original writes the retained prefix in-place, then truncates.
+/// Later comparisons therefore see earlier prefix writes, not a snapshot.
+/// The callback supplies the original membership predicate; unknown
+/// evidence cannot be treated as an empty dependency list.
+pub fn native_additional_dependency_filter<T:Copy>(
+    mut candidates:Vec<T>,mut dependency_contains:impl FnMut(T,T)->Option<bool>,
+)->Option<Vec<T>>{
+    let mut write=0;
+    for read in 0..candidates.len(){
+        let candidate=candidates[read];
+        let mut rejected=false;
+        let mut unknown=false;
+        for &other in &candidates{
+            match dependency_contains(candidate,other){
+                Some(true)=>{rejected=true;break;}
+                Some(false)=>{},
+                None=>unknown=true,
+            }
+        }
+        if rejected{continue}
+        if unknown{return None}
+        candidates[write]=candidate;
+        write+=1;
+    }
+    candidates.truncate(write);
+    Some(candidates)
+}
+/// 0x346fab4 maps the signed result of 0x302b188 back to the
+/// original candidate list. Negative/out-of-range indices return null.
+/// The scoring function itself is not replaced with a Rust guess.
+pub fn native_additional_selected_index<T:Copy>(candidates:&[T],index:i32)->Option<T>{
+    usize::try_from(index).ok().and_then(|i|candidates.get(i)).copied()
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
     // All five XML priorities are positive. The verified group shape
     // can replace max/filter without assuming the final random choice
@@ -484,6 +520,29 @@ mod down_kick_predicate_tests{
         let evaluated:Vec<_>=rows.into_iter().filter(|a|double||*a!=DoubleSweep)
             .map(|a|(a,a.eligibility(c))).collect();
         source_down_kick_selection(&evaluated)
+    }
+    #[test]fn native_dependency_compaction_observes_overwritten_prefix(){
+        let filtered=native_additional_dependency_filter(vec![1,2,3],|a,b|
+            Some((a==1&&b==2)||(a==3&&b==1)));
+        assert_eq!(filtered,Some(vec![2,3]));
+    }
+    #[test]fn native_dependency_compaction_preserves_order_and_duplicates(){
+        let filtered=native_additional_dependency_filter(vec![3,1,3,2],|_,_|Some(false));
+        assert_eq!(filtered,Some(vec![3,1,3,2]));
+        assert_eq!(native_additional_dependency_filter(vec![1,2],|a,b|Some(a==b)),Some(vec![]));
+    }
+    #[test]fn native_dependency_compaction_rejects_unresolved_membership(){
+        assert_eq!(native_additional_dependency_filter(vec![1,2],|_,_|None),None);
+        assert_eq!(native_additional_dependency_filter(vec![1,2],|a,b|
+            if a==b{Some(true)}else{None}),Some(vec![]));
+    }
+    #[test]fn native_additional_selector_index_is_signed_and_bounds_checked(){
+        let candidates=[Sweep,LowKick,TitanLowKick];
+        assert_eq!(native_additional_selected_index(&candidates,-1),None);
+        assert_eq!(native_additional_selected_index(&candidates,0),Some(Sweep));
+        assert_eq!(native_additional_selected_index(&candidates,2),Some(TitanLowKick));
+        assert_eq!(native_additional_selected_index(&candidates,3),None);
+        assert_eq!(native_additional_selected_index::<DownKickCandidate>(&[],0),None);
     }
     #[test]fn native_additional_group_keeps_lower_priority_and_duplicates_selected(){
         let mut groups=NativeCandidateGroups::new();
