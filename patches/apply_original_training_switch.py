@@ -1700,7 +1700,7 @@ def flip_input(s):
         // tick, where the actual fighter facing and wall position are known.
         // The accepted native event carries the original condition snapshot.
         // Do not turn a repeated Change or invalid key into a fresh Tap.
-        let double=entry.horizontal()&&keys.recent.as_slice()==[entry as u8,entry as u8];
+        let double=entry.horizontal()&&keys.has_double_recent(entry as u8);
         if matches!(entry,Sector::UpLeft|Sector::UpRight)||double{
           c.wall_tap=Some((entry,double));
         }
@@ -1739,7 +1739,7 @@ fn source_horizontal_double(history:&crate::original_key_buffer::Snapshot,
  // physical direction in the port's existing facing convention.
  let keys=history.oriented(facing as i32);
  let key=crate::original_key_buffer::snapshot_direction(sector as u8,facing<0.);
- if keys.recent.as_slice()!=[key,key]{return None}
+ if !keys.has_double_recent(key){return None}
  let forward=key==crate::original_stick::Sector::Right as u8;
  Some(if forward{Move::DoubleStepForward}else if gatekeeper{Move::DashBackwards}else{Move::BackHandflip})
 }

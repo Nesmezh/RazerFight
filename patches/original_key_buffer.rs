@@ -51,7 +51,42 @@ pub struct Snapshot {
     pub released: Vec<u8>,
     pub mode: SequenceMode,
 }
+/// CMOEHGCMIHD.GIOMENHMNEH<int>, 0x1e2fa50, SHA256
+/// ffe3d37e52a6e551c1aa5697b92bb12c42bc801d71e7047ebfb3af31ab2a5102.
+/// The native algorithm checks the length then consumes a separate
+/// unused matching index for each required element. Order is irrelevant,
+/// multiplicity is not. Do not substitute set inclusion or vector equality.
+pub fn native_list_contains(actual:&[u8],required:&[u8])->bool{
+    if required.len()>actual.len(){return false}
+    let mut consumed=vec![false;actual.len()];
+    for wanted in required {
+        let Some(i)=actual.iter().enumerate().position(|(i,k)|!consumed[i]&&k==wanted)else{return false};
+        consumed[i]=true;
+    }
+    true
+}
 impl Snapshot {
+    /// AIHNJDFAJMK (0x328ec08) invokes FKDPFFJKGBC three times.
+    /// The wrapper swaps its two arguments before calling GIOMENHMNEH:
+    /// the condition's required lists must be contained in the input.
+    /// Mode is not compared by this specific native function.
+    pub fn contains_required(&self,required:&Snapshot)->bool{
+        native_list_contains(&self.recent,&required.recent)
+        && native_list_contains(&self.held,&required.held)
+        && native_list_contains(&self.released,&required.released)
+    }
+    /// LKGHJMAEKCL.HGMAFEPKKGB (0x330c0f4) condition variant:
+    /// compare the three lists if the boolean argument is true;
+    /// otherwise use true, then XOR with the condition's +0x24 flag.
+    /// The XML constructor and other overload remain separate tasks.
+    pub fn matches_condition(&self,required:&Snapshot,compare:bool,negated:bool)->bool{
+        (!compare||self.contains_required(required))^negated
+    }
+    /// Restricted two-identical-key subset used by the existing live
+    /// directional gestures. The XML Tap/Hold parser is not implied.
+    pub fn has_double_recent(&self,key:u8)->bool{
+        native_list_contains(&self.recent,&[key,key])
+    }
     /// BCDGMAJIHMI (0x328dc38). The ordered recent list is retained.
     fn clear_transient(&mut self) {
         self.held.clear();
@@ -389,6 +424,35 @@ mod tests {
         assert_eq!(frozen.held,&[3,7]);
         assert!(b.press(7));
         assert_eq!(b.read_snapshot().recent,&[7]);
+    }
+    #[test]
+    fn native_multiset_comparison_preserves_multiplicity_not_order(){
+        assert!(native_list_contains(&[3,7,3],&[3,3]));
+        assert!(native_list_contains(&[3,7,3],&[7,3]));
+        assert!(!native_list_contains(&[3,7],&[3,3]));
+        assert!(!native_list_contains(&[3,3],&[3,3,3]));
+        assert!(!native_list_contains(&[3,3],&[7]));
+        assert!(native_list_contains(&[3],&[]));
+        assert!(native_list_contains(&[],&[]));
+        assert!(!native_list_contains(&[],&[3]));
+    }
+    #[test]
+    fn native_condition_uses_three_lists_and_xor_flag_not_mode(){
+        let actual=Snapshot{recent:vec![3,3],held:vec![20,3],released:vec![7],mode:SequenceMode::Both};
+        let required=Snapshot{recent:vec![3,3],held:vec![20],released:vec![7],mode:SequenceMode::Sequence};
+        assert!(actual.contains_required(&required));
+        assert!(!required.contains_required(&actual));
+        assert!(actual.has_double_recent(3));
+        assert!(!actual.has_double_recent(7));
+        assert!(actual.matches_condition(&required,true,false));
+        assert!(!actual.matches_condition(&required,true,true));
+        for (recent,held,released) in [(vec![3,7],vec![20],vec![7]),(vec![3,3],vec![21],vec![7]),(vec![3,3],vec![20],vec![8])]{
+            let missing=Snapshot{recent,held,released,mode:SequenceMode::Both};
+            assert!(!actual.contains_required(&missing));
+            assert!(actual.matches_condition(&missing,true,true));
+            assert!(actual.matches_condition(&missing,false,false));
+            assert!(!actual.matches_condition(&missing,false,true));
+        }
     }
     #[test]
     fn native_snapshot_mirror_respects_mask_and_preserves_non_direction_keys(){

@@ -311,6 +311,7 @@ size=script_starts[i]-addr
 assert 0<size<=8192 and size%4==0,hex(size)
 raw=region(addr,size)
 assert raw is not None
+assert sha(raw)=="ffe3d37e52a6e551c1aa5697b92bb12c42bc801d71e7047ebfb3af31ab2a5102"
 emit("MATCH_GENERIC",{"address":hex(addr),"size":size,"sha256":sha(raw),
     "metadata":[m["Name"] for m in method_rows if m["Address"]==addr],
     "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in cs.disasm(raw,addr)]})
@@ -330,6 +331,27 @@ for off,va,fs in segments:
             if j>=0: inbound[target].append({"pc":hex(pc),"owner":hex(starts[j]),"metadata":methods[starts[j]]})
 for addr in sorted(targets):
     emit("MATCH_INBOUND",{"target":hex(addr),"count":len(inbound[addr]),"sites":inbound[addr][:40]})
+# Run 47559269526 identifies the exact XML constructor and second
+# condition overload, plus a native candidate-filter caller. Inspect
+# these instead of assigning Tap/Hold to the snapshot lists by guess.
+xml_seeds=[0x330c138,0x330c7e8,0x346f4a0,0x333de9c]
+xml_edges=set()
+for addr in xml_seeds:
+    record=body(addr)
+    assert record,hex(addr)
+    emit("KEY_XML_BODY",record)
+    seen.add(addr)
+    xml_edges.update(int(c["target"],16) for c in record["calls"])
+owners={"LKGHJMAEKCL","CMOEHGCMIHD","PHIBLBGGKJO","HPDIKFPFIEI","GDLFKAADEPJ","ABANGAIPMIH","IADCIOMJMEI"}
+for addr in sorted(xml_edges):
+    if addr in seen or not any(cls.split(".")[0] in owners for cls,_ in methods[addr]):
+        continue
+    record=body(addr)
+    if record:
+        emit("KEY_XML_EDGE",record)
+        seen.add(addr)
+        if len(seen)>=85:
+            break
 # Output only field layouts and signatures of the exact selection classes.
 for name in sorted(allowed):
     m=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+re.escape(name)+r"(?=\s|:)[^\n]*\n\{",dump)
