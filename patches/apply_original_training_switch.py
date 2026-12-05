@@ -151,6 +151,16 @@ def special(s):
  if s.count("Shot{visual:Default::default(),")!=2:raise RuntimeError("Unexpected shot constructor count")
  s=s.replace("Shot{visual:Default::default(),","Shot{home_contact:None,home_native_interval:None,visual:Default::default(),")
  s=rep(s,"next.visual=Default::default();next.last_pulse=None;","next.visual=Default::default();next.last_pulse=None;next.home_contact=None;next.home_native_interval=None;")
+ # Share the ordinary straight-shot offset; use the live caster pose at release in Home.
+ s=rep(s,"fn shot(i:usize,", "fn straight_projectile_launch_x(a:&crate::core::Actor)->f32{a.x+a.facing*30.}\nfn shot(i:usize,")
+ s=rep(s,"_=>(a.x+a.facing*30.,if magic", "_=>(straight_projectile_launch_x(a),if magic")
+ s=rep(s,'if s.delay==0{if s.style=="mine"', '''if s.delay==0{
+  if bag_target.is_some()&&!s.magic&&!s.detached&&s.style=="projectile"{
+   let owner=&actors[s.owner];
+   s.x=straight_projectile_launch_x(owner);s.previous_x=s.x;
+   s.facing=owner.facing;s.speed=s.speed.abs()*owner.facing;
+  }
+  if s.style=="mine"''')
  # Anchors from exact special.rs emitted by host run 47511027915.
  # Reuse the production launch and lifetime code; do not invent a
  # second speed/radius/delay table or run damage on the hidden actor.
@@ -927,15 +937,30 @@ fn collect_home_bag_shots(f:&mut Fight){
  });
  f.vfx.append_detached(detached);f.vfx.append_magic_tails(tails);
 }
-/// Only a source-resolved frame may trigger physical impact. Launch
-/// controls remain gated until the source producer and renderer exist.
+/// Queue a player throw there using the shared RazerFight shot clock.
+fn begin_home_bag_ranged(f:&mut Fight,requested:bool,target:f32){
+ let actor=&mut f.actors[0];
+ actor.cooldown=actor.cooldown.saturating_sub(1);
+ if !requested||!actor.ranged||actor.ammo<=0||actor.cooldown>0||actor.hp<=0.||actor.dummy||
+  actor.status.stun>0||actor.motion.ragdoll.is_some()||crate::physics::recovering(actor)||
+  !actor.anim.action.free(){return;}
+ let projectile=shot(0,actor,target,false,None);
+ actor.ammo-=1;
+ actor.cooldown=60;
+ actor.anim.set(Move::Ranged);
+ actor.anim.connected=true;
+ f.shots.push(projectile);
+}
+/// Only a source-resolved frame may trigger physical impact.
 pub(crate) fn tick_home_bag(f:&mut Fight,c:&mut Controls,lib:&crate::assets::Library){
- let _=std::mem::take(&mut c.magic);let _=std::mem::take(&mut c.ranged);
+ let ranged=std::mem::take(&mut c.ranged);
+ let _=std::mem::take(&mut c.magic);
  let Some(bag)=f.home_bag.as_ref()else{return;};
  let target=bag.skeleton().nodes.iter().position(|n|n.name=="NPivot")
   .and_then(|i|bag.body.current.get(i)).map(|p|p[0]).unwrap_or(bag.origin_x);
- // Only already-created player shots, not AI or dummy actor projectiles.
+ // No projectile from the inactive actor can enter the bag simulation.
  f.shots.retain(|s|s.owner==0);
+ begin_home_bag_ranged(f,ranged,target);
  advance_shots_inner(f,lib,true);
  for shot in &mut f.shots{shot.advance_home_native_interval();}
  collect_home_bag_shots(f);
@@ -1005,6 +1030,41 @@ mod home_bag_shot_clock_tests{
   assert!(HomeNativeProjectileInterval::prepare(wrong,keys.clone()).is_none());
   assert!(HomeNativeProjectileInterval::prepare(setup,vec![skeleton,skeleton]).is_none());
  }
+ #[test]fn bag_ranged_input_releases_once_from_the_live_pose(){
+  use crate::assets::{ClipDb,Library};
+  let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let mut f=Fight::default();
+  f.home_bag=crate::original_training_bag::Bag::new_live(100.,[-900.,900.],0.4,0.2,2);
+  assert!(f.home_bag.is_some());
+  let actor=&mut f.actors[0];
+  actor.hp=100.;actor.dummy=false;actor.ranged=true;actor.ammo=2;actor.x=0.;actor.facing=1.;
+  let mut c=Controls::default();c.ranged=true;
+  tick_home_bag(&mut f,&mut c,&lib);
+  assert!(!c.ranged);
+  assert_eq!(f.shots.len(),1);
+  assert_eq!(f.actors[0].ammo,1);
+  let launch_frame=f.shots[0].initial_delay-1;
+  assert!(f.shots[0].delay>0);
+
+  f.actors[0].x=16.;f.actors[0].facing=-1.;
+  f.actors[0].anim.tick=launch_frame;
+  c.ranged=true;
+  tick_home_bag(&mut f,&mut c,&lib);
+  assert!(!c.ranged);
+  assert_eq!(f.shots.len(),1);
+  assert_eq!(f.actors[0].ammo,1);
+  let start=straight_projectile_launch_x(&f.actors[0]);
+  let s=&f.shots[0];
+  assert_eq!((s.delay,s.age,s.x,s.previous_x,s.facing),(0,0,start,start,-1.));
+  let speed=s.speed;
+  assert!(speed<0.);
+
+  tick_home_bag(&mut f,&mut c,&lib);
+  assert_eq!(f.shots.len(),1);
+  let s=&f.shots[0];
+  assert_eq!((s.age,s.previous_x,s.x),(1,start,start+speed));
+ }
  #[test]fn ranged_release_preserves_the_first_active_tick(){
   use crate::assets::{ClipDb,Library};
   let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
@@ -1012,10 +1072,11 @@ mod home_bag_shot_clock_tests{
   let mut f=Fight::default();
   f.home_bag=crate::original_training_bag::Bag::new_live(100.,[-900.,900.],0.4,0.2,2);
   assert!(f.home_bag.is_some());
+  f.actors[0].hp=100.;f.actors[0].facing=1.;
   f.actors[0].anim.set(Move::Ranged);
   f.actors[0].anim.tick=0;
   let mut projectile=shot(0,&f.actors[0],100.,false,None);
-  projectile.x=0.;projectile.previous_x=0.;
+  let start=projectile.x;
   projectile.delay=2;projectile.initial_delay=2;projectile.ttl=2;
   let speed=projectile.speed;
   assert_ne!(speed,0.);
@@ -1025,18 +1086,18 @@ mod home_bag_shot_clock_tests{
   tick_home_bag(&mut f,&mut c,&lib);
   assert_eq!(f.shots.len(),1);
   let s=&f.shots[0];
-  assert_eq!((s.delay,s.age,s.ttl,s.x),(1,0,2,0.));
+  assert_eq!((s.delay,s.age,s.ttl,s.x),(1,0,2,start));
 
   f.actors[0].anim.tick=1;
   tick_home_bag(&mut f,&mut c,&lib);
   assert_eq!(f.shots.len(),1);
   let s=&f.shots[0];
-  assert_eq!((s.delay,s.age,s.ttl,s.x),(0,0,2,0.));
+  assert_eq!((s.delay,s.age,s.ttl,s.x),(0,0,2,start));
 
   tick_home_bag(&mut f,&mut c,&lib);
   assert_eq!(f.shots.len(),1);
   let s=&f.shots[0];
-  assert_eq!((s.age,s.ttl,s.previous_x,s.x),(1,1,0.,speed));
+  assert_eq!((s.age,s.ttl,s.previous_x,s.x),(1,1,start,start+speed));
   tick_home_bag(&mut f,&mut c,&lib);
   assert!(f.shots.is_empty());
  }
@@ -1047,6 +1108,7 @@ mod home_bag_shot_clock_tests{
   let mut f=Fight::default();
   f.home_bag=crate::original_training_bag::Bag::new_live(100.,[-900.,900.],0.4,0.2,2);
   assert!(f.home_bag.is_some());
+  f.actors[0].ranged=false;
   let mut c=Controls::default();c.magic=true;c.ranged=true;
   let mut projectile=shot(0,&f.actors[0],100.,false,None);
   projectile.delay=0;projectile.initial_delay=0;projectile.ttl=3;
@@ -1191,15 +1253,14 @@ def menu(s):
  },''')
 def input_(s):
  s=rep(s,"if home&&!matches!(id,Id::Joystick|Id::Punch|Id::Kick){continue;}",
- '''if home&&!matches!(id,Id::Joystick|Id::Punch|Id::Kick)&&
-          !(fight.home_target==crate::original_training_tick::HomeTarget::Rival&&matches!(id,Id::Magic|Id::Ranged)){continue;}''')
+ '''if home&&!matches!(id,Id::Joystick|Id::Punch|Id::Kick|Id::Ranged)&&
+          !(fight.home_target==crate::original_training_tick::HomeTarget::Rival&&id==Id::Magic){continue;}''')
  return s
 def ui(s):
  return rep(s,"let home_control=stick.is_some()||control.is_some_and(|p|matches!(p.0,ControlId::Joystick|ControlId::Punch|ControlId::Kick)&&!p.1);",
  '''let home_control=stick.is_some()||control.is_some_and(|p|
-    matches!(p.0,ControlId::Joystick|ControlId::Punch|ControlId::Kick)&&!p.1||
-    f.home_target==crate::original_training_tick::HomeTarget::Rival&&
-    matches!(p.0,ControlId::Magic|ControlId::Ranged)&&!p.1);''')
+    !p.1&&(matches!(p.0,ControlId::Joystick|ControlId::Punch|ControlId::Kick|ControlId::Ranged)||
+    f.home_target==crate::original_training_tick::HomeTarget::Rival&&matches!(p.0,ControlId::Magic)));''')
 def preview(s):
  s=rep(s,"pub bag_image:Handle<Image>,","pub bag_image:Handle<Image>,pub(crate) home_target_offset:f32,pub(crate) home_target_visible:bool,pub(crate) home_pair_camera:Option<crate::original_training_tick::CameraPair>,pub(crate) home_bag_binding:Option<f32>,")
  s=rep(s,"Preview{image,bag_image,","Preview{image,bag_image,home_target_offset:0.,home_target_visible:false,home_pair_camera:None,home_bag_binding:None,")
