@@ -399,14 +399,56 @@ fn insert_native_partition<T>(groups:&mut [Vec<(T,i32)>;2],candidate:T,
                               priority:i32,no_animation:bool){
     insert_native_max_group(&mut groups[usize::from(no_animation)],candidate,priority);
 }
+/// Candidate collection at 0x346ea3c (audit 47580478257).
+/// The third list is independent of the two maximum-priority groups.
+/// A candidate can be present in both its maximum group and this list.
+/// The event flag's gameplay meaning is deliberately left unnamed.
+pub struct NativeCandidateGroups<T>{
+    pub maxima:[Vec<(T,i32)>;2],
+    additional:Vec<T>,
+    additional_unresolved:bool,
+}
+impl<T:Copy> NativeCandidateGroups<T>{
+    pub fn new()->Self{
+        Self{maxima:[Vec::new(),Vec::new()],additional:Vec::new(),
+             additional_unresolved:false}
+    }
+    /// None means the source event flag is not available in this context.
+    /// The second pass bypasses the extra-list admission check.
+    pub fn insert(&mut self,candidate:T,priority:i32,no_animation:bool,
+                  event_flag:Option<bool>,second_pass:bool){
+        if !second_pass&&!no_animation{
+            match event_flag{
+                Some(true)=>self.additional.push(candidate),
+                Some(false)=>{},
+                None=>self.additional_unresolved=true,
+            }
+        }
+        insert_native_partition(&mut self.maxima,candidate,priority,no_animation);
+    }
+    /// 0x346ec78..0x346ed34: only a nonempty additional list reaches
+    /// the next handler; append the selected animated candidate if any.
+    /// Do not deduplicate: the original list append can repeat it.
+    /// Unknown event flags must not be interpreted as false.
+    pub fn additional_for_handler(mut self,selected_animated:Option<T>)->Option<Vec<T>>{
+        if self.additional_unresolved{return None}
+        if !self.additional.is_empty(){
+            if let Some(selected)=selected_animated{self.additional.push(selected);}
+        }
+        Some(self.additional)
+    }
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
     // All five XML priorities are positive. The verified group shape
     // can replace max/filter without assuming the final random choice
     // or treating an unknown eligibility as a false condition.
-    let mut groups=[Vec::new(),Vec::new()];
+    let mut groups=NativeCandidateGroups::new();
     for &(candidate,ok) in rows{
         if ok==Some(true){
-            insert_native_partition(&mut groups,candidate,candidate.source_priority(),candidate.source_no_animation());
+            // This legacy API projects only the maximum groups. It does
+            // not have the original event record, so the extra-list flag
+            // is unknown and no additional handler is executed here.
+            groups.insert(candidate,candidate.source_priority(),candidate.source_no_animation(),None,false);
         }
     }
     // This API returns an animated down-kick only. Every row in this
@@ -415,7 +457,7 @@ pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->Dow
     if rows.iter().any(|(a,ok)|a.source_no_animation()&&*ok!=Some(false)){
         return DownKickSelection::Unresolved
     }
-    let group=&groups[0];
+    let group=&groups.maxima[0];
     let Some(&(winner,priority))=group.first() else{
         return if rows.iter().any(|(_,ok)|ok.is_none()){DownKickSelection::Unresolved}else{DownKickSelection::None}
     };
@@ -442,6 +484,37 @@ mod down_kick_predicate_tests{
         let evaluated:Vec<_>=rows.into_iter().filter(|a|double||*a!=DoubleSweep)
             .map(|a|(a,a.eligibility(c))).collect();
         source_down_kick_selection(&evaluated)
+    }
+    #[test]fn native_additional_group_keeps_lower_priority_and_duplicates_selected(){
+        let mut groups=NativeCandidateGroups::new();
+        groups.insert(Sweep,120,false,Some(true),false);
+        groups.insert(LowKick,160,false,Some(true),false);
+        groups.insert(DoubleSweep,130,false,Some(false),false);
+        assert_eq!(groups.maxima[0],[(LowKick,160)]);
+        assert_eq!(groups.additional_for_handler(Some(LowKick)),
+                   Some(vec![Sweep,LowKick,LowKick]));
+    }
+    #[test]fn native_additional_group_skips_no_animation_and_second_pass(){
+        let mut groups=NativeCandidateGroups::new();
+        groups.insert(1,120,true,Some(true),false);
+        groups.insert(2,160,false,Some(true),true);
+        groups.insert(3,165,false,Some(false),false);
+        assert_eq!(groups.maxima[0],[(3,165)]);
+        assert_eq!(groups.maxima[1],[(1,120)]);
+        assert_eq!(groups.additional_for_handler(Some(3)),Some(vec![]));
+    }
+    #[test]fn native_additional_group_does_not_invent_unknown_event_flag(){
+        let mut groups=NativeCandidateGroups::new();
+        groups.insert(Sweep,120,false,None,false);
+        groups.insert(LowKick,160,false,Some(true),false);
+        assert_eq!(groups.maxima[0],[(LowKick,160)]);
+        assert_eq!(groups.additional_for_handler(Some(LowKick)),None);
+    }
+    #[test]fn native_additional_group_without_selected_animated_preserves_order(){
+        let mut groups=NativeCandidateGroups::new();
+        groups.insert(1,0,false,Some(true),false);
+        groups.insert(2,0,false,Some(true),false);
+        assert_eq!(groups.additional_for_handler(None),Some(vec![1,2]));
     }
     #[test]fn native_no_animation_partitions_have_independent_maxima(){
         // Synthetic candidate IDs exercise the native partition helper;
