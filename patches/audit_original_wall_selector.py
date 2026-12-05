@@ -581,6 +581,59 @@ audit_player_perk_acquisition()
 # The literal xrefs identify candidate methods, not the meaning of zero.
 audit_player_perk_acquisition(transition=True)
 
+# FrameShift parser provenance: the second attribute branch sets +0x18
+# to true and stores ObscuredInt at +0x1c. Trace the actual record type
+# and typed consumers, not the unrelated event-list generic metadata.
+shift_parser=body(0x334b714)
+assert shift_parser and shift_parser["sha256"]=="677e25cb066180d9b21728f6f7609506548b167ef0242cd0b1938960fe9ca564"
+assert {"0x334ba58: strb w8, [x21, #0x18]",
+        "0x334ba94: stur x0, [x21, #0x1c]",
+        "0x334ba98: stur x1, [x21, #0x24]"}<=set(shift_parser["instructions"])
+for slot in (0x40d4178,0x40d4298):
+    emit("FRAME_SHIFT_ATTRIBUTE",resolve_literal(slot))
+shift_owners={"NLMJICGKDMM","IADCIOMJMEI.AGKMAEOHMHG"}
+for name in sorted(shift_owners):
+    m=re.search(r"(?m)^[^\n;]*\b(?:class|struct)\s+"+re.escape(name)+r"(?=\s|:)[^\n]*\n\{",dump)
+    if m:
+        end=dump.find("\n}",m.end())
+        if end>=0:emit("FRAME_SHIFT_TYPE",{"name":name,"declaration":dump[m.start():end+2][:10000]})
+typed_shift_methods={addr for addr,entries in methods.items() if any(
+    owner=="NLMJICGKDMM" or ("NLMJICGKDMM" in sig and owner!="EJHLFCLCMAI")
+    for owner,sig in entries)}
+emit("FRAME_SHIFT_TYPED_SCOPE",{"count":len(typed_shift_methods),"rows":[
+    {"address":hex(addr),"metadata":methods[addr]} for addr in sorted(typed_shift_methods)[:48]]})
+for addr in sorted(typed_shift_methods)[:24]:
+    record=body(addr)
+    if record:emit("FRAME_SHIFT_TYPED_BODY",record)
+# Find actual call sites to the record's own methods, then bound output
+# to owner names and directly relevant call edges. Metadata generic
+# specializations may alias an address; retain all signatures.
+shift_record_targets={addr for addr in typed_shift_methods if any(
+    owner=="NLMJICGKDMM" for owner,_ in methods[addr])}
+shift_inbound=defaultdict(list)
+for off,va,length in segments:
+    for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+length-length%4])):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=va+i*4
+        target=pc+imm*4
+        if target not in shift_record_targets:continue
+        k=bisect.bisect_right(starts,pc)-1
+        if k>=0:shift_inbound[target].append((pc,starts[k]))
+shift_callers=set()
+for target,sites in sorted(shift_inbound.items()):
+    emit("FRAME_SHIFT_RECORD_INBOUND",{"target":hex(target),"count":len(sites),
+        "sites":[{"pc":hex(pc),"owner":hex(owner),"metadata":methods[owner]}
+                 for pc,owner in sites[:24]]})
+    shift_callers.update(owner for _,owner in sites if owner!=0x334b714)
+for addr in sorted(shift_callers)[:16]:
+    record=body(addr)
+    if record:emit("FRAME_SHIFT_RECORD_CALLER",record)
+emit("FRAME_SHIFT_RECORD_SCOPE",{"typed_methods":len(typed_shift_methods),
+    "record_targets":len(shift_record_targets),"callers":len(shift_callers),
+    "cursor_arithmetic_verified":False})
+
 # Follow the direct data calls from the byte-pinned ProfileScene coroutine.
 perk_pins={
     0x30502a4:"ef3d68b38c85957cab177fb82c4238db40a3bcb28a1d4257e476f806871b876d",
