@@ -2,7 +2,7 @@
 import bisect, collections, json, re
 
 ROOTS={0x3124d28,0x306d380,0x339becc,0x339c008,0x311637c,0x3470624}
-INTEREST=re.compile(r"throw(?:ing|able)?|projectile|magic|childmodel|child_model|punch.?bag|dojo|disciple",re.I)
+INTEREST=re.compile(r"throw(?:ing|able)?|projectile|magic|childmodel|child_model|create.?player|player.?create|spawn.?child|punch.?bag|dojo|disciple",re.I)
 
 def special_trace(n,methods):
     index=collections.defaultdict(list)
@@ -425,6 +425,63 @@ def special_trace(n,methods):
         "verified_parser_loop": list(parser_loop_instructions),
         "direct_callers": node_order_callers,
     }
+    # Search IL2CPP literal references and action-model methods for the
+    # actual CreatePlayer XML event dispatcher. Direct BL/B edges above do
+    # not cover virtual/interface dispatch, so preserve the literal owners
+    # and their direct call sites separately.
+    create_player_literal_indices=[]
+    literal_offset,literal_size=n.sections[0]
+    for literal_index in range(literal_size//8):
+        try:literal=n.literal(literal_index)
+        except (ValueError,UnicodeError,struct.error):continue
+        if literal.casefold().replace("_","")=="createplayer":
+            create_player_literal_indices.append({"index":literal_index,"literal":literal})
+    create_player_dispatch=[]
+    related_terms=("GAIOKEPOMOD","EFPINIIBPLJ","ModelContainer","Move","Animation",
+        "Action","Player","Controller","Magic","Ranged","Fight","Battle")
+    for address,owner,signature in methods:
+        descriptor=owner+" "+signature
+        if not any(term.casefold() in descriptor.casefold() for term in related_terms):
+            continue
+        i=bisect.bisect_right(starts,address)
+        if i>=len(starts):continue
+        size=min(starts[i]-address,8192)&~3
+        if size<4:continue
+        try:raw=n.read(address,size,True)
+        except ValueError:continue
+        refs=n.refs(address,raw)
+        hits=[ref for ref in refs if "createplayer" in ref["literal"].casefold().replace("_","")]
+        if not hits:continue
+        row=n.region(address,"CreatePlayer XML action dispatcher candidate",size)
+        row["metadata"]=index.get(address,[])
+        row["create_player_literals"]=hits
+        for call in row["calls"]:
+            call["metadata"]=index.get(int(call["target"],16),[])
+        callers=[]
+        for call in n.callers({address}):
+            pc=int(call["pc"],16)
+            owner_index=bisect.bisect_right(starts,pc)-1
+            if owner_index<0 or owner_index+1>=len(starts):continue
+            owner_address=starts[owner_index]
+            lo=max(owner_address,pc-0x80)
+            hi=min(starts[owner_index+1],pc+0x40)
+            if hi<=lo:continue
+            try:context=n.region(lo,"CreatePlayer dispatcher caller",hi-lo)
+            except ValueError:context=None
+            callers.append({"call":call,"owner":hex(owner_address),
+                "metadata":index.get(owner_address,[]),"context":context})
+        row["direct_callers"]=callers[:64]
+        create_player_dispatch.append(row)
+    gaio_methods=[{"address":hex(address),"class":owner,"signature":signature}
+        for address,owner,signature in methods
+        if "GAIOKEPOMOD" in signature or "EFPINIIBPLJ" in signature]
+    print("DOJO_CREATE_PLAYER_LITERAL_INDICES",
+        json.dumps(create_player_literal_indices,ensure_ascii=True),flush=True)
+    print("DOJO_CREATE_PLAYER_GAIO_METHODS",
+        json.dumps(gaio_methods,ensure_ascii=True),flush=True)
+    for row in create_player_dispatch:
+        print("DOJO_CREATE_PLAYER_DISPATCH",
+            json.dumps(row,ensure_ascii=True),flush=True)
     print("DOJO_PROJECTILE_NODE_ORDER", json.dumps({
         k: v for k, v in node_order_evidence.items() if k != "direct_callers"
     }, ensure_ascii=True), flush=True)
