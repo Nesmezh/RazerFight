@@ -287,6 +287,9 @@ def build_itu_rig(root, found):
     for a,b in zip(old["capsules"],extended["capsules"]):
         match(a[0],b[0]);match(a[1],b[1]);assert a[2:]==b[2:]
     save(root/"assets/data/itu_extended_geometry.json",extended)
+    # Exact model LCC for entry from an ordinary 67-node pose. Never
+    # synthesize an additional animated node while a 75-node capture exists.
+    save(root/"assets/data/itu_entry_weights.json",weights)
     report={"model_sha256":sha(model_bytes),"skeleton_sha256":sha(skeleton_bytes),
             "candidate_node_order":dict(zip(extra,range(67,75))),
             "idle_lcc_error":error,"attack_anchor_displacement":displacement,

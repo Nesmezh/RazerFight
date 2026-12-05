@@ -1826,6 +1826,182 @@ pub(crate) fn itu_contact_frame(a:&Actor,lib:&Library,pose:&crate::transition::P
  }
 }
 '''
+def itu_regular(s):
+ # Reuse the already audited native entry seeds, alignment and sample cursor.
+ s=rep(s,"pub(crate) fn entry_seeds(current:&Pose,previous:&Pose,mid:u32)->Option<(Pose,Pose)>{",
+ "pub(crate) fn entry_seeds<const M:usize>(current:&[Vec3;M],previous:&[Vec3;M],mid:u32)->Option<([Vec3;M],[Vec3;M])>{")
+ s=rep(s,"let delta:Pose=std::array::from_fn(|i|(current[i]-previous[i])*factor);",
+ "let delta:[Vec3;M]=std::array::from_fn(|i|(current[i]-previous[i])*factor);")
+ s=rep(s,"#[derive(Clone,Debug)]\npub(crate) struct Regular{",r'''#[derive(Clone,Debug)]
+struct ItuEntry{frames:Arc<Vec<[Vec3;8]>>,initial:[Vec3;8]}
+#[derive(Clone,Debug)]
+pub(crate) struct Regular{
+ itu:Option<ItuEntry>,''')
+ s=rep(s," facing:i32,selector:crate::original_orientation_loop::Selector)->Option<Self>{\n  if s.no_interpolation||anchor>=N{return None}",r''' facing:i32,selector:crate::original_orientation_loop::Selector)->Option<Self>{
+  Self::prepare_inner(clip,s,anchor,current,previous,facing,selector,None)
+ }
+ pub(crate) fn prepare_itu(clip:&str,s:Spec,anchor:usize,current:Pose,previous:Pose,
+ facing:i32,selector:crate::original_orientation_loop::Selector,extra_current:[Vec3;8],extra_previous:[Vec3;8])->Option<Self>{
+  if !clip.starts_with("laido_katana_")||extra_current.iter().chain(&extra_previous).any(|p|!p.is_finite()){return None}
+  Self::prepare_inner(clip,s,anchor,current,previous,facing,selector,Some((extra_current,extra_previous)))
+ }
+ fn prepare_inner(clip:&str,s:Spec,anchor:usize,current:Pose,previous:Pose,
+ facing:i32,selector:crate::original_orientation_loop::Selector,itu:Option<([Vec3;8],[Vec3;8])>)->Option<Self>{
+  if s.no_interpolation||anchor>=N{return None}''')
+ s=rep(s,"let mut authored=Vec::with_capacity(end-first+1);","let mut authored=Vec::with_capacity(end-first+1);\n  let mut extra_authored:Vec<[Vec3;8]>=Vec::new();")
+ s=rep(s,"if p.len()!=N{return None}\n   authored.push",r'''if p.len()!=N+if itu.is_some(){8}else{0}{return None}
+   if itu.is_some(){
+    extra_authored.push(std::array::from_fn(|j|{let v=p[N+j];Vec3::new(v.x*facing as f32,-v.y,v.z)}));
+   }
+   authored.push''')
+ s=rep(s,"let swapped=crate::original_orientation_loop::orient(&mut authored,&current,facing,selector)?;",
+ """let swapped=crate::original_orientation_loop::orient(&mut authored,&current,facing,selector)?;
+  // Reflection is verified for every authored XYZ point. The extra eight
+  // nodes' permutation under a native pair swap is not yet resolved.
+  // Leave that entry to the existing fallback rather than guessing it.
+  if swapped&&itu.is_some(){return None}""")
+ s=rep(s,"let last_world_root=current[18].x;",r'''let itu=if let Some((c,p))=itu{
+   let (a,b)=entry_seeds(&c,&p,s.midframes)?;
+   let mut extended=vec![a,b];
+   for mut frame in extra_authored{
+    for v in &mut frame{*v+=shift;}
+    extended.push(frame);
+   }
+   if extended.len()!=frames.len(){return None}
+   Some(ItuEntry{frames:Arc::new(extended),initial:c})
+  }else{None};
+  let last_world_root=current[18].x;''')
+ s=rep(s,"Some(Self{frames:Arc::new(frames),initial:current,","Some(Self{itu,frames:Arc::new(frames),initial:current,")
+ s=rep(s,"pub(crate) fn with_clock(mut self,clock:crate::combat_timing::Clock)->Option<Self>{",r'''/// Sample the additional nodes from the very same buffer triple, step
+ /// and interval as the ordinary 67 nodes, including a live time shift.
+ pub(crate) fn sample_itu(&self,age:u32)->Option<[Vec3;8]>{
+  let extra=self.itu.as_ref()?;
+  if age==0{return Some(extra.initial)}
+  let (buffer,step,interval)=self.phase(age)?;
+  let w=crate::original_animation_playback::SampleWeights::at(interval,step)?;
+  let a=extra.frames.get(buffer.previous)?;
+  let b=extra.frames.get(buffer.center)?;
+  let c=extra.frames.get(buffer.next)?;
+  Some(std::array::from_fn(|i|w.vector(a[i],b[i],c[i])))
+ }
+ pub(crate) fn with_clock(mut self,clock:crate::combat_timing::Clock)->Option<Self>{''')
+ return s+r'''
+#[cfg(test)]mod itu_native_entry_tests{
+ use super::*;
+ #[test]fn itu_original_entry_keeps_eight_nodes_in_the_same_native_cursor(){
+  let clip="laido_katana_basic_slash_1";
+  let spec=spec("LaidoKatanaSlash",clip).unwrap();
+  let (_,raw)=crate::original_absolute_pose::raw_frame(clip,spec.first).unwrap();
+  assert_eq!(raw.len(),75);
+  for facing in [1,-1]{
+   let shift=Vec3::new(17.,0.,6.);
+   let at=|i:usize|Vec3::new(raw[i].x*facing as f32,-raw[i].y,raw[i].z)+shift;
+   let current:Pose=std::array::from_fn(at);
+   let previous=current.map(|v|v-Vec3::new(1.,2.,3.));
+   let c:[Vec3;8]=std::array::from_fn(|i|at(N+i)+Vec3::new(2.,3.,4.));
+   let p=c.map(|v|v-Vec3::new(1.,2.,3.));
+   // Disabled pairing is an explicit no-remap test fixture, not a claim
+   // that the XML's MirrorNode is always disabled.
+   let selector=crate::original_orientation_loop::Selector{disabled:true,indices:None};
+   let r=Regular::prepare_itu(clip,spec,30,current,previous,facing,selector,c,p).unwrap();
+   assert_eq!(r.sample_itu(0),Some(c));
+   assert_eq!(r.sample(0).unwrap().0,current);
+   let (a,b)=entry_seeds(&c,&p,spec.midframes).unwrap();
+   let w=crate::original_animation_playback::SampleWeights::at(spec.midframes+1,0).unwrap();
+   for (i,v) in r.sample_itu(1).unwrap().iter().enumerate(){
+    assert!((*v-w.vector(a[i],b[i],at(N+i))).length()<0.001);
+   }
+   for age in 1..=r.duration(){
+    let (b,k,n)=r.phase(age).unwrap();
+    let w=crate::original_animation_playback::SampleWeights::at(n,k).unwrap();
+    let e=r.itu.as_ref().unwrap();
+    let v=r.sample_itu(age).unwrap();
+    assert_eq!(e.frames.len(),r.frames.len());
+    for i in 0..8{assert_eq!(v[i],w.vector(e.frames[b.previous][i],e.frames[b.center][i],e.frames[b.next][i]));}
+   }
+   if !spec.looped{assert!(r.sample_itu(r.duration()+1).is_none());}
+  }
+ }
+}
+'''
+def itu_regular_physics(s):
+ s=rep(s,"crate::original_regular_transition::Regular::prepare_oriented(a.clip(),spec,anchor,old,prev,a.facing as i32,selector)?.with_clock(clock)",r'''if a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&a.weapon.armed()&&a.clip().starts_with("laido_katana_"){
+  let (c,p)=itu_entry_history(a,&old,&prev)?;
+  crate::original_regular_transition::Regular::prepare_itu(a.clip(),spec,anchor,old,prev,a.facing as i32,selector,c,p)?.with_clock(clock)
+ }else{
+  crate::original_regular_transition::Regular::prepare_oriented(a.clip(),spec,anchor,old,prev,a.facing as i32,selector)?.with_clock(clock)
+ }''')
+ s=rep(s,"state.ragdoll.is_some()||state.blend.is_some()||state.native_regular.is_some()||\n state.native_sample_root.is_some()||state.kinematic.is_none()||", "state.ragdoll.is_some()||state.kinematic.is_none()||")
+ s=rep(s,' !state.clip.starts_with("laido_katana_"){return None}\n let clip=&state.clip;',r''' !state.clip.starts_with("laido_katana_"){return None}
+ if let Some(r)=&state.native_regular{
+  let extra=r.sample_itu(r.age)?;
+  let (body,_)=r.sample(r.age)?;
+  let correction=pose[18]-body[18];
+  let result=extra.map(|v|v+correction);
+  return result.iter().all(|v|v.is_finite()).then_some(result);
+ }
+ if state.blend.is_some()||state.native_sample_root.is_some(){return None}
+ let clip=&state.clip;''')
+ return s+r'''
+/// If entering from a 67-node move, evaluate the exact original model's
+/// macro anchors. Otherwise preserve the physical extended capture.
+/// Both sources use the actual standard-rig positions, not raw idle poses.
+fn itu_macro_nodes(pose:&crate::transition::Pose)->Option<[Vec3;8]>{
+ use std::sync::OnceLock;
+ static W:OnceLock<[[(usize,f32);4];8]>=OnceLock::new();
+ let weights=W.get_or_init(||serde_json::from_str(include_str!("../assets/data/itu_entry_weights.json")).expect("original Itu model LCC"));
+ let mut out=[Vec3::ZERO;8];
+ for (v,w) in out.iter_mut().zip(weights){
+  for &(j,k) in w{*v+=*pose.get(j)?*k;}
+ }
+ out.iter().all(|p|p.is_finite()).then_some(out)
+}
+fn itu_entry_history(a:&Actor,current:&crate::transition::Pose,previous:&crate::transition::Pose)->Option<([Vec3;8],[Vec3;8])>{
+ let m=&a.motion;
+ let c=if let (Some(extra),Some(body))=(m.itu_last,m.last_world){
+  // Current world may include post-capture root/arena corrections.
+  let correction=current[18]-body[18];
+  extra.map(|p|p+correction)
+ }else{itu_macro_nodes(current)?};
+ let p=m.itu_previous.unwrap_or(itu_macro_nodes(previous)?);
+ Some((c,p))
+}
+#[cfg(test)]mod itu_native_capture_tests{
+ use super::*;
+ #[test]fn native_extended_sample_receives_the_same_world_correction_as_body(){
+  use crate::assets::{ClipDb,Library};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let clip="laido_katana_basic_slash_1";
+  let spec=crate::original_regular_transition::spec("LaidoKatanaSlash",clip).unwrap();
+  let (_,raw)=crate::original_absolute_pose::raw_frame(clip,spec.first).unwrap();
+  let at=|i:usize|Vec3::new(raw[i].x,-raw[i].y,raw[i].z);
+  let current:crate::transition::Pose=std::array::from_fn(at);
+  let prev=current.map(|v|v-Vec3::new(1.,0.,0.));
+  let c=itu_macro_nodes(&current).unwrap();
+  let p=itu_macro_nodes(&prev).unwrap();
+  let selector=crate::original_orientation_loop::Selector{disabled:true,indices:None};
+  let mut r=crate::original_regular_transition::Regular::prepare_itu(clip,spec,30,current,prev,1,selector,c,p).unwrap();
+  r.age=3;
+  let (body,_)=r.sample(r.age).unwrap();
+  let extra=r.sample_itu(r.age).unwrap();
+  let correction=Vec3::new(27.,4.,8.);
+  let corrected=body.map(|v|v+correction);
+  let mut a=Actor::new(corrected[18].x,1.,crate::inventory::Weapon::Other);
+  a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();a.motion.clip=clip.into();
+  a.motion.facing=1.;a.motion.sample_tick=6.;a.motion.kinematic=Some(corrected);
+  a.motion.anchor_x=a.x;a.motion.anchor_y=0.;a.motion.native_regular=Some(r);
+  capture(&mut a,&lib);
+  let captured=presented_itu_nodes(&a,1.).unwrap();
+  for i in 0..8{assert!((captured[i]-extra[i]-correction).length()<0.001);}
+  let frame=itu_contact_frame(&a,&lib,&corrected).unwrap();
+  assert_eq!(frame.points.len(),75);
+  assert_eq!(current_world(&a,&lib).len(),67);
+ }
+}
+'''
+
 def itu_rendering(s):
  s=rep(s,"let depth=pose.iter().take(19).any(|p|(p.z-pose[18].z).abs()>0.001);",
  """let itu=if !staged&&frame.points.len()==75{crate::physics::presented_itu_nodes(a,alpha)}else{None};
@@ -2896,7 +3072,8 @@ def apply(root):
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}
  out["src/input.rs"]=flip_input(out["src/input.rs"])
  out["src/combat_timing.rs"]=flip_timing((root/"src/combat_timing.rs").read_text(encoding="utf-8"))
- out["src/physics.rs"]=itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8")))
+ out["src/physics.rs"]=itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))
+ out["src/original_regular_transition.rs"]=itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8"))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
