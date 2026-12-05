@@ -1700,6 +1700,73 @@ for name in ("AANMPJMFOJN","KNCKHFCIABM","GCIIPDNLCOL","EAGDEBBPMII"):
     fields=[line.strip() for line in dump[match.start():end+2].splitlines()
             if re.search(r"// 0x[0-9A-Fa-f]+$",line)]
     emit("PRIORITY_SCORE_RNG_FIELDS",{"name":name,"fields":fields[:100]})
+# Pin the two-word random fraction and the original name/alias
+# predicate and pointer-identity score correction.
+for addr,expected,instructions in (
+    (0x1d26f34,"537be98f35c43926ae4b41fa1c6c68cd4cf5acf01146322fc51a6d0a80e295a1",
+     ("0x1d26f50: bl #0x1cc2744","0x1d26f5c: bl #0x1cc2714",
+      "0x1d26f74: bl #0x1cc2744","0x1d26f80: bl #0x1cc2714",
+      "0x1d26f8c: bl #0x1cc2714","0x1d26fa8: fdiv s0, s0, s1",
+      "0x1d26fac: fdiv s1, s2, s3","0x1d26fb4: fdiv s1, s1, s2",
+      "0x1d26fb8: fadd s0, s0, s1")),
+    (0x33f2be0,"18c3e3ea2a239fea80dc82eadb36f87aae53908c183364dc9876274521979453",
+     ("0x33f2bec: ldr x0, [x0, #0x68]","0x33f2bf8: bl #0x2d0db3c",
+      "0x33f2c20: b #0x33f23d4")),
+    (0x33f23d4,"1717bdf009950bc475018bb6076e1b15dabf391fa64d887de3b0abc7692c05a0",
+     ("0x33f2414: ldr x0, [x20, #0x168]","0x33f2448: bl #0x2d0db3c",
+      "0x33f246c: cset w0, lt")),
+    (0x2ffbd9c,"23c7a1c499603ceaf040e0dd89151658d38f1ef74601522b7a21209cefd0a35a",
+     ("0x2ffbe4c: cmp x19, x9","0x2ffbe50: b.ne #0x2ffbe30",
+      "0x2ffbe54: ldr s8, [x8, #0x18]","0x2ffbe5c: fmov s8, wzr"))):
+    record=body(addr)
+    assert record and record["sha256"]==expected,hex(addr)
+    for instruction in instructions:
+        assert instruction in record["instructions"],instruction
+emit("PRIORITY_SCORE_RNG_FRACTION",{
+    "word_source":"0x1cc2744","denominator_source":"0x1cc2714",
+    "formula":"f32(a)/f32(d1)+(f32(b)/f32(d2))/f32(d3)",
+    "state_algorithm_verified":False})
+emit("PRIORITY_SCORE_MATCH_CORRECTION",{
+    "name_offset":"0x68","alias_list":"0x168","match":"exact string equality",
+    "correction":"first matching movement pointer, otherwise zero"})
+for addr in (0x1cc2744,0x1cc2714,0x3010d5c,0x333e794):
+    record=body(addr)
+    if record:emit("PRIORITY_RNG_STATE_OR_SCORE_CALLEE",record)
+# Resolve the exact imported unary function through its PLT GOT slot.
+# AArch64 PLT uses ADRP x16 followed by LDR x17,[x16,#offset].
+plt_addr=0x3e1f1b0
+plt_raw=region(plt_addr,16)
+if plt_raw:
+    ops=list(cs.disasm(plt_raw,plt_addr))
+    slot=None
+    page=None
+    for op in ops:
+        if op.mnemonic=="adrp" and op.op_str.startswith("x16, #0x"):
+            page=int(op.op_str.split("#")[1],16)
+        m=re.fullmatch(r"x17, \[x16(?:, #(0x[0-9a-f]+|[0-9]+))?\]",op.op_str)
+        if op.mnemonic=="ldr" and m and page is not None:
+            slot=page+int(m.group(1) or "0",0)
+    symbols=[]
+    sections=[struct.unpack_from("<IIQQQQIIQQ",elf,shoff+i*shentsize) for i in range(shnum)]
+    if slot is not None:
+        for section in sections:
+            _,kind,_,_,off,size,link,_,_,entsize=section
+            if kind!=4 or entsize!=24 or link>=len(sections):continue
+            for target,info,addend in struct.iter_unpack("<QQq",elf[off:off+size]):
+                if target!=slot:continue
+                symtab=sections[link]
+                index=info>>32
+                if symtab[9]!=24 or index>=symtab[5]//24 or symtab[6]>=len(sections):continue
+                name_off=struct.unpack_from("<I",elf,symtab[4]+24*index)[0]
+                strings=sections[symtab[6]]
+                if name_off>=strings[5]:continue
+                start=strings[4]+name_off
+                end=elf.find(b"\0",start,strings[4]+strings[5])
+                if end>=0:symbols.append({"name":elf[start:end].decode("utf-8","replace"),
+                    "relocation_type":info&0xffffffff})
+    emit("PRIORITY_MODE_ZERO_IMPORT",{"address":hex(plt_addr),
+         "slot":hex(slot) if slot is not None else None,"symbols":symbols,
+         "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in ops]})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
