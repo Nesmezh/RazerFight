@@ -218,9 +218,56 @@ def trace_initialization(n,methods):
     for call in n.callers(generator_roots):
         a=owner(int(call["pc"],16))
         rng_callers.append({**call,"owner":hex(a) if a is not None else None,"metadata":index.get(a,[])})
+    # Verified downstream edge: GAEHFGKOMGK.MOOHIPFLFPB (0x31d3d34)
+    # calls the original bounded integer RNG at 0x31d3f2c. Capture
+    # the complete consumer and its inventory helpers, not just RNG.
+    selection_root=0x31d3d34
+    assert any(r["owner"]==hex(selection_root) and r["pc"]=="0x31d3f2c"
+               and r["target"]=="0x1d10740" for r in rng_callers)
+    selection_roots={selection_root,0x31ce04c,0x34f8b5c,0x311dc48,0x31ccf74}
+    selection_regions=[]
+    selection_seen=set()
+    selection_frontier=set(selection_roots)
+    selection_omitted=[]
+    for depth in range(3):
+        following=set()
+        for address in sorted(selection_frontier):
+            if address in selection_seen:continue
+            selection_seen.add(address)
+            row=region(address,"equipment consumer, acquired inventory or reseeding")
+            if row is None:
+                selection_omitted.append(hex(address));continue
+            row["depth"]=depth
+            row["direct_targets"]=[{"address":hex(dst),"metadata":index.get(dst,[])} for dst in targets(row)]
+            row["indirect_sites"]=[line for line in row["assembly"] if re.search(r": (?:blr|br) x[0-9]+",line)]
+            selection_regions.append(row)
+            for dst in targets(row):
+                if dst in selection_seen or dst not in index:continue
+                if any(re.fullmatch(r"[A-Z]{11}",m["class"]) for m in index[dst]):
+                    following.add(dst)
+        ranked=sorted(following,key=lambda a:(not any(m["class"] in {"GAEHFGKOMGK","DFEAFCIICKL","ENOAFJPMDNB","MPNDAICCHFJ"} for m in index[a]),a))
+        selection_omitted.extend(hex(a) for a in ranked[64:])
+        selection_frontier=set(ranked[:64])
+    selector=next(r for r in selection_regions if r["address"]==hex(selection_root))
+    assert any(c["pc"]=="0x31d3f2c" and c["target"]=="0x1d10740" for c in selector["calls"])
+    assert selector["length"]<8192, "selector window truncated"
+    direct_selection_callers=[]
+    for call in n.callers({selection_root,0x31ce04c}):
+        a=owner(int(call["pc"],16))
+        direct_selection_callers.append({**call,"owner":hex(a) if a is not None else None,"metadata":index.get(a,[])})
+    selector_report={"root":hex(selection_root),"regions":selection_regions,
+        "direct_callers":direct_selection_callers,"omitted":selection_omitted,
+        "remaining_frontier":[hex(a) for a in sorted(selection_frontier-selection_seen)],
+        "limitations":["The bounded RNG call is verified; the acquired inventory predicate and exact caller relationship to Disciple are not assumed."]}
+    # Publish small readable evidence separately from the compressed report.
+    import json
+    for row in selection_regions:
+        if int(row["address"],16) in selection_roots:
+            print("DOJO_ACQUIRED_SELECTOR",json.dumps(row,ensure_ascii=True),flush=True)
+    print("DOJO_ACQUIRED_SELECTOR_CALLERS",json.dumps(direct_selection_callers,ensure_ascii=True),flush=True)
     runtime_report={"proof":proof,"type_references":type_refs,
         "generator_methods":[{"address":hex(a),"metadata":index[a]} for a in sorted(generator_roots)],
-        "generator_callers":rng_callers,"regions":runtime_regions,
+        "generator_callers":rng_callers,"regions":runtime_regions,"selector":selector_report,
         "limitations":["Type references and RNG calls are candidate links, not proven selection or eligibility."]}
     print("DOJO_RANDOM_RUNTIME",len(runtime_regions),"regions;",len(type_refs),"type references;",len(generator_roots),"generator methods",flush=True)
     equipment_report={"root_methods":[{"address":hex(a),"metadata":index[a]} for a in sorted(equipment_roots)],
