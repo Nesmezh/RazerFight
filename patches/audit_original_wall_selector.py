@@ -574,6 +574,59 @@ def audit_player_perk_acquisition():
 
 audit_player_perk_acquisition()
 
+# Follow the direct data calls from the byte-pinned ProfileScene coroutine.
+perk_pins={
+    0x30502a4:"ef3d68b38c85957cab177fb82c4238db40a3bcb28a1d4257e476f806871b876d",
+    0x3258198:"1fe6c55f8e9fb92c47cca8eeac9f0505839d7ea89a0a86548cf8ebc360bcd1f3",
+    0x338e708:"fca3918eea912a704ffae9758394b21b6ab7d041cff976e14c728b01ce374ea1",
+}
+for address,digest in perk_pins.items():
+    record=body(address)
+    assert record and record["sha256"]==digest,hex(address)
+profile_calls={int(c["target"],16) for c in body(0x30502a4)["calls"]}
+perk_targets={0x353e714,0x332de50,0x33081e4,0x3517fd0,0x2fb2694,0x3308f44,0x307a4b0}
+assert perk_targets<=profile_calls
+perk_targets.update((0x3196b2c,0x33094f4,0x345fcac))
+for address in sorted(perk_targets):
+    record=body(address)
+    if record:
+        emit("PERK_COMMIT_BODY",record)
+perk_mutators={0x332de50,0x33081e4,0x353e714}
+perk_inbound=defaultdict(list)
+for off,va,length in segments:
+    for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+length-length%4])):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=va+i*4
+        target=pc+imm*4
+        if target not in perk_mutators:continue
+        k=bisect.bisect_right(starts,pc)-1
+        if k>=0:
+            owner=starts[k]
+            perk_inbound[target].append({"pc":hex(pc),"owner":hex(owner),"metadata":methods[owner]})
+for address in sorted(perk_mutators):
+    emit("PERK_COMMIT_INBOUND",{"target":hex(address),"count":len(perk_inbound[address]),
+        "sites":perk_inbound[address][:48]})
+ui_callers=set()
+for sites in perk_inbound.values():
+    for site in sites:
+        if any(c.startswith(("ProfileScene","PerkCell","PerksController","InfoPanel","UserPerksPanel")) for c,_ in site["metadata"]):
+            ui_callers.add(int(site["owner"],16))
+for address in sorted(ui_callers-{0x30502a4})[:8]:
+    record=body(address)
+    if record:emit("PERK_COMMIT_UI_CALLER",record)
+for cls in ("ONIBDJPEFIG","ONIBDJPEFIG.IMJDGLJIHOF","PPIDMIFCGHM","DFHBMNPLGGG","GHJKACJEBLP","DIDNFOBDEPF","JCOBHBPIHCP"):
+    match=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+re.escape(cls)+r"(?=\s|:)[^\n]*\n\{",dump)
+    if match:
+        end=dump.find("\n}",match.end())
+        if end>=0:
+            declaration=dump[match.start():end+2]
+            fields=[line.strip() for line in declaration.splitlines() if re.search(r"// 0x[0-9A-Fa-f]+$",line)]
+            emit("PERK_COMMIT_FIELDS",{"class":cls,"fields":fields[:80]})
+emit("PERK_COMMIT_SCOPE",{"mutation_targets":sorted(hex(a) for a in perk_mutators),
+     "verified_persistence":False,"verified_ui_callers":False})
+
 # Recover the dictionary producer, not just its consumer at 0x33385d4.
 # Resolve literal references from ADRP/LDR pairs, retaining instruction
 # positions and exact call/argument evidence for the numeric key IDs.
