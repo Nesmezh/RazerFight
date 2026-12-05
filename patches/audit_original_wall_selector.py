@@ -1827,6 +1827,68 @@ for j,addr in enumerate(starts[:-1]):
 emit("PRIORITY_RNG_SEED_SCOPE",{"targets":[hex(a) for a in sorted(targets)],
      "direct_counts":{hex(a):inbound_counts[a] for a in sorted(targets)},
      "indirect_sites_resolved":False,"seed_verified":False})
+# Seed lifecycle evidence from audit 47582494125.
+for addr,expected,instructions in (
+    (0x1cc2704,"e5a5a8e826ac6ea384adecd27063ac602a87edf9762c758256c8e97271f4b199",
+     ("0x1cc2704: stp w1, w1, [x0, #0x10]",)),
+    (0x1cc270c,"ca9be5891608b757b7bc8d84905b452237de4af4115e73ad7cd6348b92859bf1",
+     ("0x1cc270c: ldr w0, [x0, #0x14]",)),
+    (0x1d26e60,"b0b895a84757cde127c0567633f0d26e849d3727f7795999bab3091e3badf96b",
+     ("0x1d26ec0: mov w1, wzr","0x1d26ecc: bl #0x1cc271c",
+      "0x1d26ef4: bl #0x2e6693c","0x1d26f04: bl #0x2e64a20",
+      "0x1d26f10: mov x1, x0","0x1d26f1c: bl #0x1cc2704")),
+    (0x1d1068c,"63edf053a63ca0a180efe6fc21eb17166dc67d53e5a4dcda233bc59db554cd2c",
+     ("0x1d106e4: bl #0x2e6693c","0x1d106f4: bl #0x2e64a20",
+      "0x1d10720: mov w1, w19","0x1d10728: bl #0x1d27064")),
+    (0x1d0f968,"08b7a096a2415392cd0187a8910d89be2582432a1af704b9397cab627d5e230a",
+     ("0x1d0f9bc: bl #0x1d26e60","0x1d0f9cc: str x19, [x8]"))):
+    record=body(addr)
+    assert record and record["sha256"]==expected,hex(addr)
+    for instruction in instructions:
+        assert instruction in record["instructions"],instruction
+emit("PRIORITY_RNG_SEED_VERIFIED",{"default_seed":"low32(DateTime.UtcNow.Ticks)",
+    "current_state_offset":"0x10","saved_seed_offset":"0x14",
+    "reseed_writes_both":True,"static_constructor":"0x1d0f968",
+    "battle_seed_lifecycle_verified":False})
+key_bridge=body(0x34f5778)
+assert key_bridge
+for instruction in ("0x34f577c: ldr x0, [x0, #0x1a0]",
+                    "0x34f578c: b #0x346d340"):
+    assert instruction in key_bridge["instructions"],instruction
+# Inspect exact direct callers of the key bridge and time-based reset,
+# and the known seed producers. Limit output by target.
+trace_targets={0x34f5778,0x1d1068c}
+trace_counts=defaultdict(int)
+for j,addr in enumerate(starts[:-1]):
+    size=starts[j+1]-addr
+    if not 0<size<=131072 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    for i,(word,) in enumerate(struct.iter_unpack("<I",raw)):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=addr+i*4
+        target=pc+imm*4
+        if target not in trace_targets:continue
+        trace_counts[target]+=1
+        if trace_counts[target]>16:continue
+        lo=max(addr,pc-64)
+        hi=min(addr+size,pc+12)
+        emit("PRIORITY_SEED_KEY_BRIDGE_CALLER",{"owner":hex(addr),"target":hex(target),
+             "pc":hex(pc),"metadata":methods[addr],"instructions":[
+             f"{op.address:#x}: {op.mnemonic} {op.op_str}"
+             for op in cs.disasm(raw[lo-addr:hi-addr],lo)]})
+# These routines were identified by direct seed edges; output only
+# metadata calls and bounded seed windows rather than entire large bodies.
+for addr in (0x311dc48,0x31ccf74,0x31f2570,0x31f37b4,0x33c289c,0x34f5778):
+    record=body(addr)
+    if record:
+        emit("PRIORITY_SEED_KEY_OWNER",{"address":hex(addr),"metadata":methods[addr],
+             "calls":record["calls"][:60]})
+emit("PRIORITY_SEED_KEY_BRIDGE_SCOPE",{"direct_counts":{
+    hex(a):trace_counts[a] for a in sorted(trace_targets)},
+    "indirect_sites_resolved":False,"player_selection_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
