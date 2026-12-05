@@ -84,6 +84,50 @@ def projectile_geometry(z,md,out):
             continue
         if move.findall("./Intervals/Interval[@Type='Attack']/AttackingParts/Edge"):
             selected.append(move)
+    # Explain every attack interval that the Rust catalogue generator
+    # currently drops (missing required fields or ambiguous move|ID keys).
+    candidate_rows=[]
+    for move in selected:
+        for interval in move.findall("./Intervals/Interval[@Type='Attack']"):
+            edges=[e.get("Name","") for e in interval.findall("./AttackingParts/Edge") if e.get("Name")]
+            if not edges:
+                continue
+            reasons=[]
+            if not interval.get("ID"): reasons.append("missing interval ID")
+            if not move.get("Name"): reasons.append("missing move name")
+            if not move.get("FileName"): reasons.append("missing FileName")
+            impulse=interval.find("Impulse")
+            force=None
+            if impulse is None:
+                reasons.append("missing Impulse")
+            else:
+                try:
+                    force=[float(impulse.get(axis,"0")) for axis in ("X","Y","Z")]
+                except (TypeError,ValueError):
+                    reasons.append("non-numeric Impulse")
+                else:
+                    if not all(math.isfinite(v) for v in force):
+                        reasons.append("non-finite Impulse")
+            candidate_rows.append({
+                "move":move.get("Name",""),"id":interval.get("ID",""),
+                "clip":Path(move.get("FileName","")).stem.casefold(),
+                "edges":edges,"force":force,"reasons":reasons,
+                "interval":record(interval),
+            })
+    candidate_groups={}
+    for row in candidate_rows:
+        if not row["reasons"]:
+            candidate_groups.setdefault((row["move"],row["id"]),[]).append(row)
+    duplicate_groups={f"{name}|{ident}":rows for (name,ident),rows in candidate_groups.items() if len(rows)>1}
+    incomplete=[row for row in candidate_rows if row["reasons"]]
+    print("DOJO_PROJECTILE_CATALOG_GAPS",json.dumps({
+        "candidate_intervals":len(candidate_rows),
+        "valid_unique_keys":sum(1 for rows in candidate_groups.values() if len(rows)==1),
+        "duplicate_key_count":len(duplicate_groups),
+        "duplicate_keys":duplicate_groups,
+        "incomplete_count":len(incomplete),
+        "incomplete":incomplete,
+    },ensure_ascii=True),flush=True)
     clips={Path(m.get("FileName","")).stem.casefold() for m in selected if m.get("FileName")}
     # Keep complete child move and CreatePlayer records, including locks,
     # aliases, named child, copy-parent types, alignment and frame range.
