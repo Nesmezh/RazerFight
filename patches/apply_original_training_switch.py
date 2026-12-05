@@ -37,16 +37,28 @@ def core(s):
   if !session.active(){return}
  }
 '''+s[b:]
- # Bag-only path shares the actual shot clock, but cannot run the ordinary
- # collect_shots against the hidden actor. Keep controls gated until the
- # authored child edge producer and Home rendering are connected.
+ # Bag practice advances its own target contacts on the normal fixed clock.
  s=rep(s," c.grab=false;c.ranged=false;c.magic=false;c.switch=false;c.restart=false;c.exit=false;",
        " c.grab=false;c.switch=false;c.restart=false;c.exit=false;")
- s=rep(s," if let Some(bag)=f.home_bag.as_mut(){combat::training_bag_contacts(a,bag,lib);let _=bag.step();}\n physics::capture(a,lib);",
-       """ if let Some(bag)=f.home_bag.as_mut(){combat::training_bag_contacts(a,bag,lib);}
+ s=rep(s," let a=&mut f.actors[0];a.keep_training_alive();\n let desired=c.action(a.facing);",
+       """ let a=&mut f.actors[0];a.keep_training_alive();
+ if a.anim.action.free(){
+  if let Some(bag)=f.home_bag.as_ref(){
+   a.facing=crate::original_training_tick::facing_toward(a.x,bag.live_pivot()[0],a.facing);
+  }
+ }
+ let desired=c.action(a.facing);""")
+ s=rep(s," physics::advance(a,true,lib);\n physics::advance_flex(a,lib);\n if let Some(bag)=f.home_bag.as_mut(){combat::training_bag_contacts(a,bag,lib);let _=bag.step();}\n physics::capture(a,lib);",
+       """ let windows=combat::windows(a,true);
+ let before=(!windows.is_empty()).then(||combat::snapshot(a,lib,&windows));
+ physics::advance(a,true,lib);
+ physics::advance_flex(a,lib);
+ if let (Some(bag),Some(before))=(f.home_bag.as_mut(),before){
+  let after=combat::snapshot(a,lib,&windows);
+  if combat::training_bag_contacts(a,bag,&windows,&before,&after){f.audio.strike(a,0,false,false);}
+ }
  physics::capture(a,lib);
- // The actual shot clock runs at the same fixed tick as the live bag.
- // No actor-target collision or damage/proc pass is entered here.
+ crate::audio::capture_home_bag(f,lib);
  crate::special::tick_home_bag(f,c,lib);
  if let Some(bag)=f.home_bag.as_mut(){let _=bag.step();}""")
  # The normal pair dispatcher runs first so a valid release wins over cleanup.
@@ -1051,6 +1063,7 @@ fn collect_home_bag_shots(f:&mut Fight){
  let Some(bag)=f.home_bag.as_mut()else{return;};
  let now=f.physics_ticks;let mut detached=Vec::new();let mut tails=Vec::new();
  let vfx=&mut f.vfx;
+ let audio=&mut f.audio;
  f.shots.retain_mut(|s|{
   if s.owner!=0||s.delay>0||s.ttl==0{
    if let Some(contact)=s.home_contact.as_mut(){contact.pending=None;}
@@ -1075,6 +1088,7 @@ fn collect_home_bag_shots(f:&mut Fight){
   }else{None};
   let Some(contact_point)=contact_point else{return true;};
   s.last_pulse=Some(cycle);
+  audio.shot_hit(s.magic,&s.subtype,false,false);
   if s.interval!=0{return true;}
   if s.home_training_projectile&&s.magic{
    vfx.impact(now,contact_point,false,false,Some(&s.subtype),false,s.facing);
@@ -1112,8 +1126,7 @@ pub(crate) fn tick_home_bag(f:&mut Fight,c:&mut Controls,lib:&crate::assets::Lib
  let ranged=std::mem::take(&mut c.ranged);
  let cast=std::mem::take(&mut c.magic);
  let Some(bag)=f.home_bag.as_ref()else{return;};
- let target=bag.skeleton().nodes.iter().position(|n|n.name=="NPivot")
-  .and_then(|i|bag.body.current.get(i)).map(|p|p[0]).unwrap_or(bag.origin_x);
+ let target=bag.live_pivot()[0];
  // No projectile from the inactive actor can enter the bag simulation.
  f.shots.retain(|s|s.owner==0);
  f.vfx.prune(f.physics_ticks);
@@ -1614,34 +1627,24 @@ def ui(s):
     matches!(p.0,ControlId::Magic)&&(f.home_target==crate::original_training_tick::HomeTarget::Rival||
     crate::special::can_cast(&f.actors[0]))));''')
 def preview(s):
- s=rep(s,"pub bag_image:Handle<Image>,","pub bag_image:Handle<Image>,pub(crate) home_target_offset:f32,pub(crate) home_target_visible:bool,pub(crate) home_pair_camera:Option<crate::original_training_tick::CameraPair>,pub(crate) home_bag_binding:Option<f32>,")
- s=rep(s,"Preview{image,bag_image,","Preview{image,bag_image,home_target_offset:0.,home_target_visible:false,home_pair_camera:None,home_bag_binding:None,")
+ s=rep(s,"pub bag_image:Handle<Image>,","pub bag_image:Handle<Image>,pub(crate) home_target_offset:f32,pub(crate) home_target_visible:bool,pub(crate) home_pair_camera:Option<crate::original_training_tick::CameraPair>,")
+ s=rep(s,"Preview{image,bag_image,","Preview{image,bag_image,home_target_offset:0.,home_target_visible:false,home_pair_camera:None,")
  s=rep(s,"if s.screen!=Screen::Home{preview.home_camera_nodes=None;preview.home_follow=None;return;}",
-   "if s.screen!=Screen::Home{preview.home_camera_nodes=None;preview.home_follow=None;preview.home_pair_camera=None;preview.home_bag_binding=None;return;}")
+   "if s.screen!=Screen::Home{preview.home_camera_nodes=None;preview.home_follow=None;preview.home_pair_camera=None;return;}")
  s=rep(s,"  p.home_camera_nodes=Some([com,pivot]);\n  p.home_follow.get_or_insert_with(crate::original_dojo::HomeFollow::new).advance(com);",
  '''  p.home_camera_nodes=Some([com,pivot]);
-  p.home_pair_camera=None;p.home_bag_binding=None;
-  // FixedUpdate follows core::tick in the existing chained schedule.
-  // Both sources use actual COM/NPivot after the current simulation tick.
-  let follow=if fight.home_target==crate::original_training_tick::HomeTarget::Rival{
+  p.home_pair_camera=None;
+  let target=if fight.home_target==crate::original_training_tick::HomeTarget::Rival{
    let other=crate::physics::current_world(&fight.actors[1],&lib);
-   let other_com=other[54].truncate()-origin;
-   let other_pivot=other[18].truncate()-origin;
-   p.home_pair_camera=crate::original_training_tick::camera_pair(
-      [com.to_array(),other_com.to_array()],[pivot.to_array(),other_pivot.to_array()]);
-   p.home_pair_camera.map_or(com,|pair|Vec2::from_array(pair.center))
+   Some((other[54].truncate(),other[18].truncate()))
   }else{
-   // Anniversary source has NPivot, but no independently authored COM.
-   // Preserve the single-model proxy; never substitute NPivot for COM.
-   p.home_bag_binding=fight.home_bag.as_ref().and_then(|b|{
-    let i=b.skeleton().nodes.iter().position(|n|n.name=="NPivot")?;
-    let x=b.body.current.get(i)?[0]-origin.x;
-    x.is_finite().then_some(x)
-   });
-   com
+   fight.home_bag.as_ref().map(|bag|(Vec2::from_array(bag.camera_center()),Vec2::from_array(bag.live_pivot())))
   };
+  p.home_pair_camera=target.and_then(|(center,anchor)|crate::original_training_tick::camera_pair(
+   [com.to_array(),(center-origin).to_array()],[pivot.to_array(),(anchor-origin).to_array()]));
+  let follow=p.home_pair_camera.map_or(com,|pair|Vec2::from_array(pair.center));
   p.home_follow.get_or_insert_with(crate::original_dojo::HomeFollow::new).advance(follow);''')
- s=rep(s," p.home_player_offset=0.;"," p.home_pair_camera=None;p.home_bag_binding=None;p.home_player_offset=0.;")
+ s=rep(s," p.home_player_offset=0.;"," p.home_pair_camera=None;p.home_player_offset=0.;")
  a=s.index("pub(crate) fn render_home_bag(")
  # This function is appended by the preceding overlay and ends the file.
  if s[a:].count("pub(crate) fn render_home_bag(")!=1:raise RuntimeError("target renderer not unique")
@@ -1676,22 +1679,20 @@ def dojo(s):
    "for (layer,mut n,actor,target,visibility) in &mut layers{\n if target.is_some(){if let Some(mut v)=visibility{*v=if preview.home_target_visible{Visibility::Inherited}else{Visibility::Hidden};}}")
  s=rep(s,"preview.home_player_offset)}else{layer.rect};",
    "preview.home_player_offset)}else if target.is_some(){crate::original_training_tick::home_actor_rect(layer.rect,data().world[0],preview.home_target_offset)}else{layer.rect};")
- # All Home consumers share the same live target sample: backgrounds,
- # player/target layers and leaves. Keep the recovered normal 1/0 weights;
- # do not change to PVP or assume an automatic zoom dispatch.
+ # Background, player and target layers and leaves share the camera pair.
  old="preview.home_follow.as_ref().map(HomeFollow::camera_x)"
- new=old+",preview.home_pair_camera,preview.home_bag_binding"
+ new=old+",preview.home_pair_camera"
  if s.count(old)!=3:raise RuntimeError("Expected three shared camera call sites")
  s=s.replace(old,new)
- s=rep(s,"home_frame_live(w,h,d,None,None)","home_frame_live(w,h,d,None,None,None,None)")
+ s=rep(s,"home_frame_live(w,h,d,None,None)","home_frame_live(w,h,d,None,None,None)")
  s=rep(s,"nodes:Option<[Vec2;2]>,camera_x:Option<f32>)->(f32,f32)",
-   "nodes:Option<[Vec2;2]>,camera_x:Option<f32>,pair:Option<crate::original_training_tick::CameraPair>,bag_binding:Option<f32>)->(f32,f32)")
- s=rep(s,"home_frame_live(w,h,d,nodes,camera_x)","home_frame_live(w,h,d,nodes,camera_x,pair,bag_binding)")
+   "nodes:Option<[Vec2;2]>,camera_x:Option<f32>,pair:Option<crate::original_training_tick::CameraPair>)->(f32,f32)")
+ s=rep(s,"home_frame_live(w,h,d,nodes,camera_x)","home_frame_live(w,h,d,nodes,camera_x,pair)")
  s=rep(s,"nodes:Option<[Vec2;2]>,follow_x:Option<f32>)->Option<(native_camera::Projection,native_camera::Frame)>",
-   "nodes:Option<[Vec2;2]>,follow_x:Option<f32>,pair:Option<crate::original_training_tick::CameraPair>,bag_binding:Option<f32>)->Option<(native_camera::Projection,native_camera::Frame)>")
+   "nodes:Option<[Vec2;2]>,follow_x:Option<f32>,pair:Option<crate::original_training_tick::CameraPair>)->Option<(native_camera::Projection,native_camera::Frame)>")
  s=rep(s,"camera_x,binding_x:[binding_x,d.viewer.enemy_x],pair_distance:(d.player_x-d.viewer.enemy_x).abs(),",
-   """camera_x,binding_x:pair.map_or([binding_x,bag_binding.map_or(d.viewer.enemy_x,|x|d.player_x+x)],|v|v.binding.map(|x|d.player_x+x)),
- pair_distance:pair.map_or((binding_x-bag_binding.map_or(d.viewer.enemy_x,|x|d.player_x+x)).abs(),|v|v.distance),""")
+   """camera_x,binding_x:pair.map_or([binding_x,d.viewer.enemy_x],|v|v.binding.map(|x|d.player_x+x)),
+ pair_distance:pair.map_or((binding_x-d.viewer.enemy_x).abs(),|v|v.distance),""")
  # Move the source toggle outside the moving world canvas.
  s=rep(s,'let training=c.spawn((Button,OriginalIcon,Act::Practice("Training"),node([(x-size/2.)/w,(y-size/2.)/h,size/w,size/h]),ImageNode::new(server.load("original_ui/MenuButtons.btn_punching_bag.png")))).id();attach(c,canvas,training);',
   '''let training=c.spawn((Button,OriginalIcon,Act::Practice("Training"),TrainingToggle,node([0.;4]),GlobalZIndex(24))).id();
@@ -1886,11 +1887,87 @@ mod disciple_attack_cache_tests{
 }
 '''
 def combat(s):
+ start=s.index("pub(crate) fn training_bag_contacts(")
+ end=s.index("\n}\n",start)+2
+ s=s[:start]+r'''pub(crate) fn training_bag_contacts(
+ a:&mut Actor,bag:&mut crate::original_training_bag::Bag,windows:&[Window],
+ before:&Snapshot,after:&Snapshot,
+)->bool{
+ let model=bag.skeleton();
+ let mut connected=false;
+ for w in windows{
+  if a.anim.hit_mask&(1u64<<w.index)!=0{continue;}
+  let Some(targets)=bag.targets.as_ref()else{break;};
+  let impulse=crate::original_edge_contact::impulse(w.attack.impulse,a.facing,Vec3::ONE).to_array();
+  let hit=match training_named_contact(a,w,after,model,&bag.body,targets){
+   Ok(Some(hit))=>bag.apply_resolved_contact(hit,impulse,&[]).is_ok(),
+   _=>sweep_training_bag(bag,w,before,after,impulse),
+  };
+  if hit{
+   a.anim.hit_mask|=1u64<<w.index;
+   a.anim.connected=true;
+   connected=true;
+  }
+ }
+ connected
+}
+
+fn sweep_training_bag(bag:&mut crate::original_training_bag::Bag,w:&Window,before:&Snapshot,
+ after:&Snapshot,impulse:[f32;3])->bool{
+ use crate::original_training_contact as tr;
+ let probe=w.attack.edges.iter().find_map(|name|after.edges.get(name.as_str()).map(|(e,_)|
+  tr::Segment{a:e.a.to_array(),b:e.b.to_array(),radius:e.radius})
+ ).or_else(||after.surface.first().map(|tri|
+  tr::Segment{a:tri[0].to_array(),b:tri[1].to_array(),radius:0.}));
+ let Some(probe)=probe else{return false;};
+ let shape=Segment{a:Vec2::ZERO,b:Vec2::ZERO,radius:0.};
+ let mut target=Snapshot{x:bag.live_pivot()[0],targets:vec![Target{shape,head:false,legs:false}],
+  native_targets:None,edges:BTreeMap::new(),surface:vec![]};
+ matches!(bag.contact_special(&[probe],impulse,&[],|_,body|{
+  let a=Vec2::from_array(body.a);let b=Vec2::from_array(body.b);
+  target.targets[0].shape=Segment{a,b,radius:body.radius};
+  let Some(hit)=contact(w,before,after,&target,&target)else{return tr::PairResult::Miss;};
+  let edge=b-a;
+  let second=if edge.length_squared()>0.{
+   a+edge*((hit.contact.point-a).dot(edge)/edge.length_squared()).clamp(0.,1.)
+  }else{a};
+  tr::PairResult::Hit{first:hit.contact.point.to_array(),second:second.to_array()}
+ }),Ok(Some(_)))
+}''' + s[end:]
  return s+r'''
 #[cfg(test)]
 mod disciple_live_contact_tests{
  use super::*;
  use crate::{assets::ClipDb,inventory::Weapon};
+
+ #[test]fn unverified_bag_hit_uses_the_swept_window_once(){
+  let mut bag=crate::original_training_bag::Bag::new_live(100.,[-900.,900.],0.4,0.2,2).unwrap();
+  let links=crate::original_training_physics::source_links(bag.skeleton()).unwrap();
+  let victim=bag.targets.as_ref().unwrap().iter().find(|t|{
+   let [i,j]=links[t.link_index].endpoints;
+   !bag.nodes[i].flag_a5&&!bag.nodes[j].flag_a5
+  }).unwrap();
+  let [i,j]=links[victim.link_index].endpoints;
+  let before=bag.body.current.clone();
+  let y=(before[i][1]+before[j][1])*0.5;
+  let left=before.iter().map(|p|p[0]).fold(f32::INFINITY,f32::min)-20.;
+  let right=before.iter().map(|p|p[0]).fold(f32::NEG_INFINITY,f32::max)+20.;
+  let attack=physics::named_attack("FireballStart","455").unwrap();
+  let edge=attack.edges[0].as_str();
+  let snapshot=|x,y|{
+   let point=Vec2::new(x,y);
+   Snapshot{x,targets:vec![],native_targets:None,
+    edges:BTreeMap::from([(edge,(Segment{a:point,b:point,radius:2.},false))]),surface:vec![]}
+  };
+  let window=Window{index:0,lo:0.,hi:1.,attack,weapon:false};
+  let mut a=Actor::new(left,1.,Weapon::Fists);
+  assert!(!training_bag_contacts(&mut a,&mut bag,&[window],&snapshot(left,2000.),&snapshot(right,2000.)));
+  assert_eq!(bag.body.current,before);
+  assert!(training_bag_contacts(&mut a,&mut bag,&[window],&snapshot(left,y),&snapshot(right,y)));
+  assert_ne!(bag.body.current,before);
+  assert!(a.anim.connected);
+  assert!(!training_bag_contacts(&mut a,&mut bag,&[window],&snapshot(left,y),&snapshot(right,y)));
+ }
  fn library()->Library{
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
   crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
@@ -2231,7 +2308,91 @@ pub(crate) fn audit_disciple_visual_slots(a:&Actor){
  }
 }
 '''
-PATCH={"src/special.rs":special,"src/vfx.rs":vfx,"src/profile.rs":profile,"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
+def bag_runtime(s):
+ return s+r'''
+impl Bag{
+ pub(crate) fn live_pivot(&self)->[f32;2]{
+  self.skeleton().nodes.iter().position(|node|node.name=="NPivot")
+   .and_then(|i|self.body.current.get(i)).filter(|p|p[0].is_finite()&&p[1].is_finite())
+   .map_or([self.origin_x,0.],|p|[p[0],p[1]])
+ }
+
+ pub(crate) fn camera_center(&self)->[f32;2]{
+  let mut lo=[f32::INFINITY;2];
+  let mut hi=[f32::NEG_INFINITY;2];
+  for (p,node) in self.body.current.iter().zip(&self.nodes){
+   if !node.collisible||node.flag_a5||!p[0].is_finite()||!p[1].is_finite(){continue;}
+   for i in 0..2{lo[i]=lo[i].min(p[i]);hi[i]=hi[i].max(p[i]);}
+  }
+  if lo[0].is_finite(){[(lo[0]+hi[0])*0.5,(lo[1]+hi[1])*0.5]}else{self.live_pivot()}
+ }
+}
+'''
+
+def training_tick(s):
+ return s+r'''
+pub(crate) fn facing_toward(actor_x:f32,target_x:f32,current:f32)->f32{
+ let dx=target_x-actor_x;
+ if dx.is_finite()&&dx.abs()>1.{dx.signum()}else{current}
+}
+#[cfg(test)]
+mod bag_facing_tests{
+ use super::*;
+ #[test]fn facing_tracks_both_sides_and_holds_at_the_pivot(){
+  assert_eq!(facing_toward(-25.,0.,-1.),1.);
+  assert_eq!(facing_toward(25.,0.,1.),-1.);
+  assert_eq!(facing_toward(0.5,0.,1.),1.);
+  assert_eq!(facing_toward(0.,f32::NAN,-1.),-1.);
+ }
+}
+'''
+
+def audio(s):
+ s=rep(s,"pub fn capture(f:",r'''pub(crate) fn capture_home_bag(f:&mut Fight,lib:&Library){
+ f.audio.observe(&f.actors[0],0,lib);
+}
+pub fn capture(f:''')
+ s=rep(s," let restart=f.physics_ticks<*last_tick;*last_tick=f.physics_ticks;let mut live=0;",
+       """ let home=s.screen==crate::campaign::Screen::Home&&f.home_player_active&&f.ready&&!s.menu_open;
+ let fight_audio=s.active()||home;
+ let restart=f.physics_ticks<*last_tick;*last_tick=f.physics_ticks;let mut live=0;""")
+ s=rep(s,"tag.fight&&(!s.active()||restart||stale)","tag.fight&&(!fight_audio||restart||stale)")
+ return rep(s,"if !p.sound||!s.active(){f.audio.queue.clear();return;}","if !p.sound||!fight_audio{f.audio.queue.clear();return;}")
+
+def flex(s):
+ s=rep(s," fn step(&mut self,pose:&Pose)->Pose{",""" fn step(&mut self,pose:&Pose,arena:[f32;2])->Pose{
+  let [left,right]=flex_arena_limits(pose,arena);""")
+ s=rep(s,"p.x=p.x.clamp(-crate::ragdoll::WALL+0.75,crate::ragdoll::WALL-0.75)","p.x=p.x.clamp(left,right)")
+ s=rep(s,"if p.x.abs()>=crate::ragdoll::WALL-0.76{v.x=0.;}",
+       "if (p.x<=left+0.01&&v.x<0.)||(p.x>=right-0.01&&v.x>0.){v.x=0.;}")
+ s=rep(s,"key:Option<&'static str>,pose:&Pose)->Pose{","key:Option<&'static str>,pose:&Pose,arena:[f32;2])->Pose{")
+ s=rep(s,"s.step(pose)","s.step(pose,arena)")
+ s=rep(s," let keys=equipment::model_keys(a);let f=&mut a.motion.flex;",
+       """ let arena=[crate::physics::clamp_arena_x(a,f32::MIN),crate::physics::clamp_arena_x(a,f32::MAX)];
+ let keys=equipment::model_keys(a);let f=&mut a.motion.flex;""")
+ s=rep(s,"update(slot,key,pose)","update(slot,key,pose,arena)")
+ s=rep(s,"s.step(&pose)","s.step(&pose,[-crate::ragdoll::WALL,crate::ragdoll::WALL])")
+ return s+r'''
+// A pin can extend past the root wall during an animation. Keep the cloth
+// solver's wall outside its pins so it cannot pull a seam across the actor.
+fn flex_arena_limits(pose:&Pose,arena:[f32;2])->[f32;2]{
+ pose.iter().fold([arena[0]+0.75,arena[1]-0.75],|[left,right],pin|
+  [left.min(pin.x),right.max(pin.x)])
+}
+
+#[cfg(test)]
+mod live_arena_cloth_tests{
+ use super::*;
+ #[test]fn cloth_uses_live_walls_and_keeps_extended_pins(){
+  let mut pose=[Vec3::ZERO;N];
+  assert_eq!(flex_arena_limits(&pose,[-700.,580.]),[-699.25,579.25]);
+  pose[0].x=-710.;pose[1].x=612.;
+  assert_eq!(flex_arena_limits(&pose,[-700.,580.]),[-710.,612.]);
+ }
+}
+'''
+
+PATCH={"src/special.rs":special,"src/audio.rs":audio,"src/flex.rs":flex,"src/original_training_bag.rs":bag_runtime,"src/original_training_tick.rs":training_tick,"src/vfx.rs":vfx,"src/profile.rs":profile,"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 # Exact identities recovered from original APK audit 47514007336.
 # Re-extract from the corresponding original bundles on every build;
 # names are not sufficient evidence for asset identity.
