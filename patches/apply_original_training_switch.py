@@ -1416,7 +1416,7 @@ def write_projectile_geometry(root):
   if not name:continue
   item_candidates.setdefault(item.get("Name"),set()).add((item.get("Type",""),name))
  item_models={k:{"kind":next(iter(v))[0],"model":next(iter(v))[1]} for k,v in item_candidates.items() if len(v)==1}
- creators={}
+ creators={};creator_move_attributes={}
  for m in tree.findall("./Moves/Move"):
   if not m.get("Name"):continue
   actions=[]
@@ -1424,8 +1424,11 @@ def write_projectile_geometry(root):
    # All attributes are retained, including named children and events.
    actions.append({"attributes":dict(c.attrib),"items":[dict(i.attrib) for i in c.findall("./Item")],
     "xml":ET.tostring(c,encoding="unicode")})
-  if actions:creators.setdefault(m.get("Name"),[]).append(actions)
+  if actions:
+   creators.setdefault(m.get("Name"),[]).append(actions)
+   creator_move_attributes.setdefault(m.get("Name"),[]).append(dict(m.attrib))
  creators={k:v[0] for k,v in creators.items() if len(v)==1}
+ creator_move_attributes={k:v[0] for k,v in creator_move_attributes.items() if len(v)==1}
  referenced_items={i.get("Name") for actions in creators.values() for c in actions for i in c["items"] if i.get("Name")}
  referenced_models={v["model"] for k,v in item_models.items() if k in referenced_items or v["kind"] in {"Magic","Ranged","Skeleton"}}
  attacks={}
@@ -1505,8 +1508,10 @@ def write_projectile_geometry(root):
  for key,model in models.items():
   if model["name"] in {"mdl_skeleton_magic","mdl_skeleton_missile","mdl_magic_fireball","mdl_magic_energy_ball","mdl_ranged_shurikens","mdl_ranged_kunai","mdl_magic_mass_bomb"}:
    print("RF_BAG_MODEL_NODE_ORDER",json.dumps({"key":key,"nodes":model["nodes"],"edges":model["edges"]},ensure_ascii=True),flush=True)
- for move in ("FireballPlayer","RangedShurikenPlayer","RangedKunaiPlayer","RangedHeavyPlayer","MassBombPlayer"):
-  if move in creators:print("RF_BAG_CREATOR_BINDING",json.dumps({"move":move,"actions":creators[move]},ensure_ascii=True),flush=True)
+ for move,actions in sorted(creators.items()):
+  if any(i.get("CopyParentType") in {"Magic","Ranged"} for action in actions for i in action["items"]):
+   print("RF_BAG_CREATOR_BINDING",json.dumps({"move":move,"move_attributes":creator_move_attributes.get(move,{}),
+    "actions":actions},ensure_ascii=True),flush=True)
 
 def apply(root):
  write_projectile_geometry(root)
