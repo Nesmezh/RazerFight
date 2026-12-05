@@ -1294,6 +1294,50 @@ for addr in ranked_literal[:12]:
 emit("PRIORITY_ACTOR_ROUTE_SCOPE",{"caller_count":len(route_callers),
      "literal_method_count":len(ranked_literal),"field_is_xml_priority_verified":False,
      "player_selection_verified":False})
+# Audit 47579459399 identified the move XML loader (not the move class)
+# and two paths storing its Priority attribute into ObscuredInt +0x34.
+assert resolve_literal(0x40b82b8)["value"]=="Priority"
+for address,expected in [(0x33475a8,[
+    "adrp x8, #0x40b8000","ldr x8, [x8, #0x2b8]","ldr x1, [x8]",
+    "mov x2, xzr","bl #0x38b7e4c","mov w1, wzr","mov x2, xzr",
+    "bl #0x3036500","mov x1, xzr","bl #0x1b73d0c",
+    "stur x0, [x27, #0x34]","stur x1, [x27, #0x3c]"]),
+    (0x3347b1c,["adrp x8, #0x40b8000","ldr x8, [x8, #0x2b8]","ldr x1, [x8]",
+    "mov x2, xzr","bl #0x38b7e4c","ldr x29, [sp, #0x18]","mov w1, wzr","mov x2, xzr",
+    "bl #0x3036500","mov x1, xzr","bl #0x1b73d0c",
+    "stur x0, [x27, #0x34]","stur x1, [x27, #0x3c]"])]:
+    raw=region(address,4*len(expected))
+    actual=[f"{op.mnemonic} {op.op_str}" for op in cs.disasm(raw,address)]
+    assert actual==expected,(hex(address),actual)
+    emit("PRIORITY_XML_STORE",{"address":hex(address),"sha256":sha(raw),
+         "instructions":actual,"offset":"0x34"})
+emit("PRIORITY_FIELD_VERIFIED",{"loader":"0x3346df8","literal":"Priority",
+     "offset":"0x34","group_insert":"0x34709d0","field_is_xml_priority_verified":True,
+     "player_selection_verified":False})
+# The actor dispatcher has a list producer at 0x346e20c. Examine that
+# method and its direct controller/actor callees, not the full call graph.
+dispatch=body(0x346dde0)
+assert dispatch and dispatch["sha256"]=="e882cf663762fea281f87b4552d438d395f0647853d7296e17f407193ec8f3fc"
+producer=body(0x346e20c)
+if producer:
+    emit("PRIORITY_LIST_PRODUCER",producer)
+    producer_targets=sorted({int(c["target"],16) for c in producer["calls"]
+        if any(cls.split(".")[0] in {"GDLFKAADEPJ","HPDIKFPFIEI","IADCIOMJMEI"} for cls,_ in c["metadata"])})
+    for addr in producer_targets[:8]:
+        record=body(addr)
+        if record:emit("PRIORITY_LIST_PRODUCER_EDGE",record)
+# Resolve candidate fields including the flags used at 0x346eb54/0x346eb64.
+# Capture the exact nested declaration and relevant controller fields.
+for name in ("GDLFKAADEPJ.HDCCPDEPJFP","GDLFKAADEPJ"):
+    match=re.search(r"(?m)^[^\n;]*\b(?:class|struct)\s+"+re.escape(name)+r"(?=\s|:)[^\n]*\n\{",dump)
+    if match:
+        end=dump.find("\n}",match.end())
+        if end>=0:
+            declaration=dump[match.start():end+2]
+            fields=[line.strip() for line in declaration.splitlines() if re.search(r"// 0x[0-9A-Fa-f]+$",line)]
+            emit("PRIORITY_CANDIDATE_FIELDS",{"name":name,"fields":fields[:100]})
+emit("PRIORITY_PRODUCER_SCOPE",{"producer_found":producer is not None,
+     "field_is_xml_priority_verified":True,"player_selection_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
