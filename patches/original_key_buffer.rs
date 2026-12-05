@@ -220,6 +220,70 @@ pub fn source_directional_attack(event:&KeyEvent,facing:i32)->Option<Directional
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum AdvancedAttack { DoubleSweep, DoubleJumpKick, TwoFootJumpKick, ElbowStrike, BackFlipKick }
+impl AdvancedAttack {
+    pub fn source_name(self)->&'static str{
+        match self{
+            Self::DoubleSweep=>"DoubleSweep",Self::DoubleJumpKick=>"DoubleJumpKick",
+            Self::TwoFootJumpKick=>"TwoFootJumpKick",Self::ElbowStrike=>"ElbowStrike",
+            Self::BackFlipKick=>"BackFlipKick",
+        }
+    }
+    pub fn source_perk(self)->&'static str{
+        match self{
+            Self::DoubleSweep=>"PERK_DOUBLE_SWEEP",Self::DoubleJumpKick=>"PERK_DOUBLE_JUMP_KICK",
+            Self::TwoFootJumpKick=>"PERK_TWO_FOOT_JUMP_KICK",Self::ElbowStrike=>"PERK_ELBOW_STRIKE",
+            Self::BackFlipKick=>"PERK_BACK_FLIP_KICK",
+        }
+    }
+    pub fn source_priority(self)->i32{
+        if self==Self::ElbowStrike{120}else{130}
+    }
+    pub fn direction_template(self)->&'static str{
+        match self{
+            Self::DoubleSweep=>"Down",Self::DoubleJumpKick=>"Up",
+            Self::TwoFootJumpKick=>"DownForward",Self::ElbowStrike=>"DownBack",
+            Self::BackFlipKick=>"UpBack",
+        }
+    }
+    /// Exact local Conditions/Locks from audit 47562331343, excluding
+    /// Keys (evaluated separately) and any further template resolution.
+    /// The caller must provide actual native-equivalent membership,
+    /// ownership, skeleton, interval and modifier predicates.
+    pub fn admits(self,c:&AdvancedAttackContext<'_>)->bool{
+        let has=|name:&str|c.current_animation_tags.contains(&name);
+        let same=c.current_move==self.source_name();
+        c.owned_perks.contains(&self.source_perk())&&c.skeleton_is_source_type
+            &&(self==Self::ElbowStrike||!c.gatekeeper)
+            &&(has("1key")||(self!=Self::ElbowStrike&&has("2key"))||!c.semi_uninterrupt)
+            &&(has(self.direction_template())||!c.semi_uninterrupt)
+            &&!c.uninterrupt&&c.round_is_fight
+            &&!(same&&c.semi_uninterrupt)&&!has("Physical")
+            &&!c.mod_titan&&!c.mod_no_move
+    }
+}
+/// Explicit predicate inputs, not guesses derived from the coarse Move
+/// enum, timer, AI distance or a list of imported animation assets.
+/// Live player ownership and complete template membership remain open.
+pub struct AdvancedAttackContext<'a>{
+    pub owned_perks:&'a [&'a str],
+    pub skeleton_is_source_type:bool,
+    pub gatekeeper:bool,
+    pub current_animation_tags:&'a [&'a str],
+    pub current_move:&'a str,
+    pub semi_uninterrupt:bool,
+    pub uninterrupt:bool,
+    pub round_is_fight:bool,
+    pub mod_titan:bool,
+    pub mod_no_move:bool,
+}
+/// Evaluate Keys then all recovered local predicates. Preserve every
+/// highest-priority tie instead of inventing a native tie-break.
+pub fn source_advanced_eligible(event:&KeyEvent,facing:i32,c:&AdvancedAttackContext<'_>)->Vec<AdvancedAttack>{
+    let mut candidates=source_advanced_attack_candidates(event,facing);
+    candidates.retain(|a|a.admits(c));
+    candidates.sort_by_key(|a|std::cmp::Reverse(a.source_priority()));
+    candidates
+}
 /// These five original clips are imported already. Return every matching
 /// key candidate; do not grant the perks or bypass native move locks.
 pub fn source_advanced_attack_candidates(event:&KeyEvent,facing:i32)->Vec<AdvancedAttack>{
@@ -606,6 +670,73 @@ mod tests {
         assert_eq!(source_directional_attack(&e,1),None);
         let e=KeyEvent{kind:KeyEventKind::Pressed,key:9,snapshot:Snapshot{recent:vec![9],held:vec![1,3],..Snapshot::default()}};
         assert_eq!(source_directional_attack(&e,1),None);
+    }
+    #[test]
+    fn advanced_locks_require_exact_perk_skeleton_armor_and_round(){
+        use AdvancedAttack::*;
+        let mut c=AdvancedAttackContext{
+            owned_perks:&["PERK_DOUBLE_SWEEP","PERK_ELBOW_STRIKE"],
+            skeleton_is_source_type:true,gatekeeper:false,current_animation_tags:&[],
+            current_move:"Idle",semi_uninterrupt:false,uninterrupt:false,
+            round_is_fight:true,mod_titan:false,mod_no_move:false,
+        };
+        assert!(DoubleSweep.admits(&c)&&ElbowStrike.admits(&c));
+        assert!(!DoubleJumpKick.admits(&c));
+        c.gatekeeper=true;
+        assert!(!DoubleSweep.admits(&c)&&ElbowStrike.admits(&c));
+        c.gatekeeper=false;c.skeleton_is_source_type=false;
+        assert!(!ElbowStrike.admits(&c));
+        c.skeleton_is_source_type=true;c.round_is_fight=false;
+        assert!(!DoubleSweep.admits(&c));
+        c.round_is_fight=true;c.mod_titan=true;
+        assert!(!DoubleSweep.admits(&c));
+        c.mod_titan=false;c.mod_no_move=true;
+        assert!(!ElbowStrike.admits(&c));
+        c.mod_no_move=false;c.owned_perks=&[];
+        assert!(!DoubleSweep.admits(&c));
+    }
+    #[test]
+    fn advanced_conditions_preserve_nested_or_and_negated_self_transition(){
+        use AdvancedAttack::*;
+        let mut c=AdvancedAttackContext{
+            owned_perks:&["PERK_DOUBLE_SWEEP","PERK_ELBOW_STRIKE"],
+            skeleton_is_source_type:true,gatekeeper:false,current_animation_tags:&["2key","Down"],
+            current_move:"LowKick",semi_uninterrupt:true,uninterrupt:false,
+            round_is_fight:true,mod_titan:false,mod_no_move:false,
+        };
+        assert!(DoubleSweep.admits(&c));
+        assert!(!ElbowStrike.admits(&c));
+        c.current_animation_tags=&["2key"];
+        assert!(!DoubleSweep.admits(&c)); // second Or requires Down or !Semi
+        c.current_animation_tags=&["1key","DownBack"];
+        assert!(ElbowStrike.admits(&c));
+        c.current_move="ElbowStrike";
+        assert!(!ElbowStrike.admits(&c));
+        c.semi_uninterrupt=false;
+        assert!(ElbowStrike.admits(&c));
+        c.uninterrupt=true;
+        assert!(!ElbowStrike.admits(&c));
+        c.uninterrupt=false;c.current_animation_tags=&["Physical"];
+        assert!(!ElbowStrike.admits(&c));
+    }
+    #[test]
+    fn advanced_selector_filters_perks_and_preserves_source_priority_ties(){
+        use AdvancedAttack::*;
+        let e=KeyEvent{kind:KeyEventKind::Pressed,key:10,
+            snapshot:Snapshot{recent:vec![10,10],held:vec![1,5],..Snapshot::default()}};
+        let mut c=AdvancedAttackContext{
+            owned_perks:&["PERK_DOUBLE_SWEEP","PERK_DOUBLE_JUMP_KICK"],
+            skeleton_is_source_type:true,gatekeeper:false,current_animation_tags:&[],
+            current_move:"Idle",semi_uninterrupt:false,uninterrupt:false,
+            round_is_fight:true,mod_titan:false,mod_no_move:false,
+        };
+        let candidates=source_advanced_eligible(&e,1,&c);
+        assert_eq!(candidates,[DoubleSweep,DoubleJumpKick]);
+        assert_eq!(candidates[0].source_priority(),candidates[1].source_priority());
+        c.owned_perks=&["PERK_DOUBLE_JUMP_KICK"];
+        assert_eq!(source_advanced_eligible(&e,1,&c),[DoubleJumpKick]);
+        c.owned_perks=&[];
+        assert!(source_advanced_eligible(&e,1,&c).is_empty());
     }
     #[test]
     fn advanced_attack_keys_preserve_diagonals_and_double_taps(){

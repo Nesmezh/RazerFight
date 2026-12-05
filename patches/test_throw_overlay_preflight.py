@@ -48,3 +48,36 @@ boss=complete["boss"](physics60["src/boss191.rs"]["content"])
 for marker in ["pub fn start_titan(","pub fn start_kibo_pair(","pub fn pair_tick("]:
     assert boss.count(marker)==1,marker
 print("Preflight passed: paired throw source transforms retain gameplay tick, arbitration, damage, unrelated tests and Kibo controller.")
+
+# Compose the actual input overlays in the order used by integration.
+# This catches the throw-anchor regression before any APK or source
+# archive is downloaded. Load only pure transform functions.
+def input_transform(filename,fn):
+    env=selected_functions(filename,{fn})
+    env["rep"]=complete["rep"]
+    return env[fn]
+
+source=base["src/input.rs"]["content"]
+for filename,fn in [
+    ("apply_original_battle_hud.py","input_patch"),
+    ("apply_original_stick.py","input_"),
+    ("apply_native_complete_throw_controller.py","input_patch"),
+    ("apply_original_training_home.py","input_patch"),
+    ("apply_original_training_switch.py","input_"),
+    ("apply_original_training_switch.py","flip_input"),
+]:
+    source=input_transform(filename,fn)(source)
+for marker in [
+    "pub grab_direction:Option<Move>",
+    "pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>",
+    "pub native_directional_attack:Option<Move>",
+    "source_throw_key_gate(e,facing as i32)",
+    "c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});",
+    "let combat_events=feed_combat_history(&mut c,combat_down);",
+    "source_punch_sequence(event,facing as i32)",
+]:
+    assert source.count(marker)==1,(marker,source.count(marker))
+assert "c.has_punched&&c.since_punch<0.3" not in source
+assert "if sector.horizontal()&&c.punch&&!c.last_punch" not in source
+assert "HomeTarget::Rival" in source
+print("RF_INPUT_OVERLAY_COMPOSITION_PASS: HUD, Stick, throw direction, Home and native Keys input")
