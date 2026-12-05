@@ -3046,17 +3046,22 @@ fn unique_advanced_winner(batch:&[(crate::original_key_buffer::KeyEvent,Option<V
  }
  if tied{None}else{best}
 }
-/// A double tap may arrive after the ordinary first low kick has started.
-/// Permit only that narrow predecessor using the real reported source
-/// animation and local XML locks. Other non-free moves and restarts stay
-/// blocked until inherited template admission has been recovered.
+/// Inspect the authored transition separately from ordinary entry.
+/// A matched FrameShift is not equivalent to restarting at FirstFrame.
+/// Until its native cursor operation is recovered, admit only regular
+/// entry after the first Sweep or LowKick has unlocked.
+fn source_double_sweep_regular_entry(state:&crate::original_training_descriptors::SourceLocalAnimationState)->bool{
+ if !matches!(state.name,"Sweep"|"LowKick")||state.uninterrupt||state.tags.contains(&"Physical"){return false}
+ if crate::original_training_descriptors::double_sweep_transition_shift(state)!=Some(None){return false}
+ !state.semi_uninterrupt||((state.tags.contains(&"1key")||state.tags.contains(&"2key"))&&state.tags.contains(&"Down"))
+}
 fn source_double_sweep_interruptible(a:&Actor)->bool{
- if a.anim.action!=Move::LowKick||!a.source_move_perks.iter().any(|id|id=="PERK_DOUBLE_SWEEP")||
+ if !matches!(a.anim.action,Move::Sweep|Move::LowKick)||!a.source_move_perks.iter().any(|id|id=="PERK_DOUBLE_SWEEP")||
   a.source_skeleton_compatible!=Some(true)||a.armor_id=="BODY_GATEKEEPER"||
   a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return false}
  let Some(state)=physics::source_live_local_animation(a)else{return false};
- !state.uninterrupt&&!state.tags.contains(&"Physical")&&
-  (!state.semi_uninterrupt||((state.tags.contains(&"1key")||state.tags.contains(&"2key"))&&state.tags.contains(&"Down")))
+ if (a.anim.action==Move::Sweep&&state.name!="Sweep")||(a.anim.action==Move::LowKick&&state.name!="LowKick"){return false}
+ source_double_sweep_regular_entry(&state)
 }
 fn source_player_double_sweep(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  use crate::original_key_buffer::AdvancedAttack;
@@ -3353,6 +3358,15 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    // not the authored early DoubleSweep predecessor (Sweep is).
    // Do not demand a transition from a still-locked first attack.
    assert!(locked>0,"no locked LowKick frame with a valid second tap for facing {sign}");
+  }
+ }
+ #[test]fn double_sweep_regular_entry_does_not_consume_authored_shift_as_restart(){
+  use crate::original_training_descriptors::source_local_animation_state;
+  for i in 2..=19{
+   let sweep=source_local_animation_state("Sweep","sweep",i,2,19).unwrap();
+   let low=source_local_animation_state("LowKick","low_kick",i,2,19).unwrap();
+   assert_eq!(source_double_sweep_regular_entry(&sweep),i>=19);
+   assert_eq!(source_double_sweep_regular_entry(&low),i>=13);
   }
  }
  #[test]fn distinct_sweep_uses_original_clip_and_attack_interval(){
