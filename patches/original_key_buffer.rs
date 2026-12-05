@@ -722,6 +722,37 @@ impl NativeScoreRng{
     pub fn next_scaled(&mut self,total:f32)->f32{
         native_scale_weight_draw(total,self.next_fraction())
     }
+    /// 0x1d26fec: original float-scaled unsigned draw. ARM FCVTZU
+    /// saturates on positive overflow, including the rounded 2^32 bound.
+    pub fn next_u32_below(&mut self,maximum:u32)->u32{
+        self.next_scaled(maximum as f32) as u32
+    }
+    /// 0x1d2715c: subtraction and addition use wrapping u32 arithmetic.
+    /// No replacement integer rejection sampling or range normalization.
+    pub fn next_u32_range(&mut self,minimum:u32,maximum:u32)->u32{
+        minimum.wrapping_add(self.next_u32_below(maximum.wrapping_sub(minimum)))
+    }
+    /// 0x1d27230: preserve native subtraction, multiplication and add.
+    pub fn next_f32_range(&mut self,minimum:f32,maximum:f32)->f32{
+        let delta=maximum-minimum;
+        self.next_fraction()*delta+minimum
+    }
+    /// 0x1d27018 consumes a draw even for an impossible threshold.
+    pub fn next_chance(&mut self,threshold:f32,maximum:f32)->bool{
+        self.next_scaled(maximum)<threshold
+    }
+    /// Static wrapper 0x1d0fa60 skips the draw only for threshold > max.
+    pub fn global_chance(&mut self,threshold:f32,maximum:f32)->bool{
+        if threshold>maximum{true}else{self.next_chance(threshold,maximum)}
+    }
+    /// Both observed callers 0x31f2570 and 0x31f37b4 draw a seed
+    /// with uint range (0,UINT_MAX), then overwrite both state fields.
+    /// This operation is not an assertion about when gameplay calls it.
+    pub fn reseed_from_draw(&mut self)->u32{
+        let seed=self.next_u32_range(0,u32::MAX);
+        self.reseed(seed);
+        seed
+    }
 }
 /// ELF relocation at 0x4115078 identifies exp2f for mode zero.
 /// Rust exp2 has the same mathematical meaning; platform libm last-bit
@@ -793,6 +824,45 @@ mod down_kick_predicate_tests{
             assert!(!path.route().interval_end_queue);
         }
         assert_eq!(IntervalEnd.route(),NativeEventRoute{code:13,event_flag:false,interval_end_queue:true});
+    }
+    #[test]fn native_rng_unsigned_range_preserves_float_conversion_and_wrapping(){
+        let mut rng=NativeScoreRng::from_seed(1);
+        assert_eq!(rng.next_u32_range(10,20),15);
+        assert_eq!(rng.state(),377401575);
+        let mut rng=NativeScoreRng::from_seed(1);
+        assert_eq!(rng.next_u32_range(10,10),10);
+        assert_eq!(rng.state(),377401575);
+        let mut rng=NativeScoreRng::from_seed(1);
+        let mut reference=rng;
+        let delta=2_u32.wrapping_sub(10);
+        assert_eq!(rng.next_u32_range(10,2),10_u32.wrapping_add((reference.next_fraction()*delta as f32) as u32));
+    }
+    #[test]fn native_rng_float_range_keeps_original_operation_order(){
+        let mut rng=NativeScoreRng::from_seed(1);
+        let mut reference=rng;
+        assert_eq!(rng.next_f32_range(4.0,-2.0),reference.next_fraction()*(-6.0)+4.0);
+        assert_eq!(rng.state(),reference.state());
+    }
+    #[test]fn native_rng_chance_shortcut_preserves_state_and_strict_boundary(){
+        let mut rng=NativeScoreRng::from_seed(1);
+        assert!(rng.global_chance(101.0,100.0));
+        assert_eq!(rng.state(),1);
+        assert!(!rng.global_chance(0.0,100.0));
+        assert_eq!(rng.state(),377401575);
+        let mut rng=NativeScoreRng::from_seed(1);
+        let mut reference=rng;
+        let boundary=reference.next_scaled(100.0);
+        assert!(!rng.next_chance(boundary,100.0));
+        assert_eq!(rng.state(),reference.state());
+    }
+    #[test]fn native_rng_reseed_from_draw_overwrites_both_fields(){
+        let mut rng=NativeScoreRng::from_seed(1);
+        let seed=rng.reseed_from_draw();
+        assert_eq!(seed,2207055104);
+        assert_eq!(rng.state(),seed);
+        assert_eq!(rng.seed(),Some(seed));
+        let mut reference=NativeScoreRng::from_seed(seed);
+        assert_eq!(rng.next_word(),reference.next_word());
     }
     #[test]fn native_rng_seed_and_live_state_are_separate(){
         let mut rng=NativeScoreRng::from_seed(0xffff_ffff);
