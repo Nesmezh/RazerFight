@@ -10,7 +10,7 @@ No animation key is aliased to an unrelated clip.
 import hashlib,json,math,struct
 from pathlib import Path
 R=Path.cwd()
-NAMES={"DoubleSweep":"double_sweep","DoubleJumpKick":"double_jump_kick",
+NAMES={"Sweep":"sweep","DoubleSweep":"double_sweep","DoubleJumpKick":"double_jump_kick",
        "TwoFootJumpKick":"two_foot_jump_kick","ElbowStrike":"elbow_strike",
        "BackFlipKick":"back_flip_kick","FrontFlip":"front_flip","BackFlip":"back_flip",
        "DoubleStepForward":"double_step_forward","BackHandflip":"back_handflip","DashBackwards":"dash_backwards",
@@ -64,6 +64,18 @@ for name,key in NAMES.items():
     attack=phys["moves"][name]["attacks"]
     assert len(attack)==(0 if name in MOVEMENT else 2 if name in {"DoubleSweep","DoubleJumpKick"} else 1),name
     assert name+"|"+key in timing["moves"],(name,"source timing")
+    if name=="Sweep":
+        import xml.etree.ElementTree as ET
+        tree=ET.parse(R/"source_data/config/animations/moves.xml").getroot()
+        rows=[m for m in tree.findall("./Moves/Move") if m.get("Name")=="Sweep"]
+        assert len(rows)==1
+        move=rows[0]
+        assert move.get("FileName")=="sweep.bytes" and move.get("FirstFrame")=="2"
+        assert move.get("MidFrames")=="2" and move.get("Priority")=="120"
+        assert [(k.get("Type"),k.get("PressType")) for k in move.findall("./Conditions//Key")]==[("Kick","Tap"),("Down","Hold")]
+        hits=move.findall("./Intervals/Interval[@Type='Attack']")
+        assert len(hits)==1 and (hits[0].get("ID"),hits[0].get("Start"),hits[0].get("End"))==("11","9","11")
+        assert all(len(p)==67 for p in frames)
     # Keep any existing original rows only if all actual coordinates match.
     row={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,"offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
          "source":key+".bytes","armed":False}
