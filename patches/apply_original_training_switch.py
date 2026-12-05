@@ -2839,6 +2839,16 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
  pub(crate) fn source_live_local_animation(a:&Actor)->Option<crate::original_training_descriptors::SourceLocalAnimationState>{
   let name=source_move(a)?;
   let clip=source_data_clip(a);
+  // A sampled idle loop need not own a native Regular entry cursor.
+  // Read only a unique, exact original XML row whose local lock
+  // predicates are frame-invariant; never infer unlocked from Move::Idle.
+  if a.anim.action==Move::Idle&&a.reaction.is_none()&&a.motion.ragdoll.is_none()&&
+     a.motion.kinematic.is_some()&&state_clip_same(a,a.clip())&&
+     a.motion.sampled_action==Some(a.anim.action)&&a.motion.sampled_source==Some(name){
+   if let Some(state)=crate::original_training_descriptors::source_local_animation_without_locks(name,clip){
+    return Some(state)
+   }
+  }
   let spec=crate::original_regular_transition::spec(name,clip)?;
   let first=i32::try_from(spec.first).ok()?;
   let last=i32::try_from(if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end}).ok()?;
@@ -3204,7 +3214,8 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     if source_player_advanced_candidates(&second,&a,None,Some(true)).is_some_and(|v|v==[AdvancedAttack::DoubleSweep])&&
        crate::combat_timing::may_change_free_move(&a,Move::DoubleSweep){ready=true;break}
    }
-   assert!(ready,"no eligible live source idle frame");
+   assert!(ready,"no eligible live source idle frame: name={:?}, clip={}, clock={}, local={:?}",
+     physics::source_move(&a),a.clip(),a.anim.source_clock().is_some(),physics::source_live_local_animation(&a));
    let mut c=Controls::default();c.kick=true;
    c.native_advanced_events.push(first);
    assert_ne!(player_control_action(&mut c,&a,None,Some(true),&lib),Move::DoubleSweep);
@@ -3231,7 +3242,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
   let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
   for sign in [1.,-1.]{
-   let mut admitted=0;
+   let mut locked=0;
    let mut expired=0;
    let mut checked=0;
    for delay in 1..=SEQUENCE_RESET+2{
@@ -3275,6 +3286,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     // clock already finished, the independent idle-entry test covers it.
     if a.anim.action!=Move::LowKick{continue}
     checked+=1;
+    let local=physics::source_live_local_animation(&a);
+    let is_locked=local.as_ref().is_some_and(|state|state.uninterrupt);
+    if matches_keys&&is_locked{locked+=1;}
     let eligible=source_player_advanced_candidates(&second,&a,None,Some(true))
      .is_some_and(|v|v==[AdvancedAttack::DoubleSweep]);
     let can_enter=eligible&&source_double_sweep_interruptible(&a)&&
@@ -3284,6 +3298,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     let desired=player_control_action(&mut c,&a,None,Some(true),&lib);
     assert_eq!(desired==Move::DoubleSweep,can_enter,"facing {sign}, delay {delay}");
     assert!(c.native_advanced_events.is_empty());
+    if is_locked{assert_ne!(desired,Move::DoubleSweep,"native Uninterrupt cannot be bypassed");}
     if can_enter{
      assert!(matches_keys);
      animate(&mut a,desired,&lib);
@@ -3291,13 +3306,15 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      assert_eq!(a.clip(),"double_sweep");
      assert_eq!(physics::source_move(&a),Some("DoubleSweep"));
      assert!(a.anim.source_clock().is_some());
-     admitted+=1;
     }
     assert_ne!(player_control_action(&mut c,&a,None,Some(true),&lib),Move::DoubleSweep);
    }
    assert!(checked>0,"no active first low kick frames for facing {sign}");
    assert!(expired>0,"native sequence expiry not exercised");
-   assert!(admitted>0,"no live LowKick to DoubleSweep transition within the native sequence window for facing {sign}");
+   // The original LowKick has Uninterrupt through frame 12. It is
+   // not the authored early DoubleSweep predecessor (Sweep is).
+   // Do not demand a transition from a still-locked first attack.
+   assert!(locked>0,"no locked LowKick frame with a valid second tap for facing {sign}");
   }
  }
  #[test]fn source_wall_gestures_are_player_relative_and_require_double_entry(){
