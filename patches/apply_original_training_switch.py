@@ -3803,6 +3803,71 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_eq!(physics::source_move(&a),Some("LowKick"));
   }
  }
+ #[test]fn source_sucker_kick_selects_against_sampled_high_hit_fall(){
+  use crate::assets::ClipDb;
+  use crate::original_key_buffer::{NativeKeyHistory,DownKickCandidate,DownKickSelection};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for sign in [1.,-1.]{
+   let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+   let mut b=Actor::new(sign*50.,-sign,crate::inventory::Weapon::Fists);
+   for actor in [&mut a,&mut b]{
+    crate::equipment::equip(actor,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+    actor.source_skeleton_compatible=Some(true);
+    for _ in 0..3{
+     animate(actor,Move::Idle,&lib);physics::prepare_event_step(actor,&lib);
+     physics::advance(actor,true,&lib);physics::capture(actor,&lib);
+    }
+   }
+   let mut history=NativeKeyHistory::default();
+   history.press_event(5);let first=history.press_event(10).unwrap();
+   let mut ready=false;
+   for _ in 0..180{
+    if source_player_advanced_candidates(&first,&a,Some(&b),Some(true)).is_some()&&
+       crate::combat_timing::may_change_free_move(&a,Move::SuckerKick){ready=true;break;}
+    animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+   }
+   assert!(ready,"no verified attacker state facing {sign}");
+   let mut c=Controls::default();c.down=true;c.kick=true;
+   c.native_advanced_events.push(first.clone());
+   assert_ne!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),Move::SuckerKick);
+   // Enter the exact original reaction through the normal reaction/clock
+   // path. Do not assign a fake sampled source or a synthetic enemy pose.
+   b.react(Move::Fall,Some(("high_hit_fall","HighHitFall")));
+   assert_eq!(source_enemy_fall_or_physical(&b),None,"unsampled reaction");
+   let mut selected=false;
+   for _ in 0..120{
+    animate(&mut b,Move::Idle,&lib);physics::prepare_event_step(&mut b,&lib);
+    physics::advance(&mut b,true,&lib);physics::capture(&mut b,&lib);
+    if b.anim.action!=Move::Fall{break}
+    if source_enemy_fall_or_physical(&b)!=Some(true){continue}
+    assert_eq!(physics::source_move(&b),Some("HighHitFall"));
+    let pose=physics::current_world(&b,&lib);
+    let nearby=["NPivot","NTop","NKnee_1","NKnee_2","NHeel_1","NHeel_2"].into_iter().any(|name|{
+     crate::original_transition_xml::standard_node(name).and_then(|i|pose.get(i))
+      .is_some_and(|p|(a.x-p.x).abs()<=110.)
+    });
+    if !nearby{continue}
+    c.native_advanced_events.push(first.clone());
+    let action=player_control_action(&mut c,&a,Some(&b),Some(true),&lib);
+    assert_eq!(source_live_down_kick_selection(&c,&a,&b,Some(true),&lib),
+      DownKickSelection::Unique(DownKickCandidate::SuckerKick));
+    assert_eq!(action,Move::SuckerKick,"sampled HighHitFall facing {sign}");
+    assert!(c.native_advanced_events.is_empty());
+    assert_ne!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),Move::SuckerKick);
+    animate(&mut a,action,&lib);
+    assert_eq!(a.anim.action,Move::SuckerKick);
+    assert_eq!(a.clip(),"sucker_kick");
+    assert_eq!(physics::source_move(&a),Some("SuckerKick"));
+    assert!(a.anim.source_clock().is_some());
+    assert_eq!(physics::attacks(&a)[0].attack_id,"17");
+    selected=true;break;
+   }
+   assert!(selected,"no nearby sampled original HighHitFall selected SuckerKick facing {sign}");
+  }
+ }
  #[test]fn distinct_sucker_kick_uses_original_clip_and_attack_interval(){
   use crate::assets::ClipDb;
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
