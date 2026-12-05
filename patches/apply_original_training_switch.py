@@ -1444,6 +1444,75 @@ pub(crate) fn update_training_toggle(
   let handle=server.load(path.clone());if art.image!=handle{art.image=handle;}
  }
 }
+
+#[derive(Component)]pub(crate) struct HomeRangedSprite(Entity);
+
+// The player image spans 512 world units, with the live mesh shifted down
+// 210 units in its render target. Child coordinates share its camera fit.
+fn home_ranged_rect(point:Vec2,size:Vec2,actor_x:f32)->[f32;4]{
+ let target_size=512.;
+ let center=target_size*0.5;
+ [(center+point.x-actor_x-size.x*0.5)/target_size,(center+210.-point.y-size.y*0.5)/target_size,
+  size.x/target_size,size.y/target_size]
+}
+
+fn home_ranged_draw(shot:&crate::special::Shot,alpha:f32,actor_x:f32)->Option<(&'static str,[f32;4],bool)>{
+ if !shot.home_training_ranged||shot.delay!=0||shot.ttl==0{return None;}
+ let (file,size)=crate::vfx::ranged_sprite(&shot.ranged_id)?;
+ let point=crate::vfx::projectile_position(shot,alpha);
+ Some((file,home_ranged_rect(point,size,actor_x),shot.facing<0.))
+}
+
+fn ranged_visibility(images:&Assets<Image>,handle:&Handle<Image>)->Visibility{
+ if images.get(handle).is_some(){Visibility::Inherited}else{Visibility::Hidden}
+}
+
+pub(crate) fn render_home_ranged(
+ mut commands:Commands,s:Res<crate::campaign::Session>,f:Res<crate::core::Fight>,
+ preview:Res<Preview>,server:Res<AssetServer>,images:Res<Assets<Image>>,fixed:Res<Time<Fixed>>,
+ actors:Query<Entity,With<HomePlayerLayer>>,
+ mut sprites:Query<(Entity,&HomeRangedSprite,&mut Node,&mut ImageNode,&mut Visibility)>,
+){
+ let actor=if s.screen==crate::campaign::Screen::Home&&f.home_player_active&&f.ready&&
+  f.home_target==crate::original_training_tick::HomeTarget::Bag&&f.home_bag.is_some(){
+  actors.single().ok()
+ }else{None};
+ let alpha=fixed.overstep_fraction().clamp(0.,1.);
+ let actor_x=home_spawn_x()+preview.home_player_offset;
+ let mut flight=f.shots.iter().filter_map(|shot|home_ranged_draw(shot,alpha,actor_x));
+ for (entity,sprite,mut bounds,mut image,mut visibility) in &mut sprites{
+  if Some(sprite.0)==actor{
+   if let Some((file,rect,flip))=flight.next(){
+    set_rect(&mut bounds,rect);
+    let handle=server.load(file);
+    *visibility=ranged_visibility(&images,&handle);
+    if image.image!=handle{image.image=handle;}
+    image.flip_x=flip;
+    continue;
+   }
+  }
+  commands.entity(entity).despawn();
+ }
+ if let Some(actor)=actor{
+  for (file,rect,flip) in flight{
+   let mut image=ImageNode::new(server.load(file));image.flip_x=flip;
+   let visibility=ranged_visibility(&images,&image.image);
+   let child=commands.spawn((HomeRangedSprite(actor),node(rect),image,visibility,FocusPolicy::Pass)).id();
+   attach(&mut commands,actor,child);
+  }
+ }
+}
+
+#[cfg(test)]mod home_ranged_render_tests{
+ use super::*;
+ #[test]fn projectile_rect_shares_the_player_origin_and_can_leave_its_texture(){
+  let rect=home_ranged_rect(Vec2::new(100.,210.),Vec2::new(40.,20.),100.);
+  assert_eq!(rect,[236./512.,246./512.,40./512.,20./512.]);
+  let shifted=home_ranged_rect(Vec2::new(620.,210.),Vec2::new(40.,20.),100.);
+  assert!(shifted[0]>1.);
+  assert_eq!(shifted[1..],rect[1..]);
+ }
+}
 '''
  return s
 
@@ -1648,7 +1717,23 @@ mod original_disciple_runtime_clip_tests{
 }
 '''
 def lib(s):
- return rep(s,"        .run();","        .add_systems(Update, original_dojo::update_training_toggle.after(menu_preview::render_home_bag))\n        .run();")
+ return rep(s,"        .run();","""        .add_systems(Update, original_dojo::update_training_toggle.after(menu_preview::render_home_bag))
+        .add_systems(Update, original_dojo::render_home_ranged.after(menu_preview::render).before(original_dojo::fit))
+        .run();""")
+def vfx(s):
+ s=rep(s,"fn draw_shots(out:",r'''pub(crate) fn ranged_sprite(id:&str)->Option<(&'static str,Vec2)>{
+ let model=crate::equipment::missile(id)?;
+ let size=Vec2::from_array(model.size);
+ Some((model.file.as_str(),size*(40./size.max_element().max(1.))))
+}
+pub(crate) fn projectile_position(shot:&crate::special::Shot,alpha:f32)->Vec2{
+ Vec2::new(shot.previous_x+(shot.x-shot.previous_x)*alpha,shot.y.unwrap_or_else(||shot_y(&shot.style)))
+}
+fn draw_shots(out:''')
+ s=rep(s,"let point=Vec2::new(p.previous_x+(p.x-p.previous_x)*alpha,p.y.unwrap_or_else(||shot_y(&p.style)));",
+       "let point=projectile_position(p,alpha);")
+ return rep(s,"else if let Some(m)=crate::equipment::missile(&p.ranged_id){let size=Vec2::from_array(m.size);plain(out,server,m.file.clone(),point,size*(40./size.max_element().max(1.)),p.facing,4.);}",
+            "else if let Some((file,size))=ranged_sprite(&p.ranged_id){plain(out,server,file.to_owned(),point,size,p.facing,4.);}")
 def enchant(s):
  return s+r'''
 /// Apply the explicitly authored NoPerks rules to the training actors.
@@ -1696,7 +1781,7 @@ pub(crate) fn audit_disciple_visual_slots(a:&Actor){
  }
 }
 '''
-PATCH={"src/special.rs":special,"src/profile.rs":profile,"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
+PATCH={"src/special.rs":special,"src/vfx.rs":vfx,"src/profile.rs":profile,"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 # Exact identities recovered from original APK audit 47514007336.
 # Re-extract from the corresponding original bundles on every build;
 # names are not sufficient evidence for asset identity.
