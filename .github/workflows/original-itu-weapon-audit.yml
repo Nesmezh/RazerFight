@@ -84,7 +84,42 @@ jobs:
                   return m.get("Name") or m.get("name") or ""
               def file_stem(m):
                   return Path(m.get("FileName","")).stem.lower()
-              source_names={m["name"] for m in motions.values()}
+              # Names and frame ranges from the supplied Itu.xml (SHA256
+              # 2ba15c2bf6ead1c7a70eee750e87501bec24d85f31f8e497d13be4e110aa6810).
+              supplied = {
+                  "LaidoKatanaSlash": ("laido_katana_basic_slash_1",2,None),
+                  "LaidoKatanaDoubleSlash": ("laido_katana_basic_slash_3",2,None),
+                  "LaidoKatanaLowSlash": ("laido_katana_low_slash_2",2,None),
+                  "StellarBladePlayerStart": ("laido_katana_sf3_front_shadow_space_slash",1,32),
+                  "StellarBladePlayerMiddle": ("laido_katana_sf3_front_shadow_space_slash",38,61),
+                  "StellarBladePlayerUpperSlash": ("laido_katana_sf3_front_shadow_space_slash",67,87),
+                  "StellarBladePlayerSuperSlash": ("laido_katana_sf3_front_shadow_space_slash",94,None),
+                  "SpaceTimeSlashPlayerStart": ("laido_katana_concentrate",1,None),
+                  "SpaceTimeSlashPlayerEnd": ("laido_katana_spacetime_slash",1,None),
+                  "LaidoKatanaSpinningSlashHit": ("laido_katana_spinnish_slash_hit_sf3",1,None),
+                  "LaidoKatanaHeavySlash": ("laido_katana_heavy_slash",1,None),
+                  "LaidoKatanaSuperSlash": ("laido_katana_super_slash_4",1,None),
+                  "LaidoKatanaUpperSlash": ("laido_katana_upper_slash",1,None),
+                  "LaidoKatanaSpinningSlash1": ("laido_katana_spinning_slash_1",2,24),
+                  "LaidoKatanaSpinningSlashCoolDown1": ("laido_katana_spinning_slash_1",25,None),
+                  "LaidoKatanaSpinningSlash2": ("laido_katana_spinning_slash_2",25,None),
+                  "LaidoKatanaIdle": ("laido_katana_idle",3,None),
+                  "LaidoKatanaStepForward": ("laido_katana_step_forward",3,None),
+                  "LaidoKatanaStepBack": ("laido_katana_step_back",3,None),
+                  "LaidoKatanaStartStanceIdle": ("laido_katana_stance_e_idle",2,39),
+                  "LaidoKatanaStartStance-Left": ("laido_katana_stance_e",2,None),
+                  "Win_LaidoKatana": ("laido_katana_win_e",2,None),
+                  "ItuSpaceCuts": ("laido_katana_space_cuts",1,None),
+                  "LaidoKatanaShadowBack1": ("laido_katana_sf3_shadow_back_1",2,12),
+                  "MiddleHitItuHeavy": ("high_hit_heavy",1,None),
+                  "LaidoKatanaShadowBackHit": ("laido_katana_sf3_shadow_back_hit",2,None),
+                  "LaidoKatanaShadowBackCoolDown1": ("laido_katana_sf3_shadow_back_1",13,None),
+                  "LaidoKatanaShadowBack2": ("laido_katana_sf3_shadow_back_2",13,None),
+                  "StellarBladeHighLongHit": ("high_hit_heavy",2,None),
+                  "ItuSoulPierceHit": ("hoaxen_ability_hit",3,53),
+                  "ItuPurpleCut1": ("collision_box_trigger",2,None),
+              }
+              source_names=set(supplied)|{m["name"] for m in motions.values()}
               selected=[m for m in root if move_name(m) in source_names or any(e.get("Type")=="Weapon" and e.get("SubType")==family for e in m.findall("./Locks//Item"))]
               report("SOURCE_MOVES_SHA256",hashlib.sha256(raw_moves).hexdigest())
               assert selected,"No source moves identified"
@@ -97,6 +132,29 @@ jobs:
                   if path.startswith("source_data/") and path.lower().endswith(".bytes"):
                       by_stem.setdefault(Path(path).stem.lower(),[]).append(path)
               source_by_name={move_name(m):m for m in selected}
+              for name,expected in supplied.items():
+                  move=source_by_name.get(name)
+                  actual=None if move is None else (file_stem(move),int(move.get("FirstFrame","1")),int(move.get("EndFrame")) if move.get("EndFrame") is not None else None)
+                  report("UPLOADED_XML_MATCH",{"move":name,"expected":expected,"actual":actual,"match":actual==expected})
+              # Resolve dependency names before assigning indices 67..74.
+              # A shared macro anchor is not proof of a separate animated node.
+              model_root=ET.fromstring(z.read("source_data/equipment/"+model+".xml"))
+              skeleton_root=ET.fromstring(z.read("source_data/equipment/mdl_skeleton.xml"))
+              base_names={e.tag for e in skeleton_root.find("Nodes")}
+              model_nodes=list(model_root.find("Nodes"))
+              local_names={e.tag for e in model_nodes}
+              external=sorted({v for e in model_nodes for k,v in e.attrib.items() if k.startswith("ChildNode") and v not in base_names and v not in local_names})
+              report("MODEL_NODE_DEPENDENCIES",{"type_counts":dict(Counter(e.get("Type") for e in model_nodes)),"non_macro_nodes":[{"name":e.tag,"attributes":e.attrib} for e in model_nodes if e.get("Type")!="MacroNode"][:100],"external_child_names":external})
+              for path in sorted(names):
+                  if not path.startswith("source_data/") or not path.lower().endswith(".xml"):continue
+                  if not re.search(r"laido|itu|katana|scabbard|sheath",Path(path).name,re.I):continue
+                  raw=z.read(path)
+                  try: candidate=ET.fromstring(raw)
+                  except ET.ParseError: continue
+                  nodes=candidate.find("Nodes")
+                  if nodes is None:continue
+                  relevant=[{"name":e.tag,"attrs":e.attrib} for e in nodes if e.get("Type")=="Node" or e.tag in external]
+                  if relevant:report("CANDIDATE_NODE_ORDER",{"path":path,"sha256":hashlib.sha256(raw).hexdigest(),"nodes":relevant[:40]})
               def unpack_source(raw):
                   count,=struct.unpack_from("<I",raw)
                   assert count<=20000
@@ -143,6 +201,17 @@ jobs:
                                   relative=max(relative,abs(x-root_x-px),abs(y-py));common+=1
                           comparison={"common_points":common,"max_direct_xy_error":direct,"max_pivot_relative_xy_error":relative}
                       report("ORIGINAL_CLIP",{"path":path,"sha256":hashlib.sha256(raw).hexdigest(),"frames":len(frames),"node_counts":dict(Counter(map(len,frames))),"packed_comparison":comparison})
+              already={file_stem(source_by_name[m["name"]]) for m in motions.values() if m["name"] in source_by_name}
+              for stem in sorted({v[0] for v in supplied.values()}-already):
+                  paths=sorted(by_stem.get(stem,[]))
+                  report("ADDITIONAL_CLIP_BINDING",{"clip":stem,"candidates":paths,"runtime_index":stem in index})
+                  for path in paths:
+                      raw=z.read(path)
+                      try: frames=unpack_source(raw)
+                      except (AssertionError,struct.error,ValueError) as err:
+                          report("RAW_PARSE_UNSUPPORTED",{"path":path,"error":str(err)})
+                          continue
+                      report("ADDITIONAL_ORIGINAL_CLIP",{"path":path,"sha256":hashlib.sha256(raw).hexdigest(),"frames":len(frames),"node_counts":dict(Counter(map(len,frames)))})
               converter="tools/import_equipment.py"
               if converter in names:
                   raw=z.read(converter); source=raw.decode("utf-8")
