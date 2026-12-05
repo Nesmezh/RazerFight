@@ -1767,6 +1767,66 @@ if plt_raw:
     emit("PRIORITY_MODE_ZERO_IMPORT",{"address":hex(plt_addr),
          "slot":hex(slot) if slot is not None else None,"symbols":symbols,
          "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in ops]})
+# Audit 47582198992 resolved the actual integer recurrence and exp2f.
+lcg=body(0x1cc2744)
+denom=body(0x1cc2714)
+assert lcg and lcg["sha256"]=="0e7677cabf5125d69e8080ab82f014c50dacc1b8e0ede71d04c453170727518b"
+assert denom and denom["sha256"]=="3944a7010775be24d66d05742ee2ab34d58c8724c68dc74168d7e22a13d106c4"
+for instruction in ("0x1cc2744: ldr w8, [x0, #0x10]",
+                    "0x1cc2748: mov w9, #0x4e6d",
+                    "0x1cc274c: movk w9, #0x41c6, lsl #16",
+                    "0x1cc2750: mov w10, #0x3039",
+                    "0x1cc2754: madd w8, w8, w9, w10",
+                    "0x1cc2758: and w8, w8, #0x7fffffff",
+                    "0x1cc275c: str w8, [x0, #0x10]"):
+    assert instruction in lcg["instructions"],instruction
+assert "0x1cc2714: mov w0, #-0x80000000" in denom["instructions"]
+assert any(symbol["name"]=="exp2f" for symbol in symbols)
+emit("PRIORITY_RNG_LCG_VERIFIED",{"multiplier":1103515245,
+    "increment":12345,"mask":2147483647,"denominator":2147483648,
+    "state_offset":"0x10","mode_zero_import":"exp2f",
+    "seed_verified":False,"player_selection_verified":False})
+# Bounded constructor/seed search: only the actual RNG classes.
+rng_classes={"GBKACKOEGLB","GCIIPDNLCOL","EAGDEBBPMII"}
+rng_seed_targets=set()
+for addr,meta in methods.items():
+    if not any(owner in rng_classes for owner,signature in meta):continue
+    record=body(addr)
+    if not record:continue
+    if len(record["instructions"])<=240:
+        emit("PRIORITY_RNG_CLASS_BODY",record)
+    if any(owner in rng_classes and
+           (".ctor(" in signature or ".cctor(" in signature or
+            re.search(r"\((?:u?int|long)\s",signature))
+           for owner,signature in meta):
+        rng_seed_targets.add(addr)
+# Exact direct inbound branches for constructors/state setters and the
+# alternate KeyPressed route. No indirect delegate target is inferred.
+targets=rng_seed_targets|{0x346d340}
+inbound_counts=defaultdict(int)
+for j,addr in enumerate(starts[:-1]):
+    size=starts[j+1]-addr
+    if not 0<size<=131072 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    for i,(word,) in enumerate(struct.iter_unpack("<I",raw)):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=addr+i*4
+        target=pc+imm*4
+        if target not in targets:continue
+        inbound_counts[target]+=1
+        if inbound_counts[target]>12:continue
+        lo=max(addr,pc-48)
+        hi=min(addr+size,pc+12)
+        emit("PRIORITY_RNG_SEED_OR_KEY_CALLER",{"owner":hex(addr),
+             "target":hex(target),"pc":hex(pc),"metadata":methods[addr],
+             "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}"
+                            for op in cs.disasm(raw[lo-addr:hi-addr],lo)]})
+emit("PRIORITY_RNG_SEED_SCOPE",{"targets":[hex(a) for a in sorted(targets)],
+     "direct_counts":{hex(a):inbound_counts[a] for a in sorted(targets)},
+     "indirect_sites_resolved":False,"seed_verified":False})
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
