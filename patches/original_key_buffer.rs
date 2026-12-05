@@ -629,6 +629,64 @@ pub fn native_score_corrections(base:f32,rows:&[([f32;3],[f32;3])],
     if let Some(value)=bonus{total+=value;}
     total
 }
+/// Decoded original scoring data. The caller must establish the
+/// feature values, correction rows, related values and bonus membership
+/// before constructing a resolved input. No guessed defaults are used.
+pub struct NativeResolvedScore<'a>{
+    pub features:NativeScoreFeatures,
+    pub coefficients:[f32;10],
+    pub bias:f32,
+    pub correction_rows:&'a [([f32;3],[f32;3])],
+    pub related_first:f32,
+    pub related_second:f32,
+    pub bonus:Option<f32>,
+    pub mode:i32,
+    pub center:f32,
+    pub positive:f32,
+    pub negative:f32,
+}
+/// Compose the verified stages of 0x2ffb6d8 in their original order.
+/// For an unsupported mode the original returns zero *after* accumulation.
+/// The mode-zero unary operation still requires the source implementation.
+pub fn native_evaluate_resolved_score(input:&NativeResolvedScore<'_>,
+    unary:impl FnOnce(f32)->Option<f32>)->Option<f32>{
+    let base=native_score_base(input.features,input.coefficients,input.bias);
+    let value=native_score_corrections(base,input.correction_rows,
+        input.related_first,input.related_second,input.bonus);
+    match input.mode{
+        0=>native_score_mode_zero(value,input.center,input.positive,input.negative,unary),
+        1=>Some(native_score_mode_one(value,input.center,input.positive,input.negative)),
+        _=>Some(0.0),
+    }
+}
+/// Compose the additional candidate handler at 0x346f4a0. Callbacks
+/// represent source dependency membership, rechecked conditions, weighted
+/// selector index and the last condition-group comparison, respectively.
+/// A missing result is not a rejection. A selected index outside the
+/// source list produces no second pass (the original null return).
+/// The final result is the ordered list to feed to 0x346ea3c, second pass.
+pub fn native_additional_second_pass<T:Copy>(
+    candidates:Vec<T>,
+    dependency_contains:impl FnMut(T,T)->Option<bool>,
+    mut recheck:impl FnMut(T)->Option<bool>,
+    choose_index:impl FnOnce(&[T])->Option<i32>,
+    mut compatible:impl FnMut(T,T)->Option<bool>,
+)->Option<Vec<T>>{
+    let filtered=native_additional_dependency_filter(candidates,dependency_contains)?;
+    let mut eligible=Vec::new();
+    for candidate in filtered{
+        if recheck(candidate)?{eligible.push(candidate);}
+    }
+    if eligible.is_empty(){return Some(Vec::new())}
+    let Some(selected)=native_additional_selected_index(&eligible,choose_index(&eligible)?) else{
+        return Some(Vec::new())
+    };
+    let mut result=Vec::new();
+    for candidate in eligible{
+        if compatible(selected,candidate)?{result.push(candidate);}
+    }
+    Some(result)
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
     // All five XML priorities are positive. The verified group shape
     // can replace max/filter without assuming the final random choice
@@ -685,6 +743,42 @@ mod down_kick_predicate_tests{
             assert!(!path.route().interval_end_queue);
         }
         assert_eq!(IntervalEnd.route(),NativeEventRoute{code:13,event_flag:false,interval_end_queue:true});
+    }
+    #[test]fn native_resolved_score_composes_base_corrections_and_mode(){
+        let mut input=NativeResolvedScore{
+            features:NativeScoreFeatures{f10:0.0,f14:0.0,f18:0.0,f1c:0.0,
+                i20:0,i28:0,i24:0,f30:0.0,i34:0,f38:0.0},
+            coefficients:[0.0;10],bias:0.25,correction_rows:&[],
+            related_first:0.125,related_second:0.0,bonus:Some(0.125),
+            mode:1,center:4.0,positive:8.0,negative:2.0,
+        };
+        assert_eq!(native_evaluate_resolved_score(&input,|_|panic!("mode one")),Some(6.0));
+        input.mode=0;
+        assert_eq!(native_evaluate_resolved_score(&input,|x|{assert_eq!(x,-0.5);Some(0.25)}),Some(7.0));
+        assert_eq!(native_evaluate_resolved_score(&input,|_|None),None);
+        input.mode=2;
+        assert_eq!(native_evaluate_resolved_score(&input,|_|panic!("unknown mode")),Some(0.0));
+    }
+    #[test]fn native_second_pass_filters_then_selects_and_preserves_duplicates(){
+        let result=native_additional_second_pass(vec![1,2,3,2,4],
+            |a,b|Some(a==1&&b==2),|a|Some(a!=3),
+            |rows|{assert_eq!(rows,[2,2,4]);Some(0)},
+            |selected,candidate|Some(selected==candidate));
+        assert_eq!(result,Some(vec![2,2]));
+    }
+    #[test]fn native_second_pass_no_index_does_not_run_compatibility(){
+        assert_eq!(native_additional_second_pass(vec![1,2],|_,_|Some(false),
+            |_|Some(true),|_|Some(-1),|_,_|panic!("no selected candidate")),Some(vec![]));
+        assert_eq!(native_additional_second_pass(vec![1],|_,_|Some(false),
+            |_|Some(false),|_|panic!("empty selection"),|_,_|panic!("empty selection")),Some(vec![]));
+    }
+    #[test]fn native_second_pass_unknown_conditions_remain_unresolved(){
+        assert_eq!(native_additional_second_pass(vec![1],|_,_|Some(false),
+            |_|None,|_|panic!("unresolved eligibility"),|_,_|Some(true)),None);
+        assert_eq!(native_additional_second_pass(vec![1],|_,_|Some(false),
+            |_|Some(true),|_|None,|_,_|Some(true)),None);
+        assert_eq!(native_additional_second_pass(vec![1],|_,_|Some(false),
+            |_|Some(true),|_|Some(0),|_,_|None),None);
     }
     #[test]fn native_rng_fraction_preserves_two_words_three_denominators(){
         use std::cell::RefCell;
