@@ -28,6 +28,38 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
     raw = z.read("assets/sfml_data/mod/gamedata/animations/moves.xml")
 assert sha(raw) == "9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
 root = ET.fromstring(raw)
+# Read only the original acquisition definitions for the five moves.
+# A progression definition is not proof that the current player owns it.
+with zipfile.ZipFile(p / "SF2_mod.apk") as z:
+    progress_bytes=z.read("assets/sfml_data/mod/gamedata/CharacterProgress.xml")
+    items_bytes=z.read("assets/sfml_data/mod/gamedata/list.xml")
+assert sha(progress_bytes)=="224d92b8a8429ef611436e37047cca936915dc9522926cafba7e73f148925c9c"
+assert sha(items_bytes)=="eb33d512189061b396068b286b33479b6dc1b30200cec235746cad31e92342b4"
+progress=ET.fromstring(progress_bytes)
+items=ET.fromstring(items_bytes)
+wanted={"PERK_DOUBLE_SWEEP","PERK_DOUBLE_JUMP_KICK","PERK_TWO_FOOT_JUMP_KICK","PERK_ELBOW_STRIKE","PERK_BACK_FLIP_KICK"}
+parents={child:parent for parent in progress.iter() for child in parent}
+found=set()
+for node in progress.iter():
+    if node.get("Name") not in wanted:continue
+    found.add(node.get("Name"))
+    ancestry=[]; parent=parents.get(node)
+    while parent is not None:
+        ancestry.append({"tag":parent.tag,"attrs":dict(parent.attrib)})
+        parent=parents.get(parent)
+    emit("PLAYER_ADVANCED_PERK_SOURCE",{"node":ET.tostring(node,encoding="unicode"),
+         "ancestors":list(reversed(ancestry))})
+assert found==wanted,(found,wanted)
+skeleton_rows=[dict(n.attrib) for n in items.iter("Item") if n.get("Type")=="Skeleton"]
+emit("PLAYER_SKELETON_SOURCE",{"count":len(skeleton_rows),"rows":skeleton_rows[:40]})
+# Audit actual animation-template declarations in this source, preserving
+# duplicate names and parent declarations instead of inferring inheritance.
+template_names={"1key","2key","3key","Up","Down","DownBack","DownForward","UpBack","Physical","Arms","Unarmed","NoMove","NotTitan","Controlled","Kick","Punch","Jump"}
+for node in root.iter("Template"):
+    if node.get("Name") in template_names:
+        emit("ADVANCED_TEMPLATE_SOURCE",{"attrs":dict(node.attrib),
+          "conditions":ET.tostring(node.find("Conditions"),encoding="unicode") if node.find("Conditions") is not None else None,
+          "locks":ET.tostring(node.find("Locks"),encoding="unicode") if node.find("Locks") is not None else None})
 rows = [(i, m) for i, m in enumerate(root.findall("./Moves/Move"))
         if m.get("Name", "").startswith(("WallJump_", "WallDashForward_"))]
 assert len(rows) == 10

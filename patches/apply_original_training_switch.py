@@ -2760,6 +2760,28 @@ def horizontal_dash_core(s):
  s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
  "let pa=if kibo_cast{Move::Idle}else{player_control_action(&mut c,a,&lib)};")
  return s+r'''
+/// Bind the recovered advanced Keys interpreter to actual actor state.
+ /// The caller must pass explicit ownership and the verified source
+ /// skeleton / round predicates. Do not equate imported clips, player
+ /// level or the Disciple template with the current player's ownership.
+ /// This is a candidate probe until inherited tags and player progression
+ /// are connected; it does not bypass the ordinary gameplay admission gate.
+ pub(crate) fn source_live_advanced_candidates(
+   event:&crate::original_key_buffer::KeyEvent,a:&Actor,b:Option<&Actor>,
+   owned_perks:&[&str],skeleton_is_source_type:Option<bool>,round_is_fight:Option<bool>,
+ )->Option<Vec<crate::original_key_buffer::AdvancedAttack>>{
+   use crate::original_key_buffer::{AdvancedAttackContext,source_advanced_eligible};
+   if !matches!(a.facing,1.0|-1.0){return None}
+   let state=physics::source_live_local_animation(a)?;
+   let titan=if let Some(b)=b{crate::original_mod_namespace::titan_flag(a,b)}
+     else{a.status.native_mod_namespace.exists(crate::original_mod_namespace::TITAN_NAMESPACE,crate::original_mod_namespace::TITAN_FLAG)};
+   let no_move=a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG);
+   let context=AdvancedAttackContext::from_verified_state(
+     owned_perks,skeleton_is_source_type,a.armor_id=="BODY_GATEKEEPER",
+     &state.tags,state.name,Some((state.semi_uninterrupt,state.uninterrupt)),
+     round_is_fight,titan,no_move)?;
+   Some(source_advanced_eligible(event,a.facing as i32,&context))
+ }
 /// Ordinary skeleton horizontal gestures. Wall-specific variants and
 /// full original template interruption predicates are separate stages.
 fn player_control_action(c:&mut Controls,a:&Actor,lib:&Library)->Move{
@@ -2839,6 +2861,14 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
 }
 #[cfg(test)]mod source_horizontal_dash_tests{
  use super::*;
+ #[test]fn advanced_live_candidate_probe_rejects_missing_animation_state(){
+  use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let e=KeyEvent{kind:KeyEventKind::Pressed,key:10,
+    snapshot:Snapshot{recent:vec![10,10],held:vec![5],..Default::default()}};
+  assert!(source_live_advanced_candidates(&e,&a,None,&["PERK_DOUBLE_SWEEP"],Some(true),Some(true)).is_none());
+  assert!(source_live_advanced_candidates(&e,&a,None,&[],None,None).is_none());
+ }
  #[test]fn source_wall_gestures_are_player_relative_and_require_double_entry(){
   use crate::original_stick::Sector::*;
   use crate::original_wall_moves::Gesture::*;

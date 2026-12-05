@@ -276,6 +276,21 @@ pub struct AdvancedAttackContext<'a>{
     pub mod_titan:bool,
     pub mod_no_move:bool,
 }
+/// Refuse to manufacture an unlocked context from missing live evidence.
+    /// Skeleton identity and the active round phase must be supplied by
+    /// the original-equivalent actor/session binding, not assumed.
+impl<'a> AdvancedAttackContext<'a>{
+    pub fn from_verified_state(
+        owned_perks:&'a [&'a str], skeleton:Option<bool>, gatekeeper:bool,
+        tags:&'a [&'a str], current_move:&'a str, locks:Option<(bool,bool)>,
+        round_is_fight:Option<bool>, mod_titan:bool, mod_no_move:bool,
+    )->Option<Self>{
+        let (semi_uninterrupt,uninterrupt)=locks?;
+        Some(Self{owned_perks,skeleton_is_source_type:skeleton?,gatekeeper,
+            current_animation_tags:tags,current_move,semi_uninterrupt,uninterrupt,
+            round_is_fight:round_is_fight?,mod_titan,mod_no_move})
+    }
+}
 /// Evaluate Keys then all recovered local predicates. Preserve every
 /// highest-priority tie instead of inventing a native tie-break.
 pub fn source_advanced_eligible(event:&KeyEvent,facing:i32,c:&AdvancedAttackContext<'_>)->Vec<AdvancedAttack>{
@@ -670,6 +685,20 @@ mod tests {
         assert_eq!(source_directional_attack(&e,1),None);
         let e=KeyEvent{kind:KeyEventKind::Pressed,key:9,snapshot:Snapshot{recent:vec![9],held:vec![1,3],..Snapshot::default()}};
         assert_eq!(source_directional_attack(&e,1),None);
+    }
+    #[test]
+    fn advanced_context_requires_all_verified_live_predicates(){
+        use AdvancedAttack::*;
+        let perks=["PERK_DOUBLE_SWEEP"];
+        let tags=["1key","Down"];
+        let context=|skeleton,locks,round|AdvancedAttackContext::from_verified_state(
+            &perks,skeleton,false,&tags,"LowKick",locks,round,false,false);
+        assert!(context(None,Some((false,false)),Some(true)).is_none());
+        assert!(context(Some(true),None,Some(true)).is_none());
+        assert!(context(Some(true),Some((false,false)),None).is_none());
+        assert!(!DoubleSweep.admits(&context(Some(false),Some((false,false)),Some(true)).unwrap()));
+        assert!(DoubleSweep.admits(&context(Some(true),Some((true,false)),Some(true)).unwrap()));
+        assert!(!DoubleSweep.admits(&context(Some(true),Some((true,true)),Some(true)).unwrap()));
     }
     #[test]
     fn advanced_locks_require_exact_perk_skeleton_armor_and_round(){
