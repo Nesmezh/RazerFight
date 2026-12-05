@@ -528,6 +528,23 @@ pub fn native_weighted_candidate_index<T:Copy>(
     }
     Some(-1)
 }
+/// First matching score rule at 0x3578910 (audit 47581526360).
+/// The empty string is the native unconditional/default rule, at its
+/// original position in the rule list. Nonempty names are evaluated by
+/// the original movement predicate (0x33f2be0), not by an invented tag
+/// matcher. The chosen rule is evaluated by the 0x2ffb6d8 equivalent.
+/// Missing predicate or evaluator evidence stays unresolved.
+pub fn native_first_matching_score<T>(
+    rules:&[(&str,T)],mut matches:impl FnMut(&str)->Option<bool>,
+    mut evaluate:impl FnMut(&T)->Option<f32>,
+)->Option<f32>{
+    for (name,rule) in rules{
+        if name.is_empty()||matches(name)?{
+            return evaluate(rule)
+        }
+    }
+    Some(0.0)
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
     // All five XML priorities are positive. The verified group shape
     // can replace max/filter without assuming the final random choice
@@ -584,6 +601,34 @@ mod down_kick_predicate_tests{
             assert!(!path.route().interval_end_queue);
         }
         assert_eq!(IntervalEnd.route(),NativeEventRoute{code:13,event_flag:false,interval_end_queue:true});
+    }
+    #[test]fn native_score_rule_returns_first_matching_weight_only(){
+        let rules=[("a",2_f32),("b",3_f32),("",5_f32)];
+        let mut evaluated=Vec::new();
+        let value=native_first_matching_score(&rules,|_|Some(true),|v|{
+            evaluated.push(*v);Some(*v)
+        });
+        assert_eq!(value,Some(2.0));
+        assert_eq!(evaluated,[2.0]);
+    }
+    #[test]fn native_score_default_is_unconditional_in_original_position(){
+        let rules=[("a",2_f32),("",5_f32),("b",3_f32)];
+        let mut checked=Vec::new();
+        let value=native_first_matching_score(&rules,|name|{
+            checked.push(name.to_owned());Some(false)
+        },|v|Some(*v));
+        assert_eq!(value,Some(5.0));
+        assert_eq!(checked,[String::from("a")]);
+        assert_eq!(native_first_matching_score(&[("",7_f32)],|_|panic!("default predicate"),|v|Some(*v)),Some(7.0));
+    }
+    #[test]fn native_score_rule_returns_zero_when_no_rule_matches(){
+        assert_eq!(native_first_matching_score(&[("a",2_f32)],|_|Some(false),|_|panic!("unmatched evaluator")),Some(0.0));
+        assert_eq!(native_first_matching_score::<f32>(&[],|_|None,|_|None),Some(0.0));
+    }
+    #[test]fn native_score_rule_does_not_skip_unresolved_first_match(){
+        let rules=[("a",2_f32),("",5_f32)];
+        assert_eq!(native_first_matching_score(&rules,|_|None,|_|panic!("unresolved predicate")),None);
+        assert_eq!(native_first_matching_score(&rules,|_|Some(true),|_|None),None);
     }
     #[test]fn native_weighted_selection_uses_strict_negative_remainder(){
         let candidates=[Some(1_f32),Some(2_f32),Some(3_f32)];
