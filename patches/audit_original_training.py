@@ -67,6 +67,136 @@ def native_report(n, dump):
         if INTEREST.search(s): literals.append({"index":i,"value":s})
     return {"dojo_method_count":len(dojo),"candidate_count":len(chosen),"regions":regions,"literal_candidates":literals}
 
+def projectile_geometry(z,md,out):
+    """Extract named geometry/clip assets directly from the pinned APK.
+    Edge matches are candidates until CreatePlayer/template/model binding
+    and the native runtime node order have been resolved."""
+    import math,base64
+    from original_training_models import text_asset
+    from original_training_descriptors import read,record,ITEMS,ITEMS_SHA
+    moves=read(z,"assets/sfml_data/mod/gamedata/animations/moves.xml",
+               "9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14")
+    items=read(z,ITEMS,ITEMS_SHA)
+    selected=[]
+    for move in moves.findall("./Moves/Move"):
+        templates=move.get("Template","").split("|")
+        if not any(t.startswith(("MagicMissile","RangedMissile","RaidMissile","MissileStart","MissileFly")) for t in templates):
+            continue
+        if move.findall("./Intervals/Interval[@Type='Attack']/AttackingParts/Edge"):
+            selected.append(move)
+    clips={Path(m.get("FileName","")).stem.casefold() for m in selected if m.get("FileName")}
+    # Keep complete child move and CreatePlayer records, including locks,
+    # aliases, named child, copy-parent types, alignment and frame range.
+    creators=[]
+    for m in moves.findall("./Moves/Move"):
+        children=m.findall("./Actions/CreatePlayer")
+        if children and any(c.findall("./Item[@Type='Skeleton']") for c in children):
+            creators.append(record(m))
+    referenced={i.get("Name") for m in moves.findall("./Moves/Move")
+        for i in m.findall("./Actions/CreatePlayer/Item") if i.get("Name")}
+    source_items=[record(i) for i in items.iter("Item") if i.get("Name") and
+        (i.get("Type") in {"Ranged","Magic"} or i.get("Name") in referenced)]
+    model_names={Path(i["attributes"]["Model"].replace("\\","/")).stem.casefold()
+                 for i in source_items if i["attributes"].get("Model")}
+    model_names.update(("mdl_skeleton_missile","mdl_skeleton_magic","mdl_skelet_magic_with_mirror_nodes"))
+    # Raw serialized TextAsset names are length-prefixed. The prefilter
+    # only locates candidate names; UnityPy + exact object name + XML
+    # AES round-trip establishes the actual asset identity.
+    needles=sorted(model_names|clips,key=lambda x:(-len(x),x))
+    pattern=re.compile(b"|".join(re.escape(v.encode()) for v in needles),re.I)
+    family=re.compile(rb"mdl_(?:magic|ranged|skeleton_missile|skeleton_magic|skelet_magic)[a-z0-9_]*",re.I)
+    key=parameters(md)
+    found_models={};found_clips={};failures=[]
+    scanned=0
+    def animation(payload):
+        if len(payload)<4:return None
+        count=struct.unpack_from("<I",payload)[0]
+        if not 0<count<=100000:return None
+        pos=4;index=[]
+        for _ in range(count):
+            if pos+5>len(payload):return None
+            marker,nodes=struct.unpack_from("<BI",payload,pos)
+            pos+=5
+            if not 0<nodes<=10000 or pos+nodes*12>len(payload):return None
+            values=struct.unpack_from("<"+"f"*(nodes*3),payload,pos)
+            if not all(math.isfinite(v) for v in values):return None
+            index.append({"marker":marker,"node_count":nodes,"offset":pos})
+            pos+=nodes*12
+        if pos!=len(payload) and payload[pos:]!=b"\x01":return None
+        return index
+    for entry in z.infolist():
+        if not re.fullmatch(r"assets/bin/Data/[0-9a-fA-F]{32}",entry.filename):continue
+        raw=z.read(entry)
+        scanned+=1
+        low=raw.lower()
+        if not pattern.search(low) and not family.search(low):continue
+        try: env=UnityPy.load(raw)
+        except Exception as exc:
+            failures.append({"entry":entry.filename,"stage":"UnityPy","error":str(exc)[:240]})
+            continue
+        for obj in env.objects:
+            if obj.type.name!="TextAsset":continue
+            try:name,payload=text_asset(obj.get_raw_data())
+            except (ValueError,UnicodeError,struct.error):continue
+            stem=Path(name).stem.casefold()
+            is_model=stem in model_names or family.fullmatch(stem.encode()) is not None
+            is_clip=stem in clips
+            if not (is_model or is_clip):continue
+            provenance={"name":name,"entry":entry.filename,"path_id":obj.path_id,
+                "asset_sha256":sha(raw),"payload_sha256":sha(payload)}
+            if is_model:
+                try:
+                    xml=decode(payload,key)
+                    root=ET.fromstring(xml)
+                except (ValueError,ET.ParseError,UnicodeError) as exc:
+                    failures.append({**provenance,"stage":"model","error":str(exc)[:240]})
+                    continue
+                row={**provenance,"xml_sha256":sha(xml),
+                    "nodes":[record(n) for n in root.findall("./Nodes/*")],
+                    "edges":[record(e) for e in root.findall("./Edges/*")]}
+                found_models.setdefault(stem,[]).append(row)
+            if is_clip:
+                frames=animation(payload)
+                if frames is None:
+                    failures.append({**provenance,"stage":"clip","error":"unresolved frame encoding"})
+                    continue
+                row={**provenance,"frame_index":frames,"raw_base64":base64.b64encode(payload).decode("ascii")}
+                found_clips.setdefault(stem,[]).append(row)
+    edge_index=collections.defaultdict(list)
+    for model,variants in found_models.items():
+        for variant in variants:
+            for e in variant["edges"]:
+                edge_index[e["tag"]].append({"model":model,"entry":variant["entry"],
+                    "path_id":variant["path_id"],"xml_sha256":variant["xml_sha256"],
+                    "attributes":e["attributes"]})
+    attacks=[]
+    for m in selected:
+        for i in m.findall("./Intervals/Interval[@Type='Attack']"):
+            edges=[e.get("Name") for e in i.findall("./AttackingParts/Edge") if e.get("Name")]
+            if not edges:continue
+            clip=Path(m.get("FileName","")).stem.casefold()
+            attacks.append({"move":m.get("Name"),"clip":clip,"move_attributes":dict(m.attrib),
+                "interval":record(i),"ordered_edges":edges,
+                "edge_candidates":{e:edge_index[e] for e in edges},
+                "clip_candidates":[{"entry":c["entry"],"path_id":c["path_id"],"payload_sha256":c["payload_sha256"],
+                    "frame_count":len(c["frame_index"])} for c in found_clips.get(clip,[])]})
+    summary={"scanned_serialized_files":scanned,"attack_intervals":len(attacks),
+        "model_names":len(found_models),"clip_names":len(found_clips),
+        "attacks_with_all_edges_and_clip":sum(bool(a["clip_candidates"]) and all(a["edge_candidates"].values()) for a in attacks),
+        "missing_edges":sorted({e for a in attacks for e in a["ordered_edges"] if not edge_index[e]}),
+        "missing_clips":sorted(clips-found_clips.keys()),
+        "failed_decodes":len(failures)}
+    report={"summary":summary,"source_items":source_items,"creators":creators,
+        "attacks":attacks,"models":found_models,"clips":found_clips,"failures":failures,
+        "limitations":["Exact bytes and names only; candidates sharing an edge name are not a proven model selection.",
+          "Raw frame positions retain authored XYZ; native loader flips Y. Node order, transforms, template inheritance and child lifetime require runtime binding."]}
+    (out/"original_training_projectile_geometry.json").write_text(json.dumps(report,separators=(",",":"),ensure_ascii=True),encoding="utf-8")
+    print("DOJO_PROJECTILE_GEOMETRY",json.dumps(summary,ensure_ascii=True),flush=True)
+    for a in attacks:
+        if a["move"] in {"FireballStart","MagicWaveStart","MassBombMiddle","RangedShurikenWeapon","RangedHeavyWeapon"}:
+            print("DOJO_PROJECTILE_EDGE",json.dumps(a,ensure_ascii=True),flush=True)
+    return summary
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--apk",type=Path,required=True)
@@ -79,6 +209,7 @@ def main():
         elf=z.read("lib/arm64-v8a/libil2cpp.so")
         n=Native(elf,md)
         m=models(z,md,a.out)
+        projectile_geometry(z,md,a.out)
         controller=trace(n,methods_from_dump(a.dump))
         (a.out/"original_training_controller.json").write_text(json.dumps(controller,indent=2),encoding="utf-8")
         print("DOJO_CONTROLLER_ROOTS",json.dumps([{k:r[k] for k in ('address','label','metadata','sha256','direct_branches')} for r in controller['regions'] if r['depth']==0],ensure_ascii=True))
