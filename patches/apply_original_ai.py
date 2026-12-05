@@ -54,7 +54,10 @@ with tempfile.TemporaryDirectory(prefix="rf-tactics-") as tmp:
   for f in ["tacticSettings.xml","ComputerSettings.xml","animations/moves.xml"]:
    original=z.read("assets/sfml_data/mod/gamedata/"+f)
    xml_matches[f]=original==(R/"source_data/config"/f).read_bytes()
-native_matches=(actual_native_hash==native_hash and actual_metadata_hash==meta_hash and all(xml_matches.values()))
+# Audit 47584421880 confirmed the five scalar/parser regions in this
+# supplied release. Do not equate that with full binary identity.
+current_audited_hash="989303f321fc6abfc8dc4e7a15fb348b5038adc2a042b93aa7f7d36de98ed4d9"
+exact_native_match=(actual_native_hash==native_hash and actual_metadata_hash==meta_hash and all(xml_matches.values()))
 # Keep resource validation strict, but a different native revision must not
 # install unverified behaviour or prevent an otherwise valid APK build.
 # Record actual code-region hashes for the next exact native audit.
@@ -95,13 +98,28 @@ for address,size,reference in signatures:
  data=elf_slice(address,size)
  actual=sha(data) if data is not None else None
  regions.append({"address":hex(address),"size":size,"reference_sha256":reference,"release_sha256":actual,"match":actual==reference})
-print("Original AI native identity:",actual_native_hash,"metadata:",actual_metadata_hash,"exact match:",native_matches)
+# The previous whole-file hash blocked the verified scalar even when
+# executable regions were identical. Permit only the explicitly audited
+# APK revision, and only if ALL 20 existing native dependency pins plus
+# the metadata and the three original XML files match. Unknown builds
+# remain fail-closed. This is not a claim of full native AI parity.
+region_matches=bool(regions) and all(r["match"] for r in regions)
+current_compatible=(actual_native_hash==current_audited_hash and actual_metadata_hash==meta_hash
+                    and all(xml_matches.values()) and region_matches)
+native_matches=region_matches and (exact_native_match or current_compatible)
+print("Original AI native identity:",actual_native_hash,"metadata:",actual_metadata_hash,
+      "exact match:",exact_native_match,"pinned regions:",sum(r["match"] for r in regions),"/",len(regions),
+      "XML matches:",xml_matches,"scalar compatible:",native_matches)
 if not native_matches:
- print("::warning::GitHub APK native revision differs from audited native binary. Scalar patch is not applied; exact TACTICS asset recovery continues.")
+ print("::warning::AI scalar compatibility check failed; exact TACTICS asset recovery continues without scalar overlay.")
+ for r in regions:
+  if not r["match"]:print("AI scalar unmatched region:",r["address"],r["release_sha256"])
 write("analysis/original_ai_native_identity.json",{
  "reference_native_sha256":native_hash,"release_native_sha256":actual_native_hash,
  "reference_metadata_sha256":meta_hash,"release_metadata_sha256":actual_metadata_hash,
- "source_xml_matches":xml_matches,"exact_native_match":native_matches,"reference_code_regions":regions})
+ "source_xml_matches":xml_matches,"exact_native_match":exact_native_match,
+ "current_audited_native_sha256":current_audited_hash,"scalar_compatible":native_matches,
+ "all_reference_regions_match":region_matches,"reference_code_regions":regions})
 del native
 def dictionary(data,pos):
  n=struct.unpack_from("<H",data,pos)[0];pos+=2
