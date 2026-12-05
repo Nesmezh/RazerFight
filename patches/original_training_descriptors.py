@@ -914,18 +914,37 @@ mod local_animation_context_tests{
   assert!(source_local_animation_state("WallJump_50","wall_jump_2",3,3,40).is_none());
  }
 }
-/// Decode only the verified original DoubleSweep transition row.
-/// Some(Some(shift)) is a matched authored transition, Some(None) is
-/// an ordinary entry, None is an unsupported or ambiguous definition.
-/// FrameShift is not yet a reconstructed native cursor operation.
-pub fn double_sweep_transition_shift(state:&SourceLocalAnimationState)->Option<Option<i32>>{
+/// NLMJICGKDMM +0x18/+0x1c, constructor 0x31c8c04 and parser
+/// 0x334b714. These are native entry arguments, not a cursor index.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct SourceTransitionEntry{pub relative:bool,pub frame:i32}
+impl SourceTransitionEntry{
+ pub const ORDINARY:Self=Self{relative:false,frame:-1};
+ fn from_row(row:&TrainingRule)->Option<Self>{
+  // Constructor defaults (false,0). FirstFrame writes the absolute
+  // value first; FrameShift, if present, overrides both fields.
+  let mut out=Self{relative:false,frame:0};
+  if let Some(value)=row.attr("FirstFrame"){out.frame=value.parse().ok()?;}
+  if let Some(value)=row.attr("FrameShift"){out=Self{relative:true,frame:value.parse().ok()?};}
+  Some(out)
+ }
+}
+/// GDLFKAADEPJ.PJDBJJAICDC, 0x34707f4: iterate in authored
+/// list order, stop at the first successful condition evaluation,
+/// otherwise pass (false,-1) to HPDIKFPFIEI.OAJNPABCJMN.
+fn first_transition_entry(rows:impl IntoIterator<Item=(bool,SourceTransitionEntry)>)->SourceTransitionEntry{
+ rows.into_iter().find_map(|(matched,entry)|matched.then_some(entry)).unwrap_or(SourceTransitionEntry::ORDINARY)
+}
+/// Read the known DoubleSweep condition vocabulary. Unsupported rows
+/// remain unresolved rather than being treated as failed conditions.
+pub fn double_sweep_transition_entry(state:&SourceLocalAnimationState)->Option<SourceTransitionEntry>{
  let move_row=disciple_source_move("DoubleSweep")?;
  let mut groups=move_row.children.iter().filter(|n|n.tag=="Transitions");
  let group=groups.next()?;
  if groups.next().is_some()||group.children.len()!=1{return None}
  let transition=group.children.first()?;
  if transition.tag!="Transition"||transition.children.len()!=1{return None}
- let shift=transition.attr("FrameShift")?.parse::<i32>().ok()?;
+ let entry=SourceTransitionEntry::from_row(transition)?;
  let conditions=transition.children.first()?;
  if conditions.tag!="Conditions"||conditions.children.len()!=2{return None}
  let current=&conditions.children[0];
@@ -933,7 +952,15 @@ pub fn double_sweep_transition_shift(state:&SourceLocalAnimationState)->Option<O
  if current.tag!="CurrentAnimation"||current.attr("Name")!=Some("Sweep")||
     interval.tag!="CurrentInterval"||interval.attr("Name")!=Some("SemiUninterrupt")||
     current.attr("Not").is_some()||interval.attr("Not").is_some(){return None}
- Some((state.name=="Sweep"&&state.semi_uninterrupt).then_some(shift))
+ Some(first_transition_entry([(state.name=="Sweep"&&state.semi_uninterrupt,entry)]))
+}
+/// Compatibility gate: only the authored FrameShift branch or the
+/// ordinary no-match entry is supported by the existing caller.
+pub fn double_sweep_transition_shift(state:&SourceLocalAnimationState)->Option<Option<i32>>{
+ let entry=double_sweep_transition_entry(state)?;
+ if entry==SourceTransitionEntry::ORDINARY{Some(None)}
+ else if entry.relative{Some(Some(entry.frame))}
+ else{None}
 }
 #[cfg(test)]
 mod double_sweep_transition_tests{
@@ -944,7 +971,21 @@ mod double_sweep_transition_tests{
    let low=source_local_animation_state("LowKick","low_kick",i,2,19).unwrap();
    assert_eq!(double_sweep_transition_shift(&sweep),Some((i<=5).then_some(0)));
    assert_eq!(double_sweep_transition_shift(&low),Some(None));
+   assert_eq!(double_sweep_transition_entry(&sweep),Some(if i<=5{
+    SourceTransitionEntry{relative:true,frame:0}
+   }else{SourceTransitionEntry::ORDINARY}));
+   assert_eq!(double_sweep_transition_entry(&low),Some(SourceTransitionEntry::ORDINARY));
   }
+ }
+ #[test]fn native_dispatch_keeps_first_match_and_signed_argument(){
+  let absolute=SourceTransitionEntry{relative:false,frame:7};
+  let zero_shift=SourceTransitionEntry{relative:true,frame:0};
+  let negative=SourceTransitionEntry{relative:true,frame:-3};
+  assert_eq!(first_transition_entry([(false,absolute),(true,zero_shift),(true,negative)]),zero_shift);
+  assert_eq!(first_transition_entry([(true,absolute),(true,zero_shift)]),absolute);
+  assert_eq!(first_transition_entry([(false,absolute),(true,negative)]),negative);
+  assert_eq!(first_transition_entry([(false,zero_shift)]),SourceTransitionEntry::ORDINARY);
+  assert_eq!(first_transition_entry([]),SourceTransitionEntry::ORDINARY);
  }
 }
 /// Authored attack interval data; values are in original XML units.
