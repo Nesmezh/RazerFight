@@ -1,9 +1,10 @@
 {
-  "purpose": "User-requested ARM64 build with experimental Home Soft Particles",
+  "purpose": "User-requested full Android ARM64 build for dojo training verification",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": true,
-  "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc"
+  "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
+  "verified_source_commit": "8d83e004933c3bc82f9512f13b4b06eb747a7b66"
 }
