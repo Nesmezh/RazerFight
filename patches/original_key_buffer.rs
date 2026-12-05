@@ -197,6 +197,18 @@ pub struct KeyEvent {
     pub key:u8,
     pub snapshot:Snapshot,
 }
+/// The original ThrowForward/ThrowThroughTheBack source XML contains
+/// Punch Tap + Forward Hold and Punch Tap + Back Hold alternatives
+/// (moves.xml SHA pinned in apply_original_stick.py). This is only
+/// their shared key gate, not the native throw candidate selector,
+/// interval checks, locks or priority ordering.
+pub fn source_throw_key_gate(event:&KeyEvent,facing:i32)->bool{
+    if event.kind!=KeyEventKind::Pressed||event.key!=native_xml_key_id("Punch")
+        || !matches!(facing,1|-1){return false}
+    ["Forward","Back"].into_iter().any(|direction|
+        KeyCondition::from_xml_keys(&[("Punch","Tap"),(direction,"Hold")],false)
+            .matches_context(&event.snapshot,false,facing,true))
+}
 /// Host input adapter for four verified original combat key IDs.
 /// The native history receives edges, never repeated held samples.
 /// Physical capture state is deliberately independent of the history's
@@ -521,6 +533,31 @@ mod tests {
         assert_eq!(frozen.held,&[3,7]);
         assert!(b.press(7));
         assert_eq!(b.read_snapshot().recent,&[7]);
+    }
+    #[test]
+    fn source_throw_gate_uses_event_time_punch_and_horizontal_hold(){
+        let mut h=NativeKeyHistory::default();
+        let mut b=CombatButtonEdges::default();
+        h.press_event(3);
+        for _ in 0..16{h.advance();}
+        let events=b.sample(&mut h,[true,false,false,false]);
+        let punch=&events[0];
+        assert!(source_throw_key_gate(punch,1));
+        assert!(source_throw_key_gate(punch,-1));
+        assert!(!source_throw_key_gate(punch,0));
+        assert!(b.sample(&mut h,[true,false,false,false]).is_empty());
+        h.release_event(3);
+        assert!(source_throw_key_gate(punch,1)); // event-time snapshot
+        let mut h=NativeKeyHistory::default();
+        h.press_event(1);
+        let e=h.press_event(9).unwrap();
+        assert!(!source_throw_key_gate(&e,1));
+        let e=h.press_event(10).unwrap();
+        assert!(!source_throw_key_gate(&e,1));
+        let fake_release=KeyEvent{kind:KeyEventKind::Released,key:9,snapshot:punch.snapshot.clone()};
+        assert!(!source_throw_key_gate(&fake_release,1));
+        let e=KeyEvent{kind:KeyEventKind::Pressed,key:9,snapshot:Snapshot{recent:vec![9,3],..Snapshot::default()}};
+        assert!(!source_throw_key_gate(&e,1)); // Tap alone is not Hold.
     }
     #[test]
     fn combat_buttons_feed_the_same_native_history_without_repeated_press(){

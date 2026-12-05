@@ -491,6 +491,40 @@ for node in root.iter("Key"):
     key_counts[node.get("Type","")]+=1
     press_counts[node.get("PressType","")]+=1
 emit("KEY_XML_VOCABULARY",{"types":dict(sorted(key_counts.items())),"press_types":dict(sorted(press_counts.items()))})
+# Preserve the exact source grouping, negations, templates and priorities
+# for a bounded set of combat rules. Do not flatten And/Or into one list
+# or equate matching Keys with full move eligibility.
+attack_signatures=defaultdict(list)
+for order,move in enumerate(root.findall("./Moves/Move")):
+    conditions=move.find("Conditions")
+    if conditions is None: continue
+    groups=conditions.findall(".//Keys")
+    if not any(k.get("Type") in ("Punch","Kick","Ranged","Magic") for g in groups for k in g.findall("Key")):
+        continue
+    def keys_tree(node):
+        if node.tag=="Keys":
+            return {"tag":"Keys","attrs":dict(node.attrib),
+                    "children":[dict(k.attrib) for k in node.findall("Key")]}
+        children=[keys_tree(x) for x in node]
+        children=[x for x in children if x is not None]
+        if not children: return None
+        return {"tag":node.tag,"attrs":dict(node.attrib),"children":children}
+    projection=keys_tree(conditions)
+    signature=json.dumps(projection,sort_keys=True,separators=(",",":"))
+    attack_signatures[signature].append({"order":order,"name":move.get("Name"),
+        "template":move.get("Template"),"priority":move.get("Priority")})
+    if move.get("Name") in ("ThrowForward","ThrowThroughTheBack","ThrowSuplex"):
+        emit("COMBAT_THROW_XML",{"order":order,"name":move.get("Name"),
+             "template":move.get("Template"),"priority":move.get("Priority"),
+             "conditions":ET.tostring(conditions,encoding="unicode"),
+             "locks":ET.tostring(move.find("Locks"),encoding="unicode") if move.find("Locks") is not None else None})
+# Bounded representatives, with counts and actual priority values. The
+# projection intentionally omits non-Keys predicates and is not executable.
+for signature,items in list(attack_signatures.items())[:48]:
+    emit("COMBAT_KEY_GROUP",{"keys_projection":json.loads(signature),"count":len(items),
+        "representatives":items[:4],"priorities":sorted({str(x["priority"]) for x in items})})
+emit("COMBAT_KEY_SCOPE",{"groups":len(attack_signatures),"emitted":min(48,len(attack_signatures)),
+    "moves":sum(map(len,attack_signatures.values())),"full_eligibility_verified":False})
 # The key name conversion is selected by enum/category 0 in the constructor.
 # Capture only the exact converter owner declaration and nested enums.
 for m in re.finditer(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+BLDKGFDPPIJ(?:\.[\w]+)?(?=\s|:)[^\n]*\n\{",dump):

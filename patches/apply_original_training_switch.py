@@ -1715,6 +1715,9 @@ def flip_input(s):
         }
       }'''
  s=rep(s,old,new)
+ # Replace the earlier touch throw shortcut with the native Keys gate
+ # below, after accepted physical button events have populated history.
+ s=rep(s,"if sector.horizontal()&&c.punch&&!c.last_punch&&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){c.grab=true;}","// Source throw key gate is evaluated on the accepted Punch event below.")
  s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let signals=c.stick_signals.end();feed_stick_history(&mut c.stick_history,signals);c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
  # Ranged/Magic are one-shot gameplay latches in Controls; do not
  # translate their consumed flags into physical releases. Sample actual
@@ -1725,10 +1728,18 @@ def flip_input(s):
       keys.pressed(KeyCode::KeyU)||c.touch_targets.values().any(|id|*id==Id::Ranged),
       keys.pressed(KeyCode::KeyI)||c.touch_targets.values().any(|id|*id==Id::Magic),
     ];
-    // Observational bridge: existing move selection remains unchanged.
-    // The sample follows stick callbacks; exact simultaneous OS callback
-    // ordering and delivery to the native command queue remain open.
-    let _=feed_combat_history(&mut c,combat_down);
+    // The sample follows stick callbacks. Native ordering of simultaneous
+    // OS callbacks and the command queue are not yet reconstructed.
+    let combat_events=feed_combat_history(&mut c,combat_down);
+    // Only the verified key gate is replaced. Preserve existing
+    // touch-sector guard, gameplay latch and actor eligibility checks.
+    let facing=fight.actors[0].facing;
+    if c.joystick_touch.is_some()&&c.stick_sector.horizontal()&&c.punch&&!c.last_punch
+      &&matches!(facing,1.0|-1.0)
+      &&combat_events.iter().any(|e|crate::original_key_buffer::source_throw_key_gate(e,facing as i32))
+      &&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){
+      c.grab=true;
+    }
     c.since_punch=(c.since_punch+real.delta_secs()).min(1.);''')
  return s+r'''
 /// Feed physical combat-button edges into the same history as Stick.
@@ -1793,6 +1804,7 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   assert_eq!((events[0].kind,events[0].key),(KeyEventKind::Pressed,9));
   let rule=KeyCondition::from_xml_keys(&[("Forward","Hold"),("Punch","Tap")],false);
   assert!(rule.matches_context(&events[0].snapshot,false,1,true));
+  assert!(crate::original_key_buffer::source_throw_key_gate(&events[0],1));
   assert!(feed_combat_history(&mut c,[true,false,false,false]).is_empty());
   // One-shot gameplay flags can clear while the physical button is held.
   c.ranged=true;
