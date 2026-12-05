@@ -12,6 +12,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Test recovered native key-buffer primitives (no game build)
+        run: |
+          rustc --edition=2021 --test patches/original_key_buffer.rs -o "$RUNNER_TEMP/rf-key-buffer-tests"
+          "$RUNNER_TEMP/rf-key-buffer-tests"
       - name: Fetch original APK from private release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -219,8 +223,8 @@ jobs:
           # Resolve the buffer type, the event constructor and its own
           # declared data types, without an unbounded native graph walk.
           buffer_owner="GFPBHHBHBMA"
-          for type_name in (buffer_owner,"ICEJFAAGIAG","APLGOOGHPBA"):
-              match=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+type_name+r"\b[^\n]*\n\{",dump)
+          for type_name in (buffer_owner,"GFPBHHBHBMA.AHNMIDGNDHI","CMOEHGCMIHD","CMOEHGCMIHD.JHNMJNMKHGE","ICEJFAAGIAG","APLGOOGHPBA"):
+              match=re.search(r"(?m)^[^\n;]*\b(?:class|struct|enum)\s+"+re.escape(type_name)+r"(?=\s|:)[^\n]*\n\{",dump)
               assert match,type_name
               end=dump.find("\n}",match.end())
               assert end>=0,type_name
@@ -257,7 +261,8 @@ jobs:
           for addr in [a for a in methods if a not in visited][:24]:
               body=method_body(addr)
               if body:emit("BUFFER_OTHER_BODY",body)
-          # Facing reversal lookup at CPPLNBDPBGM +0x12e branch.
+          # Conditional direction rotation at CPPLNBDPBGM +0x12e branch.
+          # The table is not a horizontal facing mirror.
           # Read from the actual ELF data segment, not a guessed table.
           data_address=0xc89b2c
           for i in range(ct):
@@ -267,7 +272,43 @@ jobs:
                   emit("BUFFER_FACING_TABLE",{"address":hex(data_address),"values":list(struct.unpack("<8i",table)),"sha256":sha(table)})
                   break
           else:raise AssertionError("Native facing table unavailable")
-          emit("BUFFER_SCOPE",{"methods":len(methods),"reachable_bodies":len(visited),"timeout_verified":False})
+          # Byte-pin the code translated into original_key_buffer.rs.
+          for addr,h in {
+              0x31d0248:"95421d90f73ed1eb27f24886e65246a8f0eafdca1519d856356a73aafa7f002b",
+              0x31d0cf8:"128d1831874c0ad4653f3c40cf1ce707b0bdf517ca0ef83a8e88ea333bdb2b31",
+              0x31d0498:"d846ef81f53b9338e13c62aab45ca7a44371494831bf35ec5faa9d168aa7407a",
+              0x31d09f0:"37b0e9a14a60634e960a49037a5f20221946555edd9b0cd45687826bb64507e3"}.items():
+              body=method_body(addr)
+              assert body and body["sha256"]==h,hex(addr)
+          assert struct.unpack("<8i",table)==(5,6,7,8,1,2,3,4)
+          # Inspect the snapshot class and direct callers of the exact
+          # update/read methods. Decode only direct ARM64 B/BL words
+          # targeting these addresses; do not disassemble unrelated methods.
+          targets={0x31d09f0,0x31d07c4,0x31d0f38,0x31d0e58,0x31d0a98,0x328dc38}
+          inbound=defaultdict(list)
+          for off,va,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+fs-fs%4])):
+                  if word&0x7c000000!=0x14000000:continue
+                  imm=word&0x03ffffff
+                  if imm&0x02000000:imm-=0x04000000
+                  pc=va+i*4;target=pc+imm*4
+                  if target in targets:inbound[target].append(pc)
+          callers=set()
+          for target,pcs in sorted(inbound.items()):
+              info=[]
+              for pc in pcs:
+                  i=bisect.bisect_right(starts,pc)-1
+                  owner=starts[i] if i>=0 else None
+                  if owner is not None:
+                      callers.add(owner)
+                  info.append({"pc":hex(pc),"owner":hex(owner) if owner is not None else None,"metadata":rows.get(owner,[])})
+              emit("BUFFER_INBOUND",{"target":hex(target),"sites":info[:100],"count":len(info)})
+          snapshots=[a for a in starts if any(c=="CMOEHGCMIHD" for c,_ in rows[a])]
+          emit("BUFFER_SNAPSHOT_METHODS",[{"address":hex(a),"metadata":rows[a]} for a in snapshots])
+          for addr in list(dict.fromkeys([0x328dc38,0x328e4e0,0x328e430,0x328e5bc]+snapshots[:20]+sorted(callers)[:24])):
+              body=method_body(addr)
+              if body:emit("BUFFER_SNAPSHOT_OR_CALLER_BODY",body)
+          emit("BUFFER_SCOPE",{"methods":len(methods),"reachable_bodies":len(visited),"counter_thresholds_verified":True,"update_frequency_verified":False,"complete_tap_hold_verified":False})
           print("RF_CONTROL_AUDIT_COMPLETE: APK evidence, not a runtime parity claim")
           PY
       - name: Remove original APK from runner

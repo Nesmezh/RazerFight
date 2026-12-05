@@ -180,7 +180,10 @@ def input_(s):
  return s
 edit("src/input.rs",input_)
 edit("src/core.rs",lambda s:rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};","let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};c.roll_tap=None;"))
-edit("src/lib.rs",lambda s:rep(s,"mod input;","mod input;\nmod original_stick;"))
+# Keep the recovered buffer subset independent of the Bevy input sampling.
+# Its update caller and complete snapshot semantics are still under audit.
+(R/"src/original_key_buffer.rs").write_text((Path(__file__).parent/"original_key_buffer.rs").read_text(encoding="utf-8"),encoding="utf-8")
+edit("src/lib.rs",lambda s:rep(s,"mod input;","mod input;\nmod original_stick;\n#[allow(dead_code)] mod original_key_buffer;"))
 report={
  "apk_sha256":"e5ccd8ff1deed0224a8cebc631a4254a1280f358ae303a9d1b1ba0b5ac2ceba9",
  "il2cpp_sha256":"867371a7fb9cd8dfac18a29a949f74b2cb7a1f3de421e626e65b57e689d175aa",
@@ -190,7 +193,8 @@ report={
  "source_settings_sha256":sha(settings),"source_moves_sha256":sha(moves),
  "primary_angle":angle,"grip_relative_radius":grip,"touch_extension_factor":extension,"source_move_keys":keys,
  "implemented":["native eight angular sectors and radial deadzone","initial local grip offset","circular expanded capture","single lower-diagonal roll tap latched to fixed update","horizontal hold plus punch tap for either throw direction"],
- "limitations":["Exact native key-buffer duration and animation-condition interpreter not yet recovered","The port still uses its existing throw eligibility and single throw clip instead of wall-specific throw variants","Upper-diagonal flips and double-direction moves are documented from XML but still mapped by the existing Move enum; not fully implemented","Runtime device comparison pending"]
+ "native_buffer_subset":{"general_reset":30,"sequence_reset":15,"max_press_records":2,"key_records":150,"native_update":"0x31d09f0","update_frequency_verified":False,"live_dispatch":False},
+ "limitations":["Native buffer counter comparisons recovered; caller frequency, snapshot semantics and animation-condition interpreter not yet recovered","The port still uses its existing throw eligibility and single throw clip instead of wall-specific throw variants","Upper-diagonal flips and double-direction moves are documented from XML but still mapped by the existing Move enum; not fully implemented","Runtime device comparison pending"]
 }
 (R/"analysis/original_stick_report.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
 print("Recovered native Stick sectors and XML roll/throw gestures; report written")
