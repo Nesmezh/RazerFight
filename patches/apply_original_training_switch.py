@@ -1851,7 +1851,11 @@ pub(crate) struct Regular{
  facing:i32,selector:crate::original_orientation_loop::Selector,pair:Option<crate::original_throw_alignment::Plan>,itu:Option<([Vec3;8],[Vec3;8])>)->Option<Self>{
   if anchor>=N{return None}''')
  s=rep(s,"let mut authored=Vec::with_capacity(end-first+1);","let mut authored=Vec::with_capacity(end-first+1);\n  let mut extra_authored:Vec<[Vec3;8]>=Vec::new();")
- s=rep(s,"if p.len()!=N{return None}\n   authored.push",r'''if p.len()!=N+(if itu.is_some(){8}else{0}){return None}
+ # Only the main authored-frame loop is extended. The later
+ # NoInterpolationFrames duplicate seed keeps its 67-node contract.
+ s=rep(s,"for i in first..=end{\n   let (_,p)=crate::original_absolute_pose::raw_frame(clip,i)?;\n   if p.len()!=N{return None}\n   authored.push",r'''for i in first..=end{
+   let (_,p)=crate::original_absolute_pose::raw_frame(clip,i)?;
+   if p.len()!=N+(if itu.is_some(){8}else{0}){return None}
    if itu.is_some(){
     extra_authored.push(std::array::from_fn(|j|{let v=p[N+j];Vec3::new(v.x*facing as f32,-v.y,v.z)}));
    }
@@ -3264,6 +3268,32 @@ def preflight():
  # Verify late extended-pose edits still match the original base physics overlay.
  itu=itu_physics(data["src/physics.rs"]["content"])
  assert "itu_previous=std::mem::replace" in itu and "append_itu_frame(&mut frame" in itu
+ # Reproduce the actual ordered regular-transition source transformations
+ # in the small audit workflow. No APK, cargo, or full release required.
+ # This catches interactions with the duplicate-seed and paired-throw
+ # overlays before the expensive integration workflow reaches Rust.
+ def source_ast(name):
+  return ast.parse((root/name).read_text(encoding="utf-8"),filename=name)
+ t=source_ast("apply_native_regular_transition.py")
+ base=next(ast.literal_eval(n.args[0]) for n in ast.walk(t)
+  if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=="write_text"
+  and n.args and isinstance(n.args[0],ast.Constant) and isinstance(n.args[0].value,str)
+  and "pub(crate) struct Regular{" in n.args[0].value)
+ for name in ("apply_native_orientation_loop.py","apply_native_animation_clock_live.py",
+              "apply_native_no_interpolation.py","apply_native_complete_throw_controller.py"):
+  t=source_ast(name)
+  f=next(n for n in t.body if isinstance(n,ast.FunctionDef) and n.name=="regular")
+  scope={"rep":rep}
+  exec(compile(ast.Module(body=[f],type_ignores=[]),name,"exec"),scope)
+  base=scope["regular"](base)
+ result=itu_regular(base)
+ assert result.count("if p.len()!=N+(if itu.is_some(){8}else{0}){return None}")==1
+ assert result.count("if p.len()!=N{return None}")==1
+ assert "Self::prepare_inner(clip,s,anchor,current,previous,facing,selector,pair,None)" in result
+ assert "let duplicate=if s.no_interpolation{Some(authored.pop()?)}else{None};" in result
+ assert "pub(crate) fn sample_itu" in result
+ assert "pair.and_then(|p|p.named)" in result
+ print("RF_ITU_REGULAR_COMPOSITION_PASS: ordinary, mirror, clock, duplicate seed and paired throw overlays")
  print("Home target core/input/HUD/flex preflight passed; full game compile not verified")
 if __name__=="__main__":
  if "--preflight" in sys.argv:preflight()
