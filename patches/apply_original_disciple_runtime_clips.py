@@ -10,7 +10,7 @@ No animation key is aliased to an unrelated clip.
 import hashlib,json,math,struct
 from pathlib import Path
 R=Path.cwd()
-NAMES={"Sweep":"sweep","DoubleSweep":"double_sweep","DoubleJumpKick":"double_jump_kick",
+NAMES={"Sweep":"sweep","DoubleSweep":"double_sweep","TitanLowKick":"titan_low_kick","DoubleJumpKick":"double_jump_kick",
        "TwoFootJumpKick":"two_foot_jump_kick","ElbowStrike":"elbow_strike",
        "BackFlipKick":"back_flip_kick","FrontFlip":"front_flip","BackFlip":"back_flip",
        "DoubleStepForward":"double_step_forward","BackHandflip":"back_handflip","DashBackwards":"dash_backwards",
@@ -76,6 +76,34 @@ for name,key in NAMES.items():
         hits=move.findall("./Intervals/Interval[@Type='Attack']")
         assert len(hits)==1 and (hits[0].get("ID"),hits[0].get("Start"),hits[0].get("End"))==("11","9","11")
         assert all(len(p)==67 for p in frames)
+    if name=="TitanLowKick":
+        import xml.etree.ElementTree as ET
+        tree=ET.parse(R/"source_data/config/animations/moves.xml").getroot()
+        rows=[m for m in tree.findall("./Moves/Move") if m.get("Name")==name]
+        assert len(rows)==1,name
+        move=rows[0]
+        assert move.get("FileName")=="titan_low_kick.bytes"
+        assert move.get("FirstFrame")=="1" and move.get("MidFrames")=="2"
+        assert move.get("Priority")=="160" and move.get("PackName")=="ZONE_7_3"
+        assert move.get("MirrorNode")=="NHeel_1"
+        assert [i.attrib for i in move.findall("./Locks/Item")]==[
+            {"Type":"Weapon","SubType":"TitanGiantSword"},{"Type":"Skeleton","SubType":"Skeleton"}]
+        assert [(k.get("Type"),k.get("PressType")) for k in move.findall("./Conditions//Key")]==[("Kick","Tap"),("Down","Hold")]
+        assert move.find("./Conditions/Distance") is None
+        assert move.find("./Tactics/Conditions/Distance").attrib=={"Max":"200","Axis":"X"}
+        assert move.find("./Intervals/Interval[@Name='Uninterrupt']").get("End")=="22"
+        assert move.find("./Intervals/Interval[@Type='Block']").get("Start")=="23"
+        hits=move.findall("./Intervals/Interval[@Type='Attack']")
+        assert len(hits)==1 and (hits[0].get("ID"),hits[0].get("Start"),hits[0].get("End"))==("15","11","13")
+        hit=hits[0]
+        assert [e.get("Name") for e in hit.findall("./AttackingParts/Edge")]==["ECalf_1","EInstep_1","EToe_1","EFoot_1"]
+        assert hit.find("Damage").attrib=={"Value":"0.08"}
+        assert hit.find("Damage/Damage").attrib=={"Type":"UnarmedDamage"}
+        assert hit.find("Impulse").attrib=={"X":"345","Y":"0","Z":"245"}
+        assert hit.find("Hit").attrib=={"Name":"LowHeavy"}
+        assert [(e.get("Name"),e.get("Frame")) for e in move.findall("./Actions/Sound")]==[("snd_titan_attack1","3"),("snd_super_hit2","13")]
+        assert len(frames)>23 and all(len(p)>=67 for p in frames)
+        print("RF_TITAN_LOW_KICK_SOURCE",json.dumps({"frames":len(frames),"sha256":raw[key]["sha256"],"move":dict(move.attrib),"attack":dict(hit.attrib),"sounds":[dict(e.attrib) for e in move.findall("./Actions/Sound")]}),flush=True)
     # Keep any existing original rows only if all actual coordinates match.
     row={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,"offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
          "source":key+".bytes","armed":False}
