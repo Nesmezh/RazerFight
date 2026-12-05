@@ -4,6 +4,91 @@ import bisect, collections, json, re, struct
 ROOTS={0x3124d28,0x306d380,0x339becc,0x339c008,0x311637c,0x3470624}
 INTEREST=re.compile(r"throw(?:ing|able)?|projectile|magic|childmodel|child_model|create.?player|player.?create|spawn.?child|punch.?bag|dojo|disciple",re.I)
 
+def projectile_initialization_trace(n,index,starts):
+    """Bounded native CreatePlayer initialization evidence, not a launch implementation."""
+    roots={
+        0x325f68c:"child constructor candidate",
+        0x326097c:"item dispatcher candidate",
+        0x3260cf0:"parameter dispatcher candidate",
+        0x3260ae8:"child PlayAnimation dispatcher candidate",
+        0x33a2f08:"child animation-controller assignment candidate",
+        0x347cda0:"controller model assignment",
+    }
+    # Preserve the dataflow around calls and writes. Offsets alone do not
+    # identify an object: the full root instructions retain base registers.
+    stores=re.compile(r":\s+(?:str\w*|stur\w*|stp)\s")
+    field=re.compile(r"#0x(?:18|20|28|30|33|38|3c|40|48|50|58|60|68|70|78|80|88|90|98|100|108|110|118|120|128|130|138|140|144|148|150|158)\]")
+    vector_signature=re.compile(r"Vector[234]|Quaternion|Single|float|Boolean|bool",re.I)
+    def window(address,label,cap):
+        i=bisect.bisect_right(starts,address)
+        if i>=len(starts) or address not in index:
+            return None
+        size=min(starts[i]-address,cap)&~3
+        if size<4:
+            return None
+        row=n.region(address,label,size)
+        row["metadata"]=index[address]
+        row["next_metadata_start"]=hex(starts[i])
+        row["window_capped"]=size<starts[i]-address
+        row["field_write_candidates"]=[
+            line for line in row["assembly"] if stores.search(line) and field.search(line)]
+        for call in row["calls"]:
+            pc=int(call["pc"],16)
+            target=int(call["target"],16)
+            raw=n.read(pc,4,True)
+            op=int.from_bytes(raw,"little")
+            if op&0xfc000000 not in (0x94000000,0x14000000):
+                raise ValueError(f"initializer branch opcode changed at {pc:#x}")
+            delta=op&0x03ffffff
+            if delta&0x02000000:delta-=0x04000000
+            if pc+4*delta!=target:
+                raise ValueError(f"initializer branch target changed at {pc:#x}")
+            call["instruction_bytes"]=raw.hex()
+            call["metadata"]=index.get(target,[])
+        return row
+
+    root_rows=[]
+    candidates={}
+    for address,label in roots.items():
+        row=window(address,label,16384)
+        if row is None:
+            raise ValueError(f"missing projectile initializer root {address:#x}")
+        root_rows.append(row)
+        for call in row["calls"]:
+            target=int(call["target"],16)
+            if target in roots or target not in index:
+                continue
+            metadata=index[target]
+            # Prefer vector/flag methods and the actual actor/controller
+            # classes already identified by the root metadata.
+            preferred=any(vector_signature.search(m["signature"]) or
+                m["class"] in {"HPDIKFPFIEI","FOEDLNHCMNF","ModelContainer"}
+                for m in metadata)
+            entry=candidates.setdefault(target,{"preferred":False,"sites":[]})
+            entry["preferred"]|=preferred
+            entry["sites"].append({"root":hex(address),"pc":call["pc"]})
+    selected=sorted(candidates,key=lambda a:(not candidates[a]["preferred"],a))[:32]
+    callees=[]
+    for address in selected:
+        row=window(address,"direct initializer callee candidate",4096)
+        if row is None:
+            continue
+        row["direct_root_sites"]=candidates[address]["sites"]
+        callees.append(row)
+    for row in root_rows:
+        print("DOJO_PROJECTILE_INIT_ROOT",json.dumps(row,ensure_ascii=True),flush=True)
+    for row in callees:
+        print("DOJO_PROJECTILE_INIT_CALLEE",json.dumps(row,ensure_ascii=True),flush=True)
+    result={"roots":root_rows,"direct_callees":callees,
+        "candidate_callee_count":len(candidates),"selected_callee_count":len(selected),
+        "omitted_callees":[hex(a) for a in sorted(set(candidates)-set(selected))],
+        "limitations":["Metadata bounds and field-write candidates require register dataflow verification.",
+            "Only direct branches are verified; indirect dispatch and native launch remain unresolved."]}
+    print("DOJO_PROJECTILE_INIT_SUMMARY",json.dumps({
+        "roots":len(root_rows),"direct_callees":len(callees),
+        "omitted_callees":len(result["omitted_callees"])},ensure_ascii=True),flush=True)
+    return result
+
 def special_trace(n,methods):
     index=collections.defaultdict(list)
     for address,owner,signature in methods:
@@ -431,6 +516,7 @@ def special_trace(n,methods):
         "verified_parser_loop": list(parser_loop_instructions),
         "direct_callers": node_order_callers,
     }
+    initialization=projectile_initialization_trace(n,index,starts)
     # Search IL2CPP literal references and action-model methods for the
     # actual CreatePlayer XML event dispatcher. Direct BL/B edges above do
     # not cover virtual/interface dispatch, so preserve the literal owners
@@ -546,5 +632,6 @@ def special_trace(n,methods):
         "handoff_regions":handoff_regions,"verified_handoff_edges":verified_handoff,
         "ordered_node_list_callers":ordered_callers,"native_node_order":node_order_evidence,"rotation_constant":rotation_constant,
         "interpolation_producer_sites":producer_sites,
+        "native_initialization":initialization,
         "limitations":["Native XML child-node order and animation-controller list are verified; combat CreatePlayer dispatch and active interval remain unresolved."]},"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"edge_parser":edge_parser,"producer_regions":producer_regions,"producer_callers":producer_callers,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
         "Direct branches only. Indirect dispatch, special target eligibility and event execution remain unproven."]}
