@@ -196,7 +196,7 @@ mod equipment_side_tests{
  }
 }
 /// Ordered execution of the actual Disciple equipment rules. The selector
-/// is injected: the native RandomAquiredItem RNG is not yet recovered.
+/// is injected; native sampling math is recovered, inventory population is not.
 /// Non-equipment rules are retained separately, not silently executed.
 #[derive(Debug,PartialEq,Eq)]
 pub struct DiscipleEquipment{
@@ -237,11 +237,18 @@ pub fn disciple_equipment(
  }
  Some(out)
 }
-/// Acquisition is a distinct predicate from runtime support. Preserve the
-/// catalog order; the caller's RNG decides how the eligible list is sampled.
+/// Native list filtering at 0x31d3d34: skip records without a resolved
+/// descriptor (+0x18), compare its Type (+0x30) exactly, append in order.
+/// Do not deduplicate or apply an ownership/level/visual predicate here.
+pub fn native_acquired_pool<'a>(kind:&str,inventory:impl IntoIterator<Item=Option<(&'a str,&'a str)>>)->Vec<&'a str>{
+ inventory.into_iter().flatten().filter_map(|(id,ty)|(ty==kind).then_some(id)).collect()
+}
+/// Provisional Rust inventory adapter: owned and currently renderable items.
+/// The source population of GAEHFGKOMGK +0x28 is not yet recovered.
+/// Keep these port-specific gates out of the verified selector itself.
 pub fn acquired_pool<'a>(kind:&str,catalog:impl IntoIterator<Item=(&'a str,&'a str,bool,bool)>)->Vec<&'a str>{
- catalog.into_iter().filter_map(|(id,ty,owned,supported)|
-  (ty==kind&&owned&&supported&&!id.is_empty()).then_some(id)).collect()
+ native_acquired_pool(kind,catalog.into_iter().map(|(id,ty,owned,supported)|
+  (owned&&supported&&!id.is_empty()).then_some((id,ty))))
 }
 #[cfg(test)]
 mod equipment_rules_tests{
@@ -261,6 +268,24 @@ mod equipment_rules_tests{
  #[test]fn empty_acquired_pool_keeps_default_slots(){
   let r=disciple_equipment(kind,|_|None).unwrap();
   assert_eq!((&*r.weapon,&*r.ranged,&*r.magic),("Fists","NoRanged","NoMagic"));
+ }
+ #[test]fn native_filter_preserves_duplicates_and_exact_type(){
+  assert_eq!(native_acquired_pool("Weapon",[Some(("b","Weapon")),None,Some(("a","weapon")),
+   Some(("c","Magic")),Some(("a","Weapon")),Some(("b","Weapon"))]),["b","a","b"]);
+ }
+ #[test]fn source_slots_use_one_bounded_sample_each_and_skip_empty_pool(){
+  use crate::original_training_tick::{NativeTrainingRng,next_weapon};
+  let mut rng=NativeTrainingRng::new(1);
+  let inventory=[Some(("w","Weapon")),None,Some(("m","Magic")),Some(("w","Weapon"))];
+  let mut calls=Vec::new();
+  let gear=disciple_equipment(kind,|slot|{
+    calls.push(slot.to_owned());
+    let pool=native_acquired_pool(slot,inventory);
+    next_weapon(&pool,"",&mut rng).map(str::to_owned)
+  }).unwrap();
+  assert_eq!(calls,["Weapon","Ranged","Magic"]);
+  assert_eq!((&*gear.weapon,&*gear.ranged,&*gear.magic),("w","NoRanged","m"));
+  assert_eq!(rng.current_state(),1147902781);
  }
  #[test]fn acquired_candidates_exclude_unowned_wrong_type_and_unsupported(){
   assert_eq!(acquired_pool("Weapon",[("a","Weapon",true,true),("b","Weapon",false,true),
