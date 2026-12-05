@@ -2864,6 +2864,22 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
   })?;
   crate::original_training_descriptors::source_local_animation_state(name,clip,index,first,last)
  }
+ /// CurrentAnimation membership does not need a Regular transition
+ /// cursor. Reaction clocks sample through the compatibility geometry
+ /// path; require the consumed pose's exact Move and clip, never just
+ /// the coarse action enum or an unconsumed reaction request.
+ pub(crate) fn source_sampled_animation_membership(a:&Actor,wanted:&str)->Option<bool>{
+  let name=source_move(a)?;
+  let clip=source_data_clip(a);
+  if a.motion.ragdoll.is_some()||a.motion.kinematic.is_none()||
+     !state_clip_same(a,a.clip())||a.motion.sampled_action!=Some(a.anim.action)||
+     a.motion.sampled_source!=Some(name){return None}
+  if let Some((action,reaction_clip,reaction_name))=a.reaction{
+   if action!=a.anim.action||reaction_clip!=clip||reaction_name!=name||
+      a.anim.source_clock().is_none(){return None}
+  }
+  crate::original_training_descriptors::source_animation_identity_membership(name,clip,wanted)
+ }
  /// Source KeyPressed conditions explicitly exclude both lock intervals.
 /// Unknown native pose is not an unlocked interval.
 pub(crate) fn wall_key_ready(a:&Actor)->bool{
@@ -3258,9 +3274,11 @@ fn source_enemy_fall_or_physical(b:&Actor)->Option<bool>{
    _=>None,
   };
  }
- let state=physics::source_live_local_animation(b)?;
- use crate::original_training_descriptors::source_flat_animation_membership;
- match (source_flat_animation_membership(&state,"Fall"),source_flat_animation_membership(&state,"Physical")){
+ // Only membership is requested here, not the opponent's interval
+ // locks. Read the actual consumed animation even on the separate
+ // reaction clock path, without requiring a Regular cursor.
+ match (physics::source_sampled_animation_membership(b,"Fall"),
+        physics::source_sampled_animation_membership(b,"Physical")){
   (Some(true),_)|(_,Some(true))=>Some(true),
   (Some(false),Some(false))=>Some(false),
   _=>None,
