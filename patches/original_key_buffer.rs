@@ -311,6 +311,14 @@ impl DownKickCandidate {
             Self::LowKick=>"LowKick",Self::TitanLowKick=>"TitanLowKick",Self::SuckerKick=>"SuckerKick",
         }
     }
+    /// All five authored rows omit NoAnimation; their named templates
+    /// are empty declarations (audit 47580225405). Native loader defaults
+    /// the missing attribute to false (0x33478bc -> 0x33478c4).
+    pub fn source_no_animation(self)->bool{
+        match self{
+            Self::Sweep|Self::DoubleSweep|Self::LowKick|Self::TitanLowKick|Self::SuckerKick=>false,
+        }
+    }
     pub fn source_priority(self)->i32{
         match self{
             Self::Sweep=>120,Self::DoubleSweep=>130,Self::LowKick|Self::TitanLowKick=>160,
@@ -376,21 +384,38 @@ pub enum DownKickSelection{None,Unique(DownKickCandidate),Unresolved}
 /// compare against the first member, reject a lower value, clear on
 /// a higher value, append on equality. Preserve insertion order.
 /// XML Priority is stored at +0x34 by 0x3346df8 (audit 47579459399).
-/// Final player tie choice and group assignment remain unverified.
+/// Final player tie choice remains unverified.
 fn insert_native_max_group<T>(group:&mut Vec<(T,i32)>,candidate:T,value:i32){
     let previous=group.first().map_or(0,|(_,v)|*v);
     if value<previous{return}
     if value>previous{group.clear();}
     group.push((candidate,value));
 }
+/// The native dispatcher at 0x346ebd4..0x346ebe4 uses NoAnimation
+/// (+0x9d) to select one of two independent maximum-priority lists.
+/// This is only the grouping step, not the subsequent event-specific
+/// side effects or random selection (audit 47579934709).
+fn insert_native_partition<T>(groups:&mut [Vec<(T,i32)>;2],candidate:T,
+                              priority:i32,no_animation:bool){
+    insert_native_max_group(&mut groups[usize::from(no_animation)],candidate,priority);
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
     // All five XML priorities are positive. The verified group shape
     // can replace max/filter without assuming the final random choice
     // or treating an unknown eligibility as a false condition.
-    let mut group=Vec::new();
+    let mut groups=[Vec::new(),Vec::new()];
     for &(candidate,ok) in rows{
-        if ok==Some(true){insert_native_max_group(&mut group,candidate,candidate.source_priority());}
+        if ok==Some(true){
+            insert_native_partition(&mut groups,candidate,candidate.source_priority(),candidate.source_no_animation());
+        }
     }
+    // This API returns an animated down-kick only. Every row in this
+    // five-move family has NoAnimation=false. Do not silently drop a
+    // future action-only row or pretend its dispatch is implemented.
+    if rows.iter().any(|(a,ok)|a.source_no_animation()&&*ok!=Some(false)){
+        return DownKickSelection::Unresolved
+    }
+    let group=&groups[0];
     let Some(&(winner,priority))=group.first() else{
         return if rows.iter().any(|(_,ok)|ok.is_none()){DownKickSelection::Unresolved}else{DownKickSelection::None}
     };
@@ -417,6 +442,27 @@ mod down_kick_predicate_tests{
         let evaluated:Vec<_>=rows.into_iter().filter(|a|double||*a!=DoubleSweep)
             .map(|a|(a,a.eligibility(c))).collect();
         source_down_kick_selection(&evaluated)
+    }
+    #[test]fn native_no_animation_partitions_have_independent_maxima(){
+        // Synthetic candidate IDs exercise the native partition helper;
+        // these are not claimed to be additional original move rows.
+        let mut groups=[Vec::new(),Vec::new()];
+        insert_native_partition(&mut groups,0,120,false);
+        insert_native_partition(&mut groups,1,160,false);
+        insert_native_partition(&mut groups,2,200,true);
+        insert_native_partition(&mut groups,3,160,false);
+        insert_native_partition(&mut groups,4,190,true);
+        insert_native_partition(&mut groups,5,200,true);
+        assert_eq!(groups[0],[(1,160),(3,160)]);
+        assert_eq!(groups[1],[(2,200),(5,200)]);
+        insert_native_partition(&mut groups,6,165,false);
+        assert_eq!(groups[0],[(6,165)]);
+        assert_eq!(groups[1],[(2,200),(5,200)]);
+    }
+    #[test]fn original_five_down_kicks_are_all_animated(){
+        for candidate in [Sweep,DoubleSweep,LowKick,TitanLowKick,SuckerKick]{
+            assert!(!candidate.source_no_animation(),"{candidate:?}");
+        }
     }
     #[test]fn native_max_group_keeps_equal_values_and_replaces_lower_group(){
         let mut group=Vec::new();
