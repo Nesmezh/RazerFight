@@ -179,7 +179,7 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  // navigate out of Home. Preserve the player's horizontal position.
  let mut local=crate::campaign::Session::default();
  local.mode="Training".into();local.stage=None;local.training=true;
- crate::campaign::round(&mut local,p,content,f,c);
+ crate::campaign::prepare_home_round(&mut local,p,content,f,c);
  f.rng=rng;f.home_equipment_rng=equipment_rng;f.home_player_active=true;f.home_target=target;
  let x=crate::original_dojo::home_bag_spawn_x();
  f.actors[0].x=if player_x.is_finite(){player_x}else{crate::original_dojo::home_spawn_x()};
@@ -207,8 +207,11 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
    for id in [&a.weapon_id,&a.armor_id,&a.helm_id,&a.ranged_id,&a.magic_id]{
     a.enchants.extend(crate::enchant::for_item(id,None,false));
    }
-   crate::enchant::init_round(a);crate::damage::start(a);
   }
+ }
+ for a in &mut f.actors{
+  crate::enchant::init_dojo_round(a,target==HomeTarget::Rival);
+  crate::damage::start(a);
  }
  // Bind the existing recovered alignment context using the real source
  // training stage, not a synthetic multiplier or a global damage change.
@@ -218,7 +221,6 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  f.home_last_weapon=last;
  for a in &mut f.actors{
   a.training_immortal=true;a.keep_training_alive();
-  crate::enchant::apply_dojo_perk_restrictions(a,target==HomeTarget::Rival);
   physics::set_physical_arena(a,"autumn");physics::capture(a,lib);
  }
  if target==HomeTarget::Bag{
@@ -1461,6 +1463,16 @@ mod acquired_profile_order_tests{
 }
 '''
 def campaign(s):
+ s=rep(s,"pub fn round(s:&mut Session,p:&Profile,c:&Content,f:&mut Fight,controls:&mut Controls){",
+       """pub fn round(s:&mut Session,p:&Profile,c:&Content,f:&mut Fight,controls:&mut Controls){
+ round_impl(s,p,c,f,controls,true);
+}
+pub(crate) fn prepare_home_round(s:&mut Session,p:&Profile,c:&Content,f:&mut Fight,controls:&mut Controls){
+ round_impl(s,p,c,f,controls,false);
+}
+fn round_impl(s:&mut Session,p:&Profile,c:&Content,f:&mut Fight,controls:&mut Controls,initialize_actors:bool){""")
+ s=rep(s,"for a in &mut f.actors{crate::enchant::init_round(a);crate::damage::start(a); }",
+       "if initialize_actors{for a in &mut f.actors{crate::enchant::init_round(a);crate::damage::start(a);}}")
  # Native toggle 0x31db134 writes Disciple before requesting scene 3.
  # Preserve selection through the existing round reconstruction. This is
  # only session lifetime: persistent profile storage is not yet bound.
@@ -2005,12 +2017,57 @@ fn draw_shots(out:''')
  return rep(s,"else if let Some(m)=crate::equipment::missile(&p.ranged_id){let size=Vec2::from_array(m.size);plain(out,server,m.file.clone(),point,size*(40./size.max_element().max(1.)),p.facing,4.);}",
             "else if let Some((file,size))=ranged_sprite(&p.ranged_id){plain(out,server,file.to_owned(),point,size,p.facing,4.);}")
 def enchant(s):
+ s=rep(s,"pub fn init_round(a:&mut Actor){a.status=Status::default();",
+       """pub fn init_round(a:&mut Actor){init_round_with_perk_filter(a,|_|true);}
+fn init_round_with_perk_filter(a:&mut Actor,allowed:impl Fn(&str)->bool){
+ a.status=Status::default();
+ a.enchants.retain(|effect|allowed(&effect.id));""")
+ s=rep(s,"let guardian=active(a,Kind::Guardian).is_some();",
+       "a.enchants.retain(|effect|allowed(&effect.id));let guardian=active(a,Kind::Guardian).is_some();")
  return s+r'''
-/// Apply the explicitly authored NoPerks rules to the training actors.
-/// Ordinary battles never invoke this function.
-pub(crate) fn apply_dojo_perk_restrictions(a:&mut crate::core::Actor,disciple:bool){
- a.enchants.retain(|e|!crate::original_training_descriptors::training_rule_disabled(disciple,"NoPerks",&e.id));
- a.training_move_perks.retain(|id|!crate::original_training_descriptors::training_rule_disabled(disciple,"NoPerks",id));
+pub(crate) fn init_dojo_round(a:&mut Actor,disciple:bool){
+ let allowed=|id:&str|!crate::original_training_descriptors::training_rule_disabled(disciple,"NoPerks",id);
+ a.training_move_perks.retain(|id|allowed(id));
+ init_round_with_perk_filter(a,allowed);
+}
+
+#[cfg(test)]mod dojo_enchantment_tests{
+ use super::*;
+ fn poison_weapon()->Effect{
+  compile(&Ref{id:"PERK_ITEM_SPECIAL_INTOXICATION_WEAPON".into(),params:Attr::from([
+   ("Chance".into(),"1".into()),("ChanceFactor".into(),"100".into()),("Aspect".into(),"1000".into())
+  ])}).unwrap()
+ }
+
+ #[test]fn allowed_poison_requires_an_unblocked_hit_and_expires(){
+  let mut fight=crate::core::Fight::default();
+  let [a,b]=&mut fight.actors;
+  a.hp=100.;b.hp=100.;a.training_immortal=true;b.training_immortal=true;
+  a.enchants.push(poison_weapon());
+  init_dojo_round(a,true);init_dojo_round(b,true);
+  hit(a,b,10.,Source::Weapon,true,false,&mut fight.rng);
+  assert_eq!(b.status.poison,0);
+  hit(a,b,10.,Source::Weapon,false,false,&mut fight.rng);
+  let duration=b.status.poison;
+  assert!(duration>0);
+  for _ in 0..duration{tick(b);b.keep_training_alive();}
+  assert_eq!(b.status.poison,0);
+  assert!(b.hp>0.);
+ }
+
+ #[test]fn filtering_and_target_setup_clear_transient_enchantments(){
+  let mut fight=crate::core::Fight::default();
+  let a=&mut fight.actors[0];
+  a.enchants.push(poison_weapon());
+  a.training_move_perks.extend(["EndStanceClear".into(),"Critical".into()]);
+  a.status.poison=12;a.status.bomb=10;a.status.frenzy=20;
+  init_dojo_round(a,false);
+  assert_eq!((a.status.poison,a.status.bomb,a.status.frenzy),(0,0,0));
+  assert_eq!(a.training_move_perks,["Critical"]);
+  assert_eq!(a.enchants.len(),1);
+  init_round_with_perk_filter(a,|id|id!="PERK_ITEM_SPECIAL_INTOXICATION_WEAPON");
+  assert!(a.enchants.is_empty());
+ }
 }
 '''
 def damage(s):
