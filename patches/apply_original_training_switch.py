@@ -95,13 +95,20 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
    a.magic_id=gear.magic;
    a.magic=crate::enchant::magic(&a.magic_id).is_some();
    a.damage_stats=crate::damage::enemy(&warrior,content);
-   // AttributesAlign is preserved but not yet passed into a fabricated
-   // native battle alignment binding. No guessed damage multipliers.
+   // Confirm fixed source visual slots use the original item/model mapping.
+   // Do not invent a separate BODY_KENJI layer: slot type and native
+   // model composition must decide that in a later verified renderer pass.
+   crate::equipment::audit_disciple_visual_slots(a);
    for id in [&a.weapon_id,&a.armor_id,&a.helm_id,&a.ranged_id,&a.magic_id]{
     a.enchants.extend(crate::enchant::for_item(id,None,false));
    }
    crate::enchant::init_round(a);crate::damage::start(a);
   }
+ }
+ // Bind the existing recovered alignment context using the real source
+ // training stage, not a synthetic multiplier or a global damage change.
+ if target==HomeTarget::Rival{
+  crate::damage::bind_home_disciple(&mut f.actors,content);
  }
  f.home_last_weapon=last;
  for a in &mut f.actors{
@@ -269,7 +276,45 @@ pub(crate) fn apply_dojo_perk_restrictions(a:&mut crate::core::Actor,disciple:bo
  a.enchants.retain(|e|!crate::original_training_descriptors::training_rule_disabled(disciple,"NoPerks",&e.id));
 }
 '''
-PATCH={"src/core.rs":core,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
+def damage(s):
+ return s+r'''
+/// Home uses the same authored stage context as Training fight 2, without
+/// altering Session.stage or entering the ordinary fight result flow.
+pub(crate) fn bind_home_disciple(actors:&mut [Actor;2],content:&Content){
+ let Some(id)=crate::original_training_descriptors::training_stage_id(true)else{return;};
+ if let Some(stage)=content.fights.iter().find(|s|s.id==id){bind_round(actors,stage);}
+}
+#[cfg(test)]
+mod home_disciple_alignment_tests{
+ use super::*;
+ #[test]fn home_rival_context_uses_existing_source_stage_in_both_roles(){
+  let content=Content::load();
+  let mut f=crate::core::Fight::default();
+  for a in &mut f.actors{a.damage_stats=Some(Stats::default());}
+  bind_home_disciple(&mut f.actors,&content);
+  let a=f.actors[0].damage_stats.as_ref().unwrap().alignment.expect("player binding");
+  let b=f.actors[1].damage_stats.as_ref().unwrap().alignment.expect("opponent binding");
+  assert_eq!(a.role(),crate::native_battle_context::Role::Player);
+  assert_eq!(b.role(),crate::native_battle_context::Role::Opponent);
+  assert!(crate::native_battle_context::delta(a,b,&[("WeaponDamage",40.,0.)],"BodyDefense",20.,10.).is_some());
+  assert!(crate::native_battle_context::delta(b,a,&[("WeaponDamage",40.,0.)],"BodyDefense",20.,10.).is_some());
+ }
+}
+'''
+def equipment(s):
+ return s+r'''
+/// Compare the fixed training gear against list.xml, not against a guessed
+/// model key. Existing armor/head dispatch continues to select the mesh.
+pub(crate) fn audit_disciple_visual_slots(a:&Actor){
+ for (id,slot) in [(&a.armor_id,"Armor"),(&a.helm_id,"Helm")]{
+  let source=crate::original_training_descriptors::disciple_source_item(id);
+  let matches=source.is_some_and(|r|r.attr("Type")==Some(slot)&&
+    item(id).is_some_and(|i|r.attr("Model")==Some(i.model.as_str())&&i.renderable)&&model(id).is_some());
+  if !matches{bevy::log::warn!("Original disciple visual slot unresolved: {} {}",slot,id);}
+ }
+}
+'''
+PATCH={"src/core.rs":core,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 def apply(root):
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}

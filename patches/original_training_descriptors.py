@@ -45,6 +45,16 @@ def extract(z):
         if base and base not in templates:raise ValueError("Missing source template "+base)
         node=templates.get(base) if base else None
     chain.reverse()
+    # Preserve the exact item types and model names, including BODY_KENJI.
+    # An authored Body item can also be an Armor slot; do not infer layers
+    # from ID prefixes or render an extra mesh without source slot evidence.
+    referenced=set()
+    for template in chain:
+        for child in template["children"]:
+            if child["tag"]=="Items":
+                referenced.update(r["attributes"]["Name"] for r in child["children"] if r["tag"]=="Item")
+    referenced.update(n.get("Name") for n in rival.iter("EquipItem") if n.get("Name"))
+    visual_items=[record(n) for n in items.iter("Item") if n.get("Name") in referenced]
     weapon_items={}
     for n in items.iter("Item"):
         if n.get("Type")=="Weapon" and n.get("Name"):
@@ -57,7 +67,7 @@ def extract(z):
     return {"stage_sha256":STAGES_SHA,"item_sha256":ITEMS_SHA,
             "zone":record(zones[0]),"battle_attributes":dict(battle.attrib),
             "fights":[record(f) for f in fights],"disciple_index":len(fights)-1,"disciple_templates":chain,
-            "explicit_weapon_references":refs,
+            "explicit_weapon_references":refs,"disciple_source_items":visual_items,
             "limitations":["Weapon references alone do not prove eligibility or RNG. Preserve rule order, attributes, and nested branches."]}
 
 def rust_string(s):
@@ -206,24 +216,30 @@ mod equipment_rules_tests{
 pub struct DiscipleTemplate{
  pub attrs:std::collections::BTreeMap<String,String>,
  pub items:Vec<String>,
- pub alignment:Vec<TrainingRule>,
+ pub alignment:Vec<TrainingRule>,pub perks:Vec<String>,
 }
 pub fn disciple_template()->Option<DiscipleTemplate>{
  let fight=source_training_fight(true)?;
  let warriors=fight.children.iter().find(|r|r.tag=="Warriors")?;
  let warrior=warriors.children.iter().find(|r|r.tag=="Warrior")?;
  if warrior.attr("Template")!=DISCIPLE_TEMPLATES.last()?.attr("Name"){return None;}
- let mut out=DiscipleTemplate{attrs:Default::default(),items:vec![],alignment:vec![]};
+ let mut out=DiscipleTemplate{attrs:Default::default(),items:vec![],alignment:vec![],perks:vec![]};
  for row in DISCIPLE_TEMPLATES.iter().chain(std::iter::once(warrior)){
   for &(k,v) in row.attributes{
    if !matches!(k,"Name"|"Template"){out.attrs.insert(k.into(),v.into());}
   }
   for child in row.children{
    match child.tag{
-    "Items"=>for item in child.children{
+    // Native template merge 0x32a2eb4 removes an existing child block
+    // before copying an explicitly present local Items, Perks or
+    // AttributesAlign node. Missing blocks retain inherited content.
+    "Items"=>{out.items.clear();for item in child.children{
      if item.tag=="Item"{out.items.push(item.attr("Name")?.into());}
-    },
-    "AttributesAlign"=>out.alignment.extend_from_slice(child.children),
+    }},
+    "Perks"=>{out.perks.clear();for perk in child.children{
+     if perk.tag=="Perk"{out.perks.push(perk.attr("Name")?.into());}
+    }},
+    "AttributesAlign"=>{out.alignment.clear();out.alignment.extend_from_slice(child.children);},
     _=>{},
    }
   }
@@ -264,6 +280,44 @@ mod template_tests{
   }
  }
 }
+
+/// Construct the existing Content stage key from the original fight Name.
+pub fn training_stage_id(disciple:bool)->Option<String>{
+ let fight=source_training_fight(disciple)?;
+ Some(format!("Punchbag|Training|{}",fight.attr("Name")?))
+}
+/// Exact list.xml item record, independent of the source ID prefix.
+pub fn disciple_source_item(id:&str)->Option<&'static TrainingRule>{
+ let mut matching=DISCIPLE_SOURCE_ITEMS.iter().filter(|n|n.attr("Name")==Some(id));
+ let item=matching.next()?;
+ if matching.next().is_some(){return None;}
+ Some(item)
+}
+#[cfg(test)]
+mod native_merge_tests{
+ use super::*;
+ #[test]fn local_alignment_block_replaces_inherited_deltas(){
+  let d=disciple_template().unwrap();
+  assert_eq!(d.alignment.len(),2);
+  assert_eq!(d.alignment[0].attr("Factor"),Some("0"));
+  assert_eq!(d.alignment[1].attr("Factor"),Some("1"));
+  assert_eq!(d.alignment[1].attr("Shift"),Some("-10"));
+  assert!(d.alignment.iter().all(|n|n.attr("Priority")==Some("1")));
+ }
+ #[test]fn inherited_perks_and_local_items_are_preserved(){
+  let d=disciple_template().unwrap();
+  assert_eq!(d.items,["Fists","BODY_KENJI","ARMOR_KENDO","HEAD_DISCIPLE","Skeleton"]);
+  assert_eq!(d.perks,["PERK_DOUBLE_SWEEP","PERK_DOUBLE_JUMP_KICK","PERK_TWO_FOOT_JUMP_KICK","PERK_ELBOW_STRIKE","PERK_BACK_FLIP_KICK"]);
+  for id in ["BODY_KENJI","HEAD_KENJI","ARMOR_SENSEI_KENDO"]{
+   let n=disciple_source_item(id).expect("original item record");
+   assert!(n.attr("Type").is_some());assert!(n.attr("Model").is_some());
+  }
+ }
+ #[test]fn exact_training_alignment_context_keys(){
+  assert_eq!(training_stage_id(false).as_deref(),Some("Punchbag|Training|1"));
+  assert_eq!(training_stage_id(true).as_deref(),Some("Punchbag|Training|2"));
+ }
+}
 '''
 def write(z,dest,src=None):
     data=extract(z)
@@ -273,5 +327,6 @@ def write(z,dest,src=None):
         text=RUST+"\npub static TRAINING_FIGHTS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["fights"])+"];\n"
         text+="pub static TRAINING_WEAPON_REFERENCES:&[(&str,&str,&str)]=&["+ ",".join("("+",".join(rust_string(r[k]) for k in ("rule","attribute","id"))+")" for r in data["explicit_weapon_references"])+"];\n"
         text+="pub static DISCIPLE_TEMPLATES:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["disciple_templates"])+"];\n"
+        text+="pub static DISCIPLE_SOURCE_ITEMS:&[TrainingRule]=&["+ ",\n".join(rust_node(n) for n in data["disciple_source_items"])+"];\n"
         Path(src).write_text(text,encoding="utf-8")
     return data

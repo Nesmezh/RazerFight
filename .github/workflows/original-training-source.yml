@@ -81,6 +81,18 @@ jobs:
                   for line in audio.splitlines():
                       if "snd_click_1" in line or "ui_feedback" in line:
                           print("RF_DOJO_CLICK_BINDING",line)
+              # Inspect actual compiled asset catalog model availability and
+              # the recovered alignment rules for the exact training stage.
+              ids=["BODY_KENJI","HEAD_DISCIPLE","ARMOR_KENDO","HEAD_KENJI","ARMOR_SENSEI_KENDO","Skeleton"]
+              items=json.loads(z.read("assets/equipment/items.json"))
+              geom=json.loads(z.read("assets/equipment/geometry.json"))
+              for id in ids:
+                  row=items.get(id)
+                  key=row.get("model") if row else None
+                  mesh=geom.get(key)
+                  print("RF_DISCIPLE_MODEL",json.dumps({"id":id,"record":row,"geometry":None if mesh is None else {k:len(v) for k,v in mesh.items() if isinstance(v,(list,dict))}},ensure_ascii=True))
+              alignment=json.loads(z.read("assets/data/battle_alignment_recovered.json"))
+              print("RF_DISCIPLE_ALIGNMENT",json.dumps([r for r in alignment["stages"] if r["id"]=="Punchbag|Training|2"],ensure_ascii=True))
               for name in wanted:
                   if name not in z.namelist():
                       print("RF_SOURCE_ABSENT",name);continue
