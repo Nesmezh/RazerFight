@@ -416,10 +416,43 @@ pub(crate) fn projectile_frame_world(key:&str,frame:usize,order:&[&str],
  }
  Some(out)
 }
+/// Reconstruct the verified parser order for a single concrete node list.
+/// 0x31fda78 walks XML children forward; 0x31fde38 stores Count at
+/// node+0x54 before appending, and 0x34806ec reads that list by index.
+/// Additional macro-only models do not supply authored animation nodes.
+/// Cross-model concrete-node assembly is not recovered: reject it rather
+/// than concatenate item slots or guess an order from frame length.
+/// The caller still has to resolve the actual CreatePlayer model selection.
+fn projectile_single_node_order(model_keys:&[&str])->Option<Vec<&'static str>>{
+ let db=source_projectile_geometry();
+ let mut selected=None;
+ let mut seen=BTreeMap::new();
+ for &key in model_keys{
+  if seen.insert(key,()).is_some(){return None;}
+  let model=db.models.get(key)?;
+  let mut order=Vec::new();
+  let mut names=BTreeMap::new();
+  for node in &model.nodes{
+   match node.attributes.get("Type")?.as_str(){
+    "Node"=>{
+     if node.name.is_empty()||names.insert(node.name.as_str(),()).is_some(){return None;}
+     order.push(node.name.as_str());
+    }
+    "MacroNode"=>{},
+    _=>return None,
+   }
+  }
+  if !order.is_empty(){
+   if selected.is_some(){return None;}
+   selected=Some(order);
+  }
+ }
+ selected
+}
 /// Bridge the original 0x34806ec node-consumption kernel to the
-/// selected child models. The producer MUST supply the native ordered
-/// node list, already-resolved working sample, flags and offsets. XML
-/// order and raw frame count alone are not a proof of native order.
+/// selected child models. The producer supplies the actual model selection,
+/// resolved working sample, flags and offsets. The one-concrete-list case
+/// is checked against the APK-verified parser order, not a set of names.
 fn projectile_controller_world(model_keys:&[&str],order:&[&str],
  nodes:&mut [crate::original_absolute_pose::Node],sample:&[Vec3],
  model_flag3c:bool,accumulated:&mut Vec3,offset100:Vec3,multiplier:i32)
@@ -428,16 +461,8 @@ fn projectile_controller_world(model_keys:&[&str],order:&[&str],
   order.len()!=sample.len()||multiplier<=0||!accumulated.is_finite()||
   !offset100.is_finite()||sample.iter().any(|p|!p.is_finite())||
   nodes.iter().any(|n|!n.current.is_finite()||!n.previous.is_finite()){return None;}
- let db=source_projectile_geometry();
- let mut declared=BTreeMap::new();
- for key in model_keys{
-  for node in &db.models.get(*key)?.nodes{
-   if node.attributes.get("Type").map(String::as_str)==Some("Node")&&
-    declared.insert(node.name.as_str(),()).is_some(){return None;}
-  }
- }
- if declared.len()!=order.len(){return None;}
- for name in order{declared.remove(*name)?;}
+ let native_order=projectile_single_node_order(model_keys)?;
+ if native_order.as_slice()!=order{return None;}
  // Consume a copy first so rejection never partially updates the pose.
  let mut next=nodes.to_vec();let mut offset=*accumulated;
  crate::original_absolute_pose::consume(&mut next,sample,model_flag3c,
@@ -527,8 +552,11 @@ mod projectile_source_geometry_tests{
   use crate::original_absolute_pose::Node;
   let db=source_projectile_geometry();
   let skeleton="mdl_skeleton_magic|5a2d04bc5005b4620040d931526e0a740843927c7f71afaf8a602c35508a663d";
-  // XML order is only a TEST fixture here. No production order is inferred.
-  let order=db.models[skeleton].nodes.iter().map(|n|n.name.as_str()).collect::<Vec<_>>();
+  let order=projectile_single_node_order(&[skeleton]).unwrap();
+  assert_eq!(order,db.models[skeleton].nodes.iter().map(|n|n.name.as_str()).collect::<Vec<_>>());
+  assert!(projectile_single_node_order(&[]).is_none());
+  assert!(projectile_single_node_order(&[skeleton,skeleton]).is_none());
+  assert!(projectile_single_node_order(&["unknown-model"]).is_none());
   let key="fireball_start|70e13d8fccc8bd5a52a7d9b83e34b9a69462148317e11a01b173c7d35a639216";
   let sample=source_projectile_frame(key,0).unwrap().into_iter().map(Vec3::from_array).collect::<Vec<_>>();
   let mut nodes=vec![Node{current:Vec3::ZERO,previous:Vec3::ZERO,flag_a9:false,applied:false};order.len()];
@@ -536,6 +564,11 @@ mod projectile_source_geometry_tests{
   let old=nodes.clone();let mut offset=Vec3::ZERO;
   let mut bad=order.clone();bad[1]=bad[0];
   assert!(projectile_controller_world(&[skeleton],&bad,&mut nodes,&sample,true,&mut offset,Vec3::X,2).is_none());
+  assert_eq!(nodes,old);assert_eq!(offset,Vec3::ZERO);
+  // A permutation has the same members and length, but would apply
+  // native animation samples to the wrong nodes. Reject transactionally.
+  let mut permuted=order.clone();permuted.swap(0,1);
+  assert!(projectile_controller_world(&[skeleton],&permuted,&mut nodes,&sample,true,&mut offset,Vec3::X,2).is_none());
   assert_eq!(nodes,old);assert_eq!(offset,Vec3::ZERO);
   let live=projectile_controller_world(&[skeleton],&order,&mut nodes,&sample,true,&mut offset,Vec3::X,2).unwrap();
   assert_eq!(offset,Vec3::X*0.5);assert_eq!(nodes[0],old[0]);
