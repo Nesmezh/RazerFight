@@ -3834,6 +3834,66 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert!(crate::combat_timing::window(&a,&lib).is_some());
   }
  }
+ #[test]fn equipped_titan_low_kick_is_selected_from_physical_tap_and_keeps_source_identity(){
+  use crate::assets::ClipDb;
+  use crate::original_key_buffer::{NativeKeyHistory,DownKickCandidate,DownKickSelection};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let catalog=crate::content::Content::load();
+  let item=catalog.items.iter().find(|i|i.kind=="Weapon"&&
+    i.attrs.get("SubType").is_some_and(|s|s=="TitanGiantSword")&&
+    crate::equipment::item(&i.id).is_some_and(|e|e.subtype=="TitanGiantSword"))
+    .expect("original TitanGiantSword equipment");
+  for sign in [1.,-1.]{
+   let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+   let mut b=Actor::new(sign*400.,-sign,crate::inventory::Weapon::Fists);
+   crate::equipment::equip(&mut a,item.id.clone(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+   crate::equipment::equip(&mut b,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+   a.source_skeleton_compatible=Some(true);b.source_skeleton_compatible=Some(true);
+   assert!(a.weapon.armed(),"equipped {}",item.id);
+   assert_eq!(source_titan_giant_sword(&a),Some(true));
+   for actor in [&mut a,&mut b]{
+    for _ in 0..3{
+     animate(actor,Move::Idle,&lib);physics::prepare_event_step(actor,&lib);
+     physics::advance(actor,true,&lib);physics::capture(actor,&lib);
+    }
+   }
+   let mut history=NativeKeyHistory::default();
+   history.press_event(5);let first=history.press_event(10).unwrap();
+   let mut ready=false;
+   for _ in 0..180{
+    if source_player_advanced_candidates(&first,&a,Some(&b),Some(true)).is_some()&&
+       crate::combat_timing::may_change_free_move(&a,Move::TitanLowKick){ready=true;break;}
+    animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+   }
+   assert!(ready,"no verified equipped idle state: {} facing {sign}",item.id);
+   let mut c=Controls::default();c.down=true;c.kick=true;
+   c.native_advanced_events.push(first.clone());
+   let action=player_control_action(&mut c,&a,Some(&b),Some(true),&lib);
+   assert_eq!(source_live_down_kick_selection(&c,&a,&b,Some(true),&lib),
+     DownKickSelection::Unique(DownKickCandidate::TitanLowKick));
+   assert_eq!(action,Move::TitanLowKick,"equipped {} facing {sign}",item.id);
+   assert!(c.native_advanced_events.is_empty());
+   assert_ne!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),Move::TitanLowKick);
+   animate(&mut a,action,&lib);
+   assert_eq!(a.anim.action,Move::TitanLowKick);
+   assert_eq!(a.clip(),"titan_low_kick");
+   assert_eq!(physics::source_move(&a),Some("TitanLowKick"));
+   assert!(a.anim.source_clock().is_some(),"original clock");
+   assert_eq!(physics::attacks(&a)[0].attack_id,"15");
+   // Active equipment, not the retained item ID, determines future entry.
+   // Preserve the already selected source identity when the weapon drops.
+   a.weapon=crate::inventory::Weapon::Fists;
+   assert_eq!(source_titan_giant_sword(&a),Some(false));
+   assert_eq!(a.clip(),"titan_low_kick");
+   assert_eq!(physics::source_move(&a),Some("TitanLowKick"));
+   assert_eq!(physics::attacks(&a)[0].attack_id,"15");
+   a.anim.set(Move::Idle);
+   assert_eq!(source_player_titan_low_kick(&c,&a,&lib),None);
+  }
+ }
  #[test]fn distinct_titan_low_kick_uses_original_clip_and_attack_interval(){
   use crate::assets::ClipDb;
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
