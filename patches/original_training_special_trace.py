@@ -1,5 +1,5 @@
 """Reverse direct branch evidence for original projectile and magic hit paths."""
-import bisect, collections, re
+import bisect, collections, json, re
 
 ROOTS={0x3124d28,0x306d380,0x339becc,0x339c008,0x311637c,0x3470624}
 INTEREST=re.compile(r"throw(?:ing|able)?|projectile|magic|childmodel|child_model|punch.?bag|dojo|disciple",re.I)
@@ -428,7 +428,6 @@ def special_trace(n,methods):
         print("DOJO_PROJECTILE_INTERPOLATOR_CALL",__import__("json").dumps(row,ensure_ascii=True),flush=True)
     rotation_constant={"address":"0xc66cd8","bytes":rotation_raw.hex(),
         "float32":struct.unpack("<f",rotation_raw)[0]}
-    import json
     print("DOJO_PROJECTILE_ROTATION_CONSTANT",json.dumps(rotation_constant,allow_nan=False),flush=True)
     for row in ordered_callers:
         print("DOJO_PROJECTILE_ORDER_CALLER",json.dumps(row,ensure_ascii=True),flush=True)
