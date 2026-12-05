@@ -472,6 +472,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_throw_raw_frames.py" --disciple
+      - name: Import disciple runtime point clips and original root motion
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_disciple_runtime_clips.py"
       - name: Recover absolute native source poses and buffer consumption
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}

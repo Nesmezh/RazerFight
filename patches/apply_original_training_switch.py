@@ -271,6 +271,31 @@ pub(crate) fn update_training_toggle(
 '''
  return s
 
+def assets(s):
+ return s+r'''
+#[cfg(test)]
+mod original_disciple_runtime_clip_tests{
+ use super::*;
+ #[test]fn all_five_source_clips_are_present_in_runtime_catalogue(){
+  let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  for key in ["double_sweep","double_jump_kick","two_foot_jump_kick","elbow_strike","back_flip_kick"]{
+   let clip=&db.clips[key];
+   assert_eq!(clip.fps,30.);
+   assert_eq!(Some(clip.frames.len()),crate::original_absolute_pose::frame_count(key));
+   for (i,f) in clip.frames.iter().enumerate(){
+    let (_,raw)=crate::original_absolute_pose::raw_frame(key,i).unwrap();
+    assert_eq!(f.points.len(),raw.len());
+    for (p,r) in f.points.iter().zip(&raw){
+     assert!((p[0]-(r.x-raw[18].x)).abs()<0.001);
+     // Native loader flips Y; the legacy runtime point table retains
+     // the authored sign. Both must refer to the same original node.
+     assert!((p[1]+r.y).abs()<0.001);
+    }
+   }
+  }
+ }
+}
+'''
 def lib(s):
  return rep(s,"        .run();","        .add_systems(Update, original_dojo::update_training_toggle.after(menu_preview::render_home_bag))\n        .run();")
 def enchant(s):
@@ -320,7 +345,7 @@ pub(crate) fn audit_disciple_visual_slots(a:&Actor){
  }
 }
 '''
-PATCH={"src/core.rs":core,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
+PATCH={"src/core.rs":core,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 def apply(root):
  write_toggle(root)
  out={name:fn((root/name).read_text(encoding="utf-8")) for name,fn in PATCH.items()}

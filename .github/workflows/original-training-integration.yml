@@ -6,7 +6,7 @@ on:
   # Explicit one-shot milestone request; ordinary source pushes do not build APKs.
   push:
     branches: [preview39-original-map]
-    paths: ['.github/workflows/original-training-integration.yml', 'patches/apply_original_training_home.py', 'patches/apply_original_training_bag.py', 'patches/apply_original_training_switch.py', 'patches/apply_native_throw_raw_frames.py', 'patches/verify_original_disciple_absolute.py']
+    paths: ['.github/workflows/original-training-integration.yml', 'patches/apply_original_training_home.py', 'patches/apply_original_training_bag.py', 'patches/apply_original_training_switch.py', 'patches/apply_native_throw_raw_frames.py', 'patches/verify_original_disciple_absolute.py', 'patches/apply_original_disciple_runtime_clips.py']
   workflow_dispatch:
     inputs:
       release_tag:
@@ -425,6 +425,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_native_throw_raw_frames.py" --disciple
+      - name: Import disciple runtime point clips and original root motion
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_original_disciple_runtime_clips.py"
       - name: Recover absolute native source poses and buffer consumption
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
