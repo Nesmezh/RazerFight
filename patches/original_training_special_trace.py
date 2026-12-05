@@ -219,6 +219,12 @@ def special_trace(n,methods):
         0x349b1bc:"native working frame selector",
         0x2fd6428:"native interpolation capacity setup",
         0x2fd63bc:"native three-frame interpolation producer",
+        0x2fd6198:"actual interpolation sample generation tail",
+        0x2fa7210:"pair preparation before three-frame generation",
+        0x31fde38:"XML model loader ordered-list construction candidate",
+        0x31fd150:"model finalization ordered-list construction candidate",
+        0x3549e64:"alternate model parser ordered-list construction candidate",
+        0x347cda0:"animation controller model assignment candidate",
         0x2fa66b4:"special offset node position decode",
         0x2fa625c:"special offset node position encode",
     }
@@ -241,6 +247,11 @@ def special_trace(n,methods):
         0x3480a34:0x2fa66b4,0x3480a4c:0x33f096c,
         0x3480a64:0x3e1f150,0x3480a94:0x2fa625c,
         0x3480aa4:0x3321460,
+        # Verified by the completed APK audit 47519440163.
+        0x2fd63e4:0x2fa7210,0x2fd63fc:0x2fa7210,
+        0x2fd6420:0x2fd6198,0x31fd1cc:0x32b6434,
+        0x31fe3a4:0x32b6434,0x31fe598:0x32b6434,
+        0x3549ef4:0x32b6434,0x347ce10:0x32b6434,
     }
     verified_handoff=[]
     for pc,target in handoff_edges.items():
@@ -296,6 +307,9 @@ def special_trace(n,methods):
         0x347d164:"f83e6b6776c2c42abc94e85f585f0ba374da2a4c7d5674788fa358c46c201041",
         0x32b6434:"39dbaa7a2463c3b0f1edd00dd3a1df26d3e0676707ed5727f29d04815c27d414",
         0x348092c:"8ffe9cf217adca37a5e35a0412e5c21f16cb8448adb9e9514609a350bfc1bc16",
+        0x2fd63bc:"766f943fe6e351921cdf27dbcc94d6d88ccebadc082ab0d20f843df62a16e729",
+        0x349b1bc:"95b74afdaa03b61962db966f9fd7122411633d693502f1091d09e79e204672da",
+        0x347d140:"026abebb6b52883d7f4ba0672f0b267099aef3aefe81a24bdff88aea997374cb",
     }
     by_address={int(row["address"],16):row for row in handoff_regions}
     for address,digest in handoff_pins.items():
@@ -328,6 +342,22 @@ def special_trace(n,methods):
     # Record the bytes, not a guessed degrees-to-radians constant.
     import struct
     rotation_raw=n.read(0xc66cd8,4,False)
+    if rotation_raw.hex()!="35fa8e3c":
+        raise ValueError("projectile rotation constant changed")
+    # Recover the exact parser call contexts even beyond the capped root
+    # window, and expose every direct call from the two interpolation kernels.
+    # This is static provenance; it does not resolve indirect execution.
+    producer_sites=[]
+    for address in (0x2fd6198,0x2fa7210):
+        for call in by_address[address]["calls"]:
+            pc=int(call["pc"],16)
+            i=bisect.bisect_right(starts,pc)
+            lo=max(address,pc-0x40)
+            hi=min(pc+0x24,starts[i] if i<len(starts) else pc+0x24)
+            producer_sites.append({"owner":hex(address),"call":call,
+                "context":n.region(lo,"interpolation producer callsite",hi-lo)})
+    for row in producer_sites:
+        print("DOJO_PROJECTILE_INTERPOLATOR_CALL",__import__("json").dumps(row,ensure_ascii=True),flush=True)
     rotation_constant={"address":"0xc66cd8","bytes":rotation_raw.hex(),
         "float32":struct.unpack("<f",rotation_raw)[0]}
     import json
@@ -359,5 +389,6 @@ def special_trace(n,methods):
     return {"projectile_animation":{"roots":animation_regions,"calls":animation_calls,"caller_regions":animation_callers,"exact_call_sites":animation_sites,
         "handoff_regions":handoff_regions,"verified_handoff_edges":verified_handoff,
         "ordered_node_list_callers":ordered_callers,"rotation_constant":rotation_constant,
+        "interpolation_producer_sites":producer_sites,
         "limitations":["Native ordered node list, child-specific dispatch and active interval must be resolved from actual callers; candidate windows are not proof of execution."]},"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"edge_parser":edge_parser,"producer_regions":producer_regions,"producer_callers":producer_callers,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
         "Direct branches only. Indirect dispatch, special target eligibility and event execution remain unproven."]}

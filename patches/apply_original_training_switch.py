@@ -284,6 +284,37 @@ pub(crate) fn source_projectile_working_frames(
  if mirror{crate::original_absolute_pose::mirror_working(&mut frames,flag18);}
  Some(frames)
 }
+/// Exact interval input selection at FOEDLNHCMNF 0x347cf8c..0x347d060
+/// (APK audit 47519440163). If either requested endpoint is -1,
+/// both endpoints are replaced by current70 and current70+1.
+/// Working list indices are start, end, end+1, in that order.
+/// This prepares the producer inputs, not its yet-unported interpolation.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub(crate) struct ProjectileIntervalInput{
+ pub frames:[usize;3],pub limit144:i32,pub capacity:usize,
+}
+impl ProjectileIntervalInput{
+ pub(crate) fn resolve(start:i32,end:i32,current70:i32,working_len:usize,
+  divisor:i32,interpolation_count:i32)->Option<Self>{
+  let (start,end)=if start == -1 || end == -1{
+   (current70,current70.checked_add(1)?)
+  }else{(start,end)};
+  if divisor<=0||interpolation_count<0{return None;}
+  let frames=[usize::try_from(start).ok()?,usize::try_from(end).ok()?,
+   usize::try_from(end.checked_add(1)?).ok()?];
+  if frames.iter().any(|&i|i>=working_len){return None;}
+  let capacity=usize::try_from(divisor.checked_mul(interpolation_count.checked_add(1)?)?).ok()?;
+  Some(Self{frames,limit144:divisor,capacity})
+ }
+ pub(crate) fn select<'a>(&self,working:&'a [Vec<Vec3>])->Option<[&'a [Vec3];3]>{
+  let a=working.get(self.frames[0])?.as_slice();
+  let b=working.get(self.frames[1])?.as_slice();
+  let c=working.get(self.frames[2])?.as_slice();
+  if a.is_empty()||a.len()!=b.len()||a.len()!=c.len()||
+   [a,b,c].into_iter().flatten().any(|p|!p.is_finite()){return None;}
+  Some([a,b,c])
+ }
+}
 /// Native node-major sample cursor (FOEDLNHCMNF.AAIAGBNNNKK,
 /// 0x3480898..0x348091c, verified by training audit 47516362924).
 /// The rows are the producer's interpolated buffer at +0x138, NOT
@@ -492,6 +523,20 @@ mod projectile_source_geometry_tests{
   // A missing parent item must never fall back to another weapon.
   assert!(source_projectile_child_models("RangedShurikenPlayer",0,|_|None).is_none());
   let _=called;
+ }
+ #[test]fn projectile_native_interval_selects_original_three_working_frames(){
+  let input=ProjectileIntervalInput::resolve(-1,4,1,6,3,2).unwrap();
+  assert_eq!(input,ProjectileIntervalInput{frames:[1,2,3],limit144:3,capacity:9});
+  assert_eq!(ProjectileIntervalInput::resolve(4,-1,1,6,3,2),Some(input));
+  assert_eq!(ProjectileIntervalInput::resolve(0,4,1,6,3,0).unwrap().frames,[0,4,5]);
+  let working=(0..6).map(|i|vec![Vec3::splat(i as f32)]).collect::<Vec<_>>();
+  assert_eq!(input.select(&working).unwrap().map(|f|f[0]),[Vec3::ONE,Vec3::splat(2.),Vec3::splat(3.)]);
+  assert!(ProjectileIntervalInput::resolve(0,5,1,6,3,2).is_none());
+  assert!(ProjectileIntervalInput::resolve(-2,1,0,6,3,2).is_none());
+  assert!(ProjectileIntervalInput::resolve(0,1,0,6,0,2).is_none());
+  assert!(ProjectileIntervalInput::resolve(0,1,0,6,i32::MAX,1).is_none());
+  let mut ragged=working.clone();ragged[2].clear();
+  assert!(input.select(&ragged).is_none());
  }
  #[test]fn projectile_native_cursor_preserves_integer_stride_and_completion(){
   let c=|i,l|ProjectileSampleCursor{index140:i,limit144:l,complete33:false};
