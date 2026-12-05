@@ -1681,7 +1681,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
@@ -1694,6 +1694,12 @@ def flip_input(s):
       }else{c.stick_signals.drag(sector)};
       feed_stick_history(&mut c.stick_history,signals);
       if let Some(entry)=crate::original_stick::entered(signals).filter(|_|!c.punch&&!c.kick){
+        // Keep the physical sector and sequence evidence until the fixed
+        // tick, where the actual fighter facing and wall position are known.
+        let double=entry.horizontal()&&c.stick_history.recent()==[entry as u8,entry as u8];
+        if matches!(entry,Sector::UpLeft|Sector::UpRight)||double{
+          c.wall_tap=Some((entry,double));
+        }
         if let Some(action)=source_horizontal_double(&c.stick_history,entry,fight.actors[0].facing,
            fight.actors[0].armor_id=="BODY_GATEKEEPER"){
           c.roll_tap=Some(action);
@@ -2528,11 +2534,60 @@ def horizontal_dash_core(s):
 /// full original template interruption predicates are separate stages.
 fn player_control_action(c:&mut Controls,a:&Actor,lib:&Library)->Move{
  let desired=c.action(a.facing);
+ let tap=c.wall_tap.take();
+ if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged{
+  if let Some((sector,double))=tap{
+   if let Some(gesture)=relative_wall_gesture(sector,double,a.facing){
+    if let Some(action)=source_wall_action(a,lib,gesture){return action}
+   }
+  }
+ }
  if desired.horizontal_dash_name().is_none(){return desired;}
  if horizontal_dash_allowed(a,desired,lib){return desired;}
  // Rejected double gesture must not disable ordinary held movement.
  let pending=c.roll_tap.take();let fallback=c.action(a.facing);c.roll_tap=pending;
  fallback
+}
+/// Physical joystick directions are evaluated relative to the facing on
+/// the simulation tick, not to the render-time side of the screen.
+fn relative_wall_gesture(sector:crate::original_stick::Sector,double:bool,facing:f32)
+ ->Option<crate::original_wall_moves::Gesture>{
+ use crate::original_stick::Sector::*;
+ use crate::original_wall_moves::Gesture::*;
+ match (sector,facing,double){
+  (UpLeft,1.,_)|(UpRight,-1.,_)=>Some(UpBackTap),
+  (Left,1.,true)|(Right,-1.,true)=>Some(BackBackTap),
+  _=>None,
+ }
+}
+fn unique_wall_move(distance:f32,gatekeeper:bool,pvp:bool,gesture:crate::original_wall_moves::Gesture)->Option<Move>{
+ let rows=crate::original_wall_moves::candidates(distance,gatekeeper,pvp,gesture);
+ // Equal-priority shared endpoints are intentionally unresolved until
+ // the native selector's tie comparison has been recovered.
+ let priority=rows.iter().map(|r|r.priority).max()?;
+ let mut best=rows.into_iter().filter(|r|r.priority==priority);
+ let row=best.next()?;
+ if best.next().is_some(){return None}
+ Move::WALL_MOVES.into_iter().find(|m|m.wall_name()==Some(row.name.as_str()))
+}
+fn source_wall_action(a:&Actor,lib:&Library,gesture:crate::original_wall_moves::Gesture)->Option<Move>{
+ // Only the existing offline standard-skeleton free-move dispatcher
+ // is admitted here. Do not invent a FightPVP mode or general interrupt.
+ if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
+  physics::recovering(a)||crate::boss191::titan(a)||a.reaction.is_some()||
+  a.status.native_mod_namespace.exists(crate::original_mod_namespace::TITAN_NAMESPACE,"MOD_NO_MOVE"){
+  return None
+ }
+ let index=crate::original_transition_xml::standard_node("NHeel_1")?;
+ let pose=physics::current_world(a,lib);
+ let (left,right)=physics::native_pair_alignment_bounds(a);
+ let distance=backward_wall_distance(pose.get(index)?.x,left,right,a.facing)?;
+ let action=unique_wall_move(distance,a.armor_id=="BODY_GATEKEEPER",false,gesture)?;
+ if !crate::combat_timing::may_change_free_move(a,action){return None}
+ // Do not admit a source movement until its real clip is available.
+ let rule=action.wall_rule()?;
+ if !lib.db.clips.contains_key(rule.clip.as_str()){return None}
+ Some(action)
 }
 fn horizontal_dash_allowed(a:&Actor,desired:Move,lib:&Library)->bool{
  if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
@@ -2553,6 +2608,32 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
 }
 #[cfg(test)]mod source_horizontal_dash_tests{
  use super::*;
+ #[test]fn source_wall_gestures_are_player_relative_and_require_double_entry(){
+  use crate::original_stick::Sector::*;
+  use crate::original_wall_moves::Gesture::*;
+  for (facing,back,up_back,forward,up_forward) in [(1.,Left,UpLeft,Right,UpRight),(-1.,Right,UpRight,Left,UpLeft)]{
+   assert_eq!(relative_wall_gesture(up_back,false,facing),Some(UpBackTap));
+   assert_eq!(relative_wall_gesture(back,true,facing),Some(BackBackTap));
+   assert_eq!(relative_wall_gesture(back,false,facing),None);
+   assert_eq!(relative_wall_gesture(forward,true,facing),None);
+   assert_eq!(relative_wall_gesture(up_forward,false,facing),None);
+  }
+  assert_eq!(relative_wall_gesture(Left,true,0.),None);
+ }
+ #[test]fn source_wall_selection_respects_armor_mode_and_unresolved_endpoints(){
+  use crate::original_wall_moves::Gesture::*;
+  for g in [UpBackTap,BackBackTap]{
+   for (d,m) in [(50.,Move::WallJump50),(125.,Move::WallJump100),(200.,Move::WallJump200),(250.,Move::WallJump250)]{
+    assert_eq!(unique_wall_move(d,false,false,g),Some(m));
+   }
+   assert_eq!(unique_wall_move(50.,true,false,g),Some(Move::WallDashForward50));
+   assert_eq!(unique_wall_move(125.,true,false,g),Some(Move::WallDashForward100));
+   assert_eq!(unique_wall_move(200.,true,true,g),Some(Move::WallJump200Pvp));
+   for d in [100.,150.,230.,301.]{assert_eq!(unique_wall_move(d,false,false,g),None);}
+   assert_eq!(unique_wall_move(100.,true,false,g),None);
+   assert_eq!(unique_wall_move(200.,true,false,g),None);
+  }
+ }
  #[test]fn original_back_wall_distance_both_facings(){
   assert_eq!(backward_wall_distance(-249.,-300.,300.,1.),Some(51.));
   assert_eq!(backward_wall_distance(249.,-300.,300.,-1.),Some(51.));
@@ -3665,7 +3746,7 @@ def apply(root):
  # consumer in bag practice and two-fighter combat, never in render input.
  # These two existing tap-consumption points are mutually exclusive.
  assert out["src/core.rs"].count("c.roll_tap=None;")==2
- out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;let _=c.stick_history.advance();")
+ out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;let _=c.stick_history.advance();")
  out["src/physics.rs"]=wall_intervals_physics(wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))))
  out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
