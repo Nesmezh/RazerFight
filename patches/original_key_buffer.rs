@@ -545,6 +545,46 @@ pub fn native_first_matching_score<T>(
     }
     Some(0.0)
 }
+/// Verified arithmetic prefix of 0x2ffb6d8. Fields are named by
+/// original offsets until their metadata and source values are recovered.
+/// The original context has four floats, three signed ints, another
+/// float, a signed int and a final float. Coefficients are decoded f32.
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub struct NativeScoreFeatures{
+    pub f10:f32,pub f14:f32,pub f18:f32,pub f1c:f32,
+    pub i20:i32,pub i28:i32,pub i24:i32,pub f30:f32,
+    pub i34:i32,pub f38:f32,
+}
+pub fn native_score_base(f:NativeScoreFeatures,c:[f32;10],bias:f32)->f32{
+    let mut value=f.f10*c[0]+f.f14*c[1];
+    value+=(1.0-f.f18)*c[2];
+    value+=(1.0-f.f1c)*c[3];
+    value+=f.i20 as f32*c[4];
+    value+=f.i28 as f32*c[5];
+    value+=f.i24 as f32*c[6];
+    value+=f.f30*c[7];
+    value+=f.i34 as f32*c[8];
+    value+=f.f38*c[9];
+    value+bias
+}
+/// Mode 1 at 0x2ffb23c, using decoded coefficients at +0x10,
+/// +0xec and +0x100. ARM FMIN propagates NaN, unlike f32::min.
+pub fn native_score_mode_one(value:f32,center:f32,positive:f32,negative:f32)->f32{
+    let (magnitude,end)=if value<0.0{(-value,negative)}else{(value,positive)};
+    let t=if magnitude.is_nan(){magnitude}else{magnitude.min(1.0)};
+    center+t*(end-center)
+}
+/// Mode 0 at 0x2ffb12c. The external unary function at 0x3e1f1b0
+/// has not yet been identified; require its result from native evidence.
+pub fn native_score_mode_zero(value:f32,center:f32,positive:f32,negative:f32,
+    unary:impl FnOnce(f32)->Option<f32>)->Option<f32>{
+    let (arg,end)=if value<0.0{(value,negative)}else{(-value,positive)};
+    Some(end+unary(arg)?*(center-end))
+}
+/// Exact multiplication at 0x1d27058. This is not a replacement RNG.
+pub fn native_scale_weight_draw(total:f32,source_draw:f32)->f32{
+    source_draw*total
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
     // All five XML priorities are positive. The verified group shape
     // can replace max/filter without assuming the final random choice
@@ -601,6 +641,34 @@ mod down_kick_predicate_tests{
             assert!(!path.route().interval_end_queue);
         }
         assert_eq!(IntervalEnd.route(),NativeEventRoute{code:13,event_flag:false,interval_end_queue:true});
+    }
+    #[test]fn native_score_base_preserves_feature_order_and_complements(){
+        let f=NativeScoreFeatures{f10:2.0,f14:3.0,f18:0.25,f1c:0.5,
+            i20:4,i28:5,i24:6,f30:7.0,i34:8,f38:9.0};
+        let expected=[2.0,3.0,0.75,0.5,4.0,5.0,6.0,7.0,8.0,9.0];
+        for i in 0..10{
+            let mut c=[0.0;10];c[i]=1.0;
+            assert_eq!(native_score_base(f,c,0.0),expected[i]);
+        }
+        assert_eq!(native_score_base(f,[1.0;10],2.0),47.25);
+    }
+    #[test]fn native_score_mode_one_saturates_both_sides(){
+        assert_eq!(native_score_mode_one(0.0,4.0,8.0,2.0),4.0);
+        assert_eq!(native_score_mode_one(0.5,4.0,8.0,2.0),6.0);
+        assert_eq!(native_score_mode_one(-0.5,4.0,8.0,2.0),3.0);
+        assert_eq!(native_score_mode_one(2.0,4.0,8.0,2.0),8.0);
+        assert_eq!(native_score_mode_one(-2.0,4.0,8.0,2.0),2.0);
+        assert!(native_score_mode_one(f32::NAN,4.0,8.0,2.0).is_nan());
+    }
+    #[test]fn native_score_mode_zero_requires_original_unary_result(){
+        assert_eq!(native_score_mode_zero(-0.5,4.0,8.0,2.0,|x|{assert_eq!(x,-0.5);Some(0.25)}),Some(2.5));
+        assert_eq!(native_score_mode_zero(0.5,4.0,8.0,2.0,|x|{assert_eq!(x,-0.5);Some(0.25)}),Some(7.0));
+        assert_eq!(native_score_mode_zero(0.5,4.0,8.0,2.0,|_|None),None);
+    }
+    #[test]fn native_weight_draw_scales_without_clamping(){
+        assert_eq!(native_scale_weight_draw(6.0,0.25),1.5);
+        assert_eq!(native_scale_weight_draw(6.0,1.0),6.0);
+        assert_eq!(native_scale_weight_draw(6.0,1.5),9.0);
     }
     #[test]fn native_score_rule_returns_first_matching_weight_only(){
         let rules=[("a",2_f32),("b",3_f32),("",5_f32)];
