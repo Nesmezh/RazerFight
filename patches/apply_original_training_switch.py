@@ -3917,6 +3917,8 @@ pub(crate) struct SourceWeaponTemplateProbe{
  // Native reader input lists, separate from runtime admission.
  merged_blocks:Option<WeaponMergedBlocks>,
  pub(crate) merged_conditions:Option<bool>,
+ // Diagnostic only until original lock registration/execution is bound.
+ pub(crate) merged_locks:Option<bool>,
  pub(crate) merged_key_event:Option<bool>,
  pub(crate) inheritance_pending:bool,
 }
@@ -4236,11 +4238,12 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
   };
   let merged_blocks=weapon_merged_blocks(table,row);
   let merged_conditions=merged_blocks.as_ref().and_then(|b|weapon_merged_condition_probe(&b.conditions,event,facing,leaf));
+  let merged_locks=merged_blocks.as_ref().and_then(|b|weapon_merged_condition_probe(&b.locks,event,facing,lock));
   let merged_key_event=merged_blocks.as_ref().and_then(|b|weapon_merged_key_event_probe(&b.events,event));
   // Keep the original ranking admission conservative until the lock
   // registration path, event virtual checks and other templates are bound.
   SourceWeaponTemplateProbe{direct_order:row.order,declarations,unresolved_templates,
-   priority,no_animation,direct_admission,merged_blocks,merged_conditions,merged_key_event,inheritance_pending}
+   priority,no_animation,direct_admission,merged_blocks,merged_conditions,merged_locks,merged_key_event,inheritance_pending}
  }).collect())
 }
 fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent,lib:Option<&Library>)->Option<Vec<SourceWeaponTemplateProbe>>{
@@ -4901,10 +4904,36 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   custom.attrs.insert("Unverified".into(),"1".into());
   assert_eq!(weapon_merged_key_event_probe(&[custom],&event),None);
  }
+ #[test]fn merged_lock_probe_preserves_equipment_and_perk_unknowns_without_promoting_rows(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  let table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Test":[{"order":0,"name":"Test","templates":["A"],"attrs":{"Name":"Test"},"child_tags":["Events"],"blocks":[{"tag":"Events","attrs":{},"children":[{"tag":"KeyPressed","attrs":{},"children":[]}]}]}]},
+   "templates":{"A":[{"order":1,"name":"A","templates":[],"attrs":{"Name":"A"},"child_tags":["Locks"],"blocks":[{"tag":"Locks","attrs":{},"children":[
+    {"tag":"Item","attrs":{"Type":"Skeleton","SubType":"Skeleton"},"children":[]},
+    {"tag":"Perk","attrs":{"Name":"PERK_DOUBLE_SWEEP"},"children":[]}
+   ]}]}]}
+  })).unwrap();
+  let mut h=NativeKeyHistory::default();
+  let event=h.press_event(9).unwrap();
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let probe=|actor:&Actor|source_weapon_template_probes(&table,"Test",&event,1,&|_|None,&|n|weapon_lock_condition(n,actor)).unwrap().remove(0);
+  assert_eq!(probe(&a).merged_locks,None);
+  a.source_skeleton_compatible=Some(true);
+  assert_eq!(probe(&a).merged_locks,Some(false));
+  a.source_move_perks.push("PERK_DOUBLE_SWEEP".into());
+  let p=probe(&a);
+  assert_eq!(p.merged_locks,Some(true));
+  assert_eq!(p.merged_conditions,Some(true));
+  assert_eq!(p.merged_key_event,Some(true));
+  assert!(p.inheritance_pending);
+  let ranked=rank_weapon_candidate_rows(&[(Move::Double,None,Some(vec![p]))]);
+  assert!(ranked.verified_maxima.iter().all(|v|v.is_empty()));
+  assert_eq!(ranked.unresolved.len(),1);
+ }
  #[test]fn weapon_candidate_ranking_preserves_rows_and_unresolved_competitors(){
   let probe=|order,priority,admitted,inheritance,no_animation|SourceWeaponTemplateProbe{
    direct_order:order,declarations:vec![],unresolved_templates:vec![],
-   priority,no_animation,direct_admission:admitted,merged_blocks:None,merged_conditions:None,merged_key_event:None,inheritance_pending:inheritance
+   priority,no_animation,direct_admission:admitted,merged_blocks:None,merged_conditions:None,merged_locks:None,merged_key_event:None,inheritance_pending:inheritance
   };
   let rows=vec![
    (Move::Heavy,None,Some(vec![probe(1,Some(120),Some(true),false,Some(false)),probe(2,Some(130),Some(true),true,Some(false))])),
