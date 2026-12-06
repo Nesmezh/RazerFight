@@ -5131,33 +5131,51 @@ fn source_effective_attack_index(c:&Controls,facing:i32)->Option<usize>{
 }
 /// 0x346e20c enumerates events then actors and appends candidates to
 /// the same per-actor list; 0x346cea4 compares an already accepted
-/// movement pointer. Audit 47651506535 pins both bodies. The source
-/// declaration order identifies that movement in the mapped table.
-/// This bridge covers the already mapped ordinary/weapon presses.
-/// Down, advanced moves and unresolved/nonanimated groups still need
-/// their full dispatcher. The native 0x346ec10 selects through Unity
-/// Random.Range(0,count); no Unity state is bound in the Rust port.
-/// Never use the unrelated NativeScoreRng or choose first on a tie.
-fn source_multi_mapped_winner_index(c:&Controls,facing:i32)->Option<usize>{
+/// movement pointer. Keep the known animated contenders in one group.
+/// This is still a mapped subset: Down, NoAnimation and unknown rows
+/// require their own dispatcher. Do not invent Unity Random state.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+enum SourceJointAttack{
+ Mapped(Move,usize),
+ Perk(crate::original_key_buffer::AdvancedAttack),
+}
+fn source_joint_attack_maxima(c:&Controls,facing:i32)->Option<Vec<((usize,SourceJointAttack),i32)>>{
  let mapped=&c.native_weapon_priority_candidates;
- if mapped.len()<2||!matches!(facing,1|-1)||mapped.len()!=c.native_advanced_candidates.len(){return None}
- let mut accepted:Vec<(usize,Move,usize,i32)>=Vec::new();
+ if mapped.is_empty()||!matches!(facing,1|-1)||mapped.len()!=c.native_advanced_candidates.len(){return None}
+ let mut accepted:Vec<((usize,SourceJointAttack),i32)>=Vec::new();
  for (i,(event,rows,_)) in mapped.iter().enumerate(){
   let (advanced_event,advanced)=&c.native_advanced_candidates[i];
   if event!=advanced_event||!matches!(event.key,9|10)||rows.is_empty()||
-   !advanced.as_ref().is_some_and(|v|v.is_empty())||
    !crate::original_key_buffer::source_down_kick_candidates(event,facing).is_empty(){return None}
-  for ((action,order),priority) in source_mapped_weapon_maxima(rows)?{
-   if let Some((_,old_action,_,old_priority))=accepted.iter().find(|(_,_,old_order,_)|*old_order==order){
-    if *old_action!=action||*old_priority!=priority{return None}
+  let mut candidates:Vec<(SourceJointAttack,i32)>=source_mapped_weapon_maxima(rows)?
+   .into_iter().map(|((action,order),priority)|(SourceJointAttack::Mapped(action,order),priority)).collect();
+  candidates.extend(advanced.as_ref()?.iter().map(|&perk|(SourceJointAttack::Perk(perk),perk.source_priority())));
+  for (candidate,priority) in candidates{
+   // A repeated declaration refers to the same admitted movement.
+   // Preserve the first event; contradictory projections are unknown.
+   let same_identity=|old:SourceJointAttack|match (old,candidate){
+    (SourceJointAttack::Mapped(_,a),SourceJointAttack::Mapped(_,b))=>a==b,
+    _=>old==candidate,
+   };
+   if let Some(((_,old),p))=accepted.iter().find(|((_,old),_)|same_identity(*old)){
+    if *old!=candidate||*p!=priority{return None}
     continue
    }
-   accepted.push((i,action,order,priority));
+   accepted.push(((i,candidate),priority));
   }
  }
- let maxima=physical_animated_maxima(accepted.into_iter().map(|(i,action,order,p)|((i,action,order),p)));
- let [((i,_,_),_)]=maxima.as_slice()else{return None};
+ Some(physical_animated_maxima(accepted))
+}
+fn source_multi_mapped_winner_index(c:&Controls,facing:i32)->Option<usize>{
+ if c.native_weapon_priority_candidates.len()<2{return None}
+ let maxima=source_joint_attack_maxima(c,facing)?;
+ let [((i,SourceJointAttack::Mapped(_, _)),_)]=maxima.as_slice()else{return None};
  Some(*i)
+}
+fn source_joint_owns_batch(c:&Controls,facing:i32)->bool{
+ !c.grab&&!c.magic&&!c.ranged&&!c.super_attack&&c.wall_tap.is_none()&&
+ (!c.double||c.native_punch_sequence.is_some())&&
+ source_joint_attack_maxima(c,facing).is_some()
 }
 fn source_ordinary_attack_index(c:&Controls,facing:i32)->Option<usize>{
  source_effective_attack_index(c,facing).or_else(||source_multi_mapped_winner_index(c,facing))
@@ -5238,7 +5256,8 @@ fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool){
  // candidate builder. A later press/release of the same key is distinct.
  // All presses in a resolved mapped maximum group were consumed,
  // including lower-priority contenders and duplicate identities.
- let consumed_group=(ordinary_owner||armed_owner)&&source_multi_mapped_winner_index(c,facing).is_some();
+ let consumed_group=source_joint_owns_batch(c,facing)||
+  ((ordinary_owner||armed_owner)&&source_multi_mapped_winner_index(c,facing).is_some());
  let owned:Vec<bool>=c.native_weapon_priority_candidates.iter().enumerate()
   .map(|(i,_)|consumed_group||owner==Some(i)||(ordinary_batch&&source_inert_attack_event(c,i,facing))).collect();
  let mut index=0;
@@ -5450,13 +5469,20 @@ fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library)->Option<Move>
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
     crate::boss191::titan(a)||c.double||c.super_attack||c.grab||c.magic||c.ranged||
     c.wall_tap.is_some(){return None}
- let event=if let [(event,_)]=c.native_advanced_candidates.as_slice(){event}else{
-  &c.native_advanced_candidates.get(source_effective_attack_index(c,a.facing as i32)?)?.0
+ let joint=source_joint_attack_maxima(c,a.facing as i32);
+ let (event,winner)=if let Some(maxima)=joint.as_ref(){
+  let [((i,SourceJointAttack::Perk(winner)),_)]=maxima.as_slice()else{return None};
+  (&c.native_advanced_candidates.get(*i)?.0,*winner)
+ }else{
+  let event=if let [(event,_)]=c.native_advanced_candidates.as_slice(){event}else{
+   &c.native_advanced_candidates.get(source_effective_attack_index(c,a.facing as i32)?)?.0
+  };
+  let winner=unique_advanced_winner(&c.native_advanced_candidates)?;
+  if c.native_weapon_priority_candidates.iter().any(|(_,rows,_)|
+   !source_advanced_precedes_mapped_weapons(rows,winner.source_priority())){return None}
+  (event,winner)
  };
  if !crate::original_key_buffer::source_down_kick_candidates(event,a.facing as i32).is_empty(){return None}
- let winner=unique_advanced_winner(&c.native_advanced_candidates)?;
- if c.native_weapon_priority_candidates.iter().any(|(_,rows,_)|
-  !source_advanced_precedes_mapped_weapons(rows,winner.source_priority())){return None}
  let (action,clip)=match winner{
   DoubleJumpKick if event.key==10&&!c.punch=>(Move::DoubleJumpKick,"double_jump_kick"),
   TwoFootJumpKick if event.key==10&&!c.punch=>(Move::TwoFootJumpKick,"two_foot_jump_kick"),
@@ -5653,6 +5679,11 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
    if let Some(action)=source_player_sucker_kick(c,a,enemy,lib){return action}
   }
  }
+ // A known tie belongs to the native animated group, not to the
+ // old family dispatch order or held-button projection. Until Unity
+ // Random.Range is source-bound, retain the tie without choosing.
+ if live&&source_joint_owns_batch(c,a.facing as i32)&&
+  source_joint_attack_maxima(c,a.facing as i32).is_some_and(|v|v.len()>1){return Move::Idle}
  if let Some(action)=source_player_other_advanced(c,a,lib){return action}
  let desired=c.action(a.facing);
  // A live straight-down kick belongs to the five-row native selector.
@@ -5668,7 +5699,8 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  }
  if let Some(action)=source_live_ordinary_attack(c,a,lib){return action}
  if let Some(action)=source_live_mapped_weapon_action(c,a,desired){return action}
- if live&&(source_ordinary_owns_legacy_fallback(c,a)||source_armed_owns_legacy_fallback(c,a,desired)||
+ if live&&(source_joint_owns_batch(c,a.facing as i32)||
+  source_ordinary_owns_legacy_fallback(c,a)||source_armed_owns_legacy_fallback(c,a,desired)||
   source_owned_legacy_attack(c,desired)){return Move::Idle}
  if live&&source_rejected_legacy_projection(c,desired){return Move::Idle}
  let tap=c.wall_tap.take();
@@ -6631,9 +6663,26 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(source_ordinary_attack_index(&c,1),None);
   c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,110,Some(true))]);
   c.native_advanced_candidates[1].1=Some(vec![AdvancedAttack::ElbowStrike]);
-  assert_eq!(source_ordinary_attack_index(&c,1),None);
-  assert_eq!(source_armed_mapped_choice(&c,1,Move::Punch),None);
+  let perk_priority=AdvancedAttack::ElbowStrike.source_priority();
+  let maxima=source_joint_attack_maxima(&c,1).unwrap();
+  assert_eq!(maxima[0].1,120.max(perk_priority));
+  assert_eq!(source_multi_mapped_winner_index(&c,1),(perk_priority<120).then_some(0));
+  // Force a cross-family tie independently of the authored priority.
+  c.native_weapon_priority_candidates[0].1[0].2=Some(vec![probe(2,perk_priority,Some(true))]);
+  c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,perk_priority-1,Some(true))]);
+  let tied=source_joint_attack_maxima(&c,1).unwrap();
+  assert_eq!(tied.len(),2);
+  assert!(source_joint_owns_batch(&c,1));
+  assert_eq!(source_multi_mapped_winner_index(&c,1),None);
+  c.native_advanced_candidates[1].1=Some(vec![AdvancedAttack::DoubleSweep,AdvancedAttack::DoubleSweep]);
+  let higher=AdvancedAttack::DoubleSweep.source_priority();
+  c.native_weapon_priority_candidates[0].1[0].2=Some(vec![probe(2,higher-1,Some(true))]);
+  c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,higher-2,Some(true))]);
+  assert_eq!(source_joint_attack_maxima(&c,1),Some(vec![((1,SourceJointAttack::Perk(AdvancedAttack::DoubleSweep)),higher)]));
+  c.native_advanced_candidates[1].1=None;
+  assert!(source_joint_attack_maxima(&c,1).is_none());
   c.native_advanced_candidates[1].1=Some(vec![]);
+  c.native_weapon_priority_candidates[0].1[0].2=Some(vec![probe(2,120,Some(true))]);
   c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(2,120,Some(true))]);
   // Same declaration identity cannot be mapped to two distinct actions.
   assert_eq!(source_multi_mapped_winner_index(&c,1),None);
