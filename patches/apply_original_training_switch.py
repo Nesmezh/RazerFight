@@ -3960,12 +3960,14 @@ fn source_weapon_motion_name(a:&Actor,action:Move)->Option<String>{
  Some(crate::equipment::motion(a,action)?.name.clone())
 }
 fn source_weapon_move_priority(a:&Actor,action:Move)->Option<(String,i32)>{
- let name=source_weapon_motion_name(a,action)?;
+ source_named_move_priority(&source_weapon_motion_name(a,action)?)
+}
+fn source_named_move_priority(name:&str)->Option<(String,i32)>{
  static PRIORITIES:std::sync::OnceLock<std::collections::BTreeMap<String,Vec<Option<i32>>>>=std::sync::OnceLock::new();
  let rows=PRIORITIES.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_explicit_move_priorities.json"))
   .expect("verified original XML movement priorities"));
- let priority=unique_explicit_weapon_priority(rows.get(&name)?)?;
- Some((name,priority))
+ let priority=unique_explicit_weapon_priority(rows.get(name)?)?;
+ Some((name.to_owned(),priority))
 }
 /// Source XML nodes retain attributes and child order; no flattening of
 /// Operator/Keys, Locks or Events. The direct and inherited declarations
@@ -4147,7 +4149,7 @@ fn weapon_item_list_probe(node:&WeaponXmlNode,items:&[(Option<&str>,Option<&str>
 /// not an assertion that the native registration list is complete.
 /// Disabled ranged/magic slots must not become positive Item evidence.
 fn weapon_bound_item_slots(a:&Actor)->[(&'static str,Option<&String>);5]{
- [("Weapon",a.weapon.armed().then_some(&a.weapon_id)),
+ [("Weapon",(a.weapon.armed()||a.weapon_id=="Fists").then_some(&a.weapon_id)),
   ("Armor",Some(&a.armor_id)),("Helm",Some(&a.helm_id)),
   ("Ranged",a.ranged.then_some(&a.ranged_id)),
   ("Magic",a.magic.then_some(&a.magic_id))]
@@ -4722,24 +4724,46 @@ impl SourceLockRegistry{
 }
 fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent,lib:Option<&Library>)->Option<Vec<SourceWeaponTemplateProbe>>{
  let name=source_weapon_motion_name(a,action)?;
+ source_named_attack_templates(a,b,round,&name,event,lib)
+}
+fn source_named_attack_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,name:&str,event:&crate::original_key_buffer::KeyEvent,lib:Option<&Library>)->Option<Vec<SourceWeaponTemplateProbe>>{
  let table=source_weapon_template_table();
  // The non-Home combat call site explicitly supplies an opponent and
  // Some(true). Only this observed Fight scene is bound for diagnostics;
  // never derive a shop/Home scene or registration membership from it.
  let screen=if round==Some(true)&&b.is_some(){Some(10)}else{None};
- source_weapon_template_probes(table,&name,event,a.facing as i32,&|node|weapon_actor_condition(node,a,b,round,&name,lib),&|node|{
+ source_weapon_template_probes(table,name,event,a.facing as i32,&|node|weapon_actor_condition(node,a,b,round,name,lib),&|node|{
   if node.tag=="Screen"{weapon_screen_lock_probe(node,screen)}
   else{weapon_lock_condition_with_enemy(node,a,if screen==Some(10){b}else{None})}
  })
+}
+/// Exact ordinary skeleton attack names from the original moves.xml.
+/// Idle is an unprojected contender marker, never an animation alias.
+/// Down-kick and perk moves retain their existing specialized selectors.
+fn source_ordinary_attack_names(key:u8)->&'static [(Move,&'static str)]{
+ match key{
+  9=>&[(Move::Punch,"HighPunch"),(Move::Heavy,"HeavyPunch"),(Move::Double,"DoublePunch"),
+       (Move::Spin,"SpinningPunch"),(Move::Upper,"UpperCut"),(Move::Low,"LowPunch")],
+  10=>&[(Move::HighKick,"HighKick"),(Move::Idle,"HighKneeUp"),(Move::Kick,"FrontKick"),
+        (Move::Idle,"BackKick"),(Move::Idle,"ReverseJumpKick"),(Move::Idle,"ShortJumpKick"),
+        (Move::JumpKick,"FrontJumpKick"),(Move::Idle,"AxeKick"),
+        (Move::Idle,"DodgeReverseKick"),(Move::Idle,"DodgeKick")],
+  _=>&[],
+ }
+}
+fn source_ordinary_attack_candidates(event:&crate::original_key_buffer::KeyEvent,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:Option<&Library>)->Vec<(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)>{
+ // The already integrated five-row Down selector owns this key family.
+ if !crate::original_key_buffer::source_down_kick_candidates(event,a.facing as i32).is_empty(){return vec![]}
+ source_ordinary_attack_names(event.key).iter().map(|&(action,name)|
+  (action,source_named_move_priority(name),source_named_attack_templates(a,b,round,name,event,lib))).collect()
 }
 /// These are mapped key candidates only. Weapon motion name is resolved
 /// from the equipped item, not inferred from a generic attack name.
 /// Do not use this partial list to eliminate unported source contenders.
 fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:Option<&Library>)->Vec<(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)> {
  use crate::original_key_buffer::PunchSequence;
- // Unarmed actions belong to their own source family. Do not generate
- // phantom weapon candidates with missing equipment bindings.
- if !a.weapon.armed()||!matches!(a.facing,1.0|-1.0){return vec![]}
+ if !matches!(a.facing,1.0|-1.0){return vec![]}
+ if !a.weapon.armed(){return source_ordinary_attack_candidates(event,a,b,round,lib)}
  let mut actions=Vec::new();
  if let Some(action)=crate::input::source_directional_move(event,a.facing as i32){
   actions.push(action);
@@ -4837,6 +4861,33 @@ fn source_advanced_precedes_mapped_weapons(rows:&[(Move,Option<(String,i32)>,Opt
 /// button, keyboard shortcut, throw, spell, or a mixed attack batch.
 /// The port's existing action and animation entry gate remain in charge
 /// for unresolved source data and all other movement families.
+/// A fresh physical unarmed attack uses the same registered candidate
+/// maximum as weapons. Never project a missing original clip or an
+/// unresolved/tied winner into an unrelated existing host action.
+fn source_live_ordinary_attack(c:&Controls,a:&Actor,desired:Move,lib:&Library)->Option<Move>{
+ if a.weapon.armed()||!desired.attack()||!a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+  a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
+  c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
+  (c.double&&c.native_punch_sequence.is_none()){return None}
+ let [(event,rows,_)]=c.native_weapon_priority_candidates.as_slice()else{return None};
+ if !matches!(event.key,9|10)||rows.is_empty(){return None}
+ let maxima=source_mapped_weapon_maxima(rows)?;
+ let [((action,order),priority)]=maxima.as_slice()else{return None};
+ if *action==Move::Idle{return None}
+ // Unknown perk context and ties are not proof of an ordinary winner.
+ let advanced=source_advanced_maxima(&c.native_advanced_candidates)?;
+ if advanced.first().is_some_and(|(_,p)|p>=priority){return None}
+ let (name,_)=source_ordinary_attack_names(event.key).iter().find_map(|&(m,name)|
+  (m==*action&&source_weapon_template_table().moves.get(name)
+   .is_some_and(|rows|rows.iter().any(|row|row.order==*order))).then_some((name,m)))?;
+ let row=source_weapon_template_table().moves.get(name)?.iter().find(|row|row.order==*order)?;
+ let filename=row.attrs.as_ref()?.get("FileName")?;
+ let clip=filename.strip_suffix(".bytes")?;
+ let mut actor=a.clone();actor.anim.set(*action);
+ if actor.clip()!=clip||!lib.db.clips.contains_key(clip)||
+  !crate::combat_timing::may_change_free_move(a,*action){return None}
+ Some(*action)
+}
 fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move)->Option<Move>{
  if !a.weapon.armed()||!a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
@@ -4870,15 +4921,19 @@ fn physical_animated_maxima<T:Copy>(rows:impl IntoIterator<Item=(T,i32)>)->Vec<(
 }
 /// The advanced adapter may project repeated snapshots to one existing
 /// action identity, but must not choose between different tied moves.
-fn unique_advanced_winner(batch:&[(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)])
- ->Option<crate::original_key_buffer::AdvancedAttack>{
+fn source_advanced_maxima(batch:&[(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)])
+ ->Option<Vec<(crate::original_key_buffer::AdvancedAttack,i32)>>{
  let mut rows=Vec::new();
  for (_,candidates) in batch{
   for &candidate in candidates.as_ref()?{
    rows.push((candidate,candidate.source_priority()));
   }
  }
- let maxima=physical_animated_maxima(rows);
+ Some(physical_animated_maxima(rows))
+}
+fn unique_advanced_winner(batch:&[(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)])
+ ->Option<crate::original_key_buffer::AdvancedAttack>{
+ let maxima=source_advanced_maxima(batch)?;
  let first=maxima.first()?.0;
  maxima.iter().all(|(candidate,_)|*candidate==first).then_some(first)
 }
@@ -5192,6 +5247,7 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
     (native_down_event||(c.down&&!c.up&&!c.left&&!c.right)){
   return Move::Idle
  }
+ if let Some(action)=source_live_ordinary_attack(c,a,desired,lib){return action}
  if let Some(action)=source_live_mapped_weapon_action(c,a,desired){return action}
  let tap=c.wall_tap.take();
  if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged{
@@ -5890,6 +5946,33 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(rank.registration_rejected,vec![(Move::Double,2),(Move::Double,4)]);
   // Registration is preselection only: legacy/local rankings remain independent.
   assert_eq!(rank.local_maxima[0].len(),4);
+ }
+ #[test]fn ordinary_attack_names_match_original_rows_and_host_clips(){
+  use crate::inventory::Weapon;
+  let mut a=Actor::new(0.,1.,Weapon::Fists);a.weapon_id="Fists".into();
+  let table=source_weapon_template_table();
+  let expected=[("HighPunch",110),("HeavyPunch",120),("DoublePunch",130),
+   ("SpinningPunch",120),("UpperCut",120),("LowPunch",120)];
+  assert_eq!(source_ordinary_attack_names(9).len(),expected.len());
+  for (&(action,name),&(expected_name,priority)) in source_ordinary_attack_names(9).iter().zip(expected.iter()){
+   assert_eq!(name,expected_name);
+   assert_eq!(source_named_move_priority(name),Some((name.into(),priority)));
+   assert_eq!(crate::equipment::motion(&a,action).unwrap().name.as_str(),name);
+  }
+  for &(action,name) in source_ordinary_attack_names(9).iter().chain(source_ordinary_attack_names(10)){
+   let rows=&table.moves[name];
+   assert!(!rows.is_empty());
+   if action!=Move::Idle{
+    a.anim.set(action);
+    assert!(rows.iter().any(|row|row.attrs.as_ref().and_then(|attrs|attrs.get("FileName"))
+      .and_then(|s|s.strip_suffix(".bytes"))==Some(a.clip())), "{name}");
+   }
+  }
+  assert!(source_ordinary_attack_names(10).contains(&(Move::Idle,"HighKneeUp")));
+  let lock:WeaponXmlNode=serde_json::from_value(serde_json::json!({"tag":"Item","attrs":{"Type":"Weapon","SubType":"Fists"},"children":[]})).unwrap();
+  assert_eq!(weapon_lock_condition(&lock,&a),Some(true));
+  a.weapon_id.clear();
+  assert_eq!(weapon_lock_condition(&lock,&a),None);
  }
  #[test]fn live_mapped_weapon_selection_uses_registry_and_merged_conditions(){
   let probe=|order,priority,admission,membership,condition,no_animation|SourceWeaponTemplateProbe{
