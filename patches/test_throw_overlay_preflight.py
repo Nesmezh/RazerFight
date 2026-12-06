@@ -277,7 +277,12 @@ assert projected.count("RF_PUNCH_TRANSITION_GAP")==1
 assert projected.count("source_live_mapped_weapon_action_at(c,a,lib,i,action,order,b,round_is_fight)")==1
 assert projected.count("fn source_armed_entry_with_context(")==1
 assert projected.count("fn transition_context_preserves_unknown_enemy_and_round_predicates()")==1
-assert projected.count("c.native_selected_attack_entry=Some((action,entry));")==2
+assert projected.count("c.native_selected_attack_entry=Some((action,entry));")==3
+perk_entry=projected[projected.index("fn source_player_other_advanced("):projected.index("fn source_player_sweep(")]
+assert "source_ordinary_entry_for_order(a,&mut target,lib,name,clip,b,round,row.order)?" in perk_entry
+assert "let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else{return None};" in perk_entry
+assert perk_entry.index("c.native_selected_attack_entry=Some((action,entry));")<perk_entry.index("c.native_selected_ordinary_attack=Some(action);")
+assert "held perk input retained a stale transition" in projected
 assert projected.count("c.native_selected_attack_entry=Some((Move::DoubleSweep,entry));")==1
 assert projected.count("c.native_selected_attack_entry=None;")==2
 assert projected.count("source_armed_entry_for_order(a,action,lib,b,round,Some(order))?")==1
