@@ -3916,6 +3916,8 @@ pub(crate) struct SourceWeaponTemplateProbe{
  pub(crate) direct_admission:Option<bool>,
  // Native reader input lists, separate from runtime admission.
  merged_blocks:Option<WeaponMergedBlocks>,
+ pub(crate) merged_conditions:Option<bool>,
+ pub(crate) merged_key_event:Option<bool>,
  pub(crate) inheritance_pending:bool,
 }
 /// Only the audited Keys subset and explicit Boolean operators are
@@ -4165,6 +4167,35 @@ fn weapon_merged_blocks(table:&WeaponTemplateTable,row:&WeaponXmlDeclaration)->O
  }
  Some(merged)
 }
+/// Original IADCIOMJMEI.NJMBNMJNEKN (0x33eebc8):
+/// default Conditions list at move+0x78 -> +0x18; empty list succeeds
+/// (0x33eec44 -> 0x33eed68), each entry must succeed (0x33eed54),
+/// traversal increments by one (0x33eed5c). A missing binding cannot
+/// be executed in native order: stop with unknown, rather than evaluating
+/// subsequent entries or turning it into a negative.
+fn weapon_merged_condition_probe(nodes:&[WeaponXmlNode],event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<bool>{
+ for node in nodes{
+  if !weapon_key_condition_probe(node,event,facing,leaf)?{return Some(false)}
+ }
+ Some(true)
+}
+/// Original event enum: KEY_PRESSED=2, KEY_RELEASED=3. Only the exact
+/// empty key-event descriptors are supported. This reports matching
+/// descriptor presence, not the native virtual event admission check.
+fn weapon_merged_key_event_probe(nodes:&[WeaponXmlNode],event:&crate::original_key_buffer::KeyEvent)->Option<bool>{
+ use crate::original_key_buffer::KeyEventKind;
+ let mut unknown=false;
+ for node in nodes{
+  let expected=match node.tag.as_str(){
+   "KeyPressed"=>KeyEventKind::Pressed,
+   "KeyReleased"=>KeyEventKind::Released,
+   _=>{unknown=true;continue},
+  };
+  if !node.attrs.is_empty()||!node.children.is_empty(){unknown=true;continue}
+  if expected==event.kind{return Some(true)}
+ }
+ if unknown{None}else{Some(false)}
+}
 fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>,lock:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<Vec<SourceWeaponTemplateProbe>>{
  let rows=table.moves.get(name)?;
  Some(rows.iter().map(|row|{
@@ -4203,8 +4234,13 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
    },
    None=>(row.priority,match row.no_animation.as_deref(){Some("0")=>Some(false),Some("1")=>Some(true),_=>None},true),
   };
+  let merged_blocks=weapon_merged_blocks(table,row);
+  let merged_conditions=merged_blocks.as_ref().and_then(|b|weapon_merged_condition_probe(&b.conditions,event,facing,leaf));
+  let merged_key_event=merged_blocks.as_ref().and_then(|b|weapon_merged_key_event_probe(&b.events,event));
+  // Keep the original ranking admission conservative until the lock
+  // registration path, event virtual checks and other templates are bound.
   SourceWeaponTemplateProbe{direct_order:row.order,declarations,unresolved_templates,
-   priority,no_animation,direct_admission,merged_blocks:weapon_merged_blocks(table,row),inheritance_pending}
+   priority,no_animation,direct_admission,merged_blocks,merged_conditions,merged_key_event,inheritance_pending}
  }).collect())
 }
 fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent,lib:Option<&Library>)->Option<Vec<SourceWeaponTemplateProbe>>{
@@ -4834,10 +4870,41 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   row.blocks.push(row.blocks[0].clone());
   assert!(weapon_merged_blocks(&table,&table.moves["Test"][0]).is_none());
  }
+ #[test]fn native_merged_condition_list_short_circuits_in_source_order(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  let mut h=NativeKeyHistory::default();
+  let event=h.press_event(9).unwrap();
+  let node=|name:&str|serde_json::from_value::<WeaponXmlNode>(serde_json::json!({"tag":"CurrentAnimation","attrs":{"Name":name},"children":[]})).unwrap();
+  let trace=std::cell::RefCell::new(Vec::new());
+  let leaf=|n:&WeaponXmlNode|{
+   let name=n.attrs.get("Name")?.as_str();
+   trace.borrow_mut().push(name.to_owned());
+   match name{"true"=>Some(true),"false"=>Some(false),_=>None}
+  };
+  assert_eq!(weapon_merged_condition_probe(&[],&event,1,&leaf),Some(true));
+  assert_eq!(weapon_merged_condition_probe(&[node("true"),node("false"),node("unknown")],&event,1,&leaf),Some(false));
+  assert_eq!(*trace.borrow(),vec!["true".to_string(),"false".to_string()]);
+  trace.borrow_mut().clear();
+  assert_eq!(weapon_merged_condition_probe(&[node("unknown"),node("false")],&event,1,&leaf),None);
+  assert_eq!(*trace.borrow(),vec!["unknown".to_string()]);
+ }
+ #[test]fn native_merged_key_event_presence_distinguishes_edges_and_unknown_descriptors(){
+  use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
+  let event=KeyEvent{kind:KeyEventKind::Pressed,key:9,snapshot:Snapshot::default()};
+  let released=KeyEvent{kind:KeyEventKind::Released,..event.clone()};
+  let node=|tag:&str|serde_json::from_value::<WeaponXmlNode>(serde_json::json!({"tag":tag,"attrs":{},"children":[]})).unwrap();
+  assert_eq!(weapon_merged_key_event_probe(&[],&event),Some(false));
+  assert_eq!(weapon_merged_key_event_probe(&[node("KeyPressed")],&released),Some(false));
+  assert_eq!(weapon_merged_key_event_probe(&[node("KeyReleased"),node("KeyPressed")],&event),Some(true));
+  assert_eq!(weapon_merged_key_event_probe(&[node("EveryFrame")],&event),None);
+  let mut custom=node("KeyPressed");
+  custom.attrs.insert("Unverified".into(),"1".into());
+  assert_eq!(weapon_merged_key_event_probe(&[custom],&event),None);
+ }
  #[test]fn weapon_candidate_ranking_preserves_rows_and_unresolved_competitors(){
   let probe=|order,priority,admitted,inheritance,no_animation|SourceWeaponTemplateProbe{
    direct_order:order,declarations:vec![],unresolved_templates:vec![],
-   priority,no_animation,direct_admission:admitted,merged_blocks:None,inheritance_pending:inheritance
+   priority,no_animation,direct_admission:admitted,merged_blocks:None,merged_conditions:None,merged_key_event:None,inheritance_pending:inheritance
   };
   let rows=vec![
    (Move::Heavy,None,Some(vec![probe(1,Some(120),Some(true),false,Some(false)),probe(2,Some(130),Some(true),true,Some(false))])),
