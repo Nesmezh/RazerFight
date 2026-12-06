@@ -1623,11 +1623,21 @@ impl CombatButtonEdges {
     /// order of simultaneous OS callbacks is not reconstructed here.
     /// Returned snapshots are observational, not the native command queue.
     pub fn sample(&mut self,history:&mut NativeKeyHistory,down:[bool;4])->Vec<KeyEvent>{
+        // Existing live callers have not resolved the actor gate yet.
+        // Preserve their current admission behavior during migration.
+        self.sample_gated(history,&NativePhysicalInputGate::from_resolved_flag(true),down,|_|true)
+    }
+    /// Physical capture advances even when the actor rejects an edge.
+    /// Enabling the actor buffer must not manufacture a fresh press for
+    /// a button that was already held. Admission is per press, not release.
+    pub fn sample_gated(&mut self,history:&mut NativeKeyHistory,gate:&NativePhysicalInputGate,
+        down:[bool;4],mut key_admitted:impl FnMut(u8)->bool)->Vec<KeyEvent>{
         let mut events=Vec::new();
         for (i,key) in Self::IDS.into_iter().enumerate(){
             if self.down[i]==down[i]{continue}
             self.down[i]=down[i];
-            let event=if down[i]{history.press_event(key)}else{history.release_event(key)};
+            let event=if down[i]{gate.press_event(history,key,key_admitted(key))}
+                else{gate.release_event(history,key)};
             if let Some(event)=event{events.push(event);}
         }
         events
@@ -1799,6 +1809,46 @@ pub fn conditional_direction(key: u8, rotate: bool) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn gated_combat_capture_does_not_replay_disabled_or_rejected_presses(){
+        let mut h=NativeKeyHistory::default();
+        let mut b=CombatButtonEdges::default();
+        let mut g=NativePhysicalInputGate::from_resolved_flag(false);
+        let mut alternate=NativeAlternateKeyGate::default();
+        assert!(b.sample_gated(&mut h,&g,[true,false,false,false],|_|true).is_empty());
+        assert!(!h.is_pressed(9));
+        g.set_enabled(true,&mut h,&mut alternate);
+        assert!(b.sample_gated(&mut h,&g,[true,false,false,false],|_|true).is_empty());
+        assert!(b.sample_gated(&mut h,&g,[false;4],|_|panic!("release admission")).is_empty());
+        assert!(b.sample_gated(&mut h,&g,[true,false,false,false],|_|false).is_empty());
+        assert!(b.sample_gated(&mut h,&g,[true,false,false,false],|_|true).is_empty());
+        b.sample_gated(&mut h,&g,[false;4],|_|true);
+        let e=b.sample_gated(&mut h,&g,[true,false,false,false],|key|key==9);
+        assert_eq!(e.len(),1);
+        assert_eq!(e[0].key,9);
+        for _ in 0..16{h.advance();}
+        let e=b.sample_gated(&mut h,&g,[false;4],|_|panic!("release admission"));
+        assert_eq!(e.len(),1);
+        assert_eq!(e[0].kind,KeyEventKind::Released);
+        assert_eq!(e[0].snapshot.released,vec![9]);
+    }
+    #[test]
+    fn gated_combat_capture_preserves_order_and_disabled_release_flags(){
+        let mut h=NativeKeyHistory::default();
+        let mut b=CombatButtonEdges::default();
+        let mut g=NativePhysicalInputGate::from_resolved_flag(true);
+        let mut alternate=NativeAlternateKeyGate::default();
+        let e=b.sample_gated(&mut h,&g,[true,true,false,true],|key|key!=10);
+        assert_eq!(e.iter().map(|x|x.key).collect::<Vec<_>>(),vec![9,12]);
+        assert!(!h.is_pressed(10));
+        for _ in 0..16{h.advance();}
+        g.set_enabled(false,&mut h,&mut alternate);
+        assert!(b.sample_gated(&mut h,&g,[false;4],|_|true).is_empty());
+        assert!(h.is_pressed(9)&&h.is_pressed(12));
+        g.set_enabled(true,&mut h,&mut alternate);
+        assert!(!h.is_pressed(9)&&!h.is_pressed(12));
+        assert_eq!(b.sample_gated(&mut h,&g,[false,true,false,false],|_|true).len(),1);
+    }
     #[test]
     fn actor_physical_gate_blocks_edges_without_mutating_history(){
         let mut history=NativeKeyHistory::default();
