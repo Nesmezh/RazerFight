@@ -5793,7 +5793,11 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
  if let Some(range)=range{
   if let Some(group)=b.and_then(|enemy|source_live_joint_maxima_with_down(c,a,enemy,round_is_fight,lib,false)){
    source_update_owned_attack_holds(c,a,live,true);
-   let Some((i,winner))=crate::original_key_buffer::native_random_maximum(&group,range)else{return Move::Idle};
+   // The current mapped subset verifies animated rows only. Enter
+   // the native ordered two-partition draw with an explicitly empty
+   // second list; never draw or execute an unbound NoAnimation row.
+   let Some((Some((i,winner)),None))=crate::original_key_buffer::native_random_partition_maxima(&group,&[],range)
+    else{return Move::Idle};
    return source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner);
   }
  }

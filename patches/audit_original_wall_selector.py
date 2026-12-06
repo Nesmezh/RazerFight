@@ -1500,6 +1500,18 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
                         "literal":raw.split(b"\x00",1)[0].decode("utf-8",errors="replace") if raw else None})
         emit("UNITY_RANDOM_FALLBACK_PLATFORM_NAMES",{"jni_literals":source_names,
             "initial_pointer_bytes":initial_ptr.hex() if initial_ptr else None,"relocations":source_relocs})
+        # Audit 240 confirmed the engine version relocation and JNI
+        # names. Resolve the 16-byte digest algorithm separately from
+        # the source Android ID and hex encoder.
+        assert source_names.get("0x11a369")=="ANDROID_ID"
+        assert source_names.get("0x11a2d0")=="getString"
+        assert any(r["literal"]=="2022.3.62f2_7670c08855a9" for r in source_relocs)
+        for address,length in ((0x76fe54,0x158),(0x76ffac,0x130),(0x7700dc,0x158),(0x770234,0x100)):
+            raw=engine_region(address,length)
+            if raw is not None:
+                emit("UNITY_RANDOM_UUID_DIGEST_CALLEE",{"address":hex(address),
+                    "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in cs.disasm(raw,address)],
+                    "sha256":sha(raw)})
         # The selector draws from two lists in a strict order, including
         # lists of size one. Preserve these source call-site facts for
         # the remaining separate-list integration.

@@ -1111,6 +1111,24 @@ pub fn bind_native_unity_rng_state(state:[u32;4]){
 /// layer before combat begins. Never substitute an arbitrary UUID or
 /// read identifying platform data merely for the RNG.
 static UNITY_FALLBACK_STRINGS:std::sync::OnceLock<(Vec<u8>,Vec<u8>)>=std::sync::OnceLock::new();
+/// The first fallback source is the original Unity version literal,
+/// confirmed by the RELATIVE relocation at 0x110c9b0 (audit 240).
+pub const NATIVE_UNITY_VERSION:&[u8]=b"2022.3.62f2_7670c08855a9";
+/// 0x64c39c..0x64c3c8 converts the platform's 16-byte digest to
+/// lowercase hex, in byte order. None is the original unavailable
+/// platform-source branch, not an arbitrary fabricated identifier.
+/// The digest algorithm and JNI acquisition belong to the platform
+/// adapter; this function never obtains Android identifiers itself.
+pub fn native_unity_uuid_text(digest:Option<[u8;16]>)->Vec<u8>{
+    let Some(digest)=digest else{return Vec::new()};
+    const HEX:&[u8;16]=b"0123456789abcdef";
+    let mut out=Vec::with_capacity(32);
+    for b in digest{out.push(HEX[(b>>4) as usize]);out.push(HEX[(b&15) as usize]);}
+    out
+}
+pub fn provide_native_unity_platform_digest(digest:Option<[u8;16]>)->bool{
+    provide_native_unity_fallback_strings(NATIVE_UNITY_VERSION.to_vec(),native_unity_uuid_text(digest))
+}
 pub fn provide_native_unity_fallback_strings(first:Vec<u8>,second:Vec<u8>)->bool{
     // Do not register inputs that would require the unported long hash.
     if [&first,&second].into_iter().any(|s|s.split(|b|*b==0).next().is_some_and(|v|v.len()>=192)){return false}
@@ -1149,6 +1167,18 @@ pub fn native_random_maximum<T:Copy>(
     let index=usize::try_from(range(0,count)?).ok()?;
     group.get(index).map(|(candidate,_)|*candidate)
 }
+/// Native 0x346ec10 then 0x346ec4c: independent maxima, ordered draws.
+/// Some(None) means an empty partition; an invalid RNG result is not
+/// an empty partition. A singleton still consumes one random number.
+/// The actual side-effect and additional-list handlers are separate.
+pub fn native_random_partition_maxima<T:Copy>(
+    animated:&[(T,i32)],non_animated:&[(T,i32)],
+    mut range:impl FnMut(i32,i32)->Option<i32>,
+)->Option<(Option<T>,Option<T>)>{
+    let first=if animated.is_empty(){None}else{Some(native_random_maximum(animated,&mut range)?)};
+    let second=if non_animated.is_empty(){None}else{Some(native_random_maximum(non_animated,&mut range)?)};
+    Some((first,second))
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
     let Some(group)=source_down_kick_maxima(rows)else{return DownKickSelection::Unresolved};
     let Some(&(winner,_))=group.first()else{return DownKickSelection::None};
@@ -1157,6 +1187,33 @@ pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->Dow
 #[cfg(test)]
 mod native_random_maximum_tests{
     use super::*;
+    #[test]
+    fn original_platform_uuid_text_and_version(){
+        assert_eq!(NATIVE_UNITY_VERSION,b"2022.3.62f2_7670c08855a9");
+        assert_eq!(native_unity_uuid_text(Some([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,255])),
+            b"000102030405060708090a0b0c0d0eff");
+        assert!(native_unity_uuid_text(None).is_empty());
+    }
+    #[test]
+    fn original_unity_partition_rng_order(){
+        let mut groups=NativeCandidateGroups::new();
+        groups.insert("low",120,false,Some(false),false);
+        groups.insert("a",160,false,Some(false),false);
+        groups.insert("b",160,false,Some(false),false);
+        groups.insert("side",220,true,Some(false),false);
+        let mut rng=NativeUnityIntRng::from_state([1,2,3,4]);
+        let mut calls=Vec::new();
+        assert_eq!(native_random_partition_maxima(&groups.maxima[0],&groups.maxima[1],|lo,hi|{
+            calls.push((lo,hi));Some(rng.range(lo,hi))
+        }),Some((Some("b"),Some("side"))));
+        assert_eq!(calls,[(0,2),(0,1)]);
+        assert_eq!(rng.state(),[3,4,2061,6175]);
+        assert_eq!(native_random_partition_maxima::<u8>(&[],&[],|_,_|panic!("empty groups")),Some((None,None)));
+        assert_eq!(native_random_partition_maxima(&[],&[(1,220)],|lo,hi|{
+            assert_eq!((lo,hi),(0,1));Some(0)
+        }),Some((None,Some(1))));
+        assert_eq!(native_random_partition_maxima(&[(1,160)],&[(2,220)],|_,_|None),None);
+    }
     #[test]
     fn original_unity_fallback_activation_and_clock_units(){
         use std::cell::Cell;
