@@ -4465,6 +4465,17 @@ fn weapon_native_predicate_list(nodes:&[WeaponXmlNode],eval:impl Fn(&WeaponXmlNo
 fn weapon_merged_condition_probe(nodes:&[WeaponXmlNode],event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<bool>{
  weapon_native_predicate_list(nodes,|node|weapon_key_condition_probe(node,event,facing,leaf))
 }
+/// Eligibility upper bound, not an execution of the native predicate
+/// list. Each merged top-level Conditions entry is necessary (AND).
+/// If an authored Keys/Boolean subtree is definitely false using only
+/// the immutable press snapshot, this animated candidate cannot win,
+/// even if an earlier native predicate is not yet bound on the host.
+/// Never infer admission from this projection, evaluate actor predicates
+/// out of order, or apply it to NoAnimation/unknown dispatch.
+fn source_animated_key_excluded(nodes:&[WeaponXmlNode],event:&crate::original_key_buffer::KeyEvent,facing:i32)->bool{
+ if event.kind!=crate::original_key_buffer::KeyEventKind::Pressed{return false}
+ nodes.iter().any(|node|weapon_key_condition_probe(node,event,facing,&|_|None)==Some(false))
+}
 /// Audit 47633441066: 0x33ee010 receives an explicit list via x2,
 /// evaluates each virtual predicate with its supplied context, and returns
 /// false immediately at 0x33ee114; empty list returns true.
@@ -4552,7 +4563,10 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
    None=>(row.priority,match row.no_animation.as_deref(){Some("0")=>Some(false),Some("1")=>Some(true),_=>None},true),
   };
   let merged_blocks=weapon_merged_blocks(table,row);
-  let merged_conditions=merged_blocks.as_ref().and_then(|b|weapon_merged_condition_probe(&b.conditions,event,facing,leaf));
+  let merged_conditions=merged_blocks.as_ref().and_then(|b|{
+   let ordered=weapon_merged_condition_probe(&b.conditions,event,facing,leaf);
+   if ordered.is_none()&&no_animation==Some(false)&&source_animated_key_excluded(&b.conditions,event,facing){Some(false)}else{ordered}
+  });
   let merged_locks=merged_blocks.as_ref().and_then(|b|weapon_registration_locks_probe(&b.locks,lock));
   // Three native callers pass the explicit Locks list to 0x33ee010.
   // Registration timing and virtual predicate context remain unresolved;
@@ -5891,6 +5905,33 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let row=&mut table.templates.get_mut("A").unwrap()[0];
   row.blocks.push(row.blocks[0].clone());
   assert!(weapon_merged_blocks(&table,&table.moves["Test"][0]).is_none());
+ }
+ #[test]fn incompatible_keys_reject_only_animated_candidates_without_inventing_admission(){
+  use crate::original_key_buffer::{NativeKeyHistory,KeyEventKind,snapshot_direction};
+  let node=|tag:&str,attrs:serde_json::Value,children:serde_json::Value|
+   serde_json::from_value::<WeaponXmlNode>(serde_json::json!({"tag":tag,"attrs":attrs,"children":children})).unwrap();
+  let unknown=node("CurrentAnimation",serde_json::json!({"Name":"Unknown"}),serde_json::json!([]));
+  let keys=node("Keys",serde_json::json!({}),serde_json::json!([
+   {"tag":"Key","attrs":{"Type":"Kick","PressType":"Tap"},"children":[]},
+   {"tag":"Key","attrs":{"Type":"Back","PressType":"Hold"},"children":[]}
+  ]));
+  let nodes=vec![unknown.clone(),keys.clone()];
+  for sign in [1,-1]{
+   let mut h=NativeKeyHistory::default();
+   h.press_event(snapshot_direction(3,sign<0));
+   let wrong=h.press_event(10).unwrap();
+   assert_eq!(weapon_merged_condition_probe(&nodes,&wrong,sign,&|_|None),None);
+   assert!(source_animated_key_excluded(&nodes,&wrong,sign));
+   let either=WeaponXmlNode{tag:"Operator".into(),attrs:std::collections::BTreeMap::from([("Type".into(),"Or".into())]),children:vec![unknown.clone(),keys.clone()]};
+   assert!(!source_animated_key_excluded(&[either],&wrong,sign));
+   let mut h=NativeKeyHistory::default();
+   h.press_event(snapshot_direction(7,sign<0));
+   let right=h.press_event(10).unwrap();
+   assert!(!source_animated_key_excluded(&nodes,&right,sign));
+   assert_eq!(weapon_merged_condition_probe(&nodes,&right,sign,&|_|None),None);
+   let released=crate::original_key_buffer::KeyEvent{kind:KeyEventKind::Released,..wrong};
+   assert!(!source_animated_key_excluded(&nodes,&released,sign));
+  }
  }
  #[test]fn native_merged_condition_list_short_circuits_in_source_order(){
   use crate::original_key_buffer::NativeKeyHistory;
