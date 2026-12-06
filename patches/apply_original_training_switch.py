@@ -2016,16 +2016,10 @@ def flip_input(s):
         c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});
       }
     }
-    // Cardinal attack snapshots are resolved by the fixed-tick queue
-    // consumer, using the current fighter orientation, not render-time facing.
+    // Cardinal attacks and physical Punch sequences are resolved by the
+    // fixed-tick queue consumer. Keep the explicit keyboard L shortcut
+    // independent of a previously consumed physical sequence.
     if !c.double||keys.just_pressed(KeyCode::KeyL){c.native_punch_sequence=None;}
-    if matches!(facing,1.0|-1.0){
-      for event in &combat_events{
-        if let Some(sequence)=crate::original_key_buffer::source_punch_sequence(event,facing as i32){
-          c.native_punch_sequence=Some(sequence);c.double=true;
-        }
-      }
-    }
     c.discard_blocked_host_commands();
     c.since_punch=(c.since_punch+real.delta_secs()).min(1.);''')
  # Keep legacy keyboard L/O shortcuts, but remove the approximate timer
@@ -2103,6 +2097,15 @@ impl NativePhysicalEventQueue{
   self.main.iter().filter(|e|e.route.code==2&&!e.route.event_flag)
    .filter_map(|e|source_directional_move(&e.edge,facing as i32))
    .min_by_key(|m|if *m==Move::Kick{1}else{0})
+ }
+ /// Resolve the verified two-Punch key subset using the live tick facing.
+ /// Last matching press preserves the port's previous ordering policy;
+ /// the original cross-family priority and tie arbitration are unverified.
+ pub(crate) fn punch_sequence(&self,facing:f32)->Option<crate::original_key_buffer::PunchSequence>{
+  if !matches!(facing,1.0|-1.0){return None}
+  self.main.iter().filter(|e|e.route.code==2&&!e.route.event_flag)
+   .filter_map(|e|crate::original_key_buffer::source_punch_sequence(&e.edge,facing as i32))
+   .last()
  }
  pub(crate) fn take_main(&mut self)->Vec<NativePhysicalSelectorEvent>{std::mem::take(&mut self.main)}
 }
@@ -3772,6 +3775,13 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
  // Resolve the original key snapshot against the fighter on this tick.
  // Clear the latch on an empty batch; a release is never a new attack.
  c.native_directional_attack=c.native_advanced_events.directional_action(a.facing);
+ // A physical double is a one-tick request, not a held button.
+ // Preserve an independent explicit keyboard shortcut on an empty batch.
+ let previous_sequence=c.native_punch_sequence.take();
+ if previous_sequence.is_some(){c.double=false;}
+ if let Some(sequence)=c.native_advanced_events.punch_sequence(a.facing){
+  c.native_punch_sequence=Some(sequence);c.double=true;
+ }
  // Retain every main-queue route for this fixed tick, including release
  // and non-attack presses. Only the verified Punch/Kick projection below
  // may admit an attack; an unresolved release is not a new press.
@@ -4169,6 +4179,42 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(c.action(a.facing),Move::Kick);
   refresh_player_advanced_candidates(&mut c,&a,None,None);
   assert_eq!(c.action(a.facing),Move::Idle);
+ }
+ #[test]fn queued_punch_sequence_uses_tick_facing_and_is_consumed_once(){
+  use crate::original_key_buffer::{NativeKeyHistory,PunchSequence,KeyEventKind};
+  let mut h=NativeKeyHistory::default();
+  h.press_event(3);
+  let first=h.press_event(9).unwrap();
+  h.release_event(9);
+  let second=h.press_event(9).unwrap();
+  h.release_event(3);h.release_event(9);
+  let mut c=Controls::default();
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  // Two accepted presses can arrive in separate render updates.
+  c.native_advanced_events.push(first);
+  c.native_advanced_events.push(second.clone());
+  assert!(!c.double&&c.native_punch_sequence.is_none());
+  a.facing=-1.;
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert_eq!(c.native_punch_sequence,Some(PunchSequence::Double));
+  assert_eq!(c.action(a.facing),Move::Double);
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert!(!c.double&&c.native_punch_sequence.is_none());
+  assert_eq!(c.action(a.facing),Move::Idle);
+  a.facing=1.;
+  c.native_advanced_events.push(second.clone());
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert_eq!(c.native_punch_sequence,Some(PunchSequence::ForwardSuper));
+  assert_eq!(c.action(a.facing),Move::Super);
+  c.native_advanced_events.push(crate::original_key_buffer::KeyEvent{
+   kind:KeyEventKind::Released,..second
+  });
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert!(!c.double&&c.native_punch_sequence.is_none());
+  c.double=true;c.right=true;
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert!(c.double&&c.native_punch_sequence.is_none());
+  assert_eq!(c.action(a.facing),Move::Super);
  }
  #[test]fn queued_directional_attack_uses_fixed_tick_facing_and_is_not_replayed(){
   use crate::original_key_buffer::NativeKeyHistory;
