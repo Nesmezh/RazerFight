@@ -5696,6 +5696,18 @@ fn source_mixed_attack_conflict(c:&Controls)->bool{
  }
  keys[0]&&keys[1]
 }
+/// A known NoAnimation declaration occupies a separate native partition.
+/// Until that partition has an executor, never downgrade it into the
+/// compatibility animated selector. Explicitly rejected rows do not own
+/// the batch; unresolved predicates on an identified side row still do.
+fn source_side_partition_conflict(c:&Controls)->bool{
+ if c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
+  (c.double&&c.native_punch_sequence.is_none()){return false}
+ c.native_weapon_priority_candidates.iter().any(|(event,rows,_)|
+  matches!(event.key,9|10)&&rows.iter().any(|(_,_,probes)|
+   probes.as_ref().is_some_and(|p|p.iter().any(|probe|
+    probe.no_animation==Some(true)&&!source_mapped_probe_rejected(probe)))))
+}
 fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool,mixed_resolved:bool){
  if !live{c.native_owned_attack_holds=[false;2];return}
  let desired=c.action(a.facing);
@@ -6837,9 +6849,9 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
   }
  }
  let forced=c.native_special_tie_choice.take();
- let mixed_conflict=live&&group.is_none()&&(forced.is_some()||source_mixed_attack_conflict(c));
- // An unresolved mixed press is consumed without choosing a winner.
- // Neither held button can revive it through legacy host priority.
+ let mixed_conflict=live&&group.is_none()&&(forced.is_some()||source_mixed_attack_conflict(c)||source_side_partition_conflict(c));
+ // An unresolved mixed press or independent side partition is consumed
+ // without inventing an animated winner or replaying held host input.
  source_update_owned_attack_holds(c,a,live,group.is_some()||mixed_conflict);
  if mixed_conflict{
   // No proven winner: do not hand the same conflicting batch to the
@@ -8192,6 +8204,28 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let mut side=probe(1,110,None);side.no_animation=Some(true);
   c.native_weapon_priority_candidates[1].1[0].2=Some(vec![side]);
   assert!(source_joint_attack_maxima(&c,1).is_none(),"animated winner cannot resolve an unknown side effect");
+  assert!(source_side_partition_conflict(&c));
+  for condition in [Some(true),Some(false),None]{
+   let mut isolated=Controls::default();
+   let mut row=probe(1,110,condition);row.no_animation=Some(true);
+   let rows=vec![(Move::Punch,None,Some(vec![row]))];
+   let ranking=rank_weapon_candidate_rows(&rows);
+   let e=event(9);
+   isolated.native_advanced_events.push(e.clone());
+   isolated.native_physical_batch=isolated.native_advanced_events.take_main();
+   isolated.native_weapon_priority_candidates.push((e.clone(),rows,ranking));
+   isolated.native_advanced_candidates.push((e,Some(vec![])));
+   isolated.punch=true;
+   let blocked=condition!=Some(false);
+   assert_eq!(source_side_partition_conflict(&isolated),blocked);
+   if blocked{
+    let actor=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+    source_update_owned_attack_holds(&mut isolated,&actor,true,true);
+    assert!(source_owned_legacy_attack(&isolated,Move::Punch));
+   }
+   isolated.magic=true;
+   assert!(!source_side_partition_conflict(&isolated),"explicit shortcut stays independent");
+  }
   c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,110,Some(true))]);
   c.native_advanced_candidates[1].1=Some(vec![AdvancedAttack::ElbowStrike]);
   let perk_priority=AdvancedAttack::ElbowStrike.source_priority();
