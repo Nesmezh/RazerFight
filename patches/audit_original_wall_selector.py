@@ -3535,3 +3535,50 @@ try:
 finally:
     merge_literals.clear()
     merge_literals.update(old_lock_literals)
+
+
+# Decode the base Player converter called by PHIBLBGKJO's XML parser.
+# Route names are not inferred from the order of the native jump table.
+player_converter=body(0x32426c0)
+assert player_converter
+old_player_literals=set(merge_literals)
+merge_literals.update({"Player","Me","Enemy","Both","Any","None","Parent","Root","Owner","Self","Master","Opponent","Target"})
+for lock_container in root.iter("Locks"):
+    for lock_node in lock_container.iter():
+        if lock_node.get("Player") is not None:
+            merge_literals.add(lock_node.get("Player"))
+try:
+    emit("LOCK_PLAYER_CONVERTER",dict(player_converter,literal_refs=merge_refs(
+        0x32426c0,list(cs.disasm(region(0x32426c0,player_converter["size"]),0x32426c0)))))
+finally:
+    merge_literals.clear()
+    merge_literals.update(old_player_literals)
+# Verify six base equipment slots and the two subclass additions, with
+# the precise order used by the Item evaluator's registration list.
+for address,base_register,offsets in (
+    (0x316a594,"x20",(0xb8,0xc0,0xd8,0xe0,0xc8,0xd0)),
+    (0x3542b20,"x20",(0x260,0x268)),
+):
+    rec=body(address)
+    assert rec
+    reads=[next(i for i,ins in enumerate(rec["instructions"])
+                if ins.endswith(f"ldr x1, [{base_register}, #{offset:#x}]"))
+           for offset in offsets]
+    assert reads==sorted(reads)
+    emit("LOCK_ITEM_SLOT_ORDER",{"address":hex(address),
+         "offsets":[hex(x) for x in offsets],"sha256":rec["sha256"]})
+# Inspect the actual slot population code before identifying any field
+# as a Rust Weapon/Armor/Magic/etc. Limit to model-owner methods that
+# write the recovered item offsets.
+for cls,offsets in (("EFPINIIBPLJ",(0xb8,0xc0,0xd8,0xe0,0xc8,0xd0)),
+                    ("KEOOAFHAEHO",(0x260,0x268))):
+    hits=[]
+    for address,rows in sorted(methods.items()):
+        if not any(owner==cls for owner,_ in rows):continue
+        rec=body(address)
+        if not rec:continue
+        writes=[ins for ins in rec["instructions"] if re.search(r": st(?:r|ur|p) x\d+",ins)
+                and any(f"#{offset:#x}]" in ins or f"#{offset:#x}]!" in ins for offset in offsets)]
+        if writes:
+            hits.append({"address":hex(address),"metadata":rec["metadata"],"writes":writes[:16]})
+    emit("LOCK_ITEM_SLOT_WRITERS",{"owner":cls,"count":len(hits),"rows":hits[:32]})
