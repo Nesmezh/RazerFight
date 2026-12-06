@@ -2231,8 +2231,8 @@ print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
 # Resolve the ordinary KeyPressed registration, not the alternative AI
 # route. Search only these exact method identities and their pointer slots.
 # ADRP references are candidates; a later register-use proof is mandatory.
-normal_targets={0x346d1ac:"selector_default",0x31d0498:"physical_press",
-                0x31d0774:"press_dispatch",0x31d0448:"release_dispatch"}
+normal_targets={0x346d1ac:"selector_default",0x31d0cf8:"physical_press",0x31d0498:"physical_release",
+                0x31d0774:"release_dispatch",0x31d0448:"press_dispatch"}
 normal_slots=defaultdict(set)
 for address,role in normal_targets.items():
     normal_slots[address].add(role)
@@ -2310,7 +2310,7 @@ emit("DEFAULT_KEY_POINTER_SCOPE",{"targets":{hex(a):v for a,v in normal_targets.
     "physical_input_verified":False})
 
 # Both physical dispatch wrappers tail-call the same generic method, with
-# event ids 1 (press) and 0 (release). Resolve that dispatcher and its
+# event ids 0 (press) and 1 (release). Resolve that dispatcher and its
 # actual typed registrations rather than treating a metadata pointer as
 # evidence of a live subscription.
 for address,flag in ((0x31d0774,1),(0x31d0448,0)):
@@ -2318,7 +2318,7 @@ for address,flag in ((0x31d0774,1),(0x31d0448,0)):
     assert record and any(x.endswith("b #0x2210fd4") for x in record["instructions"])
     assert any(x.endswith("ldr x2, [x19, #0x28]") for x in record["instructions"])
     assert any(x.endswith("mov w1, #1" if flag else "mov w1, wzr") for x in record["instructions"])
-emit("DEFAULT_KEY_PHYSICAL_DISPATCH",{"press":1,"release":0,"snapshot_field":"0x28",
+emit("DEFAULT_KEY_PHYSICAL_DISPATCH",{"press":0,"release":1,"snapshot_field":"0x28",
      "generic_target":"0x2210fd4","selector_connection_verified":False})
 # Generic method bodies may be absent from dump.cs. Use the complete
 # ScriptMethod address table and never read beyond the next entry.
@@ -2352,7 +2352,7 @@ for address,role in sorted(callback_targets.items())[:32]:
     if record:emit("DEFAULT_KEY_CALLBACK_BODY",dict(record,role=role))
 # Resolve direct inbound calls to these exact accessors and the physical
 # press/release entrypoints. Bounded output, count all matching edges.
-callback_targets.update({0x31d0498:"physical_press",0x31d0cf8:"physical_release",0x346d1ac:"selector_default"})
+callback_targets.update({0x31d0498:"physical_release",0x31d0cf8:"physical_press",0x346d1ac:"selector_default"})
 callback_counts=defaultdict(int)
 for off,va,length in segments:
     for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+length-length%4])):
@@ -2375,3 +2375,52 @@ for off,va,length in segments:
                  "instructions":[f"{x.address:#x}: {x.mnemonic} {x.op_str}" for x in cs.disasm(raw,lo)]})
 emit("DEFAULT_KEY_CALLBACK_SCOPE",{"counts":{hex(a):callback_counts[a] for a in sorted(callback_targets)},
      "registration_verified":False,"physical_input_verified":False})
+
+# Pin edge polarity from actual physical record stores, not names of
+# obfuscated actor wrappers or event enum guesses.
+for address,required in (
+    (0x31d0498,("0x31d04fc: strb wzr, [x0, #0x18]","0x31d0614: b #0x31d0774")),
+    (0x31d0cf8,("0x31d0d68: mov w8, #1","0x31d0d6c: strb w8, [x9, #0x18]","0x31d0e50: b #0x31d0448"))):
+    record=body(address)
+    assert record and all(x in record["instructions"] for x in required),hex(address)
+emit("DEFAULT_KEY_EDGE_POLARITY",{"press_entry":"0x31d0cf8","release_entry":"0x31d0498",
+    "press_dispatch":0,"release_dispatch":1,"record_down_field":"0x18",
+    "actor_press_wrapper":"0x33a6224","actor_release_wrapper":"0x3397a10"})
+# Registration call site recovered by the last audit. Resolve the specific
+# GOT slot and compare it with the known selector method metadata identity.
+registration=body(0x346f19c)
+assert registration
+for ins in ("0x346f410: adrp x8, #0x40dd000","0x346f414: ldr x8, [x8, #0x998]",
+            "0x346f424: ldr x2, [x8]","0x346f428: bl #0x237f4a4",
+            "0x346f438: bl #0x33a50e4"):
+    assert ins in registration["instructions"],ins
+slot=0x40dd998
+raw=read_qword(slot)
+relocated=relative_addends.get(slot)
+identities={0x41db7b0,0x346d1ac}
+resolved=any(v in identities for v in (raw,relocated))
+emit("DEFAULT_KEY_REGISTRATION_SLOT",{"slot":hex(slot),
+    "raw":hex(raw) if raw is not None else None,
+    "rela":hex(relocated) if relocated is not None else None,
+    "method_metadata":"0x41db7b0","callback_accessor":"0x33a50e4",
+    "direct_identity_match":resolved,"instructions":registration["instructions"]})
+# Inspect only the actor class for reads of the KeyPressed delegate and
+# physical-buffer field. A field-offset match is a candidate, not proof
+# of the receiver's type; retain the adjacent operations for review.
+actor_field_counts=defaultdict(int)
+for address,meta in methods.items():
+    if not any(owner=="HPDIKFPFIEI" for owner,_ in meta):continue
+    record=body(address)
+    if not record:continue
+    ins=record["instructions"]
+    for i,line in enumerate(ins):
+        m=re.search(r"\bldr x\d+, \[x\d+, #(0x70|0x258)\]",line)
+        if not m:continue
+        field=m.group(1)
+        actor_field_counts[field]+=1
+        if actor_field_counts[field]>32:continue
+        emit("DEFAULT_KEY_ACTOR_FIELD_READ",{"address":hex(address),
+            "metadata":meta,"field":field,
+            "instructions":ins[max(0,i-5):i+15]})
+emit("DEFAULT_KEY_ACTOR_FIELD_SCOPE",{"counts":dict(actor_field_counts),
+    "registration_identity_match":resolved,"physical_input_verified":False})
