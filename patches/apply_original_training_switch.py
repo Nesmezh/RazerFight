@@ -5101,39 +5101,29 @@ fn source_transition_condition(node:&WeaponXmlNode,a:&Actor,movement:&str)->Opti
  };
  Some(value^not)
 }
-/// The original first-match transition lookup has a normal entry when
-/// no authored override matches. A nonempty transition list is not by
-/// itself a rejection. Multiple declarations may be interpreted when
-/// their first matching shifts agree independently of list merge order.
+/// Loader evidence: ARM64 audit 47631520491 / 47631669836.
+/// 0x33488e8 receives the root node in x21 and templates in x20.
+/// 0x3348a6c..0x3348a80 reads Transitions on x21 alone.
+/// 0x3348a9c..0x3348aac calls the single-node reader 0x334b714
+/// and stores its result at descriptor+0x38. Unlike Conditions,
+/// Locks and Events this call does not receive the template list.
+/// 0x3346688 copies attributes, not XML child blocks. Do not concatenate
+/// inherited Transitions into this initial descriptor reader.
+/// The subsequent descriptor finalizers still need a separate audit.
 fn source_unshifted_transition_target(table:&WeaponTemplateTable,a:&Actor,name:&str,clip:&str)->bool{
  source_weapon_transition_shift(table,a,name,clip)==Some(None)
 }
-/// First matching authored row wins; missing or ambiguous data is not frame zero.
 fn source_weapon_transition_shift(table:&WeaponTemplateTable,a:&Actor,name:&str,clip:&str)->Option<Option<i32>>{
  if source_ordinary_regular_target(table,name,clip){return Some(None)}
- let Some(rows)=table.moves.get(name)else{return None};
- let [row]=rows.as_slice()else{return None};
- if row.attrs.as_ref().and_then(|v|v.get("FileName")).and_then(|v|v.strip_suffix(".bytes"))!=Some(clip){return None}
- let Some(templates)=weapon_native_template_order(table,row)else{return None};
- let mut lists=Vec::new();
- for declaration in std::iter::once(row).chain(templates){
-  let Some(nodes)=declaration.transitions.as_ref()else{return None};
-  let Some(tags)=declaration.child_tags.as_ref()else{return None};
-  if tags.iter().filter(|tag|matches!(tag.as_str(),"Transitions"|"Transition")).count()!=nodes.len(){return None}
-  if !nodes.is_empty(){lists.push(nodes);}
- }
- // The native ordering between nonempty declarations has not been
- // recovered. Resolve the first match within each list; if all matching
- // lists agree, every concatenation order produces that same entry.
- let mut agreed=None;
- for nodes in lists{
-  let result=source_transition_list_shift(nodes,a,name)?;
-  if let Some(shift)=result{
-   if agreed.is_some_and(|prior|prior!=shift){return None}
-   agreed=Some(shift);
-  }
- }
- Some(agreed)
+ let [row]=table.moves.get(name)?.as_slice()else{return None};
+ if row.attrs.as_ref()?.get("FileName")?.strip_suffix(".bytes")?!=clip{return None}
+ let nodes=row.transitions.as_ref()?;
+ let tags=row.child_tags.as_ref()?;
+ if tags.iter().filter(|tag|matches!(tag.as_str(),"Transitions"|"Transition")).count()!=nodes.len(){return None}
+ // The native reader selects one named child. Multiple containers
+ // or an unexpected direct Transition are not verified here.
+ if nodes.len()>1{return None}
+ source_transition_list_shift(nodes,a,name)
 }
 fn source_transition_list_shift(nodes:&[WeaponXmlNode],a:&Actor,name:&str)->Option<Option<i32>>{
  for container in nodes.iter(){
@@ -5156,31 +5146,13 @@ fn source_transition_list_shift(nodes:&[WeaponXmlNode],a:&Actor,name:&str)->Opti
 /// The native stored index can clamp at the end; the working list gets
 /// the raw value. This bridge only accepts equal, in-range cursors.
 fn source_axe_relative_frame(old:i32,shift:i32,last:i32)->Option<i32>{
- let raw=old.checked_add(shift)?.checked_add(1)?;
+ // Check the complete signed expression before converting to the host index.
+ if old<0||last<=0{return None}
+ let raw=i32::try_from(i64::from(old)+i64::from(shift)+1).ok()?;
  (raw>=0&&raw<last).then_some(raw)
 }
 fn source_axe_transition_shift(table:&WeaponTemplateTable,a:&Actor)->Option<Option<i32>>{
- let [row]=table.moves.get("AxeKick")?.as_slice()else{return None};
- if row.attrs.as_ref()?.get("FileName")?.as_str()!="air_axe_kick.bytes"{return None}
- // Do not guess the merge order of transition lists across templates.
- for t in weapon_native_template_order(table,row)?{
-  if !t.transitions.as_ref()?.is_empty(){return None}
- }
- let containers=row.transitions.as_ref()?;
- for container in containers{
-  if container.tag!="Transitions"||!container.attrs.is_empty(){return None}
-  for transition in &container.children{
-   if transition.tag!="Transition"||transition.attrs.len()!=1{return None}
-   let shift=transition.attrs.get("FrameShift")?.parse::<i32>().ok()?;
-   let matches=match transition.children.as_slice(){
-    []=>true,
-    [conditions] if conditions.tag=="Conditions"=>source_transition_condition(conditions,a,"AxeKick")?,
-    _=>return None,
-   };
-   if matches{return Some(Some(shift))}
-  }
- }
- Some(None)
+ source_weapon_transition_shift(table,a,"AxeKick","air_axe_kick")
 }
 /// None is unresolved/blocked; Some(None) is the original unshifted
 /// entry. Some(Some(window)) owns a verified shifted native entry.
@@ -6817,6 +6789,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(source_axe_relative_frame(0,-2,20),None);
   assert_eq!(source_axe_relative_frame(18,1,20),None);
   assert_eq!(source_axe_relative_frame(i32::MAX,0,20),None);
+   assert_eq!(source_axe_relative_frame(0,-1,20),Some(0));
+   assert_eq!(source_axe_relative_frame(18,0,20),Some(19));
+   assert_eq!(source_axe_relative_frame(-1,1,20),None);
+   assert_eq!(source_axe_relative_frame(0,0,0),None);
  }
  #[test]fn axe_kick_transition_parser_preserves_first_matching_row(){
   let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
@@ -6919,47 +6895,42 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
  #[test]fn conditional_transition_fallback_requires_every_override_to_be_false(){
   let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
-   "moves":{"Test":[{"order":1,"name":"Test","templates":["T"],"attrs":{"Name":"Test","FileName":"test.bytes"},"child_tags":[],"blocks":[],"transitions":[]}]},
-   "templates":{"T":[{"order":2,"name":"T","templates":[],"attrs":{"Name":"T"},"child_tags":["Transitions"],"blocks":[],"transitions":[
+   "moves":{"Test":[{"order":1,"name":"Test","templates":["T"],"attrs":{"Name":"Test","FileName":"test.bytes"},"child_tags":["Transitions"],"blocks":[],"transitions":[
     {"tag":"Transitions","attrs":{},"children":[{"tag":"Transition","attrs":{"FrameShift":"2"},"children":[{"tag":"Conditions","attrs":{"Not":"1"},"children":[]}]}]}
-   ]}]}
+   ]}]},
+   "templates":{"T":[{"order":2,"name":"T","templates":[],"attrs":{"Name":"T"},"child_tags":[],"blocks":[],"transitions":[]}]}
   })).unwrap();
   assert!(source_unshifted_transition_target(&table,&a,"Test","test"));
   assert!(!source_unshifted_transition_target(&table,&a,"Test","wrong"));
-  let condition=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children[0].children[0];
+  let condition=&mut table.moves.get_mut("Test").unwrap()[0].transitions.as_mut().unwrap()[0].children[0].children[0];
   condition.attrs.clear();
-  assert!(!source_unshifted_transition_target(&table,&a,"Test","test"));
   assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(Some(2)));
-  let condition=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children[0].children[0];
+  let condition=&mut table.moves.get_mut("Test").unwrap()[0].transitions.as_mut().unwrap()[0].children[0].children[0];
   condition.tag="Unknown".into();
-  assert!(!source_unshifted_transition_target(&table,&a,"Test","test"));
   assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),None);
-  let transitions=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children;
+  let transitions=&mut table.moves.get_mut("Test").unwrap()[0].transitions.as_mut().unwrap()[0].children;
   transitions.insert(0,WeaponXmlNode{tag:"Transition".into(),attrs:[("FrameShift".into(),"-3".into())].into_iter().collect(),children:vec![]});
   assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(Some(-3)));
  }
- #[test]fn inherited_weapon_transition_lists_resolve_only_order_independent_entries(){
+ #[test]fn native_transition_reader_uses_root_child_not_template_list(){
   let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
    "moves":{"Test":[{"order":1,"name":"Test","templates":["T"],"attrs":{"Name":"Test","FileName":"test.bytes"},"child_tags":["Transitions"],"blocks":[],"transitions":[
     {"tag":"Transitions","attrs":{},"children":[{"tag":"Transition","attrs":{"FrameShift":"2"},"children":[]}]}
    ]}]},
    "templates":{"T":[{"order":2,"name":"T","templates":[],"attrs":{"Name":"T"},"child_tags":["Transitions"],"blocks":[],"transitions":[
-    {"tag":"Transitions","attrs":{},"children":[{"tag":"Transition","attrs":{"FrameShift":"2"},"children":[]}]}
+    {"tag":"Transitions","attrs":{},"children":[{"tag":"Transition","attrs":{"FrameShift":"-3"},"children":[]}]}
    ]}]}
   })).unwrap();
   assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(Some(2)));
-  let inherited=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children[0];
-  inherited.attrs.insert("FrameShift".into(),"-3".into());
-  assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),None);
-  let inherited=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children[0];
-  inherited.children.push(WeaponXmlNode{tag:"Conditions".into(),attrs:[("Not".into(),"1".into())].into_iter().collect(),children:vec![]});
-  assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(Some(2)));
-  let direct=&mut table.moves.get_mut("Test").unwrap()[0].transitions.as_mut().unwrap()[0].children[0];
-  direct.children.push(WeaponXmlNode{tag:"Conditions".into(),attrs:[("Not".into(),"1".into())].into_iter().collect(),children:vec![]});
+  let direct=&mut table.moves.get_mut("Test").unwrap()[0];
+  direct.transitions.as_mut().unwrap()[0].children[0].children.push(WeaponXmlNode{tag:"Conditions".into(),attrs:[("Not".into(),"1".into())].into_iter().collect(),children:vec![]});
   assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(None));
-  let inherited=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children[0];
-  inherited.children[0].tag="Unknown".into();
+  let direct=&mut table.moves.get_mut("Test").unwrap()[0];
+  direct.child_tags=Some(vec![]);
+  direct.transitions=Some(vec![]);
+  assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(None));
+  table.moves.get_mut("Test").unwrap()[0].transitions=None;
   assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),None);
  }
  #[test]fn ordinary_native_fallback_only_for_resolved_physical_batch(){
