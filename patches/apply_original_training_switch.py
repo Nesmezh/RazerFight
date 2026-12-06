@@ -8891,6 +8891,62 @@ def install_dojo_new_home(root):
  rust=rep(rust,'p.factor==0.1&&!p.scaling','p.factor==0.4&&p.scaling')
  rust=rep(rust,'p.factor==0.4&&!p.scaling','p.factor==0.5&&p.scaling')
  rust=rep(rust,'p.factor==1.&&p.scaling)));\n  assert!(shop_data()','p.factor==0.65&&p.scaling)));\n  assert!(shop_data()')
+ # dojo_new is 560 units high, not autumn's 512. The native vertical
+ # projection is already driven by d.world and d.floor; its old autumn
+ # regression oracle must not be used for the selected Home location.
+ rust=rep(rust,'  assert!((far[1]-(0.5+(r[1]-0.5)*0.8+22./(d.world[1]*f.scale))).abs()<0.00001);',
+ '''  assert_eq!(d.world,[1960.,560.]);assert_eq!(d.floor,80.);
+   assert_eq!(p.vertical_offset,100.);
+   assert_eq!(native_camera::layer_y(p,f),-25.);
+   assert!((far[1]-(0.5+(r[1]-0.5)*0.8+25./(d.world[1]*f.scale))).abs()<0.00001);''')
+ rust+=r'''
+#[cfg(test)]mod dojo_new_parallax_tests{
+ use super::*;
+ fn close(a:f32,b:f32){assert!((a-b).abs()<0.002,"{a} != {b}");}
+ #[test]fn authored_layers_move_by_their_own_factor_at_each_zoom(){
+  let d=data();
+  for (index,factor) in [(0,0.4),(1,0.5),(3,0.65)]{
+   let rows:Vec<_>=d.layers.iter().filter(|l|l.source_layer==index).collect();
+   assert!(!rows.is_empty(),"source layer {index} missing");
+   assert!(rows.iter().all(|l|l.native_layer.is_some_and(|p|p.factor==factor&&p.scaling)));
+  }
+  for (w,h) in [(1920.,1080.),(2400.,1080.),(960.,720.)]{
+   let (p,_)=home_frame(w,h,d).unwrap();
+   for scale in [0.8,1.,1.25]{
+    let neutral=native_camera::Frame{scale,offset_x:0.};
+    let moved=native_camera::Frame{scale,offset_x:100.};
+    let reversed=native_camera::Frame{scale,offset_x:-100.};
+    for art in &d.layers{
+     let l=art.native_layer.expect("dojo_new source layer transform");
+     let r=art.rect;
+     let a=layer_rect(r,d.world,p,neutral,l);
+     let b=layer_rect(r,d.world,p,moved,l);
+     let c=layer_rect(r,d.world,p,reversed,l);
+     close((b[0]-a[0])*d.world[0]*scale,100.*l.factor);
+     close((c[0]-a[0])*d.world[0]*scale,-100.*l.factor);
+     close(b[1],a[1]);close(c[1],a[1]);
+     let ratio=if l.scaling{1.}else{1./scale};
+     close(b[2],r[2]*ratio);close(b[3],r[3]*ratio);
+    }
+    // All four retained autumn emitters use dojo_new's current world
+    // projection while keeping their own original non-scaling factors.
+    for leaf in &d.leaves{
+     let l=NativeLayer{factor:leaf.factor,scaling:false};
+     let r=[0.25,0.25,0.04,0.04];
+     let a=layer_rect(r,d.world,p,neutral,l);
+     let b=layer_rect(r,d.world,p,moved,l);
+     close((b[0]-a[0])*d.world[0]*scale,100.*leaf.factor);
+     close(b[2]*scale,r[2]);close(b[3]*scale,r[3]);
+     let expected_y=0.5+(r[1]-0.5)/scale-
+       native_camera::layer_y(p,moved)/(d.world[1]*scale);
+     close(b[1],expected_y);
+    }
+   }
+  }
+ }
+}
+'''
+
  # Existing Home depth proxies describe old autumn wall geometry, not
  # dojo_new. Keep visible normal leaves; never apply stale occlusion.
  rust+='\n#[cfg(test)]mod dojo_new_home_tests{\n use super::*;\n #[test]fn selected_home_keeps_original_leaf_emitters_and_new_bounds(){\n let d=data();assert_eq!(d.world,[1960.,560.]);assert_eq!(d.player_x,690.);assert_eq!(d.viewer.enemy_x,973.);\n assert_eq!(crate::original_physical_arena::bounds("dojo_new_home"),Some([-900.,900.]));\n assert_eq!(home_spawn_x(),-290.);assert_eq!(home_bag_spawn_x(),-7.);\n assert_eq!(d.leaves.len(),4);assert_eq!(d.leaves.iter().map(|e|e.count).sum::<usize>(),64);\n assert!(d.layers.iter().filter(|l|l.front).count()==17);\n assert!(shop_data().leaves.is_empty());\n }\n}\n'
