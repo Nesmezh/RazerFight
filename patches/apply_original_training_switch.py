@@ -12549,6 +12549,75 @@ def install_dojo_new_home(root):
   "depth_policy":"dojo_new exact opaque texel masks retained; leaf render passes temporarily disabled"})
  print("RF_DOJO_NEW_HOME: 26 original art objects, 19 render nodes, continuous floor, leaf effects disabled",flush=True)
 
+
+def smooth_stance_physics(s):
+ # Native Regular, paired and physical stand-up paths remain authoritative.
+ # The legacy idle handoff used a capped (sometimes zero) destination
+ # MidFrames value and restarted whenever the looping idle tick wrapped.
+ # Apply the original destination interval where available, with an explicit
+ # host-only minimum for unsupported entries. No extra gameplay lock/tick.
+ s=rep(s,"let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);",
+       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid);")
+ s=rep(s,"if regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}",
+       r'''let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
+ if regular.is_some(){state.blend=None;}
+ else if entering_stance {
+  // Seed the already consumed world pose, never an old animation's nominal
+  // final frame. Root motion, collisions and action selection keep ticking.
+  state.blend=state.kinematic.is_some().then(||Blend::new(old,velocity,stance_ticks,false,0.));
+ }else if changed&&action!=Move::Idle{
+  state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};
+ }
+ // A loop wrap inside the same stance is not a new handoff.''')
+ return s+r'''
+/// Destination MidFrames+1 is the recovered regular interval. The 8-tick
+/// floor is only a compatibility continuity policy (133 ms at 60 Hz)
+/// when the exact original Regular entry is unavailable.
+fn stance_handoff_ticks(midframes:Option<u32>)->u32{
+ midframes.and_then(|m|crate::original_animation_playback::interval_ticks(m,1)).unwrap_or(8).max(8)
+}
+#[cfg(test)]mod stance_handoff_tests{
+ use super::*;
+ #[test]fn stance_handoff_preserves_long_source_intervals(){
+  assert_eq!(stance_handoff_ticks(Some(0)),8);
+  assert_eq!(stance_handoff_ticks(Some(6)),8);
+  assert_eq!(stance_handoff_ticks(Some(12)),13);
+  assert_eq!(stance_handoff_ticks(None),8);
+ }
+ #[test]fn return_to_stance_uses_consumed_pose_and_survives_idle_loop(){
+  use crate::assets::ClipDb;
+  use crate::inventory::Weapon;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   for action in [Move::Forward,Move::Back,Move::Punch,Move::Kick,Move::Jump,Move::Roll,Move::Block]{
+    let mut a=Actor::new(0.,facing,Weapon::Fists);
+    a.anim.set(action);
+    a.anim.tick=4;
+    advance(&mut a,true,&lib);capture(&mut a,&lib);
+    let from=current_world(&a,&lib);
+    a.anim.set(Move::Idle); // Explicit host fallback, no native clock.
+    advance(&mut a,true,&lib);capture(&mut a,&lib);
+    let blend=a.motion.blend.as_ref().expect("return to stance must blend");
+    assert_eq!(blend.from,from,"pose seed {action:?} {facing}");
+    assert_eq!(blend.elapsed,1);
+    let duration=blend.duration;
+    assert!(duration>=8);
+    // A wrapping idle playback tick must not repeatedly restart the blend.
+    a.motion.sample_tick=100.;
+    advance(&mut a,true,&lib);capture(&mut a,&lib);
+    assert_eq!(a.motion.blend.as_ref().unwrap().elapsed,2);
+    for _ in 2..duration{advance(&mut a,true,&lib);capture(&mut a,&lib);}
+    assert!(a.motion.blend.is_none());
+    assert_eq!(a.anim.action,Move::Idle);
+    assert!(current_world(&a,&lib).iter().all(|p|p.is_finite()));
+   }
+  }
+ }
+}
+'''
+
 def clear_consumed_double(source):
  return rep(source,"if previous_sequence.is_some(){c.double=false;}","if previous_sequence.is_some(){c.double = false;}").replace("c.double=false;","c.double=false;c.native_punch_sequence=None;")
 
@@ -12622,7 +12691,7 @@ def apply(root):
  # sequence while a new batch is already waiting to be consumed.
  out["src/core.rs"]=clear_consumed_double(out["src/core.rs"])
  out["src/physics.rs"]=wall_intervals_physics(wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))))
- out["src/physics.rs"]=frame_shift_physics(out["src/physics.rs"])
+ out["src/physics.rs"]=smooth_stance_physics(frame_shift_physics(out["src/physics.rs"]))
  out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
@@ -12630,6 +12699,12 @@ def apply(root):
  install_dojo_new_home(root)
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
 def preflight():
+ # Verify the exact stance handoff rewrite without the full source pack.
+ stance_fixture="let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);\nif regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}"
+ stance=smooth_stance_physics(stance_fixture)
+ assert "else if changed&&action!=Move::Idle" in stance
+ assert "Blend::new(old,velocity,stance_ticks,false,0.)" in stance
+ assert "return_to_stance_uses_consumed_pose_and_survives_idle_loop" in stance
  # Exercise the actual alpha-mask exporter without external resources.
  class MaskFixture:
   size=(4,3)
