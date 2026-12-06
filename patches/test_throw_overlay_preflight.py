@@ -164,6 +164,11 @@ assert projected.count("RF_PUNCH_TRANSITION_GAP")==1
 assert projected.count("source_live_mapped_weapon_action_at(c,a,lib,i,action,order,b,round_is_fight)")==1
 assert projected.count("fn source_armed_entry_with_context(")==1
 assert projected.count("fn transition_context_preserves_unknown_enemy_and_round_predicates()")==1
+assert projected.count("c.native_selected_weapon_entry=Some((action,entry));")==1
+assert projected.count("c.native_selected_weapon_entry=None;")==1
+assert projected.count("let entry=source_armed_entry_with_context(a,action,lib,b,round)?;")==1
+assert projected.count("held input retained stale transition")==1
+assert "pub(crate) native_selected_weapon_entry:Option<(Move,Option<crate::combat_timing::Window>)>" in source
 print("RF_ORDINARY_KICK_PHYSICAL_SELECTOR_PREFLIGHT_PASS")
 
 # itu_spin_core is not applied to the horizontal_dash_core fixture above.
@@ -175,4 +180,15 @@ spin_probe=spin("fn animate(a:&mut Actor,desired:Move,lib:&Library){\n"
 assert spin_probe.count("let ordinary_selected=c.native_selected_ordinary_attack==Some(pa);")==1
 assert "source_live_mixed_joint_maxima(&c,a,b" not in spin_probe
 assert "source_live_ordinary_attack(&c,a,&lib)" not in spin_probe
+assert spin_probe.count("c.native_selected_weapon_entry.take()")==1
+assert "animate_with_transition_context(a,pa,&lib,reaction_b,ordinary_selected,armed_entry)" in spin_probe
+# Inspect the actual animation transform: it consumes the winner, not XML.
+wall=input_transform("apply_original_training_switch.py","wall_intervals_core")
+# The transform has two melee detection anchors in addition to the animator.
+wall_probe=wall("let desired=crate::equipment::resolve(a,desired);\n"
+    "}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}\n"
+    "let ab=combat::detect(a,b);\nlet ba=combat::detect(b,a);")
+assert wall_probe.count("source_start_armed_entry(a,desired,entry);")==1
+assert "source_armed_entry_with_context(" not in wall_probe
+assert "armed_entry.filter(|(action,_)|ordinary_selected&&*action==desired)" in wall_probe
 print("RF_SELECTED_ACTION_HANDOFF_PREFLIGHT_PASS")
