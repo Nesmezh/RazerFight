@@ -3463,3 +3463,35 @@ for address in (0x333ec84,0x333f718,0x346f19c,0x333d94c):
     if rec:emit("LOCK_CONTEXT_REGISTRATION_BODY",rec)
 emit("LOCK_CONTEXT_XML_SCREENS",{"names":sorted({node.get("Name") for container in root.iter("Locks")
     for node in container.iter("Screen") if node.get("Name") is not None})})
+
+
+# Resolve the Screen constructor's XML-name converter, not just the enum
+# declaration: its default and comparison branches are part of parity.
+screen_converter=body(0x3315cac)
+assert screen_converter
+screen_names={node.get("Name") for container in root.iter("Locks")
+              for node in container.iter("Screen") if node.get("Name") is not None}
+saved_screen_literals=set(merge_literals)
+merge_literals.update(screen_names|{"None","GeneralMenu","Name","Player","Me","Enemy","Both","Any","Or","And"})
+try:
+    for address in (0x3315cac,0x3315c00,0x346bca8,0x2fb722c):
+        record=body(address)
+        assert record, hex(address)
+        ops=list(cs.disasm(region(address,record["size"]),address))
+        emit("LOCK_CONTEXT_XML_BINDING",dict(record,literal_refs=merge_refs(address,ops)))
+finally:
+    merge_literals.clear()
+    merge_literals.update(saved_screen_literals)
+# Keep registration input evidence explicit: live actor screen and
+# item list are copied before evaluation, not taken from a key snapshot.
+reg_record=body(0x333f718)
+assert reg_record
+for instruction in ("0x333f96c: str x0, [x24, #0x20]!",
+                    "0x333f9a8: str w8, [x21, #0x80]",
+                    "0x333f9e0: str x1, [x20, #0xf8]!",
+                    "0x333fa90: bl #0x33ee010",
+                    "0x333fa94: tbz w0, #0, #0x333fa5c"):
+    assert instruction in reg_record["instructions"], instruction
+emit("LOCK_CONTEXT_REGISTRATION_BINDING",{"entry":"0x333f718",
+    "equipment_offset":"0x20","screen_offset":"0x80","perk_offset":"0xf8",
+    "lock_evaluator":"0x33ee010","reject_branch":"0x333fa94"})
