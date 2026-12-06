@@ -13226,7 +13226,7 @@ def direction_turn_runtime(out):
  s=rep(s,"a.facing=crate::original_training_tick::facing_toward(a.x,bag.live_pivot()[0],a.facing);","physics::request_source_direction(a,bag.live_pivot()[0],lib);")
  s=rep(s,"fn animate_with_transition_context(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool,selected_entry:Option<(Move,Option<crate::combat_timing::Window>)>){",
        "fn animate_with_transition_context(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool,selected_entry:Option<(Move,Option<crate::combat_timing::Window>)>){\n physics::dispatch_source_direction(a,desired,lib);")
- s=rep(s,"a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;if let Some(w)=crate::combat_timing::window(a,lib){a.anim.begin_source(w);}","physics::finish_source_direction(a);a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;if let Some(w)=crate::combat_timing::window(a,lib){a.anim.begin_source(w);}")
+ s=rep(s,"a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;","physics::finish_source_direction(a);a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;")
  out["src/core.rs"]=s
  s=out["src/combat_timing.rs"]
  s=rep(s,"fn source_base_window(a:&Actor,lib:&Library)->Option<Window>{","fn source_base_window(a:&Actor,lib:&Library)->Option<Window>{\n if let Some((name,clip))=crate::physics::active_direction_entry(a){let len=lib.db.clips.get(clip)?.frames.len();return native_window(spec_for(name,clip)?,name,clip,len);}")
