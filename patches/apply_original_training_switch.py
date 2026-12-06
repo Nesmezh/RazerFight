@@ -1924,7 +1924,8 @@ def flip_input(s):
     c.resume_host_round_capture();
     if !home{
       if fight.ended{c.end_round_capture();}else{c.begin_native_fight_capture();}
-    }''')
+    }
+    let previous_projectile_requests=(c.ranged,c.magic);''')
  # Native Stick callbacks emit End(old) then Change(new), rather than a
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
@@ -2008,12 +2009,11 @@ def flip_input(s):
     let sampled_combat_events=feed_combat_history(&mut c,combat_down);
     retain_source_advanced_events(&mut c,&sampled_combat_events);
     combat_events.extend(sampled_combat_events);
-    for event in &combat_events{
-      if event.kind==crate::original_key_buffer::KeyEventKind::Pressed{
-        if event.key==11{c.ranged=true;}
-        if event.key==12{c.magic=true;}
-      }
-    }
+    // Undo the legacy keyboard/touch writes. Only the accepted native
+    // event batch projects new projectile requests at the fixed tick.
+    // Preserve independent programmatic requests already pending.
+    c.ranged=previous_projectile_requests.0;
+    c.magic=previous_projectile_requests.1;
     // Physical throw Keys remain in the main queue until the fixed
     // tick updates actor facing and runs the existing throw arbitration.
     // Cardinal attacks and physical Punch sequences are resolved by the
@@ -2081,6 +2081,16 @@ pub(crate) fn host_short_attack(event:&crate::original_key_buffer::KeyEvent,faci
   _=>None,
  }
 }
+/// Shared single-Tap Keys gate from original moves.xml (audit 47674939467):
+/// RangedPlayer and MagicPlayer. Directional Ranged/BossAbility rows
+/// still require their own XML locks, equipment and priority selection.
+fn source_projectile_key_gate(event:&crate::original_key_buffer::KeyEvent,facing:i32)->Option<u8>{
+ use crate::original_key_buffer::{KeyCondition,KeyEventKind};
+ if event.kind!=KeyEventKind::Pressed||!matches!(facing,1|-1){return None}
+ let button=match event.key{11=>"Ranged",12=>"Magic",_=>return None};
+ KeyCondition::from_xml_keys(&[(button,"Tap")],false)
+  .matches_context(&event.snapshot,false,facing,true).then_some(event.key)
+}
 /// Physical subset of the native main event queue (+0x30).
 /// The physical dispatcher (audit 47587656647) invokes distinct actor
 /// delegates. The normal selector producer uses event codes 2 and 3;
@@ -2130,6 +2140,20 @@ impl NativePhysicalEventQueue{
   unique_source_throw_direction(self.main.iter()
    .filter(|e|e.route.code==2&&!e.route.event_flag).map(|e|&e.edge),facing)
  }
+ /// Resolve the shared projectile key subset without consuming the batch;
+ /// the ordinary/special dispatcher remains its sole owner.
+ pub(crate) fn projectile_requests(&self,facing:f32)->(bool,bool){
+  if !matches!(facing,1.0|-1.0){return (false,false)}
+  let mut requests=(false,false);
+  for e in self.main.iter().filter(|e|e.route.code==2&&!e.route.event_flag){
+   match source_projectile_key_gate(&e.edge,facing as i32){
+    Some(11)=>requests.0=true,
+    Some(12)=>requests.1=true,
+    _=>{},
+   }
+  }
+  requests
+ }
  pub(crate) fn take_main(&mut self)->Vec<NativePhysicalSelectorEvent>{std::mem::take(&mut self.main)}
 }
 pub(crate) fn retain_source_advanced_events(c:&mut Controls,events:&[crate::original_key_buffer::KeyEvent]){
@@ -2154,6 +2178,14 @@ impl Controls{
    self.grab=true;
    self.grab_direction=Some(if forward{Move::Forward}else{Move::Back});
   }
+ }
+ /// Project the physical spell/missile commands from the same event-time
+ /// snapshots as ordinary attacks. Actual admission and resources are
+ /// still handled by special::tick or tick_home_bag.
+ pub(crate) fn resolve_fixed_tick_projectiles(&mut self,facing:f32){
+  if !self.native_physical_commands_allowed(){return}
+  let (ranged,magic)=self.native_advanced_events.projectile_requests(facing);
+  self.ranged|=ranged;self.magic|=magic;
  }
  /// Actor initialization / virtual reset flag stores are separate from
  /// host touch capture and the unported remainder of actor reset.
@@ -2446,6 +2478,40 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   assert_eq!(unique_source_throw_direction(&[forward.clone(),back],1.),None);
   assert_eq!(unique_source_throw_direction(&[forward],0.),None);
   assert_eq!(unique_source_throw_direction(&[],1.),None);
+ }
+ #[test]fn projectile_requests_use_accepted_tap_snapshots_and_one_fixed_batch(){
+  use crate::original_key_buffer::{NativeKeyHistory,KeyEvent,KeyEventKind,Snapshot};
+  let mut c=Controls::default();
+  let mut h=NativeKeyHistory::default();
+  let _=h.press_event(3);
+  let ranged=h.press_event(11).unwrap();
+  let _=h.release_event(11);
+  let _=h.release_event(3);
+  let magic=h.press_event(12).unwrap();
+  let _=h.release_event(12);
+  for facing in [1,-1]{
+   assert_eq!(source_projectile_key_gate(&ranged,facing),Some(11));
+   assert_eq!(source_projectile_key_gate(&magic,facing),Some(12));
+   assert_eq!(source_projectile_key_gate(&KeyEvent{kind:KeyEventKind::Released,..ranged.clone()},facing),None);
+   assert_eq!(source_projectile_key_gate(&KeyEvent{kind:KeyEventKind::Pressed,key:11,snapshot:Snapshot::default()},facing),None);
+   assert_eq!(source_projectile_key_gate(&KeyEvent{kind:KeyEventKind::Pressed,key:9,snapshot:magic.snapshot.clone()},facing),None);
+  }
+  assert_eq!(source_projectile_key_gate(&magic,0),None);
+  c.native_advanced_events.push(ranged);
+  c.native_advanced_events.push(magic);
+  assert!(!c.ranged&&!c.magic);
+  c.resolve_fixed_tick_projectiles(0.);
+  assert!(!c.ranged&&!c.magic);
+  c.resolve_fixed_tick_projectiles(-1.);
+  assert!(std::mem::take(&mut c.ranged)&&std::mem::take(&mut c.magic));
+  assert_eq!(c.native_advanced_events.take_main().len(),2);
+  c.resolve_fixed_tick_projectiles(-1.);
+  assert!(!c.ranged&&!c.magic);
+  let mut h=NativeKeyHistory::default();
+  c.native_advanced_events.push(h.press_event(11).unwrap());
+  c.suspend_host_round_capture();
+  c.resolve_fixed_tick_projectiles(1.);
+  assert!(!c.ranged&&!c.magic);
  }
  #[test]fn queued_throw_resolves_live_facing_and_preserves_existing_arbitration(){
   use crate::original_key_buffer::{NativeKeyHistory,KeyEventKind,PunchSequence};
@@ -3959,7 +4025,7 @@ def wall_intervals_throw(s):
 def horizontal_dash_core(s):
  # The existing ga/gb arbitration is earlier than the general player
  # selector. Resolve throw Keys here, before ga consumes the request.
- s=rep(s,"let ga=","let mut paired_throw_started=false;c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga=")
+ s=rep(s,"let ga=","let mut paired_throw_started=false;c.resolve_fixed_tick_projectiles(a.facing);c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga=")
  # The complete throw overlay reports actual pair admission. A rejected
  # pair must not suppress the ordinary selector; a started pair owns the tick.
  s=rep(s,"let _=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);",
@@ -3978,7 +4044,7 @@ def horizontal_dash_core(s):
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
- "let desired=player_control_action(c,a,None,None,lib);\n // Consume the lower-diagonal tap")
+ "c.resolve_fixed_tick_projectiles(a.facing);let desired=player_control_action(c,a,None,None,lib);\n // Consume the lower-diagonal tap")
  s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
  "let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,!home);Move::Idle}else{player_control_with_pending_projectiles(&mut c,a,b,if home{None}else{Some(true)},&lib)};")
  return s+r'''

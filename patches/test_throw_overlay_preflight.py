@@ -88,8 +88,15 @@ for marker in [
     "pub(crate) fn resolve_fixed_tick_throw(",
     "self.native_advanced_events.throw_direction(facing)",
     "unique_source_throw_direction(self.main.iter()",
+    "pub(crate) fn resolve_fixed_tick_projectiles(",
+    "self.native_advanced_events.projectile_requests(facing)",
+    "fn projectile_requests_use_accepted_tap_snapshots_and_one_fixed_batch(",
+    "let previous_projectile_requests=(c.ranged,c.magic);",
 ]:
     assert source.count(marker)==1,(marker,source.count(marker))
+assert "if event.key==11{c.ranged=true;}" not in source
+assert "if event.key==12{c.magic=true;}" not in source
+assert source.index("let previous_projectile_requests=")<source.index("raw_capture=replay_raw_physical_lifecycle")<source.index("c.ranged=previous_projectile_requests.0;")
 assert source.index("raw_capture=replay_raw_physical_lifecycle") < source.index("let sampled_combat_events=feed_combat_history") < source.index("combat_events.extend(sampled_combat_events)") < source.index("source_throw_key_gate(e,facing as i32)")
 # Verify the core insertion ahead of existing arbitration using the
 # actual paired-throw overlay output and the bag selector anchor.
@@ -98,6 +105,9 @@ probe=after+"\nlet desired=c.action(a.facing);\n // Consume the lower-diagonal t
 projected=dash(probe)
 marker="c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga="
 assert projected.count(marker)==1
+assert projected.count("c.resolve_fixed_tick_projectiles(a.facing);")==2
+assert projected.index("c.resolve_fixed_tick_projectiles(a.facing);")<projected.index(marker)
+assert "c.resolve_fixed_tick_projectiles(a.facing);let desired=player_control_action(c,a,None,None,lib);" in projected
 assert projected.index(marker)<projected.index("let grab_direction=std::mem::take(&mut c.grab_direction);")
 # Actual successful paired admission and Kibo cast share one consume path.
 # Rejected normal pairs still reach the original ordinary selector.
