@@ -973,6 +973,64 @@ fn native_unity_read_seed(mut source:impl std::io::Read)->Option<[u32;4]>{
     if source.read(&mut bytes).ok()?!=bytes.len(){return None}
     Some(native_unity_entropy_state(bytes))
 }
+/// Exact short-message path of the original 128-bit hash (0xa994d0).
+/// The long-message path is intentionally not substituted.
+fn native_unity_short_hash(bytes:&[u8])->Option<[u64;2]>{
+    if bytes.len()>=192{return None}
+    const C:u64=0xdeadbeefdeadbeef;
+    fn word(bytes:&[u8])->u64{
+        let mut b=[0u8;8];b[..bytes.len()].copy_from_slice(bytes);u64::from_le_bytes(b)
+    }
+    fn mix(h:&mut [u64;4]){
+        for (i,n) in [50,52,30,41,54,48,38,37,62,34,5,36].into_iter().enumerate(){
+            let j=(i+2)%4;let k=(j+1)%4;let l=(j+2)%4;
+            h[j]=h[j].rotate_left(n).wrapping_add(h[k]);h[l]^=h[j];
+        }
+    }
+    let mut h=[0u64,0,C,C];
+    let mut tail=bytes;
+    while tail.len()>=32{
+        h[2]=h[2].wrapping_add(word(&tail[..8]));
+        h[3]=h[3].wrapping_add(word(&tail[8..16]));
+        mix(&mut h);
+        h[0]=h[0].wrapping_add(word(&tail[16..24]));
+        h[1]=h[1].wrapping_add(word(&tail[24..32]));
+        tail=&tail[32..];
+    }
+    if tail.len()>=16{
+        h[2]=h[2].wrapping_add(word(&tail[..8]));
+        h[3]=h[3].wrapping_add(word(&tail[8..16]));
+        mix(&mut h);tail=&tail[16..];
+    }
+    h[3]=h[3].wrapping_add((bytes.len() as u64)<<56);
+    if tail.is_empty(){
+        h[2]=h[2].wrapping_add(C);h[3]=h[3].wrapping_add(C);
+    }else{
+        h[2]=h[2].wrapping_add(word(&tail[..tail.len().min(8)]));
+        if tail.len()>8{h[3]=h[3].wrapping_add(word(&tail[8..]));}
+    }
+    for (i,n) in [15,52,26,51,28,9,47,54,32,25,63].into_iter().enumerate(){
+        let j=(i+3)%4;let k=(j+3)%4;
+        h[j]^=h[k];h[k]=h[k].rotate_left(n);h[j]=h[j].wrapping_add(h[k]);
+    }
+    Some([h[0],h[1]])
+}
+/// Original 0x4c159c fallback: two zero-seeded string hashes folded by
+/// XOR, then six little-endian 64-bit words hashed with zero seeds.
+/// Time inputs and the incremented process counter are supplied by the
+/// native lifecycle adapter; unresolved strings are not invented.
+pub fn native_unity_fallback_seed(wall_ticks:u64,monotonic_ns:u64,
+    first:&[u8],counter:i32,pid:i32,second:&[u8])->Option<[u32;4]>{
+    fn folded(s:&[u8])->Option<u64>{
+        let s=s.split(|b|*b==0).next()?;
+        let [a,b]=native_unity_short_hash(s)?;Some(a^b)
+    }
+    let words=[wall_ticks,monotonic_ns,folded(first)?,counter as i64 as u64,pid as i64 as u64,folded(second)?];
+    let mut message=[0u8;48];
+    for (i,w) in words.into_iter().enumerate(){message[i*8..i*8+8].copy_from_slice(&w.to_le_bytes());}
+    let [a,b]=native_unity_short_hash(&message)?;
+    Some([a as u32,(a>>32) as u32,b as u32,(b>>32) as u32])
+}
 #[cfg(any(target_os="android",target_os="linux"))]
 fn native_unity_system_seed()->Option<[u32;4]>{
     use std::{fs::OpenOptions,os::unix::fs::OpenOptionsExt};
@@ -984,8 +1042,8 @@ fn native_unity_system_seed()->Option<[u32;4]>{
 }
 #[cfg(not(any(target_os="android",target_os="linux")))]
 fn native_unity_system_seed()->Option<[u32;4]>{None}
-/// Process-wide shared integer/float state. The original entropy-failure
-/// hash path is not yet verified; fail closed rather than invent a seed.
+/// Process-wide shared integer/float state. Fallback arithmetic is
+/// ported for short messages; live string sources are not yet bound.
 struct NativeUnityRngService{
     attempted:bool,
     rng:Option<NativeUnityIntRng>,
@@ -1047,6 +1105,15 @@ pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->Dow
 #[cfg(test)]
 mod native_random_maximum_tests{
     use super::*;
+    #[test]
+    fn original_unity_short_hash_and_fallback_layout(){
+        assert_eq!(native_unity_short_hash(b""),Some([0x232706fc6bf50919,0x8b72ee65b4e851c7]));
+        let bytes:Vec<u8>=(0..48).collect();
+        assert_eq!(native_unity_short_hash(&bytes),Some([0x99813df6e1aff986,0x318eb6f6552a98c2]));
+        assert_eq!(native_unity_fallback_seed(123456789,987654321,b"abc",1,42,b"xyz"),Some([3829507213,3045032570,562335213,1751426443]));
+        assert_eq!(native_unity_fallback_seed(123456789,987654321,b"abc\0ignored",1,42,b"xyz"),Some([3829507213,3045032570,562335213,1751426443]));
+        assert!(native_unity_short_hash(&[0;192]).is_none());
+    }
     #[test]
     fn original_unity_service_lifecycle_and_shared_calls(){
         let mut service=NativeUnityRngService::new();

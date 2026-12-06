@@ -1460,6 +1460,28 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
             emit("UNITY_RANDOM_FALLBACK_BODY",{"address":hex(address),
                 "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in cs.disasm(raw,address)],
                 "sha256":sha(raw)})
+        # Identify the first fallback string indirection and exact
+        # identifier source literals before binding either to runtime.
+        string_slots={0x11411d0}
+        string_relocs=[]
+        for sec in sections:
+            if sec[1]!=4 or sec[9]!=24:continue
+            for slot,info,addend in struct.iter_unpack("<QQq",engine[sec[4]:sec[4]+sec[5]]):
+                if slot in string_slots:
+                    string_relocs.append({"slot":hex(slot),"type":info&0xffffffff,
+                        "symbol_index":info>>32,"addend":hex(addend)})
+        literals={}
+        for address in (0x13776e,0x10041e,0x10d6e1):
+            raw=engine_data(address,128)
+            if raw is not None:literals[hex(address)]=raw.split(b"\x00",1)[0].decode("utf-8",errors="replace")
+        emit("UNITY_RANDOM_FALLBACK_STRING_SOURCES",{"slot_relocations":string_relocs,"literals":literals})
+        for address,length in ((0xd73f14,0x100),(0xd56cbc,0x100),(0xd65500,0x100),(0xd65684,0x100),
+                               (0x76e244,0x100),(0x771ce8,0x100)):
+            raw=engine_region(address,length)
+            if raw is not None:
+                emit("UNITY_RANDOM_FALLBACK_STRING_CALLEE",{"address":hex(address),
+                    "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in cs.disasm(raw,address)],
+                    "sha256":sha(raw)})
         # The float overload uses the very same pointer and advances
         # the same four words. Pin its full function before porting it.
         float_raw=engine_region(0x399f04,0x6c)
