@@ -5487,8 +5487,8 @@ fn source_live_ordinary_attack_at(c:&Controls,a:&Actor,lib:&Library,i:usize,acti
   !crate::combat_timing::may_change_free_move(a,action){return None}
  Some(action)
 }
-fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move)->Option<Move>{
- if !a.weapon.armed()||!a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move,lib:&Library)->Option<Move>{
+ if !a.weapon.armed()||a.hp<=0.||a.status.stun!=0||
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
   (c.double&&c.native_punch_sequence.is_none()){return None}
@@ -5503,9 +5503,13 @@ fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move)->Option<M
   if *priority<=*perk_priority{return None}
  }
  if action==Move::Idle{return Some(action)}
- if !crate::combat_timing::may_change_free_move(a,action){return None}
- crate::equipment::motion(a,action)?;
- Some(action)
+ let maxima=source_mapped_weapon_maxima(rows)?;
+ let [((selected,order),_)]=maxima.as_slice()else{return None};
+ if *selected!=action{return None}
+ // Reuse the exact same authored declaration and runtime entry gate
+ // as the main joint dispatcher. Never authorize a legacy action
+ // merely because the equipped host clip exists.
+ source_live_mapped_weapon_action_at(c,a,lib,i,action,*order)
 }
 /// An authored matching transition can enter during SemiUninterrupt,
 /// but never during Uninterrupt or Physical. Ordinary entry stays locked.
@@ -5963,6 +5967,16 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
   let [((i,winner),_)]=group.as_slice()else{return Move::Idle};
   return source_dispatch_joint_winner(c,a,b,round_is_fight,lib,*i,*winner)
  }
+ // A resolved non-mixed armed group with a single mapped winner has
+ // the same deterministic entry as the existing mixed unique path.
+ // No RNG fallback is permitted for a tie or an unknown candidate.
+ if live&&a.weapon.armed()&&source_joint_owns_batch(c,a.facing as i32){
+  if let Some(group)=source_joint_attack_maxima(c,a.facing as i32){
+   if let [((i,winner@SourceJointAttack::Mapped(_, _)),_)]=group.as_slice(){
+    return source_dispatch_joint_winner(c,a,b,round_is_fight,lib,*i,*winner)
+   }
+  }
+ }
  // Preserve the existing isolated no-opponent probe used by the
  // ordinary-entry tests; live combat has an actual opponent and must
  // evaluate all five contenders before admitting the migrated moves.
@@ -6005,7 +6019,10 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
  if let Some(action)=source_live_ordinary_attack(c,a,lib){
   c.native_selected_ordinary_attack=Some(action);return action
  }
- if let Some(action)=source_live_mapped_weapon_action(c,a,desired){return action}
+ if let Some(action)=source_live_mapped_weapon_action(c,a,desired,lib){
+  if action!=Move::Idle{c.native_selected_ordinary_attack=Some(action);}
+  return action
+ }
  if live&&(source_joint_owns_batch(c,a.facing as i32)||
   source_ordinary_owns_legacy_fallback(c,a)||source_armed_owns_legacy_fallback(c,a,desired)||
   source_owned_legacy_attack(c,desired)){return Move::Idle}
@@ -7417,6 +7434,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     // must reach the same clip and must not replay while held.
     let mut chains=std::collections::BTreeSet::new();
     let mut semi_chains=std::collections::BTreeSet::new();
+    let mut sequential_checked=false;
     let mut locked=0usize;
     // Cache clip metadata once per equipped actor. A repeated lock state
     // can still change shift eligibility at the first/last legal frame.
@@ -7482,6 +7500,34 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
           assert_ne!(player_control_action_with_rng(&mut controls,&probe,Some(&b),Some(true),&lib,
            Some(&mut |lo,hi|Some(rng.range(lo,hi)))),selected,"held armed attack replay");
           assert_eq!(rng.state(),after,"held armed RNG replay");
+          // Continue an actual transitioned actor, not a fresh clone
+          // of the original seed. Bound the added work to one sequence
+          // per equipped weapon and facing.
+          if !sequential_checked{
+           sequential_checked=true;
+           let mut next=Controls::default();
+           let mut next_history=NativeKeyHistory::default();
+           for _ in 0..8{
+            animate(&mut probe,Move::Idle,&lib);
+            physics::prepare_event_step(&mut probe,&lib);
+            physics::advance(&mut probe,true,&lib);physics::capture(&mut probe,&lib);
+            if probe.anim.action!=selected{break}
+            if physics::source_live_local_animation(&probe).is_none(){continue}
+            let Some(event)=next_history.press_event(9)else{break};
+            next.native_advanced_events.push(event);next.punch=true;
+            let follow=player_control_action_with_rng(&mut next,&probe,Some(&b),Some(true),&lib,None);
+            if next.native_selected_ordinary_attack==Some(follow)&&follow!=Move::Idle{
+             assert!(source_armed_regular_interruptible(&probe,follow,&lib));
+             animate_with_enemy_reaction(&mut probe,follow,&lib,None,true);
+             assert_eq!(probe.anim.action,follow,"sequential armed handoff");
+             println!("RF_ARMED_SEQUENCE {weapon} {seed:?} -> {selected:?} -> {follow:?}");
+             break
+            }
+            next.punch=false;
+            if let Some(event)=next_history.release_event(9){next.native_advanced_events.push(event);}
+            let _=player_control_action_with_rng(&mut next,&probe,Some(&b),Some(true),&lib,None);
+           }
+          }
          }
          controls.punch=false;
          if let Some(release)=history.release_event(9){controls.native_advanced_events.push(release);}
