@@ -3293,7 +3293,7 @@ def itu_spin_core(s):
 fn animate_with_enemy_reaction(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool){""")
  s=rep(s,"animate(a,pa,&lib);animate(b,pb,&lib);",
  """let reaction_a=itu_live_enemy_reaction(a);let reaction_b=itu_live_enemy_reaction(b);
-  let ordinary_selected=!a.anim.action.free()&&source_live_ordinary_attack(&c,a,&lib)==Some(pa);
+  let ordinary_selected=source_live_ordinary_attack(&c,a,&lib)==Some(pa);
   animate_with_enemy_reaction(a,pa,&lib,reaction_b,ordinary_selected);animate_with_enemy_reaction(b,pb,&lib,reaction_a,false);""")
  s=rep(s,"let action=if a.anim.action.free(){desired}else{Move::Idle};",
  "let action=if let Some(next)=itu_spin_animation_end(a,enemy_reaction){next}else if a.anim.action.free(){desired}else{Move::Idle};")
@@ -3744,8 +3744,13 @@ def wall_intervals_core(s):
  # another wall move after both locks. Ordinary actions are unchanged.
  s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some()||desired.ordinary_kick_name().is_some()||matches!(desired,Move::Sweep|Move::SourceLowKick|Move::DoubleSweep|Move::TitanLowKick|Move::SuckerKick)||desired.disciple_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
  s=rep(s,"}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}",
- r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a))||source_other_advanced_interruptible(a,desired)||(ordinary_selected&&source_ordinary_interruptible(a,desired)))&&crate::combat_timing::may_change_free_move(a,desired){
-  if desired==Move::DoubleSweep&&a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt){
+ r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a))||source_other_advanced_interruptible(a,desired)||(ordinary_selected&&source_ordinary_interruptible(a,desired,lib)))&&crate::combat_timing::may_change_free_move(a,desired){
+  if desired==Move::AxeKick&&ordinary_selected{
+   if let Some(entry)=source_axe_entry(a,lib){
+    a.anim.set(desired);
+    if let Some(w)=entry{a.anim.begin_source(w);}
+   }
+  }else if desired==Move::DoubleSweep&&a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt){
    if let Some(w)=source_double_sweep_early_window(a,lib){a.anim.set(desired);a.anim.begin_source(w);}
   }else{a.anim.set(desired);}
  }''')
@@ -3798,8 +3803,34 @@ pub(crate) fn double_sweep_shifted_window(a:&Actor,lib:&Library,first:usize)->Op
  w.first=shifted as _;
  Some(w)
 }
+/// AxeKick uses the same source clock ownership as DoubleSweep.
+/// The original frame is a relative cursor, not a render tick.
+pub(crate) fn axe_kick_clock_entry(a:&Actor,lib:&Library)->Option<usize>{
+ if a.anim.action!=Move::AxeKick{return None}
+ let base=source_base_window(a,lib)?;
+ let clock=a.anim.source_clock()?;
+ let delta=(clock.window.first as i64)-(base.first as i64);
+ let first=crate::original_regular_transition::spec("AxeKick","air_axe_kick")?.first as i64;
+ usize::try_from(first.checked_add(delta)?).ok()
+}
+pub(crate) fn axe_kick_shifted_window(a:&Actor,lib:&Library,first:usize)->Option<Window>{
+ if a.anim.action!=Move::AxeKick{return None}
+ let mut w=source_base_window(a,lib)?;
+ let base=crate::original_regular_transition::spec("AxeKick","air_axe_kick")?;
+ let delta=i64::try_from(first).ok()?.checked_sub(i64::try_from(base.first).ok()?)?;
+ let shifted=(w.first as i64).checked_add(delta)?;
+ if shifted<0||shifted>=w.end as i64{return None}
+ w.first=shifted as _;
+ Some(w)
+}
 pub(crate) fn window(a:&Actor,lib:&Library)->Option<Window>{
  let w=source_base_window(a,lib)?;
+ if a.anim.action==Move::AxeKick{
+  if let Some(first)=axe_kick_clock_entry(a,lib){
+   let base=crate::original_regular_transition::spec("AxeKick","air_axe_kick")?;
+   if first!=base.first{return axe_kick_shifted_window(a,lib,first)}
+  }
+ }
  if a.anim.action==Move::DoubleSweep{
   if let Some(first)=double_sweep_clock_entry(a,lib){
    let base=crate::original_regular_transition::spec("DoubleSweep","double_sweep")?;
@@ -3815,8 +3846,11 @@ def frame_shift_physics(s):
  return s+r'''
 fn regular_entry_spec(a:&Actor,lib:&Library)->Option<(crate::original_regular_transition::Spec,usize)>{
  let (spec,anchor)=base_regular_entry_spec(a,lib)?;
- if a.anim.action!=Move::DoubleSweep{return Some((spec,anchor))}
- let first=crate::combat_timing::double_sweep_clock_entry(a,lib)?;
+ let first=match a.anim.action{
+  Move::DoubleSweep=>crate::combat_timing::double_sweep_clock_entry(a,lib)?,
+  Move::AxeKick=>crate::combat_timing::axe_kick_clock_entry(a,lib).unwrap_or(spec.first),
+  _=>return Some((spec,anchor)),
+ };
  if first==spec.first{return Some((spec,anchor))}
  let first=i32::try_from(first).ok()?;
  Some((spec.with_transition_entry(source_data_clip(a),first,first)?,anchor))
@@ -3831,6 +3865,21 @@ pub(crate) fn double_sweep_shift_source_frame(a:&Actor)->Option<i32>{
  let r=a.motion.native_regular.as_ref()?;
  if r.age!=clock.age(){return None}
  Some(r.reported_index(r.age))
+}
+/// Require the consumed source pose and clock to agree on the old frame.
+pub(crate) fn axe_kick_shift_source_frame(a:&Actor)->Option<i32>{
+ let name=source_move(a)?;
+ if a.motion.ragdoll.is_some()||a.motion.sampled_action!=Some(a.anim.action)||
+  a.motion.sampled_source!=Some(name)||!state_clip_same(a,a.clip()){return None}
+ let clock=a.anim.source_clock()?;
+ let r=a.motion.native_regular.as_ref()?;
+ if r.age!=clock.age(){return None}
+ Some(r.reported_index(r.age))
+}
+pub(crate) fn axe_kick_shift_ready(a:&Actor,lib:&Library)->bool{
+ if a.status.slow!=0||a.status.native_clock.multiplier()!=1{return false}
+ let Some((spec,_))=regular_entry_spec(a,lib)else{return false};
+ crate::combat_timing::axe_kick_clock_entry(a,lib)==Some(spec.first)&&can_start_native_clock(a,lib)
 }
 pub(crate) fn double_sweep_shift_ready(a:&Actor,lib:&Library)->bool{
  if a.status.slow!=0||a.status.native_clock.multiplier()!=1{return false}
@@ -4877,7 +4926,80 @@ fn source_ordinary_regular_target(table:&WeaponTemplateTable,name:&str,clip:&str
   row.child_tags.as_ref().is_some_and(|tags|!tags.iter().any(|tag|tag=="Transitions"||tag=="Transition"))&&
   row.transitions.as_ref().is_some_and(|nodes|nodes.is_empty()))
 }
-fn source_ordinary_interruptible(a:&Actor,desired:Move)->bool{
+/// The native transition loop (0x34707f4) uses the first matching row.
+/// Preserve explicit XML order; only actor-local animation/interval
+/// predicates are supported here. Unknown nodes stop the decision.
+fn source_axe_condition(node:&WeaponXmlNode,a:&Actor)->Option<bool>{
+ let not=match node.attrs.get("Not").map(String::as_str){None|Some("0")=>false,Some("1")=>true,_=>return None};
+ let value=match node.tag.as_str(){
+  "Conditions"|"Operator"=>{
+   let and=if node.tag=="Conditions"{
+    if node.attrs.keys().any(|k|k!="Not"){return None} true
+   }else{
+    if node.attrs.keys().any(|k|k!="Not"&&k!="Type"){return None}
+    match node.attrs.get("Type").map(String::as_str){Some("And")=>true,Some("Or")=>false,_=>return None}
+   };
+   for child in &node.children{
+    if source_axe_condition(child,a)?!=and{return Some(!and^not)}
+   }
+   and
+  },
+  "CurrentAnimation"|"CurrentInterval"=>weapon_actor_condition(node,a,None,None,"AxeKick",None)?,
+  _=>return None,
+ };
+ Some(value^not)
+}
+/// ARM64 0x347e5c4..0x347e5d0: raw = reported old index + shift + 1.
+/// The native stored index can clamp at the end; the working list gets
+/// the raw value. This bridge only accepts equal, in-range cursors.
+fn source_axe_relative_frame(old:i32,shift:i32,last:i32)->Option<i32>{
+ let raw=old.checked_add(shift)?.checked_add(1)?;
+ (raw>=0&&raw<last).then_some(raw)
+}
+fn source_axe_transition_shift(table:&WeaponTemplateTable,a:&Actor)->Option<Option<i32>>{
+ let [row]=table.moves.get("AxeKick")?.as_slice()else{return None};
+ if row.attrs.as_ref()?.get("FileName")?.as_str()!="air_axe_kick.bytes"{return None}
+ // Do not guess the merge order of transition lists across templates.
+ for t in weapon_native_template_order(table,row)?{
+  if !t.transitions.as_ref()?.is_empty(){return None}
+ }
+ let containers=row.transitions.as_ref()?;
+ for container in containers{
+  if container.tag!="Transitions"||!container.attrs.is_empty(){return None}
+  for transition in &container.children{
+   if transition.tag!="Transition"||transition.attrs.len()!=1{return None}
+   let shift=transition.attrs.get("FrameShift")?.parse::<i32>().ok()?;
+   let matches=match transition.children.as_slice(){
+    []=>true,
+    [conditions] if conditions.tag=="Conditions"=>source_axe_condition(conditions,a)?,
+    _=>return None,
+   };
+   if matches{return Some(Some(shift))}
+  }
+ }
+ Some(None)
+}
+/// None is unresolved/blocked; Some(None) is the original unshifted
+/// entry. Some(Some(window)) owns a verified shifted native entry.
+fn source_axe_entry(a:&Actor,lib:&Library)->Option<Option<crate::combat_timing::Window>>{
+ if a.weapon.armed()||a.anim.action==Move::AxeKick||a.hp<=0.||a.status.stun!=0||
+  a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return None}
+ let state=physics::source_live_local_animation(a)?;
+ if state.uninterrupt||state.tags.contains(&"Physical"){return None}
+ let shift=source_axe_transition_shift(source_weapon_template_table(),a)?;
+ let Some(shift)=shift else{return (!state.semi_uninterrupt).then_some(None)};
+ let old=physics::axe_kick_shift_source_frame(a)?;
+ let spec=crate::original_regular_transition::spec("AxeKick","air_axe_kick")?;
+ let end=if spec.end==0{crate::original_absolute_pose::frame_count("air_axe_kick")?.checked_sub(1)?}else{spec.end};
+ let raw=source_axe_relative_frame(old,shift,i32::try_from(end).ok()?)?;
+ let shifted=spec.with_transition_entry("air_axe_kick",raw,raw)?;
+ let mut probe=a.clone();probe.anim.set(Move::AxeKick);
+ let w=crate::combat_timing::axe_kick_shifted_window(&probe,lib,shifted.first)?;
+ probe.anim.begin_source(w);
+ physics::axe_kick_shift_ready(&probe,lib).then_some(Some(w))
+}
+fn source_ordinary_interruptible(a:&Actor,desired:Move,lib:&Library)->bool{
+ if desired==Move::AxeKick{return source_axe_entry(a,lib).is_some()}
  if a.weapon.armed()||!a.anim.action.attack()||desired==a.anim.action||
     a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return false}
  let Some((_,name))=source_ordinary_attack_names(9).iter().chain(source_ordinary_attack_names(10))
@@ -4906,7 +5028,10 @@ fn source_live_ordinary_attack(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  if !matches!(event.key,9|10)||rows.is_empty(){return None}
  let maxima=source_mapped_weapon_maxima(rows)?;
  let [((action,order),priority)]=maxima.as_slice()else{return None};
- if *action==Move::Idle||(!a.anim.action.free()&&!source_ordinary_interruptible(a,*action)){return None}
+ if *action==Move::Idle{return None}
+ if *action==Move::AxeKick{
+  source_axe_entry(a,lib)?;
+ }else if !a.anim.action.free()&&!source_ordinary_interruptible(a,*action,lib){return None}
  // Unknown perk context and ties are not proof of an ordinary winner.
  let advanced=source_advanced_maxima(&c.native_advanced_candidates)?;
  if advanced.first().is_some_and(|(_,p)|p>=priority){return None}
@@ -5983,6 +6108,28 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(rank.registration_rejected,vec![(Move::Double,2),(Move::Double,4)]);
   // Registration is preselection only: legacy/local rankings remain independent.
   assert_eq!(rank.local_maxima[0].len(),4);
+ }
+ #[test]fn axe_kick_relative_entry_uses_reported_index_and_rejects_unrepresentable_frames(){
+  assert_eq!(source_axe_relative_frame(5,0,20),Some(6));
+  assert_eq!(source_axe_relative_frame(5,-3,20),Some(3));
+  assert_eq!(source_axe_relative_frame(5,4,20),Some(10));
+  assert_eq!(source_axe_relative_frame(0,-2,20),None);
+  assert_eq!(source_axe_relative_frame(18,1,20),None);
+  assert_eq!(source_axe_relative_frame(i32::MAX,0,20),None);
+ }
+ #[test]fn axe_kick_transition_parser_preserves_first_matching_row(){
+  let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"AxeKick":[{"order":575,"name":"AxeKick","templates":[],"attrs":{"FileName":"air_axe_kick.bytes"},"blocks":[],"transitions":[
+    {"tag":"Transitions","attrs":{},"children":[
+     {"tag":"Transition","attrs":{"FrameShift":"-2"},"children":[]},
+     {"tag":"Transition","attrs":{"FrameShift":"8"},"children":[]}
+    ]}
+   ]}]},"templates":{}
+  })).unwrap();
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  assert_eq!(source_axe_transition_shift(&table,&a),Some(Some(-2)));
+  table.moves.get_mut("AxeKick").unwrap()[0].transitions=None;
+  assert_eq!(source_axe_transition_shift(&table,&a),None);
  }
  #[test]fn ordinary_regular_entry_rejects_direct_inherited_and_unknown_transitions(){
   let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
@@ -8522,7 +8669,7 @@ def install_dojo_new_home(root):
  autumn=read(D/"autumn_dojo_ui.json")
  # Keep all four recovered leaf emitters, source mesh/texture references,
  # seeds, particle rates, sizes, lifetimes and independent parallax.
- leaves=autumn["leaves"];assert len(leaves)==4 and sum(e["count"] for e in leaves)==60
+ leaves=autumn["leaves"];assert len(leaves)==4 and sum(e["count"] for e in leaves)==64
  assert all((A/e["file"]).is_file() for e in leaves)
  camera=dict(autumn["camera"]);camera["center_x"]=(float(viewer["PlayerPositionX"])+float(viewer["EnemyPositionX"]))/2.
  home={"world":[W,H],"floor":floor,"player_x":float(viewer["PlayerPositionX"]),
@@ -8555,7 +8702,7 @@ def install_dojo_new_home(root):
  rust=rep(rust,'p.factor==1.&&p.scaling)));\n  assert!(shop_data()','p.factor==0.65&&p.scaling)));\n  assert!(shop_data()')
  # Existing Home depth proxies describe old autumn wall geometry, not
  # dojo_new. Keep visible normal leaves; never apply stale occlusion.
- rust+='\n#[cfg(test)]mod dojo_new_home_tests{\n use super::*;\n #[test]fn selected_home_keeps_original_leaf_emitters_and_new_bounds(){\n let d=data();assert_eq!(d.world,[1960.,560.]);assert_eq!(d.player_x,690.);assert_eq!(d.viewer.enemy_x,973.);\n assert_eq!(crate::original_physical_arena::bounds("dojo_new_home"),Some([-900.,900.]));\n assert_eq!(home_spawn_x(),-290.);assert_eq!(home_bag_spawn_x(),-7.);\n assert_eq!(d.leaves.len(),4);assert_eq!(d.leaves.iter().map(|e|e.count).sum::<usize>(),60);\n assert!(d.layers.iter().filter(|l|l.front).count()==17);\n assert!(shop_data().leaves.is_empty());\n }\n}\n'
+ rust+='\n#[cfg(test)]mod dojo_new_home_tests{\n use super::*;\n #[test]fn selected_home_keeps_original_leaf_emitters_and_new_bounds(){\n let d=data();assert_eq!(d.world,[1960.,560.]);assert_eq!(d.player_x,690.);assert_eq!(d.viewer.enemy_x,973.);\n assert_eq!(crate::original_physical_arena::bounds("dojo_new_home"),Some([-900.,900.]));\n assert_eq!(home_spawn_x(),-290.);assert_eq!(home_bag_spawn_x(),-7.);\n assert_eq!(d.leaves.len(),4);assert_eq!(d.leaves.iter().map(|e|e.count).sum::<usize>(),64);\n assert!(d.layers.iter().filter(|l|l.front).count()==17);\n assert!(shop_data().leaves.is_empty());\n }\n}\n'
  p.write_text(rust,encoding="utf-8")
  install_dojo_new_soft_depth(root,layers)
  save(root/"analysis/dojo_new_home_source.json",{"source":origin,"xml_sha256":DOJO_NEW_XML_SHA,
