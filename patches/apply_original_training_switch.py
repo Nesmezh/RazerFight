@@ -3599,7 +3599,14 @@ pub(crate) fn source_weapon_interval_probe(a:&Actor,name:&str)->Option<bool>{
   return Some(rule.interval_at(name,index,last))
  }
  let state=source_live_local_animation(a)?;
- match name{"SemiUninterrupt"=>Some(state.semi_uninterrupt),"Uninterrupt"=>Some(state.uninterrupt),_=>None}
+ match name{
+  "SemiUninterrupt"=>Some(state.semi_uninterrupt),
+  "Uninterrupt"=>Some(state.uninterrupt),
+  _=>{
+   let (index,first,last)=source_live_regular_bounds(a)?;
+   crate::original_training_descriptors::source_explicit_animation_interval(state.name,state.clip,name,index,first,last)
+  },
+ }
 }
 fn wall_last_index(rule:&crate::original_wall_moves::Rule)->Option<i32>{
  let spec=crate::original_regular_transition::spec(&rule.name,&rule.clip)?;
@@ -3636,6 +3643,14 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
     return Some(state)
    }
   }
+  let (index,first,last)=source_live_regular_bounds(a)?;
+  crate::original_training_descriptors::source_local_animation_state(name,clip,index,first,last)
+ }
+ /// The original interval predicates share the consumed Regular cursor.
+ /// Never derive an interval from elapsed render time or a stale pose.
+ fn source_live_regular_bounds(a:&Actor)->Option<(i32,i32,i32)>{
+  let name=source_move(a)?;
+  let clip=source_data_clip(a);
   let spec=crate::original_regular_transition::spec(name,clip)?;
   let first=i32::try_from(spec.first).ok()?;
   let last=i32::try_from(if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end}).ok()?;
@@ -3646,7 +3661,7 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
     if r.age!=clock.age(){return None}
     Some(r.reported_index(r.age))
   })?;
-  crate::original_training_descriptors::source_local_animation_state(name,clip,index,first,last)
+  (first<=index&&index<=last).then_some((index,first,last))
  }
  /// CurrentAnimation membership does not need a Regular transition
  /// cursor. Reaction clocks sample through the compatibility geometry
@@ -7573,6 +7588,18 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
        }
       }
       animate(&mut actor,Move::Idle,&lib);
+     }
+    }
+    // The successful #275 integration established these source-backed
+    // transitions for both directions. Keep them mandatory; a log-only
+    // coverage probe could otherwise silently regress to zero combos.
+    if weapon=="WPN_ITU_IPRAXHIM_MADE"{
+     assert!(semi_chains.contains(&("Heavy".to_owned(),"LaidoKatanaSuperSlash".to_owned())),
+      "missing original Itu Heavy -> Super transition facing {sign}");
+    }else if weapon=="WEAPON_NONNA"{
+     for (from,to) in [("Punch","TwoHandedAxeDoubleSlash"),("Heavy","TwoHandedAxeSuperSlash")]{
+      assert!(semi_chains.contains(&(from.to_owned(),to.to_owned())),
+       "missing original axe transition {from} -> {to} facing {sign}");
      }
     }
     println!("RF_ARMED_CHAIN_COVERAGE weapon={weapon} facing={sign} locked={locked} chains={chains:?} semi_chains={semi_chains:?} repeated={repeated_chains:?}");
