@@ -127,7 +127,13 @@ preempt=projected[projected.index("fn source_special_preempted("):projected.inde
 assert "probe.native_advanced_events=c.native_advanced_events.clone();" in preempt
 assert "source_joint_projectile_maxima(" in preempt
 assert "c.source_lock_registry=probe.source_lock_registry.take();" in preempt
-assert "native_unity_integer_range" not in preempt
+assert preempt.count("native_unity_integer_range")==1
+assert "source_choose_early_special_tie(group.unwrap()" in preempt
+assert "if c.native_special_tie_choice.is_some(){return true}" in preempt
+assert projected.count("fn early_special_tie_uses_one_draw_and_preserves_exact_winner()")==1
+assert projected.count("let forced=c.native_special_tie_choice.take();")==1
+assert "if !group.contains(&row){*pending=(false,false);return Move::Idle}" in projected
+assert "pub(crate) native_special_tie_choice:Option<" in source
 assert "take_main()" not in preempt
 assert projected.count("fn stale_kibo_wait_entry_does_not_claim_ordinary_attack()")==1
 kibo_start=projected.index("fn source_try_kibo(")
