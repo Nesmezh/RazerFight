@@ -4101,48 +4101,63 @@ fn weapon_direct_admission(row:&WeaponXmlDeclaration,probe:&(String,usize,Option
 /// The original root attributes always win; earlier visits win ties.
 /// Reject ambiguous/missing declarations rather than choose a dictionary
 /// policy that has not been recovered.
-fn weapon_merged_attributes(table:&WeaponTemplateTable,row:&WeaponXmlDeclaration)
- ->Option<(std::collections::BTreeMap<String,String>,Vec<String>,bool)>{
- use std::collections::{BTreeMap,BTreeSet};
- fn visit(table:&WeaponTemplateTable,name:&str,attrs:&mut BTreeMap<String,String>,
-  seen:&mut BTreeSet<String>,order:&mut Vec<String>,only_attrs:&mut bool)->Option<()>{
+fn weapon_native_template_order<'a>(table:&'a WeaponTemplateTable,row:&WeaponXmlDeclaration)
+ ->Option<Vec<&'a WeaponXmlDeclaration>>{
+ use std::collections::BTreeSet;
+ fn visit<'a>(table:&'a WeaponTemplateTable,name:&str,seen:&mut BTreeSet<String>,
+  order:&mut Vec<&'a WeaponXmlDeclaration>)->Option<()>{
   if !seen.insert(name.to_owned()){return Some(())}
   let [template]=table.templates.get(name)?.as_slice()else{return None};
+  order.push(template);
+  for next in &template.templates{visit(table,next,seen,order)?;}
+  Some(())
+ }
+ let mut seen=BTreeSet::new();
+ let mut order=Vec::new();
+ for name in &row.templates{visit(table,name,&mut seen,&mut order)?;}
+ Some(order)
+}
+fn weapon_merged_attributes(table:&WeaponTemplateTable,row:&WeaponXmlDeclaration)
+ ->Option<(std::collections::BTreeMap<String,String>,Vec<String>,bool)>{
+ let mut attrs=row.attrs.clone()?;
+ let mut order=Vec::new();
+ let mut only_attrs=true;
+ for template in weapon_native_template_order(table,row)?{
   let source=template.attrs.as_ref()?;
-  order.push(name.to_owned());
-  // Only the two consumed attributes and structural names are covered.
-  // Nonempty child lists may change Conditions, Locks, Events or other
-  // loader state; they prevent eligibility promotion, not attr recovery.
-  *only_attrs &= template.child_tags.as_ref()?.is_empty() &&
+  order.push(template.name.clone());
+  // Block readers are separate native functions. Traversal alone does
+  // not establish their merge or predicate evaluation semantics.
+  only_attrs &= template.child_tags.as_ref()?.is_empty() &&
    source.keys().all(|k|matches!(k.as_str(),"Name"|"Template"|"Priority"|"NoAnimation"));
   for (key,value) in source{
    attrs.entry(key.clone()).or_insert_with(||value.clone());
   }
-  for next in &template.templates{visit(table,next,attrs,seen,order,only_attrs)?;}
-  Some(())
  }
- let mut attrs=row.attrs.clone()?;
- let mut seen=BTreeSet::new();
- let mut order=Vec::new();
- let mut only_attrs=true;
- for name in &row.templates{visit(table,name,&mut attrs,&mut seen,&mut order,&mut only_attrs)?;}
  Some((attrs,order,only_attrs))
 }
 fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>,lock:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<Vec<SourceWeaponTemplateProbe>>{
  let rows=table.moves.get(name)?;
  Some(rows.iter().map(|row|{
   let mut declarations=vec![weapon_declaration_probe(row,event,facing,leaf,lock)];
-  let mut pending:std::collections::VecDeque<String>=row.templates.iter().cloned().collect();
-  let mut seen=std::collections::BTreeSet::new();
   let mut unresolved_templates=Vec::new();
-  while let Some(name)=pending.pop_front(){
-   if !seen.insert(name.clone()){continue}
-   let Some(templates)=table.templates.get(&name)else{unresolved_templates.push(name);continue};
-   // Keep duplicate declarations and their source order. The closure
-   // visits each template name once; it is not native execution order.
-   for template in templates{
-    declarations.push(weapon_declaration_probe(template,event,facing,leaf,lock));
-    pending.extend(template.templates.iter().cloned());
+  if let Some(ordered)=weapon_native_template_order(table,row){
+   // Share the audited depth-first, first-visit template list with the
+   // attribute merge. Keep each block local until its reader is recovered.
+   declarations.extend(ordered.into_iter().map(|t|weapon_declaration_probe(t,event,facing,leaf,lock)));
+  }else{
+   // Ambiguous/missing declarations are diagnostic only. Preserve every
+   // authored row and missing name; do not promote this fallback to native order.
+   let mut pending:std::collections::VecDeque<String>=row.templates.iter().cloned().collect();
+   let mut seen=std::collections::BTreeSet::new();
+   while let Some(name)=pending.pop_front(){
+    if !seen.insert(name.clone()){continue}
+    let Some(templates)=table.templates.get(&name)else{unresolved_templates.push(name);continue};
+    // Keep duplicate declarations and their source order. The closure
+    // visits each template name once; it is not native execution order.
+    for template in templates{
+     declarations.push(weapon_declaration_probe(template,event,facing,leaf,lock));
+     pending.extend(template.templates.iter().cloned());
+    }
    }
   }
   let direct_admission=weapon_direct_admission(row,&declarations[0]);
@@ -4741,6 +4756,27 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert!(!weapon_merged_attributes(&table,&table.moves["Test"][0]).unwrap().2);
   table.templates.remove("B");
   assert!(weapon_merged_attributes(&table,&table.moves["Test"][0]).is_none());
+ }
+ #[test]fn weapon_block_probe_order_matches_native_template_visit_without_admitting_inheritance(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  let table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Test":[{"order":0,"name":"Test","templates":["A","C"],"blocks":[],"attrs":{"Name":"Test"},"child_tags":[]}]},
+   "templates":{
+    "A":[{"order":1,"name":"A","templates":["B"],"blocks":[{"tag":"Conditions","attrs":{},"children":[]}],"attrs":{"Name":"A"},"child_tags":["Conditions"]}],
+    "B":[{"order":2,"name":"B","templates":["A"],"blocks":[{"tag":"Locks","attrs":{},"children":[]}],"attrs":{"Name":"B"},"child_tags":["Locks"]}],
+    "C":[{"order":3,"name":"C","templates":["B"],"blocks":[{"tag":"Events","attrs":{},"children":[]}],"attrs":{"Name":"C"},"child_tags":["Events"]}]
+   }
+  })).unwrap();
+  let mut h=NativeKeyHistory::default();
+  let event=h.press_event(9).unwrap();
+  let probes=source_weapon_template_probes(&table,"Test",&event,1,&|_|None,&|_|None).unwrap();
+  let probe=&probes[0];
+  assert_eq!(probe.declarations.iter().map(|d|d.1).collect::<Vec<_>>(),vec![0,1,2,3]);
+  assert_eq!(probe.declarations[1].2,Some(true));
+  assert!(probe.declarations[2].3&&probe.declarations[3].4);
+  assert!(probe.unresolved_templates.is_empty());
+  assert!(probe.inheritance_pending);
+  assert_eq!(probe.direct_admission,None);
  }
  #[test]fn weapon_candidate_ranking_preserves_rows_and_unresolved_competitors(){
   let probe=|order,priority,admitted,inheritance,no_animation|SourceWeaponTemplateProbe{
