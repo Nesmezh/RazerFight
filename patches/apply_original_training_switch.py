@@ -2212,6 +2212,7 @@ impl Controls{
   self.ranged=false;self.magic=false;self.double=false;self.super_attack=false;
   self.roll_tap=None;self.wall_tap=None;self.native_stick_gesture=None;self.native_punch_sequence=None;
   self.native_directional_attack=None;
+  self.native_selected_ordinary_attack=None;self.native_selected_attack_entry=None;
   self.native_owned_attack_holds=[false;2];
  }
  fn clear_host_selector_snapshots(&mut self){
@@ -5408,6 +5409,17 @@ fn source_rejected_legacy_projection(c:&Controls,desired:Move)->bool{
  let [(event,rows,_)]=c.native_weapon_priority_candidates.as_slice()else{return false};
  matches!(event.key,9|10)&&source_mapped_attack_rejected(rows,desired)
 }
+/// A simultaneous physical Punch/Kick batch must not fall through
+/// to the host's fixed button order when its native maximum is unknown.
+fn source_mixed_attack_conflict(c:&Controls)->bool{
+ if c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
+  (c.double&&c.native_punch_sequence.is_none()){return false}
+ let mut keys=[false;2];
+ for (event,_,_) in &c.native_weapon_priority_candidates{
+  if matches!(event.key,9|10){keys[(event.key-9) as usize]=true;}
+ }
+ keys[0]&&keys[1]
+}
 fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool,mixed_resolved:bool){
  if !live{c.native_owned_attack_holds=[false;2];return}
  let desired=c.action(a.facing);
@@ -6001,7 +6013,11 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
  // Resolve and consume the physical batch once, including rejected
  // or lower-priority contenders. Never run the ownership pass twice.
  let group=b.and_then(|enemy|source_live_joint_maxima_with_down(c,a,enemy,round_is_fight,lib,false));
- source_update_owned_attack_holds(c,a,live,group.is_some());
+ let mixed_conflict=live&&group.is_none()&&source_mixed_attack_conflict(c);
+ // An unresolved mixed press is consumed without choosing a winner.
+ // Neither held button can revive it through legacy host priority.
+ source_update_owned_attack_holds(c,a,live,group.is_some()||mixed_conflict);
+ if mixed_conflict{return Move::Idle}
  if let Some(group)=group{
   // A resolved group owns its result even when empty, tied without RNG,
   // or rejected by final runtime admission. Never retry a lower family.
@@ -6855,6 +6871,24 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(source_choose_resolved_attack(&group,Some(&mut reject)),None);
   let mut empty=|_:i32,_:i32|->Option<i32>{panic!("empty group drew RNG")};
   assert_eq!(source_choose_resolved_attack(&[],Some(&mut empty)),None);
+ }
+ #[test]fn mixed_physical_press_conflict_blocks_legacy_button_order(){
+  use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
+  let mut c=Controls::default();
+  for key in [9,10]{
+   let event=KeyEvent{kind:KeyEventKind::Pressed,key,snapshot:Snapshot::default()};
+   c.native_weapon_priority_candidates.push((event,vec![],rank_weapon_candidate_rows(&[])));
+  }
+  assert!(source_mixed_attack_conflict(&c));
+  c.native_weapon_priority_candidates.reverse();
+  assert!(source_mixed_attack_conflict(&c));
+  c.magic=true;
+  assert!(!source_mixed_attack_conflict(&c));
+  c.magic=false;c.double=true;
+  assert!(!source_mixed_attack_conflict(&c));
+  c.double=false;
+  c.native_weapon_priority_candidates.pop();
+  assert!(!source_mixed_attack_conflict(&c));
  }
  #[test]fn native_owned_press_cannot_replay_legacy_attack_on_later_ticks(){
   let mut c=Controls::default();
