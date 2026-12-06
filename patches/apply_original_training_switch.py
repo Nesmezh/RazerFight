@@ -11,8 +11,8 @@ from apply_original_training_home import rep
 from original_training_toggle import write as write_toggle
 
 def core(s):
- s=rep(s,"pub training_immortal:bool,","pub training_immortal:bool,pub training_move_perks:Vec<String>,pub source_move_perks:Vec<String>,pub(crate) source_registration_perks:SourceRegistrationPerks,pub source_skeleton_compatible:Option<bool>,pub source_lock_skeleton:Option<(String,String,Option<String>)>,")
- s=rep(s,"training_immortal:false,","training_immortal:false,training_move_perks:vec![],source_move_perks:vec![],source_registration_perks:Default::default(),source_skeleton_compatible:None,source_lock_skeleton:None,")
+ s=rep(s,"pub training_immortal:bool,","pub training_immortal:bool,pub training_move_perks:Vec<String>,pub source_move_perks:Vec<String>,pub(crate) source_registration_perks:SourceRegistrationPerks,pub(crate) source_registration_filter:SourceRegistrationFilter,pub source_skeleton_compatible:Option<bool>,pub source_lock_skeleton:Option<(String,String,Option<String>)>,")
+ s=rep(s,"training_immortal:false,","training_immortal:false,training_move_perks:vec![],source_move_perks:vec![],source_registration_perks:Default::default(),source_registration_filter:Default::default(),source_skeleton_compatible:None,source_lock_skeleton:None,")
  s=rep(s,"pub home_player_active:bool,","pub home_player_active:bool,pub home_target:crate::original_training_tick::HomeTarget,pub home_toggle_requested:bool,pub home_last_weapon:String,pub home_equipment_rng:Option<crate::original_training_tick::NativeTrainingRng>,")
  s=rep(s,"home_player_active:false,","home_player_active:false,home_target:Default::default(),home_toggle_requested:false,home_last_weapon:String::new(),home_equipment_rng:None,")
  start=" if session.screen==crate::campaign::Screen::Home{\n"
@@ -3860,7 +3860,10 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
    if let Some(registry)=registry{
     for (_,_,probes) in &mut rows{
      if let Some(probes)=probes{
-      for probe in probes{probe.merged_locks=registry.probe(probe.direct_order);}
+      for probe in probes{
+       probe.merged_locks=registry.probe(probe.direct_order);
+       probe.registration_admission=registry.admission(probe.direct_order);
+      }
      }
     }
    }
@@ -3938,6 +3941,8 @@ pub(crate) struct SourceWeaponTemplateProbe{
  // Diagnostic only until original lock registration/execution is bound.
  pub(crate) merged_locks:Option<bool>,
  pub(crate) lock_registration_pending:bool,
+ // Locks followed by the post-Locks exclusion predicate; diagnostic until source producers are complete.
+ pub(crate) registration_admission:Option<bool>,
  pub(crate) merged_key_event:Option<bool>,
  pub(crate) inheritance_pending:bool,
 }
@@ -4434,7 +4439,7 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
   // Keep the original ranking admission conservative until the lock
   // registration path, event virtual checks and other templates are bound.
   SourceWeaponTemplateProbe{direct_order:row.order,declarations,unresolved_templates,
-   priority,no_animation,direct_admission,merged_blocks,merged_conditions,merged_locks,lock_registration_pending,merged_key_event,inheritance_pending}
+   priority,no_animation,direct_admission,merged_blocks,merged_conditions,merged_locks,lock_registration_pending,registration_admission:None,merged_key_event,inheritance_pending}
  }).collect())
 }
 fn source_weapon_template_table()->&'static WeaponTemplateTable{
@@ -4442,20 +4447,52 @@ fn source_weapon_template_table()->&'static WeaponTemplateTable{
  TABLE.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_weapon_template_declarations.json"))
   .expect("verified original XML template declarations"))
 }
-/// Locks-phase registry only: the native post-Locks filter 0x33f1490 and
-/// event controller still need a separate port. Never call this full
-/// movement admission. Rebuild in original declaration order, keeping
-/// duplicate names and unknown entries rather than inventing membership.
+/// Native caller 0x333faa0 skips 0x33f1490 only for a NULL +0x40
+/// list. Do not equate an unbound host list with that native null.
+#[derive(Clone,Debug,Default,PartialEq,Eq)]
+pub(crate) enum SourceExclusionList{
+ #[default] Unbound,
+ Absent,
+ Present(Vec<String>),
+}
+#[derive(Clone,Debug,Default,PartialEq,Eq)]
+pub(crate) struct SourceRegistrationFilter{
+ pub(crate) exclusions:SourceExclusionList,
+ // Native move+0x168 list, keyed by source declaration identity rather
+ // than name. Populate only from a confirmed native producer.
+ pub(crate) aliases:std::collections::BTreeMap<usize,Vec<String>>,
+}
+/// 0x33f1490 compares each move+0x168 entry against each actor-model
+/// +0x40 entry using String.op_Equality. True means EXCLUDE, not admit.
+/// The caller skips the predicate for an explicitly null exclusion list.
+fn weapon_registration_excluded(aliases:Option<&[String]>,exclusions:&SourceExclusionList)->Option<bool>{
+ match exclusions{
+  SourceExclusionList::Unbound=>None,
+  SourceExclusionList::Absent=>Some(false),
+  SourceExclusionList::Present(blocked)=>{
+   let aliases=aliases?;
+   Some(aliases.iter().any(|alias|blocked.iter().any(|name|name==alias)))
+  }
+ }
+}
+fn weapon_registration_admission(locks:Option<bool>,exclusion:impl FnOnce()->Option<bool>)->Option<bool>{
+ if !locks?{return Some(false)}
+ exclusion().map(|excluded|!excluded)
+}
+/// Registry of the two recovered registration predicates. The complete
+/// source list producers, event buckets and controller refresh still
+/// require a separate binding. Preserve unknown declaration membership.
 #[derive(Clone,Debug,PartialEq,Eq)]
 struct SourceLockSnapshot{
  equipment:[Option<String>;5],skeleton:Option<(String,String,Option<String>)>,
  skeleton_compatible:Option<bool>,owned:Vec<String>,lists:SourceRegistrationPerks,
- enemy_owned:Option<Vec<String>>,scene:Option<i32>,
+ enemy_owned:Option<Vec<String>>,scene:Option<i32>,filter:SourceRegistrationFilter,
 }
 #[derive(Clone,Debug)]
 pub(crate) struct SourceLockRegistry{
  snapshot:SourceLockSnapshot,
  rows:Vec<(usize,Option<bool>)>,
+ admitted:Vec<(usize,Option<bool>)>,
 }
 impl SourceLockRegistry{
  fn snapshot(a:&Actor,enemy:Option<&Actor>,scene:Option<i32>)->SourceLockSnapshot{
@@ -4463,7 +4500,7 @@ impl SourceLockRegistry{
    equipment:weapon_bound_item_slots(a).map(|(_,id)|id.cloned()),
    skeleton:a.source_lock_skeleton.clone(),skeleton_compatible:a.source_skeleton_compatible,
    owned:a.source_move_perks.clone(),lists:a.source_registration_perks.clone(),
-   enemy_owned:enemy.map(|b|b.source_move_perks.clone()),scene,
+   enemy_owned:enemy.map(|b|b.source_move_perks.clone()),scene,filter:a.source_registration_filter.clone(),
   }
  }
  fn refresh(cache:&mut Option<Self>,table:&WeaponTemplateTable,a:&Actor,enemy:Option<&Actor>,scene:Option<i32>){
@@ -4478,12 +4515,17 @@ impl SourceLockRegistry{
      else{weapon_lock_condition_with_enemy(node,a,enemy)}
     }));
    (row.order,value)
-  }).collect();
+  }).collect::<Vec<_>>();
+  let admitted=rows.iter().map(|(order,locks)|(*order,weapon_registration_admission(*locks,||
+   weapon_registration_excluded(snapshot.filter.aliases.get(order).map(Vec::as_slice),&snapshot.filter.exclusions)))).collect();
   // Replacing the complete snapshot also removes obsolete entries.
-  *cache=Some(Self{snapshot,rows});
+  *cache=Some(Self{snapshot,rows,admitted});
  }
  fn probe(&self,order:usize)->Option<bool>{
   self.rows.binary_search_by_key(&order,|row|row.0).ok().and_then(|i|self.rows[i].1)
+ }
+ fn admission(&self,order:usize)->Option<bool>{
+  self.admitted.binary_search_by_key(&order,|row|row.0).ok().and_then(|i|self.admitted[i].1)
  }
 }
 fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent,lib:Option<&Library>)->Option<Vec<SourceWeaponTemplateProbe>>{
@@ -5251,7 +5293,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
  #[test]fn weapon_candidate_ranking_preserves_rows_and_unresolved_competitors(){
   let probe=|order,priority,admitted,inheritance,no_animation|SourceWeaponTemplateProbe{
    direct_order:order,declarations:vec![],unresolved_templates:vec![],
-   priority,no_animation,direct_admission:admitted,merged_blocks:None,merged_conditions:None,merged_locks:None,lock_registration_pending:false,merged_key_event:None,inheritance_pending:inheritance
+   priority,no_animation,direct_admission:admitted,merged_blocks:None,merged_conditions:None,merged_locks:None,lock_registration_pending:false,registration_admission:None,merged_key_event:None,inheritance_pending:inheritance
   };
   let rows=vec![
    (Move::Heavy,None,Some(vec![probe(1,Some(120),Some(true),false,Some(false)),probe(2,Some(130),Some(true),true,Some(false))])),
@@ -5340,6 +5382,46 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
   assert_eq!(cache.as_ref().unwrap().rows,vec![(2,Some(false)),(5,None),(9,Some(false))]);
   assert_eq!(cache.as_ref().unwrap().probe(777),None);
+ }
+ #[test]fn native_post_locks_alias_exclusion_has_exact_ordered_membership(){
+  use SourceExclusionList::*;
+  let aliases=vec!["Forward".to_string(),"2key".to_string()];
+  let blocked=|v:&str|Present(vec![v.to_owned()]);
+  assert_eq!(weapon_registration_excluded(Some(&aliases),&blocked("Forward")),Some(true));
+  assert_eq!(weapon_registration_excluded(Some(&aliases),&blocked("forward")),Some(false));
+  assert_eq!(weapon_registration_excluded(Some(&aliases),&blocked("2key")),Some(true));
+  assert_eq!(weapon_registration_excluded(Some(&aliases),&Present(vec![])),Some(false));
+  assert_eq!(weapon_registration_excluded(Some(&[]),&blocked("Forward")),Some(false));
+  assert_eq!(weapon_registration_excluded(None,&blocked("Forward")),None);
+  assert_eq!(weapon_registration_excluded(None,&Absent),Some(false));
+  assert_eq!(weapon_registration_excluded(Some(&aliases),&Unbound),None);
+  assert_eq!(weapon_registration_admission(Some(false),||panic!("native Locks rejects first")),Some(false));
+  assert_eq!(weapon_registration_admission(None,||panic!("unresolved Locks cannot run the second stage")),None);
+  assert_eq!(weapon_registration_admission(Some(true),||Some(true)),Some(false));
+  assert_eq!(weapon_registration_admission(Some(true),||Some(false)),Some(true));
+  assert_eq!(weapon_registration_admission(Some(true),||None),None);
+ }
+ #[test]fn post_locks_exclusion_change_invalidates_registry_without_aliasing_equal_names(){
+  let row=|order:usize|serde_json::json!({"order":order,"name":"Fixture","templates":[],
+   "attrs":{},"child_tags":[],"blocks":[]});
+  let table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Fixture":[row(1),row(2)]},"templates":{}
+  })).unwrap();
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let mut cache=None;
+  SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
+  assert_eq!(cache.as_ref().unwrap().admitted,vec![(1,None),(2,None)]);
+  a.source_registration_filter.aliases.insert(1,vec!["A".into()]);
+  a.source_registration_filter.aliases.insert(2,vec!["B".into()]);
+  a.source_registration_filter.exclusions=SourceExclusionList::Present(vec!["A".into()]);
+  SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
+  assert_eq!(cache.as_ref().unwrap().admitted,vec![(1,Some(false)),(2,Some(true))]);
+  a.source_registration_filter.exclusions=SourceExclusionList::Present(vec!["B".into()]);
+  SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
+  assert_eq!(cache.as_ref().unwrap().admitted,vec![(1,Some(true)),(2,Some(false))]);
+  a.source_registration_filter.exclusions=SourceExclusionList::Absent;
+  SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
+  assert_eq!(cache.as_ref().unwrap().admitted,vec![(1,Some(true)),(2,Some(true))]);
  }
  #[test]fn native_perk_route_switch_uses_distinct_lists_and_ordered_both(){
   use WeaponPerkListRoute::*;
