@@ -4066,8 +4066,9 @@ fn weapon_bound_item_slots(a:&Actor)->[(&'static str,Option<&String>);5]{
 }
 /// Screen evaluates the registered scene enum, not RoundStage. The
 /// BICIDADPEHA declaration and equality at 0x3315f98 were recovered in
-/// audit 47637065535. Keep unknown XML names and missing scene context
-/// unresolved while the constructor's string converter is audited.
+/// audit 47637065535. Audit 47637388028 resolves all ten constructor
+/// literals and the default zero return at 0x3315f88. Unknown XML names
+/// are native SceneNone; missing actual registration context is not.
 /// This is a local diagnostic, not native registration admission.
 fn weapon_screen_lock_probe(node:&WeaponXmlNode,scene:Option<i32>)->Option<bool>{
  if node.tag!="Screen"||!node.children.is_empty()||
@@ -4075,7 +4076,7 @@ fn weapon_screen_lock_probe(node:&WeaponXmlNode,scene:Option<i32>)->Option<bool>
  let expected=match node.attrs.get("Name")?.as_str(){
   "ShopArmor"=>1,"ShopWeapon"=>2,"ShopHelm"=>3,"ShopMissile"=>4,
   "ShopMagic"=>5,"ShopRuby"=>6,"ShopFree"=>7,"ShopRaidItemPack"=>8,
-  "Profile"=>9,"Fight"=>10,_=>return None,
+  "Profile"=>9,"Fight"=>10,_=>0,
  };
  let actual=scene?;
  if !(0..=11).contains(&actual){return None}
@@ -5130,7 +5131,13 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(eval(Some(5)),Some(true));
   assert_eq!(eval(None),None);
   assert_eq!(weapon_screen_lock_probe(&fight,Some(12)),None);
-  assert_eq!(weapon_screen_lock_probe(&node("Unknown","1"),Some(10)),None);
+  assert_eq!(weapon_screen_lock_probe(&node("Unknown","1"),Some(10)),Some(false));
+  for name in ["Unknown","","fight","GeneralMenu","None"]{
+   assert_eq!(weapon_screen_lock_probe(&node(name,"0"),Some(0)),Some(true));
+   assert_eq!(weapon_screen_lock_probe(&node(name,"0"),Some(11)),Some(false));
+   assert_eq!(weapon_registration_locks_probe(&[node(name,"1")],&|n|weapon_screen_lock_probe(n,Some(0))),Some(false));
+   assert_eq!(weapon_registration_locks_probe(&[node(name,"1")],&|n|weapon_screen_lock_probe(n,None)),None);
+  }
  }
  #[test]fn weapon_lock_bound_slots_preserve_exact_magic_and_ranged_ids(){
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
