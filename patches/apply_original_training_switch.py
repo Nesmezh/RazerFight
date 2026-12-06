@@ -38,6 +38,7 @@ def core(s):
   if !session.active(){return}
  }
  // Before any new player throw, spell or other gameplay command is read.
+ if !home&&!f.ended&&f.ready&&f.vs_left==0&&f.cinematic.intro_age.is_none(){c.begin_native_fight_capture();}
  c.discard_blocked_host_commands();
 '''+s[b:]
  # Stop new host gameplay commands at the existing committed result.
@@ -4513,9 +4514,9 @@ def horizontal_dash_core(s):
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
- "c.resolve_fixed_tick_projectiles(a.facing);let home_round=source_vertical_home_round(c,a);let desired=player_control_action(c,a,None,home_round,lib);\n // Consume the lower-diagonal tap")
+ "c.resolve_fixed_tick_projectiles(a.facing);let desired=player_control_gameplay(c,a,None,lib);\n // Consume the lower-diagonal tap")
  s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
- "let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,!home);Move::Idle}else{{let round=if home{source_vertical_home_round(&c,a)}else{Some(true)};player_control_with_pending_projectiles(&mut c,a,b,round,&lib)}};")
+ "let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,true);Move::Idle}else{player_control_gameplay(&mut c,a,Some(b),&lib)};")
  return s+r'''
 /// Bind the recovered advanced Keys interpreter to actual actor state.
  /// The caller must pass explicit ownership and the verified source
@@ -7398,6 +7399,84 @@ fn source_take_projectile_requests(c:&mut Controls)->(bool,bool){
 }
 fn source_restore_projectile_requests(c:&mut Controls,(magic,ranged):(bool,bool)){
  c.magic|=magic;c.ranged|=ranged;
+}
+/// Single gameplay entry for bag, training rival and campaign fights.
+ /// The native selector is preferred. For an isolated ordinary physical
+ /// press only, a free fighter may use the same host binding as practice
+ /// when the incomplete native selector does not produce an animation.
+ /// This is a port compatibility policy, not recovered native priority.
+fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Library)->Move{
+ let special=c.grab||c.magic||c.ranged||c.super_attack||c.native_special_tie_blocked||
+  c.native_special_tie_choice.is_some()||(c.double&&c.native_punch_sequence.is_none())||
+  c.native_advanced_events.projectile_requests(a.facing)!=(false,false);
+ let action=if let Some(enemy)=b{
+  player_control_with_pending_projectiles(c,a,enemy,Some(true),lib)
+ }else{
+  player_control_action(c,a,None,Some(true),lib)
+ };
+ if action!=Move::Idle||special||c.native_selected_ordinary_attack.is_some()||
+  c.native_selected_projectile.is_some()||!c.native_physical_commands_allowed()||
+  c.native_vertical_kick_wait.is_some()||c.native_upward_wait.is_some(){return action}
+ let Some(desired)=shared_practice_attack_binding(c,a,lib)else{return action};
+ // Do not fabricate an XML-selected cursor. Use the existing animation
+ // controller's checked free-action entry, just as the training fallback.
+ c.native_selected_attack_entry=None;
+ c.native_selected_attack_priority=None;
+ c.native_owned_attack_holds[usize::from(matches!(c.native_physical_batch.iter().find(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10)).map(|e|e.edge.key),Some(10)))]=true;
+ desired
+}
+fn shared_practice_attack_binding(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+ use crate::original_key_buffer::{AdvancedAttack,KeyEventKind,source_advanced_attack_candidates,source_punch_sequence,PunchSequence};
+ if !a.anim.action.free()||source_movement_state_blocked(a)||
+  !matches!(a.facing,1.0|-1.0){return None}
+ // Never override a current native animation lock, physical state,
+ // simultaneous special or unresolved multi-button conflict.
+ if physics::source_live_local_animation(a).is_some_and(|s|s.uninterrupt||s.semi_uninterrupt||s.tags.contains(&"Physical")){return None}
+ let mut presses=c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12));
+ let event=&presses.next()?.edge;
+ if presses.next().is_some()||event.kind!=KeyEventKind::Pressed||!matches!(event.key,9|10){return None}
+ let facing=a.facing as i32;
+ let advanced=source_advanced_attack_candidates(event,facing);
+ let desired=match advanced.as_slice(){
+  [AdvancedAttack::DoubleJumpKick] if a.source_move_perks.iter().any(|id|id=="PERK_DOUBLE_JUMP_KICK")=>Move::DoubleJumpKick,
+  [AdvancedAttack::DoubleSweep] if a.source_move_perks.iter().any(|id|id=="PERK_DOUBLE_SWEEP")=>Move::DoubleSweep,
+  []=>match source_punch_sequence(event,facing){
+   Some(PunchSequence::Double)=>Move::Double,
+   Some(PunchSequence::ForwardSuper)=>Move::Super,
+   None=>crate::input::source_directional_move(event,facing).or_else(||crate::input::host_short_attack(event,facing))?,
+  },
+  _=>return None,
+ };
+ let desired=if desired==Move::LowKick&&a.weapon.armed(){Move::SourceLowKick}else{desired};
+ let resolved=if desired.ordinary_kick_name().is_some()||matches!(desired,Move::SourceLowKick|Move::DoubleSweep|Move::DoubleJumpKick){desired}else{crate::equipment::resolve(a,desired)};
+ if !crate::combat_timing::may_change_free_move(a,resolved){return None}
+ let mut target=a.clone();target.anim.set(resolved);
+ if !lib.db.clips.contains_key(target.clip()){return None}
+ // Preserve the actor's explicit registration exclusions. Unknown
+ // native registration alone is not a reason to drop a simple host tap.
+ if physics::source_move(&target).is_some_and(|name|source_name_excluded(source_weapon_template_table(),&a.source_registration_filter,name)){return None}
+ Some(desired)
+}
+#[cfg(test)]mod shared_gameplay_controls_tests{
+ use super::*;
+ use crate::original_key_buffer::NativeKeyHistory;
+ #[test]fn shared_practice_fallback_requires_real_tap_and_free_fighter(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   let mut a=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
+   let mut c=Controls::default();let mut h=NativeKeyHistory::default();
+   c.native_advanced_events.push(h.press_event(10).unwrap());
+   c.native_physical_batch=c.native_advanced_events.take_main();
+   assert_eq!(shared_practice_attack_binding(&c,&a,&lib),Some(Move::HighKick));
+   a.status.stun=1;assert!(shared_practice_attack_binding(&c,&a,&lib).is_none());
+   a.status.stun=0;a.anim.set(Move::Hit);assert!(shared_practice_attack_binding(&c,&a,&lib).is_none());
+   a.anim.set(Move::Idle);c.native_physical_batch.clear();c.kick=true;
+   assert!(shared_practice_attack_binding(&c,&a,&lib).is_none(),"held button is not a new press");
+  }
+ }
 }
 fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library)->Move{
  let mut range=crate::original_key_buffer::native_unity_integer_range;
@@ -13101,6 +13180,9 @@ def preflight():
  assert "translate_stance_seed(blend,delta);" in stance
  assert "if dash{1}else{2}" in stance
  assert "return_to_stance_uses_consumed_pose_and_survives_idle_loop" in stance
+ source=Path(__file__).read_text(encoding="utf-8")
+ assert "let desired=player_control_gameplay(c,a,None,lib)" in source
+ assert "player_control_gameplay(&mut c,a,Some(b),&lib)" in source
  # Exercise the actual alpha-mask exporter without external resources.
  class MaskFixture:
   size=(4,3)
