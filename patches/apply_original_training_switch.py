@@ -1956,7 +1956,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_selected_attack_priority:Option<i32>,pub(crate) native_selected_projectile:Option<crate::core::SourceProjectileSelection>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_selected_attack_priority:Option<i32>,pub(crate) native_special_tie_choice:Option<((usize,crate::core::SourceJointAttack),i32)>,pub(crate) native_selected_projectile:Option<crate::core::SourceProjectileSelection>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -2272,7 +2272,7 @@ impl Controls{
   self.ranged=false;self.magic=false;self.double=false;self.super_attack=false;
   self.roll_tap=None;self.wall_tap=None;self.native_stick_gesture=None;self.native_punch_sequence=None;
   self.native_directional_attack=None;
-  self.native_selected_ordinary_attack=None;self.native_selected_attack_entry=None;self.native_selected_attack_priority=None;self.native_selected_projectile=None;
+  self.native_selected_ordinary_attack=None;self.native_selected_attack_entry=None;self.native_selected_attack_priority=None;self.native_special_tie_choice=None;self.native_selected_projectile=None;
   self.native_owned_attack_holds=[false;2];
  }
  fn clear_host_selector_snapshots(&mut self){
@@ -4051,7 +4051,7 @@ def wall_intervals_throw(s):
 def horizontal_dash_core(s):
  # The existing ga/gb arbitration is earlier than the general player
  # selector. Resolve throw Keys here, before ga consumes the request.
- s=rep(s,"let ga=","let mut paired_throw_started=false;c.resolve_fixed_tick_projectiles(a.facing);c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga=")
+ s=rep(s,"let ga=","let mut paired_throw_started=false;c.native_special_tie_choice=None;c.resolve_fixed_tick_projectiles(a.facing);c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga=")
  # A physical throw may not preempt a strictly higher resolved XML attack.
  s=rep(s,"let ga=std::mem::take(&mut c.grab)&&ai::can_grab(a,b);",
        "let ga=std::mem::take(&mut c.grab)&&ai::can_grab(a,b)&&(home||!source_physical_throw_preempted(&mut c,a,b,&lib));")
@@ -5388,7 +5388,8 @@ fn source_effective_attack_index(c:&Controls,facing:i32)->Option<usize>{
 /// This is still a mapped subset: Down, NoAnimation and unknown rows
 /// require their own dispatcher. Do not invent Unity Random state.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-enum SourceJointAttack{
+pub(crate) enum SourceJointAttack{
+ EarlySpecial(usize),
  Mapped(Move,usize),
  Perk(crate::original_key_buffer::AdvancedAttack),
  Down(crate::original_key_buffer::DownKickCandidate),
@@ -5401,7 +5402,7 @@ fn source_joint_special_order(candidate:SourceJointAttack)->Option<usize>{
  let (name,priority)=match candidate{
   SourceJointAttack::Down(row)=>(row.source_name(),row.source_priority()),
   SourceJointAttack::Perk(row)=>(row.source_name(),row.source_priority()),
-  SourceJointAttack::Mapped(_,order)|SourceJointAttack::Projectile(_,_,order)=>return Some(order),
+  SourceJointAttack::Mapped(_,order)|SourceJointAttack::Projectile(_,_,order)|SourceJointAttack::EarlySpecial(order)=>return Some(order),
  };
  let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else{return None};
  if source_named_move_priority(name)?.1!=priority{return None}
@@ -5663,6 +5664,7 @@ fn source_consume_special_attack_batch(c:&mut Controls,live:bool){
  c.native_selected_ordinary_attack=None;
  c.native_selected_attack_entry=None;
  c.native_selected_attack_priority=None;
+ c.native_special_tie_choice=None;
  c.native_selected_projectile=None;
  // An admitted pair or boss action owns the entire fixed-tick batch.
  // Do not let special::tick or a held legacy super replay a loser.
@@ -6173,6 +6175,7 @@ fn source_live_joint_maxima_with_down(c:&Controls,a:&Actor,b:&Actor,round:Option
 fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library,i:usize,winner:SourceJointAttack)->Move{
  use crate::original_key_buffer::DownKickCandidate::*;
  let action=match winner{
+   SourceJointAttack::EarlySpecial(_)=>None,
    SourceJointAttack::Mapped(action,order)=>if a.weapon.armed(){
     source_live_mapped_weapon_action_at(c,a,lib,i,action,order,b,round_is_fight)
    }else{source_live_ordinary_attack_at(c,a,lib,i,action,order)},
@@ -6211,8 +6214,47 @@ fn source_physical_throw_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Librar
 fn source_special_has_higher_maximum(priority:i32,group:Option<&[((usize,SourceJointAttack),i32)]>)->bool{
  group.and_then(|rows|rows.first()).is_some_and(|(_,other)|*other>priority)
 }
+/// A tied special must be an exact registered animated XML row, not
+/// just a matching legacy chord. Preserve first physical event order.
+fn source_early_special_row(probe:&Controls,a:&Actor,b:&Actor,lib:&Library,name:&str,priority:i32)->Option<(usize,usize)>{
+ let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else{return None};
+ let registry=probe.source_lock_registry.as_ref()?;
+ for (index,event) in probe.native_physical_batch.iter().enumerate(){
+  if event.route.code!=2||event.route.event_flag||event.edge.key!=9{continue}
+  let rows=source_named_attack_templates(a,Some(b),Some(true),name,&event.edge,Some(lib))?;
+  let p=rows.iter().find(|p|p.direct_order==row.order)?;
+  if registry.admission(row.order)==Some(true)&&registry.event_membership(row.order,event.route.code as i32)==Some(true)&&
+   p.merged_conditions==Some(true)&&p.merged_key_event==Some(true)&&p.no_animation==Some(false)&&
+   p.priority==Some(priority)&&p.merged_blocks.is_some()&&p.unresolved_templates.is_empty(){
+   return Some((index,row.order))
+  }
+ }
+ None
+}
+fn source_choose_early_special_tie(mut group:Vec<((usize,SourceJointAttack),i32)>,special:(usize,usize),priority:i32,
+ melee_events:&[usize],range:&mut dyn FnMut(i32,i32)->Option<i32>)->Option<((usize,SourceJointAttack),i32)>{
+ let (event,order)=special;
+ if group.iter().any(|((_,candidate),_)|source_joint_special_order(*candidate)==Some(order)){return None}
+ group.push(((event,SourceJointAttack::EarlySpecial(order)),priority));
+ group.sort_by_key(|((index,candidate),_)|{
+  let physical=match candidate{
+   SourceJointAttack::EarlySpecial(_)|SourceJointAttack::Projectile(_,_,_)=>Some(*index),
+   _=>melee_events.get(*index).copied(),
+  };
+  (physical.unwrap_or(usize::MAX),source_joint_special_order(*candidate).unwrap_or(usize::MAX))
+ });
+ source_choose_resolved_attack(&group,Some(range)).map(|winner|(winner,priority))
+}
+fn source_live_early_tie_rng_ready()->bool{
+ #[cfg(not(test))]
+ {crate::original_key_buffer::ensure_native_unity_rng()}
+ #[cfg(test)]
+ {crate::original_key_buffer::native_unity_rng_state().is_some()}
+}
 fn source_special_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Library,name:&str)->bool{
  if !c.native_physical_commands_allowed(){return false}
+ // A previous exact tie already owns this tick. Never draw twice.
+ if c.native_special_tie_choice.is_some(){return true}
  let Some((_,priority))=source_named_move_priority(name)else{return false};
  // Snapshot only the queued physical events, not held host shortcuts.
  // Reuse registration cache; never drain or rewrite the real key queue.
@@ -6230,10 +6272,22 @@ fn source_special_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Library,name:
    .filter(|(_,e)|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10)).map(|(i,_)|i).collect();
   group=base.and_then(|rows|source_joint_projectile_maxima(rows,[magic.as_ref(),ranged.as_ref()],pending,&melee_events));
  }
+ let higher=source_special_has_higher_maximum(priority,group.as_deref());
+ // Do not guess the ordering of two simultaneous early special routes.
+ let multiple_early=c.punch&&c.up&&probe.native_physical_batch.iter().any(|event|
+  event.route.code==2&&!event.route.event_flag&&crate::original_key_buffer::source_throw_key_gate(&event.edge,a.facing as i32));
+ if !higher&&!multiple_early&&group.as_ref().and_then(|rows|rows.first()).is_some_and(|(_,p)|*p==priority){
+  if let Some(special)=source_early_special_row(&probe,a,b,lib,name,priority){
+   if source_live_early_tie_rng_ready(){
+    let melee_events:Vec<_>=probe.native_physical_batch.iter().enumerate()
+     .filter(|(_,e)|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10)).map(|(i,_)|i).collect();
+    let mut range=crate::original_key_buffer::native_unity_integer_range;
+    c.native_special_tie_choice=source_choose_early_special_tie(group.unwrap(),special,priority,&melee_events,&mut range);
+   }
+  }
+ }
  c.source_lock_registry=probe.source_lock_registry.take();
- // Equal or unbound source maxima retain the existing compatibility
- // path until the pair and boss action can be dispatched by the same RNG.
- source_special_has_higher_maximum(priority,group.as_deref())
+ higher||c.native_special_tie_choice.is_some_and(|((_,winner),_)|!matches!(winner,SourceJointAttack::EarlySpecial(_)))
 }
 /// The early compatibility chord and late boss-magic path share ability
 /// admission. Do not spend cooldown or claim the input for a stale wait ID.
@@ -6528,7 +6582,8 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
    }
   }
  }
- let mixed_conflict=live&&group.is_none()&&source_mixed_attack_conflict(c);
+ let forced=c.native_special_tie_choice.take();
+ let mixed_conflict=live&&group.is_none()&&(forced.is_some()||source_mixed_attack_conflict(c));
  // An unresolved mixed press is consumed without choosing a winner.
  // Neither held button can revive it through legacy host priority.
  source_update_owned_attack_holds(c,a,live,group.is_some()||mixed_conflict);
@@ -6541,7 +6596,13 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  if let Some(group)=group{
   // A resolved group owns its result even when empty, tied without RNG,
   // or rejected by final runtime admission. Never retry a lower family.
-  let Some((i,winner))=source_choose_resolved_attack(&group,range)else{return Move::Idle};
+  let chosen=if let Some(row)=forced{
+   // If admission changed after the early draw, do not roll again or
+   // execute a different action. Consume the original selection.
+   if !group.contains(&row){*pending=(false,false);return Move::Idle}
+   Some(row.0)
+  }else{source_choose_resolved_attack(&group,range)};
+  let Some((i,winner))=chosen else{return Move::Idle};
   let action=source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner);
   if combined&&c.native_selected_projectile.is_some(){
    if let SourceJointAttack::Projectile(slot,_,_)=winner{*pending=(slot==0,slot==1);}
@@ -7430,6 +7491,16 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   c.double=false;
   c.native_weapon_priority_candidates.pop();
   assert!(!source_mixed_attack_conflict(&c));
+ }
+ #[test]fn early_special_tie_uses_one_draw_and_preserves_exact_winner(){
+  let candidate=SourceJointAttack::Mapped(Move::Punch,17);
+  let group=vec![((0,candidate),220)];
+  let mut calls=0;
+  let mut first=|lo:i32,hi:i32|{calls+=1;assert_eq!((lo,hi),(0,2));Some(0)};
+  assert_eq!(source_choose_early_special_tie(group.clone(),(1,99),220,&[0],&mut first),Some(((0,candidate),220)));
+  assert_eq!(calls,1);
+  let mut last=|lo:i32,hi:i32|{assert_eq!((lo,hi),(0,2));Some(1)};
+  assert_eq!(source_choose_early_special_tie(group,(1,99),220,&[0],&mut last),Some(((1,SourceJointAttack::EarlySpecial(99)),220)));
  }
  #[test]fn special_preemption_requires_strictly_higher_resolved_maximum(){
   let candidate=SourceJointAttack::Mapped(Move::Punch,17);
