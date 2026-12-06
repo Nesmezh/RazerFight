@@ -13216,6 +13216,120 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
 '''
 
 
+def direction_turn_runtime(out):
+ # Keep a distinct original Move identity while the host's coarse
+ # action remains Idle, so normal attack selection can interrupt it.
+ s=out["src/core.rs"]
+ s=rep(s,"pub fn clip(&self)->&'static str{","pub fn clip(&self)->&'static str{if let Some((_,clip))=physics::active_direction_entry(self){return clip;}")
+ s=rep(s,"if a.anim.action.free()&&a.hp>0.&&a.status.stun==0&&a.motion.ragdoll.is_none()&&!physics::recovering(a){a.facing=crate::original_training_tick::facing_toward(a.x,b.x,a.facing);}if b.anim.action.free()&&b.hp>0.&&b.status.stun==0&&b.motion.ragdoll.is_none()&&!physics::recovering(b){b.facing=crate::original_training_tick::facing_toward(b.x,a.x,b.facing);}",
+       "let ap=physics::event_pivot(a).x;let bp=physics::event_pivot(b).x;physics::request_source_direction(a,bp,&lib);physics::request_source_direction(b,ap,&lib);")
+ s=rep(s,"a.facing=crate::original_training_tick::facing_toward(a.x,bag.live_pivot()[0],a.facing);","physics::request_source_direction(a,bag.live_pivot()[0],lib);")
+ s=rep(s,"fn animate_with_transition_context(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool,selected_entry:Option<(Move,Option<crate::combat_timing::Window>)>){",
+       "fn animate_with_transition_context(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool,selected_entry:Option<(Move,Option<crate::combat_timing::Window>)>){\n physics::dispatch_source_direction(a,desired,lib);")
+ s=rep(s,"a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;if let Some(w)=crate::combat_timing::window(a,lib){a.anim.begin_source(w);}","physics::finish_source_direction(a);a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;if let Some(w)=crate::combat_timing::window(a,lib){a.anim.begin_source(w);}")
+ out["src/core.rs"]=s
+ s=out["src/combat_timing.rs"]
+ s=rep(s,"fn source_base_window(a:&Actor,lib:&Library)->Option<Window>{","fn source_base_window(a:&Actor,lib:&Library)->Option<Window>{\n if let Some((name,clip))=crate::physics::active_direction_entry(a){let len=lib.db.clips.get(clip)?.frames.len();return native_window(spec_for(name,clip)?,name,clip,len);}")
+ out["src/combat_timing.rs"]=s
+ s=out["src/physics.rs"]
+ s=rep(s,"pub struct MotionState{","pub struct MotionState{direction_pending:Option<(&'static str,&'static str)>,direction_entry:Option<(&'static str,&'static str)>,")
+ s=rep(s,"pub fn source_move(a:&Actor)->Option<&'static str>{","pub fn source_move(a:&Actor)->Option<&'static str>{if let Some((name,_))=active_direction_entry(a){return Some(name);}")
+ s=rep(s,"fn motion(a:&Actor)->Option<&'static Motion>{let db=data();","fn motion(a:&Actor)->Option<&'static Motion>{let db=data();if let Some((name,_))=active_direction_entry(a){return db.moves.get(name);}")
+ s=rep(s,"pub fn advance(a:&mut Actor,first_half:bool,lib:&Library){","pub fn advance(a:&mut Actor,first_half:bool,lib:&Library){\n if a.anim.action!=Move::Idle||a.reaction.is_some()||a.motion.ragdoll.is_some(){finish_source_direction(a);}")
+ s+=r'''
+/// Original SetDirectionTransition rows have priority 2 during Fight.
+/// Match the already resolved equipped stance, never a similarly named
+/// clip from another weapon family. The exact resources are imported
+/// from the original APK before the native absolute-pose catalogue.
+fn source_direction_transition(idle:&str)->Option<(&'static str,&'static str)>{
+ Some(match idle{
+  "KatanaIdle"|"SetDirectionKatanaIdle"=>("SetDirectionKatanaTransition","katana_transition"),
+  "AxesIdle"|"SetDirectionAxesIdle"=>("SetDirectionAxeTransition","axe_transition"),
+  "SpearIdle"|"SetDirectionSpearIdle"=>("SetDirectionSpearTransition","spear_transition"),
+  "StaffIdle"|"SetDirectionStaffIdle"=>("SetDirectionStaffTransition","staff_transition"),
+  "GlaiveIdle"|"SetDirectionGlaiveIdle"=>("SetDirectionGlaiveTransition","glaive_transition"),
+  "TwoHandedIdle"|"SetDirectionTwoHandedIdle"=>("SetDirectionTwoHandedTransition","two_hand_transition"),
+  "CompositeScytheIdle"|"SetDirectionCompositeScytheIdle"=>("SetDirectionCompositeScytheTransition","composite_scythe_transition"),
+  "CompositeSwordIdle"=>("SetDirectionCompositeSwordTransition","composite_sword_transition"),
+  "OneHandedSwordIdle"|"SetDirectionOneHandedSwordIdle"=>("SetDirectionOneHandedSwordTransition","one_handed_sword_transition"),
+  "LightKatanaIdle"|"SetDirectionLightKatanaIdle"=>("SetDirectionLightKatanaTransition","katana_transition"),
+  _=>return None,
+ })
+}
+pub(crate) fn active_direction_entry(a:&Actor)->Option<(&'static str,&'static str)>{
+ if a.anim.action!=Move::Idle||a.reaction.is_some()||a.motion.ragdoll.is_some(){return None}
+ a.motion.direction_entry
+}
+pub(crate) fn finish_source_direction(a:&mut Actor){
+ a.motion.direction_entry=None;a.motion.direction_pending=None;
+}
+/// SetDirection explicitly compares the two NPivot nodes. Keep the
+/// existing host dead zone at equal/near-equal pivots and do not turn
+/// during a protected animation, ragdoll or physical recovery.
+pub(crate) fn request_source_direction(a:&mut Actor,target_x:f32,lib:&Library){
+ if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||recovering(a)||
+  a.reaction.is_some()||!crate::combat_timing::may_change_free_move(a,Move::Idle){return}
+ if source_live_local_animation(a).is_some_and(|s|s.uninterrupt||s.semi_uninterrupt||s.tags.contains(&"Physical")){return}
+ let direction=crate::original_training_tick::facing_toward(event_pivot(a).x,target_x,a.facing);
+ if direction==a.facing{return}
+ let mut idle=a.clone();finish_source_direction(&mut idle);idle.anim.set(Move::Idle);
+ let entry=source_move(&idle).and_then(source_direction_transition);
+ a.facing=direction;
+ a.motion.direction_pending=entry.filter(|(name,clip)|{
+  if a.source_skeleton_compatible==Some(false){return false}
+  let Some(spec)=crate::original_regular_transition::spec(name,clip)else{return false};
+  let Some(count)=crate::original_absolute_pose::frame_count(clip)else{return false};
+  lib.db.clips.get(*clip).is_some_and(|c|c.frames.len()==count)&&spec.first<count&&
+   crate::original_orientation_loop::selector(name,clip).is_some()
+ });
+}
+/// The source turn has no attack lock. A selected attack or movement
+/// keeps priority; an idle decision consumes the pending original entry.
+pub(crate) fn dispatch_source_direction(a:&mut Actor,desired:Move,lib:&Library){
+ if desired!=Move::Idle||!a.anim.action.free()||a.reaction.is_some()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||recovering(a){
+  finish_source_direction(a);return
+ }
+ let Some(entry)=a.motion.direction_pending.take()else{return};
+ let old_entry=a.motion.direction_entry;
+ let old_anim=a.anim.clone();
+ a.motion.direction_entry=Some(entry);a.anim=crate::animation::Animator::default();
+ if let Some(w)=crate::combat_timing::window(a,lib){
+  a.anim.begin_source(w);
+  // A new exact native cursor must start from the physical pose, not
+  // a prior idle/turn cursor that happened to have the same age.
+  a.motion.native_regular=None;
+ }else{
+  a.motion.direction_entry=old_entry;a.anim=old_anim;
+ }
+}
+#[cfg(test)]mod source_direction_dispatch_tests{
+ use super::*;
+ #[test]fn exact_turn_entry_and_attack_cancellation(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let entry=source_direction_transition("KatanaIdle").unwrap();
+  assert_eq!(entry,("SetDirectionKatanaTransition","katana_transition"));
+  assert!(source_direction_transition("LaidoKatanaIdle").is_none());
+  assert!(lib.db.clips.contains_key(entry.1));
+  assert!(crate::original_absolute_pose::frame_count(entry.1).is_some());
+  for facing in [1.,-1.]{
+   let mut a=Actor::new(0.,facing,crate::inventory::Weapon::Katana);
+   advance(&mut a,true,&lib);capture(&mut a,&lib);
+   a.facing=-facing;a.motion.direction_pending=Some(entry);
+   dispatch_source_direction(&mut a,Move::Idle,&lib);
+   assert_eq!(active_direction_entry(&a),Some(entry));
+   assert_eq!(source_move(&a),Some(entry.0));assert_eq!(a.clip(),entry.1);
+   assert!(a.anim.source_clock().is_some());
+   dispatch_source_direction(&mut a,Move::Punch,&lib);
+   assert!(active_direction_entry(&a).is_none());
+  }
+ }
+}
+'''
+ out["src/physics.rs"]=s
+
 def audit_original_turn_rows(root):
  import hashlib,xml.etree.ElementTree as ET
  xml=root/"source_data/config/animations/moves.xml"
@@ -13365,6 +13479,7 @@ def apply(root):
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
  duck_runtime(out,duck_source(root))
+ direction_turn_runtime(out)
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
  install_dojo_new_home(root)
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
