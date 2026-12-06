@@ -1752,6 +1752,42 @@ impl NativeKeyHistory {
         result
     }
 }
+/// Verified actor physical-input gate (HPDIKFPFIEI +0x160).
+/// Audit 47615698186: 0x33a7134 writes the flag; when true it calls
+/// 0x31d0e58 and zeros actor +0x2d0, including on repeated enable calls.
+/// Initial value and round/controller call-site lifecycle are not yet
+/// verified: require explicit state, not a guessed Default.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct NativePhysicalInputGate {
+    enabled:bool,
+}
+impl NativePhysicalInputGate {
+    pub fn from_resolved_flag(enabled:bool)->Self{Self{enabled}}
+    pub fn enabled(&self)->bool{self.enabled}
+    /// Caller must provide the actual actor buffer and alternate gate.
+    /// No clear on false; no synthetic releases or presses on either path.
+    pub fn set_enabled(&mut self,enabled:bool,history:&mut NativeKeyHistory,
+        alternate:&mut NativeAlternateKeyGate){
+        self.enabled=enabled;
+        if enabled{
+            history.clear_native_records();
+            alternate.set_counter(0);
+        }
+    }
+    /// 0x33a6224: per-key admission precedes the +0x160 test.
+    /// The caller supplies the decoded result of those separate checks.
+    pub fn press_event(&self,history:&mut NativeKeyHistory,key:u8,
+        key_admitted:bool)->Option<KeyEvent>{
+        if !key_admitted||!self.enabled{return None}
+        history.press_event(key)
+    }
+    /// 0x3397a10: release checks the flag without the press-specific gate.
+    pub fn release_event(&self,history:&mut NativeKeyHistory,key:u8)->Option<KeyEvent>{
+        if !self.enabled{return None}
+        history.release_event(key)
+    }
+}
+
 /// CPPLNBDPBGM +0x12e controls this rotation. Its relation to player
 /// orientation/settings must be recovered independently; do not use
 /// this as a left/right-facing mirror.
@@ -1763,6 +1799,61 @@ pub fn conditional_direction(key: u8, rotate: bool) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn actor_physical_gate_blocks_edges_without_mutating_history(){
+        let mut history=NativeKeyHistory::default();
+        let mut gate=NativePhysicalInputGate::from_resolved_flag(true);
+        let mut alternate=NativeAlternateKeyGate{counter:7,one_shot:true};
+        assert!(gate.press_event(&mut history,3,true).is_some());
+        for _ in 0..16{history.advance();}
+        let before=history.snapshot().clone();
+        let ages=history.ages();
+        gate.set_enabled(false,&mut history,&mut alternate);
+        assert!(!gate.enabled());
+        assert!(gate.press_event(&mut history,9,true).is_none());
+        assert!(gate.release_event(&mut history,3).is_none());
+        assert!(history.is_pressed(3));
+        assert_eq!(history.snapshot(),&before);
+        assert_eq!(history.ages(),ages);
+        assert_eq!(alternate.counter,7);
+        assert!(alternate.one_shot);
+        gate.set_enabled(true,&mut history,&mut alternate);
+        assert!(gate.enabled());
+        assert!(!history.is_pressed(3));
+        assert_eq!(history.snapshot(),&Snapshot::default());
+        assert_eq!(history.ages(),ages);
+        assert_eq!(alternate.counter,0);
+        assert!(alternate.one_shot);
+        assert!(gate.release_event(&mut history,3).is_none());
+        assert!(gate.press_event(&mut history,9,false).is_none());
+        assert!(!history.is_pressed(9));
+        assert!(gate.press_event(&mut history,9,true).is_some());
+    }
+    #[test]
+    fn actor_physical_gate_repeated_enable_clears_and_release_has_own_path(){
+        let mut history=NativeKeyHistory::default();
+        let mut gate=NativePhysicalInputGate::from_resolved_flag(true);
+        let mut alternate=NativeAlternateKeyGate{counter:-1,one_shot:false};
+        gate.press_event(&mut history,9,true).unwrap();
+        for _ in 0..16{history.advance();}
+        // A release does not need the press-specific admission result.
+        assert!(gate.press_event(&mut history,10,false).is_none());
+        let release=gate.release_event(&mut history,9).unwrap();
+        assert_eq!(release.kind,KeyEventKind::Released);
+        assert_eq!(release.snapshot.released,vec![9]);
+        gate.press_event(&mut history,7,true).unwrap();
+        let ages=history.ages();
+        gate.set_enabled(true,&mut history,&mut alternate);
+        assert_eq!(alternate.counter,0);
+        assert!(!alternate.one_shot);
+        assert_eq!(history.ages(),ages);
+        assert!(history.recent().is_empty());
+        assert!(!history.is_pressed(7));
+        assert_eq!(release.snapshot.released,vec![9]);
+        alternate.counter=5;
+        gate.set_enabled(true,&mut history,&mut alternate);
+        assert_eq!(alternate.counter,0);
+    }
     #[test]
     fn held_key_does_not_append_or_reset_age() {
         let mut b = NativeKeyHistory::default();
