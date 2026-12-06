@@ -1,12 +1,12 @@
 {
-  "purpose": "Full Android ARM64 test APK: straight-down duck, vertical single and double kicks available from the first round, faster stance recovery and smoother turning, improved touch edge capture for all combat buttons",
+  "purpose": "Retry full Android ARM64 test APK after restoring exact original Duck animation and byte-verified root/depth tracks; retain all vertical kicks, smooth stance, turning and touch fixes",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "vertical-kicks-turn-touch-android-test",
-  "requested_source_commit": "8c88e87fdb709066005540e80ce19ed58982e974",
+  "request": "duck-animation-import-fix-retry-210",
+  "requested_source_commit": "a4a3a61296a7e25d20f3965b60564e5298669959",
   "dojo_leaves_enabled": false
 }
