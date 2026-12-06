@@ -3473,8 +3473,8 @@ def horizontal_dash_physics(s):
 
 
 def wall_runtime_animation(s):
- s=rep(s,"DashBackwards }","DashBackwards, WallJump50, WallJump100, WallJump200, WallJump250, WallDashForward50, WallDashForward100, WallJump50Pvp, WallJump100Pvp, WallJump200Pvp, WallJump250Pvp }")
- s=rep(s,'(DashBackwards,_)=>"dash_backwards",','(DashBackwards,_)=>"dash_backwards",(WallJump50,_)=>"wall_jump_4",(WallJump100,_)=>"wall_jump_2",(WallJump200,_)=>"wall_jump",(WallJump250,_)=>"wall_jump_3",(WallDashForward50,_)=>"double_step_forward",(WallDashForward100,_)=>"double_step_forward",(WallJump50Pvp,_)=>"wall_jump_4",(WallJump100Pvp,_)=>"wall_jump_2",(WallJump200Pvp,_)=>"wall_jump",(WallJump250Pvp,_)=>"wall_jump_3",')
+ s=rep(s,"DashBackwards }","DashBackwards, WallJump50, WallJump100, WallJump200, WallJump250, WallDashForward50, WallDashForward100, WallJump50Pvp, WallJump100Pvp, WallJump200Pvp, WallJump250Pvp, HighKneeUp, BackKick, ReverseJumpKick, ShortJumpKick, AxeKick, DodgeReverseKick, DodgeKick }")
+ s=rep(s,'(DashBackwards,_)=>"dash_backwards",','(DashBackwards,_)=>"dash_backwards",(WallJump50,_)=>"wall_jump_4",(WallJump100,_)=>"wall_jump_2",(WallJump200,_)=>"wall_jump",(WallJump250,_)=>"wall_jump_3",(WallDashForward50,_)=>"double_step_forward",(WallDashForward100,_)=>"double_step_forward",(WallJump50Pvp,_)=>"wall_jump_4",(WallJump100Pvp,_)=>"wall_jump_2",(WallJump200Pvp,_)=>"wall_jump",(WallJump250Pvp,_)=>"wall_jump_3",(HighKneeUp,_)=>"high_knee_up",(BackKick,_)=>"back_kick",(ReverseJumpKick,_)=>"reverse_jump_kick",(ShortJumpKick,_)=>"short_jump_kick",(AxeKick,_)=>"air_axe_kick",(DodgeReverseKick,_)=>"dodge_reverse_kick",(DodgeKick,_)=>"dodge_kick",')
  return s+r'''
 impl Move{
  pub(crate) const WALL_MOVES:[Self;10]=[Self::WallJump50,Self::WallJump100,Self::WallJump200,Self::WallJump250,Self::WallDashForward50,Self::WallDashForward100,Self::WallJump50Pvp,Self::WallJump100Pvp,Self::WallJump200Pvp,Self::WallJump250Pvp];
@@ -3505,9 +3505,9 @@ def wall_runtime_physics(s):
  # DoubleStepForward must never share a Move row just because they share
  # an authored animation. Input admission is still a separate stage.
  s=rep(s,"if let Some(name)=a.anim.action.horizontal_dash_name(){return Some(name);}",
- "if a.anim.action==Move::Sweep{return Some(\"Sweep\");}if a.anim.action==Move::SourceLowKick{return Some(\"LowKick\");}if a.anim.action==Move::TitanLowKick{return Some(\"TitanLowKick\");}if a.anim.action==Move::SuckerKick{return Some(\"SuckerKick\");}if let Some(name)=a.anim.action.wall_name().or_else(||a.anim.action.horizontal_dash_name()){return Some(name);}")
+ "if let Some(name)=a.anim.action.ordinary_kick_name(){return Some(name);}if a.anim.action==Move::Sweep{return Some(\"Sweep\");}if a.anim.action==Move::SourceLowKick{return Some(\"LowKick\");}if a.anim.action==Move::TitanLowKick{return Some(\"TitanLowKick\");}if a.anim.action==Move::SuckerKick{return Some(\"SuckerKick\");}if let Some(name)=a.anim.action.wall_name().or_else(||a.anim.action.horizontal_dash_name()){return Some(name);}")
  s=rep(s,"if let Some(name)=a.anim.action.horizontal_dash_name(){return data().moves.get(name);}",
- "if a.anim.action==Move::Sweep{return data().moves.get(\"Sweep\");}if a.anim.action==Move::SourceLowKick{return data().moves.get(\"LowKick\");}if a.anim.action==Move::TitanLowKick{return data().moves.get(\"TitanLowKick\");}if a.anim.action==Move::SuckerKick{return data().moves.get(\"SuckerKick\");}if let Some(name)=a.anim.action.wall_name().or_else(||a.anim.action.horizontal_dash_name()){return data().moves.get(name);}")
+ "if let Some(name)=a.anim.action.ordinary_kick_name(){return data().moves.get(name);}if a.anim.action==Move::Sweep{return data().moves.get(\"Sweep\");}if a.anim.action==Move::SourceLowKick{return data().moves.get(\"LowKick\");}if a.anim.action==Move::TitanLowKick{return data().moves.get(\"TitanLowKick\");}if a.anim.action==Move::SuckerKick{return data().moves.get(\"SuckerKick\");}if let Some(name)=a.anim.action.wall_name().or_else(||a.anim.action.horizontal_dash_name()){return data().moves.get(name);}")
  s=rep(s,"Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards)","Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards|Move::WallJump50|Move::WallJump100|Move::WallJump200|Move::WallJump250|Move::WallDashForward50|Move::WallDashForward100|Move::WallJump50Pvp|Move::WallJump100Pvp|Move::WallJump200Pvp|Move::WallJump250Pvp)")
  s=rep(s,"  let anchor=if pair{",r'''  let anchor=if let Some(rule)=a.anim.action.wall_rule(){
    if rule.name!=name||rule.clip!=clip||spec.first!=rule.first as usize||spec.midframes!=rule.midframes{return None}
@@ -3572,7 +3572,7 @@ def wall_runtime_timing(s):
 def wall_runtime_core(s):
  # Bypass equipment clip selection for these source-defined moves.
  return rep(s,"pub fn clip(&self)->&'static str{",
- "pub fn clip(&self)->&'static str{if self.anim.action.wall_name().is_some()||matches!(self.anim.action,Move::Sweep|Move::SourceLowKick|Move::TitanLowKick|Move::SuckerKick){return self.anim.action.clip(self.weapon);}")
+ "pub fn clip(&self)->&'static str{if self.anim.action.wall_name().is_some()||self.anim.action.ordinary_kick_name().is_some()||matches!(self.anim.action,Move::Sweep|Move::SourceLowKick|Move::TitanLowKick|Move::SuckerKick){return self.anim.action.clip(self.weapon);}")
 
 
 
@@ -3741,7 +3741,7 @@ pub fn guard(a:&Actor,attacker:&Actor)->bool{''')
 def wall_intervals_core(s):
  # Only a fresh source-selected, different wall movement may interrupt
  # another wall move after both locks. Ordinary actions are unchanged.
- s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some()||matches!(desired,Move::Sweep|Move::SourceLowKick|Move::DoubleSweep|Move::TitanLowKick|Move::SuckerKick)||desired.disciple_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
+ s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some()||desired.ordinary_kick_name().is_some()||matches!(desired,Move::Sweep|Move::SourceLowKick|Move::DoubleSweep|Move::TitanLowKick|Move::SuckerKick)||desired.disciple_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
  s=rep(s,"}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}",
  r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a))||source_other_advanced_interruptible(a,desired))&&crate::combat_timing::may_change_free_move(a,desired){
   if desired==Move::DoubleSweep&&a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt){
@@ -4738,16 +4738,16 @@ fn source_named_attack_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,na
  })
 }
 /// Exact ordinary skeleton attack names from the original moves.xml.
-/// Idle is an unprojected contender marker, never an animation alias.
+/// Every ordinary kick has its own source animation identity.
 /// Down-kick and perk moves retain their existing specialized selectors.
 fn source_ordinary_attack_names(key:u8)->&'static [(Move,&'static str)]{
  match key{
   9=>&[(Move::Punch,"HighPunch"),(Move::Heavy,"HeavyPunch"),(Move::Double,"DoublePunch"),
        (Move::Spin,"SpinningPunch"),(Move::Upper,"UpperCut"),(Move::Low,"LowPunch")],
-  10=>&[(Move::HighKick,"HighKick"),(Move::Idle,"HighKneeUp"),(Move::Kick,"FrontKick"),
-        (Move::Idle,"BackKick"),(Move::Idle,"ReverseJumpKick"),(Move::Idle,"ShortJumpKick"),
-        (Move::JumpKick,"FrontJumpKick"),(Move::Idle,"AxeKick"),
-        (Move::Idle,"DodgeReverseKick"),(Move::Idle,"DodgeKick")],
+  10=>&[(Move::HighKick,"HighKick"),(Move::HighKneeUp,"HighKneeUp"),(Move::Kick,"FrontKick"),
+        (Move::BackKick,"BackKick"),(Move::ReverseJumpKick,"ReverseJumpKick"),(Move::ShortJumpKick,"ShortJumpKick"),
+        (Move::JumpKick,"FrontJumpKick"),(Move::AxeKick,"AxeKick"),
+        (Move::DodgeReverseKick,"DodgeReverseKick"),(Move::DodgeKick,"DodgeKick")],
   _=>&[],
  }
 }
@@ -4864,8 +4864,10 @@ fn source_advanced_precedes_mapped_weapons(rows:&[(Move,Option<(String,i32)>,Opt
 /// A fresh physical unarmed attack uses the same registered candidate
 /// maximum as weapons. Never project a missing original clip or an
 /// unresolved/tied winner into an unrelated existing host action.
-fn source_live_ordinary_attack(c:&Controls,a:&Actor,desired:Move,lib:&Library)->Option<Move>{
- if a.weapon.armed()||!desired.attack()||!a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+fn source_live_ordinary_attack(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+ // The physical press is authoritative even when a diagonal tap has
+ // no legacy host projection or was released before the fixed tick.
+ if a.weapon.armed()||!a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
   (c.double&&c.native_punch_sequence.is_none()){return None}
@@ -4885,6 +4887,9 @@ fn source_live_ordinary_attack(c:&Controls,a:&Actor,desired:Move,lib:&Library)->
  let clip=filename.strip_suffix(".bytes")?;
  let mut actor=a.clone();actor.anim.set(*action);
  if actor.clip()!=clip||!lib.db.clips.contains_key(clip)||
+  crate::original_regular_transition::spec(name,clip).is_none()||
+  physics::source_move(&actor)!=Some(name)||physics::attacks(&actor).is_empty()||
+  crate::combat_timing::window(&actor,lib).is_none()||
   !crate::combat_timing::may_change_free_move(a,*action){return None}
  Some(*action)
 }
@@ -5247,7 +5252,7 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
     (native_down_event||(c.down&&!c.up&&!c.left&&!c.right)){
   return Move::Idle
  }
- if let Some(action)=source_live_ordinary_attack(c,a,desired,lib){return action}
+ if let Some(action)=source_live_ordinary_attack(c,a,lib){return action}
  if let Some(action)=source_live_mapped_weapon_action(c,a,desired){return action}
  let tap=c.wall_tap.take();
  if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged{
@@ -5968,11 +5973,37 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
       .and_then(|s|s.strip_suffix(".bytes"))==Some(a.clip())), "{name}");
    }
   }
-  assert!(source_ordinary_attack_names(10).contains(&(Move::Idle,"HighKneeUp")));
+  assert!(source_ordinary_attack_names(10).contains(&(Move::HighKneeUp,"HighKneeUp")));
   let lock:WeaponXmlNode=serde_json::from_value(serde_json::json!({"tag":"Item","attrs":{"Type":"Weapon","SubType":"Fists"},"children":[]})).unwrap();
   assert_eq!(weapon_lock_condition(&lock,&a),Some(true));
   a.weapon_id.clear();
   assert_eq!(weapon_lock_condition(&lock,&a),None);
+ }
+ #[test]fn seven_ordinary_kicks_have_distinct_source_identity_and_combat_windows(){
+  use crate::inventory::Weapon;
+  let lib=Library{db:serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap(),pages:vec![],bg:Default::default(),front:Default::default()};
+  let expected=[(Move::HighKneeUp,"HighKneeUp","high_knee_up",150,2usize,4usize),
+   (Move::BackKick,"BackKick","back_kick",120,6usize,8usize),
+   (Move::ReverseJumpKick,"ReverseJumpKick","reverse_jump_kick",120,7usize,9usize),
+   (Move::ShortJumpKick,"ShortJumpKick","short_jump_kick",160,6usize,9usize),
+   (Move::AxeKick,"AxeKick","air_axe_kick",120,13usize,16usize),
+   (Move::DodgeReverseKick,"DodgeReverseKick","dodge_reverse_kick",120,9usize,12usize),
+   (Move::DodgeKick,"DodgeKick","dodge_kick",120,9usize,12usize)];
+  assert_eq!(Move::SOURCE_ORDINARY_KICKS,expected.map(|row|row.0));
+  for (action,name,clip,priority,first,last) in expected{
+   let mut a=Actor::new(0.,1.,Weapon::Fists);a.weapon_id="Fists".into();
+   a.anim.set(action);
+   assert!(action.attack()&&!action.weapon_attack());
+   assert_eq!(action.ordinary_kick_name(),Some(name));
+   assert_eq!(a.clip(),clip);
+   assert_eq!(physics::source_move(&a),Some(name));
+   assert_eq!(source_named_move_priority(name),Some((name.into(),priority)));
+   assert!(lib.db.clips.contains_key(clip),"{name}");
+   assert!(crate::original_regular_transition::spec(name,clip).is_some(),"{name}");
+   assert!(crate::combat_timing::window(&a,&lib).is_some(),"{name}");
+   let [attack]=physics::attacks(&a)else{panic!("missing original attack window: {name}")};
+   assert_eq!((attack.start,attack.end),(first,last),"{name}");
+  }
  }
  #[test]fn live_mapped_weapon_selection_uses_registry_and_merged_conditions(){
   let probe=|order,priority,admission,membership,condition,no_animation|SourceWeaponTemplateProbe{
@@ -7225,7 +7256,7 @@ pub(crate) fn render_home_projectiles(
 def animation(s):
  s=rep(s,"Double, Super }","Double, Super, Sweep, SourceLowKick, TitanLowKick, SuckerKick, DoubleSweep, DoubleJumpKick, TwoFootJumpKick, ElbowStrike, BackFlipKick, FrontFlip, BackFlip, ItuSpinCooldown, ItuSpinFollow, DoubleStepForward, BackHandflip, DashBackwards }")
  s=rep(s,"Self::Spin|Self::Double|Self::Super)}","Self::Spin|Self::Double|Self::Super|Self::ItuSpinFollow)}")
- s=rep(s,"Self::HighKick|Self::JumpKick)}","Self::HighKick|Self::JumpKick|Self::Sweep|Self::SourceLowKick|Self::TitanLowKick|Self::SuckerKick|Self::DoubleSweep|Self::DoubleJumpKick|Self::TwoFootJumpKick|Self::ElbowStrike|Self::BackFlipKick)}")
+ s=rep(s,"Self::HighKick|Self::JumpKick)}","Self::HighKick|Self::JumpKick|Self::Sweep|Self::SourceLowKick|Self::TitanLowKick|Self::SuckerKick|Self::DoubleSweep|Self::DoubleJumpKick|Self::TwoFootJumpKick|Self::ElbowStrike|Self::BackFlipKick|Self::HighKneeUp|Self::BackKick|Self::ReverseJumpKick|Self::ShortJumpKick|Self::AxeKick|Self::DodgeReverseKick|Self::DodgeKick)}")
  s=rep(s,"use Move::*;match (self,w.armed()) {","use Move::*;match (self,w.armed()) {\n            (Sweep,_)=>\"sweep\",(SourceLowKick,_)=>\"low_kick\",(TitanLowKick,_)=>\"titan_low_kick\",(SuckerKick,_)=>\"sucker_kick\",(DoubleSweep,_)=>\"double_sweep\",(DoubleJumpKick,_)=>\"double_jump_kick\",(TwoFootJumpKick,_)=>\"two_foot_jump_kick\",(ElbowStrike,_)=>\"elbow_strike\",(BackFlipKick,_)=>\"back_flip_kick\",(FrontFlip,_)=>\"front_flip\",(BackFlip,_)=>\"back_flip\",(ItuSpinCooldown,_)=>\"laido_katana_spinning_slash_1\",(ItuSpinFollow,_)=>\"laido_katana_spinning_slash_2\",(DoubleStepForward,_)=>\"double_step_forward\",(BackHandflip,_)=>\"back_handflip\",(DashBackwards,_)=>\"dash_backwards\",")
  return s+r'''
 impl Move{
@@ -7233,6 +7264,19 @@ impl Move{
   match self{
    Self::DoubleStepForward=>Some("DoubleStepForward"),Self::BackHandflip=>Some("BackHandflip"),
    Self::DashBackwards=>Some("DashBackwards"),_=>None,
+  }
+ }
+ pub(crate) const SOURCE_ORDINARY_KICKS:[Self;7]=[Self::HighKneeUp,Self::BackKick,Self::ReverseJumpKick,Self::ShortJumpKick,Self::AxeKick,Self::DodgeReverseKick,Self::DodgeKick];
+ pub(crate) fn ordinary_kick_name(self)->Option<&'static str>{
+  match self{
+   Self::HighKneeUp=>Some("HighKneeUp"),
+   Self::BackKick=>Some("BackKick"),
+   Self::ReverseJumpKick=>Some("ReverseJumpKick"),
+   Self::ShortJumpKick=>Some("ShortJumpKick"),
+   Self::AxeKick=>Some("AxeKick"),
+   Self::DodgeReverseKick=>Some("DodgeReverseKick"),
+   Self::DodgeKick=>Some("DodgeKick"),
+   _=>None,
   }
  }
  pub(crate) const DISCIPLE_ATTACKS:[Self;5]=[Self::DoubleSweep,Self::DoubleJumpKick,Self::TwoFootJumpKick,Self::ElbowStrike,Self::BackFlipKick];
