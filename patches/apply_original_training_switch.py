@@ -8031,6 +8031,183 @@ DOJO_NEW_RECTS={
  "pixel_1":(1,2046,1,1),"right_wall":(1802,1416,79,512),
 }
 
+
+def dojo_new_opaque_rects(alpha):
+ # Exact disjoint opaque texel rectangles. Merge equal horizontal
+ # runs vertically; never turn partly transparent art into a solid quad.
+ w,h=alpha.size
+ raw=alpha.tobytes()
+ active={};out=[]
+ for y in range(h+1):
+  runs=set()
+  if y<h:
+   row=raw[y*w:(y+1)*w];x=0
+   while x<w:
+    if row[x]!=255:x+=1;continue
+    start=x;x+=1
+    while x<w and row[x]==255:x+=1
+    runs.add((start,x))
+  for x0,x1 in sorted(active.keys()-runs):
+   out.append([x0/w,active[(x0,x1)]/h,x1/w,y/h])
+  active={k:active.get(k,y) for k in sorted(runs)}
+ return out
+
+def install_dojo_new_soft_depth(root,layers):
+ from PIL import Image
+ A=root/"assets";D=A/"data"
+ # The retained autumn particles are inserted after the two lamps in
+ # source layer 6. Define that layer as local zero in the experimental
+ # relative-eye bridge. The recovered constructor advances -3 per layer
+ # and -0.01 per picture. This is not a native dojo_new emitter placement.
+ leaf_layer=6;rows=[];masks={};counts={}
+ for layer in layers:
+  li=layer["source_layer"];index=layer["source_index"]
+  # Animated transparency / partial-alpha pictures cannot be opaque
+  # depth writers. In every other picture use actual alpha=255 pixels.
+  if layer["transparency"] or layer["tint"][3]!=1.:continue
+  name=layer["name"]
+  if name not in masks:
+   if layer["file"] is None:
+    assert name=="pixel_1"
+    masks[name]=[[0.,0.,1.,1.]]
+   else:
+    with Image.open(A/layer["file"]) as im:
+     masks[name]=dojo_new_opaque_rects(im.convert("RGBA").getchannel("A"))
+  rects=masks[name]
+  if not rects:continue
+  rows.append({"layer":li,"index":index,"name":name,
+   "local_z":-3.*(li-leaf_layer)-0.01*index,"rects":rects})
+  counts[name]=len(rects)
+ assert rows and sum(len(r["rects"]) for r in rows)*6<3_000_000
+ assert not any(r["name"]=="layer_4" for r in rows)
+ assert all(r["rects"] for r in rows if r["name"]=="_0010_Wall")
+ manifest={"objects":rows,"leaf_layer":leaf_layer,"experimental":True,
+  "alpha_rule":"exact opaque texels only; animated transparency excluded",
+  "depth_policy":"relative scene layer proxy using recovered constructor increments; native camera/material assignment unverified",
+  "rect_counts":counts}
+ (D/"dojo_new_home_depth.json").write_text(json.dumps(manifest,separators=(",",":")),encoding="utf-8")
+ p=root/"src/autumn_leaf_depth.rs";rust=p.read_text(encoding="utf-8")
+ start=rust.index("fn update_home_opaque_geometry(")
+ end=rust.index("#[cfg(test)]mod home_clip_geometry_tests",start)
+ rust=rust[:start]+r'''
+#[derive(Deserialize)]
+struct DojoNewDepthObject{
+    layer:usize,index:usize,name:String,local_z:f32,rects:Vec<[f32;4]>,
+}
+#[derive(Deserialize)]
+struct DojoNewDepthSource{
+    experimental:bool,leaf_layer:usize,objects:Vec<DojoNewDepthObject>,
+}
+fn dojo_new_depth_source()->&'static DojoNewDepthSource{
+    static DATA:std::sync::OnceLock<DojoNewDepthSource>=std::sync::OnceLock::new();
+    DATA.get_or_init(||serde_json::from_str(include_str!("../assets/data/dojo_new_home_depth.json")).expect("dojo_new opaque source masks"))
+}
+/// The exact opaque-texel regions are normalized to the live UI node,
+/// not an independent viewport or a guessed rectangle over the sprite.
+fn dojo_new_mask_quad(rect:[f32;4],size:Vec2,transform:&GlobalTransform,screen:UVec2,z:f32)->Option<[[f32;3];6]>{
+    let [x0,y0,x1,y1]=rect;
+    if !rect.iter().all(|v|v.is_finite()&&(0. ..=1.).contains(v))||x1<=x0||y1<=y0||
+        !size.is_finite()||size.min_element()<=0.||screen.x==0||screen.y==0||
+        !z.is_finite()||!(0. ..=1.).contains(&z){return None}
+    let corners=[[x0,y0],[x1,y0],[x0,y1],[x1,y1]];
+    let mut clip=[[0.;3];4];
+    for (i,[x,y]) in corners.into_iter().enumerate(){
+        let point=transform.transform_point(Vec3::new((x-0.5)*size.x,(y-0.5)*size.y,0.));
+        if !point.is_finite(){return None}
+        clip[i]=[2.*point.x/screen.x as f32-1.,1.-2.*point.y/screen.y as f32,z];
+    }
+    Some([clip[0],clip[2],clip[1],clip[1],clip[2],clip[3]])
+}
+/// Original orange leaf shader with an experimental GPU depth pass
+/// generated from the current dojo_new scene. Keep original red leaves
+/// on their normal material; all four emitters remain simulated.
+fn update_home_opaque_geometry(
+    quality:Res<OriginalQualitySelection>,
+    caps:Res<LeafGpuCapabilities>,
+    session:Res<crate::campaign::Session>,mut frame:ResMut<HomeDepthFrame>,
+    windows:Query<&Window,With<bevy::window::PrimaryWindow>>,
+    mut images:ResMut<Assets<Image>>,
+    decorations:Query<(&crate::original_dojo::HomeDepthDecoration,&ComputedNode,&GlobalTransform,&InheritedVisibility)>,
+    leaves:Query<(&crate::original_dojo::DojoLeaf,&Visibility)>,
+){
+    if session.screen!=crate::campaign::Screen::Home{
+        *frame=HomeDepthFrame::default();return;
+    }
+    let source=dojo_new_depth_source();
+    let Ok(window)=windows.single()else{*frame=HomeDepthFrame::default();return;};
+    let size=UVec2::new(window.physical_width(),window.physical_height());
+    if !caps.supports(size,1,false)||(!quality.soft_requested()&&!source.experimental){
+        *frame=HomeDepthFrame::default();return;
+    }
+    // Never publish the old autumn absolute-depth contract for new art.
+    frame.capture=None;frame.particle_eye.clear();frame.opaque_clip_triangles.clear();
+    frame.source_opaque_verified=false;frame.source_eye_units_verified=false;
+    let Some(inv)=source_inv_fade().filter(|v|v.is_finite()&&*v>0.)else{frame.port_layers.clear();return;};
+    let mut opaque=Vec::new();
+    for row in &source.objects{
+        let mut candidates=decorations.iter().filter(|(d,_,_,_)|(d.layer,d.index)==(row.layer,row.index));
+        let Some((_,node,tr,visible))=candidates.next()else{continue;};
+        if candidates.next().is_some()||!visible.get()||!row.local_z.is_finite(){continue;}
+        opaque.push((node.size(),*tr,row.local_z,row.rects.as_slice()));
+    }
+    if opaque.is_empty(){frame.port_layers.clear();return;}
+    for layer_id in [0usize,1]{
+        let particles:HashMap<_,_>=leaves.iter().filter_map(|(leaf,vis)|{
+            let key=leaf.source_slot();let z=leaf.source_z();
+            (key.0==layer_id&&key.1==2&&*vis!=Visibility::Hidden&&z.is_finite()).then_some((key,z))
+        }).collect();
+        if particles.is_empty(){frame.port_layers.remove(&layer_id);continue;}
+        let mut near=f32::INFINITY;let mut far=f32::NEG_INFINITY;
+        for z in particles.values().copied().chain(opaque.iter().map(|r|r.2)){
+            near=near.min(z);far=far.max(z);
+        }
+        near-=1./inv;far+=1./inv;
+        if !near.is_finite()||!far.is_finite()||far<=near{frame.port_layers.remove(&layer_id);continue;}
+        let mut triangles=Vec::new();
+        for &(extent,tr,z,rects) in &opaque{
+            for &rect in rects{
+                if let Some(quad)=dojo_new_mask_quad(rect,extent,&tr,size,(far-z)/(far-near)){
+                    triangles.extend(quad);
+                }
+            }
+        }
+        if triangles.is_empty()||!valid_opaque_triangles(&triangles){frame.port_layers.remove(&layer_id);continue;}
+        let image=match frame.port_layers.get(&layer_id).filter(|r|r.capture.size==size){
+            Some(old)=>old.capture.image.clone(),
+            None=>match allocate_depth_copy(size,&mut images){Some(h)=>h,None=>{frame.port_layers.remove(&layer_id);continue;}},
+        };
+        frame.port_layers.insert(layer_id,HomeLocalDepth{
+            capture:LeafDepthCapture{image,size,eye_at_zero:far,eye_at_one:near,runtime_soft:true,camera_verified:false},
+            triangles,particles,
+        });
+    }
+}
+#[cfg(test)]mod dojo_new_soft_depth_tests{
+    use super::*;
+    #[test]fn masks_use_actual_subrectangle_not_whole_sprite(){
+        let t=GlobalTransform::from(Transform::from_xyz(100.,50.,0.));
+        let extent=Vec2::new(200.,100.);let screen=UVec2::new(200,100);
+        let full=dojo_new_mask_quad([0.,0.,1.,1.],extent,&t,screen,0.5).unwrap();
+        assert_eq!(full,home_clip_quad(extent,&t,screen,0.5).unwrap());
+        let part=dojo_new_mask_quad([0.25,0.25,0.75,0.75],extent,&t,screen,0.5).unwrap();
+        assert_eq!(part[0],[-0.5,0.5,0.5]);assert_eq!(part[5],[0.5,-0.5,0.5]);
+        assert!(dojo_new_mask_quad([0.,0.,0.,1.],extent,&t,screen,0.5).is_none());
+    }
+    #[test]fn source_masks_keep_openings_and_exclude_translucent_effect(){
+        let src=dojo_new_depth_source();
+        assert!(src.experimental);assert_eq!(src.leaf_layer,6);
+        assert!(src.objects.iter().all(|r|r.name!="layer_4"));
+        let wall=src.objects.iter().find(|r|r.name=="_0010_Wall").unwrap();
+        assert!(wall.rects.len()>1);
+        let area:f32=wall.rects.iter().map(|r|(r[2]-r[0])*(r[3]-r[1])).sum();
+        assert!(area>0.&&area<1.);
+        assert!(src.objects.iter().any(|r|r.name=="dojo_floor_1"));
+    }
+}
+''' +rust[end:]
+ p.write_text(rust,encoding="utf-8")
+ print("RF_DOJO_NEW_SOFT_DEPTH",json.dumps({"objects":len(rows),"rect_counts":counts}),flush=True)
+
 def install_dojo_new_home(root):
  import hashlib,struct,zipfile,xml.etree.ElementTree as ET
  from PIL import Image
@@ -8154,17 +8331,11 @@ def install_dojo_new_home(root):
  # dojo_new. Keep visible normal leaves; never apply stale occlusion.
  rust+='\n#[cfg(test)]mod dojo_new_home_tests{\n use super::*;\n #[test]fn selected_home_keeps_original_leaf_emitters_and_new_bounds(){\n let d=data();assert_eq!(d.world,[1960.,560.]);assert_eq!(d.player_x,690.);assert_eq!(d.viewer.enemy_x,973.);\n assert_eq!(crate::original_physical_arena::bounds("dojo_new_home"),Some([-900.,900.]));\n assert_eq!(home_spawn_x(),-290.);assert_eq!(home_bag_spawn_x(),-7.);\n assert_eq!(d.leaves.len(),4);assert_eq!(d.leaves.iter().map(|e|e.count).sum::<usize>(),60);\n assert!(d.layers.iter().filter(|l|l.front).count()==17);\n assert!(shop_data().leaves.is_empty());\n }\n}\n'
  p.write_text(rust,encoding="utf-8")
- p=root/"src/autumn_leaf_depth.rs";rust=p.read_text(encoding="utf-8")
- anchor='if !caps.supports(size,1,false)||(!quality.soft_requested()&&!source.experimental_home_depth_enabled){*frame=HomeDepthFrame::default();return;}'
- assert rust.count(anchor)==1
- # The old Home proxy is deliberately not reused with different art.
- # Do not change global quality flags or the independent practice path.
- rust=rust.replace(anchor,'if include_str!("../assets/data/dojo_new_home_ui.json").len()>0||!caps.supports(size,1,false)||(!quality.soft_requested()&&!source.experimental_home_depth_enabled){*frame=HomeDepthFrame::default();return;}')
- p.write_text(rust,encoding="utf-8")
+ install_dojo_new_soft_depth(root,layers)
  save(root/"analysis/dojo_new_home_source.json",{"source":origin,"xml_sha256":DOJO_NEW_XML_SHA,
   "atlas_sha256":DOJO_NEW_ATLAS_SHA,"sprite_rects":DOJO_NEW_RECTS,"world":[W,H],"floor":floor,"wall":wall,
   "leaf_emitters":leaves,"home_only":True,"shop_unchanged":True,
-  "depth_policy":"old autumn Home depth proxy disabled; normal original leaves retained"})
+  "depth_policy":"dojo_new exact opaque texel masks, live UI transforms, experimental relative depth; normal leaves until GPU pass ready"})
  print("RF_DOJO_NEW_HOME: 26 source art objects, 4 unchanged leaf emitters, original wall/floor/viewer",flush=True)
 
 def clear_consumed_double(source):
@@ -8240,6 +8411,13 @@ def apply(root):
  install_dojo_new_home(root)
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
 def preflight():
+ # Exercise the actual alpha-mask exporter without external resources.
+ from PIL import Image
+ alpha=Image.new("L",(4,3))
+ alpha.putdata([255,0,255,255,255,128,255,255,0,0,255,255])
+ masks=dojo_new_opaque_rects(alpha)
+ assert len(masks)==2
+ assert abs(sum((r[2]-r[0])*(r[3]-r[1]) for r in masks)-8/12)<1e-8
  import xml.etree.ElementTree as ET
  dojo=ET.fromstring(dojo_new_xml())
  assert (dojo.get("Width"),dojo.get("Height"),dojo.get("Floor"),dojo.get("Wall"))==("1960","560","80","80")
