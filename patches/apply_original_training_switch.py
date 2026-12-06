@@ -6875,11 +6875,27 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
  #[test]fn mixed_physical_press_conflict_blocks_legacy_button_order(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
   let mut c=Controls::default();
+  let actor=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   for key in [9,10]{
    let event=KeyEvent{kind:KeyEventKind::Pressed,key,snapshot:Snapshot::default()};
+   c.native_advanced_events.push(event.clone());
    c.native_weapon_priority_candidates.push((event,vec![],rank_weapon_candidate_rows(&[])));
   }
+  c.native_physical_batch=c.native_advanced_events.take_main();
+  c.punch=true;c.kick=true;
   assert!(source_mixed_attack_conflict(&c));
+  source_update_owned_attack_holds(&mut c,&actor,true,true);
+  assert_eq!(c.native_owned_attack_holds,[true,true]);
+  assert!(source_owned_legacy_attack(&c,Move::Punch));
+  assert!(source_owned_legacy_attack(&c,Move::Kick));
+  assert!(!source_owned_legacy_attack(&c,Move::Forward));
+  // Once the batch is gone, ownership persists until the physical release.
+  c.native_physical_batch.clear();
+  let release=KeyEvent{kind:KeyEventKind::Released,key:9,snapshot:Snapshot::default()};
+  c.native_advanced_events.push(release);
+  c.native_physical_batch=c.native_advanced_events.take_main();
+  source_update_owned_attack_holds(&mut c,&actor,true,false);
+  assert_eq!(c.native_owned_attack_holds,[false,true]);
   c.native_weapon_priority_candidates.reverse();
   assert!(source_mixed_attack_conflict(&c));
   c.magic=true;
