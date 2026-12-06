@@ -1,6 +1,6 @@
 //! Compact, non-interactive FPS overlay at the top-right of the full UI viewport.
 use bevy::{prelude::*, time::Real};
-use crate::{fps_sample::frame_fps, profile::Profile};
+use crate::{fps_sample::{FpsSample,Sample}, profile::Profile};
 #[derive(Component)]
 pub(crate) struct FpsOverlay;
 pub(crate) fn setup(mut commands: Commands, assets: Res<AssetServer>) {
@@ -23,21 +23,30 @@ pub(crate) fn setup(mut commands: Commands, assets: Res<AssetServer>) {
 }
 pub(crate) fn update(
     real: Res<Time<Real>>, profile: Res<Profile>,
+    mut sample: Local<FpsSample>,
     mut last_fps: Local<Option<u32>>,
     mut overlay: Query<(&mut Text,&mut Visibility),With<FpsOverlay>>,
 ) {
     let Ok((mut text,mut visibility))=overlay.single_mut() else { return; };
     if !profile.show_fps {
         if *visibility != Visibility::Hidden { *visibility=Visibility::Hidden; }
+        sample.reset();
         *last_fps=None;
         return;
     }
     if *visibility == Visibility::Hidden {
         *visibility=Visibility::Visible;
+        sample.reset();
         *last_fps=None;
+        text.0="FPS —".into();
+        return;
     }
-    // Recalculate every Update from real frame time. Do not rewrite unchanged text.
-    let fps=frame_fps(real.delta_secs_f64());
+    // Count every real frame, but publish only once per second.
+    let fps=match sample.push(real.delta_secs_f64()) {
+        Sample::Pending=>return,
+        Sample::Ready(value)=>Some(value),
+        Sample::Reset=>None,
+    };
     if fps!=*last_fps || (fps.is_none() && text.0!="FPS —") {
         *last_fps=fps;
         text.0=match fps { Some(value)=>format!("FPS {value}"), None=>"FPS —".into() };
