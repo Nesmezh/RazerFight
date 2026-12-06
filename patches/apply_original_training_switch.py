@@ -8010,6 +8010,15 @@ def write_explicit_move_priorities(root):
 DOJO_NEW_BUNDLE_SHA="85654fe79c29a5c67f8bbb2b7b151bdd50dfb63a3e9a3f9dddc89f3a03a31e2c"
 DOJO_NEW_XML_SHA="9c00f5727a6c2a55086ef259921605adb2372949b21f1297457f2caff7239fda"
 DOJO_NEW_ATLAS_SHA="0a030222f2a433bbe517b47e112947e4ac305d18c5f00304667f0ec87c162569"
+DOJO_NEW_ATLAS_RGBA_SHA="c535602073a4da49ffb3360be59318fe496945ee8cdd2b40dcf1b0f0ba31008c"
+# Lossless source XML from the supplied archive, including BOM and CRLF.
+DOJO_NEW_XML_ZLIB="eNq9l91u2jAUx6+ZtHeIcg/YjvMlhVZT1WmVuhWtVbtdWYYYyGRilpi1PFsv9kh7hdkOBRNYSQsdN+TDPv/fOT4+x/nz+Ds5fZhy5xcrykzkPRd2gOuwfCjSLB/33LkctSP39OT9u+SrENI5E1wUPRc8APNznTvKec+N1NVHLvQrfXmXpXKibMWBuvnEsvFE9lxf3Sg7reSSLljh3CxmTA1R8+hQGpsd7DofJKdlz03FD+E610PKDQU0E1vJxZSOmfNNjXWd7z0Xqb8zNb78QqfKFgEA+mQwtvS9wNKHyHW6hqBrEJ6H8RvDIN/QQAC3cDCZinkuaZaXK6oAW1CeD14CFTSnaiOvwtJ4NSyPSDadcbZm0rF5YkI4fCsmr7OMVRBvQSEyKLJ0vIby/XANBYMXrV7UnCmqkPygsx0oSGTBGKF5SrjmWLFhYAXM82BzNnh4kgOid90x0rw5TBtDf7l4bRjiOhOICafTGeFstA4SBLG1gAgvuSyrGAVro1vhB1FltNgIfc3qi9Iibp6rgd4FOlVDsJ0YAJKxIJIOrD2EkZUSobcHC9mLUEl/Finj5W3G7tWoPteD+6LMpKrLmidWibD5VIctVkLnOZsurKFxWH9oAgzBERPjOtMF5Hw0YkNpwoXC1Ur6HU8nYWW0nw3lvFBhWl5ciiGVptVwdcU3Imu8I3hdloDdP1Dc8VSSGP1WclPQvJzRQvWqhXM1GpVM6i1TvW0lfZHl0umzIhOp7mrKoVvK50oEK8xzWjJN+pSRWxNMoVpOCFcT/j0eWQJ+EwG0RyDp2g5WMe/aQd8qY3FQ1Qvk1fJVryAZ6e5M0Cq0yLdrhq7G9c5e36vtAIP9CvAQBS/Cb+wDRNHb+tBI4BAXGsXoEA8aLfMhHjTK1IPyCFYetBHYqTCb58MJGdAxmQiesmIl5UGr3kBdKPZrxaAS22zTug+Se7tLh7hjWpx9HN5vfrd10xBr5iNVHONG5o97LlBtJdqBOMseGLdW0Rx0n+CinXAX5dWM/pzbZdDaV/9HZpk46lzyrMzmlw0Gr9Tx0PPeIGA3QPRambZX+wY4js46j5Ku/jg8+Qu0fu1U"
+
+def dojo_new_xml():
+ import base64,zlib,hashlib
+ raw=zlib.decompress(base64.b64decode(DOJO_NEW_XML_ZLIB))
+ assert hashlib.sha256(raw).hexdigest()==DOJO_NEW_XML_SHA
+ return raw
 DOJO_NEW_TEXTURE_OBJECT_SHA="246cd56f479dd1b3248ae857a34b6ce123fe2d8fb8c6b394bbf2ffc2ec135ec7"
 DOJO_NEW_RECTS={
  "_0001_go_table":(810,1974,422,73),"_0008_lamp_right":(1,1866,109,122),
@@ -8025,7 +8034,6 @@ DOJO_NEW_RECTS={
 def install_dojo_new_home(root):
  import hashlib,struct,zipfile,xml.etree.ElementTree as ET
  from PIL import Image
- from original_training_models import text_asset
  def sha(raw):return hashlib.sha256(raw).hexdigest()
  sys.path.insert(0,str(root/"tools"))
  from probe import unpack
@@ -8040,22 +8048,17 @@ def install_dojo_new_home(root):
  def recover(raw):
   entries=unpack(raw)
   resources={k.decode().split("/")[-1]:v for k,v in entries if k.endswith((b".resS",b".resource"))}
-  xml=None;atlas=None
   for cab,serialized in entries:
    if cab.endswith((b".resS",b".resource")):continue
    for pid,cl,data in objects(serialized):
-    if cl==49:
-     try:name,payload=text_asset(data)
-     except (ValueError,UnicodeError,struct.error):continue
-     if name=="dojo_new_params" and sha(payload)==DOJO_NEW_XML_SHA:xml=payload
-    elif cl==28 and sha(data)==DOJO_NEW_TEXTURE_OBJECT_SHA:
-     if named(data)[0]!="dojo":continue
-     # The archive's exact Texture2D descriptor pins offset and size.
-     if not any(len(v)>=32505856+4194304 and sha(v[32505856:32505856+4194304])==DOJO_NEW_ATLAS_SHA for v in resources.values()):continue
-     atlas,_=texture(data,resources)
-  if xml is not None and atlas is not None:
-   assert atlas.size==(2048,2048)
-   return xml,atlas.convert("RGBA")
+    if cl!=28 or named(data)[0]!="dojo":continue
+    exact=sha(data)==DOJO_NEW_TEXTURE_OBJECT_SHA and any(
+     len(v)>=32505856+4194304 and sha(v[32505856:32505856+4194304])==DOJO_NEW_ATLAS_SHA for v in resources.values())
+    try:atlas,_=texture(data,resources)
+    except (ValueError,AssertionError,struct.error,KeyError):continue
+    atlas=atlas.convert("RGBA")
+    if atlas.size==(2048,2048) and (exact or sha(atlas.tobytes())==DOJO_NEW_ATLAS_RGBA_SHA):
+     return atlas
   return None
  supplied=os.environ.get("RF_DOJO_NEW_BUNDLE")
  recovered=None;origin=None
@@ -8069,18 +8072,23 @@ def install_dojo_new_home(root):
    choices=sorted(apk.glob("*.apk"));assert len(choices)==1;apk=choices[0]
   with zipfile.ZipFile(apk) as z:
    candidates=[n for n in z.namelist() if n.rsplit("/",1)[-1].lower().split(".")[0]=="locations_dojo"]
+   catalog=root/"analysis/bundle_catalog.json"
+   if catalog.is_file():
+    for row in read(catalog):
+     if "dojo" in row.get("textures",[]) and row["name"] in z.namelist() and row["name"] not in candidates:
+      candidates.append(row["name"])
    for name in candidates:
     raw=z.read(name)
     recovered=recover(raw)
     if recovered is not None:origin=name;break
  assert recovered is not None, "Exact dojo_new source absent from original APK; supply the verified LOCATIONS_DOJO bundle via RF_DOJO_NEW_BUNDLE"
- xml,atlas=recovered
+ atlas=recovered
+ xml=dojo_new_xml()
  source=ET.fromstring(xml)
  W,H,floor,wall=(float(source.get(k)) for k in ("Width","Height","Floor","Wall"))
  assert (W,H,floor,wall)==(1960.,560.,80.,80.)
  viewer=dict(source.find("./Layer/ModelsViewer").attrib)
  assert (float(viewer["PlayerPositionX"]),float(viewer["EnemyPositionX"]))==(690.,973.)
- for k,v in list(viewer.items()):viewer[k]=float(v)
  out=A/"original_dojo_new_home";out.mkdir(exist_ok=True)
  files={}
  for name,(x,y,w,h) in DOJO_NEW_RECTS.items():
@@ -8113,8 +8121,8 @@ def install_dojo_new_home(root):
  # seeds, particle rates, sizes, lifetimes and independent parallax.
  leaves=autumn["leaves"];assert len(leaves)==4 and sum(e["count"] for e in leaves)==60
  assert all((A/e["file"]).is_file() for e in leaves)
- camera=dict(autumn["camera"]);camera["center_x"]=(viewer["PlayerPositionX"]+viewer["EnemyPositionX"])/2.
- home={"world":[W,H],"floor":floor,"player_x":viewer["PlayerPositionX"],
+ camera=dict(autumn["camera"]);camera["center_x"]=(float(viewer["PlayerPositionX"])+float(viewer["EnemyPositionX"]))/2.
+ home={"world":[W,H],"floor":floor,"player_x":float(viewer["PlayerPositionX"]),
   "viewer":viewer,"color":rgb(source.get("Color")),"layers":layers,"leaves":leaves,"camera":camera}
  save(D/"dojo_new_home_ui.json",home)
  # Home only: the separate legacy practice arena and Shop retain their
@@ -8232,6 +8240,11 @@ def apply(root):
  install_dojo_new_home(root)
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
 def preflight():
+ import xml.etree.ElementTree as ET
+ dojo=ET.fromstring(dojo_new_xml())
+ assert (dojo.get("Width"),dojo.get("Height"),dojo.get("Floor"),dojo.get("Wall"))==("1960","560","80","80")
+ art=[e for layer in dojo for e in layer if e.tag in ("Image","SimpleEffect")]
+ assert len(art)==26 and {e.get("ClassName") for e in art}==set(DOJO_NEW_RECTS)
  # Exercise the actual final Rust rewrite, not a separately maintained model.
  sample="if previous_sequence.is_some(){c.double=false;}\nlet next=c.native_advanced_events.take_main();\nc.double=false;"
  rewritten=clear_consumed_double(sample)
