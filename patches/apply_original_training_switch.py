@@ -5412,13 +5412,13 @@ fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool,mixed_res
  if !live{c.native_owned_attack_holds=[false;2];return}
  let desired=c.action(a.facing);
  let facing=a.facing as i32;
- let ordinary_owner=source_ordinary_owns_legacy_fallback(c,a);
- let armed_owner=source_armed_owns_legacy_fallback(c,a,desired);
+ let ordinary_owner=!mixed_resolved&&source_ordinary_owns_legacy_fallback(c,a);
+ let armed_owner=!mixed_resolved&&source_armed_owns_legacy_fallback(c,a,desired);
  let owner=if ordinary_owner{
   source_ordinary_attack_index(c,facing)
  }else if armed_owner{
   source_armed_attack_index(c,facing,desired)
- }else if source_rejected_legacy_projection(c,desired){
+ }else if !mixed_resolved&&source_rejected_legacy_projection(c,desired){
   source_effective_attack_index(c,facing)
  }else{None};
  let ordinary_batch=!c.grab&&!c.magic&&!c.ranged&&!c.super_attack&&c.wall_tap.is_none()&&
@@ -7593,34 +7593,57 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
            Some(&mut |lo,hi|Some(rng.range(lo,hi)))),selected,"held armed attack replay");
           assert_eq!(rng.state(),after,"held armed RNG replay");
           assert!(controls.native_selected_attack_entry.is_none(),"held input retained stale transition");
-          // Continue an actual transitioned actor, not a fresh clone
-          // of the original seed. Bound the added work to one sequence
-          // per equipped weapon and facing.
+          // Continue the same live actor and physical key history for a
+          // bounded sequence. A held key or release cannot draw again.
+          // Keep the expensive integration bounded to one probe per weapon/facing.
           if !sequential_checked{
-           sequential_checked=true;
            let mut next=Controls::default();
            let mut next_history=NativeKeyHistory::default();
-           for _ in 0..8{
+           let mut sequence=vec![seed,selected];
+           let mut sequence_rng=NativeUnityIntRng::from_state([1,2,3,4]);
+           for _ in 0..32{
+            let previous=probe.anim.action;
+            if !previous.attack()||sequence.len()>=5{break}
             animate(&mut probe,Move::Idle,&lib);
             physics::prepare_event_step(&mut probe,&lib);
             physics::advance(&mut probe,true,&lib);physics::capture(&mut probe,&lib);
-            if probe.anim.action!=selected{break}
+            if probe.anim.action!=previous{break}
             if physics::source_live_local_animation(&probe).is_none(){continue}
             let Some(event)=next_history.press_event(9)else{break};
             next.native_advanced_events.push(event);next.punch=true;
-            let follow=player_control_action_with_rng(&mut next,&probe,Some(&b),Some(true),&lib,None);
-            if next.native_selected_ordinary_attack==Some(follow)&&matches!(follow,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super){
-             let (winner,entry)=next.native_selected_attack_entry.take().expect("selected active weapon entry");
+            let mut draws=0;
+            let follow=player_control_action_with_rng(&mut next,&probe,Some(&b),Some(true),&lib,
+             Some(&mut |lo,hi|{draws+=1;Some(sequence_rng.range(lo,hi))}));
+            assert!(draws<=1,"one physical press drew RNG twice");
+            if let Some((winner,entry))=next.native_selected_attack_entry.take().filter(|(action,_)|
+             matches!(action,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)){
              assert_eq!(winner,follow);
-             animate_with_transition_context(&mut probe,follow,&lib,None,true,Some((winner,entry)));
-             assert_eq!(probe.anim.action,follow,"sequential armed handoff");
-             println!("RF_ARMED_SEQUENCE {weapon} {seed:?} -> {selected:?} -> {follow:?}");
-             break
+             assert_eq!(next.native_selected_ordinary_attack,Some(winner));
+             if previous==winner{assert!(entry.is_some(),"same weapon identity without authored restart");}
+             let name=source_weapon_motion_name(&probe,winner).unwrap();
+             animate_with_transition_context(&mut probe,winner,&lib,None,true,Some((winner,entry)));
+             assert_eq!(probe.anim.action,winner,"sequential armed handoff");
+             assert_eq!(physics::source_move(&probe),Some(name.as_str()));
+             if let Some(w)=entry{
+              assert_eq!(crate::combat_timing::window(&probe,&lib).unwrap().first,w.first);
+             }
+             sequence.push(winner);
             }
+            let after=sequence_rng.state();
+            let held=player_control_action_with_rng(&mut next,&probe,Some(&b),Some(true),&lib,
+             Some(&mut |_,_|panic!("held sequence input drew RNG")));
+            assert!(next.native_selected_attack_entry.is_none(),"held sequence retained transition");
+            assert_eq!(sequence_rng.state(),after,"held sequence changed RNG");
+            if follow!=Move::Idle{assert_ne!(held,follow,"held sequence replay");}
             next.punch=false;
             if let Some(event)=next_history.release_event(9){next.native_advanced_events.push(event);}
-            let _=player_control_action_with_rng(&mut next,&probe,Some(&b),Some(true),&lib,None);
+            let _=player_control_action_with_rng(&mut next,&probe,Some(&b),Some(true),&lib,
+             Some(&mut |_,_|panic!("release sequence input drew RNG")));
+            assert!(next.native_selected_attack_entry.is_none(),"release sequence retained transition");
+            assert_eq!(sequence_rng.state(),after,"release sequence changed RNG");
            }
+           sequential_checked=true;
+           println!("RF_ARMED_SEQUENCE {weapon} facing={sign} moves={sequence:?}");
           }
          }
          controls.punch=false;
