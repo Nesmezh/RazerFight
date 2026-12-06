@@ -152,7 +152,7 @@ for start,end,extra in (
     block=projected[projected.index(start):projected.index(end)]
     for marker in ("let selected=player_control_action_with_rng(&mut c,&a,Some(&b),Some(true),&lib,",
                    "if c.native_selected_ordinary_attack==Some(selected)",
-                   "animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);",extra):
+                   "animate_with_transition_context(&mut probe,selected,&lib,None,true,Some(entry));",extra):
         assert block.count(marker)==1,(start,marker,block.count(marker))
 assert projected.count("fn armed_punch_physical_combo_coverage()")==1
 assert projected.count("RF_ARMED_PUNCH_COVERAGE")==1
@@ -164,11 +164,13 @@ assert projected.count("RF_PUNCH_TRANSITION_GAP")==1
 assert projected.count("source_live_mapped_weapon_action_at(c,a,lib,i,action,order,b,round_is_fight)")==1
 assert projected.count("fn source_armed_entry_with_context(")==1
 assert projected.count("fn transition_context_preserves_unknown_enemy_and_round_predicates()")==1
-assert projected.count("c.native_selected_weapon_entry=Some((action,entry));")==1
-assert projected.count("c.native_selected_weapon_entry=None;")==1
-assert projected.count("let entry=source_armed_entry_with_context(a,action,lib,b,round)?;")==1
+assert projected.count("c.native_selected_attack_entry=Some((action,entry));")==2
+assert projected.count("c.native_selected_attack_entry=Some((Move::DoubleSweep,entry));")==1
+assert projected.count("c.native_selected_attack_entry=None;")==2
+assert projected.count("source_armed_entry_with_context(a,action,lib,b,round)?")==1
+assert projected.count("Some(source_double_sweep_early_window(a,lib)?)")==1
 assert projected.count("held input retained stale transition")==1
-assert "pub(crate) native_selected_weapon_entry:Option<(Move,Option<crate::combat_timing::Window>)>" in source
+assert "pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>" in source
 print("RF_ORDINARY_KICK_PHYSICAL_SELECTOR_PREFLIGHT_PASS")
 
 # itu_spin_core is not applied to the horizontal_dash_core fixture above.
@@ -180,8 +182,8 @@ spin_probe=spin("fn animate(a:&mut Actor,desired:Move,lib:&Library){\n"
 assert spin_probe.count("let ordinary_selected=c.native_selected_ordinary_attack==Some(pa);")==1
 assert "source_live_mixed_joint_maxima(&c,a,b" not in spin_probe
 assert "source_live_ordinary_attack(&c,a,&lib)" not in spin_probe
-assert spin_probe.count("c.native_selected_weapon_entry.take()")==1
-assert "animate_with_transition_context(a,pa,&lib,reaction_b,ordinary_selected,armed_entry)" in spin_probe
+assert spin_probe.count("c.native_selected_attack_entry.take()")==1
+assert "animate_with_transition_context(a,pa,&lib,reaction_b,ordinary_selected,selected_entry)" in spin_probe
 # Inspect the actual animation transform: it consumes the winner, not XML.
 wall=input_transform("apply_original_training_switch.py","wall_intervals_core")
 # The transform has two melee detection anchors in addition to the animator.
@@ -189,6 +191,7 @@ wall_probe=wall("let desired=crate::equipment::resolve(a,desired);\n"
     "}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}\n"
     "let ab=combat::detect(a,b);\nlet ba=combat::detect(b,a);")
 assert wall_probe.count("source_start_armed_entry(a,desired,entry);")==1
-assert "source_armed_entry_with_context(" not in wall_probe
-assert "armed_entry.filter(|(action,_)|ordinary_selected&&*action==desired)" in wall_probe
+for reevaluation in ("source_armed_entry_with_context(", "source_axe_entry(", "source_double_sweep_early_window(", "source_ordinary_interruptible(", "source_double_sweep_interruptible("):
+    assert reevaluation not in wall_probe, reevaluation
+assert "selected_entry.filter(|(action,_)|ordinary_selected&&*action==desired)" in wall_probe
 print("RF_SELECTED_ACTION_HANDOFF_PREFLIGHT_PASS")
