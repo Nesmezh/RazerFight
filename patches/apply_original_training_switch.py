@@ -12694,6 +12694,9 @@ def install_dojo_new_home(root):
 
 
 def smooth_stance_physics(s):
+ # Mark only the turn bridge; ordinary non-idle motion blends retain
+ # their original root and loop handling.
+ s=rep(s,"pub struct MotionState{","pub struct MotionState{turn_handoff:bool,")
  # Native Regular, paired and physical stand-up paths remain authoritative.
  # The legacy idle handoff used a capped (sometimes zero) destination
  # MidFrames value and restarted whenever the looping idle tick wrapped.
@@ -12704,24 +12707,26 @@ def smooth_stance_physics(s):
  s=rep(s,"if regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}",
        r'''let turning=state.kinematic.is_some()&&state.facing!=a.facing&&matches!(state.facing,1.0|-1.0)&&matches!(a.facing,1.0|-1.0)&&action.free();
  let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
- if regular.is_some(){state.blend=None;}
+ if regular.is_some(){state.blend=None;state.turn_handoff=false;}
  else if turning {
   // Facing is immediately available to gameplay, but the skeleton turns
   // from its consumed pose instead of snapping to the mirrored pose.
-  state.blend=Some(Blend::new(old,velocity,turn_handoff_ticks(authored_mid),false,0.));
+  state.blend=Some(Blend::new(old,velocity,turn_handoff_ticks(authored_mid),false,0.));state.turn_handoff=true;
  }
  else if entering_stance {
+  state.turn_handoff=false;
   // Seed the already consumed world pose, never an old animation's nominal
   // final frame. Root motion, collisions and action selection keep ticking.
   state.blend=state.kinematic.is_some().then(||Blend::new(old,velocity,stance_ticks,false,0.));
- }else if changed&&action!=Move::Idle&&!(state.clip==clip&&state.sampled_action==Some(action)&&state.sampled_source==source&&state.facing==a.facing&&state.blend.as_ref().is_some_and(|b|!b.recovery)){
+ }else if changed&&action!=Move::Idle&&!(state.clip==clip&&state.sampled_action==Some(action)&&state.sampled_source==source&&state.facing==a.facing&&state.turn_handoff&&state.blend.as_ref().is_some_and(|b|!b.recovery)){
+  state.turn_handoff=false;
   state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};
  }
  // A loop wrap inside the same stance is not a new handoff.''')
  s=rep(s,"let mut p=target;",r'''// Keep the stored source pose in the moving actor's coordinate frame.
  // External separation, push and elevation corrections must translate both
  // endpoints, otherwise blending pulls the model back toward its old X/Y.
- if action==Move::Idle||action.free(){
+ if action==Move::Idle||(action.free()&&state.turn_handoff){
   let origin=if entering_stance||turning{stance_origin}else{Vec2::new(state.anchor_x,state.anchor_y)};
   let delta=Vec2::new(a.x,state.elevation)-origin;
   if let Some(blend)=state.blend.as_mut().filter(|b|!b.recovery){
@@ -12977,7 +12982,7 @@ def apply(root):
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
 def preflight():
  # Verify the exact stance handoff rewrite without the full source pack.
- stance_fixture="let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);\nif regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}\nlet mut p=target;"
+ stance_fixture="pub struct MotionState{\nlet mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);\nif regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}\nlet mut p=target;"
  stance=smooth_stance_physics(stance_fixture)
  assert "else if changed&&action!=Move::Idle" in stance
  assert "Blend::new(old,velocity,stance_ticks,false,0.)" in stance
