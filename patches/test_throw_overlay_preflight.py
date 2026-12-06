@@ -130,7 +130,12 @@ assert projected.count("fn pending_projectile_requests_do_not_disable_native_mel
 projectile_start=projected.index("fn player_control_with_pending_projectiles(")
 projectile_end=projected.index("fn source_take_projectile_requests(",projectile_start)
 projectile=projected[projectile_start:projectile_end]
-assert projectile.index("source_take_projectile_requests(c)")<projectile.index("player_control_action(c,a,Some(b),round,lib)")<projectile.index("source_restore_projectile_requests(c,pending)")
+assert projectile.index("source_take_projectile_requests(c)")<projectile.index("player_control_action(c,a,Some(b),round,lib)")<projectile.index("source_projectile_priority_ceiling(c,a,b,lib,0)")<projectile.index("source_restore_projectile_requests(c,pending)")
+assert projected.count("fn projectile_priority_ceiling_never_promotes_unknown_or_tied_rows()")==1
+assert projected.count("fn projectile_index_retains_direct_and_inherited_exact_rows()")==1
+assert projected.count("c.native_selected_attack_priority=group.first().map(|(_,priority)|*priority);")==1
+assert "probe.registration_event_membership=registry.event_membership(order,event.route.code as i32);" in projected
+assert "pub(crate) native_selected_attack_priority:Option<i32>" in source
 assert projected.count("fn admitted_special_consumes_physical_press_and_release_without_legacy_replay()")==1
 special_start=projected.index("fn source_consume_special_attack_batch(")
 special_end=projected.index("fn source_owned_legacy_attack(",special_start)

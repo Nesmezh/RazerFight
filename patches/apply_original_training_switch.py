@@ -1930,7 +1930,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_selected_attack_priority:Option<i32>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -2246,7 +2246,7 @@ impl Controls{
   self.ranged=false;self.magic=false;self.double=false;self.super_attack=false;
   self.roll_tap=None;self.wall_tap=None;self.native_stick_gesture=None;self.native_punch_sequence=None;
   self.native_directional_attack=None;
-  self.native_selected_ordinary_attack=None;self.native_selected_attack_entry=None;
+  self.native_selected_ordinary_attack=None;self.native_selected_attack_entry=None;self.native_selected_attack_priority=None;
   self.native_owned_attack_holds=[false;2];
  }
  fn clear_host_selector_snapshots(&mut self){
@@ -5629,6 +5629,7 @@ fn source_consume_special_attack_batch(c:&mut Controls,live:bool){
  if c.native_punch_sequence.take().is_some(){c.double=false;}
  c.native_selected_ordinary_attack=None;
  c.native_selected_attack_entry=None;
+ c.native_selected_attack_priority=None;
 }
 /// Block the compatibility action, not movement or special controls.
 fn source_owned_legacy_attack(c:&Controls,desired:Move)->bool{
@@ -6172,6 +6173,69 @@ fn source_try_kibo(a:&mut Actor,b:&Actor)->bool{
  crate::boss191::start_kibo(a);
  true
 }
+/// Index every authored projectile-key declaration by exact row identity.
+/// Inherited Conditions are included. A missing merge is a possible
+/// contender in both lists, not evidence that the row uses neither key.
+fn source_projectile_candidate_index(table:&WeaponTemplateTable)->[Vec<(&str,usize)>;2]{
+ fn mentions(node:&WeaponXmlNode,button:&str)->bool{
+  (node.tag=="Key"&&node.attrs.get("Type").is_some_and(|v|v==button))||
+   node.children.iter().any(|child|mentions(child,button))
+ }
+ let mut out:[Vec<(&str,usize)>;2]=[vec![],vec![]];
+ for (name,rows) in &table.moves{
+  for row in rows{
+   let blocks=weapon_merged_blocks(table,row);
+   for (slot,button) in ["Magic","Ranged"].into_iter().enumerate(){
+    if blocks.as_ref().is_none_or(|b|b.conditions.iter().any(|n|mentions(n,button))){
+     out[slot].push((name.as_str(),row.order));
+    }
+   }
+  }
+ }
+ for rows in &mut out{rows.sort_by_key(|(_,order)|*order);}
+ out
+}
+fn source_projectile_candidate_orders()->&'static [Vec<(&'static str,usize)>;2]{
+ static INDEX:std::sync::OnceLock<[Vec<(&'static str,usize)>;2]>=std::sync::OnceLock::new();
+ INDEX.get_or_init(||source_projectile_candidate_index(source_weapon_template_table()))
+}
+/// None = missing evidence, Some(None) = all rows definitively rejected,
+/// Some(Some(p)) = ceiling, including unresolved animated contenders.
+/// An unresolved side-effect partition is never discarded by comparison
+/// with an animated melee move.
+fn source_projectile_priority_ceiling(c:&Controls,a:&Actor,b:&Actor,lib:&Library,slot:usize)->Option<Option<i32>>{
+ let key=[12,11].get(slot).copied()?;
+ let orders=source_projectile_candidate_orders().get(slot)?;
+ if orders.is_empty(){return None}
+ let registry=c.source_lock_registry.as_ref()?;
+ let mut found=false;
+ let mut ceiling:Option<i32>=None;
+ for event in c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&e.edge.key==key){
+  found=true;
+  let mut by_name=std::collections::BTreeMap::new();
+  for &(name,order) in orders{
+   let probes=by_name.entry(name).or_insert_with(||source_named_attack_templates(a,Some(b),Some(true),name,&event.edge,Some(lib)));
+   let probe=probes.as_mut()?.iter_mut().find(|p|p.direct_order==order)?;
+   probe.merged_locks=registry.probe(order);
+   probe.registration_admission=registry.admission(order);
+   probe.registration_event_membership=registry.event_membership(order,event.route.code as i32);
+   if source_mapped_probe_rejected(probe){continue}
+   if probe.no_animation!=Some(false){return None}
+   let priority=probe.priority?;
+   ceiling=Some(ceiling.map_or(priority,|old|old.max(priority)));
+  }
+ }
+ if found{Some(ceiling)}else{None}
+}
+/// Preserve compatibility on unknown/tied/higher rows. Only an exact
+/// admitted joint melee winner can eliminate a lower projectile ceiling.
+fn source_projectile_request_survives(ceiling:Option<Option<i32>>,melee:Option<i32>)->bool{
+ match ceiling{
+  None=>true,
+  Some(None)=>false,
+  Some(Some(priority))=>melee.is_none_or(|m|m<=priority),
+ }
+}
 /// Projectile requests are admitted by the later special::tick, not by
 /// this melee selector. Preserve existing melee-before-projectile ordering
 /// while preventing pending (including rejected) requests from disabling
@@ -6179,6 +6243,11 @@ fn source_try_kibo(a:&mut Actor,b:&Actor)->bool{
 fn player_control_with_pending_projectiles(c:&mut Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library)->Move{
  let pending=source_take_projectile_requests(c);
  let action=player_control_action(c,a,Some(b),round,lib);
+ let pending=if round==Some(true)&&c.native_physical_commands_allowed(){
+  let melee=c.native_selected_attack_priority;
+  (pending.0&&source_projectile_request_survives(source_projectile_priority_ceiling(c,a,b,lib,0),melee),
+   pending.1&&source_projectile_request_survives(source_projectile_priority_ceiling(c,a,b,lib,1),melee))
+ }else{pending};
  source_restore_projectile_requests(c,pending);
  action
 }
@@ -6204,6 +6273,7 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
  range:Option<&mut dyn FnMut(i32,i32)->Option<i32>>)->Move{
  c.native_selected_ordinary_attack=None;
  c.native_selected_attack_entry=None;
+ c.native_selected_attack_priority=None;
  // Normal combat reaches this point after the VS/intro/result gates.
  // Home's native RoundStage mapping remains unverified (None).
  // Gate new player commands before either native candidates or the old
@@ -6226,7 +6296,9 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
   // A resolved group owns its result even when empty, tied without RNG,
   // or rejected by final runtime admission. Never retry a lower family.
   let Some((i,winner))=source_choose_resolved_attack(&group,range)else{return Move::Idle};
-  return source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner);
+  let action=source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner);
+  if action!=Move::Idle{c.native_selected_attack_priority=group.first().map(|(_,priority)|*priority);}
+  return action;
  }
  // Preserve the existing isolated no-opponent probe used by the
  // ordinary-entry tests; live combat has an actual opponent and must
@@ -7122,6 +7194,33 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(a.anim.action,before);
   assert_eq!(a.cooldown,cooldown);
   assert_eq!(a.status.extra.boss_wait.get(id),Some(&0));
+ }
+ #[test]fn projectile_priority_ceiling_never_promotes_unknown_or_tied_rows(){
+  assert!(source_projectile_request_survives(None,Some(6500)));
+  assert!(!source_projectile_request_survives(Some(None),None));
+  assert!(!source_projectile_request_survives(Some(Some(110)),Some(130)));
+  assert!(source_projectile_request_survives(Some(Some(110)),Some(110)));
+  assert!(source_projectile_request_survives(Some(Some(650)),Some(130)));
+  assert!(source_projectile_request_survives(Some(Some(110)),None));
+ }
+ #[test]fn projectile_index_retains_direct_and_inherited_exact_rows(){
+  let table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{
+    "Plain":[{"order":1,"name":"Plain","templates":[],"blocks":[]}],
+    "Same":[{"order":2,"name":"Same","templates":["RangedKeys"],"blocks":[]},
+            {"order":3,"name":"Same","templates":[],"blocks":[{"tag":"Conditions","attrs":{},"children":[{"tag":"Keys","attrs":{},"children":[{"tag":"Key","attrs":{"Type":"Magic","PressType":"Tap"},"children":[]}]}]}]}],
+    "Unknown":[{"order":4,"name":"Unknown","templates":["Missing"],"blocks":[]}]
+   },
+   "templates":{"RangedKeys":[{"order":0,"name":"RangedKeys","templates":[],"blocks":[{"tag":"Conditions","attrs":{},"children":[{"tag":"Keys","attrs":{},"children":[{"tag":"Key","attrs":{"Type":"Ranged","PressType":"Tap"},"children":[]}]}]}]}]}
+  })).unwrap();
+  let index=source_projectile_candidate_index(&table);
+  assert_eq!(index[0],vec![("Same",3),("Unknown",4)]);
+  assert_eq!(index[1],vec![("Same",2),("Unknown",4)]);
+  // Verify the exact named declarations from the original audit as well.
+  let index=source_projectile_candidate_orders();
+  for (slot,name,order) in [(0,"FireballPlayer",1006),(1,"StellarBladePlayerStart",3),(1,"SpaceTimeSlashPlayerStart",7),(1,"ItuSpaceCuts",22),(1,"RangedShurikenPlayer",969)]{
+   assert!(index[slot].contains(&(name,order)),"missing authored projectile declaration {name}");
+  }
  }
  #[test]fn pending_projectile_requests_do_not_disable_native_melee_ownership(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
