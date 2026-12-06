@@ -2821,11 +2821,11 @@ for addr in starts:
     ops=list(cs.disasm(raw,addr))
     for i,op in enumerate(ops):
         if op.mnemonic!="ldr":continue
-        match=re.fullmatch(r"(x[0-9]+), \\[x[0-9]+, #0x78\\]",op.op_str)
+        match=re.fullmatch(r"(x[0-9]+), \[x[0-9]+, #0x78\]",op.op_str)
         if not match:continue
         reg=match.group(1)
         for k,follow in enumerate(ops[i+1:i+9],i+1):
-            if follow.mnemonic=="ldr" and re.fullmatch(r"x[0-9]+, \\["+reg+r", #0x30\\]",follow.op_str):
+            if follow.mnemonic=="ldr" and re.fullmatch(r"x[0-9]+, \["+reg+r", #0x30\]",follow.op_str):
                 lock_read_sites.append((addr,op.address,follow.address))
                 emit("LOCK_DESCRIPTOR_READ_CANDIDATE",{"owner":hex(addr),"metadata":methods[addr],
                      "descriptor_load":hex(op.address),"lock_load":hex(follow.address),
