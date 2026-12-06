@@ -1889,7 +1889,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
@@ -1897,11 +1897,11 @@ def flip_input(s):
       }'''
  new='''      let signals=if new_touch||previous_touch!=c.joystick_touch{
         let released=c.stick_signals.end();
-        let release_events=feed_stick_history(&mut c.stick_history,released);
+        let release_events=feed_live_stick_history(&mut c,released);
         retain_source_advanced_events(&mut c,&release_events);
         c.stick_signals.begin(sector)
       }else{c.stick_signals.drag(sector)};
-      let key_events=feed_stick_history(&mut c.stick_history,signals);
+      let key_events=feed_live_stick_history(&mut c,signals);
       retain_source_advanced_events(&mut c,&key_events);
       if let Some((entry,keys))=crate::original_stick::entered(signals)
         .filter(|_|!c.punch&&!c.kick)
@@ -1931,7 +1931,7 @@ def flip_input(s):
  # and extends this exact anchor with the throw direction. Remove that
  # complete shortcut, then preserve its direction latch in the new gate.
  s=rep(s,"if sector.horizontal()&&c.punch&&!c.last_punch&&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){c.grab=true;let (left,right,_,_)=sector.directions();let forward=(right&&fight.actors[0].facing>0.)||(left&&fight.actors[0].facing<0.);c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});}","// Source throw key gate is evaluated on the accepted Punch event below.")
- s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let signals=c.stick_signals.end();let key_events=feed_stick_history(&mut c.stick_history,signals);retain_source_advanced_events(&mut c,&key_events);c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
+ s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let signals=c.stick_signals.end();let key_events=feed_live_stick_history(&mut c,signals);retain_source_advanced_events(&mut c,&key_events);c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
  # Ranged/Magic are one-shot gameplay latches in Controls; do not
  # translate their consumed flags into physical releases. Sample actual
  # held keyboard keys and the existing per-touch control captures.
@@ -2031,17 +2031,27 @@ pub(crate) fn retain_source_advanced_events(c:&mut Controls,events:&[crate::orig
 }
 /// Feed physical combat-button edges into the same history as Stick.
 fn feed_combat_history(c:&mut Controls,down:[bool;4])->Vec<crate::original_key_buffer::KeyEvent>{
- c.combat_button_edges.sample(&mut c.stick_history,down)
+ // Until the controller lifecycle is mapped, None preserves the port's
+ // current behavior. A resolved actor gate is shared by both adapters.
+ let gate=c.native_input_gate.unwrap_or_else(||crate::original_key_buffer::NativePhysicalInputGate::from_resolved_flag(true));
+ c.combat_button_edges.sample_gated(&mut c.stick_history,&gate,down,|_|true)
 }
 /// Translate source Stick callbacks to physical key-record identities.
  // The native release list is populated by End; this is not yet a
  // full KeyPressed/KeyReleased condition evaluator.
 fn feed_stick_history(history:&mut crate::original_key_buffer::NativeKeyHistory,signals:[Option<crate::original_stick::Signal>;2])->Vec<crate::original_key_buffer::KeyEvent>{
+ feed_stick_history_gated(history,&crate::original_key_buffer::NativePhysicalInputGate::from_resolved_flag(true),signals)
+}
+fn feed_stick_history_gated(history:&mut crate::original_key_buffer::NativeKeyHistory,gate:&crate::original_key_buffer::NativePhysicalInputGate,signals:[Option<crate::original_stick::Signal>;2])->Vec<crate::original_key_buffer::KeyEvent>{
  use crate::original_stick::Signal::*;
  signals.into_iter().flatten().filter_map(|signal|match signal{
-   Begin(s)|Change(s)=>history.press_event(s as u8),
-   End(s)=>history.release_event(s as u8),
+   Begin(s)|Change(s)=>gate.press_event(history,s as u8,true),
+   End(s)=>gate.release_event(history,s as u8),
  }).collect()
+}
+fn feed_live_stick_history(c:&mut Controls,signals:[Option<crate::original_stick::Signal>;2])->Vec<crate::original_key_buffer::KeyEvent>{
+ let gate=c.native_input_gate.unwrap_or_else(||crate::original_key_buffer::NativePhysicalInputGate::from_resolved_flag(true));
+ feed_stick_history_gated(&mut c.stick_history,&gate,signals)
 }
 /// Restricted horizontal subset of original 2key conditions. Require
 /// two newly accepted equal physical keys; a repeated Change is never
@@ -2081,6 +2091,36 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn resolved_actor_gate_is_shared_by_live_stick_and_combat_capture(){
+  use crate::original_key_buffer::{NativePhysicalInputGate,NativeAlternateKeyGate,KeyEventKind};
+  let mut c=Controls::default();
+  let mut gate=NativePhysicalInputGate::from_resolved_flag(false);
+  let mut alternate=NativeAlternateKeyGate::default();
+  c.native_input_gate=Some(gate);
+  let first=c.stick_signals.begin(Right);
+  assert!(feed_live_stick_history(&mut c,first).is_empty());
+  assert!(feed_combat_history(&mut c,[true,false,false,false]).is_empty());
+  assert!(c.stick_history.recent().is_empty());
+  gate.set_enabled(true,&mut c.stick_history,&mut alternate);
+  c.native_input_gate=Some(gate);
+  let held=c.stick_signals.drag(Right);
+  assert!(feed_live_stick_history(&mut c,held).is_empty());
+  assert!(feed_combat_history(&mut c,[true,false,false,false]).is_empty());
+  let change=c.stick_signals.drag(Left);
+  let events=feed_live_stick_history(&mut c,change);
+  assert_eq!(events.len(),1);
+  assert_eq!((events[0].kind,events[0].key),(KeyEventKind::Pressed,7));
+  feed_combat_history(&mut c,[false;4]);
+  let events=feed_combat_history(&mut c,[true,false,false,false]);
+  assert_eq!(events.len(),1);
+  assert_eq!(events[0].snapshot.held,vec![7,9]);
+  gate.set_enabled(false,&mut c.stick_history,&mut alternate);
+  c.native_input_gate=Some(gate);
+  let end=c.stick_signals.end();
+  assert!(feed_live_stick_history(&mut c,end).is_empty());
+  assert!(feed_combat_history(&mut c,[false;4]).is_empty());
+  assert!(c.stick_history.is_pressed(7)&&c.stick_history.is_pressed(9));
+ }
  #[test]fn combat_buttons_and_live_stick_callbacks_share_one_history(){
   use crate::original_key_buffer::{KeyCondition,KeyEventKind};
   let mut c=Controls::default();
