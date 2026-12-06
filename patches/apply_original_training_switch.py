@@ -12884,6 +12884,8 @@ def duck_runtime(out,clip):
   for facing in [1.,-1.]{
    let mut a=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
    let mut c=Controls::default();let mut h=NativeKeyHistory::default();
+   assert!(lib.db.clips.contains_key(Move::Duck.clip(a.weapon)),"Duck original runtime frames missing");
+   assert!(crate::original_regular_transition::spec("Duck",Move::Duck.clip(a.weapon)).is_some(),"Duck original transition missing");
    c.down=true;c.native_advanced_events.push(h.press_event(5).unwrap());
    assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Duck);
    animate(&mut a,Move::Duck,&lib);

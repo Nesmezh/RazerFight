@@ -12,7 +12,7 @@ from pathlib import Path
 R=Path.cwd()
 NAMES={"Sweep":"sweep","DoubleSweep":"double_sweep","TitanLowKick":"titan_low_kick","SuckerKick":"sucker_kick","DoubleJumpKick":"double_jump_kick",
        "TwoFootJumpKick":"two_foot_jump_kick","ElbowStrike":"elbow_strike",
-       "BackFlipKick":"back_flip_kick","FrontFlip":"front_flip","BackFlip":"back_flip",
+       "BackFlipKick":"back_flip_kick","Duck":"duck","FrontFlip":"front_flip","BackFlip":"back_flip",
        "DoubleStepForward":"double_step_forward","BackHandflip":"back_handflip","DashBackwards":"dash_backwards",
        "WallJump_50":"wall_jump_4","WallJump_100":"wall_jump_2",
        "WallJump_200":"wall_jump","WallJump_250":"wall_jump_3"}
@@ -21,7 +21,7 @@ ORDINARY_KICKS={"HighKneeUp":"high_knee_up","BackKick":"back_kick",
                 "AxeKick":"air_axe_kick","DodgeReverseKick":"dodge_reverse_kick","DodgeKick":"dodge_kick"}
 NAMES.update(ORDINARY_KICKS)
 WALL_JUMPS={"WallJump_50","WallJump_100","WallJump_200","WallJump_250"}
-MOVEMENT={"FrontFlip","BackFlip","DoubleStepForward","BackHandflip","DashBackwards"}|WALL_JUMPS
+MOVEMENT={"Duck","FrontFlip","BackFlip","DoubleStepForward","BackHandflip","DashBackwards"}|WALL_JUMPS
 def read(p):return json.loads((R/p).read_text())
 def save(p,v):(R/p).write_text(json.dumps(v,separators=(",",":"),allow_nan=False),encoding="utf-8")
 raw=read("analysis/native_transition_raw_frames.json")
@@ -74,6 +74,14 @@ for name,key in NAMES.items():
         rows=[m for m in tree.findall("./Moves/Move") if m.get("Name")==name]
         assert len(rows)==1 and rows[0].get("FileName")==key+".bytes",(name,key)
         assert len(rows[0].findall("./Intervals/Interval[@Type='Attack']"))==len(attack),(name,"source hit windows")
+    if name=="Duck":
+        import xml.etree.ElementTree as ET
+        tree=ET.parse(R/"source_data/config/animations/moves.xml").getroot()
+        rows=[m for m in tree.findall("./Moves/Move") if m.get("Name")=="Duck"]
+        assert len(rows)==1 and rows[0].get("FileName")=="duck.bytes"
+        assert [(k.get("Type"),k.get("PressType")) for k in rows[0].findall("./Conditions//Key")]==[("Down","Tap")]
+        assert not attack and all(len(p)==67 for p in frames)
+        print("RF_DUCK_CLIP_IMPORTED",len(frames),raw[key]["sha256"],flush=True)
     if name=="Sweep":
         import xml.etree.ElementTree as ET
         tree=ET.parse(R/"source_data/config/animations/moves.xml").getroot()

@@ -3,7 +3,7 @@
 import hashlib,json,math,struct
 from pathlib import Path
 R=Path.cwd()
-names=("double_sweep","double_jump_kick","two_foot_jump_kick","elbow_strike","back_flip_kick","high_knee_up","back_kick","reverse_jump_kick","short_jump_kick","air_axe_kick","dodge_reverse_kick","dodge_kick")
+names=("duck","double_sweep","double_jump_kick","two_foot_jump_kick","elbow_strike","back_flip_kick","high_knee_up","back_kick","reverse_jump_kick","short_jump_kick","air_axe_kick","dodge_reverse_kick","dodge_kick")
 raw=json.loads((R/"analysis/native_transition_raw_frames.json").read_text())
 index=json.loads((R/"assets/data/native_absolute_frames.json").read_text())
 depth=json.loads((R/"assets/equipment/ragdoll.json").read_text())["depth"]
