@@ -119,7 +119,16 @@ assert projected.count(titan_call)==1
 assert projected.index(titan_call)<projected.index("let pa=if kibo_cast||paired_throw_started")
 assert projected.count("paired_throw_started|=empty&&ff.boss191.pair.is_some();")==1
 assert projected.count("let kibo_requested=kibo_pressed&&")==1
-assert projected.count("let kibo_cast=kibo_requested&&source_try_kibo(a,b);")==1
+assert projected.count('let kibo_cast=kibo_requested&&(home||!source_special_preempted(&mut c,a,b,&lib,"KiboAbilityStartPlayer"))&&source_try_kibo(a,b);')==1
+assert projected.count("home||!source_physical_throw_preempted(&mut c,a,b,&lib)")==1
+assert projected.index("home||!source_physical_throw_preempted(&mut c,a,b,&lib)")<projected.index("paired_throw_started=begin_throw(")
+assert projected.count("fn special_preemption_requires_strictly_higher_resolved_maximum()")==1
+preempt=projected[projected.index("fn source_special_preempted("):projected.index("fn source_try_kibo(")]
+assert "probe.native_advanced_events=c.native_advanced_events.clone();" in preempt
+assert "source_joint_projectile_maxima(" in preempt
+assert "c.source_lock_registry=probe.source_lock_registry.take();" in preempt
+assert "native_unity_integer_range" not in preempt
+assert "take_main()" not in preempt
 assert projected.count("fn stale_kibo_wait_entry_does_not_claim_ordinary_attack()")==1
 kibo_start=projected.index("fn source_try_kibo(")
 kibo_end=projected.index("fn player_control_with_pending_projectiles(",kibo_start)
