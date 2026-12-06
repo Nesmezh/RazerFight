@@ -5151,10 +5151,39 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   });
   refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert!(!c.double&&c.native_punch_sequence.is_none());
+  assert_eq!(c.native_physical_batch.len(),1);
+  assert_eq!(c.native_physical_batch[0].route.code,3);
   c.double=true;c.right=true;
   refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert!(c.double&&c.native_punch_sequence.is_none());
   assert_eq!(c.action(a.facing),Move::Super);
+ }
+ #[test]fn next_tick_kick_survives_previous_punch_sequence_reset(){
+  use crate::original_key_buffer::{NativeKeyHistory,PunchSequence};
+  for facing in [1.,-1.]{
+   let mut c=Controls::default();
+   let a=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
+   let mut h=NativeKeyHistory::default();
+   h.press_event(9);h.release_event(9);
+   c.native_advanced_events.push(h.press_event(9).unwrap());
+   refresh_player_advanced_candidates(&mut c,&a,None,None,None);
+   assert_eq!(c.native_punch_sequence,Some(PunchSequence::Double));
+   assert_eq!(c.action(a.facing),Move::Double);
+   let mut next=NativeKeyHistory::default();
+   next.press_event(3);let kick=next.press_event(10).unwrap();
+   c.native_advanced_events.push(kick.clone());
+   refresh_player_advanced_candidates(&mut c,&a,None,None,None);
+   assert!(!c.double&&c.native_punch_sequence.is_none());
+   assert_eq!(c.native_physical_batch.len(),1);
+   assert_eq!(c.native_physical_batch[0].edge,kick);
+   assert_eq!(c.native_advanced_candidates.len(),1);
+   assert!(c.native_directional_attack.is_some());
+   assert_ne!(c.action(a.facing),Move::Idle);
+   assert!(c.native_advanced_events.is_empty());
+   refresh_player_advanced_candidates(&mut c,&a,None,None,None);
+   assert!(c.native_physical_batch.is_empty());
+   assert_eq!(c.action(a.facing),Move::Idle);
+  }
  }
  #[test]fn queued_directional_attack_uses_fixed_tick_facing_and_is_not_replayed(){
   use crate::original_key_buffer::NativeKeyHistory;
@@ -7639,6 +7668,9 @@ def write_explicit_move_priorities(root):
  target.with_name("original_weapon_template_declarations.json").write_text(json.dumps(table,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
  print("RF_WEAPON_TEMPLATE_DECLARATIONS",sum(map(len,table["templates"].values())),flush=True)
 
+def clear_consumed_double(source):
+ return rep(source,"if previous_sequence.is_some(){c.double=false;}","if previous_sequence.is_some(){c.double = false;}").replace("c.double=false;","c.double=false;c.native_punch_sequence=None;")
+
 def apply(root):
  write_explicit_move_priorities(root)
  write_projectile_geometry(root)
@@ -7695,9 +7727,11 @@ def apply(root):
  # These two existing tap-consumption points are mutually exclusive.
  assert out["src/core.rs"].count("c.roll_tap=None;")==2
  out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;c.native_directional_attack=None;c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();let _=c.stick_history.advance();")
- # Clear the event-time variant at every existing double-command consumer.
- assert "c.double=false;" in out["src/core.rs"]
- out["src/core.rs"]=out["src/core.rs"].replace("c.double=false;","c.double=false;c.native_punch_sequence=None;c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();c.native_directional_attack=None;")
+ # A consumed double command clears only its own latch. Physical event
+ # queues belong to the fixed-tick dispatcher and explicit capture gates.
+ # In particular refresh_player_advanced_candidates may reset an old
+ # sequence while a new batch is already waiting to be consumed.
+ out["src/core.rs"]=clear_consumed_double(out["src/core.rs"])
  out["src/physics.rs"]=wall_intervals_physics(wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))))
  out["src/physics.rs"]=frame_shift_physics(out["src/physics.rs"])
  out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
@@ -7706,6 +7740,11 @@ def apply(root):
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
 def preflight():
+ # Exercise the actual final Rust rewrite, not a separately maintained model.
+ sample="if previous_sequence.is_some(){c.double=false;}\nlet next=c.native_advanced_events.take_main();\nc.double=false;"
+ rewritten=clear_consumed_double(sample)
+ assert rewritten=="if previous_sequence.is_some(){c.double = false;}\nlet next=c.native_advanced_events.take_main();\nc.double=false;c.native_punch_sequence=None;"
+ assert ".clear()" not in rewritten
  from apply_original_training_live import core as endless_core,ui as endless_ui,campaign as endless_campaign
  from apply_original_training_home import core as home_core,input_patch,ui as home_ui
  from apply_original_training_bag import core as bag_core
