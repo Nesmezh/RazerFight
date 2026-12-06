@@ -12,7 +12,7 @@ from original_training_toggle import write as write_toggle
 
 def core(s):
  s=rep(s,"pub training_immortal:bool,","pub training_immortal:bool,pub training_move_perks:Vec<String>,pub source_move_perks:Vec<String>,pub(crate) source_registration_perks:SourceRegistrationPerks,pub(crate) source_registration_filter:SourceRegistrationFilter,pub source_skeleton_compatible:Option<bool>,pub source_lock_skeleton:Option<(String,String,Option<String>)>,")
- s=rep(s,"training_immortal:false,","training_immortal:false,training_move_perks:vec![],source_move_perks:vec![],source_registration_perks:Default::default(),source_registration_filter:Default::default(),source_skeleton_compatible:None,source_lock_skeleton:None,")
+ s=rep(s,"training_immortal:false,","training_immortal:false,training_move_perks:vec![],source_move_perks:vec![],source_registration_perks:Default::default(),source_registration_filter:SourceRegistrationFilter::new_actor_model(),source_skeleton_compatible:None,source_lock_skeleton:None,")
  s=rep(s,"pub home_player_active:bool,","pub home_player_active:bool,pub home_target:crate::original_training_tick::HomeTarget,pub home_toggle_requested:bool,pub home_last_weapon:String,pub home_equipment_rng:Option<crate::original_training_tick::NativeTrainingRng>,")
  s=rep(s,"home_player_active:false,","home_player_active:false,home_target:Default::default(),home_toggle_requested:false,home_last_weapon:String::new(),home_equipment_rng:None,")
  start=" if session.screen==crate::campaign::Screen::Home{\n"
@@ -4587,6 +4587,16 @@ pub(crate) struct SourceRegistrationFilter{
  // Exact enum codes produced by the source event descriptor decoder.
  pub(crate) event_bindings:std::collections::BTreeMap<usize,SourceEventBinding>,
 }
+impl SourceRegistrationFilter{
+ /// EFPINIIBPLJ::.ctor allocates the empty List<string> at +0x40
+ /// (0x316fb48..0x316fb68). A newly constructed host Actor owns
+ /// this list. Keep Default::Unbound for detached/unknown source data.
+ /// Later original model-specific list writers still need binding;
+ /// this represents the constructor state, not a proof of every model.
+ fn new_actor_model()->Self{
+  Self{exclusions:SourceExclusionList::Present(Vec::new()),..Self::default()}
+ }
+}
 /// 0x33a9504 obtains the native event enum before selecting a bucket.
 /// Only fully decoded rows can enter the reconstructed bucket lists.
 #[derive(Clone,Debug,PartialEq,Eq)]
@@ -5048,8 +5058,12 @@ fn source_axe_entry(a:&Actor,lib:&Library)->Option<Option<crate::combat_timing::
 }
 fn source_ordinary_interruptible(a:&Actor,desired:Move,lib:&Library)->bool{
  if desired==Move::AxeKick{return source_axe_entry(a,lib).is_some()}
- if a.weapon.armed()||!a.anim.action.attack()||desired==a.anim.action||
+ if a.weapon.armed()||desired==a.anim.action||
     a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return false}
+ // A source-selected ordinary kick may leave an unlocked, nonphysical
+ // movement as well as an attack. Do not extend this to legacy input
+ // or to other ordinary attacks without their own verified admission.
+ if !a.anim.action.attack()&&desired.ordinary_kick_name().is_none(){return false}
  let Some((_,name))=source_ordinary_attack_names(9).iter().chain(source_ordinary_attack_names(10))
   .find(|(action,_)|*action==desired)else{return false};
  let Some(state)=physics::source_live_local_animation(a)else{return false};
@@ -6129,6 +6143,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   })).unwrap();
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   let mut cache=None;
+  assert_eq!(a.source_registration_filter.exclusions,SourceExclusionList::Present(vec![]));
+  SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
+  assert_eq!(cache.as_ref().unwrap().admitted,vec![(1,Some(true)),(2,Some(true))]);
+  a.source_registration_filter.exclusions=SourceExclusionList::Unbound;
   SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
   assert_eq!(cache.as_ref().unwrap().admitted,vec![(1,None),(2,None)]);
   a.source_registration_filter.aliases.insert(1,vec!["A".into()]);
@@ -6425,9 +6443,14 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   for sign in [1.,-1.]{
    let mut started=[false;7];
    let mut chained=[false;7];
+   let mut reported=std::collections::BTreeSet::new();
    let mut c=Controls::default();
    for distance in [100.,250.]{
-    let b=Actor::new(sign*distance,-sign,Weapon::Fists);
+    let mut b=Actor::new(sign*distance,-sign,Weapon::Fists);
+    for _ in 0..3{
+     animate(&mut b,Move::Idle,&lib);physics::prepare_event_step(&mut b,&lib);
+     physics::advance(&mut b,true,&lib);physics::capture(&mut b,&lib);
+    }
     for seed in [Move::Idle,Move::Forward,Move::Back,Move::Jump,Move::FrontFlip,Move::BackFlip,
                  Move::Roll,Move::BackRoll,Move::Block,Move::Kick,Move::HighKick,Move::Punch]
                  .into_iter().chain(targets){
@@ -6460,6 +6483,23 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
          c.native_advanced_events.push(event);
          c.kick=true;
          let selected=player_control_action(&mut c,&a,Some(&b),Some(true),&lib);
+         if let [(_,rows,_)] = c.native_weapon_priority_candidates.as_slice(){
+          for (action,_,probes) in rows{
+           if !targets.contains(action){continue}
+           if let Some(probes)=probes{
+            for p in probes{
+             if p.merged_conditions==Some(false){continue}
+             let flags=(p.registration_admission,p.registration_event_membership,p.merged_conditions,p.merged_key_event);
+             if reported.insert((p.direct_order,flags)){
+              println!("RF_JOYSTICK_BLOCKER action={action:?} seed={seed:?} direction={direction} facing={sign} priority={:?} flags={flags:?} locks={:?} declarations={:?}",p.priority,p.merged_locks,p.declarations);
+              if p.merged_conditions.is_none()||p.merged_locks.is_none(){
+               if let Some(blocks)=&p.merged_blocks{println!("RF_JOYSTICK_PREDICATES {action:?} {:?}",blocks);}
+              }
+             }
+            }
+           }
+          }
+         }
          if let Some(i)=targets.iter().position(|&target|target==selected){
           if source_live_ordinary_attack(&c,&a,&lib)==Some(selected){
            let mut probe=a.clone();

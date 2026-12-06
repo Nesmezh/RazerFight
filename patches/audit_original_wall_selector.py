@@ -3850,3 +3850,22 @@ finally:
 emit("LOCK_EVENT_FACTORY_SCOPE",{"factory":"0x30cde28","reader_edge_verified":True,
     "initializer_edge_verified":True,"xml_to_concrete_type_verified":False,
     "extra_bucket_source_verified":False})
+
+# Exact constructor baseline for the actor-model exclusion list. The
+# empty allocation does not establish subsequent source list writers.
+record=body(0x316f958)
+assert record and any(owner=="EFPINIIBPLJ" and ".ctor()" in sig for owner,sig in record["metadata"])
+required=("0x316fb48: ldr x0, [x24]","0x316fb4c: bl #0x1a755f8",
+          "0x316fb58: bl #0x26630ec","0x316fb5c: mov x0, x19",
+          "0x316fb60: str x20, [x0, #0x40]!","0x316fb68: bl #0x1a75310")
+assert all(i in record["instructions"] for i in required)
+emit("ACTOR_EXCLUSION_CONSTRUCTOR",{"address":record["address"],"sha256":record["sha256"],"instructions":required})
+# Dump only the seven original rows and their exact template closure
+# so the next runtime failure can be checked against authored predicates.
+ordinary_names={"HighKneeUp","BackKick","ReverseJumpKick","ShortJumpKick","AxeKick","DodgeReverseKick","DodgeKick"}
+ordinary_rows=[m for m in move_rows if m.get("Name") in ordinary_names]
+assert {m.get("Name") for m in ordinary_rows}==ordinary_names
+for m in ordinary_rows:
+    emit("ORDINARY_KICK_XML",{"name":m.get("Name"),"xml":ET.tostring(m,encoding="unicode"),
+         "templates":[ET.tostring(t,encoding="unicode") for name in sorted(release_template_closure(m))
+                      for _,t in release_template_index.get(name,[])]})
