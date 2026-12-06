@@ -1,0 +1,22 @@
+name: FPS counter quick tests
+on:
+  push:
+    branches: [preview39-original-map]
+    paths:
+      - 'patches/apply_fps_overlay.py'
+      - 'patches/fps_overlay.rs'
+      - 'patches/fps_sample.rs'
+      - '.github/workflows/fps-counter-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m py_compile patches/apply_fps_overlay.py
+      - run: |
+          rustc --edition=2021 --test patches/fps_sample.rs -o "$RUNNER_TEMP/fps-tests"
+          "$RUNNER_TEMP/fps-tests"

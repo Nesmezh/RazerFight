@@ -6,7 +6,7 @@ on:
   # Explicit one-shot milestone request; ordinary source pushes do not build APKs.
   push:
     branches: [preview39-original-map]
-    paths: ['.github/workflows/original-training-integration.yml', 'patches/apply_original_training_home.py', 'patches/apply_original_training_bag.py', 'patches/apply_original_training_switch.py', 'patches/original_training_descriptors.py', 'patches/original_key_buffer.rs', 'patches/apply_native_throw_raw_frames.py', 'patches/verify_original_disciple_absolute.py', 'patches/apply_original_disciple_runtime_clips.py', 'patches/audit_projectile_runtime_source.py', 'patches/test_throw_overlay_preflight.py', 'patches/download_release_verified.py']
+    paths: ['patches/apply_fps_overlay.py', 'patches/fps_overlay.rs', 'patches/fps_sample.rs', '.github/workflows/original-training-integration.yml', 'patches/apply_original_training_home.py', 'patches/apply_original_training_bag.py', 'patches/apply_original_training_switch.py', 'patches/original_training_descriptors.py', 'patches/original_key_buffer.rs', 'patches/apply_native_throw_raw_frames.py', 'patches/verify_original_disciple_absolute.py', 'patches/apply_original_disciple_runtime_clips.py', 'patches/audit_projectile_runtime_source.py', 'patches/test_throw_overlay_preflight.py', 'patches/download_release_verified.py']
   workflow_dispatch:
     inputs:
       release_tag:
@@ -630,6 +630,10 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_original_training_switch.py"
+      - name: Install optional game FPS counter
+        if: steps.prepare.outputs.ready == 'true'
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        run: python3 "$GITHUB_WORKSPACE/patches/apply_fps_overlay.py"
       - name: Inspect exact projectile producer and animation source (read-only)
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
