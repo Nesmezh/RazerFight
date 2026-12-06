@@ -25,6 +25,7 @@ def core(s):
   update_home_target(&mut f,&mut c,&profile,content,&lib);
   if session.menu_open{*c=default();return;}
   if f.home_target==crate::original_training_tick::HomeTarget::Bag{
+   c.discard_blocked_host_commands();
    tick_home_player(&mut f,&mut c,&lib);return;
   }
   // Opponent mode shares the ordinary live two-participant simulation
@@ -36,6 +37,8 @@ def core(s):
   f.home_toggle_requested=false;
   if !session.active(){return}
  }
+ // Before any new player throw, spell or other gameplay command is read.
+ c.discard_blocked_host_commands();
 '''+s[b:]
  # Stop new host gameplay commands at the existing committed result.
  # Do not fabricate the unresolved native descriptor/timeout context.
@@ -1130,6 +1133,7 @@ fn begin_home_bag_attack(f:&mut Fight,ranged:bool,cast:bool,target:f32){
 }
 /// Advance only player projectiles in the bag simulation.
 pub(crate) fn tick_home_bag(f:&mut Fight,c:&mut Controls,lib:&crate::assets::Library){
+ c.discard_blocked_host_commands();
  let ranged=std::mem::take(&mut c.ranged);
  let cast=std::mem::take(&mut c.magic);
  let Some(bag)=f.home_bag.as_ref()else{return;};
@@ -1986,7 +1990,7 @@ def flip_input(s):
         }
       }
     }
-    if c.host_round_capture_ended{c.end_round_capture();}
+    c.discard_blocked_host_commands();
     c.since_punch=(c.since_punch+real.delta_secs()).min(1.);''')
  # Keep legacy keyboard L/O shortcuts, but remove the approximate timer
  # as a source of physical Punch double commands.
@@ -2074,12 +2078,22 @@ impl Controls{
  /// navigation controls. In-flight projectiles and physics are untouched.
  pub(crate) fn end_round_capture(&mut self){
   self.host_round_capture_ended=true;
+  self.discard_blocked_host_commands();
+ }
+ /// Host latches are not the native actor key records. Drop rejected
+ /// gameplay requests before the fixed tick, without advancing or
+ /// clearing the native key history, and without touching navigation.
+ pub(crate) fn discard_blocked_host_commands(&mut self){
+  if self.native_physical_commands_allowed(){return}
   self.left=false;self.right=false;self.up=false;self.down=false;
-  self.punch=false;self.kick=false;self.roll=false;self.grab=false;
+  self.punch=false;self.kick=false;self.roll=false;self.grab=false;self.grab_direction=None;
   self.ranged=false;self.magic=false;self.double=false;self.super_attack=false;
   self.roll_tap=None;self.wall_tap=None;self.native_punch_sequence=None;
-  self.native_directional_attack=None;self.native_advanced_events.clear();
-  self.native_physical_batch.clear();self.native_advanced_candidates.clear();
+  self.native_directional_attack=None;
+  if self.host_round_capture_ended{
+   self.native_advanced_events.clear();
+   self.native_physical_batch.clear();self.native_advanced_candidates.clear();
+  }
  }
  pub(crate) fn reset_native_actor_input_flag(&mut self)->bool{
   let Some(gate)=self.native_input_gate.as_mut()else{return false};
@@ -2159,6 +2173,25 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn blocked_host_special_requests_are_discarded_without_replaying_or_clearing_native_history(){
+  let mut c=Controls::default();c.initialize_native_actor_input();
+  assert!(c.begin_native_fight_capture());
+  let first=c.stick_signals.begin(Right);
+  let events=feed_live_stick_history(&mut c,first);
+  retain_source_advanced_events(&mut c,&events);
+  c.magic=true;c.ranged=true;c.grab=true;c.grab_direction=Some(Move::Forward);
+  c.discard_blocked_host_commands();
+  assert!(c.magic&&c.ranged&&c.grab);
+  assert!(c.reset_native_actor_input_flag());
+  c.exit=true;c.restart=true;
+  c.discard_blocked_host_commands();
+  assert!(!c.magic&&!c.ranged&&!c.grab&&c.grab_direction.is_none());
+  assert!(c.exit&&c.restart);
+  assert!(c.stick_history.is_pressed(3));
+  assert_eq!(c.native_advanced_events.pending().len(),1);
+  c.end_round_capture();
+  assert!(c.native_advanced_events.is_empty());
+ }
  #[test]fn committed_round_result_stops_host_commands_without_inventing_native_stop(){
   let mut c=Controls::default();c.initialize_native_actor_input();
   assert!(c.begin_native_fight_capture());
