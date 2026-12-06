@@ -3993,7 +3993,10 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
  c.native_advanced_candidates=c.native_physical_batch.iter().filter_map(|event|{
   match event.route.code{
    2 if !event.route.event_flag&&matches!(event.edge.key,9|10)=>{
-    let candidates=source_player_advanced_candidates(&event.edge,a,b,round_is_fight);
+    let candidates=source_player_advanced_candidates(&event.edge,a,b,round_is_fight).map(|mut candidates|{
+     candidates.retain(|candidate|!source_name_excluded(source_weapon_template_table(),&a.source_registration_filter,candidate.source_name()));
+     candidates
+    });
     Some((event.edge.clone(),candidates))
    },
    3=>None,
@@ -4669,6 +4672,7 @@ fn weapon_registration_excluded(aliases:Option<&[String]>,exclusions:&SourceExcl
   SourceExclusionList::Unbound=>None,
   SourceExclusionList::Absent=>Some(false),
   SourceExclusionList::Present(blocked)=>{
+   if blocked.is_empty(){return Some(false)}
    let aliases=aliases?;
    Some(aliases.iter().any(|alias|blocked.iter().any(|name|name==alias)))
   }
@@ -4686,13 +4690,21 @@ fn weapon_registration_excluded_with_primary(aliases:Option<&[String]>,primary:O
  match exclusions{
   SourceExclusionList::Absent=>Some(false),
   SourceExclusionList::Present(blocked)=>{
+   if blocked.is_empty(){return Some(false)}
    let primary=primary?;
-   if blocked.is_empty(){Some(false)}
-   else if blocked.iter().any(|name|name==primary){Some(true)}
+   if blocked.iter().any(|name|name==primary){Some(true)}
    else{None}
   },
   SourceExclusionList::Unbound=>None,
  }
+}
+/// Specialized selectors already evaluate their own direct Conditions/Locks.
+/// Reject only when every declaration with this exact source name is
+/// demonstrably excluded. Unbound data is not a fabricated rejection.
+fn source_name_excluded(table:&WeaponTemplateTable,filter:&SourceRegistrationFilter,name:&str)->bool{
+ table.moves.get(name).is_some_and(|rows|!rows.is_empty()&&rows.iter().all(|row|
+  weapon_registration_excluded_with_primary(filter.aliases.get(&row.order).map(Vec::as_slice),
+   source_primary_move_alias(row),&filter.exclusions)==Some(true)))
 }
 fn weapon_registration_admission(locks:Option<bool>,exclusion:impl FnOnce()->Option<bool>)->Option<bool>{
  if !locks?{return Some(false)}
@@ -4894,6 +4906,19 @@ fn source_mapped_weapon_maxima(rows:&[(Move,Option<(String,i32)>,Option<Vec<Sour
   }
  }
  Some(physical_animated_maxima(eligible))
+}
+/// Compatibility cannot revive a confirmed registration rejection,
+/// even if a different mapped competitor remains unknown.
+fn source_mapped_registration_rejected(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)],desired:Move)->bool{
+ let mut found=false;
+ for (action,_,probes) in rows{
+  if *action!=desired{continue}
+  found=true;
+  let Some(probes)=probes else{return false};
+  if probes.is_empty()||!probes.iter().all(|probe|
+   probe.registration_admission==Some(false)||probe.registration_event_membership==Some(false)){return false}
+ }
+ found
 }
 fn source_mapped_weapon_selection(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)],desired:Move)->Option<Move>{
  if !rows.iter().any(|(action,_,_)|*action==desired){return None}
@@ -5388,7 +5413,12 @@ fn source_live_down_kick_selection(c:&Controls,a:&Actor,b:&Actor,round:Option<bo
   local,titan_giant_sword:source_titan_giant_sword(a),
   enemy_pivot_x:enemy_nodes_x[0],enemy_nodes_x,enemy_fall_or_physical
  };
- let evaluated:Vec<_>=rows.into_iter().map(|row|(row,row.eligibility(&context))).collect();
+ let evaluated:Vec<_>=rows.into_iter().map(|row|{
+  let eligible=if source_name_excluded(source_weapon_template_table(),&a.source_registration_filter,row.source_name()){
+   Some(false)
+  }else{row.eligibility(&context)};
+  (row,eligible)
+ }).collect();
  source_down_kick_selection(&evaluated)
 }
 /// Ordinary skeleton horizontal gestures. Wall-specific variants and
@@ -5443,6 +5473,12 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  if let Some(action)=source_live_ordinary_attack(c,a,lib){return action}
  if live&&(source_ordinary_owns_legacy_fallback(c,a)||source_owned_legacy_attack(c,desired)){return Move::Idle}
  if let Some(action)=source_live_mapped_weapon_action(c,a,desired){return action}
+ if live&&!c.grab&&!c.magic&&!c.ranged&&!c.super_attack&&c.wall_tap.is_none()&&
+  (!c.double||c.native_punch_sequence.is_some()){
+  if let [(_,rows,_)]=c.native_weapon_priority_candidates.as_slice(){
+   if source_mapped_registration_rejected(rows,desired){return Move::Idle}
+  }
+ }
  let tap=c.wall_tap.take();
  if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged{
   if let Some((sector,double))=tap{
@@ -6042,6 +6078,8 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(weapon_registration_excluded(Some(&aliases),&Present(vec![])),Some(false));
   assert_eq!(weapon_registration_excluded(Some(&[]),&blocked("Forward")),Some(false));
   assert_eq!(weapon_registration_excluded(None,&blocked("Forward")),None);
+  assert_eq!(weapon_registration_excluded(None,&Present(vec![])),Some(false));
+  assert_eq!(weapon_registration_excluded_with_primary(None,None,&Present(vec![])),Some(false));
   assert_eq!(weapon_registration_excluded(None,&Absent),Some(false));
   assert_eq!(weapon_registration_excluded(Some(&aliases),&Unbound),None);
   assert_eq!(weapon_registration_admission(Some(false),||panic!("native Locks rejects first")),Some(false));
@@ -6081,6 +6119,25 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(weapon_registration_excluded_with_primary(None,primary,&present("originalname")),None);
   assert_eq!(weapon_registration_excluded_with_primary(None,primary,&SourceExclusionList::Present(vec![])),Some(false));
   assert_eq!(weapon_registration_excluded_with_primary(None,primary,&SourceExclusionList::Unbound),None);
+ }
+ #[test]fn specialized_attack_exclusion_uses_exact_declaration_identity(){
+  let row=|order:usize|serde_json::json!({"order":order,"name":"DoubleSweep","templates":[],
+   "attrs":{"Name":"DoubleSweep"},"child_tags":[],"blocks":[]});
+  let table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"DoubleSweep":[row(1),row(2)]},"templates":{}
+  })).unwrap();
+  let mut filter=SourceRegistrationFilter::default();
+  assert!(!source_name_excluded(&table,&filter,"DoubleSweep"));
+  filter.exclusions=SourceExclusionList::Present(vec!["DoubleSweep".into()]);
+  assert!(source_name_excluded(&table,&filter,"DoubleSweep"));
+  assert!(!source_name_excluded(&table,&filter,"Sweep"));
+  filter.exclusions=SourceExclusionList::Present(vec!["Alias".into()]);
+  filter.aliases.insert(1,vec!["Alias".into()]);
+  assert!(!source_name_excluded(&table,&filter,"DoubleSweep"));
+  filter.aliases.insert(2,vec!["Alias".into()]);
+  assert!(source_name_excluded(&table,&filter,"DoubleSweep"));
+  filter.exclusions=SourceExclusionList::Present(vec![]);
+  assert!(!source_name_excluded(&table,&filter,"DoubleSweep"));
  }
  #[test]fn native_xml_event_binding_populates_registry_from_authored_and_inherited_events(){
   let row=|order:usize,events:serde_json::Value,templates:serde_json::Value|serde_json::json!({"order":order,"name":"Fixture","templates":templates,
@@ -6331,6 +6388,14 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let yes=Some(true);let no=Some(false);
   let rows=|p,q|vec![(Move::Heavy,None,Some(vec![p])),(Move::Double,None,Some(vec![q]))];
   let select=|p,q|source_mapped_weapon_selection(&rows(p,q),Move::Heavy);
+  let rejected=rows(probe(1,100,no,yes,yes,false),probe(2,120,None,yes,yes,false));
+  assert!(source_mapped_registration_rejected(&rejected,Move::Heavy));
+  assert!(!source_mapped_registration_rejected(&rejected,Move::Double));
+  assert!(!source_mapped_registration_rejected(&rejected,Move::Kick));
+  let event_rejected=rows(probe(1,100,yes,no,yes,false),probe(2,120,yes,yes,yes,false));
+  assert!(source_mapped_registration_rejected(&event_rejected,Move::Heavy));
+  let duplicate=vec![(Move::Heavy,None,Some(vec![probe(1,100,no,yes,yes,false),probe(2,120,None,yes,yes,false)]))];
+  assert!(!source_mapped_registration_rejected(&duplicate,Move::Heavy));
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,false)),Some(Move::Double));
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,no,yes,yes,false)),Some(Move::Heavy));
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,no,yes,false)),Some(Move::Heavy));
