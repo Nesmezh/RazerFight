@@ -199,6 +199,15 @@ assert "source_owned_attack_edge(&mut c.native_owned_attack_holds,event.edge.key
 assert "c.native_punch_sequence.take()" in special
 assert "native_unity_integer_range" not in special
 assert "c.grab=false;c.grab_direction=None;c.roll_tap=None;c.wall_tap=None;c.native_stick_gesture=None;" in special
+# The apply-stage transformation must not treat early special cleanup as a third tick.
+advance_history=input_transform("apply_original_training_switch.py","advance_fixed_tick_input_history")
+special_reset="c.grab=false;c.grab_direction=None;c.roll_tap=None;c.wall_tap=None;c.native_stick_gesture=None;"
+fixture="fn bag(){c.roll_tap=None;}\nfn fight(){c.roll_tap=None;}\nfn special(){"+special_reset+"}"
+result=advance_history(fixture)
+assert result.count("c.stick_history.advance()")==2
+assert result.endswith("fn special(){"+special_reset+"}")
+assert result.count("c.native_advanced_events.clear()")==2
+print("RF_FIXED_TICK_HISTORY_PREFLIGHT_PASS")
 print("RF_SPECIAL_ATTACK_BATCH_PREFLIGHT_PASS")
 assert "c.native_advanced_events.punch_sequence(a.facing)" in projected
 assert "source_punch_sequence(event,facing as i32)" not in source
