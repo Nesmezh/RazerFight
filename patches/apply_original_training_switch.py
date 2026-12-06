@@ -5372,6 +5372,7 @@ enum SourceJointAttack{
  Mapped(Move,usize),
  Perk(crate::original_key_buffer::AdvancedAttack),
  Down(crate::original_key_buffer::DownKickCandidate),
+ Projectile(usize,&'static str,usize),
 }
 /// The specialized selectors and equipped projection may refer to the
 /// same original declaration. Match only a uniquely authored XML row;
@@ -5380,7 +5381,7 @@ fn source_joint_special_order(candidate:SourceJointAttack)->Option<usize>{
  let (name,priority)=match candidate{
   SourceJointAttack::Down(row)=>(row.source_name(),row.source_priority()),
   SourceJointAttack::Perk(row)=>(row.source_name(),row.source_priority()),
-  SourceJointAttack::Mapped(_,order)=>return Some(order),
+  SourceJointAttack::Mapped(_,order)|SourceJointAttack::Projectile(_,_,order)=>return Some(order),
  };
  let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else{return None};
  if source_named_move_priority(name)?.1!=priority{return None}
@@ -6158,6 +6159,7 @@ fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_
    SourceJointAttack::Down(LowKick)=>source_player_low_kick(c,a,lib,true),
    SourceJointAttack::Down(TitanLowKick)=>source_player_titan_low_kick(c,a,lib,true),
    SourceJointAttack::Down(SuckerKick)=>b.and_then(|enemy|source_player_sucker_kick(c,a,enemy,lib,true)),
+   SourceJointAttack::Projectile(slot,name,order)=>{c.native_selected_projectile=source_projectile_selection(a,slot==0,name,order,lib);None},
   };
 
  // Existing one-tick authorization latch also carries exact equipped winners.
@@ -6221,6 +6223,7 @@ struct SourceProjectileBounds{
  ceiling:Option<i32>,
  admitted:Vec<(&'static str,usize,i32)>,
  unresolved:Option<i32>,
+ first_event:std::collections::BTreeMap<usize,usize>,
 }
 fn source_projectile_priority_ceiling(c:&Controls,a:&Actor,b:&Actor,lib:&Library,slot:usize)->Option<SourceProjectileBounds>{
  let key=[12,11].get(slot).copied()?;
@@ -6229,7 +6232,7 @@ fn source_projectile_priority_ceiling(c:&Controls,a:&Actor,b:&Actor,lib:&Library
  let registry=c.source_lock_registry.as_ref()?;
  let mut found=false;
  let mut bounds=SourceProjectileBounds::default();
- for event in c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&e.edge.key==key){
+ for (event_index,event) in c.native_physical_batch.iter().enumerate().filter(|(_,e)|e.route.code==2&&!e.route.event_flag&&e.edge.key==key){
   found=true;
   let mut by_name=std::collections::BTreeMap::new();
   for &(name,order) in orders{
@@ -6245,7 +6248,7 @@ fn source_projectile_priority_ceiling(c:&Controls,a:&Actor,b:&Actor,lib:&Library
    if probe.registration_admission==Some(true)&&probe.registration_event_membership==Some(true)&&
       probe.merged_conditions==Some(true)&&probe.merged_key_event==Some(true)&&
       probe.merged_blocks.is_some()&&probe.unresolved_templates.is_empty(){
-    if !bounds.admitted.iter().any(|(_,id,_)|*id==order){bounds.admitted.push((name,order,priority));}
+    if !bounds.admitted.iter().any(|(_,id,_)|*id==order){bounds.admitted.push((name,order,priority));bounds.first_event.insert(order,event_index);}
    }else{bounds.unresolved=Some(bounds.unresolved.map_or(priority,|old|old.max(priority)));}
   }
  }
@@ -6321,28 +6324,64 @@ fn source_unique_projectile_winner(bounds:[Option<&SourceProjectileBounds>;2],pe
  let max=max?;
  if tied||unknown.is_some_and(|p|p>=max){None}else{winner}
 }
+/// Merge both families before the single native random draw. Unknown
+/// projectile maxima and unsupported side partitions cannot be guessed.
+/// The caller keeps the existing compatibility path for an incomplete
+/// batch; the resolved group never retries a lower candidate.
+fn source_joint_projectile_maxima(
+ mut group:Vec<((usize,SourceJointAttack),i32)>,
+ bounds:[Option<&SourceProjectileBounds>;2],pending:(bool,bool),
+ melee_events:&[usize],
+)->Option<Vec<((usize,SourceJointAttack),i32)>>{
+ let mut unknown:Option<i32>=None;
+ let mut projectile_events=std::collections::BTreeMap::new();
+ for (slot,active) in [pending.0,pending.1].into_iter().enumerate(){
+  if !active{continue}
+  let b=bounds[slot]?;
+  if let Some(p)=b.unresolved{unknown=Some(unknown.map_or(p,|old|old.max(p)));}
+  for &(name,order,p) in &b.admitted{
+   let candidate=SourceJointAttack::Projectile(slot,name,order);
+   if group.iter().any(|((_,old),_)|source_joint_same_identity(*old,candidate)){continue}
+   let index=*b.first_event.get(&order)?;
+   projectile_events.insert(order,index);
+   group.push(((index,candidate),p));
+  }
+ }
+ if let Some(max)=group.iter().map(|(_,p)|*p).max(){
+  if unknown.is_some_and(|p|p>=max){return None}
+  group.retain(|(_,p)|*p==max);
+ }else if unknown.is_some(){return None}
+ // The captured main queue is chronological. Use the authored row
+ // order within the same event, not Magic-before-Ranged host order.
+ group.sort_by_key(|((index,candidate),_)|{
+  let physical=match candidate{
+   SourceJointAttack::Projectile(_,_,order)=>projectile_events.get(order).copied(),
+   _=>melee_events.get(*index).copied(),
+  };
+  (physical.unwrap_or(usize::MAX),source_joint_special_order(*candidate).unwrap_or(usize::MAX))
+ });
+ Some(group)
+}
 /// Projectile requests are admitted by the later special::tick, not by
 /// this melee selector. Preserve existing melee-before-projectile ordering
 /// while preventing pending (including rejected) requests from disabling
 /// native melee priority and physical ownership.
 fn player_control_with_pending_projectiles(c:&mut Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library)->Move{
- let pending=source_take_projectile_requests(c);
- let action=player_control_action(c,a,Some(b),round,lib);
- let pending=if round==Some(true)&&c.native_physical_commands_allowed(){
+ let mut pending=source_take_projectile_requests(c);
+ let mut range=crate::original_key_buffer::native_unity_integer_range;
+ let live=round==Some(true);
+ #[cfg(not(test))]
+ let bound=live&&crate::original_key_buffer::ensure_native_unity_rng();
+ #[cfg(test)]
+ let bound=live&&crate::original_key_buffer::native_unity_rng_state().is_some();
+ let action=player_control_action_with_projectiles(c,a,Some(b),round,lib,if bound{Some(&mut range)}else{None},&mut pending);
+ // Incomplete source groups keep compatibility, but a resolved group
+ // has already consumed or authorized exactly one projectile request.
+ if c.native_selected_projectile.is_none()&&round==Some(true)&&c.native_physical_commands_allowed(){
   let melee=c.native_selected_attack_priority;
-  let magic=pending.0.then(||source_projectile_priority_ceiling(c,a,b,lib,0)).flatten();
-  let ranged=pending.1.then(||source_projectile_priority_ceiling(c,a,b,lib,1)).flatten();
-  let surviving=(pending.0&&source_projectile_request_survives(magic.as_ref().map(|b|b.ceiling),melee),
-                 pending.1&&source_projectile_request_survives(ranged.as_ref().map(|b|b.ceiling),melee));
-  // Do not run a second selection when a melee event has already entered
-  // its own priority/RNG dispatch. The joint pre-dispatch path is separate.
-  if action==Move::Idle&&c.native_weapon_priority_candidates.is_empty(){
-   if let Some((slot,name,order))=source_unique_projectile_winner([magic.as_ref(),ranged.as_ref()],surviving){
-    c.native_selected_projectile=source_projectile_selection(a,slot==0,name,order,lib);
-    if c.native_selected_projectile.is_some(){(slot==0,slot==1)}else{(false,false)}
-   }else{surviving}
-  }else{surviving}
- }else{pending};
+  pending=(pending.0&&source_projectile_request_survives(source_projectile_priority_ceiling(c,a,b,lib,0).as_ref().map(|b|b.ceiling),melee),
+           pending.1&&source_projectile_request_survives(source_projectile_priority_ceiling(c,a,b,lib,1).as_ref().map(|b|b.ceiling),melee));
+ }
  source_restore_projectile_requests(c,pending);
  action
 }
@@ -6366,6 +6405,11 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
 /// isolated snapshots, not the global engine state shared by other tests.
 fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library,
  range:Option<&mut dyn FnMut(i32,i32)->Option<i32>>)->Move{
+ let mut pending=(false,false);
+ player_control_action_with_projectiles(c,a,b,round_is_fight,lib,range,&mut pending)
+}
+fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library,
+ range:Option<&mut dyn FnMut(i32,i32)->Option<i32>>,pending:&mut (bool,bool))->Move{
  c.native_selected_ordinary_attack=None;
  c.native_selected_attack_entry=None;
  c.native_selected_attack_priority=None;
@@ -6382,7 +6426,23 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
  let live=b.is_some()&&round_is_fight==Some(true);
  // Resolve and consume the physical batch once, including rejected
  // or lower-priority contenders. Never run the ownership pass twice.
- let group=b.and_then(|enemy|source_live_joint_maxima_with_down(c,a,enemy,round_is_fight,lib,false));
+ let mut group=b.and_then(|enemy|source_live_joint_maxima_with_down(c,a,enemy,round_is_fight,lib,false));
+ let mut combined=false;
+ if live&&(pending.0||pending.1)&&!c.grab&&!c.super_attack&&c.wall_tap.is_none()&&
+   (!c.double||c.native_punch_sequence.is_some()){
+  if let Some(enemy)=b{
+   let magic=pending.0.then(||source_projectile_priority_ceiling(c,a,enemy,lib,0)).flatten();
+   let ranged=pending.1.then(||source_projectile_priority_ceiling(c,a,enemy,lib,1)).flatten();
+   let base=group.clone().or_else(||c.native_weapon_priority_candidates.is_empty().then(Vec::new));
+   let melee_events:Vec<_>=c.native_physical_batch.iter().enumerate()
+    .filter(|(_,e)|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10)).map(|(i,_)|i).collect();
+   if let Some(merged)=base.and_then(|rows|source_joint_projectile_maxima(rows,[magic.as_ref(),ranged.as_ref()],*pending,&melee_events)){
+    group=Some(merged);combined=true;
+    // Even a rejected/tied-without-RNG result owns this batch.
+    *pending=(false,false);
+   }
+  }
+ }
  let mixed_conflict=live&&group.is_none()&&source_mixed_attack_conflict(c);
  // An unresolved mixed press is consumed without choosing a winner.
  // Neither held button can revive it through legacy host priority.
@@ -6393,6 +6453,9 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
   // or rejected by final runtime admission. Never retry a lower family.
   let Some((i,winner))=source_choose_resolved_attack(&group,range)else{return Move::Idle};
   let action=source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner);
+  if combined&&c.native_selected_projectile.is_some(){
+   if let SourceJointAttack::Projectile(slot,_,_)=winner{*pending=(slot==0,slot==1);}
+  }
   if action!=Move::Idle{c.native_selected_attack_priority=group.first().map(|(_,priority)|*priority);}
   return action;
  }
@@ -7291,13 +7354,27 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(a.cooldown,cooldown);
   assert_eq!(a.status.extra.boss_wait.get(id),Some(&0));
  }
+ #[test]fn joint_projectile_and_melee_share_one_ordered_maximum_and_rng(){
+  let melee=SourceJointAttack::Mapped(Move::Punch,17);
+  let spell=SourceJointAttack::Projectile(0,"FireballPlayer",1006);
+  let magic=SourceProjectileBounds{ceiling:Some(110),admitted:vec![("FireballPlayer",1006,110)],first_event:std::collections::BTreeMap::from([(1006,0)]),unresolved:None};
+  let group=source_joint_projectile_maxima(vec![((0,melee),110)],[Some(&magic),None],(true,false),&[1]).unwrap();
+  assert_eq!(group,vec![((0,spell),110),((0,melee),110)]);
+  let mut draws=0;
+  let mut range=|lo,hi|{draws+=1;assert_eq!((lo,hi),(0,2));Some(0)};
+  assert_eq!(source_choose_resolved_attack(&group,Some(&mut range)),Some((0,spell)));
+  assert_eq!(draws,1);
+  assert_eq!(source_joint_projectile_maxima(vec![((0,melee),130)],[Some(&magic),None],(true,false),&[1]),Some(vec![((0,melee),130)]));
+  let unknown=SourceProjectileBounds{unresolved:Some(130),..magic};
+  assert!(source_joint_projectile_maxima(vec![((0,melee),130)],[Some(&unknown),None],(true,false),&[1]).is_none());
+ }
  #[test]fn projectile_winner_preserves_exact_row_and_rejects_unresolved_maximum(){
-  let magic=SourceProjectileBounds{ceiling:Some(110),admitted:vec![("FireballPlayer",1006,110)],unresolved:None};
-  let ranged=SourceProjectileBounds{ceiling:Some(110),admitted:vec![("RangedShurikenPlayer",969,110)],unresolved:None};
+  let magic=SourceProjectileBounds{ceiling:Some(110),admitted:vec![("FireballPlayer",1006,110)],unresolved:None,..Default::default()};
+  let ranged=SourceProjectileBounds{ceiling:Some(110),admitted:vec![("RangedShurikenPlayer",969,110)],unresolved:None,..Default::default()};
   assert_eq!(source_unique_projectile_winner([Some(&magic),Some(&ranged)],(true,false)),Some((0,"FireballPlayer",1006)));
   assert_eq!(source_unique_projectile_winner([Some(&magic),Some(&ranged)],(true,true)),None);
   assert_eq!(source_unique_projectile_winner([Some(&magic),None],(true,true)),None);
-  let directed=SourceProjectileBounds{ceiling:Some(650),admitted:vec![("StellarBladePlayerStart",3,650)],unresolved:Some(110)};
+  let directed=SourceProjectileBounds{ceiling:Some(650),admitted:vec![("StellarBladePlayerStart",3,650)],unresolved:Some(110),..Default::default()};
   assert_eq!(source_unique_projectile_winner([Some(&magic),Some(&directed)],(true,true)),Some((1,"StellarBladePlayerStart",3)));
   let unknown=SourceProjectileBounds{unresolved:Some(650),..directed};
   assert_eq!(source_unique_projectile_winner([Some(&magic),Some(&unknown)],(true,true)),None);
