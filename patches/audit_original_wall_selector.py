@@ -3417,3 +3417,49 @@ emit("LOCK_OPERATOR_ORDER_SCOPE",{
     "empty_mode_zero_result":True,"empty_mode_one_result":False,
     "xml_operator_type_binding_verified":lock_operator_literal["value"]=="Or",
     "leaf_context_verified":False,"runtime_registration_verified":False})
+
+
+# Narrow Locks context audit: the native Screen compares the context enum,
+# while Perk selects one of seven routes before searching exact names.
+# Keep these routes separate from the Rust profile's partial ownership list.
+for addr, expected in (
+    (0x3315f98, ("0x3315fa0: ldr w8, [x1, #0x80]",
+                 "0x3315fa4: ldr w9, [x0, #0x28]",
+                 "0x3315fbc: eor w0, w8, w9")),
+    (0x346bd54, ("0x346bd90: ldr x1, [x20, #0xf8]",
+                  "0x346bdf0: ldr x1, [x20, #0x100]",
+                  "0x346be80: b #0x33879a0")),
+    (0x346baf8, ("0x346bbc8: ldr x0, [x19, #0x28]",
+                  "0x346bbcc: ldr x1, [x8, #0x40]",
+                  "0x346bbd4: bl #0x2d0db3c")),
+):
+    rec=body(addr)
+    assert rec, hex(addr)
+    for instruction in expected:
+        assert instruction in rec["instructions"], instruction
+    emit("LOCK_CONTEXT_EVALUATOR",rec)
+perk_table=file_region(0xd0d9b4,7)
+assert perk_table is not None and len(perk_table)==7
+emit("LOCK_PERK_CONTEXT_SWITCH",{
+    "table_address":"0xd0d9b4","targets":[{"value":i+1,"target":hex(0x346bd8c+4*v)}
+    for i,v in enumerate(perk_table)],"sha256":sha(perk_table)})
+# Dump just the relevant enum declarations and the predicate constructors;
+# this avoids inferring Screen or Player from the host UI names.
+for enum_name in ("BICIDADPEHA","MGLFEINFCFJ"):
+    match=re.search(r"(?m)^[^\n;]*\benum\s+"+enum_name+r"\b[^\n]*\n\s*\{",dump)
+    if match:
+        end=dump.find("}",match.end())
+        if end>=0:
+            emit("LOCK_CONTEXT_ENUM",{"name":enum_name,"declaration":dump[match.start():end+1]})
+for address, rows in sorted(methods.items()):
+    for owner, signature in rows:
+        if owner in ("KBBGGODDINK","DCCFCAECJII","DOAHILAHKHB") and ".ctor(" in signature:
+            rec=body(address)
+            if rec:emit("LOCK_CONTEXT_CONSTRUCTOR",rec)
+# Inspect the actual equipment list argument and context writes at each
+# already identified registration entry point, without expanding the graph.
+for address in (0x333ec84,0x333f718,0x346f19c,0x333d94c):
+    rec=body(address)
+    if rec:emit("LOCK_CONTEXT_REGISTRATION_BODY",rec)
+emit("LOCK_CONTEXT_XML_SCREENS",{"names":sorted({node.get("Name") for container in root.iter("Locks")
+    for node in container.iter("Screen") if node.get("Name") is not None})})
