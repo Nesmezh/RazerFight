@@ -2769,6 +2769,42 @@ for addr in sorted(merge_edges-set(merge_seeds)):
     if not any(cls.split(".")[0] in merge_owner|{"IADCIOMJMEI"} for cls,_ in methods[addr]):continue
     rec=body(addr)
     if rec:emit("TEMPLATE_MERGE_DIRECT_CALLEE",rec)
+# Follow the exact dispatch sites in AFJBCLJFIAG (0x33488e8).
+# Conditions and Locks share HADFEPAOMJC; Events has its own reader.
+# FJDELJPLACI is a separate Conditions-related path, not assumed equivalent.
+block_merge_targets={
+    0x334a510:"Events",
+    0x334b5a8:"Conditions/Locks",
+    0x334a68c:"Conditions secondary path",
+}
+block_merge_seen=set(block_merge_targets)
+block_merge_frontier=list(block_merge_targets)
+# Bound traversal to two levels and only methods of the audited loader.
+# The complete call metadata still exposes constructors and generic list helpers.
+for depth in range(2):
+    next_frontier=[]
+    for addr in sorted(block_merge_frontier):
+        rec=body(addr)
+        if not rec:
+            emit("TEMPLATE_BLOCK_READER_MISSING",{"address":hex(addr),"depth":depth})
+            continue
+        raw=region(addr,rec["size"])
+        refs=merge_refs(addr,list(cs.disasm(raw,addr))) if raw is not None else []
+        emit("TEMPLATE_BLOCK_READER",dict(rec,depth=depth,
+             role=block_merge_targets.get(addr,"loader helper"),literal_refs=refs))
+        for call in rec["calls"]:
+            target=int(call["target"],16)
+            if target in block_merge_seen:continue
+            if not any(cls.split(".")[0] in merge_owner for cls,_ in methods[target]):continue
+            block_merge_seen.add(target)
+            next_frontier.append(target)
+    block_merge_frontier=next_frontier
+emit("TEMPLATE_BLOCK_READER_SCOPE",{
+    "roots":{hex(k):v for k,v in block_merge_targets.items()},
+    "discovered":[hex(k) for k in sorted(block_merge_seen)],
+    "unexpanded":[hex(k) for k in sorted(block_merge_frontier)],
+    "condition_merge_verified":False,"lock_merge_verified":False,
+    "event_merge_verified":False})
 emit("TEMPLATE_MERGE_SCOPE",{"loader":hex(loader_start),"owners":sorted(merge_owner),
      "literal_methods":len(merge_hits),"template_seed_methods":[hex(a) for a in merge_seeds],
      "direct_edges":len(merge_edges),"merge_order_verified":False,
