@@ -107,13 +107,13 @@ marker="c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga="
 assert projected.count(marker)==1
 assert projected.count("c.resolve_fixed_tick_projectiles(a.facing);")==2
 assert projected.index("c.resolve_fixed_tick_projectiles(a.facing);")<projected.index(marker)
-assert "c.resolve_fixed_tick_projectiles(a.facing);let home_round=source_vertical_home_round(c,a);let desired=player_control_action(c,a,None,home_round,lib);" in projected
+assert "c.resolve_fixed_tick_projectiles(a.facing);let desired=player_control_gameplay(c,a,None,lib);" in projected
 assert projected.index(marker)<projected.index("let grab_direction=std::mem::take(&mut c.grab_direction);")
 # Actual successful paired admission and Kibo cast share one consume path.
 # Rejected normal pairs still reach the original ordinary selector.
 assert projected.count("let mut paired_throw_started=false;")==1
 assert projected.count("paired_throw_started=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);")==1
-assert projected.count("let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,!home);Move::Idle}else{{let round=if home{source_vertical_home_round(&c,a)}else{Some(true)};player_control_with_pending_projectiles(")==1
+assert projected.count("let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,true);Move::Idle}else{player_control_gameplay(&mut c,a,Some(b),&lib)};")==1
 titan_call="crate::boss191::start_titan(ff,i,if i==0{grab_direction}else{None},i==0,i+1)"
 assert projected.count(titan_call)==1
 assert projected.index(titan_call)<projected.index("let pa=if kibo_cast||paired_throw_started")
