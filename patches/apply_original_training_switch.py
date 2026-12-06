@@ -3834,7 +3834,7 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
  // of legacy winner latches. Full template eligibility is still required.
  c.native_weapon_priority_candidates=c.native_physical_batch.iter()
   .filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10))
-  .map(|e|(e.edge.clone(),source_weapon_priority_candidates(&e.edge,a))).collect();
+  .map(|e|(e.edge.clone(),source_weapon_priority_candidates(&e.edge,a,b,round_is_fight))).collect();
  // Dispatch by selector event code, not the physical buffer enum.
  // Original moves.xml audit 47615698186 found no direct or inherited
  // KeyReleased declarations in 1548 moves / 164 templates. Preserve the
@@ -3895,7 +3895,7 @@ pub(crate) struct SourceWeaponTemplateProbe{
 /// Only the audited Keys subset and explicit Boolean operators are
 /// interpreted. Unknown actor predicates remain unknown, including
 /// under negation. This is not a full movement eligibility decision.
-fn weapon_key_condition_probe(node:&WeaponXmlNode,event:&crate::original_key_buffer::KeyEvent,facing:i32)->Option<bool>{
+fn weapon_key_condition_probe(node:&WeaponXmlNode,event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<bool>{
  use crate::original_key_buffer::KeyCondition;
  let not=match node.attrs.get("Not").map(String::as_str){None|Some("0")=>false,Some("1")=>true,_=>return None};
  if !matches!(facing,1|-1){return None}
@@ -3918,7 +3918,7 @@ fn weapon_key_condition_probe(node:&WeaponXmlNode,event:&crate::original_key_buf
    };
    let mut unknown=false;
    for child in &node.children{
-    match weapon_key_condition_probe(child,event,facing){
+    match weapon_key_condition_probe(child,event,facing,leaf){
      Some(v) if v!=and=>return Some(v^not),
      None=>unknown=true,
      _=>{},
@@ -3926,21 +3926,49 @@ fn weapon_key_condition_probe(node:&WeaponXmlNode,event:&crate::original_key_buf
    }
    if unknown{None}else{Some(and)}
   },
-  _=>None,
+  _=>leaf(node),
  };
  value.map(|v|v^not)
 }
-fn weapon_declaration_probe(row:&WeaponXmlDeclaration,event:&crate::original_key_buffer::KeyEvent,facing:i32)
+/// Read only already source-bound actor state, never infer from host
+/// action or wall-clock time. Unsupported attributes remain unresolved.
+fn weapon_actor_condition(node:&WeaponXmlNode,a:&Actor,b:Option<&Actor>,round:Option<bool>,movement:&str)->Option<bool>{
+ if !node.children.is_empty()||node.attrs.keys().any(|k|k!="Name"&&k!="Not"){return None}
+ let name=node.attrs.get("Name")?.as_str();
+ match node.tag.as_str(){
+  "CurrentAnimation"=>{
+   let wanted=if name=="$Move"{movement}else{name};
+   if wanted.is_empty()||wanted.starts_with('$'){return None}
+   physics::source_sampled_animation_membership(a,wanted)
+  },
+  "CurrentInterval"=>{
+   if let Some(active)=physics::wall_interval(a,name){return Some(active)}
+   let state=physics::source_live_local_animation(a)?;
+   match name{"SemiUninterrupt"=>Some(state.semi_uninterrupt),"Uninterrupt"=>Some(state.uninterrupt),_=>None}
+  },
+  "RoundStage" if name=="Fight"=>round,
+  "ModExists"=>{
+   use crate::original_mod_namespace as mods;
+   match name{
+    "MOD_TITAN"=>b.map(|enemy|mods::titan_flag(a,enemy)),
+    "MOD_NO_MOVE"=>Some(a.status.native_mod_namespace.exists(mods::NO_MOVE_NAMESPACE,mods::NO_MOVE_FLAG)),
+    _=>None,
+   }
+  },
+  _=>None,
+ }
+}
+fn weapon_declaration_probe(row:&WeaponXmlDeclaration,event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)
  ->(String,usize,Option<bool>,bool,bool){
  let mut conditions=row.blocks.iter().filter(|n|n.tag=="Conditions");
- let probe=conditions.next().and_then(|n|weapon_key_condition_probe(n,event,facing));
+ let probe=conditions.next().and_then(|n|weapon_key_condition_probe(n,event,facing,leaf));
  let probe=if conditions.next().is_some(){None}else{probe};
  (row.name.clone(),row.order,probe,row.blocks.iter().any(|n|n.tag=="Locks"),row.blocks.iter().any(|n|n.tag=="Events"))
 }
-fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&crate::original_key_buffer::KeyEvent,facing:i32)->Option<Vec<SourceWeaponTemplateProbe>>{
+fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<Vec<SourceWeaponTemplateProbe>>{
  let rows=table.moves.get(name)?;
  Some(rows.iter().map(|row|{
-  let mut declarations=vec![weapon_declaration_probe(row,event,facing)];
+  let mut declarations=vec![weapon_declaration_probe(row,event,facing,leaf)];
   let mut pending:std::collections::VecDeque<String>=row.templates.iter().cloned().collect();
   let mut seen=std::collections::BTreeSet::new();
   let mut unresolved_templates=Vec::new();
@@ -3950,24 +3978,24 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
    // Keep duplicate declarations and their source order. The closure
    // visits each template name once; it is not native execution order.
    for template in templates{
-    declarations.push(weapon_declaration_probe(template,event,facing));
+    declarations.push(weapon_declaration_probe(template,event,facing,leaf));
     pending.extend(template.templates.iter().cloned());
    }
   }
   SourceWeaponTemplateProbe{direct_order:row.order,declarations,unresolved_templates}
  }).collect())
 }
-fn source_weapon_templates(a:&Actor,action:Move,event:&crate::original_key_buffer::KeyEvent)->Option<Vec<SourceWeaponTemplateProbe>>{
+fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent)->Option<Vec<SourceWeaponTemplateProbe>>{
  let name=source_weapon_motion_name(a,action)?;
  static TABLE:std::sync::OnceLock<WeaponTemplateTable>=std::sync::OnceLock::new();
  let table=TABLE.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_weapon_template_declarations.json"))
   .expect("verified original XML template declarations"));
- source_weapon_template_probes(table,&name,event,a.facing as i32)
+ source_weapon_template_probes(table,&name,event,a.facing as i32,&|node|weapon_actor_condition(node,a,b,round,&name))
 }
 /// These are mapped key candidates only. Weapon motion name is resolved
 /// from the equipped item, not inferred from a generic attack name.
 /// Do not use this partial list to eliminate unported source contenders.
-fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent,a:&Actor)->Vec<(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)> {
+fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent,a:&Actor,b:Option<&Actor>,round:Option<bool>)->Vec<(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)> {
  use crate::original_key_buffer::PunchSequence;
  if !matches!(a.facing,1.0|-1.0){return vec![]}
  let mut actions=Vec::new();
@@ -3977,7 +4005,7 @@ fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent
  if let Some(sequence)=crate::original_key_buffer::source_punch_sequence(event,a.facing as i32){
   actions.push(match sequence{PunchSequence::Double=>Move::Double,PunchSequence::ForwardSuper=>Move::Super});
  }
- actions.into_iter().map(|action|(action,source_weapon_move_priority(a,action),source_weapon_templates(a,action,event))).collect()
+ actions.into_iter().map(|action|(action,source_weapon_move_priority(a,action),source_weapon_templates(a,b,round,action,event))).collect()
 }
 /// Rank only the already verified eligible animated candidates, using
 /// the shared native +0x34 insertion routine (audit 47628122622).
@@ -4473,14 +4501,33 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   })).unwrap();
   let mut h=NativeKeyHistory::default();
   let event=h.press_event(9).unwrap();
-  let rows=source_weapon_template_probes(&table,"Test",&event,1).unwrap();
+  let rows=source_weapon_template_probes(&table,"Test",&event,1,&|_|None).unwrap();
   assert_eq!(rows.len(),1);
   assert_eq!(rows[0].direct_order,0);
   assert_eq!(rows[0].declarations.iter().map(|d|d.1).collect::<Vec<_>>(),vec![0,1,2,3]);
   assert_eq!(rows[0].declarations[1].2,None);
   assert!(rows[0].declarations[2].3&&rows[0].declarations[3].4);
   assert_eq!(rows[0].unresolved_templates,vec!["Missing".to_string()]);
-  assert!(source_weapon_template_probes(&table,"Missing",&event,1).is_none());
+  assert!(source_weapon_template_probes(&table,"Missing",&event,1,&|_|None).is_none());
+ }
+ #[test]fn weapon_actor_probe_preserves_unknown_and_round_negation(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let mut h=NativeKeyHistory::default();
+  let event=h.press_event(9).unwrap();
+  let node=|tag:&str,name:&str,not:bool|->WeaponXmlNode{
+   serde_json::from_value(serde_json::json!({"tag":tag,"attrs":{"Name":name,"Not":if not{"1"}else{"0"}},"children":[]})).unwrap()
+  };
+  let eval=|n:&WeaponXmlNode,round|weapon_key_condition_probe(n,&event,1,&|leaf|weapon_actor_condition(leaf,&a,None,round,"Test"));
+  assert_eq!(eval(&node("RoundStage","Fight",false),Some(true)),Some(true));
+  assert_eq!(eval(&node("RoundStage","Fight",true),Some(true)),Some(false));
+  assert_eq!(eval(&node("RoundStage","Fight",true),None),None);
+  assert_eq!(eval(&node("RoundStage","EndStance",false),Some(false)),None);
+  assert_eq!(eval(&node("CurrentAnimation","$Move",true),Some(true)),None);
+  assert_eq!(eval(&node("CurrentInterval","Uninterrupt",true),Some(true)),None);
+  assert_eq!(eval(&node("ModExists","MOD_UNKNOWN",true),Some(true)),None);
+  assert_eq!(eval(&node("ModExists","MOD_TITAN",true),Some(true)),None);
+  assert_eq!(eval(&node("ModExists","MOD_NO_MOVE",false),Some(true)),Some(false));
  }
  #[test]fn explicit_weapon_priority_never_defaults_or_collapses_conflicting_rows(){
   assert_eq!(unique_explicit_weapon_priority(&[]),None);
