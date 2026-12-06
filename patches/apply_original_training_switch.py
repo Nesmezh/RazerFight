@@ -5129,9 +5129,41 @@ fn source_effective_attack_index(c:&Controls,facing:i32)->Option<usize>{
  }
  active
 }
+/// 0x346e20c enumerates events then actors and appends candidates to
+/// the same per-actor list; 0x346cea4 compares an already accepted
+/// movement pointer. Audit 47651506535 pins both bodies. The source
+/// declaration order identifies that movement in the mapped table.
+/// Limit this live bridge to ordinary unarmed animated presses:
+/// Down, advanced moves and unresolved/nonanimated groups still need
+/// their full dispatcher. A tie is not an excuse to choose first.
+fn source_multi_ordinary_winner_index(c:&Controls,facing:i32)->Option<usize>{
+ let mapped=&c.native_weapon_priority_candidates;
+ if mapped.len()<2||!matches!(facing,1|-1)||mapped.len()!=c.native_advanced_candidates.len(){return None}
+ let mut accepted:Vec<(usize,Move,usize,i32)>=Vec::new();
+ for (i,(event,rows,_)) in mapped.iter().enumerate(){
+  let (advanced_event,advanced)=&c.native_advanced_candidates[i];
+  if event!=advanced_event||!matches!(event.key,9|10)||rows.is_empty()||
+   !advanced.as_ref().is_some_and(|v|v.is_empty())||
+   !crate::original_key_buffer::source_down_kick_candidates(event,facing).is_empty(){return None}
+  for ((action,order),priority) in source_mapped_weapon_maxima(rows)?{
+   if let Some((_,old_action,_,old_priority))=accepted.iter().find(|(_,_,old_order,_)|*old_order==order){
+    if *old_action!=action||*old_priority!=priority{return None}
+    continue
+   }
+   accepted.push((i,action,order,priority));
+  }
+ }
+ let maxima=physical_animated_maxima(accepted.into_iter().map(|(i,action,order,p)|((i,action,order),p)));
+ let [((i,_,_),_)]=maxima.as_slice()else{return None};
+ Some(*i)
+}
+fn source_ordinary_attack_index(c:&Controls,facing:i32)->Option<usize>{
+ source_effective_attack_index(c,facing).or_else(||source_multi_ordinary_winner_index(c,facing))
+}
 fn source_ordinary_owns_legacy_fallback(c:&Controls,a:&Actor)->bool{
- if a.weapon.armed()||c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some(){return false}
- let Some(i)=source_effective_attack_index(c,a.facing as i32)else{return false};
+ if a.weapon.armed()||c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
+  (c.double&&c.native_punch_sequence.is_none()){return false}
+ let Some(i)=source_ordinary_attack_index(c,a.facing as i32)else{return false};
  let (event,rows,_)=&c.native_weapon_priority_candidates[i];
  matches!(event.key,9|10)&&!rows.is_empty()&&source_mapped_weapon_maxima(rows).is_some()&&
   source_advanced_maxima(&c.native_advanced_candidates).is_some()
@@ -5166,15 +5198,21 @@ fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool){
  if !live{c.native_owned_attack_holds=[false;2];return}
  let desired=c.action(a.facing);
  let facing=a.facing as i32;
- let owner=if source_ordinary_owns_legacy_fallback(c,a)||source_armed_owns_legacy_fallback(c,a,desired)||source_rejected_legacy_projection(c,desired){
+ let ordinary_owner=source_ordinary_owns_legacy_fallback(c,a);
+ let owner=if ordinary_owner{
+  source_ordinary_attack_index(c,facing)
+ }else if source_armed_owns_legacy_fallback(c,a,desired)||source_rejected_legacy_projection(c,desired){
   source_effective_attack_index(c,facing)
  }else{None};
  let ordinary_batch=!c.grab&&!c.magic&&!c.ranged&&!c.super_attack&&c.wall_tap.is_none()&&
   (!c.double||c.native_punch_sequence.is_some());
  // Per-press ownership follows the same filtered event order as the
  // candidate builder. A later press/release of the same key is distinct.
+ // All presses in a resolved ordinary maximum group were consumed,
+ // including the lower-priority contenders and duplicate identities.
+ let consumed_group=ordinary_owner&&source_multi_ordinary_winner_index(c,facing).is_some();
  let owned:Vec<bool>=c.native_weapon_priority_candidates.iter().enumerate()
-  .map(|(i,_)|owner==Some(i)||(ordinary_batch&&source_inert_attack_event(c,i,facing))).collect();
+  .map(|(i,_)|consumed_group||owner==Some(i)||(ordinary_batch&&source_inert_attack_event(c,i,facing))).collect();
  let mut index=0;
  for event in &c.native_physical_batch{
   if !matches!(event.edge.key,9|10){continue}
@@ -5205,7 +5243,7 @@ fn source_live_ordinary_attack(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
   (c.double&&c.native_punch_sequence.is_none()){return None}
- let i=source_effective_attack_index(c,a.facing as i32)?;
+ let i=source_ordinary_attack_index(c,a.facing as i32)?;
  let (event,rows,_)=&c.native_weapon_priority_candidates[i];
  if !matches!(event.key,9|10)||rows.is_empty(){return None}
  let maxima=source_mapped_weapon_maxima(rows)?;
@@ -6531,6 +6569,47 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   }else{down};
   c.native_weapon_priority_candidates[1].0=down.clone();c.native_advanced_candidates[1].0=down;
   assert_eq!(source_effective_attack_index(&c,1),None);
+ }
+ #[test]fn ordinary_multi_press_maximum_preserves_first_admitted_identity_and_ties(){
+  use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot,AdvancedAttack};
+  let mut c=Controls::default();
+  let probe=|order,priority,condition|SourceWeaponTemplateProbe{
+   direct_order:order,declarations:vec![],unresolved_templates:vec![],priority:Some(priority),no_animation:Some(false),
+   direct_admission:condition,merged_blocks:Some(WeaponMergedBlocks{conditions:vec![],locks:vec![],events:vec![]}),
+   merged_conditions:condition,merged_locks:Some(true),lock_registration_pending:false,
+   registration_admission:Some(true),registration_event_membership:Some(true),
+   merged_key_event:Some(true),inheritance_pending:false,
+  };
+  let event=|key|KeyEvent{kind:KeyEventKind::Pressed,key,snapshot:Snapshot::default()};
+  for (key,action,order,priority) in [(9,Move::Punch,1,110),(10,Move::Kick,2,120)]{
+   let e=event(key);let rows=vec![(action,None,Some(vec![probe(order,priority,Some(true))]))];
+   let ranking=rank_weapon_candidate_rows(&rows);
+   c.native_weapon_priority_candidates.push((e.clone(),rows,ranking));
+   c.native_advanced_candidates.push((e,Some(vec![])));
+  }
+  for facing in [1,-1]{
+   assert_eq!(source_effective_attack_index(&c,facing),None);
+   assert_eq!(source_ordinary_attack_index(&c,facing),Some(1));
+  }
+  c.native_weapon_priority_candidates.reverse();c.native_advanced_candidates.reverse();
+  assert_eq!(source_ordinary_attack_index(&c,1),Some(0));
+  c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,120,Some(true))]);
+  assert_eq!(source_ordinary_attack_index(&c,1),None);
+  c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,110,None)]);
+  assert_eq!(source_ordinary_attack_index(&c,1),None);
+  c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,110,Some(true))]);
+  c.native_advanced_candidates[1].1=Some(vec![AdvancedAttack::ElbowStrike]);
+  assert_eq!(source_ordinary_attack_index(&c,1),None);
+  c.native_advanced_candidates[1].1=Some(vec![]);
+  c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(2,120,Some(true))]);
+  // Same declaration identity cannot be mapped to two distinct actions.
+  assert_eq!(source_multi_ordinary_winner_index(&c,1),None);
+  c.native_weapon_priority_candidates[1].0=event(10);
+  c.native_advanced_candidates[1].0=event(10);
+  c.native_weapon_priority_candidates[1].1[0].0=Move::Kick;
+  assert_eq!(source_multi_ordinary_winner_index(&c,1),Some(0));
+  c.native_weapon_priority_candidates[0].1[0].2=Some(vec![probe(2,120,Some(false))]);
+  assert_eq!(source_ordinary_attack_index(&c,1),Some(1));
  }
  #[test]fn ordinary_attack_names_match_original_rows_and_host_clips(){
   use crate::inventory::Weapon;
