@@ -3151,7 +3151,10 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
  // may admit an attack; an unresolved release is not a new press.
  c.native_physical_batch=c.native_advanced_events.take_main();
  // Dispatch by selector event code, not the physical buffer enum.
- // The KeyReleased move table and actor +0x160 lifecycle are not restored.
+ // Original moves.xml audit 47615698186 found no direct or inherited
+ // KeyReleased declarations in 1548 moves / 164 templates. Preserve the
+ // route and its snapshot without inventing a release-triggered action.
+ // Other event sources and actor +0x160 lifecycle remain unverified.
  c.native_advanced_candidates=c.native_physical_batch.iter().filter_map(|event|{
   match event.route.code{
    2 if !event.route.event_flag&&matches!(event.edge.key,9|10)=>{
@@ -3520,7 +3523,17 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let mut h=NativeKeyHistory::default();
   h.press_event(3);
   let punch=h.press_event(9).unwrap();
+  // The original release handler clears the record flag but does not
+  // dispatch while the key is in the recent list.
+  assert!(h.release_event(9).is_none());
+  assert!(!h.is_pressed(9));
+  // A later held release is a real code-3 event after sequence expiry.
+  assert!(h.press_event(9).is_some());
+  for _ in 0..16{let _=h.advance();}
   let release=h.release_event(9).unwrap();
+  assert_eq!(release.snapshot.released,vec![9]);
+  assert!(!release.snapshot.held.contains(&9));
+  assert!(h.release_event(9).is_none());
   let mut c=Controls::default();c.punch=true;c.up=true;
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   c.native_advanced_events.push(punch.clone());
@@ -3539,7 +3552,16 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(c.native_physical_batch.len(),1);
   assert_eq!(c.native_physical_batch[0].route.code,3);
   assert_eq!(c.native_physical_batch[0].edge,release);
-  c.native_advanced_events.push(punch);
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert!(c.native_physical_batch.is_empty());
+  assert!(c.native_advanced_candidates.is_empty());
+  assert_eq!(c.native_directional_attack,None);
+  // Independent accepted press sequence, not a replay of the consumed event.
+  let mut other=NativeKeyHistory::default();
+  other.press_event(3);
+  let second=other.press_event(9).unwrap();
+  assert_eq!(second.snapshot,punch.snapshot);
+  c.native_advanced_events.push(second);
   a.facing=1.;
   refresh_player_advanced_candidates(&mut c,&a,None,None);
   assert_eq!(c.native_directional_attack,Some(Move::Heavy));
