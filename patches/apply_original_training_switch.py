@@ -3288,12 +3288,13 @@ def itu_spin_core(s):
  # Training with a bag and other single-actor callers have no enemy reaction.
  s=rep(s,"fn animate(a:&mut Actor,desired:Move,lib:&Library){",
  """fn animate(a:&mut Actor,desired:Move,lib:&Library){
- animate_with_enemy_reaction(a,desired,lib,None);
+ animate_with_enemy_reaction(a,desired,lib,None,false);
 }
-fn animate_with_enemy_reaction(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>){""")
+fn animate_with_enemy_reaction(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool){""")
  s=rep(s,"animate(a,pa,&lib);animate(b,pb,&lib);",
  """let reaction_a=itu_live_enemy_reaction(a);let reaction_b=itu_live_enemy_reaction(b);
-  animate_with_enemy_reaction(a,pa,&lib,reaction_b);animate_with_enemy_reaction(b,pb,&lib,reaction_a);""")
+  let ordinary_selected=!a.anim.action.free()&&source_live_ordinary_attack(&c,a,&lib)==Some(pa);
+  animate_with_enemy_reaction(a,pa,&lib,reaction_b,ordinary_selected);animate_with_enemy_reaction(b,pb,&lib,reaction_a,false);""")
  s=rep(s,"let action=if a.anim.action.free(){desired}else{Move::Idle};",
  "let action=if let Some(next)=itu_spin_animation_end(a,enemy_reaction){next}else if a.anim.action.free(){desired}else{Move::Idle};")
  return s+r'''
@@ -3743,7 +3744,7 @@ def wall_intervals_core(s):
  # another wall move after both locks. Ordinary actions are unchanged.
  s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some()||desired.ordinary_kick_name().is_some()||matches!(desired,Move::Sweep|Move::SourceLowKick|Move::DoubleSweep|Move::TitanLowKick|Move::SuckerKick)||desired.disciple_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
  s=rep(s,"}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}",
- r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a))||source_other_advanced_interruptible(a,desired))&&crate::combat_timing::may_change_free_move(a,desired){
+ r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a))||source_other_advanced_interruptible(a,desired)||(ordinary_selected&&source_ordinary_interruptible(a,desired)))&&crate::combat_timing::may_change_free_move(a,desired){
   if desired==Move::DoubleSweep&&a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt){
    if let Some(w)=source_double_sweep_early_window(a,lib){a.anim.set(desired);a.anim.begin_source(w);}
   }else{a.anim.set(desired);}
@@ -3985,6 +3986,7 @@ struct WeaponXmlDeclaration{
  // Conditions/Locks/Events projection. Unknown content is not inert.
  #[serde(default)] attrs:Option<std::collections::BTreeMap<String,String>>,
  #[serde(default)] child_tags:Option<Vec<String>>,
+ #[serde(default)] transitions:Option<Vec<WeaponXmlNode>>,
 }
 #[derive(Debug,serde::Deserialize)]
 struct WeaponTemplateTable{
@@ -4864,10 +4866,39 @@ fn source_advanced_precedes_mapped_weapons(rows:&[(Move,Option<(String,i32)>,Opt
 /// A fresh physical unarmed attack uses the same registered candidate
 /// maximum as weapons. Never project a missing original clip or an
 /// unresolved/tied winner into an unrelated existing host action.
+/// Allow ordinary interruption only for an exact regular target with
+/// no direct or inherited transition override.
+fn source_ordinary_regular_target(table:&WeaponTemplateTable,name:&str,clip:&str)->bool{
+ let Some(rows)=table.moves.get(name)else{return false};
+ let [row]=rows.as_slice()else{return false};
+ if row.attrs.as_ref().and_then(|v|v.get("FileName")).and_then(|v|v.strip_suffix(".bytes"))!=Some(clip){return false}
+ let Some(templates)=weapon_native_template_order(table,row)else{return false};
+ std::iter::once(row).chain(templates).all(|row|
+  row.child_tags.as_ref().is_some_and(|tags|!tags.iter().any(|tag|tag=="Transitions"||tag=="Transition"))&&
+  row.transitions.as_ref().is_some_and(|nodes|nodes.is_empty()))
+}
+fn source_ordinary_interruptible(a:&Actor,desired:Move)->bool{
+ if a.weapon.armed()||!a.anim.action.attack()||desired==a.anim.action||
+    a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return false}
+ let Some((_,name))=source_ordinary_attack_names(9).iter().chain(source_ordinary_attack_names(10))
+  .find(|(action,_)|*action==desired)else{return false};
+ let Some(state)=physics::source_live_local_animation(a)else{return false};
+ if state.uninterrupt||state.semi_uninterrupt||state.tags.contains(&"Physical"){return false}
+ let mut target=a.clone();target.anim.set(desired);
+ source_ordinary_regular_target(source_weapon_template_table(),name,target.clip())
+}
+/// A fully resolved physical attack batch owns its result, including
+/// rejection and ties. Unresolved data retains compatibility behavior.
+fn source_ordinary_owns_legacy_fallback(c:&Controls,a:&Actor)->bool{
+ if a.weapon.armed()||c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some(){return false}
+ let [(event,rows,_)]=c.native_weapon_priority_candidates.as_slice()else{return false};
+ matches!(event.key,9|10)&&!rows.is_empty()&&source_mapped_weapon_maxima(rows).is_some()&&
+  source_advanced_maxima(&c.native_advanced_candidates).is_some()
+}
 fn source_live_ordinary_attack(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  // The physical press is authoritative even when a diagonal tap has
  // no legacy host projection or was released before the fixed tick.
- if a.weapon.armed()||!a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+ if a.weapon.armed()||a.hp<=0.||a.status.stun!=0||
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
   (c.double&&c.native_punch_sequence.is_none()){return None}
@@ -4875,7 +4906,7 @@ fn source_live_ordinary_attack(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  if !matches!(event.key,9|10)||rows.is_empty(){return None}
  let maxima=source_mapped_weapon_maxima(rows)?;
  let [((action,order),priority)]=maxima.as_slice()else{return None};
- if *action==Move::Idle{return None}
+ if *action==Move::Idle||(!a.anim.action.free()&&!source_ordinary_interruptible(a,*action)){return None}
  // Unknown perk context and ties are not proof of an ordinary winner.
  let advanced=source_advanced_maxima(&c.native_advanced_candidates)?;
  if advanced.first().is_some_and(|(_,p)|p>=priority){return None}
@@ -5253,6 +5284,7 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
   return Move::Idle
  }
  if let Some(action)=source_live_ordinary_attack(c,a,lib){return action}
+ if b.is_some()&&round_is_fight==Some(true)&&source_ordinary_owns_legacy_fallback(c,a){return Move::Idle}
  if let Some(action)=source_live_mapped_weapon_action(c,a,desired){return action}
  let tap=c.wall_tap.take();
  if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged{
@@ -5951,6 +5983,38 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(rank.registration_rejected,vec![(Move::Double,2),(Move::Double,4)]);
   // Registration is preselection only: legacy/local rankings remain independent.
   assert_eq!(rank.local_maxima[0].len(),4);
+ }
+ #[test]fn ordinary_regular_entry_rejects_direct_inherited_and_unknown_transitions(){
+  let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Test":[{"order":1,"name":"Test","templates":["T"],"attrs":{"FileName":"test.bytes"},"child_tags":[],"blocks":[],"transitions":[]}]},
+   "templates":{"T":[{"order":2,"name":"T","templates":[],"attrs":{"Name":"T"},"child_tags":[],"blocks":[],"transitions":[]}]}
+  })).unwrap();
+  assert!(source_ordinary_regular_target(&table,"Test","test"));
+  assert!(!source_ordinary_regular_target(&table,"Test","wrong"));
+  table.templates.get_mut("T").unwrap()[0].child_tags=Some(vec!["Transitions".into()]);
+  assert!(!source_ordinary_regular_target(&table,"Test","test"));
+  table.templates.get_mut("T").unwrap()[0].child_tags=Some(vec![]);
+  table.moves.get_mut("Test").unwrap()[0].transitions=None;
+  assert!(!source_ordinary_regular_target(&table,"Test","test"));
+ }
+ #[test]fn ordinary_native_fallback_only_for_resolved_physical_batch(){
+  use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let mut c=Controls::default();
+  let event=KeyEvent{kind:KeyEventKind::Pressed,key:10,snapshot:Snapshot::default()};
+  let rows=vec![(Move::Kick,None,Some(vec![SourceWeaponTemplateProbe{
+   direct_order:1,declarations:vec![],unresolved_templates:vec![],priority:Some(120),no_animation:Some(false),
+   direct_admission:Some(false),merged_blocks:None,merged_conditions:Some(false),merged_locks:Some(true),
+   lock_registration_pending:false,registration_admission:Some(true),registration_event_membership:Some(true),
+   merged_key_event:Some(true),inheritance_pending:false,
+  }]))];
+  let ranking=rank_weapon_candidate_rows(&rows);
+  c.native_weapon_priority_candidates.push((event,rows,ranking));
+  assert!(source_ordinary_owns_legacy_fallback(&c,&a));
+  c.native_weapon_priority_candidates[0].1[0].2=None;
+  assert!(!source_ordinary_owns_legacy_fallback(&c,&a));
+  c.native_weapon_priority_candidates.clear();
+  assert!(!source_ordinary_owns_legacy_fallback(&c,&a));
  }
  #[test]fn ordinary_attack_names_match_original_rows_and_host_clips(){
   use crate::inventory::Weapon;
@@ -8152,10 +8216,14 @@ def write_explicit_move_priorities(root):
     "child_tags":[c.tag for c in node],
     "templates":[v for v in node.get("Template","").split("|") if v],
     "blocks":[node_json(c) for c in node if c.tag in ("Conditions","Locks","Events")],
+    "transitions":[node_json(c) for c in node if c.tag in ("Transitions","Transition")],
    })
   return result
  table={"moves":declarations(tree.findall("./Moves/Move")),"templates":declarations(tree.iter("Template"))}
  assert "LaidoKatanaDoubleSlash" in table["moves"]
+ assert "AxeKick" in table["moves"]
+ for row in table["moves"]["AxeKick"]:
+  print("RF_AXE_KICK_TRANSITIONS",json.dumps({"order":row["order"],"attrs":row["attrs"],"transitions":row["transitions"]},ensure_ascii=True,separators=(",",":")),flush=True)
  assert all(t in table["templates"] for t in ("1key","2key","3key","Weapon","Controlled"))
  target.with_name("original_weapon_template_declarations.json").write_text(json.dumps(table,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
  print("RF_WEAPON_TEMPLATE_DECLARATIONS",sum(map(len,table["templates"].values())),flush=True)
