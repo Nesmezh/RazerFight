@@ -100,3 +100,24 @@ assert "c.has_punched&&c.since_punch<0.3" not in source
 assert "if sector.horizontal()&&c.punch&&!c.last_punch" not in source
 assert "HomeTarget::Rival" in source
 print("RF_INPUT_OVERLAY_COMPOSITION_PASS: HUD, Stick, throw direction, Home and native Keys input")
+
+# The standalone key-buffer tests do not compile the generated core.
+# Check that the actual composed Rust overlay contains the merged
+# descriptor probes and that legacy ranking cannot consume an
+# inherited row as verified while inheritance remains unresolved.
+for marker in (
+    "fn weapon_native_template_order",
+    "fn weapon_merged_blocks(",
+    "fn weapon_merged_condition_probe(",
+    "fn weapon_merged_key_event_probe(",
+    "fn weapon_direct_admission(",
+    "fn merged_lock_probe_preserves_equipment_and_perk_unknowns_without_promoting_rows()",
+    "fn direct_weapon_press_descriptor_cannot_admit_a_released_edge()",
+):
+    assert projected.count(marker)==1,(marker,projected.count(marker))
+assert "weapon_merged_condition_probe(&b.locks,event,facing,lock)" in projected
+assert "weapon_direct_admission(row,&declarations[0],event)" in projected
+assert "if edge.kind!=crate::original_key_buffer::KeyEventKind::Pressed{return None}" in projected
+assert "if !probe.inheritance_pending&&probe.unresolved_templates.is_empty()" in projected
+print("RF_WEAPON_TEMPLATE_OVERLAY_COMPOSITION_PASS: merged block probes and conservative admission")
+
