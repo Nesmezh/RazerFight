@@ -139,7 +139,6 @@ for marker in (
     "fn seven_ordinary_kicks_physical_selector_and_transition_coverage()",
     "let selected=player_control_action_with_rng(&mut c,&a,Some(&b),Some(true),&lib,",
     "if c.native_selected_ordinary_attack==Some(selected)",
-    "let ordinary_selected=c.native_selected_ordinary_attack==Some(pa);",
     "held input consumed RNG twice: {selected:?}",
     "animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);",
     "RF_JOYSTICK_COVERAGE",
@@ -149,3 +148,14 @@ for marker in (
 ):
     assert projected.count(marker)==1,(marker,projected.count(marker))
 print("RF_ORDINARY_KICK_PHYSICAL_SELECTOR_PREFLIGHT_PASS")
+
+# itu_spin_core is not applied to the horizontal_dash_core fixture above.
+# Exercise its actual transform independently with all three required anchors.
+spin=input_transform("apply_original_training_switch.py","itu_spin_core")
+spin_probe=spin("fn animate(a:&mut Actor,desired:Move,lib:&Library){\n"
+    "animate(a,pa,&lib);animate(b,pb,&lib);\n"
+    "let action=if a.anim.action.free(){desired}else{Move::Idle};")
+assert spin_probe.count("let ordinary_selected=c.native_selected_ordinary_attack==Some(pa);")==1
+assert "source_live_mixed_joint_maxima(&c,a,b" not in spin_probe
+assert "source_live_ordinary_attack(&c,a,&lib)" not in spin_probe
+print("RF_SELECTED_ACTION_HANDOFF_PREFLIGHT_PASS")
