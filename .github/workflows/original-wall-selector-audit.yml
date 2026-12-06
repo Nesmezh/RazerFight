@@ -2,7 +2,9 @@ name: Audit native wall movement selection (no APK build)
 on:
   push:
     branches: [preview39-original-map]
-    paths: ['.github/workflows/original-wall-selector-audit.yml', 'patches/audit_original_wall_selector.py', 'patches/original_key_buffer.rs', 'patches/test_throw_overlay_preflight.py', 'patches/apply_original_training_switch.py', 'patches/original_training_descriptors.py']
+    # The original APK audit reads only the original binary/XML and this
+    # audit script. Host input changes use joystick-fast-tests instead.
+    paths: ['.github/workflows/original-wall-selector-audit.yml', 'patches/audit_original_wall_selector.py']
   workflow_dispatch:
 permissions:
   contents: read

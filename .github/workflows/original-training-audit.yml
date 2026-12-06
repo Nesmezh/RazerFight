@@ -18,7 +18,7 @@ on:
       - 'patches/original_training_contact.rs'
       - 'patches/original_training_bag.rs'
       - 'patches/apply_original_training_bag.py'
-      - 'patches/apply_original_training_switch.py'
+      # Switch-only edits are covered by joystick-fast-tests and full host integration.
       - 'patches/original_training_toggle.py'
       - 'patches/original_training_initialization.py'
       - 'patches/original_training_descriptors.py'

@@ -1,0 +1,42 @@
+name: Fast joystick regression (no APK or full source)
+on:
+  push:
+    branches: [preview39-original-map]
+    paths:
+      - '.github/workflows/joystick-fast-tests.yml'
+      - 'patches/original_key_buffer.rs'
+      - 'patches/test_throw_overlay_preflight.py'
+      - 'patches/apply_original_training_switch.py'
+      - 'patches/original_training_descriptors.py'
+      - 'patches/apply_vs_boss.py'
+      - 'patches/apply_physics60.py'
+      - 'patches/apply_source_physics_state_throw.py'
+      - 'patches/apply_source_throw_pair.py'
+      - 'patches/apply_native_complete_throw_controller.py'
+      - 'patches/apply_original_battle_hud.py'
+      - 'patches/apply_original_stick.py'
+      - 'patches/apply_original_training_home.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: joystick-fast-tests-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+jobs:
+  quick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native key buffer Rust regression
+        run: |
+          set -euo pipefail
+          rustc --edition=2021 --test patches/original_key_buffer.rs -o "$RUNNER_TEMP/rf-key-buffer-tests"
+          time "$RUNNER_TEMP/rf-key-buffer-tests"
+      - name: Actual composed input and combat selector preflight
+        run: |
+          set -euo pipefail
+          python3 -m py_compile patches/apply_original_training_switch.py patches/original_training_descriptors.py
+          time python3 patches/apply_original_training_switch.py --preflight
+          time python3 patches/test_throw_overlay_preflight.py
+          echo 'Fast source preflight and native key-buffer regression passed; full host runtime is verified separately.' >> "$GITHUB_STEP_SUMMARY"

@@ -3,13 +3,19 @@
 import ast
 import json
 import re
+from functools import lru_cache
 from pathlib import Path
 
 P=Path(__file__).resolve().parent
 
+@lru_cache(maxsize=None)
+def parsed_source(filename):
+    path=P/filename
+    return ast.parse(path.read_text(encoding="utf-8"),filename=str(path))
+
 def selected_functions(filename,names):
     path=P/filename
-    tree=ast.parse(path.read_text(encoding="utf-8"),filename=str(path))
+    tree=parsed_source(filename)
     nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
     assert {n.name for n in nodes}==set(names),(filename,names)
     env={"re":re}
@@ -17,8 +23,7 @@ def selected_functions(filename,names):
     return env
 
 def embedded_sources(filename):
-    path=P/filename
-    tree=ast.parse(path.read_text(encoding="utf-8"),filename=str(path))
+    tree=parsed_source(filename)
     node=next(n for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="PATCHES" for t in n.targets))
     return json.loads(ast.literal_eval(node.value.args[0]))
 
@@ -126,3 +131,17 @@ assert "if edge.kind!=crate::original_key_buffer::KeyEventKind::Pressed{return N
 assert "if !probe.inheritance_pending&&probe.unresolved_templates.is_empty()&&!probe.lock_registration_pending" in projected
 print("RF_WEAPON_TEMPLATE_OVERLAY_COMPOSITION_PASS: merged block probes and conservative admission")
 
+
+# Structural guard only: the full host suite proves actual Rust execution.
+# Catch a removed physical-selector test or a bypass of the priority guard
+# before allocating a runner for native APK analysis.
+for marker in (
+    "fn seven_ordinary_kicks_physical_selector_and_transition_coverage()",
+    "let selected=player_control_action(&mut c,&a,Some(&b),Some(true),&lib);",
+    "if source_live_ordinary_attack(&c,&a,&lib)==Some(selected)",
+    "animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);",
+    "RF_JOYSTICK_COVERAGE",
+    "if maxima.first().is_none_or(|(_,priority)|*priority<=pending){return None}",
+):
+    assert projected.count(marker)==1,(marker,projected.count(marker))
+print("RF_ORDINARY_KICK_PHYSICAL_SELECTOR_PREFLIGHT_PASS")
