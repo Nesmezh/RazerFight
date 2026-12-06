@@ -3996,6 +3996,7 @@ pub(crate) fn axe_kick_shifted_window(a:&Actor,lib:&Library,first:usize)->Option
 }
 /// Only explicitly mapped ordinary or equipped attacks share this clock.
 fn source_mapped_shift_action(a:&Actor)->bool{
+ if matches!(a.anim.action,Move::DoubleJumpKick|Move::TwoFootJumpKick|Move::ElbowStrike|Move::BackFlipKick){return true}
  if a.weapon.armed(){
   matches!(a.anim.action,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)
  }else{
@@ -6082,7 +6083,7 @@ fn source_other_advanced_interruptible(a:&Actor,desired:Move)->bool{
 /// attack event, using the existing source clips and verified entry.
 /// Do not arbitrate a mixed batch. Compare the mapped weapon subset
 /// only when its eligibility and priorities are fully resolved.
-fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library,selected:Option<(usize,crate::original_key_buffer::AdvancedAttack)>)->Option<Move>{
+fn source_player_other_advanced(c:&mut Controls,a:&Actor,lib:&Library,selected:Option<(usize,crate::original_key_buffer::AdvancedAttack)>,b:Option<&Actor>,round:Option<bool>)->Option<Move>{
  use crate::original_key_buffer::AdvancedAttack::*;
  if a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
@@ -6111,12 +6112,23 @@ fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library,selected:Optio
   BackFlipKick if event.key==10&&(selected.is_some()||!c.punch)=>(Move::BackFlipKick,"back_flip_kick"),
   _=>return None,
  };
- if !source_unshifted_attack_entry_allowed(a,action)||
-    (!a.anim.action.free()&&!source_other_advanced_interruptible(a,action))||
-    crate::original_training_descriptors::owned_source_move_priority(&a.source_move_perks,winner.source_name())!=Some(winner.source_priority())||
+ if crate::original_training_descriptors::owned_source_move_priority(&a.source_move_perks,winner.source_name())!=Some(winner.source_priority())||
     !lib.db.clips.contains_key(clip)||
     crate::original_regular_transition::spec(winner.source_name(),clip).is_none()||
     !crate::combat_timing::may_change_free_move(a,action){return None}
+ // The physical perk projection must still identify this exact candidate.
+ // Unknown or duplicate source declarations cannot authorize a cursor.
+ let name=winner.source_name();
+ let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else{return None};
+ if row.attrs.as_ref()?.get("FileName")?.strip_suffix(".bytes")?!=clip{return None}
+ let mut target=a.clone();
+ if action==a.anim.action{target.anim.set(Move::Idle);}
+ target.anim.set(action);
+ if target.clip()!=clip||physics::source_move(&target)!=Some(name){return None}
+ let entry=source_ordinary_entry_for_order(a,&mut target,lib,name,clip,b,round,row.order)?;
+ if entry.is_none()&&!a.anim.action.free()&&!source_other_advanced_interruptible(a,action){return None}
+ c.native_selected_attack_entry=Some((action,entry));
+ c.native_selected_ordinary_attack=Some(action);
  Some(action)
 }
 /// Final runtime admission for an already uniquely selected Sweep.
@@ -6301,7 +6313,7 @@ fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_
    SourceJointAttack::Mapped(action,order)=>if a.weapon.armed(){
     source_live_mapped_weapon_action_at(c,a,lib,i,action,order,b,round_is_fight)
    }else{source_live_ordinary_attack_at(c,a,lib,i,action,order,b,round_is_fight)},
-   SourceJointAttack::Perk(perk)=>source_player_other_advanced(c,a,lib,Some((i,perk))),
+   SourceJointAttack::Perk(perk)=>source_player_other_advanced(c,a,lib,Some((i,perk)),b,round_is_fight),
    SourceJointAttack::Down(DoubleSweep)=>source_player_double_sweep_selected(c,a,lib,true),
    SourceJointAttack::Down(Sweep)=>source_player_sweep(c,a,b,round_is_fight,lib,true),
    SourceJointAttack::Down(LowKick)=>source_player_low_kick(c,a,lib,true),
@@ -6819,7 +6831,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  // through the old family order or held-button projection.
  if live&&source_joint_owns_batch(c,a.facing as i32)&&
   source_joint_attack_maxima(c,a.facing as i32).is_some_and(|v|v.len()>1){return Move::Idle}
- if let Some(action)=source_player_other_advanced(c,a,lib,None){return action}
+ if let Some(action)=source_player_other_advanced(c,a,lib,None,b,round_is_fight){return action}
  let desired=c.action(a.facing);
  // A live straight-down kick belongs to the five-row native selector.
  // Do not turn a rejected, unresolved or not-yet-migrated winner into
@@ -9152,7 +9164,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      let action=player_control_action(&mut c,&a,Some(&b),Some(true),&lib);
      assert_eq!(action==Move::ElbowStrike,expected,"facing {sign}, locks {blocked}");
      if expected{
-      let mut probe=a.clone();animate(&mut probe,action,&lib);
+      let mut probe=a.clone();
+      let entry=c.native_selected_attack_entry.take().expect("selected perk entry");
+      assert_eq!(entry.0,action);
+      animate_with_transition_context(&mut probe,action,&lib,None,true,Some(entry));
       assert_eq!(probe.anim.action,Move::ElbowStrike);
       assert_eq!(probe.clip(),"elbow_strike");
      }
@@ -9210,8 +9225,11 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     c.native_advanced_events.push(event);
     assert_eq!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),action);
     assert!(c.native_advanced_events.is_empty());
+    let entry=c.native_selected_attack_entry.take().expect("exact perk transition handoff");
+    assert_eq!(entry.0,action);
+    animate_with_transition_context(&mut a,action,&lib,None,true,Some(entry));
     assert_ne!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),action);
-    animate(&mut a,action,&lib);
+    assert!(c.native_selected_attack_entry.is_none(),"held perk input retained a stale transition");
     assert_eq!(a.anim.action,action);
     assert_eq!(a.clip(),clip);
     assert_eq!(physics::source_move(&a),Some(winner.source_name()));
