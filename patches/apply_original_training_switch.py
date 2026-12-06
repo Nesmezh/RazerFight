@@ -11,8 +11,8 @@ from apply_original_training_home import rep
 from original_training_toggle import write as write_toggle
 
 def core(s):
- s=rep(s,"pub training_immortal:bool,","pub training_immortal:bool,pub training_move_perks:Vec<String>,pub source_move_perks:Vec<String>,pub source_skeleton_compatible:Option<bool>,")
- s=rep(s,"training_immortal:false,","training_immortal:false,training_move_perks:vec![],source_move_perks:vec![],source_skeleton_compatible:None,")
+ s=rep(s,"pub training_immortal:bool,","pub training_immortal:bool,pub training_move_perks:Vec<String>,pub source_move_perks:Vec<String>,pub source_skeleton_compatible:Option<bool>,pub source_lock_skeleton:Option<(String,String,Option<String>)>,")
+ s=rep(s,"training_immortal:false,","training_immortal:false,training_move_perks:vec![],source_move_perks:vec![],source_skeleton_compatible:None,source_lock_skeleton:None,")
  s=rep(s,"pub home_player_active:bool,","pub home_player_active:bool,pub home_target:crate::original_training_tick::HomeTarget,pub home_toggle_requested:bool,pub home_last_weapon:String,pub home_equipment_rng:Option<crate::original_training_tick::NativeTrainingRng>,")
  s=rep(s,"home_player_active:false,","home_player_active:false,home_target:Default::default(),home_toggle_requested:false,home_last_weapon:String::new(),home_equipment_rng:None,")
  start=" if session.screen==crate::campaign::Screen::Home{\n"
@@ -1651,10 +1651,14 @@ impl Profile{
  }
  /// Source item type and subtype, not the presence of a rendered mesh.
  /// Unknown or absent slot remains None.
- pub(crate) fn source_skeleton_compatible(&self,c:&Content)->Option<bool>{
+ pub(crate) fn source_lock_skeleton(&self,c:&Content)->Option<(String,String,Option<String>)>{
   let id=self.equipped.get("Skeleton").or_else(||c.profile.equipped.get("Skeleton"))?;
   let item=c.item(id)?;
-  Some(item.kind=="Skeleton"&&item.attrs.get("SubType").map(String::as_str)==Some("Skeleton"))
+  Some((id.clone(),item.kind.clone(),item.attrs.get("SubType").cloned()))
+ }
+ pub(crate) fn source_skeleton_compatible(&self,c:&Content)->Option<bool>{
+  let (_,kind,subtype)=self.source_lock_skeleton(c)?;
+  Some(kind=="Skeleton"&&subtype.as_deref()==Some("Skeleton"))
  }
  pub(crate) fn acquired_inventory_ids(&self,c:&Content)->Vec<String>{
   let mut order=self.acquired_order.clone();
@@ -1803,7 +1807,7 @@ pub(crate) fn prepare_home_round(s:&mut Session,p:&Profile,c:&Content,f:&mut Fig
 }
 fn round_impl(s:&mut Session,p:&Profile,c:&Content,f:&mut Fight,controls:&mut Controls,initialize_actors:bool){""")
  s=rep(s,"for a in &mut f.actors{crate::enchant::init_round(a);crate::damage::start(a); }",
-       "f.actors[0].source_move_perks=p.verified_source_move_perks();f.actors[0].source_skeleton_compatible=p.source_skeleton_compatible(c);if initialize_actors{for a in &mut f.actors{crate::enchant::init_round(a);crate::damage::start(a);}}")
+       "f.actors[0].source_move_perks=p.verified_source_move_perks();f.actors[0].source_skeleton_compatible=p.source_skeleton_compatible(c);f.actors[0].source_lock_skeleton=p.source_lock_skeleton(c);if initialize_actors{for a in &mut f.actors{crate::enchant::init_round(a);crate::damage::start(a);}}")
  # Native toggle 0x31db134 writes Disciple before requesting scene 3.
  # Preserve selection through the existing round reconstruction. This is
  # only session lifetime: persistent profile storage is not yet bound.
@@ -1825,6 +1829,7 @@ mod home_target_lifetime_tests{
   assert_eq!(f.actors[0].source_move_perks,["PERK_DOUBLE_SWEEP"]);
   assert!(f.actors[1].source_move_perks.is_empty());
   assert_eq!(f.actors[0].source_skeleton_compatible,profile.source_skeleton_compatible(&content));
+   assert_eq!(f.actors[0].source_lock_skeleton,profile.source_lock_skeleton(&content));
   prepare_home_round(&mut session,&profile,&content,&mut f,&mut controls);
   assert_eq!(f.actors[0].source_move_perks,["PERK_DOUBLE_SWEEP"]);
   assert!(f.actors[1].source_move_perks.is_empty());
@@ -4131,13 +4136,18 @@ fn weapon_lock_condition(node:&WeaponXmlNode,a:&Actor)->Option<bool>{
    let kind=node.attrs.get("Type").map(String::as_str).filter(|v|!v.is_empty());
    let name=node.attrs.get("Name").map(String::as_str).filter(|v|!v.is_empty());
    let subtype=node.attrs.get("SubType").map(String::as_str).filter(|v|!v.is_empty());
-   if kind==Some("Skeleton"){
+   // A legacy compatibility flag is sufficient only for this exact
+   // predicate. Full source identity supports Name and other subtypes.
+   if kind==Some("Skeleton")&&a.source_lock_skeleton.is_none(){
     return if name.is_none()&&subtype==Some("Skeleton"){a.source_skeleton_compatible}else{None};
    }
    // Only already bound equipment identities are available here.
    // Native context +0x20 is a list; we cannot infer that it contains
    // just these slots or that its absence proves a negative.
    let mut items=Vec::new();
+   if let Some((id,item_kind,item_subtype))=&a.source_lock_skeleton{
+    items.push((Some(item_kind.as_str()),item_subtype.as_deref(),Some(id.as_str())));
+   }
    for (slot,id) in weapon_bound_item_slots(a){
     if kind.is_some_and(|v|v!=slot){continue}
     let Some(id)=id.filter(|v|!v.is_empty())else{continue};
@@ -5189,6 +5199,18 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_eq!(weapon_registration_locks_probe(&[node(name,"1")],&|n|weapon_screen_lock_probe(n,Some(0))),Some(false));
    assert_eq!(weapon_registration_locks_probe(&[node(name,"1")],&|n|weapon_screen_lock_probe(n,None)),None);
   }
+ }
+ #[test]fn weapon_lock_skeleton_uses_exact_source_identity_and_subtype(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let node=|attrs:serde_json::Value|serde_json::from_value::<WeaponXmlNode>(serde_json::json!({"tag":"Item","attrs":attrs,"children":[]})).unwrap();
+  let named=node(serde_json::json!({"Type":"Skeleton","Name":"source_fixture","SubType":"SkeletonMagic"}));
+  assert_eq!(weapon_lock_condition(&named,&a),None);
+  a.source_lock_skeleton=Some(("source_fixture".into(),"Skeleton".into(),Some("SkeletonMagic".into())));
+  assert_eq!(weapon_lock_condition(&named,&a),Some(true));
+  assert_eq!(weapon_lock_condition(&node(serde_json::json!({"Name":"source_fixture"})),&a),Some(true));
+  assert_eq!(weapon_lock_condition(&node(serde_json::json!({"Type":"Skeleton","Name":"other"})),&a),None);
+  a.source_lock_skeleton=None;
+  assert_eq!(weapon_lock_condition(&named,&a),None);
  }
  #[test]fn weapon_lock_bound_slots_preserve_exact_magic_and_ranged_ids(){
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
