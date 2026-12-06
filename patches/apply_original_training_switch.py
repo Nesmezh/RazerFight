@@ -2068,6 +2068,10 @@ def flip_input(s):
       let scale=Vec2::new(w.width(),w.height());
       if scale.min_element()>0.{
         let rect=profile.control_layout.rect_for(Id::Joystick,scale.x/scale.y);
+        // Reconcile unreported releases before new fingers are replayed.
+        // Otherwise a stale owner of the same button masks the new Tap.
+        let active:Vec<_>=touches.iter().map(|t|t.id()).collect();
+        reconcile_missing_combat_releases(&mut c,&mut raw_combat_capture,&active,&raw_touch_events,window,keyboard_combat,&mut combat_events);
         raw_capture=replay_raw_physical_lifecycle(&mut c,&raw_touch_events,window,
           RawStickCapture{owner:previous_touch,offset:previous_offset,sector:previous_sector,position:previous_position},
           scale,rect,|p|profile.control_layout.pick_for(p,scale.x/scale.y)
@@ -2083,6 +2087,12 @@ def flip_input(s):
         raw=RawStickCapture::default();
       }
       raw_combat_capture.retain(|id,_|touches.iter().any(|t|t.id()==*id));
+      // A raw callback for the stick must not erase a sampled button
+      // whose OS start callback was missing. Do not replay observed IDs.
+      for (&id,&control) in &c.touch_targets{
+        if combat_slot(control).is_some()&&touches.iter().any(|t|t.id()==id)&&
+           !raw_touch_events.iter().any(|e|e.id==id){raw_combat_capture.entry(id).or_insert(control);}
+      }
       c.touch_targets.retain(|_,id|*id!=Id::Joystick&&combat_slot(*id).is_none());
       c.touch_targets.extend(raw_combat_capture.iter().map(|(id,control)|(*id,*control)));
       if let Some(id)=raw.owner{c.touch_targets.insert(id,Id::Joystick);}
@@ -2473,6 +2483,14 @@ fn replay_raw_combat_capture(c:&mut Controls,capture:&CombatTouchCapture,
  retain_source_advanced_events(c,&events);out.extend(events);
  c.punch=down[0];c.kick=down[1];
 }
+/// Reconcile only missing release callbacks. An ID with chronological
+/// raw evidence remains owned until its actual End/Cancel/Start event.
+fn reconcile_missing_combat_releases(c:&mut Controls,capture:&mut CombatTouchCapture,active:&[u64],
+ events:&[bevy::input::touch::TouchInput],window:Entity,keyboard:[bool;4],out:&mut Vec<crate::original_key_buffer::KeyEvent>){
+ let count=capture.len();
+ capture.retain(|id,_|active.contains(id)||events.iter().any(|e|e.window==window&&e.id==*id));
+ if capture.len()!=count{replay_raw_combat_capture(c,capture,keyboard,out);}
+}
 fn replay_raw_physical_lifecycle(c:&mut Controls,events:&[bevy::input::touch::TouchInput],
  window:Entity,mut capture:RawStickCapture,scale:Vec2,rect:[f32;4],
  pick:impl Fn(Vec2)->Option<crate::control_layout::ControlId>,facing:f32,gatekeeper:bool,
@@ -2722,6 +2740,31 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   c.suspend_host_round_capture();
   c.resolve_fixed_tick_throw(1.,true);
   assert!(!c.grab&&c.grab_direction.is_none());
+ }
+ #[test]fn rapid_taps_and_missing_release_are_reconciled_for_all_four_buttons(){
+  use bevy::input::touch::{TouchInput,TouchPhase};
+  use crate::control_layout::ControlId as Id;
+  use crate::original_key_buffer::KeyEventKind;
+  let window=Entity::from_raw(1);
+  let sample=|id,phase|TouchInput{id,window,phase,position:Vec2::new(95.,10.),force:None};
+  for (slot,button) in [Id::Punch,Id::Kick,Id::Ranged,Id::Magic].into_iter().enumerate(){
+   let key=9+slot as u8;
+   let mut c=Controls::default();let mut buttons=CombatTouchCapture::new();let mut combat=vec![];
+   let _=replay_raw_physical_lifecycle(&mut c,&[sample(10,TouchPhase::Started)],window,RawStickCapture::default(),
+    Vec2::splat(100.),[0.,0.,1.,1.],|_|Some(button),1.,false,&mut buttons,[false;4],&mut combat);
+   // Finger 10 vanished without its End event. New finger 11 taps
+   // before the next fixed tick, then the same ID is used again.
+   let events=[sample(11,TouchPhase::Started),sample(11,TouchPhase::Ended),sample(11,TouchPhase::Started),sample(11,TouchPhase::Canceled)];
+   reconcile_missing_combat_releases(&mut c,&mut buttons,&[],&events,window,[false;4],&mut combat);
+   let _=replay_raw_physical_lifecycle(&mut c,&events,window,RawStickCapture::default(),
+    Vec2::splat(100.),[0.,0.,1.,1.],|_|Some(button),1.,false,&mut buttons,[false;4],&mut combat);
+   let presses:Vec<_>=combat.iter().filter(|e|e.kind==KeyEventKind::Pressed).collect();
+   assert_eq!(presses.len(),3,"button {key}");
+   assert!(presses.iter().all(|e|e.key==key));
+   assert!(presses[1].snapshot.has_double_recent(key));
+   assert!(buttons.is_empty()&&!c.stick_history.is_pressed(key));
+   assert!(feed_combat_history(&mut c,[false;4]).is_empty());
+  }
  }
  #[test]fn raw_combat_and_stick_edges_keep_actual_touch_order(){
   use bevy::input::touch::{TouchInput,TouchPhase};
@@ -7323,7 +7366,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  // Preserve each event's candidate set separately, including unresolved
  // context, instead of selecting among incomplete competing move families.
  refresh_player_advanced_candidates(c,a,b,round_is_fight,Some(lib));
- if source_plain_down_tap(c){c.roll_tap=None;c.wall_tap=None;c.native_dash_retry=None;}
+ if source_plain_down_tap(c){let _=c.roll_tap.take();c.wall_tap=None;c.native_dash_retry=None;}
  let live=b.is_some()&&round_is_fight==Some(true);
  // Resolve and consume the physical batch once, including rejected
  // or lower-priority contenders. Never run the ownership pass twice.
@@ -12659,21 +12702,27 @@ def smooth_stance_physics(s):
  s=rep(s,"let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);",
        "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid,a.motion.sampled_action);let stance_origin=Vec2::new(a.x,a.motion.elevation);")
  s=rep(s,"if regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}",
-       r'''let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
+       r'''let turning=state.kinematic.is_some()&&state.facing!=a.facing&&matches!(state.facing,1.0|-1.0)&&matches!(a.facing,1.0|-1.0)&&action.free();
+ let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
  if regular.is_some(){state.blend=None;}
+ else if turning {
+  // Facing is immediately available to gameplay, but the skeleton turns
+  // from its consumed pose instead of snapping to the mirrored pose.
+  state.blend=Some(Blend::new(old,velocity,turn_handoff_ticks(authored_mid),false,0.));
+ }
  else if entering_stance {
   // Seed the already consumed world pose, never an old animation's nominal
   // final frame. Root motion, collisions and action selection keep ticking.
   state.blend=state.kinematic.is_some().then(||Blend::new(old,velocity,stance_ticks,false,0.));
- }else if changed&&action!=Move::Idle{
+ }else if changed&&action!=Move::Idle&&!(state.clip==clip&&state.sampled_action==Some(action)&&state.sampled_source==source&&state.facing==a.facing&&state.blend.as_ref().is_some_and(|b|!b.recovery)){
   state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};
  }
  // A loop wrap inside the same stance is not a new handoff.''')
  s=rep(s,"let mut p=target;",r'''// Keep the stored source pose in the moving actor's coordinate frame.
  // External separation, push and elevation corrections must translate both
  // endpoints, otherwise blending pulls the model back toward its old X/Y.
- if action==Move::Idle{
-  let origin=if entering_stance{stance_origin}else{Vec2::new(state.anchor_x,state.anchor_y)};
+ if action==Move::Idle||action.free(){
+  let origin=if entering_stance||turning{stance_origin}else{Vec2::new(state.anchor_x,state.anchor_y)};
   let delta=Vec2::new(a.x,state.elevation)-origin;
   if let Some(blend)=state.blend.as_mut().filter(|b|!b.recovery){
    translate_stance_seed(blend,delta);
@@ -12689,6 +12738,10 @@ fn stance_handoff_ticks(midframes:Option<u32>,previous:Option<Move>)->u32{
  let interval=midframes.and_then(|m|crate::original_animation_playback::interval_ticks(m,1));
  let dash=previous.is_some_and(|m|m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100));
  if dash{interval.unwrap_or(5).clamp(4,5)}else{interval.unwrap_or(6).max(6)}
+}
+/// Host free-stance turn bridge; preserve authored longer durations.
+fn turn_handoff_ticks(midframes:Option<u32>)->u32{
+ midframes.and_then(|m|crate::original_animation_playback::interval_ticks(m,1)).unwrap_or(8).max(8)
 }
 fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
  let delta=delta.extend(0.);
@@ -12707,6 +12760,28 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
    assert_eq!(stance_handoff_ticks(Some(0),Some(action)),4);
    assert_eq!(stance_handoff_ticks(Some(12),Some(action)),5);
    assert_eq!(stance_handoff_ticks(None,Some(action)),5);
+  }
+ }
+ #[test]fn turn_handoff_starts_at_consumed_pose_in_both_directions(){
+  use crate::assets::ClipDb;
+  use crate::inventory::Weapon;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   let mut a=Actor::new(0.,facing,Weapon::Fists);
+   advance(&mut a,true,&lib);capture(&mut a,&lib);
+   let old=current_world(&a,&lib);let start=Vec2::new(a.x,a.motion.elevation);
+   a.facing=-facing;
+   advance(&mut a,true,&lib);capture(&mut a,&lib);
+   let blend=a.motion.blend.as_ref().expect("mirroring idle must blend");
+   let shift=(Vec2::new(a.x,a.motion.elevation)-start).extend(0.);
+   for i in 0..crate::transition::N{assert!(blend.from[i].distance(old[i]+shift)<0.001);}
+   assert!(blend.duration>=8);assert_eq!(blend.elapsed,1);
+   let duration=blend.duration;
+   for _ in 1..duration{advance(&mut a,true,&lib);capture(&mut a,&lib);}
+   assert!(a.motion.blend.is_none());assert_eq!(a.facing,-facing);
+   assert!(current_world(&a,&lib).iter().all(|p|p.is_finite()));
   }
  }
  #[test]fn stance_seed_translation_preserves_relative_pose_and_blend_progress(){
