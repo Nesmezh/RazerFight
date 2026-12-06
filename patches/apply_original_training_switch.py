@@ -1889,7 +1889,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:Vec<crate::original_key_buffer::KeyEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
@@ -1994,12 +1994,37 @@ fn source_directional_move(event:&crate::original_key_buffer::KeyEvent,facing:i3
    Upper=>Move::Upper,Low=>Move::Low,Spin=>Move::Spin,Heavy=>Move::Heavy,FrontKick=>Move::Kick,
  })
 }
-/// Only Pressed Punch/Kick can start the five recovered XML candidates.
+/// Physical subset of the native main event queue (+0x30).
+/// The physical dispatcher (audit 47587656647) invokes distinct actor
+/// delegates. The normal selector producer uses event codes 2 and 3;
+/// neither uses the alternative flag or the deferred IntervalEnd queue.
+/// Keep the port's owned event-time snapshot until the native condition
+/// context is fully restored; it is not the native descriptor payload.
+#[derive(Clone,Debug)]
+pub(crate) struct NativePhysicalSelectorEvent{
+ pub(crate) route:crate::original_key_buffer::NativeEventRoute,
+ pub(crate) edge:crate::original_key_buffer::KeyEvent,
+}
+#[derive(Clone,Debug,Default)]
+pub(crate) struct NativePhysicalEventQueue{
+ main:Vec<NativePhysicalSelectorEvent>,
+}
+impl NativePhysicalEventQueue{
+ pub(crate) fn push(&mut self,edge:crate::original_key_buffer::KeyEvent){
+  use crate::original_key_buffer::{KeyEventKind,NativeEventProducerPath};
+  let path=match edge.kind{
+   KeyEventKind::Pressed=>NativeEventProducerPath::KeyPressedDefault,
+   KeyEventKind::Released=>NativeEventProducerPath::KeyReleased,
+  };
+  self.main.push(NativePhysicalSelectorEvent{route:path.route(),edge});
+ }
+ pub(crate) fn clear(&mut self){self.main.clear();}
+ #[cfg(test)] pub(crate) fn is_empty(&self)->bool{self.main.is_empty()}
+ #[cfg(test)] pub(crate) fn pending(&self)->&[NativePhysicalSelectorEvent]{&self.main}
+ pub(crate) fn take_main(&mut self)->Vec<NativePhysicalSelectorEvent>{std::mem::take(&mut self.main)}
+}
 pub(crate) fn retain_source_advanced_events(c:&mut Controls,events:&[crate::original_key_buffer::KeyEvent]){
- // Native physical dispatch registers distinct press and release handlers
- // (audit 47587656647). Keep both edges, including directional keys, until
- // the fixed-tick consumer. Do not equate release with an attack press.
- c.native_advanced_events.extend(events.iter().cloned());
+ for event in events{c.native_advanced_events.push(event.clone());}
 }
 /// Feed physical combat-button edges into the same history as Stick.
 fn feed_combat_history(c:&mut Controls,down:[bool;4])->Vec<crate::original_key_buffer::KeyEvent>{
@@ -3115,15 +3140,19 @@ def horizontal_dash_core(s):
 /// Only the narrow DoubleSweep bridge below admits an animation; the
 /// global native selector and inherited membership remain separate work.
 fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>){
- let events=std::mem::take(&mut c.native_advanced_events);
- // Until the full KeyReleased and directional candidate tables are
- // connected, preserve the proven Punch/Kick admission scope here.
- // Other physical edges reach this tick but do not enter this subset.
- use crate::original_key_buffer::KeyEventKind;
- c.native_advanced_candidates=events.into_iter().filter(|event|
-  event.kind==KeyEventKind::Pressed&&matches!(event.key,9|10)).map(|event|{
-  let candidates=source_player_advanced_candidates(&event,a,b,round_is_fight);
-  (event,candidates)
+ let events=c.native_advanced_events.take_main();
+ // Dispatch by selector event code, not the physical buffer enum.
+ // KeyReleased has a distinct route; its move table is not restored.
+ // Preserve the currently verified Punch/Kick candidate subset.
+ c.native_advanced_candidates=events.into_iter().filter_map(|event|{
+  match event.route.code{
+   2 if !event.route.event_flag&&matches!(event.edge.key,9|10)=>{
+    let candidates=source_player_advanced_candidates(&event.edge,a,b,round_is_fight);
+    Some((event.edge,candidates))
+   },
+   3=>None,
+   _=>None,
+  }
  }).collect();
 }
 /// Rank recovered candidates without manufacturing a tie-break. Repeated
@@ -3454,7 +3483,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let direction=KeyEvent{kind:KeyEventKind::Pressed,key:5,snapshot:Snapshot{recent:vec![5],..Default::default()}};
   crate::input::retain_source_advanced_events(&mut c,&[direction.clone(),first.clone(),released.clone()]);
   crate::input::retain_source_advanced_events(&mut c,&[second.clone()]);
-  assert_eq!(c.native_advanced_events,[direction,first.clone(),released,second.clone()]);
+  let pending=c.native_advanced_events.pending();
+  assert_eq!(pending.iter().map(|e|e.edge.clone()).collect::<Vec<_>>(),vec![direction,first.clone(),released,second.clone()]);
+  assert_eq!(pending.iter().map(|e|e.route.code).collect::<Vec<_>>(),vec![2,2,3,2]);
+  assert!(pending.iter().all(|e|!e.route.event_flag&&!e.route.interval_end_queue));
   refresh_player_advanced_candidates(&mut c,&a,None,None);
   assert!(c.native_advanced_events.is_empty());
   assert_eq!(c.native_advanced_candidates,vec![(first,None),(second,None)]);
