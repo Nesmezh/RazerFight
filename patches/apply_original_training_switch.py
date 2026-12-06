@@ -5898,7 +5898,7 @@ fn source_armed_entry(a:&Actor,desired:Move,lib:&Library)->Option<Option<crate::
  source_armed_entry_with_context(a,desired,lib,None,None)
 }
 fn source_armed_entry_with_context(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>)->Option<Option<crate::combat_timing::Window>>{
- source_armed_entry_for_order(a,desired,lib,b,round,None)
+ source_armed_entry_for_order(a,desired,lib,b,round,None,false)
 }
 fn source_weapon_transition_action(desired:Move)->bool{
  matches!(desired,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)
@@ -5921,7 +5921,20 @@ fn source_unshifted_attack_entry_allowed(a:&Actor,desired:Move)->bool{
  let locks=state.as_ref().map(|state|(state.uninterrupt,state.semi_uninterrupt,state.tags.contains(&"Physical")));
  source_weapon_entry_allowed(a.anim.action.free(),desired==a.anim.action,locks,false)
 }
-fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>,order:Option<usize>)->Option<Option<crate::combat_timing::Window>>{
+/// An unlocked repeat needs either an authored transition or the
+/// fully admitted exact animated XML row for a fresh physical press.
+/// A compatibility request, unresolved registration, or unknown
+/// sampled interval cannot manufacture that authorization.
+fn source_selected_weapon_regular_repeat(selected:bool,regular:bool,repeated:bool,locks:Option<(bool,bool,bool)>)->bool{
+ selected&&regular&&repeated&&locks==Some((false,false,false))
+}
+fn source_selected_animated_probe(probe:&SourceWeaponTemplateProbe,order:usize)->bool{
+ probe.direct_order==order&&probe.no_animation==Some(false)&&probe.priority.is_some()&&
+ probe.registration_admission==Some(true)&&probe.registration_event_membership==Some(true)&&
+ probe.merged_conditions==Some(true)&&probe.merged_key_event==Some(true)&&
+ probe.merged_blocks.is_some()&&probe.unresolved_templates.is_empty()
+}
+fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>,order:Option<usize>,selected:bool)->Option<Option<crate::combat_timing::Window>>{
  if !a.weapon.armed()||!(a.anim.action.attack()||a.anim.action.free())||
   !source_weapon_transition_action(desired)||
   a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return None}
@@ -5941,8 +5954,16 @@ fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Act
   physics::attacks(&target).is_empty()||crate::combat_timing::window(&target,lib).is_none(){return None}
  let spec=crate::original_regular_transition::spec(&name,clip)?;
  let entry=source_weapon_transition_entry_for_order(source_weapon_template_table(),a,&name,clip,b,round,Some(lib),order)?;
- // A same-action restart requires explicit authored evidence. A plain
- // unlocked tail does not itself prove that this attack can restart.
+ // An exact selected regular declaration has already passed its
+ // merged Conditions, Keys, registration and event membership.
+ // Use its normal first frame rather than inventing a FrameShift.
+ if entry.is_none()&&source_selected_weapon_regular_repeat(
+  selected&&order.is_some()&&round==Some(true)&&b.is_some(),
+  source_ordinary_regular_target(source_weapon_template_table(),&name,clip),repeated,locks){
+  let w=crate::combat_timing::window(&target,lib)?;
+  target.anim.begin_source(w);
+  return physics::weapon_shift_ready(&target,lib).then_some(Some(w))
+ }
  if !source_weapon_entry_allowed(a.anim.action.free(),repeated,locks,entry.is_some()){return None}
  let Some(entry)=entry else{return Some(None)};
  let old=if entry.relative{Some(physics::axe_kick_shift_source_frame(a)?)}else{None};
@@ -5974,16 +5995,19 @@ fn source_live_mapped_weapon_action_at(c:&mut Controls,a:&Actor,lib:&Library,i:u
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
   (c.double&&c.native_punch_sequence.is_none())||action==Move::Idle{return None}
- let (_,rows,_)=c.native_weapon_priority_candidates.get(i)?;
+ let (event,rows,_)=c.native_weapon_priority_candidates.get(i)?;
  let name=source_weapon_motion_name(a,action)?;
  let declared=source_weapon_template_table().moves.get(&name)?.iter().any(|r|r.order==order);
  if !declared||!rows.iter().any(|(m,_,probes)|*m==action&&probes.as_ref().is_some_and(|p|p.iter().any(|r|r.direct_order==order))){return None}
+ let selected=event.kind==crate::original_key_buffer::KeyEventKind::Pressed&&matches!(event.key,9|10)&&
+  rows.iter().any(|(m,_,probes)|*m==action&&probes.as_ref().is_some_and(|p|
+   p.iter().any(|r|source_selected_animated_probe(r,order))));
  if !crate::combat_timing::may_change_free_move(a,action){return None}
  crate::equipment::motion(a,action)?;
  // Resolve after the exact declaration wins. An outer Some preserves a
  // verified unshifted entry as well as a shifted one; None means no handoff.
  let entry=if source_weapon_transition_action(action)||!a.anim.action.free(){
-  source_armed_entry_for_order(a,action,lib,b,round,Some(order))?
+  source_armed_entry_for_order(a,action,lib,b,round,Some(order),selected)?
  }else{None};
  c.native_selected_attack_entry=Some((action,entry));
  Some(action)
@@ -9170,6 +9194,23 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    }
   }
  }
+ #[test]fn selected_weapon_regular_repeat_requires_exact_admission_and_unlocked_state(){
+  for selected in [false,true]{
+   for regular in [false,true]{
+    for repeated in [false,true]{
+     for uninterrupt in [false,true]{
+      for semi in [false,true]{
+       for physical in [false,true]{
+        assert_eq!(source_selected_weapon_regular_repeat(selected,regular,repeated,Some((uninterrupt,semi,physical))),
+         selected&&regular&&repeated&&!uninterrupt&&!semi&&!physical);
+       }
+      }
+     }
+     assert!(!source_selected_weapon_regular_repeat(selected,regular,repeated,None));
+    }
+   }
+  }
+ }
  #[test]fn repeated_weapon_entry_cannot_restart_without_authored_window(){
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   a.anim.set(Move::Punch);
@@ -9190,6 +9231,14 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    merged_key_event:Some(true),inheritance_pending:true,
   };
   let yes=Some(true);let no=Some(false);
+  assert!(source_selected_animated_probe(&probe(1,100,yes,yes,yes,false),1));
+  assert!(!source_selected_animated_probe(&probe(1,100,yes,yes,yes,false),2));
+  assert!(!source_selected_animated_probe(&probe(1,100,None,yes,yes,false),1));
+  assert!(!source_selected_animated_probe(&probe(1,100,yes,no,yes,false),1));
+  assert!(!source_selected_animated_probe(&probe(1,100,yes,yes,no,false),1));
+  assert!(!source_selected_animated_probe(&probe(1,100,yes,yes,yes,true),1));
+  let mut unknown_keys=probe(1,100,yes,yes,yes,false);unknown_keys.merged_key_event=None;
+  assert!(!source_selected_animated_probe(&unknown_keys,1));
   let rows=|p,q|vec![(Move::Heavy,None,Some(vec![p])),(Move::Double,None,Some(vec![q]))];
   let select=|p,q|source_mapped_weapon_selection(&rows(p,q),Move::Heavy);
   let rejected=rows(probe(1,100,no,yes,yes,false),probe(2,120,None,yes,yes,false));
