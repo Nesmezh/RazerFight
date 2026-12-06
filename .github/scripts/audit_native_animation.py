@@ -178,6 +178,48 @@ def main():
     (out/"full_clock_evidence.json").write_text(json.dumps(full,indent=2,ensure_ascii=False))
     print("FULL CLOCK EVIDENCE:",json.dumps({"verified_regions":len(verified),"midframes_records":len(rows),"midframes_values":dict(mid_counts),"selector_count":len(selectors),"selector_values":dict(collections.Counter(x["attribute"]+"="+x["value"] for x in selectors)),"caller_candidates":len(caller_candidates),"direct_callees":len(direct_callees),"metadata_fields":selector_fields[:30]},ensure_ascii=False))
 
+    # Direction is an actor/movement event, not merely the mirrored pose.
+    # Record exact declarations and inherited template/event producers.
+    turn_rows=[]
+    for parent in root.iter():
+        for element in parent:
+            name=element.get("Name",element.get("name",""))
+            template=element.get("Template","").split("|")
+            if (name in ("ChangeDirection","SetDirection","SetDirectionIdleStance","IdleStance") or
+                name.startswith("SetDirection") or
+                "ChangeDirection" in template or "SetDirectionIdleStance" in template or
+                element.tag in ("ChangeDirection","SetDirection")):
+                turn_rows.append({"parent":parent.tag,"name":name,"xml":ET.tostring(element,encoding="unicode")})
+    turn_regions=[
+        (0x34804d4,0x168,"44e52a2c1053eed2f347727387c67a50c8d6959b527fdf8abfccee654ec6b7e5"),
+        (0x347eb98,0x2b8,"2ed5853e1b1141ce628dbe32fb62bdbe43a41dfb92ea15afc29a882e75778dec"),
+        (0x347e334,0x5e8,"01315adb7901943f79075a82f92a936c02d936e330492f659541b5e26439cba4"),
+    ]
+    turn_regions.append(next(row for row in clock_regions if row[0]==0x348199c))
+    for a,n,h in turn_regions:
+        assert hashlib.sha256(region(a,n)).hexdigest()==h,hex(a)
+    direction_methods=[a for a,items in methods.items() if any(
+        re.search(r"ChangeDirection|SetDirection|Facing|DirectionChanged",m["name"],re.I) for m in items)]
+    turn_targets={a for a,_,_ in turn_regions}
+    incoming_turn=scan_calls(data,segments,turn_targets)
+    turn_callers={a for pcs in incoming_turn.values() for pc in pcs if (a:=owner_at(pc)) is not None}
+    turn_candidates=list(dict.fromkeys(sorted(turn_targets)+sorted(turn_callers)+sorted(direction_methods)))[:100]
+    with (out/"native_turn_disassembly.txt").open("w") as f:
+        for a in turn_candidates:
+            seg_end=next(va+sz for _,va,sz in segments if va<=a<va+sz)
+            i=bisect.bisect_right(starts,a)
+            end=min(starts[i] if i<len(starts) else seg_end,seg_end,a+0x2000)
+            f.write("\n=== "+hex(a)+" "+json.dumps(methods.get(a,[]))+" ===\n")
+            f.write(subprocess.run([objdump,"-d","--start-address="+hex(a),"--stop-address="+hex(end),str(native)],capture_output=True,text=True,check=True).stdout)
+    turn_report={"native_sha256":expected,"xml_sha256":hashlib.sha256(xml).hexdigest(),
+                 "rows":turn_rows,"direct_incoming":edges(incoming_turn),
+                 "named_direction_methods":[{"address":hex(a),"methods":methods[a]} for a in direction_methods],
+                 "scope":"verified original entry and reflection functions; candidate callers do not prove actor turn-event ordering"}
+    (out/"native_turn_dispatch.json").write_text(json.dumps(turn_report,indent=2,ensure_ascii=False))
+    for row in turn_rows:
+        if row["name"] in ("ChangeDirection","SetDirection","SetDirectionIdleStance","IdleStance") or row["name"].startswith("SetDirection"):
+            print("RF_TURN_DISPATCH_XML",json.dumps(row,ensure_ascii=False))
+    print("RF_TURN_DISPATCH_CALLERS",json.dumps(edges(incoming_turn),ensure_ascii=False))
     fields=[line.strip() for line in dump.read_text(encoding="utf-8-sig").splitlines() if re.search(r"MidFrames|FirstFrame|EndFrame",line,re.I)][:300]
     report={"native_sha256":hashlib.sha256(data).hexdigest(),"executable_methods":len(methods),
       "anchors":{k:[{"va":hex(a),"methods":methods[a]} for a in aa] for k,aa in anchors.items()},
