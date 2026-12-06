@@ -3962,12 +3962,17 @@ def horizontal_dash_core(s):
  # pair must not suppress the ordinary selector; a started pair owns the tick.
  s=rep(s,"let _=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);",
        "paired_throw_started=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);")
+ # Titan used to start after ordinary animation selection. Move actual
+ # pair admission to the same point as ordinary throws, before the selector.
+ titan_dispatch="if let Some(i)=grab{if crate::boss191::titan(&ff.actors[i]){crate::boss191::start_titan(ff,i,if i==0{grab_direction}else{None},i==0,i+1);}}"
+ s=rep(s,titan_dispatch,"")
+ s=rep(s,"let kibo_key=", "if let Some(i)=grab{if crate::boss191::titan(&ff.actors[i]){let empty=ff.boss191.pair.is_none();crate::boss191::start_titan(ff,i,if i==0{grab_direction}else{None},i==0,i+1);paired_throw_started|=empty&&ff.boss191.pair.is_some();}}let [a,b]=&mut ff.actors;let kibo_key=")
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
  "let desired=player_control_action(c,a,None,None,lib);\n // Consume the lower-diagonal tap")
  s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
- "let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,!home);Move::Idle}else{player_control_action(&mut c,a,Some(&*b),if home{None}else{Some(true)},&lib)};")
+ "let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,!home);Move::Idle}else{player_control_with_pending_projectiles(&mut c,a,b,if home{None}else{Some(true)},&lib)};")
  return s+r'''
 /// Bind the recovered advanced Keys interpreter to actual actor state.
  /// The caller must pass explicit ownership and the verified source
@@ -6082,6 +6087,22 @@ fn source_choose_resolved_attack(group:&[((usize,SourceJointAttack),i32)],
  let [(winner,_)]=group else{return None};
  Some(*winner)
 }
+/// Projectile requests are admitted by the later special::tick, not by
+/// this melee selector. Preserve existing melee-before-projectile ordering
+/// while preventing pending (including rejected) requests from disabling
+/// native melee priority and physical ownership.
+fn player_control_with_pending_projectiles(c:&mut Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library)->Move{
+ let pending=source_take_projectile_requests(c);
+ let action=player_control_action(c,a,Some(b),round,lib);
+ source_restore_projectile_requests(c,pending);
+ action
+}
+fn source_take_projectile_requests(c:&mut Controls)->(bool,bool){
+ (std::mem::take(&mut c.magic),std::mem::take(&mut c.ranged))
+}
+fn source_restore_projectile_requests(c:&mut Controls,(magic,ranged):(bool,bool)){
+ c.magic|=magic;c.ranged|=ranged;
+}
 fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library)->Move{
  let mut range=crate::original_key_buffer::native_unity_integer_range;
  // Initialize once on the real combat path, not in isolated host tests.
@@ -7003,6 +7024,27 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   c.double=false;
   c.native_weapon_priority_candidates.pop();
   assert!(!source_mixed_attack_conflict(&c));
+ }
+ #[test]fn pending_projectile_requests_do_not_disable_native_melee_ownership(){
+  use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
+  let mut c=Controls::default();
+  c.magic=true;c.ranged=true;c.punch=true;
+  let event=KeyEvent{kind:KeyEventKind::Pressed,key:9,snapshot:Snapshot::default()};
+  c.native_advanced_events.push(event.clone());
+  c.native_weapon_priority_candidates.push((event,vec![],rank_weapon_candidate_rows(&[])));
+  c.native_physical_batch=c.native_advanced_events.take_main();
+  let pending=source_take_projectile_requests(&mut c);
+  assert_eq!(pending,(true,true));
+  assert!(!c.magic&&!c.ranged);
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  source_update_owned_attack_holds(&mut c,&a,true,true);
+  assert!(source_owned_legacy_attack(&c,Move::Punch));
+  source_restore_projectile_requests(&mut c,pending);
+  assert!(c.magic&&c.ranged);
+  assert_eq!(c.native_owned_attack_holds,[true,false]);
+  let pending=source_take_projectile_requests(&mut c);
+  assert!(source_owned_legacy_attack(&c,Move::Punch));
+  source_restore_projectile_requests(&mut c,pending);
  }
  #[test]fn admitted_special_consumes_physical_press_and_release_without_legacy_replay(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot,PunchSequence};
