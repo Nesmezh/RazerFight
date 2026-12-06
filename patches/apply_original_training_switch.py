@@ -4390,7 +4390,17 @@ def ai(s):
    if !distance.is_finite()||distance<lo||distance>hi||!disciple_candidate(a,name){continue;}
   }
   let (begin,mid,root)=state.own.timing(*m);''')
- s=rep(s,"let explicit=equipment::motion(a,m).map(|m|weight(p,&m.name,c,\"\")).unwrap_or(0.);","let explicit=m.disciple_name().map(|name|weight(p,name,c,\"\")).or_else(||equipment::motion(a,m).map(|m|weight(p,&m.name,c,\"\"))).unwrap_or(0.);")
+ # The verified scalar overlay runs before this training overlay. Preserve
+ # its explicit-zero semantics while resolving authored disciple names.
+ # The legacy source remains supported when the native fingerprint fails.
+ scalar_anchor='let explicit=equipment::motion(a,m).and_then(|m|p.child("AnimationWeights").and_then(|x|x.named("Animation","Name",&m.name)));'
+ legacy_anchor='let explicit=equipment::motion(a,m).map(|m|weight(p,&m.name,c,"")).unwrap_or(0.);'
+ if s.count(scalar_anchor)==1 and s.count(legacy_anchor)==0:
+  s=rep(s,scalar_anchor,'let explicit=if let Some(name)=m.disciple_name(){p.child("AnimationWeights").and_then(|x|x.named("Animation","Name",name))}else{equipment::motion(a,m).and_then(|m|p.child("AnimationWeights").and_then(|x|x.named("Animation","Name",&m.name)))};')
+ elif s.count(legacy_anchor)==1 and s.count(scalar_anchor)==0:
+  s=rep(s,legacy_anchor,'let explicit=m.disciple_name().map(|name|weight(p,name,c,"")).or_else(||equipment::motion(a,m).map(|m|weight(p,&m.name,c,""))).unwrap_or(0.);')
+ else:
+  raise RuntimeError("Expected exactly one verified AI weight overlay variant")
  return s+r'''
 // Only the specific training opponent receives these authored move perks.
 // Current port's AI scores and collision prediction remain approximations.
