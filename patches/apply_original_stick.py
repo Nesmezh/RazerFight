@@ -184,6 +184,20 @@ edit("src/core.rs",lambda s:rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(
 # Its update caller and complete snapshot semantics are still under audit.
 (R/"src/original_key_buffer.rs").write_text((Path(__file__).parent/"original_key_buffer.rs").read_text(encoding="utf-8"),encoding="utf-8")
 edit("src/lib.rs",lambda s:rep(s,"mod input;","mod input;\nmod original_stick;\n#[allow(dead_code)] mod original_key_buffer;"))
+# Android JNI is compiled only for the target; the fast standalone
+# host regression remains dependency-free. Respect existing direct deps.
+import tomllib
+cargo=R/"Cargo.toml"
+manifest=cargo.read_text(encoding="utf-8")
+parsed=tomllib.loads(manifest)
+target='cfg(target_os = "android")'
+direct=parsed.get("dependencies",{})
+android=parsed.get("target",{}).get(target,{}).get("dependencies",{})
+for name,version in (("jni","0.21"),("ndk-context","0.1")):
+ if name not in direct and name not in android:
+  manifest+=f"\n[target.'{target}'.dependencies.{name}]\nversion = \"{version}\"\n"
+tomllib.loads(manifest)
+if manifest!=cargo.read_text(encoding="utf-8"):cargo.write_text(manifest,encoding="utf-8")
 report={
  "apk_sha256":"e5ccd8ff1deed0224a8cebc631a4254a1280f358ae303a9d1b1ba0b5ac2ceba9",
  "il2cpp_sha256":"867371a7fb9cd8dfac18a29a949f74b2cb7a1f3de421e626e65b57e689d175aa",

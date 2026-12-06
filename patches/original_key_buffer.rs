@@ -1185,14 +1185,51 @@ pub fn provide_native_unity_fallback_strings(first:Vec<u8>,second:Vec<u8>)->bool
     if rng.attempted{return false}
     UNITY_FALLBACK_STRINGS.set((first,second)).is_ok()
 }
+/// Read the original Android fallback source only when entropy failed.
+/// The app-scoped ANDROID_ID is hashed locally, never logged, saved,
+/// transmitted, or used as an account identifier.
+#[cfg(target_os="android")]
+fn native_unity_android_digest()->Option<[u8;16]>{
+    use jni::{JavaVM,objects::{JObject,JString,JValue}};
+    let context=ndk_context::android_context();
+    if context.vm().is_null()||context.context().is_null(){return None}
+    // SAFETY: Android's activity owns both handles for the lifetime
+    // of this native game thread. The activity is a borrowed global ref.
+    let vm=unsafe{JavaVM::from_raw(context.vm().cast())}.ok()?;
+    let mut env=vm.attach_current_thread().ok()?;
+    let activity=unsafe{JObject::from_raw(context.context().cast())};
+    let result=env.with_local_frame(16,|env|->jni::errors::Result<Option<[u8;16]>>{
+        let resolver=env.call_method(&activity,"getContentResolver","()Landroid/content/ContentResolver;",&[])?.l()?;
+        if resolver.is_null(){return Ok(None)}
+        let key=JObject::from(env.new_string("android_id")?);
+        let value=env.call_static_method("android/provider/Settings$Secure","getString",
+            "(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;",
+            &[JValue::Object(&resolver),JValue::Object(&key)])?.l()?;
+        if value.is_null(){return Ok(None)}
+        let value=JString::from(value);
+        let raw=env.get_string(&value)?;
+        Ok(Some(native_unity_uuid_digest(raw.to_bytes())))
+    });
+    if env.exception_check().unwrap_or(false){let _=env.exception_clear();return None}
+    result.ok().flatten()
+}
+fn native_unity_platform_fallback()->Option<[u32;4]>{
+    if let Some((first,second))=UNITY_FALLBACK_STRINGS.get(){
+        return native_unity_system_fallback(first,second)
+    }
+    #[cfg(target_os="android")]
+    {
+        let second=native_unity_uuid_text(native_unity_android_digest());
+        native_unity_system_fallback(NATIVE_UNITY_VERSION,&second)
+    }
+    #[cfg(not(target_os="android"))]
+    {None}
+}
 /// One initialization attempt per process, not per input tick or round.
-/// The fallback is active when verified platform strings were supplied.
+/// Entropy takes precedence over the Android JNI fallback.
 pub fn ensure_native_unity_rng()->bool{
     UNITY_INTEGER_RNG.lock().ok().is_some_and(|mut rng|rng.ensure(||
-        native_unity_seed_with(native_unity_system_seed,||{
-            let (first,second)=UNITY_FALLBACK_STRINGS.get()?;
-            native_unity_system_fallback(first,second)
-        })))
+        native_unity_seed_with(native_unity_system_seed,native_unity_platform_fallback)))
 }
 pub fn native_unity_float_range(min:f32,max:f32)->Option<f32>{
     UNITY_INTEGER_RNG.lock().ok()?.float(min,max)
