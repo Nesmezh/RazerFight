@@ -3760,3 +3760,39 @@ for address,required in (
     assert indexes==sorted(indexes)
     emit("LOCK_EVENT_BUCKET_INSERT_ORDER",{"address":hex(address),
           "instructions":list(required),"sha256":record["sha256"]})
+
+
+# Pin the runtime table and trace actual alias setter and bucket callsites.
+assert [int(row["offset"],16) for row in event_routes]==[
+    0x18,0x20,0x28,0x10,0x10,0x58,0x60,0x10,0x30,0x40,0x10,0x48,0x50,0x68,0x70,0x78]
+for cls in ("BILJGPLODGO.JKIPNAFFIHH","IADCIOMJMEI","EFPINIIBPLJ"):
+    decl=perk_class_declaration(cls)
+    if decl:
+        fields=[line.strip() for line in decl.splitlines()
+                if cls=="BILJGPLODGO.JKIPNAFFIHH" or
+                "NBABALIKCCE" in line or "HBKJAKJKJNB" in line]
+        emit("LOCK_EVENT_SOURCE_METADATA",{"class":cls,"fields":fields})
+source_targets={0x33ed0f0,0x33a9504,0x33a9ae0,0x33a97a4}
+source_inbound=defaultdict(list)
+for off,va,length in segments:
+    for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+length-length%4])):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=va+i*4
+        target=pc+imm*4
+        if target not in source_targets:continue
+        k=bisect.bisect_right(starts,pc)-1
+        if k>=0:source_inbound[target].append((starts[k],pc))
+for target in sorted(source_targets):
+    sites=source_inbound[target]
+    emit("LOCK_EVENT_SOURCE_CALLER_SCOPE",{"target":hex(target),"sites":len(sites),
+         "owners":[hex(a) for a in sorted({a for a,_ in sites})]})
+    for owner,pc in sites:
+        rec=body(owner)
+        if not rec:continue
+        ix=next((i for i,line in enumerate(rec["instructions"]) if line.startswith(f"{pc:#x}:")),None)
+        if ix is not None:
+            emit("LOCK_EVENT_SOURCE_CALLSITE",{"target":hex(target),"owner":hex(owner),
+                "metadata":methods[owner],"site":hex(pc),"sha256":rec["sha256"],
+                "instructions":rec["instructions"][max(0,ix-24):ix+9]})
