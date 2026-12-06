@@ -3886,7 +3886,7 @@ fn source_weapon_move_priority(a:&Actor,action:Move)->Option<(String,i32)>{
 /// Source XML nodes retain attributes and child order; no flattening of
 /// Operator/Keys, Locks or Events. The direct and inherited declarations
 /// remain separate because native template merge semantics are incomplete.
-#[derive(Debug,serde::Deserialize)]
+#[derive(Debug,Clone,PartialEq,Eq,serde::Deserialize)]
 struct WeaponXmlNode{
  tag:String,attrs:std::collections::BTreeMap<String,String>,children:Vec<WeaponXmlNode>,
 }
@@ -3914,6 +3914,8 @@ pub(crate) struct SourceWeaponTemplateProbe{
  pub(crate) priority:Option<i32>,
  pub(crate) no_animation:Option<bool>,
  pub(crate) direct_admission:Option<bool>,
+ // Native reader input lists, separate from runtime admission.
+ merged_blocks:Option<WeaponMergedBlocks>,
  pub(crate) inheritance_pending:bool,
 }
 /// Only the audited Keys subset and explicit Boolean operators are
@@ -4135,6 +4137,34 @@ fn weapon_merged_attributes(table:&WeaponTemplateTable,row:&WeaponXmlDeclaration
  }
  Some((attrs,order,only_attrs))
 }
+/// ARM64 audit 47631520491 / 47631669836:
+/// 0x334a510 (Events) and 0x334b5a8 (Conditions/Locks) allocate
+/// a list, read the root named child, then iterate the template list
+/// from index zero. 0x3345f3c / 0x334a830 enumerate children and
+/// append each successfully constructed object; no deduplication.
+/// Keep raw XML nodes here: unsupported factories, wrapper attributes
+/// and ambiguous repeated containers are not confirmed runtime objects.
+/// Do not flatten nested Operator or Keys nodes.
+#[derive(Debug,PartialEq,Eq)]
+struct WeaponMergedBlocks{
+ conditions:Vec<WeaponXmlNode>,
+ locks:Vec<WeaponXmlNode>,
+ events:Vec<WeaponXmlNode>,
+}
+fn weapon_merged_blocks(table:&WeaponTemplateTable,row:&WeaponXmlDeclaration)->Option<WeaponMergedBlocks>{
+ let mut merged=WeaponMergedBlocks{conditions:vec![],locks:vec![],events:vec![]};
+ let ordered=weapon_native_template_order(table,row)?;
+ for declaration in std::iter::once(row).chain(ordered){
+  for (tag,dest) in [("Conditions",&mut merged.conditions),("Locks",&mut merged.locks),("Events",&mut merged.events)]{
+   let mut blocks=declaration.blocks.iter().filter(|n|n.tag==tag);
+   if let Some(block)=blocks.next(){
+    if blocks.next().is_some()||!block.attrs.is_empty(){return None}
+    dest.extend(block.children.iter().cloned());
+   }
+  }
+ }
+ Some(merged)
+}
 fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>,lock:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<Vec<SourceWeaponTemplateProbe>>{
  let rows=table.moves.get(name)?;
  Some(rows.iter().map(|row|{
@@ -4174,7 +4204,7 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
    None=>(row.priority,match row.no_animation.as_deref(){Some("0")=>Some(false),Some("1")=>Some(true),_=>None},true),
   };
   SourceWeaponTemplateProbe{direct_order:row.order,declarations,unresolved_templates,
-   priority,no_animation,direct_admission,inheritance_pending}
+   priority,no_animation,direct_admission,merged_blocks:weapon_merged_blocks(table,row),inheritance_pending}
  }).collect())
 }
 fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent,lib:Option<&Library>)->Option<Vec<SourceWeaponTemplateProbe>>{
@@ -4778,10 +4808,36 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert!(probe.inheritance_pending);
   assert_eq!(probe.direct_admission,None);
  }
+ #[test]fn native_block_merge_appends_root_then_depth_first_children_preserving_duplicates(){
+  let node=|tag:&str,name:&str|serde_json::json!({"tag":tag,"attrs":{"Name":name},"children":[]});
+  let operator=serde_json::json!({"tag":"Operator","attrs":{"Type":"Or"},"children":[node("CurrentAnimation","A"),node("CurrentAnimation","B")]});
+  let block=|tag:&str,children:Vec<serde_json::Value>|serde_json::json!({"tag":tag,"attrs":{},"children":children});
+  let decl=|order:usize,name:&str,templates:Vec<&str>,blocks:Vec<serde_json::Value>|serde_json::json!({
+   "order":order,"name":name,"templates":templates,"blocks":blocks
+  });
+  let event=node("KeyPressed","same");
+  let table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Test":[decl(0,"Test",vec!["A","C"],vec![block("Conditions",vec![node("CurrentAnimation","root")]),block("Events",vec![event.clone()])])]},
+   "templates":{
+    "A":[decl(1,"A",vec!["B"],vec![block("Conditions",vec![operator.clone()]),block("Events",vec![event.clone()])])],
+    "B":[decl(2,"B",vec!["A"],vec![block("Conditions",vec![node("CurrentAnimation","B")]),block("Locks",vec![node("Perk","B")])])],
+    "C":[decl(3,"C",vec!["B"],vec![block("Conditions",vec![node("CurrentAnimation","C")]),block("Locks",vec![node("Perk","C")])])]
+   }
+  })).unwrap();
+  let merged=weapon_merged_blocks(&table,&table.moves["Test"][0]).unwrap();
+  assert_eq!(merged.conditions,serde_json::from_value::<Vec<WeaponXmlNode>>(serde_json::json!([node("CurrentAnimation","root"),operator,node("CurrentAnimation","B"),node("CurrentAnimation","C")])).unwrap());
+  assert_eq!(merged.locks,serde_json::from_value::<Vec<WeaponXmlNode>>(serde_json::json!([node("Perk","B"),node("Perk","C")])).unwrap());
+  assert_eq!(merged.events.len(),2);
+  assert_eq!(merged.events[0],merged.events[1]);
+  let mut table=table;
+  let row=&mut table.templates.get_mut("A").unwrap()[0];
+  row.blocks.push(row.blocks[0].clone());
+  assert!(weapon_merged_blocks(&table,&table.moves["Test"][0]).is_none());
+ }
  #[test]fn weapon_candidate_ranking_preserves_rows_and_unresolved_competitors(){
   let probe=|order,priority,admitted,inheritance,no_animation|SourceWeaponTemplateProbe{
    direct_order:order,declarations:vec![],unresolved_templates:vec![],
-   priority,no_animation,direct_admission:admitted,inheritance_pending:inheritance
+   priority,no_animation,direct_admission:admitted,merged_blocks:None,inheritance_pending:inheritance
   };
   let rows=vec![
    (Move::Heavy,None,Some(vec![probe(1,Some(120),Some(true),false,Some(false)),probe(2,Some(130),Some(true),true,Some(false))])),
