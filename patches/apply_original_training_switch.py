@@ -256,7 +256,19 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
  }
 }
 '''
+def special_projectile_handoff(s):
+ # The selected normal XML row is a one-tick authorization, not a
+ # new boolean request to re-run the legacy magic/boss priority.
+ s=rep(s,"let intent=std::mem::take(&mut f.ai.pending);for i in 0..2{",
+       "let intent=std::mem::take(&mut f.ai.pending);let selected=c.native_selected_projectile.take();for i in 0..2{")
+ s=rep(s,"(std::mem::take(&mut c.ranged),cast,cast)",
+       "(std::mem::take(&mut c.ranged),cast,cast&&selected.is_none())")
+ s=rep(s,"let ranged=throw&&a.ranged&&a.ammo>0;let magic=normal||ability.is_some();",
+       "let ranged=throw&&a.ranged&&a.ammo>0;if i==0{if let Some(row)=selected.as_ref(){if !crate::core::source_projectile_selection_matches(row,a,normal,ranged){continue}}}let magic=normal||ability.is_some();")
+ return s
+
 def special(s):
+ s=special_projectile_handoff(s)
  # Reuse the production boss ability admission for the early Kibo chord.
  s=rep(s,"fn ready_boss(","pub(crate) fn ready_boss(")
  # Per-instance resolved contacts travel with the actual Shot. Ordinary
@@ -1930,7 +1942,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_selected_attack_priority:Option<i32>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_selected_attack_priority:Option<i32>,pub(crate) native_selected_projectile:Option<crate::core::SourceProjectileSelection>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -2246,7 +2258,7 @@ impl Controls{
   self.ranged=false;self.magic=false;self.double=false;self.super_attack=false;
   self.roll_tap=None;self.wall_tap=None;self.native_stick_gesture=None;self.native_punch_sequence=None;
   self.native_directional_attack=None;
-  self.native_selected_ordinary_attack=None;self.native_selected_attack_entry=None;self.native_selected_attack_priority=None;
+  self.native_selected_ordinary_attack=None;self.native_selected_attack_entry=None;self.native_selected_attack_priority=None;self.native_selected_projectile=None;
   self.native_owned_attack_holds=[false;2];
  }
  fn clear_host_selector_snapshots(&mut self){
@@ -5630,6 +5642,7 @@ fn source_consume_special_attack_batch(c:&mut Controls,live:bool){
  c.native_selected_ordinary_attack=None;
  c.native_selected_attack_entry=None;
  c.native_selected_attack_priority=None;
+ c.native_selected_projectile=None;
 }
 /// Block the compatibility action, not movement or special controls.
 fn source_owned_legacy_attack(c:&Controls,desired:Move)->bool{
@@ -6203,13 +6216,19 @@ fn source_projectile_candidate_orders()->&'static [Vec<(&'static str,usize)>;2]{
 /// Some(Some(p)) = ceiling, including unresolved animated contenders.
 /// An unresolved side-effect partition is never discarded by comparison
 /// with an animated melee move.
-fn source_projectile_priority_ceiling(c:&Controls,a:&Actor,b:&Actor,lib:&Library,slot:usize)->Option<Option<i32>>{
+#[derive(Clone,Debug,Default)]
+struct SourceProjectileBounds{
+ ceiling:Option<i32>,
+ admitted:Vec<(&'static str,usize,i32)>,
+ unresolved:Option<i32>,
+}
+fn source_projectile_priority_ceiling(c:&Controls,a:&Actor,b:&Actor,lib:&Library,slot:usize)->Option<SourceProjectileBounds>{
  let key=[12,11].get(slot).copied()?;
  let orders=source_projectile_candidate_orders().get(slot)?;
  if orders.is_empty(){return None}
  let registry=c.source_lock_registry.as_ref()?;
  let mut found=false;
- let mut ceiling:Option<i32>=None;
+ let mut bounds=SourceProjectileBounds::default();
  for event in c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&e.edge.key==key){
   found=true;
   let mut by_name=std::collections::BTreeMap::new();
@@ -6222,10 +6241,15 @@ fn source_projectile_priority_ceiling(c:&Controls,a:&Actor,b:&Actor,lib:&Library
    if source_mapped_probe_rejected(probe){continue}
    if probe.no_animation!=Some(false){return None}
    let priority=probe.priority?;
-   ceiling=Some(ceiling.map_or(priority,|old|old.max(priority)));
+   bounds.ceiling=Some(bounds.ceiling.map_or(priority,|old|old.max(priority)));
+   if probe.registration_admission==Some(true)&&probe.registration_event_membership==Some(true)&&
+      probe.merged_conditions==Some(true)&&probe.merged_key_event==Some(true)&&
+      probe.merged_blocks.is_some()&&probe.unresolved_templates.is_empty(){
+    if !bounds.admitted.iter().any(|(_,id,_)|*id==order){bounds.admitted.push((name,order,priority));}
+   }else{bounds.unresolved=Some(bounds.unresolved.map_or(priority,|old|old.max(priority)));}
   }
  }
- if found{Some(ceiling)}else{None}
+ if found{Some(bounds)}else{None}
 }
 /// Preserve compatibility on unknown/tied/higher rows. Only an exact
 /// admitted joint melee winner can eliminate a lower projectile ceiling.
@@ -6236,6 +6260,67 @@ fn source_projectile_request_survives(ceiling:Option<Option<i32>>,melee:Option<i
   Some(Some(priority))=>melee.is_none_or(|m|m<=priority),
  }
 }
+/// Exact row identity survives from XML selection to the production
+/// shot controller. Only ordinary supported cast/ranged clips are mapped.
+/// Directional boss abilities still require their own explicit bridge.
+#[derive(Clone,Debug)]
+pub(crate) struct SourceProjectileSelection{
+ magic:bool,name:&'static str,order:usize,clip:String,item:String,
+}
+fn source_projectile_target(a:&Actor,magic:bool)->Option<(String,String)>{
+ let mut target=a.clone();
+ if magic{
+  let id=crate::enchant::cast_magic_id(a);
+  let spec=crate::enchant::magic(id)?;
+  target.status.extra.cast_subtype=spec.subtype.clone();
+  target.anim.set(Move::Cast);
+  Some((id.to_owned(),target.clip().to_owned()))
+ }else{
+  if a.ranged_id.is_empty(){return None}
+  target.anim.set(Move::Ranged);
+  Some((a.ranged_id.clone(),target.clip().to_owned()))
+ }
+}
+fn source_projectile_selection(a:&Actor,magic:bool,name:&'static str,order:usize,lib:&Library)->Option<SourceProjectileSelection>{
+ let table=source_weapon_template_table();
+ let row=table.moves.get(name)?.iter().find(|row|row.order==order)?;
+ let templates=weapon_native_template_order(table,row)?;
+ let family=if magic{"MagicPlayer"}else{"RangedPlayer"};
+ if !templates.iter().any(|t|t.name==family)||templates.iter().any(|t|t.name=="BossAbility"){return None}
+ let (attrs,_,_)=weapon_merged_attributes(table,row)?;
+ let filename=attrs.get("FileName")?;
+ let clip=std::path::Path::new(filename).file_stem()?.to_str()?;
+ let (item,actual)=source_projectile_target(a,magic)?;
+ if !actual.eq_ignore_ascii_case(clip)||!lib.db.clips.contains_key(actual.as_str()){return None}
+ Some(SourceProjectileSelection{magic,name,order,clip:actual,item})
+}
+/// Resource availability is checked by special::tick after its passive
+/// cooldown/charge advance. Never fall through to a different move.
+pub(crate) fn source_projectile_selection_matches(row:&SourceProjectileSelection,a:&Actor,normal:bool,ranged:bool)->bool{
+ if (normal,ranged)!=(row.magic,!row.magic){return false}
+ if !source_weapon_template_table().moves.get(row.name).is_some_and(|rows|rows.iter().any(|r|r.order==row.order)){return false}
+ source_projectile_target(a,row.magic).is_some_and(|(item,clip)|item==row.item&&clip==row.clip)
+}
+/// Select only a unique fully admitted maximum. Unknown/tied or absent
+/// physical evidence keeps the compatibility route; never promote an
+/// unresolved row or invent a source RNG draw after melee arbitration.
+fn source_unique_projectile_winner(bounds:[Option<&SourceProjectileBounds>;2],pending:(bool,bool))->Option<(usize,&'static str,usize)>{
+ let mut winner=None;
+ let mut max=None;
+ let mut unknown:Option<i32>=None;
+ let mut tied=false;
+ for (slot,active) in [pending.0,pending.1].into_iter().enumerate(){
+  if !active{continue}
+  let b=bounds[slot]?;
+  if let Some(p)=b.unresolved{unknown=Some(unknown.map_or(p,|old|old.max(p)));}
+  for &(name,order,p) in &b.admitted{
+   if max.is_none_or(|old|p>old){max=Some(p);winner=Some((slot,name,order));tied=false;}
+   else if max==Some(p)&&winner.is_some_and(|(_,_,id)|id!=order){tied=true;}
+  }
+ }
+ let max=max?;
+ if tied||unknown.is_some_and(|p|p>=max){None}else{winner}
+}
 /// Projectile requests are admitted by the later special::tick, not by
 /// this melee selector. Preserve existing melee-before-projectile ordering
 /// while preventing pending (including rejected) requests from disabling
@@ -6245,8 +6330,18 @@ fn player_control_with_pending_projectiles(c:&mut Controls,a:&Actor,b:&Actor,rou
  let action=player_control_action(c,a,Some(b),round,lib);
  let pending=if round==Some(true)&&c.native_physical_commands_allowed(){
   let melee=c.native_selected_attack_priority;
-  (pending.0&&source_projectile_request_survives(source_projectile_priority_ceiling(c,a,b,lib,0),melee),
-   pending.1&&source_projectile_request_survives(source_projectile_priority_ceiling(c,a,b,lib,1),melee))
+  let magic=pending.0.then(||source_projectile_priority_ceiling(c,a,b,lib,0)).flatten();
+  let ranged=pending.1.then(||source_projectile_priority_ceiling(c,a,b,lib,1)).flatten();
+  let surviving=(pending.0&&source_projectile_request_survives(magic.as_ref().map(|b|b.ceiling),melee),
+                 pending.1&&source_projectile_request_survives(ranged.as_ref().map(|b|b.ceiling),melee));
+  // Do not run a second selection when a melee event has already entered
+  // its own priority/RNG dispatch. The joint pre-dispatch path is separate.
+  if action==Move::Idle&&c.native_weapon_priority_candidates.is_empty(){
+   if let Some((slot,name,order))=source_unique_projectile_winner([magic.as_ref(),ranged.as_ref()],surviving){
+    c.native_selected_projectile=source_projectile_selection(a,slot==0,name,order,lib);
+    if c.native_selected_projectile.is_some(){(slot==0,slot==1)}else{(false,false)}
+   }else{surviving}
+  }else{surviving}
  }else{pending};
  source_restore_projectile_requests(c,pending);
  action
@@ -6274,6 +6369,7 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
  c.native_selected_ordinary_attack=None;
  c.native_selected_attack_entry=None;
  c.native_selected_attack_priority=None;
+ c.native_selected_projectile=None;
  // Normal combat reaches this point after the VS/intro/result gates.
  // Home's native RoundStage mapping remains unverified (None).
  // Gate new player commands before either native candidates or the old
@@ -7194,6 +7290,17 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(a.anim.action,before);
   assert_eq!(a.cooldown,cooldown);
   assert_eq!(a.status.extra.boss_wait.get(id),Some(&0));
+ }
+ #[test]fn projectile_winner_preserves_exact_row_and_rejects_unresolved_maximum(){
+  let magic=SourceProjectileBounds{ceiling:Some(110),admitted:vec![("FireballPlayer",1006,110)],unresolved:None};
+  let ranged=SourceProjectileBounds{ceiling:Some(110),admitted:vec![("RangedShurikenPlayer",969,110)],unresolved:None};
+  assert_eq!(source_unique_projectile_winner([Some(&magic),Some(&ranged)],(true,false)),Some((0,"FireballPlayer",1006)));
+  assert_eq!(source_unique_projectile_winner([Some(&magic),Some(&ranged)],(true,true)),None);
+  assert_eq!(source_unique_projectile_winner([Some(&magic),None],(true,true)),None);
+  let directed=SourceProjectileBounds{ceiling:Some(650),admitted:vec![("StellarBladePlayerStart",3,650)],unresolved:Some(110)};
+  assert_eq!(source_unique_projectile_winner([Some(&magic),Some(&directed)],(true,true)),Some((1,"StellarBladePlayerStart",3)));
+  let unknown=SourceProjectileBounds{unresolved:Some(650),..directed};
+  assert_eq!(source_unique_projectile_winner([Some(&magic),Some(&unknown)],(true,true)),None);
  }
  #[test]fn projectile_priority_ceiling_never_promotes_unknown_or_tied_rows(){
   assert!(source_projectile_request_survives(None,Some(6500)));

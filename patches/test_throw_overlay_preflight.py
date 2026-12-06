@@ -131,6 +131,14 @@ projectile_start=projected.index("fn player_control_with_pending_projectiles(")
 projectile_end=projected.index("fn source_take_projectile_requests(",projectile_start)
 projectile=projected[projectile_start:projectile_end]
 assert projectile.index("source_take_projectile_requests(c)")<projectile.index("player_control_action(c,a,Some(b),round,lib)")<projectile.index("source_projectile_priority_ceiling(c,a,b,lib,0)")<projectile.index("source_restore_projectile_requests(c,pending)")
+assert projected.count("fn projectile_winner_preserves_exact_row_and_rejects_unresolved_maximum()")==1
+assert "c.native_selected_projectile=source_projectile_selection(a,slot==0,name,order,lib);" in projectile
+assert "pub(crate) native_selected_projectile:Option<crate::core::SourceProjectileSelection>" in source
+handoff=input_transform("apply_original_training_switch.py","special_projectile_handoff")(physics60["src/special.rs"]["content"])
+assert handoff.count("let selected=c.native_selected_projectile.take();")==1
+assert "cast&&selected.is_none()" in handoff
+assert handoff.index("crate::core::source_projectile_selection_matches(row,a,normal,ranged)")<handoff.index("a.ammo-=1;")
+assert handoff.index("crate::core::source_projectile_selection_matches(row,a,normal,ranged)")<handoff.index("a.charge=0;")
 assert projected.count("fn projectile_priority_ceiling_never_promotes_unknown_or_tied_rows()")==1
 assert projected.count("fn projectile_index_retains_direct_and_inherited_exact_rows()")==1
 assert projected.count("c.native_selected_attack_priority=group.first().map(|(_,priority)|*priority);")==1
