@@ -4562,7 +4562,7 @@ fn weapon_registration_excluded(aliases:Option<&[String]>,exclusions:&SourceExcl
 // to 0x33f1a08, which appends it to the initialized +0x168 list.
 // This proves the primary alias, not completeness of other producers.
 fn source_primary_move_alias(row:&WeaponXmlDeclaration)->Option<&str>{
- row.attrs.get("Name").map(String::as_str).filter(|name|!name.is_empty())
+ row.attrs.as_ref()?.get("Name").map(String::as_str).filter(|name|!name.is_empty())
 }
 fn weapon_registration_excluded_with_primary(aliases:Option<&[String]>,primary:Option<&str>,exclusions:&SourceExclusionList)->Option<bool>{
  if aliases.is_some(){return weapon_registration_excluded(aliases,exclusions)}
@@ -4732,6 +4732,46 @@ fn rank_weapon_candidate_rows(rows:&[(Move,Option<(String,i32)>,Option<Vec<Sourc
  }
  WeaponCandidateRanking{local_maxima:local.maxima,verified_maxima:verified.maxima,unresolved,
   registered_candidates,registration_pending,registration_rejected}
+}
+/// Live arbitration for the existing mapped weapon-action subset.
+/// Registration and the merged event/conditions must agree before a
+/// candidate is eligible. A confirmed rejection is distinct from an
+/// unbound predicate. Do not select among unknown or NoAnimation rows.
+fn source_mapped_weapon_selection(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)],desired:Move)->Option<Move>{
+ if !rows.iter().any(|(action,_,_)|*action==desired){return None}
+ let mut eligible=Vec::new();
+ for (action,_,probes) in rows{
+  let probes=probes.as_ref()?;
+  if probes.is_empty(){return None}
+  for probe in probes{
+   if [probe.registration_admission,probe.registration_event_membership,probe.merged_conditions,probe.merged_key_event].contains(&Some(false)){continue}
+   if probe.registration_admission!=Some(true)||probe.registration_event_membership!=Some(true)||
+      probe.merged_conditions!=Some(true)||probe.merged_key_event!=Some(true)||
+      probe.merged_blocks.is_none()||!probe.unresolved_templates.is_empty()||
+      probe.no_animation!=Some(false){return None}
+   eligible.push(((*action,probe.direct_order),probe.priority?));
+  }
+ }
+ if eligible.is_empty(){return Some(Move::Idle)}
+ let maxima=physical_animated_maxima(eligible);
+ let [((action,_),_)]=maxima.as_slice()else{return None};
+ Some(*action)
+}
+/// Only arbitrate a single fresh mapped physical attack, not a held
+/// button, keyboard shortcut, throw, spell, or a mixed attack batch.
+/// The port's existing action and animation entry gate remain in charge
+/// for unresolved source data and all other movement families.
+fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move)->Option<Move>{
+ if !a.weapon.armed()||!a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+  a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
+  c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
+  (c.double&&c.native_punch_sequence.is_none()){return None}
+ let [(_,rows,_)]=c.native_weapon_priority_candidates.as_slice()else{return None};
+ let action=source_mapped_weapon_selection(rows,desired)?;
+ if action==Move::Idle{return Some(action)}
+ if !crate::combat_timing::may_change_free_move(a,action){return None}
+ crate::equipment::motion(a,action)?;
+ Some(action)
 }
 /// Rank only the already verified eligible animated candidates, using
 /// the shared native +0x34 insertion routine (audit 47628122622).
@@ -4998,6 +5038,7 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
     (native_down_event||(c.down&&!c.up&&!c.left&&!c.right)){
   return Move::Idle
  }
+ if let Some(action)=source_live_mapped_weapon_action(c,a,desired){return action}
  let tap=c.wall_tap.take();
  if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged{
   if let Some((sector,double))=tap{
@@ -5665,6 +5706,29 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(rank.registration_rejected,vec![(Move::Double,2),(Move::Double,4)]);
   // Registration is preselection only: legacy/local rankings remain independent.
   assert_eq!(rank.local_maxima[0].len(),4);
+ }
+ #[test]fn live_mapped_weapon_selection_uses_registry_and_merged_conditions(){
+  let probe=|order,priority,admission,membership,condition,no_animation|SourceWeaponTemplateProbe{
+   direct_order:order,declarations:vec![],unresolved_templates:vec![],
+   priority:Some(priority),no_animation:Some(no_animation),direct_admission:None,
+   merged_blocks:Some(WeaponMergedBlocks{conditions:vec![],locks:vec![],events:vec![]}),
+   merged_conditions:condition,merged_locks:Some(true),lock_registration_pending:true,
+   registration_admission:admission,registration_event_membership:membership,
+   merged_key_event:Some(true),inheritance_pending:true,
+  };
+  let yes=Some(true);let no=Some(false);
+  let rows=|p,q|vec![(Move::Heavy,None,Some(vec![p])),(Move::Double,None,Some(vec![q]))];
+  let select=|p,q|source_mapped_weapon_selection(&rows(p,q),Move::Heavy);
+  assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,false)),Some(Move::Double));
+  assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,no,yes,yes,false)),Some(Move::Heavy));
+  assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,no,yes,false)),Some(Move::Heavy));
+  assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,no,false)),Some(Move::Heavy));
+  assert_eq!(select(probe(1,100,no,yes,yes,false),probe(2,120,yes,no,yes,false)),Some(Move::Idle));
+  assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,None,yes,yes,false)),None);
+  assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,None,false)),None);
+  assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,100,yes,yes,yes,false)),None);
+  assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,true)),None);
+  assert_eq!(source_mapped_weapon_selection(&rows(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,false)),Move::Kick),None);
  }
  #[test]fn native_event_code_table_matches_all_sixteen_routes_and_default(){
   let expected=[0x18,0x20,0x28,0x10,0x10,0x58,0x60,0x10,0x30,0x40,0x10,0x48,0x50,0x68,0x70,0x78];
