@@ -5009,6 +5009,18 @@ fn source_mapped_weapon_maxima(rows:&[(Move,Option<(String,i32)>,Option<Vec<Sour
 /// Unknown classification or priority invalidates the batch.
 fn source_mapped_weapon_partitions(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)])
  ->Option<[Vec<((Move,usize),i32)>;2]>{
+ let (maxima,pending_max)=source_mapped_weapon_partition_bounds(rows)?;
+ for (group,pending) in maxima.iter().zip(pending_max){
+  if let Some(pending)=pending{
+   if group.first().is_none_or(|(_,priority)|*priority<=pending){return None}
+  }
+ }
+ Some(maxima)
+}
+/// Keep unresolved contenders' verified upper bounds until the entire
+/// ordered actor batch is compared. Never assume a predicate succeeded.
+fn source_mapped_weapon_partition_bounds(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)])
+ ->Option<([Vec<((Move,usize),i32)>;2],[Option<i32>;2])>{
  let mut groups=crate::original_key_buffer::NativeCandidateGroups::new();
  let mut pending_max:[Option<i32>;2]=[None,None];
  for (action,_,probes) in rows{
@@ -5028,12 +5040,7 @@ fn source_mapped_weapon_partitions(rows:&[(Move,Option<(String,i32)>,Option<Vec<
    groups.insert((*action,probe.direct_order),priority,no_animation,Some(false),false);
   }
  }
- for (group,pending) in groups.maxima.iter().zip(pending_max){
-  if let Some(pending)=pending{
-   if group.first().is_none_or(|(_,priority)|*priority<=pending){return None}
-  }
- }
- Some(groups.maxima)
+ Some((groups.maxima,pending_max))
 }
 /// Use the same hard rejection as the live priority comparison.
 fn source_mapped_probe_rejected(probe:&SourceWeaponTemplateProbe)->bool{
@@ -5276,12 +5283,24 @@ fn source_joint_attack_partitions_with_down(c:&Controls,facing:i32,
  let mapped=&c.native_weapon_priority_candidates;
  if mapped.is_empty()||!matches!(facing,1|-1)||mapped.len()!=c.native_advanced_candidates.len(){return None}
  let mut accepted:Vec<((usize,SourceJointAttack),i32,bool)>=Vec::new();
+ let mut pending_max:[Option<i32>;2]=[None,None];
  for (i,(event,rows,_)) in mapped.iter().enumerate(){
   let (advanced_event,advanced)=&c.native_advanced_candidates[i];
   if event!=advanced_event||!matches!(event.key,9|10){return None}
   let perks=advanced.as_ref()?;
   let is_down=!crate::original_key_buffer::source_down_kick_candidates(event,facing).is_empty();
-  let [animated_rows,side_rows]=source_mapped_weapon_partitions(rows)?;
+  let [animated_rows,side_rows]=if is_down{
+   // Down aliases still require an exact per-event comparison.
+   source_mapped_weapon_partitions(rows)?
+  }else{
+   let (maxima,pending)=source_mapped_weapon_partition_bounds(rows)?;
+   for (slot,value) in pending.into_iter().enumerate(){
+    if let Some(value)=value{
+     pending_max[slot]=Some(pending_max[slot].map_or(value,|old|old.max(value)));
+    }
+   }
+   maxima
+  };
   let mut candidates:Vec<(SourceJointAttack,i32)>=if is_down{
    // The five XML rows are present independently of equipment. Merge
    // the equipped projection only after verifying its registration.
@@ -5335,6 +5354,13 @@ fn source_joint_attack_partitions_with_down(c:&Controls,facing:i32,
  let mut groups=crate::original_key_buffer::NativeCandidateGroups::new();
  for (row,priority,no_animation) in accepted{
   groups.insert(row,priority,no_animation,Some(false),false);
+ }
+ // The entire actor batch shares a maximum per native partition.
+ // A strictly lower unresolved contender cannot change that maximum.
+ for (group,pending) in groups.maxima.iter().zip(pending_max){
+  if let Some(pending)=pending{
+   if group.first().is_none_or(|(_,priority)|*priority<=pending){return None}
+  }
  }
  Some(groups.maxima)
 }
@@ -7164,7 +7190,15 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(source_ordinary_attack_index(&c,1),None);
   assert_eq!(source_armed_mapped_choice(&c,1,Move::Punch),None);
   c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,110,None)]);
-  assert_eq!(source_ordinary_attack_index(&c,1),None);
+  assert_eq!(source_ordinary_attack_index(&c,1),Some(0));
+  assert_eq!(source_joint_attack_maxima(&c,1),Some(vec![((0,SourceJointAttack::Mapped(Move::Kick,2)),120)]));
+  for pending in [120,121]{
+   c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,pending,None)]);
+   assert!(source_joint_attack_maxima(&c,1).is_none());
+  }
+  let mut side=probe(1,110,None);side.no_animation=Some(true);
+  c.native_weapon_priority_candidates[1].1[0].2=Some(vec![side]);
+  assert!(source_joint_attack_maxima(&c,1).is_none(),"animated winner cannot resolve an unknown side effect");
   c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,110,Some(true))]);
   c.native_advanced_candidates[1].1=Some(vec![AdvancedAttack::ElbowStrike]);
   let perk_priority=AdvancedAttack::ElbowStrike.source_priority();
