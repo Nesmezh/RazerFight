@@ -3741,9 +3741,9 @@ pub fn guard(a:&Actor,attacker:&Actor)->bool{''')
 def wall_intervals_core(s):
  # Only a fresh source-selected, different wall movement may interrupt
  # another wall move after both locks. Ordinary actions are unchanged.
- s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some()||matches!(desired,Move::Sweep|Move::SourceLowKick|Move::DoubleSweep|Move::TitanLowKick|Move::SuckerKick){desired}else{crate::equipment::resolve(a,desired)};")
+ s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some()||matches!(desired,Move::Sweep|Move::SourceLowKick|Move::DoubleSweep|Move::TitanLowKick|Move::SuckerKick)||desired.disciple_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
  s=rep(s,"}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}",
- r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a)))&&crate::combat_timing::may_change_free_move(a,desired){
+ r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a))||source_other_advanced_interruptible(a,desired))&&crate::combat_timing::may_change_free_move(a,desired){
   if desired==Move::DoubleSweep&&a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt){
    if let Some(w)=source_double_sweep_early_window(a,lib){a.anim.set(desired);a.anim.begin_source(w);}
   }else{a.anim.set(desired);}
@@ -4914,13 +4914,53 @@ fn source_player_double_sweep(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  if a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt)&&source_double_sweep_early_window(a,lib).is_none(){return None}
  Some(Move::DoubleSweep)
 }
+/// A regular entry is safe only when the exact original row and all
+/// resolved templates contain no special Transitions block. Do not
+/// reuse the DoubleSweep shifted entry for unrelated attacks.
+fn source_other_advanced_regular_target(table:&WeaponTemplateTable,name:&str,clip:&str)->bool{
+ let Some(rows)=table.moves.get(name)else{return false};
+ let [row]=rows.as_slice()else{return false};
+ if row.attrs.as_ref().and_then(|attrs|attrs.get("Clip")).map(String::as_str)!=Some(clip){return false}
+ let Some(templates)=weapon_native_template_order(table,row)else{return false};
+ std::iter::once(row).chain(templates).all(|row|row.child_tags.as_ref()
+   .is_some_and(|tags|!tags.iter().any(|tag|tag=="Transitions"||tag=="Transition")))
+}
+/// Share the same original local-state admission in the selector and
+/// animation entry. No same-move restart, unknown state, physical
+/// recovery or locked frame is made interruptible. The selector still
+/// validates the real round and opponent, event and candidate group.
+fn source_other_advanced_interruptible(a:&Actor,desired:Move)->bool{
+ use crate::original_key_buffer::{AdvancedAttack,AdvancedAttackContext};
+ let (winner,clip)=match desired{
+  Move::DoubleJumpKick=>(AdvancedAttack::DoubleJumpKick,"double_jump_kick"),
+  Move::TwoFootJumpKick=>(AdvancedAttack::TwoFootJumpKick,"two_foot_jump_kick"),
+  Move::ElbowStrike=>(AdvancedAttack::ElbowStrike,"elbow_strike"),
+  Move::BackFlipKick=>(AdvancedAttack::BackFlipKick,"back_flip_kick"),
+  _=>return false,
+ };
+ if desired==a.anim.action||!a.anim.action.attack()||a.hp<=0.||a.status.stun!=0||
+    a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
+    crate::boss191::titan(a)||a.source_skeleton_compatible!=Some(true)||
+    !source_other_advanced_regular_target(source_weapon_template_table(),winner.source_name(),clip){return false}
+ let Some(state)=physics::source_live_local_animation(a)else{return false};
+ // Until nontrivial inherited intervals and target-specific shifted
+ // transitions are recovered, enable only the fully unlocked tail.
+ if state.semi_uninterrupt||state.uninterrupt||state.tags.contains(&"Physical"){return false}
+ let owned:Vec<&str>=a.source_move_perks.iter().map(String::as_str).collect();
+ let mods=&a.status.native_mod_namespace;
+ let Some(context)=AdvancedAttackContext::from_verified_state(&owned,a.source_skeleton_compatible,
+   a.armor_id=="BODY_GATEKEEPER",&state.tags,state.name,Some((state.semi_uninterrupt,state.uninterrupt)),
+   Some(true),mods.exists(crate::original_mod_namespace::TITAN_NAMESPACE,crate::original_mod_namespace::TITAN_FLAG),
+   mods.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG))else{return false};
+ winner.admits(&context)
+}
 /// Admit the other four source perk attacks on a single fresh physical
-/// attack event, using the existing source clips and free-state entry.
+/// attack event, using the existing source clips and verified entry.
 /// Do not arbitrate a mixed batch or replace a competing weapon/double
 /// candidate until the full cross-family selector is available.
 fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  use crate::original_key_buffer::AdvancedAttack::*;
- if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+ if a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
     crate::boss191::titan(a)||c.double||c.super_attack||c.grab||c.magic||c.ranged||
     c.wall_tap.is_some(){return None}
@@ -4935,7 +4975,8 @@ fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library)->Option<Move>
   BackFlipKick if event.key==10&&!c.punch=>(Move::BackFlipKick,"back_flip_kick"),
   _=>return None,
  };
- if crate::original_training_descriptors::owned_source_move_priority(&a.source_move_perks,winner.source_name())!=Some(winner.source_priority())||
+ if (!a.anim.action.free()&&!source_other_advanced_interruptible(a,action))||
+    crate::original_training_descriptors::owned_source_move_priority(&a.source_move_perks,winner.source_name())!=Some(winner.source_priority())||
     !lib.db.clips.contains_key(clip)||
     crate::original_regular_transition::spec(winner.source_name(),clip).is_none()||
     !crate::combat_timing::may_change_free_move(a,action){return None}
@@ -6053,6 +6094,64 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(unique_advanced_winner(&batch(vec![DoubleSweep,DoubleSweep])),Some(DoubleSweep));
   assert_eq!(unique_advanced_winner(&batch(vec![DoubleSweep,DoubleJumpKick])),None);
   assert_eq!(unique_advanced_winner(&[(event,None)]),None);
+ }
+ #[test]fn ordinary_advanced_entry_rejects_special_or_unresolved_transition_rows(){
+  let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Test":[{"order":1,"name":"Test","templates":["T"],"attrs":{"Name":"Test","Clip":"test"},"child_tags":[],"blocks":[]}]},
+   "templates":{"T":[{"order":2,"name":"T","templates":[],"attrs":{"Name":"T"},"child_tags":[],"blocks":[]}]}
+  })).unwrap();
+  assert!(source_other_advanced_regular_target(&table,"Test","test"));
+  assert!(!source_other_advanced_regular_target(&table,"Test","wrong"));
+  table.templates.get_mut("T").unwrap()[0].child_tags=Some(vec!["Transitions".into()]);
+  assert!(!source_other_advanced_regular_target(&table,"Test","test"));
+  table.templates.get_mut("T").unwrap()[0].child_tags=None;
+  assert!(!source_other_advanced_regular_target(&table,"Test","test"));
+ }
+ #[test]fn low_kick_tail_respects_live_source_locks_before_other_perk_entry(){
+  use crate::original_key_buffer::{AdvancedAttack,NativeKeyHistory};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for sign in [1.,-1.]{
+   let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+   crate::equipment::equip(&mut a,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+   a.source_skeleton_compatible=Some(true);
+   a.source_move_perks=vec!["PERK_ELBOW_STRIKE".into()];
+   let b=Actor::new(sign*250.,-sign,crate::inventory::Weapon::Fists);
+   let mut h=NativeKeyHistory::default();
+   h.press_event(crate::original_key_buffer::snapshot_direction(6,sign<0.));
+   let event=h.press_event(9).unwrap();
+   for _ in 0..3{
+    animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+   }
+   animate(&mut a,Move::LowKick,&lib);
+   let mut locked=0;let mut unlocked=0;
+   let ordinary=source_other_advanced_regular_target(source_weapon_template_table(),"ElbowStrike","elbow_strike");
+   for _ in 0..180{
+    if a.anim.action!=Move::LowKick{break}
+    physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    if let Some(state)=physics::source_live_local_animation(&a){
+     let blocked=state.semi_uninterrupt||state.uninterrupt;
+     if blocked{locked+=1;}else{unlocked+=1;}
+     let expected=ordinary&&!blocked&&source_player_advanced_candidates(&event,&a,Some(&b),Some(true))
+       .is_some_and(|v|v==[AdvancedAttack::ElbowStrike])&&
+       crate::combat_timing::may_change_free_move(&a,Move::ElbowStrike);
+     let mut c=Controls::default();c.native_advanced_events.push(event.clone());
+     let action=player_control_action(&mut c,&a,Some(&b),Some(true),&lib);
+     assert_eq!(action==Move::ElbowStrike,expected,"facing {sign}, locks {blocked}");
+     if expected{
+      let mut probe=a.clone();animate(&mut probe,action,&lib);
+      assert_eq!(probe.anim.action,Move::ElbowStrike);
+      assert_eq!(probe.clip(),"elbow_strike");
+     }
+    }
+    animate(&mut a,Move::Idle,&lib);
+   }
+   assert!(locked>0,"missing native locked LowKick frames");
+   assert!(unlocked>0,"missing native unlocked LowKick frames");
+  }
  }
  #[test]fn other_four_owned_perk_attacks_enter_original_clips_from_physical_queue(){
   use crate::original_key_buffer::{NativeKeyHistory,AdvancedAttack};
