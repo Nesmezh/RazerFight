@@ -6755,6 +6755,12 @@ fn source_special_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Library,name:
    .filter(|(_,e)|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10)).map(|(i,_)|i).collect();
   group=base.and_then(|rows|source_joint_projectile_maxima(rows,[magic.as_ref(),ranged.as_ref()],pending,&melee_events));
  }
+ // A physical projectile conflict without a proven maximum cannot
+ // authorize an early throw/Kibo before the common selector sees it.
+ if group.is_none()&&source_unresolved_projectile_conflict(&probe,pending){
+  c.source_lock_registry=probe.source_lock_registry.take();
+  return true
+ }
  // A fresh admitted Kibo chord can compete with the exact throw row.
  // Resolve both before either animation or cooldown is changed.
  if name!="KiboAbilityStartPlayer"&&kibo_edge&&c.punch&&c.up&&source_kibo_ready(a,b){
@@ -6872,6 +6878,16 @@ fn source_projectile_priority_ceiling(c:&Controls,a:&Actor,b:&Actor,lib:&Library
   }
  }
  if found{Some(bounds)}else{None}
+}
+/// An unresolved simultaneous physical projectile/melee batch must not
+/// be replayed by the early throw/Kibo or late legacy projectile route.
+/// Keep isolated projectile requests and nonphysical compatibility intact.
+fn source_unresolved_projectile_conflict(c:&Controls,pending:(bool,bool))->bool{
+ if !pending.0&&!pending.1{return false}
+ let pressed=|key|c.native_physical_batch.iter().any(|e|
+  e.route.code==2&&!e.route.event_flag&&e.edge.key==key);
+ let projectile=(pending.0&&pressed(12))||(pending.1&&pressed(11));
+ projectile&&(pressed(9)||pressed(10)||(pending.0&&pending.1))
 }
 /// Preserve compatibility on unknown/tied/higher rows. Only an exact
 /// admitted joint melee winner can eliminate a lower projectile ceiling.
@@ -7106,7 +7122,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
   }
  }
  let forced=c.native_special_tie_choice.take();
- let mixed_conflict=live&&group.is_none()&&(forced.is_some()||source_mixed_attack_conflict(c)||source_repeated_attack_conflict(c,a.facing as i32)||source_side_partition_conflict(c));
+ let mixed_conflict=live&&group.is_none()&&(forced.is_some()||source_mixed_attack_conflict(c)||source_repeated_attack_conflict(c,a.facing as i32)||source_side_partition_conflict(c)||source_unresolved_projectile_conflict(c,*pending));
  // An unresolved mixed press or independent side partition is consumed
  // without inventing an animated winner or replaying held host input.
  source_update_owned_attack_holds(c,a,live,group.is_some()||mixed_conflict);
@@ -8181,6 +8197,33 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(source_selected_projectile_requests(true,magic,false),(false,false));
   assert_eq!(source_selected_projectile_requests(false,magic,true),(false,false));
   assert_eq!(source_selected_projectile_requests(true,melee,true),(false,false));
+ }
+ #[test]fn unresolved_physical_projectile_conflicts_never_replay_a_second_selector(){
+  use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
+  let batch=|keys:&[(u8,KeyEventKind)]|{
+   let mut c=Controls::default();
+   for &(key,kind) in keys{
+    c.native_advanced_events.push(KeyEvent{key,kind,snapshot:Snapshot::default()});
+   }
+   c.native_physical_batch=c.native_advanced_events.take_main();
+   c
+  };
+  use KeyEventKind::{Pressed,Released};
+  for (projectile,pending) in [(12,(true,false)),(11,(false,true))]{
+   for melee in [9,10]{
+    for keys in [[(projectile,Pressed),(melee,Pressed)],[(melee,Pressed),(projectile,Pressed)]]{
+     let c=batch(&keys);
+     assert!(source_unresolved_projectile_conflict(&c,pending));
+     assert!(!source_unresolved_projectile_conflict(&c,(false,false)));
+    }
+   }
+   assert!(!source_unresolved_projectile_conflict(&batch(&[(projectile,Pressed)]),pending));
+   assert!(!source_unresolved_projectile_conflict(&batch(&[(projectile,Pressed),(9,Released)]),pending));
+   assert!(!source_unresolved_projectile_conflict(&batch(&[(projectile,Released),(9,Pressed)]),pending));
+   assert!(!source_unresolved_projectile_conflict(&batch(&[(9,Pressed)]),pending));
+  }
+  assert!(source_unresolved_projectile_conflict(&batch(&[(11,Pressed),(12,Pressed)]),(true,true)));
+  assert!(!source_unresolved_projectile_conflict(&Controls::default(),(true,true)));
  }
  #[test]fn pending_projectile_requests_do_not_disable_native_melee_ownership(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
