@@ -283,6 +283,11 @@ assert projected.count("c.native_selected_attack_entry=Some((action,entry));")==
 down_entry=projected[projected.index("fn source_down_selected("):projected.index("fn source_titan_giant_sword(")]
 assert "let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else{return None};" in down_entry
 assert "source_ordinary_entry_for_order(a,&mut target,lib,name,clip,b,round,row.order)?" in down_entry
+assert "source_selected_down_regular_allowed(" in down_entry
+assert "joint_selected&&round==Some(true)&&b.is_some()" in down_entry
+assert "source_ordinary_regular_target(source_weapon_template_table(),name,clip)" in down_entry
+assert "physics::weapon_shift_ready(&target,lib)" in down_entry
+assert projected.count("fn selected_regular_down_entry_matches_original_interval_predicates()")==1
 assert down_entry.index("c.native_selected_attack_entry=Some((action,entry));")<down_entry.index("c.native_selected_ordinary_attack=Some(action);")
 assert "SourceJointAttack::Down(down)=>source_down_selected(c,a,b,round_is_fight,lib,down,true)" in projected
 assert "selected Down transition handoff" in projected

@@ -6268,6 +6268,19 @@ fn source_player_sucker_kick(c:&Controls,a:&Actor,b:&Actor,lib:&Library,joint_se
     !crate::combat_timing::may_change_free_move(a,Move::SuckerKick){return None}
  Some(Move::SuckerKick)
 }
+/// The four ordinary Down rows share the recovered direct interval
+/// predicate (DownKickCandidate::eligibility). A different movement
+/// may enter the 1key/Down semi interval; the same movement may only
+/// restart in an unlocked interval. This is not a general unlock:
+/// the joint selector must already have admitted the exact row, and
+/// a regular entry must be proven from its original declaration.
+fn source_selected_down_regular_allowed(joint:bool,regular:bool,same:bool,locks:Option<(bool,bool,bool)>,one_key_down:bool)->bool{
+ if !joint||!regular{return false}
+ match locks{
+  Some((false,semi,false))=>!semi||(!same&&one_key_down),
+  _=>false,
+ }
+}
 /// Transfer the exact admitted Down row into the animation handoff.
 fn source_down_selected(c:&mut Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:&Library,winner:crate::original_key_buffer::DownKickCandidate,joint_selected:bool)->Option<Move>{
  use crate::original_key_buffer::DownKickCandidate::*;
@@ -6286,20 +6299,32 @@ fn source_down_selected(c:&mut Controls,a:&Actor,b:Option<&Actor>,round:Option<b
  if action==a.anim.action{target.anim.set(Move::Idle);}
  target.anim.set(action);
  if target.clip()!=clip||physics::source_move(&target)!=Some(name){return None}
- // Sweep already has a verified 1key/Down exception in its admission
- // function. Preserve that unshifted exception, but not a same-action
- // restart, an unknown override, or an arbitrary shifted transition.
- let sweep_semi=winner==Sweep&&action!=a.anim.action&&
-  physics::source_live_local_animation(a).is_some_and(|state|state.semi_uninterrupt&&!state.uninterrupt&&
-    !state.tags.contains(&"Physical")&&state.tags.contains(&"1key")&&state.tags.contains(&"Down")&&state.name!="Sweep");
- let entry=if sweep_semi&&source_weapon_transition_entry_for_order(source_weapon_template_table(),a,name,clip,b,round,Some(lib),Some(row.order))==Some(None){
+ let state=physics::source_live_local_animation(a);
+ let same=action==a.anim.action||state.as_ref().is_some_and(|state|state.name==name);
+ let locks=state.as_ref().map(|state|(state.uninterrupt,state.semi_uninterrupt,state.tags.contains(&"Physical")));
+ let one_key_down=state.as_ref().is_some_and(|state|state.tags.contains(&"1key")&&state.tags.contains(&"Down"));
+ // Only the joint selector can authorize a regular busy-state entry;
+ // all equipment, distance, round and enemy predicates have already
+ // been evaluated for this exact winner. Preserve explicit shifts.
+ let regular_busy=(!a.anim.action.free()||same)&&source_selected_down_regular_allowed(
+  joint_selected&&round==Some(true)&&b.is_some(),
+  source_ordinary_regular_target(source_weapon_template_table(),name,clip),
+  same,locks,one_key_down);
+ let sweep_semi=winner==Sweep&&!same&&locks==Some((false,true,false))&&one_key_down;
+ let entry=if regular_busy{
+  // Use the ordinary original first frame as an explicit handoff.
+  // This resets a repeated identity without inventing FrameShift.
+  let w=crate::combat_timing::window(&target,lib)?;
+  target.anim.begin_source(w);
+  if !physics::weapon_shift_ready(&target,lib){return None}
+  Some(w)
+ }else if sweep_semi&&source_weapon_transition_entry_for_order(source_weapon_template_table(),a,name,clip,b,round,Some(lib),Some(row.order))==Some(None){
   None
  }else{
   source_ordinary_entry_for_order(a,&mut target,lib,name,clip,b,round,row.order)?
  };
- // Only a known original shifted/absolute entry may lift the old
- // free-state restriction. The specific equipment and enemy checks
- // still run; never unlock a move merely because the host is attacking.
+ // A verified original clock entry may lift the host free-state
+ // restriction; the specific equipment and enemy checks still run.
  let transition_verified=entry.is_some()&&round==Some(true)&&b.is_some();
  let admitted=match winner{
   Sweep=>source_player_sweep(c,a,b,round,lib,joint_selected,transition_verified),
@@ -8991,6 +9016,33 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_eq!(a.anim.hit_mask,1);
   }
  }
+ #[test]fn selected_regular_down_entry_matches_original_interval_predicates(){
+  use crate::original_key_buffer::{AdvancedAttackContext,DownKickCandidate,DownKickContext};
+  for row in [DownKickCandidate::Sweep,DownKickCandidate::LowKick,DownKickCandidate::TitanLowKick,DownKickCandidate::SuckerKick]{
+   for same in [false,true]{
+    for semi in [false,true]{
+     for uninterrupt in [false,true]{
+      for physical in [false,true]{
+       for one_key_down in [false,true]{
+        let mut tags=vec![];
+        if physical{tags.push("Physical");}
+        if one_key_down{tags.extend(["1key","Down"]);}
+        let local=AdvancedAttackContext::from_verified_state(&[],Some(true),false,&tags,
+          if same{row.source_name()}else{"Other"},Some((semi,uninterrupt)),Some(true),false,false).unwrap();
+        let context=DownKickContext{local,titan_giant_sword:Some(true),enemy_pivot_x:Some(50.),
+         enemy_nodes_x:[Some(50.);6],enemy_fall_or_physical:Some(true)};
+        assert_eq!(source_selected_down_regular_allowed(true,true,same,Some((uninterrupt,semi,physical)),one_key_down),
+          row.eligibility(&context)==Some(true),"{row:?}: same={same}, semi={semi}, uninterrupt={uninterrupt}, physical={physical}, direction={one_key_down}");
+       }
+      }
+     }
+    }
+   }
+  }
+  assert!(!source_selected_down_regular_allowed(false,true,true,Some((false,false,false)),true));
+  assert!(!source_selected_down_regular_allowed(true,false,true,Some((false,false,false)),true));
+  assert!(!source_selected_down_regular_allowed(true,true,true,None,true));
+ }
  #[test]fn selected_regular_perk_repeat_follows_original_unlocked_predicate(){
   use crate::original_key_buffer::{AdvancedAttack,AdvancedAttackContext};
   for perk in [AdvancedAttack::DoubleJumpKick,AdvancedAttack::TwoFootJumpKick,AdvancedAttack::ElbowStrike,AdvancedAttack::BackFlipKick]{
@@ -9017,6 +9069,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   for (weapon,id,action) in [
    (crate::inventory::Weapon::Fists,"",Move::Punch),
    (crate::inventory::Weapon::Fists,"",Move::HighKick),
+   (crate::inventory::Weapon::Fists,"",Move::Sweep),
+   (crate::inventory::Weapon::Fists,"",Move::LowKick),
+   (crate::inventory::Weapon::Fists,"",Move::SuckerKick),
    (crate::inventory::Weapon::Fists,"",Move::DoubleJumpKick),
    (crate::inventory::Weapon::Fists,"",Move::TwoFootJumpKick),
    (crate::inventory::Weapon::Fists,"",Move::ElbowStrike),
