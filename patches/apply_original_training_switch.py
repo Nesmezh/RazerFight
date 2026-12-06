@@ -2117,7 +2117,7 @@ def flip_input(s):
  # explicit double/super precedence; do not infer missing XML rows.
  s=rep(s,"else if self.punch {if let Some(action)=self.native_directional_attack",
        "else if !self.punch&&!self.kick&&!self.grab&&!self.magic&&!self.ranged&&self.native_directional_attack.is_some(){self.native_directional_attack.unwrap()}else if self.punch {if let Some(action)=self.native_directional_attack")
- s=rep(s,"else if self.kick{if self.up","else if self.kick{if let Some(action)=self.native_directional_attack.filter(|m|matches!(m,Move::Kick|Move::JumpKick|Move::HighKick|Move::ShortJumpKick|Move::BackKick)){action}else if !self.left&&!self.right&&!self.up&&!self.down{Move::HighKick}else if self.up&&!self.down&&!self.left&&!self.right{Move::ShortJumpKick}else if !self.up&&!self.down&&self.left!=self.right&&!forward{Move::BackKick}else if self.up")
+ s=rep(s,"else if self.kick{if self.up","else if self.kick{if let Some(action)=self.native_directional_attack.filter(|m|matches!(m,Move::Kick|Move::JumpKick|Move::HighKick|Move::ShortJumpKick|Move::BackKick|Move::LowKick)){action}else if self.down&&!self.up&&!self.left&&!self.right{Move::LowKick}else if !self.left&&!self.right&&!self.up&&!self.down{Move::HighKick}else if self.up&&!self.down&&!self.left&&!self.right{Move::ShortJumpKick}else if !self.up&&!self.down&&self.left!=self.right&&!forward{Move::BackKick}else if self.up")
  return s+r'''
 /// Direction only, not a reconstruction of native throw arbitration.
  /// Reject conflicting directions, including distinct eligible presses in
@@ -2162,6 +2162,8 @@ pub(crate) fn host_short_attack(event:&crate::original_key_buffer::KeyEvent,faci
   (10,None)=>Some(Move::HighKick),
   (10,Some(1))=>Some(Move::ShortJumpKick),
   (10,Some(7))=>Some(Move::BackKick),
+  // Compatibility only: the live selector still resolves all five Down rows.
+  (10,Some(5))=>Some(Move::LowKick),
   _=>None,
  }
 }
@@ -2212,7 +2214,7 @@ impl NativePhysicalEventQueue{
   if !matches!(facing,1.0|-1.0){return None}
   self.main.iter().filter(|e|e.route.code==2&&!e.route.event_flag)
    .filter_map(|e|source_directional_move(&e.edge,facing as i32).or_else(||host_short_attack(&e.edge,facing as i32)))
-   .min_by_key(|m|if matches!(m,Move::Kick|Move::JumpKick|Move::HighKick|Move::ShortJumpKick|Move::BackKick){1}else{0})
+   .min_by_key(|m|if matches!(m,Move::Kick|Move::JumpKick|Move::HighKick|Move::ShortJumpKick|Move::BackKick|Move::LowKick){1}else{0})
  }
  /// Resolve the verified two-Punch key subset using the live tick facing.
  /// Last matching press preserves the port's previous ordering policy;
@@ -7392,6 +7394,10 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
    }
   }
  }
+ // No-opponent compatibility must not substitute a weapon-specific low kick.
+ if !live&&desired==Move::LowKick&&a.weapon.armed()&&(native_down_event||(c.down&&!c.up&&!c.left&&!c.right)){
+  return Move::SourceLowKick
+ }
  // An upper diagonal is a discrete flip, not a continuous vertical
  // jump. During the short settling window leave attacks and horizontal
  // input alone; never let the intermediate Up sample start a jump.
@@ -7583,7 +7589,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_eq!(c.action(facing),Move::HighKick);
    c.up=true;
    assert_eq!(c.action(facing),Move::ShortJumpKick);
-   c.up=false;c.right=facing>0.;c.left=facing<0.;
+   c.up=false;c.down=true;
+    assert_eq!(c.action(facing),Move::LowKick);
+    c.down=false;c.right=facing>0.;c.left=facing<0.;
    assert_eq!(c.action(facing),Move::Kick);
    c.right=facing<0.;c.left=facing>0.;
    assert_eq!(c.action(facing),Move::BackKick);
@@ -7600,6 +7608,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    (None,9,1.,Move::Punch),(None,10,-1.,Move::HighKick),(None,10,1.,Move::HighKick),
    (Some(1),10,1.,Move::ShortJumpKick),(Some(1),10,-1.,Move::ShortJumpKick),
    (Some(7),10,1.,Move::BackKick),(Some(3),10,-1.,Move::BackKick),
+   (Some(5),10,1.,Move::LowKick),(Some(5),10,-1.,Move::LowKick),
    (Some(3),10,1.,Move::Kick),(Some(7),10,-1.,Move::Kick),
   ]{
    let mut h=NativeKeyHistory::default();
@@ -7622,9 +7631,32 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   c.native_advanced_events.push(kick);
   refresh_player_advanced_candidates(&mut c,&a,None,None,None);
-  assert_eq!(c.native_directional_attack,None);
-  assert_eq!(c.action(a.facing),Move::Idle);
+  assert_eq!(c.native_directional_attack,Some(Move::LowKick));
+  assert_eq!(c.action(a.facing),Move::LowKick);
  }
+ 
+ #[test]fn vertical_kick_double_edges_keep_authored_identity_after_release(){
+  use crate::original_key_buffer::{NativeKeyHistory,AdvancedAttack,source_advanced_attack_candidates};
+  for facing in [1,-1]{
+   for (direction,expected,other) in [(1,AdvancedAttack::DoubleJumpKick,AdvancedAttack::DoubleSweep),(5,AdvancedAttack::DoubleSweep,AdvancedAttack::DoubleJumpKick)]{
+    let mut h=NativeKeyHistory::default();
+    h.press_event(direction);
+    let first=h.press_event(10).unwrap();
+    assert!(!source_advanced_attack_candidates(&first,facing).contains(&expected));
+    h.release_event(10);
+    let second=h.press_event(10).unwrap();
+    h.release_event(10);h.release_event(direction);
+    let rows=source_advanced_attack_candidates(&second,facing);
+    assert!(rows.contains(&expected));assert!(!rows.contains(&other));
+    let mut c=Controls::default();c.native_advanced_events.push(first);c.native_advanced_events.push(second);
+    let a=Actor::new(0.,facing as f32,crate::inventory::Weapon::Fists);
+    refresh_player_advanced_candidates(&mut c,&a,None,None,None);
+    assert_eq!(c.native_physical_batch.len(),2);
+    assert_eq!(c.action(a.facing),if direction==1{Move::ShortJumpKick}else{Move::LowKick});
+   }
+  }
+ }
+
  #[test]fn next_tick_kick_survives_previous_punch_sequence_reset(){
   use crate::original_key_buffer::{NativeKeyHistory,PunchSequence};
   for facing in [1.,-1.]{
