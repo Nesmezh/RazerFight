@@ -5096,8 +5096,8 @@ fn source_transition_condition(node:&WeaponXmlNode,a:&Actor,movement:&str)->Opti
 }
 /// The original first-match transition lookup has a normal entry when
 /// no authored override matches. A nonempty transition list is not by
-/// itself a rejection. Only a single nonempty declaration is interpreted;
-/// merging multiple nonempty lists still requires native evidence.
+/// itself a rejection. Multiple declarations may be interpreted when
+/// their first matching shifts agree independently of list merge order.
 fn source_unshifted_transition_target(table:&WeaponTemplateTable,a:&Actor,name:&str,clip:&str)->bool{
  source_weapon_transition_shift(table,a,name,clip)==Some(None)
 }
@@ -5115,7 +5115,20 @@ fn source_weapon_transition_shift(table:&WeaponTemplateTable,a:&Actor,name:&str,
   if tags.iter().filter(|tag|matches!(tag.as_str(),"Transitions"|"Transition")).count()!=nodes.len(){return None}
   if !nodes.is_empty(){lists.push(nodes);}
  }
- let [nodes]=lists.as_slice()else{return None};
+ // The native ordering between nonempty declarations has not been
+ // recovered. Resolve the first match within each list; if all matching
+ // lists agree, every concatenation order produces that same entry.
+ let mut agreed=None;
+ for nodes in lists{
+  let result=source_transition_list_shift(nodes,a,name)?;
+  if let Some(shift)=result{
+   if agreed.is_some_and(|prior|prior!=shift){return None}
+   agreed=Some(shift);
+  }
+ }
+ Some(agreed)
+}
+fn source_transition_list_shift(nodes:&[WeaponXmlNode],a:&Actor,name:&str)->Option<Option<i32>>{
  for container in nodes.iter(){
   if container.tag!="Transitions"||!container.attrs.is_empty(){return None}
   for transition in &container.children{
@@ -6880,6 +6893,30 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   transitions.insert(0,WeaponXmlNode{tag:"Transition".into(),attrs:[("FrameShift".into(),"-3".into())].into_iter().collect(),children:vec![]});
   assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(Some(-3)));
  }
+ #[test]fn inherited_weapon_transition_lists_resolve_only_order_independent_entries(){
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Test":[{"order":1,"name":"Test","templates":["T"],"attrs":{"Name":"Test","FileName":"test.bytes"},"child_tags":["Transitions"],"blocks":[],"transitions":[
+    {"tag":"Transitions","attrs":{},"children":[{"tag":"Transition","attrs":{"FrameShift":"2"},"children":[]}]}
+   ]}]},
+   "templates":{"T":[{"order":2,"name":"T","templates":[],"attrs":{"Name":"T"},"child_tags":["Transitions"],"blocks":[],"transitions":[
+    {"tag":"Transitions","attrs":{},"children":[{"tag":"Transition","attrs":{"FrameShift":"2"},"children":[]}]}
+   ]}]}
+  })).unwrap();
+  assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(Some(2)));
+  let inherited=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children[0];
+  inherited.attrs.insert("FrameShift".into(),"-3".into());
+  assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),None);
+  let inherited=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children[0];
+  inherited.children.push(WeaponXmlNode{tag:"Conditions".into(),attrs:[("Not".into(),"1".into())].into_iter().collect(),children:vec![]});
+  assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(Some(2)));
+  let direct=&mut table.moves.get_mut("Test").unwrap()[0].transitions.as_mut().unwrap()[0].children[0];
+  direct.children.push(WeaponXmlNode{tag:"Conditions".into(),attrs:[("Not".into(),"1".into())].into_iter().collect(),children:vec![]});
+  assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(None));
+  let inherited=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children[0];
+  inherited.children[0].tag="Unknown".into();
+  assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),None);
+ }
  #[test]fn ordinary_native_fallback_only_for_resolved_physical_batch(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
   let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
@@ -7379,8 +7416,19 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     // Probe each distinct lock/tag state once. A selected transition
     // must reach the same clip and must not replay while held.
     let mut chains=std::collections::BTreeSet::new();
+    let mut semi_chains=std::collections::BTreeSet::new();
     let mut locked=0usize;
-    for seed in [Move::Punch,Move::Heavy,Move::Spin,Move::Upper,Move::Low,Move::Double]{
+    // Cache clip metadata once per equipped actor. A repeated lock state
+    // can still change shift eligibility at the first/last legal frame.
+    let shift_targets:Vec<_>=[Move::Punch,Move::Heavy,Move::Spin,Move::Upper,Move::Low,Move::Double,Move::Super].into_iter().filter_map(|desired|{
+     let name=source_weapon_motion_name(&a,desired)?;
+     let mut target=a.clone();target.anim.set(desired);
+     let clip=target.clip();
+     let spec=crate::original_regular_transition::spec(&name,clip)?;
+     let last=if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end};
+     Some((desired,name,clip.to_owned(),i32::try_from(last).ok()?))
+    }).collect();
+    for seed in [Move::Punch,Move::Heavy,Move::Spin,Move::Upper,Move::Low,Move::Double,Move::Super]{
      let mut actor=a.clone();animate(&mut actor,seed,&lib);
      let mut states=Vec::new();let mut controls=Controls::default();
      for _ in 0..120{
@@ -7388,7 +7436,16 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
       physics::prepare_event_step(&mut actor,&lib);
       physics::advance(&mut actor,true,&lib);physics::capture(&mut actor,&lib);
       if let Some(state)=physics::source_live_local_animation(&actor){
-       let context=(state.name,state.tags.clone(),state.semi_uninterrupt,state.uninterrupt);
+       let shifts:Vec<_>=if !state.uninterrupt&&!state.tags.contains(&"Physical"){
+        let old=physics::axe_kick_shift_source_frame(&actor);
+        shift_targets.iter().map(|(desired,name,clip,last)|{
+         if *desired==seed{return (None,false)}
+         let shift=source_weapon_transition_shift(source_weapon_template_table(),&actor,name,clip);
+         let in_range=shift.flatten().zip(old).and_then(|(delta,old)|source_axe_relative_frame(old,delta,*last)).is_some();
+         (shift,in_range)
+        }).collect()
+       }else{vec![]};
+       let context=(state.name,state.tags.clone(),state.semi_uninterrupt,state.uninterrupt,shifts);
        if !states.contains(&context){
         states.push(context);
         let blocked=state.uninterrupt||state.tags.contains(&"Physical");
@@ -7419,6 +7476,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
            assert_eq!(crate::combat_timing::window(&probe,&lib).unwrap().first,expected,"shifted weapon clock handoff");
            println!("RF_ARMED_SHIFT {weapon} {seed:?} -> {selected:?} semi={} first={expected}",state.semi_uninterrupt);
           }
+          if state.semi_uninterrupt{semi_chains.insert((format!("{seed:?}"),name.clone()));}
           chains.insert((format!("{seed:?}"),name));
           let after=rng.state();
           assert_ne!(player_control_action_with_rng(&mut controls,&probe,Some(&b),Some(true),&lib,
@@ -7436,7 +7494,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
       animate(&mut actor,Move::Idle,&lib);
      }
     }
-    println!("RF_ARMED_CHAIN_COVERAGE weapon={weapon} facing={sign} locked={locked} chains={chains:?}");
+    println!("RF_ARMED_CHAIN_COVERAGE weapon={weapon} facing={sign} locked={locked} chains={chains:?} semi_chains={semi_chains:?}");
    }
   }
  }
