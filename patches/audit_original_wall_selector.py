@@ -3309,3 +3309,59 @@ emit("LOCK_PREDICATE_XML_PARSER_SCOPE",{
     "ownership_candidate":"0x346bd54","ownership_list_helper":"0x346baf8",
     "perk_tag_mapping_verified":False,"item_tag_mapping_verified":False,
     "equipment_route_verified":False})
+
+# Run 47634143191 recovered the tag-to-enum converter and a 25-entry
+# byte jump table. Decode the actual case targets, not source-order
+# constructor guesses or a literal named Perk inside another parser.
+lock_factory_rec=body(0x3193688)
+assert lock_factory_rec and lock_factory_rec["sha256"]=="e4c47368842909655208cbcbbfd95c1970d9cf7b2f6190aed7fdd8d88b200431"
+for instruction in ("0x3193820: bl #0x33387a8",
+                    "0x3193824: sub w8, w0, #1",
+                    "0x3193828: cmp w8, #0x18",
+                    "0x3193830: adrp x9, #0xd0d000",
+                    "0x3193834: add x9, x9, #0x57d",
+                    "0x3193838: adr x10, #0x3193848",
+                    "0x319383c: ldrb w11, [x9, x8]",
+                    "0x3193840: add x10, x10, x11, lsl #2",
+                    "0x3193844: br x10"):
+    assert instruction in lock_factory_rec["instructions"],instruction
+lock_enum_rows=[]
+for enum_match in re.finditer(r"(?m)^[^\n;]*\benum\s+(?:PHIBLBGGKJO\.)?KOHLDMEOMMG\b[^\n]*\n\s*\{",dump):
+    enum_end=dump.find("}",enum_match.end())
+    if enum_end<0:continue
+    for name,value in re.findall(r"(?m)^\s*public\s+const\s+\S+\s+(\w+)\s*=\s*(-?(?:0x[0-9a-fA-F]+|\d+))\s*;",dump[enum_match.end():enum_end]):
+        lock_enum_rows.append({"name":name,"value":int(value,0)})
+emit("LOCK_FACTORY_ENUM_DECLARATION",{"rows":lock_enum_rows})
+lock_tag_converter=body(0x33387a8)
+if lock_tag_converter:emit("LOCK_FACTORY_TAG_CONVERTER",lock_tag_converter)
+lock_case_table=file_region(0xd0d57d,25)
+assert lock_case_table is not None and len(lock_case_table)==25
+lock_case_targets=[0x3193848+offset*4 for offset in lock_case_table]
+lock_factory_ops=list(cs.disasm(region(0x3193688,lock_factory_rec["size"]),0x3193688))
+lock_factory_op_index={op.address:i for i,op in enumerate(lock_factory_ops)}
+lock_case_candidates={}
+for index,target in enumerate(lock_case_targets):
+    assert target in lock_factory_op_index,hex(target)
+    ix=lock_factory_op_index[target]
+    window=[]
+    constructors=[]
+    # Cases may share a tail; stop on the first unconditional transfer.
+    for op in lock_factory_ops[ix:ix+24]:
+        window.append(f"{op.address:#x}: {op.mnemonic} {op.op_str}")
+        if op.mnemonic in ("b","bl") and op.op_str.startswith("#0x"):
+            destination=int(op.op_str[1:],16)
+            for cls,sig in methods.get(destination,[]):
+                if cls in predicate_family and ".ctor(" in sig:
+                    constructors.append({"address":hex(destination),"owner":cls,"signature":sig})
+        if op.mnemonic in ("b","br","ret"):break
+    lock_case_candidates[index+1]=constructors
+    emit("LOCK_FACTORY_ENUM_CASE",{"value":index+1,"target":hex(target),
+        "enum_names":[r["name"] for r in lock_enum_rows if r["value"]==index+1],
+        "constructors":constructors,"instructions":window})
+emit("LOCK_FACTORY_ENUM_CASE_SCOPE",{
+    "table_address":"0xd0d57d","table_sha256":sha(lock_case_table),
+    "case_count":len(lock_case_targets),"enum_rows":len(lock_enum_rows),
+    "cases_with_direct_constructors":sum(bool(v) for v in lock_case_candidates.values()),
+    "tag_converter_address":"0x33387a8",
+    "perk_mapping_verified":False,"item_mapping_verified":False,
+    "operator_mapping_verified":False,"screen_mapping_verified":False})
