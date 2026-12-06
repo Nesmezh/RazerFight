@@ -5111,9 +5111,17 @@ fn source_transition_condition(node:&WeaponXmlNode,a:&Actor,movement:&str)->Opti
 /// inherited Transitions into this initial descriptor reader.
 /// The subsequent descriptor finalizers still need a separate audit.
 fn source_unshifted_transition_target(table:&WeaponTemplateTable,a:&Actor,name:&str,clip:&str)->bool{
- source_weapon_transition_shift(table,a,name,clip)==Some(None)
+ source_weapon_transition_entry(table,a,name,clip)==Some(None)
 }
+/// Keep the relative-only projection for existing diagnostic tests.
 fn source_weapon_transition_shift(table:&WeaponTemplateTable,a:&Actor,name:&str,clip:&str)->Option<Option<i32>>{
+ match source_weapon_transition_entry(table,a,name,clip)?{
+  None=>Some(None),
+  Some(entry) if entry.relative=>Some(Some(entry.frame)),
+  _=>None,
+ }
+}
+fn source_weapon_transition_entry(table:&WeaponTemplateTable,a:&Actor,name:&str,clip:&str)->Option<Option<crate::original_training_descriptors::SourceTransitionEntry>>{
  if source_ordinary_regular_target(table,name,clip){return Some(None)}
  let [row]=table.moves.get(name)?.as_slice()else{return None};
  if row.attrs.as_ref()?.get("FileName")?.strip_suffix(".bytes")?!=clip{return None}
@@ -5125,19 +5133,23 @@ fn source_weapon_transition_shift(table:&WeaponTemplateTable,a:&Actor,name:&str,
  if nodes.len()>1{return None}
  source_transition_list_shift(nodes,a,name)
 }
-fn source_transition_list_shift(nodes:&[WeaponXmlNode],a:&Actor,name:&str)->Option<Option<i32>>{
+fn source_transition_list_shift(nodes:&[WeaponXmlNode],a:&Actor,name:&str)->Option<Option<crate::original_training_descriptors::SourceTransitionEntry>>{
+ use crate::original_training_descriptors::SourceTransitionEntry;
  for container in nodes.iter(){
   if container.tag!="Transitions"||!container.attrs.is_empty(){return None}
   for transition in &container.children{
-   if transition.tag!="Transition"||transition.attrs.len()!=1||
-    transition.attrs.get("FrameShift").and_then(|s|s.parse::<i32>().ok()).is_none(){return None}
-   let shift=transition.attrs.get("FrameShift")?.parse::<i32>().ok()?;
+   if transition.tag!="Transition"||transition.attrs.keys().any(|k|k!="FirstFrame"&&k!="FrameShift"){return None}
+   // 0x334b714 initializes (absolute,0), writes FirstFrame if present,
+   // then overwrites both fields with FrameShift when authored.
+   let mut entry=SourceTransitionEntry{relative:false,frame:0};
+   if let Some(value)=transition.attrs.get("FirstFrame"){entry.frame=value.parse().ok()?;}
+   if let Some(value)=transition.attrs.get("FrameShift"){entry=SourceTransitionEntry{relative:true,frame:value.parse().ok()?};}
    let matches=match transition.children.as_slice(){
     []=>true,
     [condition] if condition.tag=="Conditions"=>source_transition_condition(condition,a,name)?,
     _=>return None,
    };
-   if matches{return Some(Some(shift))}
+   if matches{return Some(Some(entry))}
   }
  }
  Some(None)
@@ -5161,13 +5173,13 @@ fn source_axe_entry(a:&Actor,lib:&Library)->Option<Option<crate::combat_timing::
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return None}
  let state=physics::source_live_local_animation(a)?;
  if state.uninterrupt||state.tags.contains(&"Physical"){return None}
- let shift=source_axe_transition_shift(source_weapon_template_table(),a)?;
- let Some(shift)=shift else{return (!state.semi_uninterrupt).then_some(None)};
- let old=physics::axe_kick_shift_source_frame(a)?;
+ let entry=source_weapon_transition_entry(source_weapon_template_table(),a,"AxeKick","air_axe_kick")?;
+ let Some(entry)=entry else{return (!state.semi_uninterrupt).then_some(None)};
+ let old=if entry.relative{Some(physics::axe_kick_shift_source_frame(a)?)}else{None};
  let spec=crate::original_regular_transition::spec("AxeKick","air_axe_kick")?;
  let end=if spec.end==0{crate::original_absolute_pose::frame_count("air_axe_kick")?.checked_sub(1)?}else{spec.end};
- let raw=source_axe_relative_frame(old,shift,i32::try_from(end).ok()?)?;
- let shifted=spec.with_transition_entry("air_axe_kick",raw,raw)?;
+ let resolved=entry.resolve_frame(old,i32::try_from(spec.first).ok()?,i32::try_from(end).ok()?)?;
+ let shifted=spec.with_transition_entry("air_axe_kick",resolved.raw,resolved.stored)?;
  let mut probe=a.clone();probe.anim.set(Move::AxeKick);
  let w=crate::combat_timing::axe_kick_shifted_window(&probe,lib,shifted.first)?;
  probe.anim.begin_source(w);
@@ -5513,14 +5525,14 @@ fn source_armed_entry(a:&Actor,desired:Move,lib:&Library)->Option<Option<crate::
  if !lib.db.clips.contains_key(clip)||physics::source_move(&target)!=Some(name.as_str())||
   physics::attacks(&target).is_empty()||crate::combat_timing::window(&target,lib).is_none(){return None}
  let spec=crate::original_regular_transition::spec(&name,clip)?;
- let shift=source_weapon_transition_shift(source_weapon_template_table(),a,&name,clip)?;
+ let entry=source_weapon_transition_entry(source_weapon_template_table(),a,&name,clip)?;
  // A same-action restart requires explicit authored evidence. A plain
  // unlocked tail does not itself prove that this attack can restart.
- let Some(shift)=shift else{return (!repeated&&!state.semi_uninterrupt).then_some(None)};
- let old=physics::axe_kick_shift_source_frame(a)?;
+ let Some(entry)=entry else{return (!repeated&&!state.semi_uninterrupt).then_some(None)};
+ let old=if entry.relative{Some(physics::axe_kick_shift_source_frame(a)?)}else{None};
  let end=if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end};
- let raw=source_axe_relative_frame(old,shift,i32::try_from(end).ok()?)?;
- let shifted=spec.with_transition_entry(clip,raw,raw)?;
+ let resolved=entry.resolve_frame(old,i32::try_from(spec.first).ok()?,i32::try_from(end).ok()?)?;
+ let shifted=spec.with_transition_entry(clip,resolved.raw,resolved.stored)?;
  let w=crate::combat_timing::weapon_shifted_window(&target,lib,shifted.first)?;
  target.anim.begin_source(w);
  physics::weapon_shift_ready(&target,lib).then_some(Some(w))
@@ -6796,7 +6808,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
  }
  #[test]fn axe_kick_transition_parser_preserves_first_matching_row(){
   let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
-   "moves":{"AxeKick":[{"order":575,"name":"AxeKick","templates":[],"attrs":{"FileName":"air_axe_kick.bytes"},"blocks":[],"transitions":[
+   "moves":{"AxeKick":[{"order":575,"name":"AxeKick","templates":[],"attrs":{"FileName":"air_axe_kick.bytes"},"child_tags":["Transitions"],"blocks":[],"transitions":[
     {"tag":"Transitions","attrs":{},"children":[
      {"tag":"Transition","attrs":{"FrameShift":"-2"},"children":[]},
      {"tag":"Transition","attrs":{"FrameShift":"8"},"children":[]}
@@ -6932,6 +6944,28 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(None));
   table.moves.get_mut("Test").unwrap()[0].transitions=None;
   assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),None);
+ }
+ #[test]fn native_transition_parser_accepts_absolute_and_relative_entry_arguments(){
+  use crate::original_training_descriptors::SourceTransitionEntry;
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Test":[{"order":1,"name":"Test","templates":[],"attrs":{"FileName":"test.bytes"},"child_tags":["Transitions"],"blocks":[],"transitions":[
+    {"tag":"Transitions","attrs":{},"children":[{"tag":"Transition","attrs":{"FirstFrame":"7"},"children":[]}]}
+   ]}]},"templates":{}
+  })).unwrap();
+  let resolve=|t:&WeaponTemplateTable|source_weapon_transition_entry(t,&a,"Test","test");
+  assert_eq!(resolve(&table),Some(Some(SourceTransitionEntry{relative:false,frame:7})));
+  assert_eq!(resolve(&table).unwrap().unwrap().resolve_frame(None,2,20).unwrap().raw,7);
+  let attrs=&mut table.moves.get_mut("Test").unwrap()[0].transitions.as_mut().unwrap()[0].children[0].attrs;
+  attrs.insert("FrameShift".into(),"-2".into());
+  assert_eq!(resolve(&table),Some(Some(SourceTransitionEntry{relative:true,frame:-2})));
+  let attrs=&mut table.moves.get_mut("Test").unwrap()[0].transitions.as_mut().unwrap()[0].children[0].attrs;
+  attrs.clear();
+  assert_eq!(resolve(&table),Some(Some(SourceTransitionEntry{relative:false,frame:0})));
+  let attrs=&mut table.moves.get_mut("Test").unwrap()[0].transitions.as_mut().unwrap()[0].children[0].attrs;
+  attrs.insert("FirstFrame".into(),"-1".into());
+  assert_eq!(resolve(&table).unwrap().unwrap().resolve_frame(None,2,20).unwrap().raw,2);
+  assert!(!source_unshifted_transition_target(&table,&a,"Test","test"));
  }
  #[test]fn ordinary_native_fallback_only_for_resolved_physical_batch(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
@@ -7444,7 +7478,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      let clip=target.clip();
      let spec=crate::original_regular_transition::spec(&name,clip)?;
      let last=if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end};
-     Some((desired,name,clip.to_owned(),i32::try_from(last).ok()?))
+     Some((desired,name,clip.to_owned(),i32::try_from(spec.first).ok()?,i32::try_from(last).ok()?))
     }).collect();
     for seed in [Move::Punch,Move::Heavy,Move::Spin,Move::Upper,Move::Low,Move::Double,Move::Super]{
      let mut actor=a.clone();animate(&mut actor,seed,&lib);
@@ -7456,10 +7490,11 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
       if let Some(state)=physics::source_live_local_animation(&actor){
        let shifts:Vec<_>=if !state.uninterrupt&&!state.tags.contains(&"Physical"){
         let old=physics::axe_kick_shift_source_frame(&actor);
-        shift_targets.iter().map(|(desired,name,clip,last)|{
-         let shift=source_weapon_transition_shift(source_weapon_template_table(),&actor,name,clip);
-         let in_range=shift.flatten().zip(old).and_then(|(delta,old)|source_axe_relative_frame(old,delta,*last)).is_some();
-         (shift,in_range)
+        shift_targets.iter().map(|(_desired,name,clip,first,last)|{
+         let entry=source_weapon_transition_entry(source_weapon_template_table(),&actor,name,clip);
+         let in_range=entry.flatten().and_then(|v|v.resolve_frame(old,*first,*last))
+          .is_some_and(|v|v.raw>=0&&v.raw==v.stored&&v.raw<*last);
+         (entry,in_range)
         }).collect()
        }else{vec![]};
        let context=(state.name,state.tags.clone(),state.semi_uninterrupt,state.uninterrupt,shifts);
