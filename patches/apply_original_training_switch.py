@@ -4933,8 +4933,14 @@ fn source_mapped_weapon_selection(rows:&[(Move,Option<(String,i32)>,Option<Vec<S
 /// Unknown weapon registration or non-animation side effects still
 /// require the original dispatcher rather than a guessed priority.
 fn source_advanced_precedes_mapped_weapons(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)],priority:i32)->bool{
- source_mapped_weapon_maxima(rows).is_some_and(|maxima|
-  maxima.first().is_none_or(|(_,weapon_priority)|priority>*weapon_priority))
+ // A lower-priority animated row cannot beat this perk, even if its
+ // admission is unknown. A tied/higher or non-animation row still
+ // requires the native dispatcher; absent probe data stays unresolved.
+ rows.iter().all(|(_,_,probes)|probes.as_ref().is_some_and(|probes|
+  !probes.is_empty()&&probes.iter().all(|probe|{
+   if [probe.registration_admission,probe.registration_event_membership,probe.merged_conditions,probe.merged_key_event].contains(&Some(false)){return true}
+   probe.no_animation==Some(false)&&probe.priority.is_some_and(|p|p<priority)
+  })))
 }
 /// Only arbitrate a single fresh mapped physical attack, not a held
 /// button, keyboard shortcut, throw, spell, or a mixed attack batch.
@@ -5224,7 +5230,7 @@ fn source_player_double_sweep(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
 fn source_other_advanced_regular_target(table:&WeaponTemplateTable,name:&str,clip:&str)->bool{
  let Some(rows)=table.moves.get(name)else{return false};
  let [row]=rows.as_slice()else{return false};
- if row.attrs.as_ref().and_then(|attrs|attrs.get("Clip")).map(String::as_str)!=Some(clip){return false}
+ if row.attrs.as_ref().and_then(|attrs|attrs.get("FileName")).and_then(|v|v.strip_suffix(".bytes"))!=Some(clip){return false}
  let Some(templates)=weapon_native_template_order(table,row)else{return false};
  std::iter::once(row).chain(templates).all(|row|row.child_tags.as_ref()
    .is_some_and(|tags|!tags.iter().any(|tag|tag=="Transitions"||tag=="Transition")))
@@ -6425,6 +6431,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert!(!source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,140,yes,yes,yes,false)),130));
   assert!(source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,140,no,yes,yes,false)),130));
   assert!(!source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,140,None,yes,yes,false)),130));
+  assert!(source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,120,None,yes,yes,false)),130));
+  assert!(!source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,130,None,yes,yes,false)),130));
+  assert!(!source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,120,None,yes,yes,true)),130));
   assert_eq!(source_mapped_weapon_selection(&rows(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,false)),Move::Kick),None);
   // A mapped attack cannot beat an unresolved or tied advanced group
   // merely because that group has no unique winner.
@@ -6642,7 +6651,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
  }
  #[test]fn ordinary_advanced_entry_rejects_special_or_unresolved_transition_rows(){
   let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
-   "moves":{"Test":[{"order":1,"name":"Test","templates":["T"],"attrs":{"Name":"Test","Clip":"test"},"child_tags":[],"blocks":[]}]},
+   "moves":{"Test":[{"order":1,"name":"Test","templates":["T"],"attrs":{"Name":"Test","FileName":"test.bytes"},"child_tags":[],"blocks":[]}]},
    "templates":{"T":[{"order":2,"name":"T","templates":[],"attrs":{"Name":"T"},"child_tags":[],"blocks":[]}]}
   })).unwrap();
   assert!(source_other_advanced_regular_target(&table,"Test","test"));

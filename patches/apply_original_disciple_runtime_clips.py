@@ -16,6 +16,10 @@ NAMES={"Sweep":"sweep","DoubleSweep":"double_sweep","TitanLowKick":"titan_low_ki
        "DoubleStepForward":"double_step_forward","BackHandflip":"back_handflip","DashBackwards":"dash_backwards",
        "WallJump_50":"wall_jump_4","WallJump_100":"wall_jump_2",
        "WallJump_200":"wall_jump","WallJump_250":"wall_jump_3"}
+ORDINARY_KICKS={"HighKneeUp":"high_knee_up","BackKick":"back_kick",
+                "ReverseJumpKick":"reverse_jump_kick","ShortJumpKick":"short_jump_kick",
+                "AxeKick":"air_axe_kick","DodgeReverseKick":"dodge_reverse_kick","DodgeKick":"dodge_kick"}
+NAMES.update(ORDINARY_KICKS)
 WALL_JUMPS={"WallJump_50","WallJump_100","WallJump_200","WallJump_250"}
 MOVEMENT={"FrontFlip","BackFlip","DoubleStepForward","BackHandflip","DashBackwards"}|WALL_JUMPS
 def read(p):return json.loads((R/p).read_text())
@@ -64,6 +68,12 @@ for name,key in NAMES.items():
     attack=phys["moves"][name]["attacks"]
     assert len(attack)==(0 if name in MOVEMENT else 2 if name in {"DoubleSweep","DoubleJumpKick"} else 1),name
     assert name+"|"+key in timing["moves"],(name,"source timing")
+    if name in ORDINARY_KICKS:
+        import xml.etree.ElementTree as ET
+        tree=ET.parse(R/"source_data/config/animations/moves.xml").getroot()
+        rows=[m for m in tree.findall("./Moves/Move") if m.get("Name")==name]
+        assert len(rows)==1 and rows[0].get("FileName")==key+".bytes",(name,key)
+        assert len(rows[0].findall("./Intervals/Interval[@Type='Attack']"))==len(attack),(name,"source hit windows")
     if name=="Sweep":
         import xml.etree.ElementTree as ET
         tree=ET.parse(R/"source_data/config/animations/moves.xml").getroot()
@@ -143,7 +153,7 @@ for name,key in NAMES.items():
          "source":key+".bytes","armed":False}
     if key in clips["clips"]:
         existing=clips["clips"][key]
-        if name in MOVEMENT:
+        if name in MOVEMENT or name in ORDINARY_KICKS:
             # Keep source metadata on existing clips; validate all authored points.
             assert existing["fps"]==row["fps"] and len(existing["frames"])==len(frames),key
             for a,b in zip(existing["frames"],frames):
@@ -192,6 +202,13 @@ for name,key in NAMES.items():
         xml=ET.parse(R/"source_data/config/animations/moves.xml").getroot().find("Moves")
         valid={m.get("Name") for m in xml if Path(m.get("FileName","")).stem.lower()==key}
         assert name in valid and name+"_PVP" in valid and all(len(p)==67 for p in frames)
+        if key in phys["by_clip"]:assert phys["by_clip"][key] in valid,(key,phys["by_clip"][key])
+        else:phys["by_clip"][key]=name
+    elif name in ORDINARY_KICKS:
+        # Keep a valid shared-clip mapping; explicit Move identity is
+        # resolved independently by the ordinary-kick runtime bridge.
+        valid={m.get("Name") for m in tree.findall("./Moves/Move") if Path(m.get("FileName","")).stem.lower()==key}
+        assert name in valid
         if key in phys["by_clip"]:assert phys["by_clip"][key] in valid,(key,phys["by_clip"][key])
         else:phys["by_clip"][key]=name
     else:
