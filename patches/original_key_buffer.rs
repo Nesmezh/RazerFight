@@ -1333,6 +1333,16 @@ impl NativeSideSelectionSlot{
     pub fn dispatch(&mut self,selected:NativeSideMove)->Option<()>{
         self.assign(selected);Some(())
     }
+    /// HPDIKFPFIEI::IDNAOHJDLEP (0x339a9e4) calls the action handler
+    /// with the stored movement, then clears the slot (0x33ab010).
+    /// The effect callback must implement the actual original handler;
+    /// absent runtime support is not successful consumption.
+    pub fn consume(&mut self,execute:impl FnOnce(NativeSideMove)->Option<()>)->Option<bool>{
+        let Some(selected)=self.selected else{return Some(false)};
+        execute(selected)?;
+        self.selected=None;
+        Some(true)
+    }
 }
 /// Select only the verified original side rows for this event. Unknown
 /// equal-priority rows block the group; non-PvP rows are all rejected.
@@ -1439,6 +1449,18 @@ mod native_random_maximum_tests{
         assert_eq!(rng.state(),[3,4,2061,6175]);
         assert_eq!(native_dispatch_partition_maxima(&[],&[],|_,_|panic!("empty"),|side|slot.dispatch(side)),Some(None));
         assert_eq!(slot.selected(),Some(TeleportOff));
+    }
+    #[test]
+    fn original_side_consumer_clears_only_after_execution(){
+        use NativeSideMove::*;
+        let mut slot=NativeSideSelectionSlot::default();
+        assert_eq!(slot.consume(|_|panic!("empty slot")),Some(false));
+        slot.assign(WaspOn);slot.assign(TeleportOff);
+        assert_eq!(slot.consume(|_|None),None);
+        assert_eq!(slot.selected(),Some(TeleportOff));
+        assert_eq!(slot.consume(|row|{assert_eq!(row,TeleportOff);Some(())}),Some(true));
+        assert_eq!(slot.selected(),None);
+        assert_eq!(slot.consume(|_|panic!("already consumed")),Some(false));
     }
     #[test]
     fn original_unity_partition_rng_order(){

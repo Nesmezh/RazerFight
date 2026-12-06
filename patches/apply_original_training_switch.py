@@ -7094,6 +7094,82 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   }
   assert!(gaps.is_empty(),"physical selector start not demonstrated in bounded host fixture: {}",gaps.join(", "));
  }
+ // Probe the six source punch declarations through physical input, not
+ // through Move::set. A bounded fixture reports gaps without claiming
+ // that unobserved transitions have been implemented.
+ #[test]fn ordinary_punch_physical_combo_rng_coverage(){
+  use crate::assets::ClipDb;
+  use crate::inventory::Weapon;
+  use crate::original_key_buffer::{NativeKeyHistory,NativeUnityIntRng,snapshot_direction};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let rows=source_ordinary_attack_names(9);
+  for sign in [1.,-1.]{
+   let mut seen=[false;6];let mut chained=[false;6];let mut drawn=[false;6];
+   let mut rng=NativeUnityIntRng::from_state([1,2,3,4]);
+   let mut b=Actor::new(sign*100.,-sign,Weapon::Fists);
+   for _ in 0..3{
+    animate(&mut b,Move::Idle,&lib);physics::prepare_event_step(&mut b,&lib);
+    physics::advance(&mut b,true,&lib);physics::capture(&mut b,&lib);
+   }
+   for seed in [Move::Idle,Move::Punch,Move::Heavy,Move::Double,Move::Spin,Move::Upper,Move::Low]{
+    let mut a=Actor::new(0.,sign,Weapon::Fists);
+    crate::equipment::equip(&mut a,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+    a.source_skeleton_compatible=Some(true);
+    for _ in 0..3{
+     animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);
+     physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    }
+    animate(&mut a,seed,&lib);
+    let mut contexts=Vec::new();let mut c=Controls::default();
+    for _ in 0..120{
+     if a.anim.action!=seed{break}
+     physics::prepare_event_step(&mut a,&lib);
+     physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+     if let Some(state)=physics::source_live_local_animation(&a){
+      let context=(state.name,state.tags.clone(),state.semi_uninterrupt,state.uninterrupt);
+      if !contexts.contains(&context){
+       contexts.push(context);
+       for direction in 0u8..=8{
+        let mut history=NativeKeyHistory::default();
+        if direction!=0{history.press_event(snapshot_direction(direction,sign<0.));}
+        for _ in 0..2{
+         let Some(event)=history.press_event(9)else{break};
+         c.native_advanced_events.push(event);c.punch=true;
+         let before=rng.state();
+         let selected=player_control_action_with_rng(&mut c,&a,Some(&b),Some(true),&lib,
+          Some(&mut |lo,hi|Some(rng.range(lo,hi))));
+         if let Some(i)=rows.iter().position(|(action,_)|*action==selected){
+          if c.native_selected_ordinary_attack==Some(selected){
+           let mut probe=a.clone();
+           animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);
+           assert_eq!(probe.anim.action,selected,"punch entry {selected:?} facing {sign}");
+           assert_eq!(physics::source_move(&probe),Some(rows[i].1));
+           seen[i]=true;chained[i]|=seed.attack()&&seed!=selected;drawn[i]|=before!=rng.state();
+           let after=rng.state();
+           assert_ne!(player_control_action_with_rng(&mut c,&probe,Some(&b),Some(true),&lib,
+            Some(&mut |lo,hi|Some(rng.range(lo,hi)))),selected,"held punch replay");
+           assert_eq!(rng.state(),after,"held punch RNG replay");
+          }
+         }
+         c.punch=false;
+         if let Some(release)=history.release_event(9){c.native_advanced_events.push(release);}
+         let _=player_control_action_with_rng(&mut c,&a,Some(&b),Some(true),&lib,
+          Some(&mut |lo,hi|Some(rng.range(lo,hi))));
+        }
+       }
+      }
+     }
+     animate(&mut a,Move::Idle,&lib);
+    }
+   }
+   for (i,(action,name)) in rows.iter().enumerate(){
+    println!("RF_PUNCH_COVERAGE {action:?} {name} facing={sign} start={} chained={} unity_rng={}",seen[i],chained[i],drawn[i]);
+   }
+   assert!(seen.iter().any(|v|*v),"no source-selected punch facing {sign}");
+  }
+ }
  #[test]fn live_mapped_weapon_selection_uses_registry_and_merged_conditions(){
   let probe=|order,priority,admission,membership,condition,no_animation|SourceWeaponTemplateProbe{
    direct_order:order,declarations:vec![],unresolved_templates:vec![],
