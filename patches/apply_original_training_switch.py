@@ -4091,7 +4091,7 @@ fn weapon_screen_lock_probe(node:&WeaponXmlNode,scene:Option<i32>)->Option<bool>
 /// by audit 47637065535. Route 5 checks +0xf8 then +0x100, short
 /// circuiting on failure. Other routes use distinct actor/list producers.
 /// This helper takes the already-resolved raw native route; the XML Player
-/// converter and complete live list bindings must not be guessed.
+/// converter is verified; complete live list bindings must not be guessed.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 enum WeaponPerkListRoute{
  ContextF8,Context100,Actor270,Actor339aa60,Actor130,Actor339acc0,
@@ -4110,15 +4110,16 @@ fn weapon_perk_route_probe(route:i32,lookup:impl Fn(WeaponPerkListRoute)->Option
  }
 }
 /// Base XML parser 0x3387508 defaults absent Player to "Me".
-/// Audit 47637902010: literal comparisons in 0x32426c0 return
-/// Me=1, Enemy=2, Parent=3, Both=5. The remaining literal slots
-/// have not yet been resolved. Keep those names unknown in the port
-/// instead of incorrectly applying the native fallback zero to them.
+/// Audit 47638216355 resolves every literal through both metadata
+/// readers. Converter 0x32426c0 returns zero for Null and for unknown
+/// names (0x3242930 logs the invalid name, then 0x3242974 returns 0).
+/// The predicate switch subsequently evaluates route zero as false.
 fn weapon_perk_xml_route(node:&WeaponXmlNode)->Option<i32>{
  if node.tag!="Perk"||!node.children.is_empty()||
     node.attrs.keys().any(|k|!matches!(k.as_str(),"Name"|"Not"|"Player")){return None}
  match node.attrs.get("Player").map(String::as_str).unwrap_or("Me"){
-  "Me"=>Some(1),"Enemy"=>Some(2),"Parent"=>Some(3),"Both"=>Some(5),_=>None,
+  "Me"=>Some(1),"Enemy"=>Some(2),"Parent"=>Some(3),"Child"=>Some(4),
+  "Both"=>Some(5),"EnemyChild"=>Some(6),"SuperParent"=>Some(7),"Null"=>Some(0),_=>Some(0),
  }
 }
 /// Exact name membership at 0x346baf8. A partial port list is not
@@ -5181,17 +5182,23 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    if let Some(player)=player{attrs["Player"]=serde_json::json!(player);}
    serde_json::from_value::<WeaponXmlNode>(serde_json::json!({"tag":"Perk","attrs":attrs,"children":[]})).unwrap()
   };
-  for (player,route) in [(None,1),(Some("Me"),1),(Some("Enemy"),2),(Some("Parent"),3),(Some("Both"),5)]{
+  for (player,route) in [(None,1),(Some("Me"),1),(Some("Enemy"),2),(Some("Parent"),3),
+   (Some("Child"),4),(Some("Both"),5),(Some("EnemyChild"),6),(Some("SuperParent"),7),(Some("Null"),0)]{
    assert_eq!(weapon_perk_xml_route(&node(player)),Some(route));
   }
-  assert_eq!(weapon_perk_xml_route(&node(Some("me"))),None);
+  for player in ["me","", "UnknownPlayer","child","enemychild","superparent"]{
+   assert_eq!(weapon_perk_xml_route(&node(Some(player))),Some(0));
+  }
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   assert_eq!(weapon_lock_condition(&node(None),&a),Some(false));
   assert_eq!(weapon_lock_condition(&node(Some("Both")),&a),Some(false));
   a.source_move_perks.push("PERK_DOUBLE_SWEEP".into());
   assert_eq!(weapon_lock_condition(&node(Some("Me")),&a),Some(true));
-  for player in ["Enemy","Parent","Both","me"]{
+  for player in ["Enemy","Parent","Child","Both","EnemyChild","SuperParent"]{
    assert_eq!(weapon_lock_condition(&node(Some(player)),&a),None);
+  }
+  for player in ["Null","me","UnknownPlayer",""]{
+   assert_eq!(weapon_lock_condition(&node(Some(player)),&a),Some(false));
   }
  }
  #[test]fn native_perk_route_switch_uses_distinct_lists_and_ordered_both(){
