@@ -4461,6 +4461,51 @@ pub(crate) struct SourceRegistrationFilter{
  // Native move+0x168 list, keyed by source declaration identity rather
  // than name. Populate only from a confirmed native producer.
  pub(crate) aliases:std::collections::BTreeMap<usize,Vec<String>>,
+ // Exact offsets produced by the source event descriptor decoder.
+ pub(crate) event_bindings:std::collections::BTreeMap<usize,SourceEventBinding>,
+}
+/// 0x33a9504 inserts by event-bucket offset, not by movement name.
+/// Only fully decoded rows can enter the reconstructed bucket lists.
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub(crate) struct SourceEventBinding{
+ pub(crate) offsets:Vec<u8>,
+ pub(crate) extra:bool,
+}
+/// The 14 lists explicitly cleared by 0x33a9834. +0x38 is not among
+/// them; +0x88 is cleared but is not populated by 0x33a9504.
+const SOURCE_EVENT_BUCKET_OFFSETS:[u8;14]=[
+ 0x10,0x18,0x20,0x30,0x40,0x48,0x50,0x58,0x60,0x68,0x70,0x78,0x80,0x88,
+];
+#[derive(Clone,Debug,Default)]
+struct SourceEventBuckets{
+ // +0x28 is a possible getter target but not cleared by the recovered
+ // clear routine. Track it separately and do not claim its lifecycle.
+ lists:std::collections::BTreeMap<u8,Vec<usize>>,
+ pending:Vec<usize>,
+}
+impl SourceEventBuckets{
+ fn rebuild(admitted:&[(usize,Option<bool>)],bindings:&std::collections::BTreeMap<usize,SourceEventBinding>)->Self{
+  let mut out=Self::default();
+  for offset in SOURCE_EVENT_BUCKET_OFFSETS{out.lists.insert(offset,vec![]);}
+  for &(order,admission) in admitted{
+   match admission{Some(false)=>continue,None=>{out.pending.push(order);continue},Some(true)=>{}}
+   // Unresolved descriptor construction must not produce a fake event
+   // list; the all-moves append is unconditional for an admitted row.
+   if let Some(binding)=bindings.get(&order){
+    if binding.offsets.iter().all(|offset|matches!(*offset,0x10|0x18|0x20|0x28|0x30|0x40|0x48|0x50|0x58|0x60|0x68|0x70|0x78)){
+     if binding.extra{out.lists.entry(0x80).or_default().push(order);}
+     for &offset in &binding.offsets{
+      let list=out.lists.entry(offset).or_default();
+      // Native reference comparison against the last list element only.
+      if list.last()!=Some(&order){list.push(order);}
+     }
+    }else{out.pending.push(order);}
+   }else{out.pending.push(order);}
+   out.lists.entry(0x10).or_default().push(order);
+  }
+  out
+ }
+ fn list(&self,offset:u8)->Option<&[usize]>{self.lists.get(&offset).map(Vec::as_slice)}
 }
 /// 0x33f1490 compares each move+0x168 entry against each actor-model
 /// +0x40 entry using String.op_Equality. True means EXCLUDE, not admit.
@@ -4493,6 +4538,7 @@ pub(crate) struct SourceLockRegistry{
  snapshot:SourceLockSnapshot,
  rows:Vec<(usize,Option<bool>)>,
  admitted:Vec<(usize,Option<bool>)>,
+ event_buckets:SourceEventBuckets,
 }
 impl SourceLockRegistry{
  fn snapshot(a:&Actor,enemy:Option<&Actor>,scene:Option<i32>)->SourceLockSnapshot{
@@ -4516,10 +4562,11 @@ impl SourceLockRegistry{
     }));
    (row.order,value)
   }).collect::<Vec<_>>();
-  let admitted=rows.iter().map(|(order,locks)|(*order,weapon_registration_admission(*locks,||
+  let admitted:Vec<_>=rows.iter().map(|(order,locks)|(*order,weapon_registration_admission(*locks,||
    weapon_registration_excluded(snapshot.filter.aliases.get(order).map(Vec::as_slice),&snapshot.filter.exclusions)))).collect();
+  let event_buckets=SourceEventBuckets::rebuild(&admitted,&snapshot.filter.event_bindings);
   // Replacing the complete snapshot also removes obsolete entries.
-  *cache=Some(Self{snapshot,rows,admitted});
+  *cache=Some(Self{snapshot,rows,admitted,event_buckets});
  }
  fn probe(&self,order:usize)->Option<bool>{
   self.rows.binary_search_by_key(&order,|row|row.0).ok().and_then(|i|self.rows[i].1)
@@ -5422,6 +5469,29 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   a.source_registration_filter.exclusions=SourceExclusionList::Absent;
   SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
   assert_eq!(cache.as_ref().unwrap().admitted,vec![(1,Some(true)),(2,Some(true))]);
+ }
+ #[test]fn native_event_bucket_insertion_preserves_order_and_last_pointer_dedup(){
+  let bindings=std::collections::BTreeMap::from([
+   (1,SourceEventBinding{offsets:vec![0x18,0x20,0x18],extra:true}),
+   (2,SourceEventBinding{offsets:vec![0x18,0x18],extra:false}),
+   (4,SourceEventBinding{offsets:vec![0x18],extra:false}),
+   (5,SourceEventBinding{offsets:vec![0x10,0x10],extra:false}),
+  ]);
+  let buckets=SourceEventBuckets::rebuild(&[(1,Some(true)),(2,Some(true)),(3,None),
+   (4,Some(false)),(5,Some(true)),(6,Some(true))],&bindings);
+  assert_eq!(buckets.list(0x18),Some(&[1,2][..]));
+  assert_eq!(buckets.list(0x20),Some(&[1][..]));
+  assert_eq!(buckets.list(0x80),Some(&[1][..]));
+  // The generic-event bucket and the unconditional all-moves append
+  // are intentionally separate native operations.
+  assert_eq!(buckets.list(0x10),Some(&[1,2,5,5,6][..]));
+  assert_eq!(buckets.list(0x88),Some(&[][..]));
+  assert_eq!(buckets.list(0x38),None);
+  assert_eq!(buckets.pending,vec![3,6]);
+  let rebuilt=SourceEventBuckets::rebuild(&[(2,Some(true))],&bindings);
+  assert_eq!(rebuilt.list(0x18),Some(&[2][..]));
+  assert_eq!(rebuilt.list(0x20),Some(&[][..]));
+  assert_eq!(rebuilt.list(0x80),Some(&[][..]));
  }
  #[test]fn native_perk_route_switch_uses_distinct_lists_and_ordered_both(){
   use WeaponPerkListRoute::*;
