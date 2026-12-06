@@ -5660,6 +5660,9 @@ fn source_consume_special_attack_batch(c:&mut Controls,live:bool){
  c.native_selected_attack_entry=None;
  c.native_selected_attack_priority=None;
  c.native_selected_projectile=None;
+ // An admitted pair or boss action owns the entire fixed-tick batch.
+ // Do not let special::tick or a held legacy super replay a loser.
+ c.magic=false;c.ranged=false;c.super_attack=false;c.double=false;
 }
 /// Block the compatibility action, not movement or special controls.
 fn source_owned_legacy_attack(c:&Controls,desired:Move)->bool{
@@ -6196,7 +6199,8 @@ fn source_choose_resolved_attack(group:&[((usize,SourceJointAttack),i32)],
 /// The early compatibility chord and late boss-magic path share ability
 /// admission. Do not spend cooldown or claim the input for a stale wait ID.
 fn source_try_kibo(a:&mut Actor,b:&Actor)->bool{
- if a.dummy{return false}
+ if a.dummy||a.hp<=0.||a.cooldown>0||a.status.stun>0||
+  a.motion.ragdoll.is_some()||physics::recovering(a)||!a.anim.action.free(){return false}
  let Some(p)=a.enchants.iter().find(|p|p.id=="PERK_ABILITY_KIBO_THOUSANDS_CUT"&&crate::special::ready_boss(p,a,b))else{return false};
  let (id,wait)=(p.id.clone(),crate::boss::cooldown(p));
  a.status.extra.boss_wait.insert(id,wait);
@@ -6489,7 +6493,12 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  // An unresolved mixed press is consumed without choosing a winner.
  // Neither held button can revive it through legacy host priority.
  source_update_owned_attack_holds(c,a,live,group.is_some()||mixed_conflict);
- if mixed_conflict{return Move::Idle}
+ if mixed_conflict{
+  // No proven winner: do not hand the same conflicting batch to the
+  // later magic/ranged compatibility controller as a second selector.
+  *pending=(false,false);
+  return Move::Idle
+ }
  if let Some(group)=group{
   // A resolved group owns its result even when empty, tied without RNG,
   // or rejected by final runtime admission. Never retry a lower family.
@@ -7485,6 +7494,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let mut c=Controls::default();
   let edge=|key,kind|KeyEvent{key,kind,snapshot:Snapshot::default()};
   c.punch=true;c.kick=true;c.double=true;
+  c.magic=true;c.ranged=true;c.super_attack=true;
   c.native_punch_sequence=Some(PunchSequence::Double);
   c.native_directional_attack=Some(Move::Heavy);
   c.native_selected_ordinary_attack=Some(Move::Heavy);
@@ -7500,7 +7510,12 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert!(c.native_physical_batch.is_empty()&&c.native_advanced_candidates.is_empty()&&c.native_weapon_priority_candidates.is_empty());
   assert!(c.native_directional_attack.is_none()&&c.native_selected_ordinary_attack.is_none()&&c.native_selected_attack_entry.is_none());
   assert!(c.native_punch_sequence.is_none()&&!c.double);
+  assert!(!c.magic&&!c.ranged&&!c.super_attack);
+  assert_eq!(source_take_projectile_requests(&mut c),(false,false));
+  // Legacy double without a native sequence must also be consumed.
+  c.double=true;
   source_consume_special_attack_batch(&mut c,true);
+  assert!(!c.double);
   assert_eq!(c.native_owned_attack_holds,[true,false]);
   c.native_advanced_events.push(edge(9,KeyEventKind::Released));
   source_consume_special_attack_batch(&mut c,true);
