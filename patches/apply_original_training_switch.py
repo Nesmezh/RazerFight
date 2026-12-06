@@ -2012,7 +2012,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_selected_attack_priority:Option<i32>,pub(crate) native_special_tie_choice:Option<((usize,crate::core::SourceJointAttack),i32)>,pub(crate) native_special_tie_blocked:bool,pub(crate) native_selected_projectile:Option<crate::core::SourceProjectileSelection>,pub(crate) native_side_slot:crate::original_key_buffer::NativeSideSelectionSlot,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_selected_attack_priority:Option<i32>,pub(crate) native_special_tie_choice:Option<((usize,crate::core::SourceJointAttack),i32)>,pub(crate) native_special_tie_blocked:bool,pub(crate) native_selected_projectile:Option<crate::core::SourceProjectileSelection>,pub(crate) native_side_slot:crate::original_key_buffer::NativeSideSelectionSlot,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,pub(crate) native_upward_wait:Option<(crate::original_stick::Sector,Option<crate::original_key_buffer::Snapshot>,u8)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -2244,6 +2244,44 @@ pub(crate) fn retain_source_advanced_events(c:&mut Controls,events:&[crate::orig
 impl Controls{
  /// Physical gesture identity and its snapshot are captured in render
  /// input; relative movement and equipment locks use the live fixed tick.
+ /// Touch arbitration only: wait briefly for the finger to settle into
+ /// an upper diagonal or for a combat button to arrive. This is a host
+ /// latency accommodation, NOT an asserted native Unity timing constant.
+ /// Native key records and their 15-tick sequence window are unchanged.
+ pub(crate) fn settle_upper_touch(&mut self)->bool{
+  use crate::original_stick::Sector;
+  const SETTLE_TICKS:u8=5;
+  let upper=|s|matches!(s,Sector::Up|Sector::UpRight|Sector::UpLeft);
+  let combat=self.punch||self.kick||self.grab||self.magic||self.ranged||self.super_attack||self.double||
+   self.native_advanced_events.main.iter().any(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12));
+  if combat{
+   self.native_upward_wait=None;
+   if self.native_stick_gesture.as_ref().is_some_and(|(s,_)|upper(*s)){self.native_stick_gesture=None;}
+   if self.wall_tap.is_some_and(|(s,_)|upper(s)){self.wall_tap=None;}
+   return false
+  }
+  let direction=self.native_advanced_events.main.iter().rev()
+   .find(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,1..=8)).map(|e|e.edge.key);
+  let fresh=match direction{
+   Some(1)=>Some(Sector::Up),Some(2)=>Some(Sector::UpRight),Some(8)=>Some(Sector::UpLeft),_=>None,
+  };
+  if direction.is_some()&&fresh.is_none(){self.native_upward_wait=None;}
+  if let Some(sector)=fresh{
+   // Use only an actually accepted diagonal gesture, not a held-sector
+   // reconstruction. A quick lift may precede the fixed tick.
+   let keys=self.native_stick_gesture.take().and_then(|(s,k)|(s==sector).then_some(k));
+   self.native_upward_wait=Some((sector,keys,SETTLE_TICKS));
+   if self.wall_tap.is_some_and(|(s,_)|upper(s)){self.wall_tap=None;}
+  }
+  if let Some((sector,keys,left))=self.native_upward_wait.take(){
+   if left>1{self.native_upward_wait=Some((sector,keys,left-1));return true}
+   if let Some(keys)=keys{
+    self.native_stick_gesture=Some((sector,keys));
+    self.wall_tap=Some((sector,false));
+   }
+  }
+  false
+ }
  pub(crate) fn resolve_fixed_tick_stick_gesture(&mut self,facing:f32,gatekeeper:bool){
   let Some((sector,keys))=self.native_stick_gesture.take()else{return};
   if !self.native_physical_commands_allowed(){return}
@@ -2328,7 +2366,7 @@ impl Controls{
   self.left=false;self.right=false;self.up=false;self.down=false;
   self.punch=false;self.kick=false;self.roll=false;self.grab=false;self.grab_direction=None;
   self.ranged=false;self.magic=false;self.double=false;self.super_attack=false;
-  self.roll_tap=None;self.wall_tap=None;self.native_stick_gesture=None;self.native_punch_sequence=None;
+  self.roll_tap=None;self.wall_tap=None;self.native_stick_gesture=None;self.native_upward_wait=None;self.native_punch_sequence=None;
   self.native_directional_attack=None;
   self.native_selected_ordinary_attack=None;self.native_selected_attack_entry=None;self.native_selected_attack_priority=None;self.native_special_tie_choice=None;self.native_special_tie_blocked=false;self.native_selected_projectile=None;
   self.native_owned_attack_holds=[false;2];
@@ -3047,6 +3085,46 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   c.resume_host_round_capture();
   c.resolve_fixed_tick_stick_gesture(1.,false);
   assert!(c.roll_tap.is_none()&&c.native_stick_gesture.is_none());
+ }
+ #[test]fn upper_touch_settles_before_jump_or_flip_and_preserves_late_kick(){
+  use crate::original_key_buffer::{KeyCondition,SEQUENCE_RESET};
+  for (sector,expected) in [(UpRight,Move::FrontFlip),(UpLeft,Move::BackFlip)]{
+   let mut c=Controls::default();
+   let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(7),true,Up);
+   retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
+   assert!(c.settle_upper_touch());
+   c.native_advanced_events.clear();c.stick_history.advance();
+   let (signals,events)=update_sampled_stick_capture(&mut c,Some(7),Some(7),false,sector);
+   retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
+   assert!(c.settle_upper_touch());
+   c.native_advanced_events.clear();c.stick_history.advance();
+   assert!(c.wall_tap.is_none()&&c.native_stick_gesture.is_none());
+   for _ in 0..3{assert!(c.settle_upper_touch());c.stick_history.advance();}
+   assert!(!c.settle_upper_touch());
+   c.resolve_fixed_tick_stick_gesture(1.,false);
+   assert_eq!(c.roll_tap,Some(expected));
+   assert!(c.native_upward_wait.is_none());
+   c.roll_tap=None;c.wall_tap=None;
+   c.resolve_fixed_tick_stick_gesture(1.,false);
+   assert!(c.roll_tap.is_none());
+  }
+  for (sector,xml) in [(Up,"Up"),(UpRight,"Up-Forward"),(UpLeft,"Up-Back")]{
+   let mut c=Controls::default();
+   let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(8),true,sector);
+   retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
+   assert!(c.settle_upper_touch());c.native_advanced_events.clear();
+   for _ in 0..3{c.stick_history.advance();assert!(c.settle_upper_touch());}
+   assert!(3<SEQUENCE_RESET);
+   let events=feed_combat_history(&mut c,[false,true,false,false]);
+   let kick=events.iter().find(|e|e.key==10).unwrap();
+   assert!(KeyCondition::from_xml_keys(&[("Kick","Tap"),(xml,"Hold")],false).matches_context(&kick.snapshot,false,1,true));
+   retain_source_advanced_events(&mut c,&events);
+   assert!(!c.settle_upper_touch());
+   assert!(c.native_upward_wait.is_none()&&c.wall_tap.is_none()&&c.native_stick_gesture.is_none());
+   c.resolve_fixed_tick_stick_gesture(1.,false);
+   assert!(c.roll_tap.is_none());
+   assert!(c.native_advanced_events.pending().iter().any(|e|e.edge.key==10));
+  }
  }
  #[test]fn horizontal_double_requires_two_equal_entries_and_selects_source_variant(){
   let mut h=crate::original_key_buffer::NativeKeyHistory::default();
@@ -5852,6 +5930,7 @@ fn source_consume_special_attack_batch(c:&mut Controls,live:bool){
  // Do not let special::tick or a held legacy super replay a loser.
  c.magic=false;c.ranged=false;c.super_attack=false;c.double=false;
  c.grab=false;c.grab_direction=None;c.roll_tap=None;c.wall_tap=None;c.native_stick_gesture=None;
+ c.native_upward_wait=None;
 }
 /// Block the compatibility action, not movement or special controls.
 fn source_owned_legacy_attack(c:&Controls,desired:Move)->bool{
@@ -7129,6 +7208,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
   source_consume_special_attack_batch(c,b.is_some()&&round_is_fight==Some(true));
   return Move::Idle
  }
+ let settling_upper=c.settle_upper_touch();
  c.resolve_fixed_tick_stick_gesture(a.facing,a.armor_id=="BODY_GATEKEEPER");
  // Preserve each event's candidate set separately, including unresolved
  // context, instead of selecting among incomplete competing move families.
@@ -7238,6 +7318,13 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
     if let Some(action)=source_wall_action(a,lib,gesture){return action}
    }
   }
+ }
+ // An upper diagonal is a discrete flip, not a continuous vertical
+ // jump. During the short settling window leave attacks and horizontal
+ // input alone; never let the intermediate Up sample start a jump.
+ if desired==Move::Jump&&(settling_upper||
+  (c.joystick_touch.is_some()&&matches!(c.stick_sector,crate::original_stick::Sector::UpLeft|crate::original_stick::Sector::UpRight))){
+  return Move::Idle
  }
  if desired.horizontal_dash_name().is_none(){return desired;}
  if horizontal_dash_allowed(a,desired,lib){return desired;}
