@@ -2424,3 +2424,68 @@ for address,meta in methods.items():
             "instructions":ins[max(0,i-5):i+15]})
 emit("DEFAULT_KEY_ACTOR_FIELD_SCOPE",{"counts":dict(actor_field_counts),
     "registration_identity_match":resolved,"physical_input_verified":False})
+
+# Resolve the two exact delegate constructions at actor buffer registration.
+# Match metadata identity through the GOT, then inspect the receiver body.
+physical_registration_sites=(
+    (0x3398108,0,0x40d6000,0x0,0x3398460),
+    (0x3398108,1,0x40d6000,0x9b0,0x33984a0),
+    (0x33a3a60,1,0x40d6000,0x9b0,0x33a3df4),
+)
+metadata_by_slot=defaultdict(list)
+for row in script.get("ScriptMetadataMethod",[]):
+    try:
+        addr=row.get("Address")
+        addr=int(addr,0) if isinstance(addr,str) else int(addr)
+        target=row.get("MethodAddress")
+        target=int(target,0) if isinstance(target,str) else int(target)
+    except (TypeError,ValueError):
+        continue
+    metadata_by_slot[addr].append((target,str(row.get("Name",""))))
+# The first delegate's GOT slot is loaded before the known call sequence.
+# Recover the register definitions rather than guessing that slot.
+for owner,event,page,offset,site in physical_registration_sites:
+    record=body(owner)
+    assert record,hex(owner)
+    instructions=record["instructions"]
+    at=next(i for i,x in enumerate(instructions) if x.startswith(f"{site:#x}:"))
+    window=instructions[max(0,at-45):at+1]
+    assert window[-1].endswith("bl #0x2210d40"),hex(site)
+    assert any(x.endswith("mov w1, wzr" if event==0 else "mov w1, #1") for x in window[-8:])
+    # Print the complete bounded construction window, including any earlier
+    # page/register definitions, and resolve all GOT references in it.
+    slots={}
+    register_pages={}
+    for line in window:
+        m=re.search(r": adrp (x\d+), #(0x[0-9a-f]+)$",line)
+        if m:
+            register_pages[m.group(1)]=int(m.group(2),16)
+            continue
+        m=re.search(r": ldr (x\d+), \[(x\d+)(?:, #(0x[0-9a-f]+))?\]$",line)
+        if m:
+            dst,src,off=m.groups()
+            if src in register_pages:
+                got=register_pages[src]+int(off or "0",16)
+                values={v for v in (read_qword(got),relative_addends.get(got)) if v is not None}
+                matches=[{"metadata_slot":hex(v),"target":hex(t),"name":n}
+                    for v in sorted(values|{got}) for t,n in metadata_by_slot.get(v,[])]
+                if matches:
+                    slots[hex(got)]={"instruction":line,"matches":matches}
+            register_pages.pop(dst,None)
+    emit("DEFAULT_KEY_PHYSICAL_REGISTRATION_WINDOW",{"owner":hex(owner),"event":event,
+        "call_site":hex(site),"slots":slots,"instructions":window})
+# Independently resolve the exact known release delegate slot and the
+# actor KeyPressed invocation identity. No claim is made from offsets alone.
+for got in (0x40d69b0,0x40d6980):
+    values={v for v in (read_qword(got),relative_addends.get(got)) if v is not None}
+    matches=[{"metadata_slot":hex(v),"target":hex(t),"name":n,"body":body(t)}
+        for v in sorted(values|{got}) for t,n in metadata_by_slot.get(v,[])]
+    emit("DEFAULT_KEY_PHYSICAL_CALLBACK_SLOT",{"got":hex(got),
+        "values":[hex(v) for v in sorted(values)],"matches":matches})
+for addr,role in ((0x33a64a4,"actor_key_pressed_invoke"),
+                  (0x33a6224,"actor_press_admission"),
+                  (0x3397a10,"actor_release_admission"),
+                  (0x33a7134,"actor_input_enable")):
+    record=body(addr)
+    assert record,hex(addr)
+    emit("DEFAULT_KEY_EXACT_ACTOR_BODY",dict(record,role=role))
