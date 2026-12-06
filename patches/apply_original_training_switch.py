@@ -5768,7 +5768,8 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  // Initialize once on the real combat path, not in isolated host tests.
  let live=b.is_some()&&round_is_fight==Some(true);
  #[cfg(not(test))]
- if live{crate::original_key_buffer::ensure_native_unity_rng();}
+ let bound=live&&crate::original_key_buffer::ensure_native_unity_rng();
+ #[cfg(test)]
  let bound=live&&crate::original_key_buffer::native_unity_rng_state().is_some();
  player_control_action_with_rng(c,a,b,round_is_fight,lib,if bound{Some(&mut range)}else{None})
 }

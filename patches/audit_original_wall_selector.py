@@ -1423,6 +1423,43 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
                 if op.mnemonic in ("ret","br"):break
                 if op.mnemonic=="b" and op.op_str.startswith("#0x") and not address<=int(op.op_str[1:],16)<address+256:break
             emit("UNITY_RANDOM_INITIALIZER_CALLEE",{"address":hex(address),"instructions":ins,"sha256":sha(raw)})
+        # Resolve the actual imports of the fallback initializer, rather
+        # than guessing from PLT calls or timing arithmetic. ELF64 RELA
+        # links to its symbol table, which in turn links to its strings.
+        seed_slots={0x1143430,0x1143520}
+        for plt in (0x10f8270,0x10f8340,0x10f8350,0x10f8360,0x10f8370):
+            raw=engine_region(plt,16)
+            if raw is None:continue
+            ops=list(cs.disasm(raw,plt))
+            if len(ops)>=2 and ops[0].mnemonic=="adrp" and ops[1].mnemonic=="ldr":
+                page=int(ops[0].op_str.split("#")[-1],16)
+                offset=int(ops[1].op_str.split("#")[-1].rstrip("]"),16) if "#" in ops[1].op_str else 0
+                seed_slots.add(page+offset)
+        sections=[struct.unpack_from("<IIQQQQIIQQ",engine,esh+k*shsize) for k in range(shcount)]
+        imports=[]
+        for sec in sections:
+            if sec[1]!=4 or sec[9]!=24 or sec[6]>=len(sections):continue
+            sym=sections[sec[6]]
+            if sym[9]!=24 or sym[6]>=len(sections):continue
+            strings=sections[sym[6]]
+            for slot,info,addend in struct.iter_unpack("<QQq",engine[sec[4]:sec[4]+sec[5]]):
+                if slot not in seed_slots:continue
+                symidx=info>>32
+                if symidx*24>=sym[5]:continue
+                nameoff=struct.unpack_from("<I",engine,sym[4]+symidx*24)[0]
+                start=strings[4]+nameoff
+                end=engine.find(b"\x00",start,strings[4]+strings[5])
+                if end>=0:imports.append({"slot":hex(slot),"symbol":engine[start:end].decode("ascii",errors="replace")})
+        emit("UNITY_RANDOM_FALLBACK_IMPORTS",{"imports":imports})
+        # The 48-byte fallback message and 0-byte seed hash both enter
+        # the <=191-byte branch. Dump that complete bounded branch and
+        # the device/identifier source, including internal branch targets.
+        for address,length in ((0xa9981c,32),(0xa994d0,0x34c),(0x64c2dc,0x180)):
+            raw=engine_region(address,length)
+            assert raw is not None
+            emit("UNITY_RANDOM_FALLBACK_BODY",{"address":hex(address),
+                "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in cs.disasm(raw,address)],
+                "sha256":sha(raw)})
         # The float overload uses the very same pointer and advances
         # the same four words. Pin its full function before porting it.
         float_raw=engine_region(0x399f04,0x6c)

@@ -986,27 +986,45 @@ fn native_unity_system_seed()->Option<[u32;4]>{
 fn native_unity_system_seed()->Option<[u32;4]>{None}
 /// Process-wide shared integer/float state. The original entropy-failure
 /// hash path is not yet verified; fail closed rather than invent a seed.
-static UNITY_INTEGER_RNG:std::sync::Mutex<Option<NativeUnityIntRng>>=std::sync::Mutex::new(None);
-pub fn bind_native_unity_rng_state(state:[u32;4]){
-    if let Ok(mut rng)=UNITY_INTEGER_RNG.lock(){*rng=Some(NativeUnityIntRng::from_state(state));}
+struct NativeUnityRngService{
+    attempted:bool,
+    rng:Option<NativeUnityIntRng>,
 }
-/// Bind once before live selection. Retain the state across rounds and
-/// equipment changes. Explicit snapshots remain available to replay/tests.
+impl NativeUnityRngService{
+    const fn new()->Self{Self{attempted:false,rng:None}}
+    fn bind(&mut self,state:[u32;4]){
+        self.attempted=true;
+        self.rng=Some(NativeUnityIntRng::from_state(state));
+    }
+    fn ensure(&mut self,seed:impl FnOnce()->Option<[u32;4]>)->bool{
+        if !self.attempted{
+            self.attempted=true;
+            if let Some(state)=seed(){self.bind(state);}
+        }
+        self.rng.is_some()
+    }
+    fn state(&self)->Option<[u32;4]>{self.rng.as_ref().map(NativeUnityIntRng::state)}
+    fn integer(&mut self,min:i32,max:i32)->Option<i32>{Some(self.rng.as_mut()?.range(min,max))}
+    fn float(&mut self,min:f32,max:f32)->Option<f32>{Some(self.rng.as_mut()?.range_float(min,max))}
+}
+static UNITY_INTEGER_RNG:std::sync::Mutex<NativeUnityRngService>=
+    std::sync::Mutex::new(NativeUnityRngService::new());
+pub fn bind_native_unity_rng_state(state:[u32;4]){
+    if let Ok(mut rng)=UNITY_INTEGER_RNG.lock(){rng.bind(state);}
+}
+/// One initialization attempt per process, not per input tick or round.
+/// On the still-unported native fallback path keep the service unbound.
 pub fn ensure_native_unity_rng()->bool{
-    let Ok(mut rng)=UNITY_INTEGER_RNG.lock()else{return false};
-    if rng.is_some(){return true}
-    let Some(state)=native_unity_system_seed()else{return false};
-    *rng=Some(NativeUnityIntRng::from_state(state));
-    true
+    UNITY_INTEGER_RNG.lock().ok().is_some_and(|mut rng|rng.ensure(native_unity_system_seed))
 }
 pub fn native_unity_float_range(min:f32,max:f32)->Option<f32>{
-    Some(UNITY_INTEGER_RNG.lock().ok()?.as_mut()?.range_float(min,max))
+    UNITY_INTEGER_RNG.lock().ok()?.float(min,max)
 }
 pub fn native_unity_rng_state()->Option<[u32;4]>{
-    UNITY_INTEGER_RNG.lock().ok()?.as_ref().map(NativeUnityIntRng::state)
+    UNITY_INTEGER_RNG.lock().ok()?.state()
 }
 pub fn native_unity_integer_range(min:i32,max:i32)->Option<i32>{
-    Some(UNITY_INTEGER_RNG.lock().ok()?.as_mut()?.range(min,max))
+    UNITY_INTEGER_RNG.lock().ok()?.integer(min,max)
 }
 /// Index adapter for the observed Unity Random.Range(0,count) call.
 /// The caller supplies the original RNG service; never substitute the
@@ -1029,6 +1047,28 @@ pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->Dow
 #[cfg(test)]
 mod native_random_maximum_tests{
     use super::*;
+    #[test]
+    fn original_unity_service_lifecycle_and_shared_calls(){
+        let mut service=NativeUnityRngService::new();
+        assert_eq!(service.integer(0,2),None);
+        assert!(service.ensure(||Some([1,2,3,4])));
+        assert!(service.ensure(||panic!("must not reseed at next round or tick")));
+        assert_eq!(service.integer(0,1),Some(0));
+        assert_eq!(service.state(),Some([2,3,4,2061]));
+        assert_eq!(service.float(0.,1.).unwrap().to_bits(),0x3f7fcfc2);
+        assert_eq!(service.state(),Some([3,4,2061,6175]));
+        let group=[("a",130),("b",130),("c",130)];
+        assert_eq!(native_random_maximum(&group,|lo,hi|service.integer(lo,hi)),Some("b"));
+        assert_eq!(service.state(),Some([4,2061,6175,4]));
+        assert_eq!(native_random_maximum::<u8>(&[],|lo,hi|service.integer(lo,hi)),None);
+        assert_eq!(service.state(),Some([4,2061,6175,4]));
+        let mut failed=NativeUnityRngService::new();
+        assert!(!failed.ensure(||None));
+        assert!(!failed.ensure(||panic!("must not retry failed initializer per tick")));
+        assert_eq!(failed.float(0.,1.),None);
+        failed.bind([1,2,3,4]);
+        assert!(failed.ensure(||panic!("explicit snapshot already bound")));
+    }
     #[test]
     fn original_unity_entropy_and_float_range(){
         let bytes=[1,0,0,0,2,0,0,0,3,0,0,0,4,0,0,0];
