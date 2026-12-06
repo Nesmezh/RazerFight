@@ -937,6 +937,15 @@ impl NativeUnityIntRng{
         self.state=[y,z,w,next];
         next
     }
+    /// libunity.so 0x399f04: low 23 bits, exact f32 scale,
+    /// separate multiply/subtract/add (no FMA). Always advances,
+    /// including equal or reversed bounds.
+    pub fn range_float(&mut self,min:f32,max:f32)->f32{
+        let t=((self.next_u32()&0x7fffff) as f32)*f32::from_bits(0x34000001);
+        let left=t*min;
+        let right=(1.0_f32-t)*max;
+        left+right
+    }
     pub fn range(&mut self,min:i32,max:i32)->i32{
         // Equal bounds return without advancing. Reversed bounds use
         // min - (next % (min-max)); differences use native W-register
@@ -950,12 +959,48 @@ impl NativeUnityIntRng{
         }
     }
 }
-/// Process-wide original engine RNG binding. No invented seed: the
-/// initializer must supply a verified four-word snapshot. All selector
-/// draws share this state instead of constructing a per-event generator.
+/// The native allocator initializes this block before requesting entropy.
+pub const NATIVE_UNITY_INITIAL_BLOCK:[u32;4]=[0,1,1812433254,1900727103];
+/// Successful 0x5576fc branch copies exactly 16 entropy bytes verbatim
+/// to the shared state on little-endian ARM64.
+fn native_unity_entropy_state(bytes:[u8;16])->[u32;4]{
+    std::array::from_fn(|i|u32::from_le_bytes(bytes[i*4..i*4+4].try_into().unwrap()))
+}
+fn native_unity_read_seed(mut source:impl std::io::Read)->Option<[u32;4]>{
+    let mut bytes=[0u8;16];
+    // Match the native single read and length comparison. Do not retry
+    // partial reads or promote a partly overwritten block into a seed.
+    if source.read(&mut bytes).ok()?!=bytes.len(){return None}
+    Some(native_unity_entropy_state(bytes))
+}
+#[cfg(any(target_os="android",target_os="linux"))]
+fn native_unity_system_seed()->Option<[u32;4]>{
+    use std::{fs::OpenOptions,os::unix::fs::OpenOptionsExt};
+    // Android/Linux entropy-device adapter for the native open/read path.
+    // The audit pins the original path literals and open flags separately.
+    let source=OpenOptions::new().read(true).open("/dev/urandom")
+        .or_else(|_|OpenOptions::new().read(true).custom_flags(0x800).open("/dev/random")).ok()?;
+    native_unity_read_seed(source)
+}
+#[cfg(not(any(target_os="android",target_os="linux")))]
+fn native_unity_system_seed()->Option<[u32;4]>{None}
+/// Process-wide shared integer/float state. The original entropy-failure
+/// hash path is not yet verified; fail closed rather than invent a seed.
 static UNITY_INTEGER_RNG:std::sync::Mutex<Option<NativeUnityIntRng>>=std::sync::Mutex::new(None);
 pub fn bind_native_unity_rng_state(state:[u32;4]){
     if let Ok(mut rng)=UNITY_INTEGER_RNG.lock(){*rng=Some(NativeUnityIntRng::from_state(state));}
+}
+/// Bind once before live selection. Retain the state across rounds and
+/// equipment changes. Explicit snapshots remain available to replay/tests.
+pub fn ensure_native_unity_rng()->bool{
+    let Ok(mut rng)=UNITY_INTEGER_RNG.lock()else{return false};
+    if rng.is_some(){return true}
+    let Some(state)=native_unity_system_seed()else{return false};
+    *rng=Some(NativeUnityIntRng::from_state(state));
+    true
+}
+pub fn native_unity_float_range(min:f32,max:f32)->Option<f32>{
+    Some(UNITY_INTEGER_RNG.lock().ok()?.as_mut()?.range_float(min,max))
 }
 pub fn native_unity_rng_state()->Option<[u32;4]>{
     UNITY_INTEGER_RNG.lock().ok()?.as_ref().map(NativeUnityIntRng::state)
@@ -984,6 +1029,25 @@ pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->Dow
 #[cfg(test)]
 mod native_random_maximum_tests{
     use super::*;
+    #[test]
+    fn original_unity_entropy_and_float_range(){
+        let bytes=[1,0,0,0,2,0,0,0,3,0,0,0,4,0,0,0];
+        assert_eq!(native_unity_read_seed(&bytes[..]),Some([1,2,3,4]));
+        assert_eq!(native_unity_read_seed(&bytes[..15]),None);
+        assert_eq!(NATIVE_UNITY_INITIAL_BLOCK,[0,1,1812433254,1900727103]);
+        let mut rng=NativeUnityIntRng::from_state([1,2,3,4]);
+        let t=(2061_f32)*f32::from_bits(0x34000001);
+        assert_eq!(rng.range_float(-3.,7.).to_bits(),(t*(-3.)+(1.-t)*7.).to_bits());
+        assert_eq!(rng.state(),[2,3,4,2061]);
+        assert_eq!(rng.range(0,100),75);
+        assert_eq!(rng.range_float(5.,5.),5.);
+        assert_eq!(rng.state(),[4,2061,6175,4]);
+        // Mask endpoints and reversed bounds use the same interpolation.
+        let mut zero=NativeUnityIntRng::from_state([0,2,3,0]);
+        assert_eq!(zero.range_float(9.,-2.),-2.);
+        let mut one=NativeUnityIntRng::from_state([0,2,3,0x7ffff0]);
+        assert_eq!(one.range_float(9.,-2.),9.);
+    }
     #[test]
     fn original_unity_state_transition_and_signed_ranges(){
         let mut rng=NativeUnityIntRng::from_state([1,2,3,4]);

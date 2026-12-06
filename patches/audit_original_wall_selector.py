@@ -1384,6 +1384,16 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
                 if va<=addr and addr+length<=va+size:
                     return engine[off+addr-va:off+addr-va+length]
             return None
+        # Resolve the original entropy device literals used at 0x557718
+        # and 0x557730. Keep them separate from the fallback hash audit.
+        entropy_paths=[]
+        for addr in (0xe82c1,0x14abfa):
+            raw=engine_data(addr,64)
+            assert raw is not None
+            entropy_paths.append(raw.split(b"\x00",1)[0].decode("ascii"))
+        emit("UNITY_RANDOM_ENTROPY_PATHS",{"paths":entropy_paths,"open_flags":[0,0x800],
+            "read_bytes":16,"single_read":True})
+        assert entropy_paths==["/dev/urandom","/dev/random"], entropy_paths
         seed_default=engine_data(0x1505d0,16)
         float_scale=engine_data(0x156cd0,4)
         assert seed_default is not None and float_scale is not None
