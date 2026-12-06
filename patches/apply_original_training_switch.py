@@ -11465,6 +11465,18 @@ def install_dojo_new_home(root):
 def clear_consumed_double(source):
  return rep(source,"if previous_sequence.is_some(){c.double=false;}","if previous_sequence.is_some(){c.double = false;}").replace("c.double=false;","c.double=false;c.native_punch_sequence=None;")
 
+def advance_fixed_tick_input_history(source):
+ # The early special-consume helper clears its batch but does not own
+ # the simulation tick. Its caller will reach the normal tick cleanup.
+ # Exclude that exact reset to avoid advancing the history twice.
+ special="c.grab=false;c.grab_direction=None;c.roll_tap=None;c.wall_tap=None;c.native_stick_gesture=None;"
+ assert source.count(special)==1, "special attack cleanup anchor"
+ before,after=source.split(special)
+ tap="c.roll_tap=None;"
+ assert before.count(tap)+after.count(tap)==2, "bag and fight tick cleanup anchors"
+ cleanup=tap+"c.wall_tap=None;c.native_stick_gesture=None;c.native_directional_attack=None;c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();let _=c.stick_history.advance();"
+ return special.join(part.replace(tap,cleanup) for part in (before,after))
+
 def apply(root):
  write_explicit_move_priorities(root)
  write_projectile_geometry(root)
@@ -11516,11 +11528,7 @@ def apply(root):
  out["src/combat_timing.rs"]=frame_shift_timing(out["src/combat_timing.rs"])
  out["src/core.rs"]=wall_intervals_core(wall_runtime_core(horizontal_dash_core(itu_spin_core(out["src/core.rs"]))))
  out["src/animation.rs"]=wall_runtime_animation(out["src/animation.rs"])
- # Advance observational native history once beside each fixed-tick
- # consumer in bag practice and two-fighter combat, never in render input.
- # These two existing tap-consumption points are mutually exclusive.
- assert out["src/core.rs"].count("c.roll_tap=None;")==2
- out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;c.native_stick_gesture=None;c.native_directional_attack=None;c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();let _=c.stick_history.advance();")
+ out["src/core.rs"]=advance_fixed_tick_input_history(out["src/core.rs"])
  # A consumed double command clears only its own latch. Physical event
  # queues belong to the fixed-tick dispatcher and explicit capture gates.
  # In particular refresh_player_advanced_candidates may reset an old
