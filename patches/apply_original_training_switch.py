@@ -4109,6 +4109,18 @@ fn weapon_perk_route_probe(route:i32,lookup:impl Fn(WeaponPerkListRoute)->Option
   _=>Some(false),
  }
 }
+/// Base XML parser 0x3387508 defaults absent Player to "Me".
+/// Audit 47637902010: literal comparisons in 0x32426c0 return
+/// Me=1, Enemy=2, Parent=3, Both=5. The remaining literal slots
+/// have not yet been resolved. Keep those names unknown in the port
+/// instead of incorrectly applying the native fallback zero to them.
+fn weapon_perk_xml_route(node:&WeaponXmlNode)->Option<i32>{
+ if node.tag!="Perk"||!node.children.is_empty()||
+    node.attrs.keys().any(|k|!matches!(k.as_str(),"Name"|"Not"|"Player")){return None}
+ match node.attrs.get("Player").map(String::as_str).unwrap_or("Me"){
+  "Me"=>Some(1),"Enemy"=>Some(2),"Parent"=>Some(3),"Both"=>Some(5),_=>None,
+ }
+}
 /// Exact name membership at 0x346baf8. A partial port list is not
 /// equivalent to an empty native list; only a proven complete list
 /// can establish absence.
@@ -4122,14 +4134,19 @@ fn weapon_lock_condition(node:&WeaponXmlNode,a:&Actor)->Option<bool>{
  if !node.children.is_empty(){return None}
  match node.tag.as_str(){
   "Perk"=>{
-   if node.attrs.keys().any(|k|k!="Name"&&k!="Not"){return None}
+   let route=weapon_perk_xml_route(node)?;
    let name=node.attrs.get("Name")?.as_str();
-   if weapon_perk_name_probe(name,a.source_move_perks.iter().map(String::as_str),false)==Some(true){return Some(true)}
-   // Only the already migrated persisted ownership families have a
-   // verified negative result. Do not equate imported clips with perks.
-   use crate::original_key_buffer::AdvancedAttack::*;
-   [DoubleSweep,DoubleJumpKick,TwoFootJumpKick,ElbowStrike,BackFlipKick]
-    .iter().any(|p|p.source_perk()==name).then_some(false)
+   weapon_perk_route_probe(route,|list|{
+    // Retain the existing local ownership diagnostic for Me. The
+    // other native registration lists are not yet bound to host actors.
+    if list!=WeaponPerkListRoute::ContextF8{return None}
+    if weapon_perk_name_probe(name,a.source_move_perks.iter().map(String::as_str),false)==Some(true){return Some(true)}
+    // Only the already migrated persisted ownership families have a
+    // verified negative result. Do not equate imported clips with perks.
+    use crate::original_key_buffer::AdvancedAttack::*;
+    [DoubleSweep,DoubleJumpKick,TwoFootJumpKick,ElbowStrike,BackFlipKick]
+     .iter().any(|p|p.source_perk()==name).then_some(false)
+   })
   },
   "Item"=>{
    if node.attrs.keys().any(|k|!matches!(k.as_str(),"Type"|"Name"|"SubType"|"Not")){return None}
@@ -5157,6 +5174,25 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(ranked.verified_maxima[0],vec![((Move::Heavy,1),120),((Move::Double,3),120)]);
   assert_eq!(ranked.verified_maxima[1],vec![((Move::Super,6),50)]);
   assert_eq!(ranked.unresolved,vec![(Move::Heavy,Some(2),Some(130)),(Move::Super,Some(4),Some(220))]);
+ }
+ #[test]fn native_perk_xml_player_routes_preserve_unbound_registration_lists(){
+  let node=|player:Option<&str>|{
+   let mut attrs=serde_json::json!({"Name":"PERK_DOUBLE_SWEEP"});
+   if let Some(player)=player{attrs["Player"]=serde_json::json!(player);}
+   serde_json::from_value::<WeaponXmlNode>(serde_json::json!({"tag":"Perk","attrs":attrs,"children":[]})).unwrap()
+  };
+  for (player,route) in [(None,1),(Some("Me"),1),(Some("Enemy"),2),(Some("Parent"),3),(Some("Both"),5)]{
+   assert_eq!(weapon_perk_xml_route(&node(player)),Some(route));
+  }
+  assert_eq!(weapon_perk_xml_route(&node(Some("me"))),None);
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  assert_eq!(weapon_lock_condition(&node(None),&a),Some(false));
+  assert_eq!(weapon_lock_condition(&node(Some("Both")),&a),Some(false));
+  a.source_move_perks.push("PERK_DOUBLE_SWEEP".into());
+  assert_eq!(weapon_lock_condition(&node(Some("Me")),&a),Some(true));
+  for player in ["Enemy","Parent","Both","me"]{
+   assert_eq!(weapon_lock_condition(&node(Some(player)),&a),None);
+  }
  }
  #[test]fn native_perk_route_switch_uses_distinct_lists_and_ordered_both(){
   use WeaponPerkListRoute::*;
