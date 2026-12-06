@@ -35,6 +35,12 @@ for move in move_rows:
 disciple="--disciple" in sys.argv
 # The joystick uses distinct source movements, not accelerated ordinary steps.
 required_names=("Sweep","DoubleSweep","TitanLowKick","SuckerKick","DoubleJumpKick","TwoFootJumpKick","ElbowStrike","BackFlipKick","FrontFlip","BackFlip","DoubleStepForward","BackHandflip","DashBackwards","WallJump_50","WallJump_100","WallJump_200","WallJump_250","WallDashForward_50","WallDashForward_100","HighKneeUp","BackKick","ReverseJumpKick","ShortJumpKick","AxeKick","DodgeReverseKick","DodgeKick","Duck") if disciple else ("ThrowForward","ThrowThroughTheBack","ThrowSuplex","TitanThrowForward")
+# Original fight-only SetDirectionTransition records have separate clips.
+# Recover the actual bytes and depth using the existing APK-verified loader.
+if disciple:
+    direction_rows=[m for m in move_rows if "SetDirectionTransition" in m.get("Template","").split("|")]
+    assert len(direction_rows)==10,[(m.get("Name"),m.get("FileName")) for m in direction_rows]
+    required_names+=tuple(m.get("Name") for m in direction_rows)
 raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
 report_name="native_disciple_raw_frame_report.json" if disciple else "native_throw_raw_frame_report.json"
 clips={}
