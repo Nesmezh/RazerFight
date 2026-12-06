@@ -8412,10 +8412,10 @@ def apply(root):
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
 def preflight():
  # Exercise the actual alpha-mask exporter without external resources.
- from PIL import Image
- alpha=Image.new("L",(4,3))
- alpha.putdata([255,0,255,255,255,128,255,255,0,0,255,255])
- masks=dojo_new_opaque_rects(alpha)
+ class MaskFixture:
+  size=(4,3)
+  def tobytes(self):return bytes([255,0,255,255,255,128,255,255,0,0,255,255])
+ masks=dojo_new_opaque_rects(MaskFixture())
  assert len(masks)==2
  assert abs(sum((r[2]-r[0])*(r[3]-r[1]) for r in masks)-8/12)<1e-8
  import xml.etree.ElementTree as ET
