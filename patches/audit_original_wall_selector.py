@@ -2955,3 +2955,88 @@ emit("LOCK_REGISTRATION_SCOPE",{"offset_pair_methods":len(registration_pairs),
     "callback_registration_root":"0x346f19c",
     "register_provenance_verified":False,"equipment_route_verified":False,
     "indirect_calls_resolved":False,"lock_execution_verified":False})
+
+# Follow callers of the registration consumers one additional level.
+# Prioritize the known callback entry and typed descriptor candidates.
+# All edges must be decoded as direct B/BL instructions by body(); raw
+# segment matches alone may be data, padding, or an adjacent method.
+registration_first_edges=defaultdict(set)
+registration_body_cache={}
+def registration_edge(owner,pc,target):
+    if owner not in registration_body_cache:
+        registration_body_cache[owner]=body(owner)
+    rec=registration_body_cache[owner]
+    if not rec:return None
+    if not any(call["pc"]==hex(pc) and call["target"]==hex(target)
+               for call in rec["calls"]):return None
+    ix=next((i for i,line in enumerate(rec["instructions"])
+             if line.startswith(f"{pc:#x}:")),None)
+    if ix is None:return None
+    return {"owner":hex(owner),"site":hex(pc),"target":hex(target),
+            "metadata":methods[owner],"sha256":rec["sha256"],
+            "instruction":rec["instructions"][ix],
+            "window":rec["instructions"][max(0,ix-8):ix+5]}
+
+registration_ranked_edges=sorted(
+    ((target,owner,pc) for target,sites in registration_inbound.items()
+     for owner,pc in sites),
+    key=lambda edge:(edge[0]!=0x346f19c,
+                     edge[0] not in registration_typed,edge))
+registration_first_limit=128
+for target,owner,pc in registration_ranked_edges[:registration_first_limit]:
+    edge=registration_edge(owner,pc,target)
+    if edge:
+        registration_first_edges[owner].add((target,pc))
+        emit("LOCK_REGISTRATION_FIRST_HOP_EDGE",edge)
+
+registration_second_limit=64
+registration_second_owners=sorted(registration_first_edges,
+    key=lambda owner:(not any(target==0x346f19c
+                          for target,_ in registration_first_edges[owner]),
+                      not any(target in registration_typed
+                          for target,_ in registration_first_edges[owner]),owner))
+registration_second_roots=set(registration_second_owners[:registration_second_limit])
+registration_second_sites=defaultdict(set)
+if registration_second_roots:
+    for off,va,length in segments:
+        for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+length-length%4])):
+            if word&0x7c000000!=0x14000000:continue
+            imm=word&0x03ffffff
+            if imm&0x02000000:imm-=0x04000000
+            pc=va+i*4
+            target=pc+imm*4
+            if target not in registration_second_roots:continue
+            k=bisect.bisect_right(starts,pc)-1
+            if k>=0 and starts[k]!=target:
+                registration_second_sites[target].add((starts[k],pc))
+registration_second_edges=sorted(
+    (mid,owner,pc) for mid,sites in registration_second_sites.items()
+    for owner,pc in sites)
+registration_second_edge_limit=128
+registration_verified_chains=0
+for mid,owner,pc in registration_second_edges[:registration_second_edge_limit]:
+    edge=registration_edge(owner,pc,mid)
+    if not edge:continue
+    for target,first_pc in sorted(registration_first_edges[mid]):
+        # A two-edge call-graph route is not proof of execution order,
+        # object identity, equipment changes, or the Locks predicate.
+        if owner==target:continue
+        registration_verified_chains+=1
+        emit("LOCK_REGISTRATION_SECOND_HOP_CHAIN",{
+            "upper_edge":edge,"intermediate":hex(mid),
+            "lower_site":hex(first_pc),"candidate":hex(target),
+            "candidate_metadata":methods[target]})
+emit("LOCK_REGISTRATION_SECOND_HOP_SCOPE",{
+    "first_raw_edges":len(registration_ranked_edges),
+    "first_edges_inspected":min(len(registration_ranked_edges),registration_first_limit),
+    "first_verified_edges":sum(map(len,registration_first_edges.values())),
+    "intermediate_methods":len(registration_second_owners),
+    "intermediate_methods_scanned":len(registration_second_roots),
+    "second_raw_edges":len(registration_second_edges),
+    "second_edges_inspected":min(len(registration_second_edges),registration_second_edge_limit),
+    "verified_direct_call_graph_chains":registration_verified_chains,
+    "truncated":len(registration_ranked_edges)>registration_first_limit
+                or len(registration_second_owners)>registration_second_limit
+                or len(registration_second_edges)>registration_second_edge_limit,
+    "equipment_route_verified":False,"lock_execution_verified":False,
+    "indirect_calls_resolved":False})
