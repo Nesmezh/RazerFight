@@ -99,6 +99,21 @@ projected=dash(probe)
 marker="c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga="
 assert projected.count(marker)==1
 assert projected.index(marker)<projected.index("let grab_direction=std::mem::take(&mut c.grab_direction);")
+# Actual successful paired admission and Kibo cast share one consume path.
+# Rejected normal pairs still reach the original ordinary selector.
+assert projected.count("let mut paired_throw_started=false;")==1
+assert projected.count("paired_throw_started=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);")==1
+assert projected.count("let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,!home);Move::Idle}else{player_control_action(")==1
+assert projected.count("fn admitted_special_consumes_physical_press_and_release_without_legacy_replay()")==1
+special_start=projected.index("fn source_consume_special_attack_batch(")
+special_end=projected.index("fn source_owned_legacy_attack(",special_start)
+special=projected[special_start:special_end]
+assert special.count("c.native_advanced_events.take_main()")==1
+assert "source_owned_attack_edge(&mut c.native_owned_attack_holds,event.edge.key,true,true)" in special
+assert "source_owned_attack_edge(&mut c.native_owned_attack_holds,event.edge.key,false,false)" in special
+assert "c.native_punch_sequence.take()" in special
+assert "native_unity_integer_range" not in special
+print("RF_SPECIAL_ATTACK_BATCH_PREFLIGHT_PASS")
 assert "c.native_advanced_events.punch_sequence(a.facing)" in projected
 assert "source_punch_sequence(event,facing as i32)" not in source
 assert "c.has_punched&&c.since_punch<0.3" not in source
