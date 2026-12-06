@@ -4197,15 +4197,31 @@ fn weapon_merged_condition_probe(nodes:&[WeaponXmlNode],event:&crate::original_k
 /// evaluates each virtual predicate with its supplied context, and returns
 /// false immediately at 0x33ee114; empty list returns true.
 /// The three Locks callers pass x3=null. Do not synthesize a physical
-/// key snapshot for this registration diagnostic. Only source-bound
-/// Perk/Item leaves are supported here; other virtual predicates remain
-/// unknown until their registration context and behavior are recovered.
+/// key snapshot for this registration diagnostic. Audit 47634701491
+/// resolves the constructor comparison literal Or and confirms ordered
+/// child evaluation in 0x303c528, including the empty-list identities.
+/// Unknown is a port-side evidence gap: stop rather than speculate
+/// about later predicates that native execution might not reach.
+/// Perk/Item are the currently bound leaves; Screen stays unresolved.
+fn weapon_registration_lock_node(node:&WeaponXmlNode,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<bool>{
+ let not=match node.attrs.get("Not").map(String::as_str){None|Some("0")=>false,Some("1")=>true,_=>return None};
+ let value=match node.tag.as_str(){
+  "Operator"=>{
+   if node.attrs.keys().any(|k|k!="Type"&&k!="Not"){return None}
+   let and=match node.attrs.get("Type").map(String::as_str){Some("And")=>true,Some("Or")=>false,_=>return None};
+   for child in &node.children{
+    let value=weapon_registration_lock_node(child,leaf)?;
+    if value!=and{return Some(value^not)}
+   }
+   Some(and)
+  },
+  "Perk"|"Item" if node.children.is_empty()=>leaf(node),
+  _=>None,
+ };
+ value.map(|v|v^not)
+}
 fn weapon_registration_locks_probe(nodes:&[WeaponXmlNode],leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<bool>{
- weapon_native_predicate_list(nodes,|node|{
-  if !matches!(node.tag.as_str(),"Perk"|"Item")||!node.children.is_empty(){return None}
-  let not=match node.attrs.get("Not").map(String::as_str){None|Some("0")=>false,Some("1")=>true,_=>return None};
-  leaf(node).map(|v|v^not)
- })
+ weapon_native_predicate_list(nodes,|node|weapon_registration_lock_node(node,leaf))
 }
 /// Original event enum: KEY_PRESSED=2, KEY_RELEASED=3. Only the exact
 /// empty key-event descriptors are supported. This reports matching
@@ -4939,6 +4955,28 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(weapon_registration_locks_probe(&[node("Keys","owned","0")],&leaf),None);
   assert!(trace.borrow().is_empty());
   assert_eq!(weapon_registration_locks_probe(&[node("Perk","absent","1")],&leaf),Some(true));
+ }
+ #[test]fn registration_lock_operators_follow_native_order_and_negation(){
+  let node=|name:&str|serde_json::json!({"tag":"Perk","attrs":{"Name":name},"children":[]});
+  let op=|kind:&str,not:&str,children:Vec<serde_json::Value>|serde_json::json!({"tag":"Operator","attrs":{"Type":kind,"Not":not},"children":children});
+  let trace=std::cell::RefCell::new(Vec::new());
+  let leaf=|n:&WeaponXmlNode|{
+   let name=n.attrs.get("Name")?.as_str();
+   trace.borrow_mut().push(name.to_owned());
+   match name{"yes"=>Some(true),"no"=>Some(false),_=>None}
+  };
+  let eval=|value|{let n:WeaponXmlNode=serde_json::from_value(value).unwrap();weapon_registration_locks_probe(&[n],&leaf)};
+  assert_eq!(eval(op("And","0",vec![])),Some(true));
+  assert_eq!(eval(op("Or","0",vec![])),Some(false));
+  assert_eq!(eval(op("Or","0",vec![node("no"),node("yes"),node("unknown")])),Some(true));
+  assert_eq!(*trace.borrow(),vec!["no".to_string(),"yes".to_string()]);
+  trace.borrow_mut().clear();
+  assert_eq!(eval(op("And","1",vec![node("yes"),op("Or","0",vec![node("no"),node("no")]),node("unknown")])),Some(true));
+  assert_eq!(*trace.borrow(),vec!["yes".to_string(),"no".to_string(),"no".to_string()]);
+  trace.borrow_mut().clear();
+  assert_eq!(eval(op("Or","0",vec![node("unknown"),node("yes")])),None);
+  assert_eq!(*trace.borrow(),vec!["unknown".to_string()]);
+  assert_eq!(eval(op("Xor","0",vec![node("yes")])),None);
  }
  #[test]fn native_merged_key_event_presence_distinguishes_edges_and_unknown_descriptors(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
