@@ -3846,23 +3846,31 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
   }
  }).collect();
 }
-/// Rank recovered candidates without manufacturing a tie-break. Repeated
-/// snapshots of the same identity do not create a second move identity.
+/// Rank only the already verified eligible animated candidates, using
+/// the shared native +0x34 insertion routine (audit 47628122622).
+/// Preserve equal-priority rows and their order. This does not implement
+/// native RNG, NoAnimation/additional-list dispatch or unknown contenders.
+fn physical_animated_maxima<T:Copy>(rows:impl IntoIterator<Item=(T,i32)>)->Vec<(T,i32)>{
+ let mut groups=crate::original_key_buffer::NativeCandidateGroups::new();
+ for (candidate,priority) in rows{
+  groups.insert(candidate,priority,false,Some(false),false);
+ }
+ let [animated,_]=groups.maxima;
+ animated
+}
+/// The advanced adapter may project repeated snapshots to one existing
+/// action identity, but must not choose between different tied moves.
 fn unique_advanced_winner(batch:&[(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)])
  ->Option<crate::original_key_buffer::AdvancedAttack>{
- let mut best:Option<crate::original_key_buffer::AdvancedAttack>=None;
- let mut tied=false;
+ let mut rows=Vec::new();
  for (_,candidates) in batch{
   for &candidate in candidates.as_ref()?{
-   match best{
-    None=>{best=Some(candidate);tied=false;}
-    Some(old) if candidate.source_priority()>old.source_priority()=>{best=Some(candidate);tied=false;}
-    Some(old) if candidate.source_priority()==old.source_priority()&&candidate!=old=>{tied=true;}
-    _=>{}
-   }
+   rows.push((candidate,candidate.source_priority()));
   }
  }
- if tied{None}else{best}
+ let maxima=physical_animated_maxima(rows);
+ let first=maxima.first()?.0;
+ maxima.iter().all(|(candidate,_)|*candidate==first).then_some(first)
 }
 /// Inspect the authored transition separately from ordinary entry.
 /// The relative branch requires a valid shifted clock and pose buffer;
@@ -4131,12 +4139,13 @@ fn relative_wall_gesture(sector:crate::original_stick::Sector,double:bool,facing
 }
 fn unique_wall_move(distance:f32,gatekeeper:bool,pvp:bool,gesture:crate::original_wall_moves::Gesture)->Option<Move>{
  let rows=crate::original_wall_moves::candidates(distance,gatekeeper,pvp,gesture);
- // Equal-priority shared endpoints are intentionally unresolved until
- // the native selector's tie comparison has been recovered.
- let priority=rows.iter().map(|r|r.priority).max()?;
- let mut best=rows.into_iter().filter(|r|r.priority==priority);
- let row=best.next()?;
- if best.next().is_some(){return None}
+ // Use the signed native Priority field rather than a separate Rust
+ // max/filter policy. Missing conversion is unresolved, not priority 0.
+ let ranked:Vec<_>=rows.into_iter().map(|r|Some((r,i32::try_from(r.priority).ok()?))).collect::<Option<Vec<_>>>()?;
+ let maxima=physical_animated_maxima(ranked);
+ // Retain every equal-priority wall row, including shared endpoints.
+ // Do not invent the final player tie choice.
+ let [(row,_)]=maxima.as_slice()else{return None};
  Move::WALL_MOVES.into_iter().find(|m|m.wall_name()==Some(row.name.as_str()))
 }
 fn source_wall_action(a:&Actor,lib:&Library,gesture:crate::original_wall_moves::Gesture)->Option<Move>{
@@ -4316,6 +4325,13 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     snapshot:Snapshot{recent:vec![10,10],held:vec![5],..Default::default()}};
   assert!(source_live_advanced_candidates(&e,&a,None,&["PERK_DOUBLE_SWEEP"],Some(true),Some(true)).is_none());
   assert!(source_live_advanced_candidates(&e,&a,None,&[],None,None).is_none());
+ }
+ #[test]fn physical_priority_group_replaces_lower_and_preserves_equal_rows(){
+  // Native group insertion starts at zero and retains every equal row.
+  assert_eq!(physical_animated_maxima([(1,-1)]),vec![]);
+  assert_eq!(physical_animated_maxima([(1,0),(2,0)]),vec![(1,0),(2,0)]);
+  assert_eq!(physical_animated_maxima([(1,110),(2,120),(3,120),(4,115)]),vec![(2,120),(3,120)]);
+  assert_eq!(physical_animated_maxima([(1,120),(2,120),(3,130),(4,120),(3,130)]),vec![(3,130),(3,130)]);
  }
  #[test]fn double_sweep_unique_priority_does_not_invent_a_tie_break(){
   use crate::original_key_buffer::{AdvancedAttack::*,KeyEvent,KeyEventKind,Snapshot};
