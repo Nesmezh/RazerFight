@@ -1,5 +1,5 @@
 {
-  "purpose": "User-requested final joystick milestone Android ARM64 test APK before Itu development",
+  "purpose": "User-reported upper-diagonal flip and delayed kick input correction Android test APK",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
@@ -7,5 +7,6 @@
   "home_soft_particles": true,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
   "verified_source_commit": "4b9493ea135b0bca4df9700fe2c258838e0df97f",
-  "request": "joystick-final-android-test"
+  "request": "upper-touch-settle-android-test",
+  "requested_source_commit": "0a8cc60329240cbe79912e4f264d387173238b30"
 }
