@@ -73,10 +73,16 @@ for marker in [
     "pub native_directional_attack:Option<Move>",
     "source_throw_key_gate(e,facing as i32)",
     "c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});",
-    "let combat_events=feed_combat_history(&mut c,combat_down);",
+    "let sampled_combat_events=feed_combat_history(&mut c,combat_down);",
+    "combat_events.extend(sampled_combat_events);",
+    "raw_capture=replay_raw_physical_lifecycle(&mut c,&raw_touch_events,window,",
+    "let mut raw_combat_capture=c.touch_targets.clone();",
+    "fn replay_raw_physical_lifecycle(",
+    "fn replay_raw_combat_capture(",
     "source_punch_sequence(event,facing as i32)",
 ]:
     assert source.count(marker)==1,(marker,source.count(marker))
+assert source.index("raw_capture=replay_raw_physical_lifecycle") < source.index("let sampled_combat_events=feed_combat_history") < source.index("combat_events.extend(sampled_combat_events)") < source.index("source_throw_key_gate(e,facing as i32)")
 assert "c.has_punched&&c.since_punch<0.3" not in source
 assert "if sector.horizontal()&&c.punch&&!c.last_punch" not in source
 assert "HomeTarget::Rival" in source
