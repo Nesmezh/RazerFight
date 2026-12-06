@@ -6136,8 +6136,8 @@ fn source_player_other_advanced(c:&mut Controls,a:&Actor,lib:&Library,selected:O
 /// Final runtime admission for an already uniquely selected Sweep.
 /// Competitor distances and Tap sequence eligibility belong exclusively
 /// to the five-row selector; they are not additional Sweep predicates.
-fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:&Library,joint_selected:bool)->Option<Move>{
- if round!=Some(true)||!a.anim.action.free()||a.source_skeleton_compatible!=Some(true)||
+fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:&Library,joint_selected:bool,transition_verified:bool)->Option<Move>{
+ if round!=Some(true)||(!a.anim.action.free()&&!transition_verified)||a.source_skeleton_compatible!=Some(true)||
     a.armor_id=="BODY_GATEKEEPER"||a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
     source_down_host_conflict(c,joint_selected){return None}
@@ -6147,7 +6147,7 @@ fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,
  // Caller has already established the winning source row.
  let state=physics::source_live_local_animation(a)?;
  if state.uninterrupt||state.tags.contains(&"Physical")||
-    (state.semi_uninterrupt&&(!state.tags.contains(&"1key")||!state.tags.contains(&"Down")||state.name=="Sweep")){return None}
+    (!transition_verified&&state.semi_uninterrupt&&(!state.tags.contains(&"1key")||!state.tags.contains(&"Down")||state.name=="Sweep")){return None}
  if !lib.db.clips.contains_key("sweep")||
     crate::original_regular_transition::spec("Sweep","sweep").is_none()||
     !crate::combat_timing::may_change_free_move(a,Move::Sweep){return None}
@@ -6157,15 +6157,15 @@ fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,
 /// after the five-row selector establishes it as the unique winner.
 /// Keep the existing free-movement admission boundary until inherited
 /// interruption rules and same-identity restarts have been recovered.
-fn source_player_low_kick(c:&Controls,a:&Actor,lib:&Library,joint_selected:bool)->Option<Move>{
- if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+fn source_player_low_kick(c:&Controls,a:&Actor,lib:&Library,joint_selected:bool,transition_verified:bool)->Option<Move>{
+ if (!a.anim.action.free()&&!transition_verified)||a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
     source_down_host_conflict(c,joint_selected){return None}
  // The old LowKick may resolve to an equipment-specific clip. Preserve
  // the explicit XML row for an armed player without changing legacy
  // no-opponent and AI entry paths. The original unarmed path is unchanged.
  let action=if a.weapon.armed(){Move::SourceLowKick}else{Move::LowKick};
- if !source_unshifted_attack_entry_allowed(a,action)||
+ if (!transition_verified&&!source_unshifted_attack_entry_allowed(a,action))||
     !lib.db.clips.contains_key("low_kick")||
     crate::original_regular_transition::spec("LowKick","low_kick").is_none()||
     !crate::combat_timing::may_change_free_move(a,action){return None}
@@ -6173,8 +6173,8 @@ fn source_player_low_kick(c:&Controls,a:&Actor,lib:&Library,joint_selected:bool)
 }
 /// TitanLowKick has its own original clip and equipment lock. No
 /// fallback to LowKick, and no distance from the AI Tactics predicate.
-fn source_player_titan_low_kick(c:&Controls,a:&Actor,lib:&Library,joint_selected:bool)->Option<Move>{
- if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+fn source_player_titan_low_kick(c:&Controls,a:&Actor,lib:&Library,joint_selected:bool,transition_verified:bool)->Option<Move>{
+ if (!a.anim.action.free()&&!transition_verified)||a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
     a.source_skeleton_compatible!=Some(true)||source_titan_giant_sword(a)!=Some(true)||
     source_down_host_conflict(c,joint_selected){return None}
@@ -6187,8 +6187,8 @@ fn source_player_titan_low_kick(c:&Controls,a:&Actor,lib:&Library,joint_selected
 /// enemy membership and distance predicates, not from a coarse Fall enum.
 /// As with LowKick and TitanLowKick, the live entry is limited to free
 /// states pending the complete inherited interruption controller.
-fn source_player_sucker_kick(c:&Controls,a:&Actor,b:&Actor,lib:&Library,joint_selected:bool)->Option<Move>{
- if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+fn source_player_sucker_kick(c:&Controls,a:&Actor,b:&Actor,lib:&Library,joint_selected:bool,transition_verified:bool)->Option<Move>{
+ if (!a.anim.action.free()&&!transition_verified)||a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
     a.source_skeleton_compatible!=Some(true)||a.armor_id=="BODY_GATEKEEPER"||
     source_enemy_fall_or_physical(b)!=Some(true)||
@@ -6203,27 +6203,42 @@ fn source_down_selected(c:&mut Controls,a:&Actor,b:Option<&Actor>,round:Option<b
  use crate::original_key_buffer::DownKickCandidate::*;
  if winner==DoubleSweep{return source_player_double_sweep_selected(c,a,lib,joint_selected)}
  let action=match winner{
-  Sweep=>source_player_sweep(c,a,b,round,lib,joint_selected),
-  LowKick=>source_player_low_kick(c,a,lib,joint_selected),
-  TitanLowKick=>source_player_titan_low_kick(c,a,lib,joint_selected),
-  SuckerKick=>source_player_sucker_kick(c,a,b?,lib,joint_selected),
-  DoubleSweep=>None,
- }?;
+  Sweep=>Move::Sweep,
+  LowKick=>if a.weapon.armed(){Move::SourceLowKick}else{Move::LowKick},
+  TitanLowKick=>Move::TitanLowKick,
+  SuckerKick=>Move::SuckerKick,
+  DoubleSweep=>return None,
+ };
  let name=winner.source_name();
  let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else{return None};
  let clip=row.attrs.as_ref()?.get("FileName")?.strip_suffix(".bytes")?;
- let mut target=a.clone();target.anim.set(action);
+ let mut target=a.clone();
+ if action==a.anim.action{target.anim.set(Move::Idle);}
+ target.anim.set(action);
  if target.clip()!=clip||physics::source_move(&target)!=Some(name){return None}
  // Sweep already has a verified 1key/Down exception in its admission
  // function. Preserve that unshifted exception, but not a same-action
  // restart, an unknown override, or an arbitrary shifted transition.
  let sweep_semi=winner==Sweep&&action!=a.anim.action&&
-  physics::source_live_local_animation(a).is_some_and(|state|state.semi_uninterrupt);
+  physics::source_live_local_animation(a).is_some_and(|state|state.semi_uninterrupt&&!state.uninterrupt&&
+    !state.tags.contains(&"Physical")&&state.tags.contains(&"1key")&&state.tags.contains(&"Down")&&state.name!="Sweep");
  let entry=if sweep_semi&&source_weapon_transition_entry_for_order(source_weapon_template_table(),a,name,clip,b,round,Some(lib),Some(row.order))==Some(None){
   None
  }else{
   source_ordinary_entry_for_order(a,&mut target,lib,name,clip,b,round,row.order)?
  };
+ // Only a known original shifted/absolute entry may lift the old
+ // free-state restriction. The specific equipment and enemy checks
+ // still run; never unlock a move merely because the host is attacking.
+ let transition_verified=entry.is_some()&&round==Some(true)&&b.is_some();
+ let admitted=match winner{
+  Sweep=>source_player_sweep(c,a,b,round,lib,joint_selected,transition_verified),
+  LowKick=>source_player_low_kick(c,a,lib,joint_selected,transition_verified),
+  TitanLowKick=>source_player_titan_low_kick(c,a,lib,joint_selected,transition_verified),
+  SuckerKick=>source_player_sucker_kick(c,a,b?,lib,joint_selected,transition_verified),
+  DoubleSweep=>None,
+ }?;
+ if admitted!=action{return None}
  c.native_selected_attack_entry=Some((action,entry));
  c.native_selected_ordinary_attack=Some(action);
  Some(action)
@@ -9648,7 +9663,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert!(a.weapon.armed());
    a.source_skeleton_compatible=Some(true);
    let c=Controls::default();
-   assert_eq!(source_player_low_kick(&c,&a,&lib,false),Some(Move::SourceLowKick));
+   assert_eq!(source_player_low_kick(&c,&a,&lib,false,false),Some(Move::SourceLowKick));
+   let mut busy=a.clone();busy.anim.set(Move::Punch);
+   assert_eq!(source_player_low_kick(&c,&busy,&lib,false,false),None,"no unverified busy-state entry");
    animate(&mut a,Move::SourceLowKick,&lib);
    assert_eq!(a.anim.action,Move::SourceLowKick);
    assert_eq!(a.clip(),"low_kick");
@@ -9799,9 +9816,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    let mut b=Actor::new(sign*50.,-sign,crate::inventory::Weapon::Fists);
    a.source_skeleton_compatible=Some(true);
    let c=Controls::default();
-   assert_eq!(source_player_sucker_kick(&c,&a,&b,&lib,false),None);
+   assert_eq!(source_player_sucker_kick(&c,&a,&b,&lib,false,false),None);
    b.anim.set(Move::Fall);
-   assert_eq!(source_player_sucker_kick(&c,&a,&b,&lib,false),None,"unsampled Fall is not verified membership");
+   assert_eq!(source_player_sucker_kick(&c,&a,&b,&lib,false,false),None,"unsampled Fall is not verified membership");
    a.anim.set(Move::SuckerKick);
    assert_eq!(a.clip(),"sucker_kick");
    assert_eq!(physics::source_move(&a),Some("SuckerKick"));
@@ -9874,7 +9891,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_eq!(physics::source_move(&a),Some("TitanLowKick"));
    assert_eq!(physics::attacks(&a)[0].attack_id,"15");
    a.anim.set(Move::Idle);
-   assert_eq!(source_player_titan_low_kick(&c,&a,&lib,false),None);
+   assert_eq!(source_player_titan_low_kick(&c,&a,&lib,false,false),None);
   }
  }
  #[test]fn distinct_titan_low_kick_uses_original_clip_and_attack_interval(){
@@ -9888,7 +9905,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   for sign in [1.,-1.]{
    let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
    let c=Controls::default();
-   assert_eq!(source_player_titan_low_kick(&c,&a,&lib,false),None);
+   assert_eq!(source_player_titan_low_kick(&c,&a,&lib,false,false),None);
    a.anim.set(Move::TitanLowKick);
    assert_eq!(a.clip(),"titan_low_kick");
    assert_eq!(physics::source_move(&a),Some("TitanLowKick"));
