@@ -2308,3 +2308,70 @@ emit("DEFAULT_KEY_POINTER_SCOPE",{"targets":{hex(a):v for a,v in normal_targets.
     "slot_count":len(normal_slots),"counts":dict(normal_counts),
     "log_limit_per_role":24,"registration_verified":False,
     "physical_input_verified":False})
+
+# Both physical dispatch wrappers tail-call the same generic method, with
+# event ids 1 (press) and 0 (release). Resolve that dispatcher and its
+# actual typed registrations rather than treating a metadata pointer as
+# evidence of a live subscription.
+for address,flag in ((0x31d0774,1),(0x31d0448,0)):
+    record=body(address)
+    assert record and any(x.endswith("b #0x2210fd4") for x in record["instructions"])
+    assert any(x.endswith("ldr x2, [x19, #0x28]") for x in record["instructions"])
+    assert any(x.endswith("mov w1, #1" if flag else "mov w1, wzr") for x in record["instructions"])
+emit("DEFAULT_KEY_PHYSICAL_DISPATCH",{"press":1,"release":0,"snapshot_field":"0x28",
+     "generic_target":"0x2210fd4","selector_connection_verified":False})
+# Generic method bodies may be absent from dump.cs. Use the complete
+# ScriptMethod address table and never read beyond the next entry.
+generic=0x2210fd4
+gi=bisect.bisect_right(script_starts,generic)
+if generic in script_starts and gi<len(script_starts):
+    size=script_starts[gi]-generic
+    raw=region(generic,size) if 0<size<=8192 and size%4==0 else None
+    if raw is not None:
+        emit("DEFAULT_KEY_GENERIC_DISPATCH",{"address":hex(generic),"size":size,
+             "sha256":sha(raw),"metadata":[m["Name"] for m in method_rows if m["Address"]==generic],
+             "instructions":[f"{x.address:#x}: {x.mnemonic} {x.op_str}" for x in cs.disasm(raw,generic)]})
+# Inspect the event declaration and the exact callback-field accessor
+# methods on the two known owning classes, not unrelated class trees.
+key_names={"GFPBHHBMA","HPDIKFPFIEI"}
+for block in re.split(r"(?m)(?=^// Namespace:)",dump):
+    match=re.search(r"(?m)^\s*(?:public|private|internal|protected)\s+(?:(?:sealed|abstract|static|partial)\s+)*(?:class|struct)\s+([\w.$<>]+)",block)
+    if not match or match.group(1) not in key_names:continue
+    emit("DEFAULT_KEY_CLASS_FIELDS",{"owner":match.group(1),"fields":[x.strip() for x in block.splitlines() if re.search(r"// 0x[0-9A-Fa-f]+\s*$",x)][:180]})
+callback_targets={}
+for address,meta in methods.items():
+    for owner,sig in meta:
+        if owner=="GFPBHHBMA" and (".ctor(" in sig or "Action<" in sig or "CMOEHGCMIHD" in sig):
+            callback_targets[address]="physical_callback"
+        elif owner=="HPDIKFPFIEI" and "Action<HPDIKFPFIEI.JPBPBNDDGKJ>" in sig:
+            record=body(address)
+            if record and any(re.search(r"\[x\d+, #0x70\]",x) for x in record["instructions"]):
+                callback_targets[address]="actor_key_callback"
+for address,role in sorted(callback_targets.items())[:32]:
+    record=body(address)
+    if record:emit("DEFAULT_KEY_CALLBACK_BODY",dict(record,role=role))
+# Resolve direct inbound calls to these exact accessors and the physical
+# press/release entrypoints. Bounded output, count all matching edges.
+callback_targets.update({0x31d0498:"physical_press",0x31d0cf8:"physical_release",0x346d1ac:"selector_default"})
+callback_counts=defaultdict(int)
+for off,va,length in segments:
+    for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+length-length%4])):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=va+i*4
+        target=pc+imm*4
+        if target not in callback_targets:continue
+        callback_counts[target]+=1
+        if callback_counts[target]>12:continue
+        k=bisect.bisect_right(starts,pc)-1
+        if k<0 or k+1>=len(starts):continue
+        owner=starts[k]
+        lo=max(owner,pc-48);hi=min(starts[k+1],pc+20)
+        raw=region(lo,hi-lo)
+        if raw is not None:
+            emit("DEFAULT_KEY_CALLBACK_INBOUND",{"role":callback_targets[target],"target":hex(target),
+                 "owner":hex(owner),"metadata":methods[owner],"pc":hex(pc),
+                 "instructions":[f"{x.address:#x}: {x.mnemonic} {x.op_str}" for x in cs.disasm(raw,lo)]})
+emit("DEFAULT_KEY_CALLBACK_SCOPE",{"counts":{hex(a):callback_counts[a] for a in sorted(callback_targets)},
+     "registration_verified":False,"physical_input_verified":False})
