@@ -1897,10 +1897,12 @@ def flip_input(s):
       }'''
  new='''      let signals=if new_touch||previous_touch!=c.joystick_touch{
         let released=c.stick_signals.end();
-        feed_stick_history(&mut c.stick_history,released);
+        let release_events=feed_stick_history(&mut c.stick_history,released);
+        retain_source_advanced_events(&mut c,&release_events);
         c.stick_signals.begin(sector)
       }else{c.stick_signals.drag(sector)};
       let key_events=feed_stick_history(&mut c.stick_history,signals);
+      retain_source_advanced_events(&mut c,&key_events);
       if let Some((entry,keys))=crate::original_stick::entered(signals)
         .filter(|_|!c.punch&&!c.kick)
         .and_then(|entry|key_events.into_iter().find(|e|e.kind==crate::original_key_buffer::KeyEventKind::Pressed&&e.key==entry as u8).map(|e|(entry,e.snapshot))){
@@ -1929,7 +1931,7 @@ def flip_input(s):
  # and extends this exact anchor with the throw direction. Remove that
  # complete shortcut, then preserve its direction latch in the new gate.
  s=rep(s,"if sector.horizontal()&&c.punch&&!c.last_punch&&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){c.grab=true;let (left,right,_,_)=sector.directions();let forward=(right&&fight.actors[0].facing>0.)||(left&&fight.actors[0].facing<0.);c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});}","// Source throw key gate is evaluated on the accepted Punch event below.")
- s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let signals=c.stick_signals.end();feed_stick_history(&mut c.stick_history,signals);c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
+ s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let signals=c.stick_signals.end();let key_events=feed_stick_history(&mut c.stick_history,signals);retain_source_advanced_events(&mut c,&key_events);c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
  # Ranged/Magic are one-shot gameplay latches in Controls; do not
  # translate their consumed flags into physical releases. Sample actual
  # held keyboard keys and the existing per-touch control captures.
@@ -1942,9 +1944,9 @@ def flip_input(s):
     // The sample follows stick callbacks. Native ordering of simultaneous
     // OS callbacks and the command queue are not yet reconstructed.
     let combat_events=feed_combat_history(&mut c,combat_down);
-    // Transport accepted physical attack edges with their event-time snapshots.
-    // This batch is consumed at the existing fixed-tick selector, not a
-    // reconstruction of the native command queue or its ordering policy.
+    // Transport all accepted physical edges with their event-time snapshots.
+    // Both stick and combat callbacks reach the same fixed-tick consumer.
+    // This is not yet the native selector's full queue or ordering policy.
     retain_source_advanced_events(&mut c,&combat_events);
     // Only the verified key gate is replaced. Preserve existing
     // touch-sector guard, gameplay latch and actor eligibility checks.
@@ -1994,8 +1996,10 @@ fn source_directional_move(event:&crate::original_key_buffer::KeyEvent,facing:i3
 }
 /// Only Pressed Punch/Kick can start the five recovered XML candidates.
 pub(crate) fn retain_source_advanced_events(c:&mut Controls,events:&[crate::original_key_buffer::KeyEvent]){
- use crate::original_key_buffer::KeyEventKind;
- c.native_advanced_events.extend(events.iter().filter(|e|e.kind==KeyEventKind::Pressed&&matches!(e.key,9|10)).cloned());
+ // Native physical dispatch registers distinct press and release handlers
+ // (audit 47587656647). Keep both edges, including directional keys, until
+ // the fixed-tick consumer. Do not equate release with an attack press.
+ c.native_advanced_events.extend(events.iter().cloned());
 }
 /// Feed physical combat-button edges into the same history as Stick.
 fn feed_combat_history(c:&mut Controls,down:[bool;4])->Vec<crate::original_key_buffer::KeyEvent>{
@@ -3112,7 +3116,12 @@ def horizontal_dash_core(s):
 /// global native selector and inherited membership remain separate work.
 fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>){
  let events=std::mem::take(&mut c.native_advanced_events);
- c.native_advanced_candidates=events.into_iter().map(|event|{
+ // Until the full KeyReleased and directional candidate tables are
+ // connected, preserve the proven Punch/Kick admission scope here.
+ // Other physical edges reach this tick but do not enter this subset.
+ use crate::original_key_buffer::KeyEventKind;
+ c.native_advanced_candidates=events.into_iter().filter(|event|
+  event.kind==KeyEventKind::Pressed&&matches!(event.key,9|10)).map(|event|{
   let candidates=source_player_advanced_candidates(&event,a,b,round_is_fight);
   (event,candidates)
  }).collect();
@@ -3442,9 +3451,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let first=KeyEvent{kind:KeyEventKind::Pressed,key:10,snapshot:Snapshot{recent:vec![10],held:vec![5],..Default::default()}};
   let second=KeyEvent{kind:KeyEventKind::Pressed,key:10,snapshot:Snapshot{recent:vec![10,10],held:vec![5],..Default::default()}};
   let released=KeyEvent{kind:KeyEventKind::Released,..first.clone()};
-  crate::input::retain_source_advanced_events(&mut c,&[first.clone(),released]);
+  let direction=KeyEvent{kind:KeyEventKind::Pressed,key:5,snapshot:Snapshot{recent:vec![5],..Default::default()}};
+  crate::input::retain_source_advanced_events(&mut c,&[direction.clone(),first.clone(),released.clone()]);
   crate::input::retain_source_advanced_events(&mut c,&[second.clone()]);
-  assert_eq!(c.native_advanced_events,[first.clone(),second.clone()]);
+  assert_eq!(c.native_advanced_events,[direction,first.clone(),released,second.clone()]);
   refresh_player_advanced_candidates(&mut c,&a,None,None);
   assert!(c.native_advanced_events.is_empty());
   assert_eq!(c.native_advanced_candidates,vec![(first,None),(second,None)]);
