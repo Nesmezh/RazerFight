@@ -3890,7 +3890,7 @@ def horizontal_dash_core(s):
  }
 /// Fixed-tick candidate stage of the live player selector. No event is
 /// re-read from the mutable history or replayed on the next simulation tick.
-/// Only the narrow DoubleSweep bridge below admits an animation; the
+/// The five advanced attacks have explicit entry bridges below; the
 /// global native selector and inherited membership remain separate work.
 fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:Option<&Library>){
  // Resolve the original key snapshot against the fighter on this tick.
@@ -4914,6 +4914,33 @@ fn source_player_double_sweep(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  if a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt)&&source_double_sweep_early_window(a,lib).is_none(){return None}
  Some(Move::DoubleSweep)
 }
+/// Admit the other four source perk attacks on a single fresh physical
+/// attack event, using the existing source clips and free-state entry.
+/// Do not arbitrate a mixed batch or replace a competing weapon/double
+/// candidate until the full cross-family selector is available.
+fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+ use crate::original_key_buffer::AdvancedAttack::*;
+ if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+    a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
+    crate::boss191::titan(a)||c.double||c.super_attack||c.grab||c.magic||c.ranged||
+    c.wall_tap.is_some(){return None}
+ let [(event,_)]=c.native_advanced_candidates.as_slice()else{return None};
+ if !crate::original_key_buffer::source_down_kick_candidates(event,a.facing as i32).is_empty(){return None}
+ if c.native_weapon_priority_candidates.iter().any(|(_,rows,_)|!rows.is_empty()){return None}
+ let winner=unique_advanced_winner(&c.native_advanced_candidates)?;
+ let (action,clip)=match winner{
+  DoubleJumpKick if event.key==10&&!c.punch=>(Move::DoubleJumpKick,"double_jump_kick"),
+  TwoFootJumpKick if event.key==10&&!c.punch=>(Move::TwoFootJumpKick,"two_foot_jump_kick"),
+  ElbowStrike if event.key==9&&!c.kick=>(Move::ElbowStrike,"elbow_strike"),
+  BackFlipKick if event.key==10&&!c.punch=>(Move::BackFlipKick,"back_flip_kick"),
+  _=>return None,
+ };
+ if crate::original_training_descriptors::owned_source_move_priority(&a.source_move_perks,winner.source_name())!=Some(winner.source_priority())||
+    !lib.db.clips.contains_key(clip)||
+    crate::original_regular_transition::spec(winner.source_name(),clip).is_none()||
+    !crate::combat_timing::may_change_free_move(a,action){return None}
+ Some(action)
+}
 /// Final runtime admission for an already uniquely selected Sweep.
 /// Competitor distances and Tap sequence eligibility belong exclusively
 /// to the five-row selector; they are not additional Sweep predicates.
@@ -5089,6 +5116,7 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
    if let Some(action)=source_player_sucker_kick(c,a,enemy,lib){return action}
   }
  }
+ if let Some(action)=source_player_other_advanced(c,a,lib){return action}
  let desired=c.action(a.facing);
  // A live straight-down kick belongs to the five-row native selector.
  // Do not turn a rejected, unresolved or not-yet-migrated winner into
@@ -6025,6 +6053,56 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(unique_advanced_winner(&batch(vec![DoubleSweep,DoubleSweep])),Some(DoubleSweep));
   assert_eq!(unique_advanced_winner(&batch(vec![DoubleSweep,DoubleJumpKick])),None);
   assert_eq!(unique_advanced_winner(&[(event,None)]),None);
+ }
+ #[test]fn other_four_owned_perk_attacks_enter_original_clips_from_physical_queue(){
+  use crate::original_key_buffer::{NativeKeyHistory,AdvancedAttack};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for sign in [1.,-1.]{
+   for (direction,key,double,winner,action,clip) in [
+    (1,10,true,AdvancedAttack::DoubleJumpKick,Move::DoubleJumpKick,"double_jump_kick"),
+    (4,10,true,AdvancedAttack::TwoFootJumpKick,Move::TwoFootJumpKick,"two_foot_jump_kick"),
+    (6,9,false,AdvancedAttack::ElbowStrike,Move::ElbowStrike,"elbow_strike"),
+    (8,10,true,AdvancedAttack::BackFlipKick,Move::BackFlipKick,"back_flip_kick"),
+   ]{
+    let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+    crate::equipment::equip(&mut a,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+    a.source_skeleton_compatible=Some(true);
+    a.source_move_perks=vec![winner.source_perk().into()];
+    let b=Actor::new(sign*250.,-sign,crate::inventory::Weapon::Fists);
+    let mut h=NativeKeyHistory::default();
+    h.press_event(crate::original_key_buffer::snapshot_direction(direction,sign<0.));
+    let first=h.press_event(key).unwrap();
+    let event=if double{h.release_event(key);h.press_event(key).unwrap()}else{first};
+    let mut ready=false;
+    for _ in 0..180{
+     animate(&mut a,Move::Idle,&lib);
+     physics::prepare_event_step(&mut a,&lib);
+     physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+     if a.anim.action.free()&&source_player_advanced_candidates(&event,&a,Some(&b),Some(true)).is_some_and(|v|v==[winner])&&
+       crate::combat_timing::may_change_free_move(&a,action){ready=true;break}
+    }
+    assert!(ready,"no eligible live idle frame for {clip}, facing {sign}");
+    let mut c=Controls::default();
+    a.source_move_perks.clear();
+    c.native_advanced_events.push(event.clone());
+    assert_ne!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),action);
+    a.source_move_perks.push(winner.source_perk().into());
+    c.native_advanced_events.push(event.clone());
+    c.native_advanced_events.push(event.clone());
+    assert_ne!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),action);
+    c.native_advanced_events.push(event);
+    assert_eq!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),action);
+    assert!(c.native_advanced_events.is_empty());
+    assert_ne!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),action);
+    animate(&mut a,action,&lib);
+    assert_eq!(a.anim.action,action);
+    assert_eq!(a.clip(),clip);
+    assert_eq!(physics::source_move(&a),Some(winner.source_name()));
+    assert!(a.anim.source_clock().is_some());
+   }
+  }
  }
  #[test]fn double_sweep_live_selector_starts_original_clip_only_with_owned_perk(){
   use crate::assets::ClipDb;
