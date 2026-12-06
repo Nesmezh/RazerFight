@@ -257,6 +257,8 @@ fn reset_home_target(f:&mut Fight,c:&mut Controls,p:&crate::profile::Profile,
 }
 '''
 def special(s):
+ # Reuse the production boss ability admission for the early Kibo chord.
+ s=rep(s,"fn ready_boss(","pub(crate) fn ready_boss(")
  # Per-instance resolved contacts travel with the actual Shot. Ordinary
  # shots have None and retain the existing combat path.
  s=rep(s,"pub wave_delay:u32}","pub wave_delay:u32,pub(crate) home_contact:Option<HomeShotContact>,pub(crate) home_native_interval:Option<HomeNativeProjectileInterval>,pub(crate) home_training_projectile:bool}")
@@ -3967,6 +3969,12 @@ def horizontal_dash_core(s):
  titan_dispatch="if let Some(i)=grab{if crate::boss191::titan(&ff.actors[i]){crate::boss191::start_titan(ff,i,if i==0{grab_direction}else{None},i==0,i+1);}}"
  s=rep(s,titan_dispatch,"")
  s=rep(s,"let kibo_key=", "if let Some(i)=grab{if crate::boss191::titan(&ff.actors[i]){let empty=ff.boss191.pair.is_none();crate::boss191::start_titan(ff,i,if i==0{grab_direction}else{None},i==0,i+1);paired_throw_started|=empty&&ff.boss191.pair.is_some();}}let [a,b]=&mut ff.actors;let kibo_key=")
+ # A cooldown entry is not ownership. Report actual admission, not
+ # merely the requested Kibo chord. Failed pair requests do not win.
+ s=rep(s,"let kibo_cast=kibo_pressed&&","let kibo_requested=kibo_pressed&&")
+ s=rep(s,"&&grab.is_none();","&&!paired_throw_started;")
+ s=rep(s,'if kibo_cast{if let Some(p)=a.enchants.iter().find(|e|e.id=="PERK_ABILITY_KIBO_THOUSANDS_CUT"){a.status.extra.boss_wait.insert(p.id.clone(),crate::boss::cooldown(p));a.cooldown=60;crate::boss191::start_kibo(a);}}',
+       "let kibo_cast=kibo_requested&&source_try_kibo(a,b);")
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
@@ -6087,6 +6095,17 @@ fn source_choose_resolved_attack(group:&[((usize,SourceJointAttack),i32)],
  let [(winner,_)]=group else{return None};
  Some(*winner)
 }
+/// The early compatibility chord and late boss-magic path share ability
+/// admission. Do not spend cooldown or claim the input for a stale wait ID.
+fn source_try_kibo(a:&mut Actor,b:&Actor)->bool{
+ if a.dummy{return false}
+ let Some(p)=a.enchants.iter().find(|p|p.id=="PERK_ABILITY_KIBO_THOUSANDS_CUT"&&crate::special::ready_boss(p,a,b))else{return false};
+ let (id,wait)=(p.id.clone(),crate::boss::cooldown(p));
+ a.status.extra.boss_wait.insert(id,wait);
+ a.cooldown=60;
+ crate::boss191::start_kibo(a);
+ true
+}
 /// Projectile requests are admitted by the later special::tick, not by
 /// this melee selector. Preserve existing melee-before-projectile ordering
 /// while preventing pending (including rejected) requests from disabling
@@ -7024,6 +7043,19 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   c.double=false;
   c.native_weapon_priority_candidates.pop();
   assert!(!source_mixed_attack_conflict(&c));
+ }
+ #[test]fn stale_kibo_wait_entry_does_not_claim_ordinary_attack(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let b=Actor::new(200.,-1.,crate::inventory::Weapon::Fists);
+  let id="PERK_ABILITY_KIBO_THOUSANDS_CUT";
+  a.enchants.retain(|p|p.id!=id);
+  a.status.extra.boss_wait.insert(id.into(),0);
+  let before=a.anim.action;
+  let cooldown=a.cooldown;
+  assert!(!source_try_kibo(&mut a,&b));
+  assert_eq!(a.anim.action,before);
+  assert_eq!(a.cooldown,cooldown);
+  assert_eq!(a.status.extra.boss_wait.get(id),Some(&0));
  }
  #[test]fn pending_projectile_requests_do_not_disable_native_melee_ownership(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};

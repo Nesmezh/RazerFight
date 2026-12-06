@@ -108,6 +108,14 @@ titan_call="crate::boss191::start_titan(ff,i,if i==0{grab_direction}else{None},i
 assert projected.count(titan_call)==1
 assert projected.index(titan_call)<projected.index("let pa=if kibo_cast||paired_throw_started")
 assert projected.count("paired_throw_started|=empty&&ff.boss191.pair.is_some();")==1
+assert projected.count("let kibo_requested=kibo_pressed&&")==1
+assert projected.count("let kibo_cast=kibo_requested&&source_try_kibo(a,b);")==1
+assert projected.count("fn stale_kibo_wait_entry_does_not_claim_ordinary_attack()")==1
+kibo_start=projected.index("fn source_try_kibo(")
+kibo_end=projected.index("fn player_control_with_pending_projectiles(",kibo_start)
+kibo=projected[kibo_start:kibo_end]
+assert kibo.index("crate::special::ready_boss(p,a,b)")<kibo.index("a.status.extra.boss_wait.insert(id,wait)")<kibo.index("crate::boss191::start_kibo(a)")
+
 assert projected.count("fn pending_projectile_requests_do_not_disable_native_melee_ownership()")==1
 projectile_start=projected.index("fn player_control_with_pending_projectiles(")
 projectile_end=projected.index("fn source_take_projectile_requests(",projectile_start)
