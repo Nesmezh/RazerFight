@@ -4327,6 +4327,16 @@ fn weapon_lock_condition_with_enemy(node:&WeaponXmlNode,a:&Actor,enemy:Option<&A
    if kind==Some("Skeleton")&&a.source_lock_skeleton.is_none(){
     return if name.is_none()&&subtype==Some("Skeleton"){a.source_skeleton_compatible}else{None};
    }
+   // Bridge the exact original ordinary-skeleton Gatekeeper exclusion
+   // through the equipped Armor slot. The port already uses this same
+   // identity for the source advanced and wall selectors. Do not treat
+   // the entire native +0x20 list as complete: this one predicate is a
+   // scoped host slot binding, not general Item negative evidence.
+   if kind==Some("Armor")&&name==Some("BODY_GATEKEEPER")&&subtype.is_none(){
+    if a.armor_id=="BODY_GATEKEEPER"{return Some(true)}
+    if a.armor_id.is_empty()||crate::equipment::item(&a.armor_id).is_none(){return None}
+    return Some(false)
+   }
    // Only already bound equipment identities are available here.
    // Native context +0x20 is a list; we cannot infer that it contains
    // just these slots or that its absence proves a negative.
@@ -6299,6 +6309,11 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   })).unwrap();
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   let mut cache=None;
+  // Actor::new now binds the verified constructor's empty exclusion
+  // list. Explicitly exercise detached/unbound evidence separately.
+  SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
+  assert_eq!(cache.as_ref().unwrap().event_membership(1,2),Some(true));
+  a.source_registration_filter.exclusions=SourceExclusionList::Unbound;
   SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
   let registry=cache.as_ref().unwrap();
   assert_eq!(registry.effective_event_bindings[&1].codes,vec![2,15]);
@@ -6865,6 +6880,35 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(weapon_item_list_probe(&node(serde_json::json!({})),&items,true),Some(true));
   assert_eq!(weapon_item_list_probe(&node(serde_json::json!({"Type":"Weapon","SubType":"Katana"})),&[(Some("Weapon"),None,Some("A"))],true),None);
   assert_eq!(weapon_item_list_probe(&node(serde_json::json!({"Type":"Weapon","Player":"Enemy"})),&items,true),None);
+ }
+ #[test]fn gatekeeper_exclusion_uses_bound_armor_and_refreshes_registration(){
+  use crate::inventory::Weapon;
+  let mut a=Actor::new(0.,1.,Weapon::Fists);
+  let node:WeaponXmlNode=serde_json::from_value(serde_json::json!({"tag":"Item","attrs":{"Type":"Armor","Name":"BODY_GATEKEEPER","Not":"1"},"children":[]})).unwrap();
+  let probe=|a:&Actor|weapon_registration_lock_node(&node,&|n|weapon_lock_condition(n,a));
+  a.armor_id.clear();
+  assert_eq!(probe(&a),None);
+  a.armor_id="BODY_GATEKEEPER".into();
+  assert_eq!(probe(&a),Some(false));
+  crate::equipment::equip(&mut a,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+  a.source_skeleton_compatible=Some(true);
+  assert_eq!(probe(&a),Some(true));
+  let table=source_weapon_template_table();
+  let mut cache=None;
+  SourceLockRegistry::refresh(&mut cache,table,&a,None,Some(10));
+  for name in ["HighKneeUp","BackKick","ReverseJumpKick","ShortJumpKick","AxeKick","DodgeReverseKick","DodgeKick"]{
+   for row in &table.moves[name]{
+    assert_eq!(cache.as_ref().unwrap().probe(row.order),Some(true),"{name}");
+    assert_eq!(cache.as_ref().unwrap().event_membership(row.order,2),Some(true),"{name}");
+   }
+  }
+  a.armor_id="BODY_GATEKEEPER".into();
+  SourceLockRegistry::refresh(&mut cache,table,&a,None,Some(10));
+  for row in &table.moves["BackKick"]{
+   assert_eq!(cache.as_ref().unwrap().admission(row.order),Some(false));
+  }
+  a.armor_id="RF_UNKNOWN_ARMOR".into();
+  assert_eq!(probe(&a),None);
  }
  #[test]fn weapon_locks_use_live_skeleton_and_verified_perk_ownership(){
   use crate::original_key_buffer::NativeKeyHistory;
