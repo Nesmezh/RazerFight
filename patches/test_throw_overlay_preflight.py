@@ -103,7 +103,16 @@ assert projected.index(marker)<projected.index("let grab_direction=std::mem::tak
 # Rejected normal pairs still reach the original ordinary selector.
 assert projected.count("let mut paired_throw_started=false;")==1
 assert projected.count("paired_throw_started=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);")==1
-assert projected.count("let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,!home);Move::Idle}else{player_control_action(")==1
+assert projected.count("let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,!home);Move::Idle}else{player_control_with_pending_projectiles(")==1
+titan_call="crate::boss191::start_titan(ff,i,if i==0{grab_direction}else{None},i==0,i+1)"
+assert projected.count(titan_call)==1
+assert projected.index(titan_call)<projected.index("let pa=if kibo_cast||paired_throw_started")
+assert projected.count("paired_throw_started|=empty&&ff.boss191.pair.is_some();")==1
+assert projected.count("fn pending_projectile_requests_do_not_disable_native_melee_ownership()")==1
+projectile_start=projected.index("fn player_control_with_pending_projectiles(")
+projectile_end=projected.index("fn source_take_projectile_requests(",projectile_start)
+projectile=projected[projectile_start:projectile_end]
+assert projectile.index("source_take_projectile_requests(c)")<projectile.index("player_control_action(c,a,Some(b),round,lib)")<projectile.index("source_restore_projectile_requests(c,pending)")
 assert projected.count("fn admitted_special_consumes_physical_press_and_release_without_legacy_replay()")==1
 special_start=projected.index("fn source_consume_special_attack_batch(")
 special_end=projected.index("fn source_owned_legacy_attack(",special_start)
