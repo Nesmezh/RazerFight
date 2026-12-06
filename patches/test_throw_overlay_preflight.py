@@ -163,7 +163,17 @@ assert handoff.index("p.id==id&&ready_boss")<handoff.index(selected_gate)<handof
 assert "let normal=selected_boss.is_none()&&cast&&can_cast(a)&&a.charge>=360;" in handoff
 assert "let ranged=selected_boss.is_none()&&throw&&a.ranged&&a.ammo>0;" in handoff
 assert projected.count("fn selected_boss_route_requires_exact_controller_and_perk()")==1
-assert "source!=name||id==\"PERK_ASSISTANTS\"" in projected
+assert "crate::boss191::assistant_variant(id,name)?" in projected
+assert "source!=name||style==\"summon\"" in projected
+assistant=input_transform("apply_original_training_switch.py","assistant_variant_boss")(boss)
+assert assistant.count("fn start_summon_named(")==1
+assert assistant.count("fn named_assistants_match_their_exact_perk_and_controller()")==1
+named=assistant[assistant.index("fn start_summon_named("):assistant.index("#[cfg(test)]\nmod selected_assistant_variant_tests")]
+assert "f.rng" not in named
+assert "assistant_variant(id,name)" in named and "start_summon_variant(f,owner,v)" in named
+assert "if owner>=f.actors.len()||!can_summon(f,owner){return false}" in named
+assert handoff.index(selected_gate)<handoff.index("if crate::boss191::start_summon_named(f,i,&p.id,name)")<handoff.index("a.status.extra.boss_wait.insert")
+assert "let name=crate::core::source_selected_boss_move(row);" in handoff
 assert projected.count("fn projectile_priority_ceiling_never_promotes_unknown_or_tied_rows()")==1
 assert projected.count("fn projectile_index_retains_direct_and_inherited_exact_rows()")==1
 assert projected.count("c.native_selected_attack_priority=group.first().map(|(_,priority)|*priority);")==1
