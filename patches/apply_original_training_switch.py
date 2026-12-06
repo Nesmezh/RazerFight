@@ -1960,14 +1960,8 @@ def flip_input(s):
       let forward=(right&&facing>0.)||(left&&facing<0.);
       c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});
     }
-    // Verified cardinal candidates map to existing port actions only.
-    // Keep the existing attack priority and consume once on a fixed tick.
-    if matches!(facing,1.0|-1.0){
-      if let Some(action)=combat_events.iter().filter_map(|event|
-         source_directional_move(event,facing as i32)).min_by_key(|m|if *m==Move::Kick{1}else{0}){
-        c.native_directional_attack=Some(action);
-      }
-    }
+    // Cardinal attack snapshots are resolved by the fixed-tick queue
+    // consumer, using the current fighter orientation, not render-time facing.
     if !c.double||keys.just_pressed(KeyCode::KeyL){c.native_punch_sequence=None;}
     if matches!(facing,1.0|-1.0){
       for event in &combat_events{
@@ -2021,6 +2015,15 @@ impl NativePhysicalEventQueue{
  pub(crate) fn clear(&mut self){self.main.clear();}
  #[cfg(test)] pub(crate) fn is_empty(&self)->bool{self.main.is_empty()}
  #[cfg(test)] pub(crate) fn pending(&self)->&[NativePhysicalSelectorEvent]{&self.main}
+ /// Read the verified cardinal key subset before the queue is drained.
+ /// The Punch-before-Kick precedence is the existing port policy, not
+ /// a recovered global XML priority or native equal-priority RNG.
+ pub(crate) fn directional_action(&self,facing:f32)->Option<Move>{
+  if !matches!(facing,1.0|-1.0){return None}
+  self.main.iter().filter(|e|e.route.code==2&&!e.route.event_flag)
+   .filter_map(|e|source_directional_move(&e.edge,facing as i32))
+   .min_by_key(|m|if *m==Move::Kick{1}else{0})
+ }
  pub(crate) fn take_main(&mut self)->Vec<NativePhysicalSelectorEvent>{std::mem::take(&mut self.main)}
 }
 pub(crate) fn retain_source_advanced_events(c:&mut Controls,events:&[crate::original_key_buffer::KeyEvent]){
@@ -3140,6 +3143,9 @@ def horizontal_dash_core(s):
 /// Only the narrow DoubleSweep bridge below admits an animation; the
 /// global native selector and inherited membership remain separate work.
 fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>){
+ // Resolve the original key snapshot against the fighter on this tick.
+ // Clear the latch on an empty batch; a release is never a new attack.
+ c.native_directional_attack=c.native_advanced_events.directional_action(a.facing);
  let events=c.native_advanced_events.take_main();
  // Dispatch by selector event code, not the physical buffer enum.
  // KeyReleased has a distinct route; its move table is not restored.
@@ -3503,6 +3509,32 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(c.native_advanced_candidates,vec![(first,None),(second,None)]);
   refresh_player_advanced_candidates(&mut c,&a,None,None);
   assert!(c.native_advanced_candidates.is_empty());
+ }
+ #[test]fn queued_directional_attack_uses_fixed_tick_facing_and_is_not_replayed(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  let mut h=NativeKeyHistory::default();
+  h.press_event(3);
+  let punch=h.press_event(9).unwrap();
+  let release=h.release_event(9).unwrap();
+  let mut c=Controls::default();c.punch=true;c.up=true;
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  c.native_advanced_events.push(punch.clone());
+  // Facing may change between physical sampling and the simulation tick.
+  a.facing=-1.;
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert_eq!(c.native_directional_attack,Some(Move::Spin));
+  assert_eq!(c.action(a.facing),Move::Spin);
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert_eq!(c.native_directional_attack,None);
+  assert_eq!(c.action(a.facing),Move::Upper);
+  c.native_advanced_events.push(release);
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert_eq!(c.native_directional_attack,None);
+  c.native_advanced_events.push(punch);
+  a.facing=1.;
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert_eq!(c.native_directional_attack,Some(Move::Heavy));
+  assert!(c.native_advanced_events.is_empty());
  }
  #[test]fn advanced_live_candidate_probe_rejects_missing_animation_state(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
