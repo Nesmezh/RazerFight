@@ -3838,7 +3838,7 @@ pub(crate) fn weapon_shifted_window(a:&Actor,lib:&Library,first:usize)->Option<W
  let mut w=source_base_window(a,lib)?;
  let spec=crate::original_regular_transition::spec(crate::physics::source_move(a)?,a.clip())?;
  let delta=i64::try_from(first).ok()?.checked_sub(i64::try_from(spec.first).ok()?)?;
- let shifted=i64::from(w.first).checked_add(delta)?;
+ let shifted=(w.first as i64).checked_add(delta)?;
  if shifted<0||shifted>=w.end as i64{return None}
  w.first=shifted.try_into().ok()?;
  Some(w)
@@ -5097,7 +5097,7 @@ fn source_transition_condition(node:&WeaponXmlNode,a:&Actor,movement:&str)->Opti
 /// The original first-match transition lookup has a normal entry when
 /// no authored override matches. A nonempty transition list is not by
 /// itself a rejection. Only a single nonempty declaration is interpreted;
-/// merging multiple lists or executing a selected shift is separate work.
+/// merging multiple nonempty lists still requires native evidence.
 fn source_unshifted_transition_target(table:&WeaponTemplateTable,a:&Actor,name:&str,clip:&str)->bool{
  source_weapon_transition_shift(table,a,name,clip)==Some(None)
 }
@@ -5128,7 +5128,6 @@ fn source_weapon_transition_shift(table:&WeaponTemplateTable,a:&Actor,name:&str,
     _=>return None,
    };
    if matches{return Some(Some(shift))}
-
   }
  }
  Some(None)
@@ -6876,6 +6875,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let condition=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children[0].children[0];
   condition.tag="Unknown".into();
   assert!(!source_unshifted_transition_target(&table,&a,"Test","test"));
+  assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),None);
+  let transitions=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children;
+  transitions.insert(0,WeaponXmlNode{tag:"Transition".into(),attrs:[("FrameShift".into(),"-3".into())].into_iter().collect(),children:vec![]});
+  assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(Some(-3)));
  }
  #[test]fn ordinary_native_fallback_only_for_resolved_physical_batch(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
@@ -7413,7 +7416,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
           assert_eq!(physics::source_move(&probe),Some(name.as_str()));
           if let Some(w)=entry{
            let expected=w.first;
-           assert_eq!(probe.anim.source_clock().unwrap().window.first,expected,"shifted weapon clock handoff");
+           assert_eq!(crate::combat_timing::window(&probe,&lib).unwrap().first,expected,"shifted weapon clock handoff");
            println!("RF_ARMED_SHIFT {weapon} {seed:?} -> {selected:?} semi={} first={expected}",state.semi_uninterrupt);
           }
           chains.insert((format!("{seed:?}"),name));
