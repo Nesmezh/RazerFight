@@ -277,7 +277,60 @@ def special_projectile_handoff(s):
        "let ranged=selected_boss.is_none()&&throw&&a.ranged&&a.ammo>0;")
  s=rep(s,"let ranged=selected_boss.is_none()&&throw&&a.ranged&&a.ammo>0;let magic=normal||ability.is_some();",
        "let ranged=selected_boss.is_none()&&throw&&a.ranged&&a.ammo>0;if i==0{if let Some(row)=selected.as_ref(){if !crate::core::source_projectile_selection_matches(row,a,normal,ranged,ability.as_ref().map(|p|p.id.as_str())){continue}}}let magic=normal||ability.is_some();")
+ # A selected assistant row is an exact variant, not a request for the
+ # legacy host's random assistant. Commit resources only on actual start.
+ s=rep(s,"if let Some(p)=ability.as_ref(){if matches!(p.id.as_str(),",
+       """if let Some(p)=ability.as_ref(){
+  if i==0&&matches!(p.id.as_str(),"PERK_ASSISTANTS"|"PERK_ASSISTANT_TITAN"){
+   if let Some(row)=selected.as_ref(){
+    let name=crate::core::source_selected_boss_move(row);
+    if crate::boss191::start_summon_named(f,i,&p.id,name){
+     let a=&mut f.actors[i];a.status.extra.boss_wait.insert(p.id.clone(),crate::boss::cooldown(p));a.cooldown=60;
+    }
+    continue
+   }
+  }
+  if matches!(p.id.as_str(),""")
  return s
+
+def assistant_variant_boss(s):
+ # Reuse the production Variant::moves records, never synthesize aliases.
+ # Keep AI/legacy random selection, but exact XML handoff does not draw.
+ anchor="let (name,_,_,_,frame,_,_)=v.moves();play(&mut f.actors[owner],Move::Cast,name);f.boss191.pending[owner]=Some(Pending{variant:v,remaining:frame.saturating_sub(1)*2+1});}"
+ s=rep(s,anchor,"let _=start_summon_variant(f,owner,v);}")
+ return s+r'''
+pub(crate) fn assistant_variant(id:&str,name:&str)->Option<Variant>{
+ let variants=[Variant::Katana,Variant::Naginata,Variant::Yari,Variant::Glaive,Variant::TitanRifle];
+ variants.into_iter().find(|&v|{
+  let perk=if matches!(v,Variant::TitanRifle){"PERK_ASSISTANT_TITAN"}else{"PERK_ASSISTANTS"};
+  perk==id&&v.moves().0==name
+ })
+}
+pub(crate) fn start_summon_named(f:&mut Fight,owner:usize,id:&str,name:&str)->bool{
+ let Some(v)=assistant_variant(id,name)else{return false};
+ start_summon_variant(f,owner,v)
+}
+fn start_summon_variant(f:&mut Fight,owner:usize,v:Variant)->bool{
+ if owner>=f.actors.len()||!can_summon(f,owner){return false}
+ let (name,_,_,_,frame,_,_)=v.moves();
+ play(&mut f.actors[owner],Move::Cast,name);
+ f.boss191.pending[owner]=Some(Pending{variant:v,remaining:frame.saturating_sub(1)*2+1});
+ true
+}
+#[cfg(test)]
+mod selected_assistant_variant_tests{
+ use super::*;
+ #[test]fn named_assistants_match_their_exact_perk_and_controller(){
+  for name in ["AssistantLongKatanaPlayer","AssistantBigNaginataPlayer","AssistantBigMagariYariPlayer","AssistantUniqGlaivePlayer"]{
+   assert_eq!(assistant_variant("PERK_ASSISTANTS",name).map(|v|v.moves().0),Some(name));
+   assert!(assistant_variant("PERK_ASSISTANT_TITAN",name).is_none());
+  }
+  assert!(assistant_variant("PERK_ASSISTANTS","AssistantTitanRiflePlayer").is_none());
+  assert_eq!(assistant_variant("PERK_ASSISTANT_TITAN","AssistantTitanRiflePlayer").map(|v|v.moves().0),Some("AssistantTitanRiflePlayer"));
+  assert!(assistant_variant("PERK_ASSISTANTS","AssistantLongKatanaStart").is_none());
+ }
+}
+'''
 
 def special(s):
  s=special_projectile_handoff(s)
@@ -6399,19 +6452,20 @@ fn source_projectile_target(a:&Actor,magic:bool)->Option<(String,String)>{
 }
 /// Use only the exact existing controller name, never a similar name,
 /// guessed directional alias, or the first available boss effect.
-/// Assistant variants whose controller chooses another animation are
-/// intentionally left unbound; Titan's rifle has a deterministic entry.
+/// Assistant variants are bound to their exact production controller.
 fn source_boss_projectile_target(a:&Actor,id:&str,name:&str)->Option<String>{
  let (source,style)=crate::special::boss_spec(id)?;
  // The production controller dispatches a flight variant before the
  // base cast. Match that actual entry, never the default name first.
  let source=crate::boss::flight_variant(a,id).unwrap_or(source);
- if source!=name||id=="PERK_ASSISTANTS"{return None}
- if style=="summon"&&id!="PERK_ASSISTANT_TITAN"{return None}
+ if matches!(id,"PERK_ASSISTANTS"|"PERK_ASSISTANT_TITAN"){
+  crate::boss191::assistant_variant(id,name)?;
+ }else if source!=name||style=="summon"{return None}
  let cast=crate::magic_casts::cast(name)?;
  Some(cast.clip.to_owned())
 }
 pub(crate) fn source_selected_boss_id(row:&SourceProjectileSelection)->Option<&str>{row.boss.as_deref()}
+pub(crate) fn source_selected_boss_move(row:&SourceProjectileSelection)->&'static str{row.name}
 fn source_projectile_selection(a:&Actor,magic:bool,name:&'static str,order:usize,lib:&Library)->Option<SourceProjectileSelection>{
  let table=source_weapon_template_table();
  let row=table.moves.get(name)?.iter().find(|row|row.order==order)?;
@@ -7527,7 +7581,8 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
  #[test]fn selected_boss_route_requires_exact_controller_and_perk(){
   let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   assert!(source_boss_projectile_target(&a,"PERK_ABILITY_KIBO_THOUSANDS_CUT","StellarBladePlayerStart").is_none());
-  assert!(source_boss_projectile_target(&a,"PERK_ASSISTANTS","AssistantLongKatanaPlayer").is_none());
+  assert!(source_boss_projectile_target(&a,"PERK_ASSISTANTS","AssistantTitanRiflePlayer").is_none());
+  assert!(source_boss_projectile_target(&a,"PERK_ASSISTANT_TITAN","AssistantLongKatanaPlayer").is_none());
   let selected=SourceProjectileSelection{magic:false,name:"StellarBladePlayerStart",order:3,
    clip:"unbound".into(),item:"PERK_ABILITY_KIBO_THOUSANDS_CUT".into(),boss:Some("PERK_ABILITY_KIBO_THOUSANDS_CUT".into())};
   assert_eq!(source_selected_boss_id(&selected),Some("PERK_ABILITY_KIBO_THOUSANDS_CUT"));
@@ -10569,7 +10624,7 @@ mod live_arena_cloth_tests{
 }
 '''
 
-PATCH={"src/special.rs":special,"src/audio.rs":audio,"src/flex.rs":flex,"src/original_training_bag.rs":bag_runtime,"src/original_training_tick.rs":training_tick,"src/vfx.rs":vfx,"src/profile.rs":profile,"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
+PATCH={"src/boss191.rs":assistant_variant_boss,"src/special.rs":special,"src/audio.rs":audio,"src/flex.rs":flex,"src/original_training_bag.rs":bag_runtime,"src/original_training_tick.rs":training_tick,"src/vfx.rs":vfx,"src/profile.rs":profile,"src/core.rs":core,"src/campaign.rs":campaign,"src/combat.rs":combat,"src/animation.rs":animation,"src/ai.rs":ai,"src/assets.rs":assets,"src/damage.rs":damage,"src/equipment.rs":equipment,"src/enchant.rs":enchant,"src/menu.rs":menu,"src/input.rs":input_,"src/ui.rs":ui,"src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/lib.rs":lib}
 # Exact identities recovered from original APK audit 47514007336.
 # Re-extract from the corresponding original bundles on every build;
 # names are not sufficient evidence for asset identity.
