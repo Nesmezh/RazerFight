@@ -2012,7 +2012,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_selected_attack_priority:Option<i32>,pub(crate) native_special_tie_choice:Option<((usize,crate::core::SourceJointAttack),i32)>,pub(crate) native_selected_projectile:Option<crate::core::SourceProjectileSelection>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_selected_attack_priority:Option<i32>,pub(crate) native_special_tie_choice:Option<((usize,crate::core::SourceJointAttack),i32)>,pub(crate) native_selected_projectile:Option<crate::core::SourceProjectileSelection>,pub(crate) native_side_slot:crate::original_key_buffer::NativeSideSelectionSlot,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -2274,6 +2274,7 @@ impl Controls{
  pub(crate) fn initialize_native_actor_input(&mut self){
   self.native_input_gate=Some(crate::original_key_buffer::NativePhysicalInputGate::new_actor());
   self.native_fight_start_sent=false;
+  self.native_side_slot=crate::original_key_buffer::NativeSideSelectionSlot::default();
   self.native_owned_attack_holds=[false;2];
   self.host_round_capture_ended=false;
   self.host_round_capture_suspended=false;
@@ -2310,6 +2311,7 @@ impl Controls{
  /// navigation controls. In-flight projectiles and physics are untouched.
  pub(crate) fn end_round_capture(&mut self){
   self.host_round_capture_ended=true;
+  self.native_side_slot=crate::original_key_buffer::NativeSideSelectionSlot::default();
   self.discard_blocked_host_commands();
  }
  /// Host latches are not the native actor key records. Drop rejected
@@ -6410,6 +6412,27 @@ fn source_choose_resolved_attack(group:&[((usize,SourceJointAttack),i32)],
  let [(winner,_)]=group else{return None};
  Some(*winner)
 }
+/// The current campaign / AI / Home control adapter has no FightPVP
+/// session. Reject the four original PvP-only rows in that context,
+/// even on their registered physical event codes. A future PvP caller
+/// must supply its real event-time context, not derive it from a rival.
+fn source_offline_side_maxima(c:&Controls)->Option<Vec<(crate::original_key_buffer::NativeSideMove,i32)>>{
+ let context=crate::original_key_buffer::NativeSideContext{fight_pvp:Some(false),..Default::default()};
+ crate::original_key_buffer::native_side_batch_maxima(c.native_physical_batch.iter()
+  .map(|event|(&context,event.route.code,None)))
+}
+/// Shared typed dispatch for the live controller. Store the side
+/// selection before passing the animated winner to its existing handoff.
+fn source_choose_live_attack(c:&mut Controls,group:&[((usize,SourceJointAttack),i32)],
+ side:&[(crate::original_key_buffer::NativeSideMove,i32)],
+ range:Option<&mut dyn FnMut(i32,i32)->Option<i32>>)->Option<(usize,SourceJointAttack)>{
+ if let Some(range)=range{
+  return crate::original_key_buffer::native_dispatch_side_batch(group,side,range,&mut c.native_side_slot).flatten()
+ }
+ if !side.is_empty(){return None}
+ let [(winner,_)]=group else{return None};
+ Some(*winner)
+}
 /// Compare the exact selected pair against a resolved higher animated
 /// maximum before either fighter is mutated. No extra RNG draw; the
 /// later joint selector still owns the original physical batch.
@@ -6871,7 +6894,10 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
    // execute a different action. Consume the original selection.
    if !group.contains(&row){*pending=(false,false);return Move::Idle}
    Some(row.0)
-  }else{source_choose_resolved_attack(&group,range)};
+  }else{
+   let Some(side)=source_offline_side_maxima(c)else{return Move::Idle};
+   source_choose_live_attack(c,&group,&side,range)
+  };
   let Some((i,winner))=chosen else{return Move::Idle};
   let action=source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner);
   *pending=source_selected_projectile_requests(combined,winner,c.native_selected_projectile.is_some());
@@ -7716,6 +7742,31 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(source_choose_resolved_attack(&group,Some(&mut reject)),None);
   let mut empty=|_:i32,_:i32|->Option<i32>{panic!("empty group drew RNG")};
   assert_eq!(source_choose_resolved_attack(&[],Some(&mut empty)),None);
+ }
+ #[test]fn live_dispatch_uses_persistent_typed_side_slot_without_offline_rng_draw(){
+  use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot,NativeSideMove};
+  let mut c=Controls::default();
+  let event=KeyEvent{kind:KeyEventKind::Pressed,key:9,snapshot:Snapshot::default()};
+  c.native_advanced_events.push(event);
+  c.native_physical_batch=c.native_advanced_events.take_main();
+  let side=source_offline_side_maxima(&c).unwrap();
+  assert!(side.is_empty());
+  let winner=(0,SourceJointAttack::Mapped(Move::Punch,17));
+  let group=[(winner,100)];
+  let mut draws=0;
+  assert_eq!(source_choose_live_attack(&mut c,&group,&side,Some(&mut |lo,hi|{
+   draws+=1;assert_eq!((lo,hi),(0,1));Some(0)
+  })),Some(winner));
+  assert_eq!(draws,1);
+  assert_eq!(c.native_side_slot.selected(),None);
+  // Synthetic PvP side winner exercises the adapter, not an offline
+  // eligibility assertion or a claim that the actual hint is executed.
+  let side=[(NativeSideMove::TeleportOn,110)];
+  assert_eq!(source_choose_live_attack(&mut c,&group,&side,Some(&mut |_,_|Some(0))),Some(winner));
+  assert_eq!(c.native_side_slot.selected(),Some(NativeSideMove::TeleportOn));
+  assert_eq!(source_choose_live_attack(&mut c,&group,&side,None),None);
+  c.initialize_native_actor_input();
+  assert_eq!(c.native_side_slot.selected(),None);
  }
  #[test]fn mixed_physical_press_conflict_blocks_legacy_button_order(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
