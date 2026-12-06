@@ -2227,3 +2227,84 @@ for addr,size,old in legacy_ai_regions:
 emit("SCOPE",{"wall_rows":len(rows),"methods_examined":len(seen),
               "equal_priority_verified":False,"event_lifecycle_verified":False})
 print("RF_WALL_SELECTOR_AUDIT_COMPLETE: native evidence only")
+
+# Resolve the ordinary KeyPressed registration, not the alternative AI
+# route. Search only these exact method identities and their pointer slots.
+# ADRP references are candidates; a later register-use proof is mandatory.
+normal_targets={0x346d1ac:"selector_default",0x31d0498:"physical_press",
+                0x31d0774:"press_dispatch",0x31d0448:"release_dispatch"}
+normal_slots=defaultdict(set)
+for address,role in normal_targets.items():
+    normal_slots[address].add(role)
+for row in script.get("ScriptMetadataMethod",[]):
+    name=str(row.get("Name",""))
+    raw=row.get("MethodAddress")
+    try:
+        target=int(raw,0) if isinstance(raw,str) else int(raw)
+        slot=row.get("Address")
+        slot=int(slot,0) if isinstance(slot,str) else int(slot)
+    except (TypeError,ValueError):
+        continue
+    if target in normal_targets:
+        normal_slots[slot].add(normal_targets[target])
+        emit("DEFAULT_KEY_METADATA_SLOT",{"role":normal_targets[target],"slot":hex(slot),
+             "target":hex(target),"name":name})
+# Include actual relocations to method entries and metadata slots.
+for slot,target in relative_addends.items():
+    if target in normal_targets:
+        normal_slots[slot].add(normal_targets[target])
+for off,va,length in load_segments:
+    if (off,va,length) in segments:continue
+    for i,(word,) in enumerate(struct.iter_unpack("<Q",memoryview(elf)[off:off+length-length%8])):
+        if word in normal_targets:
+            normal_slots[va+8*i].add(normal_targets[word])
+# One additional GOT indirection, without recursively following arbitrary data.
+base_slots={a:set(v) for a,v in normal_slots.items()}
+for slot,target in relative_addends.items():
+    if target in base_slots:
+        normal_slots[slot].update(base_slots[target])
+pages={a&~0xfff for a in normal_slots}
+normal_counts=defaultdict(int)
+normal_seen=set()
+for off,va,length in segments:
+    data=memoryview(elf)[off:off+length-length%4]
+    for i,(word,) in enumerate(struct.iter_unpack("<I",data)):
+        if word&0x9f000000!=0x90000000:continue
+        pc=va+i*4
+        imm=(((word>>5)&0x7ffff)<<2)|((word>>29)&3)
+        if imm&0x100000:imm-=0x200000
+        page=(pc&~0xfff)+(imm<<12)
+        if page not in pages:continue
+        register=word&31
+        for j in range(i+1,min(i+9,len(data)//4)):
+            op=struct.unpack_from("<I",data,j*4)[0]
+            if (op>>5)&31!=register:continue
+            if op&0xffc00000==0xf9400000:
+                address=page+((op>>10)&0xfff)*8
+            elif op&0xffc00000==0x91000000:
+                address=page+((op>>10)&0xfff)
+            else:continue
+            if address not in normal_slots:continue
+            site=va+j*4
+            k=bisect.bisect_right(starts,site)-1
+            if k<0 or k+1>=len(starts):continue
+            owner=starts[k]
+            if pc<owner:continue
+            for role in sorted(normal_slots[address]):
+                identity=(site,address,role)
+                if identity in normal_seen:continue
+                normal_seen.add(identity)
+                normal_counts[role]+=1
+                if normal_counts[role]>24:continue
+                lo=max(owner,pc-16)
+                hi=min(starts[k+1],site+96)
+                raw=region(lo,hi-lo)
+                if raw is None:continue
+                emit("DEFAULT_KEY_POINTER_XREF",{"role":role,"slot":hex(address),
+                    "owner":hex(owner),"metadata":methods[owner],"pc":hex(site),
+                    "instructions":[f"{x.address:#x}: {x.mnemonic} {x.op_str}"
+                                    for x in cs.disasm(raw,lo)]})
+emit("DEFAULT_KEY_POINTER_SCOPE",{"targets":{hex(a):v for a,v in normal_targets.items()},
+    "slot_count":len(normal_slots),"counts":dict(normal_counts),
+    "log_limit_per_role":24,"registration_verified":False,
+    "physical_input_verified":False})
