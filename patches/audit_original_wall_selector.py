@@ -1376,6 +1376,54 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
                     break
         emit("UNITY_RANDOM_GLOBAL_POINTER_REFS",{"pointer":"0x11c2820","references":state_refs,
             "getter_calls":getter_calls,"seed_verified":False})
+        # Audit 47658742367 established the write at 0x4c1550 and
+        # the 16-byte seed builder called at 0x4c1540. Read its full
+        # branch range, not only the earlier pointer-reference window.
+        def engine_data(addr,length):
+            for off,va,size,flags in engine_load:
+                if va<=addr and addr+length<=va+size:
+                    return engine[off+addr-va:off+addr-va+length]
+            return None
+        seed_default=engine_data(0x1505d0,16)
+        float_scale=engine_data(0x156cd0,4)
+        assert seed_default is not None and float_scale is not None
+        emit("UNITY_RANDOM_CONSTANTS",{"initial_block_va":"0x1505d0",
+             "initial_block_words":list(struct.unpack("<4I",seed_default)),
+             "float_scale_va":"0x156cd0","float_scale_bits":hex(struct.unpack("<I",float_scale)[0]),
+             "float_scale":struct.unpack("<f",float_scale)[0]})
+        seed_window=engine_region(0x4c14f0,0x1d0)
+        assert seed_window is not None
+        seed_ops=list(cs.disasm(seed_window,0x4c14f0))
+        seed_lines=[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in seed_ops]
+        assert "0x4c1540: bl #0x4c159c" in seed_lines
+        assert "0x4c1550: str x19, [x10, #0x820]" in seed_lines
+        emit("UNITY_RANDOM_INITIALIZER_BODY",{"address":"0x4c14f0","instructions":seed_lines,
+             "sha256":sha(seed_window)})
+        # Dump calls made by the seed builder. Some point to PLT
+        # stubs, some to the engine's hash/entropy helpers. Follow only
+        # bounded direct targets; do not infer an OS API from a stub.
+        seed_targets=sorted({int(op.op_str[1:],16) for op in seed_ops
+             if 0x4c159c<=op.address<0x4c16c0 and op.mnemonic=="bl" and op.op_str.startswith("#0x")})
+        for address in seed_targets[:24]:
+            raw=engine_region(address,256)
+            if raw is None:continue
+            ins=[]
+            for op in cs.disasm(raw,address):
+                ins.append(f"{op.address:#x}: {op.mnemonic} {op.op_str}")
+                if op.mnemonic in ("ret","br"):break
+                if op.mnemonic=="b" and op.op_str.startswith("#0x") and not address<=int(op.op_str[1:],16)<address+256:break
+            emit("UNITY_RANDOM_INITIALIZER_CALLEE",{"address":hex(address),"instructions":ins,"sha256":sha(raw)})
+        # The float overload uses the very same pointer and advances
+        # the same four words. Pin its full function before porting it.
+        float_raw=engine_region(0x399f04,0x6c)
+        assert float_raw is not None
+        float_ops=[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in cs.disasm(float_raw,0x399f04)]
+        assert "0x399f14: bl #0x4c1590" in float_ops
+        assert "0x399f3c: and w10, w8, #0x7fffff" in float_ops
+        assert "0x399f64: stp w9, w8, [x0, #8]" in float_ops
+        emit("UNITY_RANDOM_FLOAT_RANGE_BODY",{"address":"0x399f04","instructions":float_ops,
+             "sha256":sha(float_raw),"shared_state":True,"float_scale_bits":hex(struct.unpack("<I",float_scale)[0])})
+
 
 emit("UNITY_RANDOM_SCOPE",{"wrapper_address":"0x3b7a28c",
      "selector_call_sites":["0x346ec10","0x346ec4c"],
