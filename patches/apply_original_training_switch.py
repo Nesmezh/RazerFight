@@ -1892,13 +1892,23 @@ pub(crate) fn prepare_home_round(s:&mut Session,p:&Profile,c:&Content,f:&mut Fig
 }
 fn round_impl(s:&mut Session,p:&Profile,c:&Content,f:&mut Fight,controls:&mut Controls,initialize_actors:bool){""")
  s=rep(s,"for a in &mut f.actors{crate::enchant::init_round(a);crate::damage::start(a); }",
-       "f.actors[0].source_move_perks=p.verified_source_move_perks();f.actors[0].source_skeleton_compatible=p.source_skeleton_compatible(c);f.actors[0].source_lock_skeleton=p.source_lock_skeleton(c);if initialize_actors{for a in &mut f.actors{crate::enchant::init_round(a);crate::damage::start(a);}}")
+       "f.actors[0].source_move_perks=player_runtime_move_perks(p);f.actors[0].source_skeleton_compatible=p.source_skeleton_compatible(c);f.actors[0].source_lock_skeleton=p.source_lock_skeleton(c);if initialize_actors{for a in &mut f.actors{crate::enchant::init_round(a);crate::damage::start(a);}}")
  # Native toggle 0x31db134 writes Disciple before requesting scene 3.
  # Preserve selection through the existing round reconstruction. This is
  # only session lifetime: persistent profile storage is not yet bound.
  s=rep(s,"*f=Fight{ready,wins,..default()};",
        "let home_target=f.home_target;let home_equipment_rng=f.home_equipment_rng;*f=Fight{ready,wins,home_target,home_equipment_rng,..default()};")
  return s+r'''
+/// RazerFight gameplay policy: both vertical double kicks are available
+/// from the first round, including Home. Do not write free unlocks into
+/// the save or grant unrelated perks to the player or opponent.
+pub(crate) fn player_runtime_move_perks(p:&Profile)->Vec<String>{
+ let mut perks=p.verified_source_move_perks();
+ for id in ["PERK_DOUBLE_SWEEP","PERK_DOUBLE_JUMP_KICK"]{
+  if !perks.iter().any(|owned|owned==id){perks.push(id.into());}
+ }
+ perks
+}
 #[cfg(test)]
 mod home_target_lifetime_tests{
  use super::*;
@@ -1911,16 +1921,30 @@ mod home_target_lifetime_tests{
   round(&mut session,&profile,&content,&mut f,&mut controls);
   assert!(!controls.native_input_gate.unwrap().enabled());
   assert!(!controls.native_fight_start_sent);
-  assert_eq!(f.actors[0].source_move_perks,["PERK_DOUBLE_SWEEP"]);
+  assert_eq!(f.actors[0].source_move_perks,["PERK_DOUBLE_SWEEP","PERK_DOUBLE_JUMP_KICK"]);
   assert!(f.actors[1].source_move_perks.is_empty());
   assert_eq!(f.actors[0].source_skeleton_compatible,profile.source_skeleton_compatible(&content));
    assert_eq!(f.actors[0].source_lock_skeleton,profile.source_lock_skeleton(&content));
   prepare_home_round(&mut session,&profile,&content,&mut f,&mut controls);
-  assert_eq!(f.actors[0].source_move_perks,["PERK_DOUBLE_SWEEP"]);
+  assert_eq!(f.actors[0].source_move_perks,["PERK_DOUBLE_SWEEP","PERK_DOUBLE_JUMP_KICK"]);
   assert!(f.actors[1].source_move_perks.is_empty());
   profile.source_perk_choices.clear();
   round(&mut session,&profile,&content,&mut f,&mut controls);
-  assert!(f.actors[0].source_move_perks.is_empty());
+  assert_eq!(f.actors[0].source_move_perks,["PERK_DOUBLE_SWEEP","PERK_DOUBLE_JUMP_KICK"]);
+  assert!(profile.verified_source_move_perks().is_empty());
+  assert!(f.actors[1].source_move_perks.is_empty());
+ }
+ #[test]fn fresh_profile_has_both_vertical_double_kicks_without_purchase(){
+  let profile=Profile::default();let content=Content::load();
+  assert!(profile.verified_source_move_perks().is_empty());
+  let mut session=Session::default();session.mode="Duel".into();
+  let mut f=Fight::default();let mut controls=crate::input::Controls::default();
+  for home in [false,true]{
+   if home{prepare_home_round(&mut session,&profile,&content,&mut f,&mut controls)}else{round(&mut session,&profile,&content,&mut f,&mut controls)}
+   assert_eq!(f.actors[0].source_move_perks,["PERK_DOUBLE_SWEEP","PERK_DOUBLE_JUMP_KICK"]);
+   assert!(f.actors[1].source_move_perks.is_empty());
+   assert!(profile.verified_source_move_perks().is_empty());
+  }
  }
  #[test]fn ordinary_round_preserves_home_selection_without_immortality(){
   use crate::original_training_tick::HomeTarget;
@@ -2203,6 +2227,16 @@ impl NativePhysicalEventQueue{
   self.main.push(NativePhysicalSelectorEvent{route:path.route(),edge});
  }
  pub(crate) fn clear(&mut self){self.main.clear();}
+ pub(crate) fn vertical_double_kick(&self,facing:i32)->bool{
+  use crate::original_key_buffer::{AdvancedAttack,source_advanced_attack_candidates};
+  let mut found=false;
+  for e in self.main.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12)){
+   if e.edge.key!=10{return false}
+   let rows=source_advanced_attack_candidates(&e.edge,facing);
+   if rows.iter().any(|r|matches!(r,AdvancedAttack::DoubleSweep|AdvancedAttack::DoubleJumpKick)){found=true;}
+  }
+  found
+ }
  pub(crate) fn has_combat_press(&self)->bool{
   self.main.iter().any(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12))
  }
@@ -4354,9 +4388,9 @@ def horizontal_dash_core(s):
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
- "c.resolve_fixed_tick_projectiles(a.facing);let desired=player_control_action(c,a,None,None,lib);\n // Consume the lower-diagonal tap")
+ "c.resolve_fixed_tick_projectiles(a.facing);let home_round=source_vertical_home_round(c,a);let desired=player_control_action(c,a,None,home_round,lib);\n // Consume the lower-diagonal tap")
  s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
- "let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,!home);Move::Idle}else{player_control_with_pending_projectiles(&mut c,a,b,if home{None}else{Some(true)},&lib)};")
+ "let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,!home);Move::Idle}else{{let round=if home{source_vertical_home_round(&c,a)}else{Some(true)};player_control_with_pending_projectiles(&mut c,a,b,round,&lib)}};")
  return s+r'''
 /// Bind the recovered advanced Keys interpreter to actual actor state.
  /// The caller must pass explicit ownership and the verified source
@@ -7460,6 +7494,12 @@ fn unique_wall_move(distance:f32,gatekeeper:bool,pvp:bool,gesture:crate::origina
  let [(row,_)]=maxima.as_slice()else{return None};
  Move::WALL_MOVES.into_iter().find(|m|m.wall_name()==Some(row.name.as_str()))
 }
+/// Active Home simulation is a host training round for these two commands.
+/// Keep the existing unknown native Home context for every other batch.
+fn source_vertical_home_round(c:&Controls,a:&Actor)->Option<bool>{
+ if !c.native_physical_commands_allowed()||!matches!(a.facing,1.0|-1.0){return None}
+ c.native_advanced_events.vertical_double_kick(a.facing as i32).then_some(true)
+}
 /// Latest accepted directional press wins, never a held-sector repeat.
 fn source_plain_down_tap(c:&Controls)->bool{
  c.native_physical_batch.iter().rev().find(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,1..=8)).is_some_and(|e|e.edge.key==5)
@@ -7670,6 +7710,21 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   }
  }
 
+ #[test]fn home_vertical_double_round_context_requires_real_double_press(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  for facing in [1.,-1.]{
+   for direction in [1,5]{
+    let a=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
+    let mut c=Controls::default();let mut h=NativeKeyHistory::default();
+    h.press_event(direction);c.native_advanced_events.push(h.press_event(10).unwrap());
+    assert_eq!(source_vertical_home_round(&c,&a),None);
+    h.release_event(10);c.native_advanced_events.push(h.press_event(10).unwrap());
+    assert_eq!(source_vertical_home_round(&c,&a),Some(true));
+    c.native_advanced_events.push(h.press_event(9).unwrap());
+    assert_eq!(source_vertical_home_round(&c,&a),None);
+   }
+  }
+ }
  #[test]fn next_tick_kick_survives_previous_punch_sequence_reset(){
   use crate::original_key_buffer::{NativeKeyHistory,PunchSequence};
   for facing in [1.,-1.]{
