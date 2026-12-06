@@ -2265,7 +2265,11 @@ impl Controls{
   let fresh=match direction{
    Some(1)=>Some(Sector::Up),Some(2)=>Some(Sector::UpRight),Some(8)=>Some(Sector::UpLeft),_=>None,
   };
-  if direction.is_some()&&fresh.is_none(){self.native_upward_wait=None;}
+  if direction.is_some()&&fresh.is_none(){
+   self.native_upward_wait=None;
+   if self.native_stick_gesture.as_ref().is_some_and(|(s,_)|upper(*s)){self.native_stick_gesture=None;}
+   if self.wall_tap.is_some_and(|(s,_)|upper(s)){self.wall_tap=None;}
+  }
   if let Some(sector)=fresh{
    // Use only an actually accepted diagonal gesture, not a held-sector
    // reconstruction. A quick lift may precede the fixed tick.
@@ -2278,6 +2282,10 @@ impl Controls{
    if let Some(keys)=keys{
     self.native_stick_gesture=Some((sector,keys));
     self.wall_tap=Some((sector,false));
+   }else if sector==Sector::Up{
+    // Preserve a quick Up tap even if the finger was lifted while
+    // waiting. This is a one-shot intent, not a held button replay.
+    self.roll_tap=Some(Move::Jump);
    }
   }
   false
@@ -3085,6 +3093,26 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   c.resume_host_round_capture();
   c.resolve_fixed_tick_stick_gesture(1.,false);
   assert!(c.roll_tap.is_none()&&c.native_stick_gesture.is_none());
+ }
+ #[test]fn upper_touch_quick_tap_and_direction_change_are_not_lost_or_replayed(){
+  let mut c=Controls::default();
+  let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(7),true,Up);
+  retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
+  let _=update_sampled_stick_capture(&mut c,Some(7),None,false,Neutral);
+  assert!(c.settle_upper_touch());c.native_advanced_events.clear();
+  for _ in 0..3{assert!(c.settle_upper_touch());}
+  assert!(!c.settle_upper_touch());
+  c.resolve_fixed_tick_stick_gesture(1.,false);
+  assert_eq!(c.roll_tap,Some(Move::Jump));
+  c.roll_tap=None;
+  assert!(!c.settle_upper_touch());assert!(c.roll_tap.is_none());
+  let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(8),true,UpRight);
+  retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
+  assert!(c.settle_upper_touch());c.native_advanced_events.clear();
+  let (signals,events)=update_sampled_stick_capture(&mut c,Some(8),Some(8),false,Right);
+  retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
+  assert!(!c.settle_upper_touch());
+  assert!(c.native_upward_wait.is_none()&&c.native_stick_gesture.is_none()&&c.wall_tap.is_none());
  }
  #[test]fn upper_touch_settles_before_jump_or_flip_and_preserves_late_kick(){
   use crate::original_key_buffer::{KeyCondition,SEQUENCE_RESET};
