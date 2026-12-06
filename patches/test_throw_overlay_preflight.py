@@ -72,17 +72,30 @@ for marker in [
     "pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>",
     "pub native_directional_attack:Option<Move>",
     "source_throw_key_gate(e,facing as i32)",
-    "c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});",
+    "self.grab_direction=Some(if forward{Move::Forward}else{Move::Back});",
     "let sampled_combat_events=feed_combat_history(&mut c,combat_down);",
     "combat_events.extend(sampled_combat_events);",
     "raw_capture=replay_raw_physical_lifecycle(&mut c,&raw_touch_events,window,",
     "let mut raw_combat_capture=c.touch_targets.clone();",
     "fn replay_raw_physical_lifecycle(",
     "fn replay_raw_combat_capture(",
-    "source_punch_sequence(event,facing as i32)",
+    "source_punch_sequence(&e.edge,facing as i32)",
+    "pub(crate) fn resolve_fixed_tick_throw(",
+    "self.native_advanced_events.throw_direction(facing)",
+    "unique_source_throw_direction(self.main.iter()",
 ]:
     assert source.count(marker)==1,(marker,source.count(marker))
 assert source.index("raw_capture=replay_raw_physical_lifecycle") < source.index("let sampled_combat_events=feed_combat_history") < source.index("combat_events.extend(sampled_combat_events)") < source.index("source_throw_key_gate(e,facing as i32)")
+# Verify the core insertion ahead of existing arbitration using the
+# actual paired-throw overlay output and the bag selector anchor.
+dash=input_transform("apply_original_training_switch.py","horizontal_dash_core")
+probe=after+"\nlet desired=c.action(a.facing);\n // Consume the lower-diagonal tap"
+projected=dash(probe)
+marker="c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga="
+assert projected.count(marker)==1
+assert projected.index(marker)<projected.index("let grab_direction=std::mem::take(&mut c.grab_direction);")
+assert "c.native_advanced_events.punch_sequence(a.facing)" in projected
+assert "source_punch_sequence(event,facing as i32)" not in source
 assert "c.has_punched&&c.since_punch<0.3" not in source
 assert "if sector.horizontal()&&c.punch&&!c.last_punch" not in source
 assert "HomeTarget::Rival" in source
