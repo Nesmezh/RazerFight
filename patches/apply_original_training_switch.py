@@ -1926,7 +1926,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -2114,6 +2114,15 @@ pub(crate) fn retain_source_advanced_events(c:&mut Controls,events:&[crate::orig
  for event in events{c.native_advanced_events.push(event.clone());}
 }
 impl Controls{
+ /// Physical gesture identity and its snapshot are captured in render
+ /// input; relative movement and equipment locks use the live fixed tick.
+ pub(crate) fn resolve_fixed_tick_stick_gesture(&mut self,facing:f32,gatekeeper:bool){
+  let Some((sector,keys))=self.native_stick_gesture.take()else{return};
+  if !self.native_physical_commands_allowed(){return}
+  let action=source_horizontal_double(&keys,sector,facing,gatekeeper)
+   .or_else(||source_diagonal_tap(sector,facing));
+  self.roll_tap=action.filter(|action|!gatekeeper||!matches!(action,Move::FrontFlip|Move::BackFlip));
+ }
  /// Project the queued physical Keys before the existing paired-throw
  /// arbitration. Do not invent a priority versus Double/Super or change
  /// the native throw controller's eligibility/animation selection.
@@ -2180,7 +2189,7 @@ impl Controls{
   self.left=false;self.right=false;self.up=false;self.down=false;
   self.punch=false;self.kick=false;self.roll=false;self.grab=false;self.grab_direction=None;
   self.ranged=false;self.magic=false;self.double=false;self.super_attack=false;
-  self.roll_tap=None;self.wall_tap=None;self.native_punch_sequence=None;
+  self.roll_tap=None;self.wall_tap=None;self.native_stick_gesture=None;self.native_punch_sequence=None;
   self.native_directional_attack=None;
  }
  fn clear_host_selector_snapshots(&mut self){
@@ -2296,7 +2305,7 @@ fn replay_raw_physical_lifecycle(c:&mut Controls,events:&[bevy::input::touch::To
 }
 fn retain_sampled_stick_gesture(c:&mut Controls,
  signals:[Option<crate::original_stick::Signal>;2],
- key_events:Vec<crate::original_key_buffer::KeyEvent>,facing:f32,gatekeeper:bool){
+ key_events:Vec<crate::original_key_buffer::KeyEvent>,_facing:f32,_gatekeeper:bool){
  use crate::original_stick::Sector;
       if let Some((entry,keys))=crate::original_stick::entered(signals)
         .filter(|_|!c.punch&&!c.kick)
@@ -2309,14 +2318,8 @@ fn retain_sampled_stick_gesture(c:&mut Controls,
         if matches!(entry,Sector::UpLeft|Sector::UpRight)||double{
           c.wall_tap=Some((entry,double));
         }
-        if let Some(action)=source_horizontal_double(&keys,entry,facing,
-           gatekeeper){
-          c.roll_tap=Some(action);
-        }else if let Some(action)=source_diagonal_tap(entry,facing){
-          // FrontFlip/BackFlip exclude BODY_GATEKEEPER in original Locks.
-          if !matches!(action,Move::FrontFlip|Move::BackFlip)||!gatekeeper{
-            c.roll_tap=Some(action);
-          }
+        if double||matches!(entry,Sector::UpLeft|Sector::UpRight|Sector::DownLeft|Sector::DownRight){
+          c.native_stick_gesture=Some((entry,keys));
         }
       }
 }
@@ -2829,6 +2832,46 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   let next=c.stick_signals.begin(Left);feed_stick_history(&mut c.stick_history,next);
   assert!(c.stick_history.snapshot().released.is_empty());
   assert_eq!(snapshot.released,&[3]);
+ }
+ #[test]fn physical_gestures_resolve_facing_and_equipment_on_fixed_tick(){
+  for (sector,expected) in [(UpRight,Move::BackFlip),(UpLeft,Move::FrontFlip),
+    (DownRight,Move::BackRoll),(DownLeft,Move::Roll)]{
+   let mut c=Controls::default();
+   let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(7),true,sector);
+   retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
+   assert!(c.roll_tap.is_none()&&c.native_stick_gesture.is_some());
+   let _=update_sampled_stick_capture(&mut c,Some(7),None,false,Neutral);
+   c.resolve_fixed_tick_stick_gesture(-1.,false);
+   assert_eq!(c.roll_tap,Some(expected));
+   assert!(c.native_stick_gesture.is_none());
+   c.roll_tap=None;
+   c.resolve_fixed_tick_stick_gesture(1.,false);
+   assert!(c.roll_tap.is_none());
+  }
+  for (sector,facing,gatekeeper,expected) in [(Right,-1.,false,Move::BackHandflip),
+    (Right,-1.,true,Move::DashBackwards),(Left,-1.,true,Move::DoubleStepForward)]{
+   let mut c=Controls::default();
+   for id in [7,8]{
+    let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(id),true,sector);
+    retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
+    let _=update_sampled_stick_capture(&mut c,Some(id),None,false,Neutral);
+   }
+   assert!(c.native_stick_gesture.is_some()&&c.roll_tap.is_none());
+   c.resolve_fixed_tick_stick_gesture(facing,gatekeeper);
+   assert_eq!(c.roll_tap,Some(expected));
+  }
+  let mut c=Controls::default();
+  let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(7),true,UpRight);
+  retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
+  c.resolve_fixed_tick_stick_gesture(1.,true);
+  assert!(c.roll_tap.is_none());
+  let (signals,events)=update_sampled_stick_capture(&mut c,Some(7),Some(7),false,DownRight);
+  retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
+  assert!(c.native_stick_gesture.is_some());
+  c.suspend_host_round_capture();
+  c.resume_host_round_capture();
+  c.resolve_fixed_tick_stick_gesture(1.,false);
+  assert!(c.roll_tap.is_none()&&c.native_stick_gesture.is_none());
  }
  #[test]fn horizontal_double_requires_two_equal_entries_and_selects_source_variant(){
   let mut h=crate::original_key_buffer::NativeKeyHistory::default();
@@ -5001,6 +5044,7 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  // Gate new player commands before either native candidates or the old
  // held-button fallback. Existing animation/physics continue separately.
  if !c.native_physical_commands_allowed(){return Move::Idle}
+ c.resolve_fixed_tick_stick_gesture(a.facing,a.armor_id=="BODY_GATEKEEPER");
  // Preserve each event's candidate set separately, including unresolved
  // context, instead of selecting among incomplete competing move families.
  refresh_player_advanced_candidates(c,a,b,round_is_fight,Some(lib));
@@ -7790,7 +7834,7 @@ def apply(root):
  # consumer in bag practice and two-fighter combat, never in render input.
  # These two existing tap-consumption points are mutually exclusive.
  assert out["src/core.rs"].count("c.roll_tap=None;")==2
- out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;c.native_directional_attack=None;c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();let _=c.stick_history.advance();")
+ out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;c.native_stick_gesture=None;c.native_directional_attack=None;c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();let _=c.stick_history.advance();")
  # A consumed double command clears only its own latch. Physical event
  # queues belong to the fixed-tick dispatcher and explicit capture gates.
  # In particular refresh_player_advanced_candidates may reset an old
