@@ -6127,6 +6127,14 @@ fn source_other_advanced_interruptible(a:&Actor,desired:Move)->bool{
    mods.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG))else{return false};
  winner.admits(&context)
 }
+/// The recovered perk predicates explicitly reject a same-name move
+/// only inside SemiUninterrupt (see AdvancedAttack::admits). A selected
+/// regular row can restart at its original first frame once unlocked.
+/// Do not extend this exception to generic weapon rows, unknown states,
+/// or a compatibility projection without a proven physical winner.
+fn source_selected_perk_restart_allowed(selected:bool,regular:bool,admitted:bool,locks:Option<(bool,bool,bool)>)->bool{
+ selected&&regular&&admitted&&locks==Some((false,false,false))
+}
 /// Admit the other four source perk attacks on a single fresh physical
 /// attack event, using the existing source clips and verified entry.
 /// Do not arbitrate a mixed batch. Compare the mapped weapon subset
@@ -6173,7 +6181,23 @@ fn source_player_other_advanced(c:&mut Controls,a:&Actor,lib:&Library,selected:O
  if action==a.anim.action{target.anim.set(Move::Idle);}
  target.anim.set(action);
  if target.clip()!=clip||physics::source_move(&target)!=Some(name){return None}
- let entry=source_ordinary_entry_for_order(a,&mut target,lib,name,clip,b,round,row.order)?;
+ let entry=if action==a.anim.action&&source_selected_perk_restart_allowed(
+  selected.is_some()&&round==Some(true)&&b.is_some(),
+  source_ordinary_regular_target(source_weapon_template_table(),name,clip),
+  selected.and_then(|(i,_)|c.native_advanced_candidates.get(i))
+   .and_then(|(_,candidates)|candidates.as_ref()).is_some_and(|candidates|candidates.contains(&winner)),
+  physics::source_live_local_animation(a).as_ref().map(|state|
+   (state.uninterrupt,state.semi_uninterrupt,state.tags.contains(&"Physical")))){
+  // Target already has a fresh Animator. Carry the ordinary first-frame
+  // window explicitly so the existing restart handoff resets contacts
+  // and pending native events, even though no FrameShift was authored.
+  let w=crate::combat_timing::window(&target,lib)?;
+  target.anim.begin_source(w);
+  if !physics::weapon_shift_ready(&target,lib){return None}
+  Some(w)
+ }else{
+  source_ordinary_entry_for_order(a,&mut target,lib,name,clip,b,round,row.order)?
+ };
  if entry.is_none()&&!a.anim.action.free()&&!source_other_advanced_interruptible(a,action){return None}
  c.native_selected_attack_entry=Some((action,entry));
  c.native_selected_ordinary_attack=Some(action);
@@ -8967,6 +8991,24 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_eq!(a.anim.hit_mask,1);
   }
  }
+ #[test]fn selected_regular_perk_repeat_follows_original_unlocked_predicate(){
+  use crate::original_key_buffer::{AdvancedAttack,AdvancedAttackContext};
+  for perk in [AdvancedAttack::DoubleJumpKick,AdvancedAttack::TwoFootJumpKick,AdvancedAttack::ElbowStrike,AdvancedAttack::BackFlipKick]{
+   let owned=[perk.source_perk()];
+   let tags=["1key",perk.direction_template()];
+   for uninterrupt in [false,true]{
+    for semi in [false,true]{
+     let context=AdvancedAttackContext::from_verified_state(&owned,Some(true),false,&tags,perk.source_name(),Some((semi,uninterrupt)),Some(true),false,false).unwrap();
+     assert_eq!(source_selected_perk_restart_allowed(true,true,perk.admits(&context),Some((uninterrupt,semi,false))),!uninterrupt&&!semi);
+    }
+   }
+   assert!(!source_selected_perk_restart_allowed(true,true,true,Some((false,false,true))));
+   assert!(!source_selected_perk_restart_allowed(true,true,true,None));
+   assert!(!source_selected_perk_restart_allowed(false,true,true,Some((false,false,false))));
+   assert!(!source_selected_perk_restart_allowed(true,false,true,Some((false,false,false))));
+   assert!(!source_selected_perk_restart_allowed(true,true,false,Some((false,false,false))));
+  }
+ }
  #[test]fn accepted_repeat_handoff_resets_attack_clock_and_contacts(){
   use crate::assets::ClipDb;
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
@@ -8975,6 +9017,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   for (weapon,id,action) in [
    (crate::inventory::Weapon::Fists,"",Move::Punch),
    (crate::inventory::Weapon::Fists,"",Move::HighKick),
+   (crate::inventory::Weapon::Fists,"",Move::DoubleJumpKick),
+   (crate::inventory::Weapon::Fists,"",Move::TwoFootJumpKick),
+   (crate::inventory::Weapon::Fists,"",Move::ElbowStrike),
+   (crate::inventory::Weapon::Fists,"",Move::BackFlipKick),
    (crate::inventory::Weapon::Other,"WPN_ITU_IPRAXHIM_MADE",Move::Heavy)]{
    for sign in [1.,-1.]{
     let mut a=Actor::new(0.,sign,weapon);
@@ -8984,16 +9030,18 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     a.anim.begin_source(w);
     let mut fresh=a.clone();
     fresh.anim.set(Move::Idle);fresh.anim.set(action);fresh.anim.begin_source(w);
-    a.anim.tick=9;a.anim.hit_mask=3;a.anim.connected=true;
-    // Exercise the post-admission contract only. This does not claim
-    // that the XML authorizes every action to repeat at every frame.
-    source_start_armed_entry(&mut a,action,Some(w));
-    assert_eq!(a.anim.action,action);
-    assert_eq!(a.anim.tick,fresh.anim.tick);
-    assert_eq!(a.anim.source_clock().unwrap().age(),fresh.anim.source_clock().unwrap().age());
-    assert_eq!(crate::combat_timing::window(&a,&lib).unwrap().first,w.first);
-    assert_eq!(a.anim.hit_mask,0);
-    assert!(!a.anim.connected);
+    for _ in 0..12{
+     a.anim.tick=9;a.anim.hit_mask=3;a.anim.connected=true;
+     // Exercise the post-admission contract only. This does not claim
+     // that the XML authorizes every action to repeat at every frame.
+     source_start_armed_entry(&mut a,action,Some(w));
+     assert_eq!(a.anim.action,action);
+     assert_eq!(a.anim.tick,fresh.anim.tick);
+     assert_eq!(a.anim.source_clock().unwrap().age(),fresh.anim.source_clock().unwrap().age());
+     assert_eq!(crate::combat_timing::window(&a,&lib).unwrap().first,w.first);
+     assert_eq!(a.anim.hit_mask,0);
+     assert!(!a.anim.connected);
+    }
    }
   }
  }

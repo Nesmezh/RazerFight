@@ -288,6 +288,10 @@ assert "SourceJointAttack::Down(down)=>source_down_selected(c,a,b,round_is_fight
 assert "selected Down transition handoff" in projected
 perk_entry=projected[projected.index("fn source_player_other_advanced("):projected.index("fn source_player_sweep(")]
 assert "source_ordinary_entry_for_order(a,&mut target,lib,name,clip,b,round,row.order)?" in perk_entry
+assert "source_selected_perk_restart_allowed(" in perk_entry
+assert "candidates.contains(&winner)" in perk_entry
+assert "physics::weapon_shift_ready(&target,lib)" in perk_entry
+assert projected.count("fn selected_regular_perk_repeat_follows_original_unlocked_predicate()")==1
 assert "let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else{return None};" in perk_entry
 assert perk_entry.index("c.native_selected_attack_entry=Some((action,entry));")<perk_entry.index("c.native_selected_ordinary_attack=Some(action);")
 assert "held perk input retained a stale transition" in projected
