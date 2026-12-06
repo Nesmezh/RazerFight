@@ -58,6 +58,13 @@ jobs:
         run: |
           set -euo pipefail
           df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+          # Most hosted runners already have sufficient space. Deleting
+          # preinstalled SDKs is expensive and unnecessary in that case.
+          free_kib="$(df -Pk "$RUNNER_TEMP" | awk 'END{print $4}')"
+          if (( free_kib >= 55 * 1024 * 1024 )); then
+            echo "Sufficient free disk; skipping runner cleanup."
+            exit 0
+          fi
           # Hosted Linux runner only. Keep Java, Python, Rust and Android essentials.
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/swift /usr/local/share/powershell
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -166,7 +173,8 @@ jobs:
           fonts=json.loads((game/'analysis/font_report.json').read_text()); assert len(fonts)==11
           for v in fonts.values():
               f=game/v['file']; assert f.is_file() and f.stat().st_size==v['bytes'] and hashlib.sha256(f.read_bytes()).hexdigest()==v['sha256'], v['file']
-          with open(os.environ['GITHUB_OUTPUT'],'a') as f:f.write(f'dir={game}\nready=true\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write(f'dir={game}\nready=true\narchive_sha={rows[prefix]}\n')
           with open(os.environ['GITHUB_ENV'],'a') as f:f.write(f'PROJECT_DIR={game}\n')
           print(f'Verified and extracted {len(names)} parts to {game}')
           PY
@@ -212,7 +220,8 @@ jobs:
           fi
       - name: Restore Python dependency downloads
         if: steps.prepare.outputs.ready == 'true'
-        uses: actions/cache@v4
+        id: pip-cache
+        uses: actions/cache/restore@v4
         continue-on-error: true
         with:
           path: ~/.cache/pip
@@ -229,11 +238,46 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y "${missing[@]}"
           fi
+      - name: Save Python dependency downloads immediately
+        if: steps.prepare.outputs.ready == 'true' && steps.pip-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ~/.cache/pip
+          key: rf-host-pip-v1-${{ runner.os }}-${{ runner.arch }}-py312
+      # Only the unmodified, SHA256-verified release is eligible.
+      # Overlay verification and Rust tests below always execute.
+      - name: Fingerprint the resource verification environment
+        if: steps.prepare.outputs.ready == 'true' && steps.prepare.outputs.archive_sha != ''
+        id: verify-env
+        shell: bash
+        run: |
+          set -euo pipefail
+          fingerprint="$({ python3 --version; python3 -m pip freeze | LC_ALL=C sort; } | sha256sum | cut -d' ' -f1)"
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+      - name: Restore successful base-resource verification
+        if: steps.prepare.outputs.ready == 'true' && steps.prepare.outputs.archive_sha != ''
+        id: base-verified
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/rf-base-verification/verified.sha256
+          key: rf-base-verified-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.prepare.outputs.archive_sha }}-${{ steps.verify-env.outputs.fingerprint }}-${{ hashFiles('.github/workflows/original-training-integration.yml') }}
       - name: Verify the already packaged resources (no APK or audio import)
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
+        env:
+          ARCHIVE_SHA: ${{ steps.prepare.outputs.archive_sha }}
+          VERIFIED_HIT: ${{ steps.base-verified.outputs.cache-hit }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          marker="$RUNNER_TEMP/rf-base-verification/verified.sha256"
+          if [[ "$EVENT_NAME" == push && "$VERIFIED_HIT" == true && -n "$ARCHIVE_SHA" && -f "$marker" && "$(cat "$marker")" == "$ARCHIVE_SHA" ]]; then
+            echo "Reused successful resource checks for exact SHA256 $ARCHIVE_SHA" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          rm -f -- "$marker"
           python3 - <<'PY'
           import json,hashlib
           from pathlib import Path
@@ -312,6 +356,18 @@ jobs:
           python tools/verify_combat.py
           python tools/verify_ai.py
           python tools/verify_auto_tactics.py
+          if [[ -n "$ARCHIVE_SHA" ]]; then
+            mkdir -p "$(dirname "$marker")"
+            printf '%s\n' "$ARCHIVE_SHA" > "$marker"
+          fi
+      # Save immediately, even if a later compile is superseded by a push.
+      - name: Save successful base-resource verification
+        if: steps.prepare.outputs.ready == 'true' && steps.prepare.outputs.archive_sha != '' && steps.base-verified.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/rf-base-verification/verified.sha256
+          key: rf-base-verified-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.prepare.outputs.archive_sha }}-${{ steps.verify-env.outputs.fingerprint }}-${{ hashFiles('.github/workflows/original-training-integration.yml') }}
       - name: Apply version-locked 60 Hz simulation overlay
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}

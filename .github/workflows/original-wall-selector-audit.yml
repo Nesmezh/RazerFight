@@ -24,6 +24,7 @@ jobs:
       - name: Preflight actual input overlay composition without APK
         run: python3 patches/test_throw_overlay_preflight.py
       - name: Fetch original APK from private release
+        id: native-input
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -37,12 +38,41 @@ jobs:
           with zipfile.ZipFile(p/"SF2_mod.apk") as z:
               for name,dest in [("lib/arm64-v8a/libil2cpp.so","libil2cpp.so"),(next(n for n in z.namelist() if n.endswith("/global-metadata.dat")),"global-metadata.dat")]:
                   with z.open(name) as a,(p/dest).open("wb") as b: shutil.copyfileobj(a,b)
-                  print(dest,hashlib.sha256((p/dest).read_bytes()).hexdigest())
+          digests=[]
+          for dest in ("libil2cpp.so","global-metadata.dat"):
+              with (p/dest).open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
+              digests.append(digest)
+              print(dest,digest)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:out.write("identity="+ "-".join(digests)+"\n")
           PY
+      - name: Restore exact IL2CPP metadata export
+        id: dump-cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: |
+            ${{ runner.temp }}/rf-native/dump/dump.cs
+            ${{ runner.temp }}/rf-native/dump/script.json
+            ${{ runner.temp }}/rf-native/dump/verified.sha256
+          key: rf-il2cpp-dump-v1-${{ runner.os }}-${{ steps.native-input.outputs.identity }}-dumper-6.7.46
+      - name: Verify restored metadata export
+        id: dump-verified
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/rf-native"
+          if [[ -s dump/dump.cs && -s dump/script.json && -s dump/verified.sha256 ]] && (cd dump && sha256sum -c verified.sha256); then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            rm -rf dump
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-dotnet@v4
+        if: steps.dump-verified.outputs.ready != 'true'
         with:
           dotnet-version: '7.0.x'
       - name: Resolve actual IL2CPP method addresses
+        if: steps.dump-verified.outputs.ready != 'true'
         run: |
           set -euo pipefail
           p="$RUNNER_TEMP/rf-native"
@@ -68,13 +98,24 @@ jobs:
             grep -q 'Cannot read keys' "$p/dumper.log"
             echo 'Verified complete export; ignoring only post-export ReadKey failure.'
           fi
+          (cd "$p/dump" && sha256sum dump.cs script.json > verified.sha256)
+      - name: Save exact IL2CPP metadata export immediately
+        if: steps.dump-verified.outputs.ready != 'true' && steps.dump-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: |
+            ${{ runner.temp }}/rf-native/dump/dump.cs
+            ${{ runner.temp }}/rf-native/dump/script.json
+            ${{ runner.temp }}/rf-native/dump/verified.sha256
+          key: rf-il2cpp-dump-v1-${{ runner.os }}-${{ steps.native-input.outputs.identity }}-dumper-6.7.46
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: Inspect bounded native movement selector and wall event routes
         run: |
           set -euo pipefail
-          python -m pip install --no-cache-dir 'capstone==5.0.3'
+          python -m pip install --disable-pip-version-check 'capstone==5.0.3'
           python -m py_compile patches/audit_original_wall_selector.py
           python patches/audit_original_wall_selector.py "$RUNNER_TEMP/rf-native"
       - name: Remove original APK from runner
