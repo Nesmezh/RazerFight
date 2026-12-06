@@ -3071,3 +3071,100 @@ emit("LOCK_EXPLICIT_EVALUATOR_SCOPE",{
     "caller_result_branch_verified":True,
     "predicate_semantics_verified":False,"equipment_route_verified":False,
     "rust_runtime_parity_verified":False})
+
+# The explicit evaluator is now byte-pinned (run 47633441066). Resolve
+# its virtual predicate family using dump.cs declarations and generated
+# vtables, rather than assigning a slot number from an assumed class ABI.
+assert explicit_lock_body["sha256"]=="eee20ed1b96138c6afb968a88555e6b398743bbef6fcd93f45bb6bfe8d3553d7"
+for instruction in ("0x33ee104: ldp x9, x2, [x8, #0x188]",
+                    "0x33ee108: mov x1, x19",
+                    "0x33ee10c: blr x9",
+                    "0x33ee110: tbnz w0, #0, #0x33ee0e8"):
+    assert instruction in explicit_lock_body["instructions"],instruction
+predicate_base="PHIBLBGGKJO"
+predicate_class_re=re.compile(r"^\s*(?:(?:public|private|internal|protected|sealed|abstract|static|partial|new)\s+)*(?:class|struct)\s+([\w.$<>]+)(?:\s*:\s*([^/{]+))?\s*(?://.*)?$")
+predicate_classes=defaultdict(set)
+predicate_decl_rows=defaultdict(list)
+predicate_owner=None
+predicate_rva=None
+predicate_slot=None
+for line in dump.splitlines():
+    decl=predicate_class_re.match(line)
+    if decl:
+        predicate_owner=decl.group(1)
+        if decl.group(2):
+            predicate_classes[predicate_owner].update(
+                x.strip() for x in decl.group(2).split(",") if x.strip())
+        else:predicate_classes[predicate_owner]
+        predicate_rva=None
+        predicate_slot=None
+        continue
+    rva=re.search(r"//\s*RVA:\s*(0x[0-9a-fA-F]+|-1)\s+Offset:\s*\S+\s+VA:\s*(0x[0-9a-fA-F]+|-1)",line)
+    if rva:
+        predicate_rva=int(rva.group(2),16) if rva.group(2)!="-1" else 0
+        slot_match=re.search(r"Slot:\s*(\d+)",line)
+        predicate_slot=int(slot_match.group(1)) if slot_match else None
+        continue
+    if predicate_rva is None or not line.strip() or line.lstrip().startswith(("//","[")):
+        continue
+    if predicate_owner and "(" in line:
+        predicate_decl_rows[predicate_owner].append({
+            "address":hex(predicate_rva),"slot":predicate_slot,"signature":line.strip()})
+    predicate_rva=None
+    predicate_slot=None
+predicate_family={predicate_base}
+while True:
+    additions={cls for cls,bases in predicate_classes.items()
+               if bases&predicate_family}-predicate_family
+    if not additions:break
+    predicate_family.update(additions)
+def predicate_context_bool(row):
+    return bool(re.search(r"\bbool\s+\w+\s*\(\s*HEJIMFJIGDE\b",row["signature"]))
+predicate_base_rows=[row for row in predicate_decl_rows[predicate_base]
+                     if predicate_context_bool(row)]
+predicate_slots={row["slot"] for row in predicate_base_rows if row["slot"] is not None}
+emit("LOCK_PREDICATE_BASE_DECLARATION",{
+    "owner":predicate_base,"rows":predicate_base_rows,
+    "context_type":"HEJIMFJIGDE","class_offset":"0x188"})
+predicate_header=p/"dump/il2cpp.h"
+predicate_vtables=0
+predicate_candidates=[]
+for cls in sorted(predicate_family):
+    rows=[row for row in predicate_decl_rows[cls]
+          if predicate_context_bool(row) or
+          (row["slot"] is not None and row["slot"] in predicate_slots)]
+    emit("LOCK_PREDICATE_CLASS",{"owner":cls,"bases":sorted(predicate_classes[cls]),"rows":rows})
+    for row in rows:
+        addr=int(row["address"],16)
+        if addr in methods:predicate_candidates.append((cls,addr,row))
+if predicate_header.is_file():
+    predicate_header_text=predicate_header.read_text(encoding="utf-8",errors="replace")
+    # Inspect the base vtable and class layout exactly as generated.
+    # No offset-to-slot conversion is asserted here.
+    for cls in sorted(predicate_family)[:64]:
+        vt=re.search(r"struct\s+"+re.escape(cls)+r"_VTable\s*\{(.*?)\};",
+                     predicate_header_text,re.S)
+        if vt:
+            predicate_vtables+=1
+            emit("LOCK_PREDICATE_VTABLE",{"owner":cls,"entries":vt.group(1).strip().splitlines()[:32]})
+    for cls in ("Il2CppType","VirtualInvokeData","Il2CppClass_1","Il2CppClass_2",predicate_base+"_c"):
+        layout=re.search(r"struct\s+"+re.escape(cls)+r"\s*\{(.*?)\};",predicate_header_text,re.S)
+        if layout:emit("LOCK_PREDICATE_LAYOUT",{"name":cls,"fields":layout.group(1).strip().splitlines()[:80]})
+predicate_body_limit=64
+predicate_addresses=sorted({addr for _,addr,_ in predicate_candidates})
+for addr in predicate_addresses[:predicate_body_limit]:
+    rec=body(addr)
+    if rec:emit("LOCK_PREDICATE_VIRTUAL_BODY",rec)
+# Inspect the three known Locks-filter routes, including the actor
+# method reached from EFEBLAILCLI; these are direct call graph evidence,
+# not a verified equipment-change event.
+for addr in (0x31d1888,0x31d19e0,0x333e8e0,0x333ec84,0x333f718,
+             0x339ba2c,0x33a4468,0x33a82a0):
+    rec=body(addr)
+    if rec:emit("LOCK_PREDICATE_REGISTRATION_ROUTE",rec)
+emit("LOCK_PREDICATE_VIRTUAL_SCOPE",{
+    "family_size":len(predicate_family),"base_slots":sorted(predicate_slots),
+    "candidate_bodies":len(predicate_addresses),"body_limit":predicate_body_limit,
+    "vtables_found":predicate_vtables,"slot_offset_verified":False,
+    "perk_identity_verified":False,"item_identity_verified":False,
+    "equipment_route_verified":False})
