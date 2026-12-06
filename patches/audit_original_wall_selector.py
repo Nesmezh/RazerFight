@@ -2876,3 +2876,82 @@ emit("TEMPLATE_MERGE_SCOPE",{"loader":hex(loader_start),"owners":sorted(merge_ow
      "direct_edges":len(merge_edges),"merge_order_verified":False,
      "condition_merge_verified":False,"lock_merge_verified":False,
      "event_merge_verified":False,"live_selection_verified":False})
+
+# Search beyond the four originally inspected classes. First use the exact
+# ARM64 LDR X unsigned-offset encodings, then inspect candidate windows.
+# A matching offset pair is not proof of descriptor identity or execution.
+registration_pairs=defaultdict(set)
+registration_typed=defaultdict(set)
+registration_skipped=0
+for addr in starts:
+    idx=bisect.bisect_right(starts,addr)
+    if idx==len(starts):continue
+    size=starts[idx]-addr
+    if not 0<size<=16384 or size%4:
+        registration_skipped+=1
+        continue
+    raw=region(addr,size)
+    if raw is None:continue
+    descriptor_typed=any("AGKMAEOHMHG" in cls or "AGKMAEOHMHG" in sig
+                         for cls,sig in methods[addr])
+    recent={}
+    for i,(word,) in enumerate(struct.iter_unpack("<I",raw)):
+        pc=addr+i*4
+        if word&0xffc00000!=0xf9400000:continue
+        offset=((word>>10)&0xfff)*8
+        src=(word>>5)&31
+        dst=word&31
+        if offset==0x30:
+            if descriptor_typed:registration_typed[addr].add(pc)
+            prev=recent.get(src)
+            if prev is not None and 0<pc-prev<=32:
+                registration_pairs[addr].add((prev,pc))
+        recent.pop(dst,None)
+        if offset==0x78 and dst!=31:recent[dst]=pc
+# Print metadata and exact windows; register provenance and branch reachability
+# still need review (including non-LDR writes and aliasing).
+registration_candidates=set(registration_pairs)|set(registration_typed)
+for addr in sorted(registration_candidates):
+    rec=body(addr)
+    if not rec:continue
+    windows=[]
+    for first,last in sorted(registration_pairs.get(addr,set())):
+        ix=next((i for i,line in enumerate(rec["instructions"])
+                 if line.startswith(f"{last:#x}:")),None)
+        if ix is not None:
+            windows.append({"descriptor_load":hex(first),"lock_load":hex(last),
+                "instructions":rec["instructions"][max(0,ix-12):ix+12]})
+    for pc in sorted(registration_typed.get(addr,set())):
+        ix=next((i for i,line in enumerate(rec["instructions"])
+                 if line.startswith(f"{pc:#x}:")),None)
+        if ix is not None:
+            windows.append({"typed_offset_load":hex(pc),
+                "instructions":rec["instructions"][max(0,ix-8):ix+12]})
+    emit("LOCK_REGISTRATION_READ_CANDIDATE",{"address":hex(addr),
+         "metadata":methods[addr],"sha256":rec["sha256"],"windows":windows})
+# Recover exact incoming branches to the candidates and to the known
+# movement callback-registration entry. No assumption that equipment
+# changes are connected until the caller bodies establish the route.
+registration_roots=registration_candidates|{0x346f19c}
+registration_inbound=defaultdict(set)
+for off,va,length in segments:
+    for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+length-length%4])):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=va+i*4
+        target=pc+imm*4
+        if target not in registration_roots:continue
+        k=bisect.bisect_right(starts,pc)-1
+        if k>=0 and starts[k]!=target:
+            registration_inbound[target].add((starts[k],pc))
+for target,sites in sorted(registration_inbound.items()):
+    emit("LOCK_REGISTRATION_INBOUND",{"target":hex(target),
+        "sites":[{"owner":hex(owner),"site":hex(pc),"metadata":methods[owner]}
+                 for owner,pc in sorted(sites)]})
+emit("LOCK_REGISTRATION_SCOPE",{"offset_pair_methods":len(registration_pairs),
+    "typed_offset_methods":len(registration_typed),"bounded_methods_skipped":registration_skipped,
+    "incoming_direct_sites":sum(map(len,registration_inbound.values())),
+    "callback_registration_root":"0x346f19c",
+    "register_provenance_verified":False,"equipment_route_verified":False,
+    "indirect_calls_resolved":False,"lock_execution_verified":False})
