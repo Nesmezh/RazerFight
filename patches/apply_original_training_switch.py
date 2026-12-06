@@ -3888,8 +3888,8 @@ struct WeaponTemplateTable{
 #[derive(Debug)]
 pub(crate) struct SourceWeaponTemplateProbe{
  pub(crate) direct_order:usize,
- // name, declaration order, local Conditions probe, Locks, Events.
- pub(crate) declarations:Vec<(String,usize,Option<bool>,bool,bool)>,
+ // name, order, local Conditions probe, Locks present, Events present, local Locks probe.
+ pub(crate) declarations:Vec<(String,usize,Option<bool>,bool,bool,Option<bool>)>,
  pub(crate) unresolved_templates:Vec<String>,
 }
 /// Only the audited Keys subset and explicit Boolean operators are
@@ -3909,8 +3909,8 @@ fn weapon_key_condition_probe(node:&WeaponXmlNode,event:&crate::original_key_buf
    }
    Some(KeyCondition::from_xml_keys(&keys,false).matches_context(&event.snapshot,false,facing,true))
   },
-  "Conditions"|"Operator"=>{
-   let and=if node.tag=="Conditions"{
+  "Conditions"|"Locks"|"Operator"=>{
+   let and=if matches!(node.tag.as_str(),"Conditions"|"Locks"){
     if node.attrs.keys().any(|k|k!="Not"){return None} true
    }else{
     if node.attrs.keys().any(|k|k!="Not"&&k!="Type"){return None}
@@ -3958,17 +3958,63 @@ fn weapon_actor_condition(node:&WeaponXmlNode,a:&Actor,b:Option<&Actor>,round:Op
   _=>None,
  }
 }
-fn weapon_declaration_probe(row:&WeaponXmlDeclaration,event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)
- ->(String,usize,Option<bool>,bool,bool){
+/// Exact known equipment/ownership predicates; do not turn an absent
+/// source binding or unported perk into a false result under Not.
+fn weapon_lock_condition(node:&WeaponXmlNode,a:&Actor)->Option<bool>{
+ if !node.children.is_empty(){return None}
+ match node.tag.as_str(){
+  "Perk"=>{
+   if node.attrs.keys().any(|k|k!="Name"&&k!="Not"){return None}
+   let name=node.attrs.get("Name")?.as_str();
+   if a.source_move_perks.iter().any(|v|v==name){return Some(true)}
+   // Only the already migrated persisted ownership families have a
+   // verified negative result. Do not equate imported clips with perks.
+   use crate::original_key_buffer::AdvancedAttack::*;
+   [DoubleSweep,DoubleJumpKick,TwoFootJumpKick,ElbowStrike,BackFlipKick]
+    .iter().any(|p|p.source_perk()==name).then_some(false)
+  },
+  "Item"=>{
+   if node.attrs.keys().any(|k|!matches!(k.as_str(),"Type"|"Name"|"SubType"|"Not")){return None}
+   let kind=node.attrs.get("Type")?.as_str();
+   let name=node.attrs.get("Name").map(String::as_str);
+   let subtype=node.attrs.get("SubType").map(String::as_str);
+   if name.is_none()&&subtype.is_none(){return None}
+   if kind=="Skeleton"{
+    return if name.is_none()&&subtype==Some("Skeleton"){a.source_skeleton_compatible}else{None};
+   }
+   let id=match kind{
+    "Weapon" if a.weapon.armed()=>&a.weapon_id,
+    "Armor"=>&a.armor_id,
+    "Helm"=>&a.helm_id,
+    _=>return None,
+   };
+   if id.is_empty(){return None}
+   // Exact source item identity, not generic Weapon enum or inventory.
+   let item=crate::equipment::item(id)?;
+   if name.is_some_and(|v|v!=id.as_str()){return Some(false)}
+   if let Some(subtype)=subtype{
+    if item.subtype.is_empty(){return None}
+    return Some(item.subtype==subtype)
+   }
+   Some(true)
+  },
+  _=>None,
+ }
+}
+fn weapon_declaration_probe(row:&WeaponXmlDeclaration,event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>,lock:&impl Fn(&WeaponXmlNode)->Option<bool>)
+ ->(String,usize,Option<bool>,bool,bool,Option<bool>){
  let mut conditions=row.blocks.iter().filter(|n|n.tag=="Conditions");
  let probe=conditions.next().and_then(|n|weapon_key_condition_probe(n,event,facing,leaf));
  let probe=if conditions.next().is_some(){None}else{probe};
- (row.name.clone(),row.order,probe,row.blocks.iter().any(|n|n.tag=="Locks"),row.blocks.iter().any(|n|n.tag=="Events"))
+ let mut locks=row.blocks.iter().filter(|n|n.tag=="Locks");
+ let lock_probe=locks.next().and_then(|n|weapon_key_condition_probe(n,event,facing,lock));
+ let lock_probe=if locks.next().is_some(){None}else{lock_probe};
+ (row.name.clone(),row.order,probe,row.blocks.iter().any(|n|n.tag=="Locks"),row.blocks.iter().any(|n|n.tag=="Events"),lock_probe)
 }
-fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<Vec<SourceWeaponTemplateProbe>>{
+fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>,lock:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<Vec<SourceWeaponTemplateProbe>>{
  let rows=table.moves.get(name)?;
  Some(rows.iter().map(|row|{
-  let mut declarations=vec![weapon_declaration_probe(row,event,facing,leaf)];
+  let mut declarations=vec![weapon_declaration_probe(row,event,facing,leaf,lock)];
   let mut pending:std::collections::VecDeque<String>=row.templates.iter().cloned().collect();
   let mut seen=std::collections::BTreeSet::new();
   let mut unresolved_templates=Vec::new();
@@ -3978,7 +4024,7 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
    // Keep duplicate declarations and their source order. The closure
    // visits each template name once; it is not native execution order.
    for template in templates{
-    declarations.push(weapon_declaration_probe(template,event,facing,leaf));
+    declarations.push(weapon_declaration_probe(template,event,facing,leaf,lock));
     pending.extend(template.templates.iter().cloned());
    }
   }
@@ -3990,7 +4036,7 @@ fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:M
  static TABLE:std::sync::OnceLock<WeaponTemplateTable>=std::sync::OnceLock::new();
  let table=TABLE.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_weapon_template_declarations.json"))
   .expect("verified original XML template declarations"));
- source_weapon_template_probes(table,&name,event,a.facing as i32,&|node|weapon_actor_condition(node,a,b,round,&name))
+ source_weapon_template_probes(table,&name,event,a.facing as i32,&|node|weapon_actor_condition(node,a,b,round,&name),&|node|weapon_lock_condition(node,a))
 }
 /// These are mapped key candidates only. Weapon motion name is resolved
 /// from the equipped item, not inferred from a generic attack name.
@@ -4501,14 +4547,37 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   })).unwrap();
   let mut h=NativeKeyHistory::default();
   let event=h.press_event(9).unwrap();
-  let rows=source_weapon_template_probes(&table,"Test",&event,1,&|_|None).unwrap();
+  let rows=source_weapon_template_probes(&table,"Test",&event,1,&|_|None,&|_|None).unwrap();
   assert_eq!(rows.len(),1);
   assert_eq!(rows[0].direct_order,0);
   assert_eq!(rows[0].declarations.iter().map(|d|d.1).collect::<Vec<_>>(),vec![0,1,2,3]);
   assert_eq!(rows[0].declarations[1].2,None);
   assert!(rows[0].declarations[2].3&&rows[0].declarations[3].4);
   assert_eq!(rows[0].unresolved_templates,vec!["Missing".to_string()]);
-  assert!(source_weapon_template_probes(&table,"Missing",&event,1,&|_|None).is_none());
+  assert!(source_weapon_template_probes(&table,"Missing",&event,1,&|_|None,&|_|None).is_none());
+ }
+ #[test]fn weapon_locks_use_live_skeleton_and_verified_perk_ownership(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let mut h=NativeKeyHistory::default();
+  let event=h.press_event(9).unwrap();
+  let skeleton:WeaponXmlNode=serde_json::from_value(serde_json::json!({"tag":"Item","attrs":{"Type":"Skeleton","SubType":"Skeleton"},"children":[]})).unwrap();
+  let perk:WeaponXmlNode=serde_json::from_value(serde_json::json!({"tag":"Perk","attrs":{"Name":"PERK_DOUBLE_SWEEP"},"children":[]})).unwrap();
+  let unknown:WeaponXmlNode=serde_json::from_value(serde_json::json!({"tag":"Perk","attrs":{"Name":"UNVERIFIED","Not":"1"},"children":[]})).unwrap();
+  assert_eq!(weapon_lock_condition(&skeleton,&a),None);
+  assert_eq!(weapon_lock_condition(&perk,&a),Some(false));
+  a.source_skeleton_compatible=Some(true);
+  a.source_move_perks.push("PERK_DOUBLE_SWEEP".into());
+  assert_eq!(weapon_lock_condition(&skeleton,&a),Some(true));
+  assert_eq!(weapon_lock_condition(&perk,&a),Some(true));
+  assert_eq!(weapon_key_condition_probe(&unknown,&event,1,&|n|weapon_lock_condition(n,&a)),None);
+  let locks:WeaponXmlNode=serde_json::from_value(serde_json::json!({"tag":"Locks","attrs":{},"children":[
+   {"tag":"Item","attrs":{"Type":"Skeleton","SubType":"Skeleton"},"children":[]},
+   {"tag":"Perk","attrs":{"Name":"PERK_DOUBLE_SWEEP"},"children":[]}
+  ]})).unwrap();
+  assert_eq!(weapon_key_condition_probe(&locks,&event,1,&|n|weapon_lock_condition(n,&a)),Some(true));
+  a.source_skeleton_compatible=Some(false);
+  assert_eq!(weapon_key_condition_probe(&locks,&event,1,&|n|weapon_lock_condition(n,&a)),Some(false));
  }
  #[test]fn weapon_actor_probe_preserves_unknown_and_round_negation(){
   use crate::original_key_buffer::NativeKeyHistory;
