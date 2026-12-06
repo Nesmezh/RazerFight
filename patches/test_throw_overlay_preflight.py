@@ -139,10 +139,13 @@ for marker in (
     "fn seven_ordinary_kicks_physical_selector_and_transition_coverage()",
     "RF_JOYSTICK_COVERAGE",
     "for (group,pending) in groups.maxima.iter().zip(pending_max)",
-    "if group.first().is_none_or(|(_,priority)|*priority<=pending){return None}",
+    "fn source_joint_attack_partitions_with_down_bounds(",
+    "source_down_kick_bounds(&evaluated)",
     "let [animated,side]=source_mapped_weapon_partitions(rows)?;",
 ):
     assert projected.count(marker)==1,(marker,projected.count(marker))
+# One local guard and one global guard are intentionally retained.
+assert projected.count("if group.first().is_none_or(|(_,priority)|*priority<=pending){return None}")==2
 # Scope repeated markers to the specific integration test rather than
 # failing whenever another attack family exercises the same runtime API.
 for start,end,extra in (
