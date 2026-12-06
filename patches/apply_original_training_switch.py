@@ -271,6 +271,9 @@ def special_projectile_handoff(s):
   f.actors[i].enchants.iter().find(|p|p.id==id&&ready_boss(p,&f.actors[i],&f.actors[other])&&
    (!matches!(p.id.as_str(),"PERK_ASSISTANTS"|"PERK_ASSISTANT_TITAN")||crate::boss191::can_summon(f,i))).cloned()
  }else if boss{""")
+ # Input stop blocks only the controlled actor, after passive timer updates.
+ s=rep(s,"crate::mythic_extra::observe_charge(a);if a.hp<=0.",
+       "crate::mythic_extra::observe_charge(a);if i==0&&!c.native_physical_commands_allowed(){continue}if a.hp<=0.")
  s=rep(s,"let normal=cast&&can_cast(a)&&a.charge>=360;",
        "let normal=selected_boss.is_none()&&cast&&can_cast(a)&&a.charge>=360;")
  s=rep(s,"let ranged=throw&&a.ranged&&a.ammo>0;",
@@ -4107,7 +4110,7 @@ def horizontal_dash_core(s):
  s=rep(s,"let ga=","let mut paired_throw_started=false;c.native_special_tie_choice=None;c.resolve_fixed_tick_projectiles(a.facing);c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga=")
  # A physical throw may not preempt a strictly higher resolved XML attack.
  s=rep(s,"let ga=std::mem::take(&mut c.grab)&&ai::can_grab(a,b);",
-       "let ga=std::mem::take(&mut c.grab)&&ai::can_grab(a,b)&&(home||!source_physical_throw_preempted(&mut c,a,b,&lib,!ff.boss191.kibo_input_held));")
+       "let ga=std::mem::take(&mut c.grab)&&c.native_physical_commands_allowed()&&ai::can_grab(a,b)&&(home||!source_physical_throw_preempted(&mut c,a,b,&lib,!ff.boss191.kibo_input_held));")
  # The complete throw overlay reports actual pair admission. A rejected
  # pair must not suppress the ordinary selector; a started pair owns the tick.
  s=rep(s,"let _=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);",
@@ -4122,7 +4125,7 @@ def horizontal_dash_core(s):
  s=rep(s,"let kibo_cast=kibo_pressed&&","let kibo_requested=kibo_pressed&&")
  s=rep(s,"&&grab.is_none();","&&!paired_throw_started;")
  s=rep(s,'if kibo_cast{if let Some(p)=a.enchants.iter().find(|e|e.id=="PERK_ABILITY_KIBO_THOUSANDS_CUT"){a.status.extra.boss_wait.insert(p.id.clone(),crate::boss::cooldown(p));a.cooldown=60;crate::boss191::start_kibo(a);}}',
-       'let kibo_cast=kibo_requested&&(home||!source_special_preempted(&mut c,a,b,&lib,"KiboAbilityStartPlayer",false))&&source_try_kibo(a,b);')
+       'let kibo_cast=kibo_requested&&c.native_physical_commands_allowed()&&source_kibo_ready(a,b)&&(home||!source_special_preempted(&mut c,a,b,&lib,"KiboAbilityStartPlayer",false))&&source_try_kibo(a,b);')
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
@@ -5722,6 +5725,7 @@ fn source_consume_special_attack_batch(c:&mut Controls,live:bool){
  // An admitted pair or boss action owns the entire fixed-tick batch.
  // Do not let special::tick or a held legacy super replay a loser.
  c.magic=false;c.ranged=false;c.super_attack=false;c.double=false;
+ c.grab=false;c.grab_direction=None;c.roll_tap=None;c.wall_tap=None;c.native_stick_gesture=None;
 }
 /// Block the compatibility action, not movement or special controls.
 fn source_owned_legacy_attack(c:&Controls,desired:Move)->bool{
@@ -6603,6 +6607,10 @@ fn source_joint_projectile_maxima(
 /// native melee priority and physical ownership.
 fn player_control_with_pending_projectiles(c:&mut Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library)->Move{
  let mut pending=source_take_projectile_requests(c);
+ if !c.native_physical_commands_allowed(){
+  source_consume_special_attack_batch(c,false);
+  return Move::Idle
+ }
  let mut range=crate::original_key_buffer::native_unity_integer_range;
  let live=round==Some(true);
  #[cfg(not(test))]
@@ -6619,6 +6627,14 @@ fn player_control_with_pending_projectiles(c:&mut Controls,a:&Actor,b:&Actor,rou
  }
  source_restore_projectile_requests(c,pending);
  action
+}
+/// No lower-priority or unresolved compatibility request can survive
+/// a consumed maximum. Authorize only the selected mapped projectile.
+fn source_selected_projectile_requests(combined:bool,winner:SourceJointAttack,mapped:bool)->(bool,bool){
+ if combined&&mapped{
+  if let SourceJointAttack::Projectile(slot,_,_)=winner{return (slot==0,slot==1)}
+ }
+ (false,false)
 }
 fn source_take_projectile_requests(c:&mut Controls)->(bool,bool){
  (std::mem::take(&mut c.magic),std::mem::take(&mut c.ranged))
@@ -6653,7 +6669,11 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  // Home's native RoundStage mapping remains unverified (None).
  // Gate new player commands before either native candidates or the old
  // held-button fallback. Existing animation/physics continue separately.
- if !c.native_physical_commands_allowed(){return Move::Idle}
+ if !c.native_physical_commands_allowed(){
+  *pending=(false,false);
+  source_consume_special_attack_batch(c,false);
+  return Move::Idle
+ }
  c.resolve_fixed_tick_stick_gesture(a.facing,a.armor_id=="BODY_GATEKEEPER");
  // Preserve each event's candidate set separately, including unresolved
  // context, instead of selecting among incomplete competing move families.
@@ -6690,6 +6710,10 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
   return Move::Idle
  }
  if let Some(group)=group{
+  // A resolved melee group must not pass an unmerged projectile request
+  // to a second independent dispatcher. Only an explicitly selected row
+  // may restore a projectile below.
+  *pending=(false,false);
   // A resolved group owns its result even when empty, tied without RNG,
   // or rejected by final runtime admission. Never retry a lower family.
   let chosen=if let Some(row)=forced{
@@ -6700,9 +6724,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
   }else{source_choose_resolved_attack(&group,range)};
   let Some((i,winner))=chosen else{return Move::Idle};
   let action=source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner);
-  if combined&&c.native_selected_projectile.is_some(){
-   if let SourceJointAttack::Projectile(slot,_,_)=winner{*pending=(slot==0,slot==1);}
-  }
+  *pending=source_selected_projectile_requests(combined,winner,c.native_selected_projectile.is_some());
   if action!=Move::Idle{c.native_selected_attack_priority=group.first().map(|(_,priority)|*priority);}
   return action;
  }
@@ -7692,6 +7714,16 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert!(index[slot].contains(&(name,order)),"missing authored projectile declaration {name}");
   }
  }
+ #[test]fn resolved_winner_authorizes_only_exact_projectile_request(){
+  let magic=SourceJointAttack::Projectile(0,"FireballPlayer",1006);
+  let ranged=SourceJointAttack::Projectile(1,"RangedShurikenPlayer",969);
+  let melee=SourceJointAttack::Mapped(Move::Punch,17);
+  assert_eq!(source_selected_projectile_requests(true,magic,true),(true,false));
+  assert_eq!(source_selected_projectile_requests(true,ranged,true),(false,true));
+  assert_eq!(source_selected_projectile_requests(true,magic,false),(false,false));
+  assert_eq!(source_selected_projectile_requests(false,magic,true),(false,false));
+  assert_eq!(source_selected_projectile_requests(true,melee,true),(false,false));
+ }
  #[test]fn pending_projectile_requests_do_not_disable_native_melee_ownership(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
   let mut c=Controls::default();
@@ -7718,7 +7750,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let mut c=Controls::default();
   let edge=|key,kind|KeyEvent{key,kind,snapshot:Snapshot::default()};
   c.punch=true;c.kick=true;c.double=true;
-  c.magic=true;c.ranged=true;c.super_attack=true;
+  c.magic=true;c.ranged=true;c.super_attack=true;c.grab=true;c.grab_direction=Some(Move::Forward);c.roll_tap=Some(Move::Roll);
   c.native_punch_sequence=Some(PunchSequence::Double);
   c.native_directional_attack=Some(Move::Heavy);
   c.native_selected_ordinary_attack=Some(Move::Heavy);
@@ -7734,7 +7766,8 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert!(c.native_physical_batch.is_empty()&&c.native_advanced_candidates.is_empty()&&c.native_weapon_priority_candidates.is_empty());
   assert!(c.native_directional_attack.is_none()&&c.native_selected_ordinary_attack.is_none()&&c.native_selected_attack_entry.is_none());
   assert!(c.native_punch_sequence.is_none()&&!c.double);
-  assert!(!c.magic&&!c.ranged&&!c.super_attack);
+  assert!(!c.magic&&!c.ranged&&!c.super_attack&&!c.grab);
+  assert!(c.grab_direction.is_none()&&c.roll_tap.is_none());
   assert_eq!(source_take_projectile_requests(&mut c),(false,false));
   // Legacy double without a native sequence must also be consumed.
   c.double=true;
