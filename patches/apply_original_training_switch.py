@@ -3957,13 +3957,17 @@ def wall_intervals_throw(s):
 def horizontal_dash_core(s):
  # The existing ga/gb arbitration is earlier than the general player
  # selector. Resolve throw Keys here, before ga consumes the request.
- s=rep(s,"let ga=","c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga=")
+ s=rep(s,"let ga=","let mut paired_throw_started=false;c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga=")
+ # The complete throw overlay reports actual pair admission. A rejected
+ # pair must not suppress the ordinary selector; a started pair owns the tick.
+ s=rep(s,"let _=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);",
+       "paired_throw_started=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);")
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
  "let desired=player_control_action(c,a,None,None,lib);\n // Consume the lower-diagonal tap")
  s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
- "let pa=if kibo_cast{c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();c.native_directional_attack=None;c.native_selected_ordinary_attack=None;c.native_selected_attack_entry=None;Move::Idle}else{player_control_action(&mut c,a,Some(&*b),if home{None}else{Some(true)},&lib)};")
+ "let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,!home);Move::Idle}else{player_control_action(&mut c,a,Some(&*b),if home{None}else{Some(true)},&lib)};")
  return s+r'''
 /// Bind the recovered advanced Keys interpreter to actual actor state.
  /// The caller must pass explicit ownership and the verified source
@@ -5526,6 +5530,27 @@ fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool,mixed_res
   }
  }
 }
+/// The earlier paired throw / Kibo dispatcher has already admitted a
+/// special move. Consume its physical batch once, without a second
+/// selector or RNG draw. Preserve release order and the actual key history.
+fn source_consume_special_attack_batch(c:&mut Controls,live:bool){
+ if !live{c.native_owned_attack_holds=[false;2];}
+ for event in c.native_advanced_events.take_main(){
+  if !live||!matches!(event.edge.key,9|10){continue}
+  match event.route.code{
+   2 if !event.route.event_flag=>source_owned_attack_edge(&mut c.native_owned_attack_holds,event.edge.key,true,true),
+   3=>source_owned_attack_edge(&mut c.native_owned_attack_holds,event.edge.key,false,false),
+   _=>{},
+  }
+ }
+ c.native_physical_batch.clear();
+ c.native_advanced_candidates.clear();
+ c.native_weapon_priority_candidates.clear();
+ c.native_directional_attack=None;
+ if c.native_punch_sequence.take().is_some(){c.double=false;}
+ c.native_selected_ordinary_attack=None;
+ c.native_selected_attack_entry=None;
+}
 /// Block the compatibility action, not movement or special controls.
 fn source_owned_legacy_attack(c:&Controls,desired:Move)->bool{
  if c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
@@ -6978,6 +7003,33 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   c.double=false;
   c.native_weapon_priority_candidates.pop();
   assert!(!source_mixed_attack_conflict(&c));
+ }
+ #[test]fn admitted_special_consumes_physical_press_and_release_without_legacy_replay(){
+  use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot,PunchSequence};
+  let mut c=Controls::default();
+  let edge=|key,kind|KeyEvent{key,kind,snapshot:Snapshot::default()};
+  c.punch=true;c.kick=true;c.double=true;
+  c.native_punch_sequence=Some(PunchSequence::Double);
+  c.native_directional_attack=Some(Move::Heavy);
+  c.native_selected_ordinary_attack=Some(Move::Heavy);
+  c.native_selected_attack_entry=Some((Move::Heavy,None));
+  c.native_advanced_events.push(edge(9,KeyEventKind::Pressed));
+  c.native_advanced_events.push(edge(10,KeyEventKind::Pressed));
+  c.native_advanced_events.push(edge(10,KeyEventKind::Released));
+  source_consume_special_attack_batch(&mut c,true);
+  assert_eq!(c.native_owned_attack_holds,[true,false]);
+  assert!(source_owned_legacy_attack(&c,Move::Punch));
+  assert!(!source_owned_legacy_attack(&c,Move::Kick));
+  assert!(c.native_advanced_events.is_empty());
+  assert!(c.native_physical_batch.is_empty()&&c.native_advanced_candidates.is_empty()&&c.native_weapon_priority_candidates.is_empty());
+  assert!(c.native_directional_attack.is_none()&&c.native_selected_ordinary_attack.is_none()&&c.native_selected_attack_entry.is_none());
+  assert!(c.native_punch_sequence.is_none()&&!c.double);
+  source_consume_special_attack_batch(&mut c,true);
+  assert_eq!(c.native_owned_attack_holds,[true,false]);
+  c.native_advanced_events.push(edge(9,KeyEventKind::Released));
+  source_consume_special_attack_batch(&mut c,true);
+  assert_eq!(c.native_owned_attack_holds,[false,false]);
+  assert!(!source_owned_legacy_attack(&c,Move::Punch));
  }
  #[test]fn native_owned_press_cannot_replay_legacy_attack_on_later_ticks(){
   let mut c=Controls::default();
