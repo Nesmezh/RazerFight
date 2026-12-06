@@ -1926,7 +1926,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -2157,6 +2157,7 @@ impl Controls{
  pub(crate) fn initialize_native_actor_input(&mut self){
   self.native_input_gate=Some(crate::original_key_buffer::NativePhysicalInputGate::new_actor());
   self.native_fight_start_sent=false;
+  self.native_owned_attack_holds=[false;2];
   self.host_round_capture_ended=false;
   self.host_round_capture_suspended=false;
  }
@@ -2210,6 +2211,7 @@ impl Controls{
   self.ranged=false;self.magic=false;self.double=false;self.super_attack=false;
   self.roll_tap=None;self.wall_tap=None;self.native_stick_gesture=None;self.native_punch_sequence=None;
   self.native_directional_attack=None;
+  self.native_owned_attack_holds=[false;2];
  }
  fn clear_host_selector_snapshots(&mut self){
   self.native_advanced_events.clear();
@@ -5017,6 +5019,34 @@ fn source_ordinary_owns_legacy_fallback(c:&Controls,a:&Actor)->bool{
  matches!(event.key,9|10)&&!rows.is_empty()&&source_mapped_weapon_maxima(rows).is_some()&&
   source_advanced_maxima(&c.native_advanced_candidates).is_some()
 }
+/// Ownership lasts only for the physical press that the original
+/// selector fully resolved. Release or a new unresolved press drops it.
+/// The two buttons have independent state; no render-time repeat.
+fn source_owned_attack_edge(holds:&mut [bool;2],key:u8,pressed:bool,resolved:bool){
+ if matches!(key,9|10){holds[(key-9) as usize]=pressed&&resolved;}
+}
+fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool){
+ if !live||a.weapon.armed(){c.native_owned_attack_holds=[false;2];return}
+ let owner=if source_ordinary_owns_legacy_fallback(c,a){
+  c.native_weapon_priority_candidates.first().map(|(event,_,_)|event.key)
+ }else{None};
+ for event in &c.native_physical_batch{
+  if !matches!(event.edge.key,9|10){continue}
+  match event.route.code{
+   2 if !event.route.event_flag=>source_owned_attack_edge(&mut c.native_owned_attack_holds,event.edge.key,true,owner==Some(event.edge.key)),
+   3=>source_owned_attack_edge(&mut c.native_owned_attack_holds,event.edge.key,false,false),
+   _=>{},
+  }
+ }
+}
+/// Block the compatibility action, not movement or special controls.
+fn source_owned_legacy_attack(c:&Controls,desired:Move)->bool{
+ if c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
+  (c.double&&c.native_punch_sequence.is_none()){return false}
+ let punch=source_ordinary_attack_names(9).iter().any(|(m,_)|*m==desired)||desired==Move::Super;
+ let kick=source_ordinary_attack_names(10).iter().any(|(m,_)|*m==desired)||desired==Move::LowKick;
+ (punch&&c.native_owned_attack_holds[0])||(kick&&c.native_owned_attack_holds[1])
+}
 fn source_live_ordinary_attack(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  // The physical press is authoritative even when a diagonal tap has
  // no legacy host projection or was released before the fixed tick.
@@ -5373,6 +5403,8 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  // Preserve each event's candidate set separately, including unresolved
  // context, instead of selecting among incomplete competing move families.
  refresh_player_advanced_candidates(c,a,b,round_is_fight,Some(lib));
+ let live=b.is_some()&&round_is_fight==Some(true);
+ source_update_owned_attack_holds(c,a,live);
  // Preserve the existing isolated no-opponent probe used by the
  // ordinary-entry tests; live combat has an actual opponent and must
  // evaluate all five contenders before admitting the migrated moves.
@@ -5409,7 +5441,7 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
   return Move::Idle
  }
  if let Some(action)=source_live_ordinary_attack(c,a,lib){return action}
- if b.is_some()&&round_is_fight==Some(true)&&source_ordinary_owns_legacy_fallback(c,a){return Move::Idle}
+ if live&&(source_ordinary_owns_legacy_fallback(c,a)||source_owned_legacy_attack(c,desired)){return Move::Idle}
  if let Some(action)=source_live_mapped_weapon_action(c,a,desired){return action}
  let tap=c.wall_tap.take();
  if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged{
@@ -6130,6 +6162,77 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(source_axe_transition_shift(&table,&a),Some(Some(-2)));
   table.moves.get_mut("AxeKick").unwrap()[0].transitions=None;
   assert_eq!(source_axe_transition_shift(&table,&a),None);
+ }
+ #[test]fn native_owned_press_cannot_replay_legacy_attack_on_later_ticks(){
+  let mut c=Controls::default();
+  source_owned_attack_edge(&mut c.native_owned_attack_holds,10,true,true);
+  c.kick=true;
+  assert!(source_owned_legacy_attack(&c,Move::Kick));
+  assert!(source_owned_legacy_attack(&c,Move::HighKick));
+  assert!(!source_owned_legacy_attack(&c,Move::Punch));
+  assert!(!source_owned_legacy_attack(&c,Move::Forward));
+  // A new physical key can be processed while the first stays held.
+  source_owned_attack_edge(&mut c.native_owned_attack_holds,9,true,true);
+  assert!(source_owned_legacy_attack(&c,Move::Punch));
+  source_owned_attack_edge(&mut c.native_owned_attack_holds,10,false,false);
+  assert!(!source_owned_legacy_attack(&c,Move::Kick));
+  assert!(source_owned_legacy_attack(&c,Move::Punch));
+  source_owned_attack_edge(&mut c.native_owned_attack_holds,9,true,false);
+  assert!(!source_owned_legacy_attack(&c,Move::Punch));
+  source_owned_attack_edge(&mut c.native_owned_attack_holds,9,true,true);
+  c.double=true;
+  assert!(!source_owned_legacy_attack(&c,Move::Double),"explicit shortcut remains independent");
+  c.initialize_native_actor_input();
+  assert_eq!(c.native_owned_attack_holds,[false;2]);
+ }
+ #[test]fn original_axe_kick_transition_is_backflip_semi_uninterrupt_plus_one(){
+  let table=source_weapon_template_table();
+  let [row]=table.moves["AxeKick"].as_slice()else{panic!("ambiguous AxeKick row")};
+  let [container]=row.transitions.as_ref().unwrap().as_slice()else{panic!("missing transition container")};
+  let [transition]=container.children.as_slice()else{panic!("unexpected transition count")};
+  assert_eq!(transition.attrs.get("FrameShift").map(String::as_str),Some("1"));
+  let [conditions]=transition.children.as_slice()else{panic!("missing transition conditions")};
+  assert_eq!(conditions.children.iter().map(|n|(n.tag.as_str(),n.attrs.get("Name").map(String::as_str))).collect::<Vec<_>>(),
+   vec![("CurrentAnimation",Some("BackFlip")),("CurrentInterval",Some("SemiUninterrupt"))]);
+ }
+ #[test]fn axe_kick_shifted_native_entry_from_live_backflip_on_both_sides(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for sign in [1.,-1.]{
+   let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+   crate::equipment::equip(&mut a,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+   for _ in 0..3{
+    animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+   }
+   animate(&mut a,Move::BackFlip,&lib);
+   assert_eq!(a.anim.action,Move::BackFlip);
+   let mut verified=0;
+   for _ in 0..180{
+    if a.anim.action!=Move::BackFlip{break}
+    physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    if let Some(state)=physics::source_live_local_animation(&a){
+     if state.name=="BackFlip"&&state.semi_uninterrupt&&!state.uninterrupt{
+      assert_eq!(source_axe_transition_shift(source_weapon_template_table(),&a),Some(Some(1)));
+      if let Some(Some(_))=source_axe_entry(&a,&lib){
+       let old=physics::axe_kick_shift_source_frame(&a).unwrap();
+       let mut probe=a.clone();
+       animate_with_enemy_reaction(&mut probe,Move::AxeKick,&lib,None,true);
+       assert_eq!(probe.anim.action,Move::AxeKick);
+       assert_eq!(crate::combat_timing::axe_kick_clock_entry(&probe,&lib),Some((old+2) as usize));
+       physics::prepare_event_step(&mut probe,&lib);
+       assert_eq!(physics::native_event_index(&probe),Some(old+2));
+       verified+=1;
+      }
+     }
+    }
+    animate(&mut a,Move::Idle,&lib);
+   }
+   assert!(verified>0,"no verified BackFlip to AxeKick entry facing {sign}");
+  }
  }
  #[test]fn ordinary_regular_entry_rejects_direct_inherited_and_unknown_transitions(){
   let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
