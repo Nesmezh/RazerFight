@@ -2805,6 +2805,41 @@ emit("TEMPLATE_BLOCK_READER_SCOPE",{
     "unexpanded":[hex(k) for k in sorted(block_merge_frontier)],
     "condition_merge_verified":False,"lock_merge_verified":False,
     "event_merge_verified":False})
+# Locks are stored at descriptor +0x30 (0x33489fc), distinct from
+# Conditions +0x18. Find candidate consumers, not arbitrary 0x30 loads.
+# Limit to the movement, actor and candidate registration classes.
+lock_owners={"IADCIOMJMEI","HPDIKFPFIEI","GDLFKAADEPJ","NDABNAKKEFE"}
+lock_read_sites=[]
+for addr in starts:
+    if not any(cls.split(".")[0] in lock_owners for cls,_ in methods[addr]):continue
+    index=bisect.bisect_right(starts,addr)
+    if index==len(starts):continue
+    size=starts[index]-addr
+    if not 0<size<=16384 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    ops=list(cs.disasm(raw,addr))
+    for i,op in enumerate(ops):
+        if op.mnemonic!="ldr":continue
+        match=re.fullmatch(r"(x[0-9]+), \\[x[0-9]+, #0x78\\]",op.op_str)
+        if not match:continue
+        reg=match.group(1)
+        for k,follow in enumerate(ops[i+1:i+9],i+1):
+            if follow.mnemonic=="ldr" and re.fullmatch(r"x[0-9]+, \\["+reg+r", #0x30\\]",follow.op_str):
+                lock_read_sites.append((addr,op.address,follow.address))
+                emit("LOCK_DESCRIPTOR_READ_CANDIDATE",{"owner":hex(addr),"metadata":methods[addr],
+                     "descriptor_load":hex(op.address),"lock_load":hex(follow.address),
+                     "instructions":[f"{x.address:#x}: {x.mnemonic} {x.op_str}" for x in ops[max(0,i-5):k+17]]})
+                break
+            if follow.mnemonic in ("bl","blr","b","ret") or follow.op_str.startswith(reg+", "):
+                break
+for addr in sorted({a for a,_,_ in lock_read_sites}):
+    rec=body(addr)
+    if rec:emit("LOCK_DESCRIPTOR_CONSUMER",rec)
+emit("LOCK_DESCRIPTOR_SCOPE",{"owners":sorted(lock_owners),
+    "candidate_sites":len(lock_read_sites),"candidate_methods":len({a for a,_,_ in lock_read_sites}),
+    "descriptor_offset":"0x78","lock_offset":"0x30",
+    "registration_verified":False,"runtime_execution_verified":False})
 emit("TEMPLATE_MERGE_SCOPE",{"loader":hex(loader_start),"owners":sorted(merge_owner),
      "literal_methods":len(merge_hits),"template_seed_methods":[hex(a) for a in merge_seeds],
      "direct_edges":len(merge_edges),"merge_order_verified":False,
