@@ -277,7 +277,13 @@ assert projected.count("RF_PUNCH_TRANSITION_GAP")==1
 assert projected.count("source_live_mapped_weapon_action_at(c,a,lib,i,action,order,b,round_is_fight)")==1
 assert projected.count("fn source_armed_entry_with_context(")==1
 assert projected.count("fn transition_context_preserves_unknown_enemy_and_round_predicates()")==1
-assert projected.count("c.native_selected_attack_entry=Some((action,entry));")==3
+assert projected.count("c.native_selected_attack_entry=Some((action,entry));")==4
+down_entry=projected[projected.index("fn source_down_selected("):projected.index("fn source_titan_giant_sword(")]
+assert "let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else{return None};" in down_entry
+assert "source_ordinary_entry_for_order(a,&mut target,lib,name,clip,b,round,row.order)?" in down_entry
+assert down_entry.index("c.native_selected_attack_entry=Some((action,entry));")<down_entry.index("c.native_selected_ordinary_attack=Some(action);")
+assert "SourceJointAttack::Down(down)=>source_down_selected(c,a,b,round_is_fight,lib,down,true)" in projected
+assert "selected Down transition handoff" in projected
 perk_entry=projected[projected.index("fn source_player_other_advanced("):projected.index("fn source_player_sweep(")]
 assert "source_ordinary_entry_for_order(a,&mut target,lib,name,clip,b,round,row.order)?" in perk_entry
 assert "let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else{return None};" in perk_entry
