@@ -3748,7 +3748,7 @@ def wall_intervals_core(s):
  # another wall move after both locks. Ordinary actions are unchanged.
  s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some()||desired.ordinary_kick_name().is_some()||matches!(desired,Move::Sweep|Move::SourceLowKick|Move::DoubleSweep|Move::TitanLowKick|Move::SuckerKick)||desired.disciple_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
  s=rep(s,"}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}",
- r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a))||source_other_advanced_interruptible(a,desired)||(ordinary_selected&&source_ordinary_interruptible(a,desired,lib)))&&crate::combat_timing::may_change_free_move(a,desired){
+ r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a))||source_other_advanced_interruptible(a,desired)||(ordinary_selected&&(source_ordinary_interruptible(a,desired,lib)||source_armed_regular_interruptible(a,desired,lib))))&&crate::combat_timing::may_change_free_move(a,desired){
   if desired==Move::AxeKick&&ordinary_selected{
    if let Some(entry)=source_axe_entry(a,lib){
     a.anim.set(desired);
@@ -5423,10 +5423,28 @@ fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move)->Option<M
  crate::equipment::motion(a,action)?;
  Some(action)
 }
+/// Only authored regular weapon transitions may interrupt another attack.
+/// Special transition blocks (including inherited ones) are not treated
+/// as plain entry; preserve both source locks and exact clip identity.
+fn source_armed_regular_interruptible(a:&Actor,desired:Move,lib:&Library)->bool{
+ if !a.weapon.armed()||!a.anim.action.attack()||desired==a.anim.action||
+  !matches!(desired,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)||
+  a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return false}
+ let Some(state)=physics::source_live_local_animation(a)else{return false};
+ if state.uninterrupt||state.semi_uninterrupt||state.tags.contains(&"Physical"){return false}
+ if crate::equipment::resolve(a,desired)!=desired{return false}
+ let Some(name)=source_weapon_motion_name(a,desired)else{return false};
+ let mut target=a.clone();target.anim.set(desired);
+ let clip=target.clip();
+ source_ordinary_regular_target(source_weapon_template_table(),&name,clip)&&
+  lib.db.clips.contains_key(clip)&&physics::source_move(&target)==Some(name.as_str())&&
+  !physics::attacks(&target).is_empty()&&crate::combat_timing::window(&target,lib).is_some()&&
+  crate::original_regular_transition::spec(&name,clip).is_some()
+}
 /// Direct admission of an already selected equipped declaration, without
 /// re-running a separate per-family maximum or a legacy button projection.
-fn source_live_mapped_weapon_action_at(c:&Controls,a:&Actor,i:usize,action:Move,order:usize)->Option<Move>{
- if !a.weapon.armed()||!a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+fn source_live_mapped_weapon_action_at(c:&Controls,a:&Actor,lib:&Library,i:usize,action:Move,order:usize)->Option<Move>{
+ if !a.weapon.armed()||(!a.anim.action.free()&&!source_armed_regular_interruptible(a,action,lib))||a.hp<=0.||a.status.stun!=0||
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
   (c.double&&c.native_punch_sequence.is_none())||action==Move::Idle{return None}
@@ -5789,7 +5807,7 @@ fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_
  use crate::original_key_buffer::DownKickCandidate::*;
  let action=match winner{
    SourceJointAttack::Mapped(action,order)=>if a.weapon.armed(){
-    source_live_mapped_weapon_action_at(c,a,i,action,order)
+    source_live_mapped_weapon_action_at(c,a,lib,i,action,order)
    }else{source_live_ordinary_attack_at(c,a,lib,i,action,order)},
    SourceJointAttack::Perk(perk)=>source_player_other_advanced(c,a,lib,Some((i,perk))),
    SourceJointAttack::Down(DoubleSweep)=>source_player_double_sweep_selected(c,a,lib,true),
@@ -5799,7 +5817,8 @@ fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_
    SourceJointAttack::Down(SuckerKick)=>b.and_then(|enemy|source_player_sucker_kick(c,a,enemy,lib,true)),
   };
 
- if !a.weapon.armed()&&matches!(winner,SourceJointAttack::Mapped(_, _)){
+ // Existing one-tick authorization latch also carries exact equipped winners.
+ if matches!(winner,SourceJointAttack::Mapped(_, _)){
   c.native_selected_ordinary_attack=action;
  }
  action.unwrap_or(Move::Idle)
@@ -7194,9 +7213,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
   let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
   let catalog=crate::content::Content::load();
-  let item=catalog.items.iter().find(|i|i.kind=="Weapon"&&
+  let item=catalog.items.iter().find(|i|i.kind=="Weapon"&&i.id!="WPN_ITU_IPRAXHIM_MADE"&&
     i.attrs.get("SubType").is_some_and(|s|!s.is_empty()&&s!="TitanGiantSword")&&
-    crate::equipment::item(&i.id).is_some()).expect("original ordinary weapon");
+    crate::equipment::item(&i.id).is_some()).expect("original ordinary weapon distinct from Itu");
   for weapon in [item.id.as_str(),"WPN_ITU_IPRAXHIM_MADE"]{
    for sign in [1.,-1.]{
     let mut a=Actor::new(0.,sign,Weapon::Fists);
@@ -7243,6 +7262,59 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      }
     }
     println!("RF_ARMED_PUNCH_COVERAGE weapon={weapon} facing={sign} projected={projected:?} rng_started={chosen:?}");
+    // Observe real source intervals during a previous weapon attack.
+    // Probe each distinct lock/tag state once. A selected transition
+    // must reach the same clip and must not replay while held.
+    let mut chains=std::collections::BTreeSet::new();
+    let mut locked=0usize;
+    for seed in [Move::Punch,Move::Heavy,Move::Spin,Move::Upper,Move::Low,Move::Double]{
+     let mut actor=a.clone();animate(&mut actor,seed,&lib);
+     let mut states=Vec::new();let mut controls=Controls::default();
+     for _ in 0..120{
+      if actor.anim.action!=seed{break}
+      physics::prepare_event_step(&mut actor,&lib);
+      physics::advance(&mut actor,true,&lib);physics::capture(&mut actor,&lib);
+      if let Some(state)=physics::source_live_local_animation(&actor){
+       let context=(state.name,state.tags.clone(),state.semi_uninterrupt,state.uninterrupt);
+       if !states.contains(&context){
+        states.push(context);
+        let blocked=state.semi_uninterrupt||state.uninterrupt||state.tags.contains(&"Physical");
+        if blocked{
+         for desired in [Move::Punch,Move::Heavy,Move::Spin,Move::Upper,Move::Low,Move::Double,Move::Super]{
+          assert!(!source_armed_regular_interruptible(&actor,desired,&lib));
+         }
+         locked+=1;
+        }
+        for direction in 0u8..=8{
+         let mut history=NativeKeyHistory::default();
+         if direction!=0{history.press_event(snapshot_direction(direction,sign<0.));}
+         let Some(event)=history.press_event(9)else{continue};
+         controls.native_advanced_events.push(event);controls.punch=true;
+         let selected=player_control_action_with_rng(&mut controls,&actor,Some(&b),Some(true),&lib,
+          Some(&mut |lo,hi|Some(rng.range(lo,hi))));
+         if controls.native_selected_ordinary_attack==Some(selected)&&source_armed_regular_interruptible(&actor,selected,&lib){
+          assert!(!blocked);
+          let name=source_weapon_motion_name(&actor,selected).unwrap();
+          let mut probe=actor.clone();animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);
+          assert_eq!(probe.anim.action,selected,"armed chain {weapon} {seed:?} -> {selected:?}");
+          assert_eq!(physics::source_move(&probe),Some(name.as_str()));
+          chains.insert((format!("{seed:?}"),name));
+          let after=rng.state();
+          assert_ne!(player_control_action_with_rng(&mut controls,&probe,Some(&b),Some(true),&lib,
+           Some(&mut |lo,hi|Some(rng.range(lo,hi)))),selected,"held armed attack replay");
+          assert_eq!(rng.state(),after,"held armed RNG replay");
+         }
+         controls.punch=false;
+         if let Some(release)=history.release_event(9){controls.native_advanced_events.push(release);}
+         let _=player_control_action_with_rng(&mut controls,&actor,Some(&b),Some(true),&lib,
+          Some(&mut |lo,hi|Some(rng.range(lo,hi))));
+        }
+       }
+      }
+      animate(&mut actor,Move::Idle,&lib);
+     }
+    }
+    println!("RF_ARMED_CHAIN_COVERAGE weapon={weapon} facing={sign} locked={locked} chains={chains:?}");
    }
   }
  }

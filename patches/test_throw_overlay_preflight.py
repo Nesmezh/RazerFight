@@ -156,6 +156,9 @@ for start,end,extra in (
         assert block.count(marker)==1,(start,marker,block.count(marker))
 assert projected.count("fn armed_punch_physical_combo_coverage()")==1
 assert projected.count("RF_ARMED_PUNCH_COVERAGE")==1
+assert projected.count("fn source_armed_regular_interruptible(")==1
+assert projected.count("RF_ARMED_CHAIN_COVERAGE")==1
+assert projected.count("source_live_mapped_weapon_action_at(c,a,lib,i,action,order)")==1
 print("RF_ORDINARY_KICK_PHYSICAL_SELECTOR_PREFLIGHT_PASS")
 
 # itu_spin_core is not applied to the horizontal_dash_core fixture above.
