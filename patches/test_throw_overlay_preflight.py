@@ -141,7 +141,9 @@ for marker in (
     "if source_live_ordinary_attack(&c,&a,&lib)==Some(selected)",
     "animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);",
     "RF_JOYSTICK_COVERAGE",
-    "if maxima.first().is_none_or(|(_,priority)|*priority<=pending){return None}",
+    "for (group,pending) in groups.maxima.iter().zip(pending_max)",
+    "if group.first().is_none_or(|(_,priority)|*priority<=pending){return None}",
+    "let [animated,side]=source_mapped_weapon_partitions(rows)?;",
 ):
     assert projected.count(marker)==1,(marker,projected.count(marker))
 print("RF_ORDINARY_KICK_PHYSICAL_SELECTOR_PREFLIGHT_PASS")
