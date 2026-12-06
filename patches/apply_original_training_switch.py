@@ -5698,6 +5698,20 @@ fn source_mixed_attack_conflict(c:&Controls)->bool{
  }
  keys[0]&&keys[1]
 }
+/// Two or more active presses of one attack button can carry different
+/// direction/sequence snapshots. An unresolved batch is not permission
+/// to reinterpret its final held state as a new compatibility attack.
+/// A single effective event (all other events proven inert) keeps its
+/// existing compatibility path; resolved native groups never use this guard.
+fn source_repeated_attack_conflict(c:&Controls,facing:i32)->bool{
+ if c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
+  (c.double&&c.native_punch_sequence.is_none()){return false}
+ let mut count=[0usize;2];
+ for (event,_,_) in &c.native_weapon_priority_candidates{
+  if matches!(event.key,9|10){count[(event.key-9) as usize]+=1;}
+ }
+ count.iter().any(|&n|n>1)&&source_effective_attack_index(c,facing).is_none()
+}
 /// A known NoAnimation declaration occupies a separate native partition.
 /// Until that partition has an executor, never downgrade it into the
 /// compatibility animated selector. Explicitly rejected rows do not own
@@ -6872,7 +6886,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
   }
  }
  let forced=c.native_special_tie_choice.take();
- let mixed_conflict=live&&group.is_none()&&(forced.is_some()||source_mixed_attack_conflict(c)||source_side_partition_conflict(c));
+ let mixed_conflict=live&&group.is_none()&&(forced.is_some()||source_mixed_attack_conflict(c)||source_repeated_attack_conflict(c,a.facing as i32)||source_side_partition_conflict(c));
  // An unresolved mixed press or independent side partition is consumed
  // without inventing an animated winner or replaying held host input.
  source_update_owned_attack_holds(c,a,live,group.is_some()||mixed_conflict);
@@ -7801,6 +7815,38 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   c.double=false;
   c.native_weapon_priority_candidates.pop();
   assert!(!source_mixed_attack_conflict(&c));
+ }
+ #[test]fn unresolved_repeated_attack_batch_cannot_replay_held_button(){
+  use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
+  for key in [9u8,10]{
+   for facing in [1.,-1.]{
+    let actor=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
+    let mut c=Controls::default();
+    for i in 0..12{
+     let event=KeyEvent{kind:KeyEventKind::Pressed,key,snapshot:Snapshot{held:vec![if i%2==0{3}else{7}],recent:vec![key],..Default::default()}};
+     c.native_advanced_events.push(event.clone());
+     c.native_advanced_candidates.push((event.clone(),None));
+     c.native_weapon_priority_candidates.push((event.clone(),vec![],rank_weapon_candidate_rows(&[])));
+     if i<11{c.native_advanced_events.push(KeyEvent{kind:KeyEventKind::Released,..event});}
+    }
+    c.native_physical_batch=c.native_advanced_events.take_main();
+    c.punch=key==9;c.kick=key==10;
+    assert!(!source_mixed_attack_conflict(&c));
+    assert!(source_repeated_attack_conflict(&c,facing as i32));
+    source_update_owned_attack_holds(&mut c,&actor,true,true);
+    assert!(c.native_owned_attack_holds[(key-9) as usize]);
+    assert!(source_owned_legacy_attack(&c,if key==9{Move::Punch}else{Move::Kick}));
+    c.native_weapon_priority_candidates.clear();c.native_advanced_candidates.clear();
+    c.native_physical_batch.clear();
+    source_update_owned_attack_holds(&mut c,&actor,true,false);
+    assert!(c.native_owned_attack_holds[(key-9) as usize]);
+    c.native_advanced_events.push(KeyEvent{kind:KeyEventKind::Released,key,snapshot:Snapshot::default()});
+    c.native_physical_batch=c.native_advanced_events.take_main();
+    source_update_owned_attack_holds(&mut c,&actor,true,false);
+    assert_eq!(c.native_owned_attack_holds,[false,false]);
+    assert!(!source_repeated_attack_conflict(&c,facing as i32));
+   }
+  }
  }
  #[test]fn two_early_specials_share_ordinary_maximum_and_event_order(){
   let ordinary=SourceJointAttack::Mapped(Move::Punch,17);

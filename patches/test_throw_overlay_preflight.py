@@ -154,7 +154,9 @@ projectile=projected[projectile_start:projectile_end]
 assert projectile.index("source_take_projectile_requests(c)")<projectile.index("source_consume_special_attack_batch(c,false);")<projectile.index("player_control_action_with_projectiles(c,a,Some(b),round,lib,")<projectile.index("source_restore_projectile_requests(c,pending)")
 joint_start=projected.index("fn player_control_action_with_projectiles(")
 joint=projected[joint_start:]
-assert joint.index("source_joint_projectile_maxima(rows,")<joint.index("source_choose_resolved_attack(&group,range)")<joint.index("source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner)")
+assert joint.index("source_joint_projectile_maxima(rows,")<joint.index("source_choose_live_attack(c,&group,&side,range)")<joint.index("source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner)")
+assert "source_repeated_attack_conflict(c,a.facing as i32)" in joint
+assert projected.count("fn unresolved_repeated_attack_batch_cannot_replay_held_button()")==1
 assert projected.count("fn joint_projectile_and_melee_share_one_ordered_maximum_and_rng()")==1
 assert projected.count("fn projectile_winner_preserves_exact_row_and_rejects_unresolved_maximum()")==1
 assert "c.native_selected_projectile=source_projectile_selection(a,slot==0,name,order,lib);" in projected
