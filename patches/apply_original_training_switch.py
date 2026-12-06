@@ -4107,7 +4107,7 @@ def horizontal_dash_core(s):
  s=rep(s,"let ga=","let mut paired_throw_started=false;c.native_special_tie_choice=None;c.resolve_fixed_tick_projectiles(a.facing);c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga=")
  # A physical throw may not preempt a strictly higher resolved XML attack.
  s=rep(s,"let ga=std::mem::take(&mut c.grab)&&ai::can_grab(a,b);",
-       "let ga=std::mem::take(&mut c.grab)&&ai::can_grab(a,b)&&(home||!source_physical_throw_preempted(&mut c,a,b,&lib));")
+       "let ga=std::mem::take(&mut c.grab)&&ai::can_grab(a,b)&&(home||!source_physical_throw_preempted(&mut c,a,b,&lib,!ff.boss191.kibo_input_held));")
  # The complete throw overlay reports actual pair admission. A rejected
  # pair must not suppress the ordinary selector; a started pair owns the tick.
  s=rep(s,"let _=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);",
@@ -4122,7 +4122,7 @@ def horizontal_dash_core(s):
  s=rep(s,"let kibo_cast=kibo_pressed&&","let kibo_requested=kibo_pressed&&")
  s=rep(s,"&&grab.is_none();","&&!paired_throw_started;")
  s=rep(s,'if kibo_cast{if let Some(p)=a.enchants.iter().find(|e|e.id=="PERK_ABILITY_KIBO_THOUSANDS_CUT"){a.status.extra.boss_wait.insert(p.id.clone(),crate::boss::cooldown(p));a.cooldown=60;crate::boss191::start_kibo(a);}}',
-       'let kibo_cast=kibo_requested&&(home||!source_special_preempted(&mut c,a,b,&lib,"KiboAbilityStartPlayer"))&&source_try_kibo(a,b);')
+       'let kibo_cast=kibo_requested&&(home||!source_special_preempted(&mut c,a,b,&lib,"KiboAbilityStartPlayer",false))&&source_try_kibo(a,b);')
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
@@ -6259,10 +6259,10 @@ fn source_choose_resolved_attack(group:&[((usize,SourceJointAttack),i32)],
 /// Compare the exact selected pair against a resolved higher animated
 /// maximum before either fighter is mutated. No extra RNG draw; the
 /// later joint selector still owns the original physical batch.
-fn source_physical_throw_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Library)->bool{
+fn source_physical_throw_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Library,kibo_edge:bool)->bool{
  if c.native_advanced_events.throw_direction(a.facing).is_none(){return false}
  let Some(pair)=crate::original_throw_controller::select(a,b,c.grab_direction,true,1)else{return false};
- source_special_preempted(c,a,b,lib,pair.attacker_name)
+ source_special_preempted(c,a,b,lib,pair.attacker_name,kibo_edge)
 }
 fn source_special_has_higher_maximum(priority:i32,group:Option<&[((usize,SourceJointAttack),i32)]>)->bool{
  group.and_then(|rows|rows.first()).is_some_and(|(_,other)|*other>priority)
@@ -6298,16 +6298,35 @@ fn source_choose_early_special_tie(mut group:Vec<((usize,SourceJointAttack),i32)
  });
  source_choose_resolved_attack(&group,Some(range)).map(|winner|(winner,priority))
 }
+fn source_merge_two_early_specials(mut group:Vec<((usize,SourceJointAttack),i32)>,
+ specials:[((usize,usize),i32);2],melee_events:&[usize])->Option<Vec<((usize,SourceJointAttack),i32)>>{
+ for ((event,order),priority) in specials{
+  if group.iter().any(|((_,candidate),_)|source_joint_special_order(*candidate)==Some(order)){return None}
+  group.push(((event,SourceJointAttack::EarlySpecial(order)),priority));
+ }
+ let maximum=group.iter().map(|(_,priority)|*priority).max()?;
+ group.retain(|(_,priority)|*priority==maximum);
+ group.sort_by_key(|((index,candidate),_)|{
+  let physical=match candidate{
+   SourceJointAttack::EarlySpecial(_)|SourceJointAttack::Projectile(_,_,_)=>Some(*index),
+   _=>melee_events.get(*index).copied(),
+  };
+  (physical.unwrap_or(usize::MAX),source_joint_special_order(*candidate).unwrap_or(usize::MAX))
+ });
+ Some(group)
+}
 fn source_live_early_tie_rng_ready()->bool{
  #[cfg(not(test))]
  {crate::original_key_buffer::ensure_native_unity_rng()}
  #[cfg(test)]
  {crate::original_key_buffer::native_unity_rng_state().is_some()}
 }
-fn source_special_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Library,name:&str)->bool{
+fn source_special_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Library,name:&str,kibo_edge:bool)->bool{
  if !c.native_physical_commands_allowed(){return false}
- // A previous exact tie already owns this tick. Never draw twice.
- if c.native_special_tie_choice.is_some(){return true}
+ // A previous selection may authorize only the identical early row.
+ if let Some(((_,winner),_))=c.native_special_tie_choice{
+  return !matches!(winner,SourceJointAttack::EarlySpecial(order) if source_weapon_template_table().moves.get(name).is_some_and(|rows|rows.iter().any(|row|row.order==order)))
+ }
  let Some((_,priority))=source_named_move_priority(name)else{return false};
  // Snapshot only the queued physical events, not held host shortcuts.
  // Reuse registration cache; never drain or rewrite the real key queue.
@@ -6325,8 +6344,27 @@ fn source_special_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Library,name:
    .filter(|(_,e)|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10)).map(|(i,_)|i).collect();
   group=base.and_then(|rows|source_joint_projectile_maxima(rows,[magic.as_ref(),ranged.as_ref()],pending,&melee_events));
  }
+ // A fresh admitted Kibo chord can compete with the exact throw row.
+ // Resolve both before either animation or cooldown is changed.
+ if name!="KiboAbilityStartPlayer"&&kibo_edge&&c.punch&&c.up&&source_kibo_ready(a,b){
+  if let (Some((_,kp)),Some(base))=(source_named_move_priority("KiboAbilityStartPlayer"),group.as_ref()){
+   if let (Some(pair),Some(kibo))=(source_early_special_row(&probe,a,b,lib,name,priority),source_early_special_row(&probe,a,b,lib,"KiboAbilityStartPlayer",kp)){
+    let events:Vec<_>=probe.native_physical_batch.iter().enumerate()
+     .filter(|(_,e)|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10)).map(|(i,_)|i).collect();
+    if let Some(maxima)=source_merge_two_early_specials(base.clone(),[(pair,priority),(kibo,kp)],&events){
+     let mut range=crate::original_key_buffer::native_unity_integer_range;
+     let chosen=if maxima.len()==1{source_choose_resolved_attack(&maxima,None)}else if source_live_early_tie_rng_ready(){source_choose_resolved_attack(&maxima,Some(&mut range))}else{None};
+     if let Some(winner)=chosen{
+      c.native_special_tie_choice=Some((winner,maxima[0].1));
+      c.source_lock_registry=probe.source_lock_registry.take();
+      return winner.1!=SourceJointAttack::EarlySpecial(pair.1)
+     }
+    }
+   }
+  }
+ }
  let higher=source_special_has_higher_maximum(priority,group.as_deref());
- // Do not guess the ordering of two simultaneous early special routes.
+ // Do not guess the ordering of unresolved simultaneous early special routes.
  let multiple_early=c.punch&&c.up&&probe.native_physical_batch.iter().any(|event|
   event.route.code==2&&!event.route.event_flag&&crate::original_key_buffer::source_throw_key_gate(&event.edge,a.facing as i32));
  if !higher&&!multiple_early&&group.as_ref().and_then(|rows|rows.first()).is_some_and(|(_,p)|*p==priority){
@@ -6344,9 +6382,13 @@ fn source_special_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Library,name:
 }
 /// The early compatibility chord and late boss-magic path share ability
 /// admission. Do not spend cooldown or claim the input for a stale wait ID.
+fn source_kibo_ready(a:&Actor,b:&Actor)->bool{
+ !a.dummy&&a.hp>0.&&a.cooldown==0&&a.status.stun==0&&
+ a.motion.ragdoll.is_none()&&!physics::recovering(a)&&a.anim.action.free()&&
+ a.enchants.iter().any(|p|p.id=="PERK_ABILITY_KIBO_THOUSANDS_CUT"&&crate::special::ready_boss(p,a,b))
+}
 fn source_try_kibo(a:&mut Actor,b:&Actor)->bool{
- if a.dummy||a.hp<=0.||a.cooldown>0||a.status.stun>0||
-  a.motion.ragdoll.is_some()||physics::recovering(a)||!a.anim.action.free(){return false}
+ if !source_kibo_ready(a,b){return false}
  let Some(p)=a.enchants.iter().find(|p|p.id=="PERK_ABILITY_KIBO_THOUSANDS_CUT"&&crate::special::ready_boss(p,a,b))else{return false};
  let (id,wait)=(p.id.clone(),crate::boss::cooldown(p));
  a.status.extra.boss_wait.insert(id,wait);
@@ -7545,6 +7587,14 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   c.double=false;
   c.native_weapon_priority_candidates.pop();
   assert!(!source_mixed_attack_conflict(&c));
+ }
+ #[test]fn two_early_specials_share_ordinary_maximum_and_event_order(){
+  let ordinary=SourceJointAttack::Mapped(Move::Punch,17);
+  let group=vec![((0,ordinary),220)];
+  let tied=source_merge_two_early_specials(group.clone(),[((1,99),220),((0,98),220)],&[2]).unwrap();
+  assert_eq!(tied,vec![((0,SourceJointAttack::EarlySpecial(98)),220),((1,SourceJointAttack::EarlySpecial(99)),220),((0,ordinary),220)]);
+  assert_eq!(source_merge_two_early_specials(group.clone(),[((1,99),220),((0,98),230)],&[2]),Some(vec![((0,SourceJointAttack::EarlySpecial(98)),230)]));
+  assert!(source_merge_two_early_specials(group,[((1,17),220),((0,98),220)],&[2]).is_none());
  }
  #[test]fn early_special_tie_uses_one_draw_and_preserves_exact_winner(){
   let candidate=SourceJointAttack::Mapped(Move::Punch,17);
