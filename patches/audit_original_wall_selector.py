@@ -1183,6 +1183,41 @@ assert {(0x346ebe4,0x34709d0),(0x346ec10,0x3b7a28c),
         (0x346ec4c,0x3b7a28c),(0x346ed34,0x346f4a0),
         (0x346ed64,0x34707f4)}<=route_calls
 emit("PRIORITY_GROUP_ROUTE",route)
+# Follow the managed integer overload rather than inferring the engine
+# algorithm from the selector or from a different Unity version.
+rng_wrapper=body(0x3b7a28c)
+assert rng_wrapper, "missing original integer Random.Range wrapper"
+emit("UNITY_RANDOM_RANGE_WRAPPER",rng_wrapper)
+rng_targets=sorted({int(call["target"],16) for call in rng_wrapper["calls"]})
+for target in rng_targets[:12]:
+    record=body(target)
+    if record:
+        emit("UNITY_RANDOM_RANGE_CALLEE",record)
+# Unity internal calls may resolve outside libil2cpp. Record engine
+# identity and exact matching strings from the original APK; a string
+# occurrence alone is not proof of executable RNG semantics.
+with zipfile.ZipFile(p / "SF2_mod.apk") as z:
+    engine_paths=[name for name in z.namelist()
+                  if name=="lib/arm64-v8a/libunity.so"]
+    for engine_path in engine_paths:
+        engine=z.read(engine_path)
+        markers={}
+        for marker in (b"UnityEngine.Random::Range",b"UnityEngine.Random::RandomRangeInt",
+                       b"UnityEngine.Random::InitState",b"UnityEngine.Random::get_state",
+                       b"UnityEngine.Random::set_state",b"RandomRangeInt"):
+            offsets=[]
+            pos=engine.find(marker)
+            while pos>=0 and len(offsets)<32:
+                offsets.append(hex(pos))
+                pos=engine.find(marker,pos+len(marker))
+            markers[marker.decode("ascii")]=offsets
+        emit("UNITY_RANDOM_ENGINE_EVIDENCE",{"path":engine_path,"sha256":sha(engine),
+             "size":len(engine),"literal_file_offsets":markers})
+emit("UNITY_RANDOM_SCOPE",{"wrapper_address":"0x3b7a28c",
+     "selector_call_sites":["0x346ec10","0x346ec4c"],
+     "direct_targets":[hex(target) for target in rng_targets],
+     "engine_present":bool(engine_paths),"state_algorithm_verified":False,
+     "seed_and_global_call_order_verified":False})
 group_insert=body(0x34709d0)
 if group_insert:
     emit("PRIORITY_GROUP_INSERT",group_insert)

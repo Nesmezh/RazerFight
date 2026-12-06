@@ -904,33 +904,75 @@ impl NativeAlternateKeyGate{
         NativeAlternateKeyEffect::ClearContext{emit_alternate:controller_available}
     }
 }
-pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
-    // All five XML priorities are positive. The verified group shape
-    // can replace max/filter without assuming the final random choice
-    // or treating an unknown eligibility as a false condition.
+/// Return the complete ordered animated maximum; None denotes unresolved
+/// admission, not an empty list. A known tie remains available to the
+/// native random selector instead of being lost as Unresolved.
+pub fn source_down_kick_maxima(rows:&[(DownKickCandidate,Option<bool>)])->Option<Vec<(DownKickCandidate,i32)>>{
     let mut groups=NativeCandidateGroups::new();
     for &(candidate,ok) in rows{
+        if candidate.source_no_animation()&&ok!=Some(false){return None}
         if ok==Some(true){
-            // This legacy API projects only the maximum groups. It does
-            // not have the original event record, so the extra-list flag
-            // is unknown and no additional handler is executed here.
-            groups.insert(candidate,candidate.source_priority(),candidate.source_no_animation(),None,false);
+            groups.insert(candidate,candidate.source_priority(),false,None,false);
         }
     }
-    // This API returns an animated down-kick only. Every row in this
-    // five-move family has NoAnimation=false. Do not silently drop a
-    // future action-only row or pretend its dispatch is implemented.
-    if rows.iter().any(|(a,ok)|a.source_no_animation()&&*ok!=Some(false)){
-        return DownKickSelection::Unresolved
-    }
-    let group=&groups.maxima[0];
-    let Some(&(winner,priority))=group.first() else{
-        return if rows.iter().any(|(_,ok)|ok.is_none()){DownKickSelection::Unresolved}else{DownKickSelection::None}
+    let [group,_]=groups.maxima;
+    let Some(&(_,priority))=group.first() else{
+        return if rows.iter().any(|(_,ok)|ok.is_none()){None}else{Some(group)}
     };
-    if rows.iter().any(|(a,ok)|ok.is_none()&&a.source_priority()>=priority){
-        return DownKickSelection::Unresolved
-    }
+    if rows.iter().any(|(a,ok)|ok.is_none()&&a.source_priority()>=priority){return None}
+    Some(group)
+}
+/// Index adapter for the observed Unity Random.Range(0,count) call.
+/// The caller supplies the original RNG service; never substitute the
+/// native AI score generator, modulo, or the first row. The callback
+/// is called exactly once for a nonempty group when dispatch requests it.
+/// An absent result or an invalid index cannot consume an action.
+pub fn native_random_maximum<T:Copy>(
+    group:&[(T,i32)],mut range:impl FnMut(i32,i32)->Option<i32>,
+)->Option<T>{
+    let count=i32::try_from(group.len()).ok()?;
+    if count==0{return None}
+    let index=usize::try_from(range(0,count)?).ok()?;
+    group.get(index).map(|(candidate,_)|*candidate)
+}
+pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
+    let Some(group)=source_down_kick_maxima(rows)else{return DownKickSelection::Unresolved};
+    let Some(&(winner,_))=group.first()else{return DownKickSelection::None};
     if group.iter().any(|(a,_)|*a!=winner){DownKickSelection::Unresolved}else{DownKickSelection::Unique(winner)}
+}
+#[cfg(test)]
+mod native_random_maximum_tests{
+    use super::*;
+    #[test]
+    fn original_range_bounds_order_and_single_call(){
+        let group=[("first",130),("second",130),("third",130)];
+        for index in 0..3{
+            let mut calls=0;
+            let picked=native_random_maximum(&group,|lo,hi|{
+                calls+=1;assert_eq!((lo,hi),(0,3));Some(index)
+            });
+            assert_eq!(picked,Some(group[index as usize].0));assert_eq!(calls,1);
+        }
+        assert_eq!(native_random_maximum(&group,|_,_|Some(-1)),None);
+        assert_eq!(native_random_maximum(&group,|_,_|Some(3)),None);
+        assert_eq!(native_random_maximum(&group,|_,_|None),None);
+        assert_eq!(native_random_maximum::<u8>(&[],|_,_|panic!("empty group must not draw")),None);
+        assert_eq!(native_random_maximum(&group[..1],|lo,hi|{
+            assert_eq!((lo,hi),(0,1));Some(0)
+        }),Some("first"));
+    }
+    #[test]
+    fn down_kick_ties_are_distinct_from_unknown_admission(){
+        use DownKickCandidate::*;
+        let rows=[(Sweep,Some(true)),(LowKick,Some(true)),(TitanLowKick,Some(true))];
+        let group=source_down_kick_maxima(&rows).unwrap();
+        assert_eq!(group,vec![(LowKick,160),(TitanLowKick,160)]);
+        assert_eq!(source_down_kick_selection(&rows),DownKickSelection::Unresolved);
+        assert_eq!(native_random_maximum(&group,|_,_|Some(1)),Some(TitanLowKick));
+        assert!(source_down_kick_maxima(&[(LowKick,Some(true)),(TitanLowKick,None)]).is_none());
+        assert_eq!(source_down_kick_maxima(&[(LowKick,Some(true)),(Sweep,None)]),Some(vec![(LowKick,160)]));
+        assert_eq!(source_down_kick_maxima(&[(Sweep,Some(false))]),Some(vec![]));
+    }
 }
 #[cfg(test)]
 mod down_kick_predicate_tests{
