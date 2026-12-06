@@ -1889,7 +1889,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
@@ -2029,6 +2029,28 @@ impl NativePhysicalEventQueue{
 pub(crate) fn retain_source_advanced_events(c:&mut Controls,events:&[crate::original_key_buffer::KeyEvent]){
  for event in events{c.native_advanced_events.push(event.clone());}
 }
+impl Controls{
+ /// Actor initialization / virtual reset flag stores are separate from
+ /// host touch capture and the unported remainder of actor reset.
+ pub(crate) fn initialize_native_actor_input(&mut self){
+  self.native_input_gate=Some(crate::original_key_buffer::NativePhysicalInputGate::new_actor());
+ }
+ pub(crate) fn reset_native_actor_input_flag(&mut self)->bool{
+  let Some(gate)=self.native_input_gate.as_mut()else{return false};
+  gate.reset_actor_flag();
+  true
+ }
+ /// Controller call-site adapter. An unresolved actor is never silently
+ /// constructed or enabled; caller must resolve actor lifecycle first.
+ /// All live physical callbacks share this actual history and gate.
+ pub(crate) fn apply_native_input_route(&mut self,
+  route:crate::original_key_buffer::NativePhysicalEnableRoute,
+  stop:Option<crate::original_key_buffer::NativePhysicalStopContext>)->bool{
+  let Some(gate)=self.native_input_gate.as_mut()else{return false};
+  crate::original_key_buffer::apply_native_physical_enable_route(
+   route,stop,gate,&mut self.stick_history,&mut self.native_alternate_key_gate)
+ }
+}
 /// Feed physical combat-button edges into the same history as Stick.
 fn feed_combat_history(c:&mut Controls,down:[bool;4])->Vec<crate::original_key_buffer::KeyEvent>{
  // Until the controller lifecycle is mapped, None preserves the port's
@@ -2091,6 +2113,41 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn resolved_controller_route_updates_the_live_capture_history(){
+  use crate::original_key_buffer::{NativePhysicalEnableRoute::*,NativePhysicalStopContext};
+  let mut c=Controls::default();
+  assert!(!c.apply_native_input_route(FightStart,None));
+  assert!(c.native_input_gate.is_none());
+  c.initialize_native_actor_input();
+  let first=c.stick_signals.begin(Right);
+  assert!(feed_live_stick_history(&mut c,first).is_empty());
+  assert!(feed_combat_history(&mut c,[true,false,false,false]).is_empty());
+  assert!(c.apply_native_input_route(FightStart,None));
+  let drag=c.stick_signals.drag(Right);
+  assert_eq!(feed_live_stick_history(&mut c,drag).len(),1);
+  assert!(feed_combat_history(&mut c,[true,false,false,false]).is_empty());
+  assert!(!c.apply_native_input_route(ConditionalStop,None));
+  assert!(c.stick_history.is_pressed(3));
+  assert!(c.apply_native_input_route(ControllerEnable,None));
+  assert!(!c.stick_history.is_pressed(3));
+  let drag=c.stick_signals.drag(Left);
+  assert_eq!(feed_live_stick_history(&mut c,drag).len(),1);
+  let stop=NativePhysicalStopContext{
+   controller_8a:false,field_30_value_18_nonzero:true,field_58_flag_20:true,
+   descriptor_98_flag_10e:false,descriptor_a0_flag_10e:false,
+   auxiliary_d0_present:false,prefight_unity_present:true,prefight_timeout:true,
+  };
+  assert!(c.apply_native_input_route(ConditionalStop,Some(stop)));
+  assert!(c.stick_history.is_pressed(7));
+  let end=c.stick_signals.end();
+  assert!(feed_live_stick_history(&mut c,end).is_empty());
+  assert!(c.reset_native_actor_input_flag());
+  assert!(c.apply_native_input_route(FightStart,None));
+  assert!(!c.stick_history.is_pressed(7));
+  assert!(feed_combat_history(&mut c,[true,false,false,false]).is_empty());
+  assert!(feed_combat_history(&mut c,[false;4]).is_empty());
+  assert_eq!(feed_combat_history(&mut c,[true,false,false,false]).len(),1);
+ }
  #[test]fn resolved_actor_gate_is_shared_by_live_stick_and_combat_capture(){
   use crate::original_key_buffer::{NativePhysicalInputGate,NativeAlternateKeyGate,KeyEventKind};
   let mut c=Controls::default();
