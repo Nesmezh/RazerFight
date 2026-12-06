@@ -4081,7 +4081,10 @@ fn weapon_declaration_probe(row:&WeaponXmlDeclaration,event:&crate::original_key
  let probe=conditions.next().and_then(|n|weapon_key_condition_probe(n,event,facing,leaf));
  let probe=if conditions.next().is_some(){None}else{probe};
  let mut locks=row.blocks.iter().filter(|n|n.tag=="Locks");
- let lock_probe=locks.next().and_then(|n|weapon_key_condition_probe(n,event,facing,lock));
+ let lock_probe=locks.next().and_then(|n|{
+  if !n.attrs.is_empty(){return None}
+  weapon_registration_locks_probe(&n.children,lock)
+ });
  let lock_probe=if locks.next().is_some(){None}else{lock_probe};
  (row.name.clone(),row.order,probe,row.blocks.iter().any(|n|n.tag=="Locks"),row.blocks.iter().any(|n|n.tag=="Events"),lock_probe)
 }
@@ -4181,11 +4184,28 @@ fn weapon_merged_blocks(table:&WeaponTemplateTable,row:&WeaponXmlDeclaration)->O
 /// traversal increments by one (0x33eed5c). A missing binding cannot
 /// be executed in native order: stop with unknown, rather than evaluating
 /// subsequent entries or turning it into a negative.
-fn weapon_merged_condition_probe(nodes:&[WeaponXmlNode],event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<bool>{
+fn weapon_native_predicate_list(nodes:&[WeaponXmlNode],eval:impl Fn(&WeaponXmlNode)->Option<bool>)->Option<bool>{
  for node in nodes{
-  if !weapon_key_condition_probe(node,event,facing,leaf)?{return Some(false)}
+  if !eval(node)?{return Some(false)}
  }
  Some(true)
+}
+fn weapon_merged_condition_probe(nodes:&[WeaponXmlNode],event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<bool>{
+ weapon_native_predicate_list(nodes,|node|weapon_key_condition_probe(node,event,facing,leaf))
+}
+/// Audit 47633441066: 0x33ee010 receives an explicit list via x2,
+/// evaluates each virtual predicate with its supplied context, and returns
+/// false immediately at 0x33ee114; empty list returns true.
+/// The three Locks callers pass x3=null. Do not synthesize a physical
+/// key snapshot for this registration diagnostic. Only source-bound
+/// Perk/Item leaves are supported here; other virtual predicates remain
+/// unknown until their registration context and behavior are recovered.
+fn weapon_registration_locks_probe(nodes:&[WeaponXmlNode],leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<bool>{
+ weapon_native_predicate_list(nodes,|node|{
+  if !matches!(node.tag.as_str(),"Perk"|"Item")||!node.children.is_empty(){return None}
+  let not=match node.attrs.get("Not").map(String::as_str){None|Some("0")=>false,Some("1")=>true,_=>return None};
+  leaf(node).map(|v|v^not)
+ })
 }
 /// Original event enum: KEY_PRESSED=2, KEY_RELEASED=3. Only the exact
 /// empty key-event descriptors are supported. This reports matching
@@ -4244,9 +4264,10 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
   };
   let merged_blocks=weapon_merged_blocks(table,row);
   let merged_conditions=merged_blocks.as_ref().and_then(|b|weapon_merged_condition_probe(&b.conditions,event,facing,leaf));
-  let merged_locks=merged_blocks.as_ref().and_then(|b|weapon_merged_condition_probe(&b.locks,event,facing,lock));
-  // Even a direct Locks block is not proven to use per-key admission.
-  // The shared evaluator direct callers all pass null for its list override.
+  let merged_locks=merged_blocks.as_ref().and_then(|b|weapon_registration_locks_probe(&b.locks,lock));
+  // Three native callers pass the explicit Locks list to 0x33ee010.
+  // Registration timing and virtual predicate context remain unresolved;
+  // this diagnostic must not turn into per-key verified admission.
   let lock_registration_pending=merged_blocks.as_ref().map_or(true,|b|!b.locks.is_empty());
   let merged_key_event=merged_blocks.as_ref().and_then(|b|weapon_merged_key_event_probe(&b.events,event));
   // Keep the original ranking admission conservative until the lock
@@ -4899,6 +4920,25 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   trace.borrow_mut().clear();
   assert_eq!(weapon_merged_condition_probe(&[node("unknown"),node("false")],&event,1,&leaf),None);
   assert_eq!(*trace.borrow(),vec!["unknown".to_string()]);
+ }
+ #[test]fn registration_lock_list_short_circuits_without_physical_key_context(){
+  let node=|tag:&str,name:&str,not:&str|serde_json::from_value::<WeaponXmlNode>(serde_json::json!({"tag":tag,"attrs":{"Name":name,"Not":not},"children":[]})).unwrap();
+  let trace=std::cell::RefCell::new(Vec::new());
+  let leaf=|n:&WeaponXmlNode|{
+   let name=n.attrs.get("Name")?.as_str();
+   trace.borrow_mut().push(name.to_owned());
+   match name{"owned"=>Some(true),"absent"=>Some(false),_=>None}
+  };
+  assert_eq!(weapon_registration_locks_probe(&[],&leaf),Some(true));
+  assert_eq!(weapon_registration_locks_probe(&[node("Perk","owned","0"),node("Item","absent","0"),node("Perk","unknown","0")],&leaf),Some(false));
+  assert_eq!(*trace.borrow(),vec!["owned".to_string(),"absent".to_string()]);
+  trace.borrow_mut().clear();
+  assert_eq!(weapon_registration_locks_probe(&[node("Perk","unknown","1"),node("Item","absent","0")],&leaf),None);
+  assert_eq!(*trace.borrow(),vec!["unknown".to_string()]);
+  trace.borrow_mut().clear();
+  assert_eq!(weapon_registration_locks_probe(&[node("Keys","owned","0")],&leaf),None);
+  assert!(trace.borrow().is_empty());
+  assert_eq!(weapon_registration_locks_probe(&[node("Perk","absent","1")],&leaf),Some(true));
  }
  #[test]fn native_merged_key_event_presence_distinguishes_edges_and_unknown_descriptors(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
