@@ -2980,7 +2980,8 @@ def registration_edge(owner,pc,target):
 registration_ranked_edges=sorted(
     ((target,owner,pc) for target,sites in registration_inbound.items()
      for owner,pc in sites),
-    key=lambda edge:(edge[0]!=0x346f19c,
+    key=lambda edge:(edge[0] not in {0x31d19e0,0x333ec84,0x333f718},
+                     edge[0]!=0x346f19c,
                      edge[0] not in registration_typed,edge))
 registration_first_limit=128
 for target,owner,pc in registration_ranked_edges[:registration_first_limit]:
@@ -3040,3 +3041,33 @@ emit("LOCK_REGISTRATION_SECOND_HOP_SCOPE",{
                 or len(registration_second_edges)>registration_second_edge_limit,
     "equipment_route_verified":False,"lock_execution_verified":False,
     "indirect_calls_resolved":False})
+
+# Run 47633193464 confirmed the same explicit x2 list argument and
+# boolean result branch at these three sites. Pin the observed sequences
+# before interpreting the callee; do not infer equipment timing yet.
+explicit_lock_sites=(
+    (0x31d19e0,0x31d1ea8,0x31d1ebc,0x31d1ec0,0x31d1e5c),
+    (0x333ec84,0x333ee4c,0x333ee60,0x333ee64,0x333ee2c),
+    (0x333f718,0x333fa7c,0x333fa90,0x333fa94,0x333fa5c),
+)
+for owner,load,call,branch,target in explicit_lock_sites:
+    rec=body(owner)
+    assert rec,hex(owner)
+    expected=(
+        f"{load:#x}: ldr x2, [x8, #0x30]",
+        f"{call:#x}: bl #0x33ee010",
+        f"{branch:#x}: tbz w0, #0, #{target:#x}",
+    )
+    for instruction in expected:
+        assert instruction in rec["instructions"],instruction
+    emit("LOCK_EXPLICIT_EVALUATOR_SITE",{
+        "owner":hex(owner),"metadata":methods[owner],
+        "sha256":rec["sha256"],"instructions":expected})
+explicit_lock_body=body(0x33ee010)
+assert explicit_lock_body,"explicit Locks evaluator body unavailable"
+emit("LOCK_EXPLICIT_EVALUATOR_BODY",explicit_lock_body)
+emit("LOCK_EXPLICIT_EVALUATOR_SCOPE",{
+    "address":"0x33ee010","explicit_list_sites":len(explicit_lock_sites),
+    "caller_result_branch_verified":True,
+    "predicate_semantics_verified":False,"equipment_route_verified":False,
+    "rust_runtime_parity_verified":False})
