@@ -1031,6 +1031,43 @@ pub fn native_unity_fallback_seed(wall_ticks:u64,monotonic_ns:u64,
     let [a,b]=native_unity_short_hash(&message)?;
     Some([a as u32,(a>>32) as u32,b as u32,(b>>32) as u32])
 }
+/// The native seed builder reads gettimeofday then CLOCK_MONOTONIC.
+/// Keep the original wrapping 64-bit arithmetic and microsecond units.
+fn native_unity_wall_ticks(seconds:i64,micros:i64)->u64{
+    (seconds as u64).wrapping_mul(10_000_000)
+        .wrapping_add((micros as u64).wrapping_mul(10))
+        .wrapping_add(0x089f7ff5f7b58000)
+}
+fn native_unity_monotonic_ns(seconds:i64,nanos:i64)->u64{
+    (seconds as u64).wrapping_mul(1_000_000_000).wrapping_add(nanos as u64)
+}
+/// Entropy has precedence; do not evaluate clocks, UUID, or increment
+/// the fallback counter when the native single read succeeds.
+fn native_unity_seed_with(
+    entropy:impl FnOnce()->Option<[u32;4]>,
+    fallback:impl FnOnce()->Option<[u32;4]>,
+)->Option<[u32;4]>{entropy().or_else(fallback)}
+#[cfg(all(any(target_os="android",target_os="linux"),target_pointer_width="64"))]
+fn native_unity_system_fallback(first:&[u8],second:&[u8])->Option<[u32;4]>{
+    #[repr(C)]
+    struct TimePair{seconds:i64,fraction:i64}
+    extern "C"{
+        fn gettimeofday(tv:*mut TimePair,tz:*mut std::ffi::c_void)->std::ffi::c_int;
+        fn clock_gettime(clock:std::ffi::c_int,ts:*mut TimePair)->std::ffi::c_int;
+    }
+    static COUNTER:std::sync::atomic::AtomicI32=std::sync::atomic::AtomicI32::new(0);
+    let mut wall=TimePair{seconds:0,fraction:0};
+    let mut mono=TimePair{seconds:0,fraction:0};
+    // SAFETY: both ABI structs have the 64-bit timeval/timespec layout
+    // and point to writable stack storage; timezone is unused.
+    if unsafe{gettimeofday(&mut wall,std::ptr::null_mut())}!=0{return None}
+    if unsafe{clock_gettime(1,&mut mono)}!=0{return None}
+    let counter=COUNTER.fetch_add(1,std::sync::atomic::Ordering::AcqRel).wrapping_add(1);
+    native_unity_fallback_seed(native_unity_wall_ticks(wall.seconds,wall.fraction),
+        native_unity_monotonic_ns(mono.seconds,mono.fraction),first,counter,std::process::id() as i32,second)
+}
+#[cfg(not(all(any(target_os="android",target_os="linux"),target_pointer_width="64")))]
+fn native_unity_system_fallback(_first:&[u8],_second:&[u8])->Option<[u32;4]>{None}
 #[cfg(any(target_os="android",target_os="linux"))]
 fn native_unity_system_seed()->Option<[u32;4]>{
     use std::{fs::OpenOptions,os::unix::fs::OpenOptionsExt};
@@ -1070,10 +1107,25 @@ static UNITY_INTEGER_RNG:std::sync::Mutex<NativeUnityRngService>=
 pub fn bind_native_unity_rng_state(state:[u32;4]){
     if let Ok(mut rng)=UNITY_INTEGER_RNG.lock(){rng.bind(state);}
 }
+/// Optional source strings supplied by the platform initialization
+/// layer before combat begins. Never substitute an arbitrary UUID or
+/// read identifying platform data merely for the RNG.
+static UNITY_FALLBACK_STRINGS:std::sync::OnceLock<(Vec<u8>,Vec<u8>)>=std::sync::OnceLock::new();
+pub fn provide_native_unity_fallback_strings(first:Vec<u8>,second:Vec<u8>)->bool{
+    // Do not register inputs that would require the unported long hash.
+    if [&first,&second].into_iter().any(|s|s.split(|b|*b==0).next().is_some_and(|v|v.len()>=192)){return false}
+    let Ok(rng)=UNITY_INTEGER_RNG.lock()else{return false};
+    if rng.attempted{return false}
+    UNITY_FALLBACK_STRINGS.set((first,second)).is_ok()
+}
 /// One initialization attempt per process, not per input tick or round.
-/// On the still-unported native fallback path keep the service unbound.
+/// The fallback is active when verified platform strings were supplied.
 pub fn ensure_native_unity_rng()->bool{
-    UNITY_INTEGER_RNG.lock().ok().is_some_and(|mut rng|rng.ensure(native_unity_system_seed))
+    UNITY_INTEGER_RNG.lock().ok().is_some_and(|mut rng|rng.ensure(||
+        native_unity_seed_with(native_unity_system_seed,||{
+            let (first,second)=UNITY_FALLBACK_STRINGS.get()?;
+            native_unity_system_fallback(first,second)
+        })))
 }
 pub fn native_unity_float_range(min:f32,max:f32)->Option<f32>{
     UNITY_INTEGER_RNG.lock().ok()?.float(min,max)
@@ -1105,6 +1157,24 @@ pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->Dow
 #[cfg(test)]
 mod native_random_maximum_tests{
     use super::*;
+    #[test]
+    fn original_unity_fallback_activation_and_clock_units(){
+        use std::cell::Cell;
+        assert_eq!(native_unity_wall_ticks(0,0),0x089f7ff5f7b58000);
+        assert_eq!(native_unity_wall_ticks(1,2),0x089f7ff5f7b58000+10_000_020);
+        assert_eq!(native_unity_monotonic_ns(3,4),3_000_000_004);
+        let calls=Cell::new(0);
+        let mut service=NativeUnityRngService::new();
+        assert!(service.ensure(||native_unity_seed_with(||None,||{
+            calls.set(calls.get()+1);
+            native_unity_fallback_seed(123456789,987654321,b"abc",1,42,b"xyz")
+        })));
+        assert_eq!(calls.get(),1);
+        assert_eq!(service.state(),Some([3829507213,3045032570,562335213,1751426443]));
+        assert!(service.integer(0,2).is_some());
+        assert!(service.ensure(||panic!("no second initialization")));
+        assert_eq!(native_unity_seed_with(||Some([1,2,3,4]),||panic!("entropy succeeded")),Some([1,2,3,4]));
+    }
     #[test]
     fn original_unity_short_hash_and_fallback_layout(){
         assert_eq!(native_unity_short_hash(b""),Some([0x232706fc6bf50919,0x8b72ee65b4e851c7]));

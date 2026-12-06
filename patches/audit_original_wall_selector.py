@@ -1482,6 +1482,29 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
                 emit("UNITY_RANDOM_FALLBACK_STRING_CALLEE",{"address":hex(address),
                     "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in cs.disasm(raw,address)],
                     "sha256":sha(raw)})
+        # Resolve the JNI field/method names and the first global
+        # pointer's initial value and writes. The UUID log alone does
+        # not establish which Android field supplied the source bytes.
+        source_names={}
+        for address in (0xc5130,0xe119a,0x11a369,0x131b0b,0x11a2d0,0xeaf5b,0xdc858,0x14d6e6):
+            raw=engine_data(address,160)
+            if raw is not None:source_names[hex(address)]=raw.split(b"\x00",1)[0].decode("utf-8",errors="replace")
+        initial_ptr=engine_data(0x110c9b0,8)
+        source_relocs=[]
+        for sec in sections:
+            if sec[1]!=4 or sec[9]!=24:continue
+            for slot,info,addend in struct.iter_unpack("<QQq",engine[sec[4]:sec[4]+sec[5]]):
+                if slot==0x110c9b0:
+                    raw=engine_data(addend,128)
+                    source_relocs.append({"slot":hex(slot),"type":info&0xffffffff,"addend":hex(addend),
+                        "literal":raw.split(b"\x00",1)[0].decode("utf-8",errors="replace") if raw else None})
+        emit("UNITY_RANDOM_FALLBACK_PLATFORM_NAMES",{"jni_literals":source_names,
+            "initial_pointer_bytes":initial_ptr.hex() if initial_ptr else None,"relocations":source_relocs})
+        # The selector draws from two lists in a strict order, including
+        # lists of size one. Preserve these source call-site facts for
+        # the remaining separate-list integration.
+        emit("UNITY_RANDOM_SELECTOR_ORDER",{"first":"0x346ec10","second":"0x346ec4c",
+            "classification":"movement byte +0x9d","empty_draw":False,"singleton_draw":True})
         # The float overload uses the very same pointer and advances
         # the same four words. Pin its full function before porting it.
         float_raw=engine_region(0x399f04,0x6c)
