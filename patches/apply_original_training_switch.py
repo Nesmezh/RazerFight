@@ -3519,6 +3519,16 @@ pub(crate) fn wall_interval(a:&Actor,key:&str)->Option<bool>{
  let rule=a.anim.action.wall_rule()?;
  Some(wall_frame_bounds(a).is_some_and(|(index,last)|rule.interval_at(key,index,last)))
 }
+/// Unlike the legacy wall_interval compatibility adapter, missing
+/// frame evidence is not an inactive interval in XML candidate probes.
+pub(crate) fn source_weapon_interval_probe(a:&Actor,name:&str)->Option<bool>{
+ if let Some(rule)=a.anim.action.wall_rule(){
+  let (index,last)=wall_frame_bounds(a)?;
+  return Some(rule.interval_at(name,index,last))
+ }
+ let state=source_live_local_animation(a)?;
+ match name{"SemiUninterrupt"=>Some(state.semi_uninterrupt),"Uninterrupt"=>Some(state.uninterrupt),_=>None}
+}
 fn wall_last_index(rule:&crate::original_wall_moves::Rule)->Option<i32>{
  let spec=crate::original_regular_transition::spec(&rule.name,&rule.clip)?;
  let last=if spec.end==0{crate::original_absolute_pose::frame_count(&rule.clip)?.checked_sub(1)?}else{spec.end};
@@ -3815,7 +3825,7 @@ def horizontal_dash_core(s):
 /// re-read from the mutable history or replayed on the next simulation tick.
 /// Only the narrow DoubleSweep bridge below admits an animation; the
 /// global native selector and inherited membership remain separate work.
-fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>){
+fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:Option<&Library>){
  // Resolve the original key snapshot against the fighter on this tick.
  // Clear the latch on an empty batch; a release is never a new attack.
  c.native_directional_attack=c.native_advanced_events.directional_action(a.facing);
@@ -3834,7 +3844,7 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
  // of legacy winner latches. Full template eligibility is still required.
  c.native_weapon_priority_candidates=c.native_physical_batch.iter()
   .filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10))
-  .map(|e|(e.edge.clone(),source_weapon_priority_candidates(&e.edge,a,b,round_is_fight))).collect();
+  .map(|e|(e.edge.clone(),source_weapon_priority_candidates(&e.edge,a,b,round_is_fight,lib))).collect();
  // Dispatch by selector event code, not the physical buffer enum.
  // Original moves.xml audit 47615698186 found no direct or inherited
  // KeyReleased declarations in 1548 moves / 164 templates. Preserve the
@@ -3932,22 +3942,65 @@ fn weapon_key_condition_probe(node:&WeaponXmlNode,event:&crate::original_key_buf
 }
 /// Read only already source-bound actor state, never infer from host
 /// action or wall-clock time. Unsupported attributes remain unresolved.
-fn weapon_actor_condition(node:&WeaponXmlNode,a:&Actor,b:Option<&Actor>,round:Option<bool>,movement:&str)->Option<bool>{
- if !node.children.is_empty()||node.attrs.keys().any(|k|k!="Name"&&k!="Not"){return None}
+/// XML distance subset shared with the verified down-kick competitors.
+/// Only Me/Pivot -> Enemy/Nodes on X is bound here. Do not silently
+/// reinterpret another axis, endpoint, or additional attribute.
+fn weapon_distance_probe(node:&WeaponXmlNode,enemy_distance:impl FnOnce(&str)->Option<f32>)->Option<bool>{
+ if node.tag!="Distance"||node.attrs.keys().any(|k|!matches!(k.as_str(),"Axis"|"Min"|"Max"|"Not"))||
+    node.attrs.get("Axis").map(String::as_str)!=Some("X"){return None}
+ let [from,to]=node.children.as_slice()else{return None};
+ if from.tag!="From"||!from.children.is_empty()||from.attrs.len()!=2||
+    from.attrs.get("Player").map(String::as_str)!=Some("Me")||
+    from.attrs.get("Object").map(String::as_str)!=Some("Pivot"){return None}
+ if to.tag!="To"||!to.children.is_empty()||to.attrs.len()!=3||
+    to.attrs.get("Player").map(String::as_str)!=Some("Enemy")||
+    to.attrs.get("Object").map(String::as_str)!=Some("Nodes"){return None}
+ let part=to.attrs.get("Part")?.as_str();
+ if !matches!(part,"NPivot"|"NTop"|"NKnee_1"|"NKnee_2"|"NHeel_1"|"NHeel_2"){return None}
+ let lo=match node.attrs.get("Min"){Some(v)=>v.parse::<f32>().ok()?,None=>0.};
+ let hi=match node.attrs.get("Max"){Some(v)=>v.parse::<f32>().ok()?,None=>return None};
+ if !lo.is_finite()||!hi.is_finite()||lo<0.||hi<lo{return None}
+ let d=enemy_distance(part)?;
+ if !d.is_finite()||d<0.{return None}
+ Some(d>=lo&&d<=hi)
+}
+/// Read a source-bound opponent identity, not a coarse host Move::Fall.
+fn weapon_animation_membership(actor:&Actor,wanted:&str)->Option<bool>{
+ if let Some(r)=&actor.motion.ragdoll{
+  let actual=r.source_physical_move()?;
+  if !matches!(actual,"PhysicalFall"|"PhysicalGroundHit"|"PhysicalLying"){return None}
+  if wanted=="Physical"||wanted==actual{return Some(true)}
+  // Other tags on these physical entries have not been established here.
+  return None
+ }
+ physics::source_sampled_animation_membership(actor,wanted)
+}
+fn weapon_actor_condition(node:&WeaponXmlNode,a:&Actor,b:Option<&Actor>,round:Option<bool>,movement:&str,lib:Option<&Library>)->Option<bool>{
+ if node.tag=="Distance"{
+  return weapon_distance_probe(node,|part|{
+   let enemy=b?;
+   let lib=lib?;
+   let i=crate::original_transition_xml::standard_node(part)?;
+   let ep=physics::current_world(enemy,lib);
+   Some((a.x-ep.get(i)?.x).abs())
+  })
+ }
+ if !node.children.is_empty()||node.attrs.keys().any(|k|k!="Name"&&k!="Not"&&k!="Player"){return None}
  let name=node.attrs.get("Name")?.as_str();
+ let player=node.attrs.get("Player").map(String::as_str);
  match node.tag.as_str(){
   "CurrentAnimation"=>{
+   let actor=match player{None|Some("Me")=>a,Some("Enemy")=>b?,_=>return None};
    let wanted=if name=="$Move"{movement}else{name};
    if wanted.is_empty()||wanted.starts_with('$'){return None}
-   physics::source_sampled_animation_membership(a,wanted)
+   weapon_animation_membership(actor,wanted)
   },
   "CurrentInterval"=>{
-   if let Some(active)=physics::wall_interval(a,name){return Some(active)}
-   let state=physics::source_live_local_animation(a)?;
-   match name{"SemiUninterrupt"=>Some(state.semi_uninterrupt),"Uninterrupt"=>Some(state.uninterrupt),_=>None}
+   let actor=match player{None|Some("Me")=>a,Some("Enemy")=>b?,_=>return None};
+   physics::source_weapon_interval_probe(actor,name)
   },
-  "RoundStage" if name=="Fight"=>round,
-  "ModExists"=>{
+  "RoundStage" if name=="Fight"&&player.is_none()=>round,
+  "ModExists" if matches!(player,None|Some("Me"))=>{
    use crate::original_mod_namespace as mods;
    match name{
     "MOD_TITAN"=>b.map(|enemy|mods::titan_flag(a,enemy)),
@@ -4031,17 +4084,17 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
   SourceWeaponTemplateProbe{direct_order:row.order,declarations,unresolved_templates}
  }).collect())
 }
-fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent)->Option<Vec<SourceWeaponTemplateProbe>>{
+fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent,lib:Option<&Library>)->Option<Vec<SourceWeaponTemplateProbe>>{
  let name=source_weapon_motion_name(a,action)?;
  static TABLE:std::sync::OnceLock<WeaponTemplateTable>=std::sync::OnceLock::new();
  let table=TABLE.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_weapon_template_declarations.json"))
   .expect("verified original XML template declarations"));
- source_weapon_template_probes(table,&name,event,a.facing as i32,&|node|weapon_actor_condition(node,a,b,round,&name),&|node|weapon_lock_condition(node,a))
+ source_weapon_template_probes(table,&name,event,a.facing as i32,&|node|weapon_actor_condition(node,a,b,round,&name,lib),&|node|weapon_lock_condition(node,a))
 }
 /// These are mapped key candidates only. Weapon motion name is resolved
 /// from the equipped item, not inferred from a generic attack name.
 /// Do not use this partial list to eliminate unported source contenders.
-fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent,a:&Actor,b:Option<&Actor>,round:Option<bool>)->Vec<(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)> {
+fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:Option<&Library>)->Vec<(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)> {
  use crate::original_key_buffer::PunchSequence;
  if !matches!(a.facing,1.0|-1.0){return vec![]}
  let mut actions=Vec::new();
@@ -4051,7 +4104,7 @@ fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent
  if let Some(sequence)=crate::original_key_buffer::source_punch_sequence(event,a.facing as i32){
   actions.push(match sequence{PunchSequence::Double=>Move::Double,PunchSequence::ForwardSuper=>Move::Super});
  }
- actions.into_iter().map(|action|(action,source_weapon_move_priority(a,action),source_weapon_templates(a,b,round,action,event))).collect()
+ actions.into_iter().map(|action|(action,source_weapon_move_priority(a,action),source_weapon_templates(a,b,round,action,event,lib))).collect()
 }
 /// Rank only the already verified eligible animated candidates, using
 /// the shared native +0x34 insertion routine (audit 47628122622).
@@ -4283,7 +4336,7 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  if !c.native_physical_commands_allowed(){return Move::Idle}
  // Preserve each event's candidate set separately, including unresolved
  // context, instead of selecting among incomplete competing move families.
- refresh_player_advanced_candidates(c,a,b,round_is_fight);
+ refresh_player_advanced_candidates(c,a,b,round_is_fight,Some(lib));
  // Preserve the existing isolated no-opponent probe used by the
  // ordinary-entry tests; live combat has an actual opponent and must
  // evaluate all five contenders before admitting the migrated moves.
@@ -4408,12 +4461,12 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(pending.iter().map(|e|e.edge.clone()).collect::<Vec<_>>(),vec![direction.clone(),first.clone(),released.clone(),second.clone()]);
   assert_eq!(pending.iter().map(|e|e.route.code).collect::<Vec<_>>(),vec![2,2,3,2]);
   assert!(pending.iter().all(|e|!e.route.event_flag&&!e.route.interval_end_queue));
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert!(c.native_advanced_events.is_empty());
   assert_eq!(c.native_advanced_candidates,vec![(first.clone(),None),(second.clone(),None)]);
   assert_eq!(c.native_physical_batch.iter().map(|e|e.edge.clone()).collect::<Vec<_>>(),vec![direction,first,released,second]);
   assert_eq!(c.native_physical_batch.iter().map(|e|e.route.code).collect::<Vec<_>>(),vec![2,2,3,2]);
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert!(c.native_advanced_candidates.is_empty());
   assert!(c.native_physical_batch.is_empty());
  }
@@ -4427,17 +4480,17 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   assert!(!c.punch&&!c.kick&&!h.is_pressed(9));
   c.native_advanced_events.push(punch);
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert_eq!(c.action(a.facing),Move::Heavy);
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert_eq!(c.action(a.facing),Move::Idle);
   let _=h.press_event(3);
   let kick=h.press_event(10).unwrap();
   let _=h.release_event(10);let _=h.release_event(3);
   c.native_advanced_events.push(kick);
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert_eq!(c.action(a.facing),Move::Kick);
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert_eq!(c.action(a.facing),Move::Idle);
  }
  #[test]fn queued_punch_sequence_uses_tick_facing_and_is_consumed_once(){
@@ -4455,24 +4508,24 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   c.native_advanced_events.push(second.clone());
   assert!(!c.double&&c.native_punch_sequence.is_none());
   a.facing=-1.;
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert_eq!(c.native_punch_sequence,Some(PunchSequence::Double));
   assert_eq!(c.action(a.facing),Move::Double);
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert!(!c.double&&c.native_punch_sequence.is_none());
   assert_eq!(c.action(a.facing),Move::Idle);
   a.facing=1.;
   c.native_advanced_events.push(second.clone());
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert_eq!(c.native_punch_sequence,Some(PunchSequence::ForwardSuper));
   assert_eq!(c.action(a.facing),Move::Super);
   c.native_advanced_events.push(crate::original_key_buffer::KeyEvent{
    kind:KeyEventKind::Released,..second
   });
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert!(!c.double&&c.native_punch_sequence.is_none());
   c.double=true;c.right=true;
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert!(c.double&&c.native_punch_sequence.is_none());
   assert_eq!(c.action(a.facing),Move::Super);
  }
@@ -4497,20 +4550,20 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   c.native_advanced_events.push(punch.clone());
   // Facing may change between physical sampling and the simulation tick.
   a.facing=-1.;
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert_eq!(c.native_directional_attack,Some(Move::Spin));
   assert_eq!(c.action(a.facing),Move::Spin);
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert_eq!(c.native_directional_attack,None);
   assert_eq!(c.action(a.facing),Move::Upper);
   c.native_advanced_events.push(release.clone());
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert_eq!(c.native_directional_attack,None);
   assert!(c.native_advanced_candidates.is_empty());
   assert_eq!(c.native_physical_batch.len(),1);
   assert_eq!(c.native_physical_batch[0].route.code,3);
   assert_eq!(c.native_physical_batch[0].edge,release);
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert!(c.native_physical_batch.is_empty());
   assert!(c.native_advanced_candidates.is_empty());
   assert_eq!(c.native_directional_attack,None);
@@ -4521,7 +4574,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(second.snapshot,punch.snapshot);
   c.native_advanced_events.push(second);
   a.facing=1.;
-  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert_eq!(c.native_directional_attack,Some(Move::Heavy));
   assert!(c.native_advanced_events.is_empty());
  }
@@ -4579,6 +4632,28 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   a.source_skeleton_compatible=Some(false);
   assert_eq!(weapon_key_condition_probe(&locks,&event,1,&|n|weapon_lock_condition(n,&a)),Some(false));
  }
+ #[test]fn weapon_distance_probe_matches_original_x_bounds_and_missing_endpoints(){
+  let node:WeaponXmlNode=serde_json::from_value(serde_json::json!({"tag":"Distance","attrs":{"Axis":"X","Min":"100","Max":"500"},"children":[
+   {"tag":"From","attrs":{"Player":"Me","Object":"Pivot"},"children":[]},
+   {"tag":"To","attrs":{"Player":"Enemy","Object":"Nodes","Part":"NPivot"},"children":[]}
+  ]})).unwrap();
+  for (d,expected) in [(99.,false),(100.,true),(500.,true),(501.,false)]{
+   assert_eq!(weapon_distance_probe(&node,|part|{assert_eq!(part,"NPivot");Some(d)}),Some(expected));
+  }
+  assert_eq!(weapon_distance_probe(&node,|_|None),None);
+  assert_eq!(weapon_distance_probe(&node,|_|Some(f32::NAN)),None);
+  let mut unsupported=node;
+  unsupported.attrs.insert("Axis".into(),"Y".into());
+  assert_eq!(weapon_distance_probe(&unsupported,|_|Some(100.)),None);
+ }
+ #[test]fn weapon_enemy_predicate_requires_an_actual_opponent(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let mut h=NativeKeyHistory::default();
+  let event=h.press_event(9).unwrap();
+  let node:WeaponXmlNode=serde_json::from_value(serde_json::json!({"tag":"CurrentAnimation","attrs":{"Name":"Physical","Player":"Enemy","Not":"1"},"children":[]})).unwrap();
+  assert_eq!(weapon_key_condition_probe(&node,&event,1,&|leaf|weapon_actor_condition(leaf,&a,None,Some(true),"Test",None)),None);
+ }
  #[test]fn weapon_actor_probe_preserves_unknown_and_round_negation(){
   use crate::original_key_buffer::NativeKeyHistory;
   let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
@@ -4587,7 +4662,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let node=|tag:&str,name:&str,not:bool|->WeaponXmlNode{
    serde_json::from_value(serde_json::json!({"tag":tag,"attrs":{"Name":name,"Not":if not{"1"}else{"0"}},"children":[]})).unwrap()
   };
-  let eval=|n:&WeaponXmlNode,round|weapon_key_condition_probe(n,&event,1,&|leaf|weapon_actor_condition(leaf,&a,None,round,"Test"));
+  let eval=|n:&WeaponXmlNode,round|weapon_key_condition_probe(n,&event,1,&|leaf|weapon_actor_condition(leaf,&a,None,round,"Test",None));
   assert_eq!(eval(&node("RoundStage","Fight",false),Some(true)),Some(true));
   assert_eq!(eval(&node("RoundStage","Fight",true),Some(true)),Some(false));
   assert_eq!(eval(&node("RoundStage","Fight",true),None),None);
