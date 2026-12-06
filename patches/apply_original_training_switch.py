@@ -1889,7 +1889,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
@@ -3106,7 +3106,7 @@ def horizontal_dash_core(s):
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
  "let desired=player_control_action(c,a,None,None,lib);\n // Consume the lower-diagonal tap")
  s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
- "let pa=if kibo_cast{c.native_advanced_events.clear();c.native_advanced_candidates.clear();Move::Idle}else{player_control_action(&mut c,a,Some(&*b),if home{None}else{Some(true)},&lib)};")
+ "let pa=if kibo_cast{c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_directional_attack=None;Move::Idle}else{player_control_action(&mut c,a,Some(&*b),if home{None}else{Some(true)},&lib)};")
  return s+r'''
 /// Bind the recovered advanced Keys interpreter to actual actor state.
  /// The caller must pass explicit ownership and the verified source
@@ -3146,15 +3146,17 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
  // Resolve the original key snapshot against the fighter on this tick.
  // Clear the latch on an empty batch; a release is never a new attack.
  c.native_directional_attack=c.native_advanced_events.directional_action(a.facing);
- let events=c.native_advanced_events.take_main();
+ // Retain every main-queue route for this fixed tick, including release
+ // and non-attack presses. Only the verified Punch/Kick projection below
+ // may admit an attack; an unresolved release is not a new press.
+ c.native_physical_batch=c.native_advanced_events.take_main();
  // Dispatch by selector event code, not the physical buffer enum.
- // KeyReleased has a distinct route; its move table is not restored.
- // Preserve the currently verified Punch/Kick candidate subset.
- c.native_advanced_candidates=events.into_iter().filter_map(|event|{
+ // The KeyReleased move table and actor +0x160 lifecycle are not restored.
+ c.native_advanced_candidates=c.native_physical_batch.iter().filter_map(|event|{
   match event.route.code{
    2 if !event.route.event_flag&&matches!(event.edge.key,9|10)=>{
     let candidates=source_player_advanced_candidates(&event.edge,a,b,round_is_fight);
-    Some((event.edge,candidates))
+    Some((event.edge.clone(),candidates))
    },
    3=>None,
    _=>None,
@@ -3501,14 +3503,17 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   crate::input::retain_source_advanced_events(&mut c,&[direction.clone(),first.clone(),released.clone()]);
   crate::input::retain_source_advanced_events(&mut c,&[second.clone()]);
   let pending=c.native_advanced_events.pending();
-  assert_eq!(pending.iter().map(|e|e.edge.clone()).collect::<Vec<_>>(),vec![direction,first.clone(),released,second.clone()]);
+  assert_eq!(pending.iter().map(|e|e.edge.clone()).collect::<Vec<_>>(),vec![direction.clone(),first.clone(),released.clone(),second.clone()]);
   assert_eq!(pending.iter().map(|e|e.route.code).collect::<Vec<_>>(),vec![2,2,3,2]);
   assert!(pending.iter().all(|e|!e.route.event_flag&&!e.route.interval_end_queue));
   refresh_player_advanced_candidates(&mut c,&a,None,None);
   assert!(c.native_advanced_events.is_empty());
-  assert_eq!(c.native_advanced_candidates,vec![(first,None),(second,None)]);
+  assert_eq!(c.native_advanced_candidates,vec![(first.clone(),None),(second.clone(),None)]);
+  assert_eq!(c.native_physical_batch.iter().map(|e|e.edge.clone()).collect::<Vec<_>>(),vec![direction,first,released,second]);
+  assert_eq!(c.native_physical_batch.iter().map(|e|e.route.code).collect::<Vec<_>>(),vec![2,2,3,2]);
   refresh_player_advanced_candidates(&mut c,&a,None,None);
   assert!(c.native_advanced_candidates.is_empty());
+  assert!(c.native_physical_batch.is_empty());
  }
  #[test]fn queued_directional_attack_uses_fixed_tick_facing_and_is_not_replayed(){
   use crate::original_key_buffer::NativeKeyHistory;
@@ -3527,9 +3532,13 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   refresh_player_advanced_candidates(&mut c,&a,None,None);
   assert_eq!(c.native_directional_attack,None);
   assert_eq!(c.action(a.facing),Move::Upper);
-  c.native_advanced_events.push(release);
+  c.native_advanced_events.push(release.clone());
   refresh_player_advanced_candidates(&mut c,&a,None,None);
   assert_eq!(c.native_directional_attack,None);
+  assert!(c.native_advanced_candidates.is_empty());
+  assert_eq!(c.native_physical_batch.len(),1);
+  assert_eq!(c.native_physical_batch[0].route.code,3);
+  assert_eq!(c.native_physical_batch[0].edge,release);
   c.native_advanced_events.push(punch);
   a.facing=1.;
   refresh_player_advanced_candidates(&mut c,&a,None,None);
@@ -5360,10 +5369,10 @@ def apply(root):
  # consumer in bag practice and two-fighter combat, never in render input.
  # These two existing tap-consumption points are mutually exclusive.
  assert out["src/core.rs"].count("c.roll_tap=None;")==2
- out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;c.native_directional_attack=None;c.native_advanced_events.clear();let _=c.stick_history.advance();")
+ out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;c.native_directional_attack=None;c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();let _=c.stick_history.advance();")
  # Clear the event-time variant at every existing double-command consumer.
  assert "c.double=false;" in out["src/core.rs"]
- out["src/core.rs"]=out["src/core.rs"].replace("c.double=false;","c.double=false;c.native_punch_sequence=None;c.native_advanced_events.clear();")
+ out["src/core.rs"]=out["src/core.rs"].replace("c.double=false;","c.double=false;c.native_punch_sequence=None;c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_directional_attack=None;")
  out["src/physics.rs"]=wall_intervals_physics(wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))))
  out["src/physics.rs"]=frame_shift_physics(out["src/physics.rs"])
  out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
