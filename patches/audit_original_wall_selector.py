@@ -3250,3 +3250,62 @@ emit("LOCK_XML_FACTORY_SCOPE",{
     "unexpanded":[hex(addr) for addr in sorted(lock_factory_frontier-lock_factory_seen)],
     "perk_class_identity_verified":False,"item_class_identity_verified":False,
     "virtual_predicate_semantics_verified":False})
+
+# Run 47633994068 established slot 5 for the context-only bool
+# overload and generated a VTable for every predicate-family class.
+# The same method name also occurs at slot 6; do not conflate overloads.
+assert predicate_slots=={5},predicate_slots
+assert len(predicate_base_rows)==1
+assert predicate_base_rows[0]["address"]=="0x33875fc"
+slot5_rows=[]
+if predicate_header.is_file():
+    for cls in sorted(predicate_family):
+        vt=re.search(r"struct\s+"+re.escape(cls)+r"_VTable\s*\{(.*?)\};",
+                     predicate_header_text,re.S)
+        if not vt:continue
+        entries=re.findall(r"VirtualInvokeData\s+_(\d+)_(\w+)\s*;",vt.group(1))
+        by_slot={int(slot):name for slot,name in entries}
+        assert by_slot.get(5)=="HGMAFEPKKGB",(cls,by_slot)
+        slot5_rows.append(cls)
+emit("LOCK_PREDICATE_SLOT5_EVIDENCE",{
+    "base":"PHIBLBGGKJO","slot":5,"method":"HGMAFEPKKGB",
+    "base_address":"0x33875fc","vtables_verified":len(slot5_rows),
+    "dispatch_instruction":"0x33ee104: ldp x9, x2, [x8, #0x188]",
+    "context_only_overload_verified":True})
+# Check XML load methods on this exact family. These are distinct from
+# the slot 5 evaluator. Collect literal names and constructor fields
+# for matching against the factory's tag-specific creation branches.
+lock_parser_literals={"Name","Type","SubType","Not","Player","Level","Perk","Item"}
+lock_parser_saved=set(merge_literals)
+merge_literals.update(lock_parser_literals)
+lock_parser_count=0
+try:
+    for cls in sorted(predicate_family):
+        for addr in sorted(a for a,rows in methods.items()
+                           if any(owner==cls and "XmlNode" in sig
+                                  for owner,sig in rows)):
+            rec=body(addr)
+            if not rec:continue
+            raw=region(addr,rec["size"])
+            if raw is None:continue
+            refs=[ref for ref in merge_refs(addr,list(cs.disasm(raw,addr)))
+                  if ref["value"] in lock_parser_literals]
+            if not refs:continue
+            lock_parser_count+=1
+            emit("LOCK_PREDICATE_XML_PARSER",{
+                "owner":cls,"address":hex(addr),"sha256":rec["sha256"],
+                "metadata":methods[addr],"refs":refs,"calls":rec["calls"],
+                "instructions":rec["instructions"]})
+finally:
+    merge_literals.clear()
+    merge_literals.update(lock_parser_saved)
+# Pin and inspect the candidate that actually consumes a perk-shaped
+# object list. This relationship alone does not establish its XML tag.
+for addr in (0x346bd54,0x346baf8,0x339aa60,0x339acc0,0x33879a0):
+    rec=body(addr)
+    if rec:emit("LOCK_PREDICATE_OWNERSHIP_CANDIDATE",rec)
+emit("LOCK_PREDICATE_XML_PARSER_SCOPE",{
+    "parsers_with_relevant_literals":lock_parser_count,
+    "ownership_candidate":"0x346bd54","ownership_list_helper":"0x346baf8",
+    "perk_tag_mapping_verified":False,"item_tag_mapping_verified":False,
+    "equipment_route_verified":False})
