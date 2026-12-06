@@ -2063,7 +2063,7 @@ pub(crate) fn source_directional_move(event:&crate::original_key_buffer::KeyEven
 /// physical taps not covered by the verified cardinal XML subset.
 /// This is not a new native movement or priority rule. In particular
 /// straight-down Kick belongs to the dedicated five-row selector.
-fn host_short_attack(event:&crate::original_key_buffer::KeyEvent,facing:i32)->Option<Move>{
+pub(crate) fn host_short_attack(event:&crate::original_key_buffer::KeyEvent,facing:i32)->Option<Move>{
  use crate::original_key_buffer::{KeyEventKind,snapshot_direction};
  if event.kind!=KeyEventKind::Pressed||!matches!(facing,1|-1)||
     !event.snapshot.recent.contains(&event.key){return None}
@@ -4830,7 +4830,8 @@ fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent
  if !matches!(a.facing,1.0|-1.0){return vec![]}
  if !a.weapon.armed(){return source_ordinary_attack_candidates(event,a,b,round,lib)}
  let mut actions=Vec::new();
- if let Some(action)=crate::input::source_directional_move(event,a.facing as i32){
+ if let Some(action)=crate::input::source_directional_move(event,a.facing as i32)
+  .or_else(||crate::input::host_short_attack(event,a.facing as i32)){
   actions.push(action);
  }
  if let Some(sequence)=crate::original_key_buffer::source_punch_sequence(event,a.facing as i32){
@@ -5050,9 +5051,19 @@ fn source_ordinary_owns_legacy_fallback(c:&Controls,a:&Actor)->bool{
 fn source_owned_attack_edge(holds:&mut [bool;2],key:u8,pressed:bool,resolved:bool){
  if matches!(key,9|10){holds[(key-9) as usize]=pressed&&resolved;}
 }
+/// A mapped armed attack owns its host projection only if the physical
+/// batch and both mapped priority groups are resolved. Unmapped actions
+/// remain in compatibility mode; this is not the complete source table.
+fn source_armed_owns_legacy_fallback(c:&Controls,a:&Actor,desired:Move)->bool{
+ if !a.weapon.armed()||c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
+  (c.double&&c.native_punch_sequence.is_none()){return false}
+ let [(event,rows,_)]=c.native_weapon_priority_candidates.as_slice()else{return false};
+ matches!(event.key,9|10)&&rows.iter().any(|(action,_,_)|*action==desired)&&
+ source_mapped_weapon_maxima(rows).is_some()&&source_advanced_maxima(&c.native_advanced_candidates).is_some()
+}
 fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool){
- if !live||a.weapon.armed(){c.native_owned_attack_holds=[false;2];return}
- let owner=if source_ordinary_owns_legacy_fallback(c,a){
+ if !live{c.native_owned_attack_holds=[false;2];return}
+ let owner=if source_ordinary_owns_legacy_fallback(c,a)||source_armed_owns_legacy_fallback(c,a,c.action(a.facing)){
   c.native_weapon_priority_candidates.first().map(|(event,_,_)|event.key)
  }else{None};
  for event in &c.native_physical_batch{
@@ -5111,12 +5122,13 @@ fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move)->Option<M
   (c.double&&c.native_punch_sequence.is_none()){return None}
  let [(_,rows,_)]=c.native_weapon_priority_candidates.as_slice()else{return None};
  let action=source_mapped_weapon_selection(rows,desired)?;
- // If an eligible perk is also present, require a strictly higher
- // mapped weapon maximum. Ties/unbound groups retain the host path.
- if let Some(perk)=unique_advanced_winner(&c.native_advanced_candidates){
+ // Compare against the entire known advanced maximum group, even
+ // when several perks tie. An unknown group cannot prove a winner.
+ let advanced=source_advanced_maxima(&c.native_advanced_candidates)?;
+ if let Some((_,perk_priority))=advanced.first(){
   let maxima=source_mapped_weapon_maxima(rows)?;
   let [(_,priority)]=maxima.as_slice()else{return None};
-  if *priority<=perk.source_priority(){return None}
+  if *priority<=*perk_priority{return None}
  }
  if action==Move::Idle{return Some(action)}
  if !crate::combat_timing::may_change_free_move(a,action){return None}
@@ -5471,8 +5483,9 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
   return Move::Idle
  }
  if let Some(action)=source_live_ordinary_attack(c,a,lib){return action}
- if live&&(source_ordinary_owns_legacy_fallback(c,a)||source_owned_legacy_attack(c,desired)){return Move::Idle}
  if let Some(action)=source_live_mapped_weapon_action(c,a,desired){return action}
+ if live&&(source_ordinary_owns_legacy_fallback(c,a)||source_armed_owns_legacy_fallback(c,a,desired)||
+  source_owned_legacy_attack(c,desired)){return Move::Idle}
  if live&&!c.grab&&!c.magic&&!c.ranged&&!c.super_attack&&c.wall_tap.is_none()&&
   (!c.double||c.native_punch_sequence.is_some()){
   if let [(_,rows,_)]=c.native_weapon_priority_candidates.as_slice(){
@@ -6413,6 +6426,16 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert!(source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,140,no,yes,yes,false)),130));
   assert!(!source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,140,None,yes,yes,false)),130));
   assert_eq!(source_mapped_weapon_selection(&rows(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,false)),Move::Kick),None);
+  // A mapped attack cannot beat an unresolved or tied advanced group
+  // merely because that group has no unique winner.
+  use crate::original_key_buffer::{AdvancedAttack,KeyEvent,KeyEventKind,Snapshot};
+  let event=KeyEvent{kind:KeyEventKind::Pressed,key:10,snapshot:Snapshot::default()};
+  let tied=vec![(event.clone(),Some(vec![AdvancedAttack::DoubleSweep,AdvancedAttack::DoubleJumpKick]))];
+  let maxima=source_advanced_maxima(&tied).unwrap();
+  assert_eq!(maxima.len(),2);
+  assert_eq!(maxima[0].1,130);
+  assert!(unique_advanced_winner(&tied).is_none());
+  assert!(source_advanced_maxima(&[(event,None)]).is_none());
  }
  #[test]fn native_event_code_table_matches_all_sixteen_routes_and_default(){
   let expected=[0x18,0x20,0x28,0x10,0x10,0x58,0x60,0x10,0x30,0x40,0x10,0x48,0x50,0x68,0x70,0x78];
