@@ -172,7 +172,10 @@ named=assistant[assistant.index("fn start_summon_named("):assistant.index("#[cfg
 assert "f.rng" not in named
 assert "assistant_variant(id,name)" in named and "start_summon_variant(f,owner,v)" in named
 assert "if owner>=f.actors.len()||!can_summon(f,owner){return false}" in named
-assert handoff.index(selected_gate)<handoff.index("if crate::boss191::start_summon_named(f,i,&p.id,name)")<handoff.index("a.status.extra.boss_wait.insert")
+named_start=handoff.index("if crate::boss191::start_summon_named(f,i,&p.id,name)")
+named_end=handoff.index("continue",named_start)
+assert handoff.index(selected_gate)<named_start<handoff.index("a.status.extra.boss_wait.insert",named_start)<named_end
+assert "a.cooldown=60" in handoff[named_start:named_end]
 assert "let name=crate::core::source_selected_boss_move(row);" in handoff
 assert projected.count("fn projectile_priority_ceiling_never_promotes_unknown_or_tied_rows()")==1
 assert projected.count("fn projectile_index_retains_direct_and_inherited_exact_rows()")==1
