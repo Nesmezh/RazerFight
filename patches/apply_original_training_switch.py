@@ -4091,6 +4091,24 @@ pub(crate) fn invalidate_weapon_restart(a:&mut Actor){
  a.motion.planned_event=None;
  a.motion.wall_end_event=None;
 }
+#[cfg(test)]mod source_repeat_event_reset_tests{
+ use super::*;
+ #[test]fn repeated_identity_discards_pending_events_but_keeps_sample_identity(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  a.anim.set(Move::Punch);
+  a.motion.sampled_action=Some(Move::Punch);
+  a.motion.sampled_source=Some("Punch");
+  // Deliberately dirty synthetic event records from the prior attack.
+  a.motion.planned_event=Some(("Punch",Move::Punch,"punch",9,12));
+  a.motion.wall_end_event=Some((Move::Punch,9,12));
+  invalidate_weapon_restart(&mut a);
+  assert!(a.motion.planned_event.is_none());
+  assert!(a.motion.wall_end_event.is_none());
+  assert!(a.motion.native_regular.is_none());
+  assert_eq!(a.motion.sampled_action,Some(Move::Punch));
+  assert_eq!(a.motion.sampled_source,Some("Punch"));
+ }
+}
 pub(crate) fn weapon_shift_ready(a:&Actor,lib:&Library)->bool{
  if a.status.slow!=0||a.status.native_clock.multiplier()!=1{return false}
  let Some((spec,_))=regular_entry_spec(a,lib)else{return false};
