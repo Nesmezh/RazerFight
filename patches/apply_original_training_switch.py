@@ -1896,6 +1896,14 @@ def input_(s):
             crate::special::can_cast(&fight.actors[0]))){continue;}''')
  return s
 def flip_input(s):
+ # Bevy 0.16.1 TouchInput preserves individual Moved events; Touches
+ # exposes only their last position. Read even during inactive screens
+ # so stale motion is not delivered when the fight resumes.
+ s=rep(s,"touches:Res<Touches>,windows:Query<&Window,With<PrimaryWindow>>",
+       "touches:Res<Touches>,mut raw_touch_input:EventReader<bevy::input::touch::TouchInput>,windows:Query<(Entity,&Window),With<PrimaryWindow>>")
+ s=rep(s,"if let Ok(w)=windows.single(){let scale=","if let Ok((_,w))=windows.single(){let scale=")
+ s=rep(s,"    use crate::original_stick::{self as stick,Sector};",
+       "    use crate::original_stick::{self as stick,Sector};\n    let raw_touch_events:Vec<_>=raw_touch_input.read().copied().collect();")
  # Existing port's active-input boundary is after VS and intro. Bind the
  # confirmed FightStart actor broadcast there once, without equating
  # Home or every frame of STAGE_FIGHT with a native broadcast.
@@ -1924,27 +1932,29 @@ def flip_input(s):
         c.roll_tap=Some(if back{Move::BackRoll}else{Move::Roll});
       }'''
  new='''      let owner=c.joystick_touch;
-      let (signals,key_events)=update_sampled_stick_capture(&mut c,previous_touch,owner,new_touch,sector);
-      if let Some((entry,keys))=crate::original_stick::entered(signals)
-        .filter(|_|!c.punch&&!c.kick)
-        .and_then(|entry|key_events.into_iter().find(|e|e.kind==crate::original_key_buffer::KeyEventKind::Pressed&&e.key==entry as u8).map(|e|(entry,e.snapshot))){
-        // Keep the physical sector and sequence evidence until the fixed
-        // tick, where the actual fighter facing and wall position are known.
-        // The accepted native event carries the original condition snapshot.
-        // Do not turn a repeated Change or invalid key into a fresh Tap.
-        let double=entry.horizontal()&&keys.has_double_recent(entry as u8);
-        if matches!(entry,Sector::UpLeft|Sector::UpRight)||double{
-          c.wall_tap=Some((entry,double));
-        }
-        if let Some(action)=source_horizontal_double(&keys,entry,fight.actors[0].facing,
-           fight.actors[0].armor_id=="BODY_GATEKEEPER"){
-          c.roll_tap=Some(action);
-        }else if let Some(action)=source_diagonal_tap(entry,fight.actors[0].facing){
-          // FrontFlip/BackFlip exclude BODY_GATEKEEPER in original Locks.
-          if !matches!(action,Move::FrontFlip|Move::BackFlip)||fight.actors[0].armor_id!="BODY_GATEKEEPER"{
-            c.roll_tap=Some(action);
+      let facing=fight.actors[0].facing;
+      let gatekeeper=fight.actors[0].armor_id=="BODY_GATEKEEPER";
+      // Only a stable owner is eligible for raw movement replay. Start,
+      // end, cancellation and ownership changes retain sampled handling.
+      let mut last_raw_sector=None;
+      if !new_touch&&previous_touch==owner{
+        if let Ok((window,w))=windows.single(){
+          let scale=Vec2::new(w.width(),w.height());
+          if scale.min_element()>0.{
+            let rect=profile.control_layout.rect_for(Id::Joystick,scale.x/scale.y);
+            let sectors=stable_owner_motion_sectors(&raw_touch_events,window,owner,scale,rect,c.stick_offset);
+            for raw_sector in sectors{
+              let (signals,events)=update_sampled_stick_capture(&mut c,owner,owner,false,raw_sector);
+              retain_sampled_stick_gesture(&mut c,signals,events,facing,gatekeeper);
+              last_raw_sector=Some(raw_sector);
+            }
           }
         }
+      }
+      // Never replay the last raw movement as another sampled callback.
+      if last_raw_sector!=Some(sector){
+        let (signals,events)=update_sampled_stick_capture(&mut c,previous_touch,owner,new_touch,sector);
+        retain_sampled_stick_gesture(&mut c,signals,events,facing,gatekeeper);
       }'''
  s=rep(s,old,new)
  # Replace the earlier touch throw shortcut with the native Keys gate
@@ -2140,6 +2150,48 @@ impl Controls{
   applied
  }
 }
+/// Preserve the actual order of raw movement events for an unchanged
+/// owner. If this batch contains any owner lifecycle event, defer the
+/// whole batch to the existing ownership adapter instead of replaying
+/// moves from a different lifetime with the wrong offset.
+fn stable_owner_motion_sectors(events:&[bevy::input::touch::TouchInput],
+ window:Entity,owner:Option<u64>,scale:Vec2,rect:[f32;4],offset:Vec2)
+ ->Vec<crate::original_stick::Sector>{
+ use bevy::input::touch::TouchPhase;
+ let Some(owner)=owner else{return vec![]};
+ let matching=||events.iter().filter(|e|e.window==window&&e.id==owner);
+ if matching().any(|e|e.phase!=TouchPhase::Moved){return vec![]}
+ matching().map(|e|{
+  let d=(e.position/scale-crate::control_layout::center(rect))/Vec2::new(rect[2]*0.5,rect[3]*0.5)-offset;
+  crate::original_stick::sector(d)
+ }).collect()
+}
+fn retain_sampled_stick_gesture(c:&mut Controls,
+ signals:[Option<crate::original_stick::Signal>;2],
+ key_events:Vec<crate::original_key_buffer::KeyEvent>,facing:f32,gatekeeper:bool){
+ use crate::original_stick::Sector;
+      if let Some((entry,keys))=crate::original_stick::entered(signals)
+        .filter(|_|!c.punch&&!c.kick)
+        .and_then(|entry|key_events.into_iter().find(|e|e.kind==crate::original_key_buffer::KeyEventKind::Pressed&&e.key==entry as u8).map(|e|(entry,e.snapshot))){
+        // Keep the physical sector and sequence evidence until the fixed
+        // tick, where the actual fighter facing and wall position are known.
+        // The accepted native event carries the original condition snapshot.
+        // Do not turn a repeated Change or invalid key into a fresh Tap.
+        let double=entry.horizontal()&&keys.has_double_recent(entry as u8);
+        if matches!(entry,Sector::UpLeft|Sector::UpRight)||double{
+          c.wall_tap=Some((entry,double));
+        }
+        if let Some(action)=source_horizontal_double(&keys,entry,facing,
+           gatekeeper){
+          c.roll_tap=Some(action);
+        }else if let Some(action)=source_diagonal_tap(entry,facing){
+          // FrontFlip/BackFlip exclude BODY_GATEKEEPER in original Locks.
+          if !matches!(action,Move::FrontFlip|Move::BackFlip)||!gatekeeper{
+            c.roll_tap=Some(action);
+          }
+        }
+      }
+}
 /// Reconcile the host's sampled touch owner with native Stick signals.
  /// This is a host adapter, not a reconstruction of Unity cancellation
  /// callbacks or sub-update OS event ordering. End the old capture first,
@@ -2223,6 +2275,28 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn raw_stable_owner_replays_intermediate_sectors_in_order(){
+  use bevy::input::touch::{TouchInput,TouchPhase};
+  let window=Entity::from_raw(1);let other=Entity::from_raw(2);
+  let sample=|id,window,phase,x,y|TouchInput{id,window,phase,position:Vec2::new(x,y),force:None};
+  let events=[
+   sample(12,window,TouchPhase::Moved,90.,50.),
+   sample(99,window,TouchPhase::Moved,50.,10.),
+   sample(12,other,TouchPhase::Moved,50.,10.),
+   sample(12,window,TouchPhase::Moved,10.,50.),
+   sample(12,window,TouchPhase::Moved,90.,50.),
+  ];
+  let sectors=stable_owner_motion_sectors(&events,window,Some(12),Vec2::splat(100.),[0.,0.,1.,1.],Vec2::ZERO);
+  assert_eq!(sectors,vec![Right,Left,Right]);
+  let mut c=Controls::default();
+  let _=update_sampled_stick_capture(&mut c,None,Some(12),true,Neutral);
+  for sector in sectors{
+   let _=update_sampled_stick_capture(&mut c,Some(12),Some(12),false,sector);
+  }
+  assert_eq!(c.native_advanced_events.pending().iter().map(|e|e.edge.key).collect::<Vec<_>>(),vec![3,7,3]);
+  let changed=[events[0],sample(12,window,TouchPhase::Canceled,90.,50.)];
+  assert!(stable_owner_motion_sectors(&changed,window,Some(12),Vec2::splat(100.),[0.,0.,1.,1.],Vec2::ZERO).is_empty());
+ }
  #[test]fn sampled_touch_disappearance_ends_once_without_a_new_tap(){
   use crate::original_stick::{Signal,entered};
   let mut c=Controls::default();
