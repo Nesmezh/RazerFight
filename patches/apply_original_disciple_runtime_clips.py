@@ -310,6 +310,32 @@ lib=R/"src/lib.rs"
 lib_source=lib.read_text(encoding="utf-8")
 assert "mod original_wall_moves;" not in lib_source
 lib.write_text(lib_source+"\n#[allow(dead_code)] mod original_wall_moves;\n",encoding="utf-8")
+# Import the original direction-change point tracks, including their
+# physical root motion. These are not aliases to the idle animation.
+direction_rows=[]
+for m in xml:
+    if "SetDirectionTransition" not in m.get("Template","").split("|"):continue
+    name=m.get("Name");key=Path(m.get("FileName","")).stem.lower()
+    assert m.get("Priority")=="2" and m.get("MirrorNode")=="NHeel_1"
+    assert m.find("./Conditions/RoundStage").get("Name")=="Fight"
+    assert m.find("./Conditions/CurrentAnimation").get("Name")=="ChangeDirection"
+    assert m.find("./SetDirection/From").attrib=={"Player":"Me","Object":"Nodes","Part":"NPivot"}
+    assert m.find("./SetDirection/To").attrib=={"Player":"Enemy","Object":"Nodes","Part":"NPivot"}
+    frames,roots=parse(key)
+    assert all(len(p)==67 for p in frames),key
+    row={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,"offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],"source":key+".bytes","armed":True}
+    if key in clips["clips"]:
+        existing=clips["clips"][key]
+        assert existing["fps"]==30. and len(existing["frames"])==len(frames),key
+        for a,b in zip(existing["frames"],frames):
+            assert len(a["points"])==len(b) and all(math.isclose(x,y,abs_tol=1e-5,rel_tol=0.) for u,v in zip(a["points"],b) for x,y in zip(u,v)),key
+        row=existing
+    if key in phys["tracks"]:assert phys["tracks"][key]==roots,key
+    clips["clips"][key]=row;phys["tracks"][key]=roots
+    direction_rows.append({"name":name,"clip":key,"frames":len(frames),"sha256":raw[key]["sha256"],"timing_available":name+"|"+key in timing["moves"],"physics_available":name in phys["moves"]})
+assert len(direction_rows)==10
+save("analysis/native_direction_runtime_clips.json",direction_rows)
+print("RF_DIRECTION_RUNTIME_CLIPS",json.dumps(direction_rows),flush=True)
 save("assets/fight/clips.json",clips)
 save("assets/equipment/physics.json",phys)
 save("analysis/native_disciple_runtime_clips.json",{"reference_clips":references,"clips":report})
