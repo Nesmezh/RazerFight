@@ -5164,7 +5164,11 @@ fn source_ordinary_attack_candidates(event:&crate::original_key_buffer::KeyEvent
 fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:Option<&Library>)->Vec<(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)> {
  use crate::original_key_buffer::PunchSequence;
  if !matches!(a.facing,1.0|-1.0){return vec![]}
- if !a.weapon.armed(){return source_ordinary_attack_candidates(event,a,b,round,lib)}
+ // Kicks are authored skeleton actions even with an equipped weapon.
+ // Preserve the five-row Down selector (including the Titan item
+ // predicate) and evaluate the full ordinary Kick family, not the
+ // single legacy directional projection from equipment::motion.
+ if !a.weapon.armed()||event.key==10{return source_ordinary_attack_candidates(event,a,b,round,lib)}
  let mut actions=Vec::new();
  if let Some(action)=crate::input::source_directional_move(event,a.facing as i32)
   .or_else(||crate::input::host_short_attack(event,a.facing as i32)){
@@ -5689,11 +5693,11 @@ fn source_ordinary_attack_index(c:&Controls,facing:i32)->Option<usize>{
  source_effective_attack_index(c,facing).or_else(||source_multi_mapped_winner_index(c,facing))
 }
 fn source_ordinary_owns_legacy_fallback(c:&Controls,a:&Actor)->bool{
- if a.weapon.armed()||c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
+ if c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
   (c.double&&c.native_punch_sequence.is_none()){return false}
  let Some(i)=source_ordinary_attack_index(c,a.facing as i32)else{return false};
  let (event,rows,_)=&c.native_weapon_priority_candidates[i];
- matches!(event.key,9|10)&&!rows.is_empty()&&source_mapped_weapon_maxima(rows).is_some()&&
+ (!a.weapon.armed()||event.key==10)&&matches!(event.key,9|10)&&!rows.is_empty()&&source_mapped_weapon_maxima(rows).is_some()&&
   source_advanced_maxima(&c.native_advanced_candidates).is_some()
 }
 /// Ownership lasts only for the physical press that the original
@@ -5860,13 +5864,13 @@ fn source_owned_legacy_attack(c:&Controls,desired:Move)->bool{
 fn source_live_ordinary_attack(c:&mut Controls,a:&Actor,lib:&Library,b:Option<&Actor>,round:Option<bool>)->Option<Move>{
  // The physical press is authoritative even when a diagonal tap has
  // no legacy host projection or was released before the fixed tick.
- if a.weapon.armed()||a.hp<=0.||a.status.stun!=0||
+ if a.hp<=0.||a.status.stun!=0||
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
   (c.double&&c.native_punch_sequence.is_none()){return None}
  let i=source_ordinary_attack_index(c,a.facing as i32)?;
  let (event,rows,_)=&c.native_weapon_priority_candidates[i];
- if !matches!(event.key,9|10)||rows.is_empty(){return None}
+ if (a.weapon.armed()&&event.key!=10)||!matches!(event.key,9|10)||rows.is_empty(){return None}
  let maxima=source_mapped_weapon_maxima(rows)?;
  let [((action,order),priority)]=maxima.as_slice()else{return None};
  // Unknown perk context and ties are not proof of an ordinary winner.
@@ -5875,10 +5879,11 @@ fn source_live_ordinary_attack(c:&mut Controls,a:&Actor,lib:&Library,b:Option<&A
  source_live_ordinary_attack_at(c,a,lib,i,*action,*order,b,round)
 }
 fn source_live_ordinary_attack_at(c:&mut Controls,a:&Actor,lib:&Library,i:usize,action:Move,order:usize,b:Option<&Actor>,round:Option<bool>)->Option<Move>{
- if a.weapon.armed()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
+ if a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
   physics::recovering(a)||a.reaction.is_some()||c.grab||c.magic||c.ranged||
   c.super_attack||c.wall_tap.is_some()||(c.double&&c.native_punch_sequence.is_none())||action==Move::Idle{return None}
  let (event,rows,_)=c.native_weapon_priority_candidates.get(i)?;
+ if a.weapon.armed()&&event.key!=10{return None}
  let (name,_)=source_ordinary_attack_names(event.key).iter().find_map(|&(m,name)|
   (m==action&&source_weapon_template_table().moves.get(name)
    .is_some_and(|rows|rows.iter().any(|row|row.order==order))).then_some((name,m)))?;
@@ -6102,6 +6107,9 @@ fn source_live_mapped_weapon_action_at(c:&mut Controls,a:&Actor,lib:&Library,i:u
   c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
   (c.double&&c.native_punch_sequence.is_none())||action==Move::Idle{return None}
  let (event,rows,_)=c.native_weapon_priority_candidates.get(i)?;
+ // A Kick event has its own exact skeleton-row handoff, even while armed.
+ // Never retry it through the equipment-specific Punch bridge.
+ if event.key==10{return None}
  let name=source_weapon_motion_name(a,action)?;
  let declared=source_weapon_template_table().moves.get(&name)?.iter().any(|r|r.order==order);
  if !declared||!rows.iter().any(|(m,_,probes)|*m==action&&probes.as_ref().is_some_and(|p|p.iter().any(|r|r.direct_order==order))){return None}
@@ -6624,7 +6632,8 @@ fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_
  use crate::original_key_buffer::DownKickCandidate::*;
  let action=match winner{
    SourceJointAttack::EarlySpecial(_)=>None,
-   SourceJointAttack::Mapped(action,order)=>if a.weapon.armed(){
+   SourceJointAttack::Mapped(action,order)=>if a.weapon.armed()&&
+    c.native_weapon_priority_candidates.get(i).is_some_and(|(event,_,_)|event.key==9){
     source_live_mapped_weapon_action_at(c,a,lib,i,action,order,b,round_is_fight)
    }else{source_live_ordinary_attack_at(c,a,lib,i,action,order,b,round_is_fight)},
    SourceJointAttack::Perk(perk)=>source_player_other_advanced(c,a,lib,Some((i,perk)),b,round_is_fight),
@@ -8959,6 +8968,50 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
  // Probe the six source punch declarations through physical input, not
  // through Move::set. A bounded fixture reports gaps without claiming
  // that unobserved transitions have been implemented.
+ #[test]fn equipped_kicks_share_full_skeleton_candidate_family(){
+  use crate::assets::ClipDb;
+  use crate::inventory::Weapon;
+  use crate::original_key_buffer::NativeKeyHistory;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for weapon in ["WEAPON_NONNA","WPN_ITU_IPRAXHIM_MADE"]{
+   for sign in [1.,-1.]{
+    let mut a=Actor::new(0.,sign,Weapon::Fists);
+    crate::equipment::equip(&mut a,weapon.into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+    a.source_skeleton_compatible=Some(true);
+    assert!(a.weapon.armed());
+    let mut b=Actor::new(sign*250.,-sign,Weapon::Fists);
+    for actor in [&mut a,&mut b]{
+     for _ in 0..3{
+      animate(actor,Move::Idle,&lib);physics::prepare_event_step(actor,&lib);
+      physics::advance(actor,true,&lib);physics::capture(actor,&lib);
+     }
+    }
+    let mut selected=std::collections::BTreeSet::new();
+    for direction in 0u8..=8{
+     let mut h=NativeKeyHistory::default();
+     if direction!=0{h.press_event(crate::original_key_buffer::snapshot_direction(direction,sign<0.));}
+     let event=h.press_event(10).unwrap();
+     let expected=source_ordinary_attack_candidates(&event,&a,Some(&b),Some(true),Some(&lib));
+     let actual=source_weapon_priority_candidates(&event,&a,Some(&b),Some(true),Some(&lib));
+     assert_eq!(actual.iter().map(|(m,_,_)|*m).collect::<Vec<_>>(),expected.iter().map(|(m,_,_)|*m).collect::<Vec<_>>());
+     let mut c=Controls::default();c.native_advanced_events.push(event);
+     let mut rng=crate::original_key_buffer::NativeUnityIntRng::from_state([1,2,3,4]);
+     let action=player_control_action_with_rng(&mut c,&a,Some(&b),Some(true),&lib,Some(&mut |lo,hi|Some(rng.range(lo,hi))));
+     if let Some((winner,entry))=c.native_selected_attack_entry.take(){
+      assert_eq!(winner,action);
+      assert!(!winner.weapon_attack(),"Kick selected an equipment Punch action");
+      let mut probe=a.clone();
+      animate_with_transition_context(&mut probe,winner,&lib,None,true,Some((winner,entry)));
+      assert_eq!(probe.anim.action,winner);
+      selected.insert(format!("{winner:?}"));
+     }
+    }
+    println!("RF_EQUIPPED_KICK_COVERAGE weapon={weapon} facing={sign} selected={selected:?}");
+   }
+  }
+ }
  #[test]fn ordinary_punch_physical_combo_rng_coverage(){
   use crate::assets::ClipDb;
   use crate::inventory::Weapon;
