@@ -5264,6 +5264,26 @@ enum SourceJointAttack{
  Perk(crate::original_key_buffer::AdvancedAttack),
  Down(crate::original_key_buffer::DownKickCandidate),
 }
+/// The specialized selectors and equipped projection may refer to the
+/// same original declaration. Match only a uniquely authored XML row;
+/// the host Move enum alone is never a movement identity.
+fn source_joint_special_order(candidate:SourceJointAttack)->Option<usize>{
+ let (name,priority)=match candidate{
+  SourceJointAttack::Down(row)=>(row.source_name(),row.source_priority()),
+  SourceJointAttack::Perk(row)=>(row.source_name(),row.source_priority()),
+  SourceJointAttack::Mapped(_,order)=>return Some(order),
+ };
+ let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else{return None};
+ if source_named_move_priority(name)?.1!=priority{return None}
+ Some(row.order)
+}
+fn source_joint_same_identity(old:SourceJointAttack,candidate:SourceJointAttack)->bool{
+ if old==candidate{return true}
+ match (old,candidate){
+  (SourceJointAttack::Mapped(_,a),SourceJointAttack::Mapped(_,b))=>a==b,
+  _=>source_joint_special_order(old).zip(source_joint_special_order(candidate)).is_some_and(|(a,b)|a==b),
+ }
+}
 fn source_joint_attack_maxima(c:&Controls,facing:i32)->Option<Vec<((usize,SourceJointAttack),i32)>>{
  source_joint_attack_maxima_with_down(c,facing,|_|None)
 }
@@ -5348,12 +5368,12 @@ fn source_joint_attack_partitions_with_down_bounds(c:&Controls,facing:i32,
    // A repeated declaration refers to the same admitted movement.
    // Preserve the first event; contradictory priorities or partition
    // classifications are unknown, even when the host action agrees.
-   let same_identity=|old:SourceJointAttack|match (old,candidate){
-    (SourceJointAttack::Mapped(_,a),SourceJointAttack::Mapped(_,b))=>a==b,
-    _=>old==candidate,
-   };
-   if let Some(((_,old),p,side))=accepted.iter().find(|((_,old),_,_)|same_identity(*old)){
-    if *old!=candidate||*p!=priority||*side!=no_animation{return None}
+   if let Some(((_,old),p,side))=accepted.iter().find(|((_,old),_,_)|source_joint_same_identity(*old,candidate)){
+    if *p!=priority||*side!=no_animation{return None}
+    // Contradictory host mappings for a single XML row remain unknown.
+    if matches!((*old,candidate),(SourceJointAttack::Mapped(a,_),SourceJointAttack::Mapped(b,_)) if a!=b){return None}
+    // Different adapters for an exact XML identity are one candidate.
+    // Keep the first admitted event and the original list position.
     continue
    }
    accepted.push(((i,candidate),priority,no_animation));
@@ -7295,6 +7315,18 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::LowKick,160)])),
    Some(vec![((1,SourceJointAttack::Down(DownKickCandidate::LowKick)),160)]));
   assert!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::TitanLowKick,160)])).is_none());
+  // An exact declaration admitted in a different event must not
+  // receive a second RNG slot through the specialized Down projection.
+  let rows=vec![(Move::LowKick,Some(("LowKick".into(),160)),Some(vec![probe(low.order,160,Some(true))]))];
+  mixed.native_weapon_priority_candidates[0].1=rows;
+  assert_eq!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::LowKick,160)])),
+   Some(vec![((0,SourceJointAttack::Mapped(Move::LowKick,low.order)),160)]));
+  mixed.native_weapon_priority_candidates.reverse();mixed.native_advanced_candidates.reverse();
+  assert_eq!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::LowKick,160)])),
+   Some(vec![((0,SourceJointAttack::Down(DownKickCandidate::LowKick)),160)]));
+  let double=SourceJointAttack::Down(DownKickCandidate::DoubleSweep);
+  assert!(source_joint_same_identity(double,SourceJointAttack::Perk(AdvancedAttack::DoubleSweep)));
+  assert!(!source_joint_same_identity(double,SourceJointAttack::Down(DownKickCandidate::Sweep)));
   c.native_weapon_priority_candidates[1].0=event(10);
   c.native_advanced_candidates[1].0=event(10);
   c.native_weapon_priority_candidates[1].1[0].0=Move::Kick;
