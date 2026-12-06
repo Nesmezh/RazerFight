@@ -3365,3 +3365,55 @@ emit("LOCK_FACTORY_ENUM_CASE_SCOPE",{
     "tag_converter_address":"0x33387a8",
     "perk_mapping_verified":False,"item_mapping_verified":False,
     "operator_mapping_verified":False,"screen_mapping_verified":False})
+
+# The constructor with a child predicate list reads XML Type and stores
+# the result of a string comparison in +0x28. Its virtual evaluator
+# enumerates children in order and short-circuits on the decisive result.
+# Resolve the exact comparison literal before mapping XML And/Or.
+lock_operator_pins={
+    0x303c6b8:"9a9bcb8b90373062836e3f84807de8e668ebfa331ad04a929f5fb476b54e797e",
+    0x303c528:"7e93cea43265b56475aee77bc3dea5eb537358772b364b240c1b7ffdb58074b3",
+    0x303c7e4:"5b805e6736c7b11f8086d7760e2bc8a9cbf356aaeccff0246e7a02b7200db45d",
+}
+for addr,digest in lock_operator_pins.items():
+    rec=body(addr)
+    assert rec and rec["sha256"]==digest,hex(addr)
+    emit("LOCK_OPERATOR_BODY",rec)
+for address,expected in (
+    (0x303c6b8,("0x303c7ac: bl #0x2d0db3c","0x303c7b4: str w8, [x20, #0x28]",
+                "0x303c7b8: str x19, [x20, #0x30]")),
+    (0x303c528,("0x303c5d4: ldp x9, x2, [x8, #0x188]",
+                "0x303c5e8: tbz w0, #0, #0x303c5f8",
+                "0x303c5ec: cmp w8, #1","0x303c5f8: cbnz w8, #0x303c5b8",
+                "0x303c620: cset w21, eq")),
+    (0x303c7e4,("0x303c7fc: eor w8, w0, w8",)),
+):
+    rec=body(address)
+    for instruction in expected:assert instruction in rec["instructions"],instruction
+lock_operator_literal=resolve_literal(0x40baa78)
+emit("LOCK_OPERATOR_COMPARE_LITERAL",lock_operator_literal)
+lock_operator_shapes=defaultdict(int)
+lock_leaf_values=defaultdict(int)
+for container in root.iter("Locks"):
+    for node in container.iter():
+        if node.tag=="Operator":
+            lock_operator_shapes[(node.get("Type"),node.get("Not"),
+                                 tuple(child.tag for child in node))]+=1
+        elif node.tag in ("Item","Perk","Screen"):
+            for attr in ("Type","Player","SubType") if node.tag!="Screen" else ("Name",):
+                if attr in node.attrib:lock_leaf_values[(node.tag,attr,node.get(attr))]+=1
+emit("LOCK_OPERATOR_XML_SHAPES",{
+    "rows":[{"type":kind,"not":neg,"children":list(children),"count":count}
+            for (kind,neg,children),count in sorted(lock_operator_shapes.items(),key=lambda x:repr(x[0]))]})
+emit("LOCK_LEAF_CONTEXT_VALUES",{
+    "rows":[{"tag":tag,"attribute":attr,"value":value,"count":count}
+            for (tag,attr,value),count in sorted(lock_leaf_values.items())]})
+emit("LOCK_OPERATOR_ORDER_SCOPE",{
+    "candidate_owner":"PLDKCFEKJIG","constructor":"0x303c6b8",
+    "evaluator":"0x303c528","virtual_wrapper":"0x303c7e4",
+    "comparison_literal":lock_operator_literal["value"],
+    "mode_zero_short_circuits_on_false":True,
+    "mode_one_short_circuits_on_true":True,
+    "empty_mode_zero_result":True,"empty_mode_one_result":False,
+    "xml_operator_type_binding_verified":lock_operator_literal["value"]=="Or",
+    "leaf_context_verified":False,"runtime_registration_verified":False})
