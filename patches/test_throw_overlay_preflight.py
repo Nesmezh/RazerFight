@@ -161,7 +161,9 @@ assert projected.count("RF_ARMED_CHAIN_COVERAGE")==1
 assert projected.count("fn source_unshifted_transition_target(")==1
 assert projected.count("fn conditional_transition_fallback_requires_every_override_to_be_false()")==1
 assert projected.count("RF_PUNCH_TRANSITION_GAP")==1
-assert projected.count("source_live_mapped_weapon_action_at(c,a,lib,i,action,order)")==1
+assert projected.count("source_live_mapped_weapon_action_at(c,a,lib,i,action,order,b,round_is_fight)")==1
+assert projected.count("fn source_armed_entry_with_context(")==1
+assert projected.count("fn transition_context_preserves_unknown_enemy_and_round_predicates()")==1
 print("RF_ORDINARY_KICK_PHYSICAL_SELECTOR_PREFLIGHT_PASS")
 
 # itu_spin_core is not applied to the horizontal_dash_core fixture above.
