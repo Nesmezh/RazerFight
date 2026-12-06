@@ -2081,7 +2081,7 @@ emit("PRIORITY_ACTOR_FIELD_WRITE_SCOPE",{"methods":len(actor_field_sites),
      "sites":sum(actor_field_sites.values()),"receiver_alias_verified":False})
 # Direct callers of the two branches: include tail calls, but do not
 # mistake direct-edge coverage for virtual/delegate dispatch coverage.
-route_targets={0x302ec50,0x33a8c4c,0x339f07c,0x339aad8,0x339cad4,0x33a7134,0x33a4cac,0x34eeeac}
+route_targets={0x302ec50,0x33a8c4c,0x339f07c,0x339aad8,0x339cad4,0x33a7134,0x33a4cac,0x34eeeac,0x34e9f04}
 route_sites=defaultdict(int)
 for j,addr in enumerate(starts[:-1]):
     size=starts[j+1]-addr
@@ -2546,3 +2546,51 @@ for addr,role in ((0x33a64a4,"actor_key_pressed_invoke"),
     record=body(addr)
     assert record,hex(addr)
     emit("DEFAULT_KEY_EXACT_ACTOR_BODY",dict(record,role=role))
+
+# Trace the controller's actual physical-input enable broadcaster.
+# This is distinct from the alternate selector counter and from
+# descriptor eligibility. Do not equate its bool with RoundStage yet.
+input_broadcaster=body(0x34e9f04)
+assert input_broadcaster
+assert "0x34e9fac: mov w1, w19" in input_broadcaster["instructions"]
+assert "0x34e9fb4: bl #0x33a7134" in input_broadcaster["instructions"]
+emit("PHYSICAL_ENABLE_BROADCASTER",input_broadcaster)
+# Resolve metadata identities for potential delegate bindings to the
+# broadcaster; a metadata pointer alone is not evidence of invocation.
+input_enable_metadata=[]
+for slot,entries in sorted(metadata_by_slot.items()):
+    for target,name in entries:
+        if target==0x34e9f04:
+            input_enable_metadata.append({"slot":hex(slot),"name":name})
+emit("PHYSICAL_ENABLE_METADATA",{"entries":input_enable_metadata})
+# Enumerate only actual actor/controller declarations for the two fields.
+for cls in ("HPDIKFPFIEI","CPPLNBDPBGM"):
+    match=re.search(r"(?m)^[^\n;]*\b(?:class|struct)\s+"+re.escape(cls)+r"(?=\s|:)[^\n]*\n\{",dump)
+    if not match:continue
+    end=dump.find("\n}",match.end())
+    if end<0:continue
+    fields=[line.strip() for line in dump[match.start():end+2].splitlines()
+            if re.search(r"// 0x(?:160|258|2D0)$",line,re.I)]
+    emit("PHYSICAL_ENABLE_FIELDS",{"owner":cls,"fields":fields})
+# Examine writes whose byte range might cover the actor gate, including
+# multi-byte initialization stores. Receiver provenance is still required.
+for addr in (0x33987c0,0x33a7134,0x33a7b18,0x33a3a60):
+    rec=body(addr)
+    if rec is None:continue
+    ins=rec["instructions"]
+    windows=[]
+    for i,line in enumerate(ins):
+        m=re.search(r": (strb|sturb|strh|sturh|str|stur|stp|stnp) ([^\[]+)\[x\d+, #(0x[0-9a-f]+)\]",line)
+        if not m:continue
+        op,regs,offset=m.groups()
+        start=int(offset,16)
+        reg=regs.strip().split(",")[0].strip()
+        width=1 if op.endswith("b") else 2 if op.endswith("h") else {"w":4,"s":4,"x":8,"d":8,"q":16}.get(reg[0],0)
+        if op in ("stp","stnp"):width*=2
+        if start<=0x160<start+width:
+            windows.append({"pc":line.split(":")[0],"instructions":ins[max(0,i-8):i+5]})
+    emit("PHYSICAL_ENABLE_STORE_CANDIDATES",{"owner":hex(addr),"metadata":rec["metadata"],
+         "windows":windows,"receiver_provenance_verified":False})
+emit("PHYSICAL_ENABLE_LIFECYCLE_SCOPE",{"direct_broadcaster_call_sites":route_sites[0x34e9f04],
+     "metadata_entries":len(input_enable_metadata),"actor_initial_flag_verified":False,
+     "round_lifecycle_verified":False,"live_binding_verified":False})
