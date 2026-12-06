@@ -1765,15 +1765,23 @@ impl NativeKeyHistory {
 /// Verified actor physical-input gate (HPDIKFPFIEI +0x160).
 /// Audit 47615698186: 0x33a7134 writes the flag; when true it calls
 /// 0x31d0e58 and zeros actor +0x2d0, including on repeated enable calls.
-/// Initial value and round/controller call-site lifecycle are not yet
-/// verified: require explicit state, not a guessed Default.
+/// Audit 47622509929 confirms the actor receiver in constructor
+/// 0x33987c0 (x19 = x0 at 0x33987f8, zero store at 0x3399e38).
+/// The separate virtual reset has x19 = x0 at 0x33a7b28 and
+/// a zero store at 0x33a7c5c. Its other reset effects are not modeled.
+/// Round/controller call-site lifecycle remains a separate migration.
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub struct NativePhysicalInputGate {
     enabled:bool,
 }
 impl NativePhysicalInputGate {
+    /// Initial actor gate, independent of host touch capture.
+    pub fn new_actor()->Self{Self{enabled:false}}
     pub fn from_resolved_flag(enabled:bool)->Self{Self{enabled}}
     pub fn enabled(&self)->bool{self.enabled}
+    /// Only the recovered flag store of virtual reset 0x33a7b18.
+    /// The caller must implement the rest of that actor reset separately.
+    pub fn reset_actor_flag(&mut self){self.enabled=false;}
     /// Caller must provide the actual actor buffer and alternate gate.
     /// No clear on false; no synthetic releases or presses on either path.
     pub fn set_enabled(&mut self,enabled:bool,history:&mut NativeKeyHistory,
@@ -1848,6 +1856,27 @@ mod tests {
         g.set_enabled(true,&mut h,&mut alternate);
         assert!(!h.is_pressed(9)&&!h.is_pressed(12));
         assert_eq!(b.sample_gated(&mut h,&g,[false,true,false,false],|_|true).len(),1);
+    }
+    #[test]
+    fn actor_gate_constructor_and_virtual_reset_do_not_synthesize_events(){
+        let mut h=NativeKeyHistory::default();
+        let mut a=NativeAlternateKeyGate::default();
+        let mut g=NativePhysicalInputGate::new_actor();
+        assert!(!g.enabled());
+        assert!(g.press_event(&mut h,3,true).is_none());
+        assert_eq!(a.counter,-1);
+        g.set_enabled(true,&mut h,&mut a);
+        assert!(g.press_event(&mut h,3,true).is_some());
+        let before=h.snapshot().clone();
+        g.reset_actor_flag();
+        assert!(!g.enabled());
+        assert!(g.release_event(&mut h,3).is_none());
+        assert_eq!(h.snapshot(),&before);
+        // This method is just the flag store, not the complete virtual reset.
+        assert_eq!(a.counter,0);
+        g.set_enabled(true,&mut h,&mut a);
+        assert!(h.snapshot().recent.is_empty());
+        assert!(!h.is_pressed(3));
     }
     #[test]
     fn actor_physical_gate_blocks_edges_without_mutating_history(){
