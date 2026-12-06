@@ -3589,8 +3589,12 @@ for cls,offsets in (("EFPINIIBPLJ",(0xb8,0xc0,0xd8,0xe0,0xc8,0xd0)),
 player_compare_slots=((1,0x40b8a20),(2,0x40b8a28),(3,0x40cc610),
                       (4,0x40cc608),(5,0x40cc600),(6,0x40cc620),
                       (7,0x40cc618),(0,0x4095be8))
+player_expected={0:"Null",1:"Me",2:"Enemy",3:"Parent",4:"Child",
+                 5:"Both",6:"EnemyChild",7:"SuperParent"}
 for value,slot in player_compare_slots:
-    emit("LOCK_PLAYER_EXACT_LITERAL",dict(resolve_literal(slot),route=value))
+    literal=resolve_literal(slot)
+    assert literal.get("value")==player_expected[value],(value,literal)
+    emit("LOCK_PLAYER_EXACT_LITERAL",dict(literal,route=value))
 for address in (0x316d990,0x3542ca8,0x35431e4,0x354332c):
     rec=body(address)
     if rec:emit("LOCK_ITEM_SLOT_BINDING_BODY",rec)
@@ -3603,3 +3607,62 @@ if decl:
 for address,rows in sorted(methods.items()):
     if any(owner=="DOAHILAHKHB" for owner,_ in rows):
         emit("LOCK_ITEM_METHOD_DECLARATION",{"address":hex(address),"metadata":rows})
+
+
+# Locks: assert the concrete live actor graph and registration lifecycle.
+# Evidence from 47638216355. Do not equate any source list with a
+# partial Rust profile, and do not infer missing child objects as empty.
+for address,required in (
+    (0x346bd54,(
+        "0x346bdac: ldr x8, [x8, #0x270]",
+        "0x346bdd0: bl #0x339aa60",
+        "0x346be14: ldr x0, [x8, #0x130]",
+        "0x346be20: bl #0x339aa60",
+        "0x346be48: bl #0x339acc0",
+        "0x346be58: ldr x1, [x8, #0x1b0]")),
+    (0x339aa60,(
+        "0x339aa98: ldr x0, [x19, #0x230]",
+        "0x339aaa0: ldr w8, [x0, #0x18]",
+        "0x339aaa4: subs w1, w8, #1")),
+    (0x339acc0,(
+        "0x339acc4: ldr x0, [x0, #0x270]",
+        "0x339acc8: cbnz x0, #0x339acc0")),
+    (0x339ba2c,(
+        "0x339bb8c: tbz w19, #0, #0x339bb98",
+        "0x339bb94: bl #0x33a4468")),
+    (0x33a4468,(
+        "0x33a44ac: ldr x8, [x19, #0x3a0]",
+        "0x33a44c8: stp wzr, w9, [x8, #0x18]",
+        "0x33a44dc: bl #0x2ea8194",
+        "0x33a44f0: mov w1, #1",
+        "0x33a44fc: bl #0x333f718",
+        "0x33a450c: bl #0x33a9834",
+        "0x33a4520: bl #0x33a9504",
+        "0x33a4528: bl #0x339aec4")),
+    (0x333f718,(
+        "0x333f844: ldr x22, [x0, #0x1b0]",
+        "0x333f858: bl #0x316a910",
+        "0x333f9ac: bl #0x339acc0",
+        "0x333f9c8: ldr x1, [x0, #0x1b0]",
+        "0x333f9d4: bl #0x316a910",
+        "0x333f9e0: str x1, [x20, #0xf8]!",
+        "0x333f9f4: str x22, [x20, #8]",
+        "0x333fa90: bl #0x33ee010",
+        "0x333fa94: tbz w0, #0, #0x333fa5c",
+        "0x333fab0: bl #0x33f1490",
+        "0x333fab4: tbnz w0, #0, #0x333fa5c",
+        "0x333fab8: ldr x0, [x19, #0x3a0]")),
+):
+    record=body(address)
+    assert record, hex(address)
+    indexes=[record["instructions"].index(ins) for ins in required]
+    assert indexes==sorted(indexes),(hex(address),indexes)
+    emit("LOCK_REREGISTRATION_ORDER",{"address":hex(address),
+         "instructions":list(required),"sha256":record["sha256"]})
+# Inspect the three post-registration refresh operations and the two
+# real perk producers' downstream helpers, without a broad graph scan.
+for address in (0x33a9834,0x33a9504,0x339aec4,0x33f1490,
+                0x316b098,0x31d2ac0,0x32975a0,0x33c7c3c):
+    record=body(address)
+    if record:
+        emit("LOCK_REREGISTRATION_FOLLOWUP",record)
