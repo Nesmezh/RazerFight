@@ -4032,6 +4032,29 @@ fn weapon_actor_condition(node:&WeaponXmlNode,a:&Actor,b:Option<&Actor>,round:Op
   _=>None,
  }
 }
+/// Native Item evaluator 0x2fb7398 (audit 47633994068):
+/// every nonempty Type/SubType/Name constraint must match the SAME
+/// item, and one matching row suffices. Missing host data is not a
+/// native empty string. A negative list result requires completeness.
+fn weapon_item_list_probe(node:&WeaponXmlNode,items:&[(Option<&str>,Option<&str>,Option<&str>)],complete:bool)->Option<bool>{
+ if node.tag!="Item"||!node.children.is_empty()||
+    node.attrs.keys().any(|k|!matches!(k.as_str(),"Type"|"SubType"|"Name"|"Not")){return None}
+ let fields=["Type","SubType","Name"].map(|k|node.attrs.get(k).map(String::as_str).filter(|v|!v.is_empty()));
+ let mut unknown=!complete;
+ for &(kind,subtype,name) in items{
+  let mut row_unknown=false;
+  let mut mismatch=false;
+  for (wanted,actual) in fields.into_iter().zip([kind,subtype,name]){
+   if let Some(wanted)=wanted{
+    match actual{Some(actual) if actual!=wanted=>{mismatch=true;break},None=>row_unknown=true,_=>{}}
+   }
+  }
+  if mismatch{continue}
+  if !row_unknown{return Some(true)}
+  unknown=true;
+ }
+ if unknown{None}else{Some(false)}
+}
 /// Exact known equipment/ownership predicates; do not turn an absent
 /// source binding or unported perk into a false result under Not.
 fn weapon_lock_condition(node:&WeaponXmlNode,a:&Actor)->Option<bool>{
@@ -4049,28 +4072,26 @@ fn weapon_lock_condition(node:&WeaponXmlNode,a:&Actor)->Option<bool>{
   },
   "Item"=>{
    if node.attrs.keys().any(|k|!matches!(k.as_str(),"Type"|"Name"|"SubType"|"Not")){return None}
-   let kind=node.attrs.get("Type")?.as_str();
-   let name=node.attrs.get("Name").map(String::as_str);
-   let subtype=node.attrs.get("SubType").map(String::as_str);
-   if name.is_none()&&subtype.is_none(){return None}
-   if kind=="Skeleton"{
+   let kind=node.attrs.get("Type").map(String::as_str).filter(|v|!v.is_empty());
+   let name=node.attrs.get("Name").map(String::as_str).filter(|v|!v.is_empty());
+   let subtype=node.attrs.get("SubType").map(String::as_str).filter(|v|!v.is_empty());
+   if kind==Some("Skeleton"){
     return if name.is_none()&&subtype==Some("Skeleton"){a.source_skeleton_compatible}else{None};
    }
-   let id=match kind{
-    "Weapon" if a.weapon.armed()=>&a.weapon_id,
-    "Armor"=>&a.armor_id,
-    "Helm"=>&a.helm_id,
-    _=>return None,
-   };
-   if id.is_empty(){return None}
-   // Exact source item identity, not generic Weapon enum or inventory.
-   let item=crate::equipment::item(id)?;
-   if name.is_some_and(|v|v!=id.as_str()){return Some(false)}
-   if let Some(subtype)=subtype{
-    if item.subtype.is_empty(){return None}
-    return Some(item.subtype==subtype)
+   // Only already bound equipment identities are available here.
+   // Native context +0x20 is a list; we cannot infer that it contains
+   // just these slots or that its absence proves a negative.
+   let mut items=Vec::new();
+   for (slot,id) in [("Weapon",if a.weapon.armed(){Some(&a.weapon_id)}else{None}),
+                     ("Armor",Some(&a.armor_id)),("Helm",Some(&a.helm_id))]{
+    if kind.is_some_and(|v|v!=slot){continue}
+    let Some(id)=id.filter(|v|!v.is_empty())else{continue};
+    let Some(item)=crate::equipment::item(id)else{continue};
+    items.push((Some(slot),(!item.subtype.is_empty()).then_some(item.subtype.as_str()),Some(id.as_str())));
    }
-   Some(true)
+   // The actual native registration list is not yet materialized.
+   // Keep unknown negatives conservative, including negated Item.
+   weapon_item_list_probe(node,&items,false)
   },
   _=>None,
  }
@@ -5064,6 +5085,19 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(ranked.verified_maxima[0],vec![((Move::Heavy,1),120),((Move::Double,3),120)]);
   assert_eq!(ranked.verified_maxima[1],vec![((Move::Super,6),50)]);
   assert_eq!(ranked.unresolved,vec![(Move::Heavy,Some(2),Some(130)),(Move::Super,Some(4),Some(220))]);
+ }
+ #[test]fn native_item_predicate_matches_fields_on_one_row_and_preserves_partial_context(){
+  let node=|attrs:serde_json::Value|serde_json::from_value::<WeaponXmlNode>(serde_json::json!({"tag":"Item","attrs":attrs,"children":[]})).unwrap();
+  let items=[(Some("Weapon"),Some("Katana"),Some("A")),(Some("Armor"),Some("Light"),Some("B"))];
+  assert_eq!(weapon_item_list_probe(&node(serde_json::json!({"Type":"Weapon","SubType":"Katana","Name":"A"})),&items,true),Some(true));
+  assert_eq!(weapon_item_list_probe(&node(serde_json::json!({"Type":"Weapon","Name":"B"})),&items,true),Some(false));
+  assert_eq!(weapon_item_list_probe(&node(serde_json::json!({"Type":"Weapon","Name":"B"})),&items,false),None);
+  assert_eq!(weapon_item_list_probe(&node(serde_json::json!({"Name":"B"})),&items,false),Some(true));
+  assert_eq!(weapon_item_list_probe(&node(serde_json::json!({"Type":"Armor","SubType":""})),&items,false),Some(true));
+  assert_eq!(weapon_item_list_probe(&node(serde_json::json!({})),&[],true),Some(false));
+  assert_eq!(weapon_item_list_probe(&node(serde_json::json!({})),&items,true),Some(true));
+  assert_eq!(weapon_item_list_probe(&node(serde_json::json!({"Type":"Weapon","SubType":"Katana"})),&[(Some("Weapon"),None,Some("A"))],true),None);
+  assert_eq!(weapon_item_list_probe(&node(serde_json::json!({"Type":"Weapon","Player":"Enemy"})),&items,true),None);
  }
  #[test]fn weapon_locks_use_live_skeleton_and_verified_perk_ownership(){
   use crate::original_key_buffer::NativeKeyHistory;
