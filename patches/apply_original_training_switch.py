@@ -12885,7 +12885,7 @@ def smooth_stance_physics(s):
  # Apply the original destination interval where available, with an explicit
  # host-only minimum for unsupported entries. No extra gameplay lock/tick.
  s=rep(s,"let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);",
-       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid,a.motion.sampled_action);let stance_origin=Vec2::new(a.x,a.motion.elevation);let turn_selector=source_move(a).and_then(|name|crate::original_orientation_loop::selector(name,source_data_clip(a)));let turn_spec=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a)));")
+       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid,a.motion.sampled_action);let stance_origin=Vec2::new(a.x,a.motion.elevation);let turn_selector=source_move(a).and_then(|name|crate::original_orientation_loop::selector(name,source_data_clip(a)));let turn_spec=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a)));let turn_clip=source_data_clip(a);")
  s=rep(s,"if regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}",
        r'''let turning=state.kinematic.is_some()&&state.facing!=a.facing&&matches!(state.facing,1.0|-1.0)&&matches!(a.facing,1.0|-1.0)&&action.free();
  let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
@@ -12918,14 +12918,10 @@ def smooth_stance_physics(s):
  // MirrorNode comparison and pair permutation, not a second reflection.
  if regular.is_none()&&action.free(){
   if turning{
-   if let Some(selector)=turn_selector{
-    state.turn_pair_swap=crate::original_orientation_loop::orient(std::slice::from_mut(&mut target),&old,1,selector).unwrap_or(false);
-   }
-  }else if state.turn_pair_swap{
-   for i in 0..crate::transition::N{
-    if let Some(j)=crate::original_orientation_loop::counterpart(i){if i<j{target.swap(i,j);}}
-   }
+   state.turn_pair_swap=turn_selector.zip(turn_spec).and_then(|(selector,spec)|
+    source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)).unwrap_or(false);
   }
+  if state.turn_pair_swap{apply_turn_pair_swap(&mut target);}
   if let Some(turn)=state.turn_handoff.as_mut(){
    let origin=if turning{stance_origin}else{Vec2::new(state.anchor_x,state.anchor_y)};
    turn.translate((Vec2::new(a.x,state.elevation)-origin).extend(0.));
@@ -12943,6 +12939,26 @@ def smooth_stance_physics(s):
 fn stance_handoff_ticks(_midframes:Option<u32>,previous:Option<Move>)->u32{
  let dash=previous.is_some_and(|m|m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100));
  if dash{1}else{2}
+}
+/// FOEDLNHCMNF compares the first authored move pose, after reflection,
+/// against the consumed physical pose. Never re-evaluate on later frames:
+/// changing the permutation halfway through a clip exchanges limbs.
+fn source_turn_pair_swap(clip:&str,first:usize,current:&crate::transition::Pose,facing:f32,
+ selector:crate::original_orientation_loop::Selector)->Option<bool>{
+ if selector.disabled{return Some(false)}
+ if !matches!(facing,1.0|-1.0){return None}
+ let [named,other]=selector.indices?;
+ let (_,raw)=crate::original_absolute_pose::raw_frame(clip,first)?;
+ let named_x=raw.get(named)?.x*facing;
+ let other_x=raw.get(other)?.x*facing;
+ let cn=current.get(named)?.x;let co=current.get(other)?.x;
+ if [named_x,other_x,cn,co].iter().any(|x|!x.is_finite()){return None}
+ Some(crate::original_orientation_loop::swap_needed(co,cn,other_x,named_x))
+}
+fn apply_turn_pair_swap(pose:&mut crate::transition::Pose){
+ for i in 0..crate::transition::N{
+  if let Some(j)=crate::original_orientation_loop::counterpart(i){if i<j{pose.swap(i,j);}}
+ }
 }
 /// Compatibility bridge when the live Regular cursor is unavailable.
 /// Uses verified native seed and sample kernels. The two-interval host
@@ -13018,6 +13034,28 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
    }
    assert!(a.motion.turn_handoff.is_none());assert!(a.motion.blend.is_none());assert_eq!(a.facing,-facing);
    assert!(current_world(&a,&lib).iter().all(|p|p.is_finite()));
+  }
+ }
+ #[test]fn turn_pair_order_uses_original_first_frame_and_keeps_unpaired_anchors(){
+  use crate::transition::{Pose,N};
+  let clip="high_punch";
+  let spec=crate::original_regular_transition::spec("HighPunch",clip).unwrap();
+  let selector=crate::original_orientation_loop::selector("HighPunch",clip).unwrap();
+  let (_,raw)=crate::original_absolute_pose::raw_frame(clip,spec.first).unwrap();
+  let [named,other]=selector.indices.unwrap();
+  for facing in [1.,-1.]{
+   let current:Pose=std::array::from_fn(|i|Vec3::new(raw[i].x*facing,-raw[i].y,raw[i].z));
+   assert_eq!(source_turn_pair_swap(clip,spec.first,&current,facing,selector),Some(false));
+   let mut opposite=current;opposite[named].x=0.;opposite[other].x=0.;
+   if current[other].x>=current[named].x{opposite[other].x=-1.;}else{opposite[other].x=1.;}
+   assert_eq!(source_turn_pair_swap(clip,spec.first,&opposite,facing,selector),Some(true));
+   let mut mapped:Pose=std::array::from_fn(|i|Vec3::splat(i as f32));
+   let original=mapped;apply_turn_pair_swap(&mut mapped);
+   for i in 0..N{
+    assert_eq!(mapped[i],original[crate::original_orientation_loop::counterpart(i).unwrap_or(i)]);
+   }
+   assert_eq!(mapped[18],original[18]);
+   apply_turn_pair_swap(&mut mapped);assert_eq!(mapped,original);
   }
  }
  #[test]fn native_turn_uses_authored_interval_and_reaches_target_without_snap(){
@@ -13259,7 +13297,8 @@ def preflight():
  assert "Blend::new(old,velocity,stance_ticks,false,0.)" in stance
  assert "translate_stance_seed(blend,delta);" in stance
  assert "NativeTurnHandoff::new(old,velocity,authored_mid)" in stance
- assert "original_orientation_loop::orient(std::slice::from_mut(&mut target),&old,1,selector)" in stance
+ assert "source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)" in stance
+ assert "if state.turn_pair_swap{apply_turn_pair_swap(&mut target);}" in stance
  assert "if dash{1}else{2}" in stance
  assert "return_to_stance_uses_consumed_pose_and_survives_idle_loop" in stance
  source=Path(__file__).read_text(encoding="utf-8")
