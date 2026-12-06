@@ -11,8 +11,8 @@ from apply_original_training_home import rep
 from original_training_toggle import write as write_toggle
 
 def core(s):
- s=rep(s,"pub training_immortal:bool,","pub training_immortal:bool,pub training_move_perks:Vec<String>,pub source_move_perks:Vec<String>,pub source_skeleton_compatible:Option<bool>,pub source_lock_skeleton:Option<(String,String,Option<String>)>,")
- s=rep(s,"training_immortal:false,","training_immortal:false,training_move_perks:vec![],source_move_perks:vec![],source_skeleton_compatible:None,source_lock_skeleton:None,")
+ s=rep(s,"pub training_immortal:bool,","pub training_immortal:bool,pub training_move_perks:Vec<String>,pub source_move_perks:Vec<String>,pub(crate) source_registration_perks:SourceRegistrationPerks,pub source_skeleton_compatible:Option<bool>,pub source_lock_skeleton:Option<(String,String,Option<String>)>,")
+ s=rep(s,"training_immortal:false,","training_immortal:false,training_move_perks:vec![],source_move_perks:vec![],source_registration_perks:Default::default(),source_skeleton_compatible:None,source_lock_skeleton:None,")
  s=rep(s,"pub home_player_active:bool,","pub home_player_active:bool,pub home_target:crate::original_training_tick::HomeTarget,pub home_toggle_requested:bool,pub home_last_weapon:String,pub home_equipment_rng:Option<crate::original_training_tick::NativeTrainingRng>,")
  s=rep(s,"home_player_active:false,","home_player_active:false,home_target:Default::default(),home_toggle_requested:false,home_last_weapon:String::new(),home_equipment_rng:None,")
  start=" if session.screen==crate::campaign::Screen::Home{\n"
@@ -1926,7 +1926,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -3847,10 +3847,23 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
  c.native_physical_batch=c.native_advanced_events.take_main();
  // Record weapon-bound XML priorities per accepted press, independently
  // of legacy winner latches. Full template eligibility is still required.
+ let scene=if round_is_fight==Some(true)&&b.is_some(){Some(10)}else{None};
+ let registration_enemy=if scene==Some(10){b}else{None};
+ // Refresh separately from physical event dispatch. The first fixed tick
+ // initializes the registry; later changes replace it without replaying input.
+ SourceLockRegistry::refresh(&mut c.source_lock_registry,source_weapon_template_table(),a,registration_enemy,scene);
+ let registry=c.source_lock_registry.as_ref();
  c.native_weapon_priority_candidates=c.native_physical_batch.iter()
   .filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10))
   .map(|e|{
-   let rows=source_weapon_priority_candidates(&e.edge,a,b,round_is_fight,lib);
+   let mut rows=source_weapon_priority_candidates(&e.edge,a,b,round_is_fight,lib);
+   if let Some(registry)=registry{
+    for (_,_,probes) in &mut rows{
+     if let Some(probes)=probes{
+      for probe in probes{probe.merged_locks=registry.probe(probe.direct_order);}
+     }
+    }
+   }
    let ranking=rank_weapon_candidate_rows(&rows);
    (e.edge.clone(),rows,ranking)
   }).collect();
@@ -4096,6 +4109,22 @@ fn weapon_screen_lock_probe(node:&WeaponXmlNode,scene:Option<i32>)->Option<bool>
 enum WeaponPerkListRoute{
  ContextF8,Context100,Actor270,Actor339aa60,Actor130,Actor339acc0,
 }
+/// Distinguish an unavailable source list from a verified empty list.
+#[derive(Clone,Debug,Default,PartialEq,Eq)]
+pub(crate) struct SourceRegistrationPerks{
+ pub(crate) me:Option<Vec<String>>,pub(crate) enemy:Option<Vec<String>>,
+ pub(crate) parent:Option<Vec<String>>,pub(crate) child:Option<Vec<String>>,
+ pub(crate) enemy_child:Option<Vec<String>>,pub(crate) super_parent:Option<Vec<String>>,
+}
+impl SourceRegistrationPerks{
+ fn list(&self,route:WeaponPerkListRoute)->Option<&[String]>{
+  use WeaponPerkListRoute::*;
+  match route{
+   ContextF8=>&self.me,Context100=>&self.enemy,Actor270=>&self.parent,
+   Actor339aa60=>&self.child,Actor130=>&self.enemy_child,Actor339acc0=>&self.super_parent,
+  }.as_deref()
+ }
+}
 fn weapon_perk_route_probe(route:i32,lookup:impl Fn(WeaponPerkListRoute)->Option<bool>)->Option<bool>{
  use WeaponPerkListRoute::*;
  match route{
@@ -4132,14 +4161,25 @@ fn weapon_perk_name_probe<'a>(name:&str,names:impl IntoIterator<Item=&'a str>,co
 /// Exact known equipment/ownership predicates; do not turn an absent
 /// source binding or unported perk into a false result under Not.
 fn weapon_lock_condition(node:&WeaponXmlNode,a:&Actor)->Option<bool>{
+ weapon_lock_condition_with_enemy(node,a,None)
+}
+fn weapon_lock_condition_with_enemy(node:&WeaponXmlNode,a:&Actor,enemy:Option<&Actor>)->Option<bool>{
  if !node.children.is_empty(){return None}
  match node.tag.as_str(){
   "Perk"=>{
    let route=weapon_perk_xml_route(node)?;
    let name=node.attrs.get("Name")?.as_str();
    weapon_perk_route_probe(route,|list|{
-    // Retain the existing local ownership diagnostic for Me. The
-    // other native registration lists are not yet bound to host actors.
+    // A caller-supplied complete source registration list takes priority.
+    // No implicit copy of Me into Parent, Child or SuperParent.
+    if let Some(names)=a.source_registration_perks.list(list){
+     return weapon_perk_name_probe(name,names.iter().map(String::as_str),true)
+    }
+    // A known opponent in the Fight context can supply positive ownership
+    // evidence only. Its incomplete Rust profile cannot prove absence.
+    if list==WeaponPerkListRoute::Context100{
+     return weapon_perk_name_probe(name,enemy?.source_move_perks.iter().map(String::as_str),false)
+    }
     if list!=WeaponPerkListRoute::ContextF8{return None}
     if weapon_perk_name_probe(name,a.source_move_perks.iter().map(String::as_str),false)==Some(true){return Some(true)}
     // Only the already migrated persisted ownership families have a
@@ -4397,17 +4437,65 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
    priority,no_animation,direct_admission,merged_blocks,merged_conditions,merged_locks,lock_registration_pending,merged_key_event,inheritance_pending}
  }).collect())
 }
+fn source_weapon_template_table()->&'static WeaponTemplateTable{
+ static TABLE:std::sync::OnceLock<WeaponTemplateTable>=std::sync::OnceLock::new();
+ TABLE.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_weapon_template_declarations.json"))
+  .expect("verified original XML template declarations"))
+}
+/// Locks-phase registry only: the native post-Locks filter 0x33f1490 and
+/// event controller still need a separate port. Never call this full
+/// movement admission. Rebuild in original declaration order, keeping
+/// duplicate names and unknown entries rather than inventing membership.
+#[derive(Clone,Debug,PartialEq,Eq)]
+struct SourceLockSnapshot{
+ equipment:[Option<String>;5],skeleton:Option<(String,String,Option<String>)>,
+ skeleton_compatible:Option<bool>,owned:Vec<String>,lists:SourceRegistrationPerks,
+ enemy_owned:Option<Vec<String>>,scene:Option<i32>,
+}
+#[derive(Clone,Debug)]
+pub(crate) struct SourceLockRegistry{
+ snapshot:SourceLockSnapshot,
+ rows:Vec<(usize,Option<bool>)>,
+}
+impl SourceLockRegistry{
+ fn snapshot(a:&Actor,enemy:Option<&Actor>,scene:Option<i32>)->SourceLockSnapshot{
+  SourceLockSnapshot{
+   equipment:weapon_bound_item_slots(a).map(|(_,id)|id.cloned()),
+   skeleton:a.source_lock_skeleton.clone(),skeleton_compatible:a.source_skeleton_compatible,
+   owned:a.source_move_perks.clone(),lists:a.source_registration_perks.clone(),
+   enemy_owned:enemy.map(|b|b.source_move_perks.clone()),scene,
+  }
+ }
+ fn refresh(cache:&mut Option<Self>,table:&WeaponTemplateTable,a:&Actor,enemy:Option<&Actor>,scene:Option<i32>){
+  let snapshot=Self::snapshot(a,enemy,scene);
+  if cache.as_ref().is_some_and(|old|old.snapshot==snapshot){return}
+  let mut declarations:Vec<_>=table.moves.values().flatten().collect();
+  declarations.sort_by_key(|row|row.order);
+  let rows=declarations.into_iter().map(|row|{
+   let value=weapon_merged_blocks(table,row).and_then(|blocks|
+    weapon_registration_locks_probe(&blocks.locks,&|node|{
+     if node.tag=="Screen"{weapon_screen_lock_probe(node,scene)}
+     else{weapon_lock_condition_with_enemy(node,a,enemy)}
+    }));
+   (row.order,value)
+  }).collect();
+  // Replacing the complete snapshot also removes obsolete entries.
+  *cache=Some(Self{snapshot,rows});
+ }
+ fn probe(&self,order:usize)->Option<bool>{
+  self.rows.binary_search_by_key(&order,|row|row.0).ok().and_then(|i|self.rows[i].1)
+ }
+}
 fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent,lib:Option<&Library>)->Option<Vec<SourceWeaponTemplateProbe>>{
  let name=source_weapon_motion_name(a,action)?;
- static TABLE:std::sync::OnceLock<WeaponTemplateTable>=std::sync::OnceLock::new();
- let table=TABLE.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_weapon_template_declarations.json"))
-  .expect("verified original XML template declarations"));
+ let table=source_weapon_template_table();
  // The non-Home combat call site explicitly supplies an opponent and
  // Some(true). Only this observed Fight scene is bound for diagnostics;
  // never derive a shop/Home scene or registration membership from it.
  let screen=if round==Some(true)&&b.is_some(){Some(10)}else{None};
  source_weapon_template_probes(table,&name,event,a.facing as i32,&|node|weapon_actor_condition(node,a,b,round,&name,lib),&|node|{
-  if node.tag=="Screen"{weapon_screen_lock_probe(node,screen)}else{weapon_lock_condition(node,a)}
+  if node.tag=="Screen"{weapon_screen_lock_probe(node,screen)}
+  else{weapon_lock_condition_with_enemy(node,a,if screen==Some(10){b}else{None})}
  })
 }
 /// These are mapped key candidates only. Weapon motion name is resolved
@@ -5200,6 +5288,58 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   for player in ["Null","me","UnknownPlayer",""]{
    assert_eq!(weapon_lock_condition(&node(Some(player)),&a),Some(false));
   }
+ }
+ #[test]fn native_complete_registration_lists_are_distinct_and_override_partial_ownership(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let mut b=Actor::new(0.,-1.,crate::inventory::Weapon::Fists);
+  let node=|player:&str,name:&str|serde_json::from_value::<WeaponXmlNode>(
+   serde_json::json!({"tag":"Perk","attrs":{"Name":name,"Player":player},"children":[]})).unwrap();
+  a.source_move_perks.push("PERK_DOUBLE_SWEEP".into());
+  b.source_move_perks.push("PERK_ENEMY_FIXTURE".into());
+  assert_eq!(weapon_lock_condition_with_enemy(&node("Enemy","PERK_ENEMY_FIXTURE"),&a,Some(&b)),Some(true));
+  assert_eq!(weapon_lock_condition_with_enemy(&node("Enemy","missing"),&a,Some(&b)),None);
+  a.source_registration_perks=SourceRegistrationPerks{
+   me:Some(vec!["me".into()]),enemy:Some(vec!["enemy".into()]),
+   parent:Some(vec!["parent".into()]),child:Some(vec!["child".into()]),
+   enemy_child:Some(vec!["enemy_child".into()]),super_parent:Some(vec!["root".into()]),
+  };
+  for (route,name) in [("Me","me"),("Enemy","enemy"),("Parent","parent"),
+   ("Child","child"),("EnemyChild","enemy_child"),("SuperParent","root")]{
+   assert_eq!(weapon_lock_condition(&node(route,name),&a),Some(true));
+   assert_eq!(weapon_lock_condition(&node(route,"missing"),&a),Some(false));
+  }
+  assert_eq!(weapon_lock_condition(&node("Me","PERK_DOUBLE_SWEEP"),&a),Some(false));
+  assert_eq!(weapon_lock_condition(&node("Both","me"),&a),Some(false));
+  a.source_registration_perks.enemy=Some(vec!["me".into()]);
+  assert_eq!(weapon_lock_condition(&node("Both","me"),&a),Some(true));
+  a.source_registration_perks.child=None;
+  assert_eq!(weapon_lock_condition(&node("Child","missing"),&a),None);
+ }
+ #[test]fn source_lock_registry_rebuilds_in_declaration_order_on_live_context_changes(){
+  let row=|order:usize,player:&str,name:&str|serde_json::json!({
+   "order":order,"name":"Fixture","templates":[],"attrs":{},"child_tags":["Locks"],
+   "blocks":[{"tag":"Locks","attrs":{},"children":[{"tag":"Perk",
+    "attrs":{"Player":player,"Name":name},"children":[]}]}]
+  });
+  let table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Z":[row(9,"Child","child")],"A":[row(2,"Me","PERK_DOUBLE_SWEEP"),row(5,"Enemy","enemy")]},
+   "templates":{}
+  })).unwrap();
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let mut b=Actor::new(0.,-1.,crate::inventory::Weapon::Fists);
+  let mut cache=None;
+  SourceLockRegistry::refresh(&mut cache,&table,&a,Some(&b),Some(10));
+  assert_eq!(cache.as_ref().unwrap().rows,vec![(2,Some(false)),(5,None),(9,None)]);
+  a.source_move_perks.push("PERK_DOUBLE_SWEEP".into());
+  b.source_move_perks.push("enemy".into());
+  a.source_registration_perks.child=Some(vec!["child".into()]);
+  SourceLockRegistry::refresh(&mut cache,&table,&a,Some(&b),Some(10));
+  assert_eq!(cache.as_ref().unwrap().rows,vec![(2,Some(true)),(5,Some(true)),(9,Some(true))]);
+  a.source_move_perks.clear();
+  a.source_registration_perks.child=Some(vec![]);
+  SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
+  assert_eq!(cache.as_ref().unwrap().rows,vec![(2,Some(false)),(5,None),(9,Some(false))]);
+  assert_eq!(cache.as_ref().unwrap().probe(777),None);
  }
  #[test]fn native_perk_route_switch_uses_distinct_lists_and_ordered_both(){
   use WeaponPerkListRoute::*;
