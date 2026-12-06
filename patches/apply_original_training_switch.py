@@ -4481,6 +4481,35 @@ const SOURCE_EVENT_CODE_OFFSETS:[u8;16]=[
 fn source_event_bucket_offset(code:i32)->u8{
  code.checked_sub(1).and_then(|index|SOURCE_EVENT_CODE_OFFSETS.get(index as usize)).copied().unwrap_or(0x10)
 }
+/// Original factory 0x30cde28: exact string comparison branches and
+/// enum metadata, audited in run 47639937193. KeyLongPressed and
+/// KeyShortPressed have no confirmed native factory branch. Keep them
+/// unresolved instead of mapping them to ordinary KeyPressed.
+fn source_xml_event_code(node:&WeaponXmlNode)->Option<i32>{
+ if !node.children.is_empty(){return None}
+ let allowed:&[&str]=match node.tag.as_str(){
+  "RoundStageStart"=>&["Name"],
+  "KeyPressed"|"Birth"|"Strike"=>&[],
+  "Hit"=>&["Name"],
+  "AnimationStart"|"AnimationEnd"|"IntervalStart"|"ModExpires"=>&["Name","Player"],
+  "IntervalEnd"=>&["Name","Start"],
+  "EveryFrame"=>&["Step"],
+  _=>return None,
+ };
+ if node.attrs.keys().any(|key|!allowed.contains(&key.as_str())){return None}
+ Some(match node.tag.as_str(){
+  "RoundStageStart"=>1,"KeyPressed"=>2,"Hit"=>6,"Strike"=>7,
+  "AnimationStart"=>9,"AnimationEnd"=>10,"IntervalStart"=>12,
+  "IntervalEnd"=>13,"EveryFrame"=>14,"Birth"=>15,"ModExpires"=>16,
+  _=>return None,
+ })
+}
+/// Derive only event-code membership; extra +0x80 requires its own
+/// source flag and is populated only by an explicitly supplied binding.
+fn source_xml_event_binding(nodes:&[WeaponXmlNode])->Option<SourceEventBinding>{
+ let codes=nodes.iter().map(source_xml_event_code).collect::<Option<Vec<_>>>()?;
+ Some(SourceEventBinding{codes,extra:false})
+}
 /// The 14 lists explicitly cleared by 0x33a9834. +0x38 is not among
 /// them; +0x88 is cleared but is not populated by 0x33a9504.
 const SOURCE_EVENT_BUCKET_OFFSETS:[u8;14]=[
@@ -4547,6 +4576,7 @@ pub(crate) struct SourceLockRegistry{
  rows:Vec<(usize,Option<bool>)>,
  admitted:Vec<(usize,Option<bool>)>,
  event_buckets:SourceEventBuckets,
+ effective_event_bindings:std::collections::BTreeMap<usize,SourceEventBinding>,
 }
 impl SourceLockRegistry{
  fn snapshot(a:&Actor,enemy:Option<&Actor>,scene:Option<i32>)->SourceLockSnapshot{
@@ -4562,8 +4592,13 @@ impl SourceLockRegistry{
   if cache.as_ref().is_some_and(|old|old.snapshot==snapshot){return}
   let mut declarations:Vec<_>=table.moves.values().flatten().collect();
   declarations.sort_by_key(|row|row.order);
+  let mut effective_event_bindings=snapshot.filter.event_bindings.clone();
   let rows=declarations.into_iter().map(|row|{
-   let value=weapon_merged_blocks(table,row).and_then(|blocks|
+   let blocks=weapon_merged_blocks(table,row);
+   if let Some(binding)=blocks.as_ref().and_then(|blocks|source_xml_event_binding(&blocks.events)){
+    effective_event_bindings.entry(row.order).or_insert(binding);
+   }
+   let value=blocks.and_then(|blocks|
     weapon_registration_locks_probe(&blocks.locks,&|node|{
      if node.tag=="Screen"{weapon_screen_lock_probe(node,scene)}
      else{weapon_lock_condition_with_enemy(node,a,enemy)}
@@ -4572,9 +4607,9 @@ impl SourceLockRegistry{
   }).collect::<Vec<_>>();
   let admitted:Vec<_>=rows.iter().map(|(order,locks)|(*order,weapon_registration_admission(*locks,||
    weapon_registration_excluded(snapshot.filter.aliases.get(order).map(Vec::as_slice),&snapshot.filter.exclusions)))).collect();
-  let event_buckets=SourceEventBuckets::rebuild(&admitted,&snapshot.filter.event_bindings);
+  let event_buckets=SourceEventBuckets::rebuild(&admitted,&effective_event_bindings);
   // Replacing the complete snapshot also removes obsolete entries.
-  *cache=Some(Self{snapshot,rows,admitted,event_buckets});
+  *cache=Some(Self{snapshot,rows,admitted,event_buckets,effective_event_bindings});
  }
  fn probe(&self,order:usize)->Option<bool>{
   self.rows.binary_search_by_key(&order,|row|row.0).ok().and_then(|i|self.rows[i].1)
@@ -4585,8 +4620,17 @@ impl SourceLockRegistry{
  // An unbound descriptor is not evidence that a movement is absent.
  // +0x28 clear/retention is unresolved; never report a negative from it.
  fn event_membership(&self,order:usize,code:i32)->Option<bool>{
-  if !self.admission(order)?{return Some(false)}
+  let admission=self.admission(order);
+  if admission==Some(false){return Some(false)}
   let offset=source_event_bucket_offset(code);
+  // Dedicated lists can reject an absent descriptor even when the
+  // separate actor admission source is unbound. The shared all-moves
+  // list and unresolved retained +0x28 list are not such lists.
+  if !matches!(offset,0x10|0x28)&&self.effective_event_bindings.get(&order)
+   .is_some_and(|binding|!binding.codes.iter().any(|&code|source_event_bucket_offset(code)==offset)){
+   return Some(false)
+  }
+  if admission!=Some(true){return None}
   if self.event_buckets.list(offset).is_some_and(|rows|rows.contains(&order)){return Some(true)}
   if offset==0x28||self.event_buckets.pending.contains(&order){return None}
   Some(false)
@@ -4649,7 +4693,7 @@ fn rank_weapon_candidate_rows(rows:&[(Move,Option<(String,i32)>,Option<Vec<Sourc
   for probe in probes{
    let id=(*action,probe.direct_order);
    match (probe.registration_admission,probe.registration_event_membership){
-    (Some(false),_)|(Some(true),Some(false))=>registration_rejected.push(id),
+    (Some(false),_)|(_,Some(false))=>registration_rejected.push(id),
     (Some(true),Some(true))=>registered_candidates.push(id),
     _=>registration_pending.push(id),
    }
@@ -5502,9 +5546,36 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
   assert_eq!(cache.as_ref().unwrap().admitted,vec![(1,Some(true)),(2,Some(true))]);
  }
+ #[test]fn native_xml_event_binding_populates_registry_from_authored_and_inherited_events(){
+  let row=|order:usize,events:serde_json::Value,templates:serde_json::Value|serde_json::json!({"order":order,"name":"Fixture","templates":templates,
+   "attrs":{},"child_tags":["Events"],"blocks":[{"tag":"Events","attrs":{},"children":events}]});
+  let node=|tag:&str|serde_json::json!({"tag":tag,"attrs":{},"children":[]});
+  let table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Fixture":[row(1,serde_json::json!([node("KeyPressed")]),serde_json::json!(["T"])),
+     row(2,serde_json::json!([node("AnimationEnd")]),serde_json::json!([])),
+     row(3,serde_json::json!([node("KeyLongPressed")]),serde_json::json!([]))]},
+   "templates":{"T":[row(4,serde_json::json!([node("Birth")]),serde_json::json!([]))]}
+  })).unwrap();
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let mut cache=None;
+  SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
+  let registry=cache.as_ref().unwrap();
+  assert_eq!(registry.effective_event_bindings[&1].codes,vec![2,15]);
+  assert_eq!(registry.event_membership(1,2),None);
+  assert_eq!(registry.event_membership(2,2),Some(false));
+  assert_eq!(registry.event_membership(3,2),None);
+  a.source_registration_filter.exclusions=SourceExclusionList::Absent;
+  SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
+  let registry=cache.as_ref().unwrap();
+  assert_eq!(registry.event_membership(1,2),Some(true));
+  assert_eq!(registry.event_membership(1,15),Some(true));
+  assert_eq!(registry.event_membership(2,2),Some(false));
+  assert_eq!(registry.event_membership(3,2),None);
+  assert!(registry.event_buckets.list(0x80).unwrap().is_empty());
+ }
  #[test]fn native_registry_preselection_tracks_membership_without_inventing_final_winner(){
   let row=|order:usize|serde_json::json!({"order":order,"name":"Fixture","templates":[],
-   "attrs":{},"child_tags":[],"blocks":[]});
+   "attrs":{},"child_tags":["Events"],"blocks":[{"tag":"Events","attrs":{},"children":[{"tag":"UnknownEvent","attrs":{},"children":[]}]}]});
   let table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
    "moves":{"Fixture":[row(1),row(2),row(3),row(4)]},"templates":{}
   })).unwrap();
