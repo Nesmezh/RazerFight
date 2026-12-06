@@ -37,6 +37,10 @@ def core(s):
   if !session.active(){return}
  }
 '''+s[b:]
+ # Stop new host gameplay commands at the existing committed result.
+ # Do not fabricate the unresolved native descriptor/timeout context.
+ s=rep(s,"if !endless&&(((ah<=0.||bh<=0.)&&f.boss191.pair.is_none())||f.remaining==0){f.ended=true;",
+       "if !endless&&(((ah<=0.||bh<=0.)&&f.boss191.pair.is_none())||f.remaining==0){f.ended=true;c.end_round_capture();")
  # Bag practice advances its own target contacts on the normal fixed clock.
  s=rep(s," c.grab=false;c.ranged=false;c.magic=false;c.switch=false;c.restart=false;c.exit=false;",
        " c.grab=false;c.switch=false;c.restart=false;c.exit=false;")
@@ -1894,12 +1898,14 @@ def flip_input(s):
  s=rep(s,"if !(session.active()||home)||!fight.ready||fight.vs_left>0||fight.cinematic.intro_age.is_some()||(home&&session.menu_open){*c=default();return;}",'''if !(session.active()||home)||!fight.ready||fight.vs_left>0||fight.cinematic.intro_age.is_some()||(home&&session.menu_open){
       *c=default();return;
     }
-    if !home{c.begin_native_fight_capture();}''')
+    if !home{
+      if fight.ended{c.end_round_capture();}else{c.begin_native_fight_capture();}
+    }''')
  # Native Stick callbacks emit End(old) then Change(new), rather than a
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
@@ -1980,6 +1986,7 @@ def flip_input(s):
         }
       }
     }
+    if c.host_round_capture_ended{c.end_round_capture();}
     c.since_punch=(c.since_punch+real.delta_secs()).min(1.);''')
  # Keep legacy keyboard L/O shortcuts, but remove the approximate timer
  # as a source of physical Punch double commands.
@@ -2045,12 +2052,13 @@ impl Controls{
  pub(crate) fn initialize_native_actor_input(&mut self){
   self.native_input_gate=Some(crate::original_key_buffer::NativePhysicalInputGate::new_actor());
   self.native_fight_start_sent=false;
+  self.host_round_capture_ended=false;
  }
  /// Migration boundary: the existing ordinary-fight input system has
  /// passed its VS/intro guards. This is not a recovered Unity callback
  /// schedule. A later conditional stop must not be undone each update.
  pub(crate) fn begin_native_fight_capture(&mut self)->bool{
-  if self.native_fight_start_sent{return false}
+  if self.native_fight_start_sent||self.host_round_capture_ended{return false}
   if self.native_input_gate.is_none(){self.initialize_native_actor_input();}
   let applied=self.apply_native_input_route(crate::original_key_buffer::NativePhysicalEnableRoute::FightStart,None);
   self.native_fight_start_sent=applied;
@@ -2059,7 +2067,19 @@ impl Controls{
  /// Unresolved modes retain their existing port behavior. A resolved
  /// disabled actor may not bypass the gate via legacy held flags.
  pub(crate) fn native_physical_commands_allowed(&self)->bool{
-  self.native_input_gate.map_or(true,|gate|gate.enabled())
+  !self.host_round_capture_ended&&self.native_input_gate.map_or(true,|gate|gate.enabled())
+ }
+ /// Port result boundary, not the native ConditionalStop broadcast.
+ /// Discard port gameplay latches only; retain native actor records and
+ /// navigation controls. In-flight projectiles and physics are untouched.
+ pub(crate) fn end_round_capture(&mut self){
+  self.host_round_capture_ended=true;
+  self.left=false;self.right=false;self.up=false;self.down=false;
+  self.punch=false;self.kick=false;self.roll=false;self.grab=false;
+  self.ranged=false;self.magic=false;self.double=false;self.super_attack=false;
+  self.roll_tap=None;self.wall_tap=None;self.native_punch_sequence=None;
+  self.native_directional_attack=None;self.native_advanced_events.clear();
+  self.native_physical_batch.clear();self.native_advanced_candidates.clear();
  }
  pub(crate) fn reset_native_actor_input_flag(&mut self)->bool{
   let Some(gate)=self.native_input_gate.as_mut()else{return false};
@@ -2081,7 +2101,7 @@ impl Controls{
 fn feed_combat_history(c:&mut Controls,down:[bool;4])->Vec<crate::original_key_buffer::KeyEvent>{
  // Until the controller lifecycle is mapped, None preserves the port's
  // current behavior. A resolved actor gate is shared by both adapters.
- let gate=c.native_input_gate.unwrap_or_else(||crate::original_key_buffer::NativePhysicalInputGate::from_resolved_flag(true));
+ let gate=crate::original_key_buffer::NativePhysicalInputGate::from_resolved_flag(c.native_physical_commands_allowed());
  c.combat_button_edges.sample_gated(&mut c.stick_history,&gate,down,|_|true)
 }
 /// Translate source Stick callbacks to physical key-record identities.
@@ -2098,7 +2118,7 @@ fn feed_stick_history_gated(history:&mut crate::original_key_buffer::NativeKeyHi
  }).collect()
 }
 fn feed_live_stick_history(c:&mut Controls,signals:[Option<crate::original_stick::Signal>;2])->Vec<crate::original_key_buffer::KeyEvent>{
- let gate=c.native_input_gate.unwrap_or_else(||crate::original_key_buffer::NativePhysicalInputGate::from_resolved_flag(true));
+ let gate=crate::original_key_buffer::NativePhysicalInputGate::from_resolved_flag(c.native_physical_commands_allowed());
  feed_stick_history_gated(&mut c.stick_history,&gate,signals)
 }
 /// Restricted horizontal subset of original 2key conditions. Require
@@ -2139,6 +2159,25 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn committed_round_result_stops_host_commands_without_inventing_native_stop(){
+  let mut c=Controls::default();c.initialize_native_actor_input();
+  assert!(c.begin_native_fight_capture());
+  let first=c.stick_signals.begin(Right);
+  assert_eq!(feed_live_stick_history(&mut c,first).len(),1);
+  c.right=true;c.punch=true;c.magic=true;c.ranged=true;c.grab=true;c.exit=true;
+  c.end_round_capture();
+  assert!(!c.native_physical_commands_allowed());
+  assert!(c.native_input_gate.unwrap().enabled());
+  assert!(c.stick_history.is_pressed(3));
+  assert!(!c.right&&!c.punch&&!c.magic&&!c.ranged&&!c.grab&&c.exit);
+  assert!(!c.begin_native_fight_capture());
+  let change=c.stick_signals.drag(Left);
+  assert!(feed_live_stick_history(&mut c,change).is_empty());
+  assert!(feed_combat_history(&mut c,[true,false,false,false]).is_empty());
+  c.initialize_native_actor_input();
+  assert!(c.begin_native_fight_capture());
+  assert!(!c.stick_history.is_pressed(3));
+ }
  #[test]fn resolved_gate_blocks_legacy_command_admission_without_resetting_records(){
   let mut c=Controls::default();
   assert!(c.native_physical_commands_allowed());
