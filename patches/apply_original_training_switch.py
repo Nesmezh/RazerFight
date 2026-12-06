@@ -12131,6 +12131,42 @@ def dojo_new_opaque_rects(alpha):
   active={k:active.get(k,y) for k in sorted(runs)}
  return out
 
+# Temporary visual switch. Keep all original particle descriptors and assets.
+DOJO_LEAVES_ENABLED=False
+
+def dojo_floor_span(rows):
+ # Eight source images share one layer, tint and transform. Reject any
+ # source change rather than silently stretching or painting over gaps.
+ assert len(rows)==8
+ ordered=sorted(rows,key=lambda row:float(row["source_xml"]["X"]))
+ first=ordered[0]
+ for i,row in enumerate(ordered):
+  a=row["source_xml"]
+  assert row["name"]==("dojo_floor_2" if i%2==0 else "dojo_floor_1")
+  assert float(a["X"])==-896.+256.*i and float(a["Y"])==223.5
+  assert float(a["Width"])==256. and float(a["Height"])==59.
+  assert row["source_layer"]==first["source_layer"] and row["native_layer"]==first["native_layer"]
+  assert row["tint"]==first["tint"] and row["front"] and not row["transparency"]
+ return ordered
+
+def merge_dojo_floor(layers,A,out):
+ from PIL import Image
+ ordered=dojo_floor_span([r for r in layers if r["name"] in ("dojo_floor_1","dojo_floor_2")])
+ # Copy exact atlas texels in XML order into one GPU texture; one UI node
+ # receives the camera transform and pixel rounding for the entire floor.
+ strip=Image.new("RGBA",(2048,64))
+ for i,row in enumerate(ordered):
+  with Image.open(A/row["file"]) as source:
+   assert source.size==(256,64)
+   strip.paste(source.convert("RGBA"),(i*256,0))
+ target=out/"dojo_floor_continuous.png";strip.save(target)
+ first=ordered[0]
+ merged=dict(first,name="dojo_floor_continuous",file=str(target.relative_to(A)),
+  rect=[first["rect"][0],first["rect"][1],sum(row["rect"][2] for row in ordered),first["rect"][3]],
+  source_xml=dict(first["source_xml"],X="0",Width="2048",ClassName="dojo_floor_continuous"),
+  source_tiles=[row["source_xml"] for row in ordered])
+ return [merged if row is first else row for row in layers if row is first or row not in ordered]
+
 def install_dojo_new_soft_depth(root,layers):
  from PIL import Image
  A=root/"assets";D=A/"data"
@@ -12209,7 +12245,7 @@ fn update_home_opaque_geometry(
     decorations:Query<(&crate::original_dojo::HomeDepthDecoration,&ComputedNode,&GlobalTransform,&InheritedVisibility)>,
     leaves:Query<(&crate::original_dojo::DojoLeaf,&Visibility)>,
 ){
-    if session.screen!=crate::campaign::Screen::Home{
+    if !crate::original_dojo::DOJO_LEAVES_ENABLED||session.screen!=crate::campaign::Screen::Home{
         *frame=HomeDepthFrame::default();return;
     }
     let source=dojo_new_depth_source();
@@ -12280,7 +12316,7 @@ fn update_home_opaque_geometry(
         assert!(wall.rects.len()>1);
         let area:f32=wall.rects.iter().map(|r|(r[2]-r[0])*(r[3]-r[1])).sum();
         assert!(area>0.&&area<1.);
-        assert!(src.objects.iter().any(|r|r.name=="dojo_floor_1"));
+        assert_eq!(src.objects.iter().filter(|r|r.name=="dojo_floor_continuous").count(),1);
     }
 }
 ''' +rust[end:]
@@ -12372,6 +12408,8 @@ def install_dojo_new_home(root):
     "source_xml":dict(e.attrib),"source_layer":li,"source_index":ei,
     "native_layer":{"factor":factor,"scaling":l.get("Scaling")=="1"}})
  assert len(layers)==26 and sum(not row["front"] for row in layers)==9
+ layers=merge_dojo_floor(layers,A,out)
+ assert len(layers)==19 and sum(not row["front"] for row in layers)==9
  autumn=read(D/"autumn_dojo_ui.json")
  # Keep all four recovered leaf emitters, source mesh/texture references,
  # seeds, particle rates, sizes, lifetimes and independent parallax.
@@ -12394,13 +12432,15 @@ def install_dojo_new_home(root):
  old='fn data()->&\'static Dojo{static D:OnceLock<Dojo>=OnceLock::new();D.get_or_init(||serde_json::from_str(include_str!("../assets/data/autumn_dojo_ui.json")).expect("source autumn dojo"))}'
  new=old.replace("autumn_dojo_ui.json","dojo_new_home_ui.json").replace("source autumn dojo","source dojo_new home")
  rust=rep(rust,old,new)
+ rust+='\n pub(crate) const DOJO_LEAVES_ENABLED:bool='+str(DOJO_LEAVES_ENABLED).lower()+';\n'
+ rust=rep(rust,'background_order(d,preview.is_some())','background_order(d,preview.is_some()&&DOJO_LEAVES_ENABLED)')
  # Draw leaves in the interior, after the wall/lamp scenery and before
  # the actor and foreground. The ordering keys are independent of the
  # original emitter IDs consumed by the fixed-tick particle sampler.
  rust=rep(rust,'order.extend(d.leaves.iter().map(|e|(e.layer,e.index,None,Some(e))));',
   'order.extend(d.leaves.iter().map(|e|(6,2+e.layer*2+e.index,None,Some(e))));')
  rust=rep(rust,'assert_eq!(d.layers.len(),16);assert_eq!(shop_data().layers.len(),18);',
-  'assert_eq!(d.layers.len(),26);assert_eq!(shop_data().layers.len(),18);')
+  'assert_eq!(d.layers.len(),19);assert_eq!(shop_data().layers.len(),18);')
  rust=rep(rust,'assert_eq!(d.world,[1936.,512.]);assert_eq!(d.floor,80.);assert_eq!(d.player_x,868.);',
   'assert_eq!(d.world,[1960.,560.]);assert_eq!(d.floor,80.);assert_eq!(d.player_x,690.);')
  rust=rep(rust,'p.factor==0.1&&!p.scaling','p.factor==0.4&&p.scaling')
@@ -12464,14 +12504,30 @@ def install_dojo_new_home(root):
 
  # Existing Home depth proxies describe old autumn wall geometry, not
  # dojo_new. Keep visible normal leaves; never apply stale occlusion.
- rust+='\n#[cfg(test)]mod dojo_new_home_tests{\n use super::*;\n #[test]fn selected_home_keeps_original_leaf_emitters_and_new_bounds(){\n let d=data();assert_eq!(d.world,[1960.,560.]);assert_eq!(d.player_x,690.);assert_eq!(d.viewer.enemy_x,973.);\n assert_eq!(crate::original_physical_arena::bounds("dojo_new_home"),Some([-900.,900.]));\n assert_eq!(home_spawn_x(),-290.);assert_eq!(home_bag_spawn_x(),-7.);\n assert_eq!(d.leaves.len(),4);assert_eq!(d.leaves.iter().map(|e|e.count).sum::<usize>(),64);\n assert!(d.layers.iter().filter(|l|l.front).count()==17);\n assert!(shop_data().leaves.is_empty());\n }\n}\n'
+ rust+='\n#[cfg(test)]mod dojo_new_home_tests{\n use super::*;\n #[test]fn selected_home_keeps_original_leaf_emitters_and_new_bounds(){\n let d=data();assert_eq!(d.world,[1960.,560.]);assert_eq!(d.player_x,690.);assert_eq!(d.viewer.enemy_x,973.);\n assert_eq!(crate::original_physical_arena::bounds("dojo_new_home"),Some([-900.,900.]));\n assert_eq!(home_spawn_x(),-290.);assert_eq!(home_bag_spawn_x(),-7.);\n assert_eq!(d.leaves.len(),4);assert_eq!(d.leaves.iter().map(|e|e.count).sum::<usize>(),64);\n assert_eq!(d.layers.iter().filter(|l|l.front).count(),10);\n let floors:Vec<_>=d.layers.iter().filter(|l|l.file.as_deref().is_some_and(|p|p.contains("dojo_floor_"))).collect();\n assert_eq!(floors.len(),1);let f=floors[0];assert!((f.rect[2]*d.world[0]-2048.).abs()<0.01);\n assert!((f.rect[3]*d.world[1]-59.).abs()<0.01);\n assert!(f.native_layer.is_some_and(|l|l.factor==1.&&l.scaling));\n assert!(background_order(d,DOJO_LEAVES_ENABLED).iter().all(|r|r.3.is_none()));\n assert!(shop_data().leaves.is_empty());\n }\n}\n'
  p.write_text(rust,encoding="utf-8")
+ # Disable the legacy autumn dojo leaf renderer and its separate clock,
+ # without touching any other arena particles or the original assets.
+ live=root/"src/live_arenas.rs";code=live.read_text(encoding="utf-8")
+ code=rep(code,'if requested=="autumn"&&autumn_leaf_name(&o.name){',
+  'if requested=="autumn"&&autumn_leaf_name(&o.name){\n                        if !crate::original_dojo::DOJO_LEAVES_ENABLED{false}else')
+ # Wrap the existing original leaf sample expression (one call).
+ import re
+ code,n=re.subn(r'(if !crate::original_dojo::DOJO_LEAVES_ENABLED\{false\}else)(\s*)(autumn_leaf_particle\([^\n]+\))',r'\1{\2\3}',code)
+ assert n==1,"autumn leaf visibility gate"
+ code=rep(code,'if !quality.particles_allowed(){\n  clock.home_ticks=0;',
+  'if !crate::original_dojo::DOJO_LEAVES_ENABLED||!quality.particles_allowed(){\n  clock.home_ticks=0;')
+ live.write_text(code,encoding="utf-8")
  install_dojo_new_soft_depth(root,layers)
+ depth=root/"src/autumn_leaf_depth.rs";code=depth.read_text(encoding="utf-8")
+ code=rep(code,'let active=autumn_practice(&session);','let active=crate::original_dojo::DOJO_LEAVES_ENABLED&&autumn_practice(&session);')
+ code=rep(code,'if autumn_practice(&session)&&state.geometry.is_some(){','if crate::original_dojo::DOJO_LEAVES_ENABLED&&autumn_practice(&session)&&state.geometry.is_some(){')
+ depth.write_text(code,encoding="utf-8")
  save(root/"analysis/dojo_new_home_source.json",{"source":origin,"xml_sha256":DOJO_NEW_XML_SHA,
   "atlas_sha256":DOJO_NEW_ATLAS_SHA,"sprite_rects":DOJO_NEW_RECTS,"world":[W,H],"floor":floor,"wall":wall,
-  "leaf_emitters":leaves,"home_only":True,"shop_unchanged":True,
-  "depth_policy":"dojo_new exact opaque texel masks, live UI transforms, experimental relative depth; normal leaves until GPU pass ready"})
- print("RF_DOJO_NEW_HOME: 26 source art objects, 4 unchanged leaf emitters, original wall/floor/viewer",flush=True)
+  "leaf_emitters":leaves,"leaves_enabled":DOJO_LEAVES_ENABLED,"floor_render_nodes":1,"home_only":True,"shop_unchanged":True,
+  "depth_policy":"dojo_new exact opaque texel masks retained; leaf render passes temporarily disabled"})
+ print("RF_DOJO_NEW_HOME: 26 original art objects, 19 render nodes, continuous floor, leaf effects disabled",flush=True)
 
 def clear_consumed_double(source):
  return rep(source,"if previous_sequence.is_some(){c.double=false;}","if previous_sequence.is_some(){c.double = false;}").replace("c.double=false;","c.double=false;c.native_punch_sequence=None;")
@@ -12566,6 +12622,9 @@ def preflight():
  assert (dojo.get("Width"),dojo.get("Height"),dojo.get("Floor"),dojo.get("Wall"))==("1960","560","80","80")
  art=[e for layer in dojo for e in layer if e.tag in ("Image","SimpleEffect")]
  assert len(art)==26 and {e.get("ClassName") for e in art}==set(DOJO_NEW_RECTS)
+ floor_rows=[dict(name=e.get("ClassName"),source_xml=dict(e.attrib),source_layer=9,native_layer={"factor":1.,"scaling":True},tint=[0.,0.,0.,1.],front=True,transparency=[]) for e in art if e.get("ClassName") in ("dojo_floor_1","dojo_floor_2")]
+ assert len(dojo_floor_span(floor_rows))==8
+ assert not DOJO_LEAVES_ENABLED
  # Exercise the actual final Rust rewrite, not a separately maintained model.
  sample="if previous_sequence.is_some(){c.double=false;}\nlet next=c.native_advanced_events.take_main();\nc.double=false;"
  rewritten=clear_consumed_double(sample)
