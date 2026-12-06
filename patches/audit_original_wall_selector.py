@@ -2081,7 +2081,7 @@ emit("PRIORITY_ACTOR_FIELD_WRITE_SCOPE",{"methods":len(actor_field_sites),
      "sites":sum(actor_field_sites.values()),"receiver_alias_verified":False})
 # Direct callers of the two branches: include tail calls, but do not
 # mistake direct-edge coverage for virtual/delegate dispatch coverage.
-route_targets={0x302ec50,0x33a8c4c,0x339f07c,0x339aad8,0x339cad4,0x33a7134,0x33a4cac,0x34eeeac,0x34e9f04,0x34e6854,0x34ef534,0x34f231c,0x33a7b18}
+route_targets={0x302ec50,0x33a8c4c,0x339f07c,0x339aad8,0x339cad4,0x33a7134,0x33a4cac,0x34eeeac,0x34e9f04,0x34e6854,0x34ef534,0x34f231c,0x33a7b18,0x34ebbf4,0x34f2178}
 route_sites=defaultdict(int)
 for j,addr in enumerate(starts[:-1]):
     size=starts[j+1]-addr
@@ -2622,4 +2622,32 @@ for addr,site in ((0x33987c0,0x3399e38),(0x33a7b18,0x33a7c5c)):
          "store_window":ins[max(0,idx-8):idx+5]})
 emit("PHYSICAL_ENABLE_PARENT_SCOPE",{"parents":3,"enable_calls":2,"disable_calls":1,
     "incoming_direct_sites":{hex(addr):route_sites[addr] for addr in (0x34e6854,0x34ef534,0x34f231c,0x33a7b18)},
+    "round_lifecycle_verified":False,"live_binding_verified":False})
+
+# Resolve the exact stage enum passed to the controller prior to
+# enabling input. Do not equate arbitrary stage numbers with UI labels.
+stage_declarations=[]
+for match in re.finditer(r"(?m)^[^\n;]*\benum\s+(?:BOBOOHEAMNP\.)?DKBILAKHNJD\b[^\n]*\n\{",dump):
+    end=dump.find("\n}",match.end())
+    if end<0:continue
+    declaration=dump[match.start():end+2]
+    stage_declarations.append(declaration)
+    emit("PHYSICAL_ENABLE_STAGE_ENUM",{"declaration":declaration})
+for addr,role in ((0x34ebbf4,"stage_write"),(0x34f2178,"stage_enable_parent"),
+                  (0x34e7408,"disable_neighbor"),(0x34f0ba0,"enable_neighbor")):
+    rec=body(addr)
+    if rec:emit("PHYSICAL_ENABLE_STAGE_BODY",dict(rec,role=role))
+# The disable branch checks actor descriptors at 0x98/0xa0 and an
+# auxiliary pointer at 0xd0. Retain the actual declarations for review.
+for cls,offsets in (("CPPLNBDPBGM",("38","58","98","A0","D0","179","198","1A8")),
+                    ("HPDIKFPFIEI",("10E","160"))):
+    match=re.search(r"(?m)^[^\n;]*\bclass\s+"+cls+r"(?=\s|:)[^\n]*\n\{",dump)
+    if not match:continue
+    end=dump.find("\n}",match.end())
+    if end<0:continue
+    fields=[line.strip() for line in dump[match.start():end+2].splitlines()
+            if re.search(r"// 0x(?:"+"|".join(offsets)+r")$",line,re.I)]
+    emit("PHYSICAL_ENABLE_STAGE_FIELDS",{"owner":cls,"fields":fields})
+emit("PHYSICAL_ENABLE_STAGE_SCOPE",{"enum_declarations":len(stage_declarations),
+    "enable_preceded_by_stage_value":2,"disable_is_conditional":True,
     "round_lifecycle_verified":False,"live_binding_verified":False})
