@@ -304,7 +304,10 @@ assert "let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else
 assert perk_entry.index("c.native_selected_attack_entry=Some((action,entry));")<perk_entry.index("c.native_selected_ordinary_attack=Some(action);")
 assert "held perk input retained a stale transition" in projected
 assert projected.count("c.native_selected_attack_entry=Some((Move::DoubleSweep,entry));")==1
-assert projected.count("c.native_selected_attack_entry=None;")==2
+assert projected.count("c.native_selected_attack_entry=None;")==3
+shared=projected[projected.index("fn player_control_gameplay("):projected.index("fn shared_practice_attack_binding(")]
+assert "c.native_selected_attack_entry=None;" in shared
+assert "player_control_with_pending_projectiles(c,a,enemy,Some(true),lib)" in shared
 assert projected.count("source_armed_entry_for_order(a,action,lib,b,round,Some(order),selected,local_semi)?")==1
 assert projected.count("source_armed_entry_for_order(a,desired,lib,b,round,None,false,false)")==1
 assert projected.count("fn selected_weapon_semi_chain_requires_distinct_identity_and_original_interval()")==1
