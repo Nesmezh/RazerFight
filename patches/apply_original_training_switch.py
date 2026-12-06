@@ -12736,13 +12736,13 @@ def smooth_stance_physics(s):
  let mut p=target;''')
  return s+r'''
 /// Host-only handoff tuning when exact original Regular is unavailable.
-/// Keep long authored intervals for ordinary actions; a completed dash
-/// already decelerates in its source clip and needs only a short pose bridge.
+/// Shorten the host idle bridge for ordinary actions; completed dashes
+/// already decelerate in their source clips and use an even shorter bridge.
 /// The values below are tuning, not measured original APK constants.
 fn stance_handoff_ticks(midframes:Option<u32>,previous:Option<Move>)->u32{
  let interval=midframes.and_then(|m|crate::original_animation_playback::interval_ticks(m,1));
  let dash=previous.is_some_and(|m|m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100));
- if dash{interval.unwrap_or(5).clamp(4,5)}else{interval.unwrap_or(6).max(6)}
+ if dash{interval.unwrap_or(3).clamp(2,3)}else{interval.unwrap_or(4).clamp(3,4)}
 }
 /// Host free-stance turn bridge; preserve authored longer durations.
 fn turn_handoff_ticks(midframes:Option<u32>)->u32{
@@ -12754,17 +12754,17 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
 }
 #[cfg(test)]mod stance_handoff_tests{
  use super::*;
- #[test]fn stance_handoff_preserves_long_source_intervals(){
-  assert_eq!(stance_handoff_ticks(Some(0),Some(Move::Punch)),6);
-  assert_eq!(stance_handoff_ticks(Some(6),Some(Move::Kick)),7);
-  assert_eq!(stance_handoff_ticks(Some(12),Some(Move::Roll)),13);
-  assert_eq!(stance_handoff_ticks(None,None),6);
+ #[test]fn stance_handoff_caps_source_intervals_without_snapping(){
+  assert_eq!(stance_handoff_ticks(Some(0),Some(Move::Punch)),3);
+  assert_eq!(stance_handoff_ticks(Some(6),Some(Move::Kick)),4);
+  assert_eq!(stance_handoff_ticks(Some(12),Some(Move::Roll)),4);
+  assert_eq!(stance_handoff_ticks(None,None),4);
  }
  #[test]fn horizontal_dash_handoff_is_shorter_without_zero_tick_snap(){
   for action in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards,Move::WallDashForward50,Move::WallDashForward100]{
-   assert_eq!(stance_handoff_ticks(Some(0),Some(action)),4);
-   assert_eq!(stance_handoff_ticks(Some(12),Some(action)),5);
-   assert_eq!(stance_handoff_ticks(None,Some(action)),5);
+   assert_eq!(stance_handoff_ticks(Some(0),Some(action)),2);
+   assert_eq!(stance_handoff_ticks(Some(12),Some(action)),3);
+   assert_eq!(stance_handoff_ticks(None,Some(action)),3);
   }
  }
  #[test]fn turn_handoff_starts_at_consumed_pose_in_both_directions(){
@@ -12823,14 +12823,14 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
     for i in 0..crate::transition::N{assert!(blend.from[i].distance(from[i]+shift)<0.001,"pose seed {action:?} {facing}");}
     assert_eq!(blend.elapsed,1);
     let duration=blend.duration;
-    if action.horizontal_dash_name().is_some(){assert!((4..=5).contains(&duration));}else{assert!(duration>=6);}
+    if action.horizontal_dash_name().is_some(){assert!((2..=3).contains(&duration));}else{assert!((3..=4).contains(&duration));}
     // A collision displacement during recovery must move the entire model.
     let mut moved=a.clone();moved.x+=30.;
     advance(&mut moved,true,&lib);capture(&mut moved,&lib);
     // A wrapping idle playback tick must not repeatedly restart the blend.
     a.motion.sample_tick=100.;
     advance(&mut a,true,&lib);capture(&mut a,&lib);
-    assert_eq!(a.motion.blend.as_ref().unwrap().elapsed,2);
+    if duration>2{assert_eq!(a.motion.blend.as_ref().unwrap().elapsed,2);}else{assert!(a.motion.blend.is_none());}
     let shifted=current_world(&moved,&lib);let baseline=current_world(&a,&lib);
     // Both branches consumed the same idle pose; a wrap may alter the root
     // track, so compare against the actual actor displacement.
@@ -12989,6 +12989,7 @@ def preflight():
  assert "else if changed&&action!=Move::Idle" in stance
  assert "Blend::new(old,velocity,stance_ticks,false,0.)" in stance
  assert "translate_stance_seed(blend,delta);" in stance
+ assert "if dash{interval.unwrap_or(3).clamp(2,3)}else{interval.unwrap_or(4).clamp(3,4)}" in stance
  assert "return_to_stance_uses_consumed_pose_and_survives_idle_loop" in stance
  # Exercise the actual alpha-mask exporter without external resources.
  class MaskFixture:
