@@ -3582,3 +3582,24 @@ for cls,offsets in (("EFPINIIBPLJ",(0xb8,0xc0,0xd8,0xe0,0xc8,0xd0)),
         if writes:
             hits.append({"address":hex(address),"metadata":rec["metadata"],"writes":writes[:16]})
     emit("LOCK_ITEM_SLOT_WRITERS",{"owner":cls,"count":len(hits),"rows":hits[:32]})
+
+
+# Resolve all comparison literals directly; the previous filtered
+# literal search deliberately did not guess the other Player names.
+player_compare_slots=((1,0x40b8a20),(2,0x40b8a28),(3,0x40cc610),
+                      (4,0x40cc608),(5,0x40cc600),(6,0x40cc620),
+                      (7,0x40cc618),(0,0x4095be8))
+for value,slot in player_compare_slots:
+    emit("LOCK_PLAYER_EXACT_LITERAL",dict(resolve_literal(slot),route=value))
+for address in (0x316d990,0x3542ca8,0x35431e4,0x354332c):
+    rec=body(address)
+    if rec:emit("LOCK_ITEM_SLOT_BINDING_BODY",rec)
+decl=perk_class_declaration("CCBAMLLHLPK")
+if decl:
+    emit("LOCK_ITEM_SLOT_INPUT_DECLARATION",{"declaration":decl})
+# Item evaluates only its supplied registration list (+0x20).
+# Verify whether it overrides the Player-setting virtual method (slot 8)
+# before treating authored Player as inert for that predicate.
+for address,rows in sorted(methods.items()):
+    if any(owner=="DOAHILAHKHB" for owner,_ in rows):
+        emit("LOCK_ITEM_METHOD_DECLARATION",{"address":hex(address),"metadata":rows})
