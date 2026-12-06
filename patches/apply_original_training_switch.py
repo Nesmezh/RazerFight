@@ -5813,12 +5813,27 @@ fn source_armed_entry(a:&Actor,desired:Move,lib:&Library)->Option<Option<crate::
 fn source_armed_entry_with_context(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>)->Option<Option<crate::combat_timing::Window>>{
  source_armed_entry_for_order(a,desired,lib,b,round,None)
 }
+fn source_weapon_transition_action(desired:Move)->bool{
+ matches!(desired,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)
+}
+/// The host free classification is not a native interval. An explicit
+/// Uninterrupt/Physical blocks all entries, SemiUninterrupt and repeated
+/// identity require an authored transition, and unknown sampled state
+/// is safe only for an unshifted free entry (existing initialization).
+fn source_weapon_entry_allowed(free:bool,repeated:bool,locks:Option<(bool,bool,bool)>,authored:bool)->bool{
+ match locks{
+  Some((true,_,_))|Some((_,_,true))=>false,
+  Some((false,semi,false))=>authored||(!semi&&!repeated),
+  None=>free&&!repeated&&!authored,
+ }
+}
 fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>,order:Option<usize>)->Option<Option<crate::combat_timing::Window>>{
- if !a.weapon.armed()||!a.anim.action.attack()||
-  !matches!(desired,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)||
+ if !a.weapon.armed()||!(a.anim.action.attack()||a.anim.action.free())||
+  !source_weapon_transition_action(desired)||
   a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return None}
- let state=physics::source_live_local_animation(a)?;
- if state.uninterrupt||state.tags.contains(&"Physical"){return None}
+ let state=physics::source_live_local_animation(a);
+ let locks=state.as_ref().map(|state|(state.uninterrupt,state.semi_uninterrupt,state.tags.contains(&"Physical")));
+ if matches!(locks,Some((true,_,_))|Some((_,_,true))){return None}
  if crate::equipment::resolve(a,desired)!=desired{return None}
  let name=source_weapon_motion_name(a,desired)?;
  let repeated=desired==a.anim.action;
@@ -5834,7 +5849,8 @@ fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Act
  let entry=source_weapon_transition_entry_for_order(source_weapon_template_table(),a,&name,clip,b,round,Some(lib),order)?;
  // A same-action restart requires explicit authored evidence. A plain
  // unlocked tail does not itself prove that this attack can restart.
- let Some(entry)=entry else{return (!repeated&&!state.semi_uninterrupt).then_some(None)};
+ if !source_weapon_entry_allowed(a.anim.action.free(),repeated,locks,entry.is_some()){return None}
+ let Some(entry)=entry else{return Some(None)};
  let old=if entry.relative{Some(physics::axe_kick_shift_source_frame(a)?)}else{None};
  let end=if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end};
  let resolved=entry.resolve_frame(old,i32::try_from(spec.first).ok()?,i32::try_from(end).ok()?)?;
@@ -5872,7 +5888,9 @@ fn source_live_mapped_weapon_action_at(c:&mut Controls,a:&Actor,lib:&Library,i:u
  crate::equipment::motion(a,action)?;
  // Resolve after the exact declaration wins. An outer Some preserves a
  // verified unshifted entry as well as a shifted one; None means no handoff.
- let entry=if !a.anim.action.free(){source_armed_entry_for_order(a,action,lib,b,round,Some(order))?}else{None};
+ let entry=if source_weapon_transition_action(action)||!a.anim.action.free(){
+  source_armed_entry_for_order(a,action,lib,b,round,Some(order))?
+ }else{None};
  c.native_selected_attack_entry=Some((action,entry));
  Some(action)
 }
@@ -8659,6 +8677,21 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     println!("RF_ARMED_CHAIN_COVERAGE weapon={weapon} facing={sign} locked={locked} chains={chains:?} semi_chains={semi_chains:?} repeated={repeated_chains:?}");
    }
   }
+ }
+ #[test]fn weapon_entry_checks_native_intervals_even_when_host_action_is_free(){
+  for free in [false,true]{
+   for authored in [false,true]{
+    assert!(!source_weapon_entry_allowed(free,false,Some((true,false,false)),authored));
+    assert!(!source_weapon_entry_allowed(free,false,Some((false,false,true)),authored));
+   }
+   assert!(!source_weapon_entry_allowed(free,false,Some((false,true,false)),false));
+   assert!(source_weapon_entry_allowed(free,false,Some((false,true,false)),true));
+   assert!(!source_weapon_entry_allowed(free,true,Some((false,false,false)),false));
+   assert!(source_weapon_entry_allowed(free,true,Some((false,false,false)),true));
+  }
+  assert!(source_weapon_entry_allowed(true,false,None,false));
+  assert!(!source_weapon_entry_allowed(true,false,None,true));
+  assert!(!source_weapon_entry_allowed(false,false,None,false));
  }
  #[test]fn repeated_weapon_entry_cannot_restart_without_authored_window(){
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
