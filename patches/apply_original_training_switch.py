@@ -12908,7 +12908,7 @@ def smooth_stance_physics(s):
  # Apply the original destination interval where available, with an explicit
  # host-only minimum for unsupported entries. No extra gameplay lock/tick.
  s=rep(s,"let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);",
-       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid,a.motion.sampled_action);let stance_origin=Vec2::new(a.x,a.motion.elevation);let turn_selector=source_move(a).and_then(|name|crate::original_orientation_loop::selector(name,source_data_clip(a)));let turn_spec=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a)));let turn_clip=source_data_clip(a);")
+       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid,a.motion.sampled_action);let stance_origin=Vec2::new(a.x,a.motion.elevation);let turn_clip=source_data_clip(a);let turn_identity=source_move(a).map(|name|if a.anim.action==Move::Idle&&a.motion.facing!=a.facing{source_direction_idle_identity(name,turn_clip).unwrap_or(name)}else{name});let turn_selector=turn_identity.and_then(|name|crate::original_orientation_loop::selector(name,turn_clip));let turn_spec=turn_identity.and_then(|name|crate::original_regular_transition::spec(name,turn_clip));let turn_mid=turn_spec.map(|spec|spec.midframes).or(authored_mid);")
  s=rep(s,"if regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}",
        r'''let turning=state.kinematic.is_some()&&state.facing!=a.facing&&matches!(state.facing,1.0|-1.0)&&matches!(a.facing,1.0|-1.0)&&action.free();
  let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
@@ -12920,7 +12920,7 @@ def smooth_stance_physics(s):
  else if turning {
   // Seed the recovered native quadratic kernel from the consumed poses.
   state.blend=None;state.turn_pair_swap=false;
-  state.turn_handoff=if turn_spec.is_some_and(|s|s.no_interpolation){None}else{NativeTurnHandoff::new(old,turn_previous,authored_mid)};
+  state.turn_handoff=if turn_spec.is_some_and(|s|s.no_interpolation){None}else{NativeTurnHandoff::new(old,turn_previous,turn_mid)};
  }
  else if entering_stance {
   state.turn_handoff=None;state.turn_pair_swap=false;
@@ -12968,6 +12968,33 @@ def smooth_stance_physics(s):
 fn stance_handoff_ticks(_midframes:Option<u32>,previous:Option<Move>)->u32{
  let dash=previous.is_some_and(|m|m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100));
  if dash{1}else{2}
+}
+/// Exact SetDirectionIdleStance declarations observed in the original
+/// moves.xml, integration audit 47716834674. Select only the identical
+/// idle clip and uniquely imported descriptor; no guessed weapon alias.
+fn source_direction_idle_identity(name:&str,clip:&str)->Option<&'static str>{
+ let (candidate,expected)=match name{
+  "StanceIdle"|"SetDirectionStanceIdle"=>("SetDirectionStanceIdle","stance_idle"),
+  "KatanaIdle"|"SetDirectionKatanaIdle"=>("SetDirectionKatanaIdle","katana_idle"),
+  "ClawsIdle"|"SetDirectionClawsIdle"=>("SetDirectionClawsIdle","claws_idle"),
+  "TonfaIdle"|"SetDirectionTonfaIdle"=>("SetDirectionTonfaIdle","tonfa_idle"),
+  "StaffIdle"|"SetDirectionStaffIdle"=>("SetDirectionStaffIdle","staff_idle"),
+  "AxesIdle"|"SetDirectionAxesIdle"=>("SetDirectionAxesIdle","axe_idle"),
+  "TwoHandedIdle"|"SetDirectionTwoHandedIdle"=>("SetDirectionTwoHandedIdle","katana_idle"),
+  "GlaiveIdle"|"SetDirectionGlaiveIdle"=>("SetDirectionGlaiveIdle","glaive_idle"),
+  "SpearIdle"|"SetDirectionSpearIdle"=>("SetDirectionSpearIdle","spear_idle"),
+  "OneHandedSwordIdle"|"SetDirectionOneHandedSwordIdle"=>("SetDirectionOneHandedSwordIdle","one_handed_sword_idle"),
+  "CompositeScytheIdle"|"SetDirectionCompositeScytheIdle"=>("SetDirectionCompositeScytheIdle","composite_scythe_stance_idle"),
+  "GiantSwordIdle"|"SetDirectionGiantSwordIdle"=>("SetDirectionGiantSwordIdle","giant_sword_idle"),
+  "TitanGiantSwordIdle"|"SetDirectionTitanGiantSwordIdle"=>("SetDirectionTitanGiantSwordIdle","titan_giant_sword_idle"),
+  "CompositeGlaiveIdle"|"SetDirectionCompositeGlaiveIdle"=>("SetDirectionCompositeGlaiveIdle","composite_glaive_idle"),
+  "LightKatanaIdle"|"SetDirectionLightKatanaIdle"=>("SetDirectionLightKatanaIdle","katana_idle"),
+  _=>return None,
+ };
+ if clip!=expected{return None}
+ crate::original_regular_transition::spec(candidate,clip)?;
+ crate::original_orientation_loop::selector(candidate,clip)?;
+ Some(candidate)
 }
 /// FOEDLNHCMNF compares the first authored move pose, after reflection,
 /// against the consumed physical pose. Never re-evaluate on later frames:
@@ -13087,6 +13114,19 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
    apply_turn_pair_swap(&mut mapped);assert_eq!(mapped,original);
   }
  }
+ #[test]fn native_direction_idle_uses_exact_verified_weapon_stance(){
+  for (name,clip,expected,first,mid) in [
+   ("StanceIdle","stance_idle","SetDirectionStanceIdle",3,2),
+   ("KatanaIdle","katana_idle","SetDirectionKatanaIdle",3,2),
+   ("CompositeGlaiveIdle","composite_glaive_idle","SetDirectionCompositeGlaiveIdle",1,1),
+  ]{
+   assert_eq!(source_direction_idle_identity(name,clip),Some(expected));
+   let spec=crate::original_regular_transition::spec(expected,clip).unwrap();
+   assert_eq!((spec.first,spec.midframes),(first,mid));
+  }
+  assert!(source_direction_idle_identity("KatanaIdle","stance_idle").is_none());
+  assert!(source_direction_idle_identity("LaidoKatanaIdle","laido_katana_idle").is_none());
+ }
  #[test]fn turn_history_preserves_original_unclamped_entry_seeds(){
   use crate::transition::{Pose,N};
   let current:Pose=std::array::from_fn(|i|Vec3::new(i as f32,2.,3.));
@@ -13183,7 +13223,7 @@ def audit_original_turn_rows(root):
  rows=[]
  for m in ET.parse(xml).getroot().findall("./Moves/Move"):
   name=m.get("Name","");clip=m.get("FileName","")
-  if any(k in (name+" "+clip).lower() for k in ("turn","reverse","idle","stance","step_forward","step_backward","step_back")):
+  if any(k in (name+" "+clip).lower() for k in ("turn","reverse","direction","idle","stance","step_forward","step_backward","step_back")):
    rows.append({"attrs":dict(m.attrib),"conditions":ET.tostring(m.find("Conditions"),encoding="unicode") if m.find("Conditions") is not None else None,"transitions":ET.tostring(m.find("Transitions"),encoding="unicode") if m.find("Transitions") is not None else None})
  report={"xml_sha256":hashlib.sha256(xml.read_bytes()).hexdigest(),"candidate_rows":rows,"scope":"candidate source moves, not proof of actor turn dispatch"}
  (root/"analysis/native_turn_rows.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
@@ -13335,7 +13375,7 @@ def preflight():
  assert "else if changed&&action!=Move::Idle" in stance
  assert "Blend::new(old,velocity,stance_ticks,false,0.)" in stance
  assert "translate_stance_seed(blend,delta);" in stance
- assert "NativeTurnHandoff::new(old,turn_previous,authored_mid)" in stance
+ assert "NativeTurnHandoff::new(old,turn_previous,turn_mid)" in stance
  assert "source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)" in stance
  assert "if state.turn_pair_swap{apply_turn_pair_swap(&mut target);}" in stance
  assert "if dash{1}else{2}" in stance
