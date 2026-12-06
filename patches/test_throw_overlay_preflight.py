@@ -272,6 +272,9 @@ assert projected.count("c.native_selected_attack_entry=Some((action,entry));")==
 assert projected.count("c.native_selected_attack_entry=Some((Move::DoubleSweep,entry));")==1
 assert projected.count("c.native_selected_attack_entry=None;")==2
 assert projected.count("source_armed_entry_for_order(a,action,lib,b,round,Some(order))?")==1
+assert "let entry=if source_weapon_transition_action(action)||!a.anim.action.free(){" in projected
+assert "if !source_weapon_entry_allowed(a.anim.action.free(),repeated,locks,entry.is_some()){return None}" in projected
+assert projected.count("fn weapon_entry_checks_native_intervals_even_when_host_action_is_free()")==1
 assert projected.count("fn selected_transition_order_disambiguates_same_name_rows()")==1
 assert projected.count("RF_ARMED_SEQUENCE_MAX")==1
 assert projected.count("Some(source_double_sweep_early_window(a,lib)?)")==1
