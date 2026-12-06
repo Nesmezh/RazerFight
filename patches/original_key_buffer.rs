@@ -922,6 +922,47 @@ pub fn source_down_kick_maxima(rows:&[(DownKickCandidate,Option<bool>)])->Option
     if rows.iter().any(|(a,ok)|ok.is_none()&&a.source_priority()>=priority){return None}
     Some(group)
 }
+/// Original libunity.so RandomRangeInt (0x399f70 -> 0x3abb94).
+/// Audit 47658345065 confirms the 16-byte state and unsigned division
+/// for both directions. The engine seed/global ownership is separate.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct NativeUnityIntRng{state:[u32;4]}
+impl NativeUnityIntRng{
+    pub const fn from_state(state:[u32;4])->Self{Self{state}}
+    pub const fn state(&self)->[u32;4]{self.state}
+    pub fn next_u32(&mut self)->u32{
+        let [x,y,z,w]=self.state;
+        let t=x^(x<<11);
+        let next=t^(t>>8)^w^(w>>19);
+        self.state=[y,z,w,next];
+        next
+    }
+    pub fn range(&mut self,min:i32,max:i32)->i32{
+        // Equal bounds return without advancing. Reversed bounds use
+        // min - (next % (min-max)); differences use native W-register
+        // wrapping arithmetic, not signed overflow or abs().
+        if min==max{return min}
+        let value=self.next_u32();
+        if min<max{
+            min.wrapping_add((value%(max.wrapping_sub(min) as u32)) as i32)
+        }else{
+            min.wrapping_sub((value%(min.wrapping_sub(max) as u32)) as i32)
+        }
+    }
+}
+/// Process-wide original engine RNG binding. No invented seed: the
+/// initializer must supply a verified four-word snapshot. All selector
+/// draws share this state instead of constructing a per-event generator.
+static UNITY_INTEGER_RNG:std::sync::Mutex<Option<NativeUnityIntRng>>=std::sync::Mutex::new(None);
+pub fn bind_native_unity_rng_state(state:[u32;4]){
+    if let Ok(mut rng)=UNITY_INTEGER_RNG.lock(){*rng=Some(NativeUnityIntRng::from_state(state));}
+}
+pub fn native_unity_rng_state()->Option<[u32;4]>{
+    UNITY_INTEGER_RNG.lock().ok()?.as_ref().map(NativeUnityIntRng::state)
+}
+pub fn native_unity_integer_range(min:i32,max:i32)->Option<i32>{
+    Some(UNITY_INTEGER_RNG.lock().ok()?.as_mut()?.range(min,max))
+}
 /// Index adapter for the observed Unity Random.Range(0,count) call.
 /// The caller supplies the original RNG service; never substitute the
 /// native AI score generator, modulo, or the first row. The callback
@@ -943,6 +984,26 @@ pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->Dow
 #[cfg(test)]
 mod native_random_maximum_tests{
     use super::*;
+    #[test]
+    fn original_unity_state_transition_and_signed_ranges(){
+        let mut rng=NativeUnityIntRng::from_state([1,2,3,4]);
+        let words=[2061,6175,4,8224,4194381,8396986];
+        for expected in words{assert_eq!(rng.next_u32(),expected);}
+        assert_eq!(rng.state(),[4,8224,4194381,8396986]);
+        let mut rng=NativeUnityIntRng::from_state([1,2,3,4]);
+        assert_eq!(rng.range(9,9),9);
+        assert_eq!(rng.state(),[1,2,3,4]);
+        assert_eq!(rng.range(0,1),0);
+        assert_eq!(rng.state(),[2,3,4,words[0]]);
+        assert_eq!(rng.range(-5,5),-5+(words[1]%10) as i32);
+        assert_eq!(rng.range(5,-5),5-(words[2]%10) as i32);
+        let mut rng=NativeUnityIntRng::from_state([1,2,3,4]);
+        assert_eq!(rng.range(i32::MIN,i32::MAX),i32::MIN.wrapping_add(words[0] as i32));
+        let group=[("a",130),("b",130)];
+        let mut rng=NativeUnityIntRng::from_state([1,2,3,4]);
+        assert_eq!(native_random_maximum(&group,|lo,hi|Some(rng.range(lo,hi))),
+                   Some(group[(words[0]%2) as usize].0));
+    }
     #[test]
     fn original_range_bounds_order_and_single_call(){
         let group=[("first",130),("second",130),("third",130)];

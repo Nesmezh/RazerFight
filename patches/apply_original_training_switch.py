@@ -1926,7 +1926,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -3295,7 +3295,7 @@ def itu_spin_core(s):
 fn animate_with_enemy_reaction(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool){""")
  s=rep(s,"animate(a,pa,&lib);animate(b,pb,&lib);",
  """let reaction_a=itu_live_enemy_reaction(a);let reaction_b=itu_live_enemy_reaction(b);
-  let ordinary_selected=source_live_ordinary_attack(&c,a,&lib)==Some(pa)||
+  let ordinary_selected=c.native_selected_ordinary_attack==Some(pa)||source_live_ordinary_attack(&c,a,&lib)==Some(pa)||
    source_live_mixed_joint_maxima(&c,a,b,Some(true),&lib).is_some_and(|group|
     matches!(group.as_slice(),[((i,SourceJointAttack::Mapped(action,order)),_)]
      if *action==pa&&source_live_ordinary_attack_at(&c,a,&lib,*i,*action,*order)==Some(pa)));
@@ -3911,7 +3911,7 @@ def horizontal_dash_core(s):
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
  "let desired=player_control_action(c,a,None,None,lib);\n // Consume the lower-diagonal tap")
  s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
- "let pa=if kibo_cast{c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();c.native_directional_attack=None;Move::Idle}else{player_control_action(&mut c,a,Some(&*b),if home{None}else{Some(true)},&lib)};")
+ "let pa=if kibo_cast{c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();c.native_directional_attack=None;c.native_selected_ordinary_attack=None;Move::Idle}else{player_control_action(&mut c,a,Some(&*b),if home{None}else{Some(true)},&lib)};")
  return s+r'''
 /// Bind the recovered advanced Keys interpreter to actual actor state.
  /// The caller must pass explicit ownership and the verified source
@@ -5465,13 +5465,18 @@ fn source_double_sweep_interruptible(a:&Actor)->bool{
  source_double_sweep_regular_entry(&state)
 }
 fn source_player_double_sweep(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+ let winner=unique_advanced_winner(&c.native_advanced_candidates)?;
+ if winner!=crate::original_key_buffer::AdvancedAttack::DoubleSweep{return None}
+ source_player_double_sweep_selected(c,a,lib)
+}
+fn source_player_double_sweep_selected(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  use crate::original_key_buffer::AdvancedAttack;
  if c.punch||c.double||c.super_attack||c.grab||c.magic||c.ranged||c.wall_tap.is_some()||
   !(a.anim.action.free()||source_double_sweep_interruptible(a))||
   a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   crate::boss191::titan(a)||!crate::combat_timing::may_change_free_move(a,Move::DoubleSweep){return None}
- let winner=unique_advanced_winner(&c.native_advanced_candidates)?;
- if winner!=AdvancedAttack::DoubleSweep||winner.source_priority()!=130||
+ let winner=AdvancedAttack::DoubleSweep;
+ if winner.source_priority()!=130||
   crate::original_training_descriptors::owned_source_move_priority(&a.source_move_perks,winner.source_name())!=Some(130){return None}
  // Existing source clip and regular clock are mandatory, not a fallback
  // to an ordinary kick or an animation synthesized by the port.
@@ -5714,13 +5719,17 @@ fn source_evaluate_down_rows(rows:Vec<crate::original_key_buffer::DownKickCandid
 /// mapped projection. Armed aliases must agree on exact XML identity.
 fn source_live_mixed_joint_maxima(c:&Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library)
  ->Option<Vec<((usize,SourceJointAttack),i32)>>{
+ source_live_joint_maxima_with_down(c,a,b,round,lib,true)
+}
+fn source_live_joint_maxima_with_down(c:&Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library,mixed_only:bool)
+ ->Option<Vec<((usize,SourceJointAttack),i32)>>{
  use crate::original_key_buffer::{source_down_kick_candidates,source_down_kick_maxima};
  if round!=Some(true)||c.grab||c.magic||c.ranged||c.super_attack||
   c.wall_tap.is_some()||(c.double&&c.native_punch_sequence.is_none()){return None}
  let facing=a.facing as i32;
  let is_down=|event:&crate::original_key_buffer::KeyEvent|!source_down_kick_candidates(event,facing).is_empty();
- if !c.native_advanced_candidates.iter().any(|(e,_)|is_down(e))||
-  !c.native_advanced_candidates.iter().any(|(e,_)|!is_down(e)){return None}
+ if mixed_only&&(!c.native_advanced_candidates.iter().any(|(e,_)|is_down(e))||
+  !c.native_advanced_candidates.iter().any(|(e,_)|!is_down(e))){return None}
  source_joint_attack_maxima_with_down(c,facing,|event|{
   let evaluated=source_evaluate_down_rows(source_down_kick_candidates(event,facing),a,b,round,lib)?;
   source_down_kick_maxima(&evaluated)
@@ -5728,7 +5737,27 @@ fn source_live_mixed_joint_maxima(c:&Controls,a:&Actor,b:&Actor,round:Option<boo
 }
 /// Ordinary skeleton horizontal gestures. Wall-specific variants and
 /// full original template interruption predicates are separate stages.
+fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library,i:usize,winner:SourceJointAttack)->Move{
+ use crate::original_key_buffer::DownKickCandidate::*;
+ let action=match winner{
+   SourceJointAttack::Mapped(action,order)=>if a.weapon.armed(){
+    source_live_mapped_weapon_action_at(c,a,i,action,order)
+   }else{source_live_ordinary_attack_at(c,a,lib,i,action,order)},
+   SourceJointAttack::Perk(perk)=>source_player_other_advanced(c,a,lib,Some((i,perk))),
+   SourceJointAttack::Down(DoubleSweep)=>source_player_double_sweep_selected(c,a,lib),
+   SourceJointAttack::Down(Sweep)=>source_player_sweep(c,a,b,round_is_fight,lib),
+   SourceJointAttack::Down(LowKick)=>source_player_low_kick(c,a,lib),
+   SourceJointAttack::Down(TitanLowKick)=>source_player_titan_low_kick(c,a,lib),
+   SourceJointAttack::Down(SuckerKick)=>b.and_then(|enemy|source_player_sucker_kick(c,a,enemy,lib)),
+  };
+
+ if !a.weapon.armed()&&matches!(winner,SourceJointAttack::Mapped(_, _)){
+  c.native_selected_ordinary_attack=action;
+ }
+ action.unwrap_or(Move::Idle)
+}
 fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library)->Move{
+ c.native_selected_ordinary_attack=None;
  // Normal combat reaches this point after the VS/intro/result gates.
  // Home's native RoundStage mapping remains unverified (None).
  // Gate new player commands before either native candidates or the old
@@ -5741,23 +5770,22 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  let live=b.is_some()&&round_is_fight==Some(true);
  let mixed=b.and_then(|enemy|source_live_mixed_joint_maxima(c,a,enemy,round_is_fight,lib));
  source_update_owned_attack_holds(c,a,live,mixed.is_some());
+ // Bind the live path only when the original global state is available.
+ // A nonempty native list draws once even for a single candidate.
+ let bound=live&&crate::original_key_buffer::native_unity_rng_state().is_some();
+ if bound{
+  if let Some(group)=b.and_then(|enemy|source_live_joint_maxima_with_down(c,a,enemy,round_is_fight,lib,false)){
+   source_update_owned_attack_holds(c,a,live,true);
+   let Some((i,winner))=crate::original_key_buffer::native_random_maximum(&group,
+    crate::original_key_buffer::native_unity_integer_range)else{return Move::Idle};
+   return source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner);
+  }
+ }
  if let Some(group)=mixed{
-  use crate::original_key_buffer::DownKickCandidate::*;
-  // The maximum owns the whole batch. A blocked winner or a known
-  // tie must never fall through to a lower-priority legacy command.
+  // Until the engine seed is bound, only a proven unique maximum is
+  // executable. No unrelated RNG or first-member tie shortcut.
   let [((i,winner),_)]=group.as_slice()else{return Move::Idle};
-  let action=match *winner{
-   SourceJointAttack::Mapped(action,order)=>if a.weapon.armed(){
-    source_live_mapped_weapon_action_at(c,a,*i,action,order)
-   }else{source_live_ordinary_attack_at(c,a,lib,*i,action,order)},
-   SourceJointAttack::Perk(perk)=>source_player_other_advanced(c,a,lib,Some((*i,perk))),
-   SourceJointAttack::Down(DoubleSweep)=>source_player_double_sweep(c,a,lib),
-   SourceJointAttack::Down(Sweep)=>source_player_sweep(c,a,b,round_is_fight,lib),
-   SourceJointAttack::Down(LowKick)=>source_player_low_kick(c,a,lib),
-   SourceJointAttack::Down(TitanLowKick)=>source_player_titan_low_kick(c,a,lib),
-   SourceJointAttack::Down(SuckerKick)=>b.and_then(|enemy|source_player_sucker_kick(c,a,enemy,lib)),
-  };
-  return action.unwrap_or(Move::Idle)
+  return source_dispatch_joint_winner(c,a,b,round_is_fight,lib,*i,*winner)
  }
  // Preserve the existing isolated no-opponent probe used by the
  // ordinary-entry tests; live combat has an actual opponent and must
@@ -5781,9 +5809,8 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
    if let Some(action)=source_player_sucker_kick(c,a,enemy,lib){return action}
   }
  }
- // A known tie belongs to the native animated group, not to the
- // old family dispatch order or held-button projection. Until Unity
- // Random.Range is source-bound, retain the tie without choosing.
+ // Unbound global state or unresolved dispatch cannot choose a tie
+ // through the old family order or held-button projection.
  if live&&source_joint_owns_batch(c,a.facing as i32)&&
   source_joint_attack_maxima(c,a.facing as i32).is_some_and(|v|v.len()>1){return Move::Idle}
  if let Some(action)=source_player_other_advanced(c,a,lib,None){return action}

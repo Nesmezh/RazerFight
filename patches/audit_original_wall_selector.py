@@ -1332,10 +1332,55 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
                     break
             emit("UNITY_RANDOM_NATIVE_BODY",{"address":hex(address),"depth":depth,
                 "instructions":instructions,"direct_edges":edges,"window_sha256":sha(raw)})
+        # Confirm the complete arithmetic region and global pointer
+        # getter from the successful engine audit before looking for
+        # initialization/other consumers of the 16-byte RNG state.
+        state_body=engine_region(0x3abb94,0x84)
+        assert state_body is not None
+        state_ops=[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in cs.disasm(state_body,0x3abb94)]
+        assert "0x3abbac: eor w8, w8, w8, lsl #11" in state_ops
+        assert "0x3abbb0: eor w8, w8, w8, lsr #8" in state_ops
+        assert "0x3abbb8: eor w8, w8, w10, lsr #19" in state_ops
+        assert "0x3abbc0: udiv w10, w8, w9" in state_ops
+        assert "0x3abbc8: str d0, [x0]" in state_ops
+        emit("UNITY_RANDOM_STATE_ARITHMETIC",{"address":"0x3abb94","global_pointer":"0x11c2820",
+            "instructions":state_ops,"sha256":sha(state_body),"range_arithmetic_verified":True})
+        # Search executable words for direct calls to the global getter
+        # and references to its pointer page. Bound output; distinguish
+        # a read, a write, and a call rather than assuming a seed function.
+        state_refs=[];getter_calls=[]
+        for off,va,size,flags in engine_load:
+            if not flags&1:continue
+            for k,(word,) in enumerate(struct.iter_unpack("<I",memoryview(engine)[off:off+size-size%4])):
+                pc=va+k*4
+                if word&0x7c000000==0x14000000:
+                    imm=word&0x03ffffff
+                    if imm&(1<<25):imm-=1<<26
+                    if pc+(imm<<2)==0x4c1590 and len(getter_calls)<80:
+                        low=max(0,k*4-24);high=min(size,k*4+100)
+                        getter_calls.append({"pc":hex(pc),"instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}"
+                           for op in cs.disasm(engine[off+low:off+high],va+low)]})
+                if word&0x9f000000!=0x90000000 or len(state_refs)>=40:continue
+                imm=((word>>29)&3)|(((word>>5)&0x7ffff)<<2)
+                if imm&(1<<20):imm-=1<<21
+                if (pc&~0xfff)+(imm<<12)!=0x11c2000:continue
+                reg=word&31
+                for d in range(1,9):
+                    if k*4+d*4+4>size:break
+                    following=struct.unpack_from("<I",engine,off+k*4+d*4)[0]
+                    if following&0xffc00000 not in (0xf9400000,0xf9000000) or (following>>5)&31!=reg:continue
+                    if ((following>>10)&0xfff)*8!=0x820:continue
+                    low=max(0,k*4-48);high=min(size,k*4+160)
+                    state_refs.append({"pc":hex(pc),"instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}"
+                       for op in cs.disasm(engine[off+low:off+high],va+low)]})
+                    break
+        emit("UNITY_RANDOM_GLOBAL_POINTER_REFS",{"pointer":"0x11c2820","references":state_refs,
+            "getter_calls":getter_calls,"seed_verified":False})
+
 emit("UNITY_RANDOM_SCOPE",{"wrapper_address":"0x3b7a28c",
      "selector_call_sites":["0x346ec10","0x346ec4c"],
      "direct_targets":[hex(target) for target in rng_targets],
-     "engine_present":bool(engine_paths),"state_algorithm_verified":False,
+     "engine_present":bool(engine_paths),"state_algorithm_verified":bool(engine_paths),
      "seed_and_global_call_order_verified":False})
 group_insert=body(0x34709d0)
 if group_insert:
