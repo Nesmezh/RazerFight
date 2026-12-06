@@ -28,6 +28,63 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
     raw = z.read("assets/sfml_data/mod/gamedata/animations/moves.xml")
 assert sha(raw) == "9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
 root = ET.fromstring(raw)
+# Enumerate the actual release-triggered XML rows and the declarations
+# they inherit. A KeyReleased event is not itself a Keys predicate and
+# a released key in Conditions does not prove a KeyReleased trigger.
+# Preserve source order, duplicate declarations and complete conditions.
+release_moves=list(root.findall("./Moves/Move"))
+release_templates=list(root.iter("Template"))
+release_template_index=defaultdict(list)
+for index,node in enumerate(release_templates):
+    release_template_index[node.get("Name","")].append((index,node))
+def release_template_closure(node):
+    pending=[t for t in node.get("Template","").split("|") if t]
+    seen=set()
+    while pending:
+        name=pending.pop(0)
+        if name in seen:continue
+        seen.add(name)
+        for _,decl in release_template_index.get(name,[]):
+            pending.extend(t for t in decl.get("Template","").split("|") if t)
+    return seen
+def release_events(node):
+    events=node.find("Events")
+    return [] if events is None else list(events.findall("KeyReleased"))
+release_direct=0
+release_inherited=0
+release_rows=0
+release_reachable=set()
+release_unresolved=set()
+for order,move in enumerate(release_moves):
+    direct=release_events(move)
+    closure=release_template_closure(move)
+    inherited=[(index,decl) for name in sorted(closure)
+               for index,decl in release_template_index.get(name,[])
+               if release_events(decl)]
+    if not direct and not inherited:continue
+    release_rows+=1
+    release_direct+=bool(direct)
+    release_inherited+=bool(inherited)
+    release_reachable.update(closure)
+    release_unresolved.update(name for name in closure if name not in release_template_index)
+    emit("KEY_RELEASED_MOVE_XML",{"order":order,"name":move.get("Name"),
+         "priority":move.get("Priority"),"template":move.get("Template"),
+         "direct_events":[ET.tostring(event,encoding="unicode") for event in direct],
+         "inherited_candidates":[{"index":index,"name":decl.get("Name")} for index,decl in inherited],
+         "conditions":ET.tostring(move.find("Conditions"),encoding="unicode") if move.find("Conditions") is not None else None,
+         "locks":ET.tostring(move.find("Locks"),encoding="unicode") if move.find("Locks") is not None else None,
+         "events":ET.tostring(move.find("Events"),encoding="unicode") if move.find("Events") is not None else None})
+# Include all release-declaring templates even if no move references them.
+# Their XML event presence is not proof of effective inheritance semantics.
+for index,decl in enumerate(release_templates):
+    if decl.get("Name") in release_reachable or release_events(decl):
+        emit("KEY_RELEASED_TEMPLATE_XML",{"index":index,"name":decl.get("Name"),
+             "xml":ET.tostring(decl,encoding="unicode")})
+emit("KEY_RELEASED_XML_SCOPE",{"source_sha256":sha(raw),"moves_examined":len(release_moves),
+     "template_declarations_examined":len(release_templates),"candidate_rows":release_rows,
+     "direct_rows":release_direct,"inherited_candidate_rows":release_inherited,
+     "unresolved_template_names":sorted(release_unresolved),
+     "inheritance_merge_verified":False,"runtime_selection_verified":False})
 # Read only the original acquisition definitions for the five moves.
 # A progression definition is not proof that the current player owns it.
 with zipfile.ZipFile(p / "SF2_mod.apk") as z:
