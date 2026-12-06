@@ -1922,7 +1922,7 @@ def flip_input(s):
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
  s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
- s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;")
+ s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
  s=rep(s,"c.touch_targets.retain(|id,_|touches.iter().any(|t|t.id()==*id));",
@@ -1944,13 +1944,20 @@ def flip_input(s):
     let facing=fight.actors[0].facing;
     let gatekeeper=fight.actors[0].armor_id=="BODY_GATEKEEPER";
     let mut raw_capture=None;
+    let mut combat_events=Vec::new();
+    let keyboard_combat=[keys.pressed(KeyCode::KeyJ),keys.pressed(KeyCode::KeyK),
+      keys.pressed(KeyCode::KeyU),keys.pressed(KeyCode::KeyI)];
+    let allow_magic=!home||fight.home_target==crate::original_training_tick::HomeTarget::Rival||
+      crate::special::can_cast(&fight.actors[0]);
     if let Ok((window,w))=windows.single(){
       let scale=Vec2::new(w.width(),w.height());
       if scale.min_element()>0.{
         let rect=profile.control_layout.rect_for(Id::Joystick,scale.x/scale.y);
-        raw_capture=replay_raw_stick_lifecycle(&mut c,&raw_touch_events,window,
+        raw_capture=replay_raw_physical_lifecycle(&mut c,&raw_touch_events,window,
           RawStickCapture{owner:previous_touch,offset:previous_offset,sector:previous_sector,position:previous_position},
-          scale,rect,|p|profile.control_layout.pick_for(p,scale.x/scale.y)==Some(Id::Joystick),facing,gatekeeper);
+          scale,rect,|p|profile.control_layout.pick_for(p,scale.x/scale.y)
+            .filter(|id|*id!=Id::Magic||allow_magic),facing,gatekeeper,
+          &mut raw_combat_capture,keyboard_combat,&mut combat_events);
       }
     }
     if let Some(mut raw)=raw_capture{
@@ -1960,8 +1967,12 @@ def flip_input(s):
         let _=update_sampled_stick_capture(&mut c,raw.owner,None,false,Sector::Neutral);
         raw=RawStickCapture::default();
       }
-      c.touch_targets.retain(|_,id|*id!=Id::Joystick);
+      raw_combat_capture.retain(|id,_|touches.iter().any(|t|t.id()==*id));
+      c.touch_targets.retain(|_,id|*id!=Id::Joystick&&combat_slot(*id).is_none());
+      c.touch_targets.extend(raw_combat_capture.iter().map(|(id,control)|(*id,*control)));
       if let Some(id)=raw.owner{c.touch_targets.insert(id,Id::Joystick);}
+      let held=combat_capture_down(&raw_combat_capture,keyboard_combat);
+      c.punch=held[0];c.kick=held[1];
       c.joystick_touch=raw.owner;c.stick_offset=raw.offset;
       c.stick_sector=raw.sector;c.joystick=raw.position;
       let (left,right,up,down)=raw.sector.directions();
@@ -1984,13 +1995,17 @@ def flip_input(s):
       keys.pressed(KeyCode::KeyU)||c.touch_targets.values().any(|id|*id==Id::Ranged),
       keys.pressed(KeyCode::KeyI)||c.touch_targets.values().any(|id|*id==Id::Magic),
     ];
-    // The sample follows stick callbacks. Native ordering of simultaneous
-    // OS callbacks and the command queue are not yet reconstructed.
-    let combat_events=feed_combat_history(&mut c,combat_down);
-    // Transport all accepted physical edges with their event-time snapshots.
-    // Both stick and combat callbacks reach the same fixed-tick consumer.
-    // This is not yet the native selector's full queue or ordering policy.
-    retain_source_advanced_events(&mut c,&combat_events);
+    // Final host sample reconciles missing releases and keyboard state.
+    // Already-replayed raw touch edges are deduplicated by CombatButtonEdges.
+    let sampled_combat_events=feed_combat_history(&mut c,combat_down);
+    retain_source_advanced_events(&mut c,&sampled_combat_events);
+    combat_events.extend(sampled_combat_events);
+    for event in &combat_events{
+      if event.kind==crate::original_key_buffer::KeyEventKind::Pressed{
+        if event.key==11{c.ranged=true;}
+        if event.key==12{c.magic=true;}
+      }
+    }
     // Only the verified key gate is replaced. Preserve existing
     // touch-sector guard, gameplay latch and actor eligibility checks.
     let facing=fight.actors[0].facing;
@@ -2163,27 +2178,59 @@ impl Controls{
 }
 /// Host-side chronological joystick capture. TouchInput does not
 /// include native Unity callback timestamps; all events retain the
-/// current fixed-tick clock. Other controls still use sampled input.
+/// current fixed-tick clock. Keyboard sampling is still separate.
 #[derive(Clone,Copy,Debug,Default)]
 struct RawStickCapture{
  owner:Option<u64>,offset:Vec2,sector:crate::original_stick::Sector,position:Vec2,
 }
-fn replay_raw_stick_lifecycle(c:&mut Controls,events:&[bevy::input::touch::TouchInput],
+type CombatTouchCapture=std::collections::BTreeMap<u64,crate::control_layout::ControlId>;
+fn combat_slot(id:crate::control_layout::ControlId)->Option<usize>{
+ use crate::control_layout::ControlId::*;
+ match id{Punch=>Some(0),Kick=>Some(1),Ranged=>Some(2),Magic=>Some(3),_=>None}
+}
+fn combat_capture_down(capture:&CombatTouchCapture,keyboard:[bool;4])->[bool;4]{
+ let mut down=keyboard;
+ for &id in capture.values(){if let Some(slot)=combat_slot(id){down[slot]=true;}}
+ down
+}
+fn replay_raw_combat_capture(c:&mut Controls,capture:&CombatTouchCapture,
+ keyboard:[bool;4],out:&mut Vec<crate::original_key_buffer::KeyEvent>){
+ let down=combat_capture_down(capture,keyboard);
+ let events=feed_combat_history(c,down);
+ retain_source_advanced_events(c,&events);out.extend(events);
+ c.punch=down[0];c.kick=down[1];
+}
+fn replay_raw_physical_lifecycle(c:&mut Controls,events:&[bevy::input::touch::TouchInput],
  window:Entity,mut capture:RawStickCapture,scale:Vec2,rect:[f32;4],
- picks_stick:impl Fn(Vec2)->bool,facing:f32,gatekeeper:bool)->Option<RawStickCapture>{
+ pick:impl Fn(Vec2)->Option<crate::control_layout::ControlId>,facing:f32,gatekeeper:bool,
+ combat:&mut CombatTouchCapture,keyboard:[bool;4],combat_events:&mut Vec<crate::original_key_buffer::KeyEvent>)->Option<RawStickCapture>{
  use bevy::input::touch::TouchPhase;
+ use crate::control_layout::ControlId as Id;
  use crate::original_stick::{self as stick,Sector};
  let local=|p:Vec2|(p/scale-crate::control_layout::center(rect))/Vec2::new(rect[2]*0.5,rect[3]*0.5);
  let mut handled=false;
+ // The snapshot used for gesture admission must reflect the owner state
+ // at this event, not the final held buttons of the render update.
+ let initial=combat_capture_down(combat,keyboard);
+ let final_sample=(c.punch,c.kick);
+ c.punch=initial[0];c.kick=initial[1];
  for event in events.iter().filter(|e|e.window==window){
   let previous=capture.owner;
   match event.phase{
    TouchPhase::Started=>{
+    if combat.remove(&event.id).is_some(){
+     replay_raw_combat_capture(c,combat,keyboard,combat_events);handled=true;
+    }
     if previous==Some(event.id){
      let _=update_sampled_stick_capture(c,previous,None,false,Sector::Neutral);
      capture=RawStickCapture::default();handled=true;
     }
-    if capture.owner.is_some()||!picks_stick(event.position/scale){continue}
+    let Some(id)=pick(event.position/scale)else{continue};
+    if combat_slot(id).is_some(){
+     combat.insert(event.id,id);
+     replay_raw_combat_capture(c,combat,keyboard,combat_events);handled=true;continue;
+    }
+    if capture.owner.is_some()||id!=Id::Joystick{continue}
     let d=local(event.position);let offset=stick::begin(d);let d=d-offset;
     capture=RawStickCapture{owner:Some(event.id),offset,sector:stick::sector(d),position:d.clamp_length_max(1.)};
     let (signals,keys)=update_sampled_stick_capture(c,None,capture.owner,true,capture.sector);
@@ -2197,13 +2244,19 @@ fn replay_raw_stick_lifecycle(c:&mut Controls,events:&[bevy::input::touch::Touch
     retain_sampled_stick_gesture(c,signals,keys,facing,gatekeeper);
     handled=true;
    }
-   TouchPhase::Ended|TouchPhase::Canceled if previous==Some(event.id)=>{
-    let _=update_sampled_stick_capture(c,previous,None,false,Sector::Neutral);
-    capture=RawStickCapture::default();handled=true;
+   TouchPhase::Ended|TouchPhase::Canceled=>{
+    if combat.remove(&event.id).is_some(){
+     replay_raw_combat_capture(c,combat,keyboard,combat_events);handled=true;
+    }
+    if previous==Some(event.id){
+     let _=update_sampled_stick_capture(c,previous,None,false,Sector::Neutral);
+     capture=RawStickCapture::default();handled=true;
+    }
    }
    _=>{}
   }
  }
+ c.punch=final_sample.0;c.kick=final_sample.1;
  handled.then_some(capture)
 }
 fn retain_sampled_stick_gesture(c:&mut Controls,
@@ -2315,6 +2368,32 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn raw_combat_and_stick_edges_keep_actual_touch_order(){
+  use bevy::input::touch::{TouchInput,TouchPhase};
+  use crate::control_layout::ControlId as Id;
+  let window=Entity::from_raw(1);
+  let sample=|id,phase,x,y|TouchInput{id,window,phase,position:Vec2::new(x,y),force:None};
+  let events=[
+   sample(12,TouchPhase::Started,50.,50.),
+   sample(12,TouchPhase::Moved,90.,50.),
+   sample(15,TouchPhase::Started,95.,10.),
+   sample(12,TouchPhase::Moved,10.,50.),
+   sample(15,TouchPhase::Ended,95.,10.),
+   sample(16,TouchPhase::Started,95.,10.),
+   sample(16,TouchPhase::Ended,95.,10.),
+   sample(12,TouchPhase::Ended,10.,50.),
+  ];
+  let mut c=Controls::default();let mut buttons=CombatTouchCapture::new();let mut combat=vec![];
+  let raw=replay_raw_physical_lifecycle(&mut c,&events,window,RawStickCapture::default(),
+   Vec2::splat(100.),[0.,0.,1.,1.],|p|Some(if p.y<0.2{Id::Punch}else{Id::Joystick}),
+   1.,false,&mut buttons,[false;4],&mut combat).unwrap();
+  assert!(raw.owner.is_none()&&buttons.is_empty());
+  let presses=c.native_advanced_events.pending().iter().filter(|e|e.route.code==2).map(|e|e.edge.key).collect::<Vec<_>>();
+  assert_eq!(presses,vec![3,9,7,9]);
+  assert_eq!(combat.iter().filter(|e|e.kind==crate::original_key_buffer::KeyEventKind::Pressed).count(),2);
+  assert!(!c.stick_history.is_pressed(3)&&!c.stick_history.is_pressed(7)&&!c.stick_history.is_pressed(9));
+  assert!(feed_combat_history(&mut c,[false;4]).is_empty());
+ }
  #[test]fn raw_touch_lifecycle_retains_short_gesture_and_ignores_other_fingers(){
   use bevy::input::touch::{TouchInput,TouchPhase};
   let window=Entity::from_raw(1);let other=Entity::from_raw(2);
@@ -2331,8 +2410,9 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    sample(99,window,TouchPhase::Moved,50.,10.),
   ];
   let mut c=Controls::default();
-  let final_capture=replay_raw_stick_lifecycle(&mut c,&events,window,RawStickCapture::default(),
-   Vec2::splat(100.),[0.,0.,1.,1.],|_|true,1.,false).unwrap();
+  let final_capture=replay_raw_physical_lifecycle(&mut c,&events,window,RawStickCapture::default(),
+   Vec2::splat(100.),[0.,0.,1.,1.],|_|Some(crate::control_layout::ControlId::Joystick),1.,false,
+   &mut CombatTouchCapture::new(),[false;4],&mut vec![]).unwrap();
   assert!(final_capture.owner.is_none());
   assert_eq!(final_capture.sector,Neutral);
   assert_eq!(c.native_advanced_events.pending().iter().map(|e|e.edge.key).collect::<Vec<_>>(),vec![3,7,3]);
@@ -2348,8 +2428,9 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    sample(TouchPhase::Started,50.,50.),sample(TouchPhase::Moved,10.,50.),
   ];
   let mut c=Controls::default();
-  let final_capture=replay_raw_stick_lifecycle(&mut c,&events,window,RawStickCapture::default(),
-   Vec2::splat(100.),[0.,0.,1.,1.],|_|true,1.,false).unwrap();
+  let final_capture=replay_raw_physical_lifecycle(&mut c,&events,window,RawStickCapture::default(),
+   Vec2::splat(100.),[0.,0.,1.,1.],|_|Some(crate::control_layout::ControlId::Joystick),1.,false,
+   &mut CombatTouchCapture::new(),[false;4],&mut vec![]).unwrap();
   assert_eq!(final_capture.owner,Some(12));assert_eq!(final_capture.sector,Left);
   assert!(!c.stick_history.is_pressed(3)&&c.stick_history.is_pressed(7));
   assert_eq!(c.native_advanced_events.pending().iter().map(|e|e.edge.key).collect::<Vec<_>>(),vec![3,7]);
