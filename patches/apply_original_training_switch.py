@@ -4055,6 +4055,15 @@ fn weapon_item_list_probe(node:&WeaponXmlNode,items:&[(Option<&str>,Option<&str>
  }
  if unknown{None}else{Some(false)}
 }
+/// Partial host equipment projection: these are the exact equipped IDs,
+/// not an assertion that the native registration list is complete.
+/// Disabled ranged/magic slots must not become positive Item evidence.
+fn weapon_bound_item_slots(a:&Actor)->[(&'static str,Option<&String>);5]{
+ [("Weapon",a.weapon.armed().then_some(&a.weapon_id)),
+  ("Armor",Some(&a.armor_id)),("Helm",Some(&a.helm_id)),
+  ("Ranged",a.ranged.then_some(&a.ranged_id)),
+  ("Magic",a.magic.then_some(&a.magic_id))]
+}
 /// Exact known equipment/ownership predicates; do not turn an absent
 /// source binding or unported perk into a false result under Not.
 fn weapon_lock_condition(node:&WeaponXmlNode,a:&Actor)->Option<bool>{
@@ -4082,8 +4091,7 @@ fn weapon_lock_condition(node:&WeaponXmlNode,a:&Actor)->Option<bool>{
    // Native context +0x20 is a list; we cannot infer that it contains
    // just these slots or that its absence proves a negative.
    let mut items=Vec::new();
-   for (slot,id) in [("Weapon",if a.weapon.armed(){Some(&a.weapon_id)}else{None}),
-                     ("Armor",Some(&a.armor_id)),("Helm",Some(&a.helm_id))]{
+   for (slot,id) in weapon_bound_item_slots(a){
     if kind.is_some_and(|v|v!=slot){continue}
     let Some(id)=id.filter(|v|!v.is_empty())else{continue};
     let Some(item)=crate::equipment::item(id)else{continue};
@@ -5085,6 +5093,21 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(ranked.verified_maxima[0],vec![((Move::Heavy,1),120),((Move::Double,3),120)]);
   assert_eq!(ranked.verified_maxima[1],vec![((Move::Super,6),50)]);
   assert_eq!(ranked.unresolved,vec![(Move::Heavy,Some(2),Some(130)),(Move::Super,Some(4),Some(220))]);
+ }
+ #[test]fn weapon_lock_bound_slots_preserve_exact_magic_and_ranged_ids(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  a.magic_id="MAGIC_FIRE_BALL".into();
+  a.ranged_id="source-ranged-fixture".into();
+  a.magic=false;a.ranged=false;
+  assert_eq!(weapon_bound_item_slots(&a)[3],("Ranged",None));
+  assert_eq!(weapon_bound_item_slots(&a)[4],("Magic",None));
+  a.magic=true;a.ranged=true;
+  assert_eq!(weapon_bound_item_slots(&a)[3],("Ranged",Some(&a.ranged_id)));
+  assert_eq!(weapon_bound_item_slots(&a)[4],("Magic",Some(&a.magic_id)));
+  a.magic_id="changed-magic-fixture".into();
+  a.ranged_id="changed-ranged-fixture".into();
+  assert_eq!(weapon_bound_item_slots(&a)[3].1.map(String::as_str),Some("changed-ranged-fixture"));
+  assert_eq!(weapon_bound_item_slots(&a)[4].1.map(String::as_str),Some("changed-magic-fixture"));
  }
  #[test]fn native_item_predicate_matches_fields_on_one_row_and_preserves_partial_context(){
   let node=|attrs:serde_json::Value|serde_json::from_value::<WeaponXmlNode>(serde_json::json!({"tag":"Item","attrs":attrs,"children":[]})).unwrap();
