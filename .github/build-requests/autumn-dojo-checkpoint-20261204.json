@@ -1,12 +1,12 @@
 {
-  "purpose": "Full Android ARM64 test APK: distinct neutral/up/forward/back kicks, smooth stance return, pose continuity under displacement, previous dash/dojo/FPS fixes",
+  "purpose": "Full Android ARM64 test APK: straight-down duck, vertical single and double kicks available from the first round, faster stance recovery and smoother turning, improved touch edge capture for all combat buttons",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "smooth-stance-and-kick-android-test",
-  "requested_source_commit": "c300154866628e4ef7cd0432a3b28a1c1a159ed1",
+  "request": "vertical-kicks-turn-touch-android-test",
+  "requested_source_commit": "8c88e87fdb709066005540e80ce19ed58982e974",
   "dojo_leaves_enabled": false
 }
