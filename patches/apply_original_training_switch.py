@@ -3895,6 +3895,10 @@ struct WeaponXmlDeclaration{
  order:usize,name:String,templates:Vec<String>,blocks:Vec<WeaponXmlNode>,
  #[serde(default)] priority:Option<i32>,
  #[serde(default)] no_animation:Option<String>,
+ // Full authored attributes and direct child tags, not just the
+ // Conditions/Locks/Events projection. Unknown content is not inert.
+ #[serde(default)] attrs:Option<std::collections::BTreeMap<String,String>>,
+ #[serde(default)] child_tags:Option<Vec<String>>,
 }
 #[derive(Debug,serde::Deserialize)]
 struct WeaponTemplateTable{
@@ -4089,6 +4093,41 @@ fn weapon_direct_admission(row:&WeaponXmlDeclaration,probe:&(String,usize,Option
   _=>None,
  }
 }
+/// Original ARM64 loader audit 47630875603:
+/// 0x3346328 splits Template on '|', checks the already collected names,
+/// appends a resolved template, calls 0x3346688, then recurses before
+/// the next sibling. 0x3346688 copies only missing attributes
+/// (0x334684c skips an existing attribute, 0x334685c adds a missing one).
+/// The original root attributes always win; earlier visits win ties.
+/// Reject ambiguous/missing declarations rather than choose a dictionary
+/// policy that has not been recovered.
+fn weapon_merged_attributes(table:&WeaponTemplateTable,row:&WeaponXmlDeclaration)
+ ->Option<(std::collections::BTreeMap<String,String>,Vec<String>,bool)>{
+ use std::collections::{BTreeMap,BTreeSet};
+ fn visit(table:&WeaponTemplateTable,name:&str,attrs:&mut BTreeMap<String,String>,
+  seen:&mut BTreeSet<String>,order:&mut Vec<String>,only_attrs:&mut bool)->Option<()>{
+  if !seen.insert(name.to_owned()){return Some(())}
+  let [template]=table.templates.get(name)?.as_slice()else{return None};
+  let source=template.attrs.as_ref()?;
+  order.push(name.to_owned());
+  // Only the two consumed attributes and structural names are covered.
+  // Nonempty child lists may change Conditions, Locks, Events or other
+  // loader state; they prevent eligibility promotion, not attr recovery.
+  *only_attrs &= template.child_tags.as_ref()?.is_empty() &&
+   source.keys().all(|k|matches!(k.as_str(),"Name"|"Template"|"Priority"|"NoAnimation"));
+  for (key,value) in source{
+   attrs.entry(key.clone()).or_insert_with(||value.clone());
+  }
+  for next in &template.templates{visit(table,next,attrs,seen,order,only_attrs)?;}
+  Some(())
+ }
+ let mut attrs=row.attrs.clone()?;
+ let mut seen=BTreeSet::new();
+ let mut order=Vec::new();
+ let mut only_attrs=true;
+ for name in &row.templates{visit(table,name,&mut attrs,&mut seen,&mut order,&mut only_attrs)?;}
+ Some((attrs,order,only_attrs))
+}
 fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>,lock:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<Vec<SourceWeaponTemplateProbe>>{
  let rows=table.moves.get(name)?;
  Some(rows.iter().map(|row|{
@@ -4107,11 +4146,20 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
    }
   }
   let direct_admission=weapon_direct_admission(row,&declarations[0]);
-  // The XML loader's NoAnimation read uses a false default; retain
-  // unknown spellings and defer template merging (audit 47628122622).
-  let no_animation=match row.no_animation.as_deref(){None|Some("0")=>Some(false),Some("1")=>Some(true),_=>None};
+  let merged=weapon_merged_attributes(table,row);
+  // Missing values default to 0/false in the native XML loader only
+  // after a complete attribute merge. Incomplete inheritance cannot
+  // supply a default or a confirmed negative.
+  let (priority,no_animation,inheritance_pending)=match merged{
+   Some((attrs,_,only_attrs))=>{
+    let priority=match attrs.get("Priority"){Some(v)=>v.parse::<i32>().ok(),None=>Some(0)};
+    let no_animation=match attrs.get("NoAnimation").map(String::as_str){None|Some("0")=>Some(false),Some("1")=>Some(true),_=>None};
+    (priority,no_animation,!only_attrs)
+   },
+   None=>(row.priority,match row.no_animation.as_deref(){Some("0")=>Some(false),Some("1")=>Some(true),_=>None},true),
+  };
   SourceWeaponTemplateProbe{direct_order:row.order,declarations,unresolved_templates,
-   priority:row.priority,no_animation,direct_admission,inheritance_pending:!row.templates.is_empty()}
+   priority,no_animation,direct_admission,inheritance_pending}
  }).collect())
 }
 fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent,lib:Option<&Library>)->Option<Vec<SourceWeaponTemplateProbe>>{
@@ -4671,6 +4719,28 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert!(rows[0].declarations[2].3&&rows[0].declarations[3].4);
   assert_eq!(rows[0].unresolved_templates,vec!["Missing".to_string()]);
   assert!(source_weapon_template_probes(&table,"Missing",&event,1,&|_|None,&|_|None).is_none());
+ }
+ #[test]fn weapon_attribute_merge_preserves_root_and_depth_first_first_writer(){
+  let table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Test":[{"order":0,"name":"Test","templates":["A","C"],"blocks":[],"attrs":{"Name":"Test","Priority":"110"},"child_tags":[]}]},
+   "templates":{
+    "A":[{"order":1,"name":"A","templates":["B"],"blocks":[],"attrs":{"Name":"A","Priority":"120"},"child_tags":[]}],
+    "B":[{"order":2,"name":"B","templates":["A"],"blocks":[],"attrs":{"Name":"B","NoAnimation":"1"},"child_tags":[]}],
+    "C":[{"order":3,"name":"C","templates":["B"],"blocks":[],"attrs":{"Name":"C","NoAnimation":"0","Priority":"220"},"child_tags":[]}]
+   }
+  })).unwrap();
+  let root=&table.moves["Test"][0];
+  let (attrs,order,complete)=weapon_merged_attributes(&table,root).unwrap();
+  assert_eq!(order,vec!["A".to_string(),"B".to_string(),"C".to_string()]);
+  assert_eq!(attrs.get("Name").map(String::as_str),Some("Test"));
+  assert_eq!(attrs.get("Priority").map(String::as_str),Some("110"));
+  assert_eq!(attrs.get("NoAnimation").map(String::as_str),Some("1"));
+  assert!(complete);
+  let mut table=table;
+  table.templates.get_mut("B").unwrap()[0].child_tags=Some(vec!["Conditions".into()]);
+  assert!(!weapon_merged_attributes(&table,&table.moves["Test"][0]).unwrap().2);
+  table.templates.remove("B");
+  assert!(weapon_merged_attributes(&table,&table.moves["Test"][0]).is_none());
  }
  #[test]fn weapon_candidate_ranking_preserves_rows_and_unresolved_competitors(){
   let probe=|order,priority,admitted,inheritance,no_animation|SourceWeaponTemplateProbe{
@@ -6564,6 +6634,8 @@ def write_explicit_move_priorities(root):
     "order":order,"name":name,
     "priority":int(node.get("Priority")) if node.get("Priority") is not None else None,
     "no_animation":node.get("NoAnimation"),
+    "attrs":dict(node.attrib),
+    "child_tags":[c.tag for c in node],
     "templates":[v for v in node.get("Template","").split("|") if v],
     "blocks":[node_json(c) for c in node if c.tag in ("Conditions","Locks","Events")],
    })
