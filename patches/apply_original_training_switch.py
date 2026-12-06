@@ -4052,6 +4052,9 @@ def horizontal_dash_core(s):
  # The existing ga/gb arbitration is earlier than the general player
  # selector. Resolve throw Keys here, before ga consumes the request.
  s=rep(s,"let ga=","let mut paired_throw_started=false;c.resolve_fixed_tick_projectiles(a.facing);c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga=")
+ # A physical throw may not preempt a strictly higher resolved XML attack.
+ s=rep(s,"let ga=std::mem::take(&mut c.grab)&&ai::can_grab(a,b);",
+       "let ga=std::mem::take(&mut c.grab)&&ai::can_grab(a,b)&&(home||!source_physical_throw_preempted(&mut c,a,b,&lib));")
  # The complete throw overlay reports actual pair admission. A rejected
  # pair must not suppress the ordinary selector; a started pair owns the tick.
  s=rep(s,"let _=begin_throw(x,y,if i==0{grab_direction}else{None},i==0,i+1);",
@@ -4066,7 +4069,7 @@ def horizontal_dash_core(s):
  s=rep(s,"let kibo_cast=kibo_pressed&&","let kibo_requested=kibo_pressed&&")
  s=rep(s,"&&grab.is_none();","&&!paired_throw_started;")
  s=rep(s,'if kibo_cast{if let Some(p)=a.enchants.iter().find(|e|e.id=="PERK_ABILITY_KIBO_THOUSANDS_CUT"){a.status.extra.boss_wait.insert(p.id.clone(),crate::boss::cooldown(p));a.cooldown=60;crate::boss191::start_kibo(a);}}',
-       "let kibo_cast=kibo_requested&&source_try_kibo(a,b);")
+       "let kibo_cast=kibo_requested&&(home||!source_special_preempted(&mut c,a,b,&lib,\\\"KiboAbilityStartPlayer\\\"))&&source_try_kibo(a,b);")
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
@@ -6197,6 +6200,41 @@ fn source_choose_resolved_attack(group:&[((usize,SourceJointAttack),i32)],
  let [(winner,_)]=group else{return None};
  Some(*winner)
 }
+/// Compare the exact selected pair against a resolved higher animated
+/// maximum before either fighter is mutated. No extra RNG draw; the
+/// later joint selector still owns the original physical batch.
+fn source_physical_throw_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Library)->bool{
+ if c.native_advanced_events.throw_direction(a.facing).is_none(){return false}
+ let Some(pair)=crate::original_throw_controller::select(a,b,c.grab_direction,true,1)else{return false};
+ source_special_preempted(c,a,b,lib,pair.attacker_name)
+}
+fn source_special_has_higher_maximum(priority:i32,group:Option<&[((usize,SourceJointAttack),i32)]>)->bool{
+ group.and_then(|rows|rows.first()).is_some_and(|(_,other)|*other>priority)
+}
+fn source_special_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Library,name:&str)->bool{
+ if !c.native_physical_commands_allowed(){return false}
+ let Some((_,priority))=source_named_move_priority(name)else{return false};
+ // Snapshot only the queued physical events, not held host shortcuts.
+ // Reuse registration cache; never drain or rewrite the real key queue.
+ let mut probe=Controls::default();
+ probe.native_advanced_events=c.native_advanced_events.clone();
+ probe.source_lock_registry=c.source_lock_registry.take();
+ refresh_player_advanced_candidates(&mut probe,a,Some(b),Some(true),Some(lib));
+ let pending=(c.magic,c.ranged);
+ let mut group=source_live_joint_maxima_with_down(&probe,a,b,Some(true),lib,false);
+ if pending.0||pending.1{
+  let magic=pending.0.then(||source_projectile_priority_ceiling(&probe,a,b,lib,0)).flatten();
+  let ranged=pending.1.then(||source_projectile_priority_ceiling(&probe,a,b,lib,1)).flatten();
+  let base=group.or_else(||probe.native_weapon_priority_candidates.is_empty().then(Vec::new));
+  let melee_events:Vec<_>=probe.native_physical_batch.iter().enumerate()
+   .filter(|(_,e)|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10)).map(|(i,_)|i).collect();
+  group=base.and_then(|rows|source_joint_projectile_maxima(rows,[magic.as_ref(),ranged.as_ref()],pending,&melee_events));
+ }
+ c.source_lock_registry=probe.source_lock_registry.take();
+ // Equal or unbound source maxima retain the existing compatibility
+ // path until the pair and boss action can be dispatched by the same RNG.
+ source_special_has_higher_maximum(priority,group.as_deref())
+}
 /// The early compatibility chord and late boss-magic path share ability
 /// admission. Do not spend cooldown or claim the input for a stale wait ID.
 fn source_try_kibo(a:&mut Actor,b:&Actor)->bool{
@@ -7392,6 +7430,15 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   c.double=false;
   c.native_weapon_priority_candidates.pop();
   assert!(!source_mixed_attack_conflict(&c));
+ }
+ #[test]fn special_preemption_requires_strictly_higher_resolved_maximum(){
+  let candidate=SourceJointAttack::Mapped(Move::Punch,17);
+  let group=[((0,candidate),220)];
+  assert!(source_special_has_higher_maximum(219,Some(&group)));
+  assert!(!source_special_has_higher_maximum(220,Some(&group)));
+  assert!(!source_special_has_higher_maximum(221,Some(&group)));
+  assert!(!source_special_has_higher_maximum(1,None));
+  assert!(!source_special_has_higher_maximum(1,Some(&[])));
  }
  #[test]fn stale_kibo_wait_entry_does_not_claim_ordinary_attack(){
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
