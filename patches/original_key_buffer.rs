@@ -908,19 +908,25 @@ impl NativeAlternateKeyGate{
 /// admission, not an empty list. A known tie remains available to the
 /// native random selector instead of being lost as Unresolved.
 pub fn source_down_kick_maxima(rows:&[(DownKickCandidate,Option<bool>)])->Option<Vec<(DownKickCandidate,i32)>>{
+    let (group,pending)=source_down_kick_bounds(rows)?;
+    if pending.is_some_and(|p|group.first().is_none_or(|(_,priority)|*priority<=p)){return None}
+    Some(group)
+}
+/// Return the proven maximum and the highest unresolved animated priority
+/// separately so a different physical event can establish a higher maximum.
+pub fn source_down_kick_bounds(rows:&[(DownKickCandidate,Option<bool>)])->Option<(Vec<(DownKickCandidate,i32)>,Option<i32>)>{
     let mut groups=NativeCandidateGroups::new();
+    let mut pending:Option<i32>=None;
     for &(candidate,ok) in rows{
         if candidate.source_no_animation()&&ok!=Some(false){return None}
-        if ok==Some(true){
-            groups.insert(candidate,candidate.source_priority(),false,None,false);
+        match ok{
+            Some(true)=>groups.insert(candidate,candidate.source_priority(),false,None,false),
+            Some(false)=>{},
+            None=>{let p=candidate.source_priority();pending=Some(pending.map_or(p,|old|old.max(p)));}
         }
     }
     let [group,_]=groups.maxima;
-    let Some(&(_,priority))=group.first() else{
-        return if rows.iter().any(|(_,ok)|ok.is_none()){None}else{Some(group)}
-    };
-    if rows.iter().any(|(a,ok)|ok.is_none()&&a.source_priority()>=priority){return None}
-    Some(group)
+    Some((group,pending))
 }
 /// Original libunity.so RandomRangeInt (0x399f70 -> 0x3abb94).
 /// Audit 47658345065 confirms the 16-byte state and unsigned division
@@ -1597,6 +1603,9 @@ mod native_random_maximum_tests{
         assert_eq!(source_down_kick_selection(&rows),DownKickSelection::Unresolved);
         assert_eq!(native_random_maximum(&group,|_,_|Some(1)),Some(TitanLowKick));
         assert!(source_down_kick_maxima(&[(LowKick,Some(true)),(TitanLowKick,None)]).is_none());
+        assert_eq!(source_down_kick_bounds(&[(Sweep,Some(true)),(SuckerKick,None)]),Some((vec![(Sweep,120)],Some(165))));
+        assert_eq!(source_down_kick_bounds(&[(TitanLowKick,None)]),Some((vec![],Some(160))));
+        assert_eq!(source_down_kick_bounds(&[(Sweep,Some(false))]),Some((vec![],None)));
         assert_eq!(source_down_kick_maxima(&[(LowKick,Some(true)),(Sweep,None)]),Some(vec![(LowKick,160)]));
         assert_eq!(source_down_kick_maxima(&[(Sweep,Some(false))]),Some(vec![]));
     }

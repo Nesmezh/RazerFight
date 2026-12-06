@@ -5280,6 +5280,11 @@ fn source_joint_attack_maxima_with_down(c:&Controls,facing:i32,
 fn source_joint_attack_partitions_with_down(c:&Controls,facing:i32,
  mut down:impl FnMut(&crate::original_key_buffer::KeyEvent)->Option<Vec<(crate::original_key_buffer::DownKickCandidate,i32)>>)
  ->Option<[Vec<((usize,SourceJointAttack),i32)>;2]>{
+ source_joint_attack_partitions_with_down_bounds(c,facing,|event|Some((down(event)?,None)))
+}
+fn source_joint_attack_partitions_with_down_bounds(c:&Controls,facing:i32,
+ mut down:impl FnMut(&crate::original_key_buffer::KeyEvent)->Option<(Vec<(crate::original_key_buffer::DownKickCandidate,i32)>,Option<i32>)>)
+ ->Option<[Vec<((usize,SourceJointAttack),i32)>;2]>{
  let mapped=&c.native_weapon_priority_candidates;
  if mapped.is_empty()||!matches!(facing,1|-1)||mapped.len()!=c.native_advanced_candidates.len(){return None}
  let mut accepted:Vec<((usize,SourceJointAttack),i32,bool)>=Vec::new();
@@ -5305,7 +5310,10 @@ fn source_joint_attack_partitions_with_down(c:&Controls,facing:i32,
    // The five XML rows are present independently of equipment. Merge
    // the equipped projection only after verifying its registration.
    if perks.iter().any(|p|*p!=crate::original_key_buffer::AdvancedAttack::DoubleSweep){return None}
-   let down_group=down(event)?;
+   let (down_group,pending)=down(event)?;
+   if let Some(value)=pending{
+    pending_max[0]=Some(pending_max[0].map_or(value,|old|old.max(value)));
+   }
    let mut group:Vec<_>=down_group.iter().map(|&(row,p)|(SourceJointAttack::Down(row),p)).collect();
    if !rows.is_empty(){
     for ((action,order),priority) in animated_rows{
@@ -5967,17 +5975,19 @@ fn source_live_mixed_joint_maxima(c:&Controls,a:&Actor,b:&Actor,round:Option<boo
 }
 fn source_live_joint_maxima_with_down(c:&Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library,mixed_only:bool)
  ->Option<Vec<((usize,SourceJointAttack),i32)>>{
- use crate::original_key_buffer::{source_down_kick_candidates,source_down_kick_maxima};
+ use crate::original_key_buffer::{source_down_kick_candidates,source_down_kick_bounds};
  if round!=Some(true)||c.grab||c.magic||c.ranged||c.super_attack||
   c.wall_tap.is_some()||(c.double&&c.native_punch_sequence.is_none()){return None}
  let facing=a.facing as i32;
  let is_down=|event:&crate::original_key_buffer::KeyEvent|!source_down_kick_candidates(event,facing).is_empty();
  if mixed_only&&(!c.native_advanced_candidates.iter().any(|(e,_)|is_down(e))||
   !c.native_advanced_candidates.iter().any(|(e,_)|!is_down(e))){return None}
- source_joint_attack_maxima_with_down(c,facing,|event|{
+ let [animated,side]=source_joint_attack_partitions_with_down_bounds(c,facing,|event|{
   let evaluated=source_evaluate_down_rows(source_down_kick_candidates(event,facing),a,b,round,lib)?;
-  source_down_kick_maxima(&evaluated)
- })
+  source_down_kick_bounds(&evaluated)
+ })?;
+ if !side.is_empty(){return None}
+ Some(animated)
 }
 /// Ordinary skeleton horizontal gestures. Wall-specific variants and
 /// full original template interruption predicates are separate stages.
@@ -7241,6 +7251,15 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   mixed.native_weapon_priority_candidates.push((down.clone(),vec![],rank));
   mixed.native_advanced_candidates.push((down,Some(vec![])));
   use crate::original_key_buffer::DownKickCandidate;
+  // A lower unknown Down row cannot veto a higher admitted weapon row.
+  mixed.native_weapon_priority_candidates[0].1[0].2=Some(vec![probe(1,170,Some(true))]);
+  let [animated,side]=source_joint_attack_partitions_with_down_bounds(&mixed,1,|_|Some((vec![(DownKickCandidate::Sweep,120)],Some(165)))).unwrap();
+  assert_eq!(animated,vec![((0,SourceJointAttack::Mapped(Move::Punch,1)),170)]);
+  assert!(side.is_empty());
+  for pending in [170,171]{
+   assert!(source_joint_attack_partitions_with_down_bounds(&mixed,1,|_|Some((vec![(DownKickCandidate::Sweep,120)],Some(pending)))).is_none());
+  }
+  mixed.native_weapon_priority_candidates[0].1[0].2=Some(vec![probe(1,120,Some(true))]);
   assert_eq!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::LowKick,160)])),
    Some(vec![((1,SourceJointAttack::Down(DownKickCandidate::LowKick)),160)]));
   let group=source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::Sweep,120)])).unwrap();
