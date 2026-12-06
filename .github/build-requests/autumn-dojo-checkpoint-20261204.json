@@ -1,12 +1,12 @@
 {
-  "purpose": "User-reported upper-diagonal flip and delayed kick input correction Android test APK",
+  "purpose": "Full Android ARM64 test APK: upper touch and delayed kicks, forward/back dash buffering, continuous dojo floor, disabled dojo leaves, one-second average FPS overlay",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
-  "home_soft_particles": true,
+  "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "verified_source_commit": "4b9493ea135b0bca4df9700fe2c258838e0df97f",
-  "request": "upper-touch-settle-android-test",
-  "requested_source_commit": "0a8cc60329240cbe79912e4f264d387173238b30"
+  "request": "dash-floor-leaves-fps-android-test",
+  "requested_source_commit": "57083a03515436e76a3f64515bbc22e8bf607bf6",
+  "dojo_leaves_enabled": false
 }
