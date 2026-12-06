@@ -3495,3 +3495,43 @@ for instruction in ("0x333f96c: str x0, [x24, #0x20]!",
 emit("LOCK_CONTEXT_REGISTRATION_BINDING",{"entry":"0x333f718",
     "equipment_offset":"0x20","screen_offset":"0x80","perk_offset":"0xf8",
     "lock_evaluator":"0x33ee010","reject_branch":"0x333fa94"})
+
+
+# Locks: trace only the exact virtual item-list producer, the Perk list
+# getter, and the base predicate XML Player field. Do not equate an
+# inventory or a list of purchased perks with these registration lists.
+for cls in ("HPDIKFPFIEI","EFPINIIBPLJ","GAIOKEPOMOD","JCOBHBPIHCP","PHIBLBGGKJO"):
+    decl=perk_class_declaration(cls)
+    if decl:
+        fields=[line.strip() for line in decl.splitlines() if re.search(r"// 0x[0-9A-Fa-f]+$",line)]
+        emit("LOCK_PRODUCER_CLASS",{"name":cls,"fields":fields,"signature":decl.splitlines()[0]})
+# Slot 5 in the generated IL2CPP table is class+0x188.
+# Locate overrides by their exact return type, not guessed method names.
+for address, rows in sorted(methods.items()):
+    for owner, signature in rows:
+        if re.search(r"\bList<GAIOKEPOMOD>\s+\w+\(",signature):
+            if "virtual" not in signature and "override" not in signature and owner!="EFPINIIBPLJ":
+                continue
+            rec=body(address)
+            if rec:emit("LOCK_ITEM_LIST_PRODUCER",rec)
+for address in (0x316a910,0x33879d4,0x339acc0,0x339aa60,0x333f718):
+    rec=body(address)
+    if rec:emit("LOCK_PERK_LIST_PRODUCER",rec)
+# Resolve the base XML Player parsing and enum values with a narrow
+# class-scoped scan. Not is applied by the virtual predicate, not here.
+base_decl=perk_class_declaration("PHIBLBGGKJO")
+if base_decl:
+    emit("LOCK_BASE_DECLARATION",{"declaration":base_decl})
+old_lock_literals=set(merge_literals)
+merge_literals.update({"Player","Me","Enemy","Both","Any","Not","Name","Type","SubType"})
+try:
+    for address, rows in sorted(methods.items()):
+        if not any(owner=="PHIBLBGGKJO" for owner,_ in rows):continue
+        rec=body(address)
+        if not rec:continue
+        refs=merge_refs(address,list(cs.disasm(region(address,rec["size"]),address)))
+        if refs or address==0x33879d4:
+            emit("LOCK_BASE_XML_PLAYER",dict(rec,literal_refs=refs))
+finally:
+    merge_literals.clear()
+    merge_literals.update(old_lock_literals)
