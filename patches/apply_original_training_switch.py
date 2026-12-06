@@ -6760,6 +6760,7 @@ fn source_special_preempted(c:&mut Controls,a:&Actor,b:&Actor,lib:&Library,name:
  // A physical projectile conflict without a proven maximum cannot
  // authorize an early throw/Kibo before the common selector sees it.
  if group.is_none()&&source_unresolved_projectile_conflict(&probe,pending){
+  c.native_special_tie_blocked=true;
   c.source_lock_registry=probe.source_lock_registry.take();
   return true
  }
@@ -6897,6 +6898,12 @@ fn source_unresolved_projectile_conflict(c:&Controls,pending:(bool,bool))->bool{
   e.route.code==2&&!e.route.event_flag&&e.edge.key==key);
  let projectile=(pending.0&&pressed(12))||(pending.1&&pressed(11));
  projectile&&(pressed(9)||pressed(10)||(pending.0&&pending.1))
+}
+/// The original combined group owns the tick only after a successful
+/// merge. A failed merge is not permission to promote a melee-only
+/// maximum over an unresolved simultaneous physical projectile.
+fn source_unmerged_projectile_blocks(c:&Controls,pending:(bool,bool),combined:bool)->bool{
+ !combined&&source_unresolved_projectile_conflict(c,pending)
 }
 /// Preserve compatibility on unknown/tied/higher rows. Only an exact
 /// admitted joint melee winner can eliminate a lower projectile ceiling.
@@ -7138,7 +7145,11 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
   }
  }
  let forced=c.native_special_tie_choice.take();
- let mixed_conflict=live&&group.is_none()&&(forced.is_some()||source_mixed_attack_conflict(c)||source_repeated_attack_conflict(c,a.facing as i32)||source_side_partition_conflict(c)||source_unresolved_projectile_conflict(c,*pending));
+ // Even a resolved melee-only group is not a resolved joint group
+ // when the projectile merge failed. The early special arbiter uses
+ // the same conflict guard; do not silently promote the melee maximum.
+ let projectile_conflict=source_unmerged_projectile_blocks(c,*pending,combined);
+ let mixed_conflict=live&&(projectile_conflict||(group.is_none()&&(forced.is_some()||source_mixed_attack_conflict(c)||source_repeated_attack_conflict(c,a.facing as i32)||source_side_partition_conflict(c))));
  // An unresolved mixed press or independent side partition is consumed
  // without inventing an animated winner or replaying held host input.
  source_update_owned_attack_holds(c,a,live,group.is_some()||mixed_conflict);
@@ -7248,12 +7259,17 @@ fn unique_wall_move(distance:f32,gatekeeper:bool,pvp:bool,gesture:crate::origina
  let [(row,_)]=maxima.as_slice()else{return None};
  Move::WALL_MOVES.into_iter().find(|m|m.wall_name()==Some(row.name.as_str()))
 }
+/// Use the same authored modifier namespace as the Move XML evaluator.
+fn source_movement_state_blocked(a:&Actor)->bool{
+ use crate::original_mod_namespace as mods;
+ a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
+ physics::recovering(a)||crate::boss191::titan(a)||a.reaction.is_some()||
+ a.status.native_mod_namespace.exists(mods::NO_MOVE_NAMESPACE,mods::NO_MOVE_FLAG)
+}
 fn source_wall_action(a:&Actor,lib:&Library,gesture:crate::original_wall_moves::Gesture)->Option<Move>{
  // Existing offline free movements plus an explicitly unlocked wall
  // action. Other action/template interruptions remain unverified.
- if !(a.anim.action.free()||physics::wall_key_ready(a))||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
-  physics::recovering(a)||crate::boss191::titan(a)||a.reaction.is_some()||
-  a.status.native_mod_namespace.exists(crate::original_mod_namespace::TITAN_NAMESPACE,"MOD_NO_MOVE"){
+ if !(a.anim.action.free()||physics::wall_key_ready(a))||source_movement_state_blocked(a){
   return None
  }
  let index=crate::original_transition_xml::standard_node("NHeel_1")?;
@@ -7269,10 +7285,12 @@ fn source_wall_action(a:&Actor,lib:&Library,gesture:crate::original_wall_moves::
  Some(action)
 }
 fn horizontal_dash_allowed(a:&Actor,desired:Move,lib:&Library)->bool{
- if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
-  physics::recovering(a)||crate::boss191::titan(a)||a.reaction.is_some()||
-  a.status.native_mod_namespace.exists(crate::original_mod_namespace::TITAN_NAMESPACE,"MOD_NO_MOVE")||
+ if !a.anim.action.free()||source_movement_state_blocked(a)||
+  !matches!(a.facing,1.0|-1.0)||
   !crate::combat_timing::may_change_free_move(a,desired){return false}
+ // A native gesture must never start a missing or substituted clip.
+ let mut target=a.clone();target.anim.set(desired);
+ if desired.horizontal_dash_name().is_none()||!lib.db.clips.contains_key(target.clip()){return false}
  if desired==Move::DoubleStepForward{return true}
  if (desired==Move::DashBackwards)!=(a.armor_id=="BODY_GATEKEEPER"){return false}
  let Some(index)=crate::original_transition_xml::standard_node("NHeel_2")else{return false};
@@ -8257,6 +8275,8 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     for keys in [[(projectile,Pressed),(melee,Pressed)],[(melee,Pressed),(projectile,Pressed)]]{
      let c=batch(&keys);
      assert!(source_unresolved_projectile_conflict(&c,pending));
+     assert!(source_unmerged_projectile_blocks(&c,pending,false));
+     assert!(!source_unmerged_projectile_blocks(&c,pending,true));
      assert!(!source_unresolved_projectile_conflict(&c,(false,false)));
     }
    }
@@ -9167,15 +9187,15 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
           // Continue the same live actor and physical key history for a
           // bounded sequence. A held key or release cannot draw again.
           // Try at most three distinct initial links per weapon/facing.
-          if longest_sequence<5&&sequence_seeds.len()<3&&sequence_seeds.insert((format!("{seed:?}"),format!("{selected:?}"))){
+          if longest_sequence<30&&sequence_seeds.len()<3&&sequence_seeds.insert((format!("{seed:?}"),format!("{selected:?}"))){
            let mut next=Controls::default();
            let mut next_history=NativeKeyHistory::default();
            let mut sequence=vec![seed,selected];
            let mut sequence_rng=NativeUnityIntRng::from_state([1,2,3,4]);
            let mut held_direction=None;
-           for tick in 0..120{
+           for tick in 0..240{
             let previous=probe.anim.action;
-            if !previous.attack()||sequence.len()>=5{break}
+            if !previous.attack()||sequence.len()>=30{break}
             animate(&mut probe,Move::Idle,&lib);
             physics::prepare_event_step(&mut probe,&lib);
             physics::advance(&mut probe,true,&lib);physics::capture(&mut probe,&lib);
@@ -10655,6 +10675,27 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(backward_wall_distance(-250.,-300.,300.,1.),Some(50.));
   assert_eq!(backward_wall_distance(250.,-300.,300.,-1.),Some(50.));
   assert_eq!(backward_wall_distance(0.,-300.,300.,0.),None);
+ }
+ #[test]fn source_movement_state_blocks_both_dash_and_wall_routes(){
+  use crate::assets::ClipDb;
+  use crate::original_wall_moves::Gesture;
+  let db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for sign in [1.,-1.]{
+   let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+   for (hp,stun) in [(0.,0),(100.,1)]{
+    a.hp=hp;a.status.stun=stun;
+    assert!(source_movement_state_blocked(&a));
+    for action in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards]{
+     assert!(!horizontal_dash_allowed(&a,action,&lib));
+    }
+    for g in [Gesture::UpBackTap,Gesture::BackBackTap]{
+     assert!(source_wall_action(&a,&lib,g).is_none());
+    }
+   }
+   a.hp=100.;a.status.stun=0;a.facing=0.;
+   assert!(!horizontal_dash_allowed(&a,Move::DoubleStepForward,&lib));
+  }
  }
  #[test]fn exact_source_dash_names_and_clips_have_original_clock(){
   use crate::assets::ClipDb;
