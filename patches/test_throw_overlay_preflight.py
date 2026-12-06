@@ -356,6 +356,10 @@ wall_probe=wall("let desired=crate::equipment::resolve(a,desired);\n"
     "}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}\n"
     "let ab=combat::detect(a,b);\nlet ba=combat::detect(b,a);")
 assert wall_probe.count("source_start_armed_entry(a,desired,entry);")==1
+entry_reset=projected[projected.index("pub(crate) fn source_start_armed_entry("):projected.index("fn source_live_mapped_weapon_action_at(")]
+assert entry_reset.count("physics::invalidate_weapon_restart(a);")==1
+assert entry_reset.index("a.anim.set(desired);")<entry_reset.index("physics::invalidate_weapon_restart(a);")<entry_reset.index("a.anim.begin_source(w);")
+assert "if entry.is_none(){return}" in entry_reset
 for reevaluation in ("source_armed_entry_for_order(", "source_armed_entry_with_context(", "source_axe_entry(", "source_double_sweep_early_window(", "source_ordinary_interruptible(", "source_double_sweep_interruptible("):
     assert reevaluation not in wall_probe, reevaluation
 assert "selected_entry.filter(|(action,_)|ordinary_selected&&*action==desired)" in wall_probe

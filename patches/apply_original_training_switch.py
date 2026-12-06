@@ -4085,8 +4085,9 @@ pub(crate) fn axe_kick_shift_source_frame(a:&Actor)->Option<i32>{
  if r.age!=clock.age(){return None}
  Some(r.reported_index(r.age))
 }
-/// A same-identity entry must not reuse the previous Regular buffer
-/// or its pending event, even when both clocks have the same age.
+/// A newly admitted entry must not reuse the previous Regular buffer
+/// or its pending event, even when both clocks have the same age or
+/// a chain returns to a previous identity before a new pose is consumed.
 /// Keep the consumed pose and previous world history for alignment.
 pub(crate) fn invalidate_weapon_restart(a:&mut Actor){
  a.motion.native_regular=None;
@@ -4109,6 +4110,45 @@ pub(crate) fn invalidate_weapon_restart(a:&mut Actor){
   assert!(a.motion.native_regular.is_none());
   assert_eq!(a.motion.sampled_action,Some(Move::Punch));
   assert_eq!(a.motion.sampled_source,Some("Punch"));
+ }
+ #[test]fn selected_mixed_chain_discards_old_events_even_when_returning_to_prior_identity(){
+  use crate::assets::{ClipDb,Library};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for sign in [1.,-1.]{
+   let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
+   a.anim.set(Move::Punch);
+   a.motion.sampled_action=Some(Move::Punch);
+   a.motion.sampled_source=Some("HighPunch");
+   let chain=[Move::Punch,Move::HighKick,Move::Sweep,Move::DoubleSweep,Move::ElbowStrike,
+    Move::Punch,Move::BackFlipKick,Move::LowKick];
+   // Post-admission contract only: no claim that these arbitrary
+   // links satisfy the original selector at every source frame.
+   for i in 0..32{
+    let desired=chain[i%chain.len()];
+    let previous=a.anim.action;
+    let mut target=a.clone();target.anim.set(Move::Idle);target.anim.set(desired);
+    let w=crate::combat_timing::window(&target,&lib).expect("mapped chain window");
+    a.anim.tick=9;a.anim.hit_mask=3;a.anim.connected=true;
+    a.motion.planned_event=Some(("HighPunch",previous,"punch",9,12));
+    a.motion.wall_end_event=Some((previous,9,12));
+    // Exercise both ordinary and explicit-clock handoffs. A repeat
+    // must carry a clock; a different action may have ordinary entry.
+    let entry=if previous==desired||i%2==0{Some(w)}else{None};
+    crate::core::source_start_armed_entry(&mut a,desired,entry);
+    assert_eq!(a.anim.action,desired);
+    assert_eq!(a.anim.tick,0);
+    assert_eq!(a.anim.hit_mask,0);
+    assert!(!a.anim.connected);
+    assert!(a.motion.planned_event.is_none());
+    assert!(a.motion.wall_end_event.is_none());
+    assert!(a.motion.native_regular.is_none());
+    assert_eq!(a.motion.sampled_action,Some(Move::Punch));
+    assert_eq!(a.motion.sampled_source,Some("HighPunch"));
+    if entry.is_some(){assert_eq!(a.anim.source_clock().unwrap().age(),0);}
+   }
+  }
  }
 }
 pub(crate) fn weapon_shift_ready(a:&Actor,lib:&Library)->bool{
@@ -6014,17 +6054,16 @@ fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Act
 }
 /// Called only after a fresh physical press selected this exact move.
 /// Reset the Animator and native entry together, not the current pose.
-fn source_start_armed_entry(a:&mut Actor,desired:Move,entry:Option<crate::combat_timing::Window>){
+pub(crate) fn source_start_armed_entry(a:&mut Actor,desired:Move,entry:Option<crate::combat_timing::Window>){
  if desired==a.anim.action{
-  let Some(w)=entry else{return};
+  if entry.is_none(){return}
   a.anim.set(Move::Idle);
-  a.anim.set(desired);
-  physics::invalidate_weapon_restart(a);
-  a.anim.begin_source(w);
- }else{
-  a.anim.set(desired);
-  if let Some(w)=entry{a.anim.begin_source(w);}
  }
+ a.anim.set(desired);
+ // The old pose is still available for the native transition, but
+ // its Regular cursor and pending events no longer own the new action.
+ physics::invalidate_weapon_restart(a);
+ if let Some(w)=entry{a.anim.begin_source(w);}
 }
 /// Direct admission of an already selected equipped declaration, without
 /// re-running a separate per-family maximum or a legacy button projection.
