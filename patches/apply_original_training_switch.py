@@ -6311,11 +6311,11 @@ fn source_projectile_target(a:&Actor,magic:bool)->Option<(String,String)>{
 /// intentionally left unbound; Titan's rifle has a deterministic entry.
 fn source_boss_projectile_target(a:&Actor,id:&str,name:&str)->Option<String>{
  let (source,style)=crate::special::boss_spec(id)?;
+ // The production controller dispatches a flight variant before the
+ // base cast. Match that actual entry, never the default name first.
+ let source=crate::boss::flight_variant(a,id).unwrap_or(source);
  if source!=name||id=="PERK_ASSISTANTS"{return None}
  if style=="summon"&&id!="PERK_ASSISTANT_TITAN"{return None}
- if let Some(variant)=crate::boss::flight_variant(a,id){
-  if variant!=name{return None}
- }
  let cast=crate::magic_casts::cast(name)?;
  Some(cast.clip.to_owned())
 }
