@@ -2026,13 +2026,13 @@ def flip_input(s):
  # Apply the verified event-time directional choice only to its own
  # existing button branch. The still-held fallback remains until the
  # complete actor-specific selector and command queue are recovered.
- s=rep(s,"else if self.punch {if self.up","else if self.punch {if let Some(action)=self.native_directional_attack.filter(|m|matches!(m,Move::Upper|Move::Low|Move::Spin|Move::Heavy)){action}else if self.up")
+ s=rep(s,"else if self.punch {if self.up","else if self.punch {if let Some(action)=self.native_directional_attack.filter(|m|matches!(m,Move::Punch|Move::Upper|Move::Low|Move::Spin|Move::Heavy)){action}else if self.up")
  # A verified event-time directional Tap is still valid when its button
  # was released before the next simulation tick. Keep special and
  # explicit double/super precedence; do not infer missing XML rows.
  s=rep(s,"else if self.punch {if let Some(action)=self.native_directional_attack",
        "else if !self.punch&&!self.kick&&!self.grab&&!self.magic&&!self.ranged&&self.native_directional_attack.is_some(){self.native_directional_attack.unwrap()}else if self.punch {if let Some(action)=self.native_directional_attack")
- s=rep(s,"else if self.kick{if self.up","else if self.kick{if self.native_directional_attack==Some(Move::Kick){Move::Kick}else if self.up")
+ s=rep(s,"else if self.kick{if self.up","else if self.kick{if let Some(action)=self.native_directional_attack.filter(|m|matches!(m,Move::Kick|Move::JumpKick|Move::HighKick)){action}else if self.up")
  return s+r'''
 /// Direction only, not a reconstruction of native throw arbitration.
  /// Reject conflicting directions, including distinct eligible presses in
@@ -2058,6 +2058,25 @@ pub(crate) fn source_directional_move(event:&crate::original_key_buffer::KeyEven
  Some(match crate::original_key_buffer::source_directional_attack(event,facing)?{
    Upper=>Move::Upper,Low=>Move::Low,Spin=>Move::Spin,Heavy=>Move::Heavy,FrontKick=>Move::Kick,
  })
+}
+/// Compatibility projection of existing host attack bindings for short
+/// physical taps not covered by the verified cardinal XML subset.
+/// This is not a new native movement or priority rule. In particular
+/// straight-down Kick belongs to the dedicated five-row selector.
+fn host_short_attack(event:&crate::original_key_buffer::KeyEvent,facing:i32)->Option<Move>{
+ use crate::original_key_buffer::{KeyEventKind,snapshot_direction};
+ if event.kind!=KeyEventKind::Pressed||!matches!(facing,1|-1)||
+    !event.snapshot.recent.contains(&event.key){return None}
+ let mut directions=event.snapshot.held.iter().copied().filter(|key|(1..=8).contains(key));
+ let direction=directions.next().map(|key|snapshot_direction(key,facing<0));
+ if directions.next().is_some(){return None}
+ match (event.key,direction){
+  (9,None)=>Some(Move::Punch),
+  (10,None)=>Some(Move::Kick),
+  (10,Some(1))=>Some(Move::JumpKick),
+  (10,Some(7))=>Some(Move::HighKick),
+  _=>None,
+ }
 }
 /// Physical subset of the native main event queue (+0x30).
 /// The physical dispatcher (audit 47587656647) invokes distinct actor
@@ -2086,14 +2105,14 @@ impl NativePhysicalEventQueue{
  pub(crate) fn clear(&mut self){self.main.clear();}
  #[cfg(test)] pub(crate) fn is_empty(&self)->bool{self.main.is_empty()}
  #[cfg(test)] pub(crate) fn pending(&self)->&[NativePhysicalSelectorEvent]{&self.main}
- /// Read the verified cardinal key subset before the queue is drained.
+ /// Read the verified cardinal key subset and existing short-tap host bindings before draining.
  /// The Punch-before-Kick precedence is the existing port policy, not
  /// a recovered global XML priority or native equal-priority RNG.
  pub(crate) fn directional_action(&self,facing:f32)->Option<Move>{
   if !matches!(facing,1.0|-1.0){return None}
   self.main.iter().filter(|e|e.route.code==2&&!e.route.event_flag)
-   .filter_map(|e|source_directional_move(&e.edge,facing as i32))
-   .min_by_key(|m|if *m==Move::Kick{1}else{0})
+   .filter_map(|e|source_directional_move(&e.edge,facing as i32).or_else(||host_short_attack(&e.edge,facing as i32)))
+   .min_by_key(|m|if matches!(m,Move::Kick|Move::JumpKick|Move::HighKick){1}else{0})
  }
  /// Resolve the verified two-Punch key subset using the live tick facing.
  /// Last matching press preserves the port's previous ordering policy;
@@ -5242,6 +5261,36 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   refresh_player_advanced_candidates(&mut c,&a,None,None,None);
   assert!(c.double&&c.native_punch_sequence.is_none());
   assert_eq!(c.action(a.facing),Move::Super);
+ }
+ #[test]fn short_neutral_and_cardinal_attack_taps_survive_release_before_tick(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  for (direction,key,facing,expected) in [
+   (None,9,1.,Move::Punch),(None,10,-1.,Move::Kick),
+   (Some(1),10,1.,Move::JumpKick),(Some(7),10,1.,Move::HighKick),
+   (Some(3),10,-1.,Move::HighKick),(Some(3),10,1.,Move::Kick),
+  ]{
+   let mut h=NativeKeyHistory::default();
+   if let Some(direction)=direction{h.press_event(direction);}
+   let press=h.press_event(key).unwrap();
+   h.release_event(key);
+   if let Some(direction)=direction{h.release_event(direction);}
+   let mut c=Controls::default();
+   let a=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
+   c.native_advanced_events.push(press);
+   assert!(!c.punch&&!c.kick);
+   refresh_player_advanced_candidates(&mut c,&a,None,None,None);
+   assert_eq!(c.action(a.facing),expected);
+   refresh_player_advanced_candidates(&mut c,&a,None,None,None);
+   assert_eq!(c.action(a.facing),Move::Idle);
+  }
+  let mut h=NativeKeyHistory::default();
+  h.press_event(5);let kick=h.press_event(10).unwrap();
+  let mut c=Controls::default();
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  c.native_advanced_events.push(kick);
+  refresh_player_advanced_candidates(&mut c,&a,None,None,None);
+  assert_eq!(c.native_directional_attack,None);
+  assert_eq!(c.action(a.facing),Move::Idle);
  }
  #[test]fn next_tick_kick_survives_previous_punch_sequence_reset(){
   use crate::original_key_buffer::{NativeKeyHistory,PunchSequence};
