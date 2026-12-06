@@ -4923,7 +4923,7 @@ fn source_mapped_weapon_maxima(rows:&[(Move,Option<(String,i32)>,Option<Vec<Sour
   let probes=probes.as_ref()?;
   if probes.is_empty(){return None}
   for probe in probes{
-   if [probe.registration_admission,probe.registration_event_membership,probe.merged_conditions,probe.merged_key_event].contains(&Some(false)){continue}
+   if source_mapped_probe_rejected(probe){continue}
    // Unresolved NoAnimation/additional dispatch cannot be compared
    // with the animated group. Likewise, an unknown priority is not
    // a bound and must not be discarded.
@@ -4946,16 +4946,20 @@ fn source_mapped_weapon_maxima(rows:&[(Move,Option<(String,i32)>,Option<Vec<Sour
  }
  Some(maxima)
 }
-/// Compatibility cannot revive a confirmed registration rejection,
-/// even if a different mapped competitor remains unknown.
-fn source_mapped_registration_rejected(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)],desired:Move)->bool{
+/// Use the same hard rejection as the live priority comparison.
+fn source_mapped_probe_rejected(probe:&SourceWeaponTemplateProbe)->bool{
+ [probe.registration_admission,probe.registration_event_membership,probe.merged_conditions,probe.merged_key_event].contains(&Some(false))
+}
+/// Compatibility cannot revive an explicitly rejected mapped attack,
+/// even if a different contender is still unresolved. All authored
+/// declarations for this host action must be rejected; absence is unknown.
+fn source_mapped_attack_rejected(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)],desired:Move)->bool{
  let mut found=false;
  for (action,_,probes) in rows{
   if *action!=desired{continue}
   found=true;
   let Some(probes)=probes else{return false};
-  if probes.is_empty()||!probes.iter().all(|probe|
-   probe.registration_admission==Some(false)||probe.registration_event_membership==Some(false)){return false}
+  if probes.is_empty()||!probes.iter().all(source_mapped_probe_rejected){return false}
  }
  found
 }
@@ -4976,7 +4980,7 @@ fn source_advanced_precedes_mapped_weapons(rows:&[(Move,Option<(String,i32)>,Opt
  // requires the native dispatcher; absent probe data stays unresolved.
  rows.iter().all(|(_,_,probes)|probes.as_ref().is_some_and(|probes|
   !probes.is_empty()&&probes.iter().all(|probe|{
-   if [probe.registration_admission,probe.registration_event_membership,probe.merged_conditions,probe.merged_key_event].contains(&Some(false)){return true}
+   if source_mapped_probe_rejected(probe){return true}
    probe.no_animation==Some(false)&&probe.priority.is_some_and(|p|p<priority)
   })))
 }
@@ -5109,9 +5113,19 @@ fn source_armed_owns_legacy_fallback(c:&Controls,a:&Actor,desired:Move)->bool{
  matches!(event.key,9|10)&&rows.iter().any(|(action,_,_)|*action==desired)&&
  source_mapped_weapon_maxima(rows).is_some()&&source_advanced_maxima(&c.native_advanced_candidates).is_some()
 }
+/// A rejected single physical attack also owns its legacy projection:
+/// holding the button must not retry the same rejected press next tick.
+/// Do not claim keyboard shortcuts, mixed batches or unrelated controls.
+fn source_rejected_legacy_projection(c:&Controls,desired:Move)->bool{
+ if c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
+  (c.double&&c.native_punch_sequence.is_none()){return false}
+ let [(event,rows,_)]=c.native_weapon_priority_candidates.as_slice()else{return false};
+ matches!(event.key,9|10)&&source_mapped_attack_rejected(rows,desired)
+}
 fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool){
  if !live{c.native_owned_attack_holds=[false;2];return}
- let owner=if source_ordinary_owns_legacy_fallback(c,a)||source_armed_owns_legacy_fallback(c,a,c.action(a.facing)){
+ let desired=c.action(a.facing);
+ let owner=if source_ordinary_owns_legacy_fallback(c,a)||source_armed_owns_legacy_fallback(c,a,desired)||source_rejected_legacy_projection(c,desired){
   c.native_weapon_priority_candidates.first().map(|(event,_,_)|event.key)
  }else{None};
  for event in &c.native_physical_batch{
@@ -5534,12 +5548,7 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  if let Some(action)=source_live_mapped_weapon_action(c,a,desired){return action}
  if live&&(source_ordinary_owns_legacy_fallback(c,a)||source_armed_owns_legacy_fallback(c,a,desired)||
   source_owned_legacy_attack(c,desired)){return Move::Idle}
- if live&&!c.grab&&!c.magic&&!c.ranged&&!c.super_attack&&c.wall_tap.is_none()&&
-  (!c.double||c.native_punch_sequence.is_some()){
-  if let [(_,rows,_)]=c.native_weapon_priority_candidates.as_slice(){
-   if source_mapped_registration_rejected(rows,desired){return Move::Idle}
-  }
- }
+ if live&&source_rejected_legacy_projection(c,desired){return Move::Idle}
  let tap=c.wall_tap.take();
  if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged{
   if let Some((sector,double))=tap{
@@ -6585,13 +6594,36 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let rows=|p,q|vec![(Move::Heavy,None,Some(vec![p])),(Move::Double,None,Some(vec![q]))];
   let select=|p,q|source_mapped_weapon_selection(&rows(p,q),Move::Heavy);
   let rejected=rows(probe(1,100,no,yes,yes,false),probe(2,120,None,yes,yes,false));
-  assert!(source_mapped_registration_rejected(&rejected,Move::Heavy));
-  assert!(!source_mapped_registration_rejected(&rejected,Move::Double));
-  assert!(!source_mapped_registration_rejected(&rejected,Move::Kick));
+  assert!(source_mapped_attack_rejected(&rejected,Move::Heavy));
+  assert!(!source_mapped_attack_rejected(&rejected,Move::Double));
+  assert!(!source_mapped_attack_rejected(&rejected,Move::Kick));
   let event_rejected=rows(probe(1,100,yes,no,yes,false),probe(2,120,yes,yes,yes,false));
-  assert!(source_mapped_registration_rejected(&event_rejected,Move::Heavy));
+  assert!(source_mapped_attack_rejected(&event_rejected,Move::Heavy));
+  // Conditions/Keys can prove rejection even when the remaining row
+  // has an unresolved registration predicate and a higher priority.
+  let condition_rejected=rows(probe(1,100,yes,yes,no,false),probe(2,120,None,yes,yes,false));
+  assert!(source_mapped_weapon_maxima(&condition_rejected).is_none());
+  assert!(source_mapped_attack_rejected(&condition_rejected,Move::Heavy));
+  assert!(!source_mapped_attack_rejected(&condition_rejected,Move::Double));
+  let mut key_rejected=probe(1,100,yes,yes,yes,false);
+  key_rejected.merged_key_event=no;
+  assert!(source_mapped_attack_rejected(&rows(key_rejected,probe(2,120,None,yes,yes,false)),Move::Heavy));
+  let mixed=vec![(Move::Heavy,None,Some(vec![probe(1,100,yes,yes,no,false),probe(2,120,yes,yes,None,false)]))];
+  assert!(!source_mapped_attack_rejected(&mixed,Move::Heavy));
+  assert!(!source_mapped_attack_rejected(&[(Move::Heavy,None,None)],Move::Heavy));
+  assert!(!source_mapped_attack_rejected(&[(Move::Heavy,None,Some(vec![]))],Move::Heavy));
+  let mut c=Controls::default();
+  let event=crate::original_key_buffer::KeyEvent{kind:crate::original_key_buffer::KeyEventKind::Pressed,key:9,snapshot:crate::original_key_buffer::Snapshot::default()};
+  let ranking=rank_weapon_candidate_rows(&condition_rejected);
+  c.native_weapon_priority_candidates.push((event,condition_rejected,ranking));
+  assert!(source_rejected_legacy_projection(&c,Move::Heavy));
+  assert!(!source_rejected_legacy_projection(&c,Move::Double));
+  c.magic=true;
+  assert!(!source_rejected_legacy_projection(&c,Move::Heavy));
+  c.magic=false;c.double=true;
+  assert!(!source_rejected_legacy_projection(&c,Move::Heavy));
   let duplicate=vec![(Move::Heavy,None,Some(vec![probe(1,100,no,yes,yes,false),probe(2,120,None,yes,yes,false)]))];
-  assert!(!source_mapped_registration_rejected(&duplicate,Move::Heavy));
+  assert!(!source_mapped_attack_rejected(&duplicate,Move::Heavy));
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,false)),Some(Move::Double));
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,no,yes,yes,false)),Some(Move::Heavy));
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,no,yes,false)),Some(Move::Heavy));
