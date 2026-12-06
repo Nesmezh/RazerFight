@@ -158,6 +158,9 @@ assert projected.count("fn armed_punch_physical_combo_coverage()")==1
 assert projected.count("RF_ARMED_PUNCH_COVERAGE")==1
 assert projected.count("fn source_armed_regular_interruptible(")==1
 assert projected.count("RF_ARMED_CHAIN_COVERAGE")==1
+assert projected.count("fn source_unshifted_transition_target(")==1
+assert projected.count("fn conditional_transition_fallback_requires_every_override_to_be_false()")==1
+assert projected.count("RF_PUNCH_TRANSITION_GAP")==1
 assert projected.count("source_live_mapped_weapon_action_at(c,a,lib,i,action,order)")==1
 print("RF_ORDINARY_KICK_PHYSICAL_SELECTOR_PREFLIGHT_PASS")
 

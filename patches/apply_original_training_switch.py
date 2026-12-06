@@ -5041,7 +5041,7 @@ fn source_ordinary_regular_target(table:&WeaponTemplateTable,name:&str,clip:&str
 /// The native transition loop (0x34707f4) uses the first matching row.
 /// Preserve explicit XML order; only actor-local animation/interval
 /// predicates are supported here. Unknown nodes stop the decision.
-fn source_axe_condition(node:&WeaponXmlNode,a:&Actor)->Option<bool>{
+fn source_transition_condition(node:&WeaponXmlNode,a:&Actor,movement:&str)->Option<bool>{
  let not=match node.attrs.get("Not").map(String::as_str){None|Some("0")=>false,Some("1")=>true,_=>return None};
  let value=match node.tag.as_str(){
   "Conditions"|"Operator"=>{
@@ -5052,14 +5052,46 @@ fn source_axe_condition(node:&WeaponXmlNode,a:&Actor)->Option<bool>{
     match node.attrs.get("Type").map(String::as_str){Some("And")=>true,Some("Or")=>false,_=>return None}
    };
    for child in &node.children{
-    if source_axe_condition(child,a)?!=and{return Some(!and^not)}
+    if source_transition_condition(child,a,movement)?!=and{return Some(!and^not)}
    }
    and
   },
-  "CurrentAnimation"|"CurrentInterval"=>weapon_actor_condition(node,a,None,None,"AxeKick",None)?,
+  "CurrentAnimation"|"CurrentInterval"=>weapon_actor_condition(node,a,None,None,movement,None)?,
   _=>return None,
  };
  Some(value^not)
+}
+/// The original first-match transition lookup has a normal entry when
+/// no authored override matches. A nonempty transition list is not by
+/// itself a rejection. Only a single nonempty declaration is interpreted;
+/// merging multiple lists or executing a selected shift is separate work.
+fn source_unshifted_transition_target(table:&WeaponTemplateTable,a:&Actor,name:&str,clip:&str)->bool{
+ if source_ordinary_regular_target(table,name,clip){return true}
+ let Some(rows)=table.moves.get(name)else{return false};
+ let [row]=rows.as_slice()else{return false};
+ if row.attrs.as_ref().and_then(|v|v.get("FileName")).and_then(|v|v.strip_suffix(".bytes"))!=Some(clip){return false}
+ let Some(templates)=weapon_native_template_order(table,row)else{return false};
+ let mut lists=Vec::new();
+ for declaration in std::iter::once(row).chain(templates){
+  let Some(nodes)=declaration.transitions.as_ref()else{return false};
+  let Some(tags)=declaration.child_tags.as_ref()else{return false};
+  if tags.iter().filter(|tag|matches!(tag.as_str(),"Transitions"|"Transition")).count()!=nodes.len(){return false}
+  if !nodes.is_empty(){lists.push(nodes);}
+ }
+ let [nodes]=lists.as_slice()else{return false};
+ for container in nodes.iter(){
+  if container.tag!="Transitions"||!container.attrs.is_empty(){return false}
+  for transition in &container.children{
+   if transition.tag!="Transition"||transition.attrs.len()!=1||
+    transition.attrs.get("FrameShift").and_then(|s|s.parse::<i32>().ok()).is_none(){return false}
+   match transition.children.as_slice(){
+    [condition] if condition.tag=="Conditions"&&source_transition_condition(condition,a,name)==Some(false)=>{},
+    // Unknown or matching shifts must never fall back to frame zero.
+    _=>return false,
+   }
+  }
+ }
+ true
 }
 /// ARM64 0x347e5c4..0x347e5d0: raw = reported old index + shift + 1.
 /// The native stored index can clamp at the end; the working list gets
@@ -5083,7 +5115,7 @@ fn source_axe_transition_shift(table:&WeaponTemplateTable,a:&Actor)->Option<Opti
    let shift=transition.attrs.get("FrameShift")?.parse::<i32>().ok()?;
    let matches=match transition.children.as_slice(){
     []=>true,
-    [conditions] if conditions.tag=="Conditions"=>source_axe_condition(conditions,a)?,
+    [conditions] if conditions.tag=="Conditions"=>source_transition_condition(conditions,a,"AxeKick")?,
     _=>return None,
    };
    if matches{return Some(Some(shift))}
@@ -5123,7 +5155,7 @@ fn source_ordinary_interruptible(a:&Actor,desired:Move,lib:&Library)->bool{
  let Some(state)=physics::source_live_local_animation(a)else{return false};
  if state.uninterrupt||state.semi_uninterrupt||state.tags.contains(&"Physical"){return false}
  let mut target=a.clone();target.anim.set(desired);
- source_ordinary_regular_target(source_weapon_template_table(),name,target.clip())
+ source_unshifted_transition_target(source_weapon_template_table(),a,name,target.clip())
 }
 /// A fully resolved physical attack batch owns its result, including
 /// rejection and ties. Unresolved data retains compatibility behavior.
@@ -5436,7 +5468,7 @@ fn source_armed_regular_interruptible(a:&Actor,desired:Move,lib:&Library)->bool{
  let Some(name)=source_weapon_motion_name(a,desired)else{return false};
  let mut target=a.clone();target.anim.set(desired);
  let clip=target.clip();
- source_ordinary_regular_target(source_weapon_template_table(),&name,clip)&&
+ source_unshifted_transition_target(source_weapon_template_table(),a,&name,clip)&&
   lib.db.clips.contains_key(clip)&&physics::source_move(&target)==Some(name.as_str())&&
   !physics::attacks(&target).is_empty()&&crate::combat_timing::window(&target,lib).is_some()&&
   crate::original_regular_transition::spec(&name,clip).is_some()
@@ -6777,6 +6809,23 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   table.moves.get_mut("Test").unwrap()[0].transitions=None;
   assert!(!source_ordinary_regular_target(&table,"Test","test"));
  }
+ #[test]fn conditional_transition_fallback_requires_every_override_to_be_false(){
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Test":[{"order":1,"name":"Test","templates":["T"],"attrs":{"Name":"Test","FileName":"test.bytes"},"child_tags":[],"blocks":[],"transitions":[]}]},
+   "templates":{"T":[{"order":2,"name":"T","templates":[],"attrs":{"Name":"T"},"child_tags":["Transitions"],"blocks":[],"transitions":[
+    {"tag":"Transitions","attrs":{},"children":[{"tag":"Transition","attrs":{"FrameShift":"2"},"children":[{"tag":"Conditions","attrs":{"Not":"1"},"children":[]}]}]}
+   ]}]}
+  })).unwrap();
+  assert!(source_unshifted_transition_target(&table,&a,"Test","test"));
+  assert!(!source_unshifted_transition_target(&table,&a,"Test","wrong"));
+  let condition=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children[0].children[0];
+  condition.attrs.clear();
+  assert!(!source_unshifted_transition_target(&table,&a,"Test","test"));
+  let condition=&mut table.templates.get_mut("T").unwrap()[0].transitions.as_mut().unwrap()[0].children[0].children[0];
+  condition.tag="Unknown".into();
+  assert!(!source_unshifted_transition_target(&table,&a,"Test","test"));
+ }
  #[test]fn ordinary_native_fallback_only_for_resolved_physical_batch(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
   let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
@@ -7200,6 +7249,16 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     }
    }
    for (i,(action,name)) in rows.iter().enumerate(){
+    if !chained[i]{
+     let table=source_weapon_template_table();
+     if let Some(declarations)=table.moves.get(*name){
+      for row in declarations{
+       let inherited=weapon_native_template_order(table,row).unwrap_or_default();
+       let lists:Vec<_>=std::iter::once(row).chain(inherited).filter_map(|r|r.transitions.as_ref().filter(|v|!v.is_empty()).map(|v|(&r.name,v))).collect();
+       println!("RF_PUNCH_TRANSITION_GAP {name} authored={lists:?}");
+      }
+     }
+    }
     println!("RF_PUNCH_COVERAGE {action:?} {name} facing={sign} start={} chained={} unity_rng={}",seen[i],chained[i],drawn[i]);
    }
    assert!(seen.iter().any(|v|*v),"no source-selected punch facing {sign}");
@@ -7288,7 +7347,8 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
         for direction in 0u8..=8{
          let mut history=NativeKeyHistory::default();
          if direction!=0{history.press_event(snapshot_direction(direction,sign<0.));}
-         let Some(event)=history.press_event(9)else{continue};
+         for _ in 0..2{
+         let Some(event)=history.press_event(9)else{break};
          controls.native_advanced_events.push(event);controls.punch=true;
          let selected=player_control_action_with_rng(&mut controls,&actor,Some(&b),Some(true),&lib,
           Some(&mut |lo,hi|Some(rng.range(lo,hi))));
@@ -7308,6 +7368,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
          if let Some(release)=history.release_event(9){controls.native_advanced_events.push(release);}
          let _=player_control_action_with_rng(&mut controls,&actor,Some(&b),Some(true),&lib,
           Some(&mut |lo,hi|Some(rng.range(lo,hi))));
+         }
         }
        }
       }
