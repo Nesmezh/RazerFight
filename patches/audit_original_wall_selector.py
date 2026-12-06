@@ -1188,6 +1188,24 @@ emit("PRIORITY_GROUP_ROUTE",route)
 side_handler=body(0x33971fc)
 assert side_handler
 emit("NO_ANIMATION_HANDLER_BODY",side_handler)
+assert "0x3397200: ldr x0, [x0, #0x110]" in side_handler["instructions"]
+assert "0x3397208: str x1, [x0, #0x10]!" in side_handler["instructions"]
+# Identify the controller type of the side-action slot and methods
+# accessing the same actor field; the store is not effect execution.
+actor_side_fields=re.search(r"(?m)^[^\n;]*\bclass\s+HPDIKFPFIEI(?=\s|:)[^\n]*\n\{",dump)
+if actor_side_fields:
+    end=dump.find("\n}",actor_side_fields.end())
+    fields=[line.strip() for line in dump[actor_side_fields.start():end+2].splitlines()
+        if re.search(r"// 0x110$",line,re.I)]
+    emit("NO_ANIMATION_SLOT_FIELDS",{"fields":fields})
+slot_count=0
+for addr,entries in methods.items():
+    if not any(cls.split(".")[0]=="HPDIKFPFIEI" for cls,_ in entries):continue
+    rec=body(addr)
+    if rec and any(re.search(r"\bldr x\d+, \[x\d+, #0x110\]",v) for v in rec["instructions"]):
+        slot_count+=1
+        if slot_count<=20:emit("NO_ANIMATION_SLOT_ACCESS",rec)
+emit("NO_ANIMATION_SLOT_ACCESS_SCOPE",{"count":slot_count})
 for target in sorted({int(call["target"],16) for call in side_handler["calls"]})[:12]:
     record=body(target)
     if record:emit("NO_ANIMATION_HANDLER_CALLEE",record)
@@ -1514,7 +1532,8 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
         assert source_names.get("0x11a369")=="ANDROID_ID"
         assert source_names.get("0x11a2d0")=="getString"
         assert any(r["literal"]=="2022.3.62f2_7670c08855a9" for r in source_relocs)
-        for address,length in ((0x76fe54,0x158),(0x76ffac,0x130),(0x7700dc,0x158),(0x770234,0x100)):
+        for address,length in ((0x76fe54,0x158),(0x76ffac,0x130),(0x7700dc,0x158),(0x770234,0x100),
+                               (0xc226f8,0x90),(0xc22728,0x90),(0xc23174,0xd4),(0xc23248,0x110)):
             raw=engine_region(address,length)
             if raw is not None:
                 emit("UNITY_RANDOM_UUID_DIGEST_CALLEE",{"address":hex(address),

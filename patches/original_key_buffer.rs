@@ -1179,6 +1179,80 @@ pub fn native_random_partition_maxima<T:Copy>(
     let second=if non_animated.is_empty(){None}else{Some(native_random_maximum(non_animated,&mut range)?)};
     Some((first,second))
 }
+/// The four explicit NoAnimation rows in the SHA256-pinned moves.xml
+/// are PvP-only hint switches (audit 245). None denotes a missing
+/// native predicate, not a false value.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum NativeSideMove{WaspOn,WaspOff,TeleportOn,TeleportOff}
+#[derive(Clone,Copy,Debug,Default)]
+pub struct NativeSideContext{
+    pub fight_pvp:Option<bool>,pub boss_ability:Option<bool>,
+    pub wasp_perk:Option<bool>,pub teleport_perk:Option<bool>,pub skeleton:Option<bool>,
+    pub self_heel_back_x:Option<f32>,pub pivot_enemy_x:Option<f32>,pub enemy_heel_back_x:Option<f32>,
+    pub enemy_direction:Option<bool>,pub round_fight:Option<bool>,
+    pub semi_uninterrupt:Option<bool>,pub uninterrupt:Option<bool>,
+    pub current_is_move:Option<bool>,pub physical:Option<bool>,
+}
+fn source_or(a:Option<bool>,b:Option<bool>)->Option<bool>{
+    match (a,b){(Some(true),_)|(_,Some(true))=>Some(true),
+        (Some(false),Some(false))=>Some(false),_=>None}
+}
+impl NativeSideMove{
+    pub const ALL:[Self;4]=[Self::WaspOn,Self::WaspOff,Self::TeleportOn,Self::TeleportOff];
+    pub fn source_name(self)->&'static str{match self{
+        Self::WaspOn=>"WaspFlyHintsOn_PvP",Self::WaspOff=>"WaspFlyHintsOff_PvP",
+        Self::TeleportOn=>"TeleportationHintOn_PvP",Self::TeleportOff=>"TeleportationHintOff_PvP",
+    }}
+    pub fn source_order(self)->usize{match self{Self::WaspOn=>1173,Self::WaspOff=>1174,Self::TeleportOn=>1179,Self::TeleportOff=>1180}}
+    pub fn priority(self)->i32{110}
+    pub fn enables(self)->bool{matches!(self,Self::WaspOn|Self::TeleportOn)}
+    pub fn event_code(self,code:u8,interval_name:Option<&str>)->bool{
+        match self{
+            Self::WaspOn|Self::WaspOff=>code==14,
+            Self::TeleportOn|Self::TeleportOff=>matches!(code,2|10|14)||(code==13&&interval_name==Some("Uninterrupt")),
+        }
+    }
+    pub fn eligible(self,c:&NativeSideContext)->Option<bool>{
+        let not=|x:Option<bool>|x.map(|v|!v);
+        let ge=|x:Option<f32>,min:f32|x.filter(|v|v.is_finite()&&*v>=0.).map(|v|v>=min);
+        let le=|x:Option<f32>,max:f32|x.filter(|v|v.is_finite()&&*v>=0.).map(|v|v<=max);
+        let state=c.boss_ability.map(|v|v!=self.enables());
+        let base=source_and(c.fight_pvp,state);
+        let detail=match self{
+            Self::WaspOn=>source_and(c.wasp_perk,le(c.self_heel_back_x,370.)),
+            Self::WaspOff=>source_and(c.wasp_perk,ge(c.self_heel_back_x,370.)),
+            Self::TeleportOn|Self::TeleportOff=>{
+                let geometry=source_and(source_and(ge(c.pivot_enemy_x,150.),ge(c.enemy_heel_back_x,140.)),c.enemy_direction);
+                let geometry=if self.enables(){geometry}else{
+                    source_or(source_or(not(ge(c.pivot_enemy_x,150.)),not(ge(c.enemy_heel_back_x,140.))),not(c.enemy_direction))
+                };
+                [c.teleport_perk,c.skeleton,geometry,not(c.semi_uninterrupt),not(c.uninterrupt),
+                 c.round_fight,not(source_and(c.current_is_move,c.semi_uninterrupt)),not(c.physical)]
+                    .into_iter().fold(Some(true),source_and)
+            }
+        };
+        source_and(base,detail)
+    }
+}
+/// HPDIKFPFIEI::OOOLFBJDBFK (0x33971fc) stores a movement reference
+/// at controller +0x110 -> +0x10. It is a single replacement slot,
+/// not an immediate animation start or a FIFO of effects.
+#[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
+pub struct NativeSideSelectionSlot{selected:Option<NativeSideMove>}
+impl NativeSideSelectionSlot{
+    pub fn assign(&mut self,selected:NativeSideMove){self.selected=Some(selected);}
+    pub fn selected(&self)->Option<NativeSideMove>{self.selected}
+}
+/// Select only the verified original side rows for this event. Unknown
+/// equal-priority rows block the group; non-PvP rows are all rejected.
+pub fn native_side_maxima(c:&NativeSideContext,code:u8,interval_name:Option<&str>)->Option<Vec<(NativeSideMove,i32)>>{
+    let mut group=Vec::new();
+    for row in NativeSideMove::ALL{
+        if !row.event_code(code,interval_name){continue}
+        if row.eligible(c)?{insert_native_max_group(&mut group,row,row.priority());}
+    }
+    Some(group)
+}
 /// After the two native draws, dispatch NoAnimation before handing
 /// the animated winner to its continuation. Missing side-effect support
 /// cannot be treated as a successful no-op. The callback must be bound
@@ -1206,6 +1280,35 @@ mod native_random_maximum_tests{
         assert_eq!(native_unity_uuid_text(Some([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,255])),
             b"000102030405060708090a0b0c0d0eff");
         assert!(native_unity_uuid_text(None).is_empty());
+    }
+    #[test]
+    fn original_side_rows_pvp_conditions_and_slot(){
+        use NativeSideMove::*;
+        let offline=NativeSideContext{fight_pvp:Some(false),..Default::default()};
+        assert_eq!(native_side_maxima(&offline,14,None),Some(vec![]));
+        assert_eq!(native_side_maxima(&offline,2,None),Some(vec![]));
+        assert_eq!(native_side_maxima(&NativeSideContext::default(),14,None),None);
+        let mut c=NativeSideContext{fight_pvp:Some(true),boss_ability:Some(false),
+            wasp_perk:Some(true),teleport_perk:Some(false),self_heel_back_x:Some(370.),..Default::default()};
+        assert_eq!(native_side_maxima(&c,14,None),Some(vec![(WaspOn,110)]));
+        c.boss_ability=Some(true);
+        assert_eq!(native_side_maxima(&c,14,None),Some(vec![(WaspOff,110)]));
+        c=NativeSideContext{fight_pvp:Some(true),boss_ability:Some(false),wasp_perk:Some(false),
+            teleport_perk:Some(true),skeleton:Some(true),pivot_enemy_x:Some(150.),
+            enemy_heel_back_x:Some(140.),enemy_direction:Some(true),round_fight:Some(true),
+            semi_uninterrupt:Some(false),uninterrupt:Some(false),current_is_move:Some(false),
+            physical:Some(false),..Default::default()};
+        assert_eq!(native_side_maxima(&c,2,None),Some(vec![(TeleportOn,110)]));
+        assert_eq!(native_side_maxima(&c,13,Some("Uninterrupt")),Some(vec![(TeleportOn,110)]));
+        assert_eq!(native_side_maxima(&c,13,Some("Other")),Some(vec![]));
+        c.boss_ability=Some(true);c.enemy_direction=Some(false);
+        assert_eq!(native_side_maxima(&c,10,None),Some(vec![(TeleportOff,110)]));
+        c.semi_uninterrupt=Some(true);
+        assert_eq!(native_side_maxima(&c,10,None),Some(vec![]));
+        let mut slot=NativeSideSelectionSlot::default();
+        slot.assign(WaspOn);slot.assign(TeleportOff);
+        assert_eq!(slot.selected(),Some(TeleportOff));
+        assert_eq!(NativeSideMove::ALL.map(NativeSideMove::source_order),[1173,1174,1179,1180]);
     }
     #[test]
     fn original_unity_partition_dispatch_order(){

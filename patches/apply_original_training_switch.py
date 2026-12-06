@@ -9351,6 +9351,18 @@ def write_explicit_move_priorities(root):
    })
   return result
  table={"moves":declarations(tree.findall("./Moves/Move")),"templates":declarations(tree.iter("Template"))}
+ # All four explicitly authored NoAnimation rows in the pinned APK.
+ # Keep their actual Actions/Align/SetDirection XML for the later slot
+ # consumer; do not silently map these to animated host Moves.
+ side_rows=[]
+ for order,node in enumerate(tree.findall("./Moves/Move")):
+  if node.get("NoAnimation")!="1":continue
+  side_rows.append({"order":order,"name":node.get("Name"),"attrs":dict(node.attrib),
+    "blocks":[node_json(c) for c in node]})
+ assert [(r["order"],r["name"]) for r in side_rows]==[(1173,"WaspFlyHintsOn_PvP"),(1174,"WaspFlyHintsOff_PvP"),(1179,"TeleportationHintOn_PvP"),(1180,"TeleportationHintOff_PvP")]
+ assert all(any(c["tag"]=="BattleType" and c["attrs"].get("Value")=="FightPVP"
+     for block in r["blocks"] if block["tag"]=="Conditions" for c in block["children"]) for r in side_rows)
+ target.with_name("original_no_animation_rows.json").write_text(json.dumps(side_rows,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
  assert "LaidoKatanaDoubleSlash" in table["moves"]
  assert "AxeKick" in table["moves"]
  for row in table["moves"]["AxeKick"]:
