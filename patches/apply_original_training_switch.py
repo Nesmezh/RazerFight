@@ -3322,17 +3322,28 @@ fn source_enemy_fall_or_physical(b:&Actor)->Option<bool>{
   _=>None,
  }
 }
-/// Evaluate the original down-kick competitors from a single physical
-/// event before admitting either of the already migrated live moves.
+/// Evaluate the original down-kick competitors from an ordered batch
+/// of homogeneous physical events before admitting migrated live moves.
 /// The weapon lock is evaluated against the current active equipment,
 /// not the broad Rust weapon enum or the player's saved inventory.
 /// Enemy membership uses the exact sampled original row and flat source templates.
 fn source_live_down_kick_selection(c:&Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library)
  ->crate::original_key_buffer::DownKickSelection{
  use crate::original_key_buffer::{AdvancedAttackContext,DownKickContext,DownKickSelection,source_down_kick_candidates,source_down_kick_selection};
- let [(event,Some(_))]=c.native_advanced_candidates.as_slice()else{return DownKickSelection::Unresolved};
- let rows=source_down_kick_candidates(event,a.facing as i32);
- if rows.is_empty(){return DownKickSelection::None}
+ // The native main queue can supply several events in one fixed tick.
+ // Keep all matched rows in event order (including repeated identities).
+ // A mixed batch still needs the other movement families' candidate tables.
+ let batch=&c.native_advanced_candidates;
+ if batch.is_empty(){return DownKickSelection::Unresolved}
+ let mut rows=Vec::new();
+ for (event,known) in batch{
+  if known.is_none(){return DownKickSelection::Unresolved}
+  let matched=source_down_kick_candidates(event,a.facing as i32);
+  if matched.is_empty(){
+   return if batch.len()==1{DownKickSelection::None}else{DownKickSelection::Unresolved}
+  }
+  rows.extend(matched);
+ }
  let Some(state)=physics::source_live_local_animation(a)else{return DownKickSelection::Unresolved};
  let owned:Vec<&str>=a.source_move_perks.iter().map(String::as_str).collect();
  let Some(local)=AdvancedAttackContext::from_verified_state(
@@ -3823,6 +3834,27 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert!(crate::original_key_buffer::source_down_kick_candidates(&second,sign as i32)
      .contains(&DownKickCandidate::DoubleSweep));
    a.source_move_perks.clear();
+   // Two physical presses before the next 60 Hz tick must not discard
+   // the entire verified down-kick family. Keep both snapshots and
+   // their XML rows; no perk means the repeated Sweep identity wins.
+   c.native_advanced_events.push(first.clone());
+   c.native_advanced_events.push(second.clone());
+   let batch_choice=player_control_action(&mut c,&a,Some(&far),Some(true),&lib);
+   assert_eq!(c.native_advanced_candidates.len(),2);
+   assert_eq!(source_live_down_kick_selection(&c,&a,&far,Some(true),&lib),
+      DownKickSelection::Unique(DownKickCandidate::Sweep));
+   assert_eq!(batch_choice,Move::Sweep,"two queued taps without perk facing {sign}");
+   assert!(c.native_advanced_events.is_empty());
+   // A punch or other movement family must not be silently excluded
+   // from priority competition merely because the down-kick rows exist.
+   let punch=crate::original_key_buffer::KeyEvent{
+    kind:crate::original_key_buffer::KeyEventKind::Pressed,key:9,
+    snapshot:crate::original_key_buffer::Snapshot::default()};
+   c.native_advanced_events.push(punch);
+   c.native_advanced_events.push(second.clone());
+   assert_ne!(player_control_action(&mut c,&a,Some(&far),Some(true),&lib),Move::Sweep);
+   assert_eq!(source_live_down_kick_selection(&c,&a,&far,Some(true),&lib),
+      DownKickSelection::Unresolved);
    c.native_advanced_events.push(second);
    let second_choice=player_control_action(&mut c,&a,Some(&far),Some(true),&lib);
    assert_eq!(source_live_down_kick_selection(&c,&a,&far,Some(true),&lib),
