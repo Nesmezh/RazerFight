@@ -6158,6 +6158,21 @@ fn source_other_advanced_interruptible(a:&Actor,desired:Move)->bool{
 fn source_selected_perk_restart_allowed(selected:bool,regular:bool,admitted:bool,locks:Option<(bool,bool,bool)>)->bool{
  selected&&regular&&admitted&&locks==Some((false,false,false))
 }
+/// A different selected perk can enter the original semi interval if
+/// the current movement carries the required key-count and direction.
+/// The recovered candidate list already proves ownership, round and
+/// modifiers; recheck the local interval, not host animation duration.
+fn source_selected_perk_regular_allowed(selected:bool,regular:bool,admitted:bool,
+ winner:crate::original_key_buffer::AdvancedAttack,state:&crate::original_training_descriptors::SourceLocalAnimationState)->bool{
+ if state.name==winner.source_name(){
+  return source_selected_perk_restart_allowed(selected,regular,admitted,
+   Some((state.uninterrupt,state.semi_uninterrupt,state.tags.contains(&"Physical"))))
+ }
+ selected&&regular&&admitted&&!state.uninterrupt&&!state.tags.contains(&"Physical")&&
+  (!state.semi_uninterrupt||
+   ((state.tags.contains(&"1key")||(winner!=crate::original_key_buffer::AdvancedAttack::ElbowStrike&&state.tags.contains(&"2key")))&&
+    state.tags.contains(&winner.direction_template())))
+}
 /// Admit the other four source perk attacks on a single fresh physical
 /// attack event, using the existing source clips and verified entry.
 /// Do not arbitrate a mixed batch. Compare the mapped weapon subset
@@ -6204,16 +6219,17 @@ fn source_player_other_advanced(c:&mut Controls,a:&Actor,lib:&Library,selected:O
  if action==a.anim.action{target.anim.set(Move::Idle);}
  target.anim.set(action);
  if target.clip()!=clip||physics::source_move(&target)!=Some(name){return None}
- let entry=if action==a.anim.action&&source_selected_perk_restart_allowed(
-  selected.is_some()&&round==Some(true)&&b.is_some(),
-  source_ordinary_regular_target(source_weapon_template_table(),name,clip),
-  selected.and_then(|(i,_)|c.native_advanced_candidates.get(i))
-   .and_then(|(_,candidates)|candidates.as_ref()).is_some_and(|candidates|candidates.contains(&winner)),
-  physics::source_live_local_animation(a).as_ref().map(|state|
-   (state.uninterrupt,state.semi_uninterrupt,state.tags.contains(&"Physical")))){
-  // Target already has a fresh Animator. Carry the ordinary first-frame
-  // window explicitly so the existing restart handoff resets contacts
-  // and pending native events, even though no FrameShift was authored.
+ let selected_admitted=selected.and_then(|(i,_)|c.native_advanced_candidates.get(i))
+  .and_then(|(_,candidates)|candidates.as_ref()).is_some_and(|candidates|candidates.contains(&winner));
+ let regular=source_ordinary_regular_target(source_weapon_template_table(),name,clip);
+ let regular_busy=(!a.anim.action.free()||action==a.anim.action)&&
+  physics::source_live_local_animation(a).is_some_and(|state|
+   source_selected_perk_regular_allowed(selected.is_some()&&round==Some(true)&&b.is_some(),
+    regular,selected_admitted,winner,&state));
+ let entry=if regular_busy{
+  // Carry the ordinary first frame explicitly for a verified busy-state
+  // transition or restart. The generic fallback still requires its
+  // previous admission, and authored FrameShift entries are unchanged.
   let w=crate::combat_timing::window(&target,lib)?;
   target.anim.begin_source(w);
   if !physics::weapon_shift_ready(&target,lib){return None}
@@ -9065,6 +9081,36 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert!(!source_selected_down_regular_allowed(false,true,true,Some((false,false,false)),true));
   assert!(!source_selected_down_regular_allowed(true,false,true,Some((false,false,false)),true));
   assert!(!source_selected_down_regular_allowed(true,true,true,None,true));
+ }
+ #[test]fn selected_regular_perk_transition_matches_source_key_and_direction(){
+  use crate::original_key_buffer::{AdvancedAttack,AdvancedAttackContext};
+  use crate::original_training_descriptors::SourceLocalAnimationState;
+  for perk in [AdvancedAttack::DoubleJumpKick,AdvancedAttack::TwoFootJumpKick,AdvancedAttack::ElbowStrike,AdvancedAttack::BackFlipKick]{
+   let owned=[perk.source_perk()];
+   for same in [false,true]{
+    for semi in [false,true]{
+     for uninterrupt in [false,true]{
+      for physical in [false,true]{
+       for key in ["1key","2key","3key"]{
+        for direction in [false,true]{
+         let mut tags=vec![key];
+         if direction{tags.push(perk.direction_template());}
+         if physical{tags.push("Physical");}
+         let name=if same{perk.source_name()}else{"Other"};
+         let state=SourceLocalAnimationState{name,clip:"",tags,semi_uninterrupt:semi,uninterrupt};
+         let ctx=AdvancedAttackContext::from_verified_state(&owned,Some(true),false,&state.tags,name,
+          Some((semi,uninterrupt)),Some(true),false,false).unwrap();
+         assert_eq!(source_selected_perk_regular_allowed(true,true,true,perk,&state),perk.admits(&ctx));
+         assert!(!source_selected_perk_regular_allowed(false,true,true,perk,&state));
+         assert!(!source_selected_perk_regular_allowed(true,false,true,perk,&state));
+         assert!(!source_selected_perk_regular_allowed(true,true,false,perk,&state));
+        }
+       }
+      }
+     }
+    }
+   }
+  }
  }
  #[test]fn selected_regular_perk_repeat_follows_original_unlocked_predicate(){
   use crate::original_key_buffer::{AdvancedAttack,AdvancedAttackContext};
