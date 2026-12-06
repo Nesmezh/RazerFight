@@ -1788,6 +1788,7 @@ def campaign(s):
  s=rep(s,"pub fn round(s:&mut Session,p:&Profile,c:&Content,f:&mut Fight,controls:&mut Controls){",
        """pub fn round(s:&mut Session,p:&Profile,c:&Content,f:&mut Fight,controls:&mut Controls){
  round_impl(s,p,c,f,controls,true);
+ controls.initialize_native_actor_input();
 }
 pub(crate) fn prepare_home_round(s:&mut Session,p:&Profile,c:&Content,f:&mut Fight,controls:&mut Controls){
  round_impl(s,p,c,f,controls,false);
@@ -1811,6 +1812,8 @@ mod home_target_lifetime_tests{
   let mut session=Session::default();session.mode="Duel".into();
   let mut f=Fight::default();let mut controls=crate::input::Controls::default();
   round(&mut session,&profile,&content,&mut f,&mut controls);
+  assert!(!controls.native_input_gate.unwrap().enabled());
+  assert!(!controls.native_fight_start_sent);
   assert_eq!(f.actors[0].source_move_perks,["PERK_DOUBLE_SWEEP"]);
   assert!(f.actors[1].source_move_perks.is_empty());
   assert_eq!(f.actors[0].source_skeleton_compatible,profile.source_skeleton_compatible(&content));
@@ -1885,11 +1888,18 @@ def input_(s):
             crate::special::can_cast(&fight.actors[0]))){continue;}''')
  return s
 def flip_input(s):
+ # Existing port's active-input boundary is after VS and intro. Bind the
+ # confirmed FightStart actor broadcast there once, without equating
+ # Home or every frame of STAGE_FIGHT with a native broadcast.
+ s=rep(s,"if !(session.active()||home)||!fight.ready||fight.vs_left>0||fight.cinematic.intro_age.is_some()||(home&&session.menu_open){*c=default();return;}",'''if !(session.active()||home)||!fight.ready||fight.vs_left>0||fight.cinematic.intro_age.is_some()||(home&&session.menu_open){
+      *c=default();return;
+    }
+    if !home{c.begin_native_fight_capture();}''')
  # Native Stick callbacks emit End(old) then Change(new), rather than a
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
@@ -2034,6 +2044,17 @@ impl Controls{
  /// host touch capture and the unported remainder of actor reset.
  pub(crate) fn initialize_native_actor_input(&mut self){
   self.native_input_gate=Some(crate::original_key_buffer::NativePhysicalInputGate::new_actor());
+  self.native_fight_start_sent=false;
+ }
+ /// Migration boundary: the existing ordinary-fight input system has
+ /// passed its VS/intro guards. This is not a recovered Unity callback
+ /// schedule. A later conditional stop must not be undone each update.
+ pub(crate) fn begin_native_fight_capture(&mut self)->bool{
+  if self.native_fight_start_sent{return false}
+  if self.native_input_gate.is_none(){self.initialize_native_actor_input();}
+  let applied=self.apply_native_input_route(crate::original_key_buffer::NativePhysicalEnableRoute::FightStart,None);
+  self.native_fight_start_sent=applied;
+  applied
  }
  pub(crate) fn reset_native_actor_input_flag(&mut self)->bool{
   let Some(gate)=self.native_input_gate.as_mut()else{return false};
@@ -2113,6 +2134,27 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn fight_capture_boundary_broadcasts_once_and_preserves_a_later_stop(){
+  use crate::original_key_buffer::NativePhysicalEnableRoute::*;
+  let mut c=Controls::default();
+  c.initialize_native_actor_input();
+  assert!(!c.native_input_gate.unwrap().enabled());
+  assert!(c.begin_native_fight_capture());
+  let first=c.stick_signals.begin(Right);
+  assert_eq!(feed_live_stick_history(&mut c,first).len(),1);
+  assert!(!c.begin_native_fight_capture());
+  assert!(c.stick_history.is_pressed(3));
+  assert!(c.reset_native_actor_input_flag());
+  assert!(!c.begin_native_fight_capture());
+  assert!(!c.native_input_gate.unwrap().enabled());
+  c.initialize_native_actor_input();
+  assert!(c.begin_native_fight_capture());
+  assert!(!c.stick_history.is_pressed(3));
+  assert!(c.native_input_gate.unwrap().enabled());
+  assert!(c.apply_native_input_route(ControllerEnable,None));
+  let mut fresh=Controls::default();
+  assert!(fresh.begin_native_fight_capture());
+ }
  #[test]fn resolved_controller_route_updates_the_live_capture_history(){
   use crate::original_key_buffer::{NativePhysicalEnableRoute::*,NativePhysicalStopContext};
   let mut c=Controls::default();
