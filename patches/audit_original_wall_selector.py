@@ -1222,13 +1222,13 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
         for off,va,length in load_segments:
             if va<=wrapper_literal_va<va+length:
                 start=off+wrapper_literal_va-va
-                end=elf.find(b"\\x00",start,min(start+256,off+length))
+                end=elf.find(bytes([0]),start,min(start+256,off+length))
                 if end>=0:wrapper_literal=elf[start:end]
                 break
         if wrapper_literal:
             emit("UNITY_RANDOM_ICALL_NAME",{"va":hex(wrapper_literal_va),
                  "name":wrapper_literal.decode("ascii",errors="replace")})
-        assert engine[:6]==b"\\x7fELF\\x02\\x01"
+        assert engine[:6]==bytes([127,69,76,70,2,1])
         eph=struct.unpack_from("<Q",engine,32)[0]
         ees,ect=struct.unpack_from("<HH",engine,54)
         engine_load=[]
