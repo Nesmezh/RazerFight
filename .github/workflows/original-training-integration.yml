@@ -29,7 +29,9 @@ permissions:
   contents: read
 concurrency:
   group: razerfight-dojo-integration-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  # Complete the running test; GitHub replaces only the pending run.
+  # Rapid source commits must not repeatedly discard the full host suite.
+  cancel-in-progress: false
 
 jobs:
   host:

@@ -5155,16 +5155,27 @@ fn source_joint_attack_maxima(c:&Controls,facing:i32)->Option<Vec<((usize,Source
  source_joint_attack_maxima_with_down(c,facing,|_|None)
 }
 fn source_joint_attack_maxima_with_down(c:&Controls,facing:i32,
- mut down:impl FnMut(&crate::original_key_buffer::KeyEvent)->Option<Vec<(crate::original_key_buffer::DownKickCandidate,i32)>>)
+ down:impl FnMut(&crate::original_key_buffer::KeyEvent)->Option<Vec<(crate::original_key_buffer::DownKickCandidate,i32)>>)
  ->Option<Vec<((usize,SourceJointAttack),i32)>>{
+ let [animated,side]=source_joint_attack_partitions_with_down(c,facing,down)?;
+ if !side.is_empty(){return None}
+ Some(animated)
+}
+/// Keep both independent partitions through the joint candidate batch.
+/// The old Move-returning adapter cannot execute side effects and
+/// therefore only admits an empty second partition.
+fn source_joint_attack_partitions_with_down(c:&Controls,facing:i32,
+ mut down:impl FnMut(&crate::original_key_buffer::KeyEvent)->Option<Vec<(crate::original_key_buffer::DownKickCandidate,i32)>>)
+ ->Option<[Vec<((usize,SourceJointAttack),i32)>;2]>{
  let mapped=&c.native_weapon_priority_candidates;
  if mapped.is_empty()||!matches!(facing,1|-1)||mapped.len()!=c.native_advanced_candidates.len(){return None}
- let mut accepted:Vec<((usize,SourceJointAttack),i32)>=Vec::new();
+ let mut accepted:Vec<((usize,SourceJointAttack),i32,bool)>=Vec::new();
  for (i,(event,rows,_)) in mapped.iter().enumerate(){
   let (advanced_event,advanced)=&c.native_advanced_candidates[i];
   if event!=advanced_event||!matches!(event.key,9|10){return None}
   let perks=advanced.as_ref()?;
   let is_down=!crate::original_key_buffer::source_down_kick_candidates(event,facing).is_empty();
+  let [animated_rows,side_rows]=source_mapped_weapon_partitions(rows)?;
   let mut candidates:Vec<(SourceJointAttack,i32)>=if is_down{
    // The five XML rows are present independently of equipment. Merge
    // the equipped projection only after verifying its registration.
@@ -5172,7 +5183,7 @@ fn source_joint_attack_maxima_with_down(c:&Controls,facing:i32,
    let down_group=down(event)?;
    let mut group:Vec<_>=down_group.iter().map(|&(row,p)|(SourceJointAttack::Down(row),p)).collect();
    if !rows.is_empty(){
-    for ((action,order),priority) in source_mapped_weapon_maxima(rows)?{
+    for ((action,order),priority) in animated_rows{
      let name=rows.iter().find(|(m,_,probes)|*m==action&&probes.as_ref().is_some_and(|p|p.iter().any(|v|v.direct_order==order)))?.1.as_ref()?.0.as_str();
      let table=source_weapon_template_table();
      // Alias only an exact, uniquely authored XML declaration.
@@ -5194,25 +5205,32 @@ fn source_joint_attack_maxima_with_down(c:&Controls,facing:i32,
    group
   }else{
    if rows.is_empty(){return None}
-   source_mapped_weapon_maxima(rows)?.into_iter()
+   animated_rows.into_iter()
     .map(|((action,order),priority)|(SourceJointAttack::Mapped(action,order),priority)).collect()
   };
   if !is_down{candidates.extend(perks.iter().map(|&perk|(SourceJointAttack::Perk(perk),perk.source_priority())));}
-  for (candidate,priority) in candidates{
+  let partitioned=candidates.into_iter().map(|(row,p)|(row,p,false))
+    .chain(side_rows.into_iter().map(|((action,order),p)|(SourceJointAttack::Mapped(action,order),p,true)));
+  for (candidate,priority,no_animation) in partitioned{
    // A repeated declaration refers to the same admitted movement.
-   // Preserve the first event; contradictory projections are unknown.
+   // Preserve the first event; contradictory priorities or partition
+   // classifications are unknown, even when the host action agrees.
    let same_identity=|old:SourceJointAttack|match (old,candidate){
     (SourceJointAttack::Mapped(_,a),SourceJointAttack::Mapped(_,b))=>a==b,
     _=>old==candidate,
    };
-   if let Some(((_,old),p))=accepted.iter().find(|((_,old),_)|same_identity(*old)){
-    if *old!=candidate||*p!=priority{return None}
+   if let Some(((_,old),p,side))=accepted.iter().find(|((_,old),_,_)|same_identity(*old)){
+    if *old!=candidate||*p!=priority||*side!=no_animation{return None}
     continue
    }
-   accepted.push(((i,candidate),priority));
+   accepted.push(((i,candidate),priority,no_animation));
   }
  }
- Some(physical_animated_maxima(accepted))
+ let mut groups=crate::original_key_buffer::NativeCandidateGroups::new();
+ for (row,priority,no_animation) in accepted{
+  groups.insert(row,priority,no_animation,Some(false),false);
+ }
+ Some(groups.maxima)
 }
 fn source_multi_mapped_winner_index(c:&Controls,facing:i32)->Option<usize>{
  if c.native_weapon_priority_candidates.len()<2{return None}
@@ -7129,6 +7147,14 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let split_pending=vec![(Move::Heavy,None,Some(vec![probe(1,100,yes,yes,yes,false)])),
    (Move::Double,None,Some(vec![probe(2,220,yes,yes,yes,true),probe(3,210,None,yes,yes,true)]))];
   assert_eq!(source_mapped_weapon_partitions(&split_pending),Some([vec![((Move::Heavy,1),100)],vec![((Move::Double,2),220)]]));
+  let mut both=Controls::default();
+  let press=crate::original_key_buffer::KeyEvent{kind:crate::original_key_buffer::KeyEventKind::Pressed,key:9,snapshot:crate::original_key_buffer::Snapshot::default()};
+  let ranking=rank_weapon_candidate_rows(&split);
+  both.native_weapon_priority_candidates.push((press.clone(),split,ranking));
+  both.native_advanced_candidates.push((press,Some(vec![])));
+  assert_eq!(source_joint_attack_partitions_with_down(&both,1,|_|None),
+   Some([vec![((0,SourceJointAttack::Mapped(Move::Heavy,1)),100)],vec![((0,SourceJointAttack::Mapped(Move::Double,2)),220)]]));
+  assert!(source_joint_attack_maxima(&both,1).is_none());
   let split_unknown=rows(probe(1,200,yes,yes,yes,false),probe(2,120,None,yes,yes,true));
   assert!(source_mapped_weapon_partitions(&split_unknown).is_none());
   // Compare mapped weapon rows with an eligible original perk.

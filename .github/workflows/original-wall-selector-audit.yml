@@ -4,13 +4,14 @@ on:
     branches: [preview39-original-map]
     # The original APK audit reads only the original binary/XML and this
     # audit script. Host input changes use joystick-fast-tests instead.
-    paths: ['.github/workflows/original-wall-selector-audit.yml', 'patches/audit_original_wall_selector.py']
+    paths: ['.github/workflows/original-wall-selector-audit.yml', 'patches/audit_original_wall_selector.py', 'patches/test_throw_overlay_preflight.py']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: original-wall-selector-audit-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  # Complete the running audit and keep only the latest pending run.
+  cancel-in-progress: false
 jobs:
   audit:
     runs-on: ubuntu-24.04
