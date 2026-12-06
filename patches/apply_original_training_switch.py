@@ -4069,7 +4069,7 @@ def horizontal_dash_core(s):
  s=rep(s,"let kibo_cast=kibo_pressed&&","let kibo_requested=kibo_pressed&&")
  s=rep(s,"&&grab.is_none();","&&!paired_throw_started;")
  s=rep(s,'if kibo_cast{if let Some(p)=a.enchants.iter().find(|e|e.id=="PERK_ABILITY_KIBO_THOUSANDS_CUT"){a.status.extra.boss_wait.insert(p.id.clone(),crate::boss::cooldown(p));a.cooldown=60;crate::boss191::start_kibo(a);}}',
-       "let kibo_cast=kibo_requested&&(home||!source_special_preempted(&mut c,a,b,&lib,\\\"KiboAbilityStartPlayer\\\"))&&source_try_kibo(a,b);")
+       'let kibo_cast=kibo_requested&&(home||!source_special_preempted(&mut c,a,b,&lib,"KiboAbilityStartPlayer"))&&source_try_kibo(a,b);')
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
