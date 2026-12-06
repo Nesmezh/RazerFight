@@ -2085,15 +2085,21 @@ impl Controls{
  /// clearing the native key history, and without touching navigation.
  pub(crate) fn discard_blocked_host_commands(&mut self){
   if self.native_physical_commands_allowed(){return}
+  self.clear_host_gameplay_latches();
+  if self.host_round_capture_ended{self.clear_host_selector_snapshots();}
+ }
+ /// Clear only derived port requests, never the source record buffer,
+ /// physical touch ownership, combat capture or navigation flags.
+ fn clear_host_gameplay_latches(&mut self){
   self.left=false;self.right=false;self.up=false;self.down=false;
   self.punch=false;self.kick=false;self.roll=false;self.grab=false;self.grab_direction=None;
   self.ranged=false;self.magic=false;self.double=false;self.super_attack=false;
   self.roll_tap=None;self.wall_tap=None;self.native_punch_sequence=None;
   self.native_directional_attack=None;
-  if self.host_round_capture_ended{
-   self.native_advanced_events.clear();
-   self.native_physical_batch.clear();self.native_advanced_candidates.clear();
-  }
+ }
+ fn clear_host_selector_snapshots(&mut self){
+  self.native_advanced_events.clear();
+  self.native_physical_batch.clear();self.native_advanced_candidates.clear();
  }
  pub(crate) fn reset_native_actor_input_flag(&mut self)->bool{
   let Some(gate)=self.native_input_gate.as_mut()else{return false};
@@ -2107,8 +2113,16 @@ impl Controls{
   route:crate::original_key_buffer::NativePhysicalEnableRoute,
   stop:Option<crate::original_key_buffer::NativePhysicalStopContext>)->bool{
   let Some(gate)=self.native_input_gate.as_mut()else{return false};
-  crate::original_key_buffer::apply_native_physical_enable_route(
-   route,stop,gate,&mut self.stick_history,&mut self.native_alternate_key_gate)
+  let applied=crate::original_key_buffer::apply_native_physical_enable_route(
+   route,stop,gate,&mut self.stick_history,&mut self.native_alternate_key_gate);
+  // The recovered enable call clears native key records even on repeated
+  // enable. Old owned port snapshots must not restore cleared commands.
+  // This invalidation concerns our adapter, not the native descriptor queue.
+  if applied&&gate.enabled(){
+   self.clear_host_gameplay_latches();
+   self.clear_host_selector_snapshots();
+  }
+  applied
  }
 }
 /// Feed physical combat-button edges into the same history as Stick.
@@ -2173,6 +2187,31 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn repeated_native_enable_invalidates_old_host_commands_but_not_touch_capture(){
+  use crate::original_key_buffer::NativePhysicalEnableRoute::*;
+  let mut c=Controls::default();c.initialize_native_actor_input();
+  assert!(c.begin_native_fight_capture());
+  let first=c.stick_signals.begin(Right);
+  let events=feed_live_stick_history(&mut c,first);
+  retain_source_advanced_events(&mut c,&events);
+  let events=feed_combat_history(&mut c,[true,false,false,false]);
+  retain_source_advanced_events(&mut c,&events);
+  c.native_physical_batch=c.native_advanced_events.pending().to_vec();
+  c.native_advanced_candidates.push((events[0].clone(),None));
+  c.right=true;c.punch=true;c.magic=true;c.roll_tap=Some(Move::Roll);c.exit=true;
+  assert_eq!(c.native_advanced_events.pending().len(),2);
+  assert!(c.apply_native_input_route(ControllerEnable,None));
+  assert!(c.native_advanced_events.is_empty());
+  assert!(c.native_physical_batch.is_empty()&&c.native_advanced_candidates.is_empty());
+  assert!(!c.right&&!c.punch&&!c.magic&&c.roll_tap.is_none()&&c.exit);
+  assert!(!c.stick_history.is_pressed(3)&&!c.stick_history.is_pressed(9));
+  assert!(feed_combat_history(&mut c,[true,false,false,false]).is_empty());
+  let next=c.stick_signals.drag(Right);
+  let events=feed_live_stick_history(&mut c,next);
+  assert_eq!(events.len(),1);assert_eq!(events[0].key,3);
+  assert!(feed_combat_history(&mut c,[false;4]).is_empty());
+  assert_eq!(feed_combat_history(&mut c,[true,false,false,false]).len(),1);
+ }
  #[test]fn blocked_host_special_requests_are_discarded_without_replaying_or_clearing_native_history(){
   let mut c=Controls::default();c.initialize_native_actor_input();
   assert!(c.begin_native_fight_capture());
