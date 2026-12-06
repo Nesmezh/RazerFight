@@ -3295,7 +3295,10 @@ def itu_spin_core(s):
 fn animate_with_enemy_reaction(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool){""")
  s=rep(s,"animate(a,pa,&lib);animate(b,pb,&lib);",
  """let reaction_a=itu_live_enemy_reaction(a);let reaction_b=itu_live_enemy_reaction(b);
-  let ordinary_selected=source_live_ordinary_attack(&c,a,&lib)==Some(pa);
+  let ordinary_selected=source_live_ordinary_attack(&c,a,&lib)==Some(pa)||
+   source_live_mixed_joint_maxima(&c,a,b,Some(true),&lib).is_some_and(|group|
+    matches!(group.as_slice(),[((i,SourceJointAttack::Mapped(action,order)),_)]
+     if *action==pa&&source_live_ordinary_attack_at(&c,a,&lib,*i,*action,*order)==Some(pa)));
   animate_with_enemy_reaction(a,pa,&lib,reaction_b,ordinary_selected);animate_with_enemy_reaction(b,pb,&lib,reaction_a,false);""")
  s=rep(s,"let action=if a.anim.action.free(){desired}else{Move::Idle};",
  "let action=if let Some(next)=itu_spin_animation_end(a,enemy_reaction){next}else if a.anim.action.free(){desired}else{Move::Idle};")
@@ -5138,18 +5141,34 @@ fn source_effective_attack_index(c:&Controls,facing:i32)->Option<usize>{
 enum SourceJointAttack{
  Mapped(Move,usize),
  Perk(crate::original_key_buffer::AdvancedAttack),
+ Down(crate::original_key_buffer::DownKickCandidate),
 }
 fn source_joint_attack_maxima(c:&Controls,facing:i32)->Option<Vec<((usize,SourceJointAttack),i32)>>{
+ source_joint_attack_maxima_with_down(c,facing,|_|None)
+}
+fn source_joint_attack_maxima_with_down(c:&Controls,facing:i32,
+ mut down:impl FnMut(&crate::original_key_buffer::KeyEvent)->Option<Vec<(crate::original_key_buffer::DownKickCandidate,i32)>>)
+ ->Option<Vec<((usize,SourceJointAttack),i32)>>{
  let mapped=&c.native_weapon_priority_candidates;
  if mapped.is_empty()||!matches!(facing,1|-1)||mapped.len()!=c.native_advanced_candidates.len(){return None}
  let mut accepted:Vec<((usize,SourceJointAttack),i32)>=Vec::new();
  for (i,(event,rows,_)) in mapped.iter().enumerate(){
   let (advanced_event,advanced)=&c.native_advanced_candidates[i];
-  if event!=advanced_event||!matches!(event.key,9|10)||rows.is_empty()||
-   !crate::original_key_buffer::source_down_kick_candidates(event,facing).is_empty(){return None}
-  let mut candidates:Vec<(SourceJointAttack,i32)>=source_mapped_weapon_maxima(rows)?
-   .into_iter().map(|((action,order),priority)|(SourceJointAttack::Mapped(action,order),priority)).collect();
-  candidates.extend(advanced.as_ref()?.iter().map(|&perk|(SourceJointAttack::Perk(perk),perk.source_priority())));
+  if event!=advanced_event||!matches!(event.key,9|10){return None}
+  let perks=advanced.as_ref()?;
+  let is_down=!crate::original_key_buffer::source_down_kick_candidates(event,facing).is_empty();
+  let mut candidates:Vec<(SourceJointAttack,i32)>=if is_down{
+   // Unarmed Down is explicitly routed to the five XML rows. An armed
+   // mapped row may overlap the same source identity: leave unresolved
+   // until the weapon declaration and its alias are reconciled.
+   if !rows.is_empty()||perks.iter().any(|p|*p!=crate::original_key_buffer::AdvancedAttack::DoubleSweep){return None}
+   down(event)?.into_iter().map(|(row,p)|(SourceJointAttack::Down(row),p)).collect()
+  }else{
+   if rows.is_empty(){return None}
+   source_mapped_weapon_maxima(rows)?.into_iter()
+    .map(|((action,order),priority)|(SourceJointAttack::Mapped(action,order),priority)).collect()
+  };
+  if !is_down{candidates.extend(perks.iter().map(|&perk|(SourceJointAttack::Perk(perk),perk.source_priority())));}
   for (candidate,priority) in candidates{
    // A repeated declaration refers to the same admitted movement.
    // Preserve the first event; contradictory projections are unknown.
@@ -5237,7 +5256,7 @@ fn source_rejected_legacy_projection(c:&Controls,desired:Move)->bool{
  let [(event,rows,_)]=c.native_weapon_priority_candidates.as_slice()else{return false};
  matches!(event.key,9|10)&&source_mapped_attack_rejected(rows,desired)
 }
-fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool){
+fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool,mixed_resolved:bool){
  if !live{c.native_owned_attack_holds=[false;2];return}
  let desired=c.action(a.facing);
  let facing=a.facing as i32;
@@ -5256,7 +5275,7 @@ fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool){
  // candidate builder. A later press/release of the same key is distinct.
  // All presses in a resolved mapped maximum group were consumed,
  // including lower-priority contenders and duplicate identities.
- let consumed_group=source_joint_owns_batch(c,facing)||
+ let consumed_group=mixed_resolved||source_joint_owns_batch(c,facing)||
   ((ordinary_owner||armed_owner)&&source_multi_mapped_winner_index(c,facing).is_some());
  let owned:Vec<bool>=c.native_weapon_priority_candidates.iter().enumerate()
   .map(|(i,_)|consumed_group||owner==Some(i)||(ordinary_batch&&source_inert_attack_event(c,i,facing))).collect();
@@ -5295,26 +5314,32 @@ fn source_live_ordinary_attack(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  if !matches!(event.key,9|10)||rows.is_empty(){return None}
  let maxima=source_mapped_weapon_maxima(rows)?;
  let [((action,order),priority)]=maxima.as_slice()else{return None};
- if *action==Move::Idle{return None}
- if *action==Move::AxeKick{
-  source_axe_entry(a,lib)?;
- }else if !a.anim.action.free()&&!source_ordinary_interruptible(a,*action,lib){return None}
  // Unknown perk context and ties are not proof of an ordinary winner.
  let advanced=source_advanced_maxima(&c.native_advanced_candidates)?;
  if advanced.first().is_some_and(|(_,p)|p>=priority){return None}
+ source_live_ordinary_attack_at(c,a,lib,i,*action,*order)
+}
+fn source_live_ordinary_attack_at(c:&Controls,a:&Actor,lib:&Library,i:usize,action:Move,order:usize)->Option<Move>{
+ if a.weapon.armed()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
+  physics::recovering(a)||a.reaction.is_some()||c.grab||c.magic||c.ranged||
+  c.super_attack||c.wall_tap.is_some()||(c.double&&c.native_punch_sequence.is_none())||action==Move::Idle{return None}
+ if action==Move::AxeKick{
+  source_axe_entry(a,lib)?;
+ }else if !a.anim.action.free()&&!source_ordinary_interruptible(a,action,lib){return None}
+ let (event,_,_)=c.native_weapon_priority_candidates.get(i)?;
  let (name,_)=source_ordinary_attack_names(event.key).iter().find_map(|&(m,name)|
-  (m==*action&&source_weapon_template_table().moves.get(name)
-   .is_some_and(|rows|rows.iter().any(|row|row.order==*order))).then_some((name,m)))?;
- let row=source_weapon_template_table().moves.get(name)?.iter().find(|row|row.order==*order)?;
+  (m==action&&source_weapon_template_table().moves.get(name)
+   .is_some_and(|rows|rows.iter().any(|row|row.order==order))).then_some((name,m)))?;
+ let row=source_weapon_template_table().moves.get(name)?.iter().find(|row|row.order==order)?;
  let filename=row.attrs.as_ref()?.get("FileName")?;
  let clip=filename.strip_suffix(".bytes")?;
- let mut actor=a.clone();actor.anim.set(*action);
+ let mut actor=a.clone();actor.anim.set(action);
  if actor.clip()!=clip||!lib.db.clips.contains_key(clip)||
   crate::original_regular_transition::spec(name,clip).is_none()||
   physics::source_move(&actor)!=Some(name)||physics::attacks(&actor).is_empty()||
   crate::combat_timing::window(&actor,lib).is_none()||
-  !crate::combat_timing::may_change_free_move(a,*action){return None}
- Some(*action)
+  !crate::combat_timing::may_change_free_move(a,action){return None}
+ Some(action)
 }
 fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move)->Option<Move>{
  if !a.weapon.armed()||!a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
@@ -5463,14 +5488,16 @@ fn source_other_advanced_interruptible(a:&Actor,desired:Move)->bool{
 /// attack event, using the existing source clips and verified entry.
 /// Do not arbitrate a mixed batch. Compare the mapped weapon subset
 /// only when its eligibility and priorities are fully resolved.
-fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library,selected:Option<(usize,crate::original_key_buffer::AdvancedAttack)>)->Option<Move>{
  use crate::original_key_buffer::AdvancedAttack::*;
  if a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
     crate::boss191::titan(a)||c.double||c.super_attack||c.grab||c.magic||c.ranged||
     c.wall_tap.is_some(){return None}
  let joint=source_joint_attack_maxima(c,a.facing as i32);
- let (event,winner)=if let Some(maxima)=joint.as_ref(){
+ let (event,winner)=if let Some((i,winner))=selected{
+  (&c.native_advanced_candidates.get(i)?.0,winner)
+ }else if let Some(maxima)=joint.as_ref(){
   let [((i,SourceJointAttack::Perk(winner)),_)]=maxima.as_slice()else{return None};
   (&c.native_advanced_candidates.get(*i)?.0,*winner)
  }else{
@@ -5501,7 +5528,6 @@ fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library)->Option<Move>
 /// Competitor distances and Tap sequence eligibility belong exclusively
 /// to the five-row selector; they are not additional Sweep predicates.
 fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:&Library)->Option<Move>{
- use crate::original_key_buffer::{DownKickSelection,DownKickCandidate};
  if round!=Some(true)||!a.anim.action.free()||a.source_skeleton_compatible!=Some(true)||
     a.armor_id=="BODY_GATEKEEPER"||a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
@@ -5509,7 +5535,7 @@ fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,
  let b=b?;
  if crate::boss191::titan(a)||crate::original_mod_namespace::titan_flag(a,b)||
     a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG){return None}
- if source_live_down_kick_selection(c,a,b,round,lib)!=DownKickSelection::Unique(DownKickCandidate::Sweep){return None}
+ // Caller has already established the winning source row.
  let state=physics::source_live_local_animation(a)?;
  if state.uninterrupt||state.tags.contains(&"Physical")||
     (state.semi_uninterrupt&&(!state.tags.contains(&"1key")||!state.tags.contains(&"Down")||state.name=="Sweep")){return None}
@@ -5615,14 +5641,20 @@ fn source_live_down_kick_selection(c:&Controls,a:&Actor,b:&Actor,round:Option<bo
   }
   rows.extend(matched);
  }
- let Some(state)=physics::source_live_local_animation(a)else{return DownKickSelection::Unresolved};
+ let Some(evaluated)=source_evaluate_down_rows(rows,a,b,round,lib)else{return DownKickSelection::Unresolved};
+ source_down_kick_selection(&evaluated)
+}
+fn source_evaluate_down_rows(rows:Vec<crate::original_key_buffer::DownKickCandidate>,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library)
+ ->Option<Vec<(crate::original_key_buffer::DownKickCandidate,Option<bool>)>>{
+ use crate::original_key_buffer::{AdvancedAttackContext,DownKickContext};
+ let state=physics::source_live_local_animation(a)?;
  let owned:Vec<&str>=a.source_move_perks.iter().map(String::as_str).collect();
- let Some(local)=AdvancedAttackContext::from_verified_state(
+ let local=AdvancedAttackContext::from_verified_state(
   &owned,a.source_skeleton_compatible,a.armor_id=="BODY_GATEKEEPER",
   &state.tags,state.name,Some((state.semi_uninterrupt,state.uninterrupt)),round,
   crate::original_mod_namespace::titan_flag(a,b),
   a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG)
- )else{return DownKickSelection::Unresolved};
+ )?;
  let ep=physics::current_world(b,lib);
  let distance=|name:&str|->Option<f32>{
   let i=crate::original_transition_xml::standard_node(name)?;
@@ -5635,13 +5667,28 @@ fn source_live_down_kick_selection(c:&Controls,a:&Actor,b:&Actor,round:Option<bo
   local,titan_giant_sword:source_titan_giant_sword(a),
   enemy_pivot_x:enemy_nodes_x[0],enemy_nodes_x,enemy_fall_or_physical
  };
- let evaluated:Vec<_>=rows.into_iter().map(|row|{
+ Some(rows.into_iter().map(|row|{
   let eligible=if source_name_excluded(source_weapon_template_table(),&a.source_registration_filter,row.source_name()){
    Some(false)
   }else{row.eligibility(&context)};
   (row,eligible)
- }).collect();
- source_down_kick_selection(&evaluated)
+ }).collect())
+}
+/// Mixed unarmed batches have an explicit Down-family projection and
+/// a regular mapped projection. Keep the two sets in one native maximum.
+fn source_live_mixed_joint_maxima(c:&Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library)
+ ->Option<Vec<((usize,SourceJointAttack),i32)>>{
+ use crate::original_key_buffer::{source_down_kick_candidates,source_down_kick_maxima};
+ if a.weapon.armed()||round!=Some(true)||c.grab||c.magic||c.ranged||c.super_attack||
+  c.wall_tap.is_some()||(c.double&&c.native_punch_sequence.is_none()){return None}
+ let facing=a.facing as i32;
+ let is_down=|event:&crate::original_key_buffer::KeyEvent|!source_down_kick_candidates(event,facing).is_empty();
+ if !c.native_advanced_candidates.iter().any(|(e,_)|is_down(e))||
+  !c.native_advanced_candidates.iter().any(|(e,_)|!is_down(e)){return None}
+ source_joint_attack_maxima_with_down(c,facing,|event|{
+  let evaluated=source_evaluate_down_rows(source_down_kick_candidates(event,facing),a,b,round,lib)?;
+  source_down_kick_maxima(&evaluated)
+ })
 }
 /// Ordinary skeleton horizontal gestures. Wall-specific variants and
 /// full original template interruption predicates are separate stages.
@@ -5656,7 +5703,24 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  // context, instead of selecting among incomplete competing move families.
  refresh_player_advanced_candidates(c,a,b,round_is_fight,Some(lib));
  let live=b.is_some()&&round_is_fight==Some(true);
- source_update_owned_attack_holds(c,a,live);
+ let mixed=b.and_then(|enemy|source_live_mixed_joint_maxima(c,a,enemy,round_is_fight,lib));
+ source_update_owned_attack_holds(c,a,live,mixed.is_some());
+ if let Some(group)=mixed{
+  use crate::original_key_buffer::DownKickCandidate::*;
+  // The maximum owns the whole batch. A blocked winner or a known
+  // tie must never fall through to a lower-priority legacy command.
+  let [((i,winner),_)]=group.as_slice()else{return Move::Idle};
+  let action=match *winner{
+   SourceJointAttack::Mapped(action,order)=>source_live_ordinary_attack_at(c,a,lib,*i,action,order),
+   SourceJointAttack::Perk(perk)=>source_player_other_advanced(c,a,lib,Some((*i,perk))),
+   SourceJointAttack::Down(DoubleSweep)=>source_player_double_sweep(c,a,lib),
+   SourceJointAttack::Down(Sweep)=>source_player_sweep(c,a,b,round_is_fight,lib),
+   SourceJointAttack::Down(LowKick)=>source_player_low_kick(c,a,lib),
+   SourceJointAttack::Down(TitanLowKick)=>source_player_titan_low_kick(c,a,lib),
+   SourceJointAttack::Down(SuckerKick)=>b.and_then(|enemy|source_player_sucker_kick(c,a,enemy,lib)),
+  };
+  return action.unwrap_or(Move::Idle)
+ }
  // Preserve the existing isolated no-opponent probe used by the
  // ordinary-entry tests; live combat has an actual opponent and must
  // evaluate all five contenders before admitting the migrated moves.
@@ -5684,7 +5748,7 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  // Random.Range is source-bound, retain the tie without choosing.
  if live&&source_joint_owns_batch(c,a.facing as i32)&&
   source_joint_attack_maxima(c,a.facing as i32).is_some_and(|v|v.len()>1){return Move::Idle}
- if let Some(action)=source_player_other_advanced(c,a,lib){return action}
+ if let Some(action)=source_player_other_advanced(c,a,lib,None){return action}
  let desired=c.action(a.facing);
  // A live straight-down kick belongs to the five-row native selector.
  // Do not turn a rejected, unresolved or not-yet-migrated winner into
@@ -6686,6 +6750,28 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(2,120,Some(true))]);
   // Same declaration identity cannot be mapped to two distinct actions.
   assert_eq!(source_multi_mapped_winner_index(&c,1),None);
+  // Mix a verified ordinary event with an explicitly routed Down
+  // event. The closure stands in for sampled actor/opponent predicates.
+  let mut h=crate::original_key_buffer::NativeKeyHistory::default();
+  let down=(1..=8).find_map(|d|{h=crate::original_key_buffer::NativeKeyHistory::default();
+   h.press_event(crate::original_key_buffer::snapshot_direction(d,false));
+   let e=h.press_event(10)?;
+   (!crate::original_key_buffer::source_down_kick_candidates(&e,1).is_empty()).then_some(e)
+  }).unwrap();
+  let mut mixed=Controls::default();
+  let e=event(9);let rows=vec![(Move::Punch,None,Some(vec![probe(1,120,Some(true))]))];
+  let rank=rank_weapon_candidate_rows(&rows);
+  mixed.native_weapon_priority_candidates.push((e.clone(),rows,rank));
+  mixed.native_advanced_candidates.push((e,Some(vec![])));
+  let rank=rank_weapon_candidate_rows(&[]);
+  mixed.native_weapon_priority_candidates.push((down.clone(),vec![],rank));
+  mixed.native_advanced_candidates.push((down,Some(vec![])));
+  use crate::original_key_buffer::DownKickCandidate;
+  assert_eq!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::LowKick,160)])),
+   Some(vec![((1,SourceJointAttack::Down(DownKickCandidate::LowKick)),160)]));
+  assert_eq!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::Sweep,120)])),
+   Some(vec![((0,SourceJointAttack::Mapped(Move::Punch,1)),120),((1,SourceJointAttack::Down(DownKickCandidate::Sweep)),120)]));
+  assert!(source_joint_attack_maxima_with_down(&mixed,1,|_|None).is_none());
   c.native_weapon_priority_candidates[1].0=event(10);
   c.native_advanced_candidates[1].0=event(10);
   c.native_weapon_priority_candidates[1].1[0].0=Move::Kick;
@@ -7610,9 +7696,14 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     snapshot:crate::original_key_buffer::Snapshot::default()};
    c.native_advanced_events.push(punch);
    c.native_advanced_events.push(second.clone());
-   assert_ne!(player_control_action(&mut c,&a,Some(&far),Some(true),&lib),Move::Sweep);
+   let selected=player_control_action(&mut c,&a,Some(&far),Some(true),&lib);
    assert_eq!(source_live_down_kick_selection(&c,&a,&far,Some(true),&lib),
       DownKickSelection::Unresolved);
+   if let Some(group)=source_live_mixed_joint_maxima(&c,&a,&far,Some(true),&lib){
+    if matches!(group.as_slice(),[((_,SourceJointAttack::Down(DownKickCandidate::Sweep)),_)]){
+     assert_eq!(selected,Move::Sweep);
+    }else{assert_ne!(selected,Move::Sweep);}
+   }else{assert_ne!(selected,Move::Sweep);}
    c.native_advanced_events.push(second);
    let second_choice=player_control_action(&mut c,&a,Some(&far),Some(true),&lib);
    assert_eq!(source_live_down_kick_selection(&c,&a,&far,Some(true),&lib),
