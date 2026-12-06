@@ -3994,9 +3994,19 @@ pub(crate) fn axe_kick_shifted_window(a:&Actor,lib:&Library,first:usize)->Option
  w.first=shifted as _;
  Some(w)
 }
-/// Map an equipped attack's authored frame into the existing Window coordinates.
+/// Only explicitly mapped ordinary or equipped attacks share this clock.
+fn source_mapped_shift_action(a:&Actor)->bool{
+ if a.weapon.armed(){
+  matches!(a.anim.action,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)
+ }else{
+  matches!(a.anim.action,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|
+   Move::HighKick|Move::HighKneeUp|Move::Kick|Move::BackKick|Move::ReverseJumpKick|Move::ShortJumpKick|
+   Move::JumpKick|Move::DodgeReverseKick|Move::DodgeKick)
+ }
+}
+/// Map an authored ordinary or equipped frame into existing Window coordinates.
 pub(crate) fn weapon_shifted_window(a:&Actor,lib:&Library,first:usize)->Option<Window>{
- if !a.weapon.armed()||!matches!(a.anim.action,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super){return None}
+ if !source_mapped_shift_action(a){return None}
  let mut w=source_base_window(a,lib)?;
  let spec=crate::original_regular_transition::spec(crate::physics::source_move(a)?,a.clip())?;
  let delta=i64::try_from(first).ok()?.checked_sub(i64::try_from(spec.first).ok()?)?;
@@ -4006,7 +4016,7 @@ pub(crate) fn weapon_shifted_window(a:&Actor,lib:&Library,first:usize)->Option<W
  Some(w)
 }
 pub(crate) fn weapon_clock_entry(a:&Actor,lib:&Library)->Option<usize>{
- if !a.weapon.armed()||!matches!(a.anim.action,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super){return None}
+ if !source_mapped_shift_action(a){return None}
  let spec=crate::original_regular_transition::spec(crate::physics::source_move(a)?,a.clip())?;
  let base=source_base_window(a,lib)?;
  let clock=a.anim.source_clock()?;
@@ -5760,13 +5770,6 @@ fn source_live_ordinary_attack_at(c:&mut Controls,a:&Actor,lib:&Library,i:usize,
  if a.weapon.armed()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
   physics::recovering(a)||a.reaction.is_some()||c.grab||c.magic||c.ranged||
   c.super_attack||c.wall_tap.is_some()||(c.double&&c.native_punch_sequence.is_none())||action==Move::Idle{return None}
- let entry=if action==Move::AxeKick{
-  source_axe_entry_for_order(a,lib,b,round,Some(order))?
- }else{
-  if !source_unshifted_attack_entry_allowed(a,action)||
-   (!a.anim.action.free()&&!source_ordinary_interruptible(a,action,lib)){return None}
-  None
- };
  let (event,_,_)=c.native_weapon_priority_candidates.get(i)?;
  let (name,_)=source_ordinary_attack_names(event.key).iter().find_map(|&(m,name)|
   (m==action&&source_weapon_template_table().moves.get(name)
@@ -5774,14 +5777,44 @@ fn source_live_ordinary_attack_at(c:&mut Controls,a:&Actor,lib:&Library,i:usize,
  let row=source_weapon_template_table().moves.get(name)?.iter().find(|row|row.order==order)?;
  let filename=row.attrs.as_ref()?.get("FileName")?;
  let clip=filename.strip_suffix(".bytes")?;
- let mut actor=a.clone();actor.anim.set(action);
+ let mut actor=a.clone();
+ if action==a.anim.action{actor.anim.set(Move::Idle);}
+ actor.anim.set(action);
  if actor.clip()!=clip||!lib.db.clips.contains_key(clip)||
   crate::original_regular_transition::spec(name,clip).is_none()||
   physics::source_move(&actor)!=Some(name)||physics::attacks(&actor).is_empty()||
   crate::combat_timing::window(&actor,lib).is_none()||
   !crate::combat_timing::may_change_free_move(a,action){return None}
+ let entry=if action==Move::AxeKick{
+  source_axe_entry_for_order(a,lib,b,round,Some(order))?
+ }else{
+  source_ordinary_entry_for_order(a,&mut actor,lib,name,clip,b,round,order)?
+ };
  c.native_selected_attack_entry=Some((action,entry));
  Some(action)
+}
+/// Read the exact selected ordinary row, including authored FirstFrame or
+/// FrameShift. Keep the previous nonattack-to-punch restriction unless
+/// an explicit transition proves admission.
+fn source_ordinary_entry_for_order(a:&Actor,target:&mut Actor,lib:&Library,name:&str,clip:&str,b:Option<&Actor>,round:Option<bool>,order:usize)->Option<Option<crate::combat_timing::Window>>{
+ let desired=target.anim.action;
+ let state=physics::source_live_local_animation(a);
+ let locks=state.as_ref().map(|state|(state.uninterrupt,state.semi_uninterrupt,state.tags.contains(&"Physical")));
+ let entry=source_weapon_transition_entry_for_order(source_weapon_template_table(),a,name,clip,b,round,Some(lib),Some(order))?;
+ let repeated=desired==a.anim.action;
+ if !source_weapon_entry_allowed(a.anim.action.free(),repeated,locks,entry.is_some()){return None}
+ let Some(entry)=entry else{
+  if !a.anim.action.free()&&!a.anim.action.attack()&&desired.ordinary_kick_name().is_none(){return None}
+  return Some(None)
+ };
+ let old=if entry.relative{Some(physics::axe_kick_shift_source_frame(a)?)}else{None};
+ let spec=crate::original_regular_transition::spec(name,clip)?;
+ let end=if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end};
+ let resolved=entry.resolve_frame(old,i32::try_from(spec.first).ok()?,i32::try_from(end).ok()?)?;
+ let shifted=spec.with_transition_entry(clip,resolved.raw,resolved.stored)?;
+ let w=crate::combat_timing::weapon_shifted_window(target,lib,shifted.first)?;
+ target.anim.begin_source(w);
+ physics::weapon_shift_ready(target,lib).then_some(Some(w))
 }
 fn source_live_mapped_weapon_action(c:&mut Controls,a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>)->Option<Move>{
  if !a.weapon.armed()||a.hp<=0.||a.status.stun!=0||
@@ -8718,6 +8751,20 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   a.anim.set(Move::Punch);
   assert!(!source_unshifted_attack_entry_allowed(&a,Move::Punch));
+ }
+ #[test]fn repeated_ordinary_entry_cannot_restart_without_authored_window(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  for action in [Move::Punch,Move::HighKick,Move::JumpKick]{
+   a.anim.set(Move::Idle);
+   a.anim.set(action);
+   a.anim.tick=9;
+   a.anim.hit_mask=1;
+   assert!(!source_unshifted_attack_entry_allowed(&a,action));
+   source_start_armed_entry(&mut a,action,None);
+   assert_eq!(a.anim.action,action);
+   assert_eq!(a.anim.tick,9);
+   assert_eq!(a.anim.hit_mask,1);
+  }
  }
  #[test]fn repeated_weapon_entry_cannot_restart_without_authored_window(){
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
