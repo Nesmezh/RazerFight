@@ -2056,6 +2056,11 @@ impl Controls{
   self.native_fight_start_sent=applied;
   applied
  }
+ /// Unresolved modes retain their existing port behavior. A resolved
+ /// disabled actor may not bypass the gate via legacy held flags.
+ pub(crate) fn native_physical_commands_allowed(&self)->bool{
+  self.native_input_gate.map_or(true,|gate|gate.enabled())
+ }
  pub(crate) fn reset_native_actor_input_flag(&mut self)->bool{
   let Some(gate)=self.native_input_gate.as_mut()else{return false};
   gate.reset_actor_flag();
@@ -2134,6 +2139,21 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn resolved_gate_blocks_legacy_command_admission_without_resetting_records(){
+  let mut c=Controls::default();
+  assert!(c.native_physical_commands_allowed());
+  c.initialize_native_actor_input();
+  assert!(!c.native_physical_commands_allowed());
+  assert!(c.begin_native_fight_capture());
+  assert!(c.native_physical_commands_allowed());
+  let first=c.stick_signals.begin(Right);
+  assert_eq!(feed_live_stick_history(&mut c,first).len(),1);
+  c.right=true;c.punch=true;
+  assert!(c.reset_native_actor_input_flag());
+  assert!(!c.native_physical_commands_allowed());
+  assert!(c.stick_history.is_pressed(3));
+  assert!(c.right&&c.punch);
+ }
  #[test]fn fight_capture_boundary_broadcasts_once_and_preserves_a_later_stop(){
   use crate::original_key_buffer::NativePhysicalEnableRoute::*;
   let mut c=Controls::default();
@@ -3533,6 +3553,9 @@ fn source_live_down_kick_selection(c:&Controls,a:&Actor,b:&Actor,round:Option<bo
 fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library)->Move{
  // Normal combat reaches this point after the VS/intro/result gates.
  // Home's native RoundStage mapping remains unverified (None).
+ // Gate new player commands before either native candidates or the old
+ // held-button fallback. Existing animation/physics continue separately.
+ if !c.native_physical_commands_allowed(){return Move::Idle}
  // Preserve each event's candidate set separately, including unresolved
  // context, instead of selecting among incomplete competing move families.
  refresh_player_advanced_candidates(c,a,b,round_is_fight);
