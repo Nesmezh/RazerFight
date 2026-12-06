@@ -5898,7 +5898,7 @@ fn source_armed_entry(a:&Actor,desired:Move,lib:&Library)->Option<Option<crate::
  source_armed_entry_with_context(a,desired,lib,None,None)
 }
 fn source_armed_entry_with_context(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>)->Option<Option<crate::combat_timing::Window>>{
- source_armed_entry_for_order(a,desired,lib,b,round,None,false)
+ source_armed_entry_for_order(a,desired,lib,b,round,None,false,false)
 }
 fn source_weapon_transition_action(desired:Move)->bool{
  matches!(desired,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)
@@ -5928,13 +5928,30 @@ fn source_unshifted_attack_entry_allowed(a:&Actor,desired:Move)->bool{
 fn source_selected_weapon_regular_repeat(selected:bool,regular:bool,repeated:bool,locks:Option<(bool,bool,bool)>)->bool{
  selected&&regular&&repeated&&locks==Some((false,false,false))
 }
+/// A regular semi-interval chain needs an explicit local interval
+/// predicate in the fully admitted original Conditions. A row that
+/// never considers SemiUninterrupt does not prove a chain exception.
+/// Only traverse the Boolean nodes understood by the condition reader.
+fn source_condition_has_local_semi(node:&WeaponXmlNode)->bool{
+ match node.tag.as_str(){
+  "Conditions"|"Operator"=>node.children.iter().any(source_condition_has_local_semi),
+  "CurrentInterval"=>node.children.is_empty()&&
+   node.attrs.get("Name").map(String::as_str)==Some("SemiUninterrupt")&&
+   matches!(node.attrs.get("Player").map(String::as_str),None|Some("Me"))&&
+   node.attrs.keys().all(|k|matches!(k.as_str(),"Name"|"Player"|"Not")),
+  _=>false,
+ }
+}
+fn source_selected_weapon_regular_chain(selected:bool,regular:bool,repeated:bool,local_semi:bool,locks:Option<(bool,bool,bool)>)->bool{
+ selected&&regular&&!repeated&&local_semi&&locks==Some((false,true,false))
+}
 fn source_selected_animated_probe(probe:&SourceWeaponTemplateProbe,order:usize)->bool{
  probe.direct_order==order&&probe.no_animation==Some(false)&&probe.priority.is_some()&&
  probe.registration_admission==Some(true)&&probe.registration_event_membership==Some(true)&&
  probe.merged_conditions==Some(true)&&probe.merged_key_event==Some(true)&&
  probe.merged_blocks.is_some()&&probe.unresolved_templates.is_empty()
 }
-fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>,order:Option<usize>,selected:bool)->Option<Option<crate::combat_timing::Window>>{
+fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>,order:Option<usize>,selected:bool,local_semi:bool)->Option<Option<crate::combat_timing::Window>>{
  if !a.weapon.armed()||!(a.anim.action.attack()||a.anim.action.free())||
   !source_weapon_transition_action(desired)||
   a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return None}
@@ -5957,9 +5974,11 @@ fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Act
  // An exact selected regular declaration has already passed its
  // merged Conditions, Keys, registration and event membership.
  // Use its normal first frame rather than inventing a FrameShift.
- if entry.is_none()&&source_selected_weapon_regular_repeat(
-  selected&&order.is_some()&&round==Some(true)&&b.is_some(),
-  source_ordinary_regular_target(source_weapon_template_table(),&name,clip),repeated,locks){
+ let verified=selected&&order.is_some()&&round==Some(true)&&b.is_some();
+ let regular=source_ordinary_regular_target(source_weapon_template_table(),&name,clip);
+ let same_source=repeated||state.as_ref().is_some_and(|state|state.name==name.as_str());
+ if entry.is_none()&&(source_selected_weapon_regular_repeat(verified,regular,repeated,locks)||
+  source_selected_weapon_regular_chain(verified,regular,same_source,local_semi,locks)){
   let w=crate::combat_timing::window(&target,lib)?;
   target.anim.begin_source(w);
   return physics::weapon_shift_ready(&target,lib).then_some(Some(w))
@@ -5999,15 +6018,18 @@ fn source_live_mapped_weapon_action_at(c:&mut Controls,a:&Actor,lib:&Library,i:u
  let name=source_weapon_motion_name(a,action)?;
  let declared=source_weapon_template_table().moves.get(&name)?.iter().any(|r|r.order==order);
  if !declared||!rows.iter().any(|(m,_,probes)|*m==action&&probes.as_ref().is_some_and(|p|p.iter().any(|r|r.direct_order==order))){return None}
- let selected=event.kind==crate::original_key_buffer::KeyEventKind::Pressed&&matches!(event.key,9|10)&&
-  rows.iter().any(|(m,_,probes)|*m==action&&probes.as_ref().is_some_and(|p|
-   p.iter().any(|r|source_selected_animated_probe(r,order))));
+ let proof=rows.iter().filter(|(m,_,_)|*m==action)
+  .filter_map(|(_,_,probes)|probes.as_ref()).flatten()
+  .find(|r|source_selected_animated_probe(r,order));
+ let selected=event.kind==crate::original_key_buffer::KeyEventKind::Pressed&&matches!(event.key,9|10)&&proof.is_some();
+ let local_semi=proof.and_then(|r|r.merged_blocks.as_ref()).is_some_and(|blocks|
+  blocks.conditions.iter().any(source_condition_has_local_semi));
  if !crate::combat_timing::may_change_free_move(a,action){return None}
  crate::equipment::motion(a,action)?;
  // Resolve after the exact declaration wins. An outer Some preserves a
  // verified unshifted entry as well as a shifted one; None means no handoff.
  let entry=if source_weapon_transition_action(action)||!a.anim.action.free(){
-  source_armed_entry_for_order(a,action,lib,b,round,Some(order),selected)?
+  source_armed_entry_for_order(a,action,lib,b,round,Some(order),selected,local_semi)?
  }else{None};
  c.native_selected_attack_entry=Some((action,entry));
  Some(action)
@@ -9193,6 +9215,34 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     }
    }
   }
+ }
+ #[test]fn selected_weapon_semi_chain_requires_distinct_identity_and_original_interval(){
+  for selected in [false,true]{
+   for regular in [false,true]{
+    for repeated in [false,true]{
+     for local_semi in [false,true]{
+      for uninterrupt in [false,true]{
+       for semi in [false,true]{
+        for physical in [false,true]{
+         assert_eq!(source_selected_weapon_regular_chain(selected,regular,repeated,local_semi,Some((uninterrupt,semi,physical))),
+          selected&&regular&&!repeated&&local_semi&&!uninterrupt&&semi&&!physical);
+        }
+       }
+      }
+      assert!(!source_selected_weapon_regular_chain(selected,regular,repeated,local_semi,None));
+     }
+    }
+   }
+  }
+  let node=|value:serde_json::Value|serde_json::from_value::<WeaponXmlNode>(value).unwrap();
+  let local=serde_json::json!({"tag":"CurrentInterval","attrs":{"Name":"SemiUninterrupt","Not":"1"},"children":[]});
+  let enemy=serde_json::json!({"tag":"CurrentInterval","attrs":{"Name":"SemiUninterrupt","Player":"Enemy"},"children":[]});
+  let unrelated=serde_json::json!({"tag":"CurrentInterval","attrs":{"Name":"Uninterrupt"},"children":[]});
+  assert!(source_condition_has_local_semi(&node(local.clone())));
+  assert!(!source_condition_has_local_semi(&node(enemy.clone())));
+  assert!(!source_condition_has_local_semi(&node(unrelated.clone())));
+  assert!(source_condition_has_local_semi(&node(serde_json::json!({"tag":"Operator","attrs":{"Type":"Or"},"children":[unrelated,local]}))));
+  assert!(!source_condition_has_local_semi(&node(serde_json::json!({"tag":"Conditions","attrs":{},"children":[enemy]}))));
  }
  #[test]fn selected_weapon_regular_repeat_requires_exact_admission_and_unlocked_state(){
   for selected in [false,true]{

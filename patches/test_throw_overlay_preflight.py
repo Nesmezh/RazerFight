@@ -305,10 +305,13 @@ assert perk_entry.index("c.native_selected_attack_entry=Some((action,entry));")<
 assert "held perk input retained a stale transition" in projected
 assert projected.count("c.native_selected_attack_entry=Some((Move::DoubleSweep,entry));")==1
 assert projected.count("c.native_selected_attack_entry=None;")==2
-assert projected.count("source_armed_entry_for_order(a,action,lib,b,round,Some(order),selected)?")==1
-assert projected.count("source_armed_entry_for_order(a,desired,lib,b,round,None,false)")==1
+assert projected.count("source_armed_entry_for_order(a,action,lib,b,round,Some(order),selected,local_semi)?")==1
+assert projected.count("source_armed_entry_for_order(a,desired,lib,b,round,None,false,false)")==1
+assert projected.count("fn selected_weapon_semi_chain_requires_distinct_identity_and_original_interval()")==1
+assert "source_selected_weapon_regular_chain(verified,regular,same_source,local_semi,locks)" in projected
+assert "blocks.conditions.iter().any(source_condition_has_local_semi)" in projected
 assert projected.count("fn selected_weapon_regular_repeat_requires_exact_admission_and_unlocked_state()")==1
-assert "p.iter().any(|r|source_selected_animated_probe(r,order))" in projected
+assert ".find(|r|source_selected_animated_probe(r,order))" in projected
 assert "selected&&order.is_some()&&round==Some(true)&&b.is_some()" in projected
 assert "let entry=if source_weapon_transition_action(action)||!a.anim.action.free(){" in projected
 assert "if !source_weapon_entry_allowed(a.anim.action.free(),repeated,locks,entry.is_some()){return None}" in projected
