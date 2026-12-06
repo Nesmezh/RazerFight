@@ -5145,9 +5145,23 @@ fn source_weapon_transition_entry(table:&WeaponTemplateTable,a:&Actor,name:&str,
  source_weapon_transition_entry_with_context(table,a,name,clip,None,None,None)
 }
 fn source_weapon_transition_entry_with_context(table:&WeaponTemplateTable,a:&Actor,name:&str,clip:&str,b:Option<&Actor>,round:Option<bool>,lib:Option<&Library>)->Option<Option<crate::original_training_descriptors::SourceTransitionEntry>>{
- if source_ordinary_regular_target(table,name,clip){return Some(None)}
- let [row]=table.moves.get(name)?.as_slice()else{return None};
+ source_weapon_transition_entry_for_order(table,a,name,clip,b,round,lib,None)
+}
+/// Use the exact winning direct declaration when the physical selector
+/// already established its identity. Name-only diagnostics stay strict.
+fn source_weapon_transition_entry_for_order(table:&WeaponTemplateTable,a:&Actor,name:&str,clip:&str,b:Option<&Actor>,round:Option<bool>,lib:Option<&Library>,order:Option<usize>)->Option<Option<crate::original_training_descriptors::SourceTransitionEntry>>{
+ let rows=table.moves.get(name)?;
+ let row=if let Some(order)=order{
+  let mut matches=rows.iter().filter(|row|row.order==order);
+  let row=matches.next()?;
+  if matches.next().is_some(){return None}
+  row
+ }else{
+  let [row]=rows.as_slice()else{return None};
+  row
+ };
  if row.attrs.as_ref()?.get("FileName")?.strip_suffix(".bytes")?!=clip{return None}
+ if source_ordinary_regular_target(table,name,clip){return Some(None)}
  let nodes=row.transitions.as_ref()?;
  let tags=row.child_tags.as_ref()?;
  if tags.iter().filter(|tag|matches!(tag.as_str(),"Transitions"|"Transition")).count()!=nodes.len(){return None}
@@ -5596,6 +5610,9 @@ fn source_armed_entry(a:&Actor,desired:Move,lib:&Library)->Option<Option<crate::
  source_armed_entry_with_context(a,desired,lib,None,None)
 }
 fn source_armed_entry_with_context(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>)->Option<Option<crate::combat_timing::Window>>{
+ source_armed_entry_for_order(a,desired,lib,b,round,None)
+}
+fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>,order:Option<usize>)->Option<Option<crate::combat_timing::Window>>{
  if !a.weapon.armed()||!a.anim.action.attack()||
   !matches!(desired,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)||
   a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return None}
@@ -5613,7 +5630,7 @@ fn source_armed_entry_with_context(a:&Actor,desired:Move,lib:&Library,b:Option<&
  if !lib.db.clips.contains_key(clip)||physics::source_move(&target)!=Some(name.as_str())||
   physics::attacks(&target).is_empty()||crate::combat_timing::window(&target,lib).is_none(){return None}
  let spec=crate::original_regular_transition::spec(&name,clip)?;
- let entry=source_weapon_transition_entry_with_context(source_weapon_template_table(),a,&name,clip,b,round,Some(lib))?;
+ let entry=source_weapon_transition_entry_for_order(source_weapon_template_table(),a,&name,clip,b,round,Some(lib),order)?;
  // A same-action restart requires explicit authored evidence. A plain
  // unlocked tail does not itself prove that this attack can restart.
  let Some(entry)=entry else{return (!repeated&&!state.semi_uninterrupt).then_some(None)};
@@ -5654,7 +5671,7 @@ fn source_live_mapped_weapon_action_at(c:&mut Controls,a:&Actor,lib:&Library,i:u
  crate::equipment::motion(a,action)?;
  // Resolve after the exact declaration wins. An outer Some preserves a
  // verified unshifted entry as well as a shifted one; None means no handoff.
- let entry=if !a.anim.action.free(){source_armed_entry_with_context(a,action,lib,b,round)?}else{None};
+ let entry=if !a.anim.action.free(){source_armed_entry_for_order(a,action,lib,b,round,Some(order))?}else{None};
  c.native_selected_attack_entry=Some((action,entry));
  Some(action)
 }
@@ -7066,6 +7083,23 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   transitions.insert(0,WeaponXmlNode{tag:"Transition".into(),attrs:[("FrameShift".into(),"-3".into())].into_iter().collect(),children:vec![]});
   assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(Some(-3)));
  }
+ #[test]fn selected_transition_order_disambiguates_same_name_rows(){
+  use crate::original_training_descriptors::SourceTransitionEntry;
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let row=|order:usize,shift:&str|serde_json::json!({"order":order,"name":"Test","templates":[],"attrs":{"FileName":"test.bytes"},"child_tags":["Transitions"],"blocks":[],"transitions":[
+   {"tag":"Transitions","attrs":{},"children":[{"tag":"Transition","attrs":{"FrameShift":shift},"children":[]}]}
+  ]});
+  let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({"moves":{"Test":[row(7,"2"),row(9,"-1")]},"templates":{}})).unwrap();
+  assert_eq!(source_weapon_transition_entry(&table,&a,"Test","test"),None);
+  for (order,frame) in [(7,2),(9,-1)]{
+   assert_eq!(source_weapon_transition_entry_for_order(&table,&a,"Test","test",None,None,None,Some(order)),
+    Some(Some(SourceTransitionEntry{relative:true,frame})));
+  }
+  assert_eq!(source_weapon_transition_entry_for_order(&table,&a,"Test","test",None,None,None,Some(8)),None);
+  assert_eq!(source_weapon_transition_entry_for_order(&table,&a,"Test","wrong",None,None,None,Some(7)),None);
+  table.moves.get_mut("Test").unwrap()[1].order=7;
+  assert_eq!(source_weapon_transition_entry_for_order(&table,&a,"Test","test",None,None,None,Some(7)),None);
+ }
  #[test]fn native_transition_reader_uses_root_child_not_template_list(){
   let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
@@ -7658,7 +7692,8 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     let mut chains=std::collections::BTreeSet::new();
     let mut semi_chains=std::collections::BTreeSet::new();
     let mut repeated_chains=std::collections::BTreeSet::new();
-    let mut sequential_checked=false;
+    let mut sequence_seeds=std::collections::BTreeSet::new();
+    let mut longest_sequence=0usize;
     let mut locked=0usize;
     // Cache clip metadata once per equipped actor. A repeated lock state
     // can still change shift eligibility at the first/last legal frame.
@@ -7730,20 +7765,36 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
           assert!(controls.native_selected_attack_entry.is_none(),"held input retained stale transition");
           // Continue the same live actor and physical key history for a
           // bounded sequence. A held key or release cannot draw again.
-          // Keep the expensive integration bounded to one probe per weapon/facing.
-          if !sequential_checked{
+          // Try at most three distinct initial links per weapon/facing.
+          if longest_sequence<5&&sequence_seeds.len()<3&&sequence_seeds.insert((format!("{seed:?}"),format!("{selected:?}"))){
            let mut next=Controls::default();
            let mut next_history=NativeKeyHistory::default();
            let mut sequence=vec![seed,selected];
            let mut sequence_rng=NativeUnityIntRng::from_state([1,2,3,4]);
-           for _ in 0..32{
+           let mut held_direction=None;
+           for tick in 0..120{
             let previous=probe.anim.action;
             if !previous.attack()||sequence.len()>=5{break}
             animate(&mut probe,Move::Idle,&lib);
             physics::prepare_event_step(&mut probe,&lib);
             physics::advance(&mut probe,true,&lib);physics::capture(&mut probe,&lib);
             if probe.anim.action!=previous{break}
-            if physics::source_live_local_animation(&probe).is_none(){continue}
+            let _=next_history.advance();
+            let Some(local)=physics::source_live_local_animation(&probe)else{continue};
+            if local.uninterrupt||local.tags.contains(&"Physical"){continue}
+            // Cycle the actual relative direction keys, not only a
+            // neutral double-tap. Time the history on each fixed tick.
+            let direction=(tick%9) as u8;
+            let key=(direction!=0).then(||snapshot_direction(direction,sign<0.));
+            if key!=held_direction{
+             if let Some(old)=held_direction{
+              if let Some(event)=next_history.release_event(old){next.native_advanced_events.push(event);}
+             }
+             if let Some(key)=key{
+              if let Some(event)=next_history.press_event(key){next.native_advanced_events.push(event);}
+             }
+             held_direction=key;
+            }
             let Some(event)=next_history.press_event(9)else{break};
             next.native_advanced_events.push(event);next.punch=true;
             let mut draws=0;
@@ -7777,7 +7828,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
             assert!(next.native_selected_attack_entry.is_none(),"release sequence retained transition");
             assert_eq!(sequence_rng.state(),after,"release sequence changed RNG");
            }
-           sequential_checked=true;
+           longest_sequence=longest_sequence.max(sequence.len());
            println!("RF_ARMED_SEQUENCE {weapon} facing={sign} moves={sequence:?}");
           }
          }
@@ -7804,6 +7855,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
        "missing original axe transition {from} -> {to} facing {sign}");
      }
     }
+    println!("RF_ARMED_SEQUENCE_MAX {weapon} facing={sign} longest={longest_sequence} attempts={}",sequence_seeds.len());
     println!("RF_ARMED_CHAIN_COVERAGE weapon={weapon} facing={sign} locked={locked} chains={chains:?} semi_chains={semi_chains:?} repeated={repeated_chains:?}");
    }
   }

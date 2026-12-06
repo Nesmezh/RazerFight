@@ -170,7 +170,9 @@ assert projected.count("fn transition_context_preserves_unknown_enemy_and_round_
 assert projected.count("c.native_selected_attack_entry=Some((action,entry));")==2
 assert projected.count("c.native_selected_attack_entry=Some((Move::DoubleSweep,entry));")==1
 assert projected.count("c.native_selected_attack_entry=None;")==2
-assert projected.count("source_armed_entry_with_context(a,action,lib,b,round)?")==1
+assert projected.count("source_armed_entry_for_order(a,action,lib,b,round,Some(order))?")==1
+assert projected.count("fn selected_transition_order_disambiguates_same_name_rows()")==1
+assert projected.count("RF_ARMED_SEQUENCE_MAX")==1
 assert projected.count("Some(source_double_sweep_early_window(a,lib)?)")==1
 assert projected.count("held input retained stale transition")==1
 assert "pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>" in source
@@ -194,7 +196,7 @@ wall_probe=wall("let desired=crate::equipment::resolve(a,desired);\n"
     "}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}\n"
     "let ab=combat::detect(a,b);\nlet ba=combat::detect(b,a);")
 assert wall_probe.count("source_start_armed_entry(a,desired,entry);")==1
-for reevaluation in ("source_armed_entry_with_context(", "source_axe_entry(", "source_double_sweep_early_window(", "source_ordinary_interruptible(", "source_double_sweep_interruptible("):
+for reevaluation in ("source_armed_entry_for_order(", "source_armed_entry_with_context(", "source_axe_entry(", "source_double_sweep_early_window(", "source_ordinary_interruptible(", "source_double_sweep_interruptible("):
     assert reevaluation not in wall_probe, reevaluation
 assert "selected_entry.filter(|(action,_)|ordinary_selected&&*action==desired)" in wall_probe
 print("RF_SELECTED_ACTION_HANDOFF_PREFLIGHT_PASS")
