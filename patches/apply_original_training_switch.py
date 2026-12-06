@@ -5741,7 +5741,7 @@ fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library,selected:Optio
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
     crate::boss191::titan(a)||c.super_attack||c.grab||c.magic||c.ranged||
     c.wall_tap.is_some()||(c.double&&(selected.is_none()||c.native_punch_sequence.is_none())){return None}
- let joint=source_joint_attack_maxima(c,a.facing as i32);
+ let joint=if selected.is_none(){source_joint_attack_maxima(c,a.facing as i32)}else{None};
  let (event,winner)=if let Some((i,winner))=selected{
   (&c.native_advanced_candidates.get(i)?.0,winner)
  }else if let Some(maxima)=joint.as_ref(){
@@ -5963,6 +5963,15 @@ fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_
  }
  action.unwrap_or(Move::Idle)
 }
+/// Choose once from the already resolved, deduplicated animated maximum.
+fn source_choose_resolved_attack(group:&[((usize,SourceJointAttack),i32)],
+ range:Option<&mut dyn FnMut(i32,i32)->Option<i32>>)->Option<(usize,SourceJointAttack)>{
+ if let Some(range)=range{
+  return crate::original_key_buffer::native_dispatch_partition_maxima(group,&[],range,|_|None).flatten()
+ }
+ let [(winner,_)]=group else{return None};
+ Some(*winner)
+}
 fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library)->Move{
  let mut range=crate::original_key_buffer::native_unity_integer_range;
  // Initialize once on the real combat path, not in isolated host tests.
@@ -5991,34 +6000,13 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
  let live=b.is_some()&&round_is_fight==Some(true);
  // Resolve and consume the physical batch once, including rejected
  // or lower-priority contenders. Never run the ownership pass twice.
- if let Some(range)=range{
-  if let Some(group)=b.and_then(|enemy|source_live_joint_maxima_with_down(c,a,enemy,round_is_fight,lib,false)){
-   source_update_owned_attack_holds(c,a,live,true);
-   // The current mapped subset verifies animated rows only. Enter
-   // the native ordered two-partition draw with an explicitly empty
-   // second list; never draw or execute an unbound NoAnimation row.
-   let Some(Some((i,winner)))=crate::original_key_buffer::native_dispatch_partition_maxima(&group,&[],range,|_|None)
-    else{return Move::Idle};
-   return source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner);
-  }
- }
- let mixed=b.and_then(|enemy|source_live_mixed_joint_maxima(c,a,enemy,round_is_fight,lib));
- source_update_owned_attack_holds(c,a,live,mixed.is_some());
- if let Some(group)=mixed{
-  // Until the engine seed is bound, only a proven unique maximum is
-  // executable. No unrelated RNG or first-member tie shortcut.
-  let [((i,winner),_)]=group.as_slice()else{return Move::Idle};
-  return source_dispatch_joint_winner(c,a,b,round_is_fight,lib,*i,*winner)
- }
- // A resolved non-mixed armed group with a single mapped winner has
- // the same deterministic entry as the existing mixed unique path.
- // No RNG fallback is permitted for a tie or an unknown candidate.
- if live&&a.weapon.armed()&&source_joint_owns_batch(c,a.facing as i32){
-  if let Some(group)=source_joint_attack_maxima(c,a.facing as i32){
-   if let [((i,winner@SourceJointAttack::Mapped(_, _)),_)]=group.as_slice(){
-    return source_dispatch_joint_winner(c,a,b,round_is_fight,lib,*i,*winner)
-   }
-  }
+ let group=b.and_then(|enemy|source_live_joint_maxima_with_down(c,a,enemy,round_is_fight,lib,false));
+ source_update_owned_attack_holds(c,a,live,group.is_some());
+ if let Some(group)=group{
+  // A resolved group owns its result even when empty, tied without RNG,
+  // or rejected by final runtime admission. Never retry a lower family.
+  let Some((i,winner))=source_choose_resolved_attack(&group,range)else{return Move::Idle};
+  return source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner);
  }
  // Preserve the existing isolated no-opponent probe used by the
  // ordinary-entry tests; live combat has an actual opponent and must
@@ -6850,6 +6838,23 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(source_axe_transition_shift(&table,&a),Some(Some(-2)));
   table.moves.get_mut("AxeKick").unwrap()[0].transitions=None;
   assert_eq!(source_axe_transition_shift(&table,&a),None);
+ }
+ #[test]fn resolved_attack_group_draws_once_and_never_chooses_an_unseeded_tie(){
+  use crate::original_key_buffer::AdvancedAttack;
+  let mapped=(0,SourceJointAttack::Mapped(Move::Punch,17));
+  let perk=(1,SourceJointAttack::Perk(AdvancedAttack::ElbowStrike));
+  let group=[(mapped,100),(perk,100)];
+  assert_eq!(source_choose_resolved_attack(&group,None),None);
+  assert_eq!(source_choose_resolved_attack(&group[..1],None),Some(mapped));
+  assert_eq!(source_choose_resolved_attack(&[],None),None);
+  let mut calls=0;
+  let mut pick=|lo,hi|{calls+=1;assert_eq!((lo,hi),(0,2));Some(1)};
+  assert_eq!(source_choose_resolved_attack(&group,Some(&mut pick)),Some(perk));
+  assert_eq!(calls,1);
+  let mut reject=|_:i32,_:i32|None;
+  assert_eq!(source_choose_resolved_attack(&group,Some(&mut reject)),None);
+  let mut empty=|_:i32,_:i32|->Option<i32>{panic!("empty group drew RNG")};
+  assert_eq!(source_choose_resolved_attack(&[],Some(&mut empty)),None);
  }
  #[test]fn native_owned_press_cannot_replay_legacy_attack_on_later_ticks(){
   let mut c=Controls::default();
