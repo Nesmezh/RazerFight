@@ -8002,6 +8002,163 @@ def write_explicit_move_priorities(root):
  target.with_name("original_weapon_template_declarations.json").write_text(json.dumps(table,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
  print("RF_WEAPON_TEMPLATE_DECLARATIONS",sum(map(len,table["templates"].values())),flush=True)
 
+
+# User-supplied LOCATIONS_DOJO archive (dojo_new_params and dojo atlas).
+# Reuse the already downloaded original APK only after byte verification.
+# An optional RF_DOJO_NEW_BUNDLE permits supplying the identical UnityFS
+# bundle separately. Never silently substitute unrelated dojo scenery.
+DOJO_NEW_BUNDLE_SHA="85654fe79c29a5c67f8bbb2b7b151bdd50dfb63a3e9a3f9dddc89f3a03a31e2c"
+DOJO_NEW_XML_SHA="9c00f5727a6c2a55086ef259921605adb2372949b21f1297457f2caff7239fda"
+DOJO_NEW_ATLAS_SHA="0a030222f2a433bbe517b47e112947e4ac305d18c5f00304667f0ec87c162569"
+DOJO_NEW_TEXTURE_OBJECT_SHA="246cd56f479dd1b3248ae857a34b6ce123fe2d8fb8c6b394bbf2ffc2ec135ec7"
+DOJO_NEW_RECTS={
+ "_0001_go_table":(810,1974,422,73),"_0008_lamp_right":(1,1866,109,122),
+ "_0009_lamp_left":(113,1864,109,124),"_0010_Wall":(1,679,1936,512),
+ "_0011_tree_and_light":(1,1498,402,331),"_0012_bridge":(544,1809,557,162),
+ "_0013_temple":(1104,1681,612,247),"_0014_mountains":(406,1456,646,350),
+ "_0015_bg":(1,164,1936,512),"dojo_floor_1":(292,1983,256,64),
+ "dojo_floor_2":(551,1983,256,64),"dojo_punch_bag_holder":(225,1832,316,148),
+ "layer_4":(1055,1194,504,484),"left_wall":(1719,1416,80,512),
+ "pixel_1":(1,2046,1,1),"right_wall":(1802,1416,79,512),
+}
+
+def install_dojo_new_home(root):
+ import hashlib,struct,zipfile,xml.etree.ElementTree as ET
+ from PIL import Image
+ from original_training_models import text_asset
+ def sha(raw):return hashlib.sha256(raw).hexdigest()
+ sys.path.insert(0,str(root/"tools"))
+ from probe import unpack
+ from serial import objects
+ from import_apk import named
+ from import_ui import texture
+ def read(p):return json.loads(p.read_text(encoding="utf-8"))
+ def save(p,data):p.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+ A=root/"assets";D=A/"data"
+ # The two original files already present in GitHub build inputs are
+ # checked by their contents, not by an assumed archive name.
+ def recover(raw):
+  entries=unpack(raw)
+  resources={k.decode().split("/")[-1]:v for k,v in entries if k.endswith((b".resS",b".resource"))}
+  xml=None;atlas=None
+  for cab,serialized in entries:
+   if cab.endswith((b".resS",b".resource")):continue
+   for pid,cl,data in objects(serialized):
+    if cl==49:
+     try:name,payload=text_asset(data)
+     except (ValueError,UnicodeError,struct.error):continue
+     if name=="dojo_new_params" and sha(payload)==DOJO_NEW_XML_SHA:xml=payload
+    elif cl==28 and sha(data)==DOJO_NEW_TEXTURE_OBJECT_SHA:
+     if named(data)[0]!="dojo":continue
+     # The archive's exact Texture2D descriptor pins offset and size.
+     if not any(len(v)>=32505856+4194304 and sha(v[32505856:32505856+4194304])==DOJO_NEW_ATLAS_SHA for v in resources.values()):continue
+     atlas,_=texture(data,resources)
+  if xml is not None and atlas is not None:
+   assert atlas.size==(2048,2048)
+   return xml,atlas.convert("RGBA")
+  return None
+ supplied=os.environ.get("RF_DOJO_NEW_BUNDLE")
+ recovered=None;origin=None
+ if supplied:
+  raw=Path(supplied).read_bytes()
+  assert sha(raw)==DOJO_NEW_BUNDLE_SHA,"Not the user-supplied LOCATIONS_DOJO"
+  recovered=recover(raw);origin="RF_DOJO_NEW_BUNDLE"
+ else:
+  apk=Path(os.environ["RF_ORIGINAL_APK"])
+  if apk.is_dir():
+   choices=sorted(apk.glob("*.apk"));assert len(choices)==1;apk=choices[0]
+  with zipfile.ZipFile(apk) as z:
+   candidates=[n for n in z.namelist() if n.rsplit("/",1)[-1].lower().split(".")[0]=="locations_dojo"]
+   for name in candidates:
+    raw=z.read(name)
+    recovered=recover(raw)
+    if recovered is not None:origin=name;break
+ assert recovered is not None, "Exact dojo_new source absent from original APK; supply the verified LOCATIONS_DOJO bundle via RF_DOJO_NEW_BUNDLE"
+ xml,atlas=recovered
+ source=ET.fromstring(xml)
+ W,H,floor,wall=(float(source.get(k)) for k in ("Width","Height","Floor","Wall"))
+ assert (W,H,floor,wall)==(1960.,560.,80.,80.)
+ viewer=dict(source.find("./Layer/ModelsViewer").attrib)
+ assert (float(viewer["PlayerPositionX"]),float(viewer["EnemyPositionX"]))==(690.,973.)
+ for k,v in list(viewer.items()):viewer[k]=float(v)
+ out=A/"original_dojo_new_home";out.mkdir(exist_ok=True)
+ files={}
+ for name,(x,y,w,h) in DOJO_NEW_RECTS.items():
+  if name=="pixel_1":continue
+  crop=atlas.crop((x,atlas.height-y-h,x+w,atlas.height-y))
+  target=out/(name+".png");crop.save(target)
+  files[name]=str(target.relative_to(A))
+ def rgb(s):
+  v=int(s,16);return [(v>>i&255)/255 for i in (16,8,0)]
+ layers=[];front=False
+ for li,l in enumerate(source.findall("Layer")):
+  if l.get("Type")=="2":front=True;continue
+  assert l.get("Atlas")=="dojo"
+  for ei,e in enumerate(l):
+   if e.tag not in ("Image","SimpleEffect"):continue
+   name=e.get("ClassName");assert name in DOJO_NEW_RECTS
+   x,y,w,h=(float(e.get(k)) for k in ("X","Y","Width","Height"))
+   tint=rgb(e.get("Color","0xffffff"))+[1.]
+   curve=e.find("Transparency")
+   points=[] if curve is None else [[float(p.get(k)) for k in ("Period","Value","Ease")] for p in curve.findall("Point")]
+   if points:tint[3]=points[-1][1]/100.
+   factor=float(l.get("Factor"))
+   layers.append({"name":name,"file":files.get(name),"rect":[(W/2+x-w/2)/W,(H/2+y-h/2)/H,w/W,h/H],
+    "tint":tint,"front":front,"transparency":points,"factor":factor,
+    "source_xml":dict(e.attrib),"source_layer":li,"source_index":ei,
+    "native_layer":{"factor":factor,"scaling":l.get("Scaling")=="1"}})
+ assert len(layers)==26 and sum(not row["front"] for row in layers)==9
+ autumn=read(D/"autumn_dojo_ui.json")
+ # Keep all four recovered leaf emitters, source mesh/texture references,
+ # seeds, particle rates, sizes, lifetimes and independent parallax.
+ leaves=autumn["leaves"];assert len(leaves)==4 and sum(e["count"] for e in leaves)==60
+ assert all((A/e["file"]).is_file() for e in leaves)
+ camera=dict(autumn["camera"]);camera["center_x"]=(viewer["PlayerPositionX"]+viewer["EnemyPositionX"])/2.
+ home={"world":[W,H],"floor":floor,"player_x":viewer["PlayerPositionX"],
+  "viewer":viewer,"color":rgb(source.get("Color")),"layers":layers,"leaves":leaves,"camera":camera}
+ save(D/"dojo_new_home_ui.json",home)
+ # Home only: the separate legacy practice arena and Shop retain their
+ # original resources and previously verified autumn particle simulation.
+ physical=D/"original_physical_arenas.json";bounds=read(physical)
+ bounds["dojo_new_home"]={"width":W,"wall":wall,"floor":floor,"source":"LOCATIONS_DOJO/dojo_new_params.xml","sha256":DOJO_NEW_XML_SHA}
+ save(physical,bounds)
+ p=root/"src/core.rs";rust=p.read_text(encoding="utf-8")
+ rust=rep(rust,'physics::set_physical_arena(a,"autumn");physics::capture(a,lib);','physics::set_physical_arena(a,"dojo_new_home");physics::capture(a,lib);')
+ rust=rep(rust,'crate::original_physical_arena::bounds("autumn").and_then(|bounds|crate::original_training_bag::Bag::new_live','crate::original_physical_arena::bounds("dojo_new_home").and_then(|bounds|crate::original_training_bag::Bag::new_live')
+ p.write_text(rust,encoding="utf-8")
+ p=root/"src/original_dojo.rs";rust=p.read_text(encoding="utf-8")
+ old='fn data()->&\'static Dojo{static D:OnceLock<Dojo>=OnceLock::new();D.get_or_init(||serde_json::from_str(include_str!("../assets/data/autumn_dojo_ui.json")).expect("source autumn dojo"))}'
+ new=old.replace("autumn_dojo_ui.json","dojo_new_home_ui.json").replace("source autumn dojo","source dojo_new home")
+ rust=rep(rust,old,new)
+ # Draw leaves in the interior, after the wall/lamp scenery and before
+ # the actor and foreground. The ordering keys are independent of the
+ # original emitter IDs consumed by the fixed-tick particle sampler.
+ rust=rep(rust,'order.extend(d.leaves.iter().map(|e|(e.layer,e.index,None,Some(e))));',
+  'order.extend(d.leaves.iter().map(|e|(6,2+e.layer*2+e.index,None,Some(e))));')
+ rust=rep(rust,'assert_eq!(d.layers.len(),16);assert_eq!(shop_data().layers.len(),18);',
+  'assert_eq!(d.layers.len(),26);assert_eq!(shop_data().layers.len(),18);')
+ rust=rep(rust,'assert_eq!(d.world,[1936.,512.]);assert_eq!(d.floor,80.);assert_eq!(d.player_x,868.);',
+  'assert_eq!(d.world,[1960.,560.]);assert_eq!(d.floor,80.);assert_eq!(d.player_x,690.);')
+ rust=rep(rust,'p.factor==0.1&&!p.scaling','p.factor==0.4&&p.scaling')
+ rust=rep(rust,'p.factor==0.4&&!p.scaling','p.factor==0.5&&p.scaling')
+ rust=rep(rust,'p.factor==1.&&p.scaling)));\n  assert!(shop_data()','p.factor==0.65&&p.scaling)));\n  assert!(shop_data()')
+ # Existing Home depth proxies describe old autumn wall geometry, not
+ # dojo_new. Keep visible normal leaves; never apply stale occlusion.
+ rust+='\n#[cfg(test)]mod dojo_new_home_tests{\n use super::*;\n #[test]fn selected_home_keeps_original_leaf_emitters_and_new_bounds(){\n let d=data();assert_eq!(d.world,[1960.,560.]);assert_eq!(d.player_x,690.);assert_eq!(d.viewer.enemy_x,973.);\n assert_eq!(crate::original_physical_arena::bounds("dojo_new_home"),Some([-900.,900.]));\n assert_eq!(home_spawn_x(),-290.);assert_eq!(home_bag_spawn_x(),-7.);\n assert_eq!(d.leaves.len(),4);assert_eq!(d.leaves.iter().map(|e|e.count).sum::<usize>(),60);\n assert!(d.layers.iter().filter(|l|l.front).count()==17);\n assert!(shop_data().leaves.is_empty());\n }\n}\n'
+ p.write_text(rust,encoding="utf-8")
+ p=root/"src/autumn_leaf_depth.rs";rust=p.read_text(encoding="utf-8")
+ anchor='if !caps.supports(size,1,false)||(!quality.soft_requested()&&!source.experimental_home_depth_enabled){*frame=HomeDepthFrame::default();return;}'
+ assert rust.count(anchor)==1
+ # The old Home proxy is deliberately not reused with different art.
+ # Do not change global quality flags or the independent practice path.
+ rust=rust.replace(anchor,'if include_str!("../assets/data/dojo_new_home_ui.json").len()>0||!caps.supports(size,1,false)||(!quality.soft_requested()&&!source.experimental_home_depth_enabled){*frame=HomeDepthFrame::default();return;}')
+ p.write_text(rust,encoding="utf-8")
+ save(root/"analysis/dojo_new_home_source.json",{"source":origin,"xml_sha256":DOJO_NEW_XML_SHA,
+  "atlas_sha256":DOJO_NEW_ATLAS_SHA,"sprite_rects":DOJO_NEW_RECTS,"world":[W,H],"floor":floor,"wall":wall,
+  "leaf_emitters":leaves,"home_only":True,"shop_unchanged":True,
+  "depth_policy":"old autumn Home depth proxy disabled; normal original leaves retained"})
+ print("RF_DOJO_NEW_HOME: 26 source art objects, 4 unchanged leaf emitters, original wall/floor/viewer",flush=True)
+
 def clear_consumed_double(source):
  return rep(source,"if previous_sequence.is_some(){c.double=false;}","if previous_sequence.is_some(){c.double = false;}").replace("c.double=false;","c.double=false;c.native_punch_sequence=None;")
 
@@ -8072,6 +8229,7 @@ def apply(root):
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
+ install_dojo_new_home(root)
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
 def preflight():
  # Exercise the actual final Rust rewrite, not a separately maintained model.
