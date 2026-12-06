@@ -4087,7 +4087,12 @@ fn weapon_declaration_probe(row:&WeaponXmlDeclaration,event:&crate::original_key
 /// Evaluate a declaration's own predicates only. A missing Locks block
 /// adds no local restriction; absent or ambiguous event/condition evidence
 /// is not enough to admit a physical press.
-fn weapon_direct_admission(row:&WeaponXmlDeclaration,probe:&(String,usize,Option<bool>,bool,bool,Option<bool>))->Option<bool>{
+fn weapon_direct_admission(row:&WeaponXmlDeclaration,probe:&(String,usize,Option<bool>,bool,bool,Option<bool>),edge:&crate::original_key_buffer::KeyEvent)->Option<bool>{
+ // This legacy local admission is for physical press only. The actual
+ // native candidate producer checks the event before Conditions
+ // (0x346cb10 -> 0x346cb14; condition call at 0x346cc40).
+ // Do not admit a release based solely on a KeyPressed descriptor.
+ if edge.kind!=crate::original_key_buffer::KeyEventKind::Pressed{return None}
  let mut events=row.blocks.iter().filter(|n|n.tag=="Events");
  let event=events.next()?;
  if events.next().is_some()||!event.attrs.is_empty(){return None}
@@ -4223,7 +4228,7 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
     }
    }
   }
-  let direct_admission=weapon_direct_admission(row,&declarations[0]);
+  let direct_admission=weapon_direct_admission(row,&declarations[0],event);
   let merged=weapon_merged_attributes(table,row);
   // Missing values default to 0/false in the native XML loader only
   // after a complete attribute merge. Incomplete inheritance cannot
@@ -4929,6 +4934,18 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let ranked=rank_weapon_candidate_rows(&[(Move::Double,None,Some(vec![p]))]);
   assert!(ranked.verified_maxima.iter().all(|v|v.is_empty()));
   assert_eq!(ranked.unresolved.len(),1);
+ }
+ #[test]fn direct_weapon_press_descriptor_cannot_admit_a_released_edge(){
+  use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
+  let row:WeaponXmlDeclaration=serde_json::from_value(serde_json::json!({
+   "order":0,"name":"Test","templates":[],"attrs":{"Name":"Test","Priority":"110"},"child_tags":["Conditions","Events"],
+   "blocks":[{"tag":"Conditions","attrs":{},"children":[]},{"tag":"Events","attrs":{},"children":[{"tag":"KeyPressed","attrs":{},"children":[]}]}]
+  })).unwrap();
+  let press=KeyEvent{kind:KeyEventKind::Pressed,key:9,snapshot:Snapshot::default()};
+  let release=KeyEvent{kind:KeyEventKind::Released,..press.clone()};
+  let probe=weapon_declaration_probe(&row,&press,1,&|_|None,&|_|None);
+  assert_eq!(weapon_direct_admission(&row,&probe,&press),Some(true));
+  assert_eq!(weapon_direct_admission(&row,&probe,&release),None);
  }
  #[test]fn weapon_candidate_ranking_preserves_rows_and_unresolved_competitors(){
   let probe=|order,priority,admitted,inheritance,no_animation|SourceWeaponTemplateProbe{
