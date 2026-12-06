@@ -109,15 +109,20 @@ for marker in (
     "fn weapon_native_template_order",
     "fn weapon_merged_blocks(",
     "fn weapon_merged_condition_probe(",
+    "fn weapon_native_predicate_list(",
+    "fn weapon_registration_locks_probe(",
+    "fn registration_lock_list_short_circuits_without_physical_key_context()",
     "fn weapon_merged_key_event_probe(",
     "fn weapon_direct_admission(",
     "fn merged_lock_probe_preserves_equipment_and_perk_unknowns_without_promoting_rows()",
     "fn direct_weapon_press_descriptor_cannot_admit_a_released_edge()",
 ):
     assert projected.count(marker)==1,(marker,projected.count(marker))
-assert "weapon_merged_condition_probe(&b.locks,event,facing,lock)" in projected
+assert "weapon_registration_locks_probe(&b.locks,lock)" in projected
+assert "weapon_registration_locks_probe(&n.children,lock)" in projected
+assert "weapon_merged_condition_probe(&b.locks,event,facing,lock)" not in projected
 assert "weapon_direct_admission(row,&declarations[0],event)" in projected
 assert "if edge.kind!=crate::original_key_buffer::KeyEventKind::Pressed{return None}" in projected
-assert "if !probe.inheritance_pending&&probe.unresolved_templates.is_empty()" in projected
+assert "if !probe.inheritance_pending&&probe.unresolved_templates.is_empty()&&!probe.lock_registration_pending" in projected
 print("RF_WEAPON_TEMPLATE_OVERLAY_COMPOSITION_PASS: merged block probes and conservative admission")
 
