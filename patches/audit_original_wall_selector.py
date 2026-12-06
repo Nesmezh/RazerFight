@@ -3722,3 +3722,41 @@ emit("LOCK_POST_FILTER_XML_VOCABULARY",{
 for address in (0x30c8ed0,0x33a97a4):
     record=body(address)
     if record:emit("LOCK_EVENT_BUCKET_ROUTE",record)
+
+
+# Decode the full 16-way native event selector, including codes which
+# share a bucket. The default route is +0x10, also the all-moves list.
+event_table=file_region(0xd0d898,16)
+assert event_table is not None and len(event_table)==16
+bucket_body=body(0x33a97a4)
+assert bucket_body
+event_offsets={0x33a97e0:0x10,0x33a97c8:0x18,0x33a97d0:0x20,
+               0x33a97d8:0x28,0x33a97f8:0x30,0x33a9800:0x40,
+               0x33a9808:0x48,0x33a9810:0x50,0x33a97e8:0x58,
+               0x33a97f0:0x60,0x33a9818:0x68,0x33a9820:0x70,
+               0x33a9828:0x78}
+event_routes=[{"code":i+1,"target":hex(0x33a97c8+4*value),
+               "offset":hex(event_offsets[0x33a97c8+4*value])}
+              for i,value in enumerate(event_table)]
+emit("LOCK_EVENT_BUCKET_TABLE",{"table_address":"0xd0d898",
+    "sha256":sha(event_table),"routes":event_routes,"default_offset":"0x10"})
+# Identify the extra +0x80 bucket's boolean and why +0x88 is cleared
+# but not filled by this routine. Record exact declarations only.
+for cls in ("HPDIKFPFIEI.OHJCHGMDPMK","IADCIOMJMEI.AGKMAEOHMHG.BEFHKIEBLNE"):
+    decl=perk_class_declaration(cls)
+    if decl:emit("LOCK_EVENT_BUCKET_CLASS",{"name":cls,"declaration":decl})
+for address,required in (
+    (0x33a9504,("0x33a95c8: ldrb w8, [x8, #0x10]",
+                "0x33a95d0: ldr x0, [x20, #0x80]",
+                "0x33a966c: bl #0x30c8ed0",
+                "0x33a9678: bl #0x33a97a4",
+                "0x33a969c: cmp x0, x22",
+                "0x33a96a0: b.eq #0x33a9700",
+                "0x33a9710: ldr x0, [x20, #0x10]")),
+):
+    record=body(address)
+    assert record
+    indexes=[record["instructions"].index(ins) for ins in required]
+    assert indexes==sorted(indexes)
+    emit("LOCK_EVENT_BUCKET_INSERT_ORDER",{"address":hex(address),
+          "instructions":list(required),"sha256":record["sha256"]})
