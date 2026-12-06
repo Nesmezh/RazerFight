@@ -75,8 +75,7 @@ def extract(z):
         row={"tag":"Move","attributes":{"Name":name,"Clip":clip,
              "Template":move.get("Template","")},"text":"","children":[]}
         for iv in move.findall("./Intervals/Interval"):
-            if iv.get("Name") in ("Uninterrupt","SemiUninterrupt") or iv.get("Type") in ("Uninterrupt","SemiUninterrupt"):
-                row["children"].append(record(iv))
+            row["children"].append(record(iv))
         animation_context_rows.append(row)
     parents={c:p for p in moves_tree.iter() for c in p}
     definitions=[]
@@ -865,6 +864,25 @@ pub fn source_local_animation_without_locks(name:&str,clip:&str)->Option<SourceL
     tags:row.attr("Template")?.split('|').filter(|v|!v.is_empty()).collect(),
     semi_uninterrupt:false,uninterrupt:false})
 }
+/// Explicit named interval in the exact original row. Missing or
+/// unsupported interval declarations remain unknown; do not infer
+/// a negated predicate from a missing inherited interval.
+pub fn source_explicit_animation_interval(name:&str,clip:&str,key:&str,index:i32,first:i32,last:i32)->Option<bool>{
+ if key.is_empty()||first>last||index<first||index>last{return None}
+ let row=source_animation_row(name,clip)?;
+ let mut found=false;
+ let mut active=false;
+ for iv in row.children{
+  if iv.attr("Name")!=Some(key)&&iv.attr("Type")!=Some(key){continue}
+  if iv.tag!="Interval"||!iv.children.is_empty()||!iv.text.is_empty()||
+     iv.attributes.iter().any(|(k,_)|!matches!(*k,"Name"|"Type"|"Start"|"End")){return None}
+  let start=match iv.attr("Start"){Some(v)=>v.parse::<i32>().ok()?,None=>first};
+  let end=match iv.attr("End"){Some(v)=>v.parse::<i32>().ok()?,None=>last};
+  found=true;
+  active|=start.max(first)<=index&&index<=end.min(last);
+ }
+ found.then_some(active)
+}
 pub fn source_local_animation_state(name:&str,clip:&str,index:i32,first:i32,last:i32)->Option<SourceLocalAnimationState>{
  if first>last||index<first||index>last{return None}
  let row=source_animation_row(name,clip)?;
@@ -910,6 +928,13 @@ mod local_animation_context_tests{
      r.attr("Template").is_some_and(|t|t.split('|').any(|v|v==name))),
     "missing original state {name}");
   }
+ }
+ #[test]fn explicit_interval_probe_keeps_unknown_distinct_from_inactive(){
+  assert_eq!(source_explicit_animation_interval("Sweep","sweep","SemiUninterrupt",2,2,18),Some(true));
+  assert_eq!(source_explicit_animation_interval("Sweep","sweep","SemiUninterrupt",6,2,18),Some(false));
+  assert_eq!(source_explicit_animation_interval("Sweep","sweep","__missing__",2,2,18),None);
+  assert_eq!(source_explicit_animation_interval("Sweep","wrong","SemiUninterrupt",2,2,18),None);
+  assert_eq!(source_explicit_animation_interval("Sweep","sweep","SemiUninterrupt",1,2,18),None);
  }
  #[test]fn source_context_requires_exact_name_clip_and_valid_frame(){
   let state=source_local_animation_state("DoubleSweep","double_sweep",2,2,80).unwrap();
