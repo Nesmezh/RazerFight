@@ -3919,6 +3919,7 @@ pub(crate) struct SourceWeaponTemplateProbe{
  pub(crate) merged_conditions:Option<bool>,
  // Diagnostic only until original lock registration/execution is bound.
  pub(crate) merged_locks:Option<bool>,
+ pub(crate) lock_registration_pending:bool,
  pub(crate) merged_key_event:Option<bool>,
  pub(crate) inheritance_pending:bool,
 }
@@ -4244,11 +4245,14 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
   let merged_blocks=weapon_merged_blocks(table,row);
   let merged_conditions=merged_blocks.as_ref().and_then(|b|weapon_merged_condition_probe(&b.conditions,event,facing,leaf));
   let merged_locks=merged_blocks.as_ref().and_then(|b|weapon_merged_condition_probe(&b.locks,event,facing,lock));
+  // Even a direct Locks block is not proven to use per-key admission.
+  // The shared evaluator direct callers all pass null for its list override.
+  let lock_registration_pending=merged_blocks.as_ref().map_or(true,|b|!b.locks.is_empty());
   let merged_key_event=merged_blocks.as_ref().and_then(|b|weapon_merged_key_event_probe(&b.events,event));
   // Keep the original ranking admission conservative until the lock
   // registration path, event virtual checks and other templates are bound.
   SourceWeaponTemplateProbe{direct_order:row.order,declarations,unresolved_templates,
-   priority,no_animation,direct_admission,merged_blocks,merged_conditions,merged_locks,merged_key_event,inheritance_pending}
+   priority,no_animation,direct_admission,merged_blocks,merged_conditions,merged_locks,lock_registration_pending,merged_key_event,inheritance_pending}
  }).collect())
 }
 fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent,lib:Option<&Library>)->Option<Vec<SourceWeaponTemplateProbe>>{
@@ -4295,12 +4299,12 @@ fn rank_weapon_candidate_rows(rows:&[(Move,Option<(String,i32)>,Option<Vec<Sourc
    let id=(*action,probe.direct_order);
    if let (Some(true),Some(priority),Some(no_animation))=(probe.direct_admission,probe.priority,probe.no_animation){
     local.insert(id,priority,no_animation,Some(false),false);
-    if !probe.inheritance_pending&&probe.unresolved_templates.is_empty(){
+    if !probe.inheritance_pending&&probe.unresolved_templates.is_empty()&&!probe.lock_registration_pending{
      verified.insert(id,priority,no_animation,Some(false),false);
      continue
     }
    }
-   if probe.direct_admission==Some(false)&&!probe.inheritance_pending&&probe.unresolved_templates.is_empty(){continue}
+   if probe.direct_admission==Some(false)&&!probe.inheritance_pending&&probe.unresolved_templates.is_empty()&&!probe.lock_registration_pending{continue}
    unresolved.push((*action,Some(probe.direct_order),probe.priority));
   }
  }
@@ -4947,10 +4951,30 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(weapon_direct_admission(&row,&probe,&press),Some(true));
   assert_eq!(weapon_direct_admission(&row,&probe,&release),None);
  }
+ #[test]fn direct_locks_cannot_verify_or_eliminate_a_candidate_before_registration_is_bound(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  let table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Test":[{"order":0,"name":"Test","templates":[],"attrs":{"Name":"Test","Priority":"110"},"child_tags":["Conditions","Events","Locks"],
+    "blocks":[{"tag":"Conditions","attrs":{},"children":[]},{"tag":"Events","attrs":{},"children":[{"tag":"KeyPressed","attrs":{},"children":[]}]},
+    {"tag":"Locks","attrs":{},"children":[{"tag":"Perk","attrs":{"Name":"PERK_DOUBLE_SWEEP"},"children":[]}]}]}]},
+   "templates":{}
+  })).unwrap();
+  let mut h=NativeKeyHistory::default();
+  let event=h.press_event(9).unwrap();
+  for owned in [false,true]{
+   let p=source_weapon_template_probes(&table,"Test",&event,1,&|_|None,&|_|Some(owned)).unwrap().remove(0);
+   assert!(!p.inheritance_pending);
+   assert!(p.lock_registration_pending);
+   assert_eq!(p.direct_admission,Some(owned));
+   let ranked=rank_weapon_candidate_rows(&[(Move::Double,None,Some(vec![p]))]);
+   assert!(ranked.verified_maxima.iter().all(|v|v.is_empty()));
+   assert_eq!(ranked.unresolved.len(),1);
+  }
+ }
  #[test]fn weapon_candidate_ranking_preserves_rows_and_unresolved_competitors(){
   let probe=|order,priority,admitted,inheritance,no_animation|SourceWeaponTemplateProbe{
    direct_order:order,declarations:vec![],unresolved_templates:vec![],
-   priority,no_animation,direct_admission:admitted,merged_blocks:None,merged_conditions:None,merged_locks:None,merged_key_event:None,inheritance_pending:inheritance
+   priority,no_animation,direct_admission:admitted,merged_blocks:None,merged_conditions:None,merged_locks:None,lock_registration_pending:false,merged_key_event:None,inheritance_pending:inheritance
   };
   let rows=vec![
    (Move::Heavy,None,Some(vec![probe(1,Some(120),Some(true),false,Some(false)),probe(2,Some(130),Some(true),true,Some(false))])),
