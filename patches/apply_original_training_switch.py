@@ -58,6 +58,7 @@ def core(s):
  // Consume the lower-diagonal tap on exactly one simulation tick,
  // just like the normal two-fighter dispatcher.
  c.roll_tap=None;""")
+ s=rep(s,"if a.anim.action.free(){c.double=false;c.super_attack=false;}\n animate(a,desired,lib);", "if a.anim.action.free(){c.double=false;c.super_attack=false;}\n let ordinary_selected=c.native_selected_ordinary_attack==Some(desired);\n let entry=c.native_selected_attack_entry.take();\n animate_with_transition_context(a,desired,lib,None,ordinary_selected,entry);")
  s=rep(s," physics::advance(a,true,lib);\n physics::advance_flex(a,lib);\n if let Some(bag)=f.home_bag.as_mut(){combat::training_bag_contacts(a,bag,lib);let _=bag.step();}\n physics::capture(a,lib);",
        """ let windows=combat::windows(a,true);
  let before=(!windows.is_empty()).then(||combat::snapshot(a,lib,&windows));
@@ -1926,7 +1927,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_weapon_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -3295,14 +3296,14 @@ def itu_spin_core(s):
 fn animate_with_enemy_reaction(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool){
  animate_with_transition_context(a,desired,lib,enemy_reaction,ordinary_selected,None);
 }
-fn animate_with_transition_context(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool,armed_entry:Option<(Move,Option<crate::combat_timing::Window>)>){""")
+fn animate_with_transition_context(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool,selected_entry:Option<(Move,Option<crate::combat_timing::Window>)>){""")
  s=rep(s,"animate(a,pa,&lib);animate(b,pb,&lib);",
  """let reaction_a=itu_live_enemy_reaction(a);let reaction_b=itu_live_enemy_reaction(b);
   // The chosen action already passed admission and owns this tick.
   // Never run the selector again to authorize an animation transition.
   let ordinary_selected=c.native_selected_ordinary_attack==Some(pa);
-  let armed_entry=c.native_selected_weapon_entry.take().filter(|(action,_)|ordinary_selected&&*action==pa);
-  animate_with_transition_context(a,pa,&lib,reaction_b,ordinary_selected,armed_entry);animate_with_enemy_reaction(b,pb,&lib,reaction_a,false);""")
+  let selected_entry=c.native_selected_attack_entry.take().filter(|(action,_)|ordinary_selected&&*action==pa);
+  animate_with_transition_context(a,pa,&lib,reaction_b,ordinary_selected,selected_entry);animate_with_enemy_reaction(b,pb,&lib,reaction_a,false);""")
  s=rep(s,"let action=if a.anim.action.free(){desired}else{Move::Idle};",
  "let action=if let Some(next)=itu_spin_animation_end(a,enemy_reaction){next}else if a.anim.action.free(){desired}else{Move::Idle};")
  return s+r'''
@@ -3765,23 +3766,13 @@ pub fn guard(a:&Actor,attacker:&Actor)->bool{''')
 def wall_intervals_core(s):
  # Only a fresh source-selected, different wall movement may interrupt
  # another wall move after both locks. Ordinary actions are unchanged.
- s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if armed_entry.as_ref().is_some_and(|(action,_)|*action==desired)||desired.wall_name().is_some()||desired.ordinary_kick_name().is_some()||matches!(desired,Move::Sweep|Move::SourceLowKick|Move::DoubleSweep|Move::TitanLowKick|Move::SuckerKick)||desired.disciple_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
+ s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if selected_entry.as_ref().is_some_and(|(action,_)|*action==desired)||desired.wall_name().is_some()||desired.ordinary_kick_name().is_some()||matches!(desired,Move::Sweep|Move::SourceLowKick|Move::DoubleSweep|Move::TitanLowKick|Move::SuckerKick)||desired.disciple_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
  s=rep(s,"}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}",
- r'''}else if let Some((_,entry))=armed_entry.filter(|(action,_)|ordinary_selected&&*action==desired){
+ r'''}else if let Some((_,entry))=selected_entry.filter(|(action,_)|ordinary_selected&&*action==desired){
   // The selector owns the exact entry; never evaluate XML or shift the cursor again.
   source_start_armed_entry(a,desired,entry);
- }else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a))||source_other_advanced_interruptible(a,desired)||(ordinary_selected&&source_ordinary_interruptible(a,desired,lib)))&&crate::combat_timing::may_change_free_move(a,desired){
-  if desired==Move::AxeKick&&ordinary_selected{
-   if let Some(entry)=source_axe_entry(a,lib){
-    a.anim.set(desired);
-    if let Some(w)=entry{a.anim.begin_source(w);}
-   }
-  }else if ordinary_selected&&a.weapon.armed()&&!a.anim.action.free()&&matches!(desired,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super){
-   // A selected active weapon attack without its one-shot entry cannot start.
-   // Do not fall back to a newly evaluated transition.
-  }else if desired==Move::DoubleSweep&&a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt){
-   if let Some(w)=source_double_sweep_early_window(a,lib){a.anim.set(desired);a.anim.begin_source(w);}
-  }else{a.anim.set(desired);}
+ }else if !ordinary_selected&&(a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||source_other_advanced_interruptible(a,desired))&&crate::combat_timing::may_change_free_move(a,desired){
+  a.anim.set(desired);
  }''')
  # Reject melee contacts before consuming the attack interval's hit mask.
  # Projectile producers have separate lifecycle semantics; do not destroy
@@ -3971,7 +3962,7 @@ def horizontal_dash_core(s):
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
  "let desired=player_control_action(c,a,None,None,lib);\n // Consume the lower-diagonal tap")
  s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
- "let pa=if kibo_cast{c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();c.native_directional_attack=None;c.native_selected_ordinary_attack=None;c.native_selected_weapon_entry=None;Move::Idle}else{player_control_action(&mut c,a,Some(&*b),if home{None}else{Some(true)},&lib)};")
+ "let pa=if kibo_cast{c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();c.native_directional_attack=None;c.native_selected_ordinary_attack=None;c.native_selected_attack_entry=None;Move::Idle}else{player_control_action(&mut c,a,Some(&*b),if home{None}else{Some(true)},&lib)};")
  return s+r'''
 /// Bind the recovered advanced Keys interpreter to actual actor state.
  /// The caller must pass explicit ownership and the verified source
@@ -5463,7 +5454,7 @@ fn source_owned_legacy_attack(c:&Controls,desired:Move)->bool{
  let kick=source_ordinary_attack_names(10).iter().any(|(m,_)|*m==desired)||desired==Move::LowKick;
  (punch&&c.native_owned_attack_holds[0])||(kick&&c.native_owned_attack_holds[1])
 }
-fn source_live_ordinary_attack(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+fn source_live_ordinary_attack(c:&mut Controls,a:&Actor,lib:&Library)->Option<Move>{
  // The physical press is authoritative even when a diagonal tap has
  // no legacy host projection or was released before the fixed tick.
  if a.weapon.armed()||a.hp<=0.||a.status.stun!=0||
@@ -5480,13 +5471,16 @@ fn source_live_ordinary_attack(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  if advanced.first().is_some_and(|(_,p)|p>=priority){return None}
  source_live_ordinary_attack_at(c,a,lib,i,*action,*order)
 }
-fn source_live_ordinary_attack_at(c:&Controls,a:&Actor,lib:&Library,i:usize,action:Move,order:usize)->Option<Move>{
+fn source_live_ordinary_attack_at(c:&mut Controls,a:&Actor,lib:&Library,i:usize,action:Move,order:usize)->Option<Move>{
  if a.weapon.armed()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
   physics::recovering(a)||a.reaction.is_some()||c.grab||c.magic||c.ranged||
   c.super_attack||c.wall_tap.is_some()||(c.double&&c.native_punch_sequence.is_none())||action==Move::Idle{return None}
- if action==Move::AxeKick{
-  source_axe_entry(a,lib)?;
- }else if !a.anim.action.free()&&!source_ordinary_interruptible(a,action,lib){return None}
+ let entry=if action==Move::AxeKick{
+  source_axe_entry(a,lib)?
+ }else{
+  if !a.anim.action.free()&&!source_ordinary_interruptible(a,action,lib){return None}
+  None
+ };
  let (event,_,_)=c.native_weapon_priority_candidates.get(i)?;
  let (name,_)=source_ordinary_attack_names(event.key).iter().find_map(|&(m,name)|
   (m==action&&source_weapon_template_table().moves.get(name)
@@ -5500,6 +5494,7 @@ fn source_live_ordinary_attack_at(c:&Controls,a:&Actor,lib:&Library,i:usize,acti
   physics::source_move(&actor)!=Some(name)||physics::attacks(&actor).is_empty()||
   crate::combat_timing::window(&actor,lib).is_none()||
   !crate::combat_timing::may_change_free_move(a,action){return None}
+ c.native_selected_attack_entry=Some((action,entry));
  Some(action)
 }
 fn source_live_mapped_weapon_action(c:&mut Controls,a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>)->Option<Move>{
@@ -5593,10 +5588,8 @@ fn source_live_mapped_weapon_action_at(c:&mut Controls,a:&Actor,lib:&Library,i:u
  crate::equipment::motion(a,action)?;
  // Resolve after the exact declaration wins. An outer Some preserves a
  // verified unshifted entry as well as a shifted one; None means no handoff.
- if !a.anim.action.free(){
-  let entry=source_armed_entry_with_context(a,action,lib,b,round)?;
-  c.native_selected_weapon_entry=Some((action,entry));
- }
+ let entry=if !a.anim.action.free(){source_armed_entry_with_context(a,action,lib,b,round)?}else{None};
+ c.native_selected_attack_entry=Some((action,entry));
  Some(action)
 }
 /// Rank only the already verified eligible animated candidates, using
@@ -5666,7 +5659,7 @@ fn source_double_sweep_interruptible(a:&Actor)->bool{
  if (a.anim.action==Move::Sweep&&state.name!="Sweep")||(matches!(a.anim.action,Move::LowKick|Move::SourceLowKick)&&state.name!="LowKick"){return false}
  source_double_sweep_regular_entry(&state)
 }
-fn source_player_double_sweep(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+fn source_player_double_sweep(c:&mut Controls,a:&Actor,lib:&Library)->Option<Move>{
  let winner=unique_advanced_winner(&c.native_advanced_candidates)?;
  if winner!=crate::original_key_buffer::AdvancedAttack::DoubleSweep{return None}
  source_player_double_sweep_selected(c,a,lib,false)
@@ -5678,7 +5671,7 @@ fn source_down_host_conflict(c:&Controls,joint_selected:bool)->bool{
  (!joint_selected&&(c.punch||c.double))||
  (joint_selected&&c.double&&c.native_punch_sequence.is_none())
 }
-fn source_player_double_sweep_selected(c:&Controls,a:&Actor,lib:&Library,joint_selected:bool)->Option<Move>{
+fn source_player_double_sweep_selected(c:&mut Controls,a:&Actor,lib:&Library,joint_selected:bool)->Option<Move>{
  use crate::original_key_buffer::AdvancedAttack;
  if source_down_host_conflict(c,joint_selected)||
   !(a.anim.action.free()||source_double_sweep_interruptible(a))||
@@ -5691,7 +5684,11 @@ fn source_player_double_sweep_selected(c:&Controls,a:&Actor,lib:&Library,joint_s
  // to an ordinary kick or an animation synthesized by the port.
  if !lib.db.clips.contains_key("double_sweep")||
   crate::original_regular_transition::spec("DoubleSweep","double_sweep").is_none(){return None}
- if a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt)&&source_double_sweep_early_window(a,lib).is_none(){return None}
+ let entry=if a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt){
+  Some(source_double_sweep_early_window(a,lib)?)
+ }else{None};
+ c.native_selected_attack_entry=Some((Move::DoubleSweep,entry));
+ c.native_selected_ordinary_attack=Some(Move::DoubleSweep);
  Some(Move::DoubleSweep)
 }
 /// A regular entry is safe only when the exact original row and all
@@ -5981,7 +5978,7 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
 fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library,
  range:Option<&mut dyn FnMut(i32,i32)->Option<i32>>)->Move{
  c.native_selected_ordinary_attack=None;
- c.native_selected_weapon_entry=None;
+ c.native_selected_attack_entry=None;
  // Normal combat reaches this point after the VS/intro/result gates.
  // Home's native RoundStage mapping remains unverified (None).
  // Gate new player commands before either native candidates or the old
@@ -6908,10 +6905,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     if let Some(state)=physics::source_live_local_animation(&a){
      if state.name=="BackFlip"&&state.semi_uninterrupt&&!state.uninterrupt{
       assert_eq!(source_axe_transition_shift(source_weapon_template_table(),&a),Some(Some(1)));
-      if let Some(Some(_))=source_axe_entry(&a,&lib){
+      if let Some(Some(w))=source_axe_entry(&a,&lib){
        let old=physics::axe_kick_shift_source_frame(&a).unwrap();
        let mut probe=a.clone();
-       animate_with_enemy_reaction(&mut probe,Move::AxeKick,&lib,None,true);
+       animate_with_transition_context(&mut probe,Move::AxeKick,&lib,None,true,Some((Move::AxeKick,Some(w))));
        assert_eq!(probe.anim.action,Move::AxeKick);
        assert_eq!(crate::combat_timing::axe_kick_clock_entry(&probe,&lib),Some((old+2) as usize));
        physics::prepare_event_step(&mut probe,&lib);
@@ -7335,7 +7332,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
          if let Some(i)=targets.iter().position(|&target|target==selected){
           if c.native_selected_ordinary_attack==Some(selected){
            let mut probe=a.clone();
-           animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);
+           let entry=c.native_selected_attack_entry.take().expect("selected ordinary entry");
+           assert_eq!(entry.0,selected);
+           animate_with_transition_context(&mut probe,selected,&lib,None,true,Some(entry));
            assert_eq!(probe.anim.action,selected,"physical entry: {selected:?}, seed {seed:?}, direction {direction}, facing {sign}");
            assert_eq!(physics::source_move(&probe),selected.ordinary_kick_name());
            assert!(probe.anim.source_clock().is_some(),"missing native clock: {selected:?}");
@@ -7417,7 +7416,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
          if let Some(i)=rows.iter().position(|(action,_)|*action==selected){
           if c.native_selected_ordinary_attack==Some(selected){
            let mut probe=a.clone();
-           animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);
+           let entry=c.native_selected_attack_entry.take().expect("selected ordinary entry");
+           assert_eq!(entry.0,selected);
+           animate_with_transition_context(&mut probe,selected,&lib,None,true,Some(entry));
            assert_eq!(probe.anim.action,selected,"punch entry {selected:?} facing {sign}");
            assert_eq!(physics::source_move(&probe),Some(rows[i].1));
            seen[i]=true;chained[i]|=seed.attack()&&seed!=selected;drawn[i]|=before!=rng.state();
@@ -7564,7 +7565,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
          controls.native_advanced_events.push(event);controls.punch=true;
          let selected=player_control_action_with_rng(&mut controls,&actor,Some(&b),Some(true),&lib,
           Some(&mut |lo,hi|Some(rng.range(lo,hi))));
-         if let Some((winner,entry))=controls.native_selected_weapon_entry.take(){
+         if let Some((winner,entry))=controls.native_selected_attack_entry.take().filter(|(action,_)|matches!(action,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)){
           assert_eq!(winner,selected);
           assert_eq!(controls.native_selected_ordinary_attack,Some(selected));
           assert!(!blocked);
@@ -7586,7 +7587,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
           assert_ne!(player_control_action_with_rng(&mut controls,&probe,Some(&b),Some(true),&lib,
            Some(&mut |lo,hi|Some(rng.range(lo,hi)))),selected,"held armed attack replay");
           assert_eq!(rng.state(),after,"held armed RNG replay");
-          assert!(controls.native_selected_weapon_entry.is_none(),"held input retained stale transition");
+          assert!(controls.native_selected_attack_entry.is_none(),"held input retained stale transition");
           // Continue an actual transitioned actor, not a fresh clone
           // of the original seed. Bound the added work to one sequence
           // per equipped weapon and facing.
@@ -7603,8 +7604,8 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
             let Some(event)=next_history.press_event(9)else{break};
             next.native_advanced_events.push(event);next.punch=true;
             let follow=player_control_action_with_rng(&mut next,&probe,Some(&b),Some(true),&lib,None);
-            if next.native_selected_ordinary_attack==Some(follow)&&follow!=Move::Idle{
-             let (winner,entry)=next.native_selected_weapon_entry.take().expect("selected active weapon entry");
+            if next.native_selected_ordinary_attack==Some(follow)&&matches!(follow,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super){
+             let (winner,entry)=next.native_selected_attack_entry.take().expect("selected active weapon entry");
              assert_eq!(winner,follow);
              animate_with_transition_context(&mut probe,follow,&lib,None,true,Some((winner,entry)));
              assert_eq!(probe.anim.action,follow,"sequential armed handoff");
@@ -8133,7 +8134,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    let action=player_control_action(&mut c,&a,None,Some(true),&lib);
    assert_eq!(action,Move::DoubleSweep);
    assert!(c.native_advanced_events.is_empty());
-   animate(&mut a,action,&lib);
+   let entry=c.native_selected_attack_entry.take().expect("selected DoubleSweep entry");
+   assert_eq!(entry.0,action);
+   animate_with_transition_context(&mut a,action,&lib,None,true,Some(entry));
    assert_eq!(a.anim.action,Move::DoubleSweep);
    assert_eq!(a.clip(),"double_sweep");
    assert_eq!(physics::source_move(&a),Some("DoubleSweep"));
@@ -8207,7 +8210,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     if is_locked{assert_ne!(desired,Move::DoubleSweep,"native Uninterrupt cannot be bypassed");}
     if can_enter{
      assert!(matches_keys);
-     animate(&mut a,desired,&lib);
+     let entry=c.native_selected_attack_entry.take().expect("selected DoubleSweep entry");
+     assert_eq!(entry.0,desired);
+     animate_with_transition_context(&mut a,desired,&lib,None,true,Some(entry));
      assert_eq!(a.anim.action,Move::DoubleSweep);
      assert_eq!(a.clip(),"double_sweep");
      assert_eq!(physics::source_move(&a),Some("DoubleSweep"));
@@ -8282,7 +8287,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    c.native_advanced_events.push(second);
    let selected=player_control_action(&mut c,&a,Some(&far),Some(true),&lib);
    assert_eq!(selected,Move::DoubleSweep,"early transition facing {sign}, frame {old}");
-   animate(&mut a,selected,&lib);
+   let entry=c.native_selected_attack_entry.take().expect("selected DoubleSweep entry");
+   assert_eq!(entry.0,selected);
+   animate_with_transition_context(&mut a,selected,&lib,None,true,Some(entry));
    assert_eq!(a.anim.action,Move::DoubleSweep);
    assert_eq!(crate::combat_timing::double_sweep_clock_entry(&a,&lib),Some((old+1) as usize));
    physics::prepare_event_step(&mut a,&lib);
