@@ -12159,6 +12159,29 @@ fn flex_arena_limits(pose:&Pose,arena:[f32;2])->[f32;2]{
 #[cfg(test)]
 mod live_arena_cloth_tests{
  use super::*;
+ #[test]fn original_cloak_and_chain_follow_consumed_turn_pose(){
+  use crate::{assets::{ClipDb,Library},core::Actor,inventory::Weapon};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let mut actor=Actor::new(0.,1.,Weapon::Fists);
+  crate::physics::advance(&mut actor,true,&lib);crate::physics::capture(&mut actor,&lib);
+  let pose=crate::physics::current_world(&actor,&lib);
+  let mut cloak=State::new("mdl_armor_super_cloak",&models()["mdl_armor_super_cloak"],&pose);
+  let mut chain=State::new("mdl_weapon_kusarigama",&models()["mdl_weapon_kusarigama"],&pose);
+  for facing in [-1.,1.]{
+   actor.facing=facing;
+   for _ in 0..8{
+    crate::physics::advance(&mut actor,true,&lib);crate::physics::capture(&mut actor,&lib);
+    let pose=crate::physics::current_world(&actor,&lib);
+    for state in [&mut cloak,&mut chain]{
+     state.step_in_arena(&pose,[-420.,420.]);
+     assert!(state.p.iter().all(|p|p.is_finite()));
+     assert!(state.p[..N].iter().zip(&pose).all(|(p,q)|p.distance(*q)<0.001));
+    }
+   }
+  }
+ }
  #[test]fn cloth_uses_live_walls_and_keeps_extended_pins(){
   let mut pose=[Vec3::ZERO;N];
   assert_eq!(flex_arena_limits(&pose,[-700.,580.]),[-699.25,579.25]);
@@ -12890,11 +12913,14 @@ def smooth_stance_physics(s):
        r'''let turning=state.kinematic.is_some()&&state.facing!=a.facing&&matches!(state.facing,1.0|-1.0)&&matches!(a.facing,1.0|-1.0)&&action.free();
  let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
  let same_turn_identity=state.clip==clip&&state.sampled_action==Some(action)&&state.sampled_source==source&&state.facing==a.facing;
+ // Use the physical history itself, not the clamped release-velocity
+ // helper (it discards the original large inter-frame displacements).
+ let turn_previous=if state.advanced_since_capture{state.last_world}else{state.previous_world}.unwrap_or(old);
  if regular.is_some(){state.blend=None;state.turn_handoff=None;state.turn_pair_swap=false;}
  else if turning {
   // Seed the recovered native quadratic kernel from the consumed poses.
   state.blend=None;state.turn_pair_swap=false;
-  state.turn_handoff=if turn_spec.is_some_and(|s|s.no_interpolation){None}else{NativeTurnHandoff::new(old,velocity,authored_mid)};
+  state.turn_handoff=if turn_spec.is_some_and(|s|s.no_interpolation){None}else{NativeTurnHandoff::new(old,turn_previous,authored_mid)};
  }
  else if entering_stance {
   state.turn_handoff=None;state.turn_pair_swap=false;
@@ -12927,7 +12953,10 @@ def smooth_stance_physics(s):
    turn.translate((Vec2::new(a.x,state.elevation)-origin).extend(0.));
    let sample=turn.consume(&target);
    if turn.finished(){state.turn_handoff=None;}
-   target=sample;
+   // Like Regular playback, keep the consumed world pose on the
+   // already integrated actor root, not on the extrapolated seed root.
+   let correction=target[18].x-sample[18].x;
+   target=sample.map(|p|p+Vec3::new(correction,0.,0.));
   }
  }
  let mut p=target;''')
@@ -12968,11 +12997,11 @@ struct NativeTurnHandoff{
  first:crate::transition::Pose,second:crate::transition::Pose,interval:u32,age:u32,
 }
 impl NativeTurnHandoff{
- fn new(current:crate::transition::Pose,velocity:crate::transition::Pose,midframes:Option<u32>)->Option<Self>{
+ fn new(current:crate::transition::Pose,previous:crate::transition::Pose,midframes:Option<u32>)->Option<Self>{
   let mid=midframes.unwrap_or(1);
   let interval=crate::original_animation_playback::interval_ticks(mid,1)?;
   if interval>65536{return None}
-  let previous=std::array::from_fn(|i|current[i]-velocity[i]*crate::transition::DT);
+  if current.iter().chain(&previous).any(|p|!p.is_finite()){return None}
   let (first,second)=crate::original_regular_transition::entry_seeds(&current,&previous,mid)?;
   Some(Self{first,second,interval,age:0})
  }
@@ -13058,12 +13087,22 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
    apply_turn_pair_swap(&mut mapped);assert_eq!(mapped,original);
   }
  }
+ #[test]fn turn_history_preserves_original_unclamped_entry_seeds(){
+  use crate::transition::{Pose,N};
+  let current:Pose=std::array::from_fn(|i|Vec3::new(i as f32,2.,3.));
+  let previous=current.map(|p|p-Vec3::new(72.,0.,0.));
+  let turn=NativeTurnHandoff::new(current,previous,Some(3)).unwrap();
+  let (a,b)=crate::original_regular_transition::entry_seeds(&current,&previous,3).unwrap();
+  assert_eq!(turn.first,a);assert_eq!(turn.second,b);
+  assert_eq!(turn.second[18].x-current[18].x,144.);
+  let _=N;
+ }
  #[test]fn native_turn_uses_authored_interval_and_reaches_target_without_snap(){
   use crate::transition::N;
   let old=std::array::from_fn(|i|Vec3::new(i as f32,2.,3.));
   let target=old.map(|p|Vec3::new(-p.x,p.y,p.z));
   for mid in [0,1,2,7]{
-   let mut turn=NativeTurnHandoff::new(old,[Vec3::ZERO;N],Some(mid)).unwrap();
+   let mut turn=NativeTurnHandoff::new(old,old,Some(mid)).unwrap();
    assert_eq!(turn.interval,mid+1);
    let mut last=old;
    for _ in 0..2*(mid+1){last=turn.consume(&target);assert!(last.iter().all(|p|p.is_finite()));}
@@ -13296,7 +13335,7 @@ def preflight():
  assert "else if changed&&action!=Move::Idle" in stance
  assert "Blend::new(old,velocity,stance_ticks,false,0.)" in stance
  assert "translate_stance_seed(blend,delta);" in stance
- assert "NativeTurnHandoff::new(old,velocity,authored_mid)" in stance
+ assert "NativeTurnHandoff::new(old,turn_previous,authored_mid)" in stance
  assert "source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)" in stance
  assert "if state.turn_pair_swap{apply_turn_pair_swap(&mut target);}" in stance
  assert "if dash{1}else{2}" in stance
