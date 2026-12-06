@@ -12557,7 +12557,7 @@ def smooth_stance_physics(s):
  # Apply the original destination interval where available, with an explicit
  # host-only minimum for unsupported entries. No extra gameplay lock/tick.
  s=rep(s,"let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);",
-       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid);")
+       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid);let stance_origin=Vec2::new(a.x,a.motion.elevation);")
  s=rep(s,"if regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}",
        r'''let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
  if regular.is_some(){state.blend=None;}
@@ -12569,12 +12569,27 @@ def smooth_stance_physics(s):
   state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};
  }
  // A loop wrap inside the same stance is not a new handoff.''')
+ s=rep(s,"let mut p=target;",r'''// Keep the stored source pose in the moving actor's coordinate frame.
+ // External separation, push and elevation corrections must translate both
+ // endpoints, otherwise blending pulls the model back toward its old X/Y.
+ if action==Move::Idle{
+  let origin=if entering_stance{stance_origin}else{Vec2::new(state.anchor_x,state.anchor_y)};
+  let delta=Vec2::new(a.x,state.elevation)-origin;
+  if let Some(blend)=state.blend.as_mut().filter(|b|!b.recovery){
+   translate_stance_seed(blend,delta);
+  }
+ }
+ let mut p=target;''')
  return s+r'''
 /// Destination MidFrames+1 is the recovered regular interval. The 8-tick
 /// floor is only a compatibility continuity policy (133 ms at 60 Hz)
 /// when the exact original Regular entry is unavailable.
 fn stance_handoff_ticks(midframes:Option<u32>)->u32{
  midframes.and_then(|m|crate::original_animation_playback::interval_ticks(m,1)).unwrap_or(8).max(8)
+}
+fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
+ let delta=delta.extend(0.);
+ for node in &mut blend.from{*node+=delta;}
 }
 #[cfg(test)]mod stance_handoff_tests{
  use super::*;
@@ -12583,6 +12598,20 @@ fn stance_handoff_ticks(midframes:Option<u32>)->u32{
   assert_eq!(stance_handoff_ticks(Some(6)),8);
   assert_eq!(stance_handoff_ticks(Some(12)),13);
   assert_eq!(stance_handoff_ticks(None),8);
+ }
+ #[test]fn stance_seed_translation_preserves_relative_pose_and_blend_progress(){
+  use crate::transition::{Blend,N};
+  let from=std::array::from_fn(|i|Vec3::new(i as f32,2.*i as f32,0.));
+  let to=[Vec3::new(1.,2.,3.);N];
+  let mut base=Blend::new(from,[Vec3::ZERO;N],8,false,0.);
+  base.advance();base.advance();
+  let mut moved=base.clone();let shift=Vec2::new(30.,-5.);
+  translate_stance_seed(&mut moved,shift);
+  let target=to.map(|p|p+shift.extend(0.));
+  let expected=base.sample(&to);let actual=moved.sample(&target);
+  for i in 0..N{assert!(actual[i].distance(expected[i]+shift.extend(0.))<0.001);}
+  assert_eq!(base.elapsed,moved.elapsed);
+  assert_eq!(base.duration,moved.duration);
  }
  #[test]fn return_to_stance_uses_consumed_pose_and_survives_idle_loop(){
   use crate::assets::ClipDb;
@@ -12596,18 +12625,27 @@ fn stance_handoff_ticks(midframes:Option<u32>)->u32{
     a.anim.set(action);
     a.anim.tick=4;
     advance(&mut a,true,&lib);capture(&mut a,&lib);
-    let from=current_world(&a,&lib);
+    let from=current_world(&a,&lib);let start=Vec2::new(a.x,a.motion.elevation);
     a.anim.set(Move::Idle); // Explicit host fallback, no native clock.
     advance(&mut a,true,&lib);capture(&mut a,&lib);
     let blend=a.motion.blend.as_ref().expect("return to stance must blend");
-    assert_eq!(blend.from,from,"pose seed {action:?} {facing}");
+    let shift=(Vec2::new(a.x,a.motion.elevation)-start).extend(0.);
+    for i in 0..crate::transition::N{assert!(blend.from[i].distance(from[i]+shift)<0.001,"pose seed {action:?} {facing}");}
     assert_eq!(blend.elapsed,1);
     let duration=blend.duration;
     assert!(duration>=8);
+    // A collision displacement during recovery must move the entire model.
+    let mut moved=a.clone();moved.x+=30.;
+    advance(&mut moved,true,&lib);capture(&mut moved,&lib);
     // A wrapping idle playback tick must not repeatedly restart the blend.
     a.motion.sample_tick=100.;
     advance(&mut a,true,&lib);capture(&mut a,&lib);
     assert_eq!(a.motion.blend.as_ref().unwrap().elapsed,2);
+    let shifted=current_world(&moved,&lib);let baseline=current_world(&a,&lib);
+    // Both branches consumed the same idle pose; a wrap may alter the root
+    // track, so compare against the actual actor displacement.
+    let dx=moved.x-a.x;
+    for i in 0..crate::transition::N{assert!((shifted[i].x-baseline[i].x-dx).abs()<0.01);}
     for _ in 2..duration{advance(&mut a,true,&lib);capture(&mut a,&lib);}
     assert!(a.motion.blend.is_none());
     assert_eq!(a.anim.action,Move::Idle);
@@ -12700,10 +12738,11 @@ def apply(root):
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
 def preflight():
  # Verify the exact stance handoff rewrite without the full source pack.
- stance_fixture="let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);\nif regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}"
+ stance_fixture="let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);\nif regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}\nlet mut p=target;"
  stance=smooth_stance_physics(stance_fixture)
  assert "else if changed&&action!=Move::Idle" in stance
  assert "Blend::new(old,velocity,stance_ticks,false,0.)" in stance
+ assert "translate_stance_seed(blend,delta);" in stance
  assert "return_to_stance_uses_consumed_pose_and_survives_idle_loop" in stance
  # Exercise the actual alpha-mask exporter without external resources.
  class MaskFixture:
