@@ -283,7 +283,8 @@ def special(s):
  s=special_projectile_handoff(s)
  # Reuse the production boss ability admission for the early Kibo chord.
  s=rep(s,"fn ready_boss(","pub(crate) fn ready_boss(")
- s=rep(s,"fn boss_spec(","pub(crate) fn boss_spec(")
+ # boss_spec is already public in the physics60 source; do not add a second pub.
+ if s.count("pub fn boss_spec(")!=1:raise RuntimeError("boss_spec visibility anchor missing")
  # Per-instance resolved contacts travel with the actual Shot. Ordinary
  # shots have None and retain the existing combat path.
  s=rep(s,"pub wave_delay:u32}","pub wave_delay:u32,pub(crate) home_contact:Option<HomeShotContact>,pub(crate) home_native_interval:Option<HomeNativeProjectileInterval>,pub(crate) home_training_projectile:bool}")
