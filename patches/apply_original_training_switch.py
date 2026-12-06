@@ -1921,7 +1921,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -3844,7 +3844,11 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
  // of legacy winner latches. Full template eligibility is still required.
  c.native_weapon_priority_candidates=c.native_physical_batch.iter()
   .filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10))
-  .map(|e|(e.edge.clone(),source_weapon_priority_candidates(&e.edge,a,b,round_is_fight,lib))).collect();
+  .map(|e|{
+   let rows=source_weapon_priority_candidates(&e.edge,a,b,round_is_fight,lib);
+   let ranking=rank_weapon_candidate_rows(&rows);
+   (e.edge.clone(),rows,ranking)
+  }).collect();
  // Dispatch by selector event code, not the physical buffer enum.
  // Original moves.xml audit 47615698186 found no direct or inherited
  // KeyReleased declarations in 1548 moves / 164 templates. Preserve the
@@ -3889,6 +3893,8 @@ struct WeaponXmlNode{
 #[derive(Debug,serde::Deserialize)]
 struct WeaponXmlDeclaration{
  order:usize,name:String,templates:Vec<String>,blocks:Vec<WeaponXmlNode>,
+ #[serde(default)] priority:Option<i32>,
+ #[serde(default)] no_animation:Option<String>,
 }
 #[derive(Debug,serde::Deserialize)]
 struct WeaponTemplateTable{
@@ -3901,6 +3907,10 @@ pub(crate) struct SourceWeaponTemplateProbe{
  // name, order, local Conditions probe, Locks present, Events present, local Locks probe.
  pub(crate) declarations:Vec<(String,usize,Option<bool>,bool,bool,Option<bool>)>,
  pub(crate) unresolved_templates:Vec<String>,
+ pub(crate) priority:Option<i32>,
+ pub(crate) no_animation:Option<bool>,
+ pub(crate) direct_admission:Option<bool>,
+ pub(crate) inheritance_pending:bool,
 }
 /// Only the audited Keys subset and explicit Boolean operators are
 /// interpreted. Unknown actor predicates remain unknown, including
@@ -4064,6 +4074,21 @@ fn weapon_declaration_probe(row:&WeaponXmlDeclaration,event:&crate::original_key
  let lock_probe=if locks.next().is_some(){None}else{lock_probe};
  (row.name.clone(),row.order,probe,row.blocks.iter().any(|n|n.tag=="Locks"),row.blocks.iter().any(|n|n.tag=="Events"),lock_probe)
 }
+/// Evaluate a declaration's own predicates only. A missing Locks block
+/// adds no local restriction; absent or ambiguous event/condition evidence
+/// is not enough to admit a physical press.
+fn weapon_direct_admission(row:&WeaponXmlDeclaration,probe:&(String,usize,Option<bool>,bool,bool,Option<bool>))->Option<bool>{
+ let mut events=row.blocks.iter().filter(|n|n.tag=="Events");
+ let event=events.next()?;
+ if events.next().is_some()||!event.attrs.is_empty(){return None}
+ let pressed=event.children.iter().any(|n|n.tag=="KeyPressed"&&n.attrs.is_empty()&&n.children.is_empty());
+ if !pressed{return None}
+ match (probe.2,if probe.3{probe.5}else{Some(true)}){
+  (Some(false),_)|(_,Some(false))=>Some(false),
+  (Some(true),Some(true))=>Some(true),
+  _=>None,
+ }
+}
 fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&crate::original_key_buffer::KeyEvent,facing:i32,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>,lock:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<Vec<SourceWeaponTemplateProbe>>{
  let rows=table.moves.get(name)?;
  Some(rows.iter().map(|row|{
@@ -4081,7 +4106,12 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
     pending.extend(template.templates.iter().cloned());
    }
   }
-  SourceWeaponTemplateProbe{direct_order:row.order,declarations,unresolved_templates}
+  let direct_admission=weapon_direct_admission(row,&declarations[0]);
+  // The XML loader's NoAnimation read uses a false default; retain
+  // unknown spellings and defer template merging (audit 47628122622).
+  let no_animation=match row.no_animation.as_deref(){None|Some("0")=>Some(false),Some("1")=>Some(true),_=>None};
+  SourceWeaponTemplateProbe{direct_order:row.order,declarations,unresolved_templates,
+   priority:row.priority,no_animation,direct_admission,inheritance_pending:!row.templates.is_empty()}
  }).collect())
 }
 fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent,lib:Option<&Library>)->Option<Vec<SourceWeaponTemplateProbe>>{
@@ -4105,6 +4135,39 @@ fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent
   actions.push(match sequence{PunchSequence::Double=>Move::Double,PunchSequence::ForwardSuper=>Move::Super});
  }
  actions.into_iter().map(|action|(action,source_weapon_move_priority(a,action),source_weapon_templates(a,b,round,action,event,lib))).collect()
+}
+/// Per-event ranking for the mapped subset. Local observations are
+/// separate from fully admitted candidates: a template-bearing row is
+/// unresolved until native merge order is established. Unknown competitors
+/// are never discarded because a known row happened to rank higher.
+#[derive(Debug)]
+pub(crate) struct WeaponCandidateRanking{
+ pub(crate) local_maxima:[Vec<((Move,usize),i32)>;2],
+ pub(crate) verified_maxima:[Vec<((Move,usize),i32)>;2],
+ pub(crate) unresolved:Vec<(Move,Option<usize>,Option<i32>)>,
+}
+fn rank_weapon_candidate_rows(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)]) ->WeaponCandidateRanking{
+ use crate::original_key_buffer::NativeCandidateGroups;
+ let mut local=NativeCandidateGroups::new();
+ let mut verified=NativeCandidateGroups::new();
+ let mut unresolved=Vec::new();
+ for (action,_,probes) in rows{
+  let Some(probes)=probes else{unresolved.push((*action,None,None));continue};
+  if probes.is_empty(){unresolved.push((*action,None,None));continue}
+  for probe in probes{
+   let id=(*action,probe.direct_order);
+   if let (Some(true),Some(priority),Some(no_animation))=(probe.direct_admission,probe.priority,probe.no_animation){
+    local.insert(id,priority,no_animation,Some(false),false);
+    if !probe.inheritance_pending&&probe.unresolved_templates.is_empty(){
+     verified.insert(id,priority,no_animation,Some(false),false);
+     continue
+    }
+   }
+   if probe.direct_admission==Some(false)&&!probe.inheritance_pending&&probe.unresolved_templates.is_empty(){continue}
+   unresolved.push((*action,Some(probe.direct_order),probe.priority));
+  }
+ }
+ WeaponCandidateRanking{local_maxima:local.maxima,verified_maxima:verified.maxima,unresolved}
 }
 /// Rank only the already verified eligible animated candidates, using
 /// the shared native +0x34 insertion routine (audit 47628122622).
@@ -4608,6 +4671,22 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert!(rows[0].declarations[2].3&&rows[0].declarations[3].4);
   assert_eq!(rows[0].unresolved_templates,vec!["Missing".to_string()]);
   assert!(source_weapon_template_probes(&table,"Missing",&event,1,&|_|None,&|_|None).is_none());
+ }
+ #[test]fn weapon_candidate_ranking_preserves_rows_and_unresolved_competitors(){
+  let probe=|order,priority,admitted,inheritance,no_animation|SourceWeaponTemplateProbe{
+   direct_order:order,declarations:vec![],unresolved_templates:vec![],
+   priority,no_animation,direct_admission:admitted,inheritance_pending:inheritance
+  };
+  let rows=vec![
+   (Move::Heavy,None,Some(vec![probe(1,Some(120),Some(true),false,Some(false)),probe(2,Some(130),Some(true),true,Some(false))])),
+   (Move::Double,None,Some(vec![probe(3,Some(120),Some(true),false,Some(false))])),
+   (Move::Super,None,Some(vec![probe(4,Some(220),None,false,Some(false)),probe(5,Some(400),Some(false),false,Some(false)),probe(6,Some(50),Some(true),false,Some(true))])),
+  ];
+  let ranked=rank_weapon_candidate_rows(&rows);
+  assert_eq!(ranked.local_maxima[0],vec![((Move::Heavy,2),130)]);
+  assert_eq!(ranked.verified_maxima[0],vec![((Move::Heavy,1),120),((Move::Double,3),120)]);
+  assert_eq!(ranked.verified_maxima[1],vec![((Move::Super,6),50)]);
+  assert_eq!(ranked.unresolved,vec![(Move::Heavy,Some(2),Some(130)),(Move::Super,Some(4),Some(220))]);
  }
  #[test]fn weapon_locks_use_live_skeleton_and_verified_perk_ownership(){
   use crate::original_key_buffer::NativeKeyHistory;
@@ -6483,6 +6562,8 @@ def write_explicit_move_priorities(root):
    if not name:continue
    result.setdefault(name,[]).append({
     "order":order,"name":name,
+    "priority":int(node.get("Priority")) if node.get("Priority") is not None else None,
+    "no_animation":node.get("NoAnimation"),
     "templates":[v for v in node.get("Template","").split("|") if v],
     "blocks":[node_json(c) for c in node if c.tag in ("Conditions","Locks","Events")],
    })
