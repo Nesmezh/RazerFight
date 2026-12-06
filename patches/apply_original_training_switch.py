@@ -2006,16 +2006,8 @@ def flip_input(s):
         if event.key==12{c.magic=true;}
       }
     }
-    // Resolve the direction from the same accepted Punch event that
-    // satisfied the original Keys predicate. Later movement, release
-    // and a different finger cannot replace its Hold snapshot.
-    let facing=fight.actors[0].facing;
-    if c.native_physical_commands_allowed()&&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){
-      if let Some(forward)=unique_source_throw_direction(&combat_events,facing){
-        c.grab=true;
-        c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});
-      }
-    }
+    // Physical throw Keys remain in the main queue until the fixed
+    // tick updates actor facing and runs the existing throw arbitration.
     // Cardinal attacks and physical Punch sequences are resolved by the
     // fixed-tick queue consumer. Keep the explicit keyboard L shortcut
     // independent of a previously consumed physical sequence.
@@ -2040,11 +2032,11 @@ def flip_input(s):
 /// Direction only, not a reconstruction of native throw arbitration.
  /// Reject conflicting directions, including distinct eligible presses in
  /// one batch, until the source selector's priority policy is available.
- fn unique_source_throw_direction(events:&[crate::original_key_buffer::KeyEvent],facing:f32)->Option<bool>{
+ fn unique_source_throw_direction<'a>(events:impl IntoIterator<Item=&'a crate::original_key_buffer::KeyEvent>,facing:f32)->Option<bool>{
   use crate::original_key_buffer::KeyCondition;
   if !matches!(facing,1.0|-1.0){return None}
   let mut chosen=None;
-  for e in events.iter().filter(|e|crate::original_key_buffer::source_throw_key_gate(e,facing as i32)){
+  for e in events.into_iter().filter(|e|crate::original_key_buffer::source_throw_key_gate(e,facing as i32)){
    let held=|direction|KeyCondition::from_xml_keys(&[("Punch","Tap"),(direction,"Hold")],false)
     .matches_context(&e.snapshot,false,facing as i32,true);
    let forward=match (held("Forward"),held("Back")){
@@ -2107,12 +2099,26 @@ impl NativePhysicalEventQueue{
    .filter_map(|e|crate::original_key_buffer::source_punch_sequence(&e.edge,facing as i32))
    .last()
  }
+ pub(crate) fn throw_direction(&self,facing:f32)->Option<bool>{
+  unique_source_throw_direction(self.main.iter()
+   .filter(|e|e.route.code==2&&!e.route.event_flag).map(|e|&e.edge),facing)
+ }
  pub(crate) fn take_main(&mut self)->Vec<NativePhysicalSelectorEvent>{std::mem::take(&mut self.main)}
 }
 pub(crate) fn retain_source_advanced_events(c:&mut Controls,events:&[crate::original_key_buffer::KeyEvent]){
  for event in events{c.native_advanced_events.push(event.clone());}
 }
 impl Controls{
+ /// Project the queued physical Keys before the existing paired-throw
+ /// arbitration. Do not invent a priority versus Double/Super or change
+ /// the native throw controller's eligibility/animation selection.
+ pub(crate) fn resolve_fixed_tick_throw(&mut self,facing:f32,eligible:bool){
+  if !eligible||!self.native_physical_commands_allowed(){return}
+  if let Some(forward)=self.native_advanced_events.throw_direction(facing){
+   self.grab=true;
+   self.grab_direction=Some(if forward{Move::Forward}else{Move::Back});
+  }
+ }
  /// Actor initialization / virtual reset flag stores are separate from
  /// host touch capture and the unported remainder of actor reset.
  pub(crate) fn initialize_native_actor_input(&mut self){
@@ -2407,6 +2413,41 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   assert_eq!(unique_source_throw_direction(&[forward.clone(),back],1.),None);
   assert_eq!(unique_source_throw_direction(&[forward],0.),None);
   assert_eq!(unique_source_throw_direction(&[],1.),None);
+ }
+ #[test]fn queued_throw_resolves_live_facing_and_preserves_existing_arbitration(){
+  use crate::original_key_buffer::{NativeKeyHistory,KeyEventKind,PunchSequence};
+  let mut h=NativeKeyHistory::default();
+  h.press_event(3);
+  let first=h.press_event(9).unwrap();
+  h.release_event(9);
+  let second=h.press_event(9).unwrap();
+  h.release_event(9);h.release_event(3);
+  let mut c=Controls::default();
+  c.native_advanced_events.push(first.clone());
+  c.native_advanced_events.push(second.clone());
+  assert!(!c.grab);
+  c.resolve_fixed_tick_throw(-1.,false);
+  assert!(!c.grab);
+  c.resolve_fixed_tick_throw(-1.,true);
+  assert!(c.grab);
+  assert_eq!(c.grab_direction,Some(Move::Back));
+  // Existing port arbitration consumes grab before ordinary attacks.
+  // Both projections read the same batch, without inventing XML priority.
+  assert_eq!(c.native_advanced_events.punch_sequence(-1.),Some(PunchSequence::Double));
+  assert!(std::mem::take(&mut c.grab));
+  assert_eq!(c.grab_direction.take(),Some(Move::Back));
+  let _=c.native_advanced_events.take_main();
+  c.resolve_fixed_tick_throw(1.,true);
+  assert!(!c.grab&&c.grab_direction.is_none());
+  c.native_advanced_events.push(crate::original_key_buffer::KeyEvent{
+   kind:KeyEventKind::Released,..second
+  });
+  c.resolve_fixed_tick_throw(1.,true);
+  assert!(!c.grab);
+  c.native_advanced_events.push(first);
+  c.suspend_host_round_capture();
+  c.resolve_fixed_tick_throw(1.,true);
+  assert!(!c.grab&&c.grab_direction.is_none());
  }
  #[test]fn raw_combat_and_stick_edges_keep_actual_touch_order(){
   use bevy::input::touch::{TouchInput,TouchPhase};
@@ -3730,6 +3771,9 @@ def wall_intervals_throw(s):
 
 
 def horizontal_dash_core(s):
+ # The existing ga/gb arbitration is earlier than the general player
+ # selector. Resolve throw Keys here, before ga consumes the request.
+ s=rep(s,"let ga=","c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga=")
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
