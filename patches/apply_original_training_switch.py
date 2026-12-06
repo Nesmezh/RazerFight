@@ -2038,6 +2038,11 @@ def flip_input(s):
  # existing button branch. The still-held fallback remains until the
  # complete actor-specific selector and command queue are recovered.
  s=rep(s,"else if self.punch {if self.up","else if self.punch {if let Some(action)=self.native_directional_attack.filter(|m|matches!(m,Move::Upper|Move::Low|Move::Spin|Move::Heavy)){action}else if self.up")
+ # A verified event-time directional Tap is still valid when its button
+ # was released before the next simulation tick. Keep special and
+ # explicit double/super precedence; do not infer missing XML rows.
+ s=rep(s,"else if self.punch {if let Some(action)=self.native_directional_attack",
+       "else if !self.punch&&!self.kick&&!self.grab&&!self.magic&&!self.ranged&&self.native_directional_attack.is_some(){self.native_directional_attack.unwrap()}else if self.punch {if let Some(action)=self.native_directional_attack")
  s=rep(s,"else if self.kick{if self.up","else if self.kick{if self.native_directional_attack==Some(Move::Kick){Move::Kick}else if self.up")
  return s+r'''
 /// Existing cardinal move mapping; no approximate diagonal clip aliases.
@@ -4109,6 +4114,29 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   refresh_player_advanced_candidates(&mut c,&a,None,None);
   assert!(c.native_advanced_candidates.is_empty());
   assert!(c.native_physical_batch.is_empty());
+ }
+ #[test]fn released_directional_tap_survives_until_one_fixed_tick(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  let mut h=NativeKeyHistory::default();
+  let _=h.press_event(3);
+  let punch=h.press_event(9).unwrap();
+  let _=h.release_event(9);let _=h.release_event(3);
+  let mut c=Controls::default();
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  assert!(!c.punch&&!c.kick&&!h.is_pressed(9));
+  c.native_advanced_events.push(punch);
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert_eq!(c.action(a.facing),Move::Heavy);
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert_eq!(c.action(a.facing),Move::Idle);
+  let _=h.press_event(3);
+  let kick=h.press_event(10).unwrap();
+  let _=h.release_event(10);let _=h.release_event(3);
+  c.native_advanced_events.push(kick);
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert_eq!(c.action(a.facing),Move::Kick);
+  refresh_player_advanced_candidates(&mut c,&a,None,None);
+  assert_eq!(c.action(a.facing),Move::Idle);
  }
  #[test]fn queued_directional_attack_uses_fixed_tick_facing_and_is_not_replayed(){
   use crate::original_key_buffer::NativeKeyHistory;
