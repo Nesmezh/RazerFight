@@ -3863,6 +3863,7 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
       for probe in probes{
        probe.merged_locks=registry.probe(probe.direct_order);
        probe.registration_admission=registry.admission(probe.direct_order);
+       probe.registration_event_membership=registry.event_membership(probe.direct_order,e.route.code as i32);
       }
      }
     }
@@ -3943,6 +3944,8 @@ pub(crate) struct SourceWeaponTemplateProbe{
  pub(crate) lock_registration_pending:bool,
  // Locks followed by the post-Locks exclusion predicate; diagnostic until source producers are complete.
  pub(crate) registration_admission:Option<bool>,
+ // Actual source bucket membership, separate from XML event predicates.
+ pub(crate) registration_event_membership:Option<bool>,
  pub(crate) merged_key_event:Option<bool>,
  pub(crate) inheritance_pending:bool,
 }
@@ -4439,7 +4442,7 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
   // Keep the original ranking admission conservative until the lock
   // registration path, event virtual checks and other templates are bound.
   SourceWeaponTemplateProbe{direct_order:row.order,declarations,unresolved_templates,
-   priority,no_animation,direct_admission,merged_blocks,merged_conditions,merged_locks,lock_registration_pending,registration_admission:None,merged_key_event,inheritance_pending}
+   priority,no_animation,direct_admission,merged_blocks,merged_conditions,merged_locks,lock_registration_pending,registration_admission:None,registration_event_membership:None,merged_key_event,inheritance_pending}
  }).collect())
 }
 fn source_weapon_template_table()->&'static WeaponTemplateTable{
@@ -4461,15 +4464,22 @@ pub(crate) struct SourceRegistrationFilter{
  // Native move+0x168 list, keyed by source declaration identity rather
  // than name. Populate only from a confirmed native producer.
  pub(crate) aliases:std::collections::BTreeMap<usize,Vec<String>>,
- // Exact offsets produced by the source event descriptor decoder.
+ // Exact enum codes produced by the source event descriptor decoder.
  pub(crate) event_bindings:std::collections::BTreeMap<usize,SourceEventBinding>,
 }
-/// 0x33a9504 inserts by event-bucket offset, not by movement name.
+/// 0x33a9504 obtains the native event enum before selecting a bucket.
 /// Only fully decoded rows can enter the reconstructed bucket lists.
 #[derive(Clone,Debug,PartialEq,Eq)]
 pub(crate) struct SourceEventBinding{
- pub(crate) offsets:Vec<u8>,
+ pub(crate) codes:Vec<i32>,
  pub(crate) extra:bool,
+}
+/// Native 16-case jump table at 0xd0d898, audited in run 47639338617.
+const SOURCE_EVENT_CODE_OFFSETS:[u8;16]=[
+ 0x18,0x20,0x28,0x10,0x10,0x58,0x60,0x10,0x30,0x40,0x10,0x48,0x50,0x68,0x70,0x78,
+];
+fn source_event_bucket_offset(code:i32)->u8{
+ code.checked_sub(1).and_then(|index|SOURCE_EVENT_CODE_OFFSETS.get(index as usize)).copied().unwrap_or(0x10)
 }
 /// The 14 lists explicitly cleared by 0x33a9834. +0x38 is not among
 /// them; +0x88 is cleared but is not populated by 0x33a9504.
@@ -4492,14 +4502,12 @@ impl SourceEventBuckets{
    // Unresolved descriptor construction must not produce a fake event
    // list; the all-moves append is unconditional for an admitted row.
    if let Some(binding)=bindings.get(&order){
-    if binding.offsets.iter().all(|offset|matches!(*offset,0x10|0x18|0x20|0x28|0x30|0x40|0x48|0x50|0x58|0x60|0x68|0x70|0x78)){
-     if binding.extra{out.lists.entry(0x80).or_default().push(order);}
-     for &offset in &binding.offsets{
-      let list=out.lists.entry(offset).or_default();
-      // Native reference comparison against the last list element only.
-      if list.last()!=Some(&order){list.push(order);}
-     }
-    }else{out.pending.push(order);}
+    if binding.extra{out.lists.entry(0x80).or_default().push(order);}
+    for &code in &binding.codes{
+     let list=out.lists.entry(source_event_bucket_offset(code)).or_default();
+     // Native reference comparison against the last list element only.
+     if list.last()!=Some(&order){list.push(order);}
+    }
    }else{out.pending.push(order);}
    out.lists.entry(0x10).or_default().push(order);
   }
@@ -4573,6 +4581,15 @@ impl SourceLockRegistry{
  }
  fn admission(&self,order:usize)->Option<bool>{
   self.admitted.binary_search_by_key(&order,|row|row.0).ok().and_then(|i|self.admitted[i].1)
+ }
+ // An unbound descriptor is not evidence that a movement is absent.
+ // +0x28 clear/retention is unresolved; never report a negative from it.
+ fn event_membership(&self,order:usize,code:i32)->Option<bool>{
+  if !self.admission(order)?{return Some(false)}
+  let offset=source_event_bucket_offset(code);
+  if self.event_buckets.list(offset).is_some_and(|rows|rows.contains(&order)){return Some(true)}
+  if offset==0x28||self.event_buckets.pending.contains(&order){return None}
+  Some(false)
  }
 }
 fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:Move,event:&crate::original_key_buffer::KeyEvent,lib:Option<&Library>)->Option<Vec<SourceWeaponTemplateProbe>>{
@@ -5340,7 +5357,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
  #[test]fn weapon_candidate_ranking_preserves_rows_and_unresolved_competitors(){
   let probe=|order,priority,admitted,inheritance,no_animation|SourceWeaponTemplateProbe{
    direct_order:order,declarations:vec![],unresolved_templates:vec![],
-   priority,no_animation,direct_admission:admitted,merged_blocks:None,merged_conditions:None,merged_locks:None,lock_registration_pending:false,registration_admission:None,merged_key_event:None,inheritance_pending:inheritance
+   priority,no_animation,direct_admission:admitted,merged_blocks:None,merged_conditions:None,merged_locks:None,lock_registration_pending:false,registration_admission:None,registration_event_membership:None,merged_key_event:None,inheritance_pending:inheritance
   };
   let rows=vec![
    (Move::Heavy,None,Some(vec![probe(1,Some(120),Some(true),false,Some(false)),probe(2,Some(130),Some(true),true,Some(false))])),
@@ -5470,12 +5487,21 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
   assert_eq!(cache.as_ref().unwrap().admitted,vec![(1,Some(true)),(2,Some(true))]);
  }
+ #[test]fn native_event_code_table_matches_all_sixteen_routes_and_default(){
+  let expected=[0x18,0x20,0x28,0x10,0x10,0x58,0x60,0x10,0x30,0x40,0x10,0x48,0x50,0x68,0x70,0x78];
+  for (i,offset) in expected.into_iter().enumerate(){assert_eq!(source_event_bucket_offset(i as i32+1),offset);}
+  for code in [i32::MIN,-1,0,17,i32::MAX]{assert_eq!(source_event_bucket_offset(code),0x10);}
+  let bindings=std::collections::BTreeMap::from([(1,SourceEventBinding{codes:(1..=16).collect(),extra:false})]);
+  let buckets=SourceEventBuckets::rebuild(&[(1,Some(true))],&bindings);
+  for code in 1..=16{assert!(buckets.list(source_event_bucket_offset(code)).unwrap().contains(&1));}
+  assert_eq!(buckets.list(0x10),Some(&[1,1][..]));
+ }
  #[test]fn native_event_bucket_insertion_preserves_order_and_last_pointer_dedup(){
   let bindings=std::collections::BTreeMap::from([
-   (1,SourceEventBinding{offsets:vec![0x18,0x20,0x18],extra:true}),
-   (2,SourceEventBinding{offsets:vec![0x18,0x18],extra:false}),
-   (4,SourceEventBinding{offsets:vec![0x18],extra:false}),
-   (5,SourceEventBinding{offsets:vec![0x10,0x10],extra:false}),
+   (1,SourceEventBinding{codes:vec![1,2,1],extra:true}),
+   (2,SourceEventBinding{codes:vec![1,1],extra:false}),
+   (4,SourceEventBinding{codes:vec![1],extra:false}),
+   (5,SourceEventBinding{codes:vec![4,11],extra:false}),
   ]);
   let buckets=SourceEventBuckets::rebuild(&[(1,Some(true)),(2,Some(true)),(3,None),
    (4,Some(false)),(5,Some(true)),(6,Some(true))],&bindings);
