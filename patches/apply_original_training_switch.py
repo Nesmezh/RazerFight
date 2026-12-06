@@ -5467,11 +5467,18 @@ fn source_double_sweep_interruptible(a:&Actor)->bool{
 fn source_player_double_sweep(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  let winner=unique_advanced_winner(&c.native_advanced_candidates)?;
  if winner!=crate::original_key_buffer::AdvancedAttack::DoubleSweep{return None}
- source_player_double_sweep_selected(c,a,lib)
+ source_player_double_sweep_selected(c,a,lib,false)
 }
-fn source_player_double_sweep_selected(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+/// Host-level button flags are only compatibility gates. A selected
+/// native physical event already passed its own exact Keys predicate.
+fn source_down_host_conflict(c:&Controls,joint_selected:bool)->bool{
+ c.super_attack||c.grab||c.magic||c.ranged||c.wall_tap.is_some()||
+ (!joint_selected&&(c.punch||c.double))||
+ (joint_selected&&c.double&&c.native_punch_sequence.is_none())
+}
+fn source_player_double_sweep_selected(c:&Controls,a:&Actor,lib:&Library,joint_selected:bool)->Option<Move>{
  use crate::original_key_buffer::AdvancedAttack;
- if c.punch||c.double||c.super_attack||c.grab||c.magic||c.ranged||c.wall_tap.is_some()||
+ if source_down_host_conflict(c,joint_selected)||
   !(a.anim.action.free()||source_double_sweep_interruptible(a))||
   a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   crate::boss191::titan(a)||!crate::combat_timing::may_change_free_move(a,Move::DoubleSweep){return None}
@@ -5533,8 +5540,8 @@ fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library,selected:Optio
  use crate::original_key_buffer::AdvancedAttack::*;
  if a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
-    crate::boss191::titan(a)||c.double||c.super_attack||c.grab||c.magic||c.ranged||
-    c.wall_tap.is_some(){return None}
+    crate::boss191::titan(a)||c.super_attack||c.grab||c.magic||c.ranged||
+    c.wall_tap.is_some()||(c.double&&(selected.is_none()||c.native_punch_sequence.is_none())){return None}
  let joint=source_joint_attack_maxima(c,a.facing as i32);
  let (event,winner)=if let Some((i,winner))=selected{
   (&c.native_advanced_candidates.get(i)?.0,winner)
@@ -5552,10 +5559,10 @@ fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library,selected:Optio
  };
  if !crate::original_key_buffer::source_down_kick_candidates(event,a.facing as i32).is_empty(){return None}
  let (action,clip)=match winner{
-  DoubleJumpKick if event.key==10&&!c.punch=>(Move::DoubleJumpKick,"double_jump_kick"),
-  TwoFootJumpKick if event.key==10&&!c.punch=>(Move::TwoFootJumpKick,"two_foot_jump_kick"),
-  ElbowStrike if event.key==9&&!c.kick=>(Move::ElbowStrike,"elbow_strike"),
-  BackFlipKick if event.key==10&&!c.punch=>(Move::BackFlipKick,"back_flip_kick"),
+  DoubleJumpKick if event.key==10&&(selected.is_some()||!c.punch)=>(Move::DoubleJumpKick,"double_jump_kick"),
+  TwoFootJumpKick if event.key==10&&(selected.is_some()||!c.punch)=>(Move::TwoFootJumpKick,"two_foot_jump_kick"),
+  ElbowStrike if event.key==9&&(selected.is_some()||!c.kick)=>(Move::ElbowStrike,"elbow_strike"),
+  BackFlipKick if event.key==10&&(selected.is_some()||!c.punch)=>(Move::BackFlipKick,"back_flip_kick"),
   _=>return None,
  };
  if (!a.anim.action.free()&&!source_other_advanced_interruptible(a,action))||
@@ -5568,11 +5575,11 @@ fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library,selected:Optio
 /// Final runtime admission for an already uniquely selected Sweep.
 /// Competitor distances and Tap sequence eligibility belong exclusively
 /// to the five-row selector; they are not additional Sweep predicates.
-fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:&Library)->Option<Move>{
+fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:&Library,joint_selected:bool)->Option<Move>{
  if round!=Some(true)||!a.anim.action.free()||a.source_skeleton_compatible!=Some(true)||
     a.armor_id=="BODY_GATEKEEPER"||a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
-    c.punch||c.double||c.super_attack||c.grab||c.magic||c.ranged||c.wall_tap.is_some(){return None}
+    source_down_host_conflict(c,joint_selected){return None}
  let b=b?;
  if crate::boss191::titan(a)||crate::original_mod_namespace::titan_flag(a,b)||
     a.status.native_mod_namespace.exists(crate::original_mod_namespace::NO_MOVE_NAMESPACE,crate::original_mod_namespace::NO_MOVE_FLAG){return None}
@@ -5589,10 +5596,10 @@ fn source_player_sweep(c:&Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,
 /// after the five-row selector establishes it as the unique winner.
 /// Keep the existing free-movement admission boundary until inherited
 /// interruption rules and same-identity restarts have been recovered.
-fn source_player_low_kick(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+fn source_player_low_kick(c:&Controls,a:&Actor,lib:&Library,joint_selected:bool)->Option<Move>{
  if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
-    c.punch||c.double||c.super_attack||c.grab||c.magic||c.ranged||c.wall_tap.is_some(){return None}
+    source_down_host_conflict(c,joint_selected){return None}
  // The old LowKick may resolve to an equipment-specific clip. Preserve
  // the explicit XML row for an armed player without changing legacy
  // no-opponent and AI entry paths. The original unarmed path is unchanged.
@@ -5604,11 +5611,11 @@ fn source_player_low_kick(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
 }
 /// TitanLowKick has its own original clip and equipment lock. No
 /// fallback to LowKick, and no distance from the AI Tactics predicate.
-fn source_player_titan_low_kick(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+fn source_player_titan_low_kick(c:&Controls,a:&Actor,lib:&Library,joint_selected:bool)->Option<Move>{
  if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
     a.source_skeleton_compatible!=Some(true)||source_titan_giant_sword(a)!=Some(true)||
-    c.punch||c.double||c.super_attack||c.grab||c.magic||c.ranged||c.wall_tap.is_some(){return None}
+    source_down_host_conflict(c,joint_selected){return None}
  if !lib.db.clips.contains_key("titan_low_kick")||
     crate::original_regular_transition::spec("TitanLowKick","titan_low_kick").is_none()||
     !crate::combat_timing::may_change_free_move(a,Move::TitanLowKick){return None}
@@ -5618,12 +5625,12 @@ fn source_player_titan_low_kick(c:&Controls,a:&Actor,lib:&Library)->Option<Move>
 /// enemy membership and distance predicates, not from a coarse Fall enum.
 /// As with LowKick and TitanLowKick, the live entry is limited to free
 /// states pending the complete inherited interruption controller.
-fn source_player_sucker_kick(c:&Controls,a:&Actor,b:&Actor,lib:&Library)->Option<Move>{
+fn source_player_sucker_kick(c:&Controls,a:&Actor,b:&Actor,lib:&Library,joint_selected:bool)->Option<Move>{
  if !a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
     a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
     a.source_skeleton_compatible!=Some(true)||a.armor_id=="BODY_GATEKEEPER"||
     source_enemy_fall_or_physical(b)!=Some(true)||
-    c.punch||c.double||c.super_attack||c.grab||c.magic||c.ranged||c.wall_tap.is_some(){return None}
+    source_down_host_conflict(c,joint_selected){return None}
  if !lib.db.clips.contains_key("sucker_kick")||
     crate::original_regular_transition::spec("SuckerKick","sucker_kick").is_none()||
     !crate::combat_timing::may_change_free_move(a,Move::SuckerKick){return None}
@@ -5744,11 +5751,11 @@ fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_
     source_live_mapped_weapon_action_at(c,a,i,action,order)
    }else{source_live_ordinary_attack_at(c,a,lib,i,action,order)},
    SourceJointAttack::Perk(perk)=>source_player_other_advanced(c,a,lib,Some((i,perk))),
-   SourceJointAttack::Down(DoubleSweep)=>source_player_double_sweep_selected(c,a,lib),
-   SourceJointAttack::Down(Sweep)=>source_player_sweep(c,a,b,round_is_fight,lib),
-   SourceJointAttack::Down(LowKick)=>source_player_low_kick(c,a,lib),
-   SourceJointAttack::Down(TitanLowKick)=>source_player_titan_low_kick(c,a,lib),
-   SourceJointAttack::Down(SuckerKick)=>b.and_then(|enemy|source_player_sucker_kick(c,a,enemy,lib)),
+   SourceJointAttack::Down(DoubleSweep)=>source_player_double_sweep_selected(c,a,lib,true),
+   SourceJointAttack::Down(Sweep)=>source_player_sweep(c,a,b,round_is_fight,lib,true),
+   SourceJointAttack::Down(LowKick)=>source_player_low_kick(c,a,lib,true),
+   SourceJointAttack::Down(TitanLowKick)=>source_player_titan_low_kick(c,a,lib,true),
+   SourceJointAttack::Down(SuckerKick)=>b.and_then(|enemy|source_player_sucker_kick(c,a,enemy,lib,true)),
   };
 
  if !a.weapon.armed()&&matches!(winner,SourceJointAttack::Mapped(_, _)){
@@ -5757,6 +5764,14 @@ fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_
  action.unwrap_or(Move::Idle)
 }
 fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library)->Move{
+ let mut range=crate::original_key_buffer::native_unity_integer_range;
+ let bound=crate::original_key_buffer::native_unity_rng_state().is_some();
+ player_control_action_with_rng(c,a,b,round_is_fight,lib,if bound{Some(&mut range)}else{None})
+}
+/// The exact live selection path accepts an RNG service. Host tests use
+/// isolated snapshots, not the global engine state shared by other tests.
+fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_fight:Option<bool>,lib:&Library,
+ range:Option<&mut dyn FnMut(i32,i32)->Option<i32>>)->Move{
  c.native_selected_ordinary_attack=None;
  // Normal combat reaches this point after the VS/intro/result gates.
  // Home's native RoundStage mapping remains unverified (None).
@@ -5768,19 +5783,17 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
  // context, instead of selecting among incomplete competing move families.
  refresh_player_advanced_candidates(c,a,b,round_is_fight,Some(lib));
  let live=b.is_some()&&round_is_fight==Some(true);
- let mixed=b.and_then(|enemy|source_live_mixed_joint_maxima(c,a,enemy,round_is_fight,lib));
- source_update_owned_attack_holds(c,a,live,mixed.is_some());
- // Bind the live path only when the original global state is available.
- // A nonempty native list draws once even for a single candidate.
- let bound=live&&crate::original_key_buffer::native_unity_rng_state().is_some();
- if bound{
+ // Resolve and consume the physical batch once, including rejected
+ // or lower-priority contenders. Never run the ownership pass twice.
+ if let Some(range)=range{
   if let Some(group)=b.and_then(|enemy|source_live_joint_maxima_with_down(c,a,enemy,round_is_fight,lib,false)){
    source_update_owned_attack_holds(c,a,live,true);
-   let Some((i,winner))=crate::original_key_buffer::native_random_maximum(&group,
-    crate::original_key_buffer::native_unity_integer_range)else{return Move::Idle};
+   let Some((i,winner))=crate::original_key_buffer::native_random_maximum(&group,range)else{return Move::Idle};
    return source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner);
   }
  }
+ let mixed=b.and_then(|enemy|source_live_mixed_joint_maxima(c,a,enemy,round_is_fight,lib));
+ source_update_owned_attack_holds(c,a,live,mixed.is_some());
  if let Some(group)=mixed{
   // Until the engine seed is bound, only a proven unique maximum is
   // executable. No unrelated RNG or first-member tie shortcut.
@@ -5796,17 +5809,17 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
   if let Some(action)=source_player_double_sweep(c,a,lib){return action}
  }
  if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::Sweep)){
-  if let Some(action)=source_player_sweep(c,a,b,round_is_fight,lib){return action}
+  if let Some(action)=source_player_sweep(c,a,b,round_is_fight,lib,false){return action}
  }
  if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::LowKick)){
-  if let Some(action)=source_player_low_kick(c,a,lib){return action}
+  if let Some(action)=source_player_low_kick(c,a,lib,false){return action}
  }
  if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::TitanLowKick)){
-  if let Some(action)=source_player_titan_low_kick(c,a,lib){return action}
+  if let Some(action)=source_player_titan_low_kick(c,a,lib,false){return action}
  }
  if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::SuckerKick)){
   if let Some(enemy)=b{
-   if let Some(action)=source_player_sucker_kick(c,a,enemy,lib){return action}
+   if let Some(action)=source_player_sucker_kick(c,a,enemy,lib,false){return action}
   }
  }
  // Unbound global state or unresolved dispatch cannot choose a tie
@@ -6834,8 +6847,17 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   use crate::original_key_buffer::DownKickCandidate;
   assert_eq!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::LowKick,160)])),
    Some(vec![((1,SourceJointAttack::Down(DownKickCandidate::LowKick)),160)]));
-  assert_eq!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::Sweep,120)])),
-   Some(vec![((0,SourceJointAttack::Mapped(Move::Punch,1)),120),((1,SourceJointAttack::Down(DownKickCandidate::Sweep)),120)]));
+  let group=source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::Sweep,120)])).unwrap();
+  assert_eq!(group,vec![((0,SourceJointAttack::Mapped(Move::Punch,1)),120),((1,SourceJointAttack::Down(DownKickCandidate::Sweep)),120)]);
+  let mut rng=crate::original_key_buffer::NativeUnityIntRng::from_state([1,2,3,4]);
+  assert_eq!(crate::original_key_buffer::native_random_maximum(&group,|lo,hi|Some(rng.range(lo,hi))),
+   Some((1,SourceJointAttack::Down(DownKickCandidate::Sweep))));
+  assert_eq!(rng.state(),[2,3,4,2061]);
+  mixed.punch=true;mixed.kick=true;
+  assert!(source_down_host_conflict(&mixed,false));
+  assert!(!source_down_host_conflict(&mixed,true));
+  mixed.magic=true;assert!(source_down_host_conflict(&mixed,true));
+  mixed.punch=false;mixed.kick=false;mixed.magic=false;
   assert!(source_joint_attack_maxima_with_down(&mixed,1,|_|None).is_none());
   // A mapped weapon declaration on the Down event competes with the
   // five source rows; a verified lower-priority one must not win.
@@ -7796,9 +7818,21 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
       DownKickSelection::Unique(DownKickCandidate::Sweep));
    assert_eq!(second_choice,Move::Sweep,"second tap without perk facing {sign}");
    assert!(c.native_advanced_events.is_empty());
-   c.native_advanced_events.push(first);
+   c.native_advanced_events.push(first.clone());
    let chosen=player_control_action(&mut c,&a,Some(&far),Some(true),&lib);
    assert_eq!(chosen,Move::Sweep,"unambiguous first tap at far distance facing {sign}");
+   // Exercise actual fixed-tick dispatch with an isolated state. Unity
+   // draws even when the list contains one candidate, and holding the
+   // same button cannot trigger a new draw on the next tick.
+   let mut seeded=Controls::default();seeded.down=true;seeded.kick=true;
+   seeded.native_advanced_events.push(first);
+   let mut rng=crate::original_key_buffer::NativeUnityIntRng::from_state([1,2,3,4]);
+   let mut calls=0;
+   let mut range=|lo,hi|{calls+=1;assert_eq!((lo,hi),(0,1));Some(rng.range(lo,hi))};
+   assert_eq!(player_control_action_with_rng(&mut seeded,&a,Some(&far),Some(true),&lib,Some(&mut range)),Move::Sweep);
+   assert_ne!(player_control_action_with_rng(&mut seeded,&a,Some(&far),Some(true),&lib,Some(&mut range)),Move::Sweep);
+   assert_eq!(calls,1);
+   assert_eq!(rng.state(),[2,3,4,2061]);
    assert!(c.native_advanced_events.is_empty());
    animate(&mut a,chosen,&lib);
    assert_eq!(a.anim.action,Move::Sweep);
@@ -7822,7 +7856,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert!(a.weapon.armed());
    a.source_skeleton_compatible=Some(true);
    let c=Controls::default();
-   assert_eq!(source_player_low_kick(&c,&a,&lib),Some(Move::SourceLowKick));
+   assert_eq!(source_player_low_kick(&c,&a,&lib,false),Some(Move::SourceLowKick));
    animate(&mut a,Move::SourceLowKick,&lib);
    assert_eq!(a.anim.action,Move::SourceLowKick);
    assert_eq!(a.clip(),"low_kick");
@@ -7973,9 +8007,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    let mut b=Actor::new(sign*50.,-sign,crate::inventory::Weapon::Fists);
    a.source_skeleton_compatible=Some(true);
    let c=Controls::default();
-   assert_eq!(source_player_sucker_kick(&c,&a,&b,&lib),None);
+   assert_eq!(source_player_sucker_kick(&c,&a,&b,&lib,false),None);
    b.anim.set(Move::Fall);
-   assert_eq!(source_player_sucker_kick(&c,&a,&b,&lib),None,"unsampled Fall is not verified membership");
+   assert_eq!(source_player_sucker_kick(&c,&a,&b,&lib,false),None,"unsampled Fall is not verified membership");
    a.anim.set(Move::SuckerKick);
    assert_eq!(a.clip(),"sucker_kick");
    assert_eq!(physics::source_move(&a),Some("SuckerKick"));
@@ -8048,7 +8082,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_eq!(physics::source_move(&a),Some("TitanLowKick"));
    assert_eq!(physics::attacks(&a)[0].attack_id,"15");
    a.anim.set(Move::Idle);
-   assert_eq!(source_player_titan_low_kick(&c,&a,&lib),None);
+   assert_eq!(source_player_titan_low_kick(&c,&a,&lib,false),None);
   }
  }
  #[test]fn distinct_titan_low_kick_uses_original_clip_and_attack_interval(){
@@ -8062,7 +8096,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   for sign in [1.,-1.]{
    let mut a=Actor::new(0.,sign,crate::inventory::Weapon::Fists);
    let c=Controls::default();
-   assert_eq!(source_player_titan_low_kick(&c,&a,&lib),None);
+   assert_eq!(source_player_titan_low_kick(&c,&a,&lib,false),None);
    a.anim.set(Move::TitanLowKick);
    assert_eq!(a.clip(),"titan_low_kick");
    assert_eq!(physics::source_move(&a),Some("TitanLowKick"));
