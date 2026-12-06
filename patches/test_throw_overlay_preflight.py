@@ -119,17 +119,20 @@ assert projected.count(titan_call)==1
 assert projected.index(titan_call)<projected.index("let pa=if kibo_cast||paired_throw_started")
 assert projected.count("paired_throw_started|=empty&&ff.boss191.pair.is_some();")==1
 assert projected.count("let kibo_requested=kibo_pressed&&")==1
-assert projected.count('let kibo_cast=kibo_requested&&(home||!source_special_preempted(&mut c,a,b,&lib,"KiboAbilityStartPlayer"))&&source_try_kibo(a,b);')==1
-assert projected.count("home||!source_physical_throw_preempted(&mut c,a,b,&lib)")==1
-assert projected.index("home||!source_physical_throw_preempted(&mut c,a,b,&lib)")<projected.index("paired_throw_started=begin_throw(")
+assert projected.count('let kibo_cast=kibo_requested&&(home||!source_special_preempted(&mut c,a,b,&lib,"KiboAbilityStartPlayer",false))&&source_try_kibo(a,b);')==1
+assert projected.count("home||!source_physical_throw_preempted(&mut c,a,b,&lib,!ff.boss191.kibo_input_held)")==1
+assert projected.index("home||!source_physical_throw_preempted(&mut c,a,b,&lib,!ff.boss191.kibo_input_held)")<projected.index("paired_throw_started=begin_throw(")
 assert projected.count("fn special_preemption_requires_strictly_higher_resolved_maximum()")==1
 preempt=projected[projected.index("fn source_special_preempted("):projected.index("fn source_try_kibo(")]
 assert "probe.native_advanced_events=c.native_advanced_events.clone();" in preempt
 assert "source_joint_projectile_maxima(" in preempt
 assert "c.source_lock_registry=probe.source_lock_registry.take();" in preempt
-assert preempt.count("native_unity_integer_range")==1
+assert preempt.count("native_unity_integer_range")==2 # mutually exclusive return paths
 assert "source_choose_early_special_tie(group.unwrap()" in preempt
-assert "if c.native_special_tie_choice.is_some(){return true}" in preempt
+assert "if let Some(((_,winner),_))=c.native_special_tie_choice" in preempt
+assert "source_merge_two_early_specials(base.clone()" in preempt
+assert "return winner.1!=SourceJointAttack::EarlySpecial(pair.1)" in preempt
+assert projected.count("fn two_early_specials_share_ordinary_maximum_and_event_order()")==1
 assert projected.count("fn early_special_tie_uses_one_draw_and_preserves_exact_winner()")==1
 assert projected.count("let forced=c.native_special_tie_choice.take();")==1
 assert "if !group.contains(&row){*pending=(false,false);return Move::Idle}" in projected
