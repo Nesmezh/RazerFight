@@ -58,7 +58,7 @@ def core(s):
  // Consume the lower-diagonal tap on exactly one simulation tick,
  // just like the normal two-fighter dispatcher.
  c.roll_tap=None;""")
- s=rep(s,"if a.anim.action.free(){c.double=false;c.super_attack=false;}\n animate(a,desired,lib);", "if a.anim.action.free(){c.double=false;c.super_attack=false;}\n let ordinary_selected=c.native_selected_ordinary_attack==Some(desired);\n let entry=c.native_selected_attack_entry.take();\n animate_with_transition_context(a,desired,lib,None,ordinary_selected,entry);")
+ s=rep(s,"if a.anim.action.free(){c.double=false;c.super_attack=false;}\n animate(a,desired,lib);", "if a.anim.action.free(){c.double=false;c.super_attack=false;}\n let ordinary_selected=c.native_selected_ordinary_attack==Some(desired);\n let entry=c.native_selected_attack_entry.take().filter(|(action,_)|ordinary_selected&&*action==desired);\n animate_with_transition_context(a,desired,lib,None,ordinary_selected,entry);")
  s=rep(s," physics::advance(a,true,lib);\n physics::advance_flex(a,lib);\n if let Some(bag)=f.home_bag.as_mut(){combat::training_bag_contacts(a,bag,lib);let _=bag.step();}\n physics::capture(a,lib);",
        """ let windows=combat::windows(a,true);
  let before=(!windows.is_empty()).then(||combat::snapshot(a,lib,&windows));
@@ -3917,7 +3917,7 @@ pub fn guard(a:&Actor,attacker:&Actor)->bool{''')
 def wall_intervals_core(s):
  # Only a fresh source-selected, different wall movement may interrupt
  # another wall move after both locks. Ordinary actions are unchanged.
- s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if selected_entry.as_ref().is_some_and(|(action,_)|*action==desired)||desired.wall_name().is_some()||desired.ordinary_kick_name().is_some()||matches!(desired,Move::Sweep|Move::SourceLowKick|Move::DoubleSweep|Move::TitanLowKick|Move::SuckerKick)||desired.disciple_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
+ s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if (ordinary_selected&&selected_entry.as_ref().is_some_and(|(action,_)|*action==desired))||desired.wall_name().is_some()||desired.ordinary_kick_name().is_some()||matches!(desired,Move::Sweep|Move::SourceLowKick|Move::DoubleSweep|Move::TitanLowKick|Move::SuckerKick)||desired.disciple_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
  s=rep(s,"}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}",
  r'''}else if let Some((_,entry))=selected_entry.filter(|(action,_)|ordinary_selected&&*action==desired){
   // The selector owns the exact entry; never evaluate XML or shift the cursor again.
@@ -5752,7 +5752,7 @@ fn source_owned_legacy_attack(c:&Controls,desired:Move)->bool{
  let kick=source_ordinary_attack_names(10).iter().any(|(m,_)|*m==desired)||desired==Move::LowKick;
  (punch&&c.native_owned_attack_holds[0])||(kick&&c.native_owned_attack_holds[1])
 }
-fn source_live_ordinary_attack(c:&mut Controls,a:&Actor,lib:&Library)->Option<Move>{
+fn source_live_ordinary_attack(c:&mut Controls,a:&Actor,lib:&Library,b:Option<&Actor>,round:Option<bool>)->Option<Move>{
  // The physical press is authoritative even when a diagonal tap has
  // no legacy host projection or was released before the fixed tick.
  if a.weapon.armed()||a.hp<=0.||a.status.stun!=0||
@@ -5767,7 +5767,7 @@ fn source_live_ordinary_attack(c:&mut Controls,a:&Actor,lib:&Library)->Option<Mo
  // Unknown perk context and ties are not proof of an ordinary winner.
  let advanced=source_advanced_maxima(&c.native_advanced_candidates)?;
  if advanced.first().is_some_and(|(_,p)|p>=priority){return None}
- source_live_ordinary_attack_at(c,a,lib,i,*action,*order,None,None)
+ source_live_ordinary_attack_at(c,a,lib,i,*action,*order,b,round)
 }
 fn source_live_ordinary_attack_at(c:&mut Controls,a:&Actor,lib:&Library,i:usize,action:Move,order:usize,b:Option<&Actor>,round:Option<bool>)->Option<Move>{
  if a.weapon.armed()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
@@ -6878,7 +6878,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
     (native_down_event||(c.down&&!c.up&&!c.left&&!c.right)){
   return Move::Idle
  }
- if let Some(action)=source_live_ordinary_attack(c,a,lib){
+ if let Some(action)=source_live_ordinary_attack(c,a,lib,b,round_is_fight){
   c.native_selected_ordinary_attack=Some(action);return action
  }
  if let Some(action)=source_live_mapped_weapon_action(c,a,desired,lib,b,round_is_fight){
@@ -8658,7 +8658,13 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
           // Use the original winner's captured window, not a second XML evaluation.
           if state.semi_uninterrupt||selected==seed{assert!(entry.is_some(),"locked or repeated entry requires an authored shift");}
           let name=source_weapon_motion_name(&actor,selected).unwrap();
-          let mut probe=actor.clone();animate_with_transition_context(&mut probe,selected,&lib,None,true,Some((winner,entry)));
+          let mut probe=actor.clone();
+          if selected==seed{probe.anim.hit_mask=3;probe.anim.connected=true;}
+          animate_with_transition_context(&mut probe,selected,&lib,None,true,Some((winner,entry)));
+          if selected==seed{
+           assert_eq!(probe.anim.hit_mask,0,"repeat retained previous hit mask");
+           assert!(!probe.anim.connected,"repeat retained previous connection");
+          }
           assert_eq!(probe.anim.action,selected,"armed chain {weapon} {seed:?} -> {selected:?}");
           assert_eq!(physics::source_move(&probe),Some(name.as_str()));
           if let Some(w)=entry{
@@ -8810,6 +8816,36 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_eq!(a.anim.action,action);
    assert_eq!(a.anim.tick,9);
    assert_eq!(a.anim.hit_mask,1);
+  }
+ }
+ #[test]fn accepted_repeat_handoff_resets_attack_clock_and_contacts(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for (weapon,id,action) in [
+   (crate::inventory::Weapon::Fists,"",Move::Punch),
+   (crate::inventory::Weapon::Fists,"",Move::HighKick),
+   (crate::inventory::Weapon::Other,"WPN_ITU_IPRAXHIM_MADE",Move::Heavy)]{
+   for sign in [1.,-1.]{
+    let mut a=Actor::new(0.,sign,weapon);
+    a.weapon_id=id.into();
+    a.anim.set(action);
+    let w=crate::combat_timing::window(&a,&lib).expect("existing source window");
+    a.anim.begin_source(w);
+    let mut fresh=a.clone();
+    fresh.anim.set(Move::Idle);fresh.anim.set(action);fresh.anim.begin_source(w);
+    a.anim.tick=9;a.anim.hit_mask=3;a.anim.connected=true;
+    // Exercise the post-admission contract only. This does not claim
+    // that the XML authorizes every action to repeat at every frame.
+    source_start_armed_entry(&mut a,action,Some(w));
+    assert_eq!(a.anim.action,action);
+    assert_eq!(a.anim.tick,fresh.anim.tick);
+    assert_eq!(a.anim.source_clock().unwrap().age(),fresh.anim.source_clock().unwrap().age());
+    assert_eq!(a.anim.source_clock().unwrap().window.first,w.first);
+    assert_eq!(a.anim.hit_mask,0);
+    assert!(!a.anim.connected);
+   }
   }
  }
  #[test]fn repeated_weapon_entry_cannot_restart_without_authored_window(){
