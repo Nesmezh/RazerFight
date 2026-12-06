@@ -3168,3 +3168,85 @@ emit("LOCK_PREDICATE_VIRTUAL_SCOPE",{
     "vtables_found":predicate_vtables,"slot_offset_verified":False,
     "perk_identity_verified":False,"item_identity_verified":False,
     "equipment_route_verified":False})
+
+# The block reader calls the predicate factory with each XML node.
+# Establish the mapping from authored tag to concrete class before
+# attributing any virtual predicate implementation to Perk or Item.
+lock_factory_addr=0x3193688
+lock_reader=body(0x334a830)
+assert lock_reader and any(c["target"]==hex(lock_factory_addr)
+                           for c in lock_reader["calls"])
+lock_xml_shapes=defaultdict(set)
+lock_xml_counts=defaultdict(int)
+for container in root.iter("Locks"):
+    for node in container.iter():
+        if node is container:continue
+        lock_xml_counts[node.tag]+=1
+        lock_xml_shapes[node.tag].add(tuple(sorted(node.attrib)))
+emit("LOCK_XML_TAG_INVENTORY",{
+    "tags":[{"tag":tag,"count":lock_xml_counts[tag],
+             "attribute_shapes":[list(shape) for shape in sorted(lock_xml_shapes[tag])]}
+            for tag in sorted(lock_xml_counts)]})
+# Reuse the audited literal decoder for the exact tag names only.
+# Restore its original filter when the scoped factory scan finishes.
+lock_factory_old_literals=set(merge_literals)
+merge_literals.update(lock_xml_counts)
+merge_literals.update(("Perk","Item"))
+lock_factory_frontier={lock_factory_addr}
+lock_factory_seen=set()
+lock_factory_ref_count=0
+lock_factory_limit=24
+try:
+    for depth in range(2):
+        next_factory_frontier=set()
+        for addr in sorted(lock_factory_frontier-lock_factory_seen):
+            if len(lock_factory_seen)>=lock_factory_limit:break
+            lock_factory_seen.add(addr)
+            idx=bisect.bisect_right(starts,addr)
+            if idx==len(starts):continue
+            size=starts[idx]-addr
+            if not 0<size<=65536 or size%4:
+                emit("LOCK_XML_FACTORY_BODY_LIMIT",{"address":hex(addr),"size":size})
+                continue
+            raw=region(addr,size)
+            if raw is None:continue
+            ops=list(cs.disasm(raw,addr))
+            refs=[ref for ref in merge_refs(addr,ops)
+                  if ref["value"] in lock_xml_counts or ref["value"] in ("Perk","Item")]
+            lock_factory_ref_count+=len(refs)
+            if addr==lock_factory_addr or refs:
+                emit("LOCK_XML_FACTORY_METHOD",{"address":hex(addr),
+                    "metadata":methods[addr],"sha256":sha(raw),"size":size,
+                    "depth":depth,"literal_refs":refs})
+            rec=body(addr)
+            if rec and (addr==lock_factory_addr or refs):
+                emit("LOCK_XML_FACTORY_BODY",rec)
+            for ref in refs:
+                ix=next((i for i,op in enumerate(ops)
+                         if op.address==int(ref["pc"],16)),None)
+                if ix is None:continue
+                emit("LOCK_XML_FACTORY_TAG_WINDOW",{
+                    "address":hex(addr),"ref":ref,"instructions":[
+                        f"{op.address:#x}: {op.mnemonic} {op.op_str}"
+                        for op in ops[max(0,ix-8):ix+48]]})
+            for op in ops:
+                if op.mnemonic not in ("b","bl") or not op.op_str.startswith("#0x"):continue
+                target=int(op.op_str[1:],16)
+                if target not in methods:continue
+                if any(cls in predicate_family or cls=="HDIJJAKNDAK"
+                       for cls,_ in methods[target]):
+                    next_factory_frontier.add(target)
+                    emit("LOCK_XML_FACTORY_TYPED_EDGE",{
+                        "owner":hex(addr),"site":hex(op.address),
+                        "target":hex(target),"metadata":methods[target]})
+        lock_factory_frontier=next_factory_frontier
+finally:
+    merge_literals.clear()
+    merge_literals.update(lock_factory_old_literals)
+emit("LOCK_XML_FACTORY_SCOPE",{
+    "factory":hex(lock_factory_addr),"reader_edge_verified":True,
+    "methods_inspected":len(lock_factory_seen),"body_limit":lock_factory_limit,
+    "tag_literal_refs":lock_factory_ref_count,
+    "unexpanded":[hex(addr) for addr in sorted(lock_factory_frontier-lock_factory_seen)],
+    "perk_class_identity_verified":False,"item_class_identity_verified":False,
+    "virtual_predicate_semantics_verified":False})
