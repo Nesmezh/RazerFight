@@ -2006,17 +2006,15 @@ def flip_input(s):
         if event.key==12{c.magic=true;}
       }
     }
-    // Only the verified key gate is replaced. Preserve existing
-    // touch-sector guard, gameplay latch and actor eligibility checks.
+    // Resolve the direction from the same accepted Punch event that
+    // satisfied the original Keys predicate. Later movement, release
+    // and a different finger cannot replace its Hold snapshot.
     let facing=fight.actors[0].facing;
-    if c.joystick_touch.is_some()&&c.stick_sector.horizontal()&&c.punch&&!c.last_punch
-      &&matches!(facing,1.0|-1.0)
-      &&combat_events.iter().any(|e|crate::original_key_buffer::source_throw_key_gate(e,facing as i32))
-      &&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){
-      c.grab=true;
-      let (left,right,_,_)=c.stick_sector.directions();
-      let forward=(right&&facing>0.)||(left&&facing<0.);
-      c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});
+    if c.native_physical_commands_allowed()&&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){
+      if let Some(forward)=unique_source_throw_direction(&combat_events,facing){
+        c.grab=true;
+        c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});
+      }
     }
     // Cardinal attack snapshots are resolved by the fixed-tick queue
     // consumer, using the current fighter orientation, not render-time facing.
@@ -2045,6 +2043,24 @@ def flip_input(s):
        "else if !self.punch&&!self.kick&&!self.grab&&!self.magic&&!self.ranged&&self.native_directional_attack.is_some(){self.native_directional_attack.unwrap()}else if self.punch {if let Some(action)=self.native_directional_attack")
  s=rep(s,"else if self.kick{if self.up","else if self.kick{if self.native_directional_attack==Some(Move::Kick){Move::Kick}else if self.up")
  return s+r'''
+/// Direction only, not a reconstruction of native throw arbitration.
+ /// Reject conflicting directions, including distinct eligible presses in
+ /// one batch, until the source selector's priority policy is available.
+ fn unique_source_throw_direction(events:&[crate::original_key_buffer::KeyEvent],facing:f32)->Option<bool>{
+  use crate::original_key_buffer::KeyCondition;
+  if !matches!(facing,1.0|-1.0){return None}
+  let mut chosen=None;
+  for e in events.iter().filter(|e|crate::original_key_buffer::source_throw_key_gate(e,facing as i32)){
+   let held=|direction|KeyCondition::from_xml_keys(&[("Punch","Tap"),(direction,"Hold")],false)
+    .matches_context(&e.snapshot,false,facing as i32,true);
+   let forward=match (held("Forward"),held("Back")){
+    (true,false)=>true,(false,true)=>false,_=>return None,
+   };
+   if chosen.is_some_and(|old|old!=forward){return None}
+   chosen=Some(forward);
+  }
+  chosen
+ }
 /// Existing cardinal move mapping; no approximate diagonal clip aliases.
 fn source_directional_move(event:&crate::original_key_buffer::KeyEvent,facing:i32)->Option<Move>{
  use crate::original_key_buffer::DirectionalAttack::*;
@@ -2373,6 +2389,22 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn throw_direction_uses_the_accepted_press_snapshot_not_final_stick_sector(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  let mut h=NativeKeyHistory::default();
+  let _=h.press_event(3);
+  let forward=h.press_event(9).unwrap();
+  let _=h.release_event(9);let _=h.release_event(3);
+  let _=h.press_event(7);
+  assert!(!h.is_pressed(3)&&h.is_pressed(7)&&!h.is_pressed(9));
+  assert_eq!(unique_source_throw_direction(&[forward.clone()],1.),Some(true));
+  assert_eq!(unique_source_throw_direction(&[forward.clone()],-1.),Some(false));
+  let back=h.press_event(9).unwrap();
+  assert_eq!(unique_source_throw_direction(&[back.clone()],1.),Some(false));
+  assert_eq!(unique_source_throw_direction(&[forward.clone(),back],1.),None);
+  assert_eq!(unique_source_throw_direction(&[forward],0.),None);
+  assert_eq!(unique_source_throw_direction(&[],1.),None);
+ }
  #[test]fn raw_combat_and_stick_edges_keep_actual_touch_order(){
   use bevy::input::touch::{TouchInput,TouchPhase};
   use crate::control_layout::ControlId as Id;
