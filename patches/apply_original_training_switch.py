@@ -1921,7 +1921,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>)>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -2048,7 +2048,7 @@ def flip_input(s):
   chosen
  }
 /// Existing cardinal move mapping; no approximate diagonal clip aliases.
-fn source_directional_move(event:&crate::original_key_buffer::KeyEvent,facing:i32)->Option<Move>{
+pub(crate) fn source_directional_move(event:&crate::original_key_buffer::KeyEvent,facing:i32)->Option<Move>{
  use crate::original_key_buffer::DirectionalAttack::*;
  Some(match crate::original_key_buffer::source_directional_attack(event,facing)?{
    Upper=>Move::Upper,Low=>Move::Low,Spin=>Move::Spin,Heavy=>Move::Heavy,FrontKick=>Move::Kick,
@@ -2180,7 +2180,7 @@ impl Controls{
  }
  fn clear_host_selector_snapshots(&mut self){
   self.native_advanced_events.clear();
-  self.native_physical_batch.clear();self.native_advanced_candidates.clear();
+  self.native_physical_batch.clear();self.native_advanced_candidates.clear();self.native_weapon_priority_candidates.clear();
  }
  pub(crate) fn reset_native_actor_input_flag(&mut self)->bool{
   let Some(gate)=self.native_input_gate.as_mut()else{return false};
@@ -3779,7 +3779,7 @@ def horizontal_dash_core(s):
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
  "let desired=player_control_action(c,a,None,None,lib);\n // Consume the lower-diagonal tap")
  s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
- "let pa=if kibo_cast{c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_directional_attack=None;Move::Idle}else{player_control_action(&mut c,a,Some(&*b),if home{None}else{Some(true)},&lib)};")
+ "let pa=if kibo_cast{c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();c.native_directional_attack=None;Move::Idle}else{player_control_action(&mut c,a,Some(&*b),if home{None}else{Some(true)},&lib)};")
  return s+r'''
 /// Bind the recovered advanced Keys interpreter to actual actor state.
  /// The caller must pass explicit ownership and the verified source
@@ -3830,6 +3830,11 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
  // and non-attack presses. Only the verified Punch/Kick projection below
  // may admit an attack; an unresolved release is not a new press.
  c.native_physical_batch=c.native_advanced_events.take_main();
+ // Record weapon-bound XML priorities per accepted press, independently
+ // of legacy winner latches. Full template eligibility is still required.
+ c.native_weapon_priority_candidates=c.native_physical_batch.iter()
+  .filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10))
+  .map(|e|(e.edge.clone(),source_weapon_priority_candidates(&e.edge,a))).collect();
  // Dispatch by selector event code, not the physical buffer enum.
  // Original moves.xml audit 47615698186 found no direct or inherited
  // KeyReleased declarations in 1548 moves / 164 templates. Preserve the
@@ -3845,6 +3850,36 @@ fn refresh_player_advanced_candidates(c:&mut Controls,a:&Actor,b:Option<&Actor>,
    _=>None,
   }
  }).collect();
+}
+/// Exact original movement-name priority lookup. Repeated XML names
+/// with different/missing Priority are unresolved, not a default value.
+fn unique_explicit_weapon_priority(rows:&[Option<i32>])->Option<i32>{
+ let first=rows.first().copied().flatten()?;
+ rows.iter().all(|v|*v==Some(first)).then_some(first)
+}
+fn source_weapon_move_priority(a:&Actor,action:Move)->Option<(String,i32)>{
+ if !a.weapon.armed()||a.weapon_id.is_empty()||crate::equipment::item(&a.weapon_id).is_none(){return None}
+ let motion=crate::equipment::motion(a,action)?;
+ static PRIORITIES:std::sync::OnceLock<std::collections::BTreeMap<String,Vec<Option<i32>>>>=std::sync::OnceLock::new();
+ let rows=PRIORITIES.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_explicit_move_priorities.json"))
+  .expect("verified original XML movement priorities"));
+ let priority=unique_explicit_weapon_priority(rows.get(&motion.name)?)?;
+ Some((motion.name.clone(),priority))
+}
+/// These are mapped key candidates only. Weapon motion name is resolved
+/// from the equipped item, not inferred from a generic attack name.
+/// Do not use this partial list to eliminate unported source contenders.
+fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent,a:&Actor)->Vec<(Move,Option<(String,i32)>)>{
+ use crate::original_key_buffer::PunchSequence;
+ if !matches!(a.facing,1.0|-1.0){return vec![]}
+ let mut actions=Vec::new();
+ if let Some(action)=crate::input::source_directional_move(event,a.facing as i32){
+  actions.push(action);
+ }
+ if let Some(sequence)=crate::original_key_buffer::source_punch_sequence(event,a.facing as i32){
+  actions.push(match sequence{PunchSequence::Double=>Move::Double,PunchSequence::ForwardSuper=>Move::Super});
+ }
+ actions.into_iter().map(|action|(action,source_weapon_move_priority(a,action))).collect()
 }
 /// Rank only the already verified eligible animated candidates, using
 /// the shared native +0x34 insertion routine (audit 47628122622).
@@ -4325,6 +4360,15 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     snapshot:Snapshot{recent:vec![10,10],held:vec![5],..Default::default()}};
   assert!(source_live_advanced_candidates(&e,&a,None,&["PERK_DOUBLE_SWEEP"],Some(true),Some(true)).is_none());
   assert!(source_live_advanced_candidates(&e,&a,None,&[],None,None).is_none());
+ }
+ #[test]fn explicit_weapon_priority_never_defaults_or_collapses_conflicting_rows(){
+  assert_eq!(unique_explicit_weapon_priority(&[]),None);
+  assert_eq!(unique_explicit_weapon_priority(&[None]),None);
+  assert_eq!(unique_explicit_weapon_priority(&[Some(115),None]),None);
+  assert_eq!(unique_explicit_weapon_priority(&[Some(115),Some(120)]),None);
+  assert_eq!(unique_explicit_weapon_priority(&[Some(130),Some(130)]),Some(130));
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  assert!(source_weapon_move_priority(&a,Move::Double).is_none());
  }
  #[test]fn physical_priority_group_replaces_lower_and_preserves_equal_rows(){
   // Native group insertion starts at zero and retains every equal row.
@@ -6095,7 +6139,29 @@ def write_projectile_geometry(root):
  (dst/"home_projectile_geometry.json").write_text(json.dumps(report,separators=(",",":"),ensure_ascii=True),encoding="utf-8")
  print("RF_BAG_VERIFIED_CREATE_PLAYER_BINDINGS",len(report["magic_create_bindings"]),flush=True)
 
+def write_explicit_move_priorities(root):
+ # Exact APK XML already pinned by apply_original_stick.py. Preserve
+ # every direct movement row with its explicit priority or absence.
+ import hashlib
+ import xml.etree.ElementTree as ET
+ moves=root/"source_data/config/animations/moves.xml"
+ assert hashlib.sha256(moves.read_bytes()).hexdigest()=="9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
+ rows={}
+ for move in ET.parse(moves).getroot().findall("./Moves/Move"):
+  name=move.get("Name")
+  if not name:continue
+  raw=move.get("Priority")
+  rows.setdefault(name,[]).append(int(raw) if raw is not None else None)
+ assert len(rows)>1000
+ for name,priority in [("LaidoKatanaDoubleSlash",115),("LaidoKatanaSuperSlash",130),("ThrowForward",220)]:
+  assert priority in rows.get(name,[]),(name,rows.get(name))
+ target=root/"assets/data/original_explicit_move_priorities.json"
+ target.parent.mkdir(parents=True,exist_ok=True)
+ target.write_text(json.dumps(rows,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+ print("RF_EXPLICIT_MOVE_PRIORITY_ROWS",sum(map(len,rows.values())),flush=True)
+
 def apply(root):
+ write_explicit_move_priorities(root)
  write_projectile_geometry(root)
  # Inspect source-authored child attacks and original model/animation
  # references in the unpacked release. Record exact XML, not substitute
@@ -6149,10 +6215,10 @@ def apply(root):
  # consumer in bag practice and two-fighter combat, never in render input.
  # These two existing tap-consumption points are mutually exclusive.
  assert out["src/core.rs"].count("c.roll_tap=None;")==2
- out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;c.native_directional_attack=None;c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();let _=c.stick_history.advance();")
+ out["src/core.rs"]=out["src/core.rs"].replace("c.roll_tap=None;","c.roll_tap=None;c.wall_tap=None;c.native_directional_attack=None;c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();let _=c.stick_history.advance();")
  # Clear the event-time variant at every existing double-command consumer.
  assert "c.double=false;" in out["src/core.rs"]
- out["src/core.rs"]=out["src/core.rs"].replace("c.double=false;","c.double=false;c.native_punch_sequence=None;c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_directional_attack=None;")
+ out["src/core.rs"]=out["src/core.rs"].replace("c.double=false;","c.double=false;c.native_punch_sequence=None;c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();c.native_directional_attack=None;")
  out["src/physics.rs"]=wall_intervals_physics(wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))))
  out["src/physics.rs"]=frame_shift_physics(out["src/physics.rs"])
  out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
