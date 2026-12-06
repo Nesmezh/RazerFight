@@ -263,14 +263,27 @@ def special_projectile_handoff(s):
        "let intent=std::mem::take(&mut f.ai.pending);let selected=c.native_selected_projectile.take();for i in 0..2{")
  s=rep(s,"(std::mem::take(&mut c.ranged),cast,cast)",
        "(std::mem::take(&mut c.ranged),cast,cast&&selected.is_none())")
- s=rep(s,"let ranged=throw&&a.ranged&&a.ammo>0;let magic=normal||ability.is_some();",
-       "let ranged=throw&&a.ranged&&a.ammo>0;if i==0{if let Some(row)=selected.as_ref(){if !crate::core::source_projectile_selection_matches(row,a,normal,ranged){continue}}}let magic=normal||ability.is_some();")
+ # Only the selected player's exact perk may enter the existing
+ # controller. AI and unbound compatibility requests keep their path.
+ s=rep(s,"let ability=if boss{",
+       """let selected_boss=if i==0{selected.as_ref().and_then(crate::core::source_selected_boss_id)}else{None};
+ let ability=if let Some(id)=selected_boss{
+  f.actors[i].enchants.iter().find(|p|p.id==id&&ready_boss(p,&f.actors[i],&f.actors[other])&&
+   (!matches!(p.id.as_str(),"PERK_ASSISTANTS"|"PERK_ASSISTANT_TITAN")||crate::boss191::can_summon(f,i))).cloned()
+ }else if boss{""")
+ s=rep(s,"let normal=cast&&can_cast(a)&&a.charge>=360;",
+       "let normal=selected_boss.is_none()&&cast&&can_cast(a)&&a.charge>=360;")
+ s=rep(s,"let ranged=throw&&a.ranged&&a.ammo>0;",
+       "let ranged=selected_boss.is_none()&&throw&&a.ranged&&a.ammo>0;")
+ s=rep(s,"let ranged=selected_boss.is_none()&&throw&&a.ranged&&a.ammo>0;let magic=normal||ability.is_some();",
+       "let ranged=selected_boss.is_none()&&throw&&a.ranged&&a.ammo>0;if i==0{if let Some(row)=selected.as_ref(){if !crate::core::source_projectile_selection_matches(row,a,normal,ranged,ability.as_ref().map(|p|p.id.as_str())){continue}}}let magic=normal||ability.is_some();")
  return s
 
 def special(s):
  s=special_projectile_handoff(s)
  # Reuse the production boss ability admission for the early Kibo chord.
  s=rep(s,"fn ready_boss(","pub(crate) fn ready_boss(")
+ s=rep(s,"fn boss_spec(","pub(crate) fn boss_spec(")
  # Per-instance resolved contacts travel with the actual Shot. Ordinary
  # shots have None and retain the existing combat path.
  s=rep(s,"pub wave_delay:u32}","pub wave_delay:u32,pub(crate) home_contact:Option<HomeShotContact>,pub(crate) home_native_interval:Option<HomeNativeProjectileInterval>,pub(crate) home_training_projectile:bool}")
@@ -4460,6 +4473,9 @@ fn weapon_lock_condition_with_enemy(node:&WeaponXmlNode,a:&Actor,enemy:Option<&A
     }
     if list!=WeaponPerkListRoute::ContextF8{return None}
     if weapon_perk_name_probe(name,a.source_move_perks.iter().map(String::as_str),false)==Some(true){return Some(true)}
+    // Positive ownership of a production-bound boss ability only. No
+    // absence inference from this incomplete effect list.
+    if a.enchants.iter().any(|p|p.id==name&&p.kind==crate::enchant::Kind::BossAbility&&crate::special::boss_spec(&p.id).is_some()){return Some(true)}
     // Only the already migrated persisted ownership families have a
     // verified negative result. Do not equate imported clips with perks.
     use crate::original_key_buffer::AdvancedAttack::*;
@@ -4901,7 +4917,7 @@ fn weapon_registration_admission(locks:Option<bool>,exclusion:impl FnOnce()->Opt
 struct SourceLockSnapshot{
  equipment:[Option<String>;5],skeleton:Option<(String,String,Option<String>)>,
  skeleton_compatible:Option<bool>,owned:Vec<String>,lists:SourceRegistrationPerks,
- enemy_owned:Option<Vec<String>>,scene:Option<i32>,filter:SourceRegistrationFilter,
+ enemy_owned:Option<Vec<String>>,boss_owned:Vec<String>,scene:Option<i32>,filter:SourceRegistrationFilter,
 }
 #[derive(Clone,Debug)]
 pub(crate) struct SourceLockRegistry{
@@ -4917,7 +4933,7 @@ impl SourceLockRegistry{
    equipment:weapon_bound_item_slots(a).map(|(_,id)|id.cloned()),
    skeleton:a.source_lock_skeleton.clone(),skeleton_compatible:a.source_skeleton_compatible,
    owned:a.source_move_perks.clone(),lists:a.source_registration_perks.clone(),
-   enemy_owned:enemy.map(|b|b.source_move_perks.clone()),scene,filter:a.source_registration_filter.clone(),
+   enemy_owned:enemy.map(|b|b.source_move_perks.clone()),boss_owned:a.enchants.iter().filter(|p|p.kind==crate::enchant::Kind::BossAbility).map(|p|p.id.clone()).collect(),scene,filter:a.source_registration_filter.clone(),
   }
  }
  fn refresh(cache:&mut Option<Self>,table:&WeaponTemplateTable,a:&Actor,enemy:Option<&Actor>,scene:Option<i32>){
@@ -6268,7 +6284,7 @@ fn source_projectile_request_survives(ceiling:Option<Option<i32>>,melee:Option<i
 /// Directional boss abilities still require their own explicit bridge.
 #[derive(Clone,Debug)]
 pub(crate) struct SourceProjectileSelection{
- magic:bool,name:&'static str,order:usize,clip:String,item:String,
+ magic:bool,name:&'static str,order:usize,clip:String,item:String,boss:Option<String>,
 }
 fn source_projectile_target(a:&Actor,magic:bool)->Option<(String,String)>{
  let mut target=a.clone();
@@ -6284,24 +6300,50 @@ fn source_projectile_target(a:&Actor,magic:bool)->Option<(String,String)>{
   Some((a.ranged_id.clone(),target.clip().to_owned()))
  }
 }
+/// Use only the exact existing controller name, never a similar name,
+/// guessed directional alias, or the first available boss effect.
+/// Assistant variants whose controller chooses another animation are
+/// intentionally left unbound; Titan's rifle has a deterministic entry.
+fn source_boss_projectile_target(a:&Actor,id:&str,name:&str)->Option<String>{
+ let (source,style)=crate::special::boss_spec(id)?;
+ if source!=name||id=="PERK_ASSISTANTS"{return None}
+ if style=="summon"&&id!="PERK_ASSISTANT_TITAN"{return None}
+ if let Some(variant)=crate::boss::flight_variant(a,id){
+  if variant!=name{return None}
+ }
+ let cast=crate::magic_casts::cast(name)?;
+ Some(cast.clip.to_owned())
+}
+pub(crate) fn source_selected_boss_id(row:&SourceProjectileSelection)->Option<&str>{row.boss.as_deref()}
 fn source_projectile_selection(a:&Actor,magic:bool,name:&'static str,order:usize,lib:&Library)->Option<SourceProjectileSelection>{
  let table=source_weapon_template_table();
  let row=table.moves.get(name)?.iter().find(|row|row.order==order)?;
  let templates=weapon_native_template_order(table,row)?;
+ if templates.iter().any(|t|t.name=="BossAbility"){
+  let mut matches=a.enchants.iter().filter(|p|p.kind==crate::enchant::Kind::BossAbility)
+   .filter_map(|p|source_boss_projectile_target(a,&p.id,name).map(|clip|(&p.id,clip)));
+  let (id,clip)=matches.next()?;
+  if matches.any(|(other,_)|other!=id)||!lib.db.clips.contains_key(clip.as_str()){return None}
+  return Some(SourceProjectileSelection{magic,name,order,clip,item:id.clone(),boss:Some(id.clone())})
+ }
  let family=if magic{"MagicPlayer"}else{"RangedPlayer"};
- if !templates.iter().any(|t|t.name==family)||templates.iter().any(|t|t.name=="BossAbility"){return None}
+ if !templates.iter().any(|t|t.name==family){return None}
  let (attrs,_,_)=weapon_merged_attributes(table,row)?;
  let filename=attrs.get("FileName")?;
  let clip=std::path::Path::new(filename).file_stem()?.to_str()?;
  let (item,actual)=source_projectile_target(a,magic)?;
  if !actual.eq_ignore_ascii_case(clip)||!lib.db.clips.contains_key(actual.as_str()){return None}
- Some(SourceProjectileSelection{magic,name,order,clip:actual,item})
+ Some(SourceProjectileSelection{magic,name,order,clip:actual,item,boss:None})
 }
 /// Resource availability is checked by special::tick after its passive
 /// cooldown/charge advance. Never fall through to a different move.
-pub(crate) fn source_projectile_selection_matches(row:&SourceProjectileSelection,a:&Actor,normal:bool,ranged:bool)->bool{
- if (normal,ranged)!=(row.magic,!row.magic){return false}
+pub(crate) fn source_projectile_selection_matches(row:&SourceProjectileSelection,a:&Actor,normal:bool,ranged:bool,ability:Option<&str>)->bool{
  if !source_weapon_template_table().moves.get(row.name).is_some_and(|rows|rows.iter().any(|r|r.order==row.order)){return false}
+ if let Some(id)=source_selected_boss_id(row){
+  return !normal&&!ranged&&ability==Some(id)&&row.item==id&&
+   source_boss_projectile_target(a,id,row.name).is_some_and(|clip|clip==row.clip)
+ }
+ if ability.is_some()||(normal,ranged)!=(row.magic,!row.magic){return false}
  source_projectile_target(a,row.magic).is_some_and(|(item,clip)|item==row.item&&clip==row.clip)
 }
 /// Select only a unique fully admitted maximum. Unknown/tied or absent
@@ -7353,6 +7395,17 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(a.anim.action,before);
   assert_eq!(a.cooldown,cooldown);
   assert_eq!(a.status.extra.boss_wait.get(id),Some(&0));
+ }
+ #[test]fn selected_boss_route_requires_exact_controller_and_perk(){
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  assert!(source_boss_projectile_target(&a,"PERK_ABILITY_KIBO_THOUSANDS_CUT","StellarBladePlayerStart").is_none());
+  assert!(source_boss_projectile_target(&a,"PERK_ASSISTANTS","AssistantLongKatanaPlayer").is_none());
+  let selected=SourceProjectileSelection{magic:false,name:"StellarBladePlayerStart",order:3,
+   clip:"unbound".into(),item:"PERK_ABILITY_KIBO_THOUSANDS_CUT".into(),boss:Some("PERK_ABILITY_KIBO_THOUSANDS_CUT".into())};
+  assert_eq!(source_selected_boss_id(&selected),Some("PERK_ABILITY_KIBO_THOUSANDS_CUT"));
+  assert!(!source_projectile_selection_matches(&selected,&a,false,false,None));
+  assert!(!source_projectile_selection_matches(&selected,&a,false,false,Some("PERK_ASSISTANT_TITAN")));
+  assert!(!source_projectile_selection_matches(&selected,&a,false,false,Some("PERK_ABILITY_KIBO_THOUSANDS_CUT")));
  }
  #[test]fn joint_projectile_and_melee_share_one_ordered_maximum_and_rng(){
   let melee=SourceJointAttack::Mapped(Move::Punch,17);

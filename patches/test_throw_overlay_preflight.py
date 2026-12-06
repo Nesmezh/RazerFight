@@ -141,8 +141,14 @@ assert "pub(crate) native_selected_projectile:Option<crate::core::SourceProjecti
 handoff=input_transform("apply_original_training_switch.py","special_projectile_handoff")(physics60["src/special.rs"]["content"])
 assert handoff.count("let selected=c.native_selected_projectile.take();")==1
 assert "cast&&selected.is_none()" in handoff
-assert handoff.index("crate::core::source_projectile_selection_matches(row,a,normal,ranged)")<handoff.index("a.ammo-=1;")
-assert handoff.index("crate::core::source_projectile_selection_matches(row,a,normal,ranged)")<handoff.index("a.charge=0;")
+selected_gate="crate::core::source_projectile_selection_matches(row,a,normal,ranged,ability.as_ref().map(|p|p.id.as_str()))"
+assert handoff.index(selected_gate)<handoff.index("a.ammo-=1;")
+assert handoff.index(selected_gate)<handoff.index("a.charge=0;")
+assert handoff.index("p.id==id&&ready_boss")<handoff.index(selected_gate)<handoff.index("a.status.extra.boss_wait.insert")
+assert "let normal=selected_boss.is_none()&&cast&&can_cast(a)&&a.charge>=360;" in handoff
+assert "let ranged=selected_boss.is_none()&&throw&&a.ranged&&a.ammo>0;" in handoff
+assert projected.count("fn selected_boss_route_requires_exact_controller_and_perk()")==1
+assert "source!=name||id==\"PERK_ASSISTANTS\"" in projected
 assert projected.count("fn projectile_priority_ceiling_never_promotes_unknown_or_tied_rows()")==1
 assert projected.count("fn projectile_index_retains_direct_and_inherited_exact_rows()")==1
 assert projected.count("c.native_selected_attack_priority=group.first().map(|(_,priority)|*priority);")==1
