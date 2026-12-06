@@ -1806,6 +1806,68 @@ impl NativePhysicalInputGate {
     }
 }
 
+/// BOBOOHEAMNP.DKBILAKHNJD, verified by native audit 47623259927.
+/// The stage write (0x34ebbf4) is not itself an actor gate broadcast.
+#[repr(i32)]
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum NativeFightStage {
+    None=0, StartStance=1, Fight=2, EndStance=3,
+    ShopStart=4, ShopPurchase=5, PeacefulRestore=6, ShopTryOn=7,
+}
+/// Resolved controller routes, not inferred from the current stage.
+/// Both enable routes broadcast true even if already enabled.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum NativePhysicalEnableRoute {
+    ControllerEnable,
+    FightStart,
+    ConditionalStop,
+}
+/// Inputs to the local stop branch in 0x34ef534, after the earlier
+/// controller branches have been resolved. Descriptor +0x10e is not
+/// the actor physical flag +0x160. Names intentionally retain offsets.
+/// Unity Object.op_Inequality result is supplied, not pointer identity.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct NativePhysicalStopContext {
+    pub controller_8a:bool,
+    pub field_30_value_18_nonzero:bool,
+    pub field_58_flag_20:bool,
+    pub descriptor_98_flag_10e:bool,
+    pub descriptor_a0_flag_10e:bool,
+    pub auxiliary_d0_present:bool,
+    pub prefight_unity_present:bool,
+    pub prefight_timeout:bool,
+}
+impl NativePhysicalStopContext {
+    /// Local predicate only; preceding dispatch and null-error branches
+    /// must be handled by the caller before constructing this context.
+    pub fn broadcasts_disable(self)->bool {
+        !self.controller_8a && self.field_30_value_18_nonzero
+            && self.field_58_flag_20
+            && (self.descriptor_98_flag_10e || self.descriptor_a0_flag_10e
+                || self.auxiliary_d0_present
+                || (self.prefight_unity_present && self.prefight_timeout))
+    }
+}
+/// Apply the actor portion of broadcaster 0x34e9f04 to one resolved
+/// actor. A skipped stop branch must not mutate any actor state.
+/// FightStart is called AFTER the STAGE_FIGHT write and optional
+/// PreFight.ViewerPlay; the remaining controller effects are separate.
+pub fn apply_native_physical_enable_route(
+    route:NativePhysicalEnableRoute,stop:Option<NativePhysicalStopContext>,
+    gate:&mut NativePhysicalInputGate,history:&mut NativeKeyHistory,
+    alternate:&mut NativeAlternateKeyGate,
+)->bool {
+    let enabled=match route {
+        NativePhysicalEnableRoute::ControllerEnable|NativePhysicalEnableRoute::FightStart=>true,
+        NativePhysicalEnableRoute::ConditionalStop=>{
+            if !stop.is_some_and(|context|context.broadcasts_disable()){return false}
+            false
+        }
+    };
+    gate.set_enabled(enabled,history,alternate);
+    true
+}
+
 /// CPPLNBDPBGM +0x12e controls this rotation. Its relation to player
 /// orientation/settings must be recovered independently; do not use
 /// this as a left/right-facing mirror.
@@ -1856,6 +1918,57 @@ mod tests {
         g.set_enabled(true,&mut h,&mut alternate);
         assert!(!h.is_pressed(9)&&!h.is_pressed(12));
         assert_eq!(b.sample_gated(&mut h,&g,[false,true,false,false],|_|true).len(),1);
+    }
+    #[test]
+    fn native_stage_ids_are_not_implicit_gate_commands(){
+        use NativeFightStage::*;
+        assert_eq!([None,StartStance,Fight,EndStance,ShopStart,ShopPurchase,
+            PeacefulRestore,ShopTryOn].map(|s|s as i32),[0,1,2,3,4,5,6,7]);
+    }
+    #[test]
+    fn native_stop_branch_requires_prerequisites_and_one_disable_reason(){
+        let base=NativePhysicalStopContext{
+            controller_8a:false,field_30_value_18_nonzero:true,field_58_flag_20:true,
+            descriptor_98_flag_10e:false,descriptor_a0_flag_10e:false,
+            auxiliary_d0_present:false,prefight_unity_present:false,prefight_timeout:false,
+        };
+        assert!(!base.broadcasts_disable());
+        for ctx in [
+            NativePhysicalStopContext{descriptor_98_flag_10e:true,..base},
+            NativePhysicalStopContext{descriptor_a0_flag_10e:true,..base},
+            NativePhysicalStopContext{auxiliary_d0_present:true,..base},
+            NativePhysicalStopContext{prefight_unity_present:true,prefight_timeout:true,..base},
+        ] {assert!(ctx.broadcasts_disable());}
+        assert!(!NativePhysicalStopContext{prefight_timeout:true,..base}.broadcasts_disable());
+        assert!(!NativePhysicalStopContext{prefight_unity_present:true,..base}.broadcasts_disable());
+        let active=NativePhysicalStopContext{auxiliary_d0_present:true,..base};
+        for ctx in [
+            NativePhysicalStopContext{controller_8a:true,..active},
+            NativePhysicalStopContext{field_30_value_18_nonzero:false,..active},
+            NativePhysicalStopContext{field_58_flag_20:false,..active},
+        ] {assert!(!ctx.broadcasts_disable());}
+    }
+    #[test]
+    fn resolved_controller_routes_preserve_enable_and_disable_side_effects(){
+        use NativePhysicalEnableRoute::*;
+        let mut g=NativePhysicalInputGate::new_actor();
+        let mut h=NativeKeyHistory::default();
+        let mut a=NativeAlternateKeyGate::default();
+        assert!(apply_native_physical_enable_route(ControllerEnable,None,&mut g,&mut h,&mut a));
+        assert!(g.press_event(&mut h,3,true).is_some());
+        assert!(!apply_native_physical_enable_route(ConditionalStop,None,&mut g,&mut h,&mut a));
+        assert!(g.enabled()&&h.is_pressed(3));
+        assert!(apply_native_physical_enable_route(FightStart,None,&mut g,&mut h,&mut a));
+        assert!(g.enabled()&&!h.is_pressed(3));
+        assert!(g.press_event(&mut h,9,true).is_some());
+        let stop=NativePhysicalStopContext{
+            controller_8a:false,field_30_value_18_nonzero:true,field_58_flag_20:true,
+            descriptor_98_flag_10e:false,descriptor_a0_flag_10e:false,
+            auxiliary_d0_present:true,prefight_unity_present:false,prefight_timeout:false,
+        };
+        assert!(apply_native_physical_enable_route(ConditionalStop,Some(stop),&mut g,&mut h,&mut a));
+        assert!(!g.enabled()&&h.is_pressed(9));
+        assert!(g.press_event(&mut h,3,true).is_none());
     }
     #[test]
     fn actor_gate_constructor_and_virtual_reset_do_not_synthesize_events(){
