@@ -3666,3 +3666,59 @@ for address in (0x33a9834,0x33a9504,0x339aec4,0x33f1490,
     record=body(address)
     if record:
         emit("LOCK_REREGISTRATION_FOLLOWUP",record)
+
+
+# Resolve the post-Locks exclusion source, not a guessed Template alias.
+# The compare function and caller have already been recovered in
+# 47638534384; assert their exact branch order and inspect field writers.
+for address,required in (
+    (0x33f1490,("0x33f1500: ldr x0, [x20, #0x168]",
+                 "0x33f154c: tbz w0, #0, #0x33f15f4",
+                 "0x33f1594: bl #0x2d0db3c",
+                 "0x33f1598: tbz w0, #0, #0x33f1578",
+                 "0x33f15a0: mov w22, #1",
+                 "0x33f160c: and w0, w22, w8")),
+    (0x333f718,("0x333fa94: tbz w0, #0, #0x333fa5c",
+                "0x333faa0: ldr x1, [x8, #0x40]",
+                "0x333faa4: cbz x1, #0x333fab8",
+                "0x333fab0: bl #0x33f1490",
+                "0x333fab4: tbnz w0, #0, #0x333fa5c")),
+):
+    record=body(address)
+    assert record, hex(address)
+    indexes=[record["instructions"].index(ins) for ins in required]
+    assert indexes==sorted(indexes),(hex(address),indexes)
+    emit("LOCK_POST_FILTER_ORDER",{"address":hex(address),"sha256":record["sha256"],
+        "instructions":list(required)})
+for cls,offset,field in (("IADCIOMJMEI",0x168,"NBABALIKCCE"),
+                         ("EFPINIIBPLJ",0x40,"HBKJAKJKJNB")):
+    decl=perk_class_declaration(cls)
+    if decl:
+        emit("LOCK_POST_FILTER_FIELD",{"owner":cls,"field":field,
+             "declaration":[line.strip() for line in decl.splitlines() if field in line]})
+    writers=[]
+    for address,rows in sorted(methods.items()):
+        if not any(owner==cls for owner,_ in rows):continue
+        record=body(address)
+        if not record:continue
+        hits=[ins for ins in record["instructions"] if re.search(r": st(?:r|ur|p) x\d+",ins)
+              and (f"#{offset:#x}]" in ins or f"#{offset:#x}]!" in ins)]
+        named=any(field in sig for owner,sig in rows if owner==cls)
+        if hits or named:
+            writers.append(address)
+            emit("LOCK_POST_FILTER_WRITER",dict(record,field=field,matching_writes=hits))
+    emit("LOCK_POST_FILTER_WRITER_SCOPE",{"owner":cls,"field":field,
+          "addresses":[hex(a) for a in writers]})
+# Attribute and direct child inventory from the pinned original moves.xml.
+# Recover the actual alias loader before interpreting any of these names.
+from collections import Counter
+move_rows=root.findall("./Moves/Move")
+emit("LOCK_POST_FILTER_XML_VOCABULARY",{
+    "move_attributes":dict(Counter(k for row in move_rows for k in row.attrib)),
+    "move_children":dict(Counter(c.tag for row in move_rows for c in row)),
+    "template_attributes":dict(Counter(k for row in root.iter("Template") for k in row.attrib))})
+# Exact event-bucket dispatch will be the next stage after the exclusion
+# source is bound. Inspect the event enum getter and bucket table.
+for address in (0x30c8ed0,0x33a97a4):
+    record=body(address)
+    if record:emit("LOCK_EVENT_BUCKET_ROUTE",record)
