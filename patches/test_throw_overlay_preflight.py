@@ -119,7 +119,7 @@ assert projected.count(titan_call)==1
 assert projected.index(titan_call)<projected.index("let pa=if kibo_cast||paired_throw_started")
 assert projected.count("paired_throw_started|=empty&&ff.boss191.pair.is_some();")==1
 assert projected.count("let kibo_requested=kibo_pressed&&")==1
-assert projected.count('let kibo_cast=kibo_requested&&(home||!source_special_preempted(&mut c,a,b,&lib,"KiboAbilityStartPlayer",false))&&source_try_kibo(a,b);')==1
+assert projected.count('let kibo_cast=kibo_requested&&c.native_physical_commands_allowed()&&source_kibo_ready(a,b)&&(home||!source_special_preempted(&mut c,a,b,&lib,"KiboAbilityStartPlayer",false))&&source_try_kibo(a,b);')==1
 assert projected.count("home||!source_physical_throw_preempted(&mut c,a,b,&lib,!ff.boss191.kibo_input_held)")==1
 assert projected.index("home||!source_physical_throw_preempted(&mut c,a,b,&lib,!ff.boss191.kibo_input_held)")<projected.index("paired_throw_started=begin_throw(")
 assert projected.count("fn special_preemption_requires_strictly_higher_resolved_maximum()")==1
@@ -145,10 +145,13 @@ kibo=projected[kibo_start:kibo_end]
 assert kibo.index("crate::special::ready_boss(p,a,b)")<kibo.index("a.status.extra.boss_wait.insert(id,wait)")<kibo.index("crate::boss191::start_kibo(a)")
 
 assert projected.count("fn pending_projectile_requests_do_not_disable_native_melee_ownership()")==1
+assert projected.count("fn resolved_winner_authorizes_only_exact_projectile_request()")==1
+assert "let ga=std::mem::take(&mut c.grab)&&c.native_physical_commands_allowed()" in projected
+assert "*pending=source_selected_projectile_requests(combined,winner,c.native_selected_projectile.is_some());" in projected
 projectile_start=projected.index("fn player_control_with_pending_projectiles(")
 projectile_end=projected.index("fn source_take_projectile_requests(",projectile_start)
 projectile=projected[projectile_start:projectile_end]
-assert projectile.index("source_take_projectile_requests(c)")<projectile.index("player_control_action_with_projectiles(c,a,Some(b),round,lib,")<projectile.index("source_restore_projectile_requests(c,pending)")
+assert projectile.index("source_take_projectile_requests(c)")<projectile.index("source_consume_special_attack_batch(c,false);")<projectile.index("player_control_action_with_projectiles(c,a,Some(b),round,lib,")<projectile.index("source_restore_projectile_requests(c,pending)")
 joint_start=projected.index("fn player_control_action_with_projectiles(")
 joint=projected[joint_start:]
 assert joint.index("source_joint_projectile_maxima(rows,")<joint.index("source_choose_resolved_attack(&group,range)")<joint.index("source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner)")
@@ -159,6 +162,7 @@ assert "pub(crate) native_selected_projectile:Option<crate::core::SourceProjecti
 handoff=input_transform("apply_original_training_switch.py","special_projectile_handoff")(physics60["src/special.rs"]["content"])
 assert handoff.count("let selected=c.native_selected_projectile.take();")==1
 assert "cast&&selected.is_none()" in handoff
+assert "crate::mythic_extra::observe_charge(a);if i==0&&!c.native_physical_commands_allowed(){continue}" in handoff
 selected_gate="crate::core::source_projectile_selection_matches(row,a,normal,ranged,ability.as_ref().map(|p|p.id.as_str()))"
 assert handoff.index(selected_gate)<handoff.index("a.ammo-=1;")
 assert handoff.index(selected_gate)<handoff.index("a.charge=0;")
@@ -194,6 +198,7 @@ assert "source_owned_attack_edge(&mut c.native_owned_attack_holds,event.edge.key
 assert "source_owned_attack_edge(&mut c.native_owned_attack_holds,event.edge.key,false,false)" in special
 assert "c.native_punch_sequence.take()" in special
 assert "native_unity_integer_range" not in special
+assert "c.grab=false;c.grab_direction=None;c.roll_tap=None;c.wall_tap=None;c.native_stick_gesture=None;" in special
 print("RF_SPECIAL_ATTACK_BATCH_PREFLIGHT_PASS")
 assert "c.native_advanced_events.punch_sequence(a.facing)" in projected
 assert "source_punch_sequence(event,facing as i32)" not in source
