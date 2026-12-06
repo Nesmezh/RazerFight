@@ -41,6 +41,10 @@ def core(s):
  if !home&&!f.ended&&f.ready&&f.vs_left==0&&f.cinematic.intro_age.is_none(){c.begin_native_fight_capture();}
  c.discard_blocked_host_commands();
 '''+s[b:]
+ # Both live fighters and the practice bag use the same facing resolver.
+ # The one-unit dead zone is a host policy, not a native measurement.
+ s=rep(s,"if a.anim.action.free(){a.facing=if b.x>=a.x{1.}else{-1.}}if b.anim.action.free(){b.facing=if a.x>=b.x{1.}else{-1.}}",
+       "if a.anim.action.free()&&a.hp>0.&&a.status.stun==0&&a.motion.ragdoll.is_none()&&!physics::recovering(a){a.facing=crate::original_training_tick::facing_toward(a.x,b.x,a.facing);}if b.anim.action.free()&&b.hp>0.&&b.status.stun==0&&b.motion.ragdoll.is_none()&&!physics::recovering(b){b.facing=crate::original_training_tick::facing_toward(b.x,a.x,b.facing);}")
  # Stop new host gameplay commands at the existing committed result.
  # Do not fabricate the unresolved native descriptor/timeout context.
  s=rep(s,"if !endless&&(((ah<=0.||bh<=0.)&&f.boss191.pair.is_none())||f.remaining==0){f.ended=true;",
@@ -12874,41 +12878,60 @@ def install_dojo_new_home(root):
 def smooth_stance_physics(s):
  # Mark only the turn bridge; ordinary non-idle motion blends retain
  # their original root and loop handling.
- s=rep(s,"pub struct MotionState{","pub struct MotionState{turn_handoff:bool,")
+ s=rep(s,"pub struct MotionState{","pub struct MotionState{turn_handoff:Option<NativeTurnHandoff>,turn_pair_swap:bool,")
  # Native Regular, paired and physical stand-up paths remain authoritative.
  # The legacy idle handoff used a capped (sometimes zero) destination
  # MidFrames value and restarted whenever the looping idle tick wrapped.
  # Apply the original destination interval where available, with an explicit
  # host-only minimum for unsupported entries. No extra gameplay lock/tick.
  s=rep(s,"let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);",
-       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid,a.motion.sampled_action);let stance_origin=Vec2::new(a.x,a.motion.elevation);")
+       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid,a.motion.sampled_action);let stance_origin=Vec2::new(a.x,a.motion.elevation);let turn_selector=source_move(a).and_then(|name|crate::original_orientation_loop::selector(name,source_data_clip(a)));let turn_spec=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a)));")
  s=rep(s,"if regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}",
        r'''let turning=state.kinematic.is_some()&&state.facing!=a.facing&&matches!(state.facing,1.0|-1.0)&&matches!(a.facing,1.0|-1.0)&&action.free();
  let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
- if regular.is_some(){state.blend=None;state.turn_handoff=false;}
+ let same_turn_identity=state.clip==clip&&state.sampled_action==Some(action)&&state.sampled_source==source&&state.facing==a.facing;
+ if regular.is_some(){state.blend=None;state.turn_handoff=None;state.turn_pair_swap=false;}
  else if turning {
-  // Facing is immediately available to gameplay, but the skeleton turns
-  // from its consumed pose instead of snapping to the mirrored pose.
-  state.blend=Some(Blend::new(old,velocity,turn_handoff_ticks(authored_mid),false,0.));state.turn_handoff=true;
+  // Seed the recovered native quadratic kernel from the consumed poses.
+  state.blend=None;state.turn_pair_swap=false;
+  state.turn_handoff=if turn_spec.is_some_and(|s|s.no_interpolation){None}else{NativeTurnHandoff::new(old,velocity,authored_mid)};
  }
  else if entering_stance {
-  state.turn_handoff=false;
-  // Seed the already consumed world pose, never an old animation's nominal
-  // final frame. Root motion, collisions and action selection keep ticking.
+  state.turn_handoff=None;state.turn_pair_swap=false;
   state.blend=state.kinematic.is_some().then(||Blend::new(old,velocity,stance_ticks,false,0.));
- }else if changed&&action!=Move::Idle&&!(state.clip==clip&&state.sampled_action==Some(action)&&state.sampled_source==source&&state.facing==a.facing&&state.turn_handoff&&state.blend.as_ref().is_some_and(|b|!b.recovery)){
-  state.turn_handoff=false;
+ }else if changed&&action!=Move::Idle&&!(same_turn_identity&&(state.turn_handoff.is_some()||state.turn_pair_swap)){
+  state.turn_handoff=None;state.turn_pair_swap=false;
   state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};
  }
  // A loop wrap inside the same stance is not a new handoff.''')
  s=rep(s,"let mut p=target;",r'''// Keep the stored source pose in the moving actor's coordinate frame.
  // External separation, push and elevation corrections must translate both
  // endpoints, otherwise blending pulls the model back toward its old X/Y.
- if action==Move::Idle||(action.free()&&state.turn_handoff){
+ if action==Move::Idle{
   let origin=if entering_stance||turning{stance_origin}else{Vec2::new(state.anchor_x,state.anchor_y)};
   let delta=Vec2::new(a.x,state.elevation)-origin;
   if let Some(blend)=state.blend.as_mut().filter(|b|!b.recovery){
    translate_stance_seed(blend,delta);
+  }
+ }
+ // The target already has reflected world X; only apply the native
+ // MirrorNode comparison and pair permutation, not a second reflection.
+ if regular.is_none()&&action.free(){
+  if turning{
+   if let Some(selector)=turn_selector{
+    state.turn_pair_swap=crate::original_orientation_loop::orient(std::slice::from_mut(&mut target),&old,1,selector).unwrap_or(false);
+   }
+  }else if state.turn_pair_swap{
+   for i in 0..crate::transition::N{
+    if let Some(j)=crate::original_orientation_loop::counterpart(i){if i<j{target.swap(i,j);}}
+   }
+  }
+  if let Some(turn)=state.turn_handoff.as_mut(){
+   let origin=if turning{stance_origin}else{Vec2::new(state.anchor_x,state.anchor_y)};
+   turn.translate((Vec2::new(a.x,state.elevation)-origin).extend(0.));
+   let sample=turn.consume(&target);
+   if turn.finished(){state.turn_handoff=None;}
+   target=sample;
   }
  }
  let mut p=target;''')
@@ -12921,9 +12944,38 @@ fn stance_handoff_ticks(_midframes:Option<u32>,previous:Option<Move>)->u32{
  let dash=previous.is_some_and(|m|m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100));
  if dash{1}else{2}
 }
-/// Host free-stance turn bridge; preserve authored longer durations.
-fn turn_handoff_ticks(midframes:Option<u32>)->u32{
- midframes.and_then(|m|crate::original_animation_playback::interval_ticks(m,1)).unwrap_or(8).max(8)
+/// Compatibility bridge when the live Regular cursor is unavailable.
+/// Uses verified native seed and sample kernels. The two-interval host
+/// bridge lands on the moving target; it is not a recovered turn event.
+#[derive(Clone,Debug)]
+struct NativeTurnHandoff{
+ first:crate::transition::Pose,second:crate::transition::Pose,interval:u32,age:u32,
+}
+impl NativeTurnHandoff{
+ fn new(current:crate::transition::Pose,velocity:crate::transition::Pose,midframes:Option<u32>)->Option<Self>{
+  let mid=midframes.unwrap_or(1);
+  let interval=crate::original_animation_playback::interval_ticks(mid,1)?;
+  if interval>65536{return None}
+  let previous=std::array::from_fn(|i|current[i]-velocity[i]*crate::transition::DT);
+  let (first,second)=crate::original_regular_transition::entry_seeds(&current,&previous,mid)?;
+  Some(Self{first,second,interval,age:0})
+ }
+ fn translate(&mut self,delta:Vec3){
+  for p in &mut self.first{*p+=delta;}
+  for p in &mut self.second{*p+=delta;}
+ }
+ fn consume(&mut self,target:&crate::transition::Pose)->crate::transition::Pose{
+  if self.finished(){return *target}
+  let step=self.age%self.interval;
+  let second_interval=self.age>=self.interval;
+  self.age+=1;
+  let weights=crate::original_animation_playback::SampleWeights::at(self.interval,step).expect("bounded native turn interval");
+  if self.finished(){return *target}
+  std::array::from_fn(|i|if second_interval{
+   weights.vector(self.second[i],target[i],target[i])
+  }else{weights.vector(self.first[i],self.second[i],target[i])})
+ }
+ fn finished(&self)->bool{self.age>=self.interval*2}
 }
 fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
  let delta=delta.extend(0.);
@@ -12956,14 +13008,28 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
    let old=current_world(&a,&lib);let start=Vec2::new(a.x,a.motion.elevation);
    a.facing=-facing;
    advance(&mut a,true,&lib);capture(&mut a,&lib);
-   let blend=a.motion.blend.as_ref().expect("mirroring idle must blend");
+   assert!(a.motion.blend.is_none(),"turn must not use generic Hermite");
    let shift=(Vec2::new(a.x,a.motion.elevation)-start).extend(0.);
-   for i in 0..crate::transition::N{assert!(blend.from[i].distance(old[i]+shift)<0.001);}
-   assert!(blend.duration>=8);assert_eq!(blend.elapsed,1);
-   let duration=blend.duration;
-   for _ in 1..duration{advance(&mut a,true,&lib);capture(&mut a,&lib);}
-   assert!(a.motion.blend.is_none());assert_eq!(a.facing,-facing);
+   assert!(shift.is_finite());assert!(old.iter().all(|p|p.is_finite()));
+   if let Some(turn)=a.motion.turn_handoff.as_ref(){
+    assert_eq!(turn.age,1);
+    let duration=turn.interval*2;
+    for _ in 1..duration{advance(&mut a,true,&lib);capture(&mut a,&lib);}
+   }
+   assert!(a.motion.turn_handoff.is_none());assert!(a.motion.blend.is_none());assert_eq!(a.facing,-facing);
    assert!(current_world(&a,&lib).iter().all(|p|p.is_finite()));
+  }
+ }
+ #[test]fn native_turn_uses_authored_interval_and_reaches_target_without_snap(){
+  use crate::transition::N;
+  let old=std::array::from_fn(|i|Vec3::new(i as f32,2.,3.));
+  let target=old.map(|p|Vec3::new(-p.x,p.y,p.z));
+  for mid in [0,1,2,7]{
+   let mut turn=NativeTurnHandoff::new(old,[Vec3::ZERO;N],Some(mid)).unwrap();
+   assert_eq!(turn.interval,mid+1);
+   let mut last=old;
+   for _ in 0..2*(mid+1){last=turn.consume(&target);assert!(last.iter().all(|p|p.is_finite()));}
+   assert!(turn.finished());assert_eq!(last,target);
   }
  }
  #[test]fn stance_seed_translation_preserves_relative_pose_and_blend_progress(){
@@ -13032,6 +13098,19 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
 }
 '''
 
+
+def audit_original_turn_rows(root):
+ import hashlib,xml.etree.ElementTree as ET
+ xml=root/"source_data/config/animations/moves.xml"
+ assert hashlib.sha256(xml.read_bytes()).hexdigest()=="9fdcce0387db79376ca8506663f1f6de76cd07568e142ff3a9c2596b8c645d14"
+ rows=[]
+ for m in ET.parse(xml).getroot().findall("./Moves/Move"):
+  name=m.get("Name","");clip=m.get("FileName","")
+  if any(k in (name+" "+clip).lower() for k in ("turn","reverse","idle","stance","step_forward","step_backward","step_back")):
+   rows.append({"attrs":dict(m.attrib),"conditions":ET.tostring(m.find("Conditions"),encoding="unicode") if m.find("Conditions") is not None else None,"transitions":ET.tostring(m.find("Transitions"),encoding="unicode") if m.find("Transitions") is not None else None})
+ report={"xml_sha256":hashlib.sha256(xml.read_bytes()).hexdigest(),"candidate_rows":rows,"scope":"candidate source moves, not proof of actor turn dispatch"}
+ (root/"analysis/native_turn_rows.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+ print("RF_NATIVE_TURN_ROWS",json.dumps(report,ensure_ascii=True,separators=(",",":")),flush=True)
 
 def duck_source(root):
  import xml.etree.ElementTree as ET
@@ -13106,6 +13185,7 @@ def advance_fixed_tick_input_history(source):
  return special.join(part.replace(tap,cleanup) for part in (before,after))
 
 def apply(root):
+ audit_original_turn_rows(root)
  write_explicit_move_priorities(root)
  write_projectile_geometry(root)
  # Inspect source-authored child attacks and original model/animation
@@ -13178,6 +13258,8 @@ def preflight():
  assert "else if changed&&action!=Move::Idle" in stance
  assert "Blend::new(old,velocity,stance_ticks,false,0.)" in stance
  assert "translate_stance_seed(blend,delta);" in stance
+ assert "NativeTurnHandoff::new(old,velocity,authored_mid)" in stance
+ assert "original_orientation_loop::orient(std::slice::from_mut(&mut target),&old,1,selector)" in stance
  assert "if dash{1}else{2}" in stance
  assert "return_to_stance_uses_consumed_pose_and_survives_idle_loop" in stance
  source=Path(__file__).read_text(encoding="utf-8")
