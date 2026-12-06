@@ -2117,7 +2117,7 @@ def flip_input(s):
  # explicit double/super precedence; do not infer missing XML rows.
  s=rep(s,"else if self.punch {if let Some(action)=self.native_directional_attack",
        "else if !self.punch&&!self.kick&&!self.grab&&!self.magic&&!self.ranged&&self.native_directional_attack.is_some(){self.native_directional_attack.unwrap()}else if self.punch {if let Some(action)=self.native_directional_attack")
- s=rep(s,"else if self.kick{if self.up","else if self.kick{if let Some(action)=self.native_directional_attack.filter(|m|matches!(m,Move::Kick|Move::JumpKick|Move::HighKick)){action}else if self.up")
+ s=rep(s,"else if self.kick{if self.up","else if self.kick{if let Some(action)=self.native_directional_attack.filter(|m|matches!(m,Move::Kick|Move::JumpKick|Move::HighKick|Move::ShortJumpKick|Move::BackKick)){action}else if !self.left&&!self.right&&!self.up&&!self.down{Move::HighKick}else if self.up&&!self.down&&!self.left&&!self.right{Move::ShortJumpKick}else if !self.up&&!self.down&&self.left!=self.right&&!forward{Move::BackKick}else if self.up")
  return s+r'''
 /// Direction only, not a reconstruction of native throw arbitration.
  /// Reject conflicting directions, including distinct eligible presses in
@@ -2157,9 +2157,11 @@ pub(crate) fn host_short_attack(event:&crate::original_key_buffer::KeyEvent,faci
  if directions.next().is_some(){return None}
  match (event.key,direction){
   (9,None)=>Some(Move::Punch),
-  (10,None)=>Some(Move::Kick),
-  (10,Some(1))=>Some(Move::JumpKick),
-  (10,Some(7))=>Some(Move::HighKick),
+  // Neutral, Up and Back are distinct authored skeleton moves. The
+  // live XML selector still owns distance-dependent variants and perks.
+  (10,None)=>Some(Move::HighKick),
+  (10,Some(1))=>Some(Move::ShortJumpKick),
+  (10,Some(7))=>Some(Move::BackKick),
   _=>None,
  }
 }
@@ -2210,7 +2212,7 @@ impl NativePhysicalEventQueue{
   if !matches!(facing,1.0|-1.0){return None}
   self.main.iter().filter(|e|e.route.code==2&&!e.route.event_flag)
    .filter_map(|e|source_directional_move(&e.edge,facing as i32).or_else(||host_short_attack(&e.edge,facing as i32)))
-   .min_by_key(|m|if matches!(m,Move::Kick|Move::JumpKick|Move::HighKick){1}else{0})
+   .min_by_key(|m|if matches!(m,Move::Kick|Move::JumpKick|Move::HighKick|Move::ShortJumpKick|Move::BackKick){1}else{0})
  }
  /// Resolve the verified two-Punch key subset using the live tick facing.
  /// Last matching press preserves the port's previous ordering policy;
@@ -7575,12 +7577,30 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert!(c.double&&c.native_punch_sequence.is_none());
   assert_eq!(c.action(a.facing),Move::Super);
  }
+ #[test]fn held_kick_neutral_up_and_forward_are_distinct_on_both_sides(){
+  for facing in [1.,-1.]{
+   let mut c=Controls::default();c.kick=true;
+   assert_eq!(c.action(facing),Move::HighKick);
+   c.up=true;
+   assert_eq!(c.action(facing),Move::ShortJumpKick);
+   c.up=false;c.right=facing>0.;c.left=facing<0.;
+   assert_eq!(c.action(facing),Move::Kick);
+   c.right=facing<0.;c.left=facing>0.;
+   assert_eq!(c.action(facing),Move::BackKick);
+   // The accepted press snapshot wins even if a later touch moves the stick.
+   c.native_directional_attack=Some(Move::ShortJumpKick);
+   assert_eq!(c.action(facing),Move::ShortJumpKick);
+   c.native_directional_attack=Some(Move::HighKick);
+   assert_eq!(c.action(facing),Move::HighKick);
+  }
+ }
  #[test]fn short_neutral_and_cardinal_attack_taps_survive_release_before_tick(){
   use crate::original_key_buffer::NativeKeyHistory;
   for (direction,key,facing,expected) in [
-   (None,9,1.,Move::Punch),(None,10,-1.,Move::Kick),
-   (Some(1),10,1.,Move::JumpKick),(Some(7),10,1.,Move::HighKick),
-   (Some(3),10,-1.,Move::HighKick),(Some(3),10,1.,Move::Kick),
+   (None,9,1.,Move::Punch),(None,10,-1.,Move::HighKick),(None,10,1.,Move::HighKick),
+   (Some(1),10,1.,Move::ShortJumpKick),(Some(1),10,-1.,Move::ShortJumpKick),
+   (Some(7),10,1.,Move::BackKick),(Some(3),10,-1.,Move::BackKick),
+   (Some(3),10,1.,Move::Kick),(Some(7),10,-1.,Move::Kick),
   ]{
    let mut h=NativeKeyHistory::default();
    if let Some(direction)=direction{h.press_event(direction);}
