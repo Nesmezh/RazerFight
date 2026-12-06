@@ -1360,6 +1360,36 @@ pub fn native_side_maxima(c:&NativeSideContext,code:u8,interval_name:Option<&str
     }
     Some(group)
 }
+/// Collect the independently ranked side movements over a fixed-tick
+/// event batch. Retain the first admitted source identity: repeated
+/// events do not give the same XML row extra weight in the RNG draw.
+/// The context belongs to each event; an unknown predicate at priority
+/// 110 can still tie a known winner and therefore blocks selection.
+pub fn native_side_batch_maxima<'a>(
+    events:impl IntoIterator<Item=(&'a NativeSideContext,u8,Option<&'a str>)>,
+)->Option<Vec<(NativeSideMove,i32)>>{
+    let mut group=Vec::new();
+    for (context,code,interval) in events{
+        for (row,priority) in native_side_maxima(context,code,interval)?{
+            if group.iter().any(|(old,_)|*old==row){continue}
+            insert_native_max_group(&mut group,row,priority);
+        }
+    }
+    Some(group)
+}
+/// The animated host action and original side XML identity are different
+/// types. Resolve both draws before replacing the native side slot;
+/// a failed draw must not change the slot or start an animation.
+pub fn native_dispatch_side_batch<T:Copy>(
+    animated:&[(T,i32)],side:&[(NativeSideMove,i32)],
+    mut range:impl FnMut(i32,i32)->Option<i32>,
+    slot:&mut NativeSideSelectionSlot,
+)->Option<Option<T>>{
+    let first=if animated.is_empty(){None}else{Some(native_random_maximum(animated,&mut range)?)};
+    let second=if side.is_empty(){None}else{Some(native_random_maximum(side,&mut range)?)};
+    if let Some(selected)=second{slot.dispatch(selected)?;}
+    Some(first)
+}
 /// After the two native draws, dispatch NoAnimation before handing
 /// the animated winner to its continuation. Missing side-effect support
 /// cannot be treated as a successful no-op. The callback must be bound
@@ -1455,6 +1485,41 @@ mod native_random_maximum_tests{
         assert_eq!(rng.state(),[3,4,2061,6175]);
         assert_eq!(native_dispatch_partition_maxima(&[],&[],|_,_|panic!("empty"),|side|slot.dispatch(side)),Some(None));
         assert_eq!(slot.selected(),Some(TeleportOff));
+    }
+    #[test]
+    fn original_side_batch_deduplicates_and_dispatches_distinct_types(){
+        use NativeSideMove::*;
+        let wasp=NativeSideContext{fight_pvp:Some(true),boss_ability:Some(false),
+            wasp_perk:Some(true),teleport_perk:Some(false),self_heel_back_x:Some(370.),..Default::default()};
+        let teleport=NativeSideContext{fight_pvp:Some(true),boss_ability:Some(false),
+            wasp_perk:Some(false),teleport_perk:Some(true),skeleton:Some(true),pivot_enemy_x:Some(150.),
+            enemy_heel_back_x:Some(140.),enemy_direction:Some(true),round_fight:Some(true),
+            semi_uninterrupt:Some(false),uninterrupt:Some(false),current_is_move:Some(false),
+            physical:Some(false),..Default::default()};
+        let offline=NativeSideContext{fight_pvp:Some(false),..Default::default()};
+        let group=native_side_batch_maxima([(&wasp,14,None),(&teleport,2,None),
+            (&wasp,14,None),(&teleport,13,Some("Uninterrupt")),(&offline,14,None)]).unwrap();
+        assert_eq!(group,vec![(WaspOn,110),(TeleportOn,110)]);
+        let unknown=NativeSideContext::default();
+        assert_eq!(native_side_batch_maxima([(&wasp,14,None),(&unknown,2,None)]),None);
+        assert_eq!(native_side_batch_maxima([(&offline,2,None),(&offline,10,None),
+            (&offline,13,Some("Uninterrupt")),(&offline,14,None)]),Some(vec![]));
+        let mut slot=NativeSideSelectionSlot::default();
+        slot.assign(WaspOff);
+        let mut calls=Vec::new();
+        assert_eq!(native_dispatch_side_batch(&[("punch",100),("kick",100)],&group,
+            |lo,hi|{calls.push((lo,hi));Some(1)},&mut slot),Some(Some("kick")));
+        assert_eq!(calls,[(0,2),(0,2)]);
+        assert_eq!(slot.selected(),Some(TeleportOn));
+        let mut draws=0;
+        assert_eq!(native_dispatch_side_batch(&[("punch",100)],&group,|_,_|{
+            draws+=1;if draws==1{Some(0)}else{None}
+        },&mut slot),None);
+        assert_eq!(slot.selected(),Some(TeleportOn));
+        assert_eq!(native_dispatch_side_batch::<&str>(&[],&group[..1],|_,_|Some(0),&mut slot),Some(None));
+        assert_eq!(slot.selected(),Some(WaspOn));
+        assert_eq!(native_dispatch_side_batch::<&str>(&[],&[],|_,_|panic!("empty"),&mut slot),Some(None));
+        assert_eq!(slot.selected(),Some(WaspOn));
     }
     #[test]
     fn original_side_consumer_clears_only_after_execution(){
