@@ -5133,10 +5133,12 @@ fn source_effective_attack_index(c:&Controls,facing:i32)->Option<usize>{
 /// the same per-actor list; 0x346cea4 compares an already accepted
 /// movement pointer. Audit 47651506535 pins both bodies. The source
 /// declaration order identifies that movement in the mapped table.
-/// Limit this live bridge to ordinary unarmed animated presses:
+/// This bridge covers the already mapped ordinary/weapon presses.
 /// Down, advanced moves and unresolved/nonanimated groups still need
-/// their full dispatcher. A tie is not an excuse to choose first.
-fn source_multi_ordinary_winner_index(c:&Controls,facing:i32)->Option<usize>{
+/// their full dispatcher. The native 0x346ec10 selects through Unity
+/// Random.Range(0,count); no Unity state is bound in the Rust port.
+/// Never use the unrelated NativeScoreRng or choose first on a tie.
+fn source_multi_mapped_winner_index(c:&Controls,facing:i32)->Option<usize>{
  let mapped=&c.native_weapon_priority_candidates;
  if mapped.len()<2||!matches!(facing,1|-1)||mapped.len()!=c.native_advanced_candidates.len(){return None}
  let mut accepted:Vec<(usize,Move,usize,i32)>=Vec::new();
@@ -5158,7 +5160,7 @@ fn source_multi_ordinary_winner_index(c:&Controls,facing:i32)->Option<usize>{
  Some(*i)
 }
 fn source_ordinary_attack_index(c:&Controls,facing:i32)->Option<usize>{
- source_effective_attack_index(c,facing).or_else(||source_multi_ordinary_winner_index(c,facing))
+ source_effective_attack_index(c,facing).or_else(||source_multi_mapped_winner_index(c,facing))
 }
 fn source_ordinary_owns_legacy_fallback(c:&Controls,a:&Actor)->bool{
  if a.weapon.armed()||c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
@@ -5177,12 +5179,35 @@ fn source_owned_attack_edge(holds:&mut [bool;2],key:u8,pressed:bool,resolved:boo
 /// A mapped armed attack owns its host projection only if the physical
 /// batch and both mapped priority groups are resolved. Unmapped actions
 /// remain in compatibility mode; this is not the complete source table.
+/// A legacy weapon projection may refer to a lower-priority event.
+/// For a fully resolved multi-press group, require it to be mapped
+/// somewhere in that same group, not necessarily in the winner's row.
+/// Preserve the existing single-event compatibility boundary.
+fn source_armed_attack_index(c:&Controls,facing:i32,desired:Move)->Option<usize>{
+ if let Some(i)=source_multi_mapped_winner_index(c,facing){
+  if c.native_weapon_priority_candidates.iter().any(|(_,rows,_)|
+   rows.iter().any(|(action,_,_)|*action==desired)){return Some(i)}
+ }
+ let i=source_effective_attack_index(c,facing)?;
+ c.native_weapon_priority_candidates[i].1.iter()
+  .any(|(action,_,_)|*action==desired).then_some(i)
+}
+fn source_armed_mapped_choice(c:&Controls,facing:i32,desired:Move)->Option<(Move,usize)>{
+ let i=source_armed_attack_index(c,facing,desired)?;
+ let (_,rows,_)=&c.native_weapon_priority_candidates[i];
+ if source_multi_mapped_winner_index(c,facing)==Some(i){
+  let maxima=source_mapped_weapon_maxima(rows)?;
+  let [((action,_),_)]=maxima.as_slice()else{return None};
+  return Some((*action,i))
+ }
+ Some((source_mapped_weapon_selection(rows,desired)?,i))
+}
 fn source_armed_owns_legacy_fallback(c:&Controls,a:&Actor,desired:Move)->bool{
  if !a.weapon.armed()||c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
   (c.double&&c.native_punch_sequence.is_none()){return false}
- let Some(i)=source_effective_attack_index(c,a.facing as i32)else{return false};
+ let Some(i)=source_armed_attack_index(c,a.facing as i32,desired)else{return false};
  let (event,rows,_)=&c.native_weapon_priority_candidates[i];
- matches!(event.key,9|10)&&rows.iter().any(|(action,_,_)|*action==desired)&&
+ matches!(event.key,9|10)&&
  source_mapped_weapon_maxima(rows).is_some()&&source_advanced_maxima(&c.native_advanced_candidates).is_some()
 }
 /// A rejected single physical attack also owns its legacy projection:
@@ -5199,18 +5224,21 @@ fn source_update_owned_attack_holds(c:&mut Controls,a:&Actor,live:bool){
  let desired=c.action(a.facing);
  let facing=a.facing as i32;
  let ordinary_owner=source_ordinary_owns_legacy_fallback(c,a);
+ let armed_owner=source_armed_owns_legacy_fallback(c,a,desired);
  let owner=if ordinary_owner{
   source_ordinary_attack_index(c,facing)
- }else if source_armed_owns_legacy_fallback(c,a,desired)||source_rejected_legacy_projection(c,desired){
+ }else if armed_owner{
+  source_armed_attack_index(c,facing,desired)
+ }else if source_rejected_legacy_projection(c,desired){
   source_effective_attack_index(c,facing)
  }else{None};
  let ordinary_batch=!c.grab&&!c.magic&&!c.ranged&&!c.super_attack&&c.wall_tap.is_none()&&
   (!c.double||c.native_punch_sequence.is_some());
  // Per-press ownership follows the same filtered event order as the
  // candidate builder. A later press/release of the same key is distinct.
- // All presses in a resolved ordinary maximum group were consumed,
- // including the lower-priority contenders and duplicate identities.
- let consumed_group=ordinary_owner&&source_multi_ordinary_winner_index(c,facing).is_some();
+ // All presses in a resolved mapped maximum group were consumed,
+ // including lower-priority contenders and duplicate identities.
+ let consumed_group=(ordinary_owner||armed_owner)&&source_multi_mapped_winner_index(c,facing).is_some();
  let owned:Vec<bool>=c.native_weapon_priority_candidates.iter().enumerate()
   .map(|(i,_)|consumed_group||owner==Some(i)||(ordinary_batch&&source_inert_attack_event(c,i,facing))).collect();
  let mut index=0;
@@ -5274,9 +5302,8 @@ fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move)->Option<M
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
   (c.double&&c.native_punch_sequence.is_none()){return None}
- let i=source_effective_attack_index(c,a.facing as i32)?;
+ let (action,i)=source_armed_mapped_choice(c,a.facing as i32,desired)?;
  let (_,rows,_)=&c.native_weapon_priority_candidates[i];
- let action=source_mapped_weapon_selection(rows,desired)?;
  // Compare against the entire known advanced maximum group, even
  // when several perks tie. An unknown group cannot prove a winner.
  let advanced=source_advanced_maxima(&c.native_advanced_candidates)?;
@@ -6590,24 +6617,31 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   for facing in [1,-1]{
    assert_eq!(source_effective_attack_index(&c,facing),None);
    assert_eq!(source_ordinary_attack_index(&c,facing),Some(1));
+   assert_eq!(source_armed_mapped_choice(&c,facing,Move::Punch),Some((Move::Kick,1)));
+   assert_eq!(source_armed_mapped_choice(&c,facing,Move::Kick),Some((Move::Kick,1)));
+   assert_eq!(source_armed_mapped_choice(&c,facing,Move::Upper),None);
   }
   c.native_weapon_priority_candidates.reverse();c.native_advanced_candidates.reverse();
   assert_eq!(source_ordinary_attack_index(&c,1),Some(0));
+  assert_eq!(source_armed_mapped_choice(&c,1,Move::Punch),Some((Move::Kick,0)));
   c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,120,Some(true))]);
   assert_eq!(source_ordinary_attack_index(&c,1),None);
+  assert_eq!(source_armed_mapped_choice(&c,1,Move::Punch),None);
   c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,110,None)]);
   assert_eq!(source_ordinary_attack_index(&c,1),None);
   c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(1,110,Some(true))]);
   c.native_advanced_candidates[1].1=Some(vec![AdvancedAttack::ElbowStrike]);
   assert_eq!(source_ordinary_attack_index(&c,1),None);
+  assert_eq!(source_armed_mapped_choice(&c,1,Move::Punch),None);
   c.native_advanced_candidates[1].1=Some(vec![]);
   c.native_weapon_priority_candidates[1].1[0].2=Some(vec![probe(2,120,Some(true))]);
   // Same declaration identity cannot be mapped to two distinct actions.
-  assert_eq!(source_multi_ordinary_winner_index(&c,1),None);
+  assert_eq!(source_multi_mapped_winner_index(&c,1),None);
   c.native_weapon_priority_candidates[1].0=event(10);
   c.native_advanced_candidates[1].0=event(10);
   c.native_weapon_priority_candidates[1].1[0].0=Move::Kick;
-  assert_eq!(source_multi_ordinary_winner_index(&c,1),Some(0));
+  assert_eq!(source_multi_mapped_winner_index(&c,1),Some(0));
+  assert_eq!(source_armed_mapped_choice(&c,1,Move::Kick),Some((Move::Kick,0)));
   c.native_weapon_priority_candidates[0].1[0].2=Some(vec![probe(2,120,Some(false))]);
   assert_eq!(source_ordinary_attack_index(&c,1),Some(1));
  }
