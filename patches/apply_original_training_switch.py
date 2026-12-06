@@ -12657,7 +12657,7 @@ def smooth_stance_physics(s):
  # Apply the original destination interval where available, with an explicit
  # host-only minimum for unsupported entries. No extra gameplay lock/tick.
  s=rep(s,"let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);",
-       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid);let stance_origin=Vec2::new(a.x,a.motion.elevation);")
+       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid,a.motion.sampled_action);let stance_origin=Vec2::new(a.x,a.motion.elevation);")
  s=rep(s,"if regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}",
        r'''let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
  if regular.is_some(){state.blend=None;}
@@ -12681,11 +12681,14 @@ def smooth_stance_physics(s):
  }
  let mut p=target;''')
  return s+r'''
-/// Destination MidFrames+1 is the recovered regular interval. The 8-tick
-/// floor is only a compatibility continuity policy (133 ms at 60 Hz)
-/// when the exact original Regular entry is unavailable.
-fn stance_handoff_ticks(midframes:Option<u32>)->u32{
- midframes.and_then(|m|crate::original_animation_playback::interval_ticks(m,1)).unwrap_or(8).max(8)
+/// Host-only handoff tuning when exact original Regular is unavailable.
+/// Keep long authored intervals for ordinary actions; a completed dash
+/// already decelerates in its source clip and needs only a short pose bridge.
+/// The values below are tuning, not measured original APK constants.
+fn stance_handoff_ticks(midframes:Option<u32>,previous:Option<Move>)->u32{
+ let interval=midframes.and_then(|m|crate::original_animation_playback::interval_ticks(m,1));
+ let dash=previous.is_some_and(|m|m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100));
+ if dash{interval.unwrap_or(5).clamp(4,5)}else{interval.unwrap_or(6).max(6)}
 }
 fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
  let delta=delta.extend(0.);
@@ -12694,10 +12697,17 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
 #[cfg(test)]mod stance_handoff_tests{
  use super::*;
  #[test]fn stance_handoff_preserves_long_source_intervals(){
-  assert_eq!(stance_handoff_ticks(Some(0)),8);
-  assert_eq!(stance_handoff_ticks(Some(6)),8);
-  assert_eq!(stance_handoff_ticks(Some(12)),13);
-  assert_eq!(stance_handoff_ticks(None),8);
+  assert_eq!(stance_handoff_ticks(Some(0),Some(Move::Punch)),6);
+  assert_eq!(stance_handoff_ticks(Some(6),Some(Move::Kick)),7);
+  assert_eq!(stance_handoff_ticks(Some(12),Some(Move::Roll)),13);
+  assert_eq!(stance_handoff_ticks(None,None),6);
+ }
+ #[test]fn horizontal_dash_handoff_is_shorter_without_zero_tick_snap(){
+  for action in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards,Move::WallDashForward50,Move::WallDashForward100]{
+   assert_eq!(stance_handoff_ticks(Some(0),Some(action)),4);
+   assert_eq!(stance_handoff_ticks(Some(12),Some(action)),5);
+   assert_eq!(stance_handoff_ticks(None,Some(action)),5);
+  }
  }
  #[test]fn stance_seed_translation_preserves_relative_pose_and_blend_progress(){
   use crate::transition::{Blend,N};
@@ -12720,7 +12730,7 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
   crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
   let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
   for facing in [1.,-1.]{
-   for action in [Move::Forward,Move::Back,Move::Punch,Move::Kick,Move::Jump,Move::Roll,Move::Block]{
+   for action in [Move::Forward,Move::Back,Move::Punch,Move::Kick,Move::Jump,Move::Roll,Move::Block,Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards]{
     let mut a=Actor::new(0.,facing,Weapon::Fists);
     a.anim.set(action);
     a.anim.tick=4;
@@ -12733,7 +12743,7 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
     for i in 0..crate::transition::N{assert!(blend.from[i].distance(from[i]+shift)<0.001,"pose seed {action:?} {facing}");}
     assert_eq!(blend.elapsed,1);
     let duration=blend.duration;
-    assert!(duration>=8);
+    if action.horizontal_dash_name().is_some(){assert!((4..=5).contains(&duration));}else{assert!(duration>=6);}
     // A collision displacement during recovery must move the entire model.
     let mut moved=a.clone();moved.x+=30.;
     advance(&mut moved,true,&lib);capture(&mut moved,&lib);
