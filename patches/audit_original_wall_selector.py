@@ -2081,7 +2081,7 @@ emit("PRIORITY_ACTOR_FIELD_WRITE_SCOPE",{"methods":len(actor_field_sites),
      "sites":sum(actor_field_sites.values()),"receiver_alias_verified":False})
 # Direct callers of the two branches: include tail calls, but do not
 # mistake direct-edge coverage for virtual/delegate dispatch coverage.
-route_targets={0x302ec50,0x33a8c4c,0x339f07c,0x339aad8,0x339cad4,0x33a7134,0x33a4cac,0x34eeeac,0x34e9f04}
+route_targets={0x302ec50,0x33a8c4c,0x339f07c,0x339aad8,0x339cad4,0x33a7134,0x33a4cac,0x34eeeac,0x34e9f04,0x34e6854,0x34ef534,0x34f231c,0x33a7b18}
 route_sites=defaultdict(int)
 for j,addr in enumerate(starts[:-1]):
     size=starts[j+1]-addr
@@ -2594,3 +2594,32 @@ for addr in (0x33987c0,0x33a7134,0x33a7b18,0x33a3a60):
 emit("PHYSICAL_ENABLE_LIFECYCLE_SCOPE",{"direct_broadcaster_call_sites":route_sites[0x34e9f04],
      "metadata_entries":len(input_enable_metadata),"actor_initial_flag_verified":False,
      "round_lifecycle_verified":False,"live_binding_verified":False})
+
+# Run 47620715937 established these three direct broadcaster calls.
+# Preserve the full parent methods and their inbound edges (printed by
+# route_targets above), not a guessed mapping to UI/round stage names.
+for addr,site,enable,required in (
+    (0x34e6854,0x34e68c0,True,"0x34e68b8: mov w1, #1"),
+    (0x34ef534,0x34ef76c,False,"0x34ef768: mov w1, wzr"),
+    (0x34f231c,0x34f23a8,True,"0x34f239c: mov w1, #1")):
+    rec=body(addr)
+    assert rec and required in rec["instructions"],hex(addr)
+    assert f"{site:#x}: bl #0x34e9f04" in rec["instructions"],hex(site)
+    emit("PHYSICAL_ENABLE_PARENT",dict(rec,enable=enable,call_site=hex(site)))
+    slots=[{"slot":hex(slot),"name":name}
+           for slot,entries in metadata_by_slot.items()
+           for target,name in entries if target==addr]
+    emit("PHYSICAL_ENABLE_PARENT_METADATA",{"owner":hex(addr),"slots":slots})
+# Explicit initialization and reset stores; expose receiver prologue
+# and intervening x19 writes for provenance instead of inferring from offset.
+for addr,site in ((0x33987c0,0x3399e38),(0x33a7b18,0x33a7c5c)):
+    rec=body(addr)
+    assert rec and f"{site:#x}: strb wzr, [x19, #0x160]" in rec["instructions"]
+    ins=rec["instructions"]
+    idx=next(i for i,line in enumerate(ins) if line.startswith(f"{site:#x}:"))
+    emit("PHYSICAL_ENABLE_ZERO_RECEIVER",{"owner":hex(addr),"site":hex(site),
+         "prologue":ins[:40],"x19_mentions_before_store":[line for line in ins[:idx] if re.search(r": \w+ x19(?:,|$)|: \w+ x\d+, x19(?:,|$)",line)],
+         "store_window":ins[max(0,idx-8):idx+5]})
+emit("PHYSICAL_ENABLE_PARENT_SCOPE",{"parents":3,"enable_calls":2,"disable_calls":1,
+    "incoming_direct_sites":{hex(addr):route_sites[addr] for addr in (0x34e6854,0x34ef534,0x34f231c,0x33a7b18)},
+    "round_lifecycle_verified":False,"live_binding_verified":False})
