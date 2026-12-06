@@ -2103,13 +2103,24 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   assert!(c.stick_history.recent().is_empty());
   gate.set_enabled(true,&mut c.stick_history,&mut alternate);
   c.native_input_gate=Some(gate);
+  // Stick.OnDrag emits Change even in the same sector. The actor
+  // buffer cleared on enable accepts the next real callback once.
+  // This is distinct from a synthetic press on enable or a held button.
+  assert!(c.stick_history.recent().is_empty());
   let held=c.stick_signals.drag(Right);
-  assert!(feed_live_stick_history(&mut c,held).is_empty());
+  let events=feed_live_stick_history(&mut c,held);
+  assert_eq!(events.len(),1);
+  assert_eq!((events[0].kind,events[0].key),(KeyEventKind::Pressed,3));
+  assert_eq!(events[0].snapshot.held,vec![3]);
+  let repeated=c.stick_signals.drag(Right);
+  assert!(feed_live_stick_history(&mut c,repeated).is_empty());
   assert!(feed_combat_history(&mut c,[true,false,false,false]).is_empty());
   let change=c.stick_signals.drag(Left);
   let events=feed_live_stick_history(&mut c,change);
   assert_eq!(events.len(),1);
   assert_eq!((events[0].kind,events[0].key),(KeyEventKind::Pressed,7));
+  assert_eq!(events[0].snapshot.held,vec![7]);
+  assert!(!c.stick_history.is_pressed(3));
   feed_combat_history(&mut c,[false;4]);
   let events=feed_combat_history(&mut c,[true,false,false,false]);
   assert_eq!(events.len(),1);
