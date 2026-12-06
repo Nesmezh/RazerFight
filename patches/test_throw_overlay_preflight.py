@@ -137,16 +137,25 @@ print("RF_WEAPON_TEMPLATE_OVERLAY_COMPOSITION_PASS: merged block probes and cons
 # before allocating a runner for native APK analysis.
 for marker in (
     "fn seven_ordinary_kicks_physical_selector_and_transition_coverage()",
-    "let selected=player_control_action_with_rng(&mut c,&a,Some(&b),Some(true),&lib,",
-    "if c.native_selected_ordinary_attack==Some(selected)",
-    "held input consumed RNG twice: {selected:?}",
-    "animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);",
     "RF_JOYSTICK_COVERAGE",
     "for (group,pending) in groups.maxima.iter().zip(pending_max)",
     "if group.first().is_none_or(|(_,priority)|*priority<=pending){return None}",
     "let [animated,side]=source_mapped_weapon_partitions(rows)?;",
 ):
     assert projected.count(marker)==1,(marker,projected.count(marker))
+# Scope repeated markers to the specific integration test rather than
+# failing whenever another attack family exercises the same runtime API.
+for start,end,extra in (
+    ("fn seven_ordinary_kicks_physical_selector_and_transition_coverage()", "fn ordinary_punch_physical_combo_rng_coverage()", "held input consumed RNG twice: {selected:?}"),
+    ("fn ordinary_punch_physical_combo_rng_coverage()", "fn armed_punch_physical_combo_coverage()", "held punch RNG replay"),
+):
+    block=projected[projected.index(start):projected.index(end)]
+    for marker in ("let selected=player_control_action_with_rng(&mut c,&a,Some(&b),Some(true),&lib,",
+                   "if c.native_selected_ordinary_attack==Some(selected)",
+                   "animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);",extra):
+        assert block.count(marker)==1,(start,marker,block.count(marker))
+assert projected.count("fn armed_punch_physical_combo_coverage()")==1
+assert projected.count("RF_ARMED_PUNCH_COVERAGE")==1
 print("RF_ORDINARY_KICK_PHYSICAL_SELECTOR_PREFLIGHT_PASS")
 
 # itu_spin_core is not applied to the horizontal_dash_core fixture above.

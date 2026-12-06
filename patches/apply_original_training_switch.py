@@ -4873,7 +4873,23 @@ fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent
  if let Some(sequence)=crate::original_key_buffer::source_punch_sequence(event,a.facing as i32){
   actions.push(match sequence{PunchSequence::Double=>Move::Double,PunchSequence::ForwardSuper=>Move::Super});
  }
- actions.into_iter().map(|action|(action,source_weapon_move_priority(a,action),source_weapon_templates(a,b,round,action,event,lib))).collect()
+ let mut rows:Vec<_>=actions.into_iter().map(|action|(action,source_weapon_move_priority(a,action),source_weapon_templates(a,b,round,action,event,lib))).collect();
+ // For physical punches, also admit equipped authored declarations
+ // whose original Keys match this snapshot, independently of the
+ // legacy directional shortcut. Preserve that shortcut as compatibility
+ // for unsupported weapon data; do not invent missing XML identities.
+ if event.key==9{
+  for action in [Move::Punch,Move::Heavy,Move::Double,Move::Spin,Move::Upper,Move::Low,Move::Super]{
+   if rows.iter().any(|(m,_,_)|*m==action){continue}
+   let Some(name)=source_weapon_motion_name(a,action)else{continue};
+   // Equipment may alias multiple host buttons to one authored move.
+   if rows.iter().any(|(m,_,_)|source_weapon_motion_name(a,*m).as_deref()==Some(name.as_str())){continue}
+   let Some(probes)=source_named_attack_templates(a,b,round,&name,event,lib)else{continue};
+   if !probes.iter().any(|p|p.merged_key_event==Some(true)){continue}
+   rows.push((action,source_named_move_priority(&name),Some(probes)));
+  }
+ }
+ rows
 }
 /// Per-event ranking for the mapped subset. Local observations are
 /// separate from fully admitted candidates: a template-bearing row is
@@ -7168,6 +7184,66 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     println!("RF_PUNCH_COVERAGE {action:?} {name} facing={sign} start={} chained={} unity_rng={}",seen[i],chained[i],drawn[i]);
    }
    assert!(seen.iter().any(|v|*v),"no source-selected punch facing {sign}");
+  }
+ }
+ #[test]fn armed_punch_physical_combo_coverage(){
+  use crate::assets::ClipDb;
+  use crate::inventory::Weapon;
+  use crate::original_key_buffer::{NativeKeyHistory,NativeUnityIntRng,snapshot_direction};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let catalog=crate::content::Content::load();
+  let item=catalog.items.iter().find(|i|i.kind=="Weapon"&&
+    i.attrs.get("SubType").is_some_and(|s|!s.is_empty()&&s!="TitanGiantSword")&&
+    crate::equipment::item(&i.id).is_some()).expect("original ordinary weapon");
+  for weapon in [item.id.as_str(),"WPN_ITU_IPRAXHIM_MADE"]{
+   for sign in [1.,-1.]{
+    let mut a=Actor::new(0.,sign,Weapon::Fists);
+    let mut b=Actor::new(sign*150.,-sign,Weapon::Fists);
+    crate::equipment::equip(&mut a,weapon.into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+    assert!(a.weapon.armed());
+    for actor in [&mut a,&mut b]{
+     actor.source_skeleton_compatible=Some(true);
+     for _ in 0..3{
+      animate(actor,Move::Idle,&lib);physics::prepare_event_step(actor,&lib);
+      physics::advance(actor,true,&lib);physics::capture(actor,&lib);
+     }
+    }
+    let mut rng=NativeUnityIntRng::from_state([1,2,3,4]);
+    let mut c=Controls::default();let mut chosen=std::collections::BTreeSet::new();
+    let mut projected=std::collections::BTreeSet::new();
+    for direction in 0u8..=8{
+     let mut history=NativeKeyHistory::default();
+     if direction!=0{history.press_event(snapshot_direction(direction,sign<0.));}
+     for _ in 0..2{
+      let Some(event)=history.press_event(9)else{break};
+      c.native_advanced_events.push(event);c.punch=true;
+      let before=rng.state();
+      let selected=player_control_action_with_rng(&mut c,&a,Some(&b),Some(true),&lib,
+       Some(&mut |lo,hi|Some(rng.range(lo,hi))));
+      for (_,rows,_) in &c.native_weapon_priority_candidates{
+       for (action,name,probes) in rows{
+        if probes.as_ref().is_some_and(|p|p.iter().any(|p|p.merged_key_event==Some(true))){
+         if let Some((name,_))=name{projected.insert(name.clone());}
+        }
+        if *action==selected&&before!=rng.state()&&selected!=Move::Idle{
+         if let Some((name,_))=name{
+          let mut probe=a.clone();animate(&mut probe,selected,&lib);
+          assert_eq!(probe.anim.action,selected,"armed selected entry {weapon} {name} facing {sign}");
+          chosen.insert(name.clone());
+         }
+        }
+       }
+      }
+      c.punch=false;
+      if let Some(release)=history.release_event(9){c.native_advanced_events.push(release);}
+      let _=player_control_action_with_rng(&mut c,&a,Some(&b),Some(true),&lib,
+       Some(&mut |lo,hi|Some(rng.range(lo,hi))));
+     }
+    }
+    println!("RF_ARMED_PUNCH_COVERAGE weapon={weapon} facing={sign} projected={projected:?} rng_started={chosen:?}");
+   }
   }
  }
  #[test]fn live_mapped_weapon_selection_uses_registry_and_merged_conditions(){
