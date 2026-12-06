@@ -4737,7 +4737,9 @@ fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:M
 /// Do not use this partial list to eliminate unported source contenders.
 fn source_weapon_priority_candidates(event:&crate::original_key_buffer::KeyEvent,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:Option<&Library>)->Vec<(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)> {
  use crate::original_key_buffer::PunchSequence;
- if !matches!(a.facing,1.0|-1.0){return vec![]}
+ // Unarmed actions belong to their own source family. Do not generate
+ // phantom weapon candidates with missing equipment bindings.
+ if !a.weapon.armed()||!matches!(a.facing,1.0|-1.0){return vec![]}
  let mut actions=Vec::new();
  if let Some(action)=crate::input::source_directional_move(event,a.facing as i32){
   actions.push(action);
@@ -4799,8 +4801,8 @@ fn rank_weapon_candidate_rows(rows:&[(Move,Option<(String,i32)>,Option<Vec<Sourc
 /// Registration and the merged event/conditions must agree before a
 /// candidate is eligible. A confirmed rejection is distinct from an
 /// unbound predicate. Do not select among unknown or NoAnimation rows.
-fn source_mapped_weapon_selection(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)],desired:Move)->Option<Move>{
- if !rows.iter().any(|(action,_,_)|*action==desired){return None}
+fn source_mapped_weapon_maxima(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)])
+ ->Option<Vec<((Move,usize),i32)>>{
  let mut eligible=Vec::new();
  for (action,_,probes) in rows{
   let probes=probes.as_ref()?;
@@ -4814,10 +4816,22 @@ fn source_mapped_weapon_selection(rows:&[(Move,Option<(String,i32)>,Option<Vec<S
    eligible.push(((*action,probe.direct_order),probe.priority?));
   }
  }
- if eligible.is_empty(){return Some(Move::Idle)}
- let maxima=physical_animated_maxima(eligible);
+ Some(physical_animated_maxima(eligible))
+}
+fn source_mapped_weapon_selection(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)],desired:Move)->Option<Move>{
+ if !rows.iter().any(|(action,_,_)|*action==desired){return None}
+ let maxima=source_mapped_weapon_maxima(rows)?;
+ if maxima.is_empty(){return Some(Move::Idle)}
  let [((action,_),_)]=maxima.as_slice()else{return None};
  Some(*action)
+}
+/// The same native animated priority group compares the two mapped
+/// families. A tie between distinct families is not a resolved winner.
+/// Unknown weapon registration or non-animation side effects still
+/// require the original dispatcher rather than a guessed priority.
+fn source_advanced_precedes_mapped_weapons(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)],priority:i32)->bool{
+ source_mapped_weapon_maxima(rows).is_some_and(|maxima|
+  maxima.first().is_none_or(|(_,weapon_priority)|priority>*weapon_priority))
 }
 /// Only arbitrate a single fresh mapped physical attack, not a held
 /// button, keyboard shortcut, throw, spell, or a mixed attack batch.
@@ -4830,6 +4844,13 @@ fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move)->Option<M
   (c.double&&c.native_punch_sequence.is_none()){return None}
  let [(_,rows,_)]=c.native_weapon_priority_candidates.as_slice()else{return None};
  let action=source_mapped_weapon_selection(rows,desired)?;
+ // If an eligible perk is also present, require a strictly higher
+ // mapped weapon maximum. Ties/unbound groups retain the host path.
+ if let Some(perk)=unique_advanced_winner(&c.native_advanced_candidates){
+  let maxima=source_mapped_weapon_maxima(rows)?;
+  let [(_,priority)]=maxima.as_slice()else{return None};
+  if *priority<=perk.source_priority(){return None}
+ }
  if action==Move::Idle{return Some(action)}
  if !crate::combat_timing::may_change_free_move(a,action){return None}
  crate::equipment::motion(a,action)?;
@@ -4956,8 +4977,8 @@ fn source_other_advanced_interruptible(a:&Actor,desired:Move)->bool{
 }
 /// Admit the other four source perk attacks on a single fresh physical
 /// attack event, using the existing source clips and verified entry.
-/// Do not arbitrate a mixed batch or replace a competing weapon/double
-/// candidate until the full cross-family selector is available.
+/// Do not arbitrate a mixed batch. Compare the mapped weapon subset
+/// only when its eligibility and priorities are fully resolved.
 fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  use crate::original_key_buffer::AdvancedAttack::*;
  if a.hp<=0.||a.status.stun!=0||
@@ -4966,8 +4987,9 @@ fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library)->Option<Move>
     c.wall_tap.is_some(){return None}
  let [(event,_)]=c.native_advanced_candidates.as_slice()else{return None};
  if !crate::original_key_buffer::source_down_kick_candidates(event,a.facing as i32).is_empty(){return None}
- if c.native_weapon_priority_candidates.iter().any(|(_,rows,_)|!rows.is_empty()){return None}
  let winner=unique_advanced_winner(&c.native_advanced_candidates)?;
+ if c.native_weapon_priority_candidates.iter().any(|(_,rows,_)|
+  !source_advanced_precedes_mapped_weapons(rows,winner.source_priority())){return None}
  let (action,clip)=match winner{
   DoubleJumpKick if event.key==10&&!c.punch=>(Move::DoubleJumpKick,"double_jump_kick"),
   TwoFootJumpKick if event.key==10&&!c.punch=>(Move::TwoFootJumpKick,"two_foot_jump_kick"),
@@ -5890,6 +5912,13 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,None,false)),None);
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,100,yes,yes,yes,false)),None);
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,true)),None);
+  // Compare mapped weapon rows with an eligible original perk.
+  assert!(source_advanced_precedes_mapped_weapons(&[],130));
+  assert!(source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,false)),130));
+  assert!(!source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,130,yes,yes,yes,false)),130));
+  assert!(!source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,140,yes,yes,yes,false)),130));
+  assert!(source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,140,no,yes,yes,false)),130));
+  assert!(!source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,140,None,yes,yes,false)),130));
   assert_eq!(source_mapped_weapon_selection(&rows(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,false)),Move::Kick),None);
  }
  #[test]fn native_event_code_table_matches_all_sixteen_routes_and_default(){
@@ -6108,6 +6137,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert!(!source_other_advanced_regular_target(&table,"Test","test"));
  }
  #[test]fn low_kick_tail_respects_live_source_locks_before_other_perk_entry(){
+  use crate::assets::ClipDb;
   use crate::original_key_buffer::{AdvancedAttack,NativeKeyHistory};
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
   crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
@@ -6154,6 +6184,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   }
  }
  #[test]fn other_four_owned_perk_attacks_enter_original_clips_from_physical_queue(){
+  use crate::assets::ClipDb;
   use crate::original_key_buffer::{NativeKeyHistory,AdvancedAttack};
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
   crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
