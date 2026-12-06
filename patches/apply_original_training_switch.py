@@ -3756,8 +3756,7 @@ def wall_intervals_core(s):
    }
   }else if ordinary_selected&&a.weapon.armed()&&!a.anim.action.free()&&matches!(desired,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super){
    if let Some(entry)=source_armed_entry(a,desired,lib){
-    a.anim.set(desired);
-    if let Some(w)=entry{a.anim.begin_source(w);}
+    source_start_armed_entry(a,desired,entry);
    }
   }else if desired==Move::DoubleSweep&&a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt){
    if let Some(w)=source_double_sweep_early_window(a,lib){a.anim.set(desired);a.anim.begin_source(w);}
@@ -3907,6 +3906,14 @@ pub(crate) fn axe_kick_shift_source_frame(a:&Actor)->Option<i32>{
  let r=a.motion.native_regular.as_ref()?;
  if r.age!=clock.age(){return None}
  Some(r.reported_index(r.age))
+}
+/// A same-identity entry must not reuse the previous Regular buffer
+/// or its pending event, even when both clocks have the same age.
+/// Keep the consumed pose and previous world history for alignment.
+pub(crate) fn invalidate_weapon_restart(a:&mut Actor){
+ a.motion.native_regular=None;
+ a.motion.planned_event=None;
+ a.motion.wall_end_event=None;
 }
 pub(crate) fn weapon_shift_ready(a:&Actor,lib:&Library)->bool{
  if a.status.slow!=0||a.status.native_clock.multiplier()!=1{return false}
@@ -5517,20 +5524,27 @@ fn source_armed_regular_interruptible(a:&Actor,desired:Move,lib:&Library)->bool{
  source_armed_entry(a,desired,lib).is_some()
 }
 fn source_armed_entry(a:&Actor,desired:Move,lib:&Library)->Option<Option<crate::combat_timing::Window>>{
- if !a.weapon.armed()||!a.anim.action.attack()||desired==a.anim.action||
+ if !a.weapon.armed()||!a.anim.action.attack()||
   !matches!(desired,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)||
   a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return None}
  let state=physics::source_live_local_animation(a)?;
  if state.uninterrupt||state.tags.contains(&"Physical"){return None}
  if crate::equipment::resolve(a,desired)!=desired{return None}
  let name=source_weapon_motion_name(a,desired)?;
- let mut target=a.clone();target.anim.set(desired);
+ let repeated=desired==a.anim.action;
+ let mut target=a.clone();
+ // Animator::set may preserve a same-identity clock. Build the target
+ // probe with a fresh clock, without changing the live actor.
+ if repeated{target.anim.set(Move::Idle);}
+ target.anim.set(desired);
  let clip=target.clip();
  if !lib.db.clips.contains_key(clip)||physics::source_move(&target)!=Some(name.as_str())||
   physics::attacks(&target).is_empty()||crate::combat_timing::window(&target,lib).is_none(){return None}
  let spec=crate::original_regular_transition::spec(&name,clip)?;
  let shift=source_weapon_transition_shift(source_weapon_template_table(),a,&name,clip)?;
- let Some(shift)=shift else{return (!state.semi_uninterrupt).then_some(None)};
+ // A same-action restart requires explicit authored evidence. A plain
+ // unlocked tail does not itself prove that this attack can restart.
+ let Some(shift)=shift else{return (!repeated&&!state.semi_uninterrupt).then_some(None)};
  let old=physics::axe_kick_shift_source_frame(a)?;
  let end=if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end};
  let raw=source_axe_relative_frame(old,shift,i32::try_from(end).ok()?)?;
@@ -5538,6 +5552,20 @@ fn source_armed_entry(a:&Actor,desired:Move,lib:&Library)->Option<Option<crate::
  let w=crate::combat_timing::weapon_shifted_window(&target,lib,shifted.first)?;
  target.anim.begin_source(w);
  physics::weapon_shift_ready(&target,lib).then_some(Some(w))
+}
+/// Called only after a fresh physical press selected this exact move.
+/// Reset the Animator and native entry together, not the current pose.
+fn source_start_armed_entry(a:&mut Actor,desired:Move,entry:Option<crate::combat_timing::Window>){
+ if desired==a.anim.action{
+  let Some(w)=entry else{return};
+  a.anim.set(Move::Idle);
+  a.anim.set(desired);
+  physics::invalidate_weapon_restart(a);
+  a.anim.begin_source(w);
+ }else{
+  a.anim.set(desired);
+  if let Some(w)=entry{a.anim.begin_source(w);}
+ }
 }
 /// Direct admission of an already selected equipped declaration, without
 /// re-running a separate per-family maximum or a legacy button projection.
@@ -7434,6 +7462,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     // must reach the same clip and must not replay while held.
     let mut chains=std::collections::BTreeSet::new();
     let mut semi_chains=std::collections::BTreeSet::new();
+    let mut repeated_chains=std::collections::BTreeSet::new();
     let mut sequential_checked=false;
     let mut locked=0usize;
     // Cache clip metadata once per equipped actor. A repeated lock state
@@ -7457,7 +7486,6 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
        let shifts:Vec<_>=if !state.uninterrupt&&!state.tags.contains(&"Physical"){
         let old=physics::axe_kick_shift_source_frame(&actor);
         shift_targets.iter().map(|(desired,name,clip,last)|{
-         if *desired==seed{return (None,false)}
          let shift=source_weapon_transition_shift(source_weapon_template_table(),&actor,name,clip);
          let in_range=shift.flatten().zip(old).and_then(|(delta,old)|source_axe_relative_frame(old,delta,*last)).is_some();
          (shift,in_range)
@@ -7484,7 +7512,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
          if controls.native_selected_ordinary_attack==Some(selected)&&source_armed_regular_interruptible(&actor,selected,&lib){
           assert!(!blocked);
           let entry=source_armed_entry(&actor,selected,&lib).unwrap();
-          if state.semi_uninterrupt{assert!(entry.is_some(),"SemiUninterrupt requires an authored shift");}
+          if state.semi_uninterrupt||selected==seed{assert!(entry.is_some(),"locked or repeated entry requires an authored shift");}
           let name=source_weapon_motion_name(&actor,selected).unwrap();
           let mut probe=actor.clone();animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);
           assert_eq!(probe.anim.action,selected,"armed chain {weapon} {seed:?} -> {selected:?}");
@@ -7495,6 +7523,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
            println!("RF_ARMED_SHIFT {weapon} {seed:?} -> {selected:?} semi={} first={expected}",state.semi_uninterrupt);
           }
           if state.semi_uninterrupt{semi_chains.insert((format!("{seed:?}"),name.clone()));}
+          if selected==seed{repeated_chains.insert(name.clone());}
           chains.insert((format!("{seed:?}"),name));
           let after=rng.state();
           assert_ne!(player_control_action_with_rng(&mut controls,&probe,Some(&b),Some(true),&lib,
@@ -7540,9 +7569,19 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
       animate(&mut actor,Move::Idle,&lib);
      }
     }
-    println!("RF_ARMED_CHAIN_COVERAGE weapon={weapon} facing={sign} locked={locked} chains={chains:?} semi_chains={semi_chains:?}");
+    println!("RF_ARMED_CHAIN_COVERAGE weapon={weapon} facing={sign} locked={locked} chains={chains:?} semi_chains={semi_chains:?} repeated={repeated_chains:?}");
    }
   }
+ }
+ #[test]fn repeated_weapon_entry_cannot_restart_without_authored_window(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  a.anim.set(Move::Punch);
+  a.anim.tick=9;
+  a.anim.hit_mask=1;
+  source_start_armed_entry(&mut a,Move::Punch,None);
+  assert_eq!(a.anim.action,Move::Punch);
+  assert_eq!(a.anim.tick,9);
+  assert_eq!(a.anim.hit_mask,1);
  }
  #[test]fn live_mapped_weapon_selection_uses_registry_and_merged_conditions(){
   let probe=|order,priority,admission,membership,condition,no_animation|SourceWeaponTemplateProbe{
