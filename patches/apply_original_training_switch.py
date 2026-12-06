@@ -4628,17 +4628,31 @@ pub(crate) struct WeaponCandidateRanking{
  pub(crate) local_maxima:[Vec<((Move,usize),i32)>;2],
  pub(crate) verified_maxima:[Vec<((Move,usize),i32)>;2],
  pub(crate) unresolved:Vec<(Move,Option<usize>,Option<i32>)>,
+ // The native selector 0x346e20c fetches an event list at 0x346e418
+ // before handing it to 0x346c978. Keep this preselection separate
+ // from local XML ranking and the incomplete host action projection.
+ pub(crate) registered_candidates:Vec<(Move,usize)>,
+ pub(crate) registration_pending:Vec<(Move,usize)>,
+ pub(crate) registration_rejected:Vec<(Move,usize)>,
 }
 fn rank_weapon_candidate_rows(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)]) ->WeaponCandidateRanking{
  use crate::original_key_buffer::NativeCandidateGroups;
  let mut local=NativeCandidateGroups::new();
  let mut verified=NativeCandidateGroups::new();
  let mut unresolved=Vec::new();
+ let mut registered_candidates=Vec::new();
+ let mut registration_pending=Vec::new();
+ let mut registration_rejected=Vec::new();
  for (action,_,probes) in rows{
   let Some(probes)=probes else{unresolved.push((*action,None,None));continue};
   if probes.is_empty(){unresolved.push((*action,None,None));continue}
   for probe in probes{
    let id=(*action,probe.direct_order);
+   match (probe.registration_admission,probe.registration_event_membership){
+    (Some(false),_)|(Some(true),Some(false))=>registration_rejected.push(id),
+    (Some(true),Some(true))=>registered_candidates.push(id),
+    _=>registration_pending.push(id),
+   }
    if let (Some(true),Some(priority),Some(no_animation))=(probe.direct_admission,probe.priority,probe.no_animation){
     local.insert(id,priority,no_animation,Some(false),false);
     if !probe.inheritance_pending&&probe.unresolved_templates.is_empty()&&!probe.lock_registration_pending{
@@ -4650,7 +4664,8 @@ fn rank_weapon_candidate_rows(rows:&[(Move,Option<(String,i32)>,Option<Vec<Sourc
    unresolved.push((*action,Some(probe.direct_order),probe.priority));
   }
  }
- WeaponCandidateRanking{local_maxima:local.maxima,verified_maxima:verified.maxima,unresolved}
+ WeaponCandidateRanking{local_maxima:local.maxima,verified_maxima:verified.maxima,unresolved,
+  registered_candidates,registration_pending,registration_rejected}
 }
 /// Rank only the already verified eligible animated candidates, using
 /// the shared native +0x34 insertion routine (audit 47628122622).
@@ -5486,6 +5501,38 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   a.source_registration_filter.exclusions=SourceExclusionList::Absent;
   SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
   assert_eq!(cache.as_ref().unwrap().admitted,vec![(1,Some(true)),(2,Some(true))]);
+ }
+ #[test]fn native_registry_preselection_tracks_membership_without_inventing_final_winner(){
+  let row=|order:usize|serde_json::json!({"order":order,"name":"Fixture","templates":[],
+   "attrs":{},"child_tags":[],"blocks":[]});
+  let table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Fixture":[row(1),row(2),row(3),row(4)]},"templates":{}
+  })).unwrap();
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  a.source_registration_filter.exclusions=SourceExclusionList::Present(vec!["Excluded".into()]);
+  for order in 1..=4{a.source_registration_filter.aliases.insert(order,if order==4{vec!["Excluded".into()]}else{vec![]});}
+  a.source_registration_filter.event_bindings.insert(1,SourceEventBinding{codes:vec![2],extra:false});
+  a.source_registration_filter.event_bindings.insert(2,SourceEventBinding{codes:vec![9],extra:false});
+  let mut cache=None;
+  SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
+  let registry=cache.as_ref().unwrap();
+  assert_eq!(registry.event_membership(1,2),Some(true));
+  assert_eq!(registry.event_membership(2,2),Some(false));
+  assert_eq!(registry.event_membership(3,2),None);
+  assert_eq!(registry.event_membership(4,2),Some(false));
+  let probes=(1..=4).map(|order|SourceWeaponTemplateProbe{
+   direct_order:order,declarations:vec![],unresolved_templates:vec![],
+   priority:Some(100),no_animation:Some(false),direct_admission:Some(true),merged_blocks:None,
+   merged_conditions:None,merged_locks:registry.probe(order),lock_registration_pending:false,
+   registration_admission:registry.admission(order),registration_event_membership:registry.event_membership(order,2),
+   merged_key_event:None,inheritance_pending:false,
+  }).collect();
+  let rank=rank_weapon_candidate_rows(&[(Move::Double,None,Some(probes))]);
+  assert_eq!(rank.registered_candidates,vec![(Move::Double,1)]);
+  assert_eq!(rank.registration_pending,vec![(Move::Double,3)]);
+  assert_eq!(rank.registration_rejected,vec![(Move::Double,2),(Move::Double,4)]);
+  // Registration is preselection only: legacy/local rankings remain independent.
+  assert_eq!(rank.local_maxima[0].len(),4);
  }
  #[test]fn native_event_code_table_matches_all_sixteen_routes_and_default(){
   let expected=[0x18,0x20,0x28,0x10,0x10,0x58,0x60,0x10,0x30,0x40,0x10,0x48,0x50,0x68,0x70,0x78];
