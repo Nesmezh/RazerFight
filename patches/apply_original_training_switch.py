@@ -5158,11 +5158,32 @@ fn source_joint_attack_maxima_with_down(c:&Controls,facing:i32,
   let perks=advanced.as_ref()?;
   let is_down=!crate::original_key_buffer::source_down_kick_candidates(event,facing).is_empty();
   let mut candidates:Vec<(SourceJointAttack,i32)>=if is_down{
-   // Unarmed Down is explicitly routed to the five XML rows. An armed
-   // mapped row may overlap the same source identity: leave unresolved
-   // until the weapon declaration and its alias are reconciled.
-   if !rows.is_empty()||perks.iter().any(|p|*p!=crate::original_key_buffer::AdvancedAttack::DoubleSweep){return None}
-   down(event)?.into_iter().map(|(row,p)|(SourceJointAttack::Down(row),p)).collect()
+   // The five XML rows are present independently of equipment. Merge
+   // the equipped projection only after verifying its registration.
+   if perks.iter().any(|p|*p!=crate::original_key_buffer::AdvancedAttack::DoubleSweep){return None}
+   let down_group=down(event)?;
+   let mut group:Vec<_>=down_group.iter().map(|&(row,p)|(SourceJointAttack::Down(row),p)).collect();
+   if !rows.is_empty(){
+    for ((action,order),priority) in source_mapped_weapon_maxima(rows)?{
+     let name=rows.iter().find(|(m,_,probes)|*m==action&&probes.as_ref().is_some_and(|p|p.iter().any(|v|v.direct_order==order)))?.1.as_ref()?.0.as_str();
+     let table=source_weapon_template_table();
+     // Alias only an exact, uniquely authored XML declaration.
+     let aliases=crate::original_key_buffer::source_down_kick_candidates(event,facing);
+     if let Some(alias)=aliases.into_iter().find(|row|row.source_name()==name){
+      let declarations=table.moves.get(name)?;
+      let [decl]=declarations.as_slice()else{return None};
+      if decl.order!=order||alias.source_priority()!=priority{return None}
+      // A lower alias cannot affect this event's maximum. At equal
+      // priority the two projections must agree; disagreement is unknown.
+      if down_group.first().is_none_or(|(_,p)|priority>*p)||
+       (down_group.first().is_some_and(|(_,p)|priority==*p)&&
+        !down_group.iter().any(|&(row,p)|row==alias&&p==priority)){return None}
+      continue
+     }
+     group.push((SourceJointAttack::Mapped(action,order),priority));
+    }
+   }
+   group
   }else{
    if rows.is_empty(){return None}
    source_mapped_weapon_maxima(rows)?.into_iter()
@@ -5357,6 +5378,21 @@ fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move)->Option<M
   if *priority<=*perk_priority{return None}
  }
  if action==Move::Idle{return Some(action)}
+ if !crate::combat_timing::may_change_free_move(a,action){return None}
+ crate::equipment::motion(a,action)?;
+ Some(action)
+}
+/// Direct admission of an already selected equipped declaration, without
+/// re-running a separate per-family maximum or a legacy button projection.
+fn source_live_mapped_weapon_action_at(c:&Controls,a:&Actor,i:usize,action:Move,order:usize)->Option<Move>{
+ if !a.weapon.armed()||!a.anim.action.free()||a.hp<=0.||a.status.stun!=0||
+  a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
+  c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
+  (c.double&&c.native_punch_sequence.is_none())||action==Move::Idle{return None}
+ let (_,rows,_)=c.native_weapon_priority_candidates.get(i)?;
+ let name=source_weapon_motion_name(a,action)?;
+ let declared=source_weapon_template_table().moves.get(&name)?.iter().any(|r|r.order==order);
+ if !declared||!rows.iter().any(|(m,_,probes)|*m==action&&probes.as_ref().is_some_and(|p|p.iter().any(|r|r.direct_order==order))){return None}
  if !crate::combat_timing::may_change_free_move(a,action){return None}
  crate::equipment::motion(a,action)?;
  Some(action)
@@ -5674,12 +5710,12 @@ fn source_evaluate_down_rows(rows:Vec<crate::original_key_buffer::DownKickCandid
   (row,eligible)
  }).collect())
 }
-/// Mixed unarmed batches have an explicit Down-family projection and
-/// a regular mapped projection. Keep the two sets in one native maximum.
+/// Mixed batches have an explicit Down-family projection and a regular
+/// mapped projection. Armed aliases must agree on exact XML identity.
 fn source_live_mixed_joint_maxima(c:&Controls,a:&Actor,b:&Actor,round:Option<bool>,lib:&Library)
  ->Option<Vec<((usize,SourceJointAttack),i32)>>{
  use crate::original_key_buffer::{source_down_kick_candidates,source_down_kick_maxima};
- if a.weapon.armed()||round!=Some(true)||c.grab||c.magic||c.ranged||c.super_attack||
+ if round!=Some(true)||c.grab||c.magic||c.ranged||c.super_attack||
   c.wall_tap.is_some()||(c.double&&c.native_punch_sequence.is_none()){return None}
  let facing=a.facing as i32;
  let is_down=|event:&crate::original_key_buffer::KeyEvent|!source_down_kick_candidates(event,facing).is_empty();
@@ -5711,7 +5747,9 @@ fn player_control_action(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_is_figh
   // tie must never fall through to a lower-priority legacy command.
   let [((i,winner),_)]=group.as_slice()else{return Move::Idle};
   let action=match *winner{
-   SourceJointAttack::Mapped(action,order)=>source_live_ordinary_attack_at(c,a,lib,*i,action,order),
+   SourceJointAttack::Mapped(action,order)=>if a.weapon.armed(){
+    source_live_mapped_weapon_action_at(c,a,*i,action,order)
+   }else{source_live_ordinary_attack_at(c,a,lib,*i,action,order)},
    SourceJointAttack::Perk(perk)=>source_player_other_advanced(c,a,lib,Some((*i,perk))),
    SourceJointAttack::Down(DoubleSweep)=>source_player_double_sweep(c,a,lib),
    SourceJointAttack::Down(Sweep)=>source_player_sweep(c,a,b,round_is_fight,lib),
@@ -6772,6 +6810,27 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::Sweep,120)])),
    Some(vec![((0,SourceJointAttack::Mapped(Move::Punch,1)),120),((1,SourceJointAttack::Down(DownKickCandidate::Sweep)),120)]));
   assert!(source_joint_attack_maxima_with_down(&mixed,1,|_|None).is_none());
+  // A mapped weapon declaration on the Down event competes with the
+  // five source rows; a verified lower-priority one must not win.
+  let rows=vec![(Move::LowKick,Some(("TestDistinctWeaponKick".into(),150)),Some(vec![probe(77,150,Some(true))]))];
+  let rank=rank_weapon_candidate_rows(&rows);
+  mixed.native_weapon_priority_candidates[1].1=rows;
+  mixed.native_weapon_priority_candidates[1].2=rank;
+  assert_eq!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::LowKick,160)])),
+   Some(vec![((1,SourceJointAttack::Down(DownKickCandidate::LowKick)),160)]));
+  assert_eq!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::Sweep,120)])),
+   Some(vec![((1,SourceJointAttack::Mapped(Move::LowKick,77)),150)]));
+  // The actual LowKick row, if projected by equipment, must be merged
+  // by its source declaration identity rather than counted twice.
+  let table=source_weapon_template_table();
+  let [low]=table.moves["LowKick"].as_slice()else{panic!("unique LowKick source row")};
+  let rows=vec![(Move::LowKick,Some(("LowKick".into(),160)),Some(vec![probe(low.order,160,Some(true))]))];
+  let rank=rank_weapon_candidate_rows(&rows);
+  mixed.native_weapon_priority_candidates[1].1=rows;
+  mixed.native_weapon_priority_candidates[1].2=rank;
+  assert_eq!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::LowKick,160)])),
+   Some(vec![((1,SourceJointAttack::Down(DownKickCandidate::LowKick)),160)]));
+  assert!(source_joint_attack_maxima_with_down(&mixed,1,|_|Some(vec![(DownKickCandidate::TitanLowKick,160)])).is_none());
   c.native_weapon_priority_candidates[1].0=event(10);
   c.native_advanced_candidates[1].0=event(10);
   c.native_weapon_priority_candidates[1].1[0].0=Move::Kick;

@@ -1292,6 +1292,46 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
                 if len(relocations)>=32:break
         emit("UNITY_RANDOM_ENGINE_XREFS",{"target_vas":[hex(v) for v in sorted(target_vas)],
              "code":xrefs,"relocations":relocations,"implementation_verified":False})
+        # The previous successful audit proved the exact name/function
+        # registration pair at 0x3a94e8..0x3a94f8. Verify it anew before
+        # reading the engine's integer Range routine and direct callees.
+        def engine_region(addr,length):
+            for off,va,size,flags in engine_load:
+                if flags&1 and va<=addr and addr+length<=va+size:
+                    return engine[off+addr-va:off+addr-va+length]
+            return None
+        registration=engine_region(0x3a94e8,20)
+        assert registration is not None
+        registered=[f"{op.address:#x}: {op.mnemonic} {op.op_str}" for op in cs.disasm(registration,0x3a94e8)]
+        assert registered==["0x3a94e8: adrp x0, #0xd8000",
+             "0x3a94ec: adrp x1, #0x399000","0x3a94f0: add x0, x0, #0x910",
+             "0x3a94f4: add x1, x1, #0xf70","0x3a94f8: b #0x5ad45c"]
+        assert 0xd8910 in target_vas
+        emit("UNITY_RANDOM_NATIVE_REGISTRATION",{"instructions":registered,
+             "function":"0x399f70","engine_sha256":sha(engine)})
+        # Bounded disassembly; do not identify branch targets as RNG
+        # until their state loads/stores and arithmetic are inspected.
+        pending=[(0x399f70,0)]
+        seen_engine=set()
+        while pending and len(seen_engine)<16:
+            address,depth=pending.pop(0)
+            if address in seen_engine:continue
+            raw=engine_region(address,512)
+            if raw is None:continue
+            seen_engine.add(address)
+            instructions=[];edges=[]
+            for op in cs.disasm(raw,address):
+                instructions.append(f"{op.address:#x}: {op.mnemonic} {op.op_str}")
+                if op.mnemonic in ("b","bl") and op.op_str.startswith("#0x"):
+                    target=int(op.op_str[1:],16)
+                    edges.append({"site":hex(op.address),"target":hex(target),"kind":op.mnemonic})
+                    if depth<2 and engine_region(target,4) and not address<=target<address+512:
+                        pending.append((target,depth+1))
+                if op.mnemonic in ("ret","br") or (op.mnemonic=="b" and op.op_str.startswith("#0x")
+                    and not address<=int(op.op_str[1:],16)<address+512):
+                    break
+            emit("UNITY_RANDOM_NATIVE_BODY",{"address":hex(address),"depth":depth,
+                "instructions":instructions,"direct_edges":edges,"window_sha256":sha(raw)})
 emit("UNITY_RANDOM_SCOPE",{"wrapper_address":"0x3b7a28c",
      "selector_call_sites":["0x346ec10","0x346ec4c"],
      "direct_targets":[hex(target) for target in rng_targets],
