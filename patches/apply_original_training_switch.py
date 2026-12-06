@@ -6765,7 +6765,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    let mut chained=[false;7];
    let mut reported=std::collections::BTreeSet::new();
    let mut c=Controls::default();
-   for distance in [100.,250.]{
+   // HighKneeUp requires the sampled enemy NPivot within 60 source
+   // units. Include a genuinely close opponent on BOTH facing sides;
+   // actor-origin separation of 100 is not a symmetric node fixture.
+   for distance in [50.,100.,250.]{
     let mut b=Actor::new(sign*distance,-sign,Weapon::Fists);
     for _ in 0..3{
      animate(&mut b,Move::Idle,&lib);physics::prepare_event_step(&mut b,&lib);
@@ -7258,6 +7261,11 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     a.source_move_perks.push(winner.source_perk().into());
     c.native_advanced_events.push(event.clone());
     c.native_advanced_events.push(event.clone());
+    // Native admission deduplicates the same movement identity.
+    // Repeated snapshots in a single batch are one winner, not a
+    // reason to reject the whole batch or trigger a second action.
+    assert_eq!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),action);
+    assert!(c.native_advanced_events.is_empty());
     assert_ne!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),action);
     c.native_advanced_events.push(event);
     assert_eq!(player_control_action(&mut c,&a,Some(&b),Some(true),&lib),action);

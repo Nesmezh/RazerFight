@@ -1213,6 +1213,85 @@ with zipfile.ZipFile(p / "SF2_mod.apk") as z:
             markers[marker.decode("ascii")]=offsets
         emit("UNITY_RANDOM_ENGINE_EVIDENCE",{"path":engine_path,"sha256":sha(engine),
              "size":len(engine),"literal_file_offsets":markers})
+        # Resolve the original managed wrapper's literal from its actual
+        # load segment. Then inspect executable references and possible
+        # relocation-backed registration table entries in this exact
+        # engine; do not assume an icall signature from a different build.
+        wrapper_literal_va=0xc718b2
+        wrapper_literal=None
+        for off,va,length in load_segments:
+            if va<=wrapper_literal_va<va+length:
+                start=off+wrapper_literal_va-va
+                end=elf.find(b"\\x00",start,min(start+256,off+length))
+                if end>=0:wrapper_literal=elf[start:end]
+                break
+        if wrapper_literal:
+            emit("UNITY_RANDOM_ICALL_NAME",{"va":hex(wrapper_literal_va),
+                 "name":wrapper_literal.decode("ascii",errors="replace")})
+        assert engine[:6]==b"\\x7fELF\\x02\\x01"
+        eph=struct.unpack_from("<Q",engine,32)[0]
+        ees,ect=struct.unpack_from("<HH",engine,54)
+        engine_load=[]
+        for k in range(ect):
+            kind,flags,off,va,_,size,_,_=struct.unpack_from("<IIQQQQQQ",engine,eph+k*ees)
+            if kind==1:engine_load.append((off,va,size,flags))
+        target_vas=set()
+        names=set([wrapper_literal] if wrapper_literal else [])
+        names.update([b"UnityEngine.Random::Range",b"UnityEngine.Random::RandomRangeInt"])
+        for name in names:
+            pos=engine.find(name)
+            while pos>=0:
+                for off,va,size,flags in engine_load:
+                    if off<=pos<off+size:target_vas.add(va+pos-off)
+                pos=engine.find(name,pos+1)
+        # ARM64 ADRP + ADD references, allowing intervening instructions.
+        # Report bounded windows; an xref is not a proven RNG implementation.
+        target_pages={va&~0xfff for va in target_vas}
+        xrefs=[]
+        for off,va,size,flags in engine_load:
+            if not flags&1:continue
+            for k,(word,) in enumerate(struct.iter_unpack("<I",memoryview(engine)[off:off+size-size%4])):
+                if word&0x9f000000!=0x90000000:continue
+                pc=va+k*4
+                imm=((word>>29)&3)|(((word>>5)&0x7ffff)<<2)
+                if imm&(1<<20):imm-=1<<21
+                page=(pc&~0xfff)+(imm<<12)
+                if page not in target_pages:continue
+                reg=word&31
+                for d in range(1,9):
+                    if k*4+d*4+4>size:break
+                    following=struct.unpack_from("<I",engine,off+k*4+d*4)[0]
+                    if following&0xffc00000!=0x91000000 or (following>>5)&31!=reg:continue
+                    target=page+((following>>10)&0xfff)
+                    if target not in target_vas:continue
+                    low=max(0,k*4-32);high=min(size,k*4+128)
+                    xrefs.append({"pc":hex(pc),"target":hex(target),
+                       "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}"
+                         for op in cs.disasm(engine[off+low:off+high],va+low)]})
+                    if len(xrefs)>=32:break
+                if len(xrefs)>=32:break
+            if len(xrefs)>=32:break
+        # ELF RELA records can encode registration pointers even when
+        # the file's actual slot contents are zero. Inspect matching
+        # addends with neighboring records to identify candidate tables.
+        esh=struct.unpack_from("<Q",engine,40)[0]
+        shsize,shcount=struct.unpack_from("<HH",engine,58)
+        relocations=[]
+        if esh and shsize>=64:
+            for k in range(shcount):
+                _,kind,_,_,off,size,_,_,_,entsize=struct.unpack_from("<IIQQQQIIQQ",engine,esh+k*shsize)
+                if kind!=4 or entsize!=24 or off+size>len(engine):continue
+                for ix,(slot,info,addend) in enumerate(struct.iter_unpack("<QQq",engine[off:off+size])):
+                    if addend not in target_vas:continue
+                    nearby=[]
+                    for n in range(max(0,ix-3),min(size//24,ix+4)):
+                        ss,ii,aa=struct.unpack_from("<QQq",engine,off+n*24)
+                        nearby.append({"slot":hex(ss),"type":ii&0xffffffff,"addend":hex(aa)})
+                    relocations.append({"slot":hex(slot),"target":hex(addend),"nearby":nearby})
+                    if len(relocations)>=32:break
+                if len(relocations)>=32:break
+        emit("UNITY_RANDOM_ENGINE_XREFS",{"target_vas":[hex(v) for v in sorted(target_vas)],
+             "code":xrefs,"relocations":relocations,"implementation_verified":False})
 emit("UNITY_RANDOM_SCOPE",{"wrapper_address":"0x3b7a28c",
      "selector_call_sites":["0x346ec10","0x346ec4c"],
      "direct_targets":[hex(target) for target in rng_targets],
