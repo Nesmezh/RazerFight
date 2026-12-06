@@ -3292,13 +3292,16 @@ def itu_spin_core(s):
  """fn animate(a:&mut Actor,desired:Move,lib:&Library){
  animate_with_enemy_reaction(a,desired,lib,None,false);
 }
-fn animate_with_enemy_reaction(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool){""")
+fn animate_with_enemy_reaction(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool){
+ animate_with_transition_context(a,desired,lib,enemy_reaction,ordinary_selected,None,None);
+}
+fn animate_with_transition_context(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool,enemy:Option<&Actor>,round:Option<bool>){""")
  s=rep(s,"animate(a,pa,&lib);animate(b,pb,&lib);",
  """let reaction_a=itu_live_enemy_reaction(a);let reaction_b=itu_live_enemy_reaction(b);
   // The chosen action already passed admission and owns this tick.
   // Never run the selector again to authorize an animation transition.
   let ordinary_selected=c.native_selected_ordinary_attack==Some(pa);
-  animate_with_enemy_reaction(a,pa,&lib,reaction_b,ordinary_selected);animate_with_enemy_reaction(b,pb,&lib,reaction_a,false);""")
+  animate_with_transition_context(a,pa,&lib,reaction_b,ordinary_selected,Some(&*b),if home{None}else{Some(true)});animate_with_enemy_reaction(b,pb,&lib,reaction_a,false);""")
  s=rep(s,"let action=if a.anim.action.free(){desired}else{Move::Idle};",
  "let action=if let Some(next)=itu_spin_animation_end(a,enemy_reaction){next}else if a.anim.action.free(){desired}else{Move::Idle};")
  return s+r'''
@@ -3763,14 +3766,14 @@ def wall_intervals_core(s):
  # another wall move after both locks. Ordinary actions are unchanged.
  s=rep(s,"let desired=crate::equipment::resolve(a,desired);","let desired=if desired.wall_name().is_some()||desired.ordinary_kick_name().is_some()||matches!(desired,Move::Sweep|Move::SourceLowKick|Move::DoubleSweep|Move::TitanLowKick|Move::SuckerKick)||desired.disciple_name().is_some(){desired}else{crate::equipment::resolve(a,desired)};")
  s=rep(s,"}else if a.anim.action.free()&&crate::combat_timing::may_change_free_move(a,desired){a.anim.set(desired);}",
- r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a))||source_other_advanced_interruptible(a,desired)||(ordinary_selected&&(source_ordinary_interruptible(a,desired,lib)||source_armed_regular_interruptible(a,desired,lib))))&&crate::combat_timing::may_change_free_move(a,desired){
+ r'''}else if (a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||(desired==Move::DoubleSweep&&source_double_sweep_interruptible(a))||source_other_advanced_interruptible(a,desired)||(ordinary_selected&&(source_ordinary_interruptible(a,desired,lib)||source_armed_entry_with_context(a,desired,lib,enemy,round).is_some())))&&crate::combat_timing::may_change_free_move(a,desired){
   if desired==Move::AxeKick&&ordinary_selected{
    if let Some(entry)=source_axe_entry(a,lib){
     a.anim.set(desired);
     if let Some(w)=entry{a.anim.begin_source(w);}
    }
   }else if ordinary_selected&&a.weapon.armed()&&!a.anim.action.free()&&matches!(desired,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super){
-   if let Some(entry)=source_armed_entry(a,desired,lib){
+   if let Some(entry)=source_armed_entry_with_context(a,desired,lib,enemy,round){
     source_start_armed_entry(a,desired,entry);
    }
   }else if desired==Move::DoubleSweep&&a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt){
@@ -5094,9 +5097,9 @@ fn source_ordinary_regular_target(table:&WeaponTemplateTable,name:&str,clip:&str
   row.transitions.as_ref().is_some_and(|nodes|nodes.is_empty()))
 }
 /// The native transition loop (0x34707f4) uses the first matching row.
-/// Preserve explicit XML order; only actor-local animation/interval
-/// predicates are supported here. Unknown nodes stop the decision.
-fn source_transition_condition(node:&WeaponXmlNode,a:&Actor,movement:&str)->Option<bool>{
+/// Preserve explicit XML order and the actual actor/opponent context.
+/// Unknown nodes or absent context stop the decision.
+fn source_transition_condition(node:&WeaponXmlNode,a:&Actor,movement:&str,b:Option<&Actor>,round:Option<bool>,lib:Option<&Library>)->Option<bool>{
  let not=match node.attrs.get("Not").map(String::as_str){None|Some("0")=>false,Some("1")=>true,_=>return None};
  let value=match node.tag.as_str(){
   "Conditions"|"Operator"=>{
@@ -5107,11 +5110,11 @@ fn source_transition_condition(node:&WeaponXmlNode,a:&Actor,movement:&str)->Opti
     match node.attrs.get("Type").map(String::as_str){Some("And")=>true,Some("Or")=>false,_=>return None}
    };
    for child in &node.children{
-    if source_transition_condition(child,a,movement)?!=and{return Some(!and^not)}
+    if source_transition_condition(child,a,movement,b,round,lib)?!=and{return Some(!and^not)}
    }
    and
   },
-  "CurrentAnimation"|"CurrentInterval"=>weapon_actor_condition(node,a,None,None,movement,None)?,
+  "CurrentAnimation"|"CurrentInterval"|"Distance"|"RoundStage"|"ModExists"=>weapon_actor_condition(node,a,b,round,movement,lib)?,
   _=>return None,
  };
  Some(value^not)
@@ -5137,6 +5140,9 @@ fn source_weapon_transition_shift(table:&WeaponTemplateTable,a:&Actor,name:&str,
  }
 }
 fn source_weapon_transition_entry(table:&WeaponTemplateTable,a:&Actor,name:&str,clip:&str)->Option<Option<crate::original_training_descriptors::SourceTransitionEntry>>{
+ source_weapon_transition_entry_with_context(table,a,name,clip,None,None,None)
+}
+fn source_weapon_transition_entry_with_context(table:&WeaponTemplateTable,a:&Actor,name:&str,clip:&str,b:Option<&Actor>,round:Option<bool>,lib:Option<&Library>)->Option<Option<crate::original_training_descriptors::SourceTransitionEntry>>{
  if source_ordinary_regular_target(table,name,clip){return Some(None)}
  let [row]=table.moves.get(name)?.as_slice()else{return None};
  if row.attrs.as_ref()?.get("FileName")?.strip_suffix(".bytes")?!=clip{return None}
@@ -5146,9 +5152,9 @@ fn source_weapon_transition_entry(table:&WeaponTemplateTable,a:&Actor,name:&str,
  // The native reader selects one named child. Multiple containers
  // or an unexpected direct Transition are not verified here.
  if nodes.len()>1{return None}
- source_transition_list_shift(nodes,a,name)
+ source_transition_list_shift(nodes,a,name,b,round,lib)
 }
-fn source_transition_list_shift(nodes:&[WeaponXmlNode],a:&Actor,name:&str)->Option<Option<crate::original_training_descriptors::SourceTransitionEntry>>{
+fn source_transition_list_shift(nodes:&[WeaponXmlNode],a:&Actor,name:&str,b:Option<&Actor>,round:Option<bool>,lib:Option<&Library>)->Option<Option<crate::original_training_descriptors::SourceTransitionEntry>>{
  use crate::original_training_descriptors::SourceTransitionEntry;
  for container in nodes.iter(){
   if container.tag!="Transitions"||!container.attrs.is_empty(){return None}
@@ -5161,7 +5167,7 @@ fn source_transition_list_shift(nodes:&[WeaponXmlNode],a:&Actor,name:&str)->Opti
    if let Some(value)=transition.attrs.get("FrameShift"){entry=SourceTransitionEntry{relative:true,frame:value.parse().ok()?};}
    let matches=match transition.children.as_slice(){
     []=>true,
-    [condition] if condition.tag=="Conditions"=>source_transition_condition(condition,a,name)?,
+    [condition] if condition.tag=="Conditions"=>source_transition_condition(condition,a,name,b,round,lib)?,
     _=>return None,
    };
    if matches{return Some(Some(entry))}
@@ -5493,7 +5499,7 @@ fn source_live_ordinary_attack_at(c:&Controls,a:&Actor,lib:&Library,i:usize,acti
   !crate::combat_timing::may_change_free_move(a,action){return None}
  Some(action)
 }
-fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move,lib:&Library)->Option<Move>{
+fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>)->Option<Move>{
  if !a.weapon.armed()||a.hp<=0.||a.status.stun!=0||
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
@@ -5515,7 +5521,7 @@ fn source_live_mapped_weapon_action(c:&Controls,a:&Actor,desired:Move,lib:&Libra
  // Reuse the exact same authored declaration and runtime entry gate
  // as the main joint dispatcher. Never authorize a legacy action
  // merely because the equipped host clip exists.
- source_live_mapped_weapon_action_at(c,a,lib,i,action,*order)
+ source_live_mapped_weapon_action_at(c,a,lib,i,action,*order,b,round)
 }
 /// An authored matching transition can enter during SemiUninterrupt,
 /// but never during Uninterrupt or Physical. Ordinary entry stays locked.
@@ -5523,6 +5529,9 @@ fn source_armed_regular_interruptible(a:&Actor,desired:Move,lib:&Library)->bool{
  source_armed_entry(a,desired,lib).is_some()
 }
 fn source_armed_entry(a:&Actor,desired:Move,lib:&Library)->Option<Option<crate::combat_timing::Window>>{
+ source_armed_entry_with_context(a,desired,lib,None,None)
+}
+fn source_armed_entry_with_context(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>)->Option<Option<crate::combat_timing::Window>>{
  if !a.weapon.armed()||!a.anim.action.attack()||
   !matches!(desired,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)||
   a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return None}
@@ -5540,7 +5549,7 @@ fn source_armed_entry(a:&Actor,desired:Move,lib:&Library)->Option<Option<crate::
  if !lib.db.clips.contains_key(clip)||physics::source_move(&target)!=Some(name.as_str())||
   physics::attacks(&target).is_empty()||crate::combat_timing::window(&target,lib).is_none(){return None}
  let spec=crate::original_regular_transition::spec(&name,clip)?;
- let entry=source_weapon_transition_entry(source_weapon_template_table(),a,&name,clip)?;
+ let entry=source_weapon_transition_entry_with_context(source_weapon_template_table(),a,&name,clip,b,round,Some(lib))?;
  // A same-action restart requires explicit authored evidence. A plain
  // unlocked tail does not itself prove that this attack can restart.
  let Some(entry)=entry else{return (!repeated&&!state.semi_uninterrupt).then_some(None)};
@@ -5568,8 +5577,8 @@ fn source_start_armed_entry(a:&mut Actor,desired:Move,entry:Option<crate::combat
 }
 /// Direct admission of an already selected equipped declaration, without
 /// re-running a separate per-family maximum or a legacy button projection.
-fn source_live_mapped_weapon_action_at(c:&Controls,a:&Actor,lib:&Library,i:usize,action:Move,order:usize)->Option<Move>{
- if !a.weapon.armed()||(!a.anim.action.free()&&!source_armed_regular_interruptible(a,action,lib))||a.hp<=0.||a.status.stun!=0||
+fn source_live_mapped_weapon_action_at(c:&Controls,a:&Actor,lib:&Library,i:usize,action:Move,order:usize,b:Option<&Actor>,round:Option<bool>)->Option<Move>{
+ if !a.weapon.armed()||(!a.anim.action.free()&&source_armed_entry_with_context(a,action,lib,b,round).is_none())||a.hp<=0.||a.status.stun!=0||
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   c.grab||c.magic||c.ranged||c.super_attack||c.wall_tap.is_some()||
   (c.double&&c.native_punch_sequence.is_none())||action==Move::Idle{return None}
@@ -5932,7 +5941,7 @@ fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_
  use crate::original_key_buffer::DownKickCandidate::*;
  let action=match winner{
    SourceJointAttack::Mapped(action,order)=>if a.weapon.armed(){
-    source_live_mapped_weapon_action_at(c,a,lib,i,action,order)
+    source_live_mapped_weapon_action_at(c,a,lib,i,action,order,b,round_is_fight)
    }else{source_live_ordinary_attack_at(c,a,lib,i,action,order)},
    SourceJointAttack::Perk(perk)=>source_player_other_advanced(c,a,lib,Some((i,perk))),
    SourceJointAttack::Down(DoubleSweep)=>source_player_double_sweep_selected(c,a,lib,true),
@@ -6046,7 +6055,7 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
  if let Some(action)=source_live_ordinary_attack(c,a,lib){
   c.native_selected_ordinary_attack=Some(action);return action
  }
- if let Some(action)=source_live_mapped_weapon_action(c,a,desired,lib){
+ if let Some(action)=source_live_mapped_weapon_action(c,a,desired,lib,b,round_is_fight){
   if action!=Move::Idle{c.native_selected_ordinary_attack=Some(action);}
   return action
  }
@@ -6982,6 +6991,21 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(resolve(&table).unwrap().unwrap().resolve_frame(None,2,20).unwrap().raw,2);
   assert!(!source_unshifted_transition_target(&table,&a,"Test","test"));
  }
+ #[test]fn transition_context_preserves_unknown_enemy_and_round_predicates(){
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let b=Actor::new(100.,-1.,crate::inventory::Weapon::Fists);
+  let node=|tag:&str,attrs:&[(&str,&str)]|WeaponXmlNode{tag:tag.into(),attrs:attrs.iter().map(|(k,v)|(k.to_string(),v.to_string())).collect(),children:vec![]};
+  let fight=node("RoundStage",&[("Name","Fight")]);
+  assert_eq!(source_transition_condition(&fight,&a,"Test",Some(&b),Some(true),None),Some(true));
+  assert_eq!(source_transition_condition(&fight,&a,"Test",Some(&b),Some(false),None),Some(false));
+  assert_eq!(source_transition_condition(&fight,&a,"Test",None,None,None),None);
+  let enemy=node("CurrentAnimation",&[("Player","Enemy"),("Name","Idle"),("Not","1")]);
+  assert_eq!(source_transition_condition(&enemy,&a,"Test",None,Some(true),None),None);
+  assert_eq!(source_transition_condition(&enemy,&a,"Test",Some(&b),Some(true),None),None);
+  let group=WeaponXmlNode{tag:"Operator".into(),attrs:[("Type".into(),"Or".into())].into_iter().collect(),children:vec![fight,enemy]};
+  assert_eq!(source_transition_condition(&group,&a,"Test",None,Some(true),None),Some(true));
+  assert_eq!(source_transition_condition(&group,&a,"Test",None,Some(false),None),None);
+ }
  #[test]fn ordinary_native_fallback_only_for_resolved_physical_batch(){
   use crate::original_key_buffer::{KeyEvent,KeyEventKind,Snapshot};
   let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
@@ -7506,7 +7530,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
        let shifts:Vec<_>=if !state.uninterrupt&&!state.tags.contains(&"Physical"){
         let old=physics::axe_kick_shift_source_frame(&actor);
         shift_targets.iter().map(|(_desired,name,clip,first,last)|{
-         let entry=source_weapon_transition_entry(source_weapon_template_table(),&actor,name,clip);
+         let entry=source_weapon_transition_entry_with_context(source_weapon_template_table(),&actor,name,clip,Some(&b),Some(true),Some(&lib));
          let in_range=entry.flatten().and_then(|v|v.resolve_frame(old,*first,*last))
           .is_some_and(|v|v.raw>=0&&v.raw==v.stored&&v.raw<*last);
          (entry,in_range)
@@ -7530,12 +7554,12 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
          controls.native_advanced_events.push(event);controls.punch=true;
          let selected=player_control_action_with_rng(&mut controls,&actor,Some(&b),Some(true),&lib,
           Some(&mut |lo,hi|Some(rng.range(lo,hi))));
-         if controls.native_selected_ordinary_attack==Some(selected)&&source_armed_regular_interruptible(&actor,selected,&lib){
+         if controls.native_selected_ordinary_attack==Some(selected)&&source_armed_entry_with_context(&actor,selected,&lib,Some(&b),Some(true)).is_some(){
           assert!(!blocked);
-          let entry=source_armed_entry(&actor,selected,&lib).unwrap();
+          let entry=source_armed_entry_with_context(&actor,selected,&lib,Some(&b),Some(true)).unwrap();
           if state.semi_uninterrupt||selected==seed{assert!(entry.is_some(),"locked or repeated entry requires an authored shift");}
           let name=source_weapon_motion_name(&actor,selected).unwrap();
-          let mut probe=actor.clone();animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);
+          let mut probe=actor.clone();animate_with_transition_context(&mut probe,selected,&lib,None,true,Some(&b),Some(true));
           assert_eq!(probe.anim.action,selected,"armed chain {weapon} {seed:?} -> {selected:?}");
           assert_eq!(physics::source_move(&probe),Some(name.as_str()));
           if let Some(w)=entry{
@@ -7567,8 +7591,8 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
             next.native_advanced_events.push(event);next.punch=true;
             let follow=player_control_action_with_rng(&mut next,&probe,Some(&b),Some(true),&lib,None);
             if next.native_selected_ordinary_attack==Some(follow)&&follow!=Move::Idle{
-             assert!(source_armed_regular_interruptible(&probe,follow,&lib));
-             animate_with_enemy_reaction(&mut probe,follow,&lib,None,true);
+             assert!(source_armed_entry_with_context(&probe,follow,&lib,Some(&b),Some(true)).is_some());
+             animate_with_transition_context(&mut probe,follow,&lib,None,true,Some(&b),Some(true));
              assert_eq!(probe.anim.action,follow,"sequential armed handoff");
              println!("RF_ARMED_SEQUENCE {weapon} {seed:?} -> {selected:?} -> {follow:?}");
              break
