@@ -4894,19 +4894,33 @@ fn rank_weapon_candidate_rows(rows:&[(Move,Option<(String,i32)>,Option<Vec<Sourc
 fn source_mapped_weapon_maxima(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)])
  ->Option<Vec<((Move,usize),i32)>>{
  let mut eligible=Vec::new();
+ let mut pending_max:Option<i32>=None;
  for (action,_,probes) in rows{
   let probes=probes.as_ref()?;
   if probes.is_empty(){return None}
   for probe in probes{
    if [probe.registration_admission,probe.registration_event_membership,probe.merged_conditions,probe.merged_key_event].contains(&Some(false)){continue}
+   // Unresolved NoAnimation/additional dispatch cannot be compared
+   // with the animated group. Likewise, an unknown priority is not
+   // a bound and must not be discarded.
+   if probe.no_animation!=Some(false){return None}
+   let priority=probe.priority?;
    if probe.registration_admission!=Some(true)||probe.registration_event_membership!=Some(true)||
       probe.merged_conditions!=Some(true)||probe.merged_key_event!=Some(true)||
-      probe.merged_blocks.is_none()||!probe.unresolved_templates.is_empty()||
-      probe.no_animation!=Some(false){return None}
-   eligible.push(((*action,probe.direct_order),probe.priority?));
+      probe.merged_blocks.is_none()||!probe.unresolved_templates.is_empty(){
+    pending_max=Some(pending_max.map_or(priority,|old|old.max(priority)));
+    continue
+   }
+   eligible.push(((*action,probe.direct_order),priority));
   }
  }
- Some(physical_animated_maxima(eligible))
+ let maxima=physical_animated_maxima(eligible);
+ // A strictly lower pending animated row cannot change the maximum.
+ // A tie, higher priority or lack of a verified winner stays unknown.
+ if let Some(pending)=pending_max{
+  if maxima.first().is_none_or(|(_,priority)|*priority<=pending){return None}
+ }
+ Some(maxima)
 }
 /// Compatibility cannot revive a confirmed registration rejection,
 /// even if a different mapped competitor remains unknown.
@@ -6395,6 +6409,88 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_eq!((attack.start,attack.end),(first,last),"{name}");
   }
  }
+ /// Host integration, not a direct Move::set metadata test. Exercise
+ /// native key snapshots against real animation frames and actual
+ /// opponent/round context. Keep the fixture bounded and report gaps
+ /// instead of mistaking a legacy fallback for a native selection.
+ #[test]fn seven_ordinary_kicks_physical_selector_and_transition_coverage(){
+  use crate::assets::ClipDb;
+  use crate::inventory::Weapon;
+  use crate::original_key_buffer::NativeKeyHistory;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  let targets=Move::SOURCE_ORDINARY_KICKS;
+  let mut gaps=Vec::new();
+  for sign in [1.,-1.]{
+   let mut started=[false;7];
+   let mut chained=[false;7];
+   let mut c=Controls::default();
+   for distance in [100.,250.]{
+    let b=Actor::new(sign*distance,-sign,Weapon::Fists);
+    for seed in [Move::Idle,Move::Forward,Move::Back,Move::Jump,Move::FrontFlip,Move::BackFlip,
+                 Move::Roll,Move::BackRoll,Move::Block,Move::Kick,Move::HighKick,Move::Punch]
+                 .into_iter().chain(targets){
+     let mut a=Actor::new(0.,sign,Weapon::Fists);
+     crate::equipment::equip(&mut a,"Fists".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+     a.source_skeleton_compatible=Some(true);
+     for _ in 0..3{
+      animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);
+      physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+     }
+     // Seed the previous motion only; every target below must be
+     // selected by player_control_action from a fresh physical press.
+     animate(&mut a,seed,&lib);
+     let mut seen=Vec::new();
+     for _ in 0..180{
+      if a.anim.action!=seed{break}
+      physics::prepare_event_step(&mut a,&lib);
+      physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+      if let Some(state)=physics::source_live_local_animation(&a){
+       // Reprobe when the original tags/locks change, not every frame.
+       // AxeKick also needs an actual representable shifted frame.
+       let context=(state.name,state.tags.clone(),state.semi_uninterrupt,state.uninterrupt,
+        if seed==Move::BackFlip{source_axe_entry(&a,&lib).is_some()}else{false});
+       if !seen.contains(&context){
+        seen.push(context);
+        for direction in 0u8..=8{
+         let mut h=NativeKeyHistory::default();
+         if direction!=0{h.press_event(crate::original_key_buffer::snapshot_direction(direction,sign<0.));}
+         let Some(event)=h.press_event(10)else{continue};
+         c.native_advanced_events.push(event);
+         c.kick=true;
+         let selected=player_control_action(&mut c,&a,Some(&b),Some(true),&lib);
+         if let Some(i)=targets.iter().position(|&target|target==selected){
+          if source_live_ordinary_attack(&c,&a,&lib)==Some(selected){
+           let mut probe=a.clone();
+           animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);
+           assert_eq!(probe.anim.action,selected,"physical entry: {selected:?}, seed {seed:?}, direction {direction}, facing {sign}");
+           assert_eq!(physics::source_move(&probe),selected.ordinary_kick_name());
+           assert!(probe.anim.source_clock().is_some(),"missing native clock: {selected:?}");
+           if !started[i]{println!("RF_JOYSTICK_START {selected:?} facing={sign} seed={seed:?} direction={direction} distance={distance}");}
+           started[i]=true;
+           if seed.attack()&&seed!=selected{chained[i]=true;}
+           assert_ne!(player_control_action(&mut c,&probe,Some(&b),Some(true),&lib),selected,
+            "consumed press replayed: {selected:?}");
+          }
+         }
+         c.kick=false;
+         if let Some(release)=h.release_event(10){c.native_advanced_events.push(release);}
+         let _=player_control_action(&mut c,&a,Some(&b),Some(true),&lib);
+        }
+       }
+      }
+      animate(&mut a,Move::Idle,&lib);
+     }
+    }
+   }
+   for (i,target) in targets.into_iter().enumerate(){
+    println!("RF_JOYSTICK_COVERAGE {target:?} facing={sign} start={} chained={}",started[i],chained[i]);
+    if !started[i]{gaps.push(format!("{target:?} facing={sign}"));}
+   }
+  }
+  assert!(gaps.is_empty(),"physical selector start not demonstrated in bounded host fixture: {}",gaps.join(", "));
+ }
  #[test]fn live_mapped_weapon_selection_uses_registry_and_merged_conditions(){
   let probe=|order,priority,admission,membership,condition,no_animation|SourceWeaponTemplateProbe{
    direct_order:order,declarations:vec![],unresolved_templates:vec![],
@@ -6422,6 +6518,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(select(probe(1,100,no,yes,yes,false),probe(2,120,yes,no,yes,false)),Some(Move::Idle));
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,None,yes,yes,false)),None);
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,None,false)),None);
+  assert_eq!(select(probe(1,150,yes,yes,yes,false),probe(2,120,None,yes,yes,false)),Some(Move::Heavy));
+  assert_eq!(select(probe(1,150,yes,yes,yes,false),probe(2,150,None,yes,yes,false)),None);
+  assert_eq!(select(probe(1,150,yes,yes,yes,false),probe(2,120,None,yes,yes,true)),None);
+  assert_eq!(select(probe(1,150,None,yes,yes,false),probe(2,120,None,yes,yes,false)),None);
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,100,yes,yes,yes,false)),None);
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,true)),None);
   // Compare mapped weapon rows with an eligible original perk.

@@ -28,8 +28,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: original-training-audit-${{ github.ref }}
-  cancel-in-progress: false
+  group: original-training-audit-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   audit:
     runs-on: ubuntu-24.04
