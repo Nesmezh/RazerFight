@@ -3796,3 +3796,57 @@ for target in sorted(source_targets):
             emit("LOCK_EVENT_SOURCE_CALLSITE",{"target":hex(target),"owner":hex(owner),
                 "metadata":methods[owner],"site":hex(pc),"sha256":rec["sha256"],
                 "instructions":rec["instructions"][max(0,ix-24):ix+9]})
+
+
+# The XML event reader creates each concrete object, then initializes it.
+# Resolve exact XML literals and concrete constructor/virtual getter edges
+# before translating XML node names into registry membership.
+event_reader=body(0x3345f3c)
+assert event_reader
+assert any(c["target"]=="0x30cde28" for c in event_reader["calls"])
+assert any(c["target"]=="0x30c8ee0" for c in event_reader["calls"])
+event_xml_shapes=defaultdict(set)
+event_xml_counts=defaultdict(int)
+for container in root.iter("Events"):
+    for node in container:
+        event_xml_counts[node.tag]+=1
+        event_xml_shapes[node.tag].add(tuple(sorted(node.attrib)))
+emit("LOCK_EVENT_XML_TAG_INVENTORY",{
+    "tags":[{"tag":tag,"count":event_xml_counts[tag],
+             "attribute_shapes":[list(shape) for shape in sorted(event_xml_shapes[tag])]}
+            for tag in sorted(event_xml_counts)]})
+event_factory_old_literals=set(merge_literals)
+merge_literals.update(event_xml_counts)
+event_factory_addresses={0x30cde28,0x30c8ee0,0x30c8ed0}
+try:
+    for address in sorted(event_factory_addresses):
+        idx=bisect.bisect_right(starts,address)
+        if idx==len(starts):continue
+        size=starts[idx]-address
+        if not 0<size<=65536 or size%4:
+            emit("LOCK_EVENT_FACTORY_BODY_LIMIT",{"address":hex(address),"size":size})
+            continue
+        raw=region(address,size)
+        if raw is None:continue
+        ops=list(cs.disasm(raw,address))
+        refs=merge_refs(address,ops)
+        rec=body(address)
+        if rec:emit("LOCK_EVENT_FACTORY_BODY",dict(rec,literal_refs=refs))
+        for ref in refs:
+            ix=next((i for i,op in enumerate(ops) if op.address==int(ref["pc"],16)),None)
+            if ix is not None:
+                emit("LOCK_EVENT_FACTORY_LITERAL_WINDOW",{"address":hex(address),"ref":ref,
+                     "instructions":[f"{op.address:#x}: {op.mnemonic} {op.op_str}"
+                                     for op in ops[max(0,ix-8):ix+48]]})
+        for op in ops:
+            if op.mnemonic not in ("b","bl") or not op.op_str.startswith("#0x"):continue
+            target=int(op.op_str[1:],16)
+            if target not in methods:continue
+            emit("LOCK_EVENT_FACTORY_TYPED_EDGE",{"owner":hex(address),"site":hex(op.address),
+                 "target":hex(target),"metadata":methods[target]})
+finally:
+    merge_literals.clear()
+    merge_literals.update(event_factory_old_literals)
+emit("LOCK_EVENT_FACTORY_SCOPE",{"factory":"0x30cde28","reader_edge_verified":True,
+    "initializer_edge_verified":True,"xml_to_concrete_type_verified":False,
+    "extra_bucket_source_verified":False})
