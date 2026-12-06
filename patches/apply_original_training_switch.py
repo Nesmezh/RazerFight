@@ -1915,18 +1915,16 @@ def flip_input(s):
  # key-buffer clock remain separate tasks.
  s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;")
+ # Active touches exclude ended/canceled fingers. A fresh press with a
+ # reused OS id must also lose the stale control assignment before pick.
+ s=rep(s,"c.touch_targets.retain(|id,_|touches.iter().any(|t|t.id()==*id));",
+       "c.touch_targets.retain(|id,_|touches.iter().any(|t|t.id()==*id)&&!touches.iter_just_pressed().any(|t|t.id()==*id));")
  old='''      if sector.lower_diagonal()&&(sector!=previous_sector||new_touch)&&!c.punch&&!c.kick{
         let back=(sector==Sector::DownLeft&&fight.actors[0].facing>0.)||(sector==Sector::DownRight&&fight.actors[0].facing<0.);
         c.roll_tap=Some(if back{Move::BackRoll}else{Move::Roll});
       }'''
- new='''      let signals=if new_touch||previous_touch!=c.joystick_touch{
-        let released=c.stick_signals.end();
-        let release_events=feed_live_stick_history(&mut c,released);
-        retain_source_advanced_events(&mut c,&release_events);
-        c.stick_signals.begin(sector)
-      }else{c.stick_signals.drag(sector)};
-      let key_events=feed_live_stick_history(&mut c,signals);
-      retain_source_advanced_events(&mut c,&key_events);
+ new='''      let owner=c.joystick_touch;
+      let (signals,key_events)=update_sampled_stick_capture(&mut c,previous_touch,owner,new_touch,sector);
       if let Some((entry,keys))=crate::original_stick::entered(signals)
         .filter(|_|!c.punch&&!c.kick)
         .and_then(|entry|key_events.into_iter().find(|e|e.kind==crate::original_key_buffer::KeyEventKind::Pressed&&e.key==entry as u8).map(|e|(entry,e.snapshot))){
@@ -1955,7 +1953,7 @@ def flip_input(s):
  # and extends this exact anchor with the throw direction. Remove that
  # complete shortcut, then preserve its direction latch in the new gate.
  s=rep(s,"if sector.horizontal()&&c.punch&&!c.last_punch&&crate::ai::can_grab(&fight.actors[0],&fight.actors[1]){c.grab=true;let (left,right,_,_)=sector.directions();let forward=(right&&fight.actors[0].facing>0.)||(left&&fight.actors[0].facing<0.);c.grab_direction=Some(if forward{Move::Forward}else{Move::Back});}","// Source throw key gate is evaluated on the accepted Punch event below.")
- s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let signals=c.stick_signals.end();let key_events=feed_live_stick_history(&mut c,signals);retain_source_advanced_events(&mut c,&key_events);c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
+ s=rep(s,"}else{c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}","}else{let _=update_sampled_stick_capture(&mut c,previous_touch,None,false,Sector::Neutral);c.stick_sector=Sector::Neutral;c.stick_offset=Vec2::ZERO;}")
  # Ranged/Magic are one-shot gameplay latches in Controls; do not
  # translate their consumed flags into physical releases. Sample actual
  # held keyboard keys and the existing per-touch control captures.
@@ -2142,6 +2140,27 @@ impl Controls{
   applied
  }
 }
+/// Reconcile the host's sampled touch owner with native Stick signals.
+ /// This is a host adapter, not a reconstruction of Unity cancellation
+ /// callbacks or sub-update OS event ordering. End the old capture first,
+ /// including same-id reuse, and do not let an absent owner emit a tap.
+ fn update_sampled_stick_capture(c:&mut Controls,previous:Option<u64>,
+  current:Option<u64>,fresh:bool,sector:crate::original_stick::Sector)
+  ->([Option<crate::original_stick::Signal>;2],Vec<crate::original_key_buffer::KeyEvent>){
+  let signals=if current.is_none(){
+   c.stick_signals.end()
+  }else if fresh||previous!=current{
+   let end=c.stick_signals.end();
+   let released=feed_live_stick_history(c,end);
+   retain_source_advanced_events(c,&released);
+   c.stick_signals.begin(sector)
+  }else{
+   c.stick_signals.drag(sector)
+  };
+  let events=feed_live_stick_history(c,signals);
+  retain_source_advanced_events(c,&events);
+  (signals,events)
+ }
 /// Feed physical combat-button edges into the same history as Stick.
 fn feed_combat_history(c:&mut Controls,down:[bool;4])->Vec<crate::original_key_buffer::KeyEvent>{
  // Until the controller lifecycle is mapped, None preserves the port's
@@ -2204,6 +2223,33 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
 #[cfg(test)]mod source_diagonal_tap_tests{
  use super::*;
  use crate::original_stick::Sector::*;
+ #[test]fn sampled_touch_disappearance_ends_once_without_a_new_tap(){
+  use crate::original_stick::{Signal,entered};
+  let mut c=Controls::default();
+  let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(12),true,Right);
+  assert_eq!(entered(signals),Some(Right));assert_eq!(events.len(),1);
+  let (signals,events)=update_sampled_stick_capture(&mut c,Some(12),None,false,Neutral);
+  assert_eq!(signals,[Some(Signal::End(Right)),None]);assert!(events.is_empty());
+  assert!(!c.stick_history.is_pressed(3));
+  let (signals,events)=update_sampled_stick_capture(&mut c,None,None,false,Neutral);
+  assert_eq!(signals,[None,None]);assert!(events.is_empty());
+  assert_eq!(c.native_advanced_events.pending().len(),1);
+ }
+ #[test]fn sampled_owner_replacement_and_same_id_reuse_end_before_begin(){
+  use crate::original_stick::{Signal,entered};
+  let mut c=Controls::default();
+  let _=update_sampled_stick_capture(&mut c,None,Some(12),true,Right);
+  for _ in 0..16{let _=c.stick_history.advance();}
+  let (signals,events)=update_sampled_stick_capture(&mut c,Some(12),Some(18),true,Left);
+  assert_eq!(signals,[Some(Signal::Begin(Left)),None]);
+  assert_eq!(events.len(),1);assert!(!c.stick_history.is_pressed(3));
+  assert_eq!(c.native_advanced_events.pending().iter().map(|e|(e.route.code,e.edge.key)).collect::<Vec<_>>(),vec![(2,3),(3,3),(2,7)]);
+  let (signals,events)=update_sampled_stick_capture(&mut c,Some(18),Some(18),false,Left);
+  assert!(entered(signals).is_none());assert!(events.is_empty());
+  let (signals,events)=update_sampled_stick_capture(&mut c,Some(18),Some(18),true,Up);
+  assert_eq!(entered(signals),Some(Up));assert_eq!(events.len(),1);
+  assert!(!c.stick_history.is_pressed(7));assert!(c.stick_history.is_pressed(1));
+ }
  #[test]fn pause_resume_preserves_actor_gate_and_reconciles_real_release(){
   let mut c=Controls::default();c.initialize_native_actor_input();
   assert!(c.begin_native_fight_capture());
