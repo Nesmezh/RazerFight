@@ -1114,17 +1114,66 @@ static UNITY_FALLBACK_STRINGS:std::sync::OnceLock<(Vec<u8>,Vec<u8>)>=std::sync::
 /// The first fallback source is the original Unity version literal,
 /// confirmed by the RELATIVE relocation at 0x110c9b0 (audit 240).
 pub const NATIVE_UNITY_VERSION:&[u8]=b"2022.3.62f2_7670c08855a9";
+/// MD5 compression/finalization, confirmed by original libunity.so
+/// 0xc22748 (constants d76aa478/e8c7b756/242070db) and 0xc23248
+/// (0x80 padding, 64-byte blocks, little-endian bit length; audit 246).
+/// Only hash bytes supplied by the platform adapter; never fetch or log
+/// device identifiers here.
+fn native_unity_uuid_digest(bytes:&[u8])->[u8;16]{
+    const K:[u32;64]=[
+        0xd76aa478,0xe8c7b756,0x242070db,0xc1bdceee,0xf57c0faf,0x4787c62a,0xa8304613,0xfd469501,
+        0x698098d8,0x8b44f7af,0xffff5bb1,0x895cd7be,0x6b901122,0xfd987193,0xa679438e,0x49b40821,
+        0xf61e2562,0xc040b340,0x265e5a51,0xe9b6c7aa,0xd62f105d,0x02441453,0xd8a1e681,0xe7d3fbc8,
+        0x21e1cde6,0xc33707d6,0xf4d50d87,0x455a14ed,0xa9e3e905,0xfcefa3f8,0x676f02d9,0x8d2a4c8a,
+        0xfffa3942,0x8771f681,0x6d9d6122,0xfde5380c,0xa4beea44,0x4bdecfa9,0xf6bb4b60,0xbebfbc70,
+        0x289b7ec6,0xeaa127fa,0xd4ef3085,0x04881d05,0xd9d4d039,0xe6db99e5,0x1fa27cf8,0xc4ac5665,
+        0xf4292244,0x432aff97,0xab9423a7,0xfc93a039,0x655b59c3,0x8f0ccc92,0xffeff47d,0x85845dd1,
+        0x6fa87e4f,0xfe2ce6e0,0xa3014314,0x4e0811a1,0xf7537e82,0xbd3af235,0x2ad7d2bb,0xeb86d391];
+    const S:[[u32;4];4]=[[7,12,17,22],[5,9,14,20],[4,11,16,23],[6,10,15,21]];
+    fn block(state:&mut [u32;4],bytes:&[u8]){
+        let m:[u32;16]=std::array::from_fn(|i|u32::from_le_bytes(bytes[i*4..i*4+4].try_into().unwrap()));
+        let [mut a,mut b,mut c,mut d]=*state;
+        for i in 0..64{
+            let (f,g)=match i{
+                0..=15=>((b&c)|(!b&d),i),
+                16..=31=>((d&b)|(!d&c),(5*i+1)%16),
+                32..=47=>(b^c^d,(3*i+5)%16),
+                _=>(c^(b|!d),(7*i)%16),
+            };
+            let next=b.wrapping_add(a.wrapping_add(f).wrapping_add(K[i]).wrapping_add(m[g]).rotate_left(S[i/16][i%4]));
+            a=d;d=c;c=b;b=next;
+        }
+        for (v,w) in state.iter_mut().zip([a,b,c,d]){*v=v.wrapping_add(w);}
+    }
+    let mut state=[0x67452301,0xefcdab89,0x98badcfe,0x10325476];
+    let mut chunks=bytes.chunks_exact(64);
+    for chunk in &mut chunks{block(&mut state,chunk);}
+    let rem=chunks.remainder();
+    let mut tail=[0u8;128];
+    tail[..rem.len()].copy_from_slice(rem);tail[rem.len()]=0x80;
+    let end=if rem.len()<56{64}else{128};
+    tail[end-8..end].copy_from_slice(&(bytes.len() as u64).wrapping_mul(8).to_le_bytes());
+    for chunk in tail[..end].chunks_exact(64){block(&mut state,chunk);}
+    let mut out=[0u8;16];
+    for (i,w) in state.into_iter().enumerate(){out[i*4..i*4+4].copy_from_slice(&w.to_le_bytes());}
+    out
+}
 /// 0x64c39c..0x64c3c8 converts the platform's 16-byte digest to
 /// lowercase hex, in byte order. None is the original unavailable
 /// platform-source branch, not an arbitrary fabricated identifier.
-/// The digest algorithm and JNI acquisition belong to the platform
-/// adapter; this function never obtains Android identifiers itself.
+/// The JNI acquisition belongs to the platform adapter; this function
+/// never obtains Android identifiers itself.
 pub fn native_unity_uuid_text(digest:Option<[u8;16]>)->Vec<u8>{
     let Some(digest)=digest else{return Vec::new()};
     const HEX:&[u8;16]=b"0123456789abcdef";
     let mut out=Vec::with_capacity(32);
     for b in digest{out.push(HEX[(b>>4) as usize]);out.push(HEX[(b&15) as usize]);}
     out
+}
+/// Platform adapter entry: missing source is distinct from a present
+/// empty byte string. Raw source bytes are not retained by this service.
+pub fn provide_native_unity_platform_source(source:Option<&[u8]>)->bool{
+    provide_native_unity_platform_digest(source.map(native_unity_uuid_digest))
 }
 pub fn provide_native_unity_platform_digest(digest:Option<[u8;16]>)->bool{
     provide_native_unity_fallback_strings(NATIVE_UNITY_VERSION.to_vec(),native_unity_uuid_text(digest))
@@ -1242,6 +1291,11 @@ pub struct NativeSideSelectionSlot{selected:Option<NativeSideMove>}
 impl NativeSideSelectionSlot{
     pub fn assign(&mut self,selected:NativeSideMove){self.selected=Some(selected);}
     pub fn selected(&self)->Option<NativeSideMove>{self.selected}
+    /// The observed selected-action handler replaces the slot before
+    /// animated dispatch; it does not apply the eventual hint effect.
+    pub fn dispatch(&mut self,selected:NativeSideMove)->Option<()>{
+        self.assign(selected);Some(())
+    }
 }
 /// Select only the verified original side rows for this event. Unknown
 /// equal-priority rows block the group; non-PvP rows are all rejected.
@@ -1280,6 +1334,19 @@ mod native_random_maximum_tests{
         assert_eq!(native_unity_uuid_text(Some([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,255])),
             b"000102030405060708090a0b0c0d0eff");
         assert!(native_unity_uuid_text(None).is_empty());
+    }
+    #[test]
+    fn original_uuid_md5_vectors_and_padding(){
+        for (source,expected) in [
+            ("","d41d8cd98f00b204e9800998ecf8427e"),
+            ("abc","900150983cd24fb0d6963f7d28e17f72"),
+            ("abcdefghijklmnopqrstuvwxyz","c3fcd3d76192e4007dfb496cca67e13b"),
+            ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789","d174ab98d277d9f5a5611c2c9f419d9f"),
+            ("12345678901234567890123456789012345678901234567890123456789012345678901234567890","57edf4a22be3c955ac49da2e2107b67a"),
+        ]{
+            assert_eq!(native_unity_uuid_text(Some(native_unity_uuid_digest(source.as_bytes()))),expected.as_bytes());
+        }
+        assert_ne!(native_unity_uuid_text(None),native_unity_uuid_text(Some(native_unity_uuid_digest(b""))));
     }
     #[test]
     fn original_side_rows_pvp_conditions_and_slot(){
@@ -1321,6 +1388,20 @@ mod native_random_maximum_tests{
         assert_eq!(trace.into_inner(),[(0,0,2),(0,0,1),(1,3,0)]);
         assert_eq!(native_dispatch_partition_maxima(&[],&[(3,220)],|_,_|Some(0),|_|None),None);
         assert_eq!(native_dispatch_partition_maxima::<i32>(&[],&[],|_,_|panic!("empty"),|_|panic!("empty")),Some(None));
+    }
+    #[test]
+    fn original_selected_side_action_replaces_slot_before_animation(){
+        use NativeSideMove::*;
+        let mut slot=NativeSideSelectionSlot::default();
+        slot.assign(WaspOn);
+        let mut rng=NativeUnityIntRng::from_state([1,2,3,4]);
+        let picked=native_dispatch_partition_maxima(&[(WaspOff,100)],&[(TeleportOff,110)],
+            |lo,hi|Some(rng.range(lo,hi)),|side|slot.dispatch(side));
+        assert_eq!(picked,Some(Some(WaspOff)));
+        assert_eq!(slot.selected(),Some(TeleportOff));
+        assert_eq!(rng.state(),[3,4,2061,6175]);
+        assert_eq!(native_dispatch_partition_maxima(&[],&[],|_,_|panic!("empty"),|side|slot.dispatch(side)),Some(None));
+        assert_eq!(slot.selected(),Some(TeleportOff));
     }
     #[test]
     fn original_unity_partition_rng_order(){
