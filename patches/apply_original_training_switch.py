@@ -8894,7 +8894,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     assert_eq!(a.anim.action,action);
     assert_eq!(a.anim.tick,fresh.anim.tick);
     assert_eq!(a.anim.source_clock().unwrap().age(),fresh.anim.source_clock().unwrap().age());
-    assert_eq!(a.anim.source_clock().unwrap().window.first,w.first);
+    assert_eq!(crate::combat_timing::window(&a,&lib).unwrap().first,w.first);
     assert_eq!(a.anim.hit_mask,0);
     assert!(!a.anim.connected);
    }
