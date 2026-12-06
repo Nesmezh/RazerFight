@@ -4557,6 +4557,26 @@ fn weapon_registration_excluded(aliases:Option<&[String]>,exclusions:&SourceExcl
   }
  }
 }
+// The original loader reads Name (literal slot 0x4091f28), stores
+// it at move+0x68 (0x3347430), then passes that field at 0x334791c
+// to 0x33f1a08, which appends it to the initialized +0x168 list.
+// This proves the primary alias, not completeness of other producers.
+fn source_primary_move_alias(row:&WeaponXmlDeclaration)->Option<&str>{
+ row.attrs.get("Name").map(String::as_str).filter(|name|!name.is_empty())
+}
+fn weapon_registration_excluded_with_primary(aliases:Option<&[String]>,primary:Option<&str>,exclusions:&SourceExclusionList)->Option<bool>{
+ if aliases.is_some(){return weapon_registration_excluded(aliases,exclusions)}
+ match exclusions{
+  SourceExclusionList::Absent=>Some(false),
+  SourceExclusionList::Present(blocked)=>{
+   let primary=primary?;
+   if blocked.is_empty(){Some(false)}
+   else if blocked.iter().any(|name|name==primary){Some(true)}
+   else{None}
+  },
+  SourceExclusionList::Unbound=>None,
+ }
+}
 fn weapon_registration_admission(locks:Option<bool>,exclusion:impl FnOnce()->Option<bool>)->Option<bool>{
  if !locks?{return Some(false)}
  exclusion().map(|excluded|!excluded)
@@ -4593,7 +4613,9 @@ impl SourceLockRegistry{
   let mut declarations:Vec<_>=table.moves.values().flatten().collect();
   declarations.sort_by_key(|row|row.order);
   let mut effective_event_bindings=snapshot.filter.event_bindings.clone();
+  let mut primary_aliases=std::collections::BTreeMap::new();
   let rows=declarations.into_iter().map(|row|{
+   if let Some(name)=source_primary_move_alias(row){primary_aliases.insert(row.order,name);}
    let blocks=weapon_merged_blocks(table,row);
    if let Some(binding)=blocks.as_ref().and_then(|blocks|source_xml_event_binding(&blocks.events)){
     effective_event_bindings.entry(row.order).or_insert(binding);
@@ -4606,7 +4628,7 @@ impl SourceLockRegistry{
    (row.order,value)
   }).collect::<Vec<_>>();
   let admitted:Vec<_>=rows.iter().map(|(order,locks)|(*order,weapon_registration_admission(*locks,||
-   weapon_registration_excluded(snapshot.filter.aliases.get(order).map(Vec::as_slice),&snapshot.filter.exclusions)))).collect();
+   weapon_registration_excluded_with_primary(snapshot.filter.aliases.get(order).map(Vec::as_slice),primary_aliases.get(order).copied(),&snapshot.filter.exclusions)))).collect();
   let event_buckets=SourceEventBuckets::rebuild(&admitted,&effective_event_bindings);
   // Replacing the complete snapshot also removes obsolete entries.
   *cache=Some(Self{snapshot,rows,admitted,event_buckets,effective_event_bindings});
@@ -5545,6 +5567,16 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   a.source_registration_filter.exclusions=SourceExclusionList::Absent;
   SourceLockRegistry::refresh(&mut cache,&table,&a,None,None);
   assert_eq!(cache.as_ref().unwrap().admitted,vec![(1,Some(true)),(2,Some(true))]);
+ }
+ #[test]fn original_loader_primary_alias_is_bound_without_assuming_complete_alias_list(){
+  let row:WeaponXmlDeclaration=serde_json::from_value(serde_json::json!({"order":1,"name":"OriginalName","templates":[],"attrs":{"Name":"OriginalName"},"child_tags":[],"blocks":[]})).unwrap();
+  let primary=source_primary_move_alias(&row);
+  assert_eq!(primary,Some("OriginalName"));
+  let present=|name:&str|SourceExclusionList::Present(vec![name.to_owned()]);
+  assert_eq!(weapon_registration_excluded_with_primary(None,primary,&present("OriginalName")),Some(true));
+  assert_eq!(weapon_registration_excluded_with_primary(None,primary,&present("originalname")),None);
+  assert_eq!(weapon_registration_excluded_with_primary(None,primary,&SourceExclusionList::Present(vec![])),Some(false));
+  assert_eq!(weapon_registration_excluded_with_primary(None,primary,&SourceExclusionList::Unbound),None);
  }
  #[test]fn native_xml_event_binding_populates_registry_from_authored_and_inherited_events(){
   let row=|order:usize,events:serde_json::Value,templates:serde_json::Value|serde_json::json!({"order":order,"name":"Fixture","templates":templates,
