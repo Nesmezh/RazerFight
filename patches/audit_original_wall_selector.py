@@ -1183,6 +1183,14 @@ assert {(0x346ebe4,0x34709d0),(0x346ec10,0x3b7a28c),
         (0x346ec4c,0x3b7a28c),(0x346ed34,0x346f4a0),
         (0x346ed64,0x34707f4)}<=route_calls
 emit("PRIORITY_GROUP_ROUTE",route)
+# The NoAnimation winner is executed before the animated continuation.
+# Pin its real handler and immediate callees, not a guessed Move::Idle.
+side_handler=body(0x33971fc)
+assert side_handler
+emit("NO_ANIMATION_HANDLER_BODY",side_handler)
+for target in sorted({int(call["target"],16) for call in side_handler["calls"]})[:12]:
+    record=body(target)
+    if record:emit("NO_ANIMATION_HANDLER_CALLEE",record)
 # Follow the managed integer overload rather than inferring the engine
 # algorithm from the selector or from a different Unity version.
 rng_wrapper=body(0x3b7a28c)
@@ -3032,6 +3040,20 @@ for name in sorted(reachable):
         emit("TEMPLATE_MERGE_DECLARATION",{"index":index,"name":name,
              "refs":template_refs(node),"attributes":dict(node.attrib),
              "blocks":template_blocks(node)})
+# Preserve authored rows and inherited NoAnimation declarations; do
+# not assume that a side effect is represented by a host animation.
+side_count=0
+for order,move in enumerate(release_moves):
+    inherited=[node for name in release_template_closure(move)
+               for _,node in release_template_index.get(name,[])]
+    if move.get("NoAnimation")!="1" and not any(node.get("NoAnimation")=="1" for node in inherited):continue
+    side_count+=1
+    if side_count<=40:
+        emit("NO_ANIMATION_XML_ROW",{"order":order,"name":move.get("Name"),
+            "attrs":dict(move.attrib),"children":[ET.tostring(child,encoding="unicode")[:2400] for child in move],
+            "inherited":[{"name":node.get("Name"),"attrs":dict(node.attrib),
+                "children":[ET.tostring(child,encoding="unicode")[:1600] for child in node]} for node in inherited[:8]]})
+emit("NO_ANIMATION_XML_SCOPE",{"candidate_rows":side_count,"reported":min(side_count,40)})
 overlap=defaultdict(int)
 for move in release_moves:
     direct=template_blocks(move)

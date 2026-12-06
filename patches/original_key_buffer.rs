@@ -1179,6 +1179,19 @@ pub fn native_random_partition_maxima<T:Copy>(
     let second=if non_animated.is_empty(){None}else{Some(native_random_maximum(non_animated,&mut range)?)};
     Some((first,second))
 }
+/// After the two native draws, dispatch NoAnimation before handing
+/// the animated winner to its continuation. Missing side-effect support
+/// cannot be treated as a successful no-op. The callback must be bound
+/// to the original movement's side-effect implementation.
+pub fn native_dispatch_partition_maxima<T:Copy>(
+    animated:&[(T,i32)],non_animated:&[(T,i32)],
+    range:impl FnMut(i32,i32)->Option<i32>,
+    mut execute_side:impl FnMut(T)->Option<()>,
+)->Option<Option<T>>{
+    let (first,second)=native_random_partition_maxima(animated,non_animated,range)?;
+    if let Some(side)=second{execute_side(side)?;}
+    Some(first)
+}
 pub fn source_down_kick_selection(rows:&[(DownKickCandidate,Option<bool>)])->DownKickSelection{
     let Some(group)=source_down_kick_maxima(rows)else{return DownKickSelection::Unresolved};
     let Some(&(winner,_))=group.first()else{return DownKickSelection::None};
@@ -1193,6 +1206,18 @@ mod native_random_maximum_tests{
         assert_eq!(native_unity_uuid_text(Some([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,255])),
             b"000102030405060708090a0b0c0d0eff");
         assert!(native_unity_uuid_text(None).is_empty());
+    }
+    #[test]
+    fn original_unity_partition_dispatch_order(){
+        use std::cell::RefCell;
+        let trace=RefCell::new(Vec::new());
+        let chosen=native_dispatch_partition_maxima(&[(1,100),(2,100)],&[(3,220)],|lo,hi|{
+            trace.borrow_mut().push((0,lo,hi));Some(0)
+        },|side|{trace.borrow_mut().push((1,side,0));Some(())});
+        assert_eq!(chosen,Some(Some(1)));
+        assert_eq!(trace.into_inner(),[(0,0,2),(0,0,1),(1,3,0)]);
+        assert_eq!(native_dispatch_partition_maxima(&[],&[(3,220)],|_,_|Some(0),|_|None),None);
+        assert_eq!(native_dispatch_partition_maxima::<i32>(&[],&[],|_,_|panic!("empty"),|_|panic!("empty")),Some(None));
     }
     #[test]
     fn original_unity_partition_rng_order(){

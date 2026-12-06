@@ -4930,34 +4930,42 @@ fn rank_weapon_candidate_rows(rows:&[(Move,Option<(String,i32)>,Option<Vec<Sourc
 /// unbound predicate. Do not select among unknown or NoAnimation rows.
 fn source_mapped_weapon_maxima(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)])
  ->Option<Vec<((Move,usize),i32)>>{
- let mut eligible=Vec::new();
- let mut pending_max:Option<i32>=None;
+ let [animated,side]=source_mapped_weapon_partitions(rows)?;
+ // Compatibility callers do not implement side effects. Keep this
+ // boundary explicit rather than dispatching a non-animated Move.
+ if !side.is_empty(){return None}
+ Some(animated)
+}
+/// Original independent +0x34 maxima for both +0x9d partitions.
+/// Unknown contenders are compared only within their own partition.
+/// Unknown classification or priority invalidates the batch.
+fn source_mapped_weapon_partitions(rows:&[(Move,Option<(String,i32)>,Option<Vec<SourceWeaponTemplateProbe>>)])
+ ->Option<[Vec<((Move,usize),i32)>;2]>{
+ let mut groups=crate::original_key_buffer::NativeCandidateGroups::new();
+ let mut pending_max:[Option<i32>;2]=[None,None];
  for (action,_,probes) in rows{
   let probes=probes.as_ref()?;
   if probes.is_empty(){return None}
   for probe in probes{
    if source_mapped_probe_rejected(probe){continue}
-   // Unresolved NoAnimation/additional dispatch cannot be compared
-   // with the animated group. Likewise, an unknown priority is not
-   // a bound and must not be discarded.
-   if probe.no_animation!=Some(false){return None}
+   let no_animation=probe.no_animation?;
+   let slot=usize::from(no_animation);
    let priority=probe.priority?;
    if probe.registration_admission!=Some(true)||probe.registration_event_membership!=Some(true)||
       probe.merged_conditions!=Some(true)||probe.merged_key_event!=Some(true)||
       probe.merged_blocks.is_none()||!probe.unresolved_templates.is_empty(){
-    pending_max=Some(pending_max.map_or(priority,|old|old.max(priority)));
+    pending_max[slot]=Some(pending_max[slot].map_or(priority,|old|old.max(priority)));
     continue
    }
-   eligible.push(((*action,probe.direct_order),priority));
+   groups.insert((*action,probe.direct_order),priority,no_animation,Some(false),false);
   }
  }
- let maxima=physical_animated_maxima(eligible);
- // A strictly lower pending animated row cannot change the maximum.
- // A tie, higher priority or lack of a verified winner stays unknown.
- if let Some(pending)=pending_max{
-  if maxima.first().is_none_or(|(_,priority)|*priority<=pending){return None}
+ for (group,pending) in groups.maxima.iter().zip(pending_max){
+  if let Some(pending)=pending{
+   if group.first().is_none_or(|(_,priority)|*priority<=pending){return None}
+  }
  }
- Some(maxima)
+ Some(groups.maxima)
 }
 /// Use the same hard rejection as the live priority comparison.
 fn source_mapped_probe_rejected(probe:&SourceWeaponTemplateProbe)->bool{
@@ -5796,7 +5804,7 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
    // The current mapped subset verifies animated rows only. Enter
    // the native ordered two-partition draw with an explicitly empty
    // second list; never draw or execute an unbound NoAnimation row.
-   let Some((Some((i,winner)),None))=crate::original_key_buffer::native_random_partition_maxima(&group,&[],range)
+   let Some(Some((i,winner)))=crate::original_key_buffer::native_dispatch_partition_maxima(&group,&[],range,|_|None)
     else{return Move::Idle};
    return source_dispatch_joint_winner(c,a,b,round_is_fight,lib,i,winner);
   }
@@ -7113,6 +7121,16 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(select(probe(1,150,None,yes,yes,false),probe(2,120,None,yes,yes,false)),None);
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,100,yes,yes,yes,false)),None);
   assert_eq!(select(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,true)),None);
+  // Independent priorities: a stronger side action must never remove
+  // the animated maximum. An unresolved side row still blocks an
+  // unverified batch; a weaker pending side row cannot beat its winner.
+  let split=rows(probe(1,100,yes,yes,yes,false),probe(2,220,yes,yes,yes,true));
+  assert_eq!(source_mapped_weapon_partitions(&split),Some([vec![((Move::Heavy,1),100)],vec![((Move::Double,2),220)]]));
+  let split_pending=vec![(Move::Heavy,None,Some(vec![probe(1,100,yes,yes,yes,false)])),
+   (Move::Double,None,Some(vec![probe(2,220,yes,yes,yes,true),probe(3,210,None,yes,yes,true)]))];
+  assert_eq!(source_mapped_weapon_partitions(&split_pending),Some([vec![((Move::Heavy,1),100)],vec![((Move::Double,2),220)]]));
+  let split_unknown=rows(probe(1,200,yes,yes,yes,false),probe(2,120,None,yes,yes,true));
+  assert!(source_mapped_weapon_partitions(&split_unknown).is_none());
   // Compare mapped weapon rows with an eligible original perk.
   assert!(source_advanced_precedes_mapped_weapons(&[],130));
   assert!(source_advanced_precedes_mapped_weapons(&rows(probe(1,100,yes,yes,yes,false),probe(2,120,yes,yes,yes,false)),130));
