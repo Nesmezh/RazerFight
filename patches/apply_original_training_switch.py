@@ -2118,6 +2118,7 @@ def flip_input(s):
  s=rep(s,"else if self.punch {if let Some(action)=self.native_directional_attack",
        "else if !self.punch&&!self.kick&&!self.grab&&!self.magic&&!self.ranged&&self.native_directional_attack.is_some(){self.native_directional_attack.unwrap()}else if self.punch {if let Some(action)=self.native_directional_attack")
  s=rep(s,"else if self.kick{if self.up","else if self.kick{if let Some(action)=self.native_directional_attack.filter(|m|matches!(m,Move::Kick|Move::JumpKick|Move::HighKick|Move::ShortJumpKick|Move::BackKick|Move::LowKick)){action}else if self.down&&!self.up&&!self.left&&!self.right{Move::LowKick}else if !self.left&&!self.right&&!self.up&&!self.down{Move::HighKick}else if self.up&&!self.down&&!self.left&&!self.right{Move::ShortJumpKick}else if !self.up&&!self.down&&self.left!=self.right&&!forward{Move::BackKick}else if self.up")
+ s=rep(s,"else if self.down{Move::Block}","else if self.down&&!self.up&&!self.left&&!self.right{Move::Idle}else if self.down{Move::Block}")
  return s+r'''
 /// Direction only, not a reconstruction of native throw arbitration.
  /// Reject conflicting directions, including distinct eligible presses in
@@ -7288,6 +7289,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  // Preserve each event's candidate set separately, including unresolved
  // context, instead of selecting among incomplete competing move families.
  refresh_player_advanced_candidates(c,a,b,round_is_fight,Some(lib));
+ if source_plain_down_tap(c){c.roll_tap=None;c.wall_tap=None;c.native_dash_retry=None;}
  let live=b.is_some()&&round_is_fight==Some(true);
  // Resolve and consume the physical batch once, including rejected
  // or lower-priority contenders. Never run the ownership pass twice.
@@ -7398,6 +7400,13 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  if !live&&desired==Move::LowKick&&a.weapon.armed()&&(native_down_event||(c.down&&!c.up&&!c.left&&!c.right)){
   return Move::SourceLowKick
  }
+ // Plain Down is a one-shot authored Duck, not the held Block alias.
+ if !c.punch&&!c.kick&&!c.double&&!c.super_attack&&!c.grab&&!c.magic&&!c.ranged&&
+    !c.native_physical_batch.iter().any(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12))&&
+    source_plain_down_tap(c)&&a.anim.action.free()&&!source_movement_state_blocked(a)&&
+    lib.db.clips.contains_key(Move::Duck.clip(a.weapon))&&crate::combat_timing::may_change_free_move(a,Move::Duck){
+  return Move::Duck
+ }
  // An upper diagonal is a discrete flip, not a continuous vertical
  // jump. During the short settling window leave attacks and horizontal
  // input alone; never let the intermediate Up sample start a jump.
@@ -7450,6 +7459,10 @@ fn unique_wall_move(distance:f32,gatekeeper:bool,pvp:bool,gesture:crate::origina
  // Do not invent the final player tie choice.
  let [(row,_)]=maxima.as_slice()else{return None};
  Move::WALL_MOVES.into_iter().find(|m|m.wall_name()==Some(row.name.as_str()))
+}
+/// Latest accepted directional press wins, never a held-sector repeat.
+fn source_plain_down_tap(c:&Controls)->bool{
+ c.native_physical_batch.iter().rev().find(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,1..=8)).is_some_and(|e|e.edge.key==5)
 }
 /// Use the same authored modifier namespace as the Move XML evaluator.
 fn source_movement_state_blocked(a:&Actor)->bool{
@@ -12688,6 +12701,59 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
 }
 '''
 
+
+def duck_source(root):
+ import xml.etree.ElementTree as ET
+ rows=[m for m in ET.parse(root/"source_data/config/animations/moves.xml").getroot().findall("./Moves/Move") if m.get("Name")=="Duck"]
+ assert len(rows)==1,"original Duck move"
+ row=rows[0];keys=[(k.get("Type"),k.get("PressType")) for k in row.findall("./Conditions//Key")]
+ assert ("Down","Tap") in keys,keys
+ clip=row.get("FileName","")
+ assert clip.endswith(".bytes"),clip
+ clip=clip[:-6]
+ assert clip and all(c.isalnum() or c=="_" for c in clip),clip
+ print("RF_SOURCE_DUCK",clip,keys,flush=True)
+ return clip
+
+def duck_runtime(out,clip):
+ out["src/animation.rs"]=rep(out["src/animation.rs"],"DodgeReverseKick, DodgeKick }","DodgeReverseKick, DodgeKick, Duck }")
+ out["src/animation.rs"]=rep(out["src/animation.rs"],'use Move::*;match (self,w.armed()) {','use Move::*;match (self,w.armed()) {\n            (Duck,_)=>'+json.dumps(clip)+',')
+ out["src/core.rs"]=rep(out["src/core.rs"],"pub fn clip(&self)->&'static str{","pub fn clip(&self)->&'static str{if self.anim.action==Move::Duck{return self.anim.action.clip(self.weapon);}")
+ out["src/core.rs"]=rep(out["src/core.rs"],"||desired.wall_name().is_some()||desired.ordinary_kick_name().is_some()","||desired==Move::Duck||desired.wall_name().is_some()||desired.ordinary_kick_name().is_some()")
+ out["src/physics.rs"]=rep(out["src/physics.rs"],"pub fn source_move(a:&Actor)->Option<&'static str>{","pub fn source_move(a:&Actor)->Option<&'static str>{if a.anim.action==Move::Duck{return Some(\"Duck\");}")
+ out["src/physics.rs"]=rep(out["src/physics.rs"],"fn motion(a:&Actor)->Option<&'static Motion>{","fn motion(a:&Actor)->Option<&'static Motion>{if a.anim.action==Move::Duck{return data().moves.get(\"Duck\");}")
+ for file,start in [("src/combat_timing.rs","Move::Jump|Move::Roll|Move::BackRoll"),("src/physics.rs","Move::Roll|Move::BackRoll")]:
+  suffix="|Move::FrontFlip|Move::BackFlip|Move::ItuSpinCooldown|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards|Move::WallJump50|Move::WallJump100|Move::WallJump200|Move::WallJump250|Move::WallDashForward50|Move::WallDashForward100|Move::WallJump50Pvp|Move::WallJump100Pvp|Move::WallJump200Pvp|Move::WallJump250Pvp)"
+  old="matches!(a.anim.action,"+start+suffix
+  out[file]=rep(out[file],old,old.replace("matches!(a.anim.action,","matches!(a.anim.action,Move::Duck|"))
+ out["src/equipment.rs"]=rep(out["src/equipment.rs"],'Move::Spin=>"Spin",','Move::Spin=>"Spin",Move::Duck=>"Duck",')
+ out["src/core.rs"]+=r'''
+#[cfg(test)]mod duck_input_regression{
+ use super::*;
+ use crate::original_key_buffer::NativeKeyHistory;
+ #[test]fn duck_is_one_shot_not_backward_stride_or_block(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   let mut a=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
+   let mut c=Controls::default();let mut h=NativeKeyHistory::default();
+   c.down=true;c.native_advanced_events.push(h.press_event(5).unwrap());
+   assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Duck);
+   animate(&mut a,Move::Duck,&lib);
+   assert_eq!(physics::source_move(&a),Some("Duck"));
+   assert!(a.anim.source_clock().is_some());
+   assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Idle);
+   let mut h=NativeKeyHistory::default();let press=h.press_event(5).unwrap();h.release_event(5);
+   let mut c=Controls::default();c.native_advanced_events.push(press);
+   let a=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
+   assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Duck);
+  }
+ }
+}
+'''
+
 def clear_consumed_double(source):
  return rep(source,"if previous_sequence.is_some(){c.double=false;}","if previous_sequence.is_some(){c.double = false;}").replace("c.double=false;","c.double=false;c.native_punch_sequence=None;")
 
@@ -12765,6 +12831,7 @@ def apply(root):
  out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
+ duck_runtime(out,duck_source(root))
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
  install_dojo_new_home(root)
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
