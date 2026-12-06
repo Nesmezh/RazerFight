@@ -2651,3 +2651,126 @@ for cls,offsets in (("CPPLNBDPBGM",("38","58","98","A0","D0","179","198","1A8"))
 emit("PHYSICAL_ENABLE_STAGE_SCOPE",{"enum_declarations":len(stage_declarations),
     "enable_preceded_by_stage_value":2,"disable_is_conditional":True,
     "round_lifecycle_verified":False,"live_binding_verified":False})
+
+
+# Template inheritance: a reference closure is not the native merge order.
+# Collect the exact declarations and overlapping predicate/event blocks,
+# then locate the real loader's Template literal and direct call edges.
+# No generated movement or host selector is modified by this audit.
+def template_blocks(node):
+    return {tag:[ET.tostring(child,encoding="unicode").strip()
+                 for child in node.findall(tag)]
+            for tag in ("Conditions","Locks","Events")}
+def template_refs(node):
+    return [name for name in node.get("Template","").split("|") if name]
+template_samples=("LaidoKatanaSlash","LaidoKatanaDoubleSlash",
+                  "LaidoKatanaHeavySlash","LaidoKatanaSuperSlash",
+                  "ThrowForward","ThrowThroughTheBack","DoubleSweep")
+reachable=set()
+for name in template_samples:
+    for order,move in enumerate(release_moves):
+        if move.get("Name")!=name:continue
+        refs=template_refs(move)
+        closure=release_template_closure(move)
+        reachable.update(closure)
+        emit("TEMPLATE_MERGE_MOVE",{"order":order,"name":name,
+             "priority":move.get("Priority"),"no_animation":move.get("NoAnimation"),
+             "refs":refs,"closure":sorted(closure),"blocks":template_blocks(move)})
+for name in sorted(reachable):
+    for index,node in release_template_index.get(name,[]):
+        emit("TEMPLATE_MERGE_DECLARATION",{"index":index,"name":name,
+             "refs":template_refs(node),"attributes":dict(node.attrib),
+             "blocks":template_blocks(node)})
+overlap=defaultdict(int)
+for move in release_moves:
+    direct=template_blocks(move)
+    inherited=[node for name in release_template_closure(move)
+               for _,node in release_template_index.get(name,[])]
+    for tag in ("Conditions","Locks","Events"):
+        if direct[tag] and any(node.find(tag) is not None for node in inherited):
+            overlap[tag]+=1
+emit("TEMPLATE_MERGE_XML_SCOPE",{"moves":len(release_moves),
+     "template_declarations":len(release_templates),
+     "direct_and_inherited_block_overlap":dict(overlap),
+     "sample_missing":sorted(reachable-set(release_template_index)),
+     "merge_order_verified":False})
+
+# Use the known movement XML loader and its metadata owner rather than
+# scanning unrelated native functions. Resolve only literal references
+# with the existing metadata-v31 decoder.
+merge_literals={"Template","Templates","Conditions","Locks","Events","Move","Moves"}
+merge_owner={cls.split(".")[0] for cls,_ in methods.get(loader_start,[])}
+assert merge_owner,hex(loader_start)
+merge_cache={}
+def merge_refs(addr,ops):
+    refs=[]
+    for i,op in enumerate(ops):
+        if op.mnemonic!="adrp":continue
+        match=re.fullmatch(r"(x\d+), #(0x[0-9a-f]+)",op.op_str)
+        if not match:continue
+        reg,page=match.group(1),int(match.group(2),16)
+        for follow in ops[i+1:i+9]:
+            if follow.mnemonic not in ("ldr","add"):continue
+            if follow.mnemonic=="ldr":
+                load=re.fullmatch(r"x\d+, \["+re.escape(reg)+r"(?:, #(0x[0-9a-f]+|[0-9]+))?\]",follow.op_str)
+            else:
+                load=re.fullmatch(r"x\d+, "+re.escape(reg)+r", #(0x[0-9a-f]+|[0-9]+)",follow.op_str)
+            if not load:continue
+            slot=page+int(load.group(1) or "0",0)
+            if slot not in merge_cache:merge_cache[slot]=resolve_literal(slot)["value"]
+            value=merge_cache[slot]
+            if value in merge_literals:
+                refs.append({"pc":hex(follow.address),"slot":hex(slot),"value":value})
+    return list({(r["pc"],r["slot"]):r for r in refs}.values())
+
+merge_hits=[]
+for addr in starts:
+    if not any(cls.split(".")[0] in merge_owner for cls,_ in methods[addr]):continue
+    index=bisect.bisect_right(starts,addr)
+    if index==len(starts):continue
+    size=starts[index]-addr
+    if not 0<size<=32768 or size%4:continue
+    raw=region(addr,size)
+    if raw is None:continue
+    ops=list(cs.disasm(raw,addr))
+    refs=merge_refs(addr,ops)
+    if not refs and addr!=loader_start:continue
+    merge_hits.append((addr,refs))
+    emit("TEMPLATE_MERGE_LITERAL_REFS",{"address":hex(addr),"metadata":methods[addr],
+         "sha256":sha(raw),"refs":refs})
+merge_seeds=[addr for addr,refs in merge_hits
+             if addr==loader_start or any(r["value"] in ("Template","Templates") for r in refs)]
+merge_edges=set()
+for addr in merge_seeds[:12]:
+    rec=body(addr)
+    if not rec:
+        # Large loader: print bounded windows and exact branch targets
+        # rather than treating an omitted body as absence of references.
+        index=bisect.bisect_right(starts,addr)
+        raw=region(addr,starts[index]-addr)
+        if raw is None:continue
+        ops=list(cs.disasm(raw,addr))
+        sites={int(r["pc"],16) for a,refs in merge_hits if a==addr for r in refs}
+        for i,op in enumerate(ops):
+            if op.address not in sites:continue
+            excerpt=ops[max(0,i-8):i+25]
+            emit("TEMPLATE_MERGE_LOADER_WINDOW",{"owner":hex(addr),"site":hex(op.address),
+                 "instructions":[f"{x.address:#x}: {x.mnemonic} {x.op_str}" for x in excerpt]})
+            for x in excerpt:
+                if x.mnemonic in ("bl","b") and x.op_str.startswith("#0x"):
+                    target=int(x.op_str[1:],16)
+                    if target in methods:merge_edges.add(target)
+    else:
+        emit("TEMPLATE_MERGE_LOADER_BODY",rec)
+        merge_edges.update(int(c["target"],16) for c in rec["calls"])
+# Inspect only direct callees belonging to this loader or the movement
+# declaration class. Do not equate any string match with merge semantics.
+for addr in sorted(merge_edges-set(merge_seeds)):
+    if not any(cls.split(".")[0] in merge_owner|{"IADCIOMJMEI"} for cls,_ in methods[addr]):continue
+    rec=body(addr)
+    if rec:emit("TEMPLATE_MERGE_DIRECT_CALLEE",rec)
+emit("TEMPLATE_MERGE_SCOPE",{"loader":hex(loader_start),"owners":sorted(merge_owner),
+     "literal_methods":len(merge_hits),"template_seed_methods":[hex(a) for a in merge_seeds],
+     "direct_edges":len(merge_edges),"merge_order_verified":False,
+     "condition_merge_verified":False,"lock_merge_verified":False,
+     "event_merge_verified":False,"live_selection_verified":False})
