@@ -5377,12 +5377,16 @@ fn source_axe_transition_shift(table:&WeaponTemplateTable,a:&Actor)->Option<Opti
 /// None is unresolved/blocked; Some(None) is the original unshifted
 /// entry. Some(Some(window)) owns a verified shifted native entry.
 fn source_axe_entry(a:&Actor,lib:&Library)->Option<Option<crate::combat_timing::Window>>{
+ source_axe_entry_for_order(a,lib,None,None,None)
+}
+fn source_axe_entry_for_order(a:&Actor,lib:&Library,b:Option<&Actor>,round:Option<bool>,order:Option<usize>)->Option<Option<crate::combat_timing::Window>>{
  if a.weapon.armed()||a.anim.action==Move::AxeKick||a.hp<=0.||a.status.stun!=0||
   a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return None}
  let state=physics::source_live_local_animation(a)?;
  if state.uninterrupt||state.tags.contains(&"Physical"){return None}
- let entry=source_weapon_transition_entry(source_weapon_template_table(),a,"AxeKick","air_axe_kick")?;
- let Some(entry)=entry else{return (!state.semi_uninterrupt).then_some(None)};
+ let entry=source_weapon_transition_entry_for_order(source_weapon_template_table(),a,"AxeKick","air_axe_kick",b,round,Some(lib),order)?;
+ if !source_weapon_entry_allowed(a.anim.action.free(),false,Some((state.uninterrupt,state.semi_uninterrupt,state.tags.contains(&"Physical"))),entry.is_some()){return None}
+ let Some(entry)=entry else{return Some(None)};
  let old=if entry.relative{Some(physics::axe_kick_shift_source_frame(a)?)}else{None};
  let spec=crate::original_regular_transition::spec("AxeKick","air_axe_kick")?;
  let end=if spec.end==0{crate::original_absolute_pose::frame_count("air_axe_kick")?.checked_sub(1)?}else{spec.end};
@@ -5750,16 +5754,17 @@ fn source_live_ordinary_attack(c:&mut Controls,a:&Actor,lib:&Library)->Option<Mo
  // Unknown perk context and ties are not proof of an ordinary winner.
  let advanced=source_advanced_maxima(&c.native_advanced_candidates)?;
  if advanced.first().is_some_and(|(_,p)|p>=priority){return None}
- source_live_ordinary_attack_at(c,a,lib,i,*action,*order)
+ source_live_ordinary_attack_at(c,a,lib,i,*action,*order,None,None)
 }
-fn source_live_ordinary_attack_at(c:&mut Controls,a:&Actor,lib:&Library,i:usize,action:Move,order:usize)->Option<Move>{
+fn source_live_ordinary_attack_at(c:&mut Controls,a:&Actor,lib:&Library,i:usize,action:Move,order:usize,b:Option<&Actor>,round:Option<bool>)->Option<Move>{
  if a.weapon.armed()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
   physics::recovering(a)||a.reaction.is_some()||c.grab||c.magic||c.ranged||
   c.super_attack||c.wall_tap.is_some()||(c.double&&c.native_punch_sequence.is_none())||action==Move::Idle{return None}
  let entry=if action==Move::AxeKick{
-  source_axe_entry(a,lib)?
+  source_axe_entry_for_order(a,lib,b,round,Some(order))?
  }else{
-  if !a.anim.action.free()&&!source_ordinary_interruptible(a,action,lib){return None}
+  if !source_unshifted_attack_entry_allowed(a,action)||
+   (!a.anim.action.free()&&!source_ordinary_interruptible(a,action,lib)){return None}
   None
  };
  let (event,_,_)=c.native_weapon_priority_candidates.get(i)?;
@@ -5826,6 +5831,13 @@ fn source_weapon_entry_allowed(free:bool,repeated:bool,locks:Option<(bool,bool,b
   Some((false,semi,false))=>authored||(!semi&&!repeated),
   None=>free&&!repeated&&!authored,
  }
+}
+/// Unshifted ordinary/perk entries use the same local interval rule
+/// as equipped attacks, even when the host classifies the motion as free.
+fn source_unshifted_attack_entry_allowed(a:&Actor,desired:Move)->bool{
+ let state=physics::source_live_local_animation(a);
+ let locks=state.as_ref().map(|state|(state.uninterrupt,state.semi_uninterrupt,state.tags.contains(&"Physical")));
+ source_weapon_entry_allowed(a.anim.action.free(),desired==a.anim.action,locks,false)
 }
 fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>,order:Option<usize>)->Option<Option<crate::combat_timing::Window>>{
  if !a.weapon.armed()||!(a.anim.action.attack()||a.anim.action.free())||
@@ -5976,7 +5988,7 @@ fn source_down_host_conflict(c:&Controls,joint_selected:bool)->bool{
 fn source_player_double_sweep_selected(c:&mut Controls,a:&Actor,lib:&Library,joint_selected:bool)->Option<Move>{
  use crate::original_key_buffer::AdvancedAttack;
  if source_down_host_conflict(c,joint_selected)||
-  !(a.anim.action.free()||source_double_sweep_interruptible(a))||
+  !(if a.anim.action.free(){source_unshifted_attack_entry_allowed(a,Move::DoubleSweep)}else{source_double_sweep_interruptible(a)})||
   a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   crate::boss191::titan(a)||!crate::combat_timing::may_change_free_move(a,Move::DoubleSweep){return None}
  let winner=AdvancedAttack::DoubleSweep;
@@ -6066,7 +6078,8 @@ fn source_player_other_advanced(c:&Controls,a:&Actor,lib:&Library,selected:Optio
   BackFlipKick if event.key==10&&(selected.is_some()||!c.punch)=>(Move::BackFlipKick,"back_flip_kick"),
   _=>return None,
  };
- if (!a.anim.action.free()&&!source_other_advanced_interruptible(a,action))||
+ if !source_unshifted_attack_entry_allowed(a,action)||
+    (!a.anim.action.free()&&!source_other_advanced_interruptible(a,action))||
     crate::original_training_descriptors::owned_source_move_priority(&a.source_move_perks,winner.source_name())!=Some(winner.source_priority())||
     !lib.db.clips.contains_key(clip)||
     crate::original_regular_transition::spec(winner.source_name(),clip).is_none()||
@@ -6105,7 +6118,8 @@ fn source_player_low_kick(c:&Controls,a:&Actor,lib:&Library,joint_selected:bool)
  // the explicit XML row for an armed player without changing legacy
  // no-opponent and AI entry paths. The original unarmed path is unchanged.
  let action=if a.weapon.armed(){Move::SourceLowKick}else{Move::LowKick};
- if !lib.db.clips.contains_key("low_kick")||
+ if !source_unshifted_attack_entry_allowed(a,action)||
+    !lib.db.clips.contains_key("low_kick")||
     crate::original_regular_transition::spec("LowKick","low_kick").is_none()||
     !crate::combat_timing::may_change_free_move(a,action){return None}
  Some(action)
@@ -6253,7 +6267,7 @@ fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_
    SourceJointAttack::EarlySpecial(_)=>None,
    SourceJointAttack::Mapped(action,order)=>if a.weapon.armed(){
     source_live_mapped_weapon_action_at(c,a,lib,i,action,order,b,round_is_fight)
-   }else{source_live_ordinary_attack_at(c,a,lib,i,action,order)},
+   }else{source_live_ordinary_attack_at(c,a,lib,i,action,order,b,round_is_fight)},
    SourceJointAttack::Perk(perk)=>source_player_other_advanced(c,a,lib,Some((i,perk))),
    SourceJointAttack::Down(DoubleSweep)=>source_player_double_sweep_selected(c,a,lib,true),
    SourceJointAttack::Down(Sweep)=>source_player_sweep(c,a,b,round_is_fight,lib,true),
@@ -8692,6 +8706,18 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert!(source_weapon_entry_allowed(true,false,None,false));
   assert!(!source_weapon_entry_allowed(true,false,None,true));
   assert!(!source_weapon_entry_allowed(false,false,None,false));
+ }
+ #[test]fn unshifted_attack_gate_rejects_repeated_identity_and_native_locks(){
+  for free in [false,true]{
+   assert!(!source_weapon_entry_allowed(free,true,Some((false,false,false)),false));
+   assert!(!source_weapon_entry_allowed(free,false,Some((false,true,false)),false));
+   assert!(!source_weapon_entry_allowed(free,false,Some((true,false,false)),false));
+   assert!(!source_weapon_entry_allowed(free,false,Some((false,false,true)),false));
+   assert!(source_weapon_entry_allowed(free,false,Some((false,false,false)),false));
+  }
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  a.anim.set(Move::Punch);
+  assert!(!source_unshifted_attack_entry_allowed(&a,Move::Punch));
  }
  #[test]fn repeated_weapon_entry_cannot_restart_without_authored_window(){
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
