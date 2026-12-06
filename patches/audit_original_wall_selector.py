@@ -2840,6 +2840,37 @@ emit("LOCK_DESCRIPTOR_SCOPE",{"owners":sorted(lock_owners),
     "candidate_sites":len(lock_read_sites),"candidate_methods":len({a for a,_,_ in lock_read_sites}),
     "descriptor_offset":"0x78","lock_offset":"0x30",
     "registration_verified":False,"runtime_execution_verified":False})
+# The previous bounded descriptor scan found no direct reads in four
+# classes. The shared evaluator accepts an explicit list in x2, so look
+# for its exact direct callers across executable segments, including
+# registration and equipment/UI owners outside the four-class scope.
+lock_eval_target=0x33eebc8
+lock_eval_inbound=defaultdict(list)
+for off,va,length in segments:
+    for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+length-length%4])):
+        if word&0x7c000000!=0x14000000:continue
+        imm=word&0x03ffffff
+        if imm&0x02000000:imm-=0x04000000
+        pc=va+i*4
+        if pc+imm*4!=lock_eval_target:continue
+        k=bisect.bisect_right(starts,pc)-1
+        if k>=0:lock_eval_inbound[starts[k]].append(pc)
+for owner,sites in sorted(lock_eval_inbound.items()):
+    rec=body(owner)
+    if not rec:
+        emit("LOCK_EVAL_CALLER_MISSING",{"owner":hex(owner),"sites":[hex(pc) for pc in sites]})
+        continue
+    for pc in sites:
+        prefix=f"{pc:#x}:"
+        ix=next((i for i,line in enumerate(rec["instructions"]) if line.startswith(prefix)),None)
+        if ix is None:continue
+        emit("LOCK_EVAL_CALLSITE",{"owner":hex(owner),"metadata":methods[owner],
+             "site":hex(pc),"sha256":rec["sha256"],
+             "instructions":rec["instructions"][max(0,ix-28):ix+9]})
+    if len(lock_eval_inbound)<=24:emit("LOCK_EVAL_CALLER_BODY",rec)
+emit("LOCK_EVAL_SCOPE",{"target":hex(lock_eval_target),
+     "direct_callers":len(lock_eval_inbound),"direct_sites":sum(map(len,lock_eval_inbound.values())),
+     "indirect_calls_resolved":False,"explicit_lock_argument_verified":False})
 emit("TEMPLATE_MERGE_SCOPE",{"loader":hex(loader_start),"owners":sorted(merge_owner),
      "literal_methods":len(merge_hits),"template_seed_methods":[hex(a) for a in merge_seeds],
      "direct_edges":len(merge_edges),"merge_order_verified":False,
