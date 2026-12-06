@@ -3295,10 +3295,9 @@ def itu_spin_core(s):
 fn animate_with_enemy_reaction(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool){""")
  s=rep(s,"animate(a,pa,&lib);animate(b,pb,&lib);",
  """let reaction_a=itu_live_enemy_reaction(a);let reaction_b=itu_live_enemy_reaction(b);
-  let ordinary_selected=c.native_selected_ordinary_attack==Some(pa)||source_live_ordinary_attack(&c,a,&lib)==Some(pa)||
-   source_live_mixed_joint_maxima(&c,a,b,Some(true),&lib).is_some_and(|group|
-    matches!(group.as_slice(),[((i,SourceJointAttack::Mapped(action,order)),_)]
-     if *action==pa&&source_live_ordinary_attack_at(&c,a,&lib,*i,*action,*order)==Some(pa)));
+  // The chosen action already passed admission and owns this tick.
+  // Never run the selector again to authorize an animation transition.
+  let ordinary_selected=c.native_selected_ordinary_attack==Some(pa);
   animate_with_enemy_reaction(a,pa,&lib,reaction_b,ordinary_selected);animate_with_enemy_reaction(b,pb,&lib,reaction_a,false);""")
  s=rep(s,"let action=if a.anim.action.free(){desired}else{Move::Idle};",
  "let action=if let Some(next)=itu_spin_animation_end(a,enemy_reaction){next}else if a.anim.action.free(){desired}else{Move::Idle};")
@@ -5874,7 +5873,9 @@ fn player_control_action_with_rng(c:&mut Controls,a:&Actor,b:Option<&Actor>,roun
     (native_down_event||(c.down&&!c.up&&!c.left&&!c.right)){
   return Move::Idle
  }
- if let Some(action)=source_live_ordinary_attack(c,a,lib){return action}
+ if let Some(action)=source_live_ordinary_attack(c,a,lib){
+  c.native_selected_ordinary_attack=Some(action);return action
+ }
  if let Some(action)=source_live_mapped_weapon_action(c,a,desired){return action}
  if live&&(source_joint_owns_batch(c,a.facing as i32)||
   source_ordinary_owns_legacy_fallback(c,a)||source_armed_owns_legacy_fallback(c,a,desired)||
@@ -6992,6 +6993,8 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   for sign in [1.,-1.]{
    let mut started=[false;7];
    let mut chained=[false;7];
+   let mut rng_started=[false;7];
+   let mut rng=crate::original_key_buffer::NativeUnityIntRng::from_state([1,2,3,4]);
    let mut reported=std::collections::BTreeSet::new();
    let mut c=Controls::default();
    // HighKneeUp requires the sampled enemy NPivot within 60 source
@@ -7034,7 +7037,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
          let Some(event)=h.press_event(10)else{continue};
          c.native_advanced_events.push(event);
          c.kick=true;
-         let selected=player_control_action(&mut c,&a,Some(&b),Some(true),&lib);
+         let before=rng.state();
+         let selected=player_control_action_with_rng(&mut c,&a,Some(&b),Some(true),&lib,
+          Some(&mut |lo,hi|Some(rng.range(lo,hi))));
+         let drew=rng.state()!=before;
          if let [(_,rows,_)] = c.native_weapon_priority_candidates.as_slice(){
           for (action,_,probes) in rows{
            if !targets.contains(action){continue}
@@ -7053,7 +7059,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
           }
          }
          if let Some(i)=targets.iter().position(|&target|target==selected){
-          if source_live_ordinary_attack(&c,&a,&lib)==Some(selected){
+          if c.native_selected_ordinary_attack==Some(selected){
            let mut probe=a.clone();
            animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);
            assert_eq!(probe.anim.action,selected,"physical entry: {selected:?}, seed {seed:?}, direction {direction}, facing {sign}");
@@ -7061,14 +7067,19 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
            assert!(probe.anim.source_clock().is_some(),"missing native clock: {selected:?}");
            if !started[i]{println!("RF_JOYSTICK_START {selected:?} facing={sign} seed={seed:?} direction={direction} distance={distance}");}
            started[i]=true;
+           rng_started[i]|=drew;
            if seed.attack()&&seed!=selected{chained[i]=true;}
-           assert_ne!(player_control_action(&mut c,&probe,Some(&b),Some(true),&lib),selected,
+           let after=rng.state();
+           assert_ne!(player_control_action_with_rng(&mut c,&probe,Some(&b),Some(true),&lib,
+            Some(&mut |lo,hi|Some(rng.range(lo,hi)))),selected,
             "consumed press replayed: {selected:?}");
+           assert_eq!(rng.state(),after,"held input consumed RNG twice: {selected:?}");
           }
          }
          c.kick=false;
          if let Some(release)=h.release_event(10){c.native_advanced_events.push(release);}
-         let _=player_control_action(&mut c,&a,Some(&b),Some(true),&lib);
+         let _=player_control_action_with_rng(&mut c,&a,Some(&b),Some(true),&lib,
+          Some(&mut |lo,hi|Some(rng.range(lo,hi))));
         }
        }
       }
@@ -7077,7 +7088,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     }
    }
    for (i,target) in targets.into_iter().enumerate(){
-    println!("RF_JOYSTICK_COVERAGE {target:?} facing={sign} start={} chained={}",started[i],chained[i]);
+    println!("RF_JOYSTICK_COVERAGE {target:?} facing={sign} start={} chained={} unity_rng={}",started[i],chained[i],rng_started[i]);
     if !started[i]{gaps.push(format!("{target:?} facing={sign}"));}
    }
   }

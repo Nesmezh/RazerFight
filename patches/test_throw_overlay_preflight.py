@@ -137,8 +137,10 @@ print("RF_WEAPON_TEMPLATE_OVERLAY_COMPOSITION_PASS: merged block probes and cons
 # before allocating a runner for native APK analysis.
 for marker in (
     "fn seven_ordinary_kicks_physical_selector_and_transition_coverage()",
-    "let selected=player_control_action(&mut c,&a,Some(&b),Some(true),&lib);",
-    "if source_live_ordinary_attack(&c,&a,&lib)==Some(selected)",
+    "let selected=player_control_action_with_rng(&mut c,&a,Some(&b),Some(true),&lib,",
+    "if c.native_selected_ordinary_attack==Some(selected)",
+    "let ordinary_selected=c.native_selected_ordinary_attack==Some(pa);",
+    "held input consumed RNG twice: {selected:?}",
     "animate_with_enemy_reaction(&mut probe,selected,&lib,None,true);",
     "RF_JOYSTICK_COVERAGE",
     "for (group,pending) in groups.maxima.iter().zip(pending_max)",
