@@ -4064,6 +4064,23 @@ fn weapon_bound_item_slots(a:&Actor)->[(&'static str,Option<&String>);5]{
   ("Ranged",a.ranged.then_some(&a.ranged_id)),
   ("Magic",a.magic.then_some(&a.magic_id))]
 }
+/// Screen evaluates the registered scene enum, not RoundStage. The
+/// BICIDADPEHA declaration and equality at 0x3315f98 were recovered in
+/// audit 47637065535. Keep unknown XML names and missing scene context
+/// unresolved while the constructor's string converter is audited.
+/// This is a local diagnostic, not native registration admission.
+fn weapon_screen_lock_probe(node:&WeaponXmlNode,scene:Option<i32>)->Option<bool>{
+ if node.tag!="Screen"||!node.children.is_empty()||
+    node.attrs.keys().any(|k|k!="Name"&&k!="Not"){return None}
+ let expected=match node.attrs.get("Name")?.as_str(){
+  "ShopArmor"=>1,"ShopWeapon"=>2,"ShopHelm"=>3,"ShopMissile"=>4,
+  "ShopMagic"=>5,"ShopRuby"=>6,"ShopFree"=>7,"ShopRaidItemPack"=>8,
+  "Profile"=>9,"Fight"=>10,_=>return None,
+ };
+ let actual=scene?;
+ if !(0..=11).contains(&actual){return None}
+ Some(actual==expected)
+}
 /// Exact known equipment/ownership predicates; do not turn an absent
 /// source binding or unported perk into a false result under Not.
 fn weapon_lock_condition(node:&WeaponXmlNode,a:&Actor)->Option<bool>{
@@ -4231,7 +4248,8 @@ fn weapon_merged_condition_probe(nodes:&[WeaponXmlNode],event:&crate::original_k
 /// child evaluation in 0x303c528, including the empty-list identities.
 /// Unknown is a port-side evidence gap: stop rather than speculate
 /// about later predicates that native execution might not reach.
-/// Perk/Item are the currently bound leaves; Screen stays unresolved.
+/// Perk/Item/Screen diagnostics use only supplied context; native
+/// registration membership remains unresolved.
 fn weapon_registration_lock_node(node:&WeaponXmlNode,leaf:&impl Fn(&WeaponXmlNode)->Option<bool>)->Option<bool>{
  let not=match node.attrs.get("Not").map(String::as_str){None|Some("0")=>false,Some("1")=>true,_=>return None};
  let value=match node.tag.as_str(){
@@ -4244,7 +4262,7 @@ fn weapon_registration_lock_node(node:&WeaponXmlNode,leaf:&impl Fn(&WeaponXmlNod
    }
    Some(and)
   },
-  "Perk"|"Item" if node.children.is_empty()=>leaf(node),
+  "Perk"|"Item"|"Screen" if node.children.is_empty()=>leaf(node),
   _=>None,
  };
  value.map(|v|v^not)
@@ -4326,7 +4344,13 @@ fn source_weapon_templates(a:&Actor,b:Option<&Actor>,round:Option<bool>,action:M
  static TABLE:std::sync::OnceLock<WeaponTemplateTable>=std::sync::OnceLock::new();
  let table=TABLE.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_weapon_template_declarations.json"))
   .expect("verified original XML template declarations"));
- source_weapon_template_probes(table,&name,event,a.facing as i32,&|node|weapon_actor_condition(node,a,b,round,&name,lib),&|node|weapon_lock_condition(node,a))
+ // The non-Home combat call site explicitly supplies an opponent and
+ // Some(true). Only this observed Fight scene is bound for diagnostics;
+ // never derive a shop/Home scene or registration membership from it.
+ let screen=if round==Some(true)&&b.is_some(){Some(10)}else{None};
+ source_weapon_template_probes(table,&name,event,a.facing as i32,&|node|weapon_actor_condition(node,a,b,round,&name,lib),&|node|{
+  if node.tag=="Screen"{weapon_screen_lock_probe(node,screen)}else{weapon_lock_condition(node,a)}
+ })
 }
 /// These are mapped key candidates only. Weapon motion name is resolved
 /// from the equipped item, not inferred from a generic attack name.
@@ -5093,6 +5117,20 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(ranked.verified_maxima[0],vec![((Move::Heavy,1),120),((Move::Double,3),120)]);
   assert_eq!(ranked.verified_maxima[1],vec![((Move::Super,6),50)]);
   assert_eq!(ranked.unresolved,vec![(Move::Heavy,Some(2),Some(130)),(Move::Super,Some(4),Some(220))]);
+ }
+ #[test]fn weapon_screen_lock_probe_uses_explicit_scene_and_preserves_unknown_negation(){
+  let node=|name:&str,not:&str|serde_json::from_value::<WeaponXmlNode>(serde_json::json!({"tag":"Screen","attrs":{"Name":name,"Not":not},"children":[]})).unwrap();
+  for (name,id) in [("ShopArmor",1),("ShopWeapon",2),("ShopHelm",3),("ShopMissile",4),("ShopMagic",5),("ShopRuby",6),("ShopFree",7),("ShopRaidItemPack",8),("Profile",9),("Fight",10)]{
+   assert_eq!(weapon_screen_lock_probe(&node(name,"0"),Some(id)),Some(true));
+   assert_eq!(weapon_screen_lock_probe(&node(name,"0"),Some(0)),Some(false));
+  }
+  let fight=node("Fight","0");let not_fight=node("Fight","1");
+  let eval=|scene|weapon_registration_locks_probe(&[not_fight.clone()],&|n|weapon_screen_lock_probe(n,scene));
+  assert_eq!(eval(Some(10)),Some(false));
+  assert_eq!(eval(Some(5)),Some(true));
+  assert_eq!(eval(None),None);
+  assert_eq!(weapon_screen_lock_probe(&fight,Some(12)),None);
+  assert_eq!(weapon_screen_lock_probe(&node("Unknown","1"),Some(10)),None);
  }
  #[test]fn weapon_lock_bound_slots_preserve_exact_magic_and_ranged_ids(){
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
