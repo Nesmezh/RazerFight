@@ -275,6 +275,13 @@ assert projected.count("source_armed_entry_for_order(a,action,lib,b,round,Some(o
 assert "let entry=if source_weapon_transition_action(action)||!a.anim.action.free(){" in projected
 assert "if !source_weapon_entry_allowed(a.anim.action.free(),repeated,locks,entry.is_some()){return None}" in projected
 assert projected.count("fn weapon_entry_checks_native_intervals_even_when_host_action_is_free()")==1
+assert projected.count("fn source_ordinary_entry_for_order(")==1
+assert projected.count("source_ordinary_entry_for_order(a,&mut actor,lib,name,clip,b,round,order)?")==1
+assert projected.count("fn repeated_ordinary_entry_cannot_restart_without_authored_window()")==1
+ordinary_entry=projected[projected.index("fn source_ordinary_entry_for_order("):projected.index("fn source_live_mapped_weapon_action(",projected.index("fn source_ordinary_entry_for_order("))]
+assert "source_weapon_transition_entry_for_order(source_weapon_template_table(),a,name,clip,b,round,Some(lib),Some(order))?" in ordinary_entry
+assert ordinary_entry.index("source_weapon_entry_allowed(")<ordinary_entry.index("entry.resolve_frame(")<ordinary_entry.index("target.anim.begin_source(w)")<ordinary_entry.index("physics::weapon_shift_ready(target,lib)")
+
 assert projected.count("fn selected_transition_order_disambiguates_same_name_rows()")==1
 assert projected.count("RF_ARMED_SEQUENCE_MAX")==1
 assert projected.count("Some(source_double_sweep_early_window(a,lib)?)")==1
