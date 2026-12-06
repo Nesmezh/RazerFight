@@ -3996,7 +3996,9 @@ pub(crate) fn axe_kick_shifted_window(a:&Actor,lib:&Library,first:usize)->Option
 }
 /// Only explicitly mapped ordinary or equipped attacks share this clock.
 fn source_mapped_shift_action(a:&Actor)->bool{
- if matches!(a.anim.action,Move::DoubleJumpKick|Move::TwoFootJumpKick|Move::ElbowStrike|Move::BackFlipKick){return true}
+ if matches!(a.anim.action,Move::DoubleJumpKick|Move::TwoFootJumpKick|Move::ElbowStrike|Move::BackFlipKick|
+  Move::Sweep|Move::SourceLowKick|Move::TitanLowKick|Move::SuckerKick){return true}
+ if a.anim.action==Move::LowKick&&!a.weapon.armed(){return true}
  if a.weapon.armed(){
   matches!(a.anim.action,Move::Punch|Move::Heavy|Move::Double|Move::Spin|Move::Upper|Move::Low|Move::Super)
  }else{
@@ -6196,6 +6198,36 @@ fn source_player_sucker_kick(c:&Controls,a:&Actor,b:&Actor,lib:&Library,joint_se
     !crate::combat_timing::may_change_free_move(a,Move::SuckerKick){return None}
  Some(Move::SuckerKick)
 }
+/// Transfer the exact admitted Down row into the animation handoff.
+fn source_down_selected(c:&mut Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:&Library,winner:crate::original_key_buffer::DownKickCandidate,joint_selected:bool)->Option<Move>{
+ use crate::original_key_buffer::DownKickCandidate::*;
+ if winner==DoubleSweep{return source_player_double_sweep_selected(c,a,lib,joint_selected)}
+ let action=match winner{
+  Sweep=>source_player_sweep(c,a,b,round,lib,joint_selected),
+  LowKick=>source_player_low_kick(c,a,lib,joint_selected),
+  TitanLowKick=>source_player_titan_low_kick(c,a,lib,joint_selected),
+  SuckerKick=>source_player_sucker_kick(c,a,b?,lib,joint_selected),
+  DoubleSweep=>None,
+ }?;
+ let name=winner.source_name();
+ let [row]=source_weapon_template_table().moves.get(name)?.as_slice()else{return None};
+ let clip=row.attrs.as_ref()?.get("FileName")?.strip_suffix(".bytes")?;
+ let mut target=a.clone();target.anim.set(action);
+ if target.clip()!=clip||physics::source_move(&target)!=Some(name){return None}
+ // Sweep already has a verified 1key/Down exception in its admission
+ // function. Preserve that unshifted exception, but not a same-action
+ // restart, an unknown override, or an arbitrary shifted transition.
+ let sweep_semi=winner==Sweep&&action!=a.anim.action&&
+  physics::source_live_local_animation(a).is_some_and(|state|state.semi_uninterrupt);
+ let entry=if sweep_semi&&source_weapon_transition_entry_for_order(source_weapon_template_table(),a,name,clip,b,round,Some(lib),Some(row.order))==Some(None){
+  None
+ }else{
+  source_ordinary_entry_for_order(a,&mut target,lib,name,clip,b,round,row.order)?
+ };
+ c.native_selected_attack_entry=Some((action,entry));
+ c.native_selected_ordinary_attack=Some(action);
+ Some(action)
+}
 /// The original TitanLowKick lock requires exact Weapon/SubType.
 fn source_titan_giant_sword(a:&Actor)->Option<bool>{
  if !a.weapon.armed(){return Some(false)}
@@ -6314,11 +6346,7 @@ fn source_dispatch_joint_winner(c:&mut Controls,a:&Actor,b:Option<&Actor>,round_
     source_live_mapped_weapon_action_at(c,a,lib,i,action,order,b,round_is_fight)
    }else{source_live_ordinary_attack_at(c,a,lib,i,action,order,b,round_is_fight)},
    SourceJointAttack::Perk(perk)=>source_player_other_advanced(c,a,lib,Some((i,perk)),b,round_is_fight),
-   SourceJointAttack::Down(DoubleSweep)=>source_player_double_sweep_selected(c,a,lib,true),
-   SourceJointAttack::Down(Sweep)=>source_player_sweep(c,a,b,round_is_fight,lib,true),
-   SourceJointAttack::Down(LowKick)=>source_player_low_kick(c,a,lib,true),
-   SourceJointAttack::Down(TitanLowKick)=>source_player_titan_low_kick(c,a,lib,true),
-   SourceJointAttack::Down(SuckerKick)=>b.and_then(|enemy|source_player_sucker_kick(c,a,enemy,lib,true)),
+   SourceJointAttack::Down(down)=>source_down_selected(c,a,b,round_is_fight,lib,down,true),
    SourceJointAttack::Projectile(slot,name,order)=>{c.native_selected_projectile=source_projectile_selection(a,slot==0,name,order,lib);None},
   };
 
@@ -6813,18 +6841,9 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  if down_winner.is_none()||down_winner==Some(DownKickSelection::Unique(DownKickCandidate::DoubleSweep)){
   if let Some(action)=source_player_double_sweep(c,a,lib){return action}
  }
- if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::Sweep)){
-  if let Some(action)=source_player_sweep(c,a,b,round_is_fight,lib,false){return action}
- }
- if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::LowKick)){
-  if let Some(action)=source_player_low_kick(c,a,lib,false){return action}
- }
- if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::TitanLowKick)){
-  if let Some(action)=source_player_titan_low_kick(c,a,lib,false){return action}
- }
- if down_winner==Some(DownKickSelection::Unique(DownKickCandidate::SuckerKick)){
-  if let Some(enemy)=b{
-   if let Some(action)=source_player_sucker_kick(c,a,enemy,lib,false){return action}
+ if let Some(DownKickSelection::Unique(down))=down_winner{
+  if down!=DownKickCandidate::DoubleSweep{
+   if let Some(action)=source_down_selected(c,a,b,round_is_fight,lib,down,false){return action}
   }
  }
  // Unbound global state or unresolved dispatch cannot choose a tie
@@ -9591,6 +9610,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    c.native_advanced_events.push(first.clone());
    let chosen=player_control_action(&mut c,&a,Some(&far),Some(true),&lib);
    assert_eq!(chosen,Move::Sweep,"unambiguous first tap at far distance facing {sign}");
+   assert_eq!(c.native_selected_ordinary_attack,Some(chosen));
+   let entry=c.native_selected_attack_entry.take().expect("selected Down transition handoff");
+   assert_eq!(entry.0,chosen);
    // Exercise actual fixed-tick dispatch with an isolated state. Unity
    // draws even when the list contains one candidate, and holding the
    // same button cannot trigger a new draw on the next tick.
@@ -9604,7 +9626,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert_eq!(calls,1);
    assert_eq!(rng.state(),[2,3,4,2061]);
    assert!(c.native_advanced_events.is_empty());
-   animate(&mut a,chosen,&lib);
+   animate_with_transition_context(&mut a,chosen,&lib,None,true,Some(entry));
    assert_eq!(a.anim.action,Move::Sweep);
    assert_eq!(physics::source_move(&a),Some("Sweep"));
    assert!(a.anim.source_clock().is_some());
