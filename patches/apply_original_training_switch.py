@@ -6067,10 +6067,24 @@ fn source_down_host_conflict(c:&Controls,joint_selected:bool)->bool{
  (!joint_selected&&(c.punch||c.double))||
  (joint_selected&&c.double&&c.native_punch_sequence.is_none())
 }
+/// A joint-selected DoubleSweep can start at its ordinary entry from
+/// any source state permitted by its actual XML predicates. The only
+/// authored shifted branch is Sweep inside SemiUninterrupt; leave it
+/// to the existing native cursor bridge. No legacy fallback expansion.
+fn source_selected_double_sweep_regular(state:&crate::original_training_descriptors::SourceLocalAnimationState)->bool{
+ if state.uninterrupt||state.tags.contains(&"Physical"){return false}
+ if state.semi_uninterrupt&&(state.name=="DoubleSweep"||
+  !(state.tags.contains(&"1key")||state.tags.contains(&"2key"))||
+  !state.tags.contains(&"Down")){return false}
+ crate::original_training_descriptors::double_sweep_transition_shift(state)==Some(None)
+}
 fn source_player_double_sweep_selected(c:&mut Controls,a:&Actor,lib:&Library,joint_selected:bool)->Option<Move>{
  use crate::original_key_buffer::AdvancedAttack;
+ let regular_busy=joint_selected&&!a.anim.action.free()&&
+  c.native_advanced_candidates.iter().any(|(_,rows)|rows.as_ref().is_some_and(|rows|rows.contains(&AdvancedAttack::DoubleSweep)))&&
+  physics::source_live_local_animation(a).is_some_and(|state|source_selected_double_sweep_regular(&state));
  if source_down_host_conflict(c,joint_selected)||
-  !(if a.anim.action.free(){source_unshifted_attack_entry_allowed(a,Move::DoubleSweep)}else{source_double_sweep_interruptible(a)})||
+  !(regular_busy||if a.anim.action.free(){source_unshifted_attack_entry_allowed(a,Move::DoubleSweep)}else{source_double_sweep_interruptible(a)})||
   a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some()||
   crate::boss191::titan(a)||!crate::combat_timing::may_change_free_move(a,Move::DoubleSweep){return None}
  let winner=AdvancedAttack::DoubleSweep;
@@ -6082,6 +6096,15 @@ fn source_player_double_sweep_selected(c:&mut Controls,a:&Actor,lib:&Library,joi
   crate::original_regular_transition::spec("DoubleSweep","double_sweep").is_none(){return None}
  let entry=if a.anim.action==Move::Sweep&&physics::source_live_local_animation(a).is_some_and(|s|s.semi_uninterrupt){
   Some(source_double_sweep_early_window(a,lib)?)
+ }else if regular_busy{
+  let mut target=a.clone();
+  if target.anim.action==Move::DoubleSweep{target.anim.set(Move::Idle);}
+  target.anim.set(Move::DoubleSweep);
+  if target.clip()!="double_sweep"||physics::source_move(&target)!=Some("DoubleSweep"){return None}
+  let w=crate::combat_timing::window(&target,lib)?;
+  target.anim.begin_source(w);
+  if !physics::double_sweep_shift_ready(&target,lib){return None}
+  Some(w)
  }else{None};
  c.native_selected_attack_entry=Some((Move::DoubleSweep,entry));
  c.native_selected_ordinary_attack=Some(Move::DoubleSweep);
@@ -6284,7 +6307,7 @@ fn source_selected_down_regular_allowed(joint:bool,regular:bool,same:bool,locks:
 /// Transfer the exact admitted Down row into the animation handoff.
 fn source_down_selected(c:&mut Controls,a:&Actor,b:Option<&Actor>,round:Option<bool>,lib:&Library,winner:crate::original_key_buffer::DownKickCandidate,joint_selected:bool)->Option<Move>{
  use crate::original_key_buffer::DownKickCandidate::*;
- if winner==DoubleSweep{return source_player_double_sweep_selected(c,a,lib,joint_selected)}
+ if winner==DoubleSweep{return source_player_double_sweep_selected(c,a,lib,joint_selected&&round==Some(true)&&b.is_some())}
  let action=match winner{
   Sweep=>Move::Sweep,
   LowKick=>if a.weapon.armed(){Move::SourceLowKick}else{Move::LowKick},
@@ -9072,6 +9095,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    (crate::inventory::Weapon::Fists,"",Move::Sweep),
    (crate::inventory::Weapon::Fists,"",Move::LowKick),
    (crate::inventory::Weapon::Fists,"",Move::SuckerKick),
+   (crate::inventory::Weapon::Fists,"",Move::DoubleSweep),
    (crate::inventory::Weapon::Fists,"",Move::DoubleJumpKick),
    (crate::inventory::Weapon::Fists,"",Move::TwoFootJumpKick),
    (crate::inventory::Weapon::Fists,"",Move::ElbowStrike),
@@ -9687,6 +9711,31 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    // not the authored early DoubleSweep predecessor (Sweep is).
    // Do not demand a transition from a still-locked first attack.
    assert!(locked>0,"no locked LowKick frame with a valid second tap for facing {sign}");
+  }
+ }
+ #[test]fn selected_double_sweep_regular_entry_matches_perk_and_transition(){
+  use crate::original_key_buffer::{AdvancedAttack,AdvancedAttackContext};
+  use crate::original_training_descriptors::SourceLocalAnimationState;
+  let owned=["PERK_DOUBLE_SWEEP"];
+  for name in ["Sweep","LowKick","DoubleSweep","Other"]{
+   for semi in [false,true]{
+    for uninterrupt in [false,true]{
+     for physical in [false,true]{
+      for key in ["1key","2key","Other"]{
+       for down in [false,true]{
+        let mut tags=vec![key];
+        if down{tags.push("Down");}
+        if physical{tags.push("Physical");}
+        let state=SourceLocalAnimationState{name,clip:"",tags,semi_uninterrupt:semi,uninterrupt};
+        let ctx=AdvancedAttackContext::from_verified_state(&owned,Some(true),false,&state.tags,name,
+         Some((semi,uninterrupt)),Some(true),false,false).unwrap();
+        let shifted=name=="Sweep"&&semi;
+        assert_eq!(source_selected_double_sweep_regular(&state),AdvancedAttack::DoubleSweep.admits(&ctx)&&!shifted);
+       }
+      }
+     }
+    }
+   }
   }
  }
  #[test]fn double_sweep_entry_admits_authored_shift_only_in_semi_interval(){

@@ -316,6 +316,11 @@ assert ordinary_entry.index("source_weapon_entry_allowed(")<ordinary_entry.index
 assert projected.count("fn selected_transition_order_disambiguates_same_name_rows()")==1
 assert projected.count("RF_ARMED_SEQUENCE_MAX")==1
 assert projected.count("Some(source_double_sweep_early_window(a,lib)?)")==1
+double_entry=projected[projected.index("fn source_player_double_sweep_selected("):projected.index("fn source_other_advanced_regular_target(")]
+assert "source_selected_double_sweep_regular(&state)" in double_entry
+assert "physics::double_sweep_shift_ready(&target,lib)" in double_entry
+assert "if target.anim.action==Move::DoubleSweep{target.anim.set(Move::Idle);}" in double_entry
+assert projected.count("fn selected_double_sweep_regular_entry_matches_perk_and_transition()")==1
 assert projected.count("held input retained stale transition")==1
 assert "pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>" in source
 print("RF_ORDINARY_KICK_PHYSICAL_SELECTOR_PREFLIGHT_PASS")
