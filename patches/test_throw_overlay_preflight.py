@@ -321,6 +321,11 @@ assert "if !source_weapon_entry_allowed(a.anim.action.free(),repeated,locks,entr
 assert projected.count("fn weapon_entry_checks_native_intervals_even_when_host_action_is_free()")==1
 assert projected.count("fn source_ordinary_entry_for_order(")==1
 assert projected.count("source_ordinary_entry_for_order(a,&mut actor,lib,name,clip,b,round,order)?")==1
+ordinary_selected=projected[projected.index("fn source_live_ordinary_attack_at("):projected.index("fn source_ordinary_entry_for_order(")]
+assert "source_selected_weapon_regular_repeat(verified,regular,repeated,locks)" in ordinary_selected
+assert "source_selected_weapon_regular_chain(verified,regular,same_source,local_semi,locks)" in ordinary_selected
+assert "verified&&action!=Move::AxeKick" in ordinary_selected
+assert "physics::weapon_shift_ready(&actor,lib)" in ordinary_selected
 assert projected.count("fn repeated_ordinary_entry_cannot_restart_without_authored_window()")==1
 ordinary_entry=projected[projected.index("fn source_ordinary_entry_for_order("):projected.index("fn source_live_mapped_weapon_action(",projected.index("fn source_ordinary_entry_for_order("))]
 assert "source_weapon_transition_entry_for_order(source_weapon_template_table(),a,name,clip,b,round,Some(lib),Some(order))?" in ordinary_entry

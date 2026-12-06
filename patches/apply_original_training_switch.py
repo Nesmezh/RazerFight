@@ -4136,9 +4136,12 @@ pub(crate) fn invalidate_weapon_restart(a:&mut Actor){
     // Exercise both ordinary and explicit-clock handoffs. A repeat
     // must carry a clock; a different action may have ordinary entry.
     let entry=if previous==desired||i%2==0{Some(w)}else{None};
+    // The animation tick starts at the source Window coordinate,
+    // not necessarily zero. Compare with a fresh identical entry.
+    if let Some(w)=entry{target.anim.begin_source(w);}
     crate::core::source_start_armed_entry(&mut a,desired,entry);
     assert_eq!(a.anim.action,desired);
-    assert_eq!(a.anim.tick,0);
+    assert_eq!(a.anim.tick,target.anim.tick);
     assert_eq!(a.anim.hit_mask,0);
     assert!(!a.anim.connected);
     assert!(a.motion.planned_event.is_none());
@@ -4146,7 +4149,7 @@ pub(crate) fn invalidate_weapon_restart(a:&mut Actor){
     assert!(a.motion.native_regular.is_none());
     assert_eq!(a.motion.sampled_action,Some(Move::Punch));
     assert_eq!(a.motion.sampled_source,Some("HighPunch"));
-    if entry.is_some(){assert_eq!(a.anim.source_clock().unwrap().age(),0);}
+    assert_eq!(a.anim.source_clock().map(|c|c.age()),target.anim.source_clock().map(|c|c.age()));
    }
   }
  }
@@ -5874,7 +5877,7 @@ fn source_live_ordinary_attack_at(c:&mut Controls,a:&Actor,lib:&Library,i:usize,
  if a.weapon.armed()||a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
   physics::recovering(a)||a.reaction.is_some()||c.grab||c.magic||c.ranged||
   c.super_attack||c.wall_tap.is_some()||(c.double&&c.native_punch_sequence.is_none())||action==Move::Idle{return None}
- let (event,_,_)=c.native_weapon_priority_candidates.get(i)?;
+ let (event,rows,_)=c.native_weapon_priority_candidates.get(i)?;
  let (name,_)=source_ordinary_attack_names(event.key).iter().find_map(|&(m,name)|
   (m==action&&source_weapon_template_table().moves.get(name)
    .is_some_and(|rows|rows.iter().any(|row|row.order==order))).then_some((name,m)))?;
@@ -5889,8 +5892,33 @@ fn source_live_ordinary_attack_at(c:&mut Controls,a:&Actor,lib:&Library,i:usize,
   physics::source_move(&actor)!=Some(name)||physics::attacks(&actor).is_empty()||
   crate::combat_timing::window(&actor,lib).is_none()||
   !crate::combat_timing::may_change_free_move(a,action){return None}
+ // Apply the same exact-row admission contract as equipped attacks.
+ // A selected ordinary punch/kick must not be rejected merely because
+ // the host already uses that animation identity. AxeKick has its own
+ // authored bridge and stays outside this ordinary-entry exception.
+ let proof=rows.iter().filter(|(m,_,_)|*m==action)
+  .filter_map(|(_,_,probes)|probes.as_ref()).flatten()
+  .find(|r|source_selected_animated_probe(r,order));
+ let verified=event.kind==crate::original_key_buffer::KeyEventKind::Pressed&&
+  matches!(event.key,9|10)&&proof.is_some()&&round==Some(true)&&b.is_some();
+ let state=physics::source_live_local_animation(a);
+ let locks=state.as_ref().map(|s|(s.uninterrupt,s.semi_uninterrupt,s.tags.contains(&"Physical")));
+ let repeated=action==a.anim.action;
+ let same_source=repeated||state.as_ref().is_some_and(|s|s.name==name);
+ let local_semi=proof.and_then(|r|r.merged_blocks.as_ref()).is_some_and(|blocks|
+  blocks.conditions.iter().any(source_condition_has_local_semi));
+ let regular=verified&&action!=Move::AxeKick&&
+  source_selected_ordinary_transition_target(source_weapon_template_table(),name,clip,order)&&
+  source_weapon_transition_entry_for_order(source_weapon_template_table(),a,name,clip,b,round,Some(lib),Some(order))==Some(None);
+ let selected_regular=source_selected_weapon_regular_repeat(verified,regular,repeated,locks)||
+  source_selected_weapon_regular_chain(verified,regular,same_source,local_semi,locks);
  let entry=if action==Move::AxeKick{
   source_axe_entry_for_order(a,lib,b,round,Some(order))?
+ }else if selected_regular{
+  let w=crate::combat_timing::window(&actor,lib)?;
+  actor.anim.begin_source(w);
+  if !physics::weapon_shift_ready(&actor,lib){return None}
+  Some(w)
  }else{
   source_ordinary_entry_for_order(a,&mut actor,lib,name,clip,b,round,order)?
  };
