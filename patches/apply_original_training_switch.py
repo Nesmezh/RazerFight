@@ -5302,6 +5302,21 @@ fn source_ordinary_regular_target(table:&WeaponTemplateTable,name:&str,clip:&str
   row.child_tags.as_ref().is_some_and(|tags|!tags.iter().any(|tag|tag=="Transitions"||tag=="Transition"))&&
   row.transitions.as_ref().is_some_and(|nodes|nodes.is_empty()))
 }
+/// The selected direct declaration may be one of several rows with
+/// the same name. The transition reader already resolved its own
+/// ordered overrides; an ordinary result is usable only if the
+/// template traversal is known and carries no unverified override.
+/// Do not extend the exception to an unknown/shifted result.
+fn source_selected_ordinary_transition_target(table:&WeaponTemplateTable,name:&str,clip:&str,order:usize)->bool{
+ let Some(rows)=table.moves.get(name)else{return false};
+ let mut candidates=rows.iter().filter(|row|row.order==order);
+ let Some(row)=candidates.next()else{return false};
+ if candidates.next().is_some()||row.attrs.as_ref().and_then(|v|v.get("FileName")).and_then(|v|v.strip_suffix(".bytes"))!=Some(clip){return false}
+ let Some(templates)=weapon_native_template_order(table,row)else{return false};
+ templates.iter().all(|row|
+  row.child_tags.as_ref().is_some_and(|tags|!tags.iter().any(|tag|tag=="Transitions"||tag=="Transition"))&&
+  row.transitions.as_ref().is_some_and(|nodes|nodes.is_empty()))
+}
 /// The native transition loop (0x34707f4) uses the first matching row.
 /// Preserve explicit XML order and the actual actor/opponent context.
 /// Unknown nodes or absent context stop the decision.
@@ -5975,7 +5990,11 @@ fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Act
  // merged Conditions, Keys, registration and event membership.
  // Use its normal first frame rather than inventing a FrameShift.
  let verified=selected&&order.is_some()&&round==Some(true)&&b.is_some();
- let regular=source_ordinary_regular_target(source_weapon_template_table(),&name,clip);
+ // An inactive direct override still permits the original ordinary
+ // first frame. Use the exact winning order, never another same-name
+ // row, and keep inherited/unknown overrides out of this bridge.
+ let regular=entry.is_none()&&order.is_some_and(|order|
+  source_selected_ordinary_transition_target(source_weapon_template_table(),&name,clip,order));
  let same_source=repeated||state.as_ref().is_some_and(|state|state.name==name.as_str());
  if entry.is_none()&&(source_selected_weapon_regular_repeat(verified,regular,repeated,locks)||
   source_selected_weapon_regular_chain(verified,regular,same_source,local_semi,locks)){
@@ -8254,6 +8273,35 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   let transitions=&mut table.moves.get_mut("Test").unwrap()[0].transitions.as_mut().unwrap()[0].children;
   transitions.insert(0,WeaponXmlNode{tag:"Transition".into(),attrs:[("FrameShift".into(),"-3".into())].into_iter().collect(),children:vec![]});
   assert_eq!(source_weapon_transition_shift(&table,&a,"Test","test"),Some(Some(-3)));
+ }
+ #[test]fn selected_weapon_ordinary_entry_keeps_exact_order_and_inactive_override(){
+  use crate::original_training_descriptors::SourceTransitionEntry;
+  let a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let row=|order:usize,not:&str|serde_json::json!({"order":order,"name":"Test","templates":["T"],"attrs":{"FileName":"test.bytes"},"child_tags":["Transitions"],"blocks":[],"transitions":[
+   {"tag":"Transitions","attrs":{},"children":[{"tag":"Transition","attrs":{"FrameShift":"2"},"children":[{"tag":"Conditions","attrs":{"Not":not},"children":[]}]}]}
+  ]});
+  let mut table:WeaponTemplateTable=serde_json::from_value(serde_json::json!({
+   "moves":{"Test":[row(7,"1"),row(9,"0")]},
+   "templates":{"T":[{"order":2,"name":"T","templates":[],"attrs":{"Name":"T"},"child_tags":[],"blocks":[],"transitions":[]}]}
+  })).unwrap();
+  let resolve=|table:&WeaponTemplateTable,order|source_weapon_transition_entry_for_order(table,&a,"Test","test",None,None,None,Some(order));
+  assert_eq!(resolve(&table,7),Some(None));
+  assert_eq!(resolve(&table,9),Some(Some(SourceTransitionEntry{relative:true,frame:2})));
+  assert!(source_selected_ordinary_transition_target(&table,"Test","test",7));
+  assert!(!source_selected_ordinary_transition_target(&table,"Test","test",8));
+  assert!(!source_selected_ordinary_transition_target(&table,"Test","wrong",7));
+  assert!(!source_ordinary_regular_target(&table,"Test","test"));
+  let condition=&mut table.moves.get_mut("Test").unwrap()[0].transitions.as_mut().unwrap()[0].children[0].children[0];
+  condition.tag="Unknown".into();
+  assert_eq!(resolve(&table,7),None);
+  table.templates.get_mut("T").unwrap()[0].child_tags=Some(vec!["Transitions".into()]);
+  assert!(!source_selected_ordinary_transition_target(&table,"Test","test",7));
+  table.templates.get_mut("T").unwrap()[0].child_tags=Some(vec![]);
+  table.templates.get_mut("T").unwrap()[0].transitions=None;
+  assert!(!source_selected_ordinary_transition_target(&table,"Test","test",7));
+  table.moves.get_mut("Test").unwrap()[1].order=7;
+  assert!(!source_selected_ordinary_transition_target(&table,"Test","test",7));
+  assert_eq!(resolve(&table,7),None);
  }
  #[test]fn selected_transition_order_disambiguates_same_name_rows(){
   use crate::original_training_descriptors::SourceTransitionEntry;

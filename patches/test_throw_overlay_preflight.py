@@ -309,6 +309,9 @@ assert projected.count("source_armed_entry_for_order(a,action,lib,b,round,Some(o
 assert projected.count("source_armed_entry_for_order(a,desired,lib,b,round,None,false,false)")==1
 assert projected.count("fn selected_weapon_semi_chain_requires_distinct_identity_and_original_interval()")==1
 assert "source_selected_weapon_regular_chain(verified,regular,same_source,local_semi,locks)" in projected
+assert "let regular=entry.is_none()&&order.is_some_and(|order|" in projected
+assert "source_selected_ordinary_transition_target(source_weapon_template_table(),&name,clip,order)" in projected
+assert projected.count("fn selected_weapon_ordinary_entry_keeps_exact_order_and_inactive_override()")==1
 assert "blocks.conditions.iter().any(source_condition_has_local_semi)" in projected
 assert projected.count("fn selected_weapon_regular_repeat_requires_exact_admission_and_unlocked_state()")==1
 assert ".find(|r|source_selected_animated_probe(r,order))" in projected
