@@ -1,12 +1,12 @@
 {
-  "purpose": "Android APK: fix generated source test cleanup anchor; preserve actual animation acknowledgement",
+  "purpose": "Android APK: preserve horizontal dash handoff across idle captures and open melee cancel two source frames earlier",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "dash-actual-animation-ack-anchor-fix-20261207",
+  "request": "dash-early-melee-window-20261207",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "50e0506a113b389e4254600f5f965ccd0cd22142"
+  "requested_source_commit": "d3fde30736d735d553cb740144b5de605b6c3c50"
 }
