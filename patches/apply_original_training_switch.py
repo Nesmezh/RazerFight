@@ -8376,15 +8376,15 @@ fn source_wall_action(a:&Actor,lib:&Library,gesture:crate::original_wall_moves::
 fn source_rapid_movement(action:Move)->bool{
  action.horizontal_dash_name().is_some()||matches!(action,Move::BackRoll|Move::BackFlip)
 }
-fn source_rapid_movement_entry_ready(a:&Actor)->bool{
+fn source_rapid_movement_entry_ready(a:&Actor,desired:Move)->bool{
  if source_movement_state_blocked(a){return false}
  if a.anim.action.free(){return true}
- physics::horizontal_dash_repeat_finish_window(a)&&physics::source_live_local_animation(a)
-  .is_some_and(|s|!s.uninterrupt&&!s.tags.contains(&"Physical")&&(!s.semi_uninterrupt||physics::horizontal_dash_early_melee_tail(a)))
+ physics::horizontal_dash_repeat_finish_window(a,desired)&&physics::source_live_local_animation(a)
+  .is_some_and(|s|!s.uninterrupt&&!s.tags.contains(&"Physical")&&(!s.semi_uninterrupt||desired.horizontal_dash_name().is_some()||physics::horizontal_dash_early_melee_tail(a)))
 }
 fn queued_movement_allowed(a:&Actor,desired:Move,lib:&Library)->bool{
  if desired.horizontal_dash_name().is_some(){return horizontal_dash_allowed(a,desired,lib)}
- if !matches!(desired,Move::BackRoll|Move::BackFlip)||!source_rapid_movement_entry_ready(a)||!matches!(a.facing,1.0|-1.0){return false}
+ if !matches!(desired,Move::BackRoll|Move::BackFlip)||!source_rapid_movement_entry_ready(a,desired)||!matches!(a.facing,1.0|-1.0){return false}
  if desired==Move::BackFlip&&a.armor_id=="BODY_GATEKEEPER"{return false}
  let mut target=a.clone();target.anim.set(desired);
  lib.db.clips.contains_key(target.clip())
@@ -8394,7 +8394,7 @@ fn horizontal_dash_allowed(a:&Actor,desired:Move,lib:&Library)->bool{
  horizontal_dash_eligible(a,desired,lib)
 }
 fn horizontal_dash_eligible(a:&Actor,desired:Move,lib:&Library)->bool{
- if !source_rapid_movement_entry_ready(a)||
+ if !source_rapid_movement_entry_ready(a,desired)||
   !matches!(a.facing,1.0|-1.0){return false}
  // A native gesture must never start a missing or substituted clip.
  let mut target=a.clone();target.anim.set(desired);
@@ -8647,6 +8647,35 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    }
   }
  }
+ #[test]fn directional_repeat_settings_gate_actual_movement_selection(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   for dash in [Move::DoubleStepForward,Move::BackHandflip]{
+    let mut a=Actor::new(0.,facing,Weapon::Fists);
+    for _ in 0..3{animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);}
+    a.anim.set(dash);a.anim.begin_source(crate::combat_timing::window(&a,&lib).unwrap());
+    let mut saw=false;
+    for _ in 0..180{
+     if physics::discrete_movement_end_ready(&a)||a.anim.action!=dash{break}
+     let open=physics::with_test_dash_repeat_ticks(30,30,||source_rapid_movement_entry_ready(&a,dash));
+     if open{
+      assert!(!physics::with_test_dash_repeat_ticks(0,0,||horizontal_dash_eligible(&a,dash,&lib)));
+      let (forward,backward)=if dash==Move::DoubleStepForward{(30,0)}else{(0,30)};
+      assert!(physics::with_test_dash_repeat_ticks(forward,backward,||source_rapid_movement_entry_ready(&a,dash)));
+      assert!(!physics::with_test_dash_repeat_ticks(backward,forward,||source_rapid_movement_entry_ready(&a,dash)));
+      let mut blocked=a.clone();blocked.status.stun=1;
+      assert!(!physics::with_test_dash_repeat_ticks(30,30,||source_rapid_movement_entry_ready(&blocked,dash)));
+      if physics::with_test_dash_repeat_ticks(forward,backward,||horizontal_dash_eligible(&a,dash,&lib)){saw=true;break}
+     }
+     animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    }
+    assert!(saw,"directional repeat config must admit an actual movement: {dash:?} {facing}");
+   }
+  }
+ }
  #[test]fn repeated_raw_horizontal_dash_is_buffered_until_first_free_tick(){
   use crate::assets::ClipDb;
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
@@ -8678,7 +8707,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     let mut restarted=false;let mut wall_blocked=false;
     for _ in 0..180{
      let complete=physics::discrete_movement_end_ready(&a);
-     let early=source_rapid_movement_entry_ready(&a);
+     let early=source_rapid_movement_entry_ready(&a,dash);
      if complete{
       finish_discrete_movement_before_input(&mut a,&lib);
       if !horizontal_dash_eligible(&a,dash,&lib){wall_blocked=true;break}
@@ -14298,13 +14327,18 @@ pub(crate) fn horizontal_dash_handoff(a:&Actor)->bool{
 }
 // File-only dash tuning. Read on startup and at most once per second outside fixed physics.
 const DASH_DEFAULT_TICKS:u32=13;
+const DASH_REPEAT_DEFAULT_TICKS:u32=2;
+const DASH_ATTACK_KEY:&str="dash_attack_window_ticks";
+const DASH_REPEAT_KEY:&str="dash_repeat_window_ticks";
 const DASH_MAX_TICKS:u32=30;
 static DASH_ATTACK_TICKS:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(DASH_DEFAULT_TICKS);
+static DASH_FORWARD_REPEAT_TICKS:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(DASH_REPEAT_DEFAULT_TICKS);
+static DASH_BACKWARD_REPEAT_TICKS:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(DASH_REPEAT_DEFAULT_TICKS);
 #[cfg(target_os="android")]
 static DASH_SETTINGS_PATH:std::sync::OnceLock<std::path::PathBuf>=std::sync::OnceLock::new();
-fn dash_file_ticks(text:&str)->Option<u32>{
+fn dash_file_ticks(text:&str,key:&str)->Option<u32>{
  let value:serde_json::Value=serde_json::from_str(text).ok()?;
- let ticks=value.get("dash_attack_window_ticks")?.as_u64()?;
+ let ticks=value.get(key)?.as_u64()?;
  if ticks>u64::from(DASH_MAX_TICKS){return None}
  Some(ticks as u32)
 }
@@ -14332,27 +14366,28 @@ fn dash_external_settings_path()->Option<std::path::PathBuf>{
  result.ok().flatten()
 }
 #[cfg(any(target_os="android",test))]
-fn dash_read_or_create(path:&std::path::Path)->(u32,&'static str){
+fn dash_read_or_create(path:&std::path::Path,key:&str,default:u32)->(u32,&'static str){
  use std::io::Write;
  match std::fs::read_to_string(path){
-  Ok(text)=>match dash_file_ticks(&text){Some(ticks)=>(ticks,"ok"),None=>(DASH_DEFAULT_TICKS,"invalid_json_or_ticks")},
+  Ok(text)=>match dash_file_ticks(&text,key){Some(ticks)=>(ticks,"ok"),None=>(default,"invalid_json_or_ticks")},
   Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{
    if let Ok(mut file)=std::fs::OpenOptions::new().write(true).create_new(true).open(path){
-    if writeln!(file,"{}",serde_json::json!({"dash_attack_window_ticks":DASH_DEFAULT_TICKS})).is_ok(){
-     return (DASH_DEFAULT_TICKS,"created");
+    if writeln!(file,"{}",serde_json::json!({(key):default})).is_ok(){
+     return (default,"created");
     }
    }
-   (DASH_DEFAULT_TICKS,"create_failed")
+   (default,"create_failed")
   }
-  Err(_)=>(DASH_DEFAULT_TICKS,"read_failed")
+  Err(_)=>(default,"read_failed")
  }
 }
 #[cfg(any(target_os="android",test))]
-fn dash_apply_file(path:&std::path::Path,target:&std::sync::atomic::AtomicU32){
- let (ticks,status)=dash_read_or_create(path);
+fn dash_apply_file(path:&std::path::Path,target:&std::sync::atomic::AtomicU32,key:&str,default:u32){
+ let (ticks,status)=dash_read_or_create(path,key,default);
  target.store(ticks,std::sync::atomic::Ordering::Relaxed);
  let report=serde_json::json!({"applied_ticks":ticks,"status":status,"settings_path":path.to_string_lossy(),"physics_hz":60}).to_string();
- let report_path=path.with_file_name("dash_settings_applied.json");
+ let stem=path.file_stem().and_then(|s|s.to_str()).unwrap_or("dash_settings");
+ let report_path=path.with_file_name(format!("{stem}_applied.json"));
  if std::fs::read_to_string(&report_path).ok().as_deref()!=Some(report.as_str()){
   let _=std::fs::write(&report_path,report);
  }
@@ -14364,7 +14399,11 @@ fn dash_refresh_settings(){
  if DASH_SETTINGS_PATH.get().is_none(){
   if let Some(path)=dash_external_settings_path(){let _=DASH_SETTINGS_PATH.set(path);}
  }
- if let Some(path)=DASH_SETTINGS_PATH.get(){dash_apply_file(path,&DASH_ATTACK_TICKS);}
+ if let Some(path)=DASH_SETTINGS_PATH.get(){
+  dash_apply_file(path,&DASH_ATTACK_TICKS,DASH_ATTACK_KEY,DASH_DEFAULT_TICKS);
+  dash_apply_file(&path.with_file_name("dash_forward_settings.json"),&DASH_FORWARD_REPEAT_TICKS,DASH_REPEAT_KEY,DASH_REPEAT_DEFAULT_TICKS);
+  dash_apply_file(&path.with_file_name("dash_backward_settings.json"),&DASH_BACKWARD_REPEAT_TICKS,DASH_REPEAT_KEY,DASH_REPEAT_DEFAULT_TICKS);
+ }
 }
 pub(crate) fn init_dash_file_settings(){
  #[cfg(target_os="android")]
@@ -14405,7 +14444,7 @@ fn dash_file_real_edits_are_read(){
  let target=std::sync::atomic::AtomicU32::new(0);
  let report=dir.join("dash_settings_applied.json");
  let check=|ticks:u32,status:&str|{
-  dash_apply_file(&path,&target);
+  dash_apply_file(&path,&target,DASH_ATTACK_KEY,DASH_DEFAULT_TICKS);
   assert_eq!(target.load(std::sync::atomic::Ordering::Relaxed),ticks);
   let data:serde_json::Value=serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
   assert_eq!(data["applied_ticks"].as_u64(),Some(u64::from(ticks)));
@@ -14432,11 +14471,11 @@ fn dash_file_real_edits_are_read(){
 fn dash_file_window_ticks_and_invalid_values(){
  for ticks in 0..=DASH_MAX_TICKS{
   let text=serde_json::json!({"dash_attack_window_ticks":ticks}).to_string();
-  assert_eq!(dash_file_ticks(&text),Some(ticks));
+  assert_eq!(dash_file_ticks(&text,DASH_ATTACK_KEY),Some(ticks));
  }
  assert_eq!(DASH_DEFAULT_TICKS,13);
  for invalid in [r#"{"dash_attack_window_ticks":-1}"#,r#"{"dash_attack_window_ticks":31}"#,r#"{"dash_attack_window_ticks":"13"}"#,r#"{"dash_attack_window_ticks":13.5}"#,r#"{"dash_attack_window_ms":220}"#,"{}","broken"]{
-  assert_eq!(dash_file_ticks(invalid),None);
+  assert_eq!(dash_file_ticks(invalid,DASH_ATTACK_KEY),None);
  }
 }
 /// Host feel tuning: the configured final 60 Hz ticks may hand off to a strike.
@@ -14447,10 +14486,63 @@ pub(crate) fn horizontal_dash_melee_finish_window(a:&Actor)->bool{
  let ticks=configured_dash_attack_ticks();
  ticks>0&&horizontal_dash_finish_window(a,ticks)
 }
-/// A repeat can skip only the final two simulation ticks, and only when
-/// the consumed pose independently permits movement.
-pub(crate) fn horizontal_dash_repeat_finish_window(a:&Actor)->bool{
- horizontal_dash_finish_window(a,2)
+// Forward and backward are relative to the fighter, never screen coordinates.
+fn dash_repeat_ticks(desired:Move)->u32{
+ #[cfg(test)]
+ if let Some((forward,backward))=DASH_TEST_REPEAT_TICKS.with(|v|v.get()){
+  return match desired{Move::DoubleStepForward=>forward,Move::BackHandflip|Move::DashBackwards=>backward,_=>DASH_REPEAT_DEFAULT_TICKS}
+ }
+ match desired{
+  Move::DoubleStepForward=>DASH_FORWARD_REPEAT_TICKS.load(std::sync::atomic::Ordering::Relaxed),
+  Move::BackHandflip|Move::DashBackwards=>DASH_BACKWARD_REPEAT_TICKS.load(std::sync::atomic::Ordering::Relaxed),
+  _=>DASH_REPEAT_DEFAULT_TICKS,
+ }
+}
+#[cfg(test)]
+std::thread_local!{static DASH_TEST_REPEAT_TICKS:std::cell::Cell<Option<(u32,u32)>>=const{std::cell::Cell::new(None)};}
+#[cfg(test)]
+pub(crate) fn with_test_dash_repeat_ticks<T>(forward:u32,backward:u32,f:impl FnOnce()->T)->T{
+ struct Restore(Option<(u32,u32)>);
+ impl Drop for Restore{fn drop(&mut self){DASH_TEST_REPEAT_TICKS.with(|v|v.set(self.0));}}
+ let _restore=Restore(DASH_TEST_REPEAT_TICKS.with(|v|v.replace(Some((forward,backward)))));
+ f()
+}
+pub(crate) fn horizontal_dash_repeat_finish_window(a:&Actor,desired:Move)->bool{
+ let ticks=dash_repeat_ticks(desired);
+ ticks>0&&horizontal_dash_finish_window(a,ticks)
+}
+#[cfg(test)]
+#[test]
+fn directional_dash_files_are_independent(){
+ let unique=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+ let dir=std::env::temp_dir().join(format!("rf-dash-repeat-{}-{unique}",std::process::id()));
+ std::fs::create_dir(&dir).unwrap();
+ let forward=dir.join("dash_forward_settings.json");
+ let backward=dir.join("dash_backward_settings.json");
+ let f=std::sync::atomic::AtomicU32::new(0);
+ let b=std::sync::atomic::AtomicU32::new(0);
+ dash_apply_file(&forward,&f,DASH_REPEAT_KEY,2);
+ dash_apply_file(&backward,&b,DASH_REPEAT_KEY,2);
+ assert_eq!(f.load(std::sync::atomic::Ordering::Relaxed),2);
+ assert_eq!(b.load(std::sync::atomic::Ordering::Relaxed),2);
+ std::fs::write(&forward,r#"{"dash_repeat_window_ticks":0}"#).unwrap();
+ std::fs::write(&backward,r#"{"dash_repeat_window_ticks":30}"#).unwrap();
+ dash_apply_file(&forward,&f,DASH_REPEAT_KEY,2);
+ dash_apply_file(&backward,&b,DASH_REPEAT_KEY,2);
+ assert_eq!(f.load(std::sync::atomic::Ordering::Relaxed),0);
+ assert_eq!(b.load(std::sync::atomic::Ordering::Relaxed),30);
+ for (name,ticks) in [("dash_forward_settings_applied.json",0),("dash_backward_settings_applied.json",30)]{
+  let report:serde_json::Value=serde_json::from_str(&std::fs::read_to_string(dir.join(name)).unwrap()).unwrap();
+  assert_eq!(report["applied_ticks"].as_u64(),Some(ticks));
+ }
+ std::fs::remove_dir_all(dir).unwrap();
+ with_test_dash_repeat_ticks(0,30,||{
+  assert_eq!(dash_repeat_ticks(Move::DoubleStepForward),0);
+  assert_eq!(dash_repeat_ticks(Move::BackHandflip),30);
+  assert_eq!(dash_repeat_ticks(Move::DashBackwards),30);
+  assert_eq!(dash_repeat_ticks(Move::BackRoll),2);
+  assert_eq!(configured_dash_attack_ticks(),DASH_DEFAULT_TICKS);
+ });
 }
 fn horizontal_dash_finish_window(a:&Actor,tail_ticks:u32)->bool{
  if a.anim.action.horizontal_dash_name().is_none()||a.motion.sampled_action!=Some(a.anim.action)||
