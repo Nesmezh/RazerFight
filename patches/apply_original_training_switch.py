@@ -2424,6 +2424,13 @@ impl Controls{
    else{self.native_advanced_events.push(edge);}
   }
  }
+ /// Gameplay dispatch: arbitrate real presses in this fixed-tick batch,
+ /// then immediately release a single press in every direction.
+ /// Keep the independent touch double history for the next physical edge.
+ pub(crate) fn dispatch_touch_attacks_immediately(&mut self,facing:i32){
+  self.buffer_directional_touch_attacks(facing);
+  self.flush_movement_followup_attack();
+ }
  /// Preserve the original real press and its event-time direction.
  /// The normal double detection has already run, so a recognized
  /// double is not replaced by a single attack.
@@ -3466,6 +3473,49 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    c.native_advanced_events.clear();
    c.flush_movement_followup_attack();
    assert!(c.native_advanced_events.is_empty());
+  }
+ }
+ #[test]fn gameplay_single_attack_dispatch_is_immediate_in_all_sectors(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  for facing in [1,-1]{
+   for direction in 0..=8{
+    for key in [9,10]{
+     let mut c=Controls::default();c.joystick_touch=Some(7);
+     let mut h=NativeKeyHistory::default();
+     if direction!=0{h.press_event(direction);}
+     let edge=h.press_event(key).unwrap();
+     c.native_advanced_events.push(edge.clone());
+     c.dispatch_touch_attacks_immediately(facing);
+     assert!(c.native_directional_attack_wait.is_none());
+     assert_eq!(c.native_advanced_events.pending().len(),1);
+     assert_eq!(c.native_advanced_events.pending()[0].edge,edge);
+     c.native_advanced_events.clear();
+     c.dispatch_touch_attacks_immediately(facing);
+     assert!(c.native_advanced_events.is_empty(),"no synthetic repeat");
+    }
+   }
+  }
+ }
+ #[test]fn immediate_gameplay_dispatch_keeps_later_real_double(){
+  use crate::original_key_buffer::{NativeKeyHistory,source_punch_sequence};
+  for facing in [1,-1]{
+   for (key,direction) in (1..=8).map(|d|(9,d)).chain([(10,1),(10,5)]){
+    let mut c=Controls::default();c.joystick_touch=Some(7);
+    let mut h=NativeKeyHistory::default();h.press_event(direction);
+    c.native_advanced_events.push(h.press_event(key).unwrap());
+    c.dispatch_touch_attacks_immediately(facing);
+    assert_eq!(c.native_advanced_events.pending().len(),1);
+    c.native_advanced_events.clear();h.release_event(key);
+    for _ in 0..17{h.advance();c.dispatch_touch_attacks_immediately(facing);}
+    c.native_advanced_events.push(h.press_event(key).unwrap());
+    c.dispatch_touch_attacks_immediately(facing);
+    assert!(c.native_directional_attack_wait.is_none());
+    assert_eq!(c.native_advanced_events.pending().len(),1);
+    let edge=&c.native_advanced_events.pending()[0].edge;
+    assert!(edge.snapshot.has_double_recent(key));
+    if key==9{assert!(source_punch_sequence(edge,facing).is_some());}
+    else{assert_eq!(c.native_vertical_double_ready,Some(direction));}
+   }
   }
  }
  #[test]fn directional_single_attack_is_dispatched_within_ten_ticks(){
@@ -8106,14 +8156,10 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
   (c.punch&&c.kick)||source_movement_state_blocked(a)||c.native_advanced_events.has_combat_press();
  let dash_active=source_horizontal_followup(a.anim.action);
  let dash_early=source_dash_attack_ready(a);
- c.buffer_directional_touch_attacks(a.facing as i32);
- // The previous movement or attack has ended. Do not add a new
- // host single-attack wait on its first actionable ticks.
+ // No host first-press delay, including vertical and diagonal attacks.
+ // Native transition admission and physical locks remain authoritative.
+ c.dispatch_touch_attacks_immediately(a.facing as i32);
  let followup_ready=physics::movement_followup_ready(a)&&!source_movement_state_blocked(a);
- // Do not spend a further ten ticks waiting to dispatch a real strike
- // while the horizontal movement is already consuming its own clock.
- if followup_ready||dash_active{c.flush_movement_followup_attack();}
- c.flush_horizontal_attack_wait();
  c.retain_movement_followup(dash_active||matches!(a.anim.action,Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip),
   followup_ready,dash_early,source_movement_state_blocked(a)||pending.0||pending.1,a.facing as i32);
  let double_ready=a.anim.action.free()&&!physics::source_live_local_animation(a)
