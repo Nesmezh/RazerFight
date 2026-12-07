@@ -69,11 +69,13 @@ fn player_control_gameplay_inner(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&
         ("animate_with_transition_context(a,desired,lib,None,ordinary_selected,entry);",
          """let (before,before_tick)=(a.anim.action,a.anim.tick);
  animate_with_transition_context(a,desired,lib,None,ordinary_selected,entry);
+ acknowledge_movement_attack(c,a,before,before_tick);
  if crate::input_latency::enabled(){crate::input_latency::animation(desired,before,before_tick,a.anim.action,a.anim.tick,a.clip());}"""),
         ("animate_with_transition_context(a,pa,&lib,reaction_b,ordinary_selected,selected_entry);",
          """let (before,before_tick)=(a.anim.action,a.anim.tick);
   animate_with_transition_context(a,pa,&lib,reaction_b,ordinary_selected,selected_entry);
-  if crate::input_latency::enabled(){crate::input_latency::animation(pa,before,before_tick,a.anim.action,a.anim.tick,a.clip());}"""),
+  acknowledge_movement_attack(&mut c,a,before,before_tick);
+ if crate::input_latency::enabled(){crate::input_latency::animation(pa,before,before_tick,a.anim.action,a.anim.tick,a.clip());}"""),
     ])
     for name in ("fps_sample.rs","fps_overlay.rs","input_latency.rs"):
         (R/"src"/name).write_text(Path(__file__).with_name(name).read_text(encoding="utf-8"),encoding="utf-8")

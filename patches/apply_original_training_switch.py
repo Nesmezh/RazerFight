@@ -2480,8 +2480,15 @@ impl Controls{
   }
   self.native_dash_attack_probe=false;
   let saved=self.native_roll_followup.take();
-  if !ready||fresh.is_some(){return}
-  if let Some((edge,_))=saved{
+  if !ready{return}
+  if let Some(edge)=fresh{
+   // A real press may be rejected by the animator even on a free Move.
+   // Preserve it until the dispatcher acknowledges the actual entry.
+   self.native_roll_followup=Some((edge,3));
+   return
+  }
+  if let Some((edge,left))=saved{
+   if left>1{self.native_roll_followup=Some((edge.clone(),(left-1).min(3)));}
    use crate::original_key_buffer::{AdvancedAttack,source_advanced_attack_candidates};
    let rows=source_advanced_attack_candidates(&edge,facing);
    if rows.contains(&AdvancedAttack::DoubleJumpKick){self.native_vertical_double_ready=Some(1);}
@@ -2728,6 +2735,23 @@ fn replay_raw_physical_lifecycle(c:&mut Controls,events:&[bevy::input::touch::To
  }
  c.punch=final_sample.0;c.kick=final_sample.1;
  handled.then_some(capture)
+}
+#[cfg(test)]
+pub(crate) fn test_raw_horizontal_tap(c:&mut Controls,right:bool,button:Option<u8>,facing:f32){
+ use bevy::input::touch::{TouchInput,TouchPhase};
+ use crate::control_layout::ControlId as Id;
+ let window=Entity::from_raw(1);
+ let sample=|id,phase,x,y|TouchInput{id,window,phase,position:Vec2::new(x,y),force:None};
+ let x=if right{90.}else{10.};
+ let events=if button.is_some(){
+  vec![sample(15,TouchPhase::Started,95.,10.),sample(15,TouchPhase::Ended,95.,10.)]
+ }else{
+  vec![sample(12,TouchPhase::Started,50.,50.),sample(12,TouchPhase::Moved,x,50.),sample(12,TouchPhase::Ended,x,50.)]
+ };
+ let _=replay_raw_physical_lifecycle(c,&events,window,RawStickCapture::default(),
+  Vec2::splat(100.),[0.,0.,1.,1.],|p|if p.y<0.2{Some(if button==Some(10){Id::Kick}else{Id::Punch})}else{Some(Id::Joystick)},
+  facing,false,&mut CombatTouchCapture::new(),[false;4],&mut vec![]);
+ c.joystick_touch=None;c.punch=false;c.kick=false;c.left=false;c.right=false;
 }
 fn retain_sampled_stick_gesture(c:&mut Controls,
  signals:[Option<crate::original_stick::Signal>;2],
@@ -7800,7 +7824,7 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
  }
  let admitted=action.attack()&&(a.anim.action.free()||
   c.native_selected_attack_entry.is_some()||source_other_advanced_interruptible(a,action));
- if admitted{c.native_roll_followup=None;c.native_deferred_double=None;c.native_dash_attack_probe=false;}
+ if admitted{c.native_deferred_double=None;/* movement press is acknowledged only by the actual animator below */}
  else if source_dash_attack_ready(a)&&!special&&c.native_physical_commands_allowed()&&c.native_selected_projectile.is_none()&&!c.native_special_tie_blocked{
   // A real press rejected on an unlocked pose is not consumed: retry
   // on the next eligible fixed tick instead of waiting for AnimationEnd.
@@ -7824,18 +7848,31 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
      (physics::horizontal_dash_handoff(a)||saved_followup.as_ref().is_some_and(|(_,left)|*left<=3)){
    if let Some((edge,left))=saved_followup{
     let same=c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12)).all(|e|e.edge.key==edge.key);
-    if left>1&&same{c.native_roll_followup=Some((edge,(left-1).min(3)));}
+    if left>1&&same&&c.native_roll_followup.is_none(){c.native_roll_followup=Some((edge,(left-1).min(3)));}
    }
   }
   return action
  };
- c.native_roll_followup=None;c.native_deferred_double=None;c.native_dash_attack_probe=false;
+ c.native_deferred_double=None;
  // Do not fabricate an XML-selected cursor. Use the existing animation
  // controller's checked free-action entry, just as the training fallback.
  c.native_selected_attack_entry=None;
  c.native_selected_attack_priority=None;
  c.native_owned_attack_holds[usize::from(matches!(c.native_physical_batch.iter().find(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10)).map(|e|e.edge.key),Some(10)))]=true;
  desired
+}
+/// A selection result is not an animation-entry acknowledgement. Preserve
+/// the last real movement press through a rejected handoff and release it
+/// only when the actual animation controller has started an attack.
+/// This does not bypass native hard locks or synthesize new key history.
+fn acknowledge_movement_attack(c:&mut Controls,a:&Actor,before:Move,before_tick:u32){
+ if a.anim.action.attack()&&(a.anim.action!=before||a.anim.tick<before_tick){
+  c.native_roll_followup=None;c.native_dash_attack_probe=false;
+ }else if source_movement_state_blocked(a)||c.native_selected_projectile.is_some(){
+  c.native_roll_followup=None;c.native_dash_attack_probe=false;
+ }else{
+  c.retry_unadmitted_dash_attack();
+ }
 }
 fn shared_practice_attack_binding(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
  shared_physical_attack_binding(c,a,lib,false)
@@ -8346,6 +8383,66 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     }
    }
   }
+ }
+ #[test]fn horizontal_dash_raw_touch_sequence_has_no_lost_attack_handoff(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   for forward in [true,false]{
+    for key in [9u8,10]{
+     let mut a=Actor::new(0.,facing,Weapon::Fists);
+     crate::equipment::equip(&mut a,"WPN_ITU_IPRAXHIM_MADE".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+     a.source_skeleton_compatible=Some(true);
+     let mut c=Controls::default();let enemy=Actor::new(400.*facing,-facing,Weapon::Fists);
+     for _ in 0..3{animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);}
+     let right=(facing>0.)==forward;
+     let tick=|c:&mut Controls,a:&mut Actor|{
+      finish_discrete_movement_before_input(a,&lib);
+      let before=a.anim.action;let before_tick=a.anim.tick;
+      let desired=player_control_gameplay(c,a,Some(&enemy),&lib);
+      let selected=c.native_selected_ordinary_attack==Some(desired);
+      let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
+      animate_with_transition_context(a,desired,&lib,None,selected,entry);
+      acknowledge_movement_attack(c,a,before,before_tick);
+      physics::prepare_event_step(a,&lib);physics::advance(a,true,&lib);physics::capture(a,&lib);
+      c.roll_tap=None;c.wall_tap=None;c.native_stick_gesture=None;c.native_directional_attack=None;
+      c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();let _=c.stick_history.advance();
+     };
+     crate::input::test_raw_horizontal_tap(&mut c,right,None,facing);tick(&mut c,&mut a);
+     crate::input::test_raw_horizontal_tap(&mut c,right,None,facing);tick(&mut c,&mut a);
+     let dash=if forward{Move::DoubleStepForward}else{Move::BackHandflip};
+     for _ in 0..15{if a.anim.action==dash{break}tick(&mut c,&mut a);}
+     assert_eq!(a.anim.action,dash,"physical double swipe must start original dash");
+     let mut elapsed=0;
+     while !physics::discrete_movement_end_ready(&a)&&!source_dash_attack_ready(&a)&&a.anim.action==dash&&elapsed<120{
+      tick(&mut c,&mut a);elapsed+=1;
+     }
+     assert!(elapsed<120,"dash stuck in controller");
+     crate::input::test_raw_horizontal_tap(&mut c,right,Some(key),facing);
+     tick(&mut c,&mut a);
+     assert!(a.anim.action.attack(),"raw physical swipe -> released tap failed: {dash:?} {key} {facing}");
+     assert!(c.native_roll_followup.is_none(),"only actual animation entry acknowledges the press");
+     if key==9{assert!(a.clip().starts_with("laido_katana_"));}
+    }
+   }
+  }
+ }
+ #[test]fn movement_press_survives_rejected_selection_until_actual_animation(){
+  let mut c=Controls::default();let mut a=Actor::new(0.,1.,Weapon::Fists);
+  let e=c.stick_history.press_event(9).unwrap();
+  c.native_advanced_events.push(e.clone());
+  c.retain_movement_followup(false,true,false,false,1);
+  assert_eq!(c.native_roll_followup.as_ref().map(|(edge,_)|edge),Some(&e));
+  acknowledge_movement_attack(&mut c,&a,Move::Idle,0);
+  assert!(c.native_roll_followup.is_some(),"idle is not an attack acknowledgement");
+  c.native_advanced_events.clear();
+  c.retain_movement_followup(false,true,false,false,1);
+  assert!(c.native_advanced_events.has_combat_press(),"rejected real tap must reach next fixed tick");
+  a.anim.set(Move::Punch);
+  acknowledge_movement_attack(&mut c,&a,Move::Idle,0);
+  assert!(c.native_roll_followup.is_none());
  }
  #[test]fn horizontal_dash_itu_real_equipment_followup_latency(){
   use crate::assets::ClipDb;
