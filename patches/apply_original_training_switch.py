@@ -2427,6 +2427,14 @@ impl Controls{
  /// Preserve the original real press and its event-time direction.
  /// The normal double detection has already run, so a recognized
  /// double is not replaced by a single attack.
+ /// The horizontal single strike must not wait for a possible second
+ /// strike even if the actor already entered a step or an idle loop.
+ /// The real first edge is still remembered for double recognition.
+ pub(crate) fn flush_horizontal_attack_wait(&mut self){
+  if self.native_directional_attack_wait.as_ref().is_some_and(|(_,dir,_)|matches!(dir,3|7)){
+   self.flush_movement_followup_attack();
+  }
+ }
  pub(crate) fn flush_movement_followup_attack(&mut self){
   if let Some((edge,_,_))=self.native_directional_attack_wait.take(){
    self.native_advanced_events.push(edge);
@@ -3457,6 +3465,28 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    assert_eq!(c.native_advanced_events.pending().first().map(|e|&e.edge),if blocked{None}else{Some(&edge)});
    c.native_advanced_events.clear();c.retain_roll_followup(false,true,false,1);
    assert!(c.native_advanced_events.is_empty());
+  }
+ }
+ #[test]fn horizontal_single_dispatch_is_immediate_without_losing_real_double(){
+  use crate::original_key_buffer::{NativeKeyHistory,source_punch_sequence};
+  for direction in [3,7]{
+   for facing in [1,-1]{
+    let mut c=Controls::default();c.joystick_touch=Some(7);
+    let mut h=NativeKeyHistory::default();h.press_event(direction);
+    let first=h.press_event(9).unwrap();
+    c.native_advanced_events.push(first.clone());
+    c.buffer_directional_touch_attacks(facing);
+    c.flush_horizontal_attack_wait();
+    assert!(c.native_directional_attack_wait.is_none());
+    assert_eq!(c.native_advanced_events.pending()[0].edge,first);
+    c.native_advanced_events.clear();
+    h.release_event(9);
+    for _ in 0..17{h.advance();c.buffer_directional_touch_attacks(facing);c.flush_horizontal_attack_wait();}
+    c.native_advanced_events.push(h.press_event(9).unwrap());
+    c.buffer_directional_touch_attacks(facing);c.flush_horizontal_attack_wait();
+    assert!(c.native_directional_attack_wait.is_none());
+    assert!(source_punch_sequence(&c.native_advanced_events.pending()[0].edge,facing).is_some());
+   }
   }
  }
  #[test]fn horizontal_movement_keeps_attack_through_release_and_tries_unlocked_tail_once(){
@@ -7707,9 +7737,25 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
  }else{
   player_control_action(c,a,None,Some(true),lib)
  };
+ // A legacy desired attack is not proof of admission: animate()
+ // rejects nonfree moves unless it receives an explicit entry.
+ // On an unlocked dash tail use the same verified physical binding
+ // as free practice, carrying its actual resolved first-frame window.
+ let mut action=action;
+ if source_dash_attack_ready(a)&&!special&&c.native_physical_commands_allowed()&&
+  c.native_selected_attack_entry.is_none()&&c.native_selected_ordinary_attack.is_none()&&
+  c.native_selected_projectile.is_none()&&!c.native_special_tie_blocked&&
+  c.native_special_tie_choice.is_none(){
+  if let Some((desired,window))=source_dash_host_attack_entry(c,a,lib){
+   action=desired;
+   c.native_selected_ordinary_attack=Some(desired);
+   c.native_selected_attack_entry=Some((desired,Some(window)));
+   c.native_selected_attack_priority=None;
+  }
+ }
  let admitted=action.attack()&&(a.anim.action.free()||
   c.native_selected_attack_entry.is_some()||source_other_advanced_interruptible(a,action));
- if admitted||action.attack()&&source_dash_attack_ready(a)&&c.native_selected_ordinary_attack==Some(action){c.native_roll_followup=None;c.native_deferred_double=None;c.native_dash_attack_probe=false;}
+ if admitted{c.native_roll_followup=None;c.native_deferred_double=None;c.native_dash_attack_probe=false;}
  else if a.anim.action.attack()&&!a.anim.action.free()&&!special&&
   !source_movement_state_blocked(a)&&c.native_physical_commands_allowed()&&c.native_selected_projectile.is_none(){
   c.remember_deferred_double(a.facing as i32);
@@ -7726,8 +7772,27 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
  desired
 }
 fn shared_practice_attack_binding(c:&Controls,a:&Actor,lib:&Library)->Option<Move>{
+ shared_physical_attack_binding(c,a,lib,false)
+}
+/// A checked host bridge, not an asserted native XML winner. The full
+/// selector runs first; only an isolated real edge and an exact unlocked
+/// dash pose can reach it. Never replay a held button or override a lock.
+fn source_dash_host_attack_entry(c:&Controls,a:&Actor,lib:&Library)->Option<(Move,crate::combat_timing::Window)>{
+ if !source_dash_attack_ready(a){return None}
+ let desired=shared_physical_attack_binding(c,a,lib,true)?;
+ let resolved=resolve_shared_physical_attack(a,desired);
+ let mut target=a.clone();target.anim.set(resolved);
+ if !resolved.attack()||physics::source_move(&target).is_none()||physics::attacks(&target).is_empty(){return None}
+ let w=crate::combat_timing::window(&target,lib)?;
+ target.anim.begin_source(w);
+ Some((resolved,w))
+}
+fn resolve_shared_physical_attack(a:&Actor,desired:Move)->Move{
+ if desired.ordinary_kick_name().is_some()||matches!(desired,Move::SourceLowKick|Move::DoubleSweep|Move::DoubleJumpKick){desired}else{crate::equipment::resolve(a,desired)}
+}
+fn shared_physical_attack_binding(c:&Controls,a:&Actor,lib:&Library,dash:bool)->Option<Move>{
  use crate::original_key_buffer::{AdvancedAttack,KeyEventKind,source_advanced_attack_candidates,source_punch_sequence,PunchSequence};
- if !a.anim.action.free()||source_movement_state_blocked(a)||
+ if !(a.anim.action.free()||dash&&source_dash_attack_ready(a))||source_movement_state_blocked(a)||
   !matches!(a.facing,1.0|-1.0){return None}
  // Never override a current native animation lock, physical state,
  // simultaneous special or unresolved multi-button conflict.
@@ -7748,7 +7813,7 @@ fn shared_practice_attack_binding(c:&Controls,a:&Actor,lib:&Library)->Option<Mov
   _=>return None,
  };
  let desired=if desired==Move::LowKick&&a.weapon.armed(){Move::SourceLowKick}else{desired};
- let resolved=if desired.ordinary_kick_name().is_some()||matches!(desired,Move::SourceLowKick|Move::DoubleSweep|Move::DoubleJumpKick){desired}else{crate::equipment::resolve(a,desired)};
+ let resolved=resolve_shared_physical_attack(a,desired);
  if !crate::combat_timing::may_change_free_move(a,resolved){return None}
  let mut target=a.clone();target.anim.set(resolved);
  if !lib.db.clips.contains_key(target.clip()){return None}
@@ -7833,6 +7898,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  // Do not spend a further ten ticks waiting to dispatch a real strike
  // while the horizontal movement is already consuming its own clock.
  if followup_ready||dash_active{c.flush_movement_followup_attack();}
+ c.flush_horizontal_attack_wait();
  c.retain_movement_followup(dash_active||matches!(a.anim.action,Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip),
   followup_ready,dash_early,source_movement_state_blocked(a)||pending.0||pending.1,a.facing as i32);
  let double_ready=a.anim.action.free()&&!physics::source_live_local_animation(a)
@@ -8145,6 +8211,39 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      let desired=player_control_gameplay(&mut c,&a,None,&lib);
      assert!(c.native_directional_attack_wait.is_none(),"no host attack wait");
      assert!(desired.attack(),"first follow-up must select an attack: {attack:?}, {key}, {facing}");
+    }
+   }
+  }
+ }
+ #[test]fn horizontal_attack_entry_is_consumed_by_animator_in_real_gameplay(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   for weapon in [Weapon::Fists,Weapon::Katana]{
+    for dash in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards]{
+     for rival in [false,true]{
+      let mut a=Actor::new(0.,facing,weapon);
+      let b=Actor::new(180.*facing,-facing,Weapon::Fists);
+      physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+      a.anim.set(dash);if let Some(w)=crate::combat_timing::window(&a,&lib){a.anim.begin_source(w);}
+      for _ in 0..600{
+       if source_dash_attack_ready(&a)||physics::discrete_movement_end_ready(&a)||a.anim.action.free(){break}
+       animate(&mut a,Move::Idle,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+      }
+      finish_discrete_movement_before_input(&mut a,&lib);
+      assert!(source_dash_attack_ready(&a)||a.anim.action.free());
+      let mut c=Controls::default();let mut h=crate::original_key_buffer::NativeKeyHistory::default();
+      h.press_event(3);c.joystick_touch=Some(7);
+      c.native_advanced_events.push(h.press_event(9).unwrap());
+      let desired=player_control_gameplay(&mut c,&a,rival.then_some(&b),&lib);
+      assert!(c.native_directional_attack_wait.is_none());
+      let selected=c.native_selected_ordinary_attack==Some(desired);
+      let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
+      animate_with_transition_context(&mut a,desired,&lib,None,selected,entry);
+      assert!(a.anim.action.attack(),"dash first eligible tick: {dash:?}, facing {facing}, rival {rival}, desired {desired:?}");
+     }
     }
    }
   }
