@@ -1,12 +1,12 @@
 {
-  "purpose": "Android APK: actual dash attack acknowledgement in bag and combat dispatch; rearm rejected movement presses; updated overlay preflight",
+  "purpose": "Android APK: compose shared dash attack acknowledgement with final FPS and input latency instrumentation",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "dash-runtime-ack-core-preflight-20261207",
+  "request": "dash-runtime-ack-fps-overlay-fix-20261207",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "b2fa23616a027ab2f7a2015c2a0442a5efbf3f51"
+  "requested_source_commit": "6085b3ac69f5b2b9faf3151a79dbc628dbd2c892"
 }
