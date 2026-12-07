@@ -7912,7 +7912,7 @@ fn shared_physical_attack_binding(c:&Controls,a:&Actor,lib:&Library,dash:bool)->
  // melee edge to replace its step lock; never override a Physical state.
  // The dash itself and every other action retain their native locks.
  if physics::source_live_local_animation(a).is_some_and(|s|s.tags.contains(&"Physical")||
-   (!post_dash_step&&(s.uninterrupt||s.semi_uninterrupt))){return None}
+   (!post_dash_step&&(s.uninterrupt||(s.semi_uninterrupt&&!(dash&&physics::horizontal_dash_early_melee_tail(a)))))){return None}
  let mut presses=c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12));
  let mut event=&presses.next()?.edge;
  if event.kind!=KeyEventKind::Pressed||!matches!(event.key,9|10){return None}
@@ -8264,7 +8264,8 @@ fn source_horizontal_followup(action:Move)->bool{
 /// A real selected strike can enter only after the original local locks.
 fn source_dash_attack_ready(a:&Actor)->bool{
  source_horizontal_followup(a.anim.action)&&!source_movement_state_blocked(a)&&
- physics::source_live_local_animation(a).is_some_and(|s|!s.uninterrupt&&!s.semi_uninterrupt&&!s.tags.contains(&"Physical"))
+ physics::source_live_local_animation(a).is_some_and(|s|!s.uninterrupt&&!s.tags.contains(&"Physical")&&
+  (!s.semi_uninterrupt||physics::horizontal_dash_early_melee_tail(a)))
 }
 fn source_movement_state_blocked(a:&Actor)->bool{
  use crate::original_mod_namespace as mods;
@@ -8347,6 +8348,36 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      assert!(c.native_directional_attack_wait.is_none(),"no host attack wait");
      assert!(desired.attack(),"first follow-up must select an attack: {attack:?}, {key}, {facing}");
     }
+   }
+  }
+ }
+ #[test]fn horizontal_dash_early_melee_window_preserves_hard_locks_and_pose(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   for dash in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards]{
+    let mut a=Actor::new(0.,facing,Weapon::Fists);
+    for _ in 0..3{animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);}
+    a.anim.set(dash);if let Some(w)=crate::combat_timing::window(&a,&lib){a.anim.begin_source(w);}
+    assert!(!physics::horizontal_dash_early_melee_tail(&a),"unsampled entry is not tail");
+    let mut first_ready=None;let mut completed=None;let mut relaxed=0;
+    for tick in 0..180{
+     if physics::discrete_movement_end_ready(&a)||a.anim.action.free(){completed=Some(tick);break}
+     if source_dash_attack_ready(&a)&&first_ready.is_none(){first_ready=Some(tick);}
+     if physics::horizontal_dash_early_melee_tail(&a){
+      let state=physics::source_live_local_animation(&a).unwrap();
+      assert!(!state.uninterrupt&&!state.tags.contains(&"Physical"));
+      let mut blocked=a.clone();blocked.status.stun=1;
+      assert!(!source_dash_attack_ready(&blocked));
+      if state.semi_uninterrupt{relaxed+=1;assert!(source_dash_attack_ready(&a));}
+     }
+     // No input: the original motion and its duration remain untouched.
+     animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    }
+    assert!(completed.is_some(),"dash completion");
+    println!("RF_DASH_CANCEL_WINDOW {dash:?} facing={facing} first_ready={first_ready:?} completed={completed:?} relaxed_ticks={relaxed}");
    }
   }
  }
@@ -14031,6 +14062,32 @@ pub(crate) fn horizontal_dash_handoff(a:&Actor)->bool{
  (discrete_idle_handoff(a)&&a.motion.sampled_action.is_some_and(|m|
   m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100)))||
  (a.motion.post_dash_step_ticks>0&&a.motion.sampled_action==Some(Move::Idle)&&state_clip_same(a,a.clip()))
+}
+/// Host attack-only tuning: open the final two authored frame indices of
+/// a normal horizontal dash to a real melee press. Never accelerate
+/// the clock, retire an unpressed dash, or relax Physical/Uninterrupt.
+/// The original source interval is still reported unchanged to XML.
+pub(crate) fn horizontal_dash_early_melee_tail(a:&Actor)->bool{
+ if a.anim.action.horizontal_dash_name().is_none()||a.motion.ragdoll.is_some()||
+  a.status.slow!=0||a.status.stun!=0||a.reaction.is_some()||
+  a.motion.sampled_action!=Some(a.anim.action)||a.motion.sampled_source!=source_move(a)||
+  !state_clip_same(a,a.clip()){return false}
+ let Some((index,first,last))=source_live_regular_bounds(a)else{return false};
+ if !horizontal_dash_early_frame(index,first,last){return false}
+ source_live_local_animation(a).is_some_and(|s|!s.uninterrupt&&!s.tags.contains(&"Physical"))
+}
+fn horizontal_dash_early_frame(index:i32,first:i32,last:i32)->bool{
+ first<=index&&index<=last&&last.saturating_sub(index)<=2&&last>first.saturating_add(2)
+}
+#[cfg(test)]mod early_dash_melee_window_tests{
+ use super::*;
+ #[test]fn opens_only_final_two_source_frames(){
+  assert!(!horizontal_dash_early_frame(13,5,16));
+  for index in 14..=16{assert!(horizontal_dash_early_frame(index,5,16));}
+  assert!(!horizontal_dash_early_frame(17,5,16));
+  assert!(!horizontal_dash_early_frame(5,5,6));
+  assert!(!horizontal_dash_early_frame(4,5,16));
+ }
 }
 /// Only a freshly entered host walking stride after a real horizontal dash.
 /// Ordinary walking, active dash, attacks, falls and physical recovery are unchanged.
