@@ -744,7 +744,7 @@ def recover_shop_partial_geometry():
                 if not matches or bundle["name"] not in z.namelist():continue
                 try:
                     data=z.read(bundle["name"])
-                    for cab,raw in (unpack(data) if data.startswith(b"UnityFS\\0") else [(b"",data)]):
+                    for cab,raw in (unpack(data) if data.startswith(b"UnityFS\0") else [(b"",data)]):
                         if len(raw)<48 or int.from_bytes(raw[8:12],"big")!=22:continue
                         for pid,cl,obj in objects(raw):
                             if cl!=49:continue
