@@ -148,6 +148,23 @@ def import_shop_entries():
     }
     source_moves=ET.parse(R/"source_data/config/animations/moves.xml").getroot()
     catalog=load("analysis/bundle_catalog.json")
+    available={obj["name"].lower() for row in catalog for obj in row.get("text_assets",[])}
+    candidates={}
+    for m in source_moves.iter("Move"):
+        name=m.get("Name","");clip=Path(m.get("FileName","")).stem.lower()
+        templates=m.get("Template","").split("|")
+        if not name.endswith("-Left") or "ShopPeacefulStart" not in templates or clip not in available:continue
+        if m.get("Labels") or m.get("Priority") not in ("10","11","12"):continue
+        locks=m.find("Locks")
+        if locks is None:continue
+        weapons=[i for i in locks.iter("Item") if i.get("Type")=="Weapon"]
+        if not weapons or any(set(i.attrib)!={"Type","SubType"} for i in weapons):continue
+        if not any(x.get("Name")=="ShopWeapon" for x in locks.iter("Screen")):continue
+        # Reject any extra item-specific or nonstandard lock rather than guess.
+        if any(i.get("Type")!="Weapon" and (i.get("Type")!="Skeleton" or i.get("SubType")!="Skeleton") for i in locks.iter("Item")):continue
+        for w in weapons:candidates.setdefault(w.get("SubType"),set()).add((name,clip))
+    for subtype,choices in sorted(candidates.items()):
+        if subtype and subtype not in entries and len(choices)==1:entries[subtype]=next(iter(choices))
     wanted={name for _,name in entries.values()}
     sources={}
     for row in catalog:
@@ -183,7 +200,7 @@ def import_shop_entries():
     # Missing or structurally invalid originals must never turn into a guessed clip.
     idx=load("assets/equipment/motion_index.json")
     blob=bytearray((R/"assets/equipment/motion.bin").read_bytes())
-    specs={}
+    specs={}; written={}
     for family,(move,k) in entries.items():
         rows=[m for m in source_moves.iter("Move") if m.get("Name")==move
               and Path(m.get("FileName","")).stem.lower()==k
@@ -213,17 +230,20 @@ def import_shop_entries():
         except (ValueError,AssertionError,struct.error) as e:
             rejected.append([family,"invalid original clip: "+str(e)]);continue
         name="rf_shop_"+k
-        assert name not in idx
-        idx[name]=len(blob);blob+=struct.pack("<I",count)
-        for f in frames:
-            blob+=struct.pack("<H",len(f))
-            for x,y in f:blob+=struct.pack("<ff",x,y)
+        if name not in written:
+            assert name not in idx
+            idx[name]=len(blob);blob+=struct.pack("<I",count)
+            for f in frames:
+                blob+=struct.pack("<H",len(f))
+                for x,y in f:blob+=struct.pack("<ff",x,y)
+            written[name]=sha(b)
+        else:assert written[name]==sha(b)
         specs[family]={"clip":name,"first_frame":first,"end_frame":end,"mid_frames":mid,
                        "source_move":move,"source_bundle":bundle,"sha256":sha(b),"nodes":len(frames[0])}
     (R/"assets/equipment/motion.bin").write_bytes(blob)
     save("assets/equipment/motion_index.json",idx)
     save("assets/data/shop_entry_ranges.json",specs)
-    report["shop_entry_clips"]={"imported":specs,"unresolved":rejected}
+    report["shop_entry_clips"]={"imported":specs,"unique_clips":len(written),"unresolved":rejected}
     print("RF_SHOP_ENTRIES",json.dumps(report["shop_entry_clips"],ensure_ascii=True))
 import_shop_entries()
 
@@ -302,6 +322,7 @@ preview_source=replace(preview_source,'if preview.try_attack{if advance_trial(&m
  if fit.selection.screen==Screen::Shop{begin_shop_transition(&mut preview);}
  preview.try_attack=false;''')
 preview_source=replace(preview_source,'let frame=if is_try{','let mut frame=if is_try{')
+preview_source=replace(preview_source,' let Some(fit)=preview.fitting.as_ref()else{return};',' let preview=&mut *preview;\n let Some(fit)=preview.fitting.as_ref()else{return};')
 preview_source=replace(preview_source,' let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);',r''' let mut display_fit=fit.fit.clone();
  if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){
   // First render starts at the last displayed pose; subsequent renders
@@ -378,10 +399,10 @@ preview_source=replace(preview_source,'preview.transition=None;preview.elapsed=0
 preview_source=replace(preview_source,'if !active{preview.fitting=None;preview.last_pose=None;', 'if !active{preview.fitting=None;preview.intro_elapsed=None;preview.last_pose=None;')
 preview_source=replace(preview_source,'preview.fitting=fitting(&lib,selected);','preview.fitting=fitting(&lib,selected);preview.intro_elapsed=preview.fitting.as_ref().and_then(|f|f.intro).map(|_|0.);')
 # Avoid borrowing the whole ResMut through a retained fitting reference.
-preview_source=replace(preview_source,' let delta=if fit.selection.action==Move::Cast{time.delta_secs().min(0.1)}else{time.delta_secs()};',' let is_shop=fit.selection.screen==Screen::Shop;\n let intro_duration=fit.intro.and_then(|(name,w)|lib.db.clips.get(name).map(|c|w.duration(c))).unwrap_or(0.);\n let delta=if fit.selection.action==Move::Cast{time.delta_secs().min(0.1)}else{time.delta_secs()};')
-preview_source=replace(preview_source,'if fit.selection.screen==Screen::Shop{begin_shop_transition(&mut preview);}','if is_shop{begin_shop_transition(&mut preview);}')
+preview_source=replace(preview_source,' let delta=if fit.selection.action==Move::Cast{time.delta_secs().min(0.1)}else{time.delta_secs()};',' let is_shop=fit.selection.screen==Screen::Shop;\n let is_home=fit.selection.home;\n let intro_duration=fit.intro.and_then(|(name,w)|lib.db.clips.get(name).map(|c|w.duration(c))).unwrap_or(0.);\n let delta=if fit.selection.action==Move::Cast{time.delta_secs().min(0.1)}else{time.delta_secs()};')
+preview_source=replace(preview_source,'if fit.selection.screen==Screen::Shop{begin_shop_transition(&mut preview);}','if is_shop{begin_shop_transition(preview);}')
 preview_source=replace(preview_source,' else if idle_duration>0.{preview.elapsed=(preview.elapsed+delta).rem_euclid(idle_duration);}',r''' else if let Some(mut elapsed)=preview.intro_elapsed{
-  if advance_trial(&mut elapsed,delta,intro_duration){preview.intro_elapsed=None;preview.elapsed=0.;begin_shop_transition(&mut preview);}
+  if advance_trial(&mut elapsed,delta,intro_duration){preview.intro_elapsed=None;preview.elapsed=0.;begin_shop_transition(preview);}
   else{preview.intro_elapsed=Some(elapsed);}
  }else if idle_duration>0.{preview.elapsed=(preview.elapsed+delta).rem_euclid(idle_duration);}''')
 preview_source=replace(preview_source,'sample(clip,elapsed+pose_offset,false)}else{let Some(clip)=lib.db.clips.get(fit.idle)else{return};',r'''sample(clip,elapsed+pose_offset,false)}

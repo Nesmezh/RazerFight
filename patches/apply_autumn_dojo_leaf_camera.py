@@ -823,15 +823,14 @@ p=R/"src/menu_preview.rs";s=p.read_text(encoding="utf-8")
 s=replace(s," preview.home_camera_nodes=None;\n if !active{preview.fitting=None;"," if s.screen!=Screen::Home{preview.home_camera_nodes=None;}\n if !active{preview.fitting=None;preview.home_camera_nodes=None;")
 s=replace(s,"preview.elapsed=0.;preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();preview.fitting=fitting(&lib,selected);","preview.elapsed=0.;preview.home_camera_nodes=None;preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();preview.fitting=fitting(&lib,selected);")
 s=replace(s,"preview.elapsed=0.;preview.try_attack=true;","preview.elapsed=0.;preview.home_camera_nodes=None;preview.try_attack=true;")
-a=''' if preview.try_attack{if advance_trial(&mut preview.elapsed,delta,trial_duration){preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();}}
- else if idle_duration>0.{preview.elapsed=(preview.elapsed+delta).rem_euclid(idle_duration);}'''
-b=''' // The shop retains its existing real-time trial playback. Home has a
- // single writer of elapsed: fixed_home_preview.
- if !fit.selection.home{
-  if preview.try_attack{if advance_trial(&mut preview.elapsed,delta,trial_duration){preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();}}
-  else if idle_duration>0.{preview.elapsed=(preview.elapsed+delta).rem_euclid(idle_duration);}
- }'''
-s=replace(s,a,b)
+# Preserve the complete current non-Home clock block, including source
+# shop entry playback and the return blend. Home has a single fixed-tick writer.
+clock_start=" if preview.try_attack{if advance_trial(&mut preview.elapsed,delta,trial_duration){"
+clock_end=" let preview=&mut *preview;let visual="
+if s.count(clock_start)!=1 or s.count(clock_end)!=1:raise RuntimeError("Unexpected preview clock boundaries")
+i=s.index(clock_start);j=s.index(clock_end,i)
+s=s[:i]+" if !is_home{\n"+s[i:j]+" }\n"+s[j:]
+
 s=replace(s," if fit.selection.home{\n  preview.home_camera_nodes=home_nodes(&frame,&fit.fit);\n }"," if fit.selection.home&&preview.home_camera_nodes.is_none(){\n  // Initial sample on entering Home or replacing the fitted model.\n  preview.home_camera_nodes=home_nodes(&frame,&fit.fit);\n }")
 s+=r'''
 /// Home has one live preview model. Advance its original clip and sample
