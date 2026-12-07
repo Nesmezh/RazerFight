@@ -3470,7 +3470,11 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
     c.buffer_directional_touch_attacks(facing);c.flush_movement_followup_attack();
     c.retain_movement_followup(true,false,false,false,facing);
     c.native_advanced_events.clear();
-    c.native_advanced_events.push(h.release_event(key).unwrap());
+    // Native release clears the held bit but may suppress KeyReleased
+    // while the physical press is still in the recent sequence window.
+    let release=h.release_event(key);
+    assert!(!h.is_pressed(key));
+    assert!(release.is_none(),"recent physical release must not fabricate a route");
     c.retain_movement_followup(true,false,false,false,facing);
     c.native_advanced_events.clear();
     for _ in 0..15{c.retain_movement_followup(true,false,false,false,facing);}
