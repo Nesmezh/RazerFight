@@ -264,13 +264,20 @@ fn forge_effect_row(c:&mut Commands,p:Entity,server:&AssetServer,content:&Conten
  text(c,body,content.tr(id),11.,ink());
  if let Some(value)=aspect{text(c,body,value.to_string(),13.,ink());}
 }
+// Ordinary recipes overwrite the saved ordinary effect; mythic effects
+// live in a separate map. Do not claim a recipe-specific effect before RNG.
+fn forge_saved_ordinary<'a>(p:&'a Profile,id:&str)->Option<&'a str>{
+ p.enchantments.get(id).filter(|e|!crate::mythic_forge::is_mythic(e)).map(String::as_str)
+}
 fn forge_properties(c:&mut Commands,panel:Entity,server:&AssetServer,p:&Profile,content:&Content,it:&Item){
- let stored=p.enchantments.get(&it.id).filter(|e|!crate::mythic_forge::is_mythic(e));
+ let stored=forge_saved_ordinary(p,&it.id);
  let mythic=crate::mythic_forge::item_effect(p,&it.id);
  let mut shown=false;
  if let Some(id)=stored{
   // Match the existing runtime default for migrated saves without Aspect.
   forge_effect_row(c,panel,server,content,id,Some(p.enchantment_aspects.get(&it.id).copied().unwrap_or(1000).max(1)));
+  let warning=c.spawn((Node{width:Val::Percent(100.),flex_shrink:0.,flex_direction:FlexDirection::Column,..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,panel,warning);
+  text(c,warning,"При новом обычном зачаровании текущий эффект будет заменён.",10.,Color::srgb(0.55,0.12,0.06));
   shown=true;
  }else{
   // A native item can have built-in effects without a saved override.
@@ -328,6 +335,37 @@ mod shop_source_panel_tests{
   assert_eq!(p.forge_materials,std::array::from_fn(|i|before[i]-charge[i]));
   assert!(crate::forge_economy::afford(&p,[-1,0,0]).is_err());
  }
+ #[test]fn ordinary_reapplication_keeps_mythic_and_is_atomic_on_failure(){
+  let content=crate::content::Content::load();
+  let item=content.items.iter().find(|it|it.kind=="Weapon").unwrap();
+  let mut p=Profile::default();
+  p.owned.insert(item.id.clone(),0);
+  p.forge_materials=[i64::MAX;3];
+  assert!(forge_saved_ordinary(&p,&item.id).is_none());
+  crate::forge_economy::ordinary(&mut p,item,"Simple").unwrap();
+  assert!(forge_saved_ordinary(&p,&item.id).is_some());
+  crate::forge_economy::mythic(&mut p,item,0).unwrap();
+  let mythic=p.mythic_enchantments.clone();
+  let old=p.enchantments.clone();
+  let aspects=p.enchantment_aspects.clone();
+  let rng=p.forge_rng;
+  p.forge_materials=[-1;3];
+  assert!(crate::forge_economy::ordinary(&mut p,item,"Medium").is_err());
+  assert_eq!(p.enchantments,old);
+  assert_eq!(p.enchantment_aspects,aspects);
+  assert_eq!(p.mythic_enchantments,mythic);
+  assert_eq!(p.forge_rng,rng);
+  assert_eq!(p.forge_materials,[-1;3]);
+  p.forge_materials=[i64::MAX;3];
+  // A deliberately old value must not survive the next ordinary recipe.
+  p.enchantment_aspects.insert(item.id.clone(),i64::MIN);
+  let charge=crate::forge_economy::cost(&p,item,"Medium").unwrap();
+  let before=p.forge_materials;
+  crate::forge_economy::ordinary(&mut p,item,"Medium").unwrap();
+  assert_ne!(p.enchantment_aspects[&item.id],i64::MIN);
+  assert_eq!(p.mythic_enchantments,mythic);
+  assert_eq!(p.forge_materials,std::array::from_fn(|i|before[i]-charge[i]));
+ }
  #[test]fn confirmed_bleeding_icon_does_not_replace_other_effects(){
   assert_eq!(forge_effect_icon("PERK_ITEM_SPECIAL_BLEEDING_WEAPON"),Some("Enchantments.EnchantmentBleeding"));
   assert_eq!(forge_effect_icon("PERK_ITEM_SPECIAL_TIME_BOMB_WEAPON"),None);
@@ -371,7 +409,8 @@ report["forge_reference"]={"screenshot_pixels":[1536,691],"recipe_visible_bounds
 report["forge_resource_strip"]={"art":forge_strip_art,"rect_percent":[27.5,0,28.8,10.6],"balances":"existing profile values, unchanged","icons":["MiscSprites.forge_green","MiscSprites.forge_red","MiscSprites.forge_purple"],"back":"existing Shop navigation action and original dark button skin"}
 report["changes"].append("Forge: typed profile balances with original material icons independent of selection, saved effect name and Aspect, confirmed bleeding icon, explicit empty state, one return button and separate real recipe requirements and apply labels. The shop-only preview and equipment action container are excluded from the three-panel forge view.")
 report["changes"].append("Forge recipe requirements: typed original XML prices with original material icons and affordability gating using the same economy methods as purchase. No price or RNG formula is modified.")
-report["unresolved"].append("Other effect icons, exact native power ranges and single selected recipe transition remain pending; inherited effects currently show names without numeric Aspect.")
+report["changes"].append("Forge properties: saved ordinary effect replacement warning; regression covers successful replacement, preservation of mythic effects and unchanged state/RNG on rejected purchase.")
+report["unresolved"].append("Other effect icons, exact native power ranges and single selected recipe transition remain pending; inherited effects currently show names without numeric Aspect. Replacement warning is presentation-only; the existing purchase controller remains unchanged.")
 report["changes"].append("Forge: same full-width source fader and original item scroll extent as Shop, with screenshot-derived recipe and properties panel placement; existing recipe costs and effects unchanged.")
 report["unresolved"] += ["Original Unity runtime animator and dynamic open state not fully recovered; native placement uses original panel sizes and reference screenshots.","Native service controllers, payment, and exact forge recipe selector/stat bar are not ported in this overlay.","No on-device pixel comparison yet."]
 save("analysis/original_equipment_ui_report.json",report)
