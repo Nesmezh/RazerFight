@@ -8476,7 +8476,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
     }
     assert!(completed.is_some(),"dash completion");
-    if let Some(first)=first_ready{assert!(completed.unwrap()-first<=5,"attack cut the dash too early");}
+    if let Some(first)=first_ready{assert!(completed.unwrap()-first<=11,"attack cut the dash too early");}
     println!("RF_DASH_CANCEL_WINDOW {dash:?} facing={facing} first_ready={first_ready:?} completed={completed:?} relaxed_ticks={relaxed}");
    }
   }
@@ -14254,13 +14254,13 @@ pub(crate) fn horizontal_dash_handoff(a:&Actor)->bool{
   m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100)))||
  (a.motion.post_dash_step_ticks>0&&a.motion.sampled_action==Some(Move::Idle)&&state_clip_same(a,a.clip()))
 }
-/// Host feel tuning: only the last five 60 Hz simulation ticks of
+/// Host feel tuning: only the last eleven 60 Hz simulation ticks (183.3 ms) of
 /// an ordinary horizontal dash may hand off directly to a strike.
 /// The XML OPEN interval alone can begin far earlier than the visual
 /// movement ends. Look ahead on a COPY of the real source clock; never
 /// advance the live animation or rely on elapsed wall time.
 pub(crate) fn horizontal_dash_melee_finish_window(a:&Actor)->bool{
- horizontal_dash_finish_window(a,5)
+ horizontal_dash_finish_window(a,11)
 }
 /// A repeat can skip only the final two simulation ticks, and only when
 /// the consumed pose independently permits movement.
