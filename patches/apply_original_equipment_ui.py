@@ -154,7 +154,7 @@ s=replace(s,'text(c,detail,content.tr(&it.id),16.,ink());if is_forge&&own{action
 # Move their presentation out of the recipe scroll and into a shared
 # top strip, using an already imported original wood sprite.
 forge_strip_art="TopPanel.plank" if art_exists("TopPanel.plank") else "TopPanel.Top_Panel"
-require_art(forge_strip_art)
+require_art(forge_strip_art,"MiscSprites.forge_green","MiscSprites.forge_red","MiscSprites.forge_purple","Enchantments.EnchantmentBleeding")
 s=replace(s,' if let Some(i)=selected',''' let forge_resource_bar=if s.screen==Screen::Forge{
   let strip=c.spawn((rect(27.5,0.,28.8,10.6),GlobalZIndex(23),bevy::ui::FocusPolicy::Pass)).id();attach(c,root,strip);
   let bg=c.spawn((rect(0.,0.,100.,100.),ImageNode::new(server.load("original_ui/'''+forge_strip_art+'''.png")),bevy::ui::FocusPolicy::Pass)).id();attach(c,strip,bg);
@@ -162,7 +162,16 @@ s=replace(s,' if let Some(i)=selected',''' let forge_resource_bar=if s.screen==S
   strip
  }else{recipes};
  if let Some(i)=selected''')
-s=replace(s,'if is_forge{text(c,detail,format!("Materials: {} / {} / {}",','if is_forge{forge_resource_values(c,forge_resource_bar,format!("Materials: {} / {} / {}",')
+s=replace(s,'if is_forge{text(c,detail,format!("Materials: {} / {} / {}",p.forge_materials[0],p.forge_materials[1],p.forge_materials[2]),10.,ink());','if is_forge{forge_resource_values(c,forge_resource_bar,server,p.forge_materials);')
+# The fixed return button replaces the old flow-layout duplicate.
+s=replace(s,'action(c,detail,"Back",Act::Go(Screen::Shop),false,server);','')
+# Use the confirmed original saved effect ID and numeric Aspect.
+old='if let Some(e)=p.enchantments.get(&it.id).filter(|e|!crate::mythic_forge::is_mythic(e)){text(c,detail,format!("{} · {}",content.tr(e),p.enchantment_aspects.get(&it.id).copied().unwrap_or(1000)),11.,ink());}if let Some(id)=crate::mythic_forge::item_effect(p,&it.id){text(c,detail,format!("{} · {}/5",crate::mythic_forge::name(content,id),crate::mythic_forge::count(p,id)),11.,Color::srgb(0.35,0.12,0.5));}'
+s=replace(s,old,'if is_forge{forge_properties(c,detail,server,p,content,it);}else{'+old+'}')
+s=replace(s,'if own&&!opts.is_empty(){action(c,body,format!("{name} · {}",crate::forge_economy::label(p,it,name)),Act::EnchantTier(i,tier),true,server);}else{text(c,body,format!("{name} — недоступно"),10.,ink());}', '''let title=if name=="Simple"{"Простой рецепт"}else{"Средний рецепт"};
+ text(c,body,title,11.,ink());
+ text(c,body,crate::forge_economy::label(p,it,name),10.,ink());
+ if own&&!opts.is_empty(){action(c,body,"ПРИМЕНИТЬ",Act::EnchantTier(i,tier),false,server);}else{text(c,body,"Недоступно",10.,ink());}''')
 s=replace(s,'attach(c,detail,row);let img=c.spawn','attach(c,recipes,row);let img=c.spawn')
 # Only the equipment actions move; existing economics and profile state remain intact.
 s=replace(s,'action(c,detail,"Equip",Act::Equip(i),true,server);','action(c,controls,"Equip",Act::Equip(i),false,server);')
@@ -199,20 +208,48 @@ fn shop_items_source_rect()->(f32,f32,f32,f32){
 // to the right scroll and do not change the underlying recipe state.
 // Preserve the original material balances verbatim; this is a
 // presentation adapter, not an economy or recipe calculation.
-fn forge_resource_fields(raw:&str)->Option<[&str;3]>{
- let mut fields=raw.strip_prefix("Materials: ")?.split(" / ");
- let result=[fields.next()?,fields.next()?,fields.next()?];
- if fields.next().is_some()||result.iter().any(|v|v.is_empty()||!v.chars().all(|ch|ch.is_ascii_digit()||ch=='-'||ch==' ')){return None}
- Some(result)
+const FORGE_RESOURCE_ICONS:[&str;3]=["MiscSprites.forge_green","MiscSprites.forge_red","MiscSprites.forge_purple"];
+fn forge_resource_font(value:i64)->f32{
+ (58./value.to_string().chars().count().max(1) as f32).clamp(4.5,11.)
 }
-fn forge_resource_values(c:&mut Commands,p:Entity,raw:impl Into<String>,size:f32,color:Color){
- let raw=raw.into();
- let Some(fields)=forge_resource_fields(&raw)else{text(c,p,raw,size,color);return};
- for (i,value) in fields.iter().enumerate(){
-  let slot=c.spawn((Node{align_items:AlignItems::Center,justify_content:JustifyContent::Center,..rect(i as f32*100./3.,0.,100./3.,100.)},bevy::ui::FocusPolicy::Pass)).id();attach(c,p,slot);
-  let size=(58./value.chars().count().max(1) as f32).clamp(4.5,11.);
-  text(c,slot,*value,size,Color::WHITE);
+fn forge_resource_values(c:&mut Commands,p:Entity,server:&AssetServer,balances:[i64;3]){
+ for (i,(value,art)) in balances.into_iter().zip(FORGE_RESOURCE_ICONS).enumerate(){
+  let slot=c.spawn((Node{flex_direction:FlexDirection::Row,align_items:AlignItems::Center,justify_content:JustifyContent::Center,column_gap:Val::Px(2.),..rect(i as f32*100./3.,0.,100./3.,100.)},bevy::ui::FocusPolicy::Pass)).id();attach(c,p,slot);
+  let icon=c.spawn((Node{width:Val::Px(16.),height:Val::Px(16.),flex_shrink:0.,..default()},ImageNode::new(server.load(format!("original_ui/{art}.png"))),bevy::ui::FocusPolicy::Pass)).id();attach(c,slot,icon);
+  text(c,slot,value.to_string(),forge_resource_font(value),Color::WHITE);
  }
+}
+fn forge_effect_icon(id:&str)->Option<&'static str>{
+ id.starts_with("PERK_ITEM_SPECIAL_BLEEDING_").then_some("Enchantments.EnchantmentBleeding")
+}
+fn forge_effect_row(c:&mut Commands,p:Entity,server:&AssetServer,content:&Content,id:&str,aspect:Option<i64>){
+ let row=c.spawn((Node{width:Val::Percent(100.),flex_direction:FlexDirection::Row,align_items:AlignItems::Center,column_gap:Val::Px(3.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,p,row);
+ if let Some(art)=forge_effect_icon(id){let icon=c.spawn((Node{width:Val::Px(21.),height:Val::Px(21.),flex_shrink:0.,..default()},ImageNode::new(server.load(format!("original_ui/{art}.png"))),bevy::ui::FocusPolicy::Pass)).id();attach(c,row,icon);}
+ let body=c.spawn((Node{flex_direction:FlexDirection::Column,flex_grow:1.,min_width:Val::Px(0.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,row,body);
+ text(c,body,content.tr(id),11.,ink());
+ if let Some(value)=aspect{text(c,body,value.to_string(),13.,ink());}
+}
+fn forge_properties(c:&mut Commands,panel:Entity,server:&AssetServer,p:&Profile,content:&Content,it:&Item){
+ let stored=p.enchantments.get(&it.id).filter(|e|!crate::mythic_forge::is_mythic(e));
+ let mythic=crate::mythic_forge::item_effect(p,&it.id);
+ let mut shown=false;
+ if let Some(id)=stored{
+  // Match the existing runtime default for migrated saves without Aspect.
+  forge_effect_row(c,panel,server,content,id,Some(p.enchantment_aspects.get(&it.id).copied().unwrap_or(1000).max(1)));
+  shown=true;
+ }else{
+  // A native item can have built-in effects without a saved override.
+  // Show their real IDs, without inventing a numeric power.
+  let mut seen=std::collections::BTreeSet::new();
+  for e in crate::enchant::for_item_with_aspect(&it.id,None,None,true){
+   if crate::mythic_forge::is_mythic(&e.id)||!seen.insert(e.id.clone()){continue}
+   forge_effect_row(c,panel,server,content,&e.id,None);shown=true;
+  }
+ }
+ if let Some(id)=mythic{
+  text(c,panel,format!("{} · {}/5",crate::mythic_forge::name(content,id),crate::mythic_forge::count(p,id)),11.,Color::srgb(0.35,0.12,0.5));shown=true;
+ }
+ if !shown{text(c,panel,"Отсутствуют",13.,ink());}
 }
 fn forge_reference_panels(list_x:f32)->([f32;4],[f32;4]){
  let detail_w=19.2;
@@ -232,11 +269,15 @@ mod shop_source_panel_tests{
   assert!(((y+h/2.)*15.36-726.6).abs()<0.001);
   assert!(x>=0.&&y>=0.&&x+w<=100.&&y+h<=100.-235./1536.*100.);
  }
- #[test]fn forge_resource_fields_preserve_real_balances(){
-  assert_eq!(forge_resource_fields("Materials: 997611877 / 999315311 / 1000004103"),Some(["997611877","999315311","1000004103"]));
-  assert_eq!(forge_resource_fields("Materials: 0 / 12 / 3"),Some(["0","12","3"]));
-  assert!(forge_resource_fields("Materials: 1 / 2").is_none());
-  assert!(forge_resource_fields("Materials: 1 / 2 / 3 / 4").is_none());
+ #[test]fn forge_resource_icons_and_numeric_font(){
+  assert_eq!(FORGE_RESOURCE_ICONS,["MiscSprites.forge_green","MiscSprites.forge_red","MiscSprites.forge_purple"]);
+  assert_eq!(forge_resource_font(0),11.);
+  assert!(forge_resource_font(1000004103)<forge_resource_font(10));
+  assert!(forge_resource_font(i64::MAX)>=4.5);
+ }
+ #[test]fn confirmed_bleeding_icon_does_not_replace_other_effects(){
+  assert_eq!(forge_effect_icon("PERK_ITEM_SPECIAL_BLEEDING_WEAPON"),Some("Enchantments.EnchantmentBleeding"));
+  assert_eq!(forge_effect_icon("PERK_ITEM_SPECIAL_TIME_BOMB_WEAPON"),None);
  }
  #[test]fn forge_reference_panels_stay_next_to_right_scroll(){
   let (x,_,w,_)=shop_items_source_rect();
@@ -260,7 +301,7 @@ report["shop_list_source_excerpt"]=list_lines[:60]
 forge_lines=[{"line":i,"source":line.strip()} for i,line in enumerate(s.splitlines(),1)
              if any(k in line.lower() for k in ("recipe","enchant","forge","mythic"))]
 print("RF_FORGE_SOURCE",json.dumps(forge_lines[:65],ensure_ascii=False))
-for rel in ("src/enchant.rs","src/profile.rs"):
+for rel in ("src/enchant.rs","src/profile.rs","src/forge_economy.rs"):
     relevant=[{"line":i,"source":line.strip()[:1800]} for i,line in enumerate(source(rel).splitlines(),1)
               if any(k in line.lower() for k in ("recipe","enchant","forge","material"))]
     print("RF_FORGE_BINDINGS",rel,json.dumps(relevant[:80],ensure_ascii=False))
@@ -274,8 +315,9 @@ report["changes"].append("Shop: original bottom fader spans the usable viewport 
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
 report["changes"].append("Equipment: original reference canvas and panel dimensions, no invented yellow cell background or duplicate name, original star and scroll sprites, separate actions and detail panel, six category graphics if retained.")
 report["forge_reference"]={"screenshot_pixels":[1536,691],"recipe_visible_bounds":[325,123,296,408],"properties_visible_bounds":[615,132,250,389],"item_scroll_visible_bounds":[849,79,380,496],"placement":"estimated from screenshots, centered 2730:1536 canvas; not recovered Animator curves"}
-report["forge_resource_strip"]={"art":forge_strip_art,"rect_percent":[27.5,0,28.8,10.6],"balances":"existing profile values, unchanged","icons":"not yet bound; exact original sprite identities pending","back":"existing Shop navigation action and original dark button skin"}
-report["changes"].append("Forge: top resource balance strip and explicit return-to-shop action, with original imported wood/button artwork.")
+report["forge_resource_strip"]={"art":forge_strip_art,"rect_percent":[27.5,0,28.8,10.6],"balances":"existing profile values, unchanged","icons":["MiscSprites.forge_green","MiscSprites.forge_red","MiscSprites.forge_purple"],"back":"existing Shop navigation action and original dark button skin"}
+report["changes"].append("Forge: typed profile balances with original material icons, saved effect name and Aspect, confirmed bleeding icon, explicit empty state, one return button and separate real recipe price and apply labels.")
+report["unresolved"].append("Other effect icons, exact native power ranges and single selected recipe transition remain pending; inherited effects currently show names without numeric Aspect.")
 report["changes"].append("Forge: same full-width source fader and original item scroll extent as Shop, with screenshot-derived recipe and properties panel placement; existing recipe costs and effects unchanged.")
 report["unresolved"] += ["Original Unity runtime animator and dynamic open state not fully recovered; native placement uses original panel sizes and reference screenshots.","Native service controllers, payment, and exact forge recipe selector/stat bar are not ported in this overlay.","No on-device pixel comparison yet."]
 save("analysis/original_equipment_ui_report.json",report)
