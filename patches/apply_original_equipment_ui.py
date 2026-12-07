@@ -345,10 +345,12 @@ def import_shop_entries():
             if not action.get("Frame","").isdigit():continue
             birth=int(action.get("Frame"))-first
             if not 0<=birth<=end-first:continue
-            if action.tag=="ShakeScreen" and action.get("PauseTime","0")=="0":
-                shakes.append({"birth":birth,"duration":int(action.get("EffectTime","0")),
-                    "amplitude":[float(action.get("AmplitudeX","0")),float(action.get("AmplitudeY","0"))],
-                    "frequency":[float(action.get("FrequencyX","0")),float(action.get("FrequencyY","0"))]})
+            if action.tag=="ShakeScreen" and action.get("PauseTime","0")=="0" and action.find("Conditions") is None:
+                duration=int(action.get("EffectTime","0"))
+                amplitude=[float(action.get("AmplitudeX","0")),float(action.get("AmplitudeY","0"))]
+                frequency=[float(action.get("FrequencyX","0")),float(action.get("FrequencyY","0"))]
+                if duration>0 and all(math.isfinite(v) for v in amplitude+frequency):
+                    shakes.append({"birth":birth,"duration":duration,"amplitude":amplitude,"frequency":frequency})
             if action.tag!="CreatePlayer":continue
             # Explicit, finite child start stages with authored parent Animation
             # alignment. No guessed projectile velocity or combat damage.
@@ -371,8 +373,34 @@ def import_shop_entries():
             for i,raw in enumerate(child_tracks[track]["points"][start-1:last]):
                 parent_i=min(first-1+birth+i,len(root_x)-1)
                 points.append([[p[0]-root_x[parent_i]+float(pos.get("ShiftX","0")),p[1]+float(pos.get("ShiftY","0"))] for p in raw])
+            stages=[{"move":stage,"clip":track,"first":start,"end":last}]
+            if key=="GlaivebowArrow":
+                # Only continue an explicitly authored, finite AnimationEnd
+                # transition in the same parent space. No ballistic guesses.
+                successors=[]
+                for candidate in source_moves.iter("Move"):
+                    if Path(candidate.get("FileName","")).stem.lower()!="glaivebow_super_slash_arrow_middle":continue
+                    conditions=candidate.find("Conditions")
+                    if conditions is None:continue
+                    if not any(c.get("Name")==stage and c.get("Player")=="Me" for c in conditions.iter("CurrentAnimation")):continue
+                    if not any(n.get("Event")=="AnimationEnd" or n.tag=="AnimationEnd" for n in candidate.iter()):continue
+                    p=candidate.find("./Align/Position");q=candidate.find("./Align/Pivot")
+                    if p is None or q is None or p.attrib!=pos.attrib or q.attrib!=pivot.attrib:continue
+                    successors.append(candidate)
+                middle="glaivebow_super_slash_arrow_middle"
+                if len(successors)==1 and middle in child_tracks:
+                    successor=successors[0];raw_frames=child_tracks[middle]["points"]
+                    begin=int(successor.get("FirstFrame","1"));finish=int(successor.get("EndFrame","0")) or len(raw_frames)
+                    if 0<begin<=finish<=len(raw_frames) and successor.get("Loop","0")=="0" and successor.get("Looped","0")=="0":
+                        offset=len(points)
+                        for i,raw in enumerate(raw_frames[begin-1:finish]):
+                            parent_i=min(first-1+birth+offset+i,len(root_x)-1)
+                            points.append([[p[0]-root_x[parent_i]+float(pos.get("ShiftX","0")),p[1]+float(pos.get("ShiftY","0"))] for p in raw])
+                        stages.append({"move":successor.get("Name"),"clip":middle,"first":begin,"end":finish})
+                if len(stages)==1:
+                    rejected.append([family,"Glaivebow flight continuation: finite source transition/alignment not verified"])
             children.append({"model":key,"birth":birth,"points":points,"source_move":stage,
-                             "first":start,"end":last,"source_clip":track})
+                             "first":start,"end":last,"source_clip":track,"stages":stages})
         source_first,source_end=first,end
         if trial:
             # Trim a private alias, not the shared combat clip.
@@ -1020,9 +1048,9 @@ fn shop_child_geometry(spec:&ShopEntrySpec,elapsed:f32,fps:f32,verts:&mut Vec<[f
   }
  }
 }
-// The native kernel is shared in algebra only: these are preview-local
-// offsets. DPI/world scale is not invented here, so leave camera shake
-// inactive until the actual shop display metrics can be supplied.
+// Original decay kernel in preview-local coordinates. The renderer uses
+// the independent fitting transform; the native Unity display factors are
+// still unverified. Never write shake offsets back into the idle pose.
 fn shop_shake_source(shake:&ShopShake,elapsed_ticks:f32,amplitude_factor:f32,frequency_factor:f32,world_factor:f32)->Vec2{
  let duration=shake.duration as f32;
  if elapsed_ticks<0.||elapsed_ticks>=duration||duration<=0.{return Vec2::ZERO;}
@@ -1030,10 +1058,17 @@ fn shop_shake_source(shake:&ShopShake,elapsed_ticks:f32,amplitude_factor:f32,fre
   ((duration-elapsed_ticks)*(amplitude_factor*shake.amplitude[i])*(elapsed_ticks*frequency_factor*shake.frequency[i]).sin()/duration)*world_factor
  }))
 }
+fn shop_preview_shake(spec:&ShopEntrySpec,seconds:f32,fps:f32,scale:f32)->Vec2{
+ if !seconds.is_finite()||!fps.is_finite()||fps<=0.||!scale.is_finite(){return Vec2::ZERO;}
+ // 60 Hz port-side clock; unit native factors until original shop metrics are recovered.
+ spec.shakes.iter().map(|s|shop_shake_source(s,(seconds-s.birth as f32/fps)*60.,1.,1.,scale))
+  .filter(|v|v.is_finite()).fold(Vec2::ZERO,|a,b|a+b)
+}
 fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){''')
 preview_source=replace(preview_source,'spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max)',r'''
  let effect_end=spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max);
- spec.children.iter().map(|c|(c.birth+c.points.len()) as f32/clip.fps).fold(effect_end,f32::max)''')
+ let child_end=spec.children.iter().map(|c|(c.birth+c.points.len()) as f32/clip.fps).fold(effect_end,f32::max);
+ spec.shakes.iter().map(|s|s.birth as f32/clip.fps+s.duration as f32/60.).fold(child_end,f32::max)''')
 preview_source=replace(preview_source,' if verts.is_empty(){verts=vec![[0.,0.,0.];3];}',r'''
  if is_try{
   if let Some(spec)=fit.trial{
@@ -1069,6 +1104,62 @@ preview_source+=r'''
    }
   }
   eprintln!("RF_SHOP_CHILD_COUNT {count}");
+ }
+}
+'''
+# Keep shake out of persistent fitting state and apply one identical offset
+# to every rendered layer in the private preview, including sprite effects.
+preview_source=replace(preview_source,' let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);',r'''
+ let preview_shake=if is_try&&fit.selection.screen==Screen::Shop{
+  fit.trial.and_then(|spec|lib.db.clips.get(&spec.clip).map(|clip|shop_preview_shake(spec,elapsed,clip.fps,display_fit.scale.x))).unwrap_or(Vec2::ZERO)
+ }else{Vec2::ZERO};
+ let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);''')
+preview_source=replace(preview_source,'*t=display_fit;if let Some(mesh)', '*t=display_fit;t.translation+=preview_shake.extend(0.);if let Some(mesh)')
+preview_source=replace(preview_source,' for (i,mut sprite,mut t,mut visible) in &mut fx{if let Some((sp,tr))=draws.get(i.0){',r'''
+ for (_,tr) in &mut draws{tr.translation+=preview_shake.extend(0.);}
+ for (i,mut sprite,mut t,mut visible) in &mut fx{if let Some((sp,tr))=draws.get(i.0){''')
+preview_source=replace(preview_source,'preview.fitting=fitting(&lib,selected);preview.intro_elapsed=', 'preview.trial_cursor=None;preview.weapon_flex=Default::default();preview.fitting=fitting(&lib,selected);preview.intro_elapsed=')
+preview_source+=r'''
+#[cfg(test)]mod shop_demo_lifecycle_tests{
+ use super::*;
+ #[test]fn shake_is_local_finite_and_returns_to_rest(){
+  let s=ShopShake{birth:3,duration:12,amplitude:[4.,2.],frequency:[0.5,0.25]};
+  let spec=ShopEntrySpec{clip:String::new(),first_frame:1,end_frame:10,try_on_end:true,sounds:vec![],effects:vec![],children:vec![],shakes:vec![s]};
+  assert_eq!(shop_preview_shake(&spec,0.,30.,1.),Vec2::ZERO);
+  let at=4./30.;
+  let a=shop_preview_shake(&spec,at,30.,1.);
+  assert!(a.is_finite()&&a.length()>0.);
+  assert!((shop_preview_shake(&spec,at,30.,2.)-a*2.).length()<0.001);
+  assert_eq!(shop_preview_shake(&spec,1.,30.,1.),Vec2::ZERO);
+  assert_eq!(shop_preview_shake(&spec,f32::NAN,30.,1.),Vec2::ZERO);
+ }
+ #[test]fn imported_demonstrations_sample_all_frames_and_visual_tails(){
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  equipment::add_clips(&mut db);
+  let mut checked=0;
+  for (key,spec) in shop_entry_specs(){
+   let clip=&db.clips[&spec.clip];
+   let window=FrameWindow{first:spec.first_frame-1,end:spec.end_frame};
+   assert!(window.valid(clip)&&clip.fps.is_finite()&&clip.fps>0.,"{key}");
+   let duration=window.duration(clip);
+   let end=shop_effect_end(spec,clip,duration);
+   assert!(end.is_finite()&&end>=duration,"{key}");
+   for i in 0..(window.end-window.first){
+    let frame=sample_window(clip,i as f32/clip.fps,window,false);
+    assert!(frame.points.iter().flatten().all(|v|v.is_finite()),"{key} frame {i}");
+   }
+   for child in &spec.children{
+    assert!(!child.points.is_empty(),"{key}");
+    for i in 0..child.points.len(){
+     let t=(child.birth as f32+i as f32+0.5)/clip.fps;
+     assert!(shop_child_frame(child,t,clip.fps).is_some(),"{key} child {i}");
+    }
+   }
+   assert_eq!(shop_preview_shake(spec,end+1.,clip.fps,1.),Vec2::ZERO);
+   checked+=1;
+  }
+  assert!(checked>0,"no original shop demonstrations imported");
+  eprintln!("RF_SHOP_DEMOS_CHECKED {checked}");
  }
 }
 '''
@@ -1424,7 +1515,8 @@ report["changes"].append("Shop: original bottom fader spans the usable viewport 
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
 report["changes"].append("Shop preview: body-only idle framing, fixed feet anchor, existing finite trial action on silhouette tap. Home, Inventory and Fight framing unchanged.")
 report["changes"].append("Shop child playback: import source four-node tracks and child geometry; render finite Shogun and Glaivebow start stages with reconstructed parent Animation alignment; retain ShakeScreen parameters and kernel tests.")
-report["unresolved"].append("Child parent-alignment parity, arrow flight, projectile child graph, FireBatonsFlame and shop display scale for live shake remain unresolved. No gameplay damage or guessed velocity.")
+report["changes"].append("Shop demo: preview-local ShakeScreen decay applied to mesh and sprite layers, finite shake tails and reset of cue/flex state on selection. Glaivebow middle phase is imported only for an explicitly verified finite source successor in the same parent space; all other paths remain unresolved.")
+report["unresolved"].append("Native shop shake display factors/clock, exact child parent alignment, unsupported projectile graph and FireBatonsFlame still require original/device verification. See shop_entry_clips.unresolved for rejected arrow continuation. No guessed ballistic velocity or gameplay damage.")
 report["changes"].append("Shop VFX: source atlas sequences at authored frame/start/end, named node anchors, scale, rate, bounded loops and StopEffect; finite visual tails before returning to idle.")
 report["unresolved"].append("Source child-player creation, conditional Hit effects, shake, entry-only effects, native attachment rotation/size and shaders are not verified; visual playback uses the existing atlas renderer.")
 report["changes"].append("Shop TryOn: original weapon demo aliases bounded by authored frame ranges and finite AnimationEnd; dispatch named source sounds once across skipped render frames.")
