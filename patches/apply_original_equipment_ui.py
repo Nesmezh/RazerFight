@@ -302,7 +302,20 @@ def import_shop_entries():
         # Preserve simple source effects only, with exact atlas identity and
         # named skeleton anchors. Never dispatch Hit without a target.
         for effect in action_rows:
-            if effect.tag!="Effect" or effect.find("Conditions") is not None:continue
+            if effect.tag!="Effect":continue
+            condition=effect.find("Conditions")
+            # A single positive weapon subtype condition is known from
+            # the already matched shop family. Never evaluate Hit or a
+            # general combat condition in the fitting room.
+            if condition is not None:
+                rows_condition=list(condition)
+                expected_family=family.removeprefix("trial:")
+                if condition.attrib or len(rows_condition)!=1:continue
+                item_condition=rows_condition[0]
+                if item_condition.tag!="Item" or list(item_condition) or item_condition.attrib!={"Type":"Weapon","SubType":expected_family}:continue
+                locks=rows[0].find("Locks")
+                if locks is None or not any(i.attrib==item_condition.attrib for i in locks.iter("Item")):continue
+            effect_parts=[x for x in effect if x.tag!="Conditions"]
             sequence=effect.get("Sequence","");event=effect.get("Event","")
             if sequence not in atlas or event not in ("","AnimationStart","AnimationEnd"):continue
             if event=="AnimationStart":birth=0
@@ -311,11 +324,11 @@ def import_shop_entries():
             else:continue
             if not 0<=birth<=end-first+1:continue
             anchor=effect.find("Position");attach=effect.find("Attach")
-            if anchor is not None and attach is None and len(effect)==1 and anchor.get("Player")=="Me" and anchor.get("Object")=="Nodes" and anchor.get("Part") in nodes:
+            if anchor is not None and attach is None and len(effect_parts)==1 and anchor.get("Player")=="Me" and anchor.get("Object")=="Nodes" and anchor.get("Part") in nodes:
                 root=nodes[anchor.get("Part")];tip=None;follow=anchor.get("Follow","0")=="1"
                 shift=[float(anchor.get("ShiftX","0")),float(anchor.get("ShiftY","0"))]
                 angle=0.
-            elif attach is not None and anchor is None and len(effect)==1 and attach.get("Player")=="Me" and attach.get("RootPoint") in nodes and attach.get("AttachPoint") in nodes and attach.get("OffsetVector","0;0")=="0;0":
+            elif attach is not None and anchor is None and len(effect_parts)==1 and attach.get("Player")=="Me" and attach.get("RootPoint") in nodes and attach.get("AttachPoint") in nodes and attach.get("OffsetVector","0;0")=="0;0":
                 root=nodes[attach.get("RootPoint")];tip=nodes[attach.get("AttachPoint")];follow=True;shift=[0.,0.]
                 angle=float(attach.get("StartRotAngle","0"))
             else:continue
@@ -423,6 +436,23 @@ def import_shop_entries():
     save("assets/equipment/motion_index.json",idx)
     save("assets/data/shop_entry_ranges.json",specs)
     save("assets/data/shop_entry_depth.json",depth)
+    # Retain exact XML of the remaining child paths from the original
+    # source package for the next source-bound integration. This is audit
+    # output only: no synthetic child motion or hit dispatch.
+    child_audit={}
+    for name in ("FireBatonsFlame","RifleShot","GlaivebowArrow"):
+        candidates=[]
+        for m in source_moves.iter("Move"):
+            locks=m.find("Locks")
+            related=name in m.get("Name","") or (locks is not None and any(i.get("Name")==name for i in locks.iter("Item")))
+            if not related:continue
+            clip_name=Path(m.get("FileName","")).stem.lower()
+            candidates.append({"name":m.get("Name"),"clip":clip_name,"catalog":clip_name in available,
+                               "xml":ET.tostring(m,encoding="unicode")})
+        child_audit[name]=candidates
+    save("assets/data/shop_child_source_audit.json",child_audit)
+    report["shop_child_source_audit"]={k:len(v) for k,v in child_audit.items()}
+    print("RF_SHOP_CHILD_SOURCE",json.dumps(child_audit,ensure_ascii=True))
     report["shop_entry_clips"]={"imported":specs,"unique_clips":len(written),"unresolved":rejected}
     print("RF_SHOP_ENTRIES",json.dumps(report["shop_entry_clips"],ensure_ascii=True))
 import_shop_entries()
@@ -1118,7 +1148,9 @@ preview_source=replace(preview_source,'*t=display_fit;if let Some(mesh)', '*t=di
 preview_source=replace(preview_source,' for (i,mut sprite,mut t,mut visible) in &mut fx{if let Some((sp,tr))=draws.get(i.0){',r'''
  for (_,tr) in &mut draws{tr.translation+=preview_shake.extend(0.);}
  for (i,mut sprite,mut t,mut visible) in &mut fx{if let Some((sp,tr))=draws.get(i.0){''')
-preview_source=replace(preview_source,'preview.fitting=fitting(&lib,selected);preview.intro_elapsed=', 'preview.trial_cursor=None;preview.weapon_flex=Default::default();preview.fitting=fitting(&lib,selected);preview.intro_elapsed=')
+# Preserve the complete fitting assignment anchor used by the downstream
+# autumn Home camera overlay. Reset only after that assignment.
+preview_source=replace(preview_source,'preview.intro_elapsed=preview.fitting.as_ref().and_then(|f|f.intro).map(|_|0.);', 'preview.intro_elapsed=preview.fitting.as_ref().and_then(|f|f.intro).map(|_|0.);preview.trial_cursor=None;preview.weapon_flex=Default::default();')
 preview_source+=r'''
 #[cfg(test)]mod shop_demo_lifecycle_tests{
  use super::*;
@@ -1160,6 +1192,71 @@ preview_source+=r'''
   }
   assert!(checked>0,"no original shop demonstrations imported");
   eprintln!("RF_SHOP_DEMOS_CHECKED {checked}");
+ }
+}
+'''
+# Use the same authored event pipeline for equipment entry and TryOn.
+# The independent Home/fight controllers are not touched.
+preview_source=replace(preview_source,'fn shop_preview_shake(spec:&ShopEntrySpec,',r'''
+fn shop_intro_spec(fit:&Fitting)->Option<&'static ShopEntrySpec>{
+ let (name,_)=fit.intro?;
+ let key=shop_entry_key(fit.selection.shop_kind.as_deref(),equipment::family(&fit.actor))?;
+ shop_entry_specs().get(key).filter(|s|s.clip.as_str()==name)
+}
+fn shop_preview_shake(spec:&ShopEntrySpec,''')
+preview_source=replace(preview_source,'let intro_duration=fit.intro.and_then(|(name,w)|lib.db.clips.get(name).map(|c|w.duration(c))).unwrap_or(0.);',r'''
+ let intro_duration=fit.intro.and_then(|(name,w)|lib.db.clips.get(name).map(|c|{
+  let duration=w.duration(c);
+  shop_intro_spec(fit).map(|spec|shop_effect_end(spec,c,duration)).unwrap_or(duration)
+ })).unwrap_or(0.);''')
+preview_source=replace(preview_source,' else if let Some(mut elapsed)=preview.intro_elapsed{',r'''
+ else if let Some(mut elapsed)=preview.intro_elapsed{
+  if let Some(spec)=shop_intro_spec(fit){
+   if let Some(clip)=lib.db.clips.get(&spec.clip){
+    shop_play_cues(&mut commands,&server,&fit.actor,spec,&mut preview.trial_cursor,elapsed+delta,clip.fps,p.sound);
+   }
+  }''')
+preview_source=replace(preview_source,r''' let preview_shake=if is_try&&fit.selection.screen==Screen::Shop{
+  fit.trial.and_then(|spec|lib.db.clips.get(&spec.clip).map(|clip|shop_preview_shake(spec,elapsed,clip.fps,display_fit.scale.x))).unwrap_or(Vec2::ZERO)
+ }else{Vec2::ZERO};''',r''' let authored=if fit.selection.screen!=Screen::Shop{None}else if is_try{
+  fit.trial.and_then(|spec|lib.db.clips.get(&spec.clip).map(|clip|(spec,clip,shop_trial_window(fit,clip),elapsed)))
+ }else{
+  preview.intro_elapsed.and_then(|t|fit.intro.and_then(|(name,w)|shop_intro_spec(fit).and_then(|spec|lib.db.clips.get(name).map(|clip|(spec,clip,w,t)))))
+ };
+ let preview_shake=authored.map(|(spec,clip,_,t)|shop_preview_shake(spec,t,clip.fps,display_fit.scale.x)).unwrap_or(Vec2::ZERO);''')
+preview_source=replace(preview_source,r''' if is_try{
+  if let Some(spec)=fit.trial{
+   if let Some(clip)=lib.db.clips.get(&spec.clip){shop_child_geometry(spec,elapsed,clip.fps,&mut verts);}
+  }
+ }''',r''' if let Some((spec,clip,_,t))=authored{
+  shop_child_geometry(spec,t,clip.fps,&mut verts);
+ }''')
+preview_source=replace(preview_source,' if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)', ' let mut draws=if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)')
+preview_source=replace(preview_source,'let mut draws=match fit.selection.action{','match fit.selection.action{')
+preview_source=replace(preview_source,'visual,shop_visual,clip)).unwrap_or_default(),_=>vec![]};','visual,shop_visual,clip)).unwrap_or_default(),_=>vec![]}}else{Vec::new()};')
+preview_source=replace(preview_source,r''' if let Some(spec)=fit.trial{
+  draws.extend(shop_effect_draws(&server,spec,clip,shop_trial_window(fit,clip),elapsed,&frame,&display_fit));
+ }''',r''' if let Some((spec,clip,w,t))=authored{
+  draws.extend(shop_effect_draws(&server,spec,clip,w,t,&frame,&display_fit));
+ }''')
+preview_source=replace(preview_source,'*sprite=sp.clone();*t=*tr;*visible=Visibility::Visible;}}}', '*sprite=sp.clone();*t=*tr;*visible=Visibility::Visible;}}')
+preview_source+=r'''
+#[cfg(test)]mod shop_entry_event_regressions{
+ use super::*;
+ #[test]fn entry_and_trial_events_are_separate_and_finite(){
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  equipment::add_clips(&mut db);
+  let entries=shop_entry_specs();
+  let armor=&entries["Armor"];
+  assert!(armor.sounds.iter().any(|cue|cue.frame==0&&cue.name=="snd_armor"));
+  let lynx=&entries["Lynx"];
+  assert!(!lynx.shakes.is_empty()&&!lynx.effects.is_empty());
+  let clip=&db.clips[&lynx.clip];
+  let w=FrameWindow{first:lynx.first_frame-1,end:lynx.end_frame};
+  let end=shop_effect_end(lynx,clip,w.duration(clip));
+  assert!(end.is_finite()&&end>=w.duration(clip));
+  assert_eq!(shop_preview_shake(lynx,end+1.,clip.fps,1.),Vec2::ZERO);
+  assert!(entries["trial:FireBatons"].effects.iter().any(|e|e.sequence=="mgc_effect_fire_tonfa_flamethrower"));
  }
 }
 '''
@@ -1518,7 +1615,8 @@ report["changes"].append("Shop child playback: import source four-node tracks an
 report["changes"].append("Shop demo: preview-local ShakeScreen decay applied to mesh and sprite layers, finite shake tails and reset of cue/flex state on selection. Glaivebow middle phase is imported only for an explicitly verified finite source successor in the same parent space; all other paths remain unresolved.")
 report["unresolved"].append("Native shop shake display factors/clock, exact child parent alignment, unsupported projectile graph and FireBatonsFlame still require original/device verification. See shop_entry_clips.unresolved for rejected arrow continuation. No guessed ballistic velocity or gameplay damage.")
 report["changes"].append("Shop VFX: source atlas sequences at authored frame/start/end, named node anchors, scale, rate, bounded loops and StopEffect; finite visual tails before returning to idle.")
-report["unresolved"].append("Source child-player creation, conditional Hit effects, shake, entry-only effects, native attachment rotation/size and shaders are not verified; visual playback uses the existing atlas renderer.")
+report["changes"].append("Shop entry: shared original effect, sound, child and shake playback with isolated entry/trial lifetimes; simple exact matching weapon subtype conditions accepted. Preserved downstream Home overlay anchor. Source XML audit for remaining projectile producers.")
+report["unresolved"].append("Native attachment rotation/size, shaders, conditional Hit effects and unsupported child-player dispatch are not verified. FireBatonsFlame and RifleShot remain audit-only; native device playback and entry/try-on event timing require CI and device confirmation.")
 report["changes"].append("Shop TryOn: original weapon demo aliases bounded by authored frame ranges and finite AnimationEnd; dispatch named source sounds once across skipped render frames.")
 report["unresolved"].append("Shop TryOn effect, child-player, conditional/random/looped sound and exact original event dispatcher remain deferred; no damage or gameplay side effects are simulated.")
 report["changes"].append("Shop flexible weapons: independent source-model constraint solver at 60 Hz, interpolated output and original depth samples; no combat reactions.")
