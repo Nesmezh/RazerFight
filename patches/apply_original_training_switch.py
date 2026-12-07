@@ -7992,7 +7992,7 @@ fn shared_physical_attack_binding(c:&Controls,a:&Actor,lib:&Library,dash:bool)->
  // melee edge to replace its step lock; never override a Physical state.
  // The dash itself and every other action retain their native locks.
  if physics::source_live_local_animation(a).is_some_and(|s|s.tags.contains(&"Physical")||
-   (!post_dash_step&&(s.uninterrupt||(s.semi_uninterrupt&&!(dash&&physics::horizontal_dash_early_melee_tail(a)))))){return None}
+   (!post_dash_step&&(s.uninterrupt||(s.semi_uninterrupt&&!(dash&&physics::horizontal_dash_melee_finish_window(a)))))){return None}
  let mut presses=c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12));
  let mut event=&presses.next()?.edge;
  if event.kind!=KeyEventKind::Pressed||!matches!(event.key,9|10){return None}
@@ -8347,7 +8347,7 @@ fn source_dash_attack_ready(a:&Actor)->bool{
  source_horizontal_followup(a.anim.action)&&!source_movement_state_blocked(a)&&
  (a.anim.action.horizontal_dash_name().is_none()||physics::horizontal_dash_melee_finish_window(a))&&
  physics::source_live_local_animation(a).is_some_and(|s|!s.uninterrupt&&!s.tags.contains(&"Physical")&&
-  (!s.semi_uninterrupt||physics::horizontal_dash_early_melee_tail(a)))
+  (!s.semi_uninterrupt||a.anim.action.horizontal_dash_name().is_some()&&physics::horizontal_dash_melee_finish_window(a)))
 }
 fn source_movement_state_blocked(a:&Actor)->bool{
  use crate::original_mod_namespace as mods;
@@ -8478,6 +8478,46 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     assert!(completed.is_some(),"dash completion");
     if let Some(first)=first_ready{assert!(completed.unwrap()-first<=physics::configured_dash_attack_ticks(),"attack cut the dash too early");}
     println!("RF_DASH_CANCEL_WINDOW {dash:?} facing={facing} first_ready={first_ready:?} completed={completed:?} relaxed_ticks={relaxed}");
+   }
+  }
+ }
+ #[test]fn editable_dash_ticks_change_real_attack_admission(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   for dash in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards]{
+    let mut a=Actor::new(0.,facing,Weapon::Fists);
+    for _ in 0..3{animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);}
+    a.anim.set(dash);a.anim.begin_source(crate::combat_timing::window(&a,&lib).unwrap());
+    let mut first=[None;3];let mut actual=false;
+    for tick in 0..180{
+     if physics::discrete_movement_end_ready(&a)||a.anim.action!=dash{break}
+     for (i,ticks) in [0,13,30].into_iter().enumerate(){
+      if first[i].is_none()&&physics::with_test_dash_attack_ticks(ticks,||source_dash_attack_ready(&a)){first[i]=Some(tick);}
+     }
+     if !actual&&first[2].is_some()&&first[1].is_none(){
+      let attempt=|ticks|{
+       physics::with_test_dash_attack_ticks(ticks,||{
+        let mut actor=a.clone();let mut c=Controls::default();
+        let edge=c.stick_history.press_event(9).unwrap();c.native_advanced_events.push(edge);
+        let desired=player_control_gameplay(&mut c,&actor,None,&lib);
+        let selected=c.native_selected_ordinary_attack==Some(desired);
+        let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
+        animate_player_with_movement_ack(&mut c,&mut actor,desired,&lib,None,selected,entry);
+        actor.anim.action.attack()
+       })
+      };
+      assert!(!attempt(0),"zero ticks must reject premature entry");
+      actual=attempt(30);
+     }
+     animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    }
+    assert!(first[0].is_none(),"zero window cannot admit early strike");
+    assert!(first[2].is_some()&&first[1].is_some()&&first[2]<first[1],"30 ticks must admit earlier than 13: {dash:?} {facing} {first:?}");
+    assert!(actual,"large configured window must start an actual attack: {dash:?} {facing}");
+    println!("RF_DASH_FILE_EFFECT {dash:?} facing={facing} first_0_13_30={first:?}");
    }
   }
  }
@@ -13017,6 +13057,7 @@ def lib(s):
  return rep(s,"        .run();","""        .add_systems(Update, original_dojo::update_training_toggle.after(menu_preview::render_home_bag))
         .add_systems(Update, original_dojo::render_home_projectiles.after(menu_preview::render).before(original_dojo::fit))
         .add_systems(bevy::prelude::Startup, crate::physics::init_dash_file_settings)
+        .add_systems(Update, crate::physics::reload_dash_file_settings)
         .run();""")
 def vfx(s):
  s=rep(s,''' let [x,y,r,b]=*s.frames.get(i)?;let rect=Rect::new(x,y,r,b);let wh=rect.size();if wh.min_element()<=0.{return None}
@@ -14255,10 +14296,12 @@ pub(crate) fn horizontal_dash_handoff(a:&Actor)->bool{
   m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100)))||
  (a.motion.post_dash_step_ticks>0&&a.motion.sampled_action==Some(Move::Idle)&&state_clip_same(a,a.clip()))
 }
-// File-only dash tuning. A setting is sampled once at startup, never in the 60 Hz hot path.
+// File-only dash tuning. Read on startup and at most once per second outside fixed physics.
 const DASH_DEFAULT_TICKS:u32=13;
 const DASH_MAX_TICKS:u32=30;
-static DASH_ATTACK_TICKS:std::sync::OnceLock<u32>=std::sync::OnceLock::new();
+static DASH_ATTACK_TICKS:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(DASH_DEFAULT_TICKS);
+#[cfg(target_os="android")]
+static DASH_SETTINGS_PATH:std::sync::OnceLock<std::path::PathBuf>=std::sync::OnceLock::new();
 fn dash_file_ticks(text:&str)->Option<u32>{
  let value:serde_json::Value=serde_json::from_str(text).ok()?;
  let ticks=value.get("dash_attack_window_ticks")?.as_u64()?;
@@ -14288,29 +14331,79 @@ fn dash_external_settings_path()->Option<std::path::PathBuf>{
  if env.exception_check().unwrap_or(false){let _=env.exception_clear();return None}
  result.ok().flatten()
 }
-#[cfg(target_os="android")]
-fn dash_read_or_create(path:&std::path::Path)->u32{
+#[cfg(any(target_os="android",test))]
+fn dash_read_or_create(path:&std::path::Path)->(u32,&'static str){
  use std::io::Write;
  match std::fs::read_to_string(path){
-  Ok(text)=>dash_file_ticks(&text).unwrap_or(DASH_DEFAULT_TICKS),
+  Ok(text)=>match dash_file_ticks(&text){Some(ticks)=>(ticks,"ok"),None=>(DASH_DEFAULT_TICKS,"invalid_json_or_ticks")},
   Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{
    if let Ok(mut file)=std::fs::OpenOptions::new().write(true).create_new(true).open(path){
-    let _=writeln!(file,"{}",serde_json::json!({"dash_attack_window_ticks":DASH_DEFAULT_TICKS}));
+    if writeln!(file,"{}",serde_json::json!({"dash_attack_window_ticks":DASH_DEFAULT_TICKS})).is_ok(){
+     return (DASH_DEFAULT_TICKS,"created");
+    }
    }
-   DASH_DEFAULT_TICKS
+   (DASH_DEFAULT_TICKS,"create_failed")
   }
-  Err(_)=>DASH_DEFAULT_TICKS
+  Err(_)=>(DASH_DEFAULT_TICKS,"read_failed")
+ }
+}
+#[cfg(target_os="android")]
+fn dash_apply_file(path:&std::path::Path){
+ let (ticks,status)=dash_read_or_create(path);
+ DASH_ATTACK_TICKS.store(ticks,std::sync::atomic::Ordering::Relaxed);
+ let report=serde_json::json!({"applied_ticks":ticks,"status":status,"settings_path":path.to_string_lossy(),"physics_hz":60}).to_string();
+ let report_path=path.with_file_name("dash_settings_applied.json");
+ if std::fs::read_to_string(&report_path).ok().as_deref()!=Some(report.as_str()){
+  let _=std::fs::write(&report_path,report);
  }
 }
 pub(crate) fn init_dash_file_settings(){
  #[cfg(target_os="android")]
- let ticks=dash_external_settings_path().as_deref().map(dash_read_or_create).unwrap_or(DASH_DEFAULT_TICKS);
+ if let Some(path)=dash_external_settings_path(){
+  let _=DASH_SETTINGS_PATH.set(path);
+  if let Some(path)=DASH_SETTINGS_PATH.get(){dash_apply_file(path);}
+ }
+}
+pub(crate) fn reload_dash_file_settings(mut last:bevy::prelude::Local<Option<std::time::Instant>>){
+ #[cfg(target_os="android")]
+ {
+  let now=std::time::Instant::now();
+  if last.as_ref().is_some_and(|t|now.saturating_duration_since(*t)<std::time::Duration::from_secs(1)){return}
+  *last=Some(now);
+  if let Some(path)=DASH_SETTINGS_PATH.get(){dash_apply_file(path);}
+ }
  #[cfg(not(target_os="android"))]
- let ticks=DASH_DEFAULT_TICKS;
- let _=DASH_ATTACK_TICKS.set(ticks);
+ {let _=&mut last;}
+}
+#[cfg(test)]
+std::thread_local!{static DASH_TEST_TICKS:std::cell::Cell<Option<u32>>=const{std::cell::Cell::new(None)};}
+#[cfg(test)]
+pub(crate) fn with_test_dash_attack_ticks<T>(ticks:u32,f:impl FnOnce()->T)->T{
+ struct Restore(Option<u32>);
+ impl Drop for Restore{fn drop(&mut self){DASH_TEST_TICKS.with(|v|v.set(self.0));}}
+ let _restore=Restore(DASH_TEST_TICKS.with(|v|v.replace(Some(ticks))));
+ f()
 }
 pub(crate) fn configured_dash_attack_ticks()->u32{
- DASH_ATTACK_TICKS.get().copied().unwrap_or(DASH_DEFAULT_TICKS)
+ #[cfg(test)]
+ if let Some(ticks)=DASH_TEST_TICKS.with(|v|v.get()){return ticks}
+ DASH_ATTACK_TICKS.load(std::sync::atomic::Ordering::Relaxed)
+}
+#[cfg(test)]
+#[test]
+fn dash_file_real_edits_are_read(){
+ let unique=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+ let dir=std::env::temp_dir().join(format!("rf-dash-config-{}-{unique}",std::process::id()));
+ std::fs::create_dir(&dir).unwrap();
+ let path=dir.join("dash_settings.json");
+ assert_eq!(dash_read_or_create(&path),(13,"created"));
+ for ticks in [0,5,13,30]{
+  std::fs::write(&path,serde_json::json!({"dash_attack_window_ticks":ticks}).to_string()).unwrap();
+  assert_eq!(dash_read_or_create(&path),(ticks,"ok"));
+ }
+ std::fs::write(&path,"broken").unwrap();
+ assert_eq!(dash_read_or_create(&path),(13,"invalid_json_or_ticks"));
+ std::fs::remove_dir_all(dir).unwrap();
 }
 #[cfg(test)]
 #[test]
@@ -14329,7 +14422,8 @@ fn dash_file_window_ticks_and_invalid_values(){
 /// movement ends. Look ahead on a COPY of the real source clock; never
 /// advance the live animation or rely on elapsed wall time.
 pub(crate) fn horizontal_dash_melee_finish_window(a:&Actor)->bool{
- horizontal_dash_finish_window(a,configured_dash_attack_ticks())
+ let ticks=configured_dash_attack_ticks();
+ ticks>0&&horizontal_dash_finish_window(a,ticks)
 }
 /// A repeat can skip only the final two simulation ticks, and only when
 /// the consumed pose independently permits movement.
