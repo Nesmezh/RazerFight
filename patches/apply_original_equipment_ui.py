@@ -236,7 +236,7 @@ def import_shop_entries():
         except (ValueError,AssertionError,struct.error) as e:
             rejected.append([k,"invalid child payload: "+str(e)])
     # Geometry is imported from the original child XML, not a held weapon.
-    child_models={}
+    child_models={};missile_nodes={}
     sys.path.insert(0,str(R/"tools"))
     try:
         from import_equipment import geometry as convert_geometry
@@ -250,6 +250,7 @@ def import_shop_entries():
             for node in list(base.find("Nodes")):
                 if node.get("Type")!="Node":base.find("Nodes").remove(node)
             if len(base.find("Nodes"))!=4:continue
+            if key=="GlaivebowArrow":missile_nodes={n.tag:i for i,n in enumerate(base.find("Nodes"))}
             g=convert_geometry(p.read_bytes(),base)
             if len(g["triangles"])+len(g["capsules"])!=g["total"] or not g["total"]:continue
             if any(j>=4 for vertex in g["vertices"] for j,w in vertex):continue
@@ -263,6 +264,55 @@ def import_shop_entries():
     skeleton=ET.parse(R/"source_data/equipment/mdl_skeleton.xml").getroot()
     nodes={n.tag:i for i,n in enumerate(skeleton.find("Nodes"))}
     assert len(nodes)==67 and nodes["NPivot"]==18
+    def flight_stage(key,stage,points,track_name):
+        # Original named AnimationEnd transition, default Me scope.
+        # Existing combat port: source Velocity * 0.5 per 60 Hz tick,
+        # therefore one source Velocity unit per imported 30 Hz sample.
+        choices=[]
+        for m in source_moves.iter("Move"):
+            if m.get("Name")!=key+"Middle" or Path(m.get("FileName","")).stem.lower()!=track_name:continue
+            if m.find("./Events/AnimationEnd") is None or m.get("MidFrames")!="2":continue
+            c=m.find("Conditions")
+            if c is None or not any(n.get("Value")==key for n in c.findall("Name")):continue
+            names={n.get("Name") for n in c.iter("CurrentAnimation") if n.get("Player","Me")=="Me" and n.get("Not","0")=="0"}
+            if stage not in names or m.get("Name") not in names:continue
+            a=m.find("Align");v=m.find("Velocity")
+            if a is None or a.attrib!={"Axis":"X|Y|Z"} or v is None or set(v.attrib)!={"X"}:continue
+            p=a.find("Pivot");q=a.find("Position")
+            if p is None or q is None or p.attrib!={"Object":"Nodes","Part":"Ranged-Node2_1"} or q.attrib!={"Player":"Me","Object":"Nodes","Part":"Ranged-Node2_1"}:continue
+            choices.append(m)
+        anchor=missile_nodes.get("Ranged-Node2_1")
+        if len(choices)!=1 or anchor is None or track_name not in child_tracks or not points:return None
+        m=choices[0];raw=child_tracks[track_name]["points"]
+        first=int(m.get("FirstFrame","1"));last=int(m.get("EndFrame","0")) or len(raw)
+        speed=float(m.find("Velocity").get("X"))
+        if not (0<first<=last<=len(raw) and math.isfinite(speed) and speed>0):return None
+        cycle=raw[first-1:last];origin=list(points[-1][anchor]);start=len(points)
+        # Safety bound only; render lifetime is clipped to the actual preview.
+        for i in range(60):
+            j=i%len(cycle)
+            if j==0 and i:origin=list(points[-1][anchor])
+            local=cycle[j];ref=cycle[0][anchor]
+            points.append([[origin[0]+p[0]-ref[0]+speed*(j+1),origin[1]+p[1]-ref[1]] for p in local])
+        return {"move":m.get("Name"),"clip":track_name,"first":first,"end":last,"velocity_x":speed,"flight_start":start},m
+    def child_visuals(m,base_frame,stop_frame):
+        out=[]
+        for e in m.findall("./Actions/Effect"):
+            seq=e.get("Sequence","");p=e.find("Position")
+            if seq not in atlas or e.find("Conditions") is not None or p is None or len(e)!=1:continue
+            if p.get("Player")!="Me" or p.get("Object")!="Nodes" or p.get("Part") not in missile_nodes:continue
+            event=e.get("Event","")
+            if event in ("AnimationStart","AnimationEnd"):birth=base_frame
+            elif not event and e.get("Frame","").isdigit():birth=base_frame+int(e.get("Frame"))-1
+            else:continue
+            if not 0<=birth<stop_frame:continue
+            scale=[float(e.get("ScaleX",e.get("Scale","1"))),float(e.get("ScaleY",e.get("Scale","1")))]
+            shift=[float(p.get("ShiftX","0")),float(p.get("ShiftY","0"))]
+            rate=float(e.get("TimeScale","1"))
+            if rate<=0 or not all(math.isfinite(v) for v in scale+shift+[rate]):continue
+            out.append({"sequence":seq,"birth":birth,"root":missile_nodes[p.get("Part")],"shift":shift,"scale":scale,"rate":rate,
+                        "looped":e.get("Looped","0")=="1","follow":p.get("Follow","0")=="1","background":e.get("OnBackground","0")=="1"})
+        return out
     for family,(move,k) in entries.items():
         rows=[m for m in source_moves.iter("Move") if m.get("Name")==move
               and Path(m.get("FileName","")).stem.lower()==k
@@ -375,6 +425,36 @@ def import_shop_entries():
             # alignment. No guessed projectile velocity or combat damage.
             key=action.get("Name","")
             if not key and any(i.get("Name")=="SkeletonShogunWakidzashi" for i in action.findall("Item")):key="ShogunWakidzashi"
+            if key=="RifleShot" and family=="trial:Rifle":
+                candidates=[m for m in source_moves.iter("Move") if m.get("Name")=="RifleShotStart"
+                    and m.find("./Events/Birth") is not None and m.get("MidFrames")=="2"
+                    and any(n.get("Value")==key for n in m.findall("./Conditions/Name"))]
+                if len(candidates)!=1 or "kunai_fly" not in child_tracks:continue
+                m=candidates[0];a=m.find("Align");p=m.find("./Align/Pivot");q=m.find("./Align/Position")
+                if a is None or a.attrib!={"Axis":"X|Y|Z"} or p is None or q is None:continue
+                if p.attrib!={"Object":"Nodes","Part":"Ranged-Node2_1"} or q.attrib!={"Player":"Parent","Object":"Nodes","Part":"Weapon-Node2_1","ShiftY":"-5"}:continue
+                anchor=missile_nodes.get("Ranged-Node2_1");parent=nodes.get("Weapon-Node2_1")
+                if anchor is None or parent is None:
+                    rejected.append([family,"RifleShot named alignment node unavailable"]);continue
+                raw=child_tracks["kunai_fly"]["points"];start=int(m.get("FirstFrame","1"));last=int(m.get("EndFrame","0"))
+                if not 0<start<=last<=len(raw):continue
+                target=frames[first-1+birth][parent];origin=raw[start-1][anchor]
+                points=[[[target[0]+p[0]-origin[0],target[1]-5+p[1]-origin[1]] for p in row] for row in raw[start-1:last]]
+                flight=flight_stage(key,m.get("Name"),points,"kunai_fly")
+                if flight is None:
+                    rejected.append([family,"RifleShot middle transition not verified"]);continue
+                stage_meta,middle=flight
+                visual=child_visuals(m,stage_meta["flight_start"],len(points))+child_visuals(middle,stage_meta["flight_start"],len(points))
+                if not visual:
+                    rejected.append([family,"RifleShot atlas effects unavailable"]);continue
+                for cue in m.findall("./Actions/Sound"):
+                    if cue.get("Frame","").isdigit() and not list(cue) and not cue.get("Event"):
+                        frame=birth+int(cue.get("Frame"))-start
+                        if 0<=frame<=end-first:sounds.append({"frame":frame,"name":cue.get("Name",""),"voice":cue.get("Voice",""),"volume":float(cue.get("Volume","1"))})
+                children.append({"model":"","birth":birth,"points":points,"source_move":m.get("Name"),"source_clip":"kunai_fly",
+                    "stages":[{"move":m.get("Name"),"clip":"kunai_fly","first":start,"end":last},stage_meta],
+                    "flight_start":stage_meta["flight_start"],"visuals":visual})
+                continue
             stage={"ShogunWakidzashi":"ShogunWakidzashi","GlaivebowArrow":"GlaivebowArrowStart"}.get(key)
             if stage is None or key not in child_models:continue
             choices=[m for m in source_moves.iter("Move") if m.get("Name")==stage
@@ -393,33 +473,15 @@ def import_shop_entries():
                 parent_i=min(first-1+birth+i,len(root_x)-1)
                 points.append([[p[0]-root_x[parent_i]+float(pos.get("ShiftX","0")),p[1]+float(pos.get("ShiftY","0"))] for p in raw])
             stages=[{"move":stage,"clip":track,"first":start,"end":last}]
+            flight_start=None;visuals=[]
             if key=="GlaivebowArrow":
-                # Only continue an explicitly authored, finite AnimationEnd
-                # transition in the same parent space. No ballistic guesses.
-                successors=[]
-                for candidate in source_moves.iter("Move"):
-                    if Path(candidate.get("FileName","")).stem.lower()!="glaivebow_super_slash_arrow_middle":continue
-                    conditions=candidate.find("Conditions")
-                    if conditions is None:continue
-                    if not any(c.get("Name")==stage and c.get("Player")=="Me" for c in conditions.iter("CurrentAnimation")):continue
-                    if not any(n.get("Event")=="AnimationEnd" or n.tag=="AnimationEnd" for n in candidate.iter()):continue
-                    p=candidate.find("./Align/Position");q=candidate.find("./Align/Pivot")
-                    if p is None or q is None or p.attrib!=pos.attrib or q.attrib!=pivot.attrib:continue
-                    successors.append(candidate)
-                middle="glaivebow_super_slash_arrow_middle"
-                if len(successors)==1 and middle in child_tracks:
-                    successor=successors[0];raw_frames=child_tracks[middle]["points"]
-                    begin=int(successor.get("FirstFrame","1"));finish=int(successor.get("EndFrame","0")) or len(raw_frames)
-                    if 0<begin<=finish<=len(raw_frames) and successor.get("Loop","0")=="0" and successor.get("Looped","0")=="0":
-                        offset=len(points)
-                        for i,raw in enumerate(raw_frames[begin-1:finish]):
-                            parent_i=min(first-1+birth+offset+i,len(root_x)-1)
-                            points.append([[p[0]-root_x[parent_i]+float(pos.get("ShiftX","0")),p[1]+float(pos.get("ShiftY","0"))] for p in raw])
-                        stages.append({"move":successor.get("Name"),"clip":middle,"first":begin,"end":finish})
-                if len(stages)==1:
-                    rejected.append([family,"Glaivebow flight continuation: finite source transition/alignment not verified"])
+                flight=flight_stage(key,stage,points,"glaivebow_super_slash_arrow_middle")
+                if flight is not None:
+                    stage_meta,middle=flight;stages.append(stage_meta);flight_start=stage_meta["flight_start"]
+                    visuals=child_visuals(middle,flight_start,len(points))
+                else:rejected.append([family,"Glaivebow middle transition not verified"])
             children.append({"model":key,"birth":birth,"points":points,"source_move":stage,
-                             "first":start,"end":last,"source_clip":track,"stages":stages})
+                             "first":start,"end":last,"source_clip":track,"stages":stages,"flight_start":flight_start,"visuals":visuals})
         source_first,source_end=first,end
         if trial:
             # Trim a private alias, not the shared combat clip.
@@ -450,7 +512,7 @@ def import_shop_entries():
         candidates=[]
         for m in source_moves.iter("Move"):
             locks=m.find("Locks")
-            related=name in m.get("Name","") or (locks is not None and any(i.get("Name")==name for i in locks.iter("Item")))
+            related=name in m.get("Name","") or any(n.get("Value")==name for n in m.findall(".//Conditions//Name")) or (locks is not None and any(i.get("Name")==name for i in locks.iter("Item")))
             if not related:continue
             clip_name=Path(m.get("FileName","")).stem.lower()
             candidates.append({"name":m.get("Name"),"clip":clip_name,"catalog":clip_name in available,
@@ -1011,7 +1073,7 @@ fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){
  let stop=e.stop.map(|f|f as f32/fps).unwrap_or(f32::INFINITY);
  (begin,natural.min(stop))
 }
-fn shop_effect_end(spec:&ShopEntrySpec,clip:&Clip,duration:f32)->f32{
+fn shop_effect_end(spec:&ShopEntrySpec,clip:&Clip,duration:f32,fit:Option<&Transform>)->f32{
  spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max)
 }
 fn shop_effect_anchor(clip:&Clip,window:FrameWindow,birth:i32)->Frame{
@@ -1041,7 +1103,7 @@ fn shop_effect_draws(server:&AssetServer,spec:&ShopEntrySpec,clip:&Clip,window:F
 fn shop_trial(lib:&Library,selection:&Selection,actor:&Actor)->Option<&'static ShopEntrySpec>{''')
 preview_source=replace(preview_source,'let trial_duration=shop_sub.and_then(crate::magic_vfx_controller::shop_duration).map(|t|t.max(duration)).unwrap_or(duration);let pose_offset=',r'''
  let trial_duration=shop_sub.and_then(crate::magic_vfx_controller::shop_duration).map(|t|t.max(duration)).unwrap_or(duration);
- let trial_duration=fit.trial.and_then(|spec|lib.db.clips.get(&spec.clip).map(|clip|shop_effect_end(spec,clip,trial_duration))).unwrap_or(trial_duration);
+ let trial_duration=fit.trial.and_then(|spec|lib.db.clips.get(&spec.clip).map(|clip|shop_effect_end(spec,clip,trial_duration,Some(&fit.fit)))).unwrap_or(trial_duration);
  let pose_offset=''')
 preview_source=replace(preview_source,'let draws=match fit.selection.action{','let mut draws=match fit.selection.action{')
 preview_source=replace(preview_source,' for (i,mut sprite,mut t,mut visible) in &mut fx{if let Some((sp,tr))=draws.get(i.0){',r'''
@@ -1071,7 +1133,8 @@ preview_source+=r'''
 # Child-model playback in the same preview mesh, with no Fight actors.
 preview_source=replace(preview_source,'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>}', 'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>,children:Vec<ShopChild>,shakes:Vec<ShopShake>}')
 preview_source=replace(preview_source,'fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){',r'''
-#[derive(Deserialize)]struct ShopChild{model:String,birth:usize,points:Vec<[[f32;2];4]>}
+#[derive(Deserialize)]struct ShopChild{model:String,birth:usize,points:Vec<[[f32;2];4]>,flight_start:Option<usize>,visuals:Vec<ShopChildVisual>}
+#[derive(Deserialize)]struct ShopChildVisual{sequence:String,birth:usize,root:usize,shift:[f32;2],scale:[f32;2],rate:f32,looped:bool,follow:bool,background:bool}
 #[derive(Deserialize)]struct ShopShake{birth:usize,duration:u32,amplitude:[f32;2],frequency:[f32;2]}
 fn shop_child_models()->&'static BTreeMap<String,equipment::Geometry>{
  static DB:OnceLock<BTreeMap<String,equipment::Geometry>>=OnceLock::new();
@@ -1086,8 +1149,30 @@ fn shop_child_frame(child:&ShopChild,seconds:f32,fps:f32)->Option<Frame>{
  }).to_vec();
  Some(Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points})
 }
-fn shop_child_geometry(spec:&ShopEntrySpec,elapsed:f32,fps:f32,verts:&mut Vec<[f32;3]>){
+fn shop_child_visible_frames(child:&ShopChild,fit:&Transform)->usize{
+ let Some(start)=child.flight_start else{return child.points.len();};
+ // Preview camera: 512x512, fixed vertical 512 units. No imaginary target hit.
+ child.points.iter().enumerate().skip(start).find(|(_,p)|p.iter().all(|q|q[0]*fit.scale.x+fit.translation.x>256.))
+  .map(|(i,_)|i).unwrap_or(child.points.len())
+}
+fn shop_child_draws(server:&AssetServer,spec:&ShopEntrySpec,elapsed:f32,fps:f32,fit:&Transform)->Vec<(Sprite,Transform)>{
+ let mut out=Vec::new();
  for child in &spec.children{
+  let t=elapsed*fps-child.birth as f32;
+  if t<0.||t>=shop_child_visible_frames(child,fit) as f32{continue;}
+  let Some(frame)=shop_child_frame(child,elapsed,fps)else{continue;};
+  for v in &child.visuals{
+   let age=(t-v.birth as f32)/fps;if age<0.{continue;}
+   let root=if v.follow{frame.points.get(v.root).copied()}else{child.points.get(v.birth).and_then(|p|p.get(v.root)).copied()};
+   let Some(root)=root else{continue;};
+   out.extend(crate::vfx::shop_effect_draw(server,&v.sequence,age,Vec2::from_array(root)+Vec2::from_array(v.shift),fit,v.scale,v.rate,v.looped,v.background,0.));
+  }
+ }
+ out
+}
+fn shop_child_geometry(spec:&ShopEntrySpec,elapsed:f32,fps:f32,fit:&Transform,verts:&mut Vec<[f32;3]>){
+ for child in &spec.children{
+  if elapsed*fps>= (child.birth+shop_child_visible_frames(child,fit)) as f32{continue;}
   if let (Some(model),Some(frame))=(shop_child_models().get(&child.model),shop_child_frame(child,elapsed,fps)){
    model.append(&frame,verts);
   }
@@ -1112,20 +1197,25 @@ fn shop_preview_shake(spec:&ShopEntrySpec,seconds:f32,fps:f32,scale:f32)->Vec2{
 fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){''')
 preview_source=replace(preview_source,'spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max)',r'''
  let effect_end=spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max);
- let child_end=spec.children.iter().map(|c|(c.birth+c.points.len()) as f32/clip.fps).fold(effect_end,f32::max);
+ let child_end=spec.children.iter().map(|c|(c.birth+fit.map(|f|shop_child_visible_frames(c,f)).unwrap_or(c.points.len())) as f32/clip.fps).fold(effect_end,f32::max);
  spec.shakes.iter().map(|s|s.birth as f32/clip.fps+s.duration as f32/60.).fold(child_end,f32::max)''')
 preview_source=replace(preview_source,' if verts.is_empty(){verts=vec![[0.,0.,0.];3];}',r'''
  if is_try{
   if let Some(spec)=fit.trial{
-   if let Some(clip)=lib.db.clips.get(&spec.clip){shop_child_geometry(spec,elapsed,clip.fps,&mut verts);}
+   if let Some(clip)=lib.db.clips.get(&spec.clip){shop_child_geometry(spec,elapsed,clip.fps,&display_fit,&mut verts);}
   }
  }
  if verts.is_empty(){verts=vec![[0.,0.,0.];3];}''')
 preview_source+=r'''
 #[cfg(test)]mod shop_child_tests{
  use super::*;
+ #[test]fn preview_flight_exits_at_actual_viewport_edge(){
+  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[200.,0.];4],[[300.,0.];4]],flight_start:Some(1),visuals:vec![]};
+  assert_eq!(shop_child_visible_frames(&c,&Transform::default()),2);
+  assert_eq!(shop_child_visible_frames(&c,&Transform::from_scale(Vec3::splat(2.))),1);
+ }
  #[test]fn four_channel_child_interpolation_and_lifetime(){
-  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[4.,0.];4]]};
+  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[4.,0.];4]],flight_start:None,visuals:vec![]};
   assert!(shop_child_frame(&c,0.,30.).is_none());
   assert_eq!(shop_child_frame(&c,2.5/30.,30.).unwrap().points,vec![[2.,0.];4]);
   assert!(shop_child_frame(&c,4.1/30.,30.).is_none());
@@ -1134,10 +1224,13 @@ preview_source+=r'''
   let mut count=0;
   for spec in shop_entry_specs().values(){
    for child in &spec.children{
-    count+=1;let model=&shop_child_models()[&child.model];
+    count+=1;let model=shop_child_models().get(&child.model);
+    assert!(model.is_some()||!child.visuals.is_empty());
+    for v in &child.visuals{assert!(v.root<4&&v.birth<child.points.len()&&crate::vfx::shop_effect_seconds(&v.sequence,v.rate)>0.);}
     for points in &child.points{
      let frame=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:points.to_vec()};
-     let mut out=Vec::new();model.append(&frame,&mut out);assert!(!out.is_empty()&&out.iter().flatten().all(|v|v.is_finite()));
+     assert!(points.iter().flatten().all(|v|v.is_finite()));
+     if let Some(model)=model{let mut out=Vec::new();model.append(&frame,&mut out);assert!(!out.is_empty()&&out.iter().flatten().all(|v|v.is_finite()));}
     }
    }
    for shake in &spec.shakes{
@@ -1189,7 +1282,7 @@ preview_source+=r'''
    let window=FrameWindow{first:spec.first_frame-1,end:spec.end_frame};
    assert!(window.valid(clip)&&clip.fps.is_finite()&&clip.fps>0.,"{key}");
    let duration=window.duration(clip);
-   let end=shop_effect_end(spec,clip,duration);
+   let end=shop_effect_end(spec,clip,duration,None);
    assert!(end.is_finite()&&end>=duration,"{key}");
    for i in 0..(window.end-window.first){
     let frame=sample_window(clip,i as f32/clip.fps,window,false);
@@ -1222,7 +1315,7 @@ fn shop_preview_shake(spec:&ShopEntrySpec,''')
 preview_source=replace(preview_source,'let intro_duration=fit.intro.and_then(|(name,w)|lib.db.clips.get(name).map(|c|w.duration(c))).unwrap_or(0.);',r'''
  let intro_duration=fit.intro.and_then(|(name,w)|lib.db.clips.get(name).map(|c|{
   let duration=w.duration(c);
-  shop_intro_spec(fit).map(|spec|shop_effect_end(spec,c,duration)).unwrap_or(duration)
+  shop_intro_spec(fit).map(|spec|shop_effect_end(spec,c,duration,Some(&fit.fit))).unwrap_or(duration)
  })).unwrap_or(0.);''')
 preview_source=replace(preview_source,' else if let Some(mut elapsed)=preview.intro_elapsed{',r'''
  else if let Some(mut elapsed)=preview.intro_elapsed{
@@ -1241,10 +1334,10 @@ preview_source=replace(preview_source,r''' let preview_shake=if is_try&&fit.sele
  let preview_shake=authored.map(|(spec,clip,_,t)|shop_preview_shake(spec,t,clip.fps,display_fit.scale.x)).unwrap_or(Vec2::ZERO);''')
 preview_source=replace(preview_source,r''' if is_try{
   if let Some(spec)=fit.trial{
-   if let Some(clip)=lib.db.clips.get(&spec.clip){shop_child_geometry(spec,elapsed,clip.fps,&mut verts);}
+   if let Some(clip)=lib.db.clips.get(&spec.clip){shop_child_geometry(spec,elapsed,clip.fps,&display_fit,&mut verts);}
   }
  }''',r''' if let Some((spec,clip,_,t))=authored{
-  shop_child_geometry(spec,t,clip.fps,&mut verts);
+  shop_child_geometry(spec,t,clip.fps,&display_fit,&mut verts);
  }''')
 preview_source=replace(preview_source,' if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)', ' let mut draws=if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)')
 preview_source=replace(preview_source,'let mut draws=match fit.selection.action{','match fit.selection.action{')
@@ -1253,6 +1346,7 @@ preview_source=replace(preview_source,r''' if let Some(spec)=fit.trial{
   draws.extend(shop_effect_draws(&server,spec,clip,shop_trial_window(fit,clip),elapsed,&frame,&display_fit));
  }''',r''' if let Some((spec,clip,w,t))=authored{
   draws.extend(shop_effect_draws(&server,spec,clip,w,t,&frame,&display_fit));
+  draws.extend(shop_child_draws(&server,spec,t,clip.fps,&display_fit));
  }''')
 preview_source=replace(preview_source,'*sprite=sp.clone();*t=*tr;*visible=Visibility::Visible;}}}', '*sprite=sp.clone();*t=*tr;*visible=Visibility::Visible;}}')
 preview_source+=r'''
@@ -1279,7 +1373,7 @@ preview_source+=r'''
   assert!(!lynx.shakes.is_empty()&&!lynx.effects.is_empty());
   let clip=&db.clips[&lynx.clip];
   let w=FrameWindow{first:lynx.first_frame-1,end:lynx.end_frame};
-  let end=shop_effect_end(lynx,clip,w.duration(clip));
+  let end=shop_effect_end(lynx,clip,w.duration(clip),None);
   assert!(end.is_finite()&&end>=w.duration(clip));
   assert_eq!(shop_preview_shake(lynx,end+1.,clip.fps,1.),Vec2::ZERO);
   assert!(entries["trial:FireBatons"].effects.iter().any(|e|e.sequence=="mgc_effect_fire_tonfa_flamethrower"));
@@ -1643,6 +1737,8 @@ report["unresolved"].append("Native shop shake display factors/clock, exact chil
 report["changes"].append("Shop VFX: source atlas sequences at authored frame/start/end, named node anchors, scale, rate, bounded loops and StopEffect; finite visual tails before returning to idle.")
 report["changes"].append("Shop entry: shared original effect, sound, child and shake playback with isolated entry/trial lifetimes; simple exact matching weapon subtype conditions accepted. Preserved downstream Home overlay anchor. Source XML audit for remaining projectile producers.")
 report["changes"].append("Shop entry effects: preserve authored pre-window frame age and position from full original entry clips; conditional StopEffect is not applied unconditionally. Report exact missing atlas sequences and IDs of missing/partial weapon geometry. Trimmed trial pre-window events remain unresolved.")
+report["changes"].append("Glaivebow and RifleShot: exact named child transitions, self-node alignment, authored velocity, atlas visuals and preview viewport exit, when matching source assets and nodes exist. Rifle collision-only geometry is not substituted with a fake visible weapon. FireBatonsFlame audit includes Name conditions.")
+report["unresolved"].append("The preview uses viewport exit and a safety-bounded flight rather than native arena wall/Strike deletion; velocity follows the existing port's 60 Hz conversion. Exact source payload/atlas coverage and device timing require verification.")
 report["unresolved"].append("Native attachment rotation/size, shaders, conditional Hit effects and unsupported child-player dispatch are not verified. FireBatonsFlame and RifleShot remain audit-only; native device playback and entry/try-on event timing require CI and device confirmation.")
 report["changes"].append("Shop TryOn: original weapon demo aliases bounded by authored frame ranges and finite AnimationEnd; dispatch named source sounds once across skipped render frames.")
 report["unresolved"].append("Shop TryOn effect, child-player, conditional/random/looped sound and exact original event dispatcher remain deferred; no damage or gameplay side effects are simulated.")
