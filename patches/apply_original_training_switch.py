@@ -7626,8 +7626,8 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
   c.native_dash_retry=None;
  }
  c.buffer_directional_touch_attacks(a.facing as i32);
- // The discrete movement has consumed its last source pose. Do not
- // start a new single-attack wait on its first actionable ticks.
+ // The previous movement or attack has ended. Do not add a new
+ // host single-attack wait on its first actionable ticks.
  if physics::movement_followup_ready(a)&&!source_movement_state_blocked(a){
   c.flush_movement_followup_attack();
  }
@@ -7837,7 +7837,14 @@ fn source_plain_down_tap(c:&Controls)->bool{
 /// The selector runs before animate(). Retire completed discrete movement
 /// before examining input, not one tick after rejecting that input.
 fn finish_discrete_movement_before_input(a:&mut Actor,lib:&Library){
- if source_movement_state_blocked(a)||!physics::discrete_movement_end_ready(a){return}
+ if source_movement_state_blocked(a){return}
+ // The first Itu spin has a mandatory AnimationEnd branch. Leave it
+ // to the existing reaction-dependent dispatcher, never skip cooldown.
+ let itu_spin=a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&a.anim.action==Move::Spin;
+ let ready=physics::discrete_movement_end_ready(a)||
+  (!itu_spin&&physics::ordinary_attack_end_ready(a));
+ if !ready{return}
+ physics::finish_source_direction(a);
  a.anim.set(Move::Idle);
  if let Some(w)=crate::combat_timing::window(a,lib){a.anim.begin_source(w);}
 }
@@ -7888,6 +7895,43 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
 }
 #[cfg(test)]mod source_horizontal_dash_tests{
  use super::*;
+ #[test]fn completed_ordinary_attack_accepts_next_press_without_host_wait(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   for (weapon,attack) in [(Weapon::Fists,Move::Punch),(Weapon::Fists,Move::HighKick),
+    (Weapon::Fists,Move::Kick),(Weapon::Katana,Move::Punch)]{
+    let mut a=Actor::new(0.,facing,weapon);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    a.anim.set(attack);
+    if let Some(w)=crate::combat_timing::window(&a,&lib){a.anim.begin_source(w);}
+    finish_discrete_movement_before_input(&mut a,&lib);
+    assert_eq!(a.anim.action,attack,"unsampled attack may not end early");
+    for _ in 0..600{
+     if physics::ordinary_attack_end_ready(&a)||a.anim.action==Move::Idle{break}
+     animate(&mut a,Move::Idle,&lib);
+     physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    }
+    assert!(physics::ordinary_attack_end_ready(&a)||a.anim.action==Move::Idle,"attack must finish: {attack:?}");
+    let final_pose=physics::current_world(&a,&lib);
+    finish_discrete_movement_before_input(&mut a,&lib);
+    assert_eq!(a.anim.action,Move::Idle);
+    assert_eq!(physics::current_world(&a,&lib),final_pose);
+    assert!(physics::movement_followup_ready(&a));
+    for key in [9,10]{
+     let mut c=Controls::default();c.joystick_touch=Some(7);
+     let mut h=crate::original_key_buffer::NativeKeyHistory::default();
+     h.press_event(3);
+     c.native_advanced_events.push(h.press_event(key).unwrap());
+     let desired=player_control_gameplay(&mut c,&a,None,&lib);
+     assert!(c.native_directional_attack_wait.is_none(),"no host attack wait");
+     assert!(desired.attack(),"first follow-up must select an attack: {attack:?}, {key}, {facing}");
+    }
+   }
+  }
+ }
  #[test]fn completed_discrete_movement_is_actionable_before_next_input_selection(){
   use crate::assets::ClipDb;
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
@@ -13097,9 +13141,9 @@ def smooth_stance_physics(s):
        r'''let turning=state.kinematic.is_some()&&state.facing!=a.facing&&matches!(state.facing,1.0|-1.0)&&matches!(a.facing,1.0|-1.0)&&action.free();
  let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
  let same_turn_identity=state.clip==clip&&state.sampled_action==Some(action)&&state.sampled_source==source&&state.facing==a.facing;
- // Only discrete movement followed by free movement receives this
- // short input-dispatch grace period; it is not a gameplay lock.
- if action.free()&&state.sampled_action.is_some_and(discrete_movement_followup){
+ // Completed movement and ordinary attacks followed by free movement
+ // receive immediate input dispatch; this is not a gameplay lock.
+ if action.free()&&state.sampled_action.is_some_and(action_followup){
   state.movement_followup_ticks=6;
  }else if !action.free(){state.movement_followup_ticks=0;}
  else{state.movement_followup_ticks=state.movement_followup_ticks.saturating_sub(1);}
@@ -13178,8 +13222,27 @@ pub(crate) fn discrete_movement_end_ready(a:&Actor)->bool{
  // A clockless compatibility clip keeps animate()'s normal completion.
  native_regular_finished(a)||a.anim.source_clock().is_some_and(|c|c.done())
 }
+// Explicit ordinary attack family only. Do not retire hits, casts,
+// throws, boss-special actions or the authored Itu follow-up chain.
+// DoubleJumpKick retains its dedicated landing and cloth bridge.
+fn ordinary_attack_followup(action:Move)->bool{
+ matches!(action,Move::Punch|Move::Heavy|Move::Upper|Move::Low|Move::Spin|Move::Double|Move::Super|
+  Move::Kick|Move::LowKick|Move::HighKick|Move::JumpKick|Move::Sweep|Move::SourceLowKick|
+  Move::SuckerKick|Move::HighKneeUp|Move::BackKick|Move::ReverseJumpKick|Move::ShortJumpKick|
+  Move::AxeKick|Move::DodgeReverseKick|Move::DodgeKick|Move::DoubleSweep|Move::TwoFootJumpKick|
+  Move::ElbowStrike|Move::BackFlipKick)
+}
+fn action_followup(action:Move)->bool{
+ discrete_movement_followup(action)||ordinary_attack_followup(action)
+}
+pub(crate) fn ordinary_attack_end_ready(a:&Actor)->bool{
+ if !ordinary_attack_followup(a.anim.action)||a.motion.sampled_action!=Some(a.anim.action)||
+  a.motion.sampled_source!=source_move(a)||!state_clip_same(a,a.clip())||
+  a.motion.ragdoll.is_some(){return false}
+ native_regular_finished(a)||a.anim.source_clock().is_some_and(|c|c.done())
+}
 pub(crate) fn movement_followup_ready(a:&Actor)->bool{
- a.anim.action.free()&&(a.motion.sampled_action.is_some_and(discrete_movement_followup)||
+ a.anim.action.free()&&(a.motion.sampled_action.is_some_and(action_followup)||
   a.motion.movement_followup_ticks>0)
 }
 fn stance_handoff_ticks(_midframes:Option<u32>,previous:Option<Move>)->u32{
@@ -13736,6 +13799,8 @@ def preflight():
  assert "if previous==Some(Move::DoubleJumpKick){2}else{1}" in stance
  assert "state.double_jump_landing_ticks=2" in stance
  assert "state.movement_followup_ticks=6" in stance
+ assert "state.sampled_action.is_some_and(action_followup)" in stance
+ assert "fn ordinary_attack_end_ready" in stance
  assert "Move::Jump|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::Duck" in stance
  assert "Blend::new(old,[Vec3::ZERO;crate::transition::N],2,false,0.)" in stance
  landing=double_jump_landing_runtime("pub fn advance_flex(a:&mut Actor,lib:&Library){original_body}")
