@@ -63,7 +63,7 @@ def core(s):
  // Consume the lower-diagonal tap on exactly one simulation tick,
  // just like the normal two-fighter dispatcher.
  c.roll_tap=None;""")
- s=rep(s,"if a.anim.action.free(){c.double=false;c.super_attack=false;}\n animate(a,desired,lib);", "if a.anim.action.free(){c.double=false;c.super_attack=false;}\n let ordinary_selected=c.native_selected_ordinary_attack==Some(desired);\n let entry=c.native_selected_attack_entry.take().filter(|(action,_)|ordinary_selected&&*action==desired);\n animate_with_transition_context(a,desired,lib,None,ordinary_selected,entry);")
+ s=rep(s,"if a.anim.action.free(){c.double=false;c.super_attack=false;}\n animate(a,desired,lib);", "if a.anim.action.free(){c.double=false;c.super_attack=false;}\n let ordinary_selected=c.native_selected_ordinary_attack==Some(desired);\n let entry=c.native_selected_attack_entry.take().filter(|(action,_)|ordinary_selected&&*action==desired);\n animate_player_with_movement_ack(c,a,desired,lib,None,ordinary_selected,entry);")
  s=rep(s," physics::advance(a,true,lib);\n physics::advance_flex(a,lib);\n if let Some(bag)=f.home_bag.as_mut(){combat::training_bag_contacts(a,bag,lib);let _=bag.step();}\n physics::capture(a,lib);",
        """ let windows=combat::windows(a,true);
  let before=(!windows.is_empty()).then(||combat::snapshot(a,lib,&windows));
@@ -4154,7 +4154,7 @@ fn animate_with_transition_context(a:&mut Actor,desired:Move,lib:&Library,enemy_
   // Never run the selector again to authorize an animation transition.
   let ordinary_selected=c.native_selected_ordinary_attack==Some(pa);
   let selected_entry=c.native_selected_attack_entry.take().filter(|(action,_)|ordinary_selected&&*action==pa);
-  animate_with_transition_context(a,pa,&lib,reaction_b,ordinary_selected,selected_entry);animate_with_enemy_reaction(b,pb,&lib,reaction_a,false);""")
+  animate_player_with_movement_ack(&mut c,a,pa,&lib,reaction_b,ordinary_selected,selected_entry);animate_with_enemy_reaction(b,pb,&lib,reaction_a,false);""")
  s=rep(s,"let action=if a.anim.action.free(){desired}else{Move::Idle};",
  "let action=if let Some(next)=itu_spin_animation_end(a,enemy_reaction){next}else if a.anim.action.free(){desired}else{Move::Idle};")
  return s+r'''
@@ -7832,7 +7832,7 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
  let admitted=action.attack()&&(a.anim.action.free()||
   c.native_selected_attack_entry.is_some()||source_other_advanced_interruptible(a,action));
  if admitted{c.native_deferred_double=None;/* movement press is acknowledged only by the actual animator below */}
- else if source_dash_attack_ready(a)&&!special&&c.native_physical_commands_allowed()&&c.native_selected_projectile.is_none()&&!c.native_special_tie_blocked{
+ else if source_horizontal_followup(a.anim.action)&&!source_movement_state_blocked(a)&&!special&&c.native_physical_commands_allowed()&&c.native_selected_projectile.is_none()&&!c.native_special_tie_blocked{
   // A real press rejected on an unlocked pose is not consumed: retry
   // on the next eligible fixed tick instead of waiting for AnimationEnd.
   c.retry_unadmitted_dash_attack();
@@ -7872,6 +7872,11 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
 /// the last real movement press through a rejected handoff and release it
 /// only when the actual animation controller has started an attack.
 /// This does not bypass native hard locks or synthesize new key history.
+fn animate_player_with_movement_ack(c:&mut Controls,a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool,entry:Option<(Move,Option<crate::combat_timing::Window>)>){
+ let before=a.anim.action;let before_tick=a.anim.tick;
+ animate_with_transition_context(a,desired,lib,enemy_reaction,ordinary_selected,entry);
+ acknowledge_movement_attack(c,a,before,before_tick);
+}
 fn acknowledge_movement_attack(c:&mut Controls,a:&Actor,before:Move,before_tick:u32){
  if a.anim.action.attack()&&(a.anim.action!=before||a.anim.tick<before_tick){
   c.acknowledge_movement_followup();
@@ -8438,12 +8443,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      let right=(facing>0.)==forward;
      let tick=|c:&mut Controls,a:&mut Actor|{
       finish_discrete_movement_before_input(a,&lib);
-      let before=a.anim.action;let before_tick=a.anim.tick;
       let desired=player_control_gameplay(c,a,Some(&enemy),&lib);
       let selected=c.native_selected_ordinary_attack==Some(desired);
       let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
-      animate_with_transition_context(a,desired,&lib,None,selected,entry);
-      acknowledge_movement_attack(c,a,before,before_tick);
+      animate_player_with_movement_ack(c,a,desired,&lib,None,selected,entry);
       physics::prepare_event_step(a,&lib);physics::advance(a,true,&lib);physics::capture(a,&lib);
       // Test fixture cleanup is explicit; do not match production overlay anchors.
       c.roll_tap = None;c.wall_tap=None;c.native_stick_gesture=None;c.native_directional_attack=None;
