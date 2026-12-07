@@ -156,7 +156,7 @@ fn stat_view(c:&mut Commands,p:Entity,server:&AssetServer,it:&Item,profile:&Prof
 '''
 s = replace_once(s, needle, needle + badge, "Source notification badge and stat row helpers")
 old = 'for (k,name) in [("WeaponDamage","Damage"),("UnarmedDamage","Unarmed"),("BodyDefense","Defense"),("HeadDefense","Defense"),("RangedDamage","Damage"),("MagicDamage","Damage")]{if it.attrs.contains_key(k){info_stat(c,detail,name,value(p,it,k));}}'
-s = replace_once(s, old, 'stat_view(c,detail,server,it,p,s.screen==Screen::Shop);', "Original item stat panel")
+s = replace_once(s, old, 'if s.screen!=Screen::Forge{stat_view(c,detail,server,it,p,s.screen==Screen::Shop);}', "Original item stat panel; enchantment panel excludes base equipment stat")
 old = '}else if own{if !eq{action(c,controls,"Equip",Act::Equip(i),false,server);}else{text(c,controls,"EQUIPPED",12.,ink());}if let Some(u)=it.upgrades.iter().filter(|u|val(u,"UpgradeLevel")>p.owned[&it.id]&&val(u,"Level")<=p.level).min_by_key(|u|val(u,"UpgradeLevel")){let price=val(u,"Price");let gems=val(u,"BonusPrice");action(c,controls,format!("Upgrade {}",if price>0{format!("{price} coins")}else{format!("{gems} gems")}),Act::Upgrade(i),true,server);}action(c,controls,"Forge",Act::ForgeItem(i),true,server);'
 new = '}else if own{action(c,controls,if eq{"СНЯТЬ"}else{"НАДЕТЬ"},Act::Equip(i),false,server);let enchant=action(c,controls,"ЗАЧАРОВАТЬ",Act::ForgeItem(i),true,server);notification(c,enchant,server,crate::enchant::forge_options(&it.kind).len());'
 s = replace_once(s, old, new, "Original equip and enchant button pair")
@@ -165,7 +165,7 @@ new = 'else if price>0||gems>0{action(c,controls,"КУПИТЬ",Act::Buy(i),true
 s = replace_once(s, old, new, "Original buy button label")
 write(p, s)
 REPORT["changes"].append("Equipment actions: source white НАДЕТЬ/СНЯТЬ and green ЗАЧАРОВАТЬ buttons, with the original red notification-circle sprite and a dynamic compatible-enchantment count.")
-REPORT["changes"].append("Item details: shop-only stat row now places the icon left of the grouped number and the original stripe directly beneath the number, at reference-relative coordinates; forge layout unchanged.")
+REPORT["changes"].append("Item details: shop-only stat row places the icon left of the grouped number and the original stripe directly beneath the number. The enchantment properties panel no longer displays the base damage/defense stat; existing forge effect and recipe handlers remain intact.")
 # Record exact imported sprite identities for the next source-binding pass.
 # Names alone do not prove which sprite is the original stat or scroll arrow.
 ui_catalog = json.loads(read("analysis/ui_import_report.json")).get("sprites", {})
@@ -211,7 +211,7 @@ REPORT["changes"].append("VS names retain the original Unity left/right position
 for path, required in {
     "src/menu_fidelity.rs": ["if !matches!(s,Screen::Shop|Screen::Inventory|Screen::Forge)", "TopPanel.unlimited_energy", "TopPanel.AddMoney", "TopPanel.max", "format_currency(p.money)"],
     "src/menu.rs": ["p.equipped.remove(&it.kind)"],
-    "src/menu_equipment.rs": ["ЗАЧАРОВАТЬ", "НАДЕТЬ", "СНЯТЬ", "notification(c,enchant,server", "stat_view(c,detail,server,it,p,s.screen==Screen::Shop)", "rect(10.,32.,83.,13.)", "rect(25.,57.,78.,25.)"],
+    "src/menu_equipment.rs": ["ЗАЧАРОВАТЬ", "НАДЕТЬ", "СНЯТЬ", "notification(c,enchant,server", "if s.screen!=Screen::Forge{stat_view(c,detail,server,it,p,s.screen==Screen::Shop);}", "rect(10.,32.,83.,13.)", "rect(25.,57.,78.,25.)"],
     "src/prefight.rs": ["Vec3::splat(1.82)", "-0.23344536", "let h=0.42;let w=h/aspect;", "730./2730."],
 }.items():
     text = read(path)
