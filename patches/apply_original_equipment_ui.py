@@ -97,8 +97,16 @@ p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
 '''let screen_root=root;
  let root=c.spawn((Node{position_type:PositionType::Absolute,width:Val::Percent(100.),height:Val::Percent(100.),justify_content:JustifyContent::Center,align_items:AlignItems::Center,..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,screen_root,root);
- let canvas=c.spawn((Node{width:Val::Px(2730.*360./1536.),height:Val::Px(360.),flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,root,canvas);let root=canvas;
- let [_,cat_h]=dimensions("category_bar");''')
+ let [_,cat_h]=dimensions("category_bar");
+ // The shop band spans the usable viewport, while its source-sized
+ // category icons and scrolls retain the centered 2730:1536 canvas.
+ // Insert the original fader BEFORE the canvas to keep icons interactive.
+ let canvas_parent=if s.screen==Screen::Shop{
+  let band=c.spawn((Node{width:Val::Percent(100.),height:Val::Px(360.),flex_shrink:0.,justify_content:JustifyContent::Center,align_items:AlignItems::Center,..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,root,band);
+  let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,band,bg);
+  band
+ }else{root};
+ let canvas=c.spawn((Node{width:Val::Px(2730.*360./1536.),height:Val::Px(360.),flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,canvas_parent,canvas);let root=canvas;''')
 s=replace(s,'let list_y=list_y.max(13.);let list_h=list_h.min(100.-cat_h-list_y-1.);','let normal_x=list_x;let list_x=if is_forge{list_x+dimensions("info")[0]}else{list_x};')
 s=replace(s,'let chosen=selected==Some(i);','let _chosen=selected==Some(i);')
 s=replace(s,'BackgroundColor(if chosen{Color::srgba(1.,0.82,0.39,0.42)}else{Color::srgba(0.,0.,0.,0.)})','BackgroundColor(Color::NONE)')
@@ -113,7 +121,8 @@ s=s[:a]+''' let left=7.;let pw=normal_x-left-1.;preview(c,root,pv,left,46.,pw,38
  let detail_y=(100.-cat_h-detail_h)/2.+5.;
  let detail=panel(c,root,server,"ShopPieces.Info_Panel",detail_x,detail_y,detail_w,detail_h);
  let [bw,bh]=dimensions("try");
- let controls=c.spawn(Node{flex_direction:FlexDirection::Column,row_gap:Val::Px(5.),..rect(normal_x-bw-1.5,20.2,bw,2.*bh+4.)}).id();attach(c,root,controls);
+ let (button_top,button_gap)=if s.screen==Screen::Shop{(20.7,7.)}else{(20.2,5.)};
+ let controls=c.spawn(Node{flex_direction:FlexDirection::Column,row_gap:Val::Px(button_gap),..rect(normal_x-bw-1.5,button_top,bw,2.*bh+4.)}).id();attach(c,root,controls);
  let recipes=if is_forge{let [fw,fh]=dimensions("forge");let frame=c.spawn((rect(detail_x-fw,detail_y-(fh-detail_h)/2.,fw,fh),bevy::ui::FocusPolicy::Pass)).id();attach(c,root,frame);crate::menu_fidelity::shop_paper(c,frame,server);let content=c.spawn(Node{flex_direction:FlexDirection::Column,row_gap:Val::Px(5.),padding:UiRect::all(Val::Px(4.)),..rect(8.,12.,84.,76.)}).id();attach(c,frame,content);content}else{detail};
 '''+s[b:]
 s=replace(s,'visual(c,detail,server,it);info_stat(c,detail,"Level",val(&it.attrs,"Level"));','// The selected item is shown on the central original scroll only.')
@@ -129,13 +138,18 @@ s=replace(s,'action(c,detail,format!("Buy {}",','action(c,controls,format!("Buy 
 # The source white and green button sprites, not a drawn substitute.
 s=replace(s,'let skin=if green{"CommonButtons.BtnGreen"}else{"CommonButtons.BtnDark"};','let skin=if green{"CommonButtons.BtnGreen"}else{"CommonButtons.BtnWhite"};')
 s=replace(s,'if green{ink()}else{Color::WHITE}','ink()')
-s=replace(s,'if s.screen==Screen::Shop{let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,root,bg);}','let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,root,bg);')
+s=replace(s,'if s.screen==Screen::Shop{let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,root,bg);}','if s.screen!=Screen::Shop{let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,root,bg);}')
 # Sixth source category is displayed only; no fabricated payment service.
 if art_exists("ShopButtons2.Payment"):
     anchor='attach(c,tabs,e);}\n}'
     s=replace(s,anchor,'attach(c,tabs,e);}\n let payment=c.spawn((ImageNode::new(server.load("original_ui/ShopButtons2.Payment.png")),Node{height:Val::Percent(100.*crate::menu_fidelity::shop_tab_ratio().min(1.)),aspect_ratio:Some(1.),max_width:Val::Percent(16.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,tabs,payment);\n}')
     s=s.replace('max_width:Val::Percent(19.)','max_width:Val::Percent(16.)')
+assert 'attach(c,band,bg)' in s and 'attach(c,canvas_parent,canvas)' in s
+assert s.index('attach(c,band,bg)') < s.index('attach(c,canvas_parent,canvas)')
+assert 'if s.screen!=Screen::Shop{let bg=' in s
 write(p,s)
+report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":585,"category_band_width":"full usable viewport","action_button_top_px":143,"action_button_height_px":50,"action_button_gap_px":14,"source_canvas":[2730,1536],"limitations":"Approximate screenshot measurements; source sprites unchanged; device comparison pending."}
+report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
 report["changes"].append("Equipment: original reference canvas and panel dimensions, no invented yellow cell background or duplicate name, original star and scroll sprites, separate actions and detail panel, six category graphics if retained.")
 report["changes"].append("Forge: original recipe scroll and separate properties/item panels; existing recipe costs and effects unchanged.")
 report["unresolved"] += ["Original Unity runtime animator and dynamic open state not fully recovered; native placement uses original panel sizes and reference screenshots.","Native service controllers, payment, and exact forge recipe selector/stat bar are not ported in this overlay.","No on-device pixel comparison yet."]
