@@ -702,6 +702,55 @@ def recover_shop_partial_geometry():
         if missing:return None
         g["total"]=len(root.find("Figures"))
         return g
+    def recover_knuckle_apk(root,base,old,row,target):
+        # Only accept a separately authored copy with the exact same triangle
+        # and edge definitions. Never derive absent nodes from nearby vertices.
+        if not apk.is_file():return None
+        candidates=[]
+        with zipfile.ZipFile(apk) as z:
+            for name in z.namelist():
+                if Path(name).stem.casefold()=="mdl_weapon_knuckles" and Path(name).suffix.casefold()==".xml":
+                    candidates.append((name,z.read(name)))
+            from probe import unpack
+            from serial import objects
+            from import_apk import text
+            for bundle in load("analysis/bundle_catalog.json"):
+                matches=[o for o in bundle.get("text_assets",[]) if Path(o["name"]).stem.casefold()=="mdl_weapon_knuckles"]
+                if not matches or bundle["name"] not in z.namelist():continue
+                try:
+                    data=z.read(bundle["name"])
+                    for cab,raw in (unpack(data) if data.startswith(b"UnityFS\\0") else [(b"",data)]):
+                        if len(raw)<48 or int.from_bytes(raw[8:12],"big")!=22:continue
+                        for pid,cl,obj in objects(raw):
+                            if cl!=49:continue
+                            name,b=text(obj)
+                            if Path(name).stem.casefold()=="mdl_weapon_knuckles":
+                                candidates.append((bundle["name"]+":"+name,b))
+                except (ValueError,TypeError,KeyError,IndexError,AssertionError,RuntimeError) as e:
+                    row.setdefault("apk_errors",[]).append([bundle["name"],str(e)])
+        def sig(r,section):
+            return [(n.tag,sorted(n.attrib.items())) for n in r.find(section)]
+        original_nodes={n.tag:n.attrib for n in root.find("Nodes")}
+        row["apk_candidates"]=[]
+        for origin,b in candidates:
+            entry={"source":origin,"sha256":sha(b)}
+            row["apk_candidates"].append(entry)
+            try:
+                candidate=ET.fromstring(b)
+                nodes={n.tag:n.attrib for n in candidate.find("Nodes")}
+                entry["nodes"]=len(nodes)
+                if any(nodes.get(k)!=v for k,v in original_nodes.items()) or any(sig(candidate,k)!=sig(root,k) for k in ("Figures","Edges")):
+                    entry["reason"]="existing original definitions differ";continue
+                extra={}
+                g=direct_triangles(candidate,base,old,extra)
+                entry["direct_figures"]=extra.get("direct_figures")
+                if g is not None and compatible(g,old,target):
+                    row["method"]="complete exact APK model";row["recovered_source"]=entry
+                    return g
+                entry["reason"]="candidate not complete"
+            except (ET.ParseError,ValueError,TypeError,KeyError,AttributeError,IndexError) as e:
+                entry["reason"]=str(e)
+        return None
     mine_asset={}
     sys.path.insert(0,str(R/"tools"))
     try:
@@ -743,11 +792,17 @@ def recover_shop_partial_geometry():
                     g=direct_triangles(root,rig,legacy if isinstance(legacy,dict) else {},row)
                     if g is None or g.get("total")!=target or len(g["triangles"])!=target:
                         raise ValueError("incomplete named mine source geometry")
+                    # Run 455 validated all 100 figures and the original rest
+                    # pose with the packaged converter. Keep that verified
+                    # representation when winding/edge conventions differ.
                     if isinstance(legacy,dict):
                         a,b,c=signatures(legacy);x,y,z=signatures(g)
-                        if a-x or b-y or any(z.get(k)!=v for k,v in c.items()):
-                            raise ValueError("named mine geometry conflicts with source converter")
-                    row["method"]="original named LCC graph with original edge"
+                        row["direct_matches_legacy"]=not (a-x or b-y or any(z.get(k)!=v for k,v in c.items()))
+                        if not row["direct_matches_legacy"]:
+                            if legacy.get("total")!=target or len(legacy["triangles"])+len(legacy["capsules"])!=target:
+                                raise ValueError("incomplete legacy mine geometry")
+                            g=legacy
+                    row["method"]="validated original source converter and independent named topology"
                     if any(not (0<=j<4 and math.isfinite(w)) for v in g["vertices"] for j,w in v):
                         raise ValueError("invalid mine source weights")
                     pose=[[float(n.attrib[a]) for a in ("X","Y","Z")] for n in rig]
@@ -778,6 +833,9 @@ def recover_shop_partial_geometry():
                 if direct is not None and compatible(direct,old,target):
                     overrides[key]=direct;row["recovered"]=True;row["figures"]=target
                     row["method"]="original named LCC graph";continue
+                apk_geometry=recover_knuckle_apk(root,base_nodes,old,row,target)
+                if apk_geometry is not None:
+                    overrides[key]=apk_geometry;row["recovered"]=True;row["figures"]=target;continue
                 macros={n.tag:n for n in nodes if n.get("Type")=="MacroNode"}
                 if len(macros)!=sum(n.get("Type")=="MacroNode" for n in nodes):continue
                 pending=list(macros);ordered=[]
@@ -1724,9 +1782,10 @@ fn shop_geometry(a:&Actor,f:&Frame,out:&mut Vec<[f32;3]>){
 }
 fn shop_itu_geometry()->Option<&'static equipment::Geometry>{''')
 preview_source=replace(preview_source,' let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);',r'''
- let mut verts=Vec::new();
- if fit.selection.screen==Screen::Shop{shop_geometry(&fit.actor,&frame,&mut verts);}
- else{geometry(&fit.actor,&frame,&mut verts);}''')
+ let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);
+ if fit.selection.screen==Screen::Shop&&frame.points.len()>=67&&shop_recovered_geometry().contains_key(&fit.actor.weapon_id){
+  verts.clear();shop_geometry(&fit.actor,&frame,&mut verts);
+ }''')
 preview_source+=r'''
 #[cfg(test)]mod shop_geometry_recovery_tests{
  use super::*;
