@@ -4541,8 +4541,12 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
   Some((index,first,last))
  }
  fn horizontal_dash_compat_index(frame:f32,first:i32,last:i32)->Option<i32>{
-  if !frame.is_finite()||frame<0.||first<1||last<first{return None}
-  let index=(frame.floor() as i32).checked_add(1)?;
+  if !frame.is_finite()||frame<0.||first<1||last<first||frame>last as f32{return None}
+  // The final raw pose has zero-based index EndFrame (the native loader
+  // resolves zero to clip length - 1). Its authored lock range ends at
+  // EndFrame, not EndFrame + 1. Accept that exact terminal sample only;
+  // never turn a stale or out-of-range position into an unlocked pose.
+  let index=(frame.floor() as i32).checked_add(1)?.min(last);
   (first<=index&&index<=last).then_some(index)
  }
  /// CurrentAnimation membership does not need a Regular transition
@@ -8440,8 +8444,13 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      assert!(physics::test_dash_compatibility_pose(&a).is_none());
      let mut observed=0;let mut admitted=false;
      for _ in 0..180{
+      // Remove the native buffer BEFORE advancing the actor; after the
+      // initial entry ticks regular_for_step cannot attach mid-movement.
+      // Keep the real compatibility clock alive through its own tail.
+      physics::test_clear_dash_regular(&mut a);
       if a.anim.action!=dash||physics::discrete_movement_end_ready(&a){break}
       animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+      physics::test_clear_dash_regular(&mut a);
       if a.anim.action!=dash||physics::discrete_movement_end_ready(&a){break}
       let Some(probe)=physics::test_dash_compatibility_pose(&a)else{continue};
       let state=physics::source_live_local_animation(&probe).expect("sampled dash must expose XML locks");
@@ -14223,17 +14232,25 @@ pub(crate) fn test_dash_compatibility_pose(a:&Actor)->Option<Actor>{
  horizontal_dash_sampled_bounds(&probe)?;
  Some(probe)
 }
+#[cfg(test)]
+pub(crate) fn test_clear_dash_regular(a:&mut Actor){
+ // Exercise actual compatibility playback rather than stripping the
+ // native buffer from a clone while the original actor still completes
+ // on the shorter native Regular duration.
+ a.motion.native_regular=None;a.motion.planned_event=None;
+}
 fn horizontal_dash_early_frame(index:i32,first:i32,last:i32)->bool{
  first<=index&&index<=last&&last.saturating_sub(index)<=2&&last>first.saturating_add(2)
 }
 #[cfg(test)]mod early_dash_melee_window_tests{
  use super::*;
- #[test]fn dash_compatibility_sample_is_one_based_and_never_clamped(){
+ #[test]fn dash_compatibility_sample_accepts_exact_terminal_pose_not_outside_clip(){
   assert_eq!(horizontal_dash_compat_index(4.,5,16),Some(5));
   assert_eq!(horizontal_dash_compat_index(4.99,5,16),Some(5));
   assert_eq!(horizontal_dash_compat_index(15.,5,16),Some(16));
   assert_eq!(horizontal_dash_compat_index(3.99,5,16),None);
-  assert_eq!(horizontal_dash_compat_index(16.,5,16),None);
+  assert_eq!(horizontal_dash_compat_index(16.,5,16),Some(16));
+  assert_eq!(horizontal_dash_compat_index(16.01,5,16),None);
   assert_eq!(horizontal_dash_compat_index(f32::NAN,5,16),None);
  }
  #[test]fn opens_only_final_two_source_frames(){
