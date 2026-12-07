@@ -825,7 +825,7 @@ s=replace(s,"preview.elapsed=0.;preview.try_attack=false;preview.visual=Default:
 s=replace(s,"preview.elapsed=0.;preview.try_attack=true;","preview.elapsed=0.;preview.home_camera_nodes=None;preview.try_attack=true;")
 # Preserve the complete current non-Home clock block, including source
 # shop entry playback and the return blend. Home has a single fixed-tick writer.
-clock_start=" if preview.try_attack{if advance_trial(&mut preview.elapsed,delta,trial_duration){"
+clock_start=" if preview.try_attack{if is_shop{"
 clock_end=" let preview=&mut *preview;let visual="
 if s.count(clock_start)!=1 or s.count(clock_end)!=1:raise RuntimeError("Unexpected preview clock boundaries")
 i=s.index(clock_start);j=s.index(clock_end,i)

@@ -165,6 +165,24 @@ def import_shop_entries():
         for w in weapons:candidates.setdefault(w.get("SubType"),set()).add((name,clip))
     for subtype,choices in sorted(candidates.items()):
         if subtype and subtype not in entries and len(choices)==1:entries[subtype]=next(iter(choices))
+    # Select only explicit shop-weapon TryOn rows with a finite AnimationEnd.
+    # Preserve the existing magic/projectile controller and reject ambiguous
+    # or item-specific locks rather than substituting a generic super attack.
+    trials={}
+    for m in source_moves.iter("Move"):
+        name=m.get("Name","");clip=Path(m.get("FileName","")).stem.lower()
+        if "ShopTryOn" not in m.get("Template","").split("|") or not name.startswith("Shop") or name.startswith("ShopMagic"):continue
+        if clip not in available or m.get("Labels") or m.get("Priority")!="130":continue
+        locks=m.find("Locks")
+        if locks is None:continue
+        weapons=[i for i in locks.iter("Item") if i.get("Type")=="Weapon"]
+        if not weapons or any(set(i.attrib)!={"Type","SubType"} for i in weapons):continue
+        if any(i.get("Type")!="Weapon" and (i.get("Type")!="Skeleton" or i.get("SubType")!="Skeleton") for i in locks.iter("Item")):continue
+        if any(x.get("Name")!="ShopWeapon" for x in locks.iter("Screen")):continue
+        if not any(x.get("Event")=="AnimationEnd" for x in m.findall("./Actions/TryOnEnd")):continue
+        for w in weapons:trials.setdefault(w.get("SubType"),set()).add((name,clip))
+    for subtype,choices in sorted(trials.items()):
+        if subtype and len(choices)==1:entries["trial:"+subtype]=next(iter(choices))
     wanted={name for _,name in entries.values()}
     sources={}
     for row in catalog:
@@ -204,7 +222,7 @@ def import_shop_entries():
     for family,(move,k) in entries.items():
         rows=[m for m in source_moves.iter("Move") if m.get("Name")==move
               and Path(m.get("FileName","")).stem.lower()==k
-              and "ShopPeacefulStart" in m.get("Template","").split("|")]
+              and ("ShopTryOn" if family.startswith("trial:") else "ShopPeacefulStart") in m.get("Template","").split("|")]
         if not rows or k not in payloads:
             rejected.append([family,"source move or payload unavailable"]);continue
         ranges={(int(m.get("FirstFrame","1")),int(m.get("EndFrame","0")),int(m.get("MidFrames","0"))) for m in rows}
@@ -230,7 +248,24 @@ def import_shop_entries():
                 assert len(frames[0])==75
         except (ValueError,AssertionError,struct.error) as e:
             rejected.append([family,"invalid original clip: "+str(e)]);continue
-        name="rf_shop_"+k
+        trial=family.startswith("trial:")
+        actions=rows[0].find("Actions")
+        # Save authored cue identity and timing; conditional/looped effects
+        # are retained in the audit but must not be blindly executed.
+        sounds=[];deferred=[]
+        for action in list(actions) if actions is not None else []:
+            if action.tag=="Sound" and not list(action) and action.get("Looped","0")=="0" and action.get("Frame","").isdigit():
+                fr=int(action.get("Frame"))
+                if first<=fr<=end:
+                    sounds.append({"frame":fr-first,"name":action.get("Name",""),"voice":action.get("Voice",""),"volume":float(action.get("Volume","1"))})
+            elif action.tag!="TryOnEnd":
+                deferred.append(ET.tostring(action,encoding="unicode"))
+        source_first,source_end=first,end
+        if trial:
+            # Trim a private alias, not the shared combat clip.
+            frames=frames[first-1:end];zframes=zframes[first-1:end]
+            count=len(frames);first,end=1,count
+        name=("rf_shop_trial_"+k+"_"+str(source_first)+"_"+str(source_end)) if trial else "rf_shop_"+k
         if name not in written:
             assert name not in idx
             idx[name]=len(blob);blob+=struct.pack("<I",count)
@@ -240,7 +275,9 @@ def import_shop_entries():
             written[name]=sha(b);depth[name]=zframes
         else:assert written[name]==sha(b)
         specs[family]={"clip":name,"first_frame":first,"end_frame":end,"mid_frames":mid,
-                       "source_move":move,"source_bundle":bundle,"sha256":sha(b),"nodes":len(frames[0])}
+                       "source_move":move,"source_bundle":bundle,"sha256":sha(b),"nodes":len(frames[0]),
+                       "source_first":source_first,"source_end":source_end,"try_on_end":trial,
+                       "sounds":sounds,"deferred_actions":deferred}
     (R/"assets/equipment/motion.bin").write_bytes(blob)
     save("assets/equipment/motion_index.json",idx)
     save("assets/data/shop_entry_ranges.json",specs)
@@ -666,6 +703,96 @@ preview_source=replace(preview_source,'if verts.is_empty(){verts=vec![[0.,0.,0.]
   }
  }else{preview.weapon_flex=Default::default();}
  if verts.is_empty(){verts=vec![[0.,0.,0.];3];}''')
+# Shop-only demonstration clips and one-shot source sound dispatch.
+audio_path="src/audio.rs"
+audio_source=source(audio_path)
+audio_source+=r'''
+/// Resolve only a named original audio asset. Preview never uses the combat
+/// queue, hit fallback, or a looping cue.
+pub(crate) fn shop_sound(commands:&mut Commands,server:&AssetServer,name:&str,volume:f32){
+ if let Some(file)=path(name){spawn(commands,server,Play{file:file.into(),volume:volume.clamp(0.,1.),loop_key:None},false);}
+}
+'''
+write(audio_path,audio_source)
+preview_source=replace(preview_source,'#[derive(Deserialize)]struct ShopEntrySpec{clip:String,first_frame:usize,end_frame:usize}',r'''
+#[derive(Deserialize)]struct ShopCue{frame:usize,name:String,voice:String,volume:f32}
+#[derive(Deserialize)]struct ShopEntrySpec{clip:String,first_frame:usize,end_frame:usize,try_on_end:bool,sounds:Vec<ShopCue>}
+fn shop_trial(lib:&Library,selection:&Selection,actor:&Actor)->Option<&'static ShopEntrySpec>{
+ if selection.screen!=Screen::Shop{return None;}
+ let key=shop_entry_key(selection.shop_kind.as_deref(),equipment::family(actor))?;
+ let spec=shop_entry_specs().get(&format!("trial:{key}")).or_else(||{
+  matches!(key,"Armor"|"Helm").then(||shop_entry_specs().get(key)).flatten()
+ })?;
+ let clip=lib.db.clips.get(&spec.clip)?;
+ let window=FrameWindow{first:spec.first_frame.checked_sub(1)?,end:spec.end_frame};
+ // Armor/helm share their entry animation. It is trimmed for trial playback
+ // through the window, while weapon aliases are already private and bounded.
+ window.valid(clip).then_some(spec)
+}
+fn shop_trial_window(fit:&Fitting,clip:&Clip)->FrameWindow{
+ fit.trial.map(|s|FrameWindow{first:s.first_frame-1,end:s.end_frame}).unwrap_or_else(||FrameWindow::full(clip))
+}
+fn shop_cue_range(cursor:Option<usize>,current:usize,frame:usize)->bool{
+ cursor.is_none_or(|old|frame>old)&&frame<=current
+}
+fn shop_play_cues(commands:&mut Commands,server:&AssetServer,actor:&Actor,spec:&ShopEntrySpec,cursor:&mut Option<usize>,elapsed:f32,fps:f32,enabled:bool){
+ let last=(spec.end_frame-spec.first_frame) as f32;
+ let current=(elapsed.max(0.)*fps).min(last).floor() as usize;
+ if enabled{
+  for cue in &spec.sounds{
+   if shop_cue_range(*cursor,current,cue.frame)&&(cue.voice.is_empty()||cue.voice==actor.voice){
+    crate::audio::shop_sound(commands,server,&cue.name,cue.volume);
+   }
+  }
+ }
+ *cursor=Some(current);
+}
+''')
+preview_source=replace(preview_source,'intro:Option<(&\'static str,FrameWindow)>}', 'intro:Option<(&\'static str,FrameWindow)>,trial:Option<&\'static ShopEntrySpec>}')
+preview_source=replace(preview_source,' let intro=shop_entry(lib,&selection,&actor);',r'''
+ let intro=shop_entry(lib,&selection,&actor);
+ let trial=shop_trial(lib,&selection,&actor);
+ let attack=trial.map(|s|s.clip.as_str()).or(attack);''')
+preview_source=replace(preview_source,'Some(Fitting{selection,actor,idle,idle_window,loop_idle,attack,fit,intro})','Some(Fitting{selection,actor,idle,idle_window,loop_idle,attack,fit,intro,trial})')
+preview_source=replace(preview_source,'weapon_flex:crate::flex::ShopWeaponFlex,intro_elapsed:', 'trial_cursor:Option<usize>,weapon_flex:crate::flex::ShopWeaponFlex,intro_elapsed:')
+preview_source=replace(preview_source,'weapon_flex:Default::default(),intro_elapsed:None,', 'trial_cursor:None,weapon_flex:Default::default(),intro_elapsed:None,')
+preview_source=replace(preview_source,'preview.intro_elapsed=None;preview.transition=None;preview.elapsed=0.;preview.try_attack=true;', 'preview.trial_cursor=None;preview.intro_elapsed=None;preview.transition=None;preview.elapsed=0.;preview.try_attack=true;')
+preview_source=replace(preview_source,'mut meshes:ResMut<Assets<Mesh>>){\n let active=', 'mut meshes:ResMut<Assets<Mesh>>,mut commands:Commands){\n let active=')
+preview_source=replace(preview_source,'let duration=fit.attack.and_then(|name|lib.db.clips.get(name)).map(|clip|FrameWindow::full(clip).duration(clip)).unwrap_or(0.);', 'let duration=fit.attack.and_then(|name|lib.db.clips.get(name)).map(|clip|shop_trial_window(fit,clip).duration(clip)).unwrap_or(0.);')
+# Keep the downstream Home-clock boundary intact.
+preview_source=replace(preview_source,' if preview.try_attack{if advance_trial(&mut preview.elapsed,delta,trial_duration){',r'''
+ if preview.try_attack{if is_shop{
+  if let Some(spec)=fit.trial{
+   if let Some(clip)=lib.db.clips.get(&spec.clip){
+    shop_play_cues(&mut commands,&server,&fit.actor,spec,&mut preview.trial_cursor,preview.elapsed+delta,clip.fps,p.sound);
+   }
+  }
+ }
+ if advance_trial(&mut preview.elapsed,delta,trial_duration){''')
+preview_source=replace(preview_source,'sample(clip,elapsed+pose_offset,false)}','sample_window(clip,elapsed+pose_offset,shop_trial_window(fit,clip),false)}')
+preview_source=replace(preview_source,'(name,FrameWindow::full(clip),elapsed+pose_offset,false)', '(name,shop_trial_window(fit,clip),elapsed+pose_offset,false)')
+preview_source+=r'''
+#[cfg(test)]mod shop_trial_event_tests{
+ use super::*;
+ #[test]fn cue_dispatch_crosses_skipped_frames_without_duplicates(){
+  let mut cursor=None;let mut result=Vec::new();
+  for t in [0,0,3,3,8,8,10]{
+   for frame in [0,1,3,5,8,10]{if shop_cue_range(cursor,t,frame){result.push(frame);}}
+   cursor=Some(t);
+  }
+  assert_eq!(result,vec![0,1,3,5,8,10]);
+ }
+ #[test]fn original_weapon_trial_aliases_are_finite(){
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  equipment::add_clips(&mut db);
+  for (key,spec) in shop_entry_specs().iter().filter(|(k,_)|k.starts_with("trial:")){
+   assert!(spec.try_on_end);
+   let clip=&db.clips[&spec.clip];assert_eq!(spec.first_frame,1);assert_eq!(spec.end_frame,clip.frames.len(),"{key}");
+   assert!(spec.sounds.iter().all(|s|s.frame<clip.frames.len()&&s.volume.is_finite()));
+  }
+ }
+}
+'''
 write(preview_path,preview_source)
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
@@ -1017,6 +1144,8 @@ report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":
 report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
 report["changes"].append("Shop preview: body-only idle framing, fixed feet anchor, existing finite trial action on silhouette tap. Home, Inventory and Fight framing unchanged.")
+report["changes"].append("Shop TryOn: original weapon demo aliases bounded by authored frame ranges and finite AnimationEnd; dispatch named source sounds once across skipped render frames.")
+report["unresolved"].append("Shop TryOn effect, child-player, conditional/random/looped sound and exact original event dispatcher remain deferred; no damage or gameplay side effects are simulated.")
 report["changes"].append("Shop flexible weapons: independent source-model constraint solver at 60 Hz, interpolated output and original depth samples; no combat reactions.")
 report["unresolved"].append("Preview chain solver is the existing port, not verified native Unity dynamics. Additional authored chain channel identities and missing composite flex graphs remain unresolved.")
 report["changes"].append("Shop weapon rig: select exact extended Itu geometry for 75-node poses; source LCC for entry from 67-node layout; audit flexible model node names without assuming channel order.")
