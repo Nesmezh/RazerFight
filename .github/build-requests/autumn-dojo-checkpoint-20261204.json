@@ -1,12 +1,12 @@
 {
-  "purpose": "Full Android ARM64 test APK: remove extra post-dash walking lock on real melee press; enforce all held-stick offsets",
+  "purpose": "Android test APK: on-device touch/edge/selector/animation latency probe (FPS toggle)",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "post-dash-step-attack-latency-20261207",
+  "request": "input-latency-screen-probe-20261207",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "6d54811ecf639628313461795feeda2ace268fac"
+  "requested_source_commit": "6a532341098eb3599cd2c69e02183168136643e6"
 }
