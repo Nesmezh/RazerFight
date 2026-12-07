@@ -183,7 +183,7 @@ def import_shop_entries():
         for w in weapons:trials.setdefault(w.get("SubType"),set()).add((name,clip))
     for subtype,choices in sorted(trials.items()):
         if subtype and len(choices)==1:entries["trial:"+subtype]=next(iter(choices))
-    wanted={name for _,name in entries.values()}|{"shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly"}
+    wanted={name for _,name in entries.values()}|{"shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc"}
     sources={}
     for row in catalog:
         for obj in row.get("text_assets",[]):
@@ -219,7 +219,7 @@ def import_shop_entries():
     idx=load("assets/equipment/motion_index.json")
     blob=bytearray((R/"assets/equipment/motion.bin").read_bytes())
     specs={}; written={}; depth={}; child_tracks={}
-    for k in ("shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly"):
+    for k in ("shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc"):
         if k not in payloads:continue
         b,bundle=payloads[k]
         try:
@@ -313,6 +313,17 @@ def import_shop_entries():
             out.append({"sequence":seq,"birth":birth,"root":missile_nodes[p.get("Part")],"shift":shift,"scale":scale,"rate":rate,
                         "looped":e.get("Looped","0")=="1","follow":p.get("Follow","0")=="1","background":e.get("OnBackground","0")=="1"})
         return out
+    # SkeletonMagic is a four-node source attack rig; its flame sprites are
+    # already authored on the parent. Never substitute visible weapon art.
+    magic_path=R/"source_data/equipment/mdl_skeleton_magic.xml"
+    magic_nodes=[]
+    magic_edge=None
+    if magic_path.is_file():
+        magic=ET.parse(magic_path).getroot()
+        magic_nodes=[n.tag for n in magic.find("Nodes") if n.get("Type")=="Node"]
+        magic_edge=next((n for n in magic.iter("Magic-Edge6_1") if n.get("Type")=="Edge"),None)
+    magic_verified=(magic_nodes==["Magic-Node1_1","Magic-Node2_1","Magic-Node3_1","Magic-Node4_1"] and magic_edge is not None
+        and magic_edge.get("Node1")=="Magic-Node2_1" and magic_edge.get("Node2")=="Magic-Node1_1")
     for family,(move,k) in entries.items():
         rows=[m for m in source_moves.iter("Move") if m.get("Name")==move
               and Path(m.get("FileName","")).stem.lower()==k
@@ -425,6 +436,29 @@ def import_shop_entries():
             # alignment. No guessed projectile velocity or combat damage.
             key=action.get("Name","")
             if not key and any(i.get("Name")=="SkeletonShogunWakidzashi" for i in action.findall("Item")):key="ShogunWakidzashi"
+            if key=="FireBatonsFlame" and family=="trial:FireBatons":
+                candidates=[m for m in source_moves.iter("Move") if m.get("Name")=="FireBatonsSuperSlashFlame"
+                    and m.find("./Events/Birth") is not None and m.get("MidFrames")=="2"
+                    and any(n.get("Value")==key for n in m.findall("./Conditions/Name"))
+                    and any(n.get("Player")=="Parent" and n.get("Name")==move for n in m.findall(".//CurrentAnimation"))]
+                track="fire_sticks_maigc"
+                if len(candidates)!=1 or track not in child_tracks or not magic_verified:
+                    rejected.append([family,"FireBatonsFlame source track, rig or birth condition unavailable"]);continue
+                m=candidates[0];a=m.find("Align");p=m.find("./Align/Pivot");q=m.find("./Align/Position")
+                if a is None or a.attrib!={"Axis":"X|Y|Z"} or p is None or q is None or p.attrib!={"Object":"Animation"} or q.attrib!={"Player":"Parent","Object":"Animation"}:
+                    rejected.append([family,"FireBatonsFlame alignment unsupported"]);continue
+                if Path(m.get("FileName","")).stem.lower()!=track or not any(d.attrib=={"Player":"Me","Event":"AnimationEnd"} for d in m.findall("./Actions/Delete")) or not any(e.get("Name")=="Magic-Edge6_1" for e in m.findall(".//AttackingParts/Edge")) or [i.get("Name") for i in action.findall("Item")]!=["SkeletonMagic"]:
+                    rejected.append([family,"FireBatonsFlame source deletion or attack rig mismatch"]);continue
+                raw=child_tracks[track]["points"];start=int(m.get("FirstFrame","1"));last=int(m.get("EndFrame","0"))
+                if not 0<start<=last<=len(raw):continue
+                points=[]
+                for i,row in enumerate(raw[start-1:last]):
+                    parent_i=min(first-1+birth+i,len(root_x)-1)
+                    points.append([[p[0]-root_x[parent_i],p[1]] for p in row])
+                children.append({"model":"","birth":birth,"points":points,"source_move":m.get("Name"),"source_clip":track,
+                    "stages":[{"move":m.get("Name"),"clip":track,"first":start,"end":last}],
+                    "flight_start":None,"visuals":[],"collision_only":True})
+                continue
             if key=="RifleShot" and family=="trial:Rifle":
                 candidates=[m for m in source_moves.iter("Move") if m.get("Name")=="RifleShotStart"
                     and m.find("./Events/Birth") is not None and m.get("MidFrames")=="2"
@@ -698,6 +732,8 @@ preview_source+=r'''
   }
   eprintln!("RF_SHOP_WEAPONS full={full} partial={partial} missing={missing} empty_or_invalid={empty:?}");
   eprintln!("RF_SHOP_MISSING_MODELS {missing_ids:?} RF_SHOP_PARTIAL_MODELS {partial_ids:?}");
+  for id in &missing_ids{eprintln!("RF_SHOP_MISSING_REASON {id} {}",equipment::visual_status(id));}
+  assert!(missing_ids.iter().all(|id|equipment::visual_status(id)!="unresolved"));
   assert_eq!(full+partial+missing,236);
   assert!(empty.is_empty(),"renderable weapons with invalid idle geometry: {empty:?}");
  }
@@ -1133,7 +1169,7 @@ preview_source+=r'''
 # Child-model playback in the same preview mesh, with no Fight actors.
 preview_source=replace(preview_source,'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>}', 'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>,children:Vec<ShopChild>,shakes:Vec<ShopShake>}')
 preview_source=replace(preview_source,'fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){',r'''
-#[derive(Deserialize)]struct ShopChild{model:String,birth:usize,points:Vec<[[f32;2];4]>,flight_start:Option<usize>,visuals:Vec<ShopChildVisual>}
+#[derive(Deserialize)]struct ShopChild{model:String,birth:usize,points:Vec<[[f32;2];4]>,flight_start:Option<usize>,visuals:Vec<ShopChildVisual>,#[serde(default)]collision_only:bool}
 #[derive(Deserialize)]struct ShopChildVisual{sequence:String,birth:usize,root:usize,shift:[f32;2],scale:[f32;2],rate:f32,looped:bool,follow:bool,background:bool}
 #[derive(Deserialize)]struct ShopShake{birth:usize,duration:u32,amplitude:[f32;2],frequency:[f32;2]}
 fn shop_child_models()->&'static BTreeMap<String,equipment::Geometry>{
@@ -1210,12 +1246,12 @@ preview_source+=r'''
 #[cfg(test)]mod shop_child_tests{
  use super::*;
  #[test]fn preview_flight_exits_at_actual_viewport_edge(){
-  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[200.,0.];4],[[300.,0.];4]],flight_start:Some(1),visuals:vec![]};
+  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[200.,0.];4],[[300.,0.];4]],flight_start:Some(1),visuals:vec![],collision_only:false};
   assert_eq!(shop_child_visible_frames(&c,&Transform::default()),2);
   assert_eq!(shop_child_visible_frames(&c,&Transform::from_scale(Vec3::splat(2.))),1);
  }
  #[test]fn four_channel_child_interpolation_and_lifetime(){
-  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[4.,0.];4]],flight_start:None,visuals:vec![]};
+  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false};
   assert!(shop_child_frame(&c,0.,30.).is_none());
   assert_eq!(shop_child_frame(&c,2.5/30.,30.).unwrap().points,vec![[2.,0.];4]);
   assert!(shop_child_frame(&c,4.1/30.,30.).is_none());
@@ -1225,7 +1261,8 @@ preview_source+=r'''
   for spec in shop_entry_specs().values(){
    for child in &spec.children{
     count+=1;let model=shop_child_models().get(&child.model);
-    assert!(model.is_some()||!child.visuals.is_empty());
+    assert!(model.is_some()||!child.visuals.is_empty()||child.collision_only);
+    if child.collision_only{assert!(model.is_none()&&child.visuals.is_empty()&&child.flight_start.is_none());}
     for v in &child.visuals{assert!(v.root<4&&v.birth<child.points.len()&&crate::vfx::shop_effect_seconds(&v.sequence,v.rate)>0.);}
     for points in &child.points{
      let frame=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:points.to_vec()};
@@ -1242,6 +1279,27 @@ preview_source+=r'''
    }
   }
   eprintln!("RF_SHOP_CHILD_COUNT {count}");
+ }
+ #[test]fn source_projectile_birth_flight_and_delete(){
+  let entries=shop_entry_specs();
+  let fire=&entries["trial:FireBatons"];
+  let flame=fire.children.iter().find(|c|c.collision_only).expect("source FireBatonsFlame");
+  assert_eq!(flame.birth,32);
+  assert_eq!(flame.points.len(),5);
+  assert!(shop_child_frame(flame,(flame.birth as f32-0.5)/30.,30.).is_none());
+  assert!(shop_child_frame(flame,(flame.birth as f32+0.5)/30.,30.).is_some());
+  assert!(shop_child_frame(flame,(flame.birth+flame.points.len()) as f32/30.+0.001,30.).is_none());
+  for (key,n) in [("trial:Rifle",3),("trial:Glaivebow",1)]{
+   let spec=&entries[key];assert_eq!(spec.children.len(),n);
+   for child in &spec.children{
+    let start=child.flight_start.expect("source flight transition");
+    assert!(start>0&&start+1<child.points.len());
+    assert!(child.points[start][1][0]>child.points[start-1][1][0]);
+    assert!(child.points[start+1][1][0]>child.points[start][1][0]);
+    assert!(shop_child_visible_frames(child,&Transform::default())>=start);
+    assert!(!child.visuals.is_empty());
+   }
+  }
  }
 }
 '''
@@ -1739,7 +1797,8 @@ report["changes"].append("Shop entry: shared original effect, sound, child and s
 report["changes"].append("Shop entry effects: preserve authored pre-window frame age and position from full original entry clips; conditional StopEffect is not applied unconditionally. Report exact missing atlas sequences and IDs of missing/partial weapon geometry. Trimmed trial pre-window events remain unresolved.")
 report["changes"].append("Glaivebow and RifleShot: exact named child transitions, self-node alignment, authored velocity, atlas visuals and preview viewport exit, when matching source assets and nodes exist. Rifle collision-only geometry is not substituted with a fake visible weapon. FireBatonsFlame audit includes Name conditions.")
 report["unresolved"].append("The preview uses viewport exit and a safety-bounded flight rather than native arena wall/Strike deletion; velocity follows the existing port's 60 Hz conversion. Exact source payload/atlas coverage and device timing require verification.")
-report["unresolved"].append("Native attachment rotation/size, shaders, conditional Hit effects and unsupported child-player dispatch are not verified. FireBatonsFlame and RifleShot remain audit-only; native device playback and entry/try-on event timing require CI and device confirmation.")
+report["changes"].append("FireBatonsFlame: source SkeletonMagic four-node track, parent Animation alignment, exact Birth and AnimationEnd lifetime; collision-only preview child with original parent flame atlas, no simulated damage. Add regression tests for all three projectile families and classify missing equipment by source visual status.")
+report["unresolved"].append("Native attachment rotation/size, shaders, conditional Hit effects, partial WEAPON_KNUCKLES geometry, special MAGIC_MINE rig and device playback require further verification. No replacement geometry is fabricated.")
 report["changes"].append("Shop TryOn: original weapon demo aliases bounded by authored frame ranges and finite AnimationEnd; dispatch named source sounds once across skipped render frames.")
 report["unresolved"].append("Shop TryOn effect, child-player, conditional/random/looped sound and exact original event dispatcher remain deferred; no damage or gameplay side effects are simulated.")
 report["changes"].append("Shop flexible weapons: independent source-model constraint solver at 60 Hz, interpolated output and original depth samples; no combat reactions.")
