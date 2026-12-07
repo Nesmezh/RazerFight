@@ -8177,7 +8177,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      let desired=player_control_gameplay(&mut c,&a,None,&lib);
      assert!(desired.attack(),"first free tick lost buffered {key} after {dash:?}, facing {facing}");
      assert!(c.native_directional_attack_wait.is_none());
-     animate(&mut a,desired,&lib);
+     let selected=c.native_selected_ordinary_attack==Some(desired);
+     let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
+     animate_with_transition_context(&mut a,desired,&lib,None,selected,entry);
      assert!(a.anim.action.attack(),"selected follow-up must actually enter animation");
     }
    }
