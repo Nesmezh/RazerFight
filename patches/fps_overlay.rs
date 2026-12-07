@@ -28,6 +28,7 @@ pub(crate) fn update(
     mut overlay: Query<(&mut Text,&mut Visibility),With<FpsOverlay>>,
 ) {
     let Ok((mut text,mut visibility))=overlay.single_mut() else { return; };
+    crate::input_latency::set_enabled(profile.show_fps);
     if !profile.show_fps {
         if *visibility != Visibility::Hidden { *visibility=Visibility::Hidden; }
         sample.reset();
@@ -41,14 +42,13 @@ pub(crate) fn update(
         text.0="FPS —".into();
         return;
     }
-    // Count every real frame, but publish only once per second.
-    let fps=match sample.push(real.delta_secs_f64()) {
-        Sample::Pending=>return,
-        Sample::Ready(value)=>Some(value),
-        Sample::Reset=>None,
-    };
-    if fps!=*last_fps || (fps.is_none() && text.0!="FPS —") {
-        *last_fps=fps;
-        text.0=match fps { Some(value)=>format!("FPS {value}"), None=>"FPS —".into() };
+    // FPS still updates once per second; latency is independently sampled.
+    match sample.push(real.delta_secs_f64()) {
+        Sample::Pending=>{},
+        Sample::Ready(value)=>*last_fps=Some(value),
+        Sample::Reset=>*last_fps=None,
     }
+    let label=match *last_fps { Some(value)=>format!("FPS {value}"), None=>"FPS —".into() };
+    let next=format!("RF LATENCY v1 | {label}\n{}",crate::input_latency::display());
+    if text.0!=next{text.0=next;}
 }
