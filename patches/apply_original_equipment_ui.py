@@ -1711,17 +1711,22 @@ fn shop_recovered_geometry()->&'static BTreeMap<String,equipment::Geometry>{
  static DB:OnceLock<BTreeMap<String,equipment::Geometry>>=OnceLock::new();
  DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_recovered_geometry.json")).expect("verified shop geometry"))
 }
+fn shop_geometry(a:&Actor,f:&Frame,out:&mut Vec<[f32;3]>){
+ if f.points.len()>=67{
+  if let Some(model)=shop_recovered_geometry().get(&a.weapon_id){
+   if equipment::body_visible(a){equipment::body_model(a).append(f,out);}
+   if equipment::head_visible(a){equipment::head_model(a).append(f,out);}
+   model.append(f,out);
+   return;
+  }
+ }
+ geometry(a,f,out);
+}
 fn shop_itu_geometry()->Option<&'static equipment::Geometry>{''')
 preview_source=replace(preview_source,' let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);',r'''
- let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);
- if fit.selection.screen==Screen::Shop&&frame.points.len()>=67{
-  if let Some(model)=shop_recovered_geometry().get(&fit.actor.weapon_id){
-   verts.clear();
-   if equipment::body_visible(&fit.actor){equipment::body_model(&fit.actor).append(&frame,&mut verts);}
-   if equipment::head_visible(&fit.actor){equipment::head_model(&fit.actor).append(&frame,&mut verts);}
-   model.append(&frame,&mut verts);
-  }
- }''')
+ let mut verts=Vec::new();
+ if fit.selection.screen==Screen::Shop{shop_geometry(&fit.actor,&frame,&mut verts);}
+ else{geometry(&fit.actor,&frame,&mut verts);}''')
 preview_source+=r'''
 #[cfg(test)]mod shop_geometry_recovery_tests{
  use super::*;
@@ -1764,16 +1769,39 @@ preview_source+=r'''
  #[test]fn recovered_mesh_uses_original_pose_and_is_finite(){
   let recovered=shop_recovered_geometry();
   assert!(recovered.keys().all(|id|id=="WEAPON_KNUCKLES"));
-  if let Some(model)=recovered.get("WEAPON_KNUCKLES"){
-   let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
-   equipment::add_clips(&mut db);
-   let mut a=Actor::new(0.,1.,Weapon::Fists);equipment::equip(&mut a,"WEAPON_KNUCKLES".into(),String::new(),String::new(),String::new());
-   for frame in &db.clips[a.clip()].frames{
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_geometry_recovery_audit.json")).unwrap();
+  let row=&audit["WEAPON_KNUCKLES"];
+  assert_eq!(row["recovered"].as_bool(),Some(recovered.contains_key("WEAPON_KNUCKLES")));
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  equipment::add_clips(&mut db);
+  let mut a=Actor::new(0.,1.,Weapon::Fists);equipment::equip(&mut a,"WEAPON_KNUCKLES".into(),String::new(),String::new(),String::new());
+  let base=equipment::weapon_model(&a).unwrap();
+  let mut count=0;
+  for key in ["Knuckles","trial:Knuckles"]{
+   let spec=&shop_entry_specs()[key];
+   let clip=&db.clips[&spec.clip];
+   assert!(spec.first_frame>0&&spec.end_frame<=clip.frames.len());
+   for frame in &clip.frames[spec.first_frame-1..spec.end_frame]{
+    assert_eq!(frame.points.len(),67);
     let mut before=Vec::new();let mut after=Vec::new();
-    equipment::weapon_model(&a).unwrap().append(frame,&mut before);
-    model.append(frame,&mut after);
-    assert!(after.len()>before.len()&&after.iter().flatten().all(|v|v.is_finite()));
+    geometry(&a,frame,&mut before);
+    shop_geometry(&a,frame,&mut after);
+    assert!(!after.is_empty()&&after.iter().flatten().all(|v|v.is_finite()));
+    if let Some(model)=recovered.get("WEAPON_KNUCKLES"){
+     let mut base_mesh=Vec::new();let mut recovered_mesh=Vec::new();
+     base.append(frame,&mut base_mesh);model.append(frame,&mut recovered_mesh);
+     assert!(recovered_mesh.len()>base_mesh.len(),"missing recovered triangles in {key}");
+     assert_eq!(after.len(),before.len()-base_mesh.len()+recovered_mesh.len(),"shop draw path {key}");
+    }else{assert_eq!(before,after);}
+    count+=1;
    }
+  }
+  assert!(count>0);
+  eprintln!("RF_SHOP_KNUCKLES_RENDERED_FRAMES {count} recovered={}",recovered.contains_key("WEAPON_KNUCKLES"));
+  if recovered.contains_key("WEAPON_KNUCKLES"){
+   assert_eq!(row["figures"].as_u64(),Some(276));
+  }else{
+   eprintln!("RF_SHOP_KNUCKLES_UNRESOLVED {}",row["reason"]);
   }
  }
 }
@@ -2138,7 +2166,10 @@ report["changes"].append("Shop entry effects: preserve authored pre-window frame
 report["changes"].append("Glaivebow and RifleShot: exact named child transitions, self-node alignment, authored velocity, atlas visuals and preview viewport exit, when matching source assets and nodes exist. Rifle collision-only geometry is not substituted with a fake visible weapon. FireBatonsFlame audit includes Name conditions.")
 report["unresolved"].append("The preview uses viewport exit and a safety-bounded flight rather than native arena wall/Strike deletion; velocity follows the existing port's 60 Hz conversion. Exact source payload/atlas coverage and device timing require verification.")
 report["changes"].append("FireBatonsFlame: source SkeletonMagic four-node track, parent Animation alignment, exact Birth and AnimationEnd lifetime; collision-only preview child with original parent flame atlas, no simulated damage. Add regression tests for all three projectile families and classify missing equipment by source visual status.")
-report["unresolved"].append("Native attachment rotation/size, shaders, conditional Hit effects, partial WEAPON_KNUCKLES geometry, special MAGIC_MINE rig and device playback require further verification. No replacement geometry is fabricated.")
+report["unresolved"].append("Native attachment rotation/size, shaders, conditional Hit effects and device playback require further verification. No replacement geometry is fabricated.")
+if not report["shop_geometry_recovery"]["WEAPON_KNUCKLES"]["recovered"]:
+    report["unresolved"].append("WEAPON_KNUCKLES: "+str(report["shop_geometry_recovery"]["WEAPON_KNUCKLES"]["reason"]))
+report["unresolved"].append("MAGIC_MINE runtime animation binding not yet verified; geometry readiness is reported separately.")
 report["changes"].append("Shop TryOn: original weapon demo aliases bounded by authored frame ranges and finite AnimationEnd; dispatch named source sounds once across skipped render frames.")
 report["unresolved"].append("Shop TryOn effect, child-player, conditional/random/looped sound and exact original event dispatcher remain deferred; no damage or gameplay side effects are simulated.")
 report["changes"].append("Shop flexible weapons: independent source-model constraint solver at 60 Hz, interpolated output and original depth samples; no combat reactions.")
