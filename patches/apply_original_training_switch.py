@@ -14256,15 +14256,14 @@ pub(crate) fn horizontal_dash_handoff(a:&Actor)->bool{
  (a.motion.post_dash_step_ticks>0&&a.motion.sampled_action==Some(Move::Idle)&&state_clip_same(a,a.clip()))
 }
 // File-only dash tuning. A setting is sampled once at startup, never in the 60 Hz hot path.
-const DASH_DEFAULT_MS:u32=220;
-const DASH_MAX_MS:u32=500;
+const DASH_DEFAULT_TICKS:u32=13;
+const DASH_MAX_TICKS:u32=30;
 static DASH_ATTACK_TICKS:std::sync::OnceLock<u32>=std::sync::OnceLock::new();
-fn dash_ms_to_ticks(ms:u32)->u32{(ms.min(DASH_MAX_MS)*60+500)/1000}
-fn dash_file_ms(text:&str)->Option<u32>{
+fn dash_file_ticks(text:&str)->Option<u32>{
  let value:serde_json::Value=serde_json::from_str(text).ok()?;
- let ms=value.get("dash_attack_window_ms")?.as_u64()?;
- if ms>u64::from(DASH_MAX_MS){return None}
- Some(ms as u32)
+ let ticks=value.get("dash_attack_window_ticks")?.as_u64()?;
+ if ticks>u64::from(DASH_MAX_TICKS){return None}
+ Some(ticks as u32)
 }
 #[cfg(target_os="android")]
 fn dash_external_settings_path()->Option<std::path::PathBuf>{
@@ -14293,36 +14292,36 @@ fn dash_external_settings_path()->Option<std::path::PathBuf>{
 fn dash_read_or_create(path:&std::path::Path)->u32{
  use std::io::Write;
  match std::fs::read_to_string(path){
-  Ok(text)=>dash_file_ms(&text).unwrap_or(DASH_DEFAULT_MS),
+  Ok(text)=>dash_file_ticks(&text).unwrap_or(DASH_DEFAULT_TICKS),
   Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{
    if let Ok(mut file)=std::fs::OpenOptions::new().write(true).create_new(true).open(path){
-    let _=writeln!(file,"{}",serde_json::json!({"dash_attack_window_ms":DASH_DEFAULT_MS}));
+    let _=writeln!(file,"{}",serde_json::json!({"dash_attack_window_ticks":DASH_DEFAULT_TICKS}));
    }
-   DASH_DEFAULT_MS
+   DASH_DEFAULT_TICKS
   }
-  Err(_)=>DASH_DEFAULT_MS
+  Err(_)=>DASH_DEFAULT_TICKS
  }
 }
 pub(crate) fn init_dash_file_settings(){
  #[cfg(target_os="android")]
- let ms=dash_external_settings_path().as_deref().map(dash_read_or_create).unwrap_or(DASH_DEFAULT_MS);
+ let ticks=dash_external_settings_path().as_deref().map(dash_read_or_create).unwrap_or(DASH_DEFAULT_TICKS);
  #[cfg(not(target_os="android"))]
- let ms=DASH_DEFAULT_MS;
- let _=DASH_ATTACK_TICKS.set(dash_ms_to_ticks(ms));
+ let ticks=DASH_DEFAULT_TICKS;
+ let _=DASH_ATTACK_TICKS.set(ticks);
 }
 pub(crate) fn configured_dash_attack_ticks()->u32{
- DASH_ATTACK_TICKS.get().copied().unwrap_or_else(||dash_ms_to_ticks(DASH_DEFAULT_MS))
+ DASH_ATTACK_TICKS.get().copied().unwrap_or(DASH_DEFAULT_TICKS)
 }
 #[cfg(test)]
 #[test]
-fn dash_file_window_rounding_and_invalid_values(){
- assert_eq!(dash_file_ms(r#"{"dash_attack_window_ms":220}"#),Some(220));
- assert_eq!(dash_ms_to_ticks(220),13);
- assert_eq!(dash_ms_to_ticks(183),11);
- assert_eq!(dash_ms_to_ticks(0),0);
- assert_eq!(dash_ms_to_ticks(500),30);
- for invalid in [r#"{"dash_attack_window_ms":-1}"#,r#"{"dash_attack_window_ms":501}"#,r#"{"dash_attack_window_ms":"220"}"#,"{}","broken"]{
-  assert_eq!(dash_file_ms(invalid),None);
+fn dash_file_window_ticks_and_invalid_values(){
+ for ticks in 0..=DASH_MAX_TICKS{
+  let text=serde_json::json!({"dash_attack_window_ticks":ticks}).to_string();
+  assert_eq!(dash_file_ticks(&text),Some(ticks));
+ }
+ assert_eq!(DASH_DEFAULT_TICKS,13);
+ for invalid in [r#"{"dash_attack_window_ticks":-1}"#,r#"{"dash_attack_window_ticks":31}"#,r#"{"dash_attack_window_ticks":"13"}"#,r#"{"dash_attack_window_ticks":13.5}"#,r#"{"dash_attack_window_ms":220}"#,"{}","broken"]{
+  assert_eq!(dash_file_ticks(invalid),None);
  }
 }
 /// Host feel tuning: the configured final 60 Hz ticks may hand off to a strike.
