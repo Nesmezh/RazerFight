@@ -93,6 +93,16 @@ s=replace(s,'let root=c.spawn((node([0.,0.,1.,1.]),GlobalZIndex(25))).id();add(c
 write(p,s)
 report["changes"].append("Settings: original sprite controls, original centered reference canvas, original Russian button labels and local save action.")
 
+# Expose the same read-only price and affordability functions used by
+# ordinary()/mythic(); never duplicate XML lookup or debit logic in the UI.
+economy_path="src/forge_economy.rs"
+economy=source(economy_path)
+economy=replace(economy,'fn cost(p:&Profile,item:&Item,id:&str)->Result<[i64;3],String>{','pub(crate) fn cost(p:&Profile,item:&Item,id:&str)->Result<[i64;3],String>{')
+economy=replace(economy,'fn afford(p:&Profile,c:[i64;3])->Result<(),String>{','pub(crate) fn afford(p:&Profile,c:[i64;3])->Result<(),String>{')
+write(economy_path,economy)
+# Include the actual AspectScale and RNG code, not just lines containing
+# "forge", so the next range-display change uses the real implementation.
+print("RF_FORGE_ASPECT_SOURCE",json.dumps(economy.splitlines()[:24],ensure_ascii=False))
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
 '''let screen_root=root;
@@ -171,8 +181,16 @@ s=replace(s,old,'if is_forge{forge_properties(c,detail,server,p,content,it);}els
 s=replace(s,'if own&&!opts.is_empty(){action(c,body,format!("{name} · {}",crate::forge_economy::label(p,it,name)),Act::EnchantTier(i,tier),true,server);}else{text(c,body,format!("{name} — недоступно"),10.,ink());}', '''let title=if name=="Simple"{"Простой рецепт"}else{"Средний рецепт"};
  text(c,body,title,11.,ink());
  text(c,body,"Требования:",10.,ink());
- text(c,body,crate::forge_economy::label(p,it,name),10.,ink());
- if own&&!opts.is_empty(){action(c,body,"ПРИМЕНИТЬ",Act::EnchantTier(i,tier),false,server);}else{text(c,body,"Недоступно",10.,ink());}''')
+ match crate::forge_economy::cost(p,it,name){
+  Ok(cost)=>{
+   forge_recipe_requirements(c,body,server,p.forge_materials,cost);
+   if own&&!opts.is_empty()&&crate::forge_economy::afford(p,cost).is_ok(){
+    action(c,body,"ПРИМЕНИТЬ",Act::EnchantTier(i,tier),false,server);
+   }else if own&&!opts.is_empty(){text(c,body,"Недостаточно ресурсов",10.,ink());}
+   else{text(c,body,"Недоступно",10.,ink());}
+  }
+  Err(err)=>{text(c,body,crate::localization::display(&err),10.,ink());}
+ }''')
 s=replace(s,'attach(c,detail,row);let img=c.spawn','attach(c,recipes,row);let img=c.spawn')
 # Only the equipment actions move; existing economics and profile state remain intact.
 s=replace(s,'action(c,detail,"Equip",Act::Equip(i),true,server);','action(c,controls,"Equip",Act::Equip(i),false,server);')
@@ -222,6 +240,18 @@ fn forge_resource_values(c:&mut Commands,p:Entity,server:&AssetServer,balances:[
   let slot=c.spawn((Node{flex_direction:FlexDirection::Row,align_items:AlignItems::Center,justify_content:JustifyContent::Center,column_gap:Val::Px(2.),..rect(i as f32*100./3.,0.,100./3.,100.)},bevy::ui::FocusPolicy::Pass)).id();attach(c,p,slot);
   let icon=c.spawn((Node{width:Val::Px(16.),height:Val::Px(16.),flex_shrink:0.,..default()},ImageNode::new(server.load(format!("original_ui/{art}.png"))),bevy::ui::FocusPolicy::Pass)).id();attach(c,slot,icon);
   text(c,slot,value.to_string(),forge_resource_font(value),Color::WHITE);
+ }
+}
+fn forge_requirement_slots(balance:[i64;3],cost:[i64;3])->Vec<(usize,i64,bool)>{
+ cost.into_iter().enumerate().filter(|(_,v)|*v!=0).map(|(i,v)|(i,v,v>=0&&balance[i]>=v)).collect()
+}
+fn forge_recipe_requirements(c:&mut Commands,p:Entity,server:&AssetServer,balance:[i64;3],cost:[i64;3]){
+ let slots=forge_requirement_slots(balance,cost);
+ if slots.is_empty(){text(c,p,"0",10.,ink());return}
+ for (i,value,available) in slots{
+  let row=c.spawn((Node{width:Val::Percent(100.),flex_direction:FlexDirection::Row,align_items:AlignItems::Center,column_gap:Val::Px(3.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,p,row);
+  let icon=c.spawn((Node{width:Val::Px(16.),height:Val::Px(16.),flex_shrink:0.,..default()},ImageNode::new(server.load(format!("original_ui/{}.png",FORGE_RESOURCE_ICONS[i]))),bevy::ui::FocusPolicy::Pass)).id();attach(c,row,icon);
+  text(c,row,value.to_string(),forge_resource_font(value),if available{ink()}else{Color::srgb(0.65,0.12,0.08)});
  }
 }
 fn forge_effect_icon(id:&str)->Option<&'static str>{
@@ -280,6 +310,24 @@ mod shop_source_panel_tests{
   assert!(forge_resource_font(1000004103)<forge_resource_font(10));
   assert!(forge_resource_font(i64::MAX)>=4.5);
  }
+ #[test]fn recipe_requirements_follow_material_index_and_balance(){
+  assert_eq!(forge_requirement_slots([10,20,30],[10,0,31]),vec![(0,10,true),(2,31,false)]);
+  assert_eq!(forge_requirement_slots([0;3],[0;3]),vec![]);
+  assert_eq!(forge_requirement_slots([10;3],[-1,11,10]),vec![(0,-1,false),(1,11,false),(2,10,true)]);
+ }
+ #[test]fn recipe_ui_cost_matches_actual_debit_and_checks_balance(){
+  let content=crate::content::Content::load();
+  let item=content.items.iter().find(|it|it.kind=="Weapon").unwrap();
+  let mut p=Profile::default();
+  p.owned.insert(item.id.clone(),0);
+  p.forge_materials=[i64::MAX;3];
+  let charge=crate::forge_economy::cost(&p,item,"Simple").unwrap();
+  assert!(crate::forge_economy::afford(&p,charge).is_ok());
+  let before=p.forge_materials;
+  crate::forge_economy::ordinary(&mut p,item,"Simple").unwrap();
+  assert_eq!(p.forge_materials,std::array::from_fn(|i|before[i]-charge[i]));
+  assert!(crate::forge_economy::afford(&p,[-1,0,0]).is_err());
+ }
  #[test]fn confirmed_bleeding_icon_does_not_replace_other_effects(){
   assert_eq!(forge_effect_icon("PERK_ITEM_SPECIAL_BLEEDING_WEAPON"),Some("Enchantments.EnchantmentBleeding"));
   assert_eq!(forge_effect_icon("PERK_ITEM_SPECIAL_TIME_BOMB_WEAPON"),None);
@@ -322,6 +370,7 @@ report["changes"].append("Equipment: original reference canvas and panel dimensi
 report["forge_reference"]={"screenshot_pixels":[1536,691],"recipe_visible_bounds":[325,123,296,408],"properties_visible_bounds":[615,132,250,389],"item_scroll_visible_bounds":[849,79,380,496],"placement":"estimated from screenshots, centered 2730:1536 canvas; not recovered Animator curves"}
 report["forge_resource_strip"]={"art":forge_strip_art,"rect_percent":[27.5,0,28.8,10.6],"balances":"existing profile values, unchanged","icons":["MiscSprites.forge_green","MiscSprites.forge_red","MiscSprites.forge_purple"],"back":"existing Shop navigation action and original dark button skin"}
 report["changes"].append("Forge: typed profile balances with original material icons independent of selection, saved effect name and Aspect, confirmed bleeding icon, explicit empty state, one return button and separate real recipe requirements and apply labels. The shop-only preview and equipment action container are excluded from the three-panel forge view.")
+report["changes"].append("Forge recipe requirements: typed original XML prices with original material icons and affordability gating using the same economy methods as purchase. No price or RNG formula is modified.")
 report["unresolved"].append("Other effect icons, exact native power ranges and single selected recipe transition remain pending; inherited effects currently show names without numeric Aspect.")
 report["changes"].append("Forge: same full-width source fader and original item scroll extent as Shop, with screenshot-derived recipe and properties panel placement; existing recipe costs and effects unchanged.")
 report["unresolved"] += ["Original Unity runtime animator and dynamic open state not fully recovered; native placement uses original panel sizes and reference screenshots.","Native service controllers, payment, and exact forge recipe selector/stat bar are not ported in this overlay.","No on-device pixel comparison yet."]
