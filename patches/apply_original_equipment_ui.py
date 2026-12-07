@@ -183,7 +183,12 @@ def import_shop_entries():
         for w in weapons:trials.setdefault(w.get("SubType"),set()).add((name,clip))
     for subtype,choices in sorted(trials.items()):
         if subtype and len(choices)==1:entries["trial:"+subtype]=next(iter(choices))
-    wanted={name for _,name in entries.values()}|{"shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc"}
+    mine_asset=load("assets/data/shop_mine_geometry.json")
+    mine_items=sorted(k for k,v in load("assets/equipment/items.json").items() if v.get("kind")=="Ranged" and v.get("subtype")=="Mine")
+    save("assets/data/shop_mine_items.json",mine_items)
+    if mine_asset:
+        entries["ranged:Mine"]=("ShopRangedMinePlayer","shop_ranged_mine_player")
+    wanted={name for _,name in entries.values()}|{"shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon"}
     sources={}
     for row in catalog:
         for obj in row.get("text_assets",[]):
@@ -219,7 +224,7 @@ def import_shop_entries():
     idx=load("assets/equipment/motion_index.json")
     blob=bytearray((R/"assets/equipment/motion.bin").read_bytes())
     specs={}; written={}; depth={}; child_tracks={}
-    for k in ("shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc"):
+    for k in ("shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon"):
         if k not in payloads:continue
         b,bundle=payloads[k]
         try:
@@ -256,6 +261,7 @@ def import_shop_entries():
             if any(j>=4 for vertex in g["vertices"] for j,w in vertex):continue
             child_models[key]=g
     finally:sys.path.pop(0)
+    if mine_asset:child_models["ShopRangedMineWeapon"]=mine_asset["geometry"]
     save("assets/data/shop_child_geometry.json",child_models)
     save("assets/data/shop_child_tracks.json",child_tracks)
     report["shop_child_assets"]={"models":{k:v["total"] for k,v in child_models.items()},"tracks":{k:{"frames":len(v["points"]),"sha256":v["sha256"]} for k,v in child_tracks.items()}}
@@ -435,6 +441,27 @@ def import_shop_entries():
             # Explicit, finite child start stages with authored parent Animation
             # alignment. No guessed projectile velocity or combat damage.
             key=action.get("Name","")
+            if family=="ranged:Mine" and not key:
+                track="shop_ranged_mine_weapon"
+                candidates=[m for m in source_moves.iter("Move") if m.get("Name")=="ShopRangedMineWeapon"
+                    and Path(m.get("FileName","")).stem.lower()==track
+                    and m.find("./Events/Birth") is not None
+                    and any(n.attrib=={"Player":"Parent","Name":"ShopRangedMinePlayer"} for n in m.findall("./Conditions/CurrentAnimation"))]
+                required=[{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]
+                if [i.attrib for i in action.findall("Item")]!=required or len(candidates)!=1 or track not in child_tracks or "ShopRangedMineWeapon" not in child_models:
+                    rejected.append([family,"mine source child lock or track unavailable"]);continue
+                m=candidates[0];a=m.find("Align");p=m.find("./Align/Pivot");q=m.find("./Align/Position")
+                if a is None or a.attrib!={"Axis":"X|Z"} or p is None or q is None or p.attrib!={"Object":"Animation"} or q.attrib!={"Player":"Parent","Object":"Animation"} or not any(d.attrib=={"Player":"Me","Event":"AnimationEnd"} for d in m.findall("./Actions/Delete")):
+                    rejected.append([family,"mine source alignment or lifetime not verified"]);continue
+                raw=child_tracks[track]["points"];start=int(m.get("FirstFrame","1"));last=int(m.get("EndFrame","0")) or len(raw)
+                if not 0<start<=last<=len(raw):continue
+                points=[]
+                for i,pose in enumerate(raw[start-1:last]):
+                    parent_i=min(first-1+birth+i,len(root_x)-1)
+                    points.append([[p[0]-root_x[parent_i],p[1]] for p in pose])
+                children.append({"model":"ShopRangedMineWeapon","birth":birth,"points":points,"source_move":m.get("Name"),"source_clip":track,
+                    "stages":[{"move":m.get("Name"),"clip":track,"first":start,"end":last}],"flight_start":None,"visuals":[]})
+                continue
             if not key and any(i.get("Name")=="SkeletonShogunWakidzashi" for i in action.findall("Item")):key="ShogunWakidzashi"
             if key=="FireBatonsFlame" and family=="trial:FireBatons":
                 candidates=[m for m in source_moves.iter("Move") if m.get("Name")=="FireBatonsSuperSlashFlame"
@@ -557,7 +584,6 @@ def import_shop_entries():
     print("RF_SHOP_CHILD_SOURCE",json.dumps(child_audit,ensure_ascii=True))
     report["shop_entry_clips"]={"imported":specs,"unique_clips":len(written),"unresolved":rejected}
     print("RF_SHOP_ENTRIES",json.dumps(report["shop_entry_clips"],ensure_ascii=True))
-import_shop_entries()
 # Reuse the separately verified Itu topology conversion for the independent
 # preview only. Do not patch live fighter collision or generic equipment.
 def import_shop_weapon_rigs():
@@ -611,7 +637,6 @@ def import_shop_weapon_rigs():
              "channel_order_verified":False}
     report["shop_weapon_rigs"]=result
     print("RF_SHOP_RIGS",json.dumps(result,ensure_ascii=True))
-import_shop_weapon_rigs()
 
 # Try an exact, preview-only recovery of partial source models. A reordered
 # macro graph is accepted only if it preserves every previously decoded
@@ -900,6 +925,8 @@ def recover_shop_partial_geometry():
     report["shop_geometry_recovery"]={k:{"recovered":v["recovered"],"reason":v.get("reason"),"figures":v.get("figures")} for k,v in audit.items()}
     print("RF_SHOP_GEOMETRY_RECOVERY",json.dumps(audit,ensure_ascii=True))
 recover_shop_partial_geometry()
+import_shop_entries()
+import_shop_weapon_rigs()
 
 # Shop-only framing. The independent preview camera and original animation
 # sampler already exist in the source package; do not modify Home/Fight.
@@ -1029,7 +1056,7 @@ preview_source+=r'''
 '''
 # Run the authored entry once, then return to the existing verified idle.
 preview_source=replace(preview_source,'selected_item:Option<usize>}', 'selected_item:Option<usize>,shop_kind:Option<String>}')
-preview_source=replace(preview_source,' Selection{gear,action,home:s.screen==Screen::Home,screen:s.screen,selected_item}', ' let shop_kind=selected_item.map(|i|c.items[i].kind.clone());\n Selection{gear,action,home:s.screen==Screen::Home,screen:s.screen,selected_item,shop_kind}')
+preview_source=replace(preview_source,' Selection{gear,action,home:s.screen==Screen::Home,screen:s.screen,selected_item}', ' let shop_kind=selected_item.map(|i|if shop_mine_items().contains(&c.items[i].id){String::from("RangedMine")}else{c.items[i].kind.clone()});\n Selection{gear,action,home:s.screen==Screen::Home,screen:s.screen,selected_item,shop_kind}')
 preview_source=replace(preview_source,'attack:Option<&\'static str>,fit:Transform}', 'attack:Option<&\'static str>,fit:Transform,intro:Option<(&\'static str,FrameWindow)>}')
 preview_source=replace(preview_source,'last_pose:Option<(Frame,Transform)>,transition:', 'intro_elapsed:Option<f32>,last_pose:Option<(Frame,Transform)>,transition:')
 preview_source=replace(preview_source,'last_pose:None,transition:None,visual:', 'intro_elapsed:None,last_pose:None,transition:None,visual:')
@@ -1039,8 +1066,12 @@ fn shop_entry_specs()->&'static BTreeMap<String,ShopEntrySpec>{
  static DB:OnceLock<BTreeMap<String,ShopEntrySpec>>=OnceLock::new();
  DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_entry_ranges.json")).expect("original shop entry ranges"))
 }
+fn shop_mine_items()->&'static Vec<String>{
+ static ITEMS:OnceLock<Vec<String>>=OnceLock::new();
+ ITEMS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_mine_items.json")).expect("original mine item ids"))
+}
 fn shop_entry_key(kind:Option<&str>,family:&str)->Option<&str>{
- match kind{Some("Armor")=>Some("Armor"),Some("Helm")=>Some("Helm"),Some("Weapon")=>Some(family),_=>None}
+ match kind{Some("Armor")=>Some("Armor"),Some("Helm")=>Some("Helm"),Some("Weapon")=>Some(family),Some("RangedMine")=>Some("ranged:Mine"),_=>None}
 }
 fn shop_entry(lib:&Library,selection:&Selection,actor:&Actor)->Option<(&'static str,FrameWindow)>{
  if selection.screen!=Screen::Shop{return None;}
@@ -1789,6 +1820,22 @@ preview_source=replace(preview_source,' let mut verts=Vec::new();geometry(&fit.a
 preview_source+=r'''
 #[cfg(test)]mod shop_geometry_recovery_tests{
  use super::*;
+ #[test]fn peaceful_mine_uses_source_child_frames(){
+  assert_eq!(shop_entry_key(Some("RangedMine"),"Katana"),Some("ranged:Mine"));
+  let Some(spec)=shop_entry_specs().get("ranged:Mine")else{return;};
+  let Some(child)=spec.children.iter().find(|c|c.model=="ShopRangedMineWeapon")else{
+   eprintln!("RF_SHOP_MINE_ENTRY_UNRESOLVED");return;
+  };
+  assert_eq!(child.birth,3);
+  assert_eq!(child.points.len(),116);
+  let model=&shop_child_models()[&child.model];
+  for (i,_) in child.points.iter().enumerate(){
+   let f=shop_child_frame(child,(child.birth+i) as f32/30.+0.0001,30.).unwrap();
+   let mut verts=Vec::new();model.append(&f,&mut verts);
+   assert!(!verts.is_empty()&&verts.iter().flatten().all(|v|v.is_finite()));
+  }
+  eprintln!("RF_SHOP_MINE_PEACEFUL_FRAMES {}",child.points.len());
+ }
  #[test]fn mine_binding_inventory_agrees_with_geometry_and_controller(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_binding_audit.json")).unwrap();
   let geometry:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_geometry.json")).unwrap();
