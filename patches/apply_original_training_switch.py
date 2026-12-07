@@ -2497,6 +2497,10 @@ impl Controls{
   }
  }
  /// Only the gameplay dispatcher acknowledges a rejected dash probe.
+ /// Called by the gameplay animation dispatcher only after actual entry.
+ pub(crate) fn acknowledge_movement_followup(&mut self){
+  self.native_roll_followup=None;self.native_dash_attack_probe=false;
+ }
  pub(crate) fn retry_unadmitted_dash_attack(&mut self){
   if self.native_roll_followup.is_some(){self.native_dash_attack_probe=false;}
  }
@@ -3498,6 +3502,8 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    c.native_advanced_events.clear();
    c.retain_roll_followup(false,true,blocked,1);
    assert_eq!(c.native_advanced_events.pending().first().map(|e|&e.edge),if blocked{None}else{Some(&edge)});
+   // The consumer confirms the actual attack start before the next tick.
+   c.acknowledge_movement_followup();
    c.native_advanced_events.clear();c.retain_roll_followup(false,true,false,1);
    assert!(c.native_advanced_events.is_empty());
   }
@@ -3551,6 +3557,7 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
     assert!(c.native_advanced_events.is_empty());
     c.retain_movement_followup(false,true,false,false,facing);
     assert_eq!(c.native_advanced_events.pending()[0].edge,edge);
+    c.acknowledge_movement_followup();
     c.native_advanced_events.clear();
     c.retain_movement_followup(false,true,false,false,facing);
     assert!(c.native_advanced_events.is_empty());
@@ -7867,9 +7874,9 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
 /// This does not bypass native hard locks or synthesize new key history.
 fn acknowledge_movement_attack(c:&mut Controls,a:&Actor,before:Move,before_tick:u32){
  if a.anim.action.attack()&&(a.anim.action!=before||a.anim.tick<before_tick){
-  c.native_roll_followup=None;c.native_dash_attack_probe=false;
+  c.acknowledge_movement_followup();
  }else if source_movement_state_blocked(a)||c.native_selected_projectile.is_some(){
-  c.native_roll_followup=None;c.native_dash_attack_probe=false;
+  c.acknowledge_movement_followup();
  }else{
   c.retry_unadmitted_dash_attack();
  }
@@ -8407,7 +8414,8 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
       animate_with_transition_context(a,desired,&lib,None,selected,entry);
       acknowledge_movement_attack(c,a,before,before_tick);
       physics::prepare_event_step(a,&lib);physics::advance(a,true,&lib);physics::capture(a,&lib);
-      c.roll_tap=None;c.wall_tap=None;c.native_stick_gesture=None;c.native_directional_attack=None;
+      // Test fixture cleanup is explicit; do not match production overlay anchors.
+      c.roll_tap = None;c.wall_tap=None;c.native_stick_gesture=None;c.native_directional_attack=None;
       c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();let _=c.stick_history.advance();
      };
      crate::input::test_raw_horizontal_tap(&mut c,right,None,facing);tick(&mut c,&mut a);
