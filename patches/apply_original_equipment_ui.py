@@ -183,7 +183,7 @@ def import_shop_entries():
         for w in weapons:trials.setdefault(w.get("SubType"),set()).add((name,clip))
     for subtype,choices in sorted(trials.items()):
         if subtype and len(choices)==1:entries["trial:"+subtype]=next(iter(choices))
-    wanted={name for _,name in entries.values()}
+    wanted={name for _,name in entries.values()}|{"shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly"}
     sources={}
     for row in catalog:
         for obj in row.get("text_assets",[]):
@@ -218,7 +218,47 @@ def import_shop_entries():
     # Missing or structurally invalid originals must never turn into a guessed clip.
     idx=load("assets/equipment/motion_index.json")
     blob=bytearray((R/"assets/equipment/motion.bin").read_bytes())
-    specs={}; written={}; depth={}
+    specs={}; written={}; depth={}; child_tracks={}
+    for k in ("shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly"):
+        if k not in payloads:continue
+        b,bundle=payloads[k]
+        try:
+            count,=struct.unpack_from("<I",b);assert 0<count<5000
+            offset=4;track=[]
+            for _ in range(count):
+                flag,n=struct.unpack_from("<BI",b,offset);offset+=5
+                assert flag in range(6) and n==4 and offset+n*12<=len(b)
+                pts=list(struct.iter_unpack("<fff",b[offset:offset+n*12]));offset+=n*12
+                assert all(math.isfinite(v) and abs(v)<100000 for p in pts for v in p)
+                track.append(pts)
+            assert offset==len(b) or b[offset:]==b"\x01"
+            child_tracks[k]={"points":track,"sha256":sha(b),"source_bundle":bundle}
+        except (ValueError,AssertionError,struct.error) as e:
+            rejected.append([k,"invalid child payload: "+str(e)])
+    # Geometry is imported from the original child XML, not a held weapon.
+    child_models={}
+    sys.path.insert(0,str(R/"tools"))
+    try:
+        from import_equipment import geometry as convert_geometry
+        for key,model,skel in (
+            ("ShogunWakidzashi","mdl_skeleton_shogun_wakidzashi","mdl_skeleton_shogun_wakidzashi"),
+            ("GlaivebowArrow","mdl_weapon_glaivebow_arrow","mdl_skeleton_missile")):
+            p=R/"source_data/equipment"/(model+".xml")
+            q=R/"source_data/equipment"/(skel+".xml")
+            if not p.is_file() or not q.is_file():continue
+            base=ET.parse(q).getroot()
+            for node in list(base.find("Nodes")):
+                if node.get("Type")!="Node":base.find("Nodes").remove(node)
+            if len(base.find("Nodes"))!=4:continue
+            g=convert_geometry(p.read_bytes(),base)
+            if len(g["triangles"])+len(g["capsules"])!=g["total"] or not g["total"]:continue
+            if any(j>=4 for vertex in g["vertices"] for j,w in vertex):continue
+            child_models[key]=g
+    finally:sys.path.pop(0)
+    save("assets/data/shop_child_geometry.json",child_models)
+    save("assets/data/shop_child_tracks.json",child_tracks)
+    report["shop_child_assets"]={"models":{k:v["total"] for k,v in child_models.items()},"tracks":{k:{"frames":len(v["points"]),"sha256":v["sha256"]} for k,v in child_tracks.items()}}
+
     atlas=load("assets/data/vfx18.json")["sequences"]
     skeleton=ET.parse(R/"source_data/equipment/mdl_skeleton.xml").getroot()
     nodes={n.tag:i for i,n in enumerate(skeleton.find("Nodes"))}
@@ -235,7 +275,7 @@ def import_shop_entries():
         first,end,mid=ranges.pop();b,bundle=payloads[k]
         try:
             count,=struct.unpack_from("<I",b);assert 0<count<5000
-            offset=4;frames=[];zframes=[]
+            offset=4;frames=[];zframes=[];root_x=[]
             for _ in range(count):
                 flag,n=struct.unpack_from("<BI",b,offset);offset+=5
                 assert flag in range(6) and 67<=n<=256 and offset+n*12<=len(b)
@@ -243,6 +283,7 @@ def import_shop_entries():
                 assert all(math.isfinite(v) and abs(v)<100000 for p in pts for v in p)
                 frames.append([(p[0]-pts[18][0],p[1]) for p in pts])
                 zframes.append([p[2]-pts[18][2] for p in pts[:67]])
+                root_x.append(pts[18][0])
             assert offset==len(b) or b[offset:]==b"\x01"
             end=end or count
             assert 0<first<=end<=count
@@ -299,6 +340,39 @@ def import_shop_entries():
                     sounds.append({"frame":fr-first,"name":action.get("Name",""),"voice":action.get("Voice",""),"volume":float(action.get("Volume","1"))})
             elif action.tag!="TryOnEnd":
                 deferred.append(ET.tostring(action,encoding="unicode"))
+        children=[];shakes=[]
+        for action in action_rows:
+            if not action.get("Frame","").isdigit():continue
+            birth=int(action.get("Frame"))-first
+            if not 0<=birth<=end-first:continue
+            if action.tag=="ShakeScreen" and action.get("PauseTime","0")=="0":
+                shakes.append({"birth":birth,"duration":int(action.get("EffectTime","0")),
+                    "amplitude":[float(action.get("AmplitudeX","0")),float(action.get("AmplitudeY","0"))],
+                    "frequency":[float(action.get("FrequencyX","0")),float(action.get("FrequencyY","0"))]})
+            if action.tag!="CreatePlayer":continue
+            # Explicit, finite child start stages with authored parent Animation
+            # alignment. No guessed projectile velocity or combat damage.
+            key=action.get("Name","")
+            if not key and any(i.get("Name")=="SkeletonShogunWakidzashi" for i in action.findall("Item")):key="ShogunWakidzashi"
+            stage={"ShogunWakidzashi":"ShogunWakidzashi","GlaivebowArrow":"GlaivebowArrowStart"}.get(key)
+            if stage is None or key not in child_models:continue
+            choices=[m for m in source_moves.iter("Move") if m.get("Name")==stage
+                and any(c.get("Player")=="Parent" and c.get("Name")==move for c in m.findall(".//CurrentAnimation"))]
+            if len(choices)!=1:continue
+            m=choices[0];track=Path(m.get("FileName","")).stem.lower()
+            if track not in child_tracks:continue
+            pos=m.find("./Align/Position");pivot=m.find("./Align/Pivot")
+            if pos is None or pivot is None or pos.get("Player")!="Parent" or pos.get("Object")!="Animation" or pivot.get("Object")!="Animation":continue
+            start=int(m.get("FirstFrame","1"));last=int(m.get("EndFrame",str(len(child_tracks[track]["points"]))))
+            if not 0<start<=last<=len(child_tracks[track]["points"]):continue
+            # Keep raw authored child points, project into the parent's
+            # root-relative preview convention for each corresponding frame.
+            points=[]
+            for i,raw in enumerate(child_tracks[track]["points"][start-1:last]):
+                parent_i=min(first-1+birth+i,len(root_x)-1)
+                points.append([[p[0]-root_x[parent_i]+float(pos.get("ShiftX","0")),p[1]+float(pos.get("ShiftY","0"))] for p in raw])
+            children.append({"model":key,"birth":birth,"points":points,"source_move":stage,
+                             "first":start,"end":last,"source_clip":track})
         source_first,source_end=first,end
         if trial:
             # Trim a private alias, not the shared combat clip.
@@ -316,7 +390,7 @@ def import_shop_entries():
         specs[family]={"clip":name,"first_frame":first,"end_frame":end,"mid_frames":mid,
                        "source_move":move,"source_bundle":bundle,"sha256":sha(b),"nodes":len(frames[0]),
                        "source_first":source_first,"source_end":source_end,"try_on_end":trial,
-                       "sounds":sounds,"effects":effects,"deferred_actions":deferred}
+                       "sounds":sounds,"effects":effects,"children":children,"shakes":shakes,"deferred_actions":deferred}
     (R/"assets/equipment/motion.bin").write_bytes(blob)
     save("assets/equipment/motion_index.json",idx)
     save("assets/data/shop_entry_ranges.json",specs)
@@ -921,6 +995,83 @@ preview_source+=r'''
  }
 }
 '''
+# Child-model playback in the same preview mesh, with no Fight actors.
+preview_source=replace(preview_source,'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>}', 'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>,children:Vec<ShopChild>,shakes:Vec<ShopShake>}')
+preview_source=replace(preview_source,'fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){',r'''
+#[derive(Deserialize)]struct ShopChild{model:String,birth:usize,points:Vec<[[f32;2];4]>}
+#[derive(Deserialize)]struct ShopShake{birth:usize,duration:u32,amplitude:[f32;2],frequency:[f32;2]}
+fn shop_child_models()->&'static BTreeMap<String,equipment::Geometry>{
+ static DB:OnceLock<BTreeMap<String,equipment::Geometry>>=OnceLock::new();
+ DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_child_geometry.json")).expect("original child geometry"))
+}
+fn shop_child_frame(child:&ShopChild,seconds:f32,fps:f32)->Option<Frame>{
+ let t=seconds*fps-child.birth as f32;
+ if !t.is_finite()||t<0.||t>=child.points.len() as f32{return None;}
+ let i=t.floor() as usize;let j=(i+1).min(child.points.len()-1);
+ let points=std::array::from_fn::<_,4,_>(|k|{
+  let a=Vec2::from_array(child.points[i][k]);let b=Vec2::from_array(child.points[j][k]);a.lerp(b,t.fract()).to_array()
+ }).to_vec();
+ Some(Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points})
+}
+fn shop_child_geometry(spec:&ShopEntrySpec,elapsed:f32,fps:f32,verts:&mut Vec<[f32;3]>){
+ for child in &spec.children{
+  if let (Some(model),Some(frame))=(shop_child_models().get(&child.model),shop_child_frame(child,elapsed,fps)){
+   model.append(&frame,verts);
+  }
+ }
+}
+// The native kernel is shared in algebra only: these are preview-local
+// offsets. DPI/world scale is not invented here, so leave camera shake
+// inactive until the actual shop display metrics can be supplied.
+fn shop_shake_source(shake:&ShopShake,elapsed_ticks:f32,amplitude_factor:f32,frequency_factor:f32,world_factor:f32)->Vec2{
+ let duration=shake.duration as f32;
+ if elapsed_ticks<0.||elapsed_ticks>=duration||duration<=0.{return Vec2::ZERO;}
+ Vec2::from_array(std::array::from_fn(|i|{
+  ((duration-elapsed_ticks)*(amplitude_factor*shake.amplitude[i])*(elapsed_ticks*frequency_factor*shake.frequency[i]).sin()/duration)*world_factor
+ }))
+}
+fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){''')
+preview_source=replace(preview_source,'spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max)',r'''
+ let effect_end=spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max);
+ spec.children.iter().map(|c|(c.birth+c.points.len()) as f32/clip.fps).fold(effect_end,f32::max)''')
+preview_source=replace(preview_source,' if verts.is_empty(){verts=vec![[0.,0.,0.];3];}',r'''
+ if is_try{
+  if let Some(spec)=fit.trial{
+   if let Some(clip)=lib.db.clips.get(&spec.clip){shop_child_geometry(spec,elapsed,clip.fps,&mut verts);}
+  }
+ }
+ if verts.is_empty(){verts=vec![[0.,0.,0.];3];}''')
+preview_source+=r'''
+#[cfg(test)]mod shop_child_tests{
+ use super::*;
+ #[test]fn four_channel_child_interpolation_and_lifetime(){
+  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[4.,0.];4]]};
+  assert!(shop_child_frame(&c,0.,30.).is_none());
+  assert_eq!(shop_child_frame(&c,2.5/30.,30.).unwrap().points,vec![[2.,0.];4]);
+  assert!(shop_child_frame(&c,4.1/30.,30.).is_none());
+ }
+ #[test]fn child_mesh_and_shake_source_are_finite(){
+  let mut count=0;
+  for spec in shop_entry_specs().values(){
+   for child in &spec.children{
+    count+=1;let model=&shop_child_models()[&child.model];
+    for points in &child.points{
+     let frame=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:points.to_vec()};
+     let mut out=Vec::new();model.append(&frame,&mut out);assert!(!out.is_empty()&&out.iter().flatten().all(|v|v.is_finite()));
+    }
+   }
+   for shake in &spec.shakes{
+    assert!(shake.duration>0);
+    assert_eq!(shop_shake_source(shake,0.,1.,1.,1.),Vec2::ZERO);
+    assert_eq!(shop_shake_source(shake,shake.duration as f32,1.,1.,1.),Vec2::ZERO);
+    assert!(shop_shake_source(shake,1.,1.,1.,1.).is_finite());
+    assert!(shake.birth<spec.end_frame);
+   }
+  }
+  eprintln!("RF_SHOP_CHILD_COUNT {count}");
+ }
+}
+'''
 write(preview_path,preview_source)
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
@@ -1272,6 +1423,8 @@ report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":
 report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
 report["changes"].append("Shop preview: body-only idle framing, fixed feet anchor, existing finite trial action on silhouette tap. Home, Inventory and Fight framing unchanged.")
+report["changes"].append("Shop child playback: import source four-node tracks and child geometry; render finite Shogun and Glaivebow start stages with reconstructed parent Animation alignment; retain ShakeScreen parameters and kernel tests.")
+report["unresolved"].append("Child parent-alignment parity, arrow flight, projectile child graph, FireBatonsFlame and shop display scale for live shake remain unresolved. No gameplay damage or guessed velocity.")
 report["changes"].append("Shop VFX: source atlas sequences at authored frame/start/end, named node anchors, scale, rate, bounded loops and StopEffect; finite visual tails before returning to idle.")
 report["unresolved"].append("Source child-player creation, conditional Hit effects, shake, entry-only effects, native attachment rotation/size and shaders are not verified; visual playback uses the existing atlas renderer.")
 report["changes"].append("Shop TryOn: original weapon demo aliases bounded by authored frame ranges and finite AnimationEnd; dispatch named source sounds once across skipped render frames.")
