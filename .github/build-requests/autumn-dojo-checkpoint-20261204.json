@@ -1,12 +1,12 @@
 {
-  "purpose": "Android APK: preserve exact terminal compatibility pose, keep three-tick melee tail and rapid dash repeat",
+  "purpose": "Android APK: five-tick melee tail, rapid horizontal repeats and buffered backward roll/flip with preserved matching taps",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "dash-tail-terminal-compat-fix-20261207",
+  "request": "dash-five-tick-rapid-back-roll-20261207",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "dc449724c94d970aca55701dcb86d3de82e8ed2c"
+  "requested_source_commit": "63ab4aa32c08cccab5bb49dc37b3d25a2996bff0"
 }
