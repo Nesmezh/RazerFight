@@ -246,6 +246,60 @@ def import_shop_entries():
     report["shop_entry_clips"]={"imported":specs,"unique_clips":len(written),"unresolved":rejected}
     print("RF_SHOP_ENTRIES",json.dumps(report["shop_entry_clips"],ensure_ascii=True))
 import_shop_entries()
+# Reuse the separately verified Itu topology conversion for the independent
+# preview only. Do not patch live fighter collision or generic equipment.
+def import_shop_weapon_rigs():
+    import sys
+    import xml.etree.ElementTree as ET
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    try:
+        from apply_original_itu_pack import EXPECTED, build_itu_rig, bundle_assets
+    finally:sys.path.pop(0)
+    names=("laido_katana_idle","laido_katana_basic_slash_1")
+    found={}
+    for name in names:
+        p=R/"source_data/equipment"/(name+".bytes")
+        if p.is_file():
+            b=p.read_bytes()
+            if sha(b)==EXPECTED[name][2]:found[name]=b
+    if len(found)!=len(names) and apk.is_file():
+        with zipfile.ZipFile(apk) as z:
+            bundle="assets/sfml_data/gamedata/bundles/ITU PACK/ITU_ANIMS"
+            if bundle in z.namelist():
+                rows=bundle_assets(z.read(bundle))
+                for name in names:
+                    if name in rows:found[name]=rows[name]
+    result={"itu":None,"flexible_models":{}}
+    geo=None;weights=None
+    if len(found)==len(names):
+        # The existing converter validates model/skeleton hashes, rest anchor
+        # correspondence, independently animated anchors, and all 1577 triangles.
+        result["itu"]=build_itu_rig(R,found)
+        geo=load("assets/data/itu_extended_geometry.json")
+        weights=load("assets/data/itu_entry_weights.json")
+    else:
+        report["unresolved"].append("Itu preview: exact idle and slash payloads unavailable; retaining 67-node model.")
+    save("assets/data/shop_itu_geometry.json",geo)
+    save("assets/data/shop_itu_entry_weights.json",weights)
+    # Inventory all flexible model node names; counts alone are not a proof of
+    # their animation-channel order, so do not bind them by XML order here.
+    families={"Kusarigama","Nunchaku","CompositeSword","CompositeScythe","CompositeGlaive","CompositeStaff","CompositeSpear"}
+    items=load("assets/equipment/items.json")
+    for item in items.values():
+        family=item.get("subtype");model=item.get("model")
+        if item.get("kind")!="Weapon" or family not in families or not model or model in result["flexible_models"]:continue
+        p=R/"source_data/equipment"/(model+".xml")
+        if not p.is_file():
+            result["flexible_models"][model]={"family":family,"missing_xml":True};continue
+        root=ET.parse(p).getroot()
+        nodes=list(root.find("Nodes"))
+        free=[n.tag for n in nodes if n.get("Type")=="Node" and n.get("Cloth")=="1"]
+        result["flexible_models"][model]={"family":family,"free_nodes":free,"model_sha256":sha(p.read_bytes()),
+             "entry_channels":report["shop_entry_clips"]["imported"].get(family,{}).get("nodes"),
+             "channel_order_verified":False}
+    report["shop_weapon_rigs"]=result
+    print("RF_SHOP_RIGS",json.dumps(result,ensure_ascii=True))
+import_shop_weapon_rigs()
 
 # Shop-only framing. The independent preview camera and original animation
 # sampler already exist in the source package; do not modify Home/Fight.
@@ -430,6 +484,73 @@ preview_source+=r'''
    assert_eq!(sample_window(clip,10000.,w,false).points,clip.frames[w.end-1].points);
   }
   eprintln!("RF_SHOP_ENTRY_COUNT {}",shop_entry_specs().len());
+ }
+}
+'''
+# Prefer the 75-node Itu geometry for authored extended preview poses.
+preview_source=replace(preview_source,'if let Some(w)=equipment::weapon_model(a){w.append(f,out);}',r'''if let Some(w)=preview_weapon_model(a,f){w.append(f,out);}''')
+preview_source=replace(preview_source,'fn geometry(a:&Actor,f:&Frame,out:&mut Vec<[f32;3]>){',r'''
+fn shop_itu_geometry()->Option<&'static equipment::Geometry>{
+ static DB:OnceLock<Option<equipment::Geometry>>=OnceLock::new();
+ DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_itu_geometry.json")).expect("verified Itu preview geometry")).as_ref()
+}
+fn shop_itu_weights()->Option<&'static Vec<Vec<(usize,f32)>>>{
+ static DB:OnceLock<Option<Vec<Vec<(usize,f32)>>>>=OnceLock::new();
+ DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_itu_entry_weights.json")).expect("original Itu macro weights")).as_ref()
+}
+fn preview_weapon_model(a:&Actor,f:&Frame)->Option<&'static equipment::Geometry>{
+ if a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&f.points.len()==75{
+  if let Some(model)=shop_itu_geometry(){return Some(model);}
+ }
+ equipment::weapon_model(a)
+}
+fn geometry(a:&Actor,f:&Frame,out:&mut Vec<[f32;3]>){''')
+# Preserve base skeleton continuity for mixed-layout clips. For Itu only,
+# calculate absent initial extended nodes from the exact authored macro LCC.
+preview_source=replace(preview_source,'if from.points.len()!=target.points.len(){return;}',
+r'''if from.points.len()!=target.points.len()&&
+   (from.points.len()<67||target.points.len()<67){return;}''')
+preview_source=replace(preview_source,'for (p,q) in target.points.iter_mut().zip(&from.points){for axis in 0..2{p[axis]=q[axis]+(p[axis]-q[axis])*alpha;}}',
+r'''let shared=if from.points.len()==target.points.len(){target.points.len()}else{67};
+ for (p,q) in target.points.iter_mut().zip(&from.points).take(shared){for axis in 0..2{p[axis]=q[axis]+(p[axis]-q[axis])*alpha;}}''')
+preview_source=replace(preview_source,'blend_shop_pose(from,&mut frame,a);',r'''
+  if fit.actor.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&frame.points.len()==75&&from.points.len()==67{
+   let mut expanded=from.clone();
+   if let Some(weights)=shop_itu_weights(){
+    for weights in weights{
+     let mut p=[0.;2];
+     for &(j,w) in weights{if let Some(q)=from.points.get(j){p[0]+=q[0]*w;p[1]+=q[1]*w;}}
+     expanded.points.push(p);
+    }
+   }
+   blend_shop_pose(&expanded,&mut frame,a);
+  }else{blend_shop_pose(from,&mut frame,a);}''')
+preview_source+=r'''
+#[cfg(test)]mod extended_shop_rig_tests{
+ use super::*;
+ #[test]fn mixed_rig_transition_blends_base_without_guessing_extra_channels(){
+  let mk=|n,x|Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:vec![[x,0.];n]};
+  let from=mk(67,0.);let mut target=mk(78,10.);
+  blend_shop_pose(&from,&mut target,0.5);
+  assert_eq!(target.points[0],[5.,0.]);assert_eq!(target.points[66],[5.,0.]);assert_eq!(target.points[67],[10.,0.]);
+ }
+ #[test]fn itu_extended_preview_uses_source_macro_anchors(){
+  let Some(model)=shop_itu_geometry()else{return;};
+  let weights=shop_itu_weights().unwrap();assert_eq!(weights.len(),8);
+  assert!(weights.iter().flatten().all(|(j,w)|*j<67&&w.is_finite()));
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  equipment::add_clips(&mut db);
+  let clip=&db.clips["laido_katana_basic_slash_1"];
+  let mut actor=Actor::new(0.,1.,Weapon::Fists);equipment::equip(&mut actor,"WPN_ITU_IPRAXHIM_MADE".into(),String::new(),String::new(),String::new());
+  let frame=&clip.frames[10];assert_eq!(frame.points.len(),75);
+  assert!(std::ptr::eq(preview_weapon_model(&actor,frame).unwrap(),model));
+  let mut old=Vec::new();let mut new=Vec::new();
+  equipment::weapon_model(&actor).unwrap().append(frame,&mut old);
+  model.append(frame,&mut new);
+  assert!(!new.is_empty()&&new.iter().flatten().all(|v|v.is_finite()));
+  assert_eq!(old.len(),new.len());assert_ne!(old,new);
+  let mut short=frame.clone();short.points.truncate(67);
+  assert!(std::ptr::eq(preview_weapon_model(&actor,&short).unwrap(),equipment::weapon_model(&actor).unwrap()));
  }
 }
 '''
@@ -784,6 +905,8 @@ report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":
 report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
 report["changes"].append("Shop preview: body-only idle framing, fixed feet anchor, existing finite trial action on silhouette tap. Home, Inventory and Fight framing unchanged.")
+report["changes"].append("Shop weapon rig: select exact extended Itu geometry for 75-node poses; source LCC for entry from 67-node layout; audit flexible model node names without assuming channel order.")
+report["unresolved"].append("Flexible weapon channel ordering, independent chain dynamics and unused Itu sheath anchors are not yet bound. No claim of on-device sheath parity.")
 report["changes"].append("Shop entry: import named original XML PeacefulStart clips with exact catalog identity and bounded original frame ranges; play once before returning to idle. Missing clips remain explicitly unresolved.")
 report["unresolved"].append("Original shop event sequencing, MidFrames timing, model attachments, portal/audio and exact clip coverage on device remain unverified; preview uses the existing 30 fps importer.")
 report["changes"].append("Shop fitting: real-time 120 ms smoothstep between retained rig samples and framing transforms, including return from trial; no modification of combat animation or saved equipment.")
