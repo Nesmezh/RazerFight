@@ -363,7 +363,7 @@ ack_wrapper=projected[projected.index("fn animate_player_with_movement_ack("):pr
 assert ack_wrapper.count("animate_with_transition_context(a,desired,lib,enemy_reaction,ordinary_selected,entry);")==1
 assert ack_wrapper.index("animate_with_transition_context(")<ack_wrapper.index("acknowledge_movement_attack(c,a,before,before_tick);")
 assert "let before=a.anim.action;let before_tick=a.anim.tick;" in ack_wrapper
-assert "animate_player_with_movement_ack(c,a,desired,lib,None,ordinary_selected,entry)" in source
+assert "animate_player_with_movement_ack(c,a,desired,lib,None,ordinary_selected,entry)" in (P/"apply_original_training_switch.py").read_text(encoding="utf-8")
 # Inspect the actual animation transform: it consumes the winner, not XML.
 wall=input_transform("apply_original_training_switch.py","wall_intervals_core")
 # The transform has two melee detection anchors in addition to the animator.
