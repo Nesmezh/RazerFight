@@ -32,6 +32,7 @@ def replace_once(text, old, new, label):
 assets = [
     "assets/original_ui/ShopPieces.Info_Panel.png",
     "assets/original_ui/ShopPieces.Stripe.png",
+    "assets/original_ui/MiscSprites.Damage.png",
     "assets/original_ui/TopPanel.level.png",
     "assets/original_ui/TopPanel.max.png",
     "assets/original_ui/TopPanel.unlimited_energy.png",
@@ -142,7 +143,9 @@ fn stat_view(c:&mut Commands,p:Entity,server:&AssetServer,it:&Item,profile:&Prof
   // Screenshot proportions within the source info panel. Do not change
   // the existing item value calculation or invent a source stat maximum.
   let row=c.spawn((rect(10.,32.,83.,13.),bevy::ui::FocusPolicy::Pass)).id();attach(c,p,row);
-  if let Some(path)=crate::menu::item_icon(it){let icon=c.spawn((rect(0.,0.,20.,80.),ImageNode::new(server.load(path)),bevy::ui::FocusPolicy::Pass)).id();attach(c,row,icon);}
+  if key=="WeaponDamage"{
+   let icon=c.spawn((rect(0.,0.,20.,80.),ImageNode::new(server.load("original_ui/MiscSprites.Damage.png")),bevy::ui::FocusPolicy::Pass)).id();attach(c,row,icon);
+  }else if let Some(path)=crate::menu::item_icon(it){let icon=c.spawn((rect(0.,0.,20.,80.),ImageNode::new(server.load(path)),bevy::ui::FocusPolicy::Pass)).id();attach(c,row,icon);}
   let number=c.spawn((Node{align_items:AlignItems::Center,justify_content:JustifyContent::FlexStart,..rect(25.,0.,72.,55.)},bevy::ui::FocusPolicy::Pass)).id();attach(c,row,number);
   text(c,number,format_value(value(profile,it,key)),15.,ink());
   let bar=c.spawn((Node{overflow:Overflow::clip(),..rect(25.,57.,78.,25.)},bevy::ui::FocusPolicy::Pass)).id();attach(c,row,bar);
@@ -166,13 +169,13 @@ REPORT["changes"].append("Item details: shop-only stat row now places the icon l
 # Record exact imported sprite identities for the next source-binding pass.
 # Names alone do not prove which sprite is the original stat or scroll arrow.
 ui_catalog = json.loads(read("analysis/ui_import_report.json")).get("sprites", {})
-tokens = ("stat", "damage", "defen", "param", "arrow", "check", "shop", "scroll")
+tokens = ("stat", "damage", "defen", "param", "arrow", "check", "shop", "scroll", "enchant", "forge", "recipe", "perk", "essence", "orb", "magic", "energy", "sphere", "rune", "seal", "resource", "material")
 REPORT["shop_sprite_candidates"] = [
     {"name": name, "file": meta.get("file")}
     for name, meta in sorted(ui_catalog.items())
     if any(token in name.lower() for token in tokens)
 ]
-REPORT["limitations"].append("Shop stat icon still uses the original item image; the exact original attribute icon and stat-bar normalization remain unverified. The retained 88% fill is a compatibility value.")
+REPORT["limitations"].append("Weapon stat uses the imported MiscSprites.Damage sprite; the exact visual match, other attribute icons and stat-bar normalization remain unverified. The retained 88% fill is a compatibility value.")
 print("RF_SHOP_SPRITE_CANDIDATES", json.dumps(REPORT["shop_sprite_candidates"], ensure_ascii=False))
 
 # VS: recreate the source VSStripe parent transform and its two child RectTransforms.

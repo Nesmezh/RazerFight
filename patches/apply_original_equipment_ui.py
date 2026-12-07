@@ -133,6 +133,22 @@ s=s[:a]+''' let left=7.;let pw=normal_x-left-1.;preview(c,root,pv,left,46.,pw,38
  let recipes=if is_forge{let [fw,fh]=dimensions("forge");let [fx,fy,fw,fh]=if s.screen==Screen::Forge{forge_reference_panels(list_x).0}else{[detail_x-fw,detail_y-(fh-detail_h)/2.,fw,fh]};let frame=c.spawn((rect(fx,fy,fw,fh),bevy::ui::FocusPolicy::Pass)).id();attach(c,root,frame);crate::menu_fidelity::shop_paper(c,frame,server);let content=c.spawn(Node{flex_direction:FlexDirection::Column,row_gap:Val::Px(5.),padding:UiRect::all(Val::Px(4.)),..rect(8.,12.,84.,76.)}).id();attach(c,frame,content);content}else{detail};
 '''+s[b:]
 s=replace(s,'visual(c,detail,server,it);info_stat(c,detail,"Level",val(&it.attrs,"Level"));','// The selected item is shown on the central original scroll only.')
+# Both owned and equipped indicators are present on the original equipped
+# cell. The retained UI previously treated them as mutually exclusive.
+require_art("MiscSprites.wear","MiscSprites.jackdaw_green")
+s=replace(s,'if eq||own{let mut r=crate::menu_fidelity::source_rect(if eq{"cell_equipped"}else{"cell_owned"});r[1]-=0.15;let a=if eq{"MiscSprites.wear"}else{"MiscSprites.jackdaw_green"};let flag=c.spawn((crate::control_layout::node(r),ImageNode::new(server.load(format!("original_ui/{a}.png"))),bevy::ui::FocusPolicy::Pass)).id();attach(c,e,flag);}',
+'''if eq||own{
+  for (visible,key,art) in [(own,"cell_owned","MiscSprites.jackdaw_green"),(eq,"cell_equipped","MiscSprites.wear")]{
+   if !visible{continue}
+   let mut r=crate::menu_fidelity::source_rect(key);r[1]-=0.15;
+   let flag=c.spawn((crate::control_layout::node(r),ImageNode::new(server.load(format!("original_ui/{art}.png"))),bevy::ui::FocusPolicy::Pass)).id();attach(c,e,flag);
+  }
+ }''')
+# The selected weapon stays in the item list; the central forge panel
+# describes its properties. Keep the existing mythical recipe action.
+s=replace(s,'text(c,detail,content.tr(&it.id),16.,ink());if is_forge&&own{action(c,detail,"Mythical recipes",Act::MythicPicker(true),false,server);}',
+'''if s.screen==Screen::Forge{text(c,detail,"Свойства",16.,ink());}else{text(c,detail,content.tr(&it.id),16.,ink());}
+ if is_forge&&own{action(c,recipes,"Mythical recipes",Act::MythicPicker(true),false,server);}''')
 # Keep actual forge economy and tier actions; route the recipe choices to their own scroll.
 # Keep the existing profile fields and format arguments verbatim.
 # Move their presentation out of the recipe scroll and into a shared
@@ -235,10 +251,20 @@ mod shop_source_panel_tests{
 '''
 # Expose the retained implementation, not a guessed sprite assignment.
 # This compact diagnostic includes actual list navigation/state/icon bindings.
-list_markers=("scroll","arrow","owned","equipped","item_icon","let lr","let list_","Act::Select")
+list_markers=("scroll","arrow","owned","equipped","item_icon","let lr","let list_","Act::Select","enchant","recipe","forge","Act::Go","properties")
 list_lines=[{"line":i,"source":line.strip()[:1200]} for i,line in enumerate(s.splitlines(),1)
             if any(marker.lower() in line.lower() for marker in list_markers)]
 report["shop_list_source_excerpt"]=list_lines[:60]
+# Expose the exact retained forge/controller lines required to bind
+# recipe ranges and stored effects without guessing at profile fields.
+forge_lines=[{"line":i,"source":line.strip()} for i,line in enumerate(s.splitlines(),1)
+             if any(k in line.lower() for k in ("recipe","enchant","forge","mythic"))]
+print("RF_FORGE_SOURCE",json.dumps(forge_lines[:65],ensure_ascii=False))
+for rel in ("src/enchant.rs","src/profile.rs"):
+    relevant=[{"line":i,"source":line.strip()[:1800]} for i,line in enumerate(source(rel).splitlines(),1)
+              if any(k in line.lower() for k in ("recipe","enchant","forge","material"))]
+    print("RF_FORGE_BINDINGS",rel,json.dumps(relevant[:80],ensure_ascii=False))
+report["changes"].append("Equipment list: independently display original ownership and equipped marks. Forge: properties title and recipe picker in its own scroll.")
 print("RF_SHOP_LIST_SOURCE",json.dumps(list_lines[:60],ensure_ascii=False))
 report["shop_items_source_geometry"]={"canvas":[2730,1536],"size":[850,1100],
  "anchored_position":[-2,41.4],"anchor_policy":"centered native port; Unity dynamic panel animation not recovered"}
