@@ -2761,9 +2761,25 @@ fn retain_sampled_stick_gesture(c:&mut Controls,
  signals:[Option<crate::original_stick::Signal>;2],
  key_events:Vec<crate::original_key_buffer::KeyEvent>,_facing:f32,_gatekeeper:bool){
  use crate::original_stick::Sector;
-      if key_events.iter().any(|e|e.kind==crate::original_key_buffer::KeyEventKind::Pressed&&matches!(e.key,1..=8)){
-         c.native_dash_retry=None;
+      // A fresh direction cancels an incompatible queued movement, but
+      // the first tap of another same-direction pair must not erase a
+      // repeat that has already been accepted by the fixed tick.
+      if let Some((queued,facing,_))=c.native_dash_retry{
+       let compatible=|key:u8|{
+        use crate::original_stick::Sector::*;
+        let relative=crate::original_key_buffer::snapshot_direction(key,facing<0.);
+        match queued{
+         Move::DoubleStepForward=>relative==Right as u8,
+         Move::BackHandflip|Move::DashBackwards=>relative==Left as u8,
+         Move::BackRoll=>relative==DownLeft as u8,
+         Move::BackFlip=>relative==UpLeft as u8,
+         _=>false,
+        }
+       };
+       if key_events.iter().any(|e|e.kind==crate::original_key_buffer::KeyEventKind::Pressed&&matches!(e.key,1..=8)&&!compatible(e.key)){
+        c.native_dash_retry=None;
        }
+      }
        if let Some((entry,keys))=crate::original_stick::entered(signals)
         .filter(|_|!c.punch&&!c.kick)
         .and_then(|entry|key_events.into_iter().find(|e|e.kind==crate::original_key_buffer::KeyEventKind::Pressed&&e.key==entry as u8).map(|e|(entry,e.snapshot))){
@@ -3734,6 +3750,19 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
     c.roll_tap=None;c.resolve_fixed_tick_stick_gesture(facing,false);
     assert!(c.roll_tap.is_none());
    }
+  }
+ }
+ #[test]fn repeated_matching_direction_preserves_already_recognized_movement(){
+  use crate::original_stick::Sector::*;
+  for (action,facing,sector) in [
+   (Move::DoubleStepForward,1.,Right),(Move::DoubleStepForward,-1.,Left),
+   (Move::BackHandflip,1.,Left),(Move::BackHandflip,-1.,Right),
+   (Move::BackRoll,1.,DownLeft),(Move::BackRoll,-1.,DownRight),
+   (Move::BackFlip,1.,UpLeft),(Move::BackFlip,-1.,UpRight)]{
+   let mut c=Controls::default();c.native_dash_retry=Some((action,facing,4));
+   let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(7),true,sector);
+   retain_sampled_stick_gesture(&mut c,signals,events,facing,false);
+   assert_eq!(c.native_dash_retry,Some((action,facing,4)));
   }
  }
  #[test]fn new_physical_direction_cancels_pending_horizontal_dash(){
