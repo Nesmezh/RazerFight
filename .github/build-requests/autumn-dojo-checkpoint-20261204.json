@@ -1,12 +1,12 @@
 {
-  "purpose": "Full Android ARM64 test APK: Itu real post-dash button bursts across stick release and bounded buffered handoff retry",
+  "purpose": "Full Android ARM64 test APK: remove extra post-dash walking lock on real melee press; enforce all held-stick offsets",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "itu-dash-release-burst-20261207",
-  "requested_source_commit": "ca4b271a1e0847598e11468a1187db090301e90d",
-  "dojo_leaves_enabled": false
+  "request": "post-dash-step-attack-latency-20261207",
+  "dojo_leaves_enabled": false,
+  "requested_source_commit": "6d54811ecf639628313461795feeda2ace268fac"
 }
