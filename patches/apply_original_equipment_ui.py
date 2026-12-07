@@ -200,7 +200,7 @@ def import_shop_entries():
     # Missing or structurally invalid originals must never turn into a guessed clip.
     idx=load("assets/equipment/motion_index.json")
     blob=bytearray((R/"assets/equipment/motion.bin").read_bytes())
-    specs={}; written={}
+    specs={}; written={}; depth={}
     for family,(move,k) in entries.items():
         rows=[m for m in source_moves.iter("Move") if m.get("Name")==move
               and Path(m.get("FileName","")).stem.lower()==k
@@ -213,13 +213,14 @@ def import_shop_entries():
         first,end,mid=ranges.pop();b,bundle=payloads[k]
         try:
             count,=struct.unpack_from("<I",b);assert 0<count<5000
-            offset=4;frames=[]
+            offset=4;frames=[];zframes=[]
             for _ in range(count):
                 flag,n=struct.unpack_from("<BI",b,offset);offset+=5
                 assert flag in range(6) and 67<=n<=256 and offset+n*12<=len(b)
                 pts=list(struct.iter_unpack("<fff",b[offset:offset+n*12]));offset+=n*12
                 assert all(math.isfinite(v) and abs(v)<100000 for p in pts for v in p)
                 frames.append([(p[0]-pts[18][0],p[1]) for p in pts])
+                zframes.append([p[2]-pts[18][2] for p in pts[:67]])
             assert offset==len(b) or b[offset:]==b"\x01"
             end=end or count
             assert 0<first<=end<=count
@@ -236,13 +237,14 @@ def import_shop_entries():
             for f in frames:
                 blob+=struct.pack("<H",len(f))
                 for x,y in f:blob+=struct.pack("<ff",x,y)
-            written[name]=sha(b)
+            written[name]=sha(b);depth[name]=zframes
         else:assert written[name]==sha(b)
         specs[family]={"clip":name,"first_frame":first,"end_frame":end,"mid_frames":mid,
                        "source_move":move,"source_bundle":bundle,"sha256":sha(b),"nodes":len(frames[0])}
     (R/"assets/equipment/motion.bin").write_bytes(blob)
     save("assets/equipment/motion_index.json",idx)
     save("assets/data/shop_entry_ranges.json",specs)
+    save("assets/data/shop_entry_depth.json",depth)
     report["shop_entry_clips"]={"imported":specs,"unique_clips":len(written),"unresolved":rejected}
     print("RF_SHOP_ENTRIES",json.dumps(report["shop_entry_clips"],ensure_ascii=True))
 import_shop_entries()
@@ -554,6 +556,116 @@ preview_source+=r'''
  }
 }
 '''
+# Reuse the existing source-derived solver in a private preview state.
+# No reaction is applied to an Actor and no Profile/Fight resource is written.
+flex_path="src/flex.rs"
+flex_source=source(flex_path)
+flex_source+=r'''
+/// Independent 60 Hz preview state using the imported model constraints.
+/// The fixed-step accumulator never participates in the combat simulation.
+#[derive(Default)]
+pub(crate) struct ShopWeaponFlex{
+ state:Option<State>,previous:Option<Pose>,accumulator:f32,
+}
+impl ShopWeaponFlex{
+ pub(crate) fn advance(&mut self,key:Option<&'static str>,pose:&Pose,delta:f32){
+  let Some(key)=key else{*self=Self::default();return;};
+  let Some(model)=models().get(key)else{*self=Self::default();return;};
+  if !pose.iter().all(|p|p.is_finite()){*self=Self::default();return;}
+  if self.state.as_ref().is_none_or(|s|!s.matches_key(key)){
+   self.state=Some(State::new(key,model,pose));self.previous=Some(*pose);self.accumulator=0.;return;
+  }
+  let dt=if delta.is_finite(){delta.clamp(0.,0.1)}else{0.};
+  let old=self.previous.unwrap_or(*pose);
+  let before=self.accumulator;
+  self.accumulator+=dt;
+  let mut consumed=DT-before;
+  while self.accumulator+1e-7>=DT{
+   let t=if dt>0.{(consumed/dt).clamp(0.,1.)}else{1.};
+   let anchors=crate::transition::interpolate(&old,pose,t);
+   // Deliberately discard the reciprocal impulse: the mannequin is kinematic.
+   if let Some(state)=self.state.as_mut(){let _=state.step(&anchors);}
+   self.accumulator=(self.accumulator-DT).max(0.);consumed+=DT;
+  }
+  self.previous=Some(*pose);
+ }
+ pub(crate) fn current(&self)->Option<(&State,f32)>{
+  self.state.as_ref().map(|s|(s,(self.accumulator/DT).clamp(0.,1.)))
+ }
+}
+#[cfg(test)]mod shop_flex_tests{
+ use super::*;
+ #[test]fn shop_flex_fixed_clock_and_model_switch(){
+  let db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  let pose=crate::ragdoll::world_points(&db.clips["stance_idle"].frames[0],"stance_idle",0,0.,1.,0.);
+  for hz in [30.,60.,120.]{
+   let mut state=ShopWeaponFlex::default();
+   state.advance(Some("mdl_weapon_kusarigama"),&pose,0.);
+   for _ in 0..hz as usize{state.advance(Some("mdl_weapon_kusarigama"),&pose,1./hz);}
+   let (s,a)=state.current().unwrap();assert_eq!(s.age,60);assert!((0. ..=1.).contains(&a));
+   assert!(s.p.iter().all(|p|p.is_finite()));
+   state.advance(Some("mdl_weapon_nunchaku"),&pose,0.);
+   let (s,_)=state.current().unwrap();assert!(s.matches_key("mdl_weapon_nunchaku"));assert_eq!(s.age,0);
+   state.advance(None,&pose,0.);assert!(state.current().is_none());
+  }
+ }
+}
+'''
+write(flex_path,flex_source)
+preview_source=replace(preview_source,'intro_elapsed:Option<f32>,last_pose:', 'weapon_flex:crate::flex::ShopWeaponFlex,intro_elapsed:Option<f32>,last_pose:')
+preview_source=replace(preview_source,'intro_elapsed:None,last_pose:None,', 'weapon_flex:Default::default(),intro_elapsed:None,last_pose:None,')
+preview_source=replace(preview_source,'if !active{preview.fitting=None;preview.intro_elapsed=None;', 'if !active{preview.fitting=None;preview.weapon_flex=Default::default();preview.intro_elapsed=None;')
+# The source preview keeps a 2D rig. Recover the matching Z samples for
+# authored entry clips, or use the base package's original depth sampler.
+preview_source=replace(preview_source,'fn fitting(lib:&Library,selection:Selection)->Option<Fitting>{',r'''
+fn shop_depth()->&'static BTreeMap<String,Vec<Vec<f32>>>{
+ static DB:OnceLock<BTreeMap<String,Vec<Vec<f32>>>>=OnceLock::new();
+ DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_entry_depth.json")).expect("original shop entry depth"))
+}
+fn preview_flex_pose(lib:&Library,frame:&Frame,fit:&Fitting,is_try:bool,elapsed:f32,intro:Option<f32>,pose_offset:f32)->Option<crate::transition::Pose>{
+ if frame.points.len()<crate::transition::N{return None;}
+ let (name,window,seconds,looping)=if is_try{
+  let name=fit.attack?;let clip=lib.db.clips.get(name)?;(name,FrameWindow::full(clip),elapsed+pose_offset,false)
+ }else if let (Some(t),Some((name,w)))=(intro,fit.intro){(name,w,t,false)}
+ else{(fit.idle,fit.idle_window,elapsed,fit.loop_idle)};
+ let clip=lib.db.clips.get(name)?;if !window.valid(clip){return None;}
+ let count=window.end-window.first;
+ let t=if seconds.is_finite(){seconds.max(0.)*clip.fps}else{0.};
+ let t=if looping{t.rem_euclid(count as f32)}else{t.min((count-1) as f32)};
+ let i=window.first+t.floor() as usize;
+ let j=if i+1<window.end{i+1}else if looping{window.first}else{i};
+ let (z0,z1)=if let Some(rows)=shop_depth().get(name){
+  let a=rows.get(i)?;let b=rows.get(j)?;
+  if a.len()<crate::transition::N||b.len()<crate::transition::N{return None;}
+  (std::array::from_fn::<_,{crate::transition::N},_>(|k|a[k]),std::array::from_fn::<_,{crate::transition::N},_>(|k|b[k]))
+ }else{
+  let a=crate::ragdoll::world_points_at(frame,name,i as f32*60./clip.fps,0.,1.,0.);
+  let b=crate::ragdoll::world_points_at(frame,name,j as f32*60./clip.fps,0.,1.,0.);
+  (std::array::from_fn(|k|a[k].z),std::array::from_fn(|k|b[k].z))
+ };
+ Some(std::array::from_fn(|k|Vec3::new(frame.points[k][0],frame.points[k][1],z0[k]+(z1[k]-z0[k])*t.fract())))
+}
+fn fitting(lib:&Library,selection:Selection)->Option<Fitting>{''')
+# Keep the existing geometry anchor for the downstream Home camera overlay.
+preview_source=replace(preview_source,'if verts.is_empty(){verts=vec![[0.,0.,0.];3];}',r'''
+ if fit.selection.screen==Screen::Shop{
+  let family=equipment::family(&fit.actor);
+  // Only weapon models that already have a source flex graph participate.
+  // The Itu extended geometry is handled independently by its authored rig.
+  let key=if matches!(family,"Nunchaku"|"Kusarigama"|"CompositeSword"|"CompositeScythe"|"CompositeGlaive"|"CompositeStaff"|"CompositeSpear"){equipment::model_keys(&fit.actor)[2]}else{None};
+  if let Some(pose)=preview_flex_pose(&lib,&frame,fit,is_try,elapsed,preview.intro_elapsed,pose_offset){
+   preview.weapon_flex.advance(key,&pose,delta);
+  }else{preview.weapon_flex=Default::default();}
+  if let Some((state,alpha))=preview.weapon_flex.current(){
+   if let Some(w)=preview_weapon_model(&fit.actor,&frame){
+    verts.clear();
+    if equipment::body_visible(&fit.actor){equipment::body_model(&fit.actor).append(&frame,&mut verts);}
+    if equipment::head_visible(&fit.actor){equipment::head_model(&fit.actor).append(&frame,&mut verts);}
+    w.append_flex(&frame,&mut verts,Some(state),0.,1.,alpha);
+   }
+  }
+ }else{preview.weapon_flex=Default::default();}
+ if verts.is_empty(){verts=vec![[0.,0.,0.];3];}''')
 write(preview_path,preview_source)
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
@@ -905,6 +1017,8 @@ report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":
 report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
 report["changes"].append("Shop preview: body-only idle framing, fixed feet anchor, existing finite trial action on silhouette tap. Home, Inventory and Fight framing unchanged.")
+report["changes"].append("Shop flexible weapons: independent source-model constraint solver at 60 Hz, interpolated output and original depth samples; no combat reactions.")
+report["unresolved"].append("Preview chain solver is the existing port, not verified native Unity dynamics. Additional authored chain channel identities and missing composite flex graphs remain unresolved.")
 report["changes"].append("Shop weapon rig: select exact extended Itu geometry for 75-node poses; source LCC for entry from 67-node layout; audit flexible model node names without assuming channel order.")
 report["unresolved"].append("Flexible weapon channel ordering, independent chain dynamics and unused Itu sheath anchors are not yet bound. No claim of on-device sheath parity.")
 report["changes"].append("Shop entry: import named original XML PeacefulStart clips with exact catalog identity and bounded original frame ranges; play once before returning to idle. Missing clips remain explicitly unresolved.")
