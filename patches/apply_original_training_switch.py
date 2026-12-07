@@ -7842,8 +7842,20 @@ fn shared_physical_attack_binding(c:&Controls,a:&Actor,lib:&Library,dash:bool)->
  // simultaneous special or unresolved multi-button conflict.
  if physics::source_live_local_animation(a).is_some_and(|s|s.uninterrupt||s.semi_uninterrupt||s.tags.contains(&"Physical")){return None}
  let mut presses=c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12));
- let event=&presses.next()?.edge;
- if presses.next().is_some()||event.kind!=KeyEventKind::Pressed||!matches!(event.key,9|10){return None}
+ let mut event=&presses.next()?.edge;
+ if event.kind!=KeyEventKind::Pressed||!matches!(event.key,9|10){return None}
+ // The native selector has already seen the complete batch. On a
+ // movement follow-up, several real taps of the SAME button in the
+ // SAME direction must not block the compatibility entry. Preserve
+ // the newest physical snapshot (including its original double).
+ // Mixed buttons, changing directions and projectile chords remain
+ // ambiguous and cannot enter through this bridge.
+ for press in presses{
+  let next=&press.edge;
+  if !(dash||physics::movement_followup_ready(a))||next.kind!=KeyEventKind::Pressed||next.key!=event.key||
+   !event.snapshot.held.iter().filter(|k|matches!(**k,1..=8)).eq(next.snapshot.held.iter().filter(|k|matches!(**k,1..=8))){return None}
+  event=next;
+ }
  let facing=a.facing as i32;
  let advanced=source_advanced_attack_candidates(event,facing);
  let desired=match advanced.as_slice(){
@@ -8278,15 +8290,23 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
       }
       finish_discrete_movement_before_input(&mut a,&lib);
       assert!(source_dash_attack_ready(&a)||a.anim.action.free());
-      let mut c=Controls::default();let mut h=crate::original_key_buffer::NativeKeyHistory::default();
-      h.press_event(3);c.joystick_touch=Some(7);
-      c.native_advanced_events.push(h.press_event(9).unwrap());
-      let desired=player_control_gameplay(&mut c,&a,rival.then_some(&b),&lib);
-      assert!(c.native_directional_attack_wait.is_none());
-      let selected=c.native_selected_ordinary_attack==Some(desired);
-      let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
-      animate_with_transition_context(&mut a,desired,&lib,None,selected,entry);
-      assert!(a.anim.action.attack(),"dash first eligible tick: {dash:?}, facing {facing}, rival {rival}, desired {desired:?}");
+      // Reuse the consumed movement pose: each scenario starts at the
+      // identical first eligible tick without replaying the long clip.
+      for (key,direction,rapid) in [(9,0,false),(10,0,false),(9,3,false),(10,7,false),(9,3,true),(10,7,true)]{
+       let mut actor=a.clone();
+       let mut c=Controls::default();let mut h=crate::original_key_buffer::NativeKeyHistory::default();
+       if direction!=0{h.press_event(direction);c.joystick_touch=Some(7);}
+       c.native_advanced_events.push(h.press_event(key).unwrap());
+       if rapid{h.release_event(key);c.native_advanced_events.push(h.press_event(key).unwrap());}
+       let desired=player_control_gameplay(&mut c,&actor,rival.then_some(&b),&lib);
+       assert!(c.native_directional_attack_wait.is_none());
+       let selected=c.native_selected_ordinary_attack==Some(desired);
+       let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
+       animate_with_transition_context(&mut actor,desired,&lib,None,selected,entry);
+       assert!(actor.anim.action.attack(),"dash first eligible tick: {dash:?}, facing {facing}, rival {rival}, key {key}, direction {direction}, rapid {rapid}, desired {desired:?}");
+       physics::advance(&mut actor,true,&lib);physics::capture(&mut actor,&lib);
+       assert!(actor.anim.action.attack(),"attack must survive first physical pose");
+      }
      }
     }
    }
