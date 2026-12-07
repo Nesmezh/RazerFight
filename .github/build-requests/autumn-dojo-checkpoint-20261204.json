@@ -1,12 +1,12 @@
 {
-  "purpose": "Full Android ARM64 test APK: horizontal dash buffered attack and unlocked source frame handoff",
+  "purpose": "Full Android ARM64 test APK: horizontal dash immediate attack handoff and corrected native release regression fixture",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "horizontal-dash-first-actionable-tick-20261207",
-  "requested_source_commit": "c31843697e7bf961b4fa65867b96e687dbeb356a",
+  "request": "horizontal-dash-release-test-fix-20261207",
+  "requested_source_commit": "5881de691f13007574a0c17779f68ebbbc78453e",
   "dojo_leaves_enabled": false
 }
