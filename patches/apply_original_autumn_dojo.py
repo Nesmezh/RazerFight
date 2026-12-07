@@ -179,7 +179,7 @@ p.write_text(s,encoding="utf-8")
 # Route ordinary dojo artwork exclusively to the shop family. Other menus
 # retain their existing solid root; no replacement scenery is invented.
 patch("src/menu.rs",'else{cmd.entity(root).insert(ImageNode{color:Color::srgb(0.82,0.74,0.62),..ImageNode::new(server.load("fight/dojo_bg.png"))});}',
-      'else if s.screen==Screen::Shop{crate::original_dojo::shop_background(&mut cmd,root,&server);}')
+      'else if matches!(s.screen,Screen::Shop|Screen::Forge){crate::original_dojo::shop_background(&mut cmd,root,&server);}')
 # Default training and explicit selection of the old dojo must not use it.
 for path in ("src/arena.rs","src/live_arenas.rs"):
     p=R/path;s=p.read_text(encoding="utf-8")

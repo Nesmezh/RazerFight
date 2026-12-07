@@ -101,14 +101,14 @@ s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
  // The shop band spans the usable viewport, while its source-sized
  // category icons and scrolls retain the centered 2730:1536 canvas.
  // Insert the original fader BEFORE the canvas to keep icons interactive.
- let canvas_parent=if s.screen==Screen::Shop{
+ let canvas_parent=if matches!(s.screen,Screen::Shop|Screen::Forge){
   let band=c.spawn((Node{width:Val::Percent(100.),height:Val::Px(360.),flex_shrink:0.,justify_content:JustifyContent::Center,align_items:AlignItems::Center,..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,root,band);
   let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,band,bg);
   band
  }else{root};
  let canvas=c.spawn((Node{width:Val::Px(2730.*360./1536.),height:Val::Px(360.),flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,canvas_parent,canvas);let root=canvas;''')
 s=replace(s,'let list_y=list_y.max(13.);let list_h=list_h.min(100.-cat_h-list_y-1.);',
-'''let (list_x,list_y,list_w,list_h)=if s.screen==Screen::Shop{
+'''let (list_x,list_y,list_w,list_h)=if matches!(s.screen,Screen::Shop|Screen::Forge){
   shop_items_source_rect()
  }else{(list_x,list_y,list_w,list_h)};
  let normal_x=list_x;let list_x=if is_forge{list_x+dimensions("info")[0]}else{list_x};''')
@@ -123,11 +123,14 @@ s=s[:a]+''' let left=7.;let pw=normal_x-left-1.;preview(c,root,pv,left,46.,pw,38
  let [detail_w,detail_h]=dimensions("info");
  let detail_x=if is_forge{list_x-detail_w}else{list_x+list_w};
  let detail_y=(100.-cat_h-detail_h)/2.+5.;
+ let (detail_x,detail_y,detail_w,detail_h)=if s.screen==Screen::Forge{
+  let [x,y,w,h]=forge_reference_panels(list_x).1;(x,y,w,h)
+ }else{(detail_x,detail_y,detail_w,detail_h)};
  let detail=panel(c,root,server,"ShopPieces.Info_Panel",detail_x,detail_y,detail_w,detail_h);
  let [bw,bh]=dimensions("try");
  let (button_top,button_gap)=if s.screen==Screen::Shop{(20.7,7.)}else{(20.2,5.)};
  let controls=c.spawn(Node{flex_direction:FlexDirection::Column,row_gap:Val::Px(button_gap),..rect(normal_x-bw-1.5,button_top,bw,2.*bh+4.)}).id();attach(c,root,controls);
- let recipes=if is_forge{let [fw,fh]=dimensions("forge");let frame=c.spawn((rect(detail_x-fw,detail_y-(fh-detail_h)/2.,fw,fh),bevy::ui::FocusPolicy::Pass)).id();attach(c,root,frame);crate::menu_fidelity::shop_paper(c,frame,server);let content=c.spawn(Node{flex_direction:FlexDirection::Column,row_gap:Val::Px(5.),padding:UiRect::all(Val::Px(4.)),..rect(8.,12.,84.,76.)}).id();attach(c,frame,content);content}else{detail};
+ let recipes=if is_forge{let [fw,fh]=dimensions("forge");let [fx,fy,fw,fh]=if s.screen==Screen::Forge{forge_reference_panels(list_x).0}else{[detail_x-fw,detail_y-(fh-detail_h)/2.,fw,fh]};let frame=c.spawn((rect(fx,fy,fw,fh),bevy::ui::FocusPolicy::Pass)).id();attach(c,root,frame);crate::menu_fidelity::shop_paper(c,frame,server);let content=c.spawn(Node{flex_direction:FlexDirection::Column,row_gap:Val::Px(5.),padding:UiRect::all(Val::Px(4.)),..rect(8.,12.,84.,76.)}).id();attach(c,frame,content);content}else{detail};
 '''+s[b:]
 s=replace(s,'visual(c,detail,server,it);info_stat(c,detail,"Level",val(&it.attrs,"Level"));','// The selected item is shown on the central original scroll only.')
 # Keep actual forge economy and tier actions; route the recipe choices to their own scroll.
@@ -142,7 +145,7 @@ s=replace(s,'action(c,detail,format!("Buy {}",','action(c,controls,format!("Buy 
 # The source white and green button sprites, not a drawn substitute.
 s=replace(s,'let skin=if green{"CommonButtons.BtnGreen"}else{"CommonButtons.BtnDark"};','let skin=if green{"CommonButtons.BtnGreen"}else{"CommonButtons.BtnWhite"};')
 s=replace(s,'if green{ink()}else{Color::WHITE}','ink()')
-s=replace(s,'if s.screen==Screen::Shop{let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,root,bg);}','if s.screen!=Screen::Shop{let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,root,bg);}')
+s=replace(s,'if s.screen==Screen::Shop{let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,root,bg);}','if !matches!(s.screen,Screen::Shop|Screen::Forge){let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,root,bg);}')
 # Sixth source category is displayed only; no fabricated payment service.
 if art_exists("ShopButtons2.Payment"):
     anchor='attach(c,tabs,e);}\n}'
@@ -150,7 +153,7 @@ if art_exists("ShopButtons2.Payment"):
     s=s.replace('max_width:Val::Percent(19.)','max_width:Val::Percent(16.)')
 assert 'attach(c,band,bg)' in s and 'attach(c,canvas_parent,canvas)' in s
 assert s.index('attach(c,band,bg)') < s.index('attach(c,canvas_parent,canvas)')
-assert 'if s.screen!=Screen::Shop{let bg=' in s
+assert 'if !matches!(s.screen,Screen::Shop|Screen::Forge){let bg=' in s
 assert 'shop_items_source_rect()' in s
 # Retain the exact source panel extent, not the current screen aspect.
 # The port uses a centered anchor and converts Unity's upward Y into UI Y.
@@ -163,6 +166,16 @@ fn shop_items_source_rect()->(f32,f32,f32,f32){
   100.0*(ch*0.5-y-h*0.5)/ch,
   100.0*w/cw,100.0*h/ch)
 }
+// Screenshot-derived open forge panel placement, on the same centered
+// reference canvas as the normal shop. Keep the properties panel adjacent
+// to the right scroll and do not change the underlying recipe state.
+fn forge_reference_panels(list_x:f32)->([f32;4],[f32;4]){
+ let detail_w=19.2;
+ let detail_x=list_x-detail_w;
+ let recipe_w=24.0;
+ ([detail_x-recipe_w+0.5,17.8,recipe_w,59.0],
+  [detail_x,19.0,detail_w,56.4])
+}
 #[cfg(test)]
 mod shop_source_panel_tests{
  use super::*;
@@ -173,6 +186,15 @@ mod shop_source_panel_tests{
   assert!(((x+w/2.)*27.3-1363.).abs()<0.001);
   assert!(((y+h/2.)*15.36-726.6).abs()<0.001);
   assert!(x>=0.&&y>=0.&&x+w<=100.&&y+h<=100.-235./1536.*100.);
+ }
+ #[test]fn forge_reference_panels_stay_next_to_right_scroll(){
+  let (x,_,w,_)=shop_items_source_rect();
+  let right=x+608./2730.*100.;
+  let (recipe,properties)=forge_reference_panels(right);
+  assert!(recipe[0]>0.&&right+w<100.);
+  assert!((properties[0]+properties[2]-right).abs()<0.001);
+  assert!((recipe[0]+recipe[2]-properties[0]-0.5).abs()<0.001);
+  for [_,y,_,h] in [recipe,properties]{assert!(y>=0.&&y+h<100.-235./1536.*100.);}
  }
 }
 '''
@@ -190,7 +212,8 @@ report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":
 report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
 report["changes"].append("Equipment: original reference canvas and panel dimensions, no invented yellow cell background or duplicate name, original star and scroll sprites, separate actions and detail panel, six category graphics if retained.")
-report["changes"].append("Forge: original recipe scroll and separate properties/item panels; existing recipe costs and effects unchanged.")
+report["forge_reference"]={"screenshot_pixels":[1536,691],"recipe_visible_bounds":[325,123,296,408],"properties_visible_bounds":[615,132,250,389],"item_scroll_visible_bounds":[849,79,380,496],"placement":"estimated from screenshots, centered 2730:1536 canvas; not recovered Animator curves"}
+report["changes"].append("Forge: same full-width source fader and original item scroll extent as Shop, with screenshot-derived recipe and properties panel placement; existing recipe costs and effects unchanged.")
 report["unresolved"] += ["Original Unity runtime animator and dynamic open state not fully recovered; native placement uses original panel sizes and reference screenshots.","Native service controllers, payment, and exact forge recipe selector/stat bar are not ported in this overlay.","No on-device pixel comparison yet."]
 save("analysis/original_equipment_ui_report.json",report)
 print("Original equipment UI overlay applied:",json.dumps(report,ensure_ascii=False))
