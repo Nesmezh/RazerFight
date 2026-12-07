@@ -1,12 +1,12 @@
 {
-  "purpose": "Full Android ARM64 test APK with reduced joystick delays and immediate post-movement/post-attack input, retaining DoubleJumpKick landing protection and original special transitions",
+  "purpose": "Full Android ARM64 test APK: immediate post-roll attack, wider touch double recognition and deferred double attack dispatch",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "immediate-combat-followup-full-check-20261207",
-  "requested_source_commit": "a621c8aca7cc5a0e3d28b47aa5cc5a082e761e12",
+  "request": "roll-and-double-buffer-20261207",
+  "requested_source_commit": "fd8ee25a54bcf54781e23a9b8ecdbc71dc4ad015",
   "dojo_leaves_enabled": false
 }
