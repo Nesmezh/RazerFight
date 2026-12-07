@@ -119,7 +119,7 @@ s=replace(s,'text(c,lvl,format!("Lv {}",val(&it.attrs,"Level")),12.,ink());',
 'c.entity(lvl).insert(Node{flex_direction:FlexDirection::Row,align_items:AlignItems::Center,column_gap:Val::Px(2.),..crate::control_layout::node(lr)});let star=c.spawn((ImageNode::new(server.load("original_ui/MiscSprites.star.png")),Node{height:Val::Percent(85.),aspect_ratio:Some(1.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,lvl,star);text(c,lvl,val(&it.attrs,"Level").to_string(),15.,ink());')
 a=s.index(' let left=8.;let pw=')
 b=s.index(' if let Some(i)=selected',a)
-s=s[:a]+''' let left=7.;let pw=normal_x-left-1.;preview(c,root,pv,left,46.,pw,38.);
+s=s[:a]+''' let left=7.;let pw=normal_x-left-1.;if !is_forge{preview(c,root,pv,left,46.,pw,38.);}
  let [detail_w,detail_h]=dimensions("info");
  let detail_x=if is_forge{list_x-detail_w}else{list_x+list_w};
  let detail_y=(100.-cat_h-detail_h)/2.+5.;
@@ -129,7 +129,7 @@ s=s[:a]+''' let left=7.;let pw=normal_x-left-1.;preview(c,root,pv,left,46.,pw,38
  let detail=panel(c,root,server,"ShopPieces.Info_Panel",detail_x,detail_y,detail_w,detail_h);
  let [bw,bh]=dimensions("try");
  let (button_top,button_gap)=if s.screen==Screen::Shop{(20.7,7.)}else{(20.2,5.)};
- let controls=c.spawn(Node{flex_direction:FlexDirection::Column,row_gap:Val::Px(button_gap),..rect(normal_x-bw-1.5,button_top,bw,2.*bh+4.)}).id();attach(c,root,controls);
+ let controls=if is_forge{detail}else{let controls=c.spawn(Node{flex_direction:FlexDirection::Column,row_gap:Val::Px(button_gap),..rect(normal_x-bw-1.5,button_top,bw,2.*bh+4.)}).id();attach(c,root,controls);controls};
  let recipes=if is_forge{let [fw,fh]=dimensions("forge");let [fx,fy,fw,fh]=if s.screen==Screen::Forge{forge_reference_panels(list_x).0}else{[detail_x-fw,detail_y-(fh-detail_h)/2.,fw,fh]};let frame=c.spawn((rect(fx,fy,fw,fh),bevy::ui::FocusPolicy::Pass)).id();attach(c,root,frame);crate::menu_fidelity::shop_paper(c,frame,server);let content=c.spawn(Node{flex_direction:FlexDirection::Column,row_gap:Val::Px(5.),padding:UiRect::all(Val::Px(4.)),..rect(8.,12.,84.,76.)}).id();attach(c,frame,content);content}else{detail};
 '''+s[b:]
 s=replace(s,'visual(c,detail,server,it);info_stat(c,detail,"Level",val(&it.attrs,"Level"));','// The selected item is shown on the central original scroll only.')
@@ -155,14 +155,14 @@ s=replace(s,'text(c,detail,content.tr(&it.id),16.,ink());if is_forge&&own{action
 # top strip, using an already imported original wood sprite.
 forge_strip_art="TopPanel.plank" if art_exists("TopPanel.plank") else "TopPanel.Top_Panel"
 require_art(forge_strip_art,"MiscSprites.forge_green","MiscSprites.forge_red","MiscSprites.forge_purple","Enchantments.EnchantmentBleeding")
-s=replace(s,' if let Some(i)=selected',''' let forge_resource_bar=if s.screen==Screen::Forge{
+s=replace(s,' if let Some(i)=selected',''' if s.screen==Screen::Forge{
   let strip=c.spawn((rect(27.5,0.,28.8,10.6),GlobalZIndex(23),bevy::ui::FocusPolicy::Pass)).id();attach(c,root,strip);
   let bg=c.spawn((rect(0.,0.,100.,100.),ImageNode::new(server.load("original_ui/'''+forge_strip_art+'''.png")),bevy::ui::FocusPolicy::Pass)).id();attach(c,strip,bg);
+  forge_resource_values(c,strip,server,p.forge_materials);
   let back=c.spawn((Button,OriginalIcon,Act::Go(Screen::Shop),Node{align_items:AlignItems::Center,justify_content:JustifyContent::Center,..rect(4.,82.,92.,13.)},crate::menu_source::skin(server,"CommonButtons.BtnDark"))).id();attach(c,detail,back);text(c,back,"НАЗАД",13.,ink());
-  strip
- }else{recipes};
+ }
  if let Some(i)=selected''')
-s=replace(s,'if is_forge{text(c,detail,format!("Materials: {} / {} / {}",p.forge_materials[0],p.forge_materials[1],p.forge_materials[2]),10.,ink());','if is_forge{forge_resource_values(c,forge_resource_bar,server,p.forge_materials);')
+s=replace(s,'if is_forge{text(c,detail,format!("Materials: {} / {} / {}",p.forge_materials[0],p.forge_materials[1],p.forge_materials[2]),10.,ink());','if is_forge{')
 # The fixed return button replaces the old flow-layout duplicate.
 s=replace(s,'action(c,detail,"Back",Act::Go(Screen::Shop),false,server);','')
 # Use the confirmed original saved effect ID and numeric Aspect.
@@ -170,6 +170,7 @@ old='if let Some(e)=p.enchantments.get(&it.id).filter(|e|!crate::mythic_forge::i
 s=replace(s,old,'if is_forge{forge_properties(c,detail,server,p,content,it);}else{'+old+'}')
 s=replace(s,'if own&&!opts.is_empty(){action(c,body,format!("{name} · {}",crate::forge_economy::label(p,it,name)),Act::EnchantTier(i,tier),true,server);}else{text(c,body,format!("{name} — недоступно"),10.,ink());}', '''let title=if name=="Simple"{"Простой рецепт"}else{"Средний рецепт"};
  text(c,body,title,11.,ink());
+ text(c,body,"Требования:",10.,ink());
  text(c,body,crate::forge_economy::label(p,it,name),10.,ink());
  if own&&!opts.is_empty(){action(c,body,"ПРИМЕНИТЬ",Act::EnchantTier(i,tier),false,server);}else{text(c,body,"Недоступно",10.,ink());}''')
 s=replace(s,'attach(c,detail,row);let img=c.spawn','attach(c,recipes,row);let img=c.spawn')
@@ -192,6 +193,10 @@ assert 'attach(c,band,bg)' in s and 'attach(c,canvas_parent,canvas)' in s
 assert s.index('attach(c,band,bg)') < s.index('attach(c,canvas_parent,canvas)')
 assert 'if !matches!(s.screen,Screen::Shop|Screen::Forge){let bg=' in s
 assert 'shop_items_source_rect()' in s
+assert s.count('forge_resource_values(c,strip,server,p.forge_materials);')==1
+assert s.index('forge_resource_values(c,strip,server,p.forge_materials);') < s.index('if let Some(i)=selected')
+assert 'if !is_forge{preview(c,root,pv,left,46.,pw,38.);}' in s
+assert 'let controls=if is_forge{detail}else{' in s
 # Retain the exact source panel extent, not the current screen aspect.
 # The port uses a centered anchor and converts Unity's upward Y into UI Y.
 s += r'''
@@ -316,7 +321,7 @@ report["changes"].append("Shop item scroll: explicit source panel extent and anc
 report["changes"].append("Equipment: original reference canvas and panel dimensions, no invented yellow cell background or duplicate name, original star and scroll sprites, separate actions and detail panel, six category graphics if retained.")
 report["forge_reference"]={"screenshot_pixels":[1536,691],"recipe_visible_bounds":[325,123,296,408],"properties_visible_bounds":[615,132,250,389],"item_scroll_visible_bounds":[849,79,380,496],"placement":"estimated from screenshots, centered 2730:1536 canvas; not recovered Animator curves"}
 report["forge_resource_strip"]={"art":forge_strip_art,"rect_percent":[27.5,0,28.8,10.6],"balances":"existing profile values, unchanged","icons":["MiscSprites.forge_green","MiscSprites.forge_red","MiscSprites.forge_purple"],"back":"existing Shop navigation action and original dark button skin"}
-report["changes"].append("Forge: typed profile balances with original material icons, saved effect name and Aspect, confirmed bleeding icon, explicit empty state, one return button and separate real recipe price and apply labels.")
+report["changes"].append("Forge: typed profile balances with original material icons independent of selection, saved effect name and Aspect, confirmed bleeding icon, explicit empty state, one return button and separate real recipe requirements and apply labels. The shop-only preview and equipment action container are excluded from the three-panel forge view.")
 report["unresolved"].append("Other effect icons, exact native power ranges and single selected recipe transition remain pending; inherited effects currently show names without numeric Aspect.")
 report["changes"].append("Forge: same full-width source fader and original item scroll extent as Shop, with screenshot-derived recipe and properties panel placement; existing recipe costs and effects unchanged.")
 report["unresolved"] += ["Original Unity runtime animator and dynamic open state not fully recovered; native placement uses original panel sizes and reference screenshots.","Native service controllers, payment, and exact forge recipe selector/stat bar are not ported in this overlay.","No on-device pixel comparison yet."]
