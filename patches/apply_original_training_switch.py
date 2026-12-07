@@ -14347,22 +14347,28 @@ fn dash_read_or_create(path:&std::path::Path)->(u32,&'static str){
   Err(_)=>(DASH_DEFAULT_TICKS,"read_failed")
  }
 }
-#[cfg(target_os="android")]
-fn dash_apply_file(path:&std::path::Path){
+#[cfg(any(target_os="android",test))]
+fn dash_apply_file(path:&std::path::Path,target:&std::sync::atomic::AtomicU32){
  let (ticks,status)=dash_read_or_create(path);
- DASH_ATTACK_TICKS.store(ticks,std::sync::atomic::Ordering::Relaxed);
+ target.store(ticks,std::sync::atomic::Ordering::Relaxed);
  let report=serde_json::json!({"applied_ticks":ticks,"status":status,"settings_path":path.to_string_lossy(),"physics_hz":60}).to_string();
  let report_path=path.with_file_name("dash_settings_applied.json");
  if std::fs::read_to_string(&report_path).ok().as_deref()!=Some(report.as_str()){
   let _=std::fs::write(&report_path,report);
  }
 }
+#[cfg(target_os="android")]
+fn dash_refresh_settings(){
+ // Startup can precede external storage availability. Retry path discovery
+ // at the normal reload cadence rather than falling back for the session.
+ if DASH_SETTINGS_PATH.get().is_none(){
+  if let Some(path)=dash_external_settings_path(){let _=DASH_SETTINGS_PATH.set(path);}
+ }
+ if let Some(path)=DASH_SETTINGS_PATH.get(){dash_apply_file(path,&DASH_ATTACK_TICKS);}
+}
 pub(crate) fn init_dash_file_settings(){
  #[cfg(target_os="android")]
- if let Some(path)=dash_external_settings_path(){
-  let _=DASH_SETTINGS_PATH.set(path);
-  if let Some(path)=DASH_SETTINGS_PATH.get(){dash_apply_file(path);}
- }
+ dash_refresh_settings();
 }
 pub(crate) fn reload_dash_file_settings(mut last:bevy::prelude::Local<Option<std::time::Instant>>){
  #[cfg(target_os="android")]
@@ -14370,7 +14376,7 @@ pub(crate) fn reload_dash_file_settings(mut last:bevy::prelude::Local<Option<std
   let now=std::time::Instant::now();
   if last.as_ref().is_some_and(|t|now.saturating_duration_since(*t)<std::time::Duration::from_secs(1)){return}
   *last=Some(now);
-  if let Some(path)=DASH_SETTINGS_PATH.get(){dash_apply_file(path);}
+  dash_refresh_settings();
  }
  #[cfg(not(target_os="android"))]
  {let _=&mut last;}
@@ -14396,13 +14402,29 @@ fn dash_file_real_edits_are_read(){
  let dir=std::env::temp_dir().join(format!("rf-dash-config-{}-{unique}",std::process::id()));
  std::fs::create_dir(&dir).unwrap();
  let path=dir.join("dash_settings.json");
- assert_eq!(dash_read_or_create(&path),(13,"created"));
+ let target=std::sync::atomic::AtomicU32::new(0);
+ let report=dir.join("dash_settings_applied.json");
+ let check=|ticks:u32,status:&str|{
+  dash_apply_file(&path,&target);
+  assert_eq!(target.load(std::sync::atomic::Ordering::Relaxed),ticks);
+  let data:serde_json::Value=serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
+  assert_eq!(data["applied_ticks"].as_u64(),Some(u64::from(ticks)));
+  assert_eq!(data["status"].as_str(),Some(status));
+  assert_eq!(data["settings_path"].as_str(),path.to_str());
+  assert_eq!(data["physics_hz"].as_u64(),Some(60));
+ };
+ check(13,"created");
  for ticks in [0,5,13,30]{
-  std::fs::write(&path,serde_json::json!({"dash_attack_window_ticks":ticks}).to_string()).unwrap();
-  assert_eq!(dash_read_or_create(&path),(ticks,"ok"));
+  let original=serde_json::json!({"dash_attack_window_ticks":ticks}).to_string();
+  std::fs::write(&path,&original).unwrap();
+  check(ticks,"ok");
+  assert_eq!(std::fs::read_to_string(&path).unwrap(),original);
  }
  std::fs::write(&path,"broken").unwrap();
- assert_eq!(dash_read_or_create(&path),(13,"invalid_json_or_ticks"));
+ check(13,"invalid_json_or_ticks");
+ assert_eq!(std::fs::read_to_string(&path).unwrap(),"broken");
+ std::fs::remove_file(&path).unwrap();
+ check(13,"created");
  std::fs::remove_dir_all(dir).unwrap();
 }
 #[cfg(test)]
