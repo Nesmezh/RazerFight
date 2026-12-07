@@ -103,6 +103,22 @@ write(economy_path,economy)
 # Include the actual AspectScale and RNG code, not just lines containing
 # "forge", so the next range-display change uses the real implementation.
 print("RF_FORGE_ASPECT_SOURCE",json.dumps(economy.splitlines()[:24],ensure_ascii=False))
+# Keep recipe selection in the transient Session, not in the saved Profile.
+# The existing menu-open field/default and action provide stable anchors.
+import re
+session_path="src/campaign.rs"
+session_source=source(session_path)
+session_source,n=re.subn(r"(pub\s+menu_open\s*:\s*bool\s*,)",r"\1 pub forge_medium_recipe:bool,",session_source)
+if n!=1: raise RuntimeError(f"Expected one Session menu_open field, found {n}")
+session_source=replace(session_source,"menu_open:true","forge_medium_recipe:false,menu_open:true")
+session_source=replace(session_source,"self.screen=s;if s==Screen::Map{self.menu_open=false;}","if self.screen!=Screen::Forge&&s==Screen::Forge{self.forge_medium_recipe=false;}self.screen=s;if s==Screen::Map{self.menu_open=false;}")
+write(session_path,session_source)
+menu_path="src/menu.rs"
+menu_source=source(menu_path)
+menu_source,n=re.subn(r"(\bToggleMenu\s*,)",r"\1 ForgeRecipe(bool),",menu_source)
+if n!=1: raise RuntimeError(f"Expected one ToggleMenu enum variant, found {n}")
+menu_source=replace(menu_source,"Act::ToggleMenu=>{s.menu_open=!s.menu_open;s.dirty=true;}","Act::ForgeRecipe(medium)=>{if s.screen==Screen::Forge{s.forge_medium_recipe=medium;s.dirty=true;}},Act::ToggleMenu=>{s.menu_open=!s.menu_open;s.dirty=true;}")
+write(menu_path,menu_source)
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
 '''let screen_root=root;
@@ -158,7 +174,12 @@ s=replace(s,'if eq||own{let mut r=crate::menu_fidelity::source_rect(if eq{"cell_
 # describes its properties. Keep the existing mythical recipe action.
 s=replace(s,'text(c,detail,content.tr(&it.id),16.,ink());if is_forge&&own{action(c,detail,"Mythical recipes",Act::MythicPicker(true),false,server);}',
 '''if s.screen==Screen::Forge{text(c,detail,"Свойства",16.,ink());}else{text(c,detail,content.tr(&it.id),16.,ink());}
- if is_forge&&own{action(c,recipes,"Mythical recipes",Act::MythicPicker(true),false,server);}''')
+ if is_forge{
+  let switch=c.spawn(Node{width:Val::Percent(100.),flex_direction:FlexDirection::Column,row_gap:Val::Px(2.),flex_shrink:0.,..default()}).id();attach(c,recipes,switch);
+  action(c,switch,if s.forge_medium_recipe{"Простой"}else{"Простой ✓"},Act::ForgeRecipe(false),!s.forge_medium_recipe,server);
+  action(c,switch,if s.forge_medium_recipe{"Средний ✓"}else{"Средний"},Act::ForgeRecipe(true),s.forge_medium_recipe,server);
+  if own{action(c,recipes,"Мифический рецепт",Act::MythicPicker(true),false,server);}
+ }''')
 # Keep actual forge economy and tier actions; route the recipe choices to their own scroll.
 # Keep the existing profile fields and format arguments verbatim.
 # Move their presentation out of the recipe scroll and into a shared
@@ -178,6 +199,7 @@ s=replace(s,'action(c,detail,"Back",Act::Go(Screen::Shop),false,server);','')
 # Use the confirmed original saved effect ID and numeric Aspect.
 old='if let Some(e)=p.enchantments.get(&it.id).filter(|e|!crate::mythic_forge::is_mythic(e)){text(c,detail,format!("{} · {}",content.tr(e),p.enchantment_aspects.get(&it.id).copied().unwrap_or(1000)),11.,ink());}if let Some(id)=crate::mythic_forge::item_effect(p,&it.id){text(c,detail,format!("{} · {}/5",crate::mythic_forge::name(content,id),crate::mythic_forge::count(p,id)),11.,Color::srgb(0.35,0.12,0.5));}'
 s=replace(s,old,'if is_forge{forge_properties(c,detail,server,p,content,it);}else{'+old+'}')
+s=replace(s,'filter(|(_,r)|matches!(r.id.as_str(),"Simple"|"Medium"))','filter(|(_,r)|r.id.as_str()==forge_selected_recipe(s.forge_medium_recipe))')
 s=replace(s,'if own&&!opts.is_empty(){action(c,body,format!("{name} · {}",crate::forge_economy::label(p,it,name)),Act::EnchantTier(i,tier),true,server);}else{text(c,body,format!("{name} — недоступно"),10.,ink());}', '''let title=if name=="Simple"{"Простой рецепт"}else{"Средний рецепт"};
  text(c,body,title,11.,ink());
  text(c,body,"Требования:",10.,ink());
@@ -185,7 +207,8 @@ s=replace(s,'if own&&!opts.is_empty(){action(c,body,format!("{name} · {}",crate
   Ok(cost)=>{
    forge_recipe_requirements(c,body,server,p.forge_materials,cost);
    if own&&!opts.is_empty()&&crate::forge_economy::afford(p,cost).is_ok(){
-    action(c,body,"ПРИМЕНИТЬ",Act::EnchantTier(i,tier),false,server);
+    let apply=c.spawn((Node{flex_direction:FlexDirection::Column,justify_content:JustifyContent::Center,..rect(4.,68.,92.,13.)},bevy::ui::FocusPolicy::Pass)).id();attach(c,detail,apply);
+    action(c,apply,"ПРИМЕНИТЬ",Act::EnchantTier(i,tier),false,server);
    }else if own&&!opts.is_empty(){text(c,body,"Недостаточно ресурсов",10.,ink());}
    else{text(c,body,"Недоступно",10.,ink());}
   }
@@ -242,6 +265,7 @@ fn forge_resource_values(c:&mut Commands,p:Entity,server:&AssetServer,balances:[
   text(c,slot,value.to_string(),forge_resource_font(value),Color::WHITE);
  }
 }
+fn forge_selected_recipe(medium:bool)->&'static str{if medium{"Medium"}else{"Simple"}}
 fn forge_requirement_slots(balance:[i64;3],cost:[i64;3])->Vec<(usize,i64,bool)>{
  cost.into_iter().enumerate().filter(|(_,v)|*v!=0).map(|(i,v)|(i,v,v>=0&&balance[i]>=v)).collect()
 }
@@ -316,6 +340,17 @@ mod shop_source_panel_tests{
   assert_eq!(forge_resource_font(0),11.);
   assert!(forge_resource_font(1000004103)<forge_resource_font(10));
   assert!(forge_resource_font(i64::MAX)>=4.5);
+ }
+ #[test]fn recipe_selection_is_transient_and_uses_original_ids(){
+  assert_eq!(forge_selected_recipe(false),"Simple");
+  assert_eq!(forge_selected_recipe(true),"Medium");
+  let mut session=Session::default();
+  assert!(!session.forge_medium_recipe);
+  session.go(Screen::Forge);
+  session.forge_medium_recipe=true;
+  session.go(Screen::Shop);
+  session.go(Screen::Forge);
+  assert!(!session.forge_medium_recipe);
  }
  #[test]fn recipe_requirements_follow_material_index_and_balance(){
   assert_eq!(forge_requirement_slots([10,20,30],[10,0,31]),vec![(0,10,true),(2,31,false)]);
@@ -410,7 +445,8 @@ report["forge_resource_strip"]={"art":forge_strip_art,"rect_percent":[27.5,0,28.
 report["changes"].append("Forge: typed profile balances with original material icons independent of selection, saved effect name and Aspect, confirmed bleeding icon, explicit empty state, one return button and separate real recipe requirements and apply labels. The shop-only preview and equipment action container are excluded from the three-panel forge view.")
 report["changes"].append("Forge recipe requirements: typed original XML prices with original material icons and affordability gating using the same economy methods as purchase. No price or RNG formula is modified.")
 report["changes"].append("Forge properties: saved ordinary effect replacement warning; regression covers successful replacement, preservation of mythic effects and unchanged state/RNG on rejected purchase.")
-report["unresolved"].append("Other effect icons, exact native power ranges and single selected recipe transition remain pending; inherited effects currently show names without numeric Aspect. Replacement warning is presentation-only; the existing purchase controller remains unchanged.")
+report["changes"].append("Forge recipe selection is a transient Session field; only one ordinary recipe is shown, selecting its tier does not debit materials, and the apply action is located in the properties panel.")
+report["unresolved"].append("Other effect icons, exact native power ranges and original animated recipe switching remain pending; inherited effects currently show names without numeric Aspect. Replacement warning is presentation-only; the existing purchase controller remains unchanged.")
 report["changes"].append("Forge: same full-width source fader and original item scroll extent as Shop, with screenshot-derived recipe and properties panel placement; existing recipe costs and effects unchanged.")
 report["unresolved"] += ["Original Unity runtime animator and dynamic open state not fully recovered; native placement uses original panel sizes and reference screenshots.","Native service controllers, payment, and exact forge recipe selector/stat bar are not ported in this overlay.","No on-device pixel comparison yet."]
 save("analysis/original_equipment_ui_report.json",report)
