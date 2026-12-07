@@ -1,12 +1,12 @@
 {
-  "purpose": "Full Android ARM64 test APK with shared combat controls, faster stance recovery and original SetDirection turn animations; retain original extended composite weapon nodes",
+  "purpose": "Full Android ARM64 test APK: immediate horizontal joystick swipes, directional double attacks and DoubleJumpKick landing texture deformation fix",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "original-direction-combat-controls-20261207",
-  "requested_source_commit": "b5c61bc8ff8965f7f6102dfd0275ab911da7b9aa",
+  "request": "joystick-double-jump-landing-20261207",
+  "requested_source_commit": "fae990d34196ea8d3928df40faebb2672746b4e7",
   "dojo_leaves_enabled": false
 }
