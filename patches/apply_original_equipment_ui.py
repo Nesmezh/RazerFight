@@ -170,6 +170,86 @@ preview_source+=r'''
  }
 }
 '''
+# Shop-only transitions between the retained original rig samples. The blend
+# interval is a port-side presentation choice, not a decoded Unity curve.
+preview_source=replace(preview_source,'elapsed:f32,try_attack:bool,visual:', 'elapsed:f32,try_attack:bool,last_pose:Option<(Frame,Transform)>,transition:Option<(Frame,Transform,f32)>,visual:')
+preview_source=replace(preview_source,'elapsed:0.,try_attack:false,visual:', 'elapsed:0.,try_attack:false,last_pose:None,transition:None,visual:')
+preview_source=replace(preview_source,'pub fn try_attack(preview:&mut Preview){',r'''
+const SHOP_BLEND_SECONDS:f32=0.12;
+fn shop_blend_alpha(elapsed:f32)->f32{
+ let x=(elapsed/SHOP_BLEND_SECONDS).clamp(0.,1.);x*x*(3.-2.*x)
+}
+fn blend_shop_pose(from:&Frame,target:&mut Frame,alpha:f32){
+ // The imported clips share the original rig. Never interpolate different
+ // point layouts or introduce invalid coordinates into a mesh.
+ if from.points.len()!=target.points.len(){return;}
+ if from.points.iter().chain(target.points.iter()).any(|p|!p[0].is_finite()||!p[1].is_finite()){return;}
+ for (p,q) in target.points.iter_mut().zip(&from.points){for axis in 0..2{p[axis]=q[axis]+(p[axis]-q[axis])*alpha;}}
+}
+fn blend_shop_fit(from:&Transform,to:&Transform,alpha:f32)->Transform{
+ let mut t=to.clone();t.translation=from.translation.lerp(to.translation,alpha);t.scale=from.scale.lerp(to.scale,alpha);t
+}
+fn begin_shop_transition(preview:&mut Preview){
+ preview.transition=preview.last_pose.as_ref().map(|(f,t)|(f.clone(),t.clone(),0.));
+}
+pub fn try_attack(preview:&mut Preview){''')
+preview_source=replace(preview_source,'preview.elapsed=0.;preview.try_attack=true;', 'preview.transition=None;preview.elapsed=0.;preview.try_attack=true;')
+preview_source=replace(preview_source,'if !active{preview.fitting=None;preview.elapsed=0.;', 'if !active{preview.fitting=None;preview.last_pose=None;preview.transition=None;preview.elapsed=0.;')
+preview_source=replace(preview_source,'if preview.fitting.as_ref().map(|f|&f.selection)!=Some(&selected){preview.elapsed=0.;',r'''if preview.fitting.as_ref().map(|f|&f.selection)!=Some(&selected){
+ if selected.screen==Screen::Shop&&preview.fitting.as_ref().is_some_and(|f|f.selection.screen==Screen::Shop){begin_shop_transition(&mut preview);}
+ else{preview.last_pose=None;preview.transition=None;}
+ preview.elapsed=0.;''')
+preview_source=replace(preview_source,'if preview.try_attack{if advance_trial(&mut preview.elapsed,delta,trial_duration){preview.try_attack=false;',r'''if preview.try_attack{if advance_trial(&mut preview.elapsed,delta,trial_duration){
+ if fit.selection.screen==Screen::Shop{begin_shop_transition(&mut preview);}
+ preview.try_attack=false;''')
+preview_source=replace(preview_source,'let frame=if is_try{','let mut frame=if is_try{')
+preview_source=replace(preview_source,' let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);',r''' let mut display_fit=fit.fit.clone();
+ if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){
+  // First render starts at the last displayed pose; subsequent renders
+  // advance in real time independently of simulation and rendering FPS.
+  let a=shop_blend_alpha(*elapsed_blend);
+  blend_shop_pose(from,&mut frame,a);
+  display_fit=blend_shop_fit(old_fit,&fit.fit,a);
+  *elapsed_blend+=if delta.is_finite(){delta.max(0.)}else{0.};
+  if a>=1.{preview.transition=None;}
+ }
+ preview.last_pose=if fit.selection.screen==Screen::Shop{Some((frame.clone(),display_fit.clone()))}else{None};
+ let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);''')
+preview_source=replace(preview_source,'*t=fit.fit;if let Some(mesh)', '*t=display_fit;if let Some(mesh)')
+preview_source+=r'''
+#[cfg(test)]mod shop_transition_tests{
+ use super::*;
+ fn frame(x:f32)->Frame{Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:vec![[x,0.]]}}
+ #[test]fn shop_blend_preserves_endpoints_and_midpoint(){
+  let from=frame(0.);for (t,expected) in [(0.,0.),(SHOP_BLEND_SECONDS/2.,5.),(SHOP_BLEND_SECONDS,10.)]{
+   let mut target=frame(10.);blend_shop_pose(&from,&mut target,shop_blend_alpha(t));assert!((target.points[0][0]-expected).abs()<0.001);
+  }
+  let mut target=frame(10.);target.points.push([20.,0.]);blend_shop_pose(&from,&mut target,0.);assert_eq!(target.points[0][0],10.);
+ }
+ #[test]fn shop_blend_is_bounded_at_30_60_120_hz(){
+  for hz in [30.,60.,120.]{let mut elapsed=0.;let mut prev=0.;while elapsed<SHOP_BLEND_SECONDS+0.1{let a=shop_blend_alpha(elapsed);assert!(a>=prev&&a<=1.);prev=a;elapsed+=1./hz;}assert_eq!(prev,1.);}
+  let from=Transform::from_xyz(0.,0.,0.).with_scale(Vec3::splat(1.));
+  let to=Transform::from_xyz(10.,20.,0.).with_scale(Vec3::splat(2.));
+  let middle=blend_shop_fit(&from,&to,0.5);assert_eq!(middle.translation,Vec3::new(5.,10.,0.));assert_eq!(middle.scale,Vec3::splat(1.5));
+ }
+ #[test]fn shop_weapon_catalog_geometry_audit(){
+  let items:BTreeMap<String,equipment::Item>=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();equipment::add_clips(&mut db);
+  let(mut full,mut partial,mut missing)=(0,0,0);let mut empty=Vec::new();
+  for (id,item) in items{if item.kind!="Weapon"{continue;}
+   if !item.renderable{missing+=1;continue;}
+   if item.figures<item.total_figures{partial+=1;}else{full+=1;}
+   let mut actor=Actor::new(0.,1.,Weapon::Fists);equipment::equip(&mut actor,id.clone(),String::new(),String::new(),String::new());
+   let name=actor.clip();let clip=&db.clips[name];let(w,looping)=idle_window(equipment::family(&actor),name,clip);
+   let mut vertices=Vec::new();if let Some(model)=equipment::weapon_model(&actor){model.append(&sample_window(clip,0.,w,looping),&mut vertices);}
+   if vertices.is_empty()||vertices.iter().flatten().any(|v|!v.is_finite()){empty.push(id);}
+  }
+  eprintln!("RF_SHOP_WEAPONS full={full} partial={partial} missing={missing} empty_or_invalid={empty:?}");
+  assert_eq!(full+partial+missing,236);
+  assert!(empty.is_empty(),"renderable weapons with invalid idle geometry: {empty:?}");
+ }
+}
+'''
 write(preview_path,preview_source)
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
@@ -521,6 +601,8 @@ report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":
 report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
 report["changes"].append("Shop preview: body-only idle framing, fixed feet anchor, existing finite trial action on silhouette tap. Home, Inventory and Fight framing unchanged.")
+report["changes"].append("Shop fitting: real-time 120 ms smoothstep between retained rig samples and framing transforms, including return from trial; no modification of combat animation or saved equipment.")
+report["unresolved"].append("Shop blend curve is a native presentation approximation, not recovered Unity timing; actual model switching is immediate and original device parity remains unverified.")
 report["unresolved"].append("Shop preview framing and tap-to-trial are compatibility choices; original shop camera, exact trial trigger and clipping of very long weapon animations require device verification.")
 report["changes"].append("Equipment: original reference canvas and panel dimensions, no invented yellow cell background or duplicate name, original star and scroll sprites, separate actions and detail panel, six category graphics if retained.")
 report["forge_reference"]={"screenshot_pixels":[1536,691],"recipe_visible_bounds":[325,123,296,408],"properties_visible_bounds":[615,132,250,389],"item_scroll_visible_bounds":[849,79,380,496],"placement":"estimated from screenshots, centered 2730:1536 canvas; not recovered Animator curves"}
