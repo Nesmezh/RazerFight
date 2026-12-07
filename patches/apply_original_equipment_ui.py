@@ -639,6 +639,60 @@ def recover_shop_partial_geometry():
         if any(not (0<=j<67 and math.isfinite(w)) for v in g["vertices"] for j,w in v):return False
         a,b,c=signatures(old);x,y,z=signatures(g)
         return not (a-x or b-y) and all(z.get(k)==v for k,v in c.items())
+    # Resolve original named LCC vertices independently of the importer's
+    # ordering/filtering. No inferred coordinates or renumbered source names.
+    def direct_triangles(root,base,old,row):
+        names=[n.tag for n in base]
+        nodes=list(root.find("Nodes"))
+        by_name={n.tag:n for n in nodes}
+        if len(set(names))!=len(names) or len(by_name)!=len(nodes) or set(names)&set(by_name):
+            raise ValueError("ambiguous source node names")
+        memo={name:{i:1.} for i,name in enumerate(names)}
+        visiting=set()
+        def resolve(name):
+            if name in memo:return memo[name]
+            if name in visiting:raise ValueError("cyclic LCC: "+name)
+            n=by_name.get(name)
+            if n is None:raise ValueError("missing source node: "+str(name))
+            if n.get("Type")!="MacroNode":raise ValueError("unsupported source node: "+name)
+            visiting.add(name)
+            try:
+                weights={}
+                count=int(n.get("NodesCount","0"))
+                if not 0<count<=67:raise ValueError("invalid LCC count: "+name)
+                for i in range(1,count+1):
+                    w=float(n.attrib["LCC"+str(i)])
+                    if not math.isfinite(w):raise ValueError("nonfinite LCC: "+name)
+                    for j,v in resolve(n.attrib["ChildNode"+str(i)]).items():
+                        weights[j]=weights.get(j,0.)+w*v
+                weights={j:w for j,w in weights.items() if w!=0.}
+                if not weights or not all(math.isfinite(w) for w in weights.values()):
+                    raise ValueError("invalid resolved LCC: "+name)
+                memo[name]=weights
+                return weights
+            finally:visiting.remove(name)
+        g=copy.deepcopy(old)
+        g["vertices"]=[];g["triangles"]=[];g["capsules"]=[];g["edges"]={}
+        indices={};missing=[]
+        for f in root.find("Figures"):
+            if f.get("Type")!="Triangle":raise ValueError("unexpected figure: "+f.tag)
+            try:
+                refs=[f.attrib["Node"+str(i)] for i in (1,2,3)]
+                for name in refs:resolve(name)
+            except (ValueError,KeyError) as e:
+                missing.append([f.tag,str(e)]);continue
+            for name in refs:
+                if name not in indices:
+                    indices[name]=len(g["vertices"])
+                    g["vertices"].append(sorted(memo[name].items()))
+            g["triangles"].append([indices[n] for n in refs])
+        row["direct_figures"]=len(g["triangles"])
+        row["direct_missing"]=missing
+        row["source_node_names"]=list(by_name)
+        if missing or len(root.find("Edges")):return None
+        g["total"]=len(root.find("Figures"))
+        return g
+    mine_asset={}
     sys.path.insert(0,str(R/"tools"))
     try:
         from import_equipment import geometry as convert
@@ -662,8 +716,41 @@ def recover_shop_partial_geometry():
             row["macro_nodes"]=[{"name":n.tag,"attrs":n.attrib} for n in nodes if n.get("Type")=="MacroNode"][:32]
             row["figure_examples"]=[ET.tostring(n,encoding="unicode")[:800] for n in list(root.find("Figures") or [])[:6]]
             old=original.get(model)
-            if key!="WEAPON_KNUCKLES" or old is None:
-                row["reason"]="special model requires source node order and pose; not a humanoid attachment"
+            if key=="MAGIC_MINE":
+                # Mine XML explicitly references the Ranged-Node rig, not the
+                # 67-node humanoid. Reuse the same source skeleton as arrows.
+                q=directory/"mdl_skeleton_missile.xml"
+                try:
+                    base=ET.parse(q).getroot()
+                    for n in list(base.find("Nodes")):
+                        if n.get("Type")!="Node":base.find("Nodes").remove(n)
+                    rig=list(base.find("Nodes"));names=[n.tag for n in rig]
+                    refs={v for n in nodes for k,v in n.attrib.items() if k.startswith("ChildNode")}
+                    row["rig_names"]=names;row["rig_sha256"]=sha(q.read_bytes())
+                    if len(rig)!=4 or set(names)!=refs:raise ValueError("mine references differ from missile rig")
+                    g=convert(p.read_bytes(),base)
+                    target=int(item["total_figures"])
+                    if not isinstance(g,dict) or g.get("total")!=target or len(g["triangles"])+len(g["capsules"])!=target:
+                        raise ValueError("incomplete mine source geometry")
+                    if any(not (0<=j<4 and math.isfinite(w)) for v in g["vertices"] for j,w in v):
+                        raise ValueError("invalid mine source weights")
+                    pose=[[float(n.attrib[a]) for a in ("X","Y","Z")] for n in rig]
+                    errors=[]
+                    for n in nodes:
+                        count=int(n.attrib["NodesCount"])
+                        pos=[sum(pose[names.index(n.attrib["ChildNode"+str(i)])][axis]*float(n.attrib["LCC"+str(i)]) for i in range(1,count+1)) for axis in range(3)]
+                        errors.append(math.dist(pos,[float(n.attrib[a]) for a in ("X","Y","Z")]))
+                    row["rig_rest_max_error"]=max(errors)
+                    if not all(math.isfinite(e) for e in errors) or max(errors)>1.:
+                        raise ValueError("mine LCC does not match missile rest pose")
+                    mine_asset={"geometry":g,"points":[v[:2] for v in pose]}
+                    row["recovered"]=True;row["figures"]=target
+                    row["reason"]="source geometry verified; standalone asset, runtime move binding pending"
+                except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError,AssertionError) as e:
+                    row["reason"]="mine rig rejected: "+str(e)
+                continue
+            if old is None:
+                row["reason"]="packaged geometry unavailable"
                 continue
             target=int(item.get("total_figures",0))
             try:
@@ -671,6 +758,10 @@ def recover_shop_partial_geometry():
                 if not isinstance(baseline,dict) or signatures(baseline)!=signatures(old):
                     row["reason"]="converter does not reproduce packaged source geometry"
                     continue
+                direct=direct_triangles(root,base_nodes,old,row)
+                if direct is not None and compatible(direct,old,target):
+                    overrides[key]=direct;row["recovered"]=True;row["figures"]=target
+                    row["method"]="original named LCC graph";continue
                 macros={n.tag:n for n in nodes if n.get("Type")=="MacroNode"}
                 if len(macros)!=sum(n.get("Type")=="MacroNode" for n in nodes):continue
                 pending=list(macros);ordered=[]
@@ -701,6 +792,7 @@ def recover_shop_partial_geometry():
                 row["reason"]="source conversion rejected: "+str(e)
     finally:sys.path.pop(0)
     save("assets/data/shop_recovered_geometry.json",overrides)
+    save("assets/data/shop_mine_geometry.json",mine_asset)
     save("assets/data/shop_geometry_recovery_audit.json",audit)
     report["shop_geometry_recovery"]={k:{"recovered":v["recovered"],"reason":v.get("reason"),"figures":v.get("figures")} for k,v in audit.items()}
     print("RF_SHOP_GEOMETRY_RECOVERY",json.dumps(audit,ensure_ascii=True))
@@ -1588,6 +1680,25 @@ preview_source=replace(preview_source,' let mut verts=Vec::new();geometry(&fit.a
 preview_source+=r'''
 #[cfg(test)]mod shop_geometry_recovery_tests{
  use super::*;
+ #[test]fn standalone_mine_geometry_matches_recovery_audit(){
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_geometry_recovery_audit.json")).unwrap();
+  let asset:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_geometry.json")).unwrap();
+  let row=&audit["MAGIC_MINE"];
+  assert_eq!(row["item"]["total_figures"].as_u64(),Some(100));
+  if row["recovered"].as_bool()==Some(true){
+   let model:equipment::Geometry=serde_json::from_value(asset["geometry"].clone()).unwrap();
+   let points:Vec<[f32;2]>=serde_json::from_value(asset["points"].clone()).unwrap();
+   assert_eq!(points.len(),4);
+   let frame=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points};
+   let mut verts=Vec::new();model.append(&frame,&mut verts);
+   assert!(!verts.is_empty()&&verts.iter().flatten().all(|v|v.is_finite()));
+   assert_eq!(row["figures"].as_u64(),Some(100));
+  }else{
+   assert_eq!(row["recovered"].as_bool(),Some(false));
+   assert_eq!(asset.as_object().unwrap().len(),0);
+   assert!(row["reason"].as_str().is_some());
+  }
+ }
  #[test]fn recovered_mesh_uses_original_pose_and_is_finite(){
   let recovered=shop_recovered_geometry();
   assert!(recovered.keys().all(|id|id=="WEAPON_KNUCKLES"));
