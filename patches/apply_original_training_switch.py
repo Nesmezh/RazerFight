@@ -2041,7 +2041,7 @@ def flip_input(s):
  # repeated new tap while a direction stays held. Bevy's current Touches
  # adapter is sampled per update; sub-update raw events and the native
  # key-buffer clock remain separate tasks.
- s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_selected_attack_priority:Option<i32>,pub(crate) native_special_tie_choice:Option<((usize,crate::core::SourceJointAttack),i32)>,pub(crate) native_special_tie_blocked:bool,pub(crate) native_selected_projectile:Option<crate::core::SourceProjectileSelection>,pub(crate) native_side_slot:crate::original_key_buffer::NativeSideSelectionSlot,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,pub(crate) native_upward_wait:Option<(crate::original_stick::Sector,Option<crate::original_key_buffer::Snapshot>,u8)>,pub(crate) native_dash_retry:Option<(Move,f32,u8)>,pub(crate) native_directional_attack_wait:Option<(crate::original_key_buffer::KeyEvent,u8,u8)>,pub(crate) native_vertical_double_ready:Option<u8>,pub(crate) native_roll_followup:Option<(crate::original_key_buffer::KeyEvent,u8)>,pub(crate) native_touch_double_history:Option<(u8,u8,u8)>,pub(crate) native_deferred_double:Option<(crate::original_key_buffer::KeyEvent,i32,u8)>,")
+ s=rep(s,"pub stick_sector:crate::original_stick::Sector,","pub stick_sector:crate::original_stick::Sector,pub stick_signals:crate::original_stick::Signals,pub stick_history:crate::original_key_buffer::NativeKeyHistory,pub combat_button_edges:crate::original_key_buffer::CombatButtonEdges,pub native_input_gate:Option<crate::original_key_buffer::NativePhysicalInputGate>,pub native_alternate_key_gate:crate::original_key_buffer::NativeAlternateKeyGate,pub(crate) native_fight_start_sent:bool,pub(crate) host_round_capture_ended:bool,pub(crate) host_round_capture_suspended:bool,pub native_punch_sequence:Option<crate::original_key_buffer::PunchSequence>,pub native_directional_attack:Option<Move>,pub(crate) native_owned_attack_holds:[bool;2],pub(crate) native_selected_ordinary_attack:Option<Move>,pub(crate) native_selected_attack_entry:Option<(Move,Option<crate::combat_timing::Window>)>,pub(crate) native_selected_attack_priority:Option<i32>,pub(crate) native_special_tie_choice:Option<((usize,crate::core::SourceJointAttack),i32)>,pub(crate) native_special_tie_blocked:bool,pub(crate) native_selected_projectile:Option<crate::core::SourceProjectileSelection>,pub(crate) native_side_slot:crate::original_key_buffer::NativeSideSelectionSlot,pub(crate) native_advanced_events:NativePhysicalEventQueue,pub(crate) native_physical_batch:Vec<NativePhysicalSelectorEvent>,pub(crate) native_advanced_candidates:Vec<(crate::original_key_buffer::KeyEvent,Option<Vec<crate::original_key_buffer::AdvancedAttack>>)>,pub(crate) native_weapon_priority_candidates:Vec<(crate::original_key_buffer::KeyEvent,Vec<(Move,Option<(String,i32)>,Option<Vec<crate::core::SourceWeaponTemplateProbe>>)>,crate::core::WeaponCandidateRanking)>,pub(crate) source_lock_registry:Option<crate::core::SourceLockRegistry>,pub(crate) wall_tap:Option<(crate::original_stick::Sector,bool)>,pub(crate) native_stick_gesture:Option<(crate::original_stick::Sector,crate::original_key_buffer::Snapshot)>,pub(crate) native_upward_wait:Option<(crate::original_stick::Sector,Option<crate::original_key_buffer::Snapshot>,u8)>,pub(crate) native_dash_retry:Option<(Move,f32,u8)>,pub(crate) native_directional_attack_wait:Option<(crate::original_key_buffer::KeyEvent,u8,u8)>,pub(crate) native_vertical_double_ready:Option<u8>,pub(crate) native_roll_followup:Option<(crate::original_key_buffer::KeyEvent,u8)>,pub(crate) native_touch_double_history:Option<(u8,u8,u8)>,pub(crate) native_deferred_double:Option<(crate::original_key_buffer::KeyEvent,i32,u8)>,pub(crate) native_dash_attack_probe:bool,")
  s=rep(s,"let previous_sector=c.stick_sector;","let previous_touch=c.joystick_touch;let previous_offset=c.stick_offset;let previous_sector=c.stick_sector;let previous_position=c.joystick;let mut raw_combat_capture=c.touch_targets.clone();raw_combat_capture.retain(|_,id|combat_slot(*id).is_some());")
  # Active touches exclude ended/canceled fingers. A fresh press with a
  # reused OS id must also lose the stale control assignment before pick.
@@ -2436,17 +2436,34 @@ impl Controls{
  /// Releases still reach the selector. A fresh press/special always wins.
  /// The short lifetime prevents replay of an old attack after a long fall.
  pub(crate) fn retain_roll_followup(&mut self,rolling:bool,ready:bool,blocked:bool,facing:i32){
+  self.retain_movement_followup(rolling,ready,false,blocked,facing);
+ }
+ /// Keep the real press through dash playback, including a press and
+ /// release before the last pose. Attempt the unlocked tail once, then
+ /// keep a rejected attempt until the actual movement has completed.
+ pub(crate) fn retain_movement_followup(&mut self,moving:bool,ready:bool,early:bool,blocked:bool,facing:i32){
   let special=self.grab||self.magic||self.ranged||self.super_attack||
    (self.punch&&self.kick)||self.native_advanced_events.main.iter().any(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,11|12));
-  if blocked||special{self.native_roll_followup=None;return}
+  if blocked||special{self.native_roll_followup=None;self.native_dash_attack_probe=false;return}
   let mut presses=self.native_advanced_events.main.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10));
   let fresh=presses.next().map(|e|e.edge.clone());
-  if presses.next().is_some(){self.native_roll_followup=None;return}
-  if rolling{
-   if let Some(edge)=fresh{self.native_roll_followup=Some((edge,15));}
-   else{self.native_roll_followup=self.native_roll_followup.take().and_then(|(edge,left)|(left>1).then_some((edge,left-1)));}
+  if presses.next().is_some(){self.native_roll_followup=None;self.native_dash_attack_probe=false;return}
+  if moving{
+   if let Some(edge)=fresh{
+    self.native_roll_followup=Some((edge,30));
+    self.native_dash_attack_probe=early;
+    return
+   }
+   self.native_roll_followup=self.native_roll_followup.take().and_then(|(edge,left)|(left>1).then_some((edge,left-1)));
+   if early&&!self.native_dash_attack_probe{
+    if let Some((edge,_))=self.native_roll_followup.as_ref(){
+     self.native_advanced_events.push(edge.clone());
+     self.native_dash_attack_probe=true;
+    }
+   }
    return
   }
+  self.native_dash_attack_probe=false;
   let saved=self.native_roll_followup.take();
   if !ready||fresh.is_some(){return}
   if let Some((edge,_))=saved{
@@ -2569,7 +2586,7 @@ impl Controls{
   self.left=false;self.right=false;self.up=false;self.down=false;
   self.punch=false;self.kick=false;self.roll=false;self.grab=false;self.grab_direction=None;
   self.ranged=false;self.magic=false;self.double=false;self.super_attack=false;
-  self.roll_tap=None;self.wall_tap=None;self.native_stick_gesture=None;self.native_upward_wait=None;self.native_dash_retry=None;self.native_punch_sequence=None;self.native_directional_attack_wait=None;self.native_vertical_double_ready=None;self.native_roll_followup=None;self.native_touch_double_history=None;self.native_deferred_double=None;
+  self.roll_tap=None;self.wall_tap=None;self.native_stick_gesture=None;self.native_upward_wait=None;self.native_dash_retry=None;self.native_punch_sequence=None;self.native_directional_attack_wait=None;self.native_vertical_double_ready=None;self.native_roll_followup=None;self.native_touch_double_history=None;self.native_deferred_double=None;self.native_dash_attack_probe=false;
   self.native_directional_attack=None;
   self.native_selected_ordinary_attack=None;self.native_selected_attack_entry=None;self.native_selected_attack_priority=None;self.native_special_tie_choice=None;self.native_special_tie_blocked=false;self.native_selected_projectile=None;
   self.native_owned_attack_holds=[false;2];
@@ -3440,6 +3457,35 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    assert_eq!(c.native_advanced_events.pending().first().map(|e|&e.edge),if blocked{None}else{Some(&edge)});
    c.native_advanced_events.clear();c.retain_roll_followup(false,true,false,1);
    assert!(c.native_advanced_events.is_empty());
+  }
+ }
+ #[test]fn horizontal_movement_keeps_attack_through_release_and_tries_unlocked_tail_once(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  for key in [9,10]{
+   for facing in [1,-1]{
+    let mut c=Controls::default();c.joystick_touch=Some(7);
+    let mut h=NativeKeyHistory::default();h.press_event(3);
+    let edge=h.press_event(key).unwrap();
+    c.native_advanced_events.push(edge.clone());
+    c.buffer_directional_touch_attacks(facing);c.flush_movement_followup_attack();
+    c.retain_movement_followup(true,false,false,false,facing);
+    c.native_advanced_events.clear();
+    c.native_advanced_events.push(h.release_event(key).unwrap());
+    c.retain_movement_followup(true,false,false,false,facing);
+    c.native_advanced_events.clear();
+    for _ in 0..15{c.retain_movement_followup(true,false,false,false,facing);}
+    assert!(c.native_advanced_events.is_empty());
+    c.retain_movement_followup(true,false,true,false,facing);
+    assert_eq!(c.native_advanced_events.pending()[0].edge,edge);
+    c.native_advanced_events.clear();
+    c.retain_movement_followup(true,false,true,false,facing);
+    assert!(c.native_advanced_events.is_empty());
+    c.retain_movement_followup(false,true,false,false,facing);
+    assert_eq!(c.native_advanced_events.pending()[0].edge,edge);
+    c.native_advanced_events.clear();
+    c.retain_movement_followup(false,true,false,false,facing);
+    assert!(c.native_advanced_events.is_empty());
+   }
   }
  }
  #[test]fn recognized_double_survives_busy_ticks_and_dispatches_once(){
@@ -6404,7 +6450,7 @@ fn source_consume_special_attack_batch(c:&mut Controls,live:bool){
  // Do not let special::tick or a held legacy super replay a loser.
  c.magic=false;c.ranged=false;c.super_attack=false;c.double=false;
  c.grab=false;c.grab_direction=None;c.roll_tap=None;c.wall_tap=None;c.native_stick_gesture=None;
- c.native_upward_wait=None;c.native_dash_retry=None;c.native_directional_attack_wait=None;c.native_vertical_double_ready=None;c.native_roll_followup=None;c.native_touch_double_history=None;c.native_deferred_double=None;
+ c.native_upward_wait=None;c.native_dash_retry=None;c.native_directional_attack_wait=None;c.native_vertical_double_ready=None;c.native_roll_followup=None;c.native_touch_double_history=None;c.native_deferred_double=None;c.native_dash_attack_probe=false;
 }
 /// Block the compatibility action, not movement or special controls.
 fn source_owned_legacy_attack(c:&Controls,desired:Move)->bool{
@@ -6495,7 +6541,7 @@ fn source_ordinary_entry_for_order(a:&Actor,target:&mut Actor,lib:&Library,name:
  let repeated=desired==a.anim.action;
  if !source_weapon_entry_allowed(a.anim.action.free(),repeated,locks,entry.is_some()){return None}
  let Some(entry)=entry else{
-  if !a.anim.action.free()&&!a.anim.action.attack()&&desired.ordinary_kick_name().is_none(){return None}
+  if !a.anim.action.free()&&!a.anim.action.attack()&&!source_dash_attack_ready(a)&&desired.ordinary_kick_name().is_none(){return None}
   return Some(None)
  };
  let old=if entry.relative{Some(physics::axe_kick_shift_source_frame(a)?)}else{None};
@@ -6594,7 +6640,7 @@ fn source_selected_animated_probe(probe:&SourceWeaponTemplateProbe,order:usize)-
  probe.merged_blocks.is_some()&&probe.unresolved_templates.is_empty()
 }
 fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Actor>,round:Option<bool>,order:Option<usize>,selected:bool,local_semi:bool)->Option<Option<crate::combat_timing::Window>>{
- if !a.weapon.armed()||!(a.anim.action.attack()||a.anim.action.free())||
+ if !a.weapon.armed()||!(a.anim.action.attack()||a.anim.action.free()||source_dash_attack_ready(a))||
   !source_weapon_transition_action(desired)||
   a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||physics::recovering(a)||a.reaction.is_some(){return None}
  let state=physics::source_live_local_animation(a);
@@ -7659,7 +7705,7 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
  };
  let admitted=action.attack()&&(a.anim.action.free()||
   c.native_selected_attack_entry.is_some()||source_other_advanced_interruptible(a,action));
- if admitted{c.native_roll_followup=None;c.native_deferred_double=None;}
+ if admitted||action.attack()&&source_dash_attack_ready(a)&&c.native_selected_ordinary_attack==Some(action){c.native_roll_followup=None;c.native_deferred_double=None;c.native_dash_attack_probe=false;}
  else if a.anim.action.attack()&&!a.anim.action.free()&&!special&&
   !source_movement_state_blocked(a)&&c.native_physical_commands_allowed()&&c.native_selected_projectile.is_none(){
   c.remember_deferred_double(a.facing as i32);
@@ -7774,13 +7820,17 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  }
  let cancel_double=pending.0||pending.1||c.grab||c.magic||c.ranged||c.super_attack||
   (c.punch&&c.kick)||source_movement_state_blocked(a)||c.native_advanced_events.has_combat_press();
+ let dash_active=source_horizontal_followup(a.anim.action);
+ let dash_early=source_dash_attack_ready(a);
  c.buffer_directional_touch_attacks(a.facing as i32);
  // The previous movement or attack has ended. Do not add a new
  // host single-attack wait on its first actionable ticks.
  let followup_ready=physics::movement_followup_ready(a)&&!source_movement_state_blocked(a);
- if followup_ready{c.flush_movement_followup_attack();}
- c.retain_roll_followup(matches!(a.anim.action,Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip),
-  followup_ready,source_movement_state_blocked(a),a.facing as i32);
+ // Do not spend a further ten ticks waiting to dispatch a real strike
+ // while the horizontal movement is already consuming its own clock.
+ if followup_ready||dash_active{c.flush_movement_followup_attack();}
+ c.retain_movement_followup(dash_active||matches!(a.anim.action,Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip),
+  followup_ready,dash_early,source_movement_state_blocked(a)||pending.0||pending.1,a.facing as i32);
  let double_ready=a.anim.action.free()&&!physics::source_live_local_animation(a)
   .is_some_and(|s|s.uninterrupt||s.semi_uninterrupt||s.tags.contains(&"Physical"));
  c.resume_deferred_double(double_ready,cancel_double,a.facing as i32);
@@ -8002,6 +8052,15 @@ fn finish_discrete_movement_before_input(a:&mut Actor,lib:&Library){
  a.anim.set(Move::Idle);
  if let Some(w)=crate::combat_timing::window(a,lib){a.anim.begin_source(w);}
 }
+fn source_horizontal_followup(action:Move)->bool{
+ action.horizontal_dash_name().is_some()||matches!(action,Move::WallDashForward50|Move::WallDashForward100)
+}
+/// Read the consumed original pose, not wall-clock animation time.
+/// A real selected strike can enter only after the original local locks.
+fn source_dash_attack_ready(a:&Actor)->bool{
+ source_horizontal_followup(a.anim.action)&&!source_movement_state_blocked(a)&&
+ physics::source_live_local_animation(a).is_some_and(|s|!s.uninterrupt&&!s.semi_uninterrupt&&!s.tags.contains(&"Physical"))
+}
 fn source_movement_state_blocked(a:&Actor)->bool{
  use crate::original_mod_namespace as mods;
  a.hp<=0.||a.status.stun!=0||a.motion.ragdoll.is_some()||
@@ -8082,6 +8141,44 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      let desired=player_control_gameplay(&mut c,&a,None,&lib);
      assert!(c.native_directional_attack_wait.is_none(),"no host attack wait");
      assert!(desired.attack(),"first follow-up must select an attack: {attack:?}, {key}, {facing}");
+    }
+   }
+  }
+ }
+ #[test]fn horizontal_dash_press_before_completion_is_delivered_on_first_free_tick(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   for dash in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards]{
+    for key in [9,10]{
+     let mut a=Actor::new(0.,facing,Weapon::Fists);
+     let mut c=Controls::default();
+     let mut h=crate::original_key_buffer::NativeKeyHistory::default();
+     physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+     a.anim.set(dash);if let Some(w)=crate::combat_timing::window(&a,&lib){a.anim.begin_source(w);}
+     for _ in 0..600{
+      if physics::discrete_movement_end_ready(&a)||a.anim.action.free(){break}
+      animate(&mut a,Move::Idle,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+      if physics::discrete_movement_end_ready(&a){break}
+     }
+     assert!(physics::discrete_movement_end_ready(&a)||a.anim.action.free());
+     // Simulate the real press already captured during the final dash tick,
+     // instead of only testing a fresh event after changing to Idle.
+     h.press_event(3);c.joystick_touch=Some(7);
+     let edge=h.press_event(key).unwrap();
+     c.native_advanced_events.push(edge);
+     c.buffer_directional_touch_attacks(facing as i32);c.flush_movement_followup_attack();
+     c.retain_movement_followup(true,false,false,false,facing as i32);
+     c.native_advanced_events.clear();h.release_event(key);
+     finish_discrete_movement_before_input(&mut a,&lib);
+     assert!(a.anim.action.free());
+     let desired=player_control_gameplay(&mut c,&a,None,&lib);
+     assert!(desired.attack(),"first free tick lost buffered {key} after {dash:?}, facing {facing}");
+     assert!(c.native_directional_attack_wait.is_none());
+     animate(&mut a,desired,&lib);
+     assert!(a.anim.action.attack(),"selected follow-up must actually enter animation");
     }
    }
   }
@@ -13373,7 +13470,7 @@ def smooth_stance_physics(s):
 /// still interpolates between captured poses. The dedicated airborne
 /// DoubleJumpKick landing keeps its two-tick anti-stretch bridge.
 fn discrete_movement_followup(action:Move)->bool{
- action.horizontal_dash_name().is_some()||
+ action.horizontal_dash_name().is_some()||matches!(action,Move::WallDashForward50|Move::WallDashForward100)||
   matches!(action,Move::Jump|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::Duck)
 }
 pub(crate) fn discrete_movement_end_ready(a:&Actor)->bool{
