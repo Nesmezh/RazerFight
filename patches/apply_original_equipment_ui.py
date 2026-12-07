@@ -99,7 +99,16 @@ economy_path="src/forge_economy.rs"
 economy=source(economy_path)
 economy=replace(economy,'fn cost(p:&Profile,item:&Item,id:&str)->Result<[i64;3],String>{','pub(crate) fn cost(p:&Profile,item:&Item,id:&str)->Result<[i64;3],String>{')
 economy=replace(economy,'fn afford(p:&Profile,c:[i64;3])->Result<(),String>{','pub(crate) fn afford(p:&Profile,c:[i64;3])->Result<(),String>{')
+# The authored bounds are additive, as confirmed in native_damage_math.rs.
+# Keep the original f32 RNG behavior (including rare upper+1) unchanged.
+economy=replace(economy,'fn roll_aspect(level:i64,rng:&mut u64)->i64{', '''pub(crate) fn aspect_range(level:i64)->Option<[i64;2]>{
+ let base=aspect_base(level)?;
+ let [lo,hi]=aspect_data().relative_range;
+ Some([base.checked_add(lo)?,base.checked_add(hi)?])
+}
+fn roll_aspect(level:i64,rng:&mut u64)->i64{''')
 write(economy_path,economy)
+require_art("ShopPieces.Stripe")
 # Include the actual AspectScale and RNG code, not just lines containing
 # "forge", so the next range-display change uses the real implementation.
 print("RF_FORGE_ASPECT_SOURCE",json.dumps(economy.splitlines()[:24],ensure_ascii=False))
@@ -108,16 +117,16 @@ print("RF_FORGE_ASPECT_SOURCE",json.dumps(economy.splitlines()[:24],ensure_ascii
 import re
 session_path="src/campaign.rs"
 session_source=source(session_path)
-session_source,n=re.subn(r"(pub\s+menu_open\s*:\s*bool\s*,)",r"\1 pub forge_medium_recipe:bool,",session_source)
+session_source,n=re.subn(r"pub\s+menu_open\s*:\s*bool(?=\s*[,}])","pub forge_medium_recipe:bool,pub menu_open:bool",session_source)
 if n!=1: raise RuntimeError(f"Expected one Session menu_open field, found {n}")
-session_source=replace(session_source,"menu_open:true","forge_medium_recipe:false,menu_open:true")
-session_source=replace(session_source,"self.screen=s;if s==Screen::Map{self.menu_open=false;}","if self.screen!=Screen::Forge&&s==Screen::Forge{self.forge_medium_recipe=false;}self.screen=s;if s==Screen::Map{self.menu_open=false;}")
+session_source=replace(session_source,"menu_open:false","forge_medium_recipe:false,menu_open:false")
+session_source=replace(session_source,"self.screen=s;self.menu_open=false;","if self.screen!=Screen::Forge&&s==Screen::Forge{self.forge_medium_recipe=false;}self.screen=s;self.menu_open=false;")
 write(session_path,session_source)
 menu_path="src/menu.rs"
 menu_source=source(menu_path)
 menu_source,n=re.subn(r"(\bToggleMenu\s*,)",r"\1 ForgeRecipe(bool),",menu_source)
 if n!=1: raise RuntimeError(f"Expected one ToggleMenu enum variant, found {n}")
-menu_source=replace(menu_source,"Act::ToggleMenu=>{s.menu_open=!s.menu_open;s.dirty=true;}","Act::ForgeRecipe(medium)=>{if s.screen==Screen::Forge{s.forge_medium_recipe=medium;s.dirty=true;}},Act::ToggleMenu=>{s.menu_open=!s.menu_open;s.dirty=true;}")
+menu_source=replace(menu_source,"Act::ToggleMenu=>{s.menu_open=!s.menu_open;}","Act::ForgeRecipe(medium)=>{if s.screen==Screen::Forge{s.forge_medium_recipe=medium;s.dirty=true;}},Act::ToggleMenu=>{s.menu_open=!s.menu_open;}")
 write(menu_path,menu_source)
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
@@ -202,6 +211,10 @@ s=replace(s,old,'if is_forge{forge_properties(c,detail,server,p,content,it);}els
 s=replace(s,'filter(|(_,r)|matches!(r.id.as_str(),"Simple"|"Medium"))','filter(|(_,r)|r.id.as_str()==forge_selected_recipe(s.forge_medium_recipe))')
 s=replace(s,'if own&&!opts.is_empty(){action(c,body,format!("{name} · {}",crate::forge_economy::label(p,it,name)),Act::EnchantTier(i,tier),true,server);}else{text(c,body,format!("{name} — недоступно"),10.,ink());}', '''let title=if name=="Simple"{"Простой рецепт"}else{"Средний рецепт"};
  text(c,body,title,11.,ink());
+ if let Some([lo,hi])=crate::forge_economy::aspect_range(p.level){
+  text(c,body,format!("{lo}–{hi}"),13.,ink());
+  forge_aspect_stripe(c,body,server,hi,p.level);
+ }
  text(c,body,"Требования:",10.,ink());
  match crate::forge_economy::cost(p,it,name){
   Ok(cost)=>{
@@ -278,15 +291,26 @@ fn forge_recipe_requirements(c:&mut Commands,p:Entity,server:&AssetServer,balanc
   text(c,row,value.to_string(),forge_resource_font(value),if available{ink()}else{Color::srgb(0.65,0.12,0.08)});
  }
 }
+// Use the original stripe and the maximum authored level scale as a
+// provisional common UI denominator; the Unity bar normalization is unknown.
+fn forge_aspect_fraction(value:i64,maximum:i64)->f32{
+ if maximum<=0{return 0.}
+ (value as f64/maximum as f64).clamp(0.,1.) as f32
+}
+fn forge_aspect_stripe(c:&mut Commands,p:Entity,server:&AssetServer,value:i64,level:i64){
+ let Some([_,max])=crate::forge_economy::aspect_range(level.max(52))else{return};
+ let bar=c.spawn((Node{width:Val::Percent(95.),height:Val::Px(4.),overflow:Overflow::clip(),flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,p,bar);
+ let fill=c.spawn((Node{width:Val::Percent(100.*forge_aspect_fraction(value,max)),height:Val::Percent(100.),..default()},ImageNode::new(server.load("original_ui/ShopPieces.Stripe.png")),bevy::ui::FocusPolicy::Pass)).id();attach(c,bar,fill);
+}
 fn forge_effect_icon(id:&str)->Option<&'static str>{
  id.starts_with("PERK_ITEM_SPECIAL_BLEEDING_").then_some("Enchantments.EnchantmentBleeding")
 }
-fn forge_effect_row(c:&mut Commands,p:Entity,server:&AssetServer,content:&Content,id:&str,aspect:Option<i64>){
+fn forge_effect_row(c:&mut Commands,p:Entity,server:&AssetServer,content:&Content,id:&str,aspect:Option<i64>,level:i64){
  let row=c.spawn((Node{width:Val::Percent(100.),flex_direction:FlexDirection::Row,align_items:AlignItems::Center,column_gap:Val::Px(3.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,p,row);
  if let Some(art)=forge_effect_icon(id){let icon=c.spawn((Node{width:Val::Px(21.),height:Val::Px(21.),flex_shrink:0.,..default()},ImageNode::new(server.load(format!("original_ui/{art}.png"))),bevy::ui::FocusPolicy::Pass)).id();attach(c,row,icon);}
  let body=c.spawn((Node{flex_direction:FlexDirection::Column,flex_grow:1.,min_width:Val::Px(0.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,row,body);
  text(c,body,content.tr(id),11.,ink());
- if let Some(value)=aspect{text(c,body,value.to_string(),13.,ink());}
+ if let Some(value)=aspect{text(c,body,value.to_string(),13.,ink());forge_aspect_stripe(c,body,server,value,level);}
 }
 // Ordinary recipes overwrite the saved ordinary effect; mythic effects
 // live in a separate map. Do not claim a recipe-specific effect before RNG.
@@ -299,7 +323,7 @@ fn forge_properties(c:&mut Commands,panel:Entity,server:&AssetServer,p:&Profile,
  let mut shown=false;
  if let Some(id)=stored{
   // Match the existing runtime default for migrated saves without Aspect.
-  forge_effect_row(c,panel,server,content,id,Some(p.enchantment_aspects.get(&it.id).copied().unwrap_or(1000).max(1)));
+  forge_effect_row(c,panel,server,content,id,Some(p.enchantment_aspects.get(&it.id).copied().unwrap_or(1000).max(1)),p.level);
   let warning=c.spawn((Node{width:Val::Percent(100.),flex_shrink:0.,flex_direction:FlexDirection::Column,..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,panel,warning);
   text(c,warning,"При новом обычном зачаровании текущий эффект будет заменён.",10.,Color::srgb(0.55,0.12,0.06));
   shown=true;
@@ -309,7 +333,7 @@ fn forge_properties(c:&mut Commands,panel:Entity,server:&AssetServer,p:&Profile,
   let mut seen=std::collections::BTreeSet::new();
   for e in crate::enchant::for_item_with_aspect(&it.id,None,None,true){
    if crate::mythic_forge::is_mythic(&e.id)||!seen.insert(e.id.clone()){continue}
-   forge_effect_row(c,panel,server,content,&e.id,None);shown=true;
+   forge_effect_row(c,panel,server,content,&e.id,None,p.level);shown=true;
   }
  }
  if let Some(id)=mythic{
@@ -340,6 +364,13 @@ mod shop_source_panel_tests{
   assert_eq!(forge_resource_font(0),11.);
   assert!(forge_resource_font(1000004103)<forge_resource_font(10));
   assert!(forge_resource_font(i64::MAX)>=4.5);
+ }
+ #[test]fn authored_aspect_range_and_stripe_follow_source_scale(){
+  assert_eq!(crate::forge_economy::aspect_range(1),Some([25,85]));
+  assert_eq!(crate::forge_economy::aspect_range(52),Some([1837,1897]));
+  assert_eq!(forge_aspect_fraction(-1,1897),0.);
+  assert_eq!(forge_aspect_fraction(1900,1897),1.);
+  assert_eq!(forge_aspect_fraction(50,100),0.5);
  }
  #[test]fn recipe_selection_is_transient_and_uses_original_ids(){
   assert_eq!(forge_selected_recipe(false),"Simple");
@@ -398,6 +429,8 @@ mod shop_source_panel_tests{
   let before=p.forge_materials;
   crate::forge_economy::ordinary(&mut p,item,"Medium").unwrap();
   assert_ne!(p.enchantment_aspects[&item.id],i64::MIN);
+  let [lo,hi]=crate::forge_economy::aspect_range(p.level).unwrap();
+  assert!((lo..=hi+1).contains(&p.enchantment_aspects[&item.id]));
   assert_eq!(p.mythic_enchantments,mythic);
   assert_eq!(p.forge_materials,std::array::from_fn(|i|before[i]-charge[i]));
  }
@@ -446,7 +479,8 @@ report["changes"].append("Forge: typed profile balances with original material i
 report["changes"].append("Forge recipe requirements: typed original XML prices with original material icons and affordability gating using the same economy methods as purchase. No price or RNG formula is modified.")
 report["changes"].append("Forge properties: saved ordinary effect replacement warning; regression covers successful replacement, preservation of mythic effects and unchanged state/RNG on rejected purchase.")
 report["changes"].append("Forge recipe selection is a transient Session field; only one ordinary recipe is shown, selecting its tier does not debit materials, and the apply action is located in the properties panel.")
-report["unresolved"].append("Other effect icons, exact native power ranges and original animated recipe switching remain pending; inherited effects currently show names without numeric Aspect. Replacement warning is presentation-only; the existing purchase controller remains unchanged.")
+report["changes"].append("Recipe range uses the same authored level scale and relative range as roll_aspect; stored Aspect is rendered with the imported stripe. Native RNG arithmetic is unchanged.")
+report["unresolved"].append("Other effect icons and original animated recipe switching remain pending. The port source scale gives level 52 base 1867, range 1837–1897; exact parity with reference APK variant still requires verification. Stripe normalization is provisional; inherited effects currently show names without numeric Aspect. Replacement warning is presentation-only.")
 report["changes"].append("Forge: same full-width source fader and original item scroll extent as Shop, with screenshot-derived recipe and properties panel placement; existing recipe costs and effects unchanged.")
 report["unresolved"] += ["Original Unity runtime animator and dynamic open state not fully recovered; native placement uses original panel sizes and reference screenshots.","Native service controllers, payment, and exact forge recipe selector/stat bar are not ported in this overlay.","No on-device pixel comparison yet."]
 save("analysis/original_equipment_ui_report.json",report)
