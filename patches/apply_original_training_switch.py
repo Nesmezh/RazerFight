@@ -2307,8 +2307,8 @@ impl Controls{
  /// Native key records and their 15-tick sequence window are unchanged.
  pub(crate) fn settle_upper_touch(&mut self)->bool{
   use crate::original_stick::Sector;
-  const CARDINAL_SETTLE_TICKS:u8=12;
-  const DIAGONAL_SETTLE_TICKS:u8=5;
+  const CARDINAL_SETTLE_TICKS:u8=8;
+  const DIAGONAL_SETTLE_TICKS:u8=4;
   let upper=|s|matches!(s,Sector::Up|Sector::UpRight|Sector::UpLeft);
   let combat=self.punch||self.kick||self.grab||self.magic||self.ranged||self.super_attack||self.double||self.native_directional_attack_wait.is_some()||
    self.native_advanced_events.main.iter().any(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12));
@@ -2358,6 +2358,9 @@ impl Controls{
  /// Movement-only horizontal taps never enter this buffer.
  pub(crate) fn buffer_directional_touch_attacks(&mut self,facing:i32){
   use crate::original_key_buffer::{KeyEventKind,SequenceMode,source_advanced_attack_candidates,SEQUENCE_RESET};
+  // Host-only dispatch latency; the original sequence history still
+  // uses SEQUENCE_RESET and never receives synthetic physical presses.
+  const ATTACK_DISPATCH_TICKS:u8=10;
   self.native_vertical_double_ready=None;
   if self.native_directional_attack_wait.is_none()&&self.joystick_touch.is_none()&&
    !(1..=8).any(|key|self.stick_history.is_pressed(key)){return}
@@ -2398,7 +2401,7 @@ impl Controls{
        self.native_advanced_events.main.push(event);
        continue
       }
-      self.native_directional_attack_wait=Some((event.edge,direction,SEQUENCE_RESET as u8));
+      self.native_directional_attack_wait=Some((event.edge,direction,ATTACK_DISPATCH_TICKS.min(SEQUENCE_RESET as u8)));
       continue
      }
     }
@@ -3276,7 +3279,7 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(7),true,sector);
    retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
    assert!(c.settle_upper_touch());c.native_advanced_events.clear();
-   for _ in 0..10{assert!(c.settle_upper_touch());}
+   for _ in 0..6{assert!(c.settle_upper_touch());}
    assert!(!c.settle_upper_touch());
    assert_eq!(c.roll_tap,match sector{Up=>Some(Move::Jump),Down=>Some(Move::Duck),_=>None});
    c.roll_tap=None;assert!(!c.settle_upper_touch());assert!(c.roll_tap.is_none());
@@ -3295,6 +3298,28 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
     c.native_advanced_events.clear();
     let _=update_sampled_stick_capture(&mut c,Some(id),None,false,Neutral);
    }
+  }
+ }
+ #[test]fn directional_single_attack_is_dispatched_within_ten_ticks(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  for key in [9,10]{
+   let mut c=Controls::default();c.joystick_touch=Some(7);
+   let mut h=NativeKeyHistory::default();h.press_event(1);
+   c.native_advanced_events.push(h.press_event(key).unwrap());
+   c.buffer_directional_touch_attacks(1);
+   assert!(c.native_directional_attack_wait.is_some());
+   for _ in 0..8{
+    h.advance();c.buffer_directional_touch_attacks(1);
+    assert!(c.native_directional_attack_wait.is_some());
+    assert!(!c.native_advanced_events.has_combat_press());
+   }
+   h.advance();c.buffer_directional_touch_attacks(1);
+   assert!(c.native_directional_attack_wait.is_none());
+   assert!(c.native_advanced_events.has_combat_press());
+   assert_eq!(c.native_advanced_events.pending()[0].edge.key,key);
+   c.native_advanced_events.clear();
+   c.buffer_directional_touch_attacks(1);
+   assert!(!c.native_advanced_events.has_combat_press());
   }
  }
  #[test]fn directional_double_punch_requires_two_real_presses_in_all_sectors(){
@@ -3324,7 +3349,7 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
   let _=update_sampled_stick_capture(&mut c,Some(7),None,false,Neutral);
   assert!(c.settle_upper_touch());c.native_advanced_events.clear();
-  for _ in 0..10{assert!(c.settle_upper_touch());}
+  for _ in 0..6{assert!(c.settle_upper_touch());}
   assert!(!c.settle_upper_touch());
   c.resolve_fixed_tick_stick_gesture(1.,false);
   assert_eq!(c.roll_tap,Some(Move::Jump));
@@ -3351,7 +3376,7 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    assert!(c.settle_upper_touch());
    c.native_advanced_events.clear();c.stick_history.advance();
    assert!(c.wall_tap.is_none()&&c.native_stick_gesture.is_none());
-   for _ in 0..3{assert!(c.settle_upper_touch());c.stick_history.advance();}
+   for _ in 0..2{assert!(c.settle_upper_touch());c.stick_history.advance();}
    assert!(!c.settle_upper_touch());
    c.resolve_fixed_tick_stick_gesture(1.,false);
    assert_eq!(c.roll_tap,Some(expected));
@@ -3365,8 +3390,8 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(8),true,sector);
    retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
    assert!(c.settle_upper_touch());c.native_advanced_events.clear();
-   for _ in 0..3{c.stick_history.advance();assert!(c.settle_upper_touch());}
-   assert!(3<SEQUENCE_RESET);
+   for _ in 0..2{c.stick_history.advance();assert!(c.settle_upper_touch());}
+   assert!(2<SEQUENCE_RESET);
    let events=feed_combat_history(&mut c,[false,true,false,false]);
    let kick=events.iter().find(|e|e.key==10).unwrap();
    assert!(KeyCondition::from_xml_keys(&[("Kick","Tap"),(xml,"Hold")],false).matches_context(&kick.snapshot,false,1,true));
@@ -13055,12 +13080,11 @@ def smooth_stance_physics(s):
  let mut p=target;''')
  return s+r'''
 /// Host-only handoff tuning when exact original Regular is unavailable.
-/// Shorten the host idle bridge for ordinary actions; completed dashes
-/// already decelerate in their source clips and use an even shorter bridge.
-/// The values below are tuning, not measured original APK constants.
+/// Ordinary compatibility returns consume one fixed tick. The renderer
+/// still interpolates between captured poses. The dedicated airborne
+/// DoubleJumpKick landing keeps its two-tick anti-stretch bridge.
 fn stance_handoff_ticks(_midframes:Option<u32>,previous:Option<Move>)->u32{
- let dash=previous.is_some_and(|m|m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100));
- if dash{1}else{2}
+ if previous==Some(Move::DoubleJumpKick){2}else{1}
 }
 /// Exact SetDirectionIdleStance declarations observed in the original
 /// moves.xml, integration audit 47716834674. Select only the identical
@@ -13148,11 +13172,12 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
 }
 #[cfg(test)]mod stance_handoff_tests{
  use super::*;
- #[test]fn ordinary_stance_handoff_is_two_fixed_ticks(){
-  assert_eq!(stance_handoff_ticks(Some(0),Some(Move::Punch)),2);
-  assert_eq!(stance_handoff_ticks(Some(6),Some(Move::Kick)),2);
-  assert_eq!(stance_handoff_ticks(Some(12),Some(Move::Roll)),2);
-  assert_eq!(stance_handoff_ticks(None,None),2);
+ #[test]fn ordinary_stance_handoff_is_one_fixed_tick(){
+  assert_eq!(stance_handoff_ticks(Some(0),Some(Move::Punch)),1);
+  assert_eq!(stance_handoff_ticks(Some(6),Some(Move::Kick)),1);
+  assert_eq!(stance_handoff_ticks(Some(12),Some(Move::Roll)),1);
+  assert_eq!(stance_handoff_ticks(None,None),1);
+  assert_eq!(stance_handoff_ticks(Some(12),Some(Move::DoubleJumpKick)),2);
  }
  #[test]fn horizontal_dash_handoff_is_shorter_without_zero_tick_snap(){
   for action in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards,Move::WallDashForward50,Move::WallDashForward100]{
@@ -13297,39 +13322,20 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
     a.anim.set(action);
     a.anim.tick=4;
     advance(&mut a,true,&lib);capture(&mut a,&lib);
-    let from=current_world(&a,&lib);let start=Vec2::new(a.x,a.motion.elevation);
+    let from=current_world(&a,&lib);
     a.anim.set(Move::Idle); // Explicit host fallback, no native clock.
     advance(&mut a,true,&lib);capture(&mut a,&lib);
-    if action.horizontal_dash_name().is_some(){
-     assert!(a.motion.blend.is_none(),"dash must finish stance handoff in one tick: {action:?} {facing}");
-     assert_eq!(a.anim.action,Move::Idle);
-     assert!(current_world(&a,&lib).iter().all(|p|p.is_finite()));
-     a.motion.sample_tick=100.;
-     advance(&mut a,true,&lib);capture(&mut a,&lib);
-     assert!(a.motion.blend.is_none(),"idle wrap must not restart dash handoff");
-     continue;
-    }
-    let blend=a.motion.blend.as_ref().expect("return to stance must blend");
-    let shift=(Vec2::new(a.x,a.motion.elevation)-start).extend(0.);
-    for i in 0..crate::transition::N{assert!(blend.from[i].distance(from[i]+shift)<0.001,"pose seed {action:?} {facing}");}
-    assert_eq!(blend.elapsed,1);
-    let duration=blend.duration;
-    assert_eq!(duration,2);
-    // A collision displacement during recovery must move the entire model.
-    let mut moved=a.clone();moved.x+=30.;
-    advance(&mut moved,true,&lib);capture(&mut moved,&lib);
-    // A wrapping idle playback tick must not repeatedly restart the blend.
+    assert!(a.motion.blend.is_none(),"ordinary action must finish stance handoff in one tick: {action:?} {facing}");
+    assert_eq!(a.anim.action,Move::Idle);
+    let landed=current_world(&a,&lib);
+    assert!(landed.iter().all(|p|p.is_finite()));
+    assert_eq!(presented(&a,&lib,0.),from);
+    assert_eq!(presented(&a,&lib,1.),landed);
+    assert!(presented(&a,&lib,0.5).iter().all(|p|p.is_finite()));
+    // A looping idle tick cannot reintroduce a transition delay.
     a.motion.sample_tick=100.;
     advance(&mut a,true,&lib);capture(&mut a,&lib);
-    assert!(a.motion.blend.is_none());
-    let shifted=current_world(&moved,&lib);let baseline=current_world(&a,&lib);
-    // Both branches consumed the same idle pose; a wrap may alter the root
-    // track, so compare against the actual actor displacement.
-    let dx=moved.x-a.x;
-    for i in 0..crate::transition::N{assert!((shifted[i].x-baseline[i].x-dx).abs()<0.01);}
-    for _ in 2..duration{advance(&mut a,true,&lib);capture(&mut a,&lib);}
-    assert!(a.motion.blend.is_none());
-    assert_eq!(a.anim.action,Move::Idle);
+    assert!(a.motion.blend.is_none(),"idle wrap restarted stance handoff");
     assert!(current_world(&a,&lib).iter().all(|p|p.is_finite()));
    }
   }
@@ -13628,7 +13634,7 @@ def preflight():
  assert "NativeTurnHandoff::new(old,turn_previous,turn_mid)" in stance
  assert "source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)" in stance
  assert "if state.turn_pair_swap{apply_turn_pair_swap(&mut target);}" in stance
- assert "if dash{1}else{2}" in stance
+ assert "if previous==Some(Move::DoubleJumpKick){2}else{1}" in stance
  assert "state.double_jump_landing_ticks=2" in stance
  assert "Blend::new(old,[Vec3::ZERO;crate::transition::N],2,false,0.)" in stance
  landing=double_jump_landing_runtime("pub fn advance_flex(a:&mut Actor,lib:&Library){original_body}")
