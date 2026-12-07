@@ -317,12 +317,18 @@ def import_shop_entries():
                 if locks is None or not any(i.attrib==item_condition.attrib for i in locks.iter("Item")):continue
             effect_parts=[x for x in effect if x.tag!="Conditions"]
             sequence=effect.get("Sequence","");event=effect.get("Event","")
-            if sequence not in atlas or event not in ("","AnimationStart","AnimationEnd"):continue
+            if event not in ("","AnimationStart","AnimationEnd"):continue
+            if sequence not in atlas:
+                rejected.append([family,"missing source VFX atlas sequence "+sequence]);continue
             if event=="AnimationStart":birth=0
             elif event=="AnimationEnd":birth=end-first+1
             elif effect.get("Frame","").isdigit():birth=int(effect.get("Frame"))-first
             else:continue
-            if not 0<=birth<=end-first+1:continue
+            # Entry aliases retain their entire original clip, including
+            # authored frames preceding FirstFrame. Preserve the effect's
+            # age and anchor at the actual source frame. Trial aliases are
+            # trimmed, so leave their pre-window events unresolved.
+            if not ((0 if trial else 1-first)<=birth<=end-first+1):continue
             anchor=effect.find("Position");attach=effect.find("Attach")
             if anchor is not None and attach is None and len(effect_parts)==1 and anchor.get("Player")=="Me" and anchor.get("Object")=="Nodes" and anchor.get("Part") in nodes:
                 root=nodes[anchor.get("Part")];tip=None;follow=anchor.get("Follow","0")=="1"
@@ -337,7 +343,7 @@ def import_shop_entries():
             if not all(math.isfinite(v) for v in [*scale,*shift,angle,rate]) or rate<=0 or min(map(abs,scale))<=0:continue
             stops=[]
             for stop in action_rows:
-                if stop.tag!="StopEffect" or stop.get("Name")!=effect.get("Name"):continue
+                if stop.tag!="StopEffect" or stop.get("Name")!=effect.get("Name") or stop.find("Conditions") is not None:continue
                 if stop.get("Event")=="AnimationEnd":stops.append(end-first+1)
                 elif not stop.get("Event") and stop.get("Frame","").isdigit():stops.append(int(stop.get("Frame"))-first)
             # Unbounded loops never survive the finite preview.
@@ -619,16 +625,17 @@ preview_source+=r'''
  #[test]fn shop_weapon_catalog_geometry_audit(){
   let items:BTreeMap<String,equipment::Item>=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();
   let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();equipment::add_clips(&mut db);
-  let(mut full,mut partial,mut missing)=(0,0,0);let mut empty=Vec::new();
+  let(mut full,mut partial,mut missing)=(0,0,0);let mut empty=Vec::new();let mut missing_ids=Vec::new();let mut partial_ids=Vec::new();
   for (id,item) in items{if item.kind!="Weapon"{continue;}
-   if !item.renderable{missing+=1;continue;}
-   if item.figures<item.total_figures{partial+=1;}else{full+=1;}
+   if !item.renderable{missing+=1;missing_ids.push(id.clone());continue;}
+   if item.figures<item.total_figures{partial+=1;partial_ids.push((id.clone(),item.figures,item.total_figures));}else{full+=1;}
    let mut actor=Actor::new(0.,1.,Weapon::Fists);equipment::equip(&mut actor,id.clone(),String::new(),String::new(),String::new());
    let name=actor.clip();let clip=&db.clips[name];let(w,looping)=idle_window(equipment::family(&actor),name,clip);
    let mut vertices=Vec::new();if let Some(model)=equipment::weapon_model(&actor){model.append(&sample_window(clip,0.,w,looping),&mut vertices);}
    if vertices.is_empty()||vertices.iter().flatten().any(|v|!v.is_finite()){empty.push(id);}
   }
   eprintln!("RF_SHOP_WEAPONS full={full} partial={partial} missing={missing} empty_or_invalid={empty:?}");
+  eprintln!("RF_SHOP_MISSING_MODELS {missing_ids:?} RF_SHOP_PARTIAL_MODELS {partial_ids:?}");
   assert_eq!(full+partial+missing,236);
   assert!(empty.is_empty(),"renderable weapons with invalid idle geometry: {empty:?}");
  }
@@ -995,7 +1002,7 @@ write(vfx_path,vfx_source)
 preview_source=replace(preview_source,'try_on_end:bool,sounds:Vec<ShopCue>}', 'try_on_end:bool,sounds:Vec<ShopCue>,effects:Vec<ShopEffect>}')
 preview_source=replace(preview_source,'fn shop_trial(lib:&Library,selection:&Selection,actor:&Actor)->Option<&\'static ShopEntrySpec>{',r'''
 #[derive(Deserialize)]struct ShopEffect{
- name:String,sequence:String,birth:usize,stop:Option<usize>,root:usize,tip:Option<usize>,follow:bool,
+ name:String,sequence:String,birth:i32,stop:Option<i32>,root:usize,tip:Option<usize>,follow:bool,
  shift:[f32;2],angle:f32,scale:[f32;2],rate:f32,looped:bool,background:bool,
 }
 fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){
@@ -1007,12 +1014,20 @@ fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){
 fn shop_effect_end(spec:&ShopEntrySpec,clip:&Clip,duration:f32)->f32{
  spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max)
 }
+fn shop_effect_anchor(clip:&Clip,window:FrameWindow,birth:i32)->Frame{
+ if birth<0{
+  // Entry clip is not trimmed: sample the original pre-window anchor.
+  let index=(window.first as i64+birth as i64).max(0) as usize;
+  return clip.frames[index.min(clip.frames.len()-1)].clone();
+ }
+ sample_window(clip,birth as f32/clip.fps,window,false)
+}
 fn shop_effect_draws(server:&AssetServer,spec:&ShopEntrySpec,clip:&Clip,window:FrameWindow,elapsed:f32,frame:&Frame,fit:&Transform)->Vec<(Sprite,Transform)>{
  let mut out=Vec::new();
  for e in &spec.effects{
   let (birth,end)=shop_effect_interval(e,clip.fps);
   if elapsed<birth||elapsed>=end{continue;}
-  let sampled=if e.follow{None}else{Some(sample_window(clip,birth,window,false))};
+  let sampled=if e.follow{None}else{Some(shop_effect_anchor(clip,window,e.birth))};
   let f=sampled.as_ref().unwrap_or(frame);
   let Some(root)=f.points.get(e.root).copied().map(Vec2::from_array)else{continue;};
   let rotation=e.tip.and_then(|i|f.points.get(i)).map(|p|{
@@ -1243,6 +1258,17 @@ preview_source=replace(preview_source,'*sprite=sp.clone();*t=*tr;*visible=Visibi
 preview_source+=r'''
 #[cfg(test)]mod shop_entry_event_regressions{
  use super::*;
+ #[test]fn pre_window_effect_uses_authored_anchor_not_first_displayed_pose(){
+  let mk=|x:f32|Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:vec![[x,0.]]};
+  let clip=Clip{fps:30.,frames:vec![mk(1.),mk(2.),mk(3.),mk(4.)]};
+  let w=FrameWindow{first:2,end:4};
+  assert_eq!(shop_effect_anchor(&clip,w,-2).points,vec![[1.,0.]]);
+  assert_eq!(shop_effect_anchor(&clip,w,-1).points,vec![[2.,0.]]);
+  assert_eq!(shop_effect_anchor(&clip,w,0).points,vec![[3.,0.]]);
+  let e=ShopEffect{name:String::new(),sequence:String::new(),birth:-2,stop:Some(1),root:0,tip:None,follow:false,shift:[0.;2],angle:0.,scale:[1.;2],rate:1.,looped:true,background:false};
+  let (a,b)=shop_effect_interval(&e,30.);
+  assert!((a+2./30.).abs()<0.0001&&(b-1./30.).abs()<0.0001);
+ }
  #[test]fn entry_and_trial_events_are_separate_and_finite(){
   let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
   equipment::add_clips(&mut db);
@@ -1616,6 +1642,7 @@ report["changes"].append("Shop demo: preview-local ShakeScreen decay applied to 
 report["unresolved"].append("Native shop shake display factors/clock, exact child parent alignment, unsupported projectile graph and FireBatonsFlame still require original/device verification. See shop_entry_clips.unresolved for rejected arrow continuation. No guessed ballistic velocity or gameplay damage.")
 report["changes"].append("Shop VFX: source atlas sequences at authored frame/start/end, named node anchors, scale, rate, bounded loops and StopEffect; finite visual tails before returning to idle.")
 report["changes"].append("Shop entry: shared original effect, sound, child and shake playback with isolated entry/trial lifetimes; simple exact matching weapon subtype conditions accepted. Preserved downstream Home overlay anchor. Source XML audit for remaining projectile producers.")
+report["changes"].append("Shop entry effects: preserve authored pre-window frame age and position from full original entry clips; conditional StopEffect is not applied unconditionally. Report exact missing atlas sequences and IDs of missing/partial weapon geometry. Trimmed trial pre-window events remain unresolved.")
 report["unresolved"].append("Native attachment rotation/size, shaders, conditional Hit effects and unsupported child-player dispatch are not verified. FireBatonsFlame and RifleShot remain audit-only; native device playback and entry/try-on event timing require CI and device confirmation.")
 report["changes"].append("Shop TryOn: original weapon demo aliases bounded by authored frame ranges and finite AnimationEnd; dispatch named source sounds once across skipped render frames.")
 report["unresolved"].append("Shop TryOn effect, child-player, conditional/random/looped sound and exact original event dispatcher remain deferred; no damage or gameplay side effects are simulated.")
