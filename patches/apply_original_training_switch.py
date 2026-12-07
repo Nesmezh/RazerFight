@@ -12197,6 +12197,20 @@ def flex(s):
  s=rep(s,"if p.x<=left+margin+0.01||p.x>=right-margin-0.01{v.x=0.;}",
        "if (p.x<=left+0.01&&v.x<0.)||(p.x>=right-0.01&&v.x>0.){v.x=0.;}")
  return s+r'''
+/// Rebind only during the two-tick DoubleJumpKick landing handoff.
+/// Original model seed weights rebuild both render endpoints together.
+pub(crate) fn rebind_landing(a:&mut Actor,previous:&Pose,current:&Pose){
+ let keys=equipment::model_keys(a);
+ let f=&mut a.motion.flex;
+ for (slot,key) in [(&mut f.body,keys[0]),(&mut f.head,keys[1]),(&mut f.weapon,keys[2])]{
+  *slot=key.and_then(|key|models().get(key).map(|model|landing_state(key,model,previous,current)));
+ }
+}
+fn landing_state(key:&'static str,model:&'static Model,previous:&Pose,current:&Pose)->State{
+ let mut state=State::new(key,model,current);
+ state.last=State::new(key,model,previous).p;
+ state
+}
 // A pin can extend past the root wall during an animation. Keep the cloth
 // solver's wall outside its pins so it cannot pull a seam across the actor.
 fn flex_arena_limits(pose:&Pose,arena:[f32;2])->[f32;2]{
@@ -12228,6 +12242,25 @@ mod live_arena_cloth_tests{
      assert!(state.p.iter().all(|p|p.is_finite()));
      assert!(state.p[..N].iter().zip(&pose).all(|(p,q)|p.distance(*q)<0.001));
     }
+   }
+  }
+ }
+ #[test]fn double_jump_landing_rebind_keeps_both_render_endpoints(){
+  let db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  let idle=&db.clips["stance_idle"].frames[0];
+  let current=crate::ragdoll::world_points(idle,"stance_idle",0,0.,1.,0.);
+  let previous=current.map(|p|p+Vec3::new(0.,35.,0.));
+  for key in ["mdl_armor_super_cloak","mdl_head_june","mdl_weapon_kusarigama"]{
+   let model=&models()[key];
+   let state=landing_state(key,model,&previous,&current);
+   assert_eq!(&state.p[..N],&current[..]);
+   assert_eq!(&state.last[..N],&previous[..]);
+   assert_eq!(state.p,state.old,"landing must discard stale particle velocity");
+   for (&vertex,weights) in &model.vertices{
+    let from=eval(&state.last,weights);let to=eval(&state.p,weights);
+    assert_eq!(state.vertex(vertex,0.),Some(from));
+    assert!(state.vertex(vertex,1.).unwrap().distance(to)<0.001);
+    assert!(state.vertex(vertex,0.5).unwrap().is_finite());
    }
   }
  }
@@ -12950,7 +12983,7 @@ def install_dojo_new_home(root):
 def smooth_stance_physics(s):
  # Mark only the turn bridge; ordinary non-idle motion blends retain
  # their original root and loop handling.
- s=rep(s,"pub struct MotionState{","pub struct MotionState{turn_handoff:Option<NativeTurnHandoff>,turn_pair_swap:bool,")
+ s=rep(s,"pub struct MotionState{","pub struct MotionState{turn_handoff:Option<NativeTurnHandoff>,turn_pair_swap:bool,double_jump_landing_ticks:u8,double_jump_rebind_flex:bool,")
  # Native Regular, paired and physical stand-up paths remain authoritative.
  # The legacy idle handoff used a capped (sometimes zero) destination
  # MidFrames value and restarted whenever the looping idle tick wrapped.
@@ -12962,10 +12995,21 @@ def smooth_stance_physics(s):
        r'''let turning=state.kinematic.is_some()&&state.facing!=a.facing&&matches!(state.facing,1.0|-1.0)&&matches!(a.facing,1.0|-1.0)&&action.free();
  let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
  let same_turn_identity=state.clip==clip&&state.sampled_action==Some(action)&&state.sampled_source==source&&state.facing==a.facing;
+ // Airborne limb velocities and obsolete cloth pins must not be carried
+ // into the grounded stance. Only this authored attack uses this bridge.
+ let double_jump_landing=entering_stance&&state.sampled_action==Some(Move::DoubleJumpKick);
+ if double_jump_landing{state.double_jump_landing_ticks=2;}
+ if action!=Move::Idle{state.double_jump_landing_ticks=0;}
+ state.double_jump_rebind_flex=state.double_jump_landing_ticks>0;
+ state.double_jump_landing_ticks=state.double_jump_landing_ticks.saturating_sub(1);
  // Use the physical history itself, not the clamped release-velocity
  // helper (it discards the original large inter-frame displacements).
  let turn_previous=if state.advanced_since_capture{state.last_world}else{state.previous_world}.unwrap_or(old);
  if regular.is_some(){state.blend=None;state.turn_handoff=None;state.turn_pair_swap=false;}
+ else if double_jump_landing {
+  state.turn_handoff=None;state.turn_pair_swap=false;
+  state.blend=state.kinematic.is_some().then(||Blend::new(old,[Vec3::ZERO;crate::transition::N],2,false,0.));
+ }
  else if turning {
   // Seed the recovered native quadratic kernel from the consumed poses.
   state.blend=None;state.turn_pair_swap=false;
@@ -12992,7 +13036,7 @@ def smooth_stance_physics(s):
  // The target already has reflected world X; only apply the native
  // MirrorNode comparison and pair permutation, not a second reflection.
  if regular.is_none()&&action.free(){
-  if turning{
+  if turning&&!state.double_jump_rebind_flex{
    state.turn_pair_swap=turn_selector.zip(turn_spec).and_then(|(selector,spec)|
     source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)).unwrap_or(false);
   }
@@ -13212,6 +13256,35 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
   assert_eq!(base.elapsed,moved.elapsed);
   assert_eq!(base.duration,moved.duration);
  }
+ #[test]fn double_jump_landing_clears_airborne_velocity_in_two_ticks(){
+  use crate::assets::ClipDb;
+  use crate::inventory::Weapon;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   let mut a=Actor::new(0.,facing,Weapon::Fists);
+   a.anim.set(Move::DoubleJumpKick);
+   a.anim.tick=4;
+   advance(&mut a,true,&lib);capture(&mut a,&lib);
+   a.anim.set(Move::Idle);
+   advance(&mut a,true,&lib);
+   assert!(a.motion.double_jump_rebind_flex);
+   assert!(a.motion.turn_handoff.is_none());
+   let blend=a.motion.blend.as_ref().expect("landing uses short stance bridge");
+   assert_eq!(blend.duration,2);
+   assert!(blend.velocity.iter().all(|v|*v==Vec3::ZERO));
+   advance_flex(&mut a,&lib);capture(&mut a,&lib);
+   advance(&mut a,true,&lib);
+   assert!(a.motion.double_jump_rebind_flex);
+   assert!(a.motion.blend.is_none());
+   advance_flex(&mut a,&lib);capture(&mut a,&lib);
+   advance(&mut a,true,&lib);
+   assert!(!a.motion.double_jump_rebind_flex);
+   assert!(a.motion.blend.is_none());
+   assert!(current_world(&a,&lib).iter().all(|p|p.is_finite()));
+  }
+ }
  #[test]fn return_to_stance_uses_consumed_pose_and_survives_idle_loop(){
   use crate::assets::ClipDb;
   use crate::inventory::Weapon;
@@ -13264,6 +13337,19 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
 }
 '''
 
+
+def double_jump_landing_runtime(physics):
+ # Use the same previous/current pose endpoints as the body renderer.
+ physics=rep(physics,"pub fn advance_flex(a:&mut Actor,lib:&Library){",
+  r'''pub fn advance_flex(a:&mut Actor,lib:&Library){
+ if a.motion.double_jump_rebind_flex&&a.motion.ragdoll.is_none(){
+  let current=current_world(a,lib);
+  let previous=a.motion.last_world.unwrap_or(current);
+  crate::flex::rebind_landing(a,&previous,&current);
+  a.motion.double_jump_rebind_flex=false;
+  return
+ }''')
+ return physics
 
 def direction_turn_runtime(out):
  # Keep a distinct original Move identity while the host's coarse
@@ -13523,7 +13609,7 @@ def apply(root):
  # sequence while a new batch is already waiting to be consumed.
  out["src/core.rs"]=clear_consumed_double(out["src/core.rs"])
  out["src/physics.rs"]=wall_intervals_physics(wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))))
- out["src/physics.rs"]=smooth_stance_physics(frame_shift_physics(out["src/physics.rs"]))
+ out["src/physics.rs"]=double_jump_landing_runtime(smooth_stance_physics(frame_shift_physics(out["src/physics.rs"])))
  out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
@@ -13543,6 +13629,10 @@ def preflight():
  assert "source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)" in stance
  assert "if state.turn_pair_swap{apply_turn_pair_swap(&mut target);}" in stance
  assert "if dash{1}else{2}" in stance
+ assert "state.double_jump_landing_ticks=2" in stance
+ assert "Blend::new(old,[Vec3::ZERO;crate::transition::N],2,false,0.)" in stance
+ landing=double_jump_landing_runtime("pub fn advance_flex(a:&mut Actor,lib:&Library){original_body}")
+ assert "crate::flex::rebind_landing(a,&previous,&current);" in landing
  assert "return_to_stance_uses_consumed_pose_and_survives_idle_loop" in stance
  source=Path(__file__).read_text(encoding="utf-8")
  assert "let desired=player_control_gameplay(c,a,None,lib)" in source
