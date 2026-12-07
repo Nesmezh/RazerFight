@@ -322,7 +322,8 @@ for m in xml:
     assert m.find("./SetDirection/From").attrib=={"Player":"Me","Object":"Nodes","Part":"NPivot"}
     assert m.find("./SetDirection/To").attrib=={"Player":"Enemy","Object":"Nodes","Part":"NPivot"}
     frames,roots=parse(key)
-    assert all(len(p)==67 for p in frames),key
+    # Composite equipment uses additional authored attachment nodes. Keep them intact.
+    assert all(len(p)>=67 for p in frames),key
     row={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,"offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],"source":key+".bytes","armed":True}
     if key in clips["clips"]:
         existing=clips["clips"][key]
@@ -332,7 +333,7 @@ for m in xml:
         row=existing
     if key in phys["tracks"]:assert phys["tracks"][key]==roots,key
     clips["clips"][key]=row;phys["tracks"][key]=roots
-    direction_rows.append({"name":name,"clip":key,"frames":len(frames),"sha256":raw[key]["sha256"],"timing_available":name+"|"+key in timing["moves"],"physics_available":name in phys["moves"]})
+    direction_rows.append({"name":name,"clip":key,"frames":len(frames),"node_counts":sorted(set(map(len,frames))),"sha256":raw[key]["sha256"],"timing_available":name+"|"+key in timing["moves"],"physics_available":name in phys["moves"]})
 assert len(direction_rows)==10
 save("analysis/native_direction_runtime_clips.json",direction_rows)
 print("RF_DIRECTION_RUNTIME_CLIPS",json.dumps(direction_rows),flush=True)
