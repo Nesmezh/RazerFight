@@ -1,12 +1,12 @@
 {
-  "purpose": "Android APK: last three fixed tick melee handoff and buffered horizontal dash repeats without walking stride wait",
+  "purpose": "Android APK: preserve exact terminal compatibility pose, keep three-tick melee tail and rapid dash repeat",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "dash-melee-tail-and-repeat-20261207",
+  "request": "dash-tail-terminal-compat-fix-20261207",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "cc81aa6b219a377ca209aae14a2718b6fadaf86b"
+  "requested_source_commit": "dc449724c94d970aca55701dcb86d3de82e8ed2c"
 }
