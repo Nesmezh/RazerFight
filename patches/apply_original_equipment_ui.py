@@ -134,7 +134,19 @@ s=s[:a]+''' let left=7.;let pw=normal_x-left-1.;preview(c,root,pv,left,46.,pw,38
 '''+s[b:]
 s=replace(s,'visual(c,detail,server,it);info_stat(c,detail,"Level",val(&it.attrs,"Level"));','// The selected item is shown on the central original scroll only.')
 # Keep actual forge economy and tier actions; route the recipe choices to their own scroll.
-s=replace(s,'if is_forge{text(c,detail,format!("Materials: {} / {} / {}",','if is_forge{text(c,recipes,format!("Materials: {} / {} / {}",')
+# Keep the existing profile fields and format arguments verbatim.
+# Move their presentation out of the recipe scroll and into a shared
+# top strip, using an already imported original wood sprite.
+forge_strip_art="TopPanel.plank" if art_exists("TopPanel.plank") else "TopPanel.Top_Panel"
+require_art(forge_strip_art)
+s=replace(s,' if let Some(i)=selected',''' let forge_resource_bar=if s.screen==Screen::Forge{
+  let strip=c.spawn((rect(27.5,0.,28.8,10.6),GlobalZIndex(23),bevy::ui::FocusPolicy::Pass)).id();attach(c,root,strip);
+  let bg=c.spawn((rect(0.,0.,100.,100.),ImageNode::new(server.load("original_ui/'''+forge_strip_art+'''.png")),bevy::ui::FocusPolicy::Pass)).id();attach(c,strip,bg);
+  let back=c.spawn((Button,OriginalIcon,Act::Go(Screen::Shop),Node{align_items:AlignItems::Center,justify_content:JustifyContent::Center,..rect(4.,82.,92.,13.)},crate::menu_source::skin(server,"CommonButtons.BtnDark"))).id();attach(c,detail,back);text(c,back,"НАЗАД",13.,ink());
+  strip
+ }else{recipes};
+ if let Some(i)=selected''')
+s=replace(s,'if is_forge{text(c,detail,format!("Materials: {} / {} / {}",','if is_forge{forge_resource_values(c,forge_resource_bar,format!("Materials: {} / {} / {}",')
 s=replace(s,'attach(c,detail,row);let img=c.spawn','attach(c,recipes,row);let img=c.spawn')
 # Only the equipment actions move; existing economics and profile state remain intact.
 s=replace(s,'action(c,detail,"Equip",Act::Equip(i),true,server);','action(c,controls,"Equip",Act::Equip(i),false,server);')
@@ -169,6 +181,23 @@ fn shop_items_source_rect()->(f32,f32,f32,f32){
 // Screenshot-derived open forge panel placement, on the same centered
 // reference canvas as the normal shop. Keep the properties panel adjacent
 // to the right scroll and do not change the underlying recipe state.
+// Preserve the original material balances verbatim; this is a
+// presentation adapter, not an economy or recipe calculation.
+fn forge_resource_fields(raw:&str)->Option<[&str;3]>{
+ let mut fields=raw.strip_prefix("Materials: ")?.split(" / ");
+ let result=[fields.next()?,fields.next()?,fields.next()?];
+ if fields.next().is_some()||result.iter().any(|v|v.is_empty()||!v.chars().all(|ch|ch.is_ascii_digit()||ch=='-'||ch==' ')){return None}
+ Some(result)
+}
+fn forge_resource_values(c:&mut Commands,p:Entity,raw:impl Into<String>,size:f32,color:Color){
+ let raw=raw.into();
+ let Some(fields)=forge_resource_fields(&raw)else{text(c,p,raw,size,color);return};
+ for (i,value) in fields.iter().enumerate(){
+  let slot=c.spawn((Node{align_items:AlignItems::Center,justify_content:JustifyContent::Center,..rect(i as f32*100./3.,0.,100./3.,100.)},bevy::ui::FocusPolicy::Pass)).id();attach(c,p,slot);
+  let size=(58./value.chars().count().max(1) as f32).clamp(4.5,11.);
+  text(c,slot,*value,size,Color::WHITE);
+ }
+}
 fn forge_reference_panels(list_x:f32)->([f32;4],[f32;4]){
  let detail_w=19.2;
  let detail_x=list_x-detail_w;
@@ -186,6 +215,12 @@ mod shop_source_panel_tests{
   assert!(((x+w/2.)*27.3-1363.).abs()<0.001);
   assert!(((y+h/2.)*15.36-726.6).abs()<0.001);
   assert!(x>=0.&&y>=0.&&x+w<=100.&&y+h<=100.-235./1536.*100.);
+ }
+ #[test]fn forge_resource_fields_preserve_real_balances(){
+  assert_eq!(forge_resource_fields("Materials: 997611877 / 999315311 / 1000004103"),Some(["997611877","999315311","1000004103"]));
+  assert_eq!(forge_resource_fields("Materials: 0 / 12 / 3"),Some(["0","12","3"]));
+  assert!(forge_resource_fields("Materials: 1 / 2").is_none());
+  assert!(forge_resource_fields("Materials: 1 / 2 / 3 / 4").is_none());
  }
  #[test]fn forge_reference_panels_stay_next_to_right_scroll(){
   let (x,_,w,_)=shop_items_source_rect();
@@ -213,6 +248,8 @@ report["changes"].append("Shop: original bottom fader spans the usable viewport 
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
 report["changes"].append("Equipment: original reference canvas and panel dimensions, no invented yellow cell background or duplicate name, original star and scroll sprites, separate actions and detail panel, six category graphics if retained.")
 report["forge_reference"]={"screenshot_pixels":[1536,691],"recipe_visible_bounds":[325,123,296,408],"properties_visible_bounds":[615,132,250,389],"item_scroll_visible_bounds":[849,79,380,496],"placement":"estimated from screenshots, centered 2730:1536 canvas; not recovered Animator curves"}
+report["forge_resource_strip"]={"art":forge_strip_art,"rect_percent":[27.5,0,28.8,10.6],"balances":"existing profile values, unchanged","icons":"not yet bound; exact original sprite identities pending","back":"existing Shop navigation action and original dark button skin"}
+report["changes"].append("Forge: top resource balance strip and explicit return-to-shop action, with original imported wood/button artwork.")
 report["changes"].append("Forge: same full-width source fader and original item scroll extent as Shop, with screenshot-derived recipe and properties panel placement; existing recipe costs and effects unchanged.")
 report["unresolved"] += ["Original Unity runtime animator and dynamic open state not fully recovered; native placement uses original panel sizes and reference screenshots.","Native service controllers, payment, and exact forge recipe selector/stat bar are not ported in this overlay.","No on-device pixel comparison yet."]
 save("analysis/original_equipment_ui_report.json",report)
