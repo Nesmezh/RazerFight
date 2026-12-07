@@ -1,12 +1,12 @@
 {
-  "purpose": "Android APK: resolve horizontal dash local locks from verified compatibility pose and admit attack before Idle",
+  "purpose": "Android APK: last three fixed tick melee handoff and buffered horizontal dash repeats without walking stride wait",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "dash-compatibility-frame-lock-fix-20261207",
+  "request": "dash-melee-tail-and-repeat-20261207",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "d4c79afcbae5fcb8d8c4f66d05696747ad1929b1"
+  "requested_source_commit": "cc81aa6b219a377ca209aae14a2718b6fadaf86b"
 }
