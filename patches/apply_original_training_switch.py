@@ -7811,7 +7811,7 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
  // animator. Do not initialize a separate recovery pose before attack.
  let mut action=action;
  let dash_tail=source_dash_attack_ready(a);
- let completed_handoff=physics::discrete_idle_handoff(a)&&!source_movement_state_blocked(a);
+ let completed_handoff=(physics::discrete_idle_handoff(a)||physics::horizontal_dash_handoff(a))&&!source_movement_state_blocked(a);
  let post_dash_step=physics::post_dash_step(a)&&!source_movement_state_blocked(a);
  if (dash_tail||completed_handoff||post_dash_step)&&!special&&c.native_physical_commands_allowed()&&
   c.native_selected_attack_entry.is_none()&&c.native_selected_ordinary_attack.is_none()&&
@@ -7889,7 +7889,7 @@ fn shared_practice_attack_binding(c:&Controls,a:&Actor,lib:&Library)->Option<Mov
 /// completed movement handoff, not arbitrary idle or a stale pose.
 fn source_dash_host_attack_entry(c:&Controls,a:&Actor,lib:&Library)->Option<(Move,crate::combat_timing::Window)>{
  let dash=source_dash_attack_ready(a);
- if !dash&&!physics::discrete_idle_handoff(a)&&!physics::post_dash_step(a){return None}
+ if !dash&&!physics::discrete_idle_handoff(a)&&!physics::horizontal_dash_handoff(a)&&!physics::post_dash_step(a){return None}
  let desired=shared_physical_attack_binding(c,a,lib,dash)?;
  let resolved=resolve_shared_physical_attack(a,desired);
  let mut target=a.clone();target.anim.set(resolved);
@@ -8584,6 +8584,60 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
       if key==9{assert!(a.clip().starts_with("laido_katana_"));}
      }
     }
+   }
+  }
+ }
+ #[test]fn horizontal_dash_real_button_burst_with_stick_release_after_idle_capture(){
+  use crate::assets::ClipDb;
+  use crate::inventory::Weapon;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   for itu in [false,true]{
+   let mut seed=Actor::new(0.,facing,if itu{Weapon::Fists}else{Weapon::Katana});
+   if itu{crate::equipment::equip(&mut seed,"WPN_ITU_IPRAXHIM_MADE".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());}
+   seed.source_skeleton_compatible=Some(true);
+   for _ in 0..3{animate(&mut seed,Move::Idle,&lib);physics::prepare_event_step(&mut seed,&lib);physics::advance(&mut seed,true,&lib);physics::capture(&mut seed,&lib);}
+   for dash in [Move::DoubleStepForward,Move::BackHandflip]{
+    let mut moved=seed.clone();moved.anim.set(dash);
+    if let Some(w)=crate::combat_timing::window(&moved,&lib){moved.anim.begin_source(w);}
+    for _ in 0..600{
+     if physics::discrete_movement_end_ready(&moved){break}
+     animate(&mut moved,Move::Idle,&lib);physics::prepare_event_step(&mut moved,&lib);physics::advance(&mut moved,true,&lib);physics::capture(&mut moved,&lib);
+    }
+    assert!(physics::discrete_movement_end_ready(&moved),"exact consumed dash end");
+    finish_discrete_movement_before_input(&mut moved,&lib);
+    assert!(physics::horizontal_dash_handoff(&moved));
+    for offset in [0,1,6,12]{
+     let mut moved=moved.clone();
+     for _ in 0..offset{animate(&mut moved,Move::Idle,&lib);physics::prepare_event_step(&mut moved,&lib);physics::advance(&mut moved,true,&lib);physics::capture(&mut moved,&lib);}
+     assert!(physics::horizontal_dash_handoff(&moved),"handoff lost after {offset} captured idle ticks");
+    for key in [9u8,10]{
+     for rival in [false,true]{
+      let mut a=moved.clone();let mut c=Controls::default();let enemy=Actor::new(400.*facing,-facing,Weapon::Fists);
+      let dir=if facing>0.{3}else{7};
+      let _=c.stick_history.press_event(dir);
+      // Two real button press/release cycles in one render update,
+      // with the joystick released between the two callbacks.
+      let down=[key==9,key==10,false,false];
+      for e in c.combat_button_edges.sample(&mut c.stick_history,down){c.native_advanced_events.push(e);}
+      for e in c.combat_button_edges.sample(&mut c.stick_history,[false;4]){c.native_advanced_events.push(e);}
+      if let Some(e)=c.stick_history.release_event(dir){c.native_advanced_events.push(e);}
+      for e in c.combat_button_edges.sample(&mut c.stick_history,down){c.native_advanced_events.push(e);}
+      for e in c.combat_button_edges.sample(&mut c.stick_history,[false;4]){c.native_advanced_events.push(e);}
+      let desired=player_control_gameplay(&mut c,&a,rival.then_some(&enemy),&lib);
+      assert!(shared_physical_attack_binding(&c,&a,&lib,false).is_some(),"released horizontal tap burst discarded: {dash:?} {key} {facing}");
+      let selected=c.native_selected_ordinary_attack==Some(desired);
+      let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
+      animate_with_transition_context(&mut a,desired,&lib,None,selected,entry);
+      physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+      assert!(a.anim.action.attack(),"no extra idle after stick release: {dash:?} key={key} facing={facing} rival={rival}");
+      if itu&&key==9{assert!(a.clip().starts_with("laido_katana_"));}
+     }
+    }
+    }
+   }
    }
   }
  }
@@ -13967,10 +14021,16 @@ pub(crate) fn movement_followup_ready(a:&Actor)->bool{
  a.anim.action.free()&&(a.motion.sampled_action.is_some_and(action_followup)||
   a.motion.movement_followup_ticks>0)
 }
-/// Only a consumed horizontal movement pose, not an arbitrary idle loop.
+/// A consumed horizontal movement pose or its bounded free continuation.
+ /// Android can deliver the released attack burst after the first Idle
+ /// capture. The old one-pose predicate lost the horizontal handoff
+ /// identity on that capture, despite the separate post-dash timer.
+ /// This is compatibility dispatch only: local animation locks still apply.
 pub(crate) fn horizontal_dash_handoff(a:&Actor)->bool{
- discrete_idle_handoff(a)&&a.motion.sampled_action.is_some_and(|m|
-  m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100))
+ if a.anim.action!=Move::Idle||a.motion.ragdoll.is_some(){return false}
+ (discrete_idle_handoff(a)&&a.motion.sampled_action.is_some_and(|m|
+  m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100)))||
+ (a.motion.post_dash_step_ticks>0&&a.motion.sampled_action==Some(Move::Idle)&&state_clip_same(a,a.clip()))
 }
 /// Only a freshly entered host walking stride after a real horizontal dash.
 /// Ordinary walking, active dash, attacks, falls and physical recovery are unchanged.
