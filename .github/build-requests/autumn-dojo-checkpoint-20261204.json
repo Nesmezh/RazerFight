@@ -1,12 +1,12 @@
 {
-  "purpose": "Android APK: eleven-tick (183.3 ms) melee tail, rapid horizontal repeats and buffered backward roll/flip",
+  "purpose": "Android APK: file-only dash attack timing in dash_settings.json, default 220ms (13 fixed ticks)",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "dash-eleven-tick-183ms-20261207",
+  "request": "dash-file-settings-220ms-20261207",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "5274522c685651a526e8e2fe53edf0e83b0bc3b8"
+  "requested_source_commit": "acb8144a67273335f5b4e1286ed2833d09b18173"
 }
