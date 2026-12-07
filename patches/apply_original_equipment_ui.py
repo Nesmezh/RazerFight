@@ -674,6 +674,12 @@ def recover_shop_partial_geometry():
         g=copy.deepcopy(old)
         g["vertices"]=[];g["triangles"]=[];g["capsules"]=[];g["edges"]={}
         indices={};missing=[]
+        def index(name):
+            resolve(name)
+            if name not in indices:
+                indices[name]=len(g["vertices"])
+                g["vertices"].append(sorted(memo[name].items()))
+            return indices[name]
         for f in root.find("Figures"):
             if f.get("Type")!="Triangle":raise ValueError("unexpected figure: "+f.tag)
             try:
@@ -681,15 +687,19 @@ def recover_shop_partial_geometry():
                 for name in refs:resolve(name)
             except (ValueError,KeyError) as e:
                 missing.append([f.tag,str(e)]);continue
-            for name in refs:
-                if name not in indices:
-                    indices[name]=len(g["vertices"])
-                    g["vertices"].append(sorted(memo[name].items()))
-            g["triangles"].append([indices[n] for n in refs])
+            g["triangles"].append([index(n) for n in refs])
+        for e in root.find("Edges"):
+            try:
+                if e.get("Type")!="Edge" or e.tag in g["edges"]:
+                    raise ValueError("unsupported or duplicate edge")
+                g["edges"][e.tag]=[index(e.attrib["Node1"]),index(e.attrib["Node2"])]
+            except (ValueError,KeyError) as err:
+                missing.append([e.tag,str(err)])
         row["direct_figures"]=len(g["triangles"])
+        row["direct_edges"]=list(g["edges"])
         row["direct_missing"]=missing
         row["source_node_names"]=list(by_name)
-        if missing or len(root.find("Edges")):return None
+        if missing:return None
         g["total"]=len(root.find("Figures"))
         return g
     mine_asset={}
@@ -728,10 +738,16 @@ def recover_shop_partial_geometry():
                     refs={v for n in nodes for k,v in n.attrib.items() if k.startswith("ChildNode")}
                     row["rig_names"]=names;row["rig_sha256"]=sha(q.read_bytes())
                     if len(rig)!=4 or set(names)!=refs:raise ValueError("mine references differ from missile rig")
-                    g=convert(p.read_bytes(),base)
+                    legacy=convert(p.read_bytes(),base)
                     target=int(item["total_figures"])
-                    if not isinstance(g,dict) or g.get("total")!=target or len(g["triangles"])+len(g["capsules"])!=target:
-                        raise ValueError("incomplete mine source geometry")
+                    g=direct_triangles(root,rig,legacy if isinstance(legacy,dict) else {},row)
+                    if g is None or g.get("total")!=target or len(g["triangles"])!=target:
+                        raise ValueError("incomplete named mine source geometry")
+                    if isinstance(legacy,dict):
+                        a,b,c=signatures(legacy);x,y,z=signatures(g)
+                        if a-x or b-y or any(z.get(k)!=v for k,v in c.items()):
+                            raise ValueError("named mine geometry conflicts with source converter")
+                    row["method"]="original named LCC graph with original edge"
                     if any(not (0<=j<4 and math.isfinite(w)) for v in g["vertices"] for j,w in v):
                         raise ValueError("invalid mine source weights")
                     pose=[[float(n.attrib[a]) for a in ("X","Y","Z")] for n in rig]
@@ -793,6 +809,35 @@ def recover_shop_partial_geometry():
     finally:sys.path.pop(0)
     save("assets/data/shop_recovered_geometry.json",overrides)
     save("assets/data/shop_mine_geometry.json",mine_asset)
+    # Inspect the actual magic shop controller database and source move
+    # references. Do not select a clip from a name alone: its item lock,
+    # creation stage, skeleton and delete semantics must all be established.
+    moves=ET.parse(R/"source_data/config/animations/moves.xml").getroot()
+    graph=load("assets/data/magic_shop_preview36_fix.json").get("shop",{})
+    catalog=load("analysis/bundle_catalog.json")
+    rows=[];clips=set();linked_names=set()
+    for m in moves.iter("Move"):
+        name=m.get("Name","")
+        refs=[(n.tag,k,v) for n in m.iter() for k,v in n.attrib.items()
+              if v.casefold() in ("magic_mine","mdl_mine","mine") or "magicmine" in v.casefold()]
+        if not refs and "mine" not in name.casefold():continue
+        for n in m.findall("./Actions/CreatePlayer"):
+            if n.get("Name"):linked_names.add(n.get("Name"))
+        clip=Path(m.get("FileName","")).stem.lower()
+        if clip:clips.add(clip)
+        rows.append({"name":name,"clip":clip,"refs":refs,"xml":ET.tostring(m,encoding="unicode")})
+    included={r["name"] for r in rows}
+    for m in moves.iter("Move"):
+        if m.get("Name") in included:continue
+        if not any(n.get("Value") in linked_names for n in m.findall("./Conditions/Name")):continue
+        clip=Path(m.get("FileName","")).stem.lower()
+        if clip:clips.add(clip)
+        rows.append({"name":m.get("Name"),"clip":clip,"refs":[],"xml":ET.tostring(m,encoding="unicode")})
+    payloads={k:[{"bundle":r["name"],"asset":obj} for r in catalog for obj in r.get("text_assets",[]) if obj["name"].lower()==k] for k in sorted(clips)}
+    graph_rows={k:v for k,v in graph.items() if "mine" in k.casefold() or "mine" in str(v.get("weapon_subtype","")).casefold()}
+    mine_binding={"geometry_ready":bool(mine_asset),"shop_graph_keys":sorted(graph),"matching_graphs":graph_rows,"moves":rows,"catalog":payloads}
+    save("assets/data/shop_mine_binding_audit.json",mine_binding)
+    print("RF_SHOP_MINE_BINDING",json.dumps(mine_binding,ensure_ascii=True))
     save("assets/data/shop_geometry_recovery_audit.json",audit)
     report["shop_geometry_recovery"]={k:{"recovered":v["recovered"],"reason":v.get("reason"),"figures":v.get("figures")} for k,v in audit.items()}
     print("RF_SHOP_GEOMETRY_RECOVERY",json.dumps(audit,ensure_ascii=True))
@@ -1680,6 +1725,23 @@ preview_source=replace(preview_source,' let mut verts=Vec::new();geometry(&fit.a
 preview_source+=r'''
 #[cfg(test)]mod shop_geometry_recovery_tests{
  use super::*;
+ #[test]fn mine_binding_inventory_agrees_with_geometry_and_controller(){
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_binding_audit.json")).unwrap();
+  let geometry:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_geometry.json")).unwrap();
+  let db:serde_json::Value=serde_json::from_str(include_str!("../assets/data/magic_shop_preview36_fix.json")).unwrap();
+  assert_eq!(audit["geometry_ready"].as_bool(),Some(!geometry.as_object().unwrap().is_empty()));
+  let keys=audit["shop_graph_keys"].as_array().unwrap();
+  let shop=db["shop"].as_object().unwrap();
+  assert_eq!(keys.len(),shop.len());
+  assert!(keys.iter().all(|k|shop.contains_key(k.as_str().unwrap())));
+  for (key,value) in audit["matching_graphs"].as_object().unwrap(){
+   assert_eq!(&shop[key],value);
+  }
+  for m in audit["moves"].as_array().unwrap(){
+   let clip=m["clip"].as_str().unwrap();
+   if !clip.is_empty(){assert!(audit["catalog"].get(clip).is_some());}
+  }
+ }
  #[test]fn standalone_mine_geometry_matches_recovery_audit(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_geometry_recovery_audit.json")).unwrap();
   let asset:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_geometry.json")).unwrap();
