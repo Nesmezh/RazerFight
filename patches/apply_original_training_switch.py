@@ -2458,7 +2458,7 @@ impl Controls{
   // Keep the latest real same-button press during movement. The full
   // current batch still reaches native arbitration, with its snapshots.
   for press in presses{
-   if !moving||fresh.as_ref().is_none_or(|old|old.key!=press.edge.key){
+   if !(moving||ready)||fresh.as_ref().is_none_or(|old|old.key!=press.edge.key){
     self.native_roll_followup=None;self.native_dash_attack_probe=false;return
    }
    fresh=Some(press.edge.clone());
@@ -7767,6 +7767,7 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
  let special=c.grab||c.magic||c.ranged||c.super_attack||c.native_special_tie_blocked||
   c.native_special_tie_choice.is_some()||(c.double&&c.native_punch_sequence.is_none())||
   c.native_advanced_events.projectile_requests(a.facing)!=(false,false);
+ let saved_followup=c.native_roll_followup.clone();
  let action=if let Some(enemy)=b{
   player_control_with_pending_projectiles(c,a,enemy,Some(true),lib)
  }else{
@@ -7814,7 +7815,19 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
  if (action!=Move::Idle&&!movement_competes)||special||c.native_selected_ordinary_attack.is_some()||
   c.native_selected_projectile.is_some()||!c.native_physical_commands_allowed()||
   c.native_directional_attack_wait.is_some()||c.native_upward_wait.is_some(){return action}
- let Some(desired)=shared_practice_attack_binding(c,a,lib)else{return action};
+ let Some(desired)=shared_practice_attack_binding(c,a,lib)else{
+  // Preserve a previously buffered real press if admission failed on
+  // the completed handoff, with a decreasing bounded retry budget.
+  // Never replay a different button, a special request or an old hold.
+  if physics::movement_followup_ready(a)&&!source_movement_state_blocked(a)&&
+     (physics::horizontal_dash_handoff(a)||saved_followup.as_ref().is_some_and(|(_,left)|*left<=3)){
+   if let Some((edge,left))=saved_followup{
+    let same=c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12)).all(|e|e.edge.key==edge.key);
+    if left>1&&same{c.native_roll_followup=Some((edge,(left-1).min(3)));}
+   }
+  }
+  return action
+ };
  c.native_roll_followup=None;c.native_deferred_double=None;c.native_dash_attack_probe=false;
  // Do not fabricate an XML-selected cursor. Use the existing animation
  // controller's checked free-action entry, just as the training fallback.
@@ -7853,16 +7866,23 @@ fn shared_physical_attack_binding(c:&Controls,a:&Actor,lib:&Library,dash:bool)->
  let mut presses=c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12));
  let mut event=&presses.next()?.edge;
  if event.kind!=KeyEventKind::Pressed||!matches!(event.key,9|10){return None}
- // The native selector has already seen the complete batch. On a
- // movement follow-up, several real taps of the SAME button in the
- // SAME direction must not block the compatibility entry. Preserve
- // the newest physical snapshot (including its original double).
- // Mixed buttons, changing directions and projectile chords remain
- // ambiguous and cannot enter through this bridge.
+ // The native selector has already seen the full chronological batch.
+ // A horizontal dash can finish in the same Android update in which
+ // the stick is released and the same attack button is tapped again.
+ // Rejecting both real presses because their direction snapshots differ
+ // loses the attack completely. Keep the latest real snapshot, never
+ // merge directions or synthesize another key press. Only neutral /
+ // horizontal changes in this exact movement handoff are admitted.
+ let horizontal_handoff=dash||physics::horizontal_dash_handoff(a);
+ let horizontal_or_neutral=|e:&crate::original_key_buffer::KeyEvent|{
+  let mut dirs=e.snapshot.held.iter().filter(|k|matches!(**k,1..=8));
+  dirs.next().is_none_or(|k|matches!(*k,3|7))&&dirs.next().is_none()
+ };
  for press in presses{
   let next=&press.edge;
+  let same_direction=event.snapshot.held.iter().filter(|k|matches!(**k,1..=8)).eq(next.snapshot.held.iter().filter(|k|matches!(**k,1..=8)));
   if !(dash||physics::movement_followup_ready(a))||next.kind!=KeyEventKind::Pressed||next.key!=event.key||
-   !event.snapshot.held.iter().filter(|k|matches!(**k,1..=8)).eq(next.snapshot.held.iter().filter(|k|matches!(**k,1..=8))){return None}
+   !(same_direction||horizontal_handoff&&horizontal_or_neutral(event)&&horizontal_or_neutral(next)){return None}
   event=next;
  }
  let facing=a.facing as i32;
@@ -8407,6 +8427,53 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    }
   }
   assert!(failures.is_empty(),"first dash handoff failures: {failures:?}");
+ }
+ #[test]fn itu_horizontal_dash_real_button_burst_with_stick_release(){
+  use crate::assets::ClipDb;
+  use crate::inventory::Weapon;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   let mut seed=Actor::new(0.,facing,Weapon::Fists);
+   crate::equipment::equip(&mut seed,"WPN_ITU_IPRAXHIM_MADE".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+   seed.source_skeleton_compatible=Some(true);
+   for _ in 0..3{animate(&mut seed,Move::Idle,&lib);physics::prepare_event_step(&mut seed,&lib);physics::advance(&mut seed,true,&lib);physics::capture(&mut seed,&lib);}
+   for dash in [Move::DoubleStepForward,Move::BackHandflip]{
+    let mut moved=seed.clone();moved.anim.set(dash);
+    if let Some(w)=crate::combat_timing::window(&moved,&lib){moved.anim.begin_source(w);}
+    for _ in 0..600{
+     if physics::discrete_movement_end_ready(&moved){break}
+     animate(&mut moved,Move::Idle,&lib);physics::prepare_event_step(&mut moved,&lib);physics::advance(&mut moved,true,&lib);physics::capture(&mut moved,&lib);
+    }
+    assert!(physics::discrete_movement_end_ready(&moved),"exact consumed dash end");
+    finish_discrete_movement_before_input(&mut moved,&lib);
+    assert!(physics::horizontal_dash_handoff(&moved));
+    for key in [9u8,10]{
+     for rival in [false,true]{
+      let mut a=moved.clone();let mut c=Controls::default();let enemy=Actor::new(400.*facing,-facing,Weapon::Fists);
+      let dir=if facing>0.{3}else{7};
+      let _=c.stick_history.press_event(dir);
+      // Two real button press/release cycles in one render update,
+      // with the joystick released between the two callbacks.
+      let down=[key==9,key==10,false,false];
+      for e in c.combat_button_edges.sample(&mut c.stick_history,down){c.native_advanced_events.push(e);}
+      for e in c.combat_button_edges.sample(&mut c.stick_history,[false;4]){c.native_advanced_events.push(e);}
+      if let Some(e)=c.stick_history.release_event(dir){c.native_advanced_events.push(e);}
+      for e in c.combat_button_edges.sample(&mut c.stick_history,down){c.native_advanced_events.push(e);}
+      for e in c.combat_button_edges.sample(&mut c.stick_history,[false;4]){c.native_advanced_events.push(e);}
+      let desired=player_control_gameplay(&mut c,&a,rival.then_some(&enemy),&lib);
+      assert!(shared_physical_attack_binding(&c,&a,&lib,false).is_some(),"released horizontal tap burst discarded: {dash:?} {key} {facing}");
+      let selected=c.native_selected_ordinary_attack==Some(desired);
+      let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
+      animate_with_transition_context(&mut a,desired,&lib,None,selected,entry);
+      physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+      assert!(a.anim.action.attack(),"no extra idle after stick release: {dash:?} key={key} facing={facing} rival={rival}");
+      if key==9{assert!(a.clip().starts_with("laido_katana_"));}
+     }
+    }
+   }
+  }
  }
  #[test]fn horizontal_dash_press_before_completion_is_delivered_on_first_free_tick(){
   use crate::assets::ClipDb;
@@ -13780,6 +13847,11 @@ pub(crate) fn mark_discrete_followup(a:&mut Actor){a.motion.movement_followup_ti
 pub(crate) fn movement_followup_ready(a:&Actor)->bool{
  a.anim.action.free()&&(a.motion.sampled_action.is_some_and(action_followup)||
   a.motion.movement_followup_ticks>0)
+}
+/// Only a consumed horizontal movement pose, not an arbitrary idle loop.
+pub(crate) fn horizontal_dash_handoff(a:&Actor)->bool{
+ discrete_idle_handoff(a)&&a.motion.sampled_action.is_some_and(|m|
+  m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100))
 }
 fn stance_handoff_ticks(_midframes:Option<u32>,previous:Option<Move>)->u32{
  if previous==Some(Move::DoubleJumpKick){2}else{1}
