@@ -2447,18 +2447,25 @@ impl Controls{
   self.retain_movement_followup(rolling,ready,false,blocked,facing);
  }
  /// Keep the real press through dash playback, including a press and
- /// release before the last pose. Attempt the unlocked tail once, then
- /// keep a rejected attempt until the actual movement has completed.
+ /// release before the last pose. The gameplay dispatcher rearms a
+ /// rejected probe for the next eligible tick without changing history.
  pub(crate) fn retain_movement_followup(&mut self,moving:bool,ready:bool,early:bool,blocked:bool,facing:i32){
   let special=self.grab||self.magic||self.ranged||self.super_attack||
    (self.punch&&self.kick)||self.native_advanced_events.main.iter().any(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,11|12));
   if blocked||special{self.native_roll_followup=None;self.native_dash_attack_probe=false;return}
   let mut presses=self.native_advanced_events.main.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10));
-  let fresh=presses.next().map(|e|e.edge.clone());
-  if presses.next().is_some(){self.native_roll_followup=None;self.native_dash_attack_probe=false;return}
+  let mut fresh=presses.next().map(|e|e.edge.clone());
+  // Keep the latest real same-button press during movement. The full
+  // current batch still reaches native arbitration, with its snapshots.
+  for press in presses{
+   if !moving||fresh.as_ref().is_none_or(|old|old.key!=press.edge.key){
+    self.native_roll_followup=None;self.native_dash_attack_probe=false;return
+   }
+   fresh=Some(press.edge.clone());
+  }
   if moving{
    if let Some(edge)=fresh{
-    self.native_roll_followup=Some((edge,30));
+    self.native_roll_followup=Some((edge,60));
     self.native_dash_attack_probe=early;
     return
    }
@@ -2481,6 +2488,10 @@ impl Controls{
    else if rows.contains(&AdvancedAttack::DoubleSweep){self.native_vertical_double_ready=Some(5);}
    self.native_advanced_events.push(edge);
   }
+ }
+ /// Only the gameplay dispatcher acknowledges a rejected dash probe.
+ pub(crate) fn retry_unadmitted_dash_attack(&mut self){
+  if self.native_roll_followup.is_some(){self.native_dash_attack_probe=false;}
  }
  /// Host queue for an already recognized second physical press.
  /// Do not change the native key clock, invent a press or bypass a lock.
@@ -3521,6 +3532,30 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
     assert!(c.native_advanced_events.is_empty());
    }
   }
+ }
+ #[test]fn horizontal_movement_retries_rejected_probe_and_keeps_latest_rapid_press(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  let mut c=Controls::default();let mut h=NativeKeyHistory::default();
+  h.press_event(3);
+  c.native_advanced_events.push(h.press_event(9).unwrap());
+  h.release_event(9);
+  let latest=h.press_event(9).unwrap();
+  c.native_advanced_events.push(latest.clone());
+  c.retain_movement_followup(true,false,false,false,1);
+  assert_eq!(c.native_roll_followup.as_ref().unwrap().0,latest);
+  assert_eq!(c.native_advanced_events.pending().len(),2);
+  c.native_advanced_events.clear();
+  for _ in 0..35{c.retain_movement_followup(true,false,false,false,1);}
+  c.retain_movement_followup(true,false,true,false,1);
+  assert_eq!(c.native_advanced_events.pending()[0].edge,latest);
+  c.native_advanced_events.clear();
+  c.retry_unadmitted_dash_attack();
+  c.retain_movement_followup(true,false,true,false,1);
+  assert_eq!(c.native_advanced_events.pending()[0].edge,latest);
+  c.native_advanced_events.clear();
+  c.native_roll_followup=None;c.native_dash_attack_probe=false;
+  c.retain_movement_followup(true,false,true,false,1);
+  assert!(c.native_advanced_events.is_empty(),"admitted press must not repeat");
  }
  #[test]fn recognized_double_survives_busy_ticks_and_dispatches_once(){
   use crate::original_key_buffer::{NativeKeyHistory,source_punch_sequence};
@@ -7756,14 +7791,23 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
  let admitted=action.attack()&&(a.anim.action.free()||
   c.native_selected_attack_entry.is_some()||source_other_advanced_interruptible(a,action));
  if admitted{c.native_roll_followup=None;c.native_deferred_double=None;c.native_dash_attack_probe=false;}
+ else if source_dash_attack_ready(a)&&!special&&c.native_physical_commands_allowed()&&c.native_selected_projectile.is_none()&&!c.native_special_tie_blocked{
+  // A real press rejected on an unlocked pose is not consumed: retry
+  // on the next eligible fixed tick instead of waiting for AnimationEnd.
+  c.retry_unadmitted_dash_attack();
+ }
  else if a.anim.action.attack()&&!a.anim.action.free()&&!special&&
   !source_movement_state_blocked(a)&&c.native_physical_commands_allowed()&&c.native_selected_projectile.is_none(){
   c.remember_deferred_double(a.facing as i32);
  }
- if action!=Move::Idle||special||c.native_selected_ordinary_attack.is_some()||
+ // A held horizontal direction must not win over an isolated fresh
+ // strike merely because the previous movement ended into a step.
+ let movement_competes=physics::movement_followup_ready(a)&&matches!(action,Move::Forward|Move::Back);
+ if (action!=Move::Idle&&!movement_competes)||special||c.native_selected_ordinary_attack.is_some()||
   c.native_selected_projectile.is_some()||!c.native_physical_commands_allowed()||
   c.native_directional_attack_wait.is_some()||c.native_upward_wait.is_some(){return action}
  let Some(desired)=shared_practice_attack_binding(c,a,lib)else{return action};
+ c.native_roll_followup=None;c.native_deferred_double=None;c.native_dash_attack_probe=false;
  // Do not fabricate an XML-selected cursor. Use the existing animation
  // controller's checked free-action entry, just as the training fallback.
  c.native_selected_attack_entry=None;
