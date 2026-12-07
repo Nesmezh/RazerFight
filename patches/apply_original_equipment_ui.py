@@ -219,6 +219,10 @@ def import_shop_entries():
     idx=load("assets/equipment/motion_index.json")
     blob=bytearray((R/"assets/equipment/motion.bin").read_bytes())
     specs={}; written={}; depth={}
+    atlas=load("assets/data/vfx18.json")["sequences"]
+    skeleton=ET.parse(R/"source_data/equipment/mdl_skeleton.xml").getroot()
+    nodes={n.tag:i for i,n in enumerate(skeleton.find("Nodes"))}
+    assert len(nodes)==67 and nodes["NPivot"]==18
     for family,(move,k) in entries.items():
         rows=[m for m in source_moves.iter("Move") if m.get("Name")==move
               and Path(m.get("FileName","")).stem.lower()==k
@@ -252,7 +256,42 @@ def import_shop_entries():
         actions=rows[0].find("Actions")
         # Save authored cue identity and timing; conditional/looped effects
         # are retained in the audit but must not be blindly executed.
-        sounds=[];deferred=[]
+        sounds=[];deferred=[];effects=[]
+        action_rows=list(actions) if actions is not None else []
+        # Preserve simple source effects only, with exact atlas identity and
+        # named skeleton anchors. Never dispatch Hit without a target.
+        for effect in action_rows:
+            if effect.tag!="Effect" or effect.find("Conditions") is not None:continue
+            sequence=effect.get("Sequence","");event=effect.get("Event","")
+            if sequence not in atlas or event not in ("","AnimationStart","AnimationEnd"):continue
+            if event=="AnimationStart":birth=0
+            elif event=="AnimationEnd":birth=end-first+1
+            elif effect.get("Frame","").isdigit():birth=int(effect.get("Frame"))-first
+            else:continue
+            if not 0<=birth<=end-first+1:continue
+            anchor=effect.find("Position");attach=effect.find("Attach")
+            if anchor is not None and attach is None and len(effect)==1 and anchor.get("Player")=="Me" and anchor.get("Object")=="Nodes" and anchor.get("Part") in nodes:
+                root=nodes[anchor.get("Part")];tip=None;follow=anchor.get("Follow","0")=="1"
+                shift=[float(anchor.get("ShiftX","0")),float(anchor.get("ShiftY","0"))]
+                angle=0.
+            elif attach is not None and anchor is None and len(effect)==1 and attach.get("Player")=="Me" and attach.get("RootPoint") in nodes and attach.get("AttachPoint") in nodes and attach.get("OffsetVector","0;0")=="0;0":
+                root=nodes[attach.get("RootPoint")];tip=nodes[attach.get("AttachPoint")];follow=True;shift=[0.,0.]
+                angle=float(attach.get("StartRotAngle","0"))
+            else:continue
+            scale=[float(effect.get("ScaleX",effect.get("Scale","1"))),float(effect.get("ScaleY",effect.get("Scale","1")))]
+            rate=float(effect.get("TimeScale","1"));loop=effect.get("Looped","0")=="1"
+            if not all(math.isfinite(v) for v in [*scale,*shift,angle,rate]) or rate<=0 or min(map(abs,scale))<=0:continue
+            stops=[]
+            for stop in action_rows:
+                if stop.tag!="StopEffect" or stop.get("Name")!=effect.get("Name"):continue
+                if stop.get("Event")=="AnimationEnd":stops.append(end-first+1)
+                elif not stop.get("Event") and stop.get("Frame","").isdigit():stops.append(int(stop.get("Frame"))-first)
+            # Unbounded loops never survive the finite preview.
+            stop=min([v for v in stops if v>=birth],default=(end-first+1 if loop else None))
+            effects.append({"name":effect.get("Name",""),"sequence":sequence,"birth":birth,"stop":stop,
+                            "root":root,"tip":tip,"follow":follow,"shift":shift,"angle":angle,"scale":scale,
+                            "rate":rate,"looped":loop,"background":effect.get("OnBackground","0")=="1"})
+
         for action in list(actions) if actions is not None else []:
             if action.tag=="Sound" and not list(action) and action.get("Looped","0")=="0" and action.get("Frame","").isdigit():
                 fr=int(action.get("Frame"))
@@ -277,7 +316,7 @@ def import_shop_entries():
         specs[family]={"clip":name,"first_frame":first,"end_frame":end,"mid_frames":mid,
                        "source_move":move,"source_bundle":bundle,"sha256":sha(b),"nodes":len(frames[0]),
                        "source_first":source_first,"source_end":source_end,"try_on_end":trial,
-                       "sounds":sounds,"deferred_actions":deferred}
+                       "sounds":sounds,"effects":effects,"deferred_actions":deferred}
     (R/"assets/equipment/motion.bin").write_bytes(blob)
     save("assets/equipment/motion_index.json",idx)
     save("assets/data/shop_entry_ranges.json",specs)
@@ -793,6 +832,95 @@ preview_source+=r'''
  }
 }
 '''
+# Source-driven, preview-only effect sampling. Atlas rendering is shared with
+# the existing game VFX path; no synthetic gameplay actor or hit is spawned.
+vfx_path="src/vfx.rs"
+vfx_source=source(vfx_path)
+vfx_source+=r'''
+pub(crate) fn shop_effect_seconds(sequence:&str,rate:f32)->f32{
+ if rate.is_finite()&&rate>0.{length(sequence) as f32/(120.*rate)}else{0.}
+}
+pub(crate) fn shop_effect_draw(server:&AssetServer,sequence:&str,elapsed:f32,at:Vec2,fit:&Transform,scale:[f32;2],rate:f32,looped:bool,background:bool,rotation:f32)->Vec<(Sprite,Transform)>{
+ if !looped&&elapsed>=shop_effect_seconds(sequence,rate){return Vec::new();}
+ let profile=MagicVisualProfile{sequence:sequence.into(),scale,clock_rate:rate,looped};
+ let mut draws=Vec::new();let ticks=elapsed.max(0.)*120.;
+ add_profiled(&mut draws,server,sequence,ticks,ticks,looped,at,150.,1.,if background{0.8}else{4.},1.,Some(&profile));
+ finish_draws(&mut draws,server);
+ let size=fit.scale.x;let origin=fit.translation.truncate();
+ draws.into_iter().map(|d|{
+  let mut sp=d.sprite;let mut t=d.transform;
+  let p=Vec2::new(t.translation.x,t.translation.y+174.);
+  let local=p-at;
+  let rotated=Vec2::new(local.x*rotation.cos()-local.y*rotation.sin(),local.x*rotation.sin()+local.y*rotation.cos());
+  let pos=(at+rotated)*size+origin;t.translation.x=pos.x;t.translation.y=pos.y;
+  t.rotation=Quat::from_rotation_z(rotation);
+  if let Some(wh)=sp.custom_size.as_mut(){*wh*=size;}
+  (sp,t)
+ }).collect()
+}
+'''
+write(vfx_path,vfx_source)
+preview_source=replace(preview_source,'try_on_end:bool,sounds:Vec<ShopCue>}', 'try_on_end:bool,sounds:Vec<ShopCue>,effects:Vec<ShopEffect>}')
+preview_source=replace(preview_source,'fn shop_trial(lib:&Library,selection:&Selection,actor:&Actor)->Option<&\'static ShopEntrySpec>{',r'''
+#[derive(Deserialize)]struct ShopEffect{
+ name:String,sequence:String,birth:usize,stop:Option<usize>,root:usize,tip:Option<usize>,follow:bool,
+ shift:[f32;2],angle:f32,scale:[f32;2],rate:f32,looped:bool,background:bool,
+}
+fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){
+ let begin=e.birth as f32/fps;
+ let natural=if e.looped{f32::INFINITY}else{begin+crate::vfx::shop_effect_seconds(&e.sequence,e.rate)};
+ let stop=e.stop.map(|f|f as f32/fps).unwrap_or(f32::INFINITY);
+ (begin,natural.min(stop))
+}
+fn shop_effect_end(spec:&ShopEntrySpec,clip:&Clip,duration:f32)->f32{
+ spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max)
+}
+fn shop_effect_draws(server:&AssetServer,spec:&ShopEntrySpec,clip:&Clip,window:FrameWindow,elapsed:f32,frame:&Frame,fit:&Transform)->Vec<(Sprite,Transform)>{
+ let mut out=Vec::new();
+ for e in &spec.effects{
+  let (birth,end)=shop_effect_interval(e,clip.fps);
+  if elapsed<birth||elapsed>=end{continue;}
+  let sampled=if e.follow{None}else{Some(sample_window(clip,birth,window,false))};
+  let f=sampled.as_ref().unwrap_or(frame);
+  let Some(root)=f.points.get(e.root).copied().map(Vec2::from_array)else{continue;};
+  let rotation=e.tip.and_then(|i|f.points.get(i)).map(|p|{
+   let d=Vec2::from_array(*p)-root;d.y.atan2(d.x)
+  }).unwrap_or(0.)+e.angle.to_radians();
+  let at=root+Vec2::from_array(e.shift);
+  out.extend(crate::vfx::shop_effect_draw(server,&e.sequence,elapsed-birth,at,fit,e.scale,e.rate,e.looped,e.background,rotation));
+ }
+ out
+}
+fn shop_trial(lib:&Library,selection:&Selection,actor:&Actor)->Option<&'static ShopEntrySpec>{''')
+preview_source=replace(preview_source,'let trial_duration=shop_sub.and_then(crate::magic_vfx_controller::shop_duration).map(|t|t.max(duration)).unwrap_or(duration);let pose_offset=',r'''
+ let trial_duration=shop_sub.and_then(crate::magic_vfx_controller::shop_duration).map(|t|t.max(duration)).unwrap_or(duration);
+ let trial_duration=fit.trial.and_then(|spec|lib.db.clips.get(&spec.clip).map(|clip|shop_effect_end(spec,clip,trial_duration))).unwrap_or(trial_duration);
+ let pose_offset=''')
+preview_source=replace(preview_source,'let draws=match fit.selection.action{','let mut draws=match fit.selection.action{')
+preview_source=replace(preview_source,' for (i,mut sprite,mut t,mut visible) in &mut fx{if let Some((sp,tr))=draws.get(i.0){',r'''
+ if let Some(spec)=fit.trial{
+  draws.extend(shop_effect_draws(&server,spec,clip,shop_trial_window(fit,clip),elapsed,&frame,&display_fit));
+ }
+ for (i,mut sprite,mut t,mut visible) in &mut fx{if let Some((sp,tr))=draws.get(i.0){''')
+preview_source+=r'''
+#[cfg(test)]mod shop_vfx_tests{
+ use super::*;
+ #[test]fn authored_effects_are_bounded_and_have_source_atlas(){
+  let mut total=0;
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  equipment::add_clips(&mut db);
+  for spec in shop_entry_specs().values(){
+   let clip=&db.clips[&spec.clip];
+   for e in &spec.effects{
+    total+=1;assert!(!e.name.is_empty());assert!(e.root<67&&e.tip.is_none_or(|i|i<67));
+    assert!(crate::vfx::shop_effect_seconds(&e.sequence,e.rate)>0.);
+    let (a,b)=shop_effect_interval(e,clip.fps);assert!(a.is_finite()&&b.is_finite()&&b>=a);
+   }
+  }
+  eprintln!("RF_SHOP_VFX_COUNT {total}");
+ }
+}
+'''
 write(preview_path,preview_source)
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
@@ -1144,6 +1272,8 @@ report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":
 report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
 report["changes"].append("Shop preview: body-only idle framing, fixed feet anchor, existing finite trial action on silhouette tap. Home, Inventory and Fight framing unchanged.")
+report["changes"].append("Shop VFX: source atlas sequences at authored frame/start/end, named node anchors, scale, rate, bounded loops and StopEffect; finite visual tails before returning to idle.")
+report["unresolved"].append("Source child-player creation, conditional Hit effects, shake, entry-only effects, native attachment rotation/size and shaders are not verified; visual playback uses the existing atlas renderer.")
 report["changes"].append("Shop TryOn: original weapon demo aliases bounded by authored frame ranges and finite AnimationEnd; dispatch named source sounds once across skipped render frames.")
 report["unresolved"].append("Shop TryOn effect, child-player, conditional/random/looped sound and exact original event dispatcher remain deferred; no damage or gameplay side effects are simulated.")
 report["changes"].append("Shop flexible weapons: independent source-model constraint solver at 60 Hz, interpolated output and original depth samples; no combat reactions.")
