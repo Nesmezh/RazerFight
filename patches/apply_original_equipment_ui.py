@@ -1284,16 +1284,26 @@ fn shop_child_visible_frames(child:&ShopChild,fit:&Transform)->usize{
  child.points.iter().enumerate().skip(start).find(|(_,p)|p.iter().all(|q|q[0]*fit.scale.x+fit.translation.x>256.))
   .map(|(i,_)|i).unwrap_or(child.points.len())
 }
-fn shop_child_draws(server:&AssetServer,spec:&ShopEntrySpec,elapsed:f32,fps:f32,fit:&Transform)->Vec<(Sprite,Transform)>{
+fn shop_child_visual_interval(v:&ShopChildVisual,visible:usize,fps:f32)->Option<(f32,f32)>{
+ if !fps.is_finite()||fps<=0.||v.birth>=visible{return None;}
+ let begin=v.birth as f32/fps;
+ let natural=if v.looped{f32::INFINITY}else{begin+crate::vfx::shop_effect_seconds(&v.sequence,v.rate)};
+ let end=if v.follow||v.looped{natural.min(visible as f32/fps)}else{natural};
+ if !end.is_finite()||end<=begin{return None;}
+ Some((begin,end))
+}
+fn shop_child_draws(server:&AssetServer,spec:&ShopEntrySpec,elapsed:f32,fps:f32,fit:&Transform,visibility_fit:&Transform)->Vec<(Sprite,Transform)>{
  let mut out=Vec::new();
  for child in &spec.children{
   let t=elapsed*fps-child.birth as f32;
   if !t.is_finite()||t<0.{continue;}
-  let visible=t<shop_child_visible_frames(child,fit) as f32;
-  let frame=if visible{shop_child_frame(child,elapsed,fps)}else{None};
+  let visible_frames=shop_child_visible_frames(child,visibility_fit);
+  let frame=if t<visible_frames as f32{shop_child_frame(child,elapsed,fps)}else{None};
+  let seconds=t/fps;
   for v in &child.visuals{
-   if v.birth>=shop_child_visible_frames(child,fit)||(!visible&&(v.follow||v.looped)){continue;}
-   let age=(t-v.birth as f32)/fps;if age<0.{continue;}
+   let Some((begin,end))=shop_child_visual_interval(v,visible_frames,fps)else{continue;};
+   if seconds<begin||seconds>=end{continue;}
+   let age=seconds-begin;
    let root=if v.follow{frame.as_ref().and_then(|f|f.points.get(v.root)).copied()}else{child.points.get(v.birth).and_then(|p|p.get(v.root)).copied()};
    let Some(root)=root else{continue;};
    out.extend(crate::vfx::shop_effect_draw(server,&v.sequence,age,Vec2::from_array(root)+Vec2::from_array(v.shift),fit,v.scale,v.rate,v.looped,v.background,0.));
@@ -1331,8 +1341,8 @@ preview_source=replace(preview_source,'spec.effects.iter().map(|e|shop_effect_in
  let child_end=spec.children.iter().map(|c|{
   let visible=fit.map(|f|shop_child_visible_frames(c,f)).unwrap_or(c.points.len());
   let end=(c.birth+visible) as f32/clip.fps;
-  c.visuals.iter().filter(|v|!v.follow&&!v.looped&&v.birth<visible)
-   .map(|v|(c.birth+v.birth) as f32/clip.fps+crate::vfx::shop_effect_seconds(&v.sequence,v.rate))
+  c.visuals.iter().filter_map(|v|shop_child_visual_interval(v,visible,clip.fps))
+   .map(|(_,stop)|c.birth as f32/clip.fps+stop)
    .filter(|t|t.is_finite()).fold(end,f32::max)
  }).fold(effect_end,f32::max);
  spec.shakes.iter().map(|s|s.birth as f32/clip.fps+s.duration as f32/60.).fold(child_end,f32::max)''')
@@ -1381,6 +1391,20 @@ preview_source+=r'''
   }
   eprintln!("RF_SHOP_CHILD_COUNT {count}");
  }
+ #[test]fn detached_projectile_effect_outlives_child_but_following_effect_does_not(){
+  let entries=shop_entry_specs();
+  let rifle=&entries["trial:Rifle"].children[0];
+  let start=rifle.visuals.iter().find(|v|!v.follow&&!v.looped).expect("rifle muzzle effect");
+  let looped=rifle.visuals.iter().find(|v|v.follow&&v.looped).expect("rifle flight effect");
+  let visible=start.birth.max(looped.birth)+1;
+  let (a,b)=shop_child_visual_interval(start,visible,30.).unwrap();
+  assert!(b>a);
+  assert!((b-a-crate::vfx::shop_effect_seconds(&start.sequence,start.rate)).abs()<0.0001);
+  let (_,end)=shop_child_visual_interval(looped,visible,30.).unwrap();
+  assert_eq!(end,visible as f32/30.);
+  assert!(shop_child_visual_interval(start,start.birth,30.).is_none());
+  assert!(shop_child_visual_interval(looped,visible,0.).is_none());
+ }
  #[test]fn source_projectile_birth_flight_and_delete(){
   let entries=shop_entry_specs();
   let fire=&entries["trial:FireBatons"];
@@ -1397,6 +1421,10 @@ preview_source+=r'''
     assert!(start>0&&start+1<child.points.len());
     assert!(child.points[start][1][0]>child.points[start-1][1][0]);
     assert!(child.points[start+1][1][0]>child.points[start][1][0]);
+    let speed=if key=="trial:Rifle"{30.}else{40.};
+    for frame in child.points[start-1..].windows(2){
+     assert!((frame[1][1][0]-frame[0][1][0]-speed).abs()<0.01,"{key} source velocity");
+    }
     assert!(shop_child_visible_frames(child,&Transform::default())>=start);
     assert!(!child.visuals.is_empty());
    }
@@ -1496,7 +1524,7 @@ preview_source=replace(preview_source,r''' if is_try{
    if let Some(clip)=lib.db.clips.get(&spec.clip){shop_child_geometry(spec,elapsed,clip.fps,&display_fit,&mut verts);}
   }
  }''',r''' if let Some((spec,clip,_,t))=authored{
-  shop_child_geometry(spec,t,clip.fps,&display_fit,&mut verts);
+  shop_child_geometry(spec,t,clip.fps,&fit.fit,&mut verts);
  }''')
 preview_source=replace(preview_source,' if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)', ' let mut draws=if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)')
 preview_source=replace(preview_source,'let mut draws=match fit.selection.action{','match fit.selection.action{')
@@ -1505,7 +1533,7 @@ preview_source=replace(preview_source,r''' if let Some(spec)=fit.trial{
   draws.extend(shop_effect_draws(&server,spec,clip,shop_trial_window(fit,clip),elapsed,&frame,&display_fit));
  }''',r''' if let Some((spec,clip,w,t))=authored{
   draws.extend(shop_effect_draws(&server,spec,clip,w,t,&frame,&display_fit));
-  draws.extend(shop_child_draws(&server,spec,t,clip.fps,&display_fit));
+  draws.extend(shop_child_draws(&server,spec,t,clip.fps,&display_fit,&fit.fit));
  }''')
 preview_source=replace(preview_source,'*sprite=sp.clone();*t=*tr;*visible=Visibility::Visible;}}}', '*sprite=sp.clone();*t=*tr;*visible=Visibility::Visible;}}')
 preview_source+=r'''
