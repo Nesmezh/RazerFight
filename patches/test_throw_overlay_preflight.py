@@ -356,7 +356,14 @@ assert spin_probe.count("let ordinary_selected=c.native_selected_ordinary_attack
 assert "source_live_mixed_joint_maxima(&c,a,b" not in spin_probe
 assert "source_live_ordinary_attack(&c,a,&lib)" not in spin_probe
 assert spin_probe.count("c.native_selected_attack_entry.take()")==1
-assert "animate_with_transition_context(a,pa,&lib,reaction_b,ordinary_selected,selected_entry)" in spin_probe
+assert "animate_player_with_movement_ack(&mut c,a,pa,&lib,reaction_b,ordinary_selected,selected_entry)" in spin_probe
+# Verify the shared wrapper actually delegates to the original animator,
+# then acknowledges its result; never replace the runtime transition check.
+ack_wrapper=projected[projected.index("fn animate_player_with_movement_ack("):projected.index("fn acknowledge_movement_attack(")]
+assert ack_wrapper.count("animate_with_transition_context(a,desired,lib,enemy_reaction,ordinary_selected,entry);")==1
+assert ack_wrapper.index("animate_with_transition_context(")<ack_wrapper.index("acknowledge_movement_attack(c,a,before,before_tick);")
+assert "let before=a.anim.action;let before_tick=a.anim.tick;" in ack_wrapper
+assert "animate_player_with_movement_ack(c,a,desired,lib,None,ordinary_selected,entry)" in source
 # Inspect the actual animation transform: it consumes the winner, not XML.
 wall=input_transform("apply_original_training_switch.py","wall_intervals_core")
 # The transform has two melee detection anchors in addition to the animator.
