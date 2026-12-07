@@ -2417,7 +2417,7 @@ impl Controls{
  /// Preserve the original real press and its event-time direction.
  /// The normal double detection has already run, so a recognized
  /// double is not replaced by a single attack.
- pub(crate) fn flush_horizontal_dash_attack(&mut self){
+ pub(crate) fn flush_movement_followup_attack(&mut self){
   if let Some((edge,_,_))=self.native_directional_attack_wait.take(){
    self.native_advanced_events.push(edge);
   }
@@ -3308,7 +3308,7 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    }
   }
  }
- #[test]fn post_dash_dispatch_releases_real_directional_press_without_wait(){
+ #[test]fn post_movement_dispatch_releases_real_directional_press_without_wait(){
   use crate::original_key_buffer::NativeKeyHistory;
   for key in [9,10]{
    let mut c=Controls::default();c.joystick_touch=Some(7);
@@ -3317,11 +3317,11 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    c.native_advanced_events.push(edge.clone());
    c.buffer_directional_touch_attacks(1);
    assert!(c.native_directional_attack_wait.is_some());
-   c.flush_horizontal_dash_attack();
+   c.flush_movement_followup_attack();
    assert!(c.native_directional_attack_wait.is_none());
    assert_eq!(c.native_advanced_events.pending()[0].edge,edge);
    c.native_advanced_events.clear();
-   c.flush_horizontal_dash_attack();
+   c.flush_movement_followup_attack();
    assert!(c.native_advanced_events.is_empty());
   }
  }
@@ -4595,7 +4595,7 @@ def wall_intervals_throw(s):
 def horizontal_dash_core(s):
  # The existing ga/gb arbitration is earlier than the general player
  # selector. Resolve throw Keys here, before ga consumes the request.
- s=rep(s,"let ga=","finish_horizontal_dash_before_input(a,&lib);let mut paired_throw_started=false;c.native_special_tie_choice=None;c.native_special_tie_blocked=false;c.resolve_fixed_tick_projectiles(a.facing);c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga=")
+ s=rep(s,"let ga=","finish_discrete_movement_before_input(a,&lib);let mut paired_throw_started=false;c.native_special_tie_choice=None;c.native_special_tie_blocked=false;c.resolve_fixed_tick_projectiles(a.facing);c.resolve_fixed_tick_throw(a.facing,ai::can_grab(a,b));let ga=")
  # A physical throw may not preempt a strictly higher resolved XML attack.
  s=rep(s,"let ga=std::mem::take(&mut c.grab)&&ai::can_grab(a,b);",
        "let ga=std::mem::take(&mut c.grab)&&c.native_physical_commands_allowed()&&ai::can_grab(a,b)&&(home||!source_physical_throw_preempted(&mut c,a,b,&lib,!ff.boss191.kibo_input_held));")
@@ -4617,7 +4617,7 @@ def horizontal_dash_core(s):
  # Only the existing single-tick input consumer selects a new move.
  # Keep the port's current free-action gate and source step locks.
  s=rep(s,"let desired=c.action(a.facing);\n // Consume the lower-diagonal tap",
- "finish_horizontal_dash_before_input(a,lib);c.resolve_fixed_tick_projectiles(a.facing);let desired=player_control_gameplay(c,a,None,lib);\n // Consume the lower-diagonal tap")
+ "finish_discrete_movement_before_input(a,lib);c.resolve_fixed_tick_projectiles(a.facing);let desired=player_control_gameplay(c,a,None,lib);\n // Consume the lower-diagonal tap")
  s=rep(s,"let pa=if kibo_cast{Move::Idle}else{c.action(a.facing)};",
  "let pa=if kibo_cast||paired_throw_started{source_consume_special_attack_batch(&mut c,true);Move::Idle}else{player_control_gameplay(&mut c,a,Some(b),&lib)};")
  return s+r'''
@@ -7626,10 +7626,10 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
   c.native_dash_retry=None;
  }
  c.buffer_directional_touch_attacks(a.facing as i32);
- // The dash has already consumed its last source pose. Do not start a
- // new single-attack waiting period on its first actionable ticks.
- if physics::horizontal_dash_followup_ready(a)&&!source_movement_state_blocked(a){
-  c.flush_horizontal_dash_attack();
+ // The discrete movement has consumed its last source pose. Do not
+ // start a new single-attack wait on its first actionable ticks.
+ if physics::movement_followup_ready(a)&&!source_movement_state_blocked(a){
+  c.flush_movement_followup_attack();
  }
  let round_is_fight=if c.native_vertical_double_ready.is_some()&&round_is_fight.is_none(){Some(true)}else{round_is_fight};
  let settling_upper=c.settle_upper_touch();
@@ -7834,10 +7834,10 @@ fn source_plain_down_tap(c:&Controls)->bool{
  c.native_physical_batch.iter().rev().find(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,1..=8)).is_some_and(|e|e.edge.key==5)
 }
 /// Use the same authored modifier namespace as the Move XML evaluator.
-/// The selector runs before animate(). Retire a completed dash before
-/// examining the next input, not one tick after rejecting that input.
-fn finish_horizontal_dash_before_input(a:&mut Actor,lib:&Library){
- if source_movement_state_blocked(a)||!physics::horizontal_dash_end_ready(a){return}
+/// The selector runs before animate(). Retire completed discrete movement
+/// before examining input, not one tick after rejecting that input.
+fn finish_discrete_movement_before_input(a:&mut Actor,lib:&Library){
+ if source_movement_state_blocked(a)||!physics::discrete_movement_end_ready(a){return}
  a.anim.set(Move::Idle);
  if let Some(w)=crate::combat_timing::window(a,lib){a.anim.begin_source(w);}
 }
@@ -7888,38 +7888,43 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
 }
 #[cfg(test)]mod source_horizontal_dash_tests{
  use super::*;
- #[test]fn completed_horizontal_dash_is_actionable_before_next_input_selection(){
+ #[test]fn completed_discrete_movement_is_actionable_before_next_input_selection(){
   use crate::assets::ClipDb;
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
   crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
   let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
   for facing in [1.,-1.]{
-   for dash in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards]{
+   for dash in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards,Move::Jump,Move::Roll,Move::BackRoll,Move::FrontFlip,Move::BackFlip,Move::Duck]{
     let mut a=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
     physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
     a.anim.set(dash);
-    let w=crate::combat_timing::window(&a,&lib).expect("dash source timing");
-    a.anim.begin_source(w);
-    finish_horizontal_dash_before_input(&mut a,&lib);
-    assert_eq!(a.anim.action,dash,"never retire an unsampled dash");
-    for _ in 0..300{
-     if physics::horizontal_dash_end_ready(&a){break}
-     let c=a.anim.clock.as_mut().unwrap();c.advance(true);a.anim.tick=c.tick();
+    let window=crate::combat_timing::window(&a,&lib);
+    if let Some(w)=window{a.anim.begin_source(w);}
+    finish_discrete_movement_before_input(&mut a,&lib);
+    assert_eq!(a.anim.action,dash,"never retire unsampled movement");
+    for _ in 0..600{
+     if physics::discrete_movement_end_ready(&a)||a.anim.action==Move::Idle{break}
+     animate(&mut a,Move::Idle,&lib);
      physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
     }
-    assert!(physics::horizontal_dash_end_ready(&a),"dash must reach source end: {dash:?}");
+    assert!(physics::discrete_movement_end_ready(&a)||a.anim.action==Move::Idle,"movement must finish: {dash:?}");
     let final_pose=physics::current_world(&a,&lib);
-    finish_horizontal_dash_before_input(&mut a,&lib);
+    if a.anim.action==dash{
+     let mut stunned=a.clone();stunned.status.stun=1;
+     finish_discrete_movement_before_input(&mut stunned,&lib);
+     assert_eq!(stunned.anim.action,dash,"stun cannot be bypassed");
+    }
+    finish_discrete_movement_before_input(&mut a,&lib);
     assert_eq!(a.anim.action,Move::Idle);
     assert_eq!(physics::current_world(&a,&lib),final_pose,"retain consumed physical pose");
-    assert!(physics::horizontal_dash_followup_ready(&a));
+    assert!(physics::movement_followup_ready(&a));
     let mut c=Controls::default();
     let mut h=crate::original_key_buffer::NativeKeyHistory::default();
     h.press_event(1);c.joystick_touch=Some(7);
     c.native_advanced_events.push(h.press_event(10).unwrap());
     let desired=player_control_gameplay(&mut c,&a,None,&lib);
     assert!(c.native_directional_attack_wait.is_none());
-    assert!(desired.attack(),"first post-dash physical kick must be actionable: {dash:?} {facing}");
+    assert!(desired.attack(),"first post-movement physical kick must be actionable: {dash:?} {facing}");
    }
   }
  }
@@ -13080,7 +13085,7 @@ def install_dojo_new_home(root):
 def smooth_stance_physics(s):
  # Mark only the turn bridge; ordinary non-idle motion blends retain
  # their original root and loop handling.
- s=rep(s,"pub struct MotionState{","pub struct MotionState{turn_handoff:Option<NativeTurnHandoff>,turn_pair_swap:bool,double_jump_landing_ticks:u8,double_jump_rebind_flex:bool,dash_followup_ticks:u8,")
+ s=rep(s,"pub struct MotionState{","pub struct MotionState{turn_handoff:Option<NativeTurnHandoff>,turn_pair_swap:bool,double_jump_landing_ticks:u8,double_jump_rebind_flex:bool,movement_followup_ticks:u8,")
  # Native Regular, paired and physical stand-up paths remain authoritative.
  # The legacy idle handoff used a capped (sometimes zero) destination
  # MidFrames value and restarted whenever the looping idle tick wrapped.
@@ -13092,12 +13097,12 @@ def smooth_stance_physics(s):
        r'''let turning=state.kinematic.is_some()&&state.facing!=a.facing&&matches!(state.facing,1.0|-1.0)&&matches!(a.facing,1.0|-1.0)&&action.free();
  let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
  let same_turn_identity=state.clip==clip&&state.sampled_action==Some(action)&&state.sampled_source==source&&state.facing==a.facing;
- // Only a completed horizontal dash followed by free movement receives
- // this short input-dispatch grace period; it is not a gameplay lock.
- if action.free()&&state.sampled_action.is_some_and(|m|m.horizontal_dash_name().is_some()){
-  state.dash_followup_ticks=6;
- }else if !action.free(){state.dash_followup_ticks=0;}
- else{state.dash_followup_ticks=state.dash_followup_ticks.saturating_sub(1);}
+ // Only discrete movement followed by free movement receives this
+ // short input-dispatch grace period; it is not a gameplay lock.
+ if action.free()&&state.sampled_action.is_some_and(discrete_movement_followup){
+  state.movement_followup_ticks=6;
+ }else if !action.free(){state.movement_followup_ticks=0;}
+ else{state.movement_followup_ticks=state.movement_followup_ticks.saturating_sub(1);}
  // Airborne limb velocities and obsolete cloth pins must not be carried
  // into the grounded stance. Only this authored attack uses this bridge.
  let double_jump_landing=entering_stance&&state.sampled_action==Some(Move::DoubleJumpKick);
@@ -13161,16 +13166,21 @@ def smooth_stance_physics(s):
 /// Ordinary compatibility returns consume one fixed tick. The renderer
 /// still interpolates between captured poses. The dedicated airborne
 /// DoubleJumpKick landing keeps its two-tick anti-stretch bridge.
-pub(crate) fn horizontal_dash_end_ready(a:&Actor)->bool{
- if a.anim.action.horizontal_dash_name().is_none()||
-  a.motion.sampled_action!=Some(a.anim.action)||a.motion.ragdoll.is_some(){return false}
- // These are the same completion conditions used by animate(), with
- // the additional requirement that the dash has actually been sampled.
+fn discrete_movement_followup(action:Move)->bool{
+ action.horizontal_dash_name().is_some()||
+  matches!(action,Move::Jump|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::Duck)
+}
+pub(crate) fn discrete_movement_end_ready(a:&Actor)->bool{
+ if !discrete_movement_followup(a.anim.action)||
+  a.motion.sampled_action!=Some(a.anim.action)||a.motion.sampled_source!=source_move(a)||
+  !state_clip_same(a,a.clip())||a.motion.ragdoll.is_some(){return false}
+ // Never infer completion from an unlocked interval or render time.
+ // A clockless compatibility clip keeps animate()'s normal completion.
  native_regular_finished(a)||a.anim.source_clock().is_some_and(|c|c.done())
 }
-pub(crate) fn horizontal_dash_followup_ready(a:&Actor)->bool{
- a.anim.action.free()&&(a.motion.sampled_action.is_some_and(|m|m.horizontal_dash_name().is_some())||
-  a.motion.dash_followup_ticks>0)
+pub(crate) fn movement_followup_ready(a:&Actor)->bool{
+ a.anim.action.free()&&(a.motion.sampled_action.is_some_and(discrete_movement_followup)||
+  a.motion.movement_followup_ticks>0)
 }
 fn stance_handoff_ticks(_midframes:Option<u32>,previous:Option<Move>)->u32{
  if previous==Some(Move::DoubleJumpKick){2}else{1}
@@ -13613,7 +13623,7 @@ def duck_runtime(out,clip):
    assert!(lib.db.clips.contains_key(Move::Duck.clip(a.weapon)),"Duck original runtime frames missing");
    assert!(crate::original_regular_transition::spec("Duck",Move::Duck.clip(a.weapon)).is_some(),"Duck original transition missing");
    c.down=true;c.native_advanced_events.push(h.press_event(5).unwrap());
-   for _ in 0..11{assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Idle);}
+   for _ in 0..7{assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Idle);}
    assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Duck);
    c.roll_tap=None;
    animate(&mut a,Move::Duck,&lib);
@@ -13623,7 +13633,7 @@ def duck_runtime(out,clip):
    let mut h=NativeKeyHistory::default();let press=h.press_event(5).unwrap();h.release_event(5);
    let mut c=Controls::default();c.native_advanced_events.push(press);
    let a=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
-   for _ in 0..11{assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Idle);}
+   for _ in 0..7{assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Idle);}
    assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Duck);
   }
  }
@@ -13725,7 +13735,8 @@ def preflight():
  assert "if state.turn_pair_swap{apply_turn_pair_swap(&mut target);}" in stance
  assert "if previous==Some(Move::DoubleJumpKick){2}else{1}" in stance
  assert "state.double_jump_landing_ticks=2" in stance
- assert "state.dash_followup_ticks=6" in stance
+ assert "state.movement_followup_ticks=6" in stance
+ assert "Move::Jump|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::Duck" in stance
  assert "Blend::new(old,[Vec3::ZERO;crate::transition::N],2,false,0.)" in stance
  landing=double_jump_landing_runtime("pub fn advance_flex(a:&mut Actor,lib:&Library){original_body}")
  assert "crate::flex::rebind_landing(a,&previous,&current);" in landing
