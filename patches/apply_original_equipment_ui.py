@@ -128,6 +128,105 @@ menu_source,n=re.subn(r"(\bToggleMenu\s*,)",r"\1 ForgeRecipe(bool),",menu_source
 if n!=1: raise RuntimeError(f"Expected one ToggleMenu enum variant, found {n}")
 menu_source=replace(menu_source,"Act::ToggleMenu=>{s.menu_open=!s.menu_open;}","Act::ForgeRecipe(medium)=>{if s.screen==Screen::Forge{s.forge_medium_recipe=medium;s.dirty=true;}},Act::ToggleMenu=>{s.menu_open=!s.menu_open;}")
 write(menu_path,menu_source)
+# Restore retained original shop entry animations, using the same TextAsset
+# decoder and point convention as the Preview39 equipment importer.
+def import_shop_entries():
+    import math, struct, sys
+    import xml.etree.ElementTree as ET
+    # Explicitly selected original XML moves and matching catalog bundles.
+    entries={
+      "Armor":("ShopArmor","shop_armor"),
+      "Helm":("ShopHelm","shop_helm"),
+      "LaidoKatana":("LaidoKatanaStartStance-Left","laido_katana_stance_e"),
+      "Katana":("KatanaStartStance-Left","katana_stance"),
+      "Claws":("ClawsStartStance-Left","claws_stance"),
+      "Tonfa":("TonfaStartStance-Left","tonfa_stance"),
+      "Kusarigama":("KusarigamaStartStance-Left","kusarigama_stance"),
+      "Nunchaku":("NunchakuStartStance-Left","nunchaku_stance"),
+      "Sai":("SaiStartStance-Left","sai_stance"),
+      "TwoHanded":("TwoHandedStartStance-Left","two_hand_stance"),
+    }
+    source_moves=ET.parse(R/"source_data/config/animations/moves.xml").getroot()
+    catalog=load("analysis/bundle_catalog.json")
+    wanted={name for _,name in entries.values()}
+    sources={}
+    for row in catalog:
+        for obj in row.get("text_assets",[]):
+            k=obj["name"].lower()
+            if k in wanted:sources.setdefault(row["name"],{})[k]=obj
+    payloads={}; rejected=[]
+    if apk.is_file():
+        sys.path.insert(0,str(R/"tools"))
+        try:
+            from probe import unpack
+            from serial import objects
+            from import_apk import text
+            with zipfile.ZipFile(apk) as z:
+                for bundle,want in sorted(sources.items()):
+                    if bundle not in z.namelist():continue
+                    try:
+                        data=z.read(bundle)
+                        for cab,raw in (unpack(data) if data.startswith(b"UnityFS\0") else [(b"",data)]):
+                            if len(raw)<48 or struct.unpack_from(">I",raw,8)[0]!=22:continue
+                            for pid,cl,obj in objects(raw):
+                                if cl!=49:continue
+                                name,b=text(obj);k=name.lower()
+                                if k not in want:continue
+                                spec=want[k]
+                                if len(b)!=spec["bytes"] or b[:12].hex()!=spec["magic"]:continue
+                                if k in payloads and payloads[k][0]!=b:
+                                    raise ValueError("conflicting source payload "+k)
+                                payloads[k]=(b,bundle)
+                    except (ValueError,AssertionError,KeyError,IndexError,struct.error) as e:
+                        rejected.append([bundle,str(e)])
+        finally:sys.path.pop(0)
+    # Missing or structurally invalid originals must never turn into a guessed clip.
+    idx=load("assets/equipment/motion_index.json")
+    blob=bytearray((R/"assets/equipment/motion.bin").read_bytes())
+    specs={}
+    for family,(move,k) in entries.items():
+        rows=[m for m in source_moves.iter("Move") if m.get("Name")==move
+              and Path(m.get("FileName","")).stem.lower()==k
+              and "ShopPeacefulStart" in m.get("Template","").split("|")]
+        if not rows or k not in payloads:
+            rejected.append([family,"source move or payload unavailable"]);continue
+        ranges={(int(m.get("FirstFrame","1")),int(m.get("EndFrame","0")),int(m.get("MidFrames","0"))) for m in rows}
+        if len(ranges)!=1:
+            rejected.append([family,"ambiguous XML frame range"]);continue
+        first,end,mid=ranges.pop();b,bundle=payloads[k]
+        try:
+            count,=struct.unpack_from("<I",b);assert 0<count<5000
+            offset=4;frames=[]
+            for _ in range(count):
+                flag,n=struct.unpack_from("<BI",b,offset);offset+=5
+                assert flag in range(6) and 67<=n<=256 and offset+n*12<=len(b)
+                pts=list(struct.iter_unpack("<fff",b[offset:offset+n*12]));offset+=n*12
+                assert all(math.isfinite(v) and abs(v)<100000 for p in pts for v in p)
+                frames.append([(p[0]-pts[18][0],p[1]) for p in pts])
+            assert offset==len(b) or b[offset:]==b"\x01"
+            end=end or count
+            assert 0<first<=end<=count
+            assert len({len(f) for f in frames})==1
+            if family=="LaidoKatana":
+                assert sha(b)=="35c16baca11fdc91a9d92a70d7d2da04d8abdebcd5e13cdab98a8cf63db04a49"
+                assert len(frames[0])==75
+        except (ValueError,AssertionError,struct.error) as e:
+            rejected.append([family,"invalid original clip: "+str(e)]);continue
+        name="rf_shop_"+k
+        assert name not in idx
+        idx[name]=len(blob);blob+=struct.pack("<I",count)
+        for f in frames:
+            blob+=struct.pack("<H",len(f))
+            for x,y in f:blob+=struct.pack("<ff",x,y)
+        specs[family]={"clip":name,"first_frame":first,"end_frame":end,"mid_frames":mid,
+                       "source_move":move,"source_bundle":bundle,"sha256":sha(b),"nodes":len(frames[0])}
+    (R/"assets/equipment/motion.bin").write_bytes(blob)
+    save("assets/equipment/motion_index.json",idx)
+    save("assets/data/shop_entry_ranges.json",specs)
+    report["shop_entry_clips"]={"imported":specs,"unresolved":rejected}
+    print("RF_SHOP_ENTRIES",json.dumps(report["shop_entry_clips"],ensure_ascii=True))
+import_shop_entries()
+
 # Shop-only framing. The independent preview camera and original animation
 # sampler already exist in the source package; do not modify Home/Fight.
 preview_path="src/menu_preview.rs"
@@ -247,6 +346,69 @@ preview_source+=r'''
   eprintln!("RF_SHOP_WEAPONS full={full} partial={partial} missing={missing} empty_or_invalid={empty:?}");
   assert_eq!(full+partial+missing,236);
   assert!(empty.is_empty(),"renderable weapons with invalid idle geometry: {empty:?}");
+ }
+}
+'''
+# Run the authored entry once, then return to the existing verified idle.
+preview_source=replace(preview_source,'selected_item:Option<usize>}', 'selected_item:Option<usize>,shop_kind:Option<String>}')
+preview_source=replace(preview_source,' Selection{gear,action,home:s.screen==Screen::Home,screen:s.screen,selected_item}', ' let shop_kind=selected_item.map(|i|c.items[i].kind.clone());\n Selection{gear,action,home:s.screen==Screen::Home,screen:s.screen,selected_item,shop_kind}')
+preview_source=replace(preview_source,'attack:Option<&\'static str>,fit:Transform}', 'attack:Option<&\'static str>,fit:Transform,intro:Option<(&\'static str,FrameWindow)>}')
+preview_source=replace(preview_source,'last_pose:Option<(Frame,Transform)>,transition:', 'intro_elapsed:Option<f32>,last_pose:Option<(Frame,Transform)>,transition:')
+preview_source=replace(preview_source,'last_pose:None,transition:None,visual:', 'intro_elapsed:None,last_pose:None,transition:None,visual:')
+preview_source=replace(preview_source,'fn fitting(lib:&Library,selection:Selection)->Option<Fitting>{',r'''
+#[derive(Deserialize)]struct ShopEntrySpec{clip:String,first_frame:usize,end_frame:usize}
+fn shop_entry_specs()->&'static BTreeMap<String,ShopEntrySpec>{
+ static DB:OnceLock<BTreeMap<String,ShopEntrySpec>>=OnceLock::new();
+ DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_entry_ranges.json")).expect("original shop entry ranges"))
+}
+fn shop_entry_key(kind:Option<&str>,family:&str)->Option<&str>{
+ match kind{Some("Armor")=>Some("Armor"),Some("Helm")=>Some("Helm"),Some("Weapon")=>Some(family),_=>None}
+}
+fn shop_entry(lib:&Library,selection:&Selection,actor:&Actor)->Option<(&'static str,FrameWindow)>{
+ if selection.screen!=Screen::Shop{return None;}
+ let key=shop_entry_key(selection.shop_kind.as_deref(),equipment::family(actor))?;
+ let spec=shop_entry_specs().get(key)?;
+ let clip=lib.db.clips.get(&spec.clip)?;
+ let window=FrameWindow{first:spec.first_frame.checked_sub(1)?,end:spec.end_frame};
+ window.valid(clip).then_some((spec.clip.as_str(),window))
+}
+fn fitting(lib:&Library,selection:Selection)->Option<Fitting>{'''.replace('fn shop_entry_key(kind:Option<&str>,family:&str)->Option<&str>','fn shop_entry_key<\'a>(kind:Option<&str>,family:&\'a str)->Option<&\'a str>'))
+preview_source=replace(preview_source,' Some(Fitting{selection,actor,idle,idle_window,loop_idle,attack,fit})',' let intro=shop_entry(lib,&selection,&actor);\n Some(Fitting{selection,actor,idle,idle_window,loop_idle,attack,fit,intro})')
+preview_source=replace(preview_source,'preview.transition=None;preview.elapsed=0.;preview.try_attack=true;', 'preview.intro_elapsed=None;preview.transition=None;preview.elapsed=0.;preview.try_attack=true;')
+preview_source=replace(preview_source,'if !active{preview.fitting=None;preview.last_pose=None;', 'if !active{preview.fitting=None;preview.intro_elapsed=None;preview.last_pose=None;')
+preview_source=replace(preview_source,'preview.fitting=fitting(&lib,selected);','preview.fitting=fitting(&lib,selected);preview.intro_elapsed=preview.fitting.as_ref().and_then(|f|f.intro).map(|_|0.);')
+# Avoid borrowing the whole ResMut through a retained fitting reference.
+preview_source=replace(preview_source,' let delta=if fit.selection.action==Move::Cast{time.delta_secs().min(0.1)}else{time.delta_secs()};',' let is_shop=fit.selection.screen==Screen::Shop;\n let intro_duration=fit.intro.and_then(|(name,w)|lib.db.clips.get(name).map(|c|w.duration(c))).unwrap_or(0.);\n let delta=if fit.selection.action==Move::Cast{time.delta_secs().min(0.1)}else{time.delta_secs()};')
+preview_source=replace(preview_source,'if fit.selection.screen==Screen::Shop{begin_shop_transition(&mut preview);}','if is_shop{begin_shop_transition(&mut preview);}')
+preview_source=replace(preview_source,' else if idle_duration>0.{preview.elapsed=(preview.elapsed+delta).rem_euclid(idle_duration);}',r''' else if let Some(mut elapsed)=preview.intro_elapsed{
+  if advance_trial(&mut elapsed,delta,intro_duration){preview.intro_elapsed=None;preview.elapsed=0.;begin_shop_transition(&mut preview);}
+  else{preview.intro_elapsed=Some(elapsed);}
+ }else if idle_duration>0.{preview.elapsed=(preview.elapsed+delta).rem_euclid(idle_duration);}''')
+preview_source=replace(preview_source,'sample(clip,elapsed+pose_offset,false)}else{let Some(clip)=lib.db.clips.get(fit.idle)else{return};',r'''sample(clip,elapsed+pose_offset,false)}
+ else if let (Some(t),Some((name,window)))=(preview.intro_elapsed,fit.intro){
+  let Some(clip)=lib.db.clips.get(name)else{return};sample_window(clip,t,window,false)
+ }else{let Some(clip)=lib.db.clips.get(fit.idle)else{return};''')
+preview_source+=r'''
+#[cfg(test)]mod source_shop_entry_tests{
+ use super::*;
+ #[test]fn shop_entry_categories_do_not_fall_back_to_weapon_for_armor_or_magic(){
+  assert_eq!(shop_entry_key(Some("Armor"),"Katana"),Some("Armor"));
+  assert_eq!(shop_entry_key(Some("Helm"),"Katana"),Some("Helm"));
+  assert_eq!(shop_entry_key(Some("Weapon"),"Kusarigama"),Some("Kusarigama"));
+  assert_eq!(shop_entry_key(Some("Magic"),"Katana"),None);
+ }
+ #[test]fn imported_shop_entries_have_valid_original_ranges_and_rigs(){
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  equipment::add_clips(&mut db);
+  for (family,spec) in shop_entry_specs(){
+   let clip=&db.clips[&spec.clip];let w=FrameWindow{first:spec.first_frame-1,end:spec.end_frame};assert!(w.valid(clip));
+   for f in &clip.frames[w.first..w.end]{
+    assert!(f.points.len()>=67&&f.points.iter().flatten().all(|v|v.is_finite()),"{family}");
+   }
+   if family=="LaidoKatana"{assert!(clip.frames.iter().all(|f|f.points.len()==75));}
+   assert_eq!(sample_window(clip,10000.,w,false).points,clip.frames[w.end-1].points);
+  }
+  eprintln!("RF_SHOP_ENTRY_COUNT {}",shop_entry_specs().len());
  }
 }
 '''
@@ -601,6 +763,8 @@ report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":
 report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
 report["changes"].append("Shop preview: body-only idle framing, fixed feet anchor, existing finite trial action on silhouette tap. Home, Inventory and Fight framing unchanged.")
+report["changes"].append("Shop entry: import named original XML PeacefulStart clips with exact catalog identity and bounded original frame ranges; play once before returning to idle. Missing clips remain explicitly unresolved.")
+report["unresolved"].append("Original shop event sequencing, MidFrames timing, model attachments, portal/audio and exact clip coverage on device remain unverified; preview uses the existing 30 fps importer.")
 report["changes"].append("Shop fitting: real-time 120 ms smoothstep between retained rig samples and framing transforms, including return from trial; no modification of combat animation or saved equipment.")
 report["unresolved"].append("Shop blend curve is a native presentation approximation, not recovered Unity timing; actual model switching is immediate and original device parity remains unverified.")
 report["unresolved"].append("Shop preview framing and tap-to-trial are compatibility choices; original shop camera, exact trial trigger and clipping of very long weapon animations require device verification.")
