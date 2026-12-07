@@ -107,7 +107,11 @@ s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
   band
  }else{root};
  let canvas=c.spawn((Node{width:Val::Px(2730.*360./1536.),height:Val::Px(360.),flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,canvas_parent,canvas);let root=canvas;''')
-s=replace(s,'let list_y=list_y.max(13.);let list_h=list_h.min(100.-cat_h-list_y-1.);','let normal_x=list_x;let list_x=if is_forge{list_x+dimensions("info")[0]}else{list_x};')
+s=replace(s,'let list_y=list_y.max(13.);let list_h=list_h.min(100.-cat_h-list_y-1.);',
+'''let (list_x,list_y,list_w,list_h)=if s.screen==Screen::Shop{
+  shop_items_source_rect()
+ }else{(list_x,list_y,list_w,list_h)};
+ let normal_x=list_x;let list_x=if is_forge{list_x+dimensions("info")[0]}else{list_x};''')
 s=replace(s,'let chosen=selected==Some(i);','let _chosen=selected==Some(i);')
 s=replace(s,'BackgroundColor(if chosen{Color::srgba(1.,0.82,0.39,0.42)}else{Color::srgba(0.,0.,0.,0.)})','BackgroundColor(Color::NONE)')
 s=replace(s,'let heading=c.spawn((rect(1.,0.,98.,23.),bevy::ui::FocusPolicy::Pass)).id();attach(c,e,heading);text(c,heading,content.tr(&it.id),12.,ink());','// Item names belong to the separate original info panel, not the table cell.')
@@ -147,9 +151,44 @@ if art_exists("ShopButtons2.Payment"):
 assert 'attach(c,band,bg)' in s and 'attach(c,canvas_parent,canvas)' in s
 assert s.index('attach(c,band,bg)') < s.index('attach(c,canvas_parent,canvas)')
 assert 'if s.screen!=Screen::Shop{let bg=' in s
+assert 'shop_items_source_rect()' in s
+# Retain the exact source panel extent, not the current screen aspect.
+# The port uses a centered anchor and converts Unity's upward Y into UI Y.
+s += r'''
+fn shop_items_source_rect()->(f32,f32,f32,f32){
+ let (cw,ch)=(2730.0,1536.0);
+ let (w,h)=(850.0,1100.0);
+ let (x,y)=(-2.0,41.4);
+ (100.0*(cw*0.5+x-w*0.5)/cw,
+  100.0*(ch*0.5-y-h*0.5)/ch,
+  100.0*w/cw,100.0*h/ch)
+}
+#[cfg(test)]
+mod shop_source_panel_tests{
+ use super::*;
+ #[test]fn centered_shop_items_panel_keeps_source_extent_and_offset(){
+  let (x,y,w,h)=shop_items_source_rect();
+  assert!((w*27.3-850.).abs()<0.001);
+  assert!((h*15.36-1100.).abs()<0.001);
+  assert!(((x+w/2.)*27.3-1363.).abs()<0.001);
+  assert!(((y+h/2.)*15.36-726.6).abs()<0.001);
+  assert!(x>=0.&&y>=0.&&x+w<=100.&&y+h<=100.-235./1536.*100.);
+ }
+}
+'''
+# Expose the retained implementation, not a guessed sprite assignment.
+# This compact diagnostic includes actual list navigation/state/icon bindings.
+list_markers=("scroll","arrow","owned","equipped","item_icon","let lr","let list_","Act::Select")
+list_lines=[{"line":i,"source":line.strip()[:1200]} for i,line in enumerate(s.splitlines(),1)
+            if any(marker.lower() in line.lower() for marker in list_markers)]
+report["shop_list_source_excerpt"]=list_lines[:60]
+print("RF_SHOP_LIST_SOURCE",json.dumps(list_lines[:60],ensure_ascii=False))
+report["shop_items_source_geometry"]={"canvas":[2730,1536],"size":[850,1100],
+ "anchored_position":[-2,41.4],"anchor_policy":"centered native port; Unity dynamic panel animation not recovered"}
 write(p,s)
 report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":585,"category_band_width":"full usable viewport","action_button_top_px":143,"action_button_height_px":50,"action_button_gap_px":14,"source_canvas":[2730,1536],"limitations":"Approximate screenshot measurements; source sprites unchanged; device comparison pending."}
 report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
+report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
 report["changes"].append("Equipment: original reference canvas and panel dimensions, no invented yellow cell background or duplicate name, original star and scroll sprites, separate actions and detail panel, six category graphics if retained.")
 report["changes"].append("Forge: original recipe scroll and separate properties/item panels; existing recipe costs and effects unchanged.")
 report["unresolved"] += ["Original Unity runtime animator and dynamic open state not fully recovered; native placement uses original panel sizes and reference screenshots.","Native service controllers, payment, and exact forge recipe selector/stat bar are not ported in this overlay.","No on-device pixel comparison yet."]
