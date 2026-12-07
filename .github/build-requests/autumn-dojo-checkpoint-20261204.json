@@ -1,12 +1,12 @@
 {
-  "purpose": "Android APK: five-tick melee tail, rapid horizontal repeats and buffered backward roll/flip with preserved matching taps",
+  "purpose": "Android APK: eleven-tick (183.3 ms) melee tail, rapid horizontal repeats and buffered backward roll/flip",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "dash-five-tick-rapid-back-roll-20261207",
+  "request": "dash-eleven-tick-183ms-20261207",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "63ab4aa32c08cccab5bb49dc37b3d25a2996bff0"
+  "requested_source_commit": "5274522c685651a526e8e2fe53edf0e83b0bc3b8"
 }
