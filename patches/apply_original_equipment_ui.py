@@ -128,6 +128,49 @@ menu_source,n=re.subn(r"(\bToggleMenu\s*,)",r"\1 ForgeRecipe(bool),",menu_source
 if n!=1: raise RuntimeError(f"Expected one ToggleMenu enum variant, found {n}")
 menu_source=replace(menu_source,"Act::ToggleMenu=>{s.menu_open=!s.menu_open;}","Act::ForgeRecipe(medium)=>{if s.screen==Screen::Forge{s.forge_medium_recipe=medium;s.dirty=true;}},Act::ToggleMenu=>{s.menu_open=!s.menu_open;}")
 write(menu_path,menu_source)
+# Shop-only framing. The independent preview camera and original animation
+# sampler already exist in the source package; do not modify Home/Fight.
+preview_path="src/menu_preview.rs"
+preview_source=source(preview_path)
+preview_source=replace(preview_source,'fn fitting(lib:&Library,selection:Selection)->Option<Fitting>{',r'''// Compatibility framing derived from the reference shop silhouette.
+// Stable body bounds exclude weapon reach and the one-shot trial.
+fn shop_stance_fit(lo:Vec2,hi:Vec2)->Option<Transform>{
+ if !lo.is_finite()||!hi.is_finite()||hi.y-lo.y<=0.{return None;}
+ let scale=(420./(hi.y-lo.y)).min(1.5);
+ let center=(lo.x+hi.x)*0.5;
+ Some(Transform::from_xyz(-center*scale,-248.-lo.y*scale,0.).with_scale(Vec3::splat(scale)))
+}
+fn fitting(lib:&Library,selection:Selection)->Option<Fitting>{''')
+preview_source=replace(preview_source,' Some(Fitting{selection,actor,idle,idle_window,loop_idle,attack,fit})',r''' let fit=if selection.screen==Screen::Shop{
+  let mut lo=Vec2::splat(f32::INFINITY);let mut hi=Vec2::splat(f32::NEG_INFINITY);
+  let mut body=Vec::new();
+  for f in &idle_clip.frames[idle_window.first..idle_window.end]{
+   body.clear();
+   if equipment::body_visible(&actor){equipment::body_model(&actor).append(f,&mut body);}
+   if equipment::head_visible(&actor){equipment::head_model(&actor).append(f,&mut body);}
+   for p in &body{let p=Vec2::new(p[0],p[1]);lo=lo.min(p);hi=hi.max(p);}
+  }
+  shop_stance_fit(lo,hi).unwrap_or(fit)
+ }else{fit};
+ Some(Fitting{selection,actor,idle,idle_window,loop_idle,attack,fit})''')
+preview_source+=r'''
+#[cfg(test)]mod shop_stance_fit_tests{
+ use super::*;
+ #[test]fn shop_fit_anchors_feet_and_centers_body(){
+  for (lo,hi) in [(Vec2::new(-100.,-200.),Vec2::new(100.,200.)),(Vec2::new(40.,-100.),Vec2::new(240.,300.))]{
+   let t=shop_stance_fit(lo,hi).unwrap();
+   let foot=t.transform_point(Vec3::new(lo.x,lo.y,0.));
+   let head=t.transform_point(Vec3::new(hi.x,hi.y,0.));
+   assert!((foot.y+248.).abs()<0.001);
+   assert!((head.y-foot.y-420.).abs()<0.001);
+   assert!((foot.x+head.x).abs()<0.001);
+  }
+  assert!(shop_stance_fit(Vec2::ZERO,Vec2::ZERO).is_none());
+  assert!(shop_stance_fit(Vec2::splat(f32::NAN),Vec2::ONE).is_none());
+ }
+}
+'''
+write(preview_path,preview_source)
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
 '''let screen_root=root;
@@ -155,6 +198,11 @@ s=replace(s,'text(c,lvl,format!("Lv {}",val(&it.attrs,"Level")),12.,ink());',
 a=s.index(' let left=8.;let pw=')
 b=s.index(' if let Some(i)=selected',a)
 s=s[:a]+''' let left=7.;let pw=normal_x-left-1.;if !is_forge{preview(c,root,pv,left,46.,pw,38.);}
+ // Keep the source silhouette visible; allow the existing finite trial
+ // by tapping it instead of adding a non-reference text button.
+ if s.screen==Screen::Shop&&selected.is_some(){
+  let trial=c.spawn((Button,OriginalIcon,Act::TryItem,rect(left,46.,pw,38.),BackgroundColor(Color::NONE))).id();attach(c,root,trial);
+ }
  let [detail_w,detail_h]=dimensions("info");
  let detail_x=if is_forge{list_x-detail_w}else{list_x+list_w};
  let detail_y=(100.-cat_h-detail_h)/2.+5.;
@@ -472,6 +520,8 @@ write(p,s)
 report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":585,"category_band_width":"full usable viewport","action_button_top_px":143,"action_button_height_px":50,"action_button_gap_px":14,"source_canvas":[2730,1536],"limitations":"Approximate screenshot measurements; source sprites unchanged; device comparison pending."}
 report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
+report["changes"].append("Shop preview: body-only idle framing, fixed feet anchor, existing finite trial action on silhouette tap. Home, Inventory and Fight framing unchanged.")
+report["unresolved"].append("Shop preview framing and tap-to-trial are compatibility choices; original shop camera, exact trial trigger and clipping of very long weapon animations require device verification.")
 report["changes"].append("Equipment: original reference canvas and panel dimensions, no invented yellow cell background or duplicate name, original star and scroll sprites, separate actions and detail panel, six category graphics if retained.")
 report["forge_reference"]={"screenshot_pixels":[1536,691],"recipe_visible_bounds":[325,123,296,408],"properties_visible_bounds":[615,132,250,389],"item_scroll_visible_bounds":[849,79,380,496],"placement":"estimated from screenshots, centered 2730:1536 canvas; not recovered Animator curves"}
 report["forge_resource_strip"]={"art":forge_strip_art,"rect_percent":[27.5,0,28.8,10.6],"balances":"existing profile values, unchanged","icons":["MiscSprites.forge_green","MiscSprites.forge_red","MiscSprites.forge_purple"],"back":"existing Shop navigation action and original dark button skin"}
