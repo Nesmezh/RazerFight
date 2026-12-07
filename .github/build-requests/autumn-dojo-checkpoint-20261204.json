@@ -1,12 +1,12 @@
 {
-  "purpose": "Android APK: actual dash attack entry acknowledgement and raw touch sequence regression",
+  "purpose": "Android APK: fix generated source test cleanup anchor; preserve actual animation acknowledgement",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "dash-actual-animation-ack-20261207",
+  "request": "dash-actual-animation-ack-anchor-fix-20261207",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "03961cf18539586f60c47eef03342312ed74d65e"
+  "requested_source_commit": "50e0506a113b389e4254600f5f965ccd0cd22142"
 }
