@@ -13229,12 +13229,12 @@ def direction_turn_runtime(out):
  s=rep(s,"a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;","physics::finish_source_direction(a);a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;")
  out["src/core.rs"]=s
  s=out["src/combat_timing.rs"]
- s=rep(s,"fn source_base_window(a:&Actor,lib:&Library)->Option<Window>{","fn source_base_window(a:&Actor,lib:&Library)->Option<Window>{\n if let Some((name,clip))=crate::physics::active_direction_entry(a){let len=lib.db.clips.get(clip)?.frames.len();return native_window(spec_for(name,clip)?,name,clip,len);}")
+ s=rep(s,"fn source_base_window(a:&Actor,lib:&Library)->Option<Window>{","fn source_base_window(a:&Actor,lib:&Library)->Option<Window>{\n if let Some((name,clip))=crate::physics::active_direction_entry(a){let len=lib.db.clips.get(clip)?.frames.len();return Window::from_spec(spec_for(name,clip)?,len);}")
  out["src/combat_timing.rs"]=s
  s=out["src/physics.rs"]
  s=rep(s,"pub struct MotionState{","pub struct MotionState{direction_pending:Option<(&'static str,&'static str)>,direction_entry:Option<(&'static str,&'static str)>,")
  s=rep(s,"pub fn source_move(a:&Actor)->Option<&'static str>{","pub fn source_move(a:&Actor)->Option<&'static str>{if let Some((name,_))=active_direction_entry(a){return Some(name);}")
- s=rep(s,"fn motion(a:&Actor)->Option<&'static Motion>{let db=data();","fn motion(a:&Actor)->Option<&'static Motion>{let db=data();if let Some((name,_))=active_direction_entry(a){return db.moves.get(name);}")
+ s=rep(s,"fn motion(a:&Actor)->Option<&'static Motion>{","fn motion(a:&Actor)->Option<&'static Motion>{if let Some((name,_))=active_direction_entry(a){return data().moves.get(name);}")
  s=rep(s,"pub fn advance(a:&mut Actor,first_half:bool,lib:&Library){","pub fn advance(a:&mut Actor,first_half:bool,lib:&Library){\n if a.anim.action!=Move::Idle||a.reaction.is_some()||a.motion.ragdoll.is_some(){finish_source_direction(a);}")
  s+=r'''
 /// Original SetDirectionTransition rows have priority 2 during Fight.
@@ -13292,7 +13292,7 @@ pub(crate) fn dispatch_source_direction(a:&mut Actor,desired:Move,lib:&Library){
  let Some(entry)=a.motion.direction_pending.take()else{return};
  let old_entry=a.motion.direction_entry;
  let old_anim=a.anim.clone();
- a.motion.direction_entry=Some(entry);a.anim=crate::animation::Animator::default();
+ a.motion.direction_entry=Some(entry);a.anim.set(Move::Idle);a.anim.tick=0;
  if let Some(w)=crate::combat_timing::window(a,lib){
   a.anim.begin_source(w);
   // A new exact native cursor must start from the physical pose, not
