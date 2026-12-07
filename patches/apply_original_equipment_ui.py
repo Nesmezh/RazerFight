@@ -527,7 +527,7 @@ preview_source+=r'''
 }
 '''
 # Prefer the 75-node Itu geometry for authored extended preview poses.
-preview_source=replace(preview_source,'if let Some(w)=equipment::weapon_model(a){w.append(f,out);}',r'''if let Some(w)=preview_weapon_model(a,f){w.append(f,out);}''')
+preview_source=replace(preview_source,'if let Some(w)=equipment::weapon_model(a){w.append(f,out);}',r'''if a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&f.points.len()==75&&shop_itu_geometry().is_some(){if let Some(w)=preview_weapon_model(a,f){w.append(f,out);}}else{if let Some(w)=equipment::weapon_model(a){w.append(f,out);}}''')
 preview_source=replace(preview_source,'fn geometry(a:&Actor,f:&Frame,out:&mut Vec<[f32;3]>){',r'''
 fn shop_itu_geometry()->Option<&'static equipment::Geometry>{
  static DB:OnceLock<Option<equipment::Geometry>>=OnceLock::new();
