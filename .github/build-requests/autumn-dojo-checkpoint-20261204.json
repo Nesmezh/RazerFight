@@ -1,12 +1,12 @@
 {
-  "purpose": "Full Android ARM64 test APK: retry real dash attack on next eligible tick, preserve rapid presses and prioritize strike over post-dash step",
+  "purpose": "Full Android ARM64 test APK: direct resolved attack clock at completed dash handoff and same-direction rapid tap regression",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "horizontal-dash-retry-rapid-press-20261207",
-  "requested_source_commit": "5b802f9df4ad87ccc55fadfbd6dbb540017d7932",
+  "request": "horizontal-dash-direct-completed-handoff-20261207",
+  "requested_source_commit": "9c40e5ebd6f7f9b62d0858cdd969bd92db598809",
   "dojo_leaves_enabled": false
 }
