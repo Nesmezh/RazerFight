@@ -613,6 +613,99 @@ def import_shop_weapon_rigs():
     print("RF_SHOP_RIGS",json.dumps(result,ensure_ascii=True))
 import_shop_weapon_rigs()
 
+# Try an exact, preview-only recovery of partial source models. A reordered
+# macro graph is accepted only if it preserves every previously decoded
+# figure and edge and restores the entire authored figure count.
+def recover_shop_partial_geometry():
+    import math,sys
+    from collections import Counter
+    import xml.etree.ElementTree as ET
+    items=load("assets/equipment/items.json")
+    original=load("assets/equipment/geometry.json")
+    directory=R/"source_data/equipment"
+    skeleton=ET.parse(directory/"mdl_skeleton.xml").getroot()
+    base_nodes=list(skeleton.find("Nodes"))
+    assert len(base_nodes)==67
+    overrides={};audit={}
+    def vertex(g,i):
+        return tuple(sorted((int(j),round(float(w),9)) for j,w in g["vertices"][i] if w!=0))
+    def signatures(g):
+        return (Counter(tuple(vertex(g,i) for i in t) for t in g["triangles"]),
+                Counter((vertex(g,c[0]),vertex(g,c[1]),tuple(c[2:])) for c in g["capsules"]),
+                {name:tuple(vertex(g,i) for i in e) for name,e in g["edges"].items()})
+    def compatible(g,old,target):
+        if not isinstance(g,dict) or g.get("total")!=target:return False
+        if len(g["triangles"])+len(g["capsules"])!=target:return False
+        if any(not (0<=j<67 and math.isfinite(w)) for v in g["vertices"] for j,w in v):return False
+        a,b,c=signatures(old);x,y,z=signatures(g)
+        return not (a-x or b-y) and all(z.get(k)==v for k,v in c.items())
+    sys.path.insert(0,str(R/"tools"))
+    try:
+        from import_equipment import geometry as convert
+        for key in ("WEAPON_KNUCKLES","MAGIC_MINE"):
+            item=items.get(key,{})
+            model=item.get("model")
+            row={"item":item,"model":model,"recovered":False}
+            audit[key]=row
+            candidates=sorted(p.name for p in directory.glob("*.xml") if ("knuck" if key=="WEAPON_KNUCKLES" else "mine") in p.stem.lower())
+            row["source_candidates"]=candidates
+            if not model or not (directory/(model+".xml")).is_file():
+                row["reason"]="no exact bound model XML in equipment source; separate rig requires verification"
+                continue
+            p=directory/(model+".xml")
+            root=ET.parse(p).getroot()
+            row["sha256"]=sha(p.read_bytes())
+            container=root.find("Nodes")
+            nodes=list(container) if container is not None else []
+            row["node_types"]=dict(Counter(n.get("Type","") for n in nodes))
+            row["sections"]=[{"tag":n.tag,"children":len(n),"types":dict(Counter(c.get("Type",c.tag) for c in n))} for n in root]
+            row["macro_nodes"]=[{"name":n.tag,"attrs":n.attrib} for n in nodes if n.get("Type")=="MacroNode"][:32]
+            row["figure_examples"]=[ET.tostring(n,encoding="unicode")[:800] for n in list(root.find("Figures") or [])[:6]]
+            old=original.get(model)
+            if key!="WEAPON_KNUCKLES" or old is None:
+                row["reason"]="special model requires source node order and pose; not a humanoid attachment"
+                continue
+            target=int(item.get("total_figures",0))
+            try:
+                baseline=convert(p.read_bytes(),copy.deepcopy(skeleton))
+                if not isinstance(baseline,dict) or signatures(baseline)!=signatures(old):
+                    row["reason"]="converter does not reproduce packaged source geometry"
+                    continue
+                macros={n.tag:n for n in nodes if n.get("Type")=="MacroNode"}
+                if len(macros)!=sum(n.get("Type")=="MacroNode" for n in nodes):continue
+                pending=list(macros);ordered=[]
+                while pending:
+                    ready=[name for name in pending if not any(v in pending for k,v in macros[name].attrib.items() if k.startswith("ChildNode"))]
+                    if not ready:break
+                    ordered.extend(ready);pending=[n for n in pending if n not in ready]
+                row["macro_dependency_cycle"]=pending
+                if pending or not ordered:
+                    row["reason"]="no acyclic source macro ordering available";continue
+                order_iter=iter(ordered)
+                layouts=[
+                    [macros[next(order_iter)] if n.get("Type")=="MacroNode" else n for n in nodes],
+                    [n for n in nodes if n.get("Type")=="Node"]+[macros[n] for n in ordered]+[n for n in nodes if n.get("Type") not in ("Node","MacroNode")],
+                ]
+                row["attempts"]=[]
+                for layout in layouts:
+                    candidate=copy.deepcopy(root);c=candidate.find("Nodes")
+                    for n in list(c):c.remove(n)
+                    for n in layout:c.append(copy.deepcopy(n))
+                    g=convert(ET.tostring(candidate,encoding="utf-8"),copy.deepcopy(skeleton))
+                    count=len(g["triangles"])+len(g["capsules"]) if isinstance(g,dict) else 0
+                    row["attempts"].append(count)
+                    if compatible(g,old,target):
+                        overrides[key]=g;row["recovered"]=True;row["figures"]=count;break
+                if not row["recovered"]:row["reason"]="full source topology not recovered; original partial mesh retained"
+            except (ValueError,TypeError,KeyError,IndexError,AssertionError,AttributeError) as e:
+                row["reason"]="source conversion rejected: "+str(e)
+    finally:sys.path.pop(0)
+    save("assets/data/shop_recovered_geometry.json",overrides)
+    save("assets/data/shop_geometry_recovery_audit.json",audit)
+    report["shop_geometry_recovery"]={k:{"recovered":v["recovered"],"reason":v.get("reason"),"figures":v.get("figures")} for k,v in audit.items()}
+    print("RF_SHOP_GEOMETRY_RECOVERY",json.dumps(audit,ensure_ascii=True))
+recover_shop_partial_geometry()
+
 # Shop-only framing. The independent preview camera and original animation
 # sampler already exist in the source package; do not modify Home/Fight.
 preview_path="src/menu_preview.rs"
@@ -1195,11 +1288,13 @@ fn shop_child_draws(server:&AssetServer,spec:&ShopEntrySpec,elapsed:f32,fps:f32,
  let mut out=Vec::new();
  for child in &spec.children{
   let t=elapsed*fps-child.birth as f32;
-  if t<0.||t>=shop_child_visible_frames(child,fit) as f32{continue;}
-  let Some(frame)=shop_child_frame(child,elapsed,fps)else{continue;};
+  if !t.is_finite()||t<0.{continue;}
+  let visible=t<shop_child_visible_frames(child,fit) as f32;
+  let frame=if visible{shop_child_frame(child,elapsed,fps)}else{None};
   for v in &child.visuals{
+   if v.birth>=shop_child_visible_frames(child,fit)||(!visible&&(v.follow||v.looped)){continue;}
    let age=(t-v.birth as f32)/fps;if age<0.{continue;}
-   let root=if v.follow{frame.points.get(v.root).copied()}else{child.points.get(v.birth).and_then(|p|p.get(v.root)).copied()};
+   let root=if v.follow{frame.as_ref().and_then(|f|f.points.get(v.root)).copied()}else{child.points.get(v.birth).and_then(|p|p.get(v.root)).copied()};
    let Some(root)=root else{continue;};
    out.extend(crate::vfx::shop_effect_draw(server,&v.sequence,age,Vec2::from_array(root)+Vec2::from_array(v.shift),fit,v.scale,v.rate,v.looped,v.background,0.));
   }
@@ -1233,7 +1328,13 @@ fn shop_preview_shake(spec:&ShopEntrySpec,seconds:f32,fps:f32,scale:f32)->Vec2{
 fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){''')
 preview_source=replace(preview_source,'spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max)',r'''
  let effect_end=spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max);
- let child_end=spec.children.iter().map(|c|(c.birth+fit.map(|f|shop_child_visible_frames(c,f)).unwrap_or(c.points.len())) as f32/clip.fps).fold(effect_end,f32::max);
+ let child_end=spec.children.iter().map(|c|{
+  let visible=fit.map(|f|shop_child_visible_frames(c,f)).unwrap_or(c.points.len());
+  let end=(c.birth+visible) as f32/clip.fps;
+  c.visuals.iter().filter(|v|!v.follow&&!v.looped&&v.birth<visible)
+   .map(|v|(c.birth+v.birth) as f32/clip.fps+crate::vfx::shop_effect_seconds(&v.sequence,v.rate))
+   .filter(|t|t.is_finite()).fold(end,f32::max)
+ }).fold(effect_end,f32::max);
  spec.shakes.iter().map(|s|s.birth as f32/clip.fps+s.duration as f32/60.).fold(child_end,f32::max)''')
 preview_source=replace(preview_source,' if verts.is_empty(){verts=vec![[0.,0.,0.];3];}',r'''
  if is_try{
@@ -1435,6 +1536,44 @@ preview_source+=r'''
   assert!(end.is_finite()&&end>=w.duration(clip));
   assert_eq!(shop_preview_shake(lynx,end+1.,clip.fps,1.),Vec2::ZERO);
   assert!(entries["trial:FireBatons"].effects.iter().any(|e|e.sequence=="mgc_effect_fire_tonfa_flamethrower"));
+ }
+}
+'''
+# Use a recovered mesh only on the independent shop preview. The combat
+# equipment database and Home/Inventory renderer remain unchanged.
+preview_source=replace(preview_source,'fn shop_itu_geometry()->Option<&\'static equipment::Geometry>{',r'''
+fn shop_recovered_geometry()->&'static BTreeMap<String,equipment::Geometry>{
+ static DB:OnceLock<BTreeMap<String,equipment::Geometry>>=OnceLock::new();
+ DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_recovered_geometry.json")).expect("verified shop geometry"))
+}
+fn shop_itu_geometry()->Option<&'static equipment::Geometry>{''')
+preview_source=replace(preview_source,' let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);',r'''
+ let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);
+ if fit.selection.screen==Screen::Shop&&frame.points.len()>=67{
+  if let Some(model)=shop_recovered_geometry().get(&fit.actor.weapon_id){
+   verts.clear();
+   if equipment::body_visible(&fit.actor){equipment::body_model(&fit.actor).append(&frame,&mut verts);}
+   if equipment::head_visible(&fit.actor){equipment::head_model(&fit.actor).append(&frame,&mut verts);}
+   model.append(&frame,&mut verts);
+  }
+ }''')
+preview_source+=r'''
+#[cfg(test)]mod shop_geometry_recovery_tests{
+ use super::*;
+ #[test]fn recovered_mesh_uses_original_pose_and_is_finite(){
+  let recovered=shop_recovered_geometry();
+  assert!(recovered.keys().all(|id|id=="WEAPON_KNUCKLES"));
+  if let Some(model)=recovered.get("WEAPON_KNUCKLES"){
+   let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+   equipment::add_clips(&mut db);
+   let mut a=Actor::new(0.,1.,Weapon::Fists);equipment::equip(&mut a,"WEAPON_KNUCKLES".into(),String::new(),String::new(),String::new());
+   for frame in &db.clips[a.clip()].frames{
+    let mut before=Vec::new();let mut after=Vec::new();
+    equipment::weapon_model(&a).unwrap().append(frame,&mut before);
+    model.append(frame,&mut after);
+    assert!(after.len()>before.len()&&after.iter().flatten().all(|v|v.is_finite()));
+   }
+  }
  }
 }
 '''
