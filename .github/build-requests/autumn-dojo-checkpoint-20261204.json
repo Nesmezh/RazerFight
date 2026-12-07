@@ -1,12 +1,12 @@
 {
-  "purpose": "Android APK: preserve horizontal dash handoff across idle captures and open melee cancel two source frames earlier",
+  "purpose": "Android APK: actual dash attack acknowledgement in bag and combat dispatch; rearm rejected movement presses; updated overlay preflight",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "dash-early-melee-window-20261207",
+  "request": "dash-runtime-ack-preflight-fix-20261207",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "d3fde30736d735d553cb740144b5de605b6c3c50"
+  "requested_source_commit": "594031921f68a27f3f23b6ac9d701da748f79d26"
 }
