@@ -7781,7 +7781,8 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
  let mut action=action;
  let dash_tail=source_dash_attack_ready(a);
  let completed_handoff=physics::discrete_idle_handoff(a)&&!source_movement_state_blocked(a);
- if (dash_tail||completed_handoff)&&!special&&c.native_physical_commands_allowed()&&
+ let post_dash_step=physics::post_dash_step(a)&&!source_movement_state_blocked(a);
+ if (dash_tail||completed_handoff||post_dash_step)&&!special&&c.native_physical_commands_allowed()&&
   c.native_selected_attack_entry.is_none()&&c.native_selected_ordinary_attack.is_none()&&
   c.native_selected_projectile.is_none()&&!c.native_special_tie_blocked&&
   c.native_special_tie_choice.is_none(){
@@ -7844,7 +7845,7 @@ fn shared_practice_attack_binding(c:&Controls,a:&Actor,lib:&Library)->Option<Mov
 /// completed movement handoff, not arbitrary idle or a stale pose.
 fn source_dash_host_attack_entry(c:&Controls,a:&Actor,lib:&Library)->Option<(Move,crate::combat_timing::Window)>{
  let dash=source_dash_attack_ready(a);
- if !dash&&!physics::discrete_idle_handoff(a){return None}
+ if !dash&&!physics::discrete_idle_handoff(a)&&!physics::post_dash_step(a){return None}
  let desired=shared_physical_attack_binding(c,a,lib,dash)?;
  let resolved=resolve_shared_physical_attack(a,desired);
  let mut target=a.clone();target.anim.set(resolved);
@@ -7862,7 +7863,12 @@ fn shared_physical_attack_binding(c:&Controls,a:&Actor,lib:&Library,dash:bool)->
   !matches!(a.facing,1.0|-1.0){return None}
  // Never override a current native animation lock, physical state,
  // simultaneous special or unresolved multi-button conflict.
- if physics::source_live_local_animation(a).is_some_and(|s|s.uninterrupt||s.semi_uninterrupt||s.tags.contains(&"Physical")){return None}
+ let post_dash_step=physics::post_dash_step(a);
+ // The bounded post-dash walk is a host continuation. Allow a genuine
+ // melee edge to replace its step lock; never override a Physical state.
+ // The dash itself and every other action retain their native locks.
+ if physics::source_live_local_animation(a).is_some_and(|s|s.tags.contains(&"Physical")||
+   (!post_dash_step&&(s.uninterrupt||s.semi_uninterrupt))){return None}
  let mut presses=c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12));
  let mut event=&presses.next()?.edge;
  if event.kind!=KeyEventKind::Pressed||!matches!(event.key,9|10){return None}
@@ -7873,7 +7879,7 @@ fn shared_physical_attack_binding(c:&Controls,a:&Actor,lib:&Library,dash:bool)->
  // loses the attack completely. Keep the latest real snapshot, never
  // merge directions or synthesize another key press. Only neutral /
  // horizontal changes in this exact movement handoff are admitted.
- let horizontal_handoff=dash||physics::horizontal_dash_handoff(a);
+ let horizontal_handoff=dash||physics::horizontal_dash_handoff(a)||post_dash_step;
  let horizontal_or_neutral=|e:&crate::original_key_buffer::KeyEvent|{
   let mut dirs=e.snapshot.held.iter().filter(|k|matches!(**k,1..=8));
   dirs.next().is_none_or(|k|matches!(*k,3|7))&&dirs.next().is_none()
@@ -7899,7 +7905,7 @@ fn shared_physical_attack_binding(c:&Controls,a:&Actor,lib:&Library,dash:bool)->
  };
  let desired=if desired==Move::LowKick&&a.weapon.armed(){Move::SourceLowKick}else{desired};
  let resolved=resolve_shared_physical_attack(a,desired);
- if !crate::combat_timing::may_change_free_move(a,resolved){return None}
+ if !post_dash_step&&!crate::combat_timing::may_change_free_move(a,resolved){return None}
  let mut target=a.clone();target.anim.set(resolved);
  if !lib.db.clips.contains_key(target.clip()){return None}
  // Preserve the actor's explicit registration exclusions. Unknown
@@ -8416,9 +8422,10 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
        let extended=physics::presented_itu_nodes(&a,1.).is_some();
        let frame=physics::native_event_index(&a);
        println!("RF_ITU_DASH_LATENCY itu={itu} facing={facing} dash={dash:?} rival={rival} key={key} held={held} offset={offset} before={before:?}/{before_clip} desired={desired:?} started={started} explicit={explicit} clip={clip} frame={frame:?} extended={extended}");
-       // A step with an original lock is a diagnostic case, not grounds
-       // to invent an interrupt. The first free handoff must always start.
-       if offset==0&&(!started||(itu&&key==9&&!clip.starts_with("laido_katana_"))){
+       // The actual user repro continues holding the joystick after
+       // the dash. Every tested offset must start the attack on this
+       // exact simulation tick, not wait for the next walking stride.
+       if !started||(itu&&key==9&&!clip.starts_with("laido_katana_")){
         failures.push(format!("itu={itu} facing={facing} dash={dash:?} rival={rival} key={key} held={held} desired={desired:?} clip={clip}"));
        }
       }
@@ -8426,7 +8433,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     }
    }
   }
-  assert!(failures.is_empty(),"first dash handoff failures: {failures:?}");
+  assert!(failures.is_empty(),"post-dash handoff/step latency failures: {failures:?}");
  }
  #[test]fn itu_horizontal_dash_real_button_burst_with_stick_release(){
   use crate::assets::ClipDb;
@@ -13728,7 +13735,7 @@ def install_dojo_new_home(root):
 def smooth_stance_physics(s):
  # Mark only the turn bridge; ordinary non-idle motion blends retain
  # their original root and loop handling.
- s=rep(s,"pub struct MotionState{","pub struct MotionState{turn_handoff:Option<NativeTurnHandoff>,turn_pair_swap:bool,double_jump_landing_ticks:u8,double_jump_rebind_flex:bool,movement_followup_ticks:u8,")
+ s=rep(s,"pub struct MotionState{","pub struct MotionState{turn_handoff:Option<NativeTurnHandoff>,turn_pair_swap:bool,double_jump_landing_ticks:u8,double_jump_rebind_flex:bool,movement_followup_ticks:u8,post_dash_step_ticks:u8,")
  # Native Regular, paired and physical stand-up paths remain authoritative.
  # The legacy idle handoff used a capped (sometimes zero) destination
  # MidFrames value and restarted whenever the looping idle tick wrapped.
@@ -13746,6 +13753,13 @@ def smooth_stance_physics(s):
   state.movement_followup_ticks=if state.sampled_action.is_some_and(discrete_movement_followup){u8::MAX}else{6};
  }else if !action.free(){state.movement_followup_ticks=0;}
  else if state.movement_followup_ticks!=u8::MAX{state.movement_followup_ticks=state.movement_followup_ticks.saturating_sub(1);}
+ // A new walk stride immediately after a horizontal dash must not
+ // introduce another port movement lock before a real melee press.
+ // This is a bounded host handoff policy, not a recovered XML interval.
+ if action.free()&&state.sampled_action.is_some_and(|m|m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100)){
+  state.post_dash_step_ticks=18;
+ }else if !action.free(){state.post_dash_step_ticks=0;}
+ else{state.post_dash_step_ticks=state.post_dash_step_ticks.saturating_sub(1);}
  // Airborne limb velocities and obsolete cloth pins must not be carried
  // into the grounded stance. Only this authored attack uses this bridge.
  let double_jump_landing=entering_stance&&state.sampled_action==Some(Move::DoubleJumpKick);
@@ -13852,6 +13866,12 @@ pub(crate) fn movement_followup_ready(a:&Actor)->bool{
 pub(crate) fn horizontal_dash_handoff(a:&Actor)->bool{
  discrete_idle_handoff(a)&&a.motion.sampled_action.is_some_and(|m|
   m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100))
+}
+/// Only a freshly entered host walking stride after a real horizontal dash.
+/// Ordinary walking, active dash, attacks, falls and physical recovery are unchanged.
+pub(crate) fn post_dash_step(a:&Actor)->bool{
+ matches!(a.anim.action,Move::Forward|Move::Back)&&a.motion.post_dash_step_ticks>0&&
+ a.motion.sampled_action==Some(a.anim.action)&&a.motion.ragdoll.is_none()
 }
 fn stance_handoff_ticks(_midframes:Option<u32>,previous:Option<Move>)->u32{
  if previous==Some(Move::DoubleJumpKick){2}else{1}
