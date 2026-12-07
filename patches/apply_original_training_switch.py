@@ -7774,18 +7774,26 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
  };
  // A legacy desired attack is not proof of admission: animate()
  // rejects nonfree moves unless it receives an explicit entry.
- // On an unlocked dash tail use the same verified physical binding
- // as free practice, carrying its actual resolved first-frame window.
+ // On an unlocked dash tail OR the completed movement's first idle
+ // handoff, carry the resolved first-frame window directly into the
+ // animator. Do not initialize a separate recovery pose before attack.
  let mut action=action;
- if source_dash_attack_ready(a)&&!special&&c.native_physical_commands_allowed()&&
+ let dash_tail=source_dash_attack_ready(a);
+ let completed_handoff=physics::discrete_idle_handoff(a)&&!source_movement_state_blocked(a);
+ if (dash_tail||completed_handoff)&&!special&&c.native_physical_commands_allowed()&&
   c.native_selected_attack_entry.is_none()&&c.native_selected_ordinary_attack.is_none()&&
   c.native_selected_projectile.is_none()&&!c.native_special_tie_blocked&&
   c.native_special_tie_choice.is_none(){
   if let Some((desired,window))=source_dash_host_attack_entry(c,a,lib){
-   action=desired;
-   c.native_selected_ordinary_attack=Some(desired);
-   c.native_selected_attack_entry=Some((desired,Some(window)));
-   c.native_selected_attack_priority=None;
+   // During the free handoff, do not replace a different attack or a
+   // special action already chosen by the original selector.
+   if dash_tail||matches!(action,Move::Idle|Move::Forward|Move::Back)||
+      action.attack()&&resolve_shared_physical_attack(a,action)==desired{
+    action=desired;
+    c.native_selected_ordinary_attack=Some(desired);
+    c.native_selected_attack_entry=Some((desired,Some(window)));
+    c.native_selected_attack_priority=None;
+   }
   }
  }
  let admitted=action.attack()&&(a.anim.action.free()||
@@ -7819,11 +7827,12 @@ fn shared_practice_attack_binding(c:&Controls,a:&Actor,lib:&Library)->Option<Mov
  shared_physical_attack_binding(c,a,lib,false)
 }
 /// A checked host bridge, not an asserted native XML winner. The full
-/// selector runs first; only an isolated real edge and an exact unlocked
-/// dash pose can reach it. Never replay a held button or override a lock.
+/// selector runs first. Accept the unlocked dash tail or the actual
+/// completed movement handoff, not arbitrary idle or a stale pose.
 fn source_dash_host_attack_entry(c:&Controls,a:&Actor,lib:&Library)->Option<(Move,crate::combat_timing::Window)>{
- if !source_dash_attack_ready(a){return None}
- let desired=shared_physical_attack_binding(c,a,lib,true)?;
+ let dash=source_dash_attack_ready(a);
+ if !dash&&!physics::discrete_idle_handoff(a){return None}
+ let desired=shared_physical_attack_binding(c,a,lib,dash)?;
  let resolved=resolve_shared_physical_attack(a,desired);
  let mut target=a.clone();target.anim.set(resolved);
  if !resolved.attack()||physics::source_move(&target).is_none()||physics::attacks(&target).is_empty(){return None}
@@ -8344,6 +8353,14 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      let desired=player_control_gameplay(&mut c,&a,None,&lib);
      assert!(desired.attack(),"first free tick lost buffered {key} after {dash:?}, facing {facing}");
      assert!(c.native_directional_attack_wait.is_none());
+     // The first pose must be an attack, with no intermediate idle
+     // physics sample. Check the explicit entry on the same captured pose.
+     if physics::discrete_idle_handoff(&a){
+      if let Some((resolved,_))=source_dash_host_attack_entry(&c,&a,&lib){
+       assert_eq!(resolve_shared_physical_attack(&a,desired),resolved);
+       assert!(c.native_selected_attack_entry.as_ref().is_some_and(|(m,_)|*m==desired),"completed movement lost explicit attack entry");
+      }
+     }
      let selected=c.native_selected_ordinary_attack==Some(desired);
      let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
      animate_with_transition_context(&mut a,desired,&lib,None,selected,entry);
