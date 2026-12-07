@@ -4499,7 +4499,7 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
     return Some(state)
    }
   }
-  let (index,first,last)=source_live_regular_bounds(a)?;
+  let (index,first,last)=source_live_regular_bounds(a).or_else(||horizontal_dash_sampled_bounds(a))?;
   crate::original_training_descriptors::source_local_animation_state(name,clip,index,first,last)
  }
  /// The original interval predicates share the consumed Regular cursor.
@@ -4518,6 +4518,32 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
     Some(r.reported_index(r.age))
   })?;
   (first<=index&&index<=last).then_some((index,first,last))
+ }
+ /// Compatibility playback consumes a source pose even without Regular.
+ /// Use only the exact sampled identity of the three ordinary horizontal
+ /// dashes; never invent an unlocked state or extrapolate wall time.
+ fn horizontal_dash_sampled_bounds(a:&Actor)->Option<(i32,i32,i32)>{
+  let name=a.anim.action.horizontal_dash_name()?;
+  if source_move(a)!=Some(name)||a.motion.sampled_source!=Some(name)||
+   a.motion.sampled_action!=Some(a.anim.action)||!state_clip_same(a,a.clip())||
+   a.motion.kinematic.is_none()||a.motion.ragdoll.is_some()||a.reaction.is_some()||
+   a.status.slow!=0||a.status.stun!=0||a.hp<=0.{return None}
+  let clip=source_data_clip(a);
+  let spec=crate::original_regular_transition::spec(name,clip)?;
+  if spec.looped||spec.no_interpolation{return None}
+  let first=i32::try_from(spec.first).ok()?;
+  let last=i32::try_from(if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end}).ok()?;
+  let clock=a.anim.source_clock()?;
+  if clock.age()==0||clock.native_cursor().is_some(){return None}
+  // The actual compatibility sample is stored in zero-based half-frame
+  // ticks. XML intervals use one-based authored pose indices.
+  let index=horizontal_dash_compat_index(a.motion.sample_tick*0.5,first,last)?;
+  Some((index,first,last))
+ }
+ fn horizontal_dash_compat_index(frame:f32,first:i32,last:i32)->Option<i32>{
+  if !frame.is_finite()||frame<0.||first<1||last<first{return None}
+  let index=(frame.floor() as i32).checked_add(1)?;
+  (first<=index&&index<=last).then_some(index)
  }
  /// CurrentAnimation membership does not need a Regular transition
  /// cursor. Reaction clocks sample through the compatibility geometry
@@ -8383,6 +8409,42 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     }
     assert!(completed.is_some(),"dash completion");
     println!("RF_DASH_CANCEL_WINDOW {dash:?} facing={facing} first_ready={first_ready:?} completed={completed:?} relaxed_ticks={relaxed}");
+   }
+  }
+ }
+ #[test]fn horizontal_dash_compatibility_pose_admits_real_attack_before_idle(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   for weapon in [Weapon::Fists,Weapon::Katana]{
+    for dash in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards]{
+     let mut a=Actor::new(0.,facing,weapon);
+     for _ in 0..3{animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);}
+     a.anim.set(dash);a.anim.begin_source(crate::combat_timing::window(&a,&lib).unwrap());
+     assert!(physics::test_dash_compatibility_pose(&a).is_none());
+     let mut observed=0;let mut admitted=false;
+     for _ in 0..180{
+      if a.anim.action!=dash||physics::discrete_movement_end_ready(&a){break}
+      animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+      if a.anim.action!=dash||physics::discrete_movement_end_ready(&a){break}
+      let Some(probe)=physics::test_dash_compatibility_pose(&a)else{continue};
+      let state=physics::source_live_local_animation(&probe).expect("sampled dash must expose XML locks");
+      observed+=1;
+      if state.uninterrupt||state.tags.contains(&"Physical"){assert!(!source_dash_attack_ready(&probe));continue}
+      if !source_dash_attack_ready(&probe){continue}
+      let mut actor=probe;let mut c=Controls::default();
+      let edge=c.stick_history.press_event(9).unwrap();c.native_advanced_events.push(edge);
+      let desired=player_control_gameplay(&mut c,&actor,None,&lib);
+      let selected=c.native_selected_ordinary_attack==Some(desired);
+      let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
+      animate_player_with_movement_ack(&mut c,&mut actor,desired,&lib,None,selected,entry);
+      assert!(actor.anim.action.attack(),"compatibility dash attack must start on this tick: {dash:?} {facing}");
+      admitted=true;break
+     }
+     assert!(observed>0&&admitted,"no active dash handoff: {dash:?} {facing}");
+    }
    }
   }
  }
@@ -14075,15 +14137,30 @@ pub(crate) fn horizontal_dash_early_melee_tail(a:&Actor)->bool{
   a.status.slow!=0||a.status.stun!=0||a.reaction.is_some()||
   a.motion.sampled_action!=Some(a.anim.action)||a.motion.sampled_source!=source_move(a)||
   !state_clip_same(a,a.clip()){return false}
- let Some((index,first,last))=source_live_regular_bounds(a)else{return false};
+ let Some((index,first,last))=source_live_regular_bounds(a).or_else(||horizontal_dash_sampled_bounds(a))else{return false};
  if !horizontal_dash_early_frame(index,first,last){return false}
  source_live_local_animation(a).is_some_and(|s|!s.uninterrupt&&!s.tags.contains(&"Physical"))
+}
+#[cfg(test)]
+pub(crate) fn test_dash_compatibility_pose(a:&Actor)->Option<Actor>{
+ let mut probe=a.clone();
+ probe.motion.native_regular=None;probe.motion.planned_event=None;
+ horizontal_dash_sampled_bounds(&probe)?;
+ Some(probe)
 }
 fn horizontal_dash_early_frame(index:i32,first:i32,last:i32)->bool{
  first<=index&&index<=last&&last.saturating_sub(index)<=2&&last>first.saturating_add(2)
 }
 #[cfg(test)]mod early_dash_melee_window_tests{
  use super::*;
+ #[test]fn dash_compatibility_sample_is_one_based_and_never_clamped(){
+  assert_eq!(horizontal_dash_compat_index(4.,5,16),Some(5));
+  assert_eq!(horizontal_dash_compat_index(4.99,5,16),Some(5));
+  assert_eq!(horizontal_dash_compat_index(15.,5,16),Some(16));
+  assert_eq!(horizontal_dash_compat_index(3.99,5,16),None);
+  assert_eq!(horizontal_dash_compat_index(16.,5,16),None);
+  assert_eq!(horizontal_dash_compat_index(f32::NAN,5,16),None);
+ }
  #[test]fn opens_only_final_two_source_frames(){
   assert!(!horizontal_dash_early_frame(13,5,16));
   for index in 14..=16{assert!(horizontal_dash_early_frame(index,5,16));}
