@@ -4648,6 +4648,8 @@ def wall_intervals_core(s):
  r'''}else if let Some((_,entry))=selected_entry.filter(|(action,_)|ordinary_selected&&*action==desired){
   // The selector owns the exact entry; never evaluate XML or shift the cursor again.
   source_start_armed_entry(a,desired,entry);
+  }else if !ordinary_selected&&desired.horizontal_dash_name().is_some()&&horizontal_dash_allowed(a,desired,lib){
+  a.anim.set(desired);
  }else if !ordinary_selected&&(a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||source_other_advanced_interruptible(a,desired))&&crate::combat_timing::may_change_free_move(a,desired){
   a.anim.set(desired);
  }''')
@@ -7900,7 +7902,14 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
 /// This does not bypass native hard locks or synthesize new key history.
 fn animate_player_with_movement_ack(c:&mut Controls,a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool,entry:Option<(Move,Option<crate::combat_timing::Window>)>){
  let before=a.anim.action;let before_tick=a.anim.tick;
- animate_with_transition_context(a,desired,lib,enemy_reaction,ordinary_selected,entry);
+ // Native selection may produce an explicit weapon entry before the
+ // host visual tail. Keep the real press queued instead of cutting the dash.
+ let too_early=before.horizontal_dash_name().is_some()&&desired.attack()&&!source_dash_attack_ready(a);
+ if too_early{
+  animate_with_transition_context(a,Move::Idle,lib,enemy_reaction,false,None);
+ }else{
+  animate_with_transition_context(a,desired,lib,enemy_reaction,ordinary_selected,entry);
+ }
  acknowledge_movement_attack(c,a,before,before_tick);
 }
 fn acknowledge_movement_attack(c:&mut Controls,a:&Actor,before:Move,before_tick:u32){
@@ -8050,7 +8059,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  }
  // Do not retain a dash across combat input, a facing change or a hard lock.
  if pending.0||pending.1||c.punch||c.kick||c.grab||c.magic||c.ranged||c.double||c.super_attack||c.native_advanced_events.has_combat_press()||
-  source_movement_state_blocked(a)||!a.anim.action.free()||c.native_dash_retry.is_some_and(|(_,facing,_)|facing!=a.facing){
+  source_movement_state_blocked(a)||(!a.anim.action.free()&&a.anim.action.horizontal_dash_name().is_none())||c.native_dash_retry.is_some_and(|(_,facing,_)|facing!=a.facing){
   c.native_dash_retry=None;
  }
  let cancel_double=pending.0||pending.1||c.grab||c.magic||c.ranged||c.super_attack||
@@ -8216,20 +8225,21 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  if desired==Move::Jump&&((c.joystick_touch.is_some()||c.stick_history.is_pressed(1))&&c.roll_tap!=Some(Move::Jump)){
   return Move::Idle
  }
- // Preserve a recognized double Tap across a temporarily locked stride.
- // No synthetic press and no extension of the native Tap recognition window.
+ // Keep one latest recognized physical double Tap during an active
+ // dash. No synthetic presses and no change to the native two-tap window.
+ // A buffered repeat is admitted on the first free simulation tick.
  let fresh=desired.horizontal_dash_name().is_some();
  if !fresh&&!matches!(desired,Move::Idle|Move::Forward|Move::Back){
   c.native_dash_retry=None;return desired
  }
  let request=if fresh{
-  Some((desired,a.facing,crate::original_key_buffer::SEQUENCE_RESET as u8))
+  Some((desired,a.facing,120u8))
  }else{c.native_dash_retry.take()};
  if let Some((dash,facing,left))=request{
   c.native_dash_retry=None;
-  if facing==a.facing&&horizontal_dash_eligible(a,dash,lib){
+  if facing==a.facing&&!source_movement_state_blocked(a){
    if horizontal_dash_allowed(a,dash,lib){return dash}
-   if matches!(a.anim.action,Move::Forward|Move::Back)&&left>1{
+   if a.anim.action.horizontal_dash_name().is_some()&&left>1{
     c.native_dash_retry=Some((dash,facing,left-1));
    }
   }
@@ -8295,6 +8305,7 @@ fn source_horizontal_followup(action:Move)->bool{
 /// A real selected strike can enter only after the original local locks.
 fn source_dash_attack_ready(a:&Actor)->bool{
  source_horizontal_followup(a.anim.action)&&!source_movement_state_blocked(a)&&
+ (a.anim.action.horizontal_dash_name().is_none()||physics::horizontal_dash_melee_finish_window(a))&&
  physics::source_live_local_animation(a).is_some_and(|s|!s.uninterrupt&&!s.tags.contains(&"Physical")&&
   (!s.semi_uninterrupt||physics::horizontal_dash_early_melee_tail(a)))
 }
@@ -8323,7 +8334,9 @@ fn source_wall_action(a:&Actor,lib:&Library,gesture:crate::original_wall_moves::
  Some(action)
 }
 fn horizontal_dash_allowed(a:&Actor,desired:Move,lib:&Library)->bool{
- horizontal_dash_eligible(a,desired,lib)&&crate::combat_timing::may_change_free_move(a,desired)
+ // A fresh recognized dash replaces the ordinary host walking stride
+ // immediately; its actual double Tap and wall-distance gate are intact.
+ horizontal_dash_eligible(a,desired,lib)
 }
 fn horizontal_dash_eligible(a:&Actor,desired:Move,lib:&Library)->bool{
  if !a.anim.action.free()||source_movement_state_blocked(a)||
@@ -8402,12 +8415,13 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
       assert!(!state.uninterrupt&&!state.tags.contains(&"Physical"));
       let mut blocked=a.clone();blocked.status.stun=1;
       assert!(!source_dash_attack_ready(&blocked));
-      if state.semi_uninterrupt{relaxed+=1;assert!(source_dash_attack_ready(&a));}
+      if state.semi_uninterrupt&&physics::horizontal_dash_melee_finish_window(&a){relaxed+=1;assert!(source_dash_attack_ready(&a));}
      }
      // No input: the original motion and its duration remain untouched.
      animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
     }
     assert!(completed.is_some(),"dash completion");
+    if let Some(first)=first_ready{assert!(completed.unwrap()-first<=3,"attack cut the dash too early");}
     println!("RF_DASH_CANCEL_WINDOW {dash:?} facing={facing} first_ready={first_ready:?} completed={completed:?} relaxed_ticks={relaxed}");
    }
   }
@@ -8530,6 +8544,48 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      assert!(c.native_roll_followup.is_none(),"only actual animation entry acknowledges the press");
      if key==9{assert!(a.clip().starts_with("laido_katana_"));}
     }
+   }
+  }
+ }
+ #[test]fn repeated_raw_horizontal_dash_is_buffered_until_first_free_tick(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   for forward in [true,false]{
+    let mut a=Actor::new(if forward{-120.*facing}else{120.*facing},facing,Weapon::Fists);
+    let mut c=Controls::default();let right=(facing>0.)==forward;
+    let dash=if forward{Move::DoubleStepForward}else{Move::BackHandflip};
+    for _ in 0..3{animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);}
+    let tick=|c:&mut Controls,a:&mut Actor|{
+     finish_discrete_movement_before_input(a,&lib);
+     let desired=player_control_gameplay(c,a,None,&lib);
+     let selected=c.native_selected_ordinary_attack==Some(desired);
+     let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
+     animate_player_with_movement_ack(c,a,desired,&lib,None,selected,entry);
+     physics::prepare_event_step(a,&lib);physics::advance(a,true,&lib);physics::capture(a,&lib);
+     c.roll_tap = None;c.wall_tap=None;c.native_stick_gesture=None;c.native_directional_attack=None;
+     c.native_advanced_events.clear();c.native_physical_batch.clear();c.native_advanced_candidates.clear();c.native_weapon_priority_candidates.clear();let _=c.stick_history.advance();
+    };
+    crate::input::test_raw_horizontal_tap(&mut c,right,None,facing);tick(&mut c,&mut a);
+    crate::input::test_raw_horizontal_tap(&mut c,right,None,facing);tick(&mut c,&mut a);
+    assert_eq!(a.anim.action,dash,"first raw double tap must not wait for walking stride");
+    for _ in 0..5{tick(&mut c,&mut a);}
+    crate::input::test_raw_horizontal_tap(&mut c,right,None,facing);tick(&mut c,&mut a);
+    crate::input::test_raw_horizontal_tap(&mut c,right,None,facing);tick(&mut c,&mut a);
+    assert!(c.native_dash_retry.is_some(),"repeat must survive active dash");
+    for _ in 0..180{
+     if physics::discrete_movement_end_ready(&a){break}
+     tick(&mut c,&mut a);
+    }
+    assert!(physics::discrete_movement_end_ready(&a),"first dash must complete");
+    finish_discrete_movement_before_input(&mut a,&lib);
+    assert_eq!(a.anim.action,Move::Idle);
+    if !horizontal_dash_eligible(&a,dash,&lib){continue} // original back-wall gate
+    tick(&mut c,&mut a);
+    assert_eq!(a.anim.action,dash,"queued repeat must start on first free tick");
+    assert!(c.native_dash_retry.is_none(),"consume one repeat only");
    }
   }
  }
@@ -14127,6 +14183,25 @@ pub(crate) fn horizontal_dash_handoff(a:&Actor)->bool{
  (discrete_idle_handoff(a)&&a.motion.sampled_action.is_some_and(|m|
   m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100)))||
  (a.motion.post_dash_step_ticks>0&&a.motion.sampled_action==Some(Move::Idle)&&state_clip_same(a,a.clip()))
+}
+/// Host feel tuning: only the last three 60 Hz simulation ticks of
+/// an ordinary horizontal dash may hand off directly to a strike.
+/// The XML OPEN interval alone can begin far earlier than the visual
+/// movement ends. Look ahead on a COPY of the real source clock; never
+/// advance the live animation or rely on elapsed wall time.
+pub(crate) fn horizontal_dash_melee_finish_window(a:&Actor)->bool{
+ if a.anim.action.horizontal_dash_name().is_none()||a.motion.sampled_action!=Some(a.anim.action)||
+  a.motion.sampled_source!=source_move(a)||!state_clip_same(a,a.clip())||
+  a.status.slow!=0||a.status.stun!=0||a.motion.ragdoll.is_some()||a.reaction.is_some(){return false}
+ let Some(mut clock)=a.anim.source_clock()else{return false};
+ if clock.age()==0||clock.native_cursor().is_some(){return false}
+ const TAIL_TICKS:u32=3;
+ if a.motion.native_regular.as_ref().is_some_and(|r|r.age==clock.age()&&r.duration().saturating_sub(r.age)<=TAIL_TICKS){return true}
+ for _ in 0..TAIL_TICKS{
+  if clock.done(){return true}
+  clock.advance(true);
+ }
+ clock.done()
 }
 /// Host attack-only tuning: open the final two authored frame indices of
 /// a normal horizontal dash to a real melee press. Never accelerate
