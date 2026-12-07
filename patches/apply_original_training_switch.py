@@ -8321,6 +8321,93 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    }
   }
  }
+ #[test]fn horizontal_dash_itu_real_equipment_followup_latency(){
+  use crate::assets::ClipDb;
+  use crate::inventory::Weapon;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  // The earlier regression used Weapon::Katana without the Itu item ID.
+  // Equip the actual original model, subtype, animation family and weapon nodes.
+  // Compare identical ticks on ordinary Katana and the original Itu item.
+  let mut failures=Vec::new();
+  for itu in [false,true]{
+   for facing in [1.,-1.]{
+    let mut seed=Actor::new(0.,facing,if itu{Weapon::Fists}else{Weapon::Katana});
+    if itu{
+     crate::equipment::equip(&mut seed,"WPN_ITU_IPRAXHIM_MADE".into(),"ARMOR_SENSEI_KENDO".into(),"HEAD_KENJI".into(),"NoRanged".into());
+     assert_eq!(seed.weapon_id,"WPN_ITU_IPRAXHIM_MADE");
+     assert!(seed.weapon.armed());
+     assert!(seed.clip().starts_with("laido_katana_"),"actual Itu idle clip");
+    }
+    seed.source_skeleton_compatible=Some(true);
+    let mut enemy=Actor::new(400.*facing,-facing,Weapon::Fists);
+    enemy.source_skeleton_compatible=Some(true);
+    for actor in [&mut seed,&mut enemy]{
+     for _ in 0..3{
+      animate(actor,Move::Idle,&lib);
+      physics::prepare_event_step(actor,&lib);physics::advance(actor,true,&lib);physics::capture(actor,&lib);
+     }
+    }
+    for dash in [Move::DoubleStepForward,Move::BackHandflip]{
+     let mut moved=seed.clone();moved.anim.set(dash);
+     if let Some(w)=crate::combat_timing::window(&moved,&lib){moved.anim.begin_source(w);}
+     let mut completed=false;
+     for _ in 0..600{
+      if physics::discrete_movement_end_ready(&moved)||moved.anim.action.free(){completed=true;break}
+      animate(&mut moved,Move::Idle,&lib);
+      physics::prepare_event_step(&mut moved,&lib);physics::advance(&mut moved,true,&lib);physics::capture(&mut moved,&lib);
+     }
+     assert!(completed,"dash must finish: itu={itu} facing={facing} {dash:?}");
+     for rival in [false,true]{
+      // Press on last movement tick, first free tick, or after holding the
+      // direction long enough to enter the weapon-specific step animation.
+      for (key,held,offset) in [(9,false,0),(10,false,0),(9,true,0),(10,true,0),(9,true,1),(9,true,3),(10,true,3),(9,true,6)]{
+       let mut a=moved.clone();let mut c=Controls::default();
+       if held{
+        let direction=if facing>0.{3}else{7};
+        if let Some(e)=c.stick_history.press_event(direction){c.native_advanced_events.push(e);}
+        c.joystick_touch=Some(7);c.right=facing>0.;c.left=facing<0.;
+       }
+       for _ in 0..offset{
+        finish_discrete_movement_before_input(&mut a,&lib);
+        let desired=player_control_gameplay(&mut c,&a,rival.then_some(&enemy),&lib);
+        let selected=c.native_selected_ordinary_attack==Some(desired);
+        let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
+        animate_with_transition_context(&mut a,desired,&lib,None,selected,entry);
+        physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+        c.native_advanced_events.clear();c.native_physical_batch.clear();let _=c.stick_history.advance();
+       }
+       let before=a.anim.action;let before_clip=a.clip().to_owned();
+       let edge=c.stick_history.press_event(key).expect("fresh real attack");
+       c.native_advanced_events.push(edge);
+       // Real touch hold is visible to legacy and native dispatch, unlike
+       // the previous tests that only injected a synthetic selector batch.
+       c.punch=key==9;c.kick=key==10;
+       finish_discrete_movement_before_input(&mut a,&lib);
+       let desired=player_control_gameplay(&mut c,&a,rival.then_some(&enemy),&lib);
+       let selected=c.native_selected_ordinary_attack==Some(desired);
+       let entry=c.native_selected_attack_entry.take().filter(|(action,_)|selected&&*action==desired);
+       let explicit=entry.is_some();
+       animate_with_transition_context(&mut a,desired,&lib,None,selected,entry);
+       physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+       let started=a.anim.action.attack();
+       let clip=a.clip().to_owned();
+       let extended=physics::presented_itu_nodes(&a,1.).is_some();
+       let frame=physics::native_event_index(&a);
+       println!("RF_ITU_DASH_LATENCY itu={itu} facing={facing} dash={dash:?} rival={rival} key={key} held={held} offset={offset} before={before:?}/{before_clip} desired={desired:?} started={started} explicit={explicit} clip={clip} frame={frame:?} extended={extended}");
+       // A step with an original lock is a diagnostic case, not grounds
+       // to invent an interrupt. The first free handoff must always start.
+       if offset==0&&(!started||(itu&&key==9&&!clip.starts_with("laido_katana_"))){
+        failures.push(format!("itu={itu} facing={facing} dash={dash:?} rival={rival} key={key} held={held} desired={desired:?} clip={clip}"));
+       }
+      }
+     }
+    }
+   }
+  }
+  assert!(failures.is_empty(),"first dash handoff failures: {failures:?}");
+ }
  #[test]fn horizontal_dash_press_before_completion_is_delivered_on_first_free_tick(){
   use crate::assets::ClipDb;
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
