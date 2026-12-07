@@ -4652,7 +4652,7 @@ def wall_intervals_core(s):
  r'''}else if let Some((_,entry))=selected_entry.filter(|(action,_)|ordinary_selected&&*action==desired){
   // The selector owns the exact entry; never evaluate XML or shift the cursor again.
   source_start_armed_entry(a,desired,entry);
-  }else if !ordinary_selected&&desired.horizontal_dash_name().is_some()&&horizontal_dash_allowed(a,desired,lib){
+  }else if !ordinary_selected&&source_rapid_movement(desired)&&queued_movement_allowed(a,desired,lib){
   a.anim.set(desired);
  }else if !ordinary_selected&&(a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||source_other_advanced_interruptible(a,desired))&&crate::combat_timing::may_change_free_move(a,desired){
   a.anim.set(desired);
@@ -7906,6 +7906,13 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
 /// This does not bypass native hard locks or synthesize new key history.
 fn animate_player_with_movement_ack(c:&mut Controls,a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool,entry:Option<(Move,Option<crate::combat_timing::Window>)>){
  let before=a.anim.action;let before_tick=a.anim.tick;
+ // Restart a real queued movement directly from the permitted dash tail.
+ // No rendered Idle pose, no synthetic gesture, and no skipped hard lock.
+ if !ordinary_selected&&source_rapid_movement(desired)&&!before.free()&&queued_movement_allowed(a,desired,lib){
+  physics::finish_source_direction(a);
+  physics::reset_rapid_movement_entry(a);
+  a.anim.set(Move::Idle);
+ }
  // Native selection may produce an explicit weapon entry before the
  // host visual tail. Keep the real press queued instead of cutting the dash.
  let too_early=before.horizontal_dash_name().is_some()&&desired.attack()&&!source_dash_attack_ready(a);
@@ -8063,7 +8070,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  }
  // Do not retain a dash across combat input, a facing change or a hard lock.
  if pending.0||pending.1||c.punch||c.kick||c.grab||c.magic||c.ranged||c.double||c.super_attack||c.native_advanced_events.has_combat_press()||
-  source_movement_state_blocked(a)||(!a.anim.action.free()&&a.anim.action.horizontal_dash_name().is_none())||c.native_dash_retry.is_some_and(|(_,facing,_)|facing!=a.facing){
+  source_movement_state_blocked(a)||(!a.anim.action.free()&&!source_rapid_movement(a.anim.action))||c.native_dash_retry.is_some_and(|(_,facing,_)|facing!=a.facing){
   c.native_dash_retry=None;
  }
  let cancel_double=pending.0||pending.1||c.grab||c.magic||c.ranged||c.super_attack||
@@ -8229,10 +8236,10 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  if desired==Move::Jump&&((c.joystick_touch.is_some()||c.stick_history.is_pressed(1))&&c.roll_tap!=Some(Move::Jump)){
   return Move::Idle
  }
- // Keep one latest recognized physical double Tap during an active
- // dash. No synthetic presses and no change to the native two-tap window.
- // A buffered repeat is admitted on the first free simulation tick.
- let fresh=desired.horizontal_dash_name().is_some();
+ // Keep the latest recognized horizontal double Tap or backward roll/flip
+ // during active movement. No synthetic press or altered Tap recognition.
+ // Admit at the safe dash tail or first free tick without an Idle pause.
+ let fresh=source_rapid_movement(desired);
  if !fresh&&!matches!(desired,Move::Idle|Move::Forward|Move::Back){
   c.native_dash_retry=None;return desired
  }
@@ -8242,8 +8249,8 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  if let Some((dash,facing,left))=request{
   c.native_dash_retry=None;
   if facing==a.facing&&!source_movement_state_blocked(a){
-   if horizontal_dash_allowed(a,dash,lib){return dash}
-   if a.anim.action.horizontal_dash_name().is_some()&&left>1{
+   if queued_movement_allowed(a,dash,lib){return dash}
+   if source_rapid_movement(a.anim.action)&&left>1{
     c.native_dash_retry=Some((dash,facing,left-1));
    }
   }
@@ -8337,13 +8344,28 @@ fn source_wall_action(a:&Actor,lib:&Library,gesture:crate::original_wall_moves::
  if !lib.db.clips.contains_key(rule.clip.as_str()){return None}
  Some(action)
 }
+fn source_rapid_movement(action:Move)->bool{
+ action.horizontal_dash_name().is_some()||matches!(action,Move::BackRoll|Move::BackFlip)
+}
+fn source_rapid_movement_entry_ready(a:&Actor)->bool{
+ if source_movement_state_blocked(a){return false}
+ if a.anim.action.free(){return true}
+ physics::horizontal_dash_repeat_finish_window(a)&&physics::source_live_local_animation(a)
+  .is_some_and(|s|!s.uninterrupt&&!s.tags.contains(&"Physical")&&(!s.semi_uninterrupt||physics::horizontal_dash_early_melee_tail(a)))
+}
+fn queued_movement_allowed(a:&Actor,desired:Move,lib:&Library)->bool{
+ if desired.horizontal_dash_name().is_some(){return horizontal_dash_allowed(a,desired,lib)}
+ if !matches!(desired,Move::BackRoll|Move::BackFlip)||!source_rapid_movement_entry_ready(a)||!matches!(a.facing,1.0|-1.0){return false}
+ if desired==Move::BackFlip&&a.armor_id=="BODY_GATEKEEPER"{return false}
+ let mut target=a.clone();target.anim.set(desired);
+ lib.db.clips.contains_key(target.clip())
+}
 fn horizontal_dash_allowed(a:&Actor,desired:Move,lib:&Library)->bool{
- // A fresh recognized dash replaces the ordinary host walking stride
- // immediately; its actual double Tap and wall-distance gate are intact.
+ // Keep exact clip and wall distance gates; remove host recovery wait.
  horizontal_dash_eligible(a,desired,lib)
 }
 fn horizontal_dash_eligible(a:&Actor,desired:Move,lib:&Library)->bool{
- if !a.anim.action.free()||source_movement_state_blocked(a)||
+ if !source_rapid_movement_entry_ready(a)||
   !matches!(a.facing,1.0|-1.0){return false}
  // A native gesture must never start a missing or substituted clip.
  let mut target=a.clone();target.anim.set(desired);
@@ -8425,7 +8447,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
     }
     assert!(completed.is_some(),"dash completion");
-    if let Some(first)=first_ready{assert!(completed.unwrap()-first<=3,"attack cut the dash too early");}
+    if let Some(first)=first_ready{assert!(completed.unwrap()-first<=5,"attack cut the dash too early");}
     println!("RF_DASH_CANCEL_WINDOW {dash:?} facing={facing} first_ready={first_ready:?} completed={completed:?} relaxed_ticks={relaxed}");
    }
   }
@@ -8584,17 +8606,22 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
     crate::input::test_raw_horizontal_tap(&mut c,right,None,facing);tick(&mut c,&mut a);
     crate::input::test_raw_horizontal_tap(&mut c,right,None,facing);tick(&mut c,&mut a);
     assert!(c.native_dash_retry.is_some(),"repeat must survive active dash");
+    let mut restarted=false;let mut wall_blocked=false;
     for _ in 0..180{
-     if physics::discrete_movement_end_ready(&a){break}
+     let complete=physics::discrete_movement_end_ready(&a);
+     let early=source_rapid_movement_entry_ready(&a);
+     if complete{
+      finish_discrete_movement_before_input(&mut a,&lib);
+      if !horizontal_dash_eligible(&a,dash,&lib){wall_blocked=true;break}
+     }
+     let before_tick=a.anim.tick;
      tick(&mut c,&mut a);
+     if a.anim.action==dash&&c.native_dash_retry.is_none()&&(complete||a.anim.tick<before_tick){
+      assert!(complete||early,"repeat cut the active movement before its safe tail");
+      restarted=true;break
+     }
     }
-    assert!(physics::discrete_movement_end_ready(&a),"first dash must complete");
-    finish_discrete_movement_before_input(&mut a,&lib);
-    assert_eq!(a.anim.action,Move::Idle);
-    if !horizontal_dash_eligible(&a,dash,&lib){continue} // original back-wall gate
-    tick(&mut c,&mut a);
-    assert_eq!(a.anim.action,dash,"queued repeat must start on first free tick");
-    assert!(c.native_dash_retry.is_none(),"consume one repeat only");
+    assert!(restarted||wall_blocked,"queued repeat must start at safe tail or first free tick");
    }
   }
  }
@@ -14175,6 +14202,11 @@ pub(crate) fn ordinary_attack_end_ready(a:&Actor)->bool{
  native_regular_finished(a)||a.anim.source_clock().is_some_and(|c|c.done())
 }
 pub(crate) fn mark_discrete_followup(a:&mut Actor){a.motion.movement_followup_ticks=u8::MAX;}
+/// Same-identity repeat must initialize a new Regular buffer rather than
+/// inherit the previous movement's prepared frames or queued event.
+pub(crate) fn reset_rapid_movement_entry(a:&mut Actor){
+ a.motion.native_regular=None;a.motion.planned_event=None;
+}
  pub(crate) fn discrete_idle_handoff(a:&Actor)->bool{
  a.anim.action==Move::Idle&&a.motion.movement_followup_ticks==u8::MAX&&a.motion.sampled_action.is_some_and(discrete_movement_followup)
 }
@@ -14193,26 +14225,33 @@ pub(crate) fn horizontal_dash_handoff(a:&Actor)->bool{
   m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100)))||
  (a.motion.post_dash_step_ticks>0&&a.motion.sampled_action==Some(Move::Idle)&&state_clip_same(a,a.clip()))
 }
-/// Host feel tuning: only the last three 60 Hz simulation ticks of
+/// Host feel tuning: only the last five 60 Hz simulation ticks of
 /// an ordinary horizontal dash may hand off directly to a strike.
 /// The XML OPEN interval alone can begin far earlier than the visual
 /// movement ends. Look ahead on a COPY of the real source clock; never
 /// advance the live animation or rely on elapsed wall time.
 pub(crate) fn horizontal_dash_melee_finish_window(a:&Actor)->bool{
+ horizontal_dash_finish_window(a,5)
+}
+/// A repeat can skip only the final two simulation ticks, and only when
+/// the consumed pose independently permits movement.
+pub(crate) fn horizontal_dash_repeat_finish_window(a:&Actor)->bool{
+ horizontal_dash_finish_window(a,2)
+}
+fn horizontal_dash_finish_window(a:&Actor,tail_ticks:u32)->bool{
  if a.anim.action.horizontal_dash_name().is_none()||a.motion.sampled_action!=Some(a.anim.action)||
   a.motion.sampled_source!=source_move(a)||!state_clip_same(a,a.clip())||
   a.status.slow!=0||a.status.stun!=0||a.motion.ragdoll.is_some()||a.reaction.is_some(){return false}
  let Some(mut clock)=a.anim.source_clock()else{return false};
  if clock.age()==0||clock.native_cursor().is_some(){return false}
- const TAIL_TICKS:u32=3;
- if a.motion.native_regular.as_ref().is_some_and(|r|r.age==clock.age()&&r.duration().saturating_sub(r.age)<=TAIL_TICKS){return true}
- for _ in 0..TAIL_TICKS{
+ if a.motion.native_regular.as_ref().is_some_and(|r|r.age==clock.age()&&r.duration().saturating_sub(r.age)<=tail_ticks){return true}
+ for _ in 0..tail_ticks{
   if clock.done(){return true}
   clock.advance(true);
  }
  clock.done()
 }
-/// Host attack-only tuning: open the final two authored frame indices of
+/// Host attack-only tuning: open the final four authored pose indices of
 /// a normal horizontal dash to a real melee press. Never accelerate
 /// the clock, retire an unpressed dash, or relax Physical/Uninterrupt.
 /// The original source interval is still reported unchanged to XML.
@@ -14240,7 +14279,7 @@ pub(crate) fn test_clear_dash_regular(a:&mut Actor){
  a.motion.native_regular=None;a.motion.planned_event=None;
 }
 fn horizontal_dash_early_frame(index:i32,first:i32,last:i32)->bool{
- first<=index&&index<=last&&last.saturating_sub(index)<=2&&last>first.saturating_add(2)
+ first<=index&&index<=last&&last.saturating_sub(index)<=3&&last>first.saturating_add(3)
 }
 #[cfg(test)]mod early_dash_melee_window_tests{
  use super::*;
@@ -14253,9 +14292,9 @@ fn horizontal_dash_early_frame(index:i32,first:i32,last:i32)->bool{
   assert_eq!(horizontal_dash_compat_index(16.01,5,16),None);
   assert_eq!(horizontal_dash_compat_index(f32::NAN,5,16),None);
  }
- #[test]fn opens_only_final_two_source_frames(){
-  assert!(!horizontal_dash_early_frame(13,5,16));
-  for index in 14..=16{assert!(horizontal_dash_early_frame(index,5,16));}
+ #[test]fn opens_only_final_four_source_frames(){
+  assert!(!horizontal_dash_early_frame(12,5,16));
+  for index in 13..=16{assert!(horizontal_dash_early_frame(index,5,16));}
   assert!(!horizontal_dash_early_frame(17,5,16));
   assert!(!horizontal_dash_early_frame(5,5,6));
   assert!(!horizontal_dash_early_frame(4,5,16));
