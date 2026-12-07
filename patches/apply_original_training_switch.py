@@ -8476,7 +8476,7 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
      animate(&mut a,Move::Idle,&lib);physics::prepare_event_step(&mut a,&lib);physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
     }
     assert!(completed.is_some(),"dash completion");
-    if let Some(first)=first_ready{assert!(completed.unwrap()-first<=13,"attack cut the dash too early");}
+    if let Some(first)=first_ready{assert!(completed.unwrap()-first<=physics::configured_dash_attack_ticks(),"attack cut the dash too early");}
     println!("RF_DASH_CANCEL_WINDOW {dash:?} facing={facing} first_ready={first_ready:?} completed={completed:?} relaxed_ticks={relaxed}");
    }
   }
@@ -13016,6 +13016,7 @@ mod original_disciple_runtime_clip_tests{
 def lib(s):
  return rep(s,"        .run();","""        .add_systems(Update, original_dojo::update_training_toggle.after(menu_preview::render_home_bag))
         .add_systems(Update, original_dojo::render_home_projectiles.after(menu_preview::render).before(original_dojo::fit))
+        .add_systems(bevy::prelude::Startup, crate::physics::init_dash_file_settings)
         .run();""")
 def vfx(s):
  s=rep(s,''' let [x,y,r,b]=*s.frames.get(i)?;let rect=Rect::new(x,y,r,b);let wh=rect.size();if wh.min_element()<=0.{return None}
@@ -14254,13 +14255,82 @@ pub(crate) fn horizontal_dash_handoff(a:&Actor)->bool{
   m.horizontal_dash_name().is_some()||matches!(m,Move::WallDashForward50|Move::WallDashForward100)))||
  (a.motion.post_dash_step_ticks>0&&a.motion.sampled_action==Some(Move::Idle)&&state_clip_same(a,a.clip()))
 }
-/// Host feel tuning: only the last thirteen 60 Hz simulation ticks (216.7 ms) of
-/// an ordinary horizontal dash may hand off directly to a strike.
+// File-only dash tuning. A setting is sampled once at startup, never in the 60 Hz hot path.
+const DASH_DEFAULT_MS:u32=220;
+const DASH_MAX_MS:u32=500;
+static DASH_ATTACK_TICKS:std::sync::OnceLock<u32>=std::sync::OnceLock::new();
+fn dash_ms_to_ticks(ms:u32)->u32{(ms.min(DASH_MAX_MS)*60+500)/1000}
+fn dash_file_ms(text:&str)->Option<u32>{
+ let value:serde_json::Value=serde_json::from_str(text).ok()?;
+ let ms=value.get("dash_attack_window_ms")?.as_u64()?;
+ if ms>u64::from(DASH_MAX_MS){return None}
+ Some(ms as u32)
+}
+#[cfg(target_os="android")]
+fn dash_external_settings_path()->Option<std::path::PathBuf>{
+ use jni::{JavaVM,objects::{JObject,JString,JValue}};
+ let context=ndk_context::android_context();
+ if context.vm().is_null()||context.context().is_null(){return None}
+ // Borrow Android's activity reference; never delete the activity's global ref.
+ let vm=unsafe{JavaVM::from_raw(context.vm().cast())}.ok()?;
+ let mut env=vm.attach_current_thread().ok()?;
+ let activity=unsafe{JObject::from_raw(context.context().cast())};
+ let result=env.with_local_frame(16,|env|->jni::errors::Result<Option<std::path::PathBuf>>{
+  let null=JObject::null();
+  let dir=env.call_method(&activity,"getExternalFilesDir","(Ljava/lang/String;)Ljava/io/File;",&[JValue::Object(&null)])?.l()?;
+  if dir.is_null(){return Ok(None)}
+  let path=env.call_method(&dir,"getAbsolutePath","()Ljava/lang/String;",&[])?.l()?;
+  if path.is_null(){return Ok(None)}
+  let path=JString::from(path);
+  let raw=env.get_string(&path)?;
+  let raw:String=raw.into();
+  Ok(Some(std::path::PathBuf::from(raw).join("dash_settings.json")))
+ });
+ if env.exception_check().unwrap_or(false){let _=env.exception_clear();return None}
+ result.ok().flatten()
+}
+#[cfg(target_os="android")]
+fn dash_read_or_create(path:&std::path::Path)->u32{
+ use std::io::Write;
+ match std::fs::read_to_string(path){
+  Ok(text)=>dash_file_ms(&text).unwrap_or(DASH_DEFAULT_MS),
+  Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{
+   if let Ok(mut file)=std::fs::OpenOptions::new().write(true).create_new(true).open(path){
+    let _=writeln!(file,"{}",serde_json::json!({"dash_attack_window_ms":DASH_DEFAULT_MS}));
+   }
+   DASH_DEFAULT_MS
+  }
+  Err(_)=>DASH_DEFAULT_MS
+ }
+}
+pub(crate) fn init_dash_file_settings(){
+ #[cfg(target_os="android")]
+ let ms=dash_external_settings_path().as_deref().map(dash_read_or_create).unwrap_or(DASH_DEFAULT_MS);
+ #[cfg(not(target_os="android"))]
+ let ms=DASH_DEFAULT_MS;
+ let _=DASH_ATTACK_TICKS.set(dash_ms_to_ticks(ms));
+}
+pub(crate) fn configured_dash_attack_ticks()->u32{
+ DASH_ATTACK_TICKS.get().copied().unwrap_or_else(||dash_ms_to_ticks(DASH_DEFAULT_MS))
+}
+#[cfg(test)]
+#[test]
+fn dash_file_window_rounding_and_invalid_values(){
+ assert_eq!(dash_file_ms(r#"{"dash_attack_window_ms":220}"#),Some(220));
+ assert_eq!(dash_ms_to_ticks(220),13);
+ assert_eq!(dash_ms_to_ticks(183),11);
+ assert_eq!(dash_ms_to_ticks(0),0);
+ assert_eq!(dash_ms_to_ticks(500),30);
+ for invalid in [r#"{"dash_attack_window_ms":-1}"#,r#"{"dash_attack_window_ms":501}"#,r#"{"dash_attack_window_ms":"220"}"#,"{}","broken"]{
+  assert_eq!(dash_file_ms(invalid),None);
+ }
+}
+/// Host feel tuning: the configured final 60 Hz ticks may hand off to a strike.
 /// The XML OPEN interval alone can begin far earlier than the visual
 /// movement ends. Look ahead on a COPY of the real source clock; never
 /// advance the live animation or rely on elapsed wall time.
 pub(crate) fn horizontal_dash_melee_finish_window(a:&Actor)->bool{
- horizontal_dash_finish_window(a,13)
+ horizontal_dash_finish_window(a,configured_dash_attack_ticks())
 }
 /// A repeat can skip only the final two simulation ticks, and only when
 /// the consumed pose independently permits movement.
