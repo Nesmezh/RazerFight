@@ -1094,8 +1094,25 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
             if matches:
                 receiver_fields[name] = matches
 
+    source_owner = "CCBAMLLHLPK"
+    source_fields = [line for offset, line in fields[source_owner] if offset == 0xd0]
+    copy_method = 0x316bed4
+    copy_end = starts[bisect.bisect_right(starts, copy_method)]
+    copy = n.region(copy_method, "model list reference transfer", copy_end - copy_method)
+    expected_copy = {
+        "0x316bf38: ldr x1, [x20, #0xd0]",
+        "0x316bf3c: mov x0, x19",
+        "0x316bf40: str x1, [x0, #0x28]!",
+    }
+    if not expected_copy.issubset(copy["assembly"]):
+        raise ValueError("model list reference transfer changed")
+
+    source_reads = []
     stores = []
-    for owner, offset in [("HPDIKFPFIEI", 0x148), *((name, 0x28) for name in receiver_fields)]:
+    targets = [("HPDIKFPFIEI", 0x148), *((name, 0x28) for name in receiver_fields),
+               (source_owner, 0xd0)]
+    source_load = re.compile(r"\bldr\s+x\d+, \[x\d+, #0xd0\]")
+    for owner, offset in targets:
         pattern = re.compile(rf"\bstr\s+x\d+, \[x\d+, #{offset:#x}\]")
         for i, address in enumerate(starts[:-1]):
             if not any(row["class"] == owner for row in index[address]):
@@ -1105,12 +1122,18 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
                 continue
             region = n.region(address, "model list direct store candidate", size)
             for position, line in enumerate(region["assembly"]):
+                if owner == source_owner and source_load.search(line):
+                    source_reads.append({"method": hex(address), "metadata": index[address],
+                        "context": region["assembly"][max(0, position - 4):position + 14]})
                 if pattern.search(line):
                     stores.append({"owner": owner, "offset": hex(offset),
                         "method": hex(address), "metadata": index[address],
                         "context": region["assembly"][max(0, position - 8):position + 5]})
     report = {"controller_fields": controller_fields, "receiver_fields": receiver_fields,
-        "direct_store_candidates": stores}
+        "direct_store_candidates": stores,
+        "source_fields": source_fields, "source_read_candidates": source_reads,
+        "reference_transfer": {"source_owner": source_owner, "source_offset": "0xd0",
+            "method": hex(copy_method), "receiver_offset": "0x28"}}
     print("RF_WIND_MODEL_LIST_FIELDS", json.dumps(report, separators=(",", ":")), flush=True)
     return report
 
