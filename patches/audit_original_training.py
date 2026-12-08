@@ -278,6 +278,94 @@ def projectile_geometry(z,md,out):
             print("DOJO_PROJECTILE_EDGE",json.dumps(a,ensure_ascii=True),flush=True)
     return summary
 
+
+def audit_cloth_static_settings(n, dump, out):
+    """Resolve the exact IL2CPP type-info slot and preserve static-field writers."""
+    import numpy as np
+    slot = 0x40c3728
+    pointer = struct.unpack("<Q", n.read(slot, 8))[0]
+    token = struct.unpack("<Q", n.read(pointer, 8))[0]
+    script = json.loads(dump.with_name("script.json").read_text(encoding="utf-8-sig"))
+    def address(row):
+        value = row.get("Address", -1)
+        return int(value, 0) if isinstance(value, str) else int(value)
+    matches = [row for key in ("ScriptMetadata", "ScriptMetadataMethod")
+               for row in script.get(key, []) if address(row) in (slot, pointer)]
+    rows = methods_from_dump(dump)
+    index = collections.defaultdict(list)
+    for a, cls, sig in rows:
+        index[a].append({"class": cls, "signature": sig})
+    starts = sorted(index)
+    names = {str(r.get("Name", "")).removesuffix("_TypeInfo") for r in matches}
+    owners = sorted({cls for _, cls, _ in rows if any(
+        name == cls or name.endswith("." + cls) or name.endswith("::" + cls)
+        for name in names)})
+    # Keep dump fields with their exact offsets, rather than identifying a
+    # class solely from similar float/int field layouts.
+    declarations = []
+    active = None
+    for line in dump.read_text(encoding="utf-8").splitlines():
+        c = re.search(r"\\b(?:class|struct|interface|enum)\\s+([\\w.$<>]+)", line)
+        if c and not line.lstrip().startswith("//") and not line.rstrip().endswith(";"):
+            active = c.group(1)
+        if active in owners and (" static " in line or "// TypeDefIndex:" in line):
+            declarations.append({"class": active, "line": line.strip()})
+    constructors = sorted({a for a, cls, sig in rows if cls in owners and ".cctor(" in sig})
+    # Scan only executable PT_LOAD data for ADRP/LDR references to the exact
+    # GOT slot. Check register identity and address, not just immediate 0x728.
+    refs = []
+    for off, va, size, flags in n.segments:
+        if not flags & 1:
+            continue
+        words = np.frombuffer(n.elf, dtype="<u4", count=size//4, offset=off)
+        for i in np.flatnonzero((words & 0x9f000000) == 0x90000000):
+            op = int(words[i])
+            imm = (((op >> 5) & 0x7ffff) << 2) | ((op >> 29) & 3)
+            if imm & 0x100000:
+                imm -= 0x200000
+            pc = va + int(i)*4
+            if (pc & ~0xfff) + (imm << 12) != slot & ~0xfff:
+                continue
+            reg = op & 31
+            for j in range(int(i)+1, min(int(i)+5, len(words))):
+                load = int(words[j])
+                if (load & 0xffc00000) == 0xf9400000 and ((load >> 5)&31) == reg and ((load >> 10)&0xfff)*8 == slot & 0xfff:
+                    refs.append((pc, va+j*4))
+                    break
+    regions = []
+    ref_owners = {}
+    for pc, load in refs:
+        i = bisect.bisect_right(starts, pc)-1
+        if i >= 0 and pc-starts[i] < 65536:
+            ref_owners.setdefault(starts[i], []).append({"adrp": hex(pc), "load": hex(load)})
+    for a in sorted(set(constructors) | set(ref_owners)):
+        i = bisect.bisect_right(starts, a)
+        if i == len(starts):
+            continue
+        size = min(starts[i]-a, 16384) & ~3
+        if size < 4:
+            continue
+        try:
+            region = n.region(a, "cloth settings class initializer or exact slot reference", size)
+        except ValueError:
+            continue
+        region["metadata"] = index[a]
+        region["slot_refs"] = ref_owners.get(a, [])
+        region["window_capped"] = size < starts[i]-a
+        regions.append(region)
+        print("DOJO_CLOTH_STATIC_REGION", json.dumps(region, ensure_ascii=True), flush=True)
+    report = {"slot": hex(slot), "pointer": hex(pointer), "token": hex(token),
+              "metadata_matches": matches, "candidate_classes": owners,
+              "static_declarations": declarations, "cctor_addresses": [hex(a) for a in constructors],
+              "slot_reference_count": len(refs), "regions": regions,
+              "gravity_static_offset": 4, "iterations_static_offset": 8,
+              "solver_float_static_offset": 12,
+              "numeric_values_verified": False}
+    (out/"original_cloth_static_settings.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print("DOJO_CLOTH_STATIC_SETTINGS", json.dumps({k:v for k,v in report.items() if k != "regions"}, ensure_ascii=True), flush=True)
+    return report
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--apk",type=Path,required=True)
@@ -289,6 +377,7 @@ def main():
         md=z.read(next(x for x in z.namelist() if x.endswith("/global-metadata.dat")))
         elf=z.read("lib/arm64-v8a/libil2cpp.so")
         n=Native(elf,md)
+        audit_cloth_static_settings(n,a.dump,a.out)
         m=models(z,md,a.out)
         projectile_geometry(z,md,a.out)
         controller=trace(n,methods_from_dump(a.dump))
