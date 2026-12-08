@@ -554,6 +554,15 @@ def import_shop_entries():
     macros=wind_model_nodes
     wind_map["physical_nodes"]=physical
     wind_map["macro_nodes"]=[n["name"] for n in macros]
+    # Native 0x31fde38 appends a macro to a separate list and to the
+    # general node list. The serialized name permutation is not proved.
+    wind_map["native_order_candidate"]={
+        "general_names":physical+wind_map["macro_nodes"],
+        "macro_names":wind_map["macro_nodes"],
+        "general_index_by_name":{name:i for i,name in enumerate(physical+wind_map["macro_nodes"])},
+        "macro_index_by_name":{name:i for i,name in enumerate(wind_map["macro_nodes"])},
+        "source":"XML append-order candidate, not native runtime observation",
+        "native_verified":False}
     try:
         if len(physical)!=4 or len(macros)!=65 or len(set(physical+wind_map["macro_nodes"]))!=69:
             raise ValueError("unexpected combined wind rig")
@@ -3053,6 +3062,18 @@ preview_source=replace(preview_source,' let mut verts=Vec::new();geometry(&fit.a
   verts.clear();shop_geometry(&fit.actor,&frame,&mut verts);
  }''')
 preview_source+=r'''
+// Native 0x347d720 enumerates the general node list; for each entry
+// 0x347dca4 adds delta38 and 0x347dcb8 adds delta40 independently.
+// 0x2fa6c98: fadd XY at +0x10 and fadd Z at +0x18.
+// Inputs are already-computed deltas; the producer and runtime field
+// mapping must be verified before wiring this into the live TryOn path.
+#[allow(dead_code)]
+fn shop_wind_apply_dual_delta(nodes:&mut [([f32;3],[f32;3])],delta38:[f32;3],delta40:[f32;3]){
+ for (field38,field40) in nodes{
+  for k in 0..3{field38[k]+=delta38[k];}
+  for k in 0..3{field40[k]+=delta40[k];}
+ }
+}
 #[cfg(test)]mod shop_geometry_recovery_tests{
  use super::*;
  #[test]fn peaceful_mine_uses_source_child_frames(){
@@ -3153,6 +3174,32 @@ preview_source+=r'''
     for tick in [period,period*2]{let a=samples[tick-1][anchor];let b=samples[tick][anchor];assert!((b[0]-a[0]-15.).abs()<0.001);assert!((b[1]-a[1]).abs()<0.001);assert!((b[2]-a[2]).abs()<0.001);}
    }
   }
+ #[test]fn wind_native_dual_delta_keeps_xyz_and_fields_independent(){
+  let mut nodes=vec![([1.,2.,3.],[10.,20.,30.]);69];
+  nodes[68]=([-1.,-2.,-3.],[0.,0.,0.]);
+  shop_wind_apply_dual_delta(&mut nodes,[4.,-5.,6.],[-7.,8.,-9.]);
+  assert_eq!(nodes[0],([5.,-3.,9.],[3.,28.,21.]));
+  assert!(nodes[..68].iter().all(|n|*n==nodes[0]));
+  assert_eq!(nodes[68],([3.,-7.,3.],[-7.,8.,-9.]));
+  let before=nodes.clone();
+  shop_wind_apply_dual_delta(&mut nodes,[0.;3],[0.;3]);
+  assert_eq!(nodes,before);
+ }
+ #[test]fn wind_xml_append_candidate_preserves_distinct_index_spaces(){
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
+  let order=&audit["native_order_candidate"];
+  let general=order["general_names"].as_array().unwrap();
+  let macros=order["macro_names"].as_array().unwrap();
+  assert_eq!(general.len(),69);assert_eq!(macros.len(),65);
+  assert_eq!(&general[4..],macros.as_slice());
+  assert_eq!(order["native_verified"].as_bool(),Some(false));
+  for (i,name) in general.iter().enumerate(){
+   assert_eq!(order["general_index_by_name"][name.as_str().unwrap()].as_u64(),Some(i as u64));
+  }
+  for (i,name) in macros.iter().enumerate(){
+   assert_eq!(order["macro_index_by_name"][name.as_str().unwrap()].as_u64(),Some(i as u64));
+  }
+ }
   #[test]fn wind_named_rest_mesh_renders_without_animation_mapping(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
   let rest:Vec<[f32;2]>=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_rest_pose.json")).unwrap();
@@ -3166,6 +3213,21 @@ preview_source+=r'''
    for p in deformed.points.iter_mut().skip(4){p[1]+=5.;}
    let mut changed=Vec::new();model.append(&deformed,&mut changed);
    assert_ne!(out,changed,"original macro vertices must affect rendered mesh");
+   // Exercise the real renderer with both native field buffers. This is
+   // a geometry probe, not evidence that either buffer is the live pose.
+   let mut nodes:Vec<_>=deformed.points.iter().map(|p|([p[0],p[1],0.],[p[0],p[1],0.])).collect();
+   shop_wind_apply_dual_delta(&mut nodes,[2.,3.,5.],[-4.,7.,-9.]);
+   for (field,delta) in [(0,[2.,3.]),(1,[-4.,7.])]{
+    let mut shifted=deformed.clone();
+    shifted.points=nodes.iter().map(|n|{let p=if field==0{n.0}else{n.1};[p[0],p[1]]}).collect();
+    for (p,q) in shifted.points.iter().zip(&deformed.points){
+     for k in 0..2{assert!((p[k]-q[k]-delta[k]).abs()<0.001);}
+    }
+    let mut rendered=Vec::new();model.append(&shifted,&mut rendered);
+    assert_eq!(rendered.len(),changed.len());
+    assert!(rendered.iter().flatten().all(|v|v.is_finite()));
+    assert_ne!(rendered,changed);
+   }
   }else{
    assert_ne!(audit["deformable_geometry"]["status"].as_str(),Some("source_candidate"));
   }
