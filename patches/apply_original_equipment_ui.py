@@ -752,6 +752,26 @@ def import_shop_entries():
                 "same_order":left[0][1]==right[0][1],"native_verified":False}
         except (ValueError,TypeError,KeyError,IndexError,ZeroDivisionError) as e:
             wind_map["strip_topology"]={"rejected":str(e),"native_verified":False}
+    # Separate preview hypothesis from the strict source mapping. These
+    # conservative topology thresholds are not recovered native constants.
+    topology=wind_map.get("strip_topology",{})
+    preview_mapping=wind_map.get("source_channel_mapping")
+    if preview_mapping:
+        preview_mapping={**preview_mapping,"method":"independent_affine"}
+    elif topology.get("same_order"):
+        train=topology["train"];holdout=topology["holdout"]
+        if (len(train)==len(holdout)==2 and topology["edges"]>=len(topology["uncertain"])
+            and max(train[0][0],holdout[0][0])<=0.15
+            and min(train[1][0]-train[0][0],holdout[1][0]-holdout[0][0])>=0.02
+            and sorted(train[0][1])==list(range(69))):
+            preview_mapping={"names":physical+wind_map["macro_nodes"],
+                "indices":train[0][1],"method":"independent_strip_topology"}
+    wind_map["preview_channel_mapping"]=preview_mapping
+    if preview_mapping:
+        order=preview_mapping["indices"]
+        normalized={name:{**track,"points":[[frame[i] for i in order] for frame in track["points"]]}
+                    for name,track in wind_tracks.items()}
+        save("assets/data/shop_wind_kunai_named_tracks.json",normalized)
     # Candidate mesh only: preserve the animated macro weights. Never
     # substitute the ordinary four-node mesh for the deforming flight.
     wind_map["deformable_geometry"]={"status":"source_unavailable"}
@@ -823,6 +843,36 @@ def import_shop_entries():
     if wind_geometry is not None:
         child_models[wind_mesh_key]=wind_geometry
         save("assets/data/shop_child_geometry.json",child_models)
+    # Full XYZ flight playback is independent of the unresolved start
+    # seed. Align each cycle on the named anchor and use the 60 Hz clock.
+    def wind_flight_samples(rows,mid,anchor,origin,velocity,ticks):
+        if not rows or mid<=0 or not 0<=anchor<len(rows[0]):raise ValueError("invalid flight layout")
+        if any(len(row)!=len(rows[0]) for row in rows):raise ValueError("inconsistent flight channels")
+        period=len(rows)*mid;base=rows[0][anchor];last=rows[-1][anchor]
+        out=[]
+        for tick in range(ticks):
+            loops,local=divmod(tick,period);i=local//mid;j=min(i+1,len(rows)-1);alpha=(local%mid)/mid
+            out.append([[origin[k]+a[k]+(b[k]-a[k])*alpha-base[k]+(last[k]-base[k])*loops+velocity[k]*.5*tick
+                         for k in range(3)] for a,b in zip(rows[i],rows[j])])
+        if not all(math.isfinite(x) for row in out for p in row for x in p):raise ValueError("nonfinite flight")
+        return out
+    wind_map["flight_playback"]={"status":"unavailable"}
+    save("assets/data/shop_wind_kunai_flight_probe.json",{})
+    if assignment and assignment["physical_indices"]==assignment["holdout_physical_indices"] and "Ranged-Node2_1" in physical:
+        try:
+            track=wind_tracks["KunaiOfWindFly"]
+            anchor=assignment["physical_indices"][physical.index("Ranged-Node2_1")]
+            rows=track["points"];mid=track["mid_frames"];period=len(rows)*mid
+            fly=pending_moves["KunaiOfWindFly"][0]
+            align=fly.find("Align");v=fly.find("Velocity")
+            if align is None or align.attrib!={"Axis":"X|Y|Z"} or v is None or set(v.attrib)!={"X"}:raise ValueError("unexpected source flight")
+            if align.find("Pivot").attrib!={"Object":"Nodes","Part":"Ranged-Node2_1"} or align.find("Position").attrib!={"Player":"Me","Object":"Nodes","Part":"Ranged-Node2_1"}:raise ValueError("unexpected source anchor")
+            speed=float(v.get("X"));origin=rows[0][anchor]
+            samples=wind_flight_samples(rows,mid,anchor,origin,[speed,0.,0.],period*2+1)
+            save("assets/data/shop_wind_kunai_flight_probe.json",{"anchor":anchor,"period":period,"velocity":speed,"points":samples})
+            wind_map["flight_playback"]={"status":"source_candidate","anchor":anchor,"period_ticks":period,"samples":len(samples),"channels":len(rows[0])}
+        except (ValueError,TypeError,KeyError,IndexError,AttributeError) as e:
+            wind_map["flight_playback"]={"status":"rejected","reason":str(e)}
     # Preserve the exact source XML for the named-node seed evaluator.
     wind_map["flight_source"]={}
     for name in ("RangedKunaiOfWindWeapon","KunaiOfWindFly"):
@@ -839,7 +889,7 @@ def import_shop_entries():
             "validated_candidate":wind_map["validated_candidate"],"flight_ranked":wind_map.get("flight_ranked"),
             "flight_assignment":wind_map.get("flight_assignment"),"source_channel_mapping":wind_map.get("source_channel_mapping"),
             "source_channel_mapping_rejected":wind_map.get("source_channel_mapping_rejected"),
-            "deformable_geometry":wind_map["deformable_geometry"],"strip_topology":wind_map.get("strip_topology"),"flight_source":wind_map["flight_source"],"rejected":wind_map.get("rejected")}}
+            "deformable_geometry":wind_map["deformable_geometry"],"flight_playback":wind_map["flight_playback"],"preview_channel_mapping":wind_map["preview_channel_mapping"],"strip_topology":wind_map.get("strip_topology"),"flight_source":wind_map["flight_source"],"rejected":wind_map.get("rejected")}}
     print("RF_SHOP_WIND_KUNAI",json.dumps(report["shop_wind_kunai"],ensure_ascii=True))
     # Enumerate explicit red-blaster shop locks, including any item-specific
     # row. Do not equate the ordinary Blaster lock with BlasterRed.
@@ -1092,7 +1142,7 @@ def import_shop_entries():
                 continue
             if family=="trial:ranged:KunaiOfWind":
                 if key or [i.attrib for i in action.findall("Item")]!=[{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]:continue
-                mapping=wind_map.get("source_channel_mapping")
+                mapping=wind_map.get("preview_channel_mapping")
                 if not mapping or wind_mesh_key not in child_models:continue
                 start_name="RangedKunaiOfWindWeapon";fly_name="KunaiOfWindFly"
                 start_rows=pending_moves.get(start_name,[]);fly_rows=pending_moves.get(fly_name,[])
@@ -1123,14 +1173,10 @@ def import_shop_entries():
                     i=min(first-1+birth+tick//2,len(root_x)-1);j=min(i+1,len(root_x)-1)
                     root=root_x[i]+(root_x[j]-root_x[i])*(tick%2)/2
                     points.append([[p[0]-root,p[1]] for p in pose])
-                flight_start=len(points);origin=list(points[-1][anchor])
-                base=flight_track["points"][0][anchor];last=flight_track["points"][-1][anchor]
-                period=len(flight_track["points"])*2
-                for tick in range(120):
-                    local=tick%period;repeats=tick//period
-                    pose=wind_sample(flight_track,local)
-                    points.append([[origin[0]+p[0]-base[0]+(last[0]-base[0])*repeats+velocity*.5*tick,
-                                    origin[1]+p[1]-base[1]+(last[1]-base[1])*repeats] for p in pose])
+                flight_start=len(points)
+                origin=[*points[-1][anchor],start_track["points"][-1][anchor][2]]
+                flight_points=wind_flight_samples(flight_track["points"],flight_track["mid_frames"],anchor,origin,[velocity,0.,0.],120)
+                points.extend([[p[:2] for p in row] for row in flight_points])
                 if any(len(row)!=69 or not all(math.isfinite(x) for p in row for x in p) for row in points):continue
                 children.append({"model":wind_mesh_key,"birth":birth,"points":points,
                     "source_move":start_name,"source_clip":start_track["clip"],"sample_mid_frames":1,
@@ -3021,7 +3067,22 @@ preview_source+=r'''
    assert_eq!(indices,(0u64..69).collect());
   }
  }
- #[test]fn wind_named_rest_mesh_renders_without_animation_mapping(){
+ #[test]fn wind_source_flight_keeps_xyz_and_continuous_anchor(){
+   let probe:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_flight_probe.json")).unwrap();
+   let source:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_tracks.json")).unwrap();
+   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
+   if audit["flight_assignment"]["physical_indices"].is_array()&&audit["flight_assignment"]["physical_indices"]==audit["flight_assignment"]["holdout_physical_indices"]{
+    let anchor=probe["anchor"].as_u64().unwrap() as usize;
+    let period=probe["period"].as_u64().unwrap() as usize;
+    assert!(anchor<4);assert_eq!(period,12);assert_eq!(probe["velocity"].as_f64(),Some(30.));
+    let samples:Vec<Vec<[f32;3]>>=serde_json::from_value(probe["points"].clone()).unwrap();
+    let raw:Vec<Vec<[f32;3]>>=serde_json::from_value(source["KunaiOfWindFly"]["points"].clone()).unwrap();
+    assert_eq!(samples.len(),25);assert!(samples.iter().all(|p|p.len()==69&&p.iter().flatten().all(|x|x.is_finite())));
+    for (a,b) in samples[0].iter().zip(&raw[0]){for k in 0..3{assert!((a[k]-b[k]).abs()<0.001);}}
+    for tick in [period,period*2]{let a=samples[tick-1][anchor];let b=samples[tick][anchor];assert!((b[0]-a[0]-15.).abs()<0.001);assert!((b[1]-a[1]).abs()<0.001);assert!((b[2]-a[2]).abs()<0.001);}
+   }
+  }
+  #[test]fn wind_named_rest_mesh_renders_without_animation_mapping(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
   let rest:Vec<[f32;2]>=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_rest_pose.json")).unwrap();
   if let Some(model)=shop_child_models().get("ShopRangedWindDeformable"){
@@ -3075,7 +3136,7 @@ preview_source+=r'''
   let aliases=shop_ranged_trial_items();
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
   if let Some(key)=aliases.get("RANGED_KUNAI_OF_WIND"){
-   assert!(audit["source_channel_mapping"].is_object());
+   assert!(audit["preview_channel_mapping"].is_object());
    assert_eq!(audit["deformable_geometry"]["status"].as_str(),Some("source_candidate"));
    let spec=&shop_entry_specs()[key];assert!(spec.try_on_end);
    assert_eq!(spec.children.len(),1);
@@ -3087,7 +3148,7 @@ preview_source+=r'''
    assert!(shop_child_models().contains_key(&child.model));
    assert_ne!(child.points[28],child.points[40]);
   }else{
-   assert!(audit["source_channel_mapping"].is_null()||audit["deformable_geometry"]["status"].as_str()!=Some("source_candidate"));
+   assert!(audit["preview_channel_mapping"].is_null()||audit["deformable_geometry"]["status"].as_str()!=Some("source_candidate"));
   }
   for (id,count,birth) in [("RANGED_KUNAI",1,3),("RANGED_NEEDLE",3,5)]{
    let spec=&shop_entry_specs()[&aliases[id]];
