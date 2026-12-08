@@ -1244,7 +1244,60 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
             mutations.append({"address": hex(address), "metadata": region["metadata"],
                               "accesses": accesses, "list_calls": calls,
                               "window_capped": region["window_capped"]})
+    # Audit 303: distinguish the actual equipment list EDHALFIAMLE from
+    # the virtual list of equipped models and from the composed node list.
+    # Shared generic List<T> methods do not necessarily have dump signatures;
+    # preserve the complete bounded producer bodies, including inline Add.
+    fitting_roots = {
+        0x316a594: "base equipment model getter",
+        0x3542b20: "derived equipment model getter",
+        0x316b2cc: "equipment model list mutation candidate",
+        0x316c4b0: "equipment model application candidate",
+        0x316ffa8: "equipment model name list construction",
+        0x316d990: "restore equipment references",
+        0x31fed4c: "compose named model nodes",
+        0x32b6434: "composed node list getter",
+        0x32b607c: "composed node list finalizer",
+        0x347cda0: "ordered node consumer",
+        0x34806ec: "absolute pose consumer",
+    }
+    fitting_regions = {}
+    for address, label in fitting_roots.items():
+        region = method_window(address)
+        if region is not None:
+            region["label"] = label
+            fitting_regions[hex(address)] = region
+            print("RF_FITTING_MODEL_ORDER_REGION", json.dumps(region, separators=(",", ":")), flush=True)
+    # Restrict the +0x54 scan to the actual node type. EFPINIIBPLJ+0x54
+    # is a float, not an index. Stack accesses and unrelated classes are
+    # not evidence of a node index.
+    node_owner = "ILLIPBFOIJK"
+    node_index_regions = []
+    node_index_pattern = re.compile(r"\\b(?:ldr|ldrsw|str|ldur|stur)\\s+w?x?\\d+, \\[x\\d+, #0x54\\]")
+    for address in starts:
+        if not any(row["class"] == node_owner for row in index[address]):
+            continue
+        region = method_window(address)
+        if region is None:
+            continue
+        if any(node_index_pattern.search(line) for line in region["assembly"]):
+            node_index_regions.append(region)
+            print("RF_FITTING_NODE_INDEX_REGION", json.dumps(region, separators=(",", ":")), flush=True)
+    fitting_order_audit = {
+        "regions": fitting_regions,
+        "node_index_declarations": [line for offset, line in fields[node_owner] if offset == 0x54],
+        "node_index_regions": node_index_regions,
+        "model_list_declarations": {name: [line for offset, line in fields[name]
+            if "GAIOKEPOMOD" in line] for name in (source_owner, argument_owner, "KEOOAFHAEHO")},
+        "scope": "equipment demonstration; no combat solver changes",
+        "composed_node_order_verified": False,
+    }
+    print("RF_FITTING_NODE_INDEX_FIELDS", json.dumps({
+        "declarations": fitting_order_audit["node_index_declarations"],
+        "region_addresses": [r["address"] for r in node_index_regions],
+    }), flush=True)
     producer_audit = {
+        "fitting_order_audit": fitting_order_audit,
         "raw_source_blocks": raw_source_blocks,
         "typed_field_candidates": typed_field_candidates,
         "override_callers": upstream,
