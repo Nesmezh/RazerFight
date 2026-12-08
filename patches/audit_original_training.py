@@ -450,12 +450,79 @@ def audit_wind_controller_order(n, dump, out):
     # of the generic report cap. Do not equate call sites with proven order.
     focused=(0x347d720,0x347dd88,0x347dec8,0x3320724,0x3326234,0x33264a0,
              0x32b6434,0x31fd150,0x31fde38,0x347cda0,0x34806ec,0x32b8228)
+    focused_regions={}
     for address in focused:
         label,size,digest=roots[address]
         region=n.region(address,label,size,digest)
         for edge in region["calls"]:
             edge["metadata"]=index.get(int(edge["target"],16),[])
         print("RF_WIND_FOCUSED_REGION",json.dumps(region,ensure_ascii=True,separators=(",",":")),flush=True)
+        focused_regions[address]=region
+    # Instruction-level contract from successful audit run 48020128964.
+    # This proves the static consumer and append mechanism, not the
+    # runtime name permutation or the correctness of the rendered mesh.
+    required={
+        0x347d720:{
+            0x347dbdc:"ldr x1, [x21, #0x38]",
+            0x347dbe8:"bl #0x2fa5f90",
+            0x347dc04:"mov x20, x0",
+            0x347dc08:"bl #0x2fa72a4",
+            0x347dc0c:"ldr x1, [x21, #0x40]",
+            0x347dc18:"bl #0x2fa5f90",
+            0x347dc34:"mov x21, x0",
+            0x347dc38:"bl #0x2fa72a4",
+            0x347dc48:"bl #0x32b6434",
+            0x347dc84:"bl #0x23893b8",
+            0x347dc94:"ldr x0, [x22, #0x38]",
+            0x347dc9c:"mov x1, x20",
+            0x347dca4:"bl #0x2fa6c98",
+            0x347dca8:"ldr x0, [x22, #0x40]",
+            0x347dcb0:"mov x1, x21",
+            0x347dcb8:"bl #0x2fa6c98",
+            0x347dcbc:"b #0x347dc7c",
+        },
+        0x32b6434:{
+            0x32b6438:"ldr x8, [x0, #0x10]",
+            0x32b6440:"ldr x0, [x8, #0x28]",
+        },
+        0x31fde38:{
+            0x31fe168:"bl #0x33264a0",
+            0x31fe19c:"bl #0x32b6884",
+            0x31fe1c4:"ldrsw x10, [x0, #0x18]",
+            0x31fe1e0:"str x21, [x8, #0x20]!",
+            0x31fe3a4:"bl #0x32b6434",
+            0x31fe3ac:"ldr w8, [x0, #0x18]",
+            0x31fe3b4:"str w8, [x21, #0x54]",
+            0x31fe598:"bl #0x32b6434",
+            0x31fe5d4:"str x21, [x8, #0x20]!",
+        },
+        0x32b8228:{
+            0x32b826c:"ldr x9, [x8, #0x20]",
+            0x32b829c:"bl #0x2663650",
+            0x32b82a8:"bl #0x3326234",
+        },
+    }
+    for address,checks in required.items():
+        actual={int(line.split(":",1)[0],16):line.split(":",1)[1].strip()
+                for line in focused_regions[address]["assembly"]}
+        for pc,expected in checks.items():
+            if actual.get(pc)!=expected:
+                raise ValueError(f"wind controller contract mismatch at {pc:#x}: {actual.get(pc)!r}")
+    static_contract={
+        "instruction_count":sum(len(checks) for checks in required.values()),
+        "delta_consumer_static_verified":True,
+        "delta_pairs":[{"field":0x38,"delta_register":"x20","call":"0x347dca4"},
+                       {"field":0x40,"delta_register":"x21","call":"0x347dcb8"}],
+        "apply_method":"0x2fa6c98",
+        "ordered_list_getter":"0x32b6434",
+        "general_list_offset":0x28,
+        "macro_list_offset":0x20,
+        "node_index_offset":0x54,
+        "append_mechanism_static_verified":True,
+        "native_order_verified":False,
+        "runtime_integration_verified":False,
+    }
+    print("RF_WIND_STATIC_CONTRACT",json.dumps(static_contract,separators=(",",":")),flush=True)
     # Keep direct caller locations with metadata, but never treat a caller
     # or a literal alone as proof of the serialized node order.
     calls=n.callers(set(roots))
@@ -500,12 +567,13 @@ def audit_wind_controller_order(n, dump, out):
     report={"native_sha256":sha(n.elf),"roots":{hex(a):v[0] for a,v in roots.items()},
         "direct_callers":calls,"regions":regions,"truncated":bool(pending),
         "native_order_verified":False,"delta_consumer_verified":False,
+        "static_contract":static_contract,
         "limitations":["Static call graph and candidate regions only; no runtime node names or permutation established."]}
     dest=out/"original_wind_controller_order.json"
     dest.write_text(json.dumps(report,ensure_ascii=True,indent=2),encoding="utf-8")
     print("RF_WIND_CONTROLLER_AUDIT",json.dumps({"report":dest.name,"sha256":sha(dest.read_bytes()),
         "roots":report["roots"],"regions":len(regions),"callers":len(calls),
-        "native_order_verified":False,"truncated":report["truncated"]}),flush=True)
+        "native_order_verified":False,"delta_consumer_static_verified":True,"truncated":report["truncated"]}),flush=True)
 
 if __name__=="__main__":
     main()
