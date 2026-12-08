@@ -493,6 +493,11 @@ def audit_wind_controller_order(n, dump, out):
         0x32b6884:(28,"a9a5978f96b72ea14fcbb385769ac4998cf001e2e306c327d6330cd8b9fd6850"),
         0x31fc724:(132,"34b11981b088ededc62982917c8ed9f5396b73be2e2bd9e7734d67ee64aa84dc"),
         0x32b820c:(28,"40bb24b8da35d9fcc2a296f67b7bb3458073d32521be412e45e3e51ae144f968"),
+        0x31fc7a8:(672,"38893966a774da35048fbd353d2674a9f947a6101e34b765ac9f66df1cd5f7cf"),
+        0x32b8338:(28,"c6c87ab9add1962a66275eb614bff8be302762a1878bf342aeb142a48dfa968a"),
+        0x3320fd8:(180,"79dc9814baee8260440d92465733c7a1fb4eab961189520012c194c76c1c08ef"),
+        0x332115c:(36,"c5548098653e68a9b4b85d8eb07fad6de417b5ff71d87da4d0edda104bd4a7c5"),
+        0x3321460:(28,"ea13b51c9d489a9d57372de601b31f050c42f80ca4caf03f5fab63a84fdb1c2c"),
     }
     for address,label in ((0x32b607c,"center-of-mass node list finalizer"),
                           (0x32b6450,"suffix index-pair helper"),
@@ -504,7 +509,11 @@ def audit_wind_controller_order(n, dump, out):
                           (0x32b8338,"physical node list getter"),
                           (0x3320fd8,"initial node position setter"),
                           (0x332115c,"node position reset"),
-                          (0x3321460,"absolute pose setter")):
+                          (0x3321460,"absolute pose setter"),
+                          (0x2fa6f44,"coordinate assignment helper"),
+                          (0x2fa66b4,"native coordinate to Vector3 conversion"),
+                          (0x31fd970,"indexed macro child name key"),
+                          (0x31fd9f4,"indexed macro coefficient key")):
         i=bisect.bisect_right(starts,address)
         if address not in index or i>=len(starts):
             raise ValueError(f"missing wind finalizer metadata at {address:#x}")
@@ -525,6 +534,35 @@ def audit_wind_controller_order(n, dump, out):
     # This proves the static consumer and append mechanism, not the
     # runtime name permutation or the correctness of the rendered mesh.
     required={
+        # Audit 272: separate protected initial position and two coordinate objects.
+        0x3320fd8:{
+            0x3321028:"bl #0x2fa66b4",
+            0x332105c:"bl #0x1b8d96c",
+            0x3321074:"stur q0, [x19, #0x28]",
+            0x3321078:"stur q1, [x19, #0x18]",
+        },
+        0x332115c:{
+            0x3321164:"ldr x0, [x0, #0x40]",
+            0x332116c:"ldr x1, [x8, #0x38]",
+            0x3321178:"b #0x2fa6f44",
+        },
+        0x3321460:{
+            0x3321464:"ldr x0, [x0, #0x38]",
+            0x3321474:"b #0x2fa6f44",
+        },
+        0x32b8338:{0x32b8344:"ldr x0, [x8, #0x18]"},
+        0x31fc7a8:{
+            0x31fc870:"bl #0x3036500",
+            0x31fc904:"bl #0x31fd970",
+            0x31fc92c:"bl #0x3036388",
+            0x31fc934:"fmov s8, wzr",
+            0x31fc938:"tbz w19, #0, #0x31fc9a4",
+            0x31fc97c:"bl #0x31fd9f4",
+            0x31fc99c:"bl #0x30349a0",
+            0x31fc9bc:"bl #0x280de78",
+            0x31fc9f4:"str x25, [x0, #0x20]!",
+            0x31fca20:"b.ne #0x31fc8c0",
+        },
         # Audit 271: distinct macro/general/dictionary storage, including
         # both constructor branches converging before index assignment.
         0x32b6354:{
@@ -704,6 +742,13 @@ def audit_wind_controller_order(n, dump, out):
         "macro_child_parser_wrapper_static_verified":True,
         "constructor_common_index_assignment_static_verified":True,
         "constructor_index_behavior":"both physical and macro branches assign +0x54 from current general list count before append; name dictionary keeps first entry",
+        "coordinate_handlers_static_verified":True,
+        "initial_position_storage":"converted Vector3 encoded at node +0x18..+0x37; distinct from +0x38/+0x40",
+        "coordinate_reset_route":"0x332115c passes destination +0x40 and source +0x38 to 0x2fa6f44",
+        "absolute_pose_route":"0x3321460 passes destination +0x38 and input to 0x2fa6f44",
+        "macro_child_parser_static_verified":True,
+        "macro_child_parser_behavior":"NodesCount iterations, indexed name and optional coefficient (default zero), append each pair in enumeration order",
+        "coordinate_assignment_helper_verified":False,
         "composed_model_order_verified":False,
         "delta_pairs":[{"field":0x38,"delta_register":"x20","call":"0x347dca4"},
                        {"field":0x40,"delta_register":"x21","call":"0x347dcb8"}],
