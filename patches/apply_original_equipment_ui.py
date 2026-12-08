@@ -194,8 +194,8 @@ def import_shop_entries():
     for row in catalog:
         for obj in row.get("text_assets",[]):
             k=obj["name"].lower()
-            if k in wanted:sources.setdefault(row["name"],{})[k]=obj
-    payloads={}; rejected=[]
+            if k in wanted:sources.setdefault(row["name"],{}).setdefault(k,[]).append(obj)
+    payloads={}; rejected=[]; variants={}; conflicts={}
     if apk.is_file():
         sys.path.insert(0,str(R/"tools"))
         try:
@@ -213,14 +213,47 @@ def import_shop_entries():
                                 if cl!=49:continue
                                 name,b=text(obj);k=name.lower()
                                 if k not in want:continue
-                                spec=want[k]
-                                if len(b)!=spec["bytes"] or b[:12].hex()!=spec["magic"]:continue
-                                if k in payloads and payloads[k][0]!=b:
-                                    raise ValueError("conflicting source payload "+k)
-                                payloads[k]=(b,bundle)
+                                if not any(len(b)==spec["bytes"] and b[:12].hex()==spec["magic"] for spec in want[k]):continue
+                                # Resolve duplicates per clip, without aborting unrelated imports.
+                                digest=sha(b)
+                                row=variants.setdefault(k,{}).setdefault(digest,{"payload":b,"bundles":[]})
+                                if bundle not in row["bundles"]:row["bundles"].append(bundle)
                     except (ValueError,AssertionError,KeyError,IndexError,struct.error) as e:
                         rejected.append([bundle,str(e)])
         finally:sys.path.pop(0)
+    # Run 460 verified this exact shop clip in its 2..74 source frame
+    # window. The raid variant is not interchangeable with that clip.
+    pinned={"giant_sword_super_slash":(
+        "a0e20f8dcac361fb2123aed1f70b3021c129f1a69ad44a31287f437a2fd77c6a",
+        "assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS_OLD")}
+    for k,choices in sorted(variants.items()):
+        selected=None
+        if k in pinned:
+            digest,bundle=pinned[k]
+            if digest in choices and bundle in choices[digest]["bundles"]:
+                selected=(choices[digest]["payload"],bundle)
+        elif len(choices)==1:
+            row=next(iter(choices.values()))
+            selected=(row["payload"],row["bundles"][-1])
+        if selected is not None:payloads[k]=selected
+        if len(choices)>1 or selected is None or k in pinned:
+            conflicts[k]={"candidates":[{"sha256":digest,"bytes":len(row["payload"]),"bundles":row["bundles"]}
+                for digest,row in sorted(choices.items())],
+                "selected_sha256":sha(selected[0]) if selected else None,
+                "selected_bundle":selected[1] if selected else None}
+        if selected is None:rejected.append([k,"ambiguous or unverified source payload"])
+    missing_payloads={}
+    for family,(move,k) in entries.items():
+        if k in payloads:continue
+        missing_payloads[family]={"move":move,"clip":k,
+            "source_rows":[{"pack":m.get("PackName"),"template":m.get("Template"),
+                            "first":m.get("FirstFrame"),"end":m.get("EndFrame")}
+                for m in source_moves.iter("Move") if m.get("Name")==move],
+            "catalog_bundles":[bundle for bundle,want in sorted(sources.items()) if k in want]}
+    payload_audit={"conflicts":conflicts,"missing":missing_payloads}
+    save("assets/data/shop_payload_audit.json",payload_audit)
+    report["shop_payload_audit"]=payload_audit
+    print("RF_SHOP_PAYLOAD_AUDIT",json.dumps(payload_audit,ensure_ascii=True))
     # Missing or structurally invalid originals must never turn into a guessed clip.
     idx=load("assets/equipment/motion_index.json")
     blob=bytearray((R/"assets/equipment/motion.bin").read_bytes())
@@ -1887,10 +1920,10 @@ preview_source+=r'''
  use super::*;
  #[test]fn peaceful_mine_uses_source_child_frames(){
   assert_eq!(shop_entry_key(Some("RangedMine"),"Katana"),Some("ranged:Mine"));
-  let Some(spec)=shop_entry_specs().get("ranged:Mine")else{return;};
-  let Some(child)=spec.children.iter().find(|c|c.model=="ShopRangedMineWeapon")else{
-   eprintln!("RF_SHOP_MINE_ENTRY_UNRESOLVED");return;
-  };
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_binding_audit.json")).unwrap();
+  if audit["geometry_ready"].as_bool()!=Some(true){return;}
+  let spec=shop_entry_specs().get("ranged:Mine").expect("original peaceful mine entry");
+  let child=spec.children.iter().find(|c|c.model=="ShopRangedMineWeapon").expect("original peaceful mine child");
   assert_eq!(child.birth,3);
   assert_eq!(child.points.len(),116);
   let model=&shop_child_models()[&child.model];
@@ -1919,6 +1952,15 @@ preview_source+=r'''
   }
   assert!(shop_child_frame(child,34./30.+0.0001,30.).is_none());
   eprintln!("RF_SHOP_MINE_TRIAL_FRAMES {}",child.points.len());
+ }
+ #[test]fn giant_sword_shop_payload_is_not_replaced_by_raid_variant(){
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_payload_audit.json")).unwrap();
+  let selected=&audit["conflicts"]["giant_sword_super_slash"];
+  if selected.is_null(){return;}
+  assert_eq!(selected["selected_sha256"].as_str(),Some("a0e20f8dcac361fb2123aed1f70b3021c129f1a69ad44a31287f437a2fd77c6a"));
+  assert_eq!(selected["selected_bundle"].as_str(),Some("assets/sfml_data/gamedata/bundles/ADDITIONAL/ANIMATIONS_OLD"));
+  let spec=shop_entry_specs().get("trial:GiantSword").expect("verified giant sword shop animation");
+  assert!(spec.try_on_end);
  }
  #[test]fn mine_binding_inventory_agrees_with_geometry_and_controller(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_binding_audit.json")).unwrap();
