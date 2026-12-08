@@ -819,6 +819,11 @@ def recover_shop_partial_geometry():
         # and edge definitions. Never derive absent nodes from nearby vertices.
         if not apk.is_file():return None
         candidates=[];model_parameters=None
+        # Audit all original knuckle TextAssets, including the New Year
+        # model absent from the packaged equipment XML inventory.
+        def is_knuckle_model(name):
+            stem=Path(name).stem.casefold()
+            return stem.startswith("mdl_") and "knuck" in stem
         with zipfile.ZipFile(apk) as z:
             # The packaged Preview39 importer already implements the exact
             # original model envelope with a verified ciphertext round trip.
@@ -829,13 +834,13 @@ def recover_shop_partial_geometry():
             except (ImportError,ValueError,KeyError,IndexError,AssertionError) as e:
                 row["model_decoder_error"]=str(e)
             for name in z.namelist():
-                if Path(name).stem.casefold()=="mdl_weapon_knuckles" and Path(name).suffix.casefold()==".xml":
+                if is_knuckle_model(name) and Path(name).suffix.casefold()==".xml":
                     candidates.append((name,z.read(name)))
             from probe import unpack
             from serial import objects
             from import_apk import text
             for bundle in load("analysis/bundle_catalog.json"):
-                matches=[o for o in bundle.get("text_assets",[]) if Path(o["name"]).stem.casefold()=="mdl_weapon_knuckles"]
+                matches=[o for o in bundle.get("text_assets",[]) if is_knuckle_model(o["name"])]
                 if not matches or bundle["name"] not in z.namelist():continue
                 try:
                     data=z.read(bundle["name"])
@@ -844,7 +849,9 @@ def recover_shop_partial_geometry():
                         for pid,cl,obj in objects(raw):
                             if cl!=49:continue
                             name,b=text(obj)
-                            if Path(name).stem.casefold()=="mdl_weapon_knuckles":
+                            if is_knuckle_model(name) and any(
+                                Path(o["name"]).stem.casefold()==Path(name).stem.casefold()
+                                and len(b)==o["bytes"] and b[:12].hex()==o["magic"] for o in matches):
                                 candidates.append((bundle["name"]+":"+name,b))
                 except (ValueError,TypeError,KeyError,IndexError,AssertionError,RuntimeError) as e:
                     row.setdefault("apk_errors",[]).append([bundle["name"],str(e)])
@@ -852,7 +859,11 @@ def recover_shop_partial_geometry():
             return [(n.tag,sorted(n.attrib.items())) for n in r.find(section)]
         original_nodes={n.tag:n.attrib for n in root.find("Nodes")}
         row["apk_candidates"]=[]
-        for origin,b in candidates:
+        missing_names={msg.split(": ",1)[1] for _,msg in row.get("direct_missing",[])
+                       if msg.startswith("missing source node: ")}
+        # Original named nodes may be accepted only as part of a complete
+        # source model with identical existing nodes, triangles and edges.
+        for origin,b in sorted(candidates,key=lambda x:(Path(x[0].split(":")[-1]).stem.casefold()!="mdl_weapon_knuckles",x[0])):
             entry={"source":origin,"sha256":sha(b),"bytes":len(b),"prefix_hex":b[:96].hex()}
             row["apk_candidates"].append(entry)
             try:
@@ -869,6 +880,8 @@ def recover_shop_partial_geometry():
                 entry["matches_packaged_xml"]=entry["decoded_sha256"]==row["sha256"]
                 nodes={n.tag:n.attrib for n in candidate.find("Nodes")}
                 entry["nodes"]=len(nodes)
+                entry["original_nodes_present"]=sum(nodes.get(k)==v for k,v in original_nodes.items())
+                entry["missing_original_nodes_found"]=sorted(missing_names&set(nodes))
                 required={f.get("Node"+str(i)) for f in candidate.find("Figures") for i in range(1,4)}
                 entry["undefined_figure_nodes"]=sorted(required-set(nodes)-{n.tag for n in base}-{None})
                 if any(nodes.get(k)!=v for k,v in original_nodes.items()) or any(sig(candidate,k)!=sig(root,k) for k in ("Figures","Edges")):
@@ -1972,6 +1985,30 @@ preview_source+=r'''
   }
   assert!(shop_child_frame(child,34./30.+0.0001,30.).is_none());
   eprintln!("RF_SHOP_MINE_TRIAL_FRAMES {}",child.points.len());
+ }
+ #[test]fn himmelstein_final_uses_authored_reverse_jump_and_sound(){
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_payload_audit.json")).unwrap();
+  assert!(audit["missing"].get("HimmelsteinFinal").is_none(),"original reverse_jump_away missing: {:?}",audit["missing"]["HimmelsteinFinal"]);
+  let spec=shop_entry_specs().get("HimmelsteinFinal").expect("original HimmelsteinFinal stance");
+  assert_eq!(spec.clip,"rf_shop_reverse_jump_away");
+  assert_eq!((spec.first_frame,spec.end_frame),(1,25));
+  assert!(spec.sounds.iter().any(|s|s.name=="snd_swish3"&&s.frame==7));
+  assert!(!spec.try_on_end);
+ }
+ #[test]fn original_mine_selection_and_peaceful_effect_are_bound(){
+  assert!(shop_mine_items().iter().any(|id|id=="RANGED_SUPER_MINE"));
+  assert!(shop_mine_items().iter().any(|id|id=="RANGED_CYPHER"));
+  assert!(!shop_mine_items().iter().any(|id|id=="MAGIC_MINE"));
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_binding_audit.json")).unwrap();
+  if audit["geometry_ready"].as_bool()!=Some(true){return;}
+  let spec=shop_entry_specs().get("ranged:Mine").expect("peaceful mine entry");
+  let effect=spec.effects.iter().find(|e|e.name=="EffectTimeBomb").expect("original mine peaceful effect");
+  assert_eq!(effect.sequence,"mgc_effect_mine_player");
+  assert_eq!((effect.birth,effect.stop,effect.root),(53,Some(68),37));
+  assert_eq!(effect.scale,[0.2,0.2]);
+  assert!(!effect.follow&&!effect.looped);
+  let trial=shop_entry_specs().get("trial:ranged:Mine").expect("original mine throw");
+  assert!(trial.children.iter().all(|c|c.visuals.iter().all(|v|v.sequence!="mgc_effect_time_bomb")));
  }
  #[test]fn giant_sword_shop_payload_is_not_replaced_by_raid_variant(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_payload_audit.json")).unwrap();
