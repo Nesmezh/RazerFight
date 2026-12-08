@@ -768,6 +768,32 @@ def import_shop_entries():
                 return [{"frame":i,"baseline":topology_score(baseline,[row]),
                          "alternative":topology_score(alternative,[row])}
                         for i,row in enumerate(samples)]
+            # Independent temporal metric: compare normalized lengths of
+            # actual adjacent source vertices between successive samples.
+            # Unlike the rest-fit score it does not assume the deforming
+            # ribbon is close to its rest shape. The flight loop includes
+            # its closing edge; the non-looped Birth clip does not.
+            def temporal_score(order,samples,loop):
+                lengths=[]
+                for row in samples:
+                    basis=[row[i] for i in range(4)]
+                    span=max(math.dist(a,b) for a in basis for b in basis)
+                    if span<=1e-8:raise ValueError("degenerate temporal physical span")
+                    lengths.append([math.dist(row[order[u]],row[order[v]])/span for u,v in edges])
+                pairs=list(zip(lengths,lengths[1:]))
+                if loop:pairs.append((lengths[-1],lengths[0]))
+                if not pairs:raise ValueError("insufficient temporal samples")
+                return math.sqrt(sum((a-b)**2 for p,q in pairs for a,b in zip(p,q))/(len(pairs)*len(edges)))
+            def temporal_rank(samples,loop):
+                scores=[]
+                for p in permutations(pool):
+                    order=list(range(69))
+                    for i,j in zip(uncertain,p):order[i+4]=j
+                    scores.append((temporal_score(order,samples,loop),order))
+                scores.sort(key=lambda t:t[0])
+                return scores[:2]
+            temporal_start=temporal_rank(start_frames,False)
+            temporal_flight=temporal_rank(frames,True)
             candidates=[{"name":names[i+4],"xml_channel":i+4,
                          "flight_even":left[0][1][i+4],"flight_odd":right[0][1][i+4],
                          "start_even":start_left[0][1][i+4],"start_odd":start_right[0][1][i+4]}
@@ -781,6 +807,13 @@ def import_shop_entries():
                 "all_split_consensus":consensus,"flight_leave_one_out_stable":stable,
                 "named_candidates":candidates,
                 "full_clip_rankings":{"flight":full_flight,"start":full_start},
+                "temporal_rankings":{"flight":temporal_flight,"start":temporal_start,
+                    "same_order":temporal_flight[0][1]==temporal_start[0][1],
+                    "agrees_with_full_clip":temporal_flight[0][1]==temporal_start[0][1]==baseline,
+                    "baseline_flight":temporal_score(baseline,frames,True),
+                    "alternative_flight":temporal_score(alternative,frames,True),
+                    "baseline_start":temporal_score(baseline,start_frames,False),
+                    "alternative_start":temporal_score(alternative,start_frames,False)},
                 "flight_leave_one_out_consensus_with_full_clip":loo_consensus,
                 "full_clip_consensus":full_flight[0][1]==full_start[0][1],
                 "competing_orders":{"baseline":baseline,"alternative":alternative,
