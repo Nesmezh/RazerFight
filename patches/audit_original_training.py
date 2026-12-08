@@ -1075,14 +1075,21 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
         raise ValueError("model list controller load changed")
 
     fields = collections.defaultdict(list)
+    declarations = collections.defaultdict(list)
+    bases = collections.defaultdict(set)
     owner = ""
     for line in dump.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
-        declaration = re.match(r"(?:\w+\s+)*(?:class|struct|interface|enum)\s+([\w.$]+)\b", stripped)
+        declaration = re.match(
+            r"(?:\w+\s+)*(class|struct|interface|enum)\s+([\w.$]+)\b"
+            r"(?:\s*:\s*([\w.$]+))?", stripped)
         if declaration:
-            owner = declaration[1]
+            kind, owner, base = declaration.groups()
+            declarations[owner].append(stripped)
+            if kind == "class" and base and base not in {"Object", "object", "System.Object"}:
+                bases[owner].add(base.split(".")[-1])
         field = re.fullmatch(r".+;\s*//\s*0x([\da-fA-F]+)", stripped)
-        if field:
+        if field and not re.search(r"\b(?:static|const)\b", stripped.split(";", 1)[0]):
             fields[owner].append((int(field[1], 16), stripped))
 
     controller_fields = [line for offset, line in fields["HPDIKFPFIEI"] if offset == 0x148]
@@ -1095,7 +1102,20 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
                 receiver_fields[name] = matches
 
     source_owner = "CCBAMLLHLPK"
-    source_fields = [line for offset, line in fields[source_owner] if offset == 0xd0]
+    ancestors = {source_owner}
+    frontier = {source_owner}
+    while frontier:
+        frontier = {base for name in frontier for base in bases[name]} - ancestors
+        ancestors.update(frontier)
+    descendants = {source_owner}
+    frontier = {source_owner}
+    while frontier:
+        frontier = {name for name, parents in bases.items() if parents & frontier} - descendants
+        descendants.update(frontier)
+    source_types = ancestors | descendants
+    source_fields = [f"{name}: {line}" for name in sorted(source_types)
+                     for offset, line in fields[name] if offset == 0xd0]
+    source_declarations = {name: declarations[name] for name in sorted(source_types)}
     copy_method = 0x316bed4
     copy_end = starts[bisect.bisect_right(starts, copy_method)]
     copy = n.region(copy_method, "model list reference transfer", copy_end - copy_method)
@@ -1110,7 +1130,7 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
     source_reads = []
     stores = []
     targets = [("HPDIKFPFIEI", 0x148), *((name, 0x28) for name in receiver_fields),
-               (source_owner, 0xd0)]
+               *((name, 0xd0) for name in sorted(source_types))]
     source_load = re.compile(r"\bldr\s+x\d+, \[x\d+, #0xd0\]")
     for owner, offset in targets:
         pattern = re.compile(rf"\bstr\s+x\d+, \[x\d+, #{offset:#x}\]")
@@ -1122,14 +1142,21 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
                 continue
             region = n.region(address, "model list direct store candidate", size)
             for position, line in enumerate(region["assembly"]):
-                if owner == source_owner and source_load.search(line):
+                if owner in source_types and offset == 0xd0 and source_load.search(line):
                     source_reads.append({"method": hex(address), "metadata": index[address],
                         "context": region["assembly"][max(0, position - 4):position + 14]})
                 if pattern.search(line):
                     stores.append({"owner": owner, "offset": hex(offset),
                         "method": hex(address), "metadata": index[address],
                         "context": region["assembly"][max(0, position - 8):position + 5]})
+    direct_callers = []
+    for edge in n.callers({copy_method}):
+        pc = int(edge["pc"], 16)
+        i = bisect.bisect_right(starts, pc) - 1
+        if i >= 0:
+            direct_callers.append({**edge, "metadata": index[starts[i]]})
     report = {"controller_fields": controller_fields, "receiver_fields": receiver_fields,
+        "source_declarations": source_declarations, "copy_direct_callers": direct_callers,
         "direct_store_candidates": stores,
         "source_fields": source_fields, "source_read_candidates": source_reads,
         "reference_transfer": {"source_owner": source_owner, "source_offset": "0xd0",
