@@ -260,6 +260,33 @@ def import_shop_entries():
     # Preserve the source inventory even when no new route passes validation.
     save("assets/data/shop_ranged_source_audit.json",ranged_route_audit)
     print("RF_SHOP_RANGED_SOURCE",json.dumps(ranged_route_audit,ensure_ascii=True))
+    # Import all available source-authored ranged TryOn parent routes,
+    # including item-specific locks and incomplete child routes.
+    unlocked_items=load("assets/equipment/items.json")
+    unlocked_trials={}
+    for m in all_moves:
+        if "ShopTryOn" not in m.get("Template","").split("|"):continue
+        name=m.get("Name","");clip=Path(m.get("FileName","")).stem.lower()
+        if not name or clip not in available:continue
+        locks=m.find("Locks")
+        if locks is None:continue
+        screens={x.get("Name") for x in locks.iter("Screen")}
+        for item_id,item in unlocked_items.items():
+            kind=item.get("kind")
+            if kind not in ("Ranged","Weapon"):continue
+            if (kind=="Ranged" and "ShopMissile" not in screens) or (kind=="Weapon" and "ShopWeapon" not in screens):continue
+            matches=[x for x in locks.iter("Item") if x.get("Type")==kind and
+                     (x.get("Name")==item_id or (not x.get("Name") and x.get("SubType")==item.get("subtype") and x.get("SubType")))]
+            if not matches:continue
+            score=(max(int(x.get("Name")==item_id) for x in matches),int(m.get("Priority","0")) if m.get("Priority","0").isdigit() else 0)
+            previous=unlocked_trials.get(item_id)
+            if previous is None or score>previous[0]:
+                unlocked_trials[item_id]=(score,name,clip,kind)
+    for item_id,(score,name,clip,kind) in unlocked_trials.items():
+        if kind=="Ranged":entries["trial:ranged:source:"+name+":"+clip]=(name,clip)
+        elif not score[0]:
+            subtype=unlocked_items[item_id].get("subtype")
+            if subtype:entries.setdefault("trial:"+subtype,(name,clip))
     wanted={name for _,name in entries.values()}|{"shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon","mine_start"}|{g["track"] for g in ranged_groups.values()}
     # Retain exact parent and child payloads for all targeted shop routes,
     # including named children, ShiftModelNode and mixed-clock successors.
@@ -859,6 +886,13 @@ def import_shop_entries():
             and sorted(train[0][1])==list(range(69))):
             preview_mapping={"names":physical+wind_map["macro_nodes"],
                 "indices":train[0][1],"method":"independent_strip_topology"}
+    # Unlocked experimental preview; native mapping remains unverified.
+    if not preview_mapping and assignment and len(physical)==4 and len(macros)==65:
+        names=physical+wind_map["macro_nodes"]
+        ranking=topology.get("full_clip_rankings",{}).get("flight",[])
+        order=ranking[0][1] if ranking else assignment["physical_indices"]+assignment["macro_indices"]
+        if len(set(names))==69 and sorted(order)==list(range(69)):
+            preview_mapping={"names":names,"indices":order,"method":"unlocked_source_candidate"}
     wind_map["preview_channel_mapping"]=preview_mapping
     if preview_mapping:
         order=preview_mapping["indices"]
@@ -1637,8 +1671,21 @@ def import_shop_entries():
             spec=copy.deepcopy(saw_trial);spec["children"][0]["model"]=row["model"]
             key="trial:ranged:item:"+item_id
             specs[key]=spec;trial_aliases[item_id]=key
+    # Complete authored child aliases win. Otherwise allow the original
+    # parent animation even if a projectile/effect is not available yet.
+    parent_only=[]
+    for item_id,(_,name,clip,kind) in unlocked_trials.items():
+        if kind!="Ranged" or item_id in trial_aliases:continue
+        if unlocked_items[item_id].get("subtype")=="Mine":continue
+        spec=specs.get("trial:ranged:source:"+name+":"+clip)
+        if spec is None:continue
+        spec=copy.deepcopy(spec);spec["children"]=[]
+        key="trial:ranged:item:"+item_id
+        specs[key]=spec;trial_aliases[item_id]=key;parent_only.append(item_id)
+    for key in list(specs):
+        if key.startswith("trial:ranged:source:"):specs.pop(key)
     save("assets/data/shop_ranged_trial_items.json",trial_aliases)
-    report["shop_ranged_trials"]={"bound":trial_aliases,"native_shift_seed_verified":False}
+    report["shop_ranged_trials"]={"bound":trial_aliases,"parent_only":parent_only,"preview_unlocked":True,"native_shift_seed_verified":False}
     print("RF_SHOP_RANGED_TRIALS",json.dumps(report["shop_ranged_trials"],ensure_ascii=True))
     for group in ranged_groups:specs.pop("ranged:"+group,None)
     save("assets/data/shop_ranged_entry_items.json",ranged_aliases)
@@ -2496,7 +2543,7 @@ preview_source=replace(preview_source,'intro:Option<(&\'static str,FrameWindow)>
 preview_source=replace(preview_source,' let intro=shop_entry(lib,&selection,&actor);',r'''
  let intro=shop_entry(lib,&selection,&actor);
  let trial=shop_trial(lib,&selection,&actor);
- let attack=trial.map(|s|s.clip.as_str()).or(attack);''')
+ let attack=trial.map(|s|s.clip.as_str()).or(attack).or_else(||(selection.screen==Screen::Shop).then_some(idle));''')
 preview_source=replace(preview_source,'Some(Fitting{selection,actor,idle,idle_window,loop_idle,attack,fit,intro})','Some(Fitting{selection,actor,idle,idle_window,loop_idle,attack,fit,intro,trial})')
 preview_source=replace(preview_source,'weapon_flex:crate::flex::ShopWeaponFlex,intro_elapsed:', 'trial_cursor:Option<usize>,weapon_flex:crate::flex::ShopWeaponFlex,intro_elapsed:')
 preview_source=replace(preview_source,'weapon_flex:Default::default(),intro_elapsed:None,', 'trial_cursor:None,weapon_flex:Default::default(),intro_elapsed:None,')
@@ -3398,7 +3445,7 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
  #[test]fn kunai_and_needles_try_on_keep_all_named_children_and_flight(){
   let aliases=shop_ranged_trial_items();
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
-  if let Some(key)=aliases.get("RANGED_KUNAI_OF_WIND"){
+  if let Some(key)=aliases.get("RANGED_KUNAI_OF_WIND").filter(|k|!shop_entry_specs()[*k].children.is_empty()){
    assert!(audit["preview_channel_mapping"].is_object());
    if audit["preview_channel_mapping"]["method"].as_str()==Some("independent_strip_topology"){
     assert_eq!(audit["strip_topology"]["all_split_consensus"].as_bool(),Some(true));
@@ -3432,9 +3479,19 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    }
   }
  }
- #[test]fn ordinary_blaster_try_on_uses_two_distinct_authored_children(){
+ #[test]fn unlocked_ranged_aliases_have_valid_source_parent(){
+   let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+   equipment::add_clips(&mut db);
+   for (id,key) in shop_ranged_trial_items(){
+    let spec=&shop_entry_specs()[key];
+    assert!(spec.try_on_end,"{id}");
+    let clip=&db.clips[&spec.clip];
+    assert!(FrameWindow{first:spec.first_frame-1,end:spec.end_frame}.valid(clip),"{id}");
+   }
+  }
+  #[test]fn ordinary_blaster_try_on_uses_two_distinct_authored_children(){
   let aliases=shop_ranged_trial_items();
-  assert!(!aliases.contains_key("RANGED_BLASTER_ROGUESFORTUNE_25"));
+  if let Some(key)=aliases.get("RANGED_BLASTER_ROGUESFORTUNE_25"){assert!(shop_entry_specs()[key].children.is_empty());}
   for id in ["RANGED_BLASTER","RANGED_KALI"]{
    let spec=&shop_entry_specs()[&aliases[id]];
    assert!(spec.try_on_end);
