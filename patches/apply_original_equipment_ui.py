@@ -194,6 +194,10 @@ def import_shop_entries():
     # ShiftModelNode rule and must not be silently treated as identical.
     ranged_groups={"Light":{"parent":"ShopRangedLightPlayer","clip":"shop_ranged_light_player","child":"ShopRangedLightWeapon","track":"shop_ranged_light_weapon","subtypes":{"Shuriken","Skull"}},
                    "Chakram":{"parent":"ShopRangedChakramPlayer","clip":"shop_ranged_chakram_player","child":"ShopRangedChakramWeapon","track":"shop_ranged_chakram_weapon","subtypes":{"Chakram"}}}
+    # Blaster peaceful preview has the same Animation-to-Animation align
+    # as Light/Chakram, but a subtype-specific child effect.
+    ranged_groups["Blaster"]={"parent":"ShopBlasterPlayer","clip":"shop_blaster_player",
+        "child":"ShopBlasterWeapon","track":"shop_blaster_weapon","subtypes":{"Blaster","BlasterRed"}}
     # Discover additional peaceful missile families from actual source rows.
     # Only the already verified finite parent-Animation alignment is executable.
     # Keep every other route in an exact XML audit (including ShiftModelNode).
@@ -443,7 +447,7 @@ def import_shop_entries():
                     if not g or g["total"]!=item["total_figures"] or len(g["triangles"])+len(g["capsules"])!=g["total"] or not g["total"]:raise ValueError("incomplete original missile geometry")
                     if any(j>=4 for vertex in g["vertices"] for j,w in vertex):raise ValueError("non-missile vertex channel")
                     child_models[model_key]=g
-                ranged_items[item_id]={"group":group,"model":model_key}
+                ranged_items[item_id]={"group":group,"model":model_key,"subtype":item.get("subtype")}
             except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError,AssertionError) as e:
                 ranged_rejected[item_id]=str(e)
     finally:sys.path.pop(0)
@@ -487,11 +491,15 @@ def import_shop_entries():
             local=cycle[j];ref=cycle[0][anchor]
             points.append([[origin[0]+p[0]-ref[0]+speed*(j+1),origin[1]+p[1]-ref[1]] for p in local])
         return {"move":m.get("Name"),"clip":track_name,"first":first,"end":last,"velocity_x":speed,"flight_start":start},m
-    def child_visuals(m,base_frame,stop_frame):
+    def child_visuals(m,base_frame,stop_frame,subtype=None):
         out=[]
         for e in m.findall("./Actions/Effect"):
             seq=e.get("Sequence","");p=e.find("Position")
-            if seq not in atlas or e.find("Conditions") is not None or p is None or len(e)!=1:continue
+            condition=e.find("Conditions")
+            if condition is None:
+                if len(e)!=1:continue
+            elif subtype is None or len(e)!=2 or len(condition)!=1 or condition[0].tag!="Item" or condition[0].attrib!={"Type":"Weapon","SubType":subtype}:continue
+            if seq not in atlas or p is None:continue
             if p.get("Player")!="Me" or p.get("Object")!="Nodes" or p.get("Part") not in missile_nodes:continue
             event=e.get("Event","")
             if event in ("AnimationStart","AnimationEnd"):birth=base_frame
@@ -833,6 +841,19 @@ def import_shop_entries():
         if not template or not any(c["model"]=="CopyParentRanged" for c in template["children"]):
             ranged_rejected[item_id]="original peaceful child path unavailable";continue
         spec=copy.deepcopy(template)
+        if row["group"]=="Blaster":
+            # Never render an ordinary blaster's flash on the red variant.
+            child_rows=[m for m in all_moves if m.get("Name")=="ShopBlasterWeapon"
+                and Path(m.get("FileName","")).stem.lower()=="shop_blaster_weapon"]
+            if len(child_rows)!=1 or len(spec["children"])!=1:
+                ranged_rejected[item_id]="ambiguous blaster child";continue
+            c=spec["children"][0]
+            start=c["stages"][0]["first"]
+            visuals=child_visuals(child_rows[0],1-start,len(c["points"]),row["subtype"])
+            expected={"Blaster":"mgc_tonfa_guns_start","BlasterRed":"mgc_blaster_start"}[row["subtype"]]
+            if len(visuals)!=1 or visuals[0]["sequence"]!=expected or visuals[0]["birth"]!=31-start:
+                ranged_rejected[item_id]="original subtype-specific blaster flash unavailable";continue
+            c["visuals"]=visuals
         for child in spec["children"]:
             if child["model"]=="CopyParentRanged":child["model"]=row["model"]
         key="ranged:item:"+item_id
@@ -2181,6 +2202,25 @@ preview_source+=r'''
    assert!(!verts.is_empty()&&verts.iter().flatten().all(|v|v.is_finite()));
   }
   eprintln!("RF_SHOP_MINE_PEACEFUL_FRAMES {}",child.points.len());
+ }
+ #[test]fn peaceful_blaster_uses_authored_model_and_subtype_flash(){
+  let inventory:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_inventory.json")).unwrap();
+  for (id,seq,shift,scale,rate) in [
+    ("RANGED_BLASTER","mgc_tonfa_guns_start",[10.,5.],[1.5,1.5],1.),
+    ("RANGED_KALI","mgc_tonfa_guns_start",[10.,5.],[1.5,1.5],1.),
+    ("RANGED_BLASTER_ROGUESFORTUNE_25","mgc_blaster_start",[30.,10.],[1.,1.],0.5)
+  ]{
+   let key=shop_ranged_entry_items().get(id).expect("exact peaceful blaster alias");
+   let spec=&shop_entry_specs()[key];
+   assert_eq!(spec.clip,"rf_shop_shop_blaster_player");
+   assert_eq!(spec.children.len(),1);
+   let c=&spec.children[0];assert_eq!(c.birth,1);
+   assert_eq!(c.model,format!("ShopRanged:{}",inventory[id]["model"].as_str().unwrap()));
+   assert_eq!(c.visuals.len(),1);
+   let v=&c.visuals[0];assert_eq!(v.sequence,seq);assert_eq!(v.birth,28);
+   assert_eq!(v.shift,shift);assert_eq!(v.scale,scale);assert_eq!(v.rate,rate);
+   assert!(!v.follow&&!v.looped);
+  }
  }
  #[test]fn ranged_pending_routes_preserve_exact_original_creation_frames(){
   let rows:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_pending_routes.json")).unwrap();
