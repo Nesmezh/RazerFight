@@ -665,7 +665,7 @@ def import_shop_entries():
             wind_map["flight_ranked"]=[{"train_rms":r[0],"physical_indices":r[1]} for r in train[:2]]
             wind_map["flight_assignment"]={
                 "physical_indices":indices,"macro_indices":selected,
-                "holdout_physical_indices":h_indices,"train_rms":score,
+                "holdout_physical_indices":h_indices,"holdout_macro_indices":other,"train_rms":score,
                 "holdout_rms":cross_rms,"holdout_best_rms":hold_score,
                 "xml_holdout_rms":rms_cost(cross,list(range(65))),
                 "agreement_with_xml":sum(i==j for i,j in enumerate(a)),
@@ -692,9 +692,70 @@ def import_shop_entries():
                 "rms":best["rms"],"max":best["max"]}
     except (ValueError,TypeError,KeyError,IndexError,ZeroDivisionError) as e:
         wind_map["rejected"]=str(e)
+    # Resolve ambiguous strip channels using the actual source mesh
+    # connectivity, independently of affine-rest predictions. Compare
+    # lengths normalized by the physical rig span (not raw world position).
+    # This is an additional preview hypothesis, not proof of serialization.
+    assignment=wind_map.get("flight_assignment")
+    if assignment and wind_model_path.is_file():
+        try:
+            from itertools import permutations
+            a=assignment["macro_indices"];b=assignment["holdout_macro_indices"]
+            uncertain=[i for i in range(65) if a[i]!=b[i] or a[i]!=i+4 or b[i]!=i+4]
+            names=physical+wind_map["macro_nodes"]
+            strip={i for i,n in enumerate(wind_map["macro_nodes"]) if n.startswith("MacroKunaiOfWindStrip-")}
+            if not (0<len(uncertain)<=8 and set(uncertain)<=strip
+                    and assignment["physical_indices"]==assignment["holdout_physical_indices"]==list(range(4))):
+                raise ValueError("ambiguous channels exceed bounded strip topology search")
+            pool=[i+4 for i in uncertain]
+            if set(a[i] for i in uncertain)!=set(pool) or set(b[i] for i in uncertain)!=set(pool):
+                raise ValueError("non-local strip permutation")
+            model=ET.parse(wind_model_path).getroot()
+            by_name={n.tag:n for n in model.find("Nodes")}
+            rest={i:tuple(float(by_name[n].attrib[k]) for k in "XYZ")
+                  for i,n in enumerate(names) if n in by_name}
+            edges=set()
+            for figure in model.find("Figures"):
+                if figure.get("Type")!="Triangle":continue
+                idx=[names.index(figure.attrib["Node"+str(i)]) for i in (1,2,3)]
+                for u,v in ((idx[0],idx[1]),(idx[1],idx[2]),(idx[2],idx[0])):
+                    if u in rest and v in rest and (u-4 in uncertain or v-4 in uncertain):
+                        if math.dist(rest[u],rest[v])>1e-5:edges.add(tuple(sorted((u,v))))
+            if not edges:raise ValueError("no original topology links for ambiguous nodes")
+            edges=sorted(edges)
+            frames=wind_tracks["KunaiOfWindFly"]["points"]
+            # Relative lengths within one connected mesh avoid unknown
+            # coordinate scale. Fit one scale per frame, then compare errors.
+            reference=[math.dist(rest[u],rest[v]) for u,v in edges]
+            denom=sum(x*x for x in reference)
+            def topology_score(order,samples):
+                err=0.
+                for row in samples:
+                    lengths=[math.dist(row[order[u]],row[order[v]]) for u,v in edges]
+                    scale=sum(x*y for x,y in zip(reference,lengths))/denom
+                    if scale<=1e-8:return math.inf
+                    err+=sum((y-scale*x)**2 for x,y in zip(reference,lengths))/(scale*scale*denom)
+                return math.sqrt(err/len(samples))
+            def topology_rank(samples):
+                scores=[]
+                for p in permutations(pool):
+                    order=list(range(69))
+                    for i,j in zip(uncertain,p):order[i+4]=j
+                    scores.append((topology_score(order,samples),order))
+                scores.sort(key=lambda t:t[0])
+                return scores[:2]
+            left=topology_rank(frames[::2]);right=topology_rank(frames[1::2])
+            wind_map["strip_topology"]={"uncertain":[names[i+4] for i in uncertain],
+                "edges":len(edges),"train":left,"holdout":right,
+                "xml_train":topology_score(list(range(69)),frames[::2]),
+                "xml_holdout":topology_score(list(range(69)),frames[1::2]),
+                "same_order":left[0][1]==right[0][1],"native_verified":False}
+        except (ValueError,TypeError,KeyError,IndexError,ZeroDivisionError) as e:
+            wind_map["strip_topology"]={"rejected":str(e),"native_verified":False}
     # Candidate mesh only: preserve the animated macro weights. Never
     # substitute the ordinary four-node mesh for the deforming flight.
     wind_map["deformable_geometry"]={"status":"source_unavailable"}
+    save("assets/data/shop_wind_kunai_rest_pose.json",[])
     wind_geometry=None
     if wind_model_path.is_file() and len(physical)==4 and len(macros)==65:
         sys.path.insert(0,str(R/"tools"))
@@ -710,7 +771,34 @@ def import_shop_entries():
                 if node.get("Type")=="MacroNode":node_list.append(node)
             if [n.tag for n in node_list]!=physical+wind_map["macro_nodes"]:
                 raise ValueError("combined geometry order mismatch")
-            g=convert_geometry(wind_model_path.read_bytes(),base)
+            # The normal converter can flatten MacroNode LCC weights onto
+            # four physical nodes. Import triangles by their original named
+            # vertices instead, so animation channels 4..68 remain intact.
+            from copy import deepcopy
+            old=child_models.get("ShopRanged:mdl_ranged_kunai_of_wind")
+            figures=list(source_model.find("Figures"))
+            edges=list(source_model.find("Edges"))
+            if old is not None and all(f.get("Type")=="Triangle" for f in figures):
+                g=deepcopy(old)
+                named={n.tag:i for i,n in enumerate(node_list)}
+                g["vertices"]=[];g["triangles"]=[];g["capsules"]=[];g["edges"]={}
+                vertices={}
+                def vertex(name):
+                    if name not in named:raise ValueError("unresolved wind vertex "+str(name))
+                    if name not in vertices:
+                        vertices[name]=len(g["vertices"])
+                        g["vertices"].append([[named[name],1.]])
+                    return vertices[name]
+                for figure in figures:
+                    g["triangles"].append([vertex(figure.attrib["Node"+str(i)]) for i in (1,2,3)])
+                for edge in edges:
+                    if edge.get("Type")!="Edge" or edge.tag in g["edges"]:raise ValueError("unsupported wind edge")
+                    g["edges"][edge.tag]=[vertex(edge.attrib["Node1"]),vertex(edge.attrib["Node2"])]
+                g["total"]=len(figures)
+                geometry_method="named_source_triangles"
+            else:
+                g=convert_geometry(wind_model_path.read_bytes(),base)
+                geometry_method="source_converter"
             if not g or not g["total"] or len(g["triangles"])+len(g["capsules"])!=g["total"]:
                 raise ValueError("incomplete deformable geometry")
             weights=[(j,w) for vertex in g["vertices"] for j,w in vertex]
@@ -719,16 +807,20 @@ def import_shop_entries():
             if not any(j>=4 and abs(w)>1e-8 for j,w in weights):
                 raise ValueError("converter discarded animated macro channels")
             if g["total"]!=79:raise ValueError("unexpected wind source figure count")
+            # Rest mesh is independent of animation serialization. Export
+            # it to exercise the actual renderer even when TryOn is gated.
+            rest=[[float(n.attrib[k]) for k in ("X","Y")] for n in node_list]
+            save("assets/data/shop_wind_kunai_rest_pose.json",rest)
             wind_geometry=g
             save("assets/data/shop_wind_kunai_deformable_geometry.json",g)
             wind_map["deformable_geometry"]={"status":"source_candidate","figures":g["total"],
-                "weighted_macro_channels":len({j for j,w in weights if j>=4 and abs(w)>1e-8})}
+                "weighted_macro_channels":len({j for j,w in weights if j>=4 and abs(w)>1e-8}),"method":geometry_method}
         except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError,AssertionError) as e:
             wind_map["deformable_geometry"]={"status":"rejected","reason":str(e)}
         finally:sys.path.pop(0)
     # Keep the ordinary idle geometry separate from the animated mesh.
     wind_mesh_key="ShopRangedWindDeformable"
-    if wind_geometry is not None and wind_map.get("source_channel_mapping"):
+    if wind_geometry is not None:
         child_models[wind_mesh_key]=wind_geometry
         save("assets/data/shop_child_geometry.json",child_models)
     # Preserve the exact source XML for the named-node seed evaluator.
@@ -747,7 +839,7 @@ def import_shop_entries():
             "validated_candidate":wind_map["validated_candidate"],"flight_ranked":wind_map.get("flight_ranked"),
             "flight_assignment":wind_map.get("flight_assignment"),"source_channel_mapping":wind_map.get("source_channel_mapping"),
             "source_channel_mapping_rejected":wind_map.get("source_channel_mapping_rejected"),
-            "deformable_geometry":wind_map["deformable_geometry"],"flight_source":wind_map["flight_source"],"rejected":wind_map.get("rejected")}}
+            "deformable_geometry":wind_map["deformable_geometry"],"strip_topology":wind_map.get("strip_topology"),"flight_source":wind_map["flight_source"],"rejected":wind_map.get("rejected")}}
     print("RF_SHOP_WIND_KUNAI",json.dumps(report["shop_wind_kunai"],ensure_ascii=True))
     # Enumerate explicit red-blaster shop locks, including any item-specific
     # row. Do not equate the ordinary Blaster lock with BlasterRed.
@@ -2927,6 +3019,23 @@ preview_source+=r'''
    assert_eq!(channels.len(),69);
    let indices:std::collections::BTreeSet<_>=channels.values().map(|n|n.as_u64().unwrap()).collect();
    assert_eq!(indices,(0u64..69).collect());
+  }
+ }
+ #[test]fn wind_named_rest_mesh_renders_without_animation_mapping(){
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
+  let rest:Vec<[f32;2]>=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_rest_pose.json")).unwrap();
+  if let Some(model)=shop_child_models().get("ShopRangedWindDeformable"){
+   assert_eq!(audit["deformable_geometry"]["status"].as_str(),Some("source_candidate"));
+   assert_eq!(rest.len(),69);
+   let frame=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:rest};
+   let mut out=Vec::new();model.append(&frame,&mut out);
+   assert!(!out.is_empty()&&out.iter().flatten().all(|v|v.is_finite()));
+   let mut deformed=frame;
+   for p in deformed.points.iter_mut().skip(4){p[1]+=5.;}
+   let mut changed=Vec::new();model.append(&deformed,&mut changed);
+   assert_ne!(out,changed,"original macro vertices must affect rendered mesh");
+  }else{
+   assert_ne!(audit["deformable_geometry"]["status"].as_str(),Some("source_candidate"));
   }
  }
  #[test]fn shared_kunai_peaceful_route_keeps_selected_model(){
