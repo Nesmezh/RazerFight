@@ -455,7 +455,7 @@ fn projectile_item_model(item:&str,kind:&str)->Option<&'static str>{
 fn wind_create_model_identities()->bool{
  let db=source_projectile_geometry();
  for (item,model,key) in [
-  ("SkeletonMissile","mdl_skeleton_missile","mdl_skeleton_missile|0c1ee6674b041a2ad3ab1a9e12dda16e17cf12af4e4c5491639fcb2ea624f06"),
+  ("SkeletonMissile","mdl_skeleton_missile","mdl_skeleton_missile|0c1ee6674b041a2ad3ab1a9e12dda16e17cf12af4ee4c5491639fcb2ea624f06"),
   ("RANGED_KUNAI_OF_WIND","mdl_ranged_kunai_of_wind","mdl_ranged_kunai_of_wind|2c7430a4976a3683ec22e13c0faff08a40f0dc2230c5dfb19dc8087f8e9b6b9e")
  ]{
   let Some(candidates)=db.wind_item_candidates.get(item)else{return false;};
@@ -1387,7 +1387,7 @@ mod home_bag_shot_clock_tests{
   let mut s=shot(0,&f.actors[0],100.,false,None);
   s.ranged_id="RANGED_KUNAI_OF_WIND".into();s.facing=1.;s.age=0;
   let parent=Vec3::new(10.,20.,30.);let p38=Vec3::X;let p40=Vec3::Y;
-  assert!(wind_create_model_identities(),"wind source item candidates: {:?}",source_projectile_geometry().wind_item_candidates);
+  assert!(wind_create_model_identities(),"wind source item candidates: {:?}; matching model keys: {:?}",source_projectile_geometry().wind_item_candidates,source_projectile_geometry().models.keys().filter(|key|key.starts_with("mdl_skeleton_missile|")||key.starts_with("mdl_ranged_kunai_of_wind|")).collect::<Vec<_>>());
   for creator in ["RangedKunaiPlayer","ShopRangedTryOnKunaiPlayer"]{
    let mut child=s.clone();
    assert!(!child.dispatch_wind_create_player(creator,3,"RANGED_KUNAI_OF_WIND",[5,6],true,false,parent,p38,p40));
