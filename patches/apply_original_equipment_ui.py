@@ -292,7 +292,8 @@ def import_shop_entries():
     # including named children, ShiftModelNode and mixed-clock successors.
     # This is intentionally separate from the playable spec map.
     pending_parents={"ShopRangedKunaiPlayer","ShopRangedTryOnKunaiPlayer",
-                     "ShopRangedTryOnNeedlesPlayer","ShopRangedTryOnCircularSawPlayer","ShopRangedTryOnBlaster"}
+                     "ShopRangedTryOnNeedlesPlayer","ShopRangedTryOnCircularSawPlayer","ShopRangedTryOnBlaster",
+                     "ShopRangedTryOnShurikenPlayer","ShopRangedTryOnHeavyPlayer"}
     pending_moves={}
     for m in all_moves:
         if m.get("Name") in pending_parents:
@@ -449,7 +450,7 @@ def import_shop_entries():
     print("RF_SHOP_RANGED_PENDING",json.dumps(pending_summary,ensure_ascii=True))
     # Geometry is imported from the original child XML, not a held weapon.
     child_models={};missile_nodes={};ranged_items={};ranged_rejected={};pending_model_items={};pending_model_rejected={}
-    pending_model_types={"Kunai","KunaiOfWind","Needles","CircularSaw","Blaster","BlasterRed"}
+    pending_model_types={"Kunai","KunaiOfWind","Needles","CircularSaw","Blaster","BlasterRed","Shuriken","Chakram","Skull"}
     sys.path.insert(0,str(R/"tools"))
     try:
         from import_equipment import geometry as convert_geometry
@@ -512,6 +513,19 @@ def import_shop_entries():
     flight_pairs={"KunaiFly":"RangedKunaiWeapon","NeedlesFlyUp":"RangedNeedlesWeaponUp",
         "NeedlesFlyMiddle":"RangedNeedlesWeaponMiddle","NeedlesFlyDown":"RangedNeedlesWeaponDown",
         "CircularSawFly":"RangedCircularSawWeapon","KunaiOfWindFly":"RangedKunaiOfWindWeapon"}
+    # Discover exact successor names from the original conditions; never
+    # infer a flight by its filename or reuse the kunai velocity.
+    extra_flights={}
+    for previous in ("RangedShurikenWeapon","RangedHeavyWeapon"):
+        choices=[]
+        for fly,rows in pending_moves.items():
+            if len(rows)!=1:continue
+            m=rows[0]
+            names={n.get("Name") for n in m.findall(".//Conditions//CurrentAnimation") if n.get("Player","Me")=="Me"}
+            if names=={fly,previous} and fly!=previous and m.find("./Events/AnimationEnd") is not None and m.find("Velocity") is not None:
+                choices.append(fly)
+        if len(choices)==1:
+            extra_flights[previous]=choices[0];flight_pairs[choices[0]]=previous
     for fly,previous in flight_pairs.items():
         try:
             rows=pending_moves.get(fly,[])
@@ -1314,13 +1328,19 @@ def import_shop_entries():
                                    "mid_frames":flight_track["mid_frames"],"rows":flight_track["points"],
                                    "previous":start_track["points"][-1]}})
                 continue
-            if family in ("trial:ranged:Kunai","trial:ranged:Needles"):
+            extra_child={"ShopRangedTryOnShurikenPlayer":"RangedShurikenWeapon",
+                         "ShopRangedTryOnHeavyPlayer":"RangedHeavyWeapon"}.get(move) if family.startswith("trial:ranged:source:") else None
+            if family in ("trial:ranged:Kunai","trial:ranged:Needles") or extra_child:
                 routes={"":("RangedKunaiWeapon","KunaiFly"),
                         "NeedleUp":("RangedNeedlesWeaponUp","NeedlesFlyUp"),
                         "NeedleMiddle":("RangedNeedlesWeaponMiddle","NeedlesFlyMiddle"),
                         "NeedleDown":("RangedNeedlesWeaponDown","NeedlesFlyDown")}
-                if key not in routes or (family.endswith(":Kunai")!=(key=="")):continue
-                child_name,fly_name=routes[key]
+                if extra_child:
+                    if key or extra_child not in extra_flights:continue
+                    child_name,fly_name=extra_child,extra_flights[extra_child]
+                else:
+                    if key not in routes or (family.endswith(":Kunai")!=(key=="")):continue
+                    child_name,fly_name=routes[key]
                 required=[{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]
                 options=pending_moves.get(child_name,[]);flight=flight_bank.get(fly_name)
                 if len(options)!=1 or not flight or flight["previous"]!=child_name or [i.attrib for i in action.findall("Item")]!=required:continue
@@ -1359,14 +1379,17 @@ def import_shop_entries():
                 cycle=flight["points"];mid=flight["mid_frames"];base=cycle[0][anchor]
                 # The preview is finite and stops drawing at the actual viewport
                 # edge; the 120-tick cap is a safety bound, not a source hit.
-                for tick in range(min(120,len(cycle)*mid)):
-                    i=tick//mid;j=min(i+1,len(cycle)-1);alpha=(tick%mid)/mid
+                period=len(cycle)*mid
+                for tick in range(120 if extra_child else min(120,period)):
+                    local=tick%period;i=local//mid;j=min(i+1,len(cycle)-1);alpha=(local%mid)/mid
                     pose=[[a+(b-a)*alpha for a,b in zip(p,q)] for p,q in zip(cycle[i],cycle[j])]
                     row=[]
                     for p in pose:
                         x,y=rotated_xy(p,base,flight["angle"])
-                        row.append([origin[0]+x-base[0]+flight["velocity"][0]*.5*tick,
-                                    origin[1]+y-base[1]+flight["velocity"][1]*.5*tick+flight["shift_y"]])
+                        drift=rotated_xy(cycle[-1][anchor],base,flight["angle"])
+                        loops=tick//period
+                        row.append([origin[0]+x-base[0]+(drift[0]-base[0])*loops+flight["velocity"][0]*.5*tick,
+                                    origin[1]+y-base[1]+(drift[1]-base[1])*loops+flight["velocity"][1]*.5*tick+flight["shift_y"]])
                     points.append(row)
                 children.append({"model":"CopyParentRanged","birth":birth,"points":points,
                     "source_move":child_name,"source_clip":track,"sample_mid_frames":1,
@@ -1676,19 +1699,26 @@ def import_shop_entries():
             specs[key]=spec;trial_aliases[item_id]=key
     # Complete authored child aliases win. Otherwise allow the original
     # parent animation even if a projectile/effect is not available yet.
-    parent_only=[]
+    parent_only=[];restored_children=[]
     for item_id,(_,name,clip,kind) in unlocked_trials.items():
         if kind!="Ranged" or item_id in trial_aliases:continue
         if unlocked_items[item_id].get("subtype")=="Mine":continue
         spec=specs.get("trial:ranged:source:"+name+":"+clip)
         if spec is None:continue
-        spec=copy.deepcopy(spec);spec["children"]=[]
+        spec=copy.deepcopy(spec)
+        model=pending_model_items.get(item_id)
+        if (model and len(spec["children"])==1 and spec["children"][0]["model"]=="CopyParentRanged"
+                and spec["children"][0]["source_move"] in extra_flights
+                and spec["children"][0]["flight_start"] is not None):
+            spec["children"][0]["model"]=model["model"];restored_children.append(item_id)
+        else:
+            spec["children"]=[];parent_only.append(item_id)
         key="trial:ranged:item:"+item_id
-        specs[key]=spec;trial_aliases[item_id]=key;parent_only.append(item_id)
+        specs[key]=spec;trial_aliases[item_id]=key
     for key in list(specs):
         if key.startswith("trial:ranged:source:"):specs.pop(key)
     save("assets/data/shop_ranged_trial_items.json",trial_aliases)
-    report["shop_ranged_trials"]={"bound":trial_aliases,"parent_only":parent_only,"preview_unlocked":True,"native_shift_seed_verified":False}
+    report["shop_ranged_trials"]={"bound":trial_aliases,"parent_only":parent_only,"restored_children":restored_children,"extra_flights":extra_flights,"preview_unlocked":True,"native_shift_seed_verified":False}
     print("RF_SHOP_RANGED_TRIALS",json.dumps(report["shop_ranged_trials"],ensure_ascii=True))
     for group in ranged_groups:specs.pop("ranged:"+group,None)
     save("assets/data/shop_ranged_entry_items.json",ranged_aliases)
