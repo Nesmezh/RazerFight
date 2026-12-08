@@ -1064,6 +1064,57 @@ def main():
     print("DOJO_NATIVE_EVIDENCE",json.dumps({k:v for k,v in result["native"].items() if k!="regions"},ensure_ascii=True))
     print("DOJO_CONFIG_PATHS",json.dumps([r["path"] for r in config],ensure_ascii=True))
 
+def audit_wind_model_list_fields(n, dump, index, starts, controller):
+    """Tie the observed load to metadata and locate direct field stores."""
+    expected = {
+        "0x33a4388: ldr x8, [x19, #0x148]",
+        "0x33a4394: ldr x1, [x8, #0x28]",
+        "0x33a439c: bl #0x3398108",
+    }
+    if not expected.issubset(controller["assembly"]):
+        raise ValueError("model list controller load changed")
+
+    fields = collections.defaultdict(list)
+    owner = ""
+    for line in dump.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        declaration = re.match(r"[\w ]*\b(?:class|struct) ([\w.$]+)\s*(?::|$)", stripped)
+        if declaration:
+            owner = declaration[1]
+        field = re.fullmatch(r".+;\s*//\s*0x([\da-fA-F]+)", stripped)
+        if field:
+            fields[owner].append((int(field[1], 16), stripped))
+
+    controller_fields = [line for offset, line in fields["HPDIKFPFIEI"] if offset == 0x148]
+    receiver_fields = {}
+    for declaration in controller_fields:
+        field_type = declaration.split(";", 1)[0].split()[-2]
+        for name in (field_type, field_type.split(".")[-1]):
+            matches = [line for offset, line in fields[name] if offset == 0x28]
+            if matches:
+                receiver_fields[name] = matches
+
+    stores = []
+    for owner, offset in [("HPDIKFPFIEI", 0x148), *((name, 0x28) for name in receiver_fields)]:
+        pattern = re.compile(rf"\bstr\s+x\d+, \[x\d+, #{offset:#x}\]")
+        for i, address in enumerate(starts[:-1]):
+            if not any(row["class"] == owner for row in index[address]):
+                continue
+            size = starts[i + 1] - address
+            if not 4 <= size <= 16384 or size % 4:
+                continue
+            region = n.region(address, "model list direct store candidate", size)
+            for position, line in enumerate(region["assembly"]):
+                if pattern.search(line):
+                    stores.append({"owner": owner, "offset": hex(offset),
+                        "method": hex(address), "metadata": index[address],
+                        "context": region["assembly"][max(0, position - 8):position + 5]})
+    report = {"controller_fields": controller_fields, "receiver_fields": receiver_fields,
+        "direct_store_candidates": stores}
+    print("RF_WIND_MODEL_LIST_FIELDS", json.dumps(report, separators=(",", ":")), flush=True)
+    return report
+
+
 def audit_wind_controller_order(n, dump, out):
     """Trace the original parser and pose-list consumer, not mesh-fit permutations."""
     methods=methods_from_dump(dump)
@@ -1585,6 +1636,8 @@ def audit_wind_controller_order(n, dump, out):
         "controller":"0x3398108","document_lookup":"0x31ff278",
         "document_parser":"0x31fe674","post_load":"0x32b5df8",
         "within_document_channel_order_verified":False}),flush=True)
+    model_list_fields = audit_wind_model_list_fields(
+        n, dump, index, starts, composition_regions[0x33a4314])
     pending=collections.deque((a,0) for a in roots)
     pending.extend((a,1) for a in sorted(caller_starts)[:48])
     seen=set()
@@ -1621,6 +1674,7 @@ def audit_wind_controller_order(n, dump, out):
         "node_constructor_callers":list(order_callers.values()),
         "composition_callers":list(composition_regions.values()),
         "composition_edges":composition_edges,"post_load_passes":post_load,
+        "model_list_fields":model_list_fields,
         "composition_trace_truncated":composition_truncated,
         "finalizer_regions":list(finalizer_regions.values()),
         "limitations":["Finalizer and suffix-pair helper verified statically; composed model node permutation and runtime frame mapping still unverified."]}
