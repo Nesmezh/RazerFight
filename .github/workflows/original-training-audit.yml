@@ -93,6 +93,26 @@ jobs:
           set -euo pipefail
           p="$RUNNER_TEMP/rf-native"
           python -u patches/audit_original_training.py --apk "$p/SF2_mod.apk" --dump "$p/dump/dump.cs" --out "$p/training-report"
+      - name: Publish model-list diagnostics in the check summary
+        run: |
+          python - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+
+          report = Path(os.environ["RUNNER_TEMP"]) / "rf-native/training-report/original_wind_controller_order.json"
+          fields = json.loads(report.read_text(encoding="utf-8"))["model_list_fields"]
+          stores = [row for row in fields["direct_store_candidates"] if row["offset"] == "0xd0"]
+          reads = fields["source_read_candidates"]
+          evidence = {"source_fields": fields["source_fields"], "stores": stores, "reads": reads}
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("### Wind model list evidence\n\n```json\n")
+              json.dump(evidence, summary, ensure_ascii=False, indent=2)
+              summary.write("\n```\n")
+          records = [fields["source_fields"], *stores, *reads]
+          for record in records[:10]:
+              message = json.dumps(record, ensure_ascii=True).replace("%", "%25")
+              print(f"::notice title=Wind model list::{message}")
+          PYTHON
       - name: Test original training asset overlay without full game or APK build
         run: |
           set -euo pipefail
