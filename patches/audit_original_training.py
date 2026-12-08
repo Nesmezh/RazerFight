@@ -256,6 +256,15 @@ def projectile_geometry(z,md,out):
     print("DOJO_PROJECTILE_BUNDLES",json.dumps([r for r in bundle_inventory if r["matched"]],ensure_ascii=True),flush=True)
     print("DOJO_PROJECTILE_HASHES",json.dumps({"models":{k:sorted({v["xml_sha256"] for v in rows}) for k,rows in found_models.items()},"clips":{k:sorted({v["payload_sha256"] for v in rows}) for k,rows in found_clips.items()}},ensure_ascii=True),flush=True)
     # Exact document order is source evidence, not runtime proof.
+    # Audit 268: pin source XML identities and every name in document order.
+    wind_expected={
+        "mdl_skeleton_missile":("0c1ee6674b041a2ad3ab1a9e12dda16e17cf12af4ee4c5491639fcb2ea624f06",[(f"Ranged-Node{i}_1","Node") for i in range(1,5)]),
+        "mdl_ranged_kunai_of_wind":("2c7430a4976a3683ec22e13c0faff08a40f0dc2230c5dfb19dc8087f8e9b6b9e",[(f"MacroKunaiOfWind-Node{i}","MacroNode") for i in range(1,48)]+[(f"MacroKunaiOfWind-RANGED-Node{i:02d}","MacroNode") for i in range(1,3)]+[(f"MacroKunaiOfWindStrip-Node{i}","MacroNode") for i in range(1,17)])}
+    for model_name,(digest,expected) in wind_expected.items():
+        variants=[v for v in found_models.get(model_name,[]) if v["xml_sha256"]==digest]
+        if not variants or any([(n["tag"],n["attributes"].get("Type")) for n in v["nodes"]]!=expected for v in variants):
+            raise ValueError(f"wind source XML order mismatch: {model_name}")
+    print("RF_WIND_XML_ORDER_CONTRACT",json.dumps({"physical_count":4,"macro_count":65,"source_xml_order_verified":True,"runtime_order_verified":False}),flush=True)
     for model_name in ("mdl_skeleton_missile","mdl_ranged_kunai_of_wind"):
         for variant in found_models.get(model_name,[]):
             names=[{"name":node["tag"],"type":node["attributes"].get("Type")}
@@ -452,6 +461,7 @@ def audit_wind_controller_order(n, dump, out):
         0x33264a0:("macro candidate C",0x120,"7d2f486a2cac7c3593484834f78c6f446540438a7078d7e2293f2cd9bb49b6a6"),
         0x32b6434:("ordered node list getter",0x1c,"39dbaa7a2463c3b0f1edd00dd3a1df26d3e0676707ed5727f29d04815c27d414"),
         0x31fd150:("model finalization candidate",0x1fc,"7ec265a861910c27f101ed22d374ca6ace7965d9bb825df434f2a1fcf8d0b567"),
+        0x31fda78:("XML Nodes enumeration and finalization",0x3c0,"03aa20391ea8e99629ad02c44d161d3271baa9e19992e3f1ef7d1f0dd26d9dc0"),
         0x31fde38:("model list construction candidate",0x83c,"d8d05cfdb45f528c98796c94181288da750ed0899e05b0ff0bda8156541d271a"),
         0x347cda0:("controller ordered model assignment",0x174,"24ad565a09e416f0389d9446afc3fc37a26c57c96d82df8922b0395b596e3dc6"),
         0x2fa5f90:("XYZ subtraction",0xa0,"646404a30cec631e37c099e06b2585301d63d21ca22a44a2c2e9e3e4073733fc"),
@@ -462,7 +472,7 @@ def audit_wind_controller_order(n, dump, out):
     # of the generic report cap. Do not equate call sites with proven order.
     focused=(0x347d720,0x347dd88,0x347dec8,0x3320724,0x3326234,0x33264a0,
              0x32b6434,0x31fd150,0x31fde38,0x347cda0,0x34806ec,0x32b8228,
-             0x2fa5f90,0x2fa72a4,0x2fa6c98)
+             0x2fa5f90,0x2fa72a4,0x2fa6c98,0x31fda78)
     focused_regions={}
     for address in focused:
         label,size,digest=roots[address]
@@ -475,6 +485,16 @@ def audit_wind_controller_order(n, dump, out):
     # This proves the static consumer and append mechanism, not the
     # runtime name permutation or the correctness of the rendered mesh.
     required={
+        0x31fda78:{
+            0x31fdb1c:"blr x9",
+            0x31fdb5c:"blr x9",
+            0x31fdb74:"blr x9",
+            0x31fdbf0:"tbz w0, #0, #0x31fdca8",
+            0x31fdc4c:"blr x8",
+            0x31fdca0:"bl #0x31fde38",
+            0x31fdca4:"b #0x31fdb98",
+            0x31fdd3c:"bl #0x32b607c",
+        },
         0x2fa5f90:{
             0x2fa5fa8:"mov x19, x1",
             0x2fa5fac:"mov x20, x0",
@@ -565,6 +585,8 @@ def audit_wind_controller_order(n, dump, out):
         "macro_list_offset":0x20,
         "node_index_offset":0x54,
         "append_mechanism_static_verified":True,
+        "xml_node_enumeration_loop_static_verified":True,
+        "xml_node_enumeration":"0x31fda78 -> 0x31fde38; finalization 0x32b607c",
         "native_order_verified":False,
         "runtime_integration_verified":False,
     }
