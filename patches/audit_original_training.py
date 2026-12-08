@@ -1224,6 +1224,37 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
         for edge in region["calls"]:
             edge["metadata"] = index.get(int(edge["target"], 16), [])
         return region
+    # Resolve callers of actual field stores, keeping the controller receiver
+    # and its string list separate from GAIOKEPOMOD document objects.
+    receiver_store_sites = [row for row in stores
+                            if row["owner"] in receiver_fields and row["offset"] == "0x28"]
+    controller_store_sites = [row for row in stores
+                              if row["owner"] == "HPDIKFPFIEI" and row["offset"] == "0x148"]
+    writer_addresses = {int(row["method"], 16) for row in receiver_store_sites + controller_store_sites}
+    writer_edges = []
+    if writer_addresses:
+        for edge in n.callers(writer_addresses):
+            pc = int(edge["pc"], 16)
+            i = bisect.bisect_right(starts, pc) - 1
+            if i < 0:
+                continue
+            region = method_window(starts[i])
+            if region is None:
+                continue
+            assembly = region["assembly"]
+            position = next((p for p, line in enumerate(assembly)
+                             if line.startswith(f"{pc:#x}:")), None)
+            writer_edges.append({
+                **edge, "caller": region["address"], "metadata": region["metadata"],
+                "context": [] if position is None else assembly[max(0, position-9):position+6],
+            })
+    document_input = {
+        "loader_site": "0x33a439c", "controller_fields": controller_fields,
+        "receiver_fields": receiver_fields,
+        "controller_slot_stores": controller_store_sites,
+        "receiver_list_stores": receiver_store_sites,
+        "writer_callers": writer_edges,
+    }
     boundary_regions = [region for address in priority[:32]
                         if (region := method_window(address)) is not None]
     access_pattern = re.compile(r"\b(?:ldr|str|ldur|stur|add|ldp|stp)\s+[^;]*(?:#0x28\b|#0x30\b|#0xd0\b|#0x54\b|#0x58\b)")
@@ -1481,6 +1512,7 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
     }
     print("RF_WIND_MODEL_LIST_PRODUCER", json.dumps(producer_audit, separators=(",", ":")), flush=True)
     report = {"controller_fields": controller_fields, "receiver_fields": receiver_fields,
+        "document_input": document_input,
         "source_declarations": source_declarations, "copy_direct_callers": direct_callers,
         "producer_audit": producer_audit,
         "direct_store_candidates": stores,
