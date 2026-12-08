@@ -6,6 +6,7 @@ when one exists. No rest-pose substitution or guessed cloth solver settings.
 """
 from pathlib import Path
 import re
+import json
 
 root = Path.cwd()
 p = root / "src/special.rs"
@@ -26,7 +27,30 @@ s, count = re.subn(r"home_named_projectile_entry:\s*None\s*,",
 if count < 2:
     raise RuntimeError("missing projectile constructors")
 once("next.home_named_projectile_entry=None;", "next.home_named_projectile_entry=None;next.projectile_cloth=None;")
-once("s.x+=s.speed;}}if s.magic", "s.x+=s.speed;}}sync_projectile_cloth(s);if s.magic")
+once("s.x+=s.speed;}}if s.magic", "s.x+=s.speed;}}sync_projectile_cloth(s,now);if s.magic")
+
+# Generate the common solver's immutable model directly from the imported XML
+# attributes. The local order is an adapter index, never a native frame order.
+graphs = json.loads((root / "assets/data/shop_ranged_cloth_graphs.json").read_text())
+audits = json.loads((root / "assets/data/shop_ranged_axe_geometry_audit.json").read_text())
+def lit(value):
+    return json.dumps(value, ensure_ascii=False)
+def element(name, attrs):
+    return "crate::original_training_models::SourceElement{name:"+lit(name)+",attributes:&["+",".join("("+lit(k)+","+lit(v)+")" for k,v in attrs.items())+"]}"
+def elements(rows):
+    return "&["+",\n".join(element(n,a) for n,a in rows)+"]"
+models=[]
+for key,graph in sorted(graphs.items()):
+    nodes={**graph["nodes"],**graph["anchors"]}
+    order=graph["binding"]["local_order"]
+    if len(order)!=len(nodes) or set(order)!=set(nodes):
+        raise RuntimeError("cloth model order mismatch")
+    edges=[(e["name"],e["attributes"]) for e in graph["edges"]]
+    if any(a["End1"]!=a["Node1"] or a["End2"]!=a["Node2"] for _,a in edges):
+        raise RuntimeError("cloth edge endpoints disagree")
+    model=audits[key]
+    models.append("("+lit(key)+",crate::original_training_models::SourceModel{name:"+lit(model["model"])+",sha256:"+lit(model["source_sha256"])+",nodes:"+elements((n,nodes[n]) for n in order)+",edges:"+elements(edges)+",figures:&[]})")
+s += "\\nstatic PROJECTILE_CLOTH_MODELS:&[(&str,crate::original_training_models::SourceModel)]=&[\\n"+",\\n".join(models)+"\\n];\\n"
 
 s += r'''
 // The topology belongs to the individual Shot, not to the render clock.
@@ -49,6 +73,55 @@ struct ProjectileClothBinding{
  // Current and previous world XYZ, from the actual named native buffer.
  // None means the producer has not yet supplied a complete native pose.
  anchors:Option<std::collections::BTreeMap<String,([f32;3],[f32;3])>>,
+ simulation:Option<ProjectileClothSimulation>,
+ solved_tick:Option<u64>,
+}
+#[derive(Clone,Debug)]
+struct ProjectileClothSimulation{
+ body:crate::original_training_solver::BodyState,
+ nodes:Vec<crate::original_training_solver::NodeRuntime>,
+ links:Vec<bool>,
+ settings:crate::original_training_solver::SolverRuntime,
+}
+fn projectile_cloth_model(id:&str)->Option<&'static crate::original_training_models::SourceModel>{
+ PROJECTILE_CLOTH_MODELS.iter().find(|(key,_)|*key==id).map(|(_,model)|model)
+}
+impl ProjectileClothSimulation{
+ // Accept only resolved native state and settings from the producer.
+ // The XML lacks attenuation for all eight cloth nodes.
+ fn step(&mut self,model:&crate::original_training_models::SourceModel,
+  anchors:&std::collections::BTreeMap<String,([f32;3],[f32;3])>
+ )->Option<()>{
+  if self.nodes.len()!=model.nodes.len()||self.body.current.len()!=model.nodes.len()||
+   self.body.previous.len()!=model.nodes.len()||self.settings.iterations<=0{return None;}
+  let mut next=self.body.clone();
+  for (i,node) in model.nodes.iter().enumerate(){
+   if node.attr("Type")==Some("MacroNode"){
+    let (a,b)=*anchors.get(node.name)?;
+    if self.nodes[i].integrates(self.settings)||self.nodes[i].active(self.settings){return None;}
+    next.current[i]=a;next.previous[i]=b;
+   }else if node.attr("Cloth")==Some("1"){
+    let n=self.nodes[i];
+    if !n.flag_a4||!n.type_zero||n.attenuation.is_none(){return None;}
+   }else{return None;}
+  }
+  next.step(model,&self.nodes,&self.links,self.settings).ok()?;
+  self.body=next;Some(())
+ }
+}
+impl Shot{
+ // Native dispatcher must supply both seed fields for all local slots,
+ // effective masses, flags, attenuation and the runtime solver settings.
+ // Do not seed physical nodes from the XML rest pose in gameplay.
+ #[allow(dead_code)]
+ fn install_projectile_cloth_simulation(&mut self,simulation:ProjectileClothSimulation)->Option<()>{
+  let model=projectile_cloth_model(&self.ranged_id)?;
+  let binding=self.projectile_cloth.as_mut()?;
+  if simulation.nodes.len()!=model.nodes.len()||simulation.body.current.len()!=model.nodes.len()||
+   simulation.body.previous.len()!=model.nodes.len()||simulation.links.len()!=model.edges.len()||
+   !simulation.body.current.iter().chain(&simulation.body.previous).flatten().all(|v|v.is_finite()){return None;}
+  binding.simulation=Some(simulation);binding.solved_tick=None;Some(())
+ }
 }
 fn projectile_cloth_graph(id:&str)->Option<&'static ProjectileClothGraph>{
  static DB:std::sync::OnceLock<std::collections::BTreeMap<String,ProjectileClothGraph>>=std::sync::OnceLock::new();
@@ -70,7 +143,7 @@ fn projectile_cloth_anchors(
  }
  Some(result)
 }
-fn sync_projectile_cloth(s:&mut Shot){
+fn sync_projectile_cloth(s:&mut Shot,now:u64){
  if s.magic||s.delay!=0{s.projectile_cloth=None;return;}
  let Some(graph)=projectile_cloth_graph(&s.ranged_id)else{s.projectile_cloth=None;return;};
  let anchors=s.home_native_interval.as_ref().and_then(|interval|{
@@ -82,7 +155,15 @@ fn sync_projectile_cloth(s:&mut Shot){
    Some((node.current.to_array(),node.previous.to_array()))
   })
  });
- s.projectile_cloth=Some(ProjectileClothBinding{graph,anchors});
+ let binding=s.projectile_cloth.get_or_insert_with(||ProjectileClothBinding{graph,anchors:None,simulation:None,solved_tick:None});
+ if !std::ptr::eq(binding.graph,graph){
+  *binding=ProjectileClothBinding{graph,anchors:None,simulation:None,solved_tick:None};
+ }
+ binding.anchors=anchors;
+ if binding.solved_tick==Some(now){return;}
+ if let (Some(model),Some(anchors),Some(simulation))=(projectile_cloth_model(&s.ranged_id),binding.anchors.as_ref(),binding.simulation.as_mut()){
+  if simulation.step(model,anchors).is_some(){binding.solved_tick=Some(now);}
+ }
 }
 #[cfg(test)]
 mod projectile_cloth_binding_tests{
@@ -109,21 +190,53 @@ mod projectile_cloth_binding_tests{
   }
   assert!(projectile_cloth_anchors(graph,|_|None).is_none());
  }
+ #[test]fn common_solver_moves_cloth_and_rejects_missing_attenuation_transactionally(){
+  use crate::original_training_solver::{BodyState,NodeRuntime,SolverRuntime};
+  let model=projectile_cloth_model("RANGED_BEAST_AXES").unwrap();
+  assert_eq!(model.nodes.len(),10);assert_eq!(model.edges.len(),99);
+  let body=BodyState::new(model).unwrap();
+  // Explicit test fixture only, NOT original projectile runtime constants.
+  let nodes=model.nodes.iter().map(|n|{
+   let cloth=n.attr("Cloth")==Some("1");
+   assert!(!cloth||n.attr("Attenuation").is_none());
+   NodeRuntime{type_zero:cloth,flag_a4:cloth,flag_a5:!cloth,flag_a9:false,
+    collisible:false,effective_mass:n.number("Mass").unwrap() as f32,
+    attenuation:cloth.then_some(0.02)}
+  }).collect();
+  let settings=SolverRuntime{flag_28:false,model_flag_3c:false,iterations:2,
+   gravity_base:0.1,gravity_multiplier:1,left:0.,right:0.,friction:0.};
+  let mut simulation=ProjectileClothSimulation{body,nodes,links:vec![false;99],settings};
+  let anchors=model.nodes.iter().enumerate().filter(|(_,n)|n.attr("Type")==Some("MacroNode"))
+   .map(|(i,n)|{let p=simulation.body.current[i];let q=[p[0]+1.,p[1],p[2]];(n.name.to_string(),(q,p))}).collect();
+  let before=simulation.body.clone();
+  simulation.step(model,&anchors).unwrap();
+  assert_ne!(simulation.body.current,before.current);
+  for (i,n) in model.nodes.iter().enumerate(){
+   if let Some((a,b))=anchors.get(n.name){
+    assert_eq!(simulation.body.current[i],*a);assert_eq!(simulation.body.previous[i],*b);
+   }
+  }
+  let saved=simulation.body.clone();
+  let i=simulation.nodes.iter().position(|n|n.flag_a4).unwrap();
+  simulation.nodes[i].attenuation=None;
+  assert!(simulation.step(model,&anchors).is_none());
+  assert_eq!(simulation.body,saved);
+ }
  #[test]fn real_shot_owns_source_graph_without_inventing_native_pose(){
   let mut actor=crate::core::Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   actor.ranged_id="RANGED_BEAST_AXES".into();
   let mut s=shot(0,&actor,0.,false,None);
   assert!(s.projectile_cloth.is_none());
   s.delay=0;
-  sync_projectile_cloth(&mut s);
+  sync_projectile_cloth(&mut s,1);
   let binding=s.projectile_cloth.as_ref().unwrap();
   assert_eq!(binding.graph.binding.edge_slots.len(),99);
   assert!(binding.anchors.is_none());
   s.magic=true;
-  sync_projectile_cloth(&mut s);
+  sync_projectile_cloth(&mut s,1);
   assert!(s.projectile_cloth.is_none());
  }
 }
 '''
 p.write_text(s, encoding="utf-8")
-print("RF_PROJECTILE_CLOTH_BINDING source graph attached to Shot; native pose and solver settings required")
+print("RF_PROJECTILE_CLOTH_BINDING shared solver adapter installed; native pose seeds and runtime settings required")
