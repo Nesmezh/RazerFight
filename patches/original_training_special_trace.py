@@ -89,6 +89,72 @@ def projectile_initialization_trace(n,index,starts):
         "omitted_callees":len(result["omitted_callees"])},ensure_ascii=True),flush=True)
     return result
 
+def cloth_solver_initialization_trace(n,index,starts):
+    """Recover solver constructor and runtime scalar provenance without guessing defaults."""
+    owner="MBDELIBDHAH"
+    owned=[a for a in starts if any(m["class"]==owner for m in index[a])]
+    roots={a:"solver owner method" for a in owned}
+    roots.update({0x354aae0:"shared solver entry",0x354ab10:"shared solver downstream",
+                  0x354b0a0:"gravity scale",0x3320e90:"node integration",
+                  0x31fe29c:"common model parser",0x30349a0:"attenuation parser"})
+    field=re.compile(r"\[[^\]]*,\s*#(?:0x(?:14|18|20|28|3c|80|84)|20|24|32|40|60|128|132)\]",re.I)
+    def window(a,label,cap=16384):
+        i=bisect.bisect_right(starts,a)
+        if i>=len(starts):return None
+        size=min(starts[i]-a,cap)&~3
+        if size<4:return None
+        try:row=n.region(a,label,size)
+        except ValueError:return None
+        row["metadata"]=index.get(a,[])
+        row["window_capped"]=size<starts[i]-a
+        row["field_access_candidates"]=[line for line in row["assembly"] if field.search(line)]
+        for call in row["calls"]:
+            call["metadata"]=index.get(int(call["target"],16),[])
+        return row
+    regions=[row for a,label in sorted(roots.items()) if (row:=window(a,label)) is not None]
+    constructors={a for a in owned if any(".ctor(" in m["signature"] or ".cctor(" in m["signature"] for m in index[a] if m["class"]==owner)}
+    # Full caller context preserves register identity; offsets alone are not semantics.
+    targets=constructors|{0x354b0a0,0x354aae0}
+    callers=[]
+    for call in n.callers(targets):
+        pc=int(call["pc"],16)
+        i=bisect.bisect_right(starts,pc)-1
+        if i<0 or i+1>=len(starts) or pc-starts[i]>=32768:continue
+        lo=max(starts[i],pc-0x90)
+        hi=min(starts[i+1],pc+0x40)
+        if hi<=lo:continue
+        try:context=n.region(lo,"solver initializer or gravity callsite",hi-lo)
+        except ValueError:continue
+        callers.append({"call":call,"owner":hex(starts[i]),"metadata":index[starts[i]],"context":context})
+    # Follow direct initializer and gravity callees, prioritizing owner methods.
+    candidates={}
+    for row in regions:
+        a=int(row["address"],16)
+        if a not in constructors and a!=0x354b0a0:continue
+        for call in row["calls"]:
+            target=int(call["target"],16)
+            if target not in roots and target in index:
+                candidates.setdefault(target,[]).append({"owner":row["address"],"pc":call["pc"]})
+    selected=sorted(candidates,key=lambda a:(not any(m["class"]==owner or re.search(r"gravity|physics|float|Single|int",m["signature"],re.I) for m in index[a]),a))[:32]
+    callees=[]
+    for a in selected:
+        row=window(a,"solver initialization callee",4096)
+        if row is not None:
+            row["direct_sites"]=candidates[a]
+            callees.append(row)
+    summary={"owner":owner,"owner_methods":len(owned),"constructors":[hex(a) for a in sorted(constructors)],
+             "roots":len(regions),"callers":len(callers),"callees":len(callees),
+             "omitted_callees":[hex(a) for a in sorted(set(candidates)-set(selected))]}
+    print("DOJO_CLOTH_SOLVER_SUMMARY",json.dumps(summary),flush=True)
+    for row in regions:
+        print("DOJO_CLOTH_SOLVER_ROOT",json.dumps(row,ensure_ascii=True),flush=True)
+    for row in callers[:64]:
+        print("DOJO_CLOTH_SOLVER_CALLER",json.dumps(row,ensure_ascii=True),flush=True)
+    for row in callees:
+        print("DOJO_CLOTH_SOLVER_CALLEE",json.dumps(row,ensure_ascii=True),flush=True)
+    return {"summary":summary,"regions":regions,"callers":callers,"callees":callees,
+            "limitations":["Metadata-bounded direct branch evidence only. Field +0x14, gravity and iteration semantics require register dataflow verification; no gameplay defaults inferred."]}
+
 def special_trace(n,methods):
     index=collections.defaultdict(list)
     for address,owner,signature in methods:
@@ -517,6 +583,7 @@ def special_trace(n,methods):
         "direct_callers": node_order_callers,
     }
     initialization=projectile_initialization_trace(n,index,starts)
+    cloth_solver=cloth_solver_initialization_trace(n,index,starts)
     # Search IL2CPP literal references and action-model methods for the
     # actual CreatePlayer XML event dispatcher. Direct BL/B edges above do
     # not cover virtual/interface dispatch, so preserve the literal owners
@@ -632,6 +699,6 @@ def special_trace(n,methods):
         "handoff_regions":handoff_regions,"verified_handoff_edges":verified_handoff,
         "ordered_node_list_callers":ordered_callers,"native_node_order":node_order_evidence,"rotation_constant":rotation_constant,
         "interpolation_producer_sites":producer_sites,
-        "native_initialization":initialization,
+        "native_initialization":initialization,"cloth_solver_initialization":cloth_solver,
         "limitations":["Native XML child-node order and animation-controller list are verified; combat CreatePlayer dispatch and active interval remain unresolved."]},"dojo_regions":dojo_regions,"special_regions":special_regions,"chain_regions":chain_regions,"edge_parser":edge_parser,"producer_regions":producer_regions,"producer_callers":producer_callers,"levels":levels,"limitations":["Metadata intervals are candidate owners, not verified function boundaries.",
         "Direct branches only. Indirect dispatch, special target eligibility and event execution remain unproven."]}
