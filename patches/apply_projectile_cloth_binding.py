@@ -131,19 +131,21 @@ impl Shot{
  // uses the common source parser unless an effective value was supplied.
  // Do not seed physical nodes from the XML rest pose in gameplay.
  #[allow(dead_code)]
- fn install_projectile_cloth_simulation(&mut self,mut simulation:ProjectileClothSimulation,
+ fn install_projectile_cloth_simulation(&mut self,
+  sample:impl FnMut(&str)->Option<([f32;3],[f32;3])>,
+  nodes:Vec<crate::original_training_solver::NodeRuntime>,links:Vec<bool>,
+  previous:crate::original_training_solver::SolverRuntime,
   resolved_scene_friction:Option<f32>)->Option<()>{
   // Scene attributes must already be resolved by the original scene loader.
   // None represents an absent attribute, never an unresolved scene.
-  let previous=simulation.settings;
-  simulation.settings=crate::original_training_solver::SolverRuntime::from_original_physics(
+  let settings=crate::original_training_solver::SolverRuntime::from_original_physics(
    previous.flag_28,previous.model_flag_3c,previous.gravity_multiplier,
    [previous.left,previous.right],resolved_scene_friction)?;
   let model=projectile_cloth_model(&self.ranged_id)?;
   let binding=self.projectile_cloth.as_mut()?;
-  if simulation.nodes.len()!=model.nodes.len()||simulation.body.current.len()!=model.nodes.len()||
-   simulation.body.previous.len()!=model.nodes.len()||simulation.links.len()!=model.edges.len()||
-   !simulation.body.current.iter().chain(&simulation.body.previous).flatten().all(|v|v.is_finite()){return None;}
+  if nodes.len()!=model.nodes.len()||links.len()!=model.edges.len(){return None;}
+  let body=crate::original_training_solver::BodyState::from_named_native_fields(model,sample)?;
+  let mut simulation=ProjectileClothSimulation{body,nodes,links,settings};
   simulation.initialize_source_attenuation(model)?;
   binding.simulation=Some(simulation);binding.solved_tick=None;Some(())
  }
@@ -287,6 +289,26 @@ mod projectile_cloth_binding_tests{
   let binding=s.projectile_cloth.as_ref().unwrap();
   assert_eq!(binding.graph.binding.edge_slots.len(),99);
   assert!(binding.anchors.is_none());
+  // Exercise the real Shot install seam with an explicit test-only named
+  // producer; the gameplay producer must still supply resolved runtime data.
+  use crate::original_training_solver::{NodeRuntime,SolverRuntime};
+  let model=projectile_cloth_model("RANGED_BEAST_AXES").unwrap();
+  let nodes:Vec<_>=model.nodes.iter().map(|n|{
+   let cloth=n.attr("Cloth")==Some("1");
+   NodeRuntime{type_zero:cloth,flag_a4:cloth,flag_a5:!cloth,flag_a9:false,
+    collisible:false,effective_mass:n.number("Mass").unwrap() as f32,attenuation:None}
+  }).collect();
+  let settings=SolverRuntime::from_original_physics(false,false,1,[0.,0.],None).unwrap();
+  let sample=|name:&str|{
+   let i=model.nodes.iter().position(|n|n.name==name)? as f32;
+   Some(([i,10.,0.],[i-1.,10.,0.]))
+  };
+  assert!(s.install_projectile_cloth_simulation(|_|None,nodes.clone(),vec![false;99],settings,None).is_none());
+  assert!(s.projectile_cloth.as_ref().unwrap().simulation.is_none());
+  s.install_projectile_cloth_simulation(sample,nodes,vec![false;99],settings,None).unwrap();
+  let simulation=s.projectile_cloth.as_ref().unwrap().simulation.as_ref().unwrap();
+  assert_eq!(simulation.body.current[0],[0.,10.,0.]);
+  assert_eq!(simulation.body.previous[0],[-1.,10.,0.]);
   s.magic=true;
   sync_projectile_cloth(&mut s,1);
   assert!(s.projectile_cloth.is_none());

@@ -1,7 +1,7 @@
 //! Training body state adapter for the verified common native physical solver.
 //! Runtime flags, effective masses, gravity, boundary and hit geometry must
 //! come from their original controllers. No default training configuration.
-use crate::original_training_models::SourceModel;
+use crate::original_training_models::{SourceElement, SourceModel};
 use crate::original_training_physics::{self as phys, Point, SourceLink};
 
 #[derive(Clone,Copy,Debug)]
@@ -83,7 +83,32 @@ fn boundary(mut p:Point,old:Point,collisible:bool,s:SolverRuntime)->Point{
     if p[0]<s.left{p[0]=s.left;}else if p[0]>s.right{p[0]=s.right;}
     p
 }
+/// XML physical-node parser 0x31fde38 (0x31fe06c negates Y) and
+/// constructor 0x3320af0 (0x3320c0c / 0x3320c20 copy the same XYZ).
+/// This is the constructor-local seed only, never a post-spawn world pose.
+pub fn original_physical_node_seed(node:&SourceElement)->Option<(Point,Point)>{
+    if !matches!(node.attr("Type"),Some("Node")|Some("CenterOfMass")){return None;}
+    let read=|key:&str|node.attr(key)?.parse::<f32>().ok().filter(|v|v.is_finite());
+    let p=[read("X")?,-read("Y")?,read("Z")?];
+    Some((p,p))
+}
 impl BodyState{
+    /// Resolve both independent native fields by name in adapter-local
+    /// order. No XML fallback or implicit field40 = field38 at spawn.
+    pub fn from_named_native_fields(model:&SourceModel,
+        mut sample:impl FnMut(&str)->Option<(Point,Point)>)->Option<Self>{
+        let mut current=Vec::with_capacity(model.nodes.len());
+        let mut previous=Vec::with_capacity(model.nodes.len());
+        let mut names=std::collections::BTreeSet::new();
+        if model.nodes.is_empty(){return None;}
+        for node in model.nodes{
+            if !names.insert(node.name){return None;}
+            let (field38,field40)=sample(node.name)?;
+            if !finite(field38)||!finite(field40){return None;}
+            current.push(field38);previous.push(field40);
+        }
+        Some(Self{current,previous,counter_38:0})
+    }
     pub fn new(model:&SourceModel)->Option<Self>{
         let current:Vec<Point>=model.nodes.iter().map(|n|n.position().map(|p|p.map(|v|v as f32))).collect::<Option<_>>()?;
         if !current.iter().all(|p|finite(*p)){return None;}
@@ -206,6 +231,31 @@ mod tests{
             attenuation:n.number("Attenuation").map(|v|v as f32),
         }).collect();
         (m,body,nodes,SolverRuntime{flag_28:true,model_flag_3c:false,iterations:2,gravity_base:0.1,gravity_multiplier:1,left:-1000.,right:1000.,friction:0.2})
+    }
+    #[test]fn wind_constructor_local_seed_and_named_runtime_fields_are_distinct(){
+        static NODES:&[SourceElement]=&[
+            SourceElement{name:"Ranged-Node1_1",attributes:&[("Type","Node"),("X","-150"),("Y","250"),("Z","0"),("Cloth","0")]},
+            SourceElement{name:"Ranged-Node2_1",attributes:&[("Type","Node"),("X","-150"),("Y","150"),("Z","0"),("Cloth","0")]},
+            SourceElement{name:"Ranged-Node3_1",attributes:&[("Type","Node"),("X","-100"),("Y","150"),("Z","0"),("Cloth","0")]},
+            SourceElement{name:"Ranged-Node4_1",attributes:&[("Type","Node"),("X","-150"),("Y","150"),("Z","-50"),("Cloth","0")]},
+        ];
+        let model=SourceModel{name:"mdl_skeleton_missile",sha256:"0c1ee6674b041a2ad3ab1a9e12dda16e17cf12af4ee4c5491639fcb2ea624f06",nodes:NODES,edges:&[],figures:&[]};
+        let expected=[[-150.,-250.,0.],[-150.,-150.,0.],[-100.,-150.,0.],[-150.,-150.,-50.]];
+        for (i,n) in NODES.iter().enumerate(){
+            assert_eq!(original_physical_node_seed(n),Some((expected[i],expected[i])));
+            assert_eq!(n.attr("Cloth"),Some("0"));
+        }
+        // Explicit synthetic producer: runtime fields may already differ.
+        let sample=|name:&str|{
+            let i=NODES.iter().position(|n|n.name==name)?;
+            let p=expected[i];Some(([p[0]+10.,p[1],p[2]],[p[0]+8.,p[1],p[2]]))
+        };
+        let body=BodyState::from_named_native_fields(&model,sample).unwrap();
+        assert_eq!(body.current[0],[-140.,-250.,0.]);
+        assert_eq!(body.previous[0],[-142.,-250.,0.]);
+        assert_eq!(body.counter_38,0);
+        assert!(BodyState::from_named_native_fields(&model,|name|if name==NODES[3].name{None}else{sample(name)}).is_none());
+        assert!(BodyState::from_named_native_fields(&model,|_|Some(([f32::NAN,0.,0.],[0.;3]))).is_none());
     }
     #[test]fn original_xml_settings_and_scene_override(){
         let base=SolverRuntime::from_original_physics(false,false,1,[-10.,10.],None).unwrap();
