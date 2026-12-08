@@ -284,6 +284,7 @@ def import_shop_entries():
     entries["trial:ranged:Blaster"]=("ShopRangedTryOnBlaster","ranged_blaster_player")
     entries["trial:ranged:Kunai"]=("ShopRangedTryOnKunaiPlayer","ranged_light_player")
     entries["trial:ranged:Needles"]=("ShopRangedTryOnNeedlesPlayer","ranged_light_player")
+    entries["trial:ranged:CircularSaw"]=("ShopRangedTryOnCircularSawPlayer","ranged_circular_saw_player")
     pending_clips={Path(m.get("FileName","")).stem.lower() for rows in pending_moves.values() for m in rows}
     wanted|=pending_clips-{""}
     sources={}
@@ -690,6 +691,58 @@ def import_shop_entries():
             # Explicit, finite child start stages with authored parent Animation
             # alignment. No guessed projectile velocity or combat damage.
             key=action.get("Name","")
+            if family=="trial:ranged:CircularSaw" and key in ("CircularSawModel","CircularSawEffect"):
+                effect=key=="CircularSawEffect"
+                child_name="RangedCircularSawWeapon" if effect else "RangedCircularSawModel"
+                required=[{"Type":"Skeleton","Name":"SkeletonMissile"},
+                    {"Type":"Weapon","Name":"SkeletonCircularSaw"} if effect else {"CopyParentType":"Ranged","Type":"Weapon"}]
+                options=pending_moves.get(child_name,[])
+                if len(options)!=1 or [i.attrib for i in action.findall("Item")]!=required:continue
+                m=options[0];track=Path(m.get("FileName","")).stem.lower();raw=pending_tracks.get(track)
+                if not raw or raw["nodes"]!=4 or m.get("MidFrames")!="3" or m.find("./Events/Birth") is None:continue
+                if [n.get("Value") for n in m.findall(".//Conditions//Name")]!=[key] or not any(n.get("Player")=="Parent" and n.get("Name")==move for n in m.findall(".//Conditions//CurrentAnimation")):continue
+                if not any(n.attrib=={"Type":"Skeleton","SubType":"SkeletonMissile"} for n in m.findall("./Locks//Item")):continue
+                a=m.find("Align");p=m.find("./Align/Pivot");q=m.find("./Align/Position")
+                if a is None or a.attrib!={"Axis":"X|Z","ShiftModelNode":"Ranged-Node2_1"} or p is None or p.attrib!={"Object":"Animation"} or q is None or q.attrib!={"Player":"Parent","Object":"Animation"}:continue
+                if not effect and not any(d.attrib=={"Player":"Me","Event":"AnimationEnd"} for d in m.findall("./Actions/Delete")):continue
+                start=int(m.get("FirstFrame","1"));last=int(m.get("EndFrame","0")) or raw["frames"]
+                if not 0<start<=last<=raw["frames"]:continue
+                # Project the source 20 Hz start onto the independent 60 Hz
+                # preview clock. Parent root retains its own 30 Hz clock.
+                start_poses=raw["points"][start-1:last];points=[]
+                for tick in range(len(start_poses)*3):
+                    i=tick//3;j=min(i+1,len(start_poses)-1);alpha=(tick%3)/3
+                    pi=min(first-1+birth+tick//2,len(root_x)-1);pj=min(pi+1,len(root_x)-1)
+                    root=root_x[pi]+(root_x[pj]-root_x[pi])*(tick%2)/2
+                    points.append([[p[0]+(q[0]-p[0])*alpha-root,p[1]+(q[1]-p[1])*alpha] for p,q in zip(start_poses[i],start_poses[j])])
+                stages=[{"move":child_name,"clip":track,"first":start,"end":last,"mid_frames":3}]
+                flight_start=None;visuals=[]
+                if effect:
+                    flight=flight_bank.get("CircularSawFly");fly_rows=pending_moves.get("CircularSawFly",[])
+                    if not flight or len(fly_rows)!=1 or flight["previous"]!=child_name or flight["shift_model_node"]!="Ranged-Node2_1":continue
+                    anchor=flight["anchor"];origin=points[-1][anchor];cycle=flight["points"];base=cycle[0][anchor];mid=flight["mid_frames"]
+                    rad=math.radians(flight["angle"]);cos=math.cos(rad);sin=math.sin(rad)
+                    flight_start=len(points)
+                    for tick in range(min(120,len(cycle)*mid)):
+                        i=tick//mid;j=min(i+1,len(cycle)-1);alpha=(tick%mid)/mid
+                        pose=[[a+(b-a)*alpha for a,b in zip(p,q)] for p,q in zip(cycle[i],cycle[j])]
+                        points.append([[origin[0]+(p[0]-base[0])*cos-(p[1]-base[1])*sin+flight["velocity"][0]*.5*tick,
+                                        origin[1]+(p[0]-base[0])*sin+(p[1]-base[1])*cos+flight["velocity"][1]*.5*tick+flight["shift_y"]] for p in pose])
+                    visuals=child_visuals(fly_rows[0],flight_start,len(points))
+                    if len(visuals)!=1 or visuals[0]["sequence"]!="mgc_effect_round_knife" or not visuals[0]["follow"] or not visuals[0]["looped"]:continue
+                    stages.append({"move":"CircularSawFly","clip":flight["clip"],"first":flight["first"],"end":flight["end"],"mid_frames":mid})
+                    # Source audio is scheduled on the 20/30 Hz child clocks.
+                    # Only parent-aligned events are imported by this preview.
+                    for cue in fly_rows[0].findall("./Actions/Sound"):
+                        if cue.get("Frame","").isdigit() and not list(cue) and not cue.get("Event"):
+                            tick=flight_start+int(cue.get("Frame"))*mid
+                            if tick%2==0:
+                                frame=birth+tick//2
+                                if 0<=frame<=end-first:sounds.append({"frame":frame,"name":cue.get("Name",""),"voice":cue.get("Voice",""),"volume":float(cue.get("Volume","1"))})
+                children.append({"model":"" if effect else "CopyParentRanged","birth":birth,"points":points,
+                    "source_move":child_name,"source_clip":track,"sample_mid_frames":1,
+                    "stages":stages,"flight_start":flight_start,"visuals":visuals})
+                continue
             if family in ("trial:ranged:Kunai","trial:ranged:Needles"):
                 routes={"":("RangedKunaiWeapon","KunaiFly"),
                         "NeedleUp":("RangedNeedlesWeaponUp","NeedlesFlyUp"),
@@ -1032,6 +1085,13 @@ def import_shop_entries():
             if row["subtype"]!=subtype:continue
             spec=copy.deepcopy(template)
             for c in spec["children"]:c["model"]=row["model"]
+            key="trial:ranged:item:"+item_id
+            specs[key]=spec;trial_aliases[item_id]=key
+    saw_trial=specs.pop("trial:ranged:CircularSaw",None)
+    if saw_trial and [c["source_move"] for c in saw_trial["children"]]==["RangedCircularSawModel","RangedCircularSawWeapon"]:
+        for item_id,row in sorted(pending_model_items.items()):
+            if row["subtype"]!="CircularSaw":continue
+            spec=copy.deepcopy(saw_trial);spec["children"][0]["model"]=row["model"]
             key="trial:ranged:item:"+item_id
             specs[key]=spec;trial_aliases[item_id]=key
     save("assets/data/shop_ranged_trial_items.json",trial_aliases)
@@ -2491,6 +2551,27 @@ preview_source+=r'''
    assert_eq!(v.shift,shift);assert_eq!(v.scale,scale);assert_eq!(v.rate,rate);
    assert!(!v.follow&&!v.looped);
   }
+ }
+ #[test]fn circular_saw_try_on_keeps_model_and_effect_separate(){
+  let aliases=shop_ranged_trial_items();
+  let spec=&shop_entry_specs()[&aliases["RANGED_CIRCULAR_SAW"]];
+  assert!(spec.try_on_end);
+  assert_eq!(spec.children.len(),2);
+  let model=&spec.children[0];let effect=&spec.children[1];
+  assert_eq!((model.birth,effect.birth),(3,3));
+  assert_eq!(model.points.len(),30);
+  assert_eq!(model.sample_mid_frames,Some(1));
+  assert!(model.flight_start.is_none()&&shop_child_models().contains_key(&model.model));
+  assert_eq!(effect.flight_start,Some(30));
+  assert!(effect.model.is_empty());
+  assert_eq!(effect.visuals.len(),1);
+  let v=&effect.visuals[0];
+  assert_eq!(v.sequence,"mgc_effect_round_knife");
+  assert_eq!(v.birth,30);
+  assert!(v.follow&&v.looped);
+  assert_eq!(v.shift,[0.,20.]);assert_eq!(v.scale,[0.8,0.8]);assert_eq!(v.rate,0.8);
+  assert!(shop_child_frame(model,0.599,30.).is_some());
+  assert!(shop_child_frame(model,0.601,30.).is_none());
  }
  #[test]fn kunai_and_needles_try_on_keep_all_named_children_and_flight(){
   let aliases=shop_ranged_trial_items();
