@@ -1155,8 +1155,101 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
         i = bisect.bisect_right(starts, pc) - 1
         if i >= 0:
             direct_callers.append({**edge, "metadata": index[starts[i]]})
+    # Audit 301 resolved the override call but found no declared +0xd0 field
+    # on the nominal parameter. Preserve raw metadata and inspect the call
+    # boundary before attributing a field or list mutation to a concrete type.
+    raw_lines = dump.read_text(encoding="utf-8").splitlines()
+    raw_source_blocks = []
+    for pos, line in enumerate(raw_lines):
+        if re.search(r"\b(?:class|struct)\s+CCBAMLLHLPK\b", line):
+            end = min(len(raw_lines), pos + 180)
+            for k in range(pos + 1, end):
+                if re.match(r"\s*//\s*Namespace:", raw_lines[k]):
+                    end = k
+                    break
+            raw_source_blocks.append({"line": pos + 1, "lines": raw_lines[pos:end],
+                                      "window_capped": end == pos + 180})
+    typed_field_candidates = {
+        name: [line for offset, line in members
+               if offset == 0xd0 and re.search(r"\bList\s*<\s*(?:System\.)?(?:string|String)\s*>", line)]
+        for name, members in fields.items()
+    }
+    typed_field_candidates = {name: members for name, members in typed_field_candidates.items() if members}
+    override_starts = set()
+    for edge in direct_callers:
+        pc = int(edge["pc"], 16)
+        i = bisect.bisect_right(starts, pc) - 1
+        if i >= 0:
+            override_starts.add(starts[i])
+    upstream = []
+    if override_starts:
+        for edge in n.callers(override_starts):
+            pc = int(edge["pc"], 16)
+            i = bisect.bisect_right(starts, pc) - 1
+            if i >= 0:
+                upstream.append({**edge, "owner_address": hex(starts[i]), "metadata": index[starts[i]]})
+    relevant_types = source_types | set(typed_field_candidates) | {"KEOOAFHAEHO"}
+    typed_methods = [
+        address for address in starts if any(
+            row["class"] in relevant_types or
+            re.search(r"\bCCBAMLLHLPK\b", row["signature"])
+            for row in index[address])
+    ]
+    priority = sorted(override_starts | {copy_method} |
+                      {int(edge["owner_address"], 16) for edge in upstream})
+    def method_window(address):
+        i = bisect.bisect_right(starts, address)
+        if i >= len(starts):
+            return None
+        size = min(starts[i] - address, 16384) & ~3
+        if size < 4:
+            return None
+        try:
+            region = n.region(address, "model list producer candidate", size)
+        except ValueError:
+            return None
+        region["metadata"] = index.get(address, [])
+        region["window_capped"] = starts[i] - address > size
+        for edge in region["calls"]:
+            edge["metadata"] = index.get(int(edge["target"], 16), [])
+        return region
+    boundary_regions = [region for address in priority[:32]
+                        if (region := method_window(address)) is not None]
+    access_pattern = re.compile(r"\b(?:ldr|str|ldur|stur|add|ldp|stp)\s+[^;]*(?:#0xd0\b|#0x54\b)")
+    list_operation = re.compile(r"\b(?:Add|AddRange|Insert|Clear|Remove|RemoveAt|set_Item|Sort|Reverse|GetEnumerator|get_Count)\s*\(")
+    mutations = []
+    scanned = 0
+    for address in typed_methods[:512]:
+        region = method_window(address)
+        if region is None:
+            continue
+        scanned += 1
+        assembly = region["assembly"]
+        accesses = [{"instruction": line, "context": assembly[max(0, i-6):i+10]}
+                    for i, line in enumerate(assembly) if access_pattern.search(line)]
+        calls = [edge for edge in region["calls"]
+                 if any(list_operation.search(row["signature"]) for row in edge["metadata"])]
+        if accesses or calls:
+            mutations.append({"address": hex(address), "metadata": region["metadata"],
+                              "accesses": accesses, "list_calls": calls,
+                              "window_capped": region["window_capped"]})
+    producer_audit = {
+        "raw_source_blocks": raw_source_blocks,
+        "typed_field_candidates": typed_field_candidates,
+        "override_callers": upstream,
+        "boundary_regions": boundary_regions,
+        "boundary_truncated": len(priority) > 32,
+        "typed_method_count": len(typed_methods),
+        "typed_methods_scanned": scanned,
+        "typed_scan_truncated": len(typed_methods) > 512,
+        "field_and_list_candidates": mutations,
+        "concrete_argument_type_verified": False,
+        "composed_node_order_verified": False,
+    }
+    print("RF_WIND_MODEL_LIST_PRODUCER", json.dumps(producer_audit, separators=(",", ":")), flush=True)
     report = {"controller_fields": controller_fields, "receiver_fields": receiver_fields,
         "source_declarations": source_declarations, "copy_direct_callers": direct_callers,
+        "producer_audit": producer_audit,
         "direct_store_candidates": stores,
         "source_fields": source_fields, "source_read_candidates": source_reads,
         "reference_transfer": {"source_owner": source_owner, "source_offset": "0xd0",
