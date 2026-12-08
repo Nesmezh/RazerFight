@@ -279,6 +279,52 @@ mod projectile_cloth_binding_tests{
   assert!(simulation.step(model,&anchors).is_none());
   assert_eq!(simulation.body,saved);
  }
+ // This is a solver regression on the verified cloth-bearing beast-axes
+ // graph, NOT a native wind-kunai flight capture. Both A9 alternatives
+ // must give identical results on branches where A4/A5 decide activation.
+ #[test]fn cloth_graph_sixty_ticks_independent_of_a9_on_resolved_masks(){
+  use crate::original_training_solver::{BodyState,NodeRuntime,SolverRuntime,OriginalNodeFlags};
+  let model=projectile_cloth_model("RANGED_BEAST_AXES").unwrap();
+  let body=BodyState::new(model).unwrap();
+  let settings=SolverRuntime::from_original_physics(false,true,1,[0.,0.],None).unwrap();
+  let make=|a9:bool|{
+   let nodes=model.nodes.iter().map(|n|{
+    let cloth=n.attr("Cloth")==Some("1");
+    let mut flags=OriginalNodeFlags::new_physical();
+    flags.set_kind(if cloth{0}else{1});
+    flags.set_cloth(cloth);flags.save_source_cloth();flags.set_fixed(!cloth);
+    let raw=NodeRuntime{type_zero:false,flag_a4:false,flag_a5:true,flag_a9:false,
+      collisible:false,effective_mass:n.number("Mass").unwrap() as f32,attenuation:None};
+    assert!(flags.apply_to(raw).is_none());
+    flags.set_a9(a9);flags.apply_to(raw).unwrap()
+   }).collect();
+   let mut sim=ProjectileClothSimulation{body:body.clone(),nodes,links:vec![false;model.edges.len()],settings};
+   sim.initialize_source_attenuation(model).unwrap();
+   sim
+  };
+  let mut off=make(false);let mut on=make(true);
+  let mut moving_ticks=0;
+  for tick in 1..=60{
+   let anchors=model.nodes.iter().enumerate().filter(|(_,n)|n.attr("Type")==Some("MacroNode"))
+    .map(|(i,n)|{let p=body.current[i];let a=[p[0]+tick as f32,p[1],p[2]];
+     let b=[p[0]+(tick-1) as f32,p[1],p[2]];(n.name.to_string(),(a,b))}).collect();
+   let previous=off.body.clone();
+   off.step(model,&anchors).unwrap();on.step(model,&anchors).unwrap();
+   assert_eq!(off.body,on.body,"A9 changed resolved-mask result at tick {tick}");
+   assert!(off.body.current.iter().chain(&off.body.previous).flatten().all(|v|v.is_finite()));
+   let mut moved=false;
+   for (i,n) in model.nodes.iter().enumerate(){
+    if let Some((a,b))=anchors.get(n.name){
+     assert_eq!(off.body.current[i],*a);assert_eq!(off.body.previous[i],*b);
+    }else{
+     assert_eq!(off.body.previous[i],previous.current[i]);
+     moved|=off.body.current[i]!=previous.current[i];
+    }
+   }
+   if moved{moving_ticks+=1;}
+  }
+  assert_eq!(moving_ticks,60);
+ }
  #[test]fn real_shot_owns_source_graph_without_inventing_native_pose(){
   let mut actor=crate::core::Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   actor.ranged_id="RANGED_BEAST_AXES".into();

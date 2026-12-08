@@ -560,6 +560,41 @@ def a9_dispatch_table_evidence(n, index, slots, cs):
     target=0x3320508
     slot_addresses={int(s["address"],16) for s in slots}
     slot_addresses.update(va for va in relocated if read_pointer(va)==target)
+    # IL2CPP CodeGenModule begins with moduleName, methodPointerCount,
+    # and methodPointers on ELF64. Search relocated references to whole
+    # arrays, not only nearby table elements; validate the DLL name and
+    # bounds before assigning a candidate method index.
+    def module_name(va):
+        if va is None:return None
+        for off,start,size,flags in n.segments:
+            if not flags&1 and start<=va<start+size:
+                raw=blob[off+va-start:off+va-start+min(256,start+size-va)]
+                name,sep,_=raw.partition(b"\x00")
+                if sep and re.fullmatch(rb"[A-Za-z0-9_.-]+\.dll",name):
+                    return name.decode("ascii")
+        return None
+    modules=[]
+    for field in sorted(relocated):
+        base=read_pointer(field)
+        if base is None or base%8:continue
+        for slot in sorted(slot_addresses):
+            if not 0<=slot-base<8*1000000:continue
+            count_word=read_pointer(field-8)
+            if count_word is None:continue
+            count=count_word&0xffffffff
+            method_index=(slot-base)//8
+            if count_word>>32 or not method_index<count<=1000000:continue
+            if field-16 not in relocated:continue
+            name=module_name(read_pointer(field-16))
+            if name is None or read_pointer(base+8*(count-1)) is None:continue
+            if read_pointer(base+8*method_index)!=target:continue
+            module=field-16
+            modules.append({"module":hex(module),"name":name,
+                            "method_pointers":hex(base),"count":count,
+                            "index":method_index,"slot":hex(slot),
+                            "module_references":[hex(va) for va in sorted(relocated)
+                                                 if read_pointer(va)==module]})
+    print("DOJO_A9_CODEGEN_MODULES",json.dumps(modules,ensure_ascii=True),flush=True)
     tables=[]
     bases=set()
     for slot in sorted(slot_addresses):
@@ -581,7 +616,7 @@ def a9_dispatch_table_evidence(n, index, slots, cs):
         address=int(ref["address"],16)
         ref["candidate_a9_offsets"]=[{"slot":hex(slot),"byte_offset":slot-address}
             for slot in sorted(slot_addresses) if 0<=slot-address<=0x200]
-    return {"decoded_relr_count":len(relocated),"tables":tables,
+    return {"decoded_relr_count":len(relocated),"tables":tables,"codegen_module_candidates":modules,
             "candidate_base_count":len(bases),"base_pointer_scan":refs,
             "limitations":["RELR membership proves relocation, not live dispatch.",
                            "Nearby method pointers do not prove a table boundary or A9 invocation.",
