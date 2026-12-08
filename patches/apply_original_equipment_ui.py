@@ -953,6 +953,11 @@ def import_shop_entries():
                 "start_train":start_left,"start_holdout":start_right,
                 "all_split_consensus":consensus,"flight_leave_one_out_stable":stable,
                 "named_candidates":candidates,
+                "channel_evidence":[{"name":row["name"],"candidate":baseline[row["xml_channel"]],
+                    "split_agreement":len({row["flight_even"],row["flight_odd"],row["start_even"],row["start_odd"]})==1,
+                    "full_clip_agreement":full_flight[0][1][row["xml_channel"]]==full_start[0][1][row["xml_channel"]]==baseline[row["xml_channel"]],
+                    "leave_one_out_agreement":all(r[0][1][row["xml_channel"]]==baseline[row["xml_channel"]] for r in leave_one_out),
+                    "native_verified":False} for row in candidates],
                 "full_clip_rankings":{"flight":full_flight,"start":full_start},
                 "temporal_rankings":{"flight":temporal_flight,"start":temporal_start,
                     "same_order":temporal_flight[0][1]==temporal_start[0][1],
@@ -3651,6 +3656,19 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
     assert_eq!(audit["strip_topology"]["flight_leave_one_out_stable"].as_bool(),Some(true));
    }
    assert_eq!(audit["deformable_geometry"]["status"].as_str(),Some("source_candidate"));
+   if let Some(rows)=audit["strip_topology"]["channel_evidence"].as_array(){
+    let candidates=audit["strip_topology"]["named_candidates"].as_array().unwrap();
+    assert_eq!(rows.len(),candidates.len());
+    for (row,source) in rows.iter().zip(candidates){
+     assert_eq!(row["name"],source["name"]);
+     let index=source["xml_channel"].as_u64().unwrap() as usize;
+     let baseline=&audit["strip_topology"]["competing_orders"]["baseline"];
+     assert_eq!(row["candidate"],baseline[index]);
+     assert_eq!(row["native_verified"].as_bool(),Some(false));
+     let agrees=["flight_even","flight_odd","start_even","start_odd"].iter().all(|key|source[*key]==source["flight_even"]);
+     assert_eq!(row["split_agreement"].as_bool(),Some(agrees));
+    }
+   }
    let spec=&shop_entry_specs()[key];assert!(spec.try_on_end);
    assert_eq!(spec.children.len(),1);
    let child=&spec.children[0];
