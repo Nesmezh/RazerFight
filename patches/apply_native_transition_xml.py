@@ -50,6 +50,15 @@ rig=json.loads((R/"assets/equipment/ragdoll.json").read_text())
 assert names==[e["name"] for e in rig["nodes"]] and len(names)==67
 assert (names[18],names[30],names[31])==("NPivot","NHeel_2","NHeel_1")
 nodes={n:i for i,n in enumerate(names)}
+# Runtime rig identities from original XML, not the standard fighter
+# index table. Preserve model macro order explicitly.
+equipment_dir=R/"source_data/equipment"
+missile_root=ET.parse(equipment_dir/"mdl_skeleton_missile.xml").getroot()
+missile_names=[n.tag for n in missile_root.find("Nodes") if n.get("Type")=="Node"]
+wind_root=ET.parse(equipment_dir/"mdl_ranged_kunai_of_wind.xml").getroot()
+wind_names=missile_names+[n.tag for n in wind_root.find("Nodes") if n.get("Type")=="MacroNode"]
+assert len(missile_names)==4 and len(set(wind_names))==len(wind_names)==69
+model_rigs={"SkeletonMissile":missile_names,"mdl_ranged_kunai_of_wind":wind_names}
 objects={"Nodes":1,"Wall":2,"Animation":3,"Pivot":4}
 players={"Null":0,"Me":1,"Enemy":2,"Parent":3,"Child":4,"Both":5,"EnemyChild":6,"SuperParent":7}
 unknown_objects=collections.Counter();unknown_players=collections.Counter();unknown_nodes=collections.Counter();keys=collections.Counter();rows=[];by_move={}
@@ -113,7 +122,7 @@ for name,info in ragrep["source_hashes"].items():
  rawmeta[name]={"sha256":info["sha256"],"frames":fr,"source":info["source"]}
  frames_total+=count
 assets=R/"assets/data"
-(assets/"original_transition_align.json").write_text(json.dumps({"nodes":nodes,"rows":rows,"direct":unique},ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+(assets/"original_transition_align.json").write_text(json.dumps({"nodes":nodes,"rows":rows,"direct":unique,"model_rigs":model_rigs},ensure_ascii=False,separators=(",",":")),encoding="utf-8")
 # Retain metadata in the audit, not a second copy of the large animation payload.
 (R/"analysis/native_transition_raw_frames.json").write_text(json.dumps(rawmeta,separators=(",",":")),encoding="utf-8")
 # Look for named key definitions without treating references in moves as a value.
@@ -157,9 +166,10 @@ pub(crate) struct Selector{pub object:i32,pub player:i32,pub part:String,pub sta
 #[derive(Clone,Debug,Deserialize)]
 pub(crate) struct Row{pub invalid:bool,pub source:Option<Selector>,pub target:Option<Selector>,
  pub axes:Option<[bool;3]>,pub shift_model_index:Option<usize>,#[serde(default)]pub shift_model_node:String,pub shift_x:Option<Offset>,pub shift_y:Option<Offset>}
-#[derive(Deserialize)]struct Catalog{nodes:BTreeMap<String,usize>,rows:Vec<Row>,direct:BTreeMap<String,usize>}
+#[derive(Deserialize)]struct Catalog{nodes:BTreeMap<String,usize>,rows:Vec<Row>,direct:BTreeMap<String,usize>,model_rigs:BTreeMap<String,Vec<String>>}
 fn catalog()->&'static Catalog{static DB:OnceLock<Catalog>=OnceLock::new();DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_transition_align.json")).expect("original Align catalog"))}
 pub(crate) fn standard_node(name:&str)->Option<usize>{catalog().nodes.get(name).copied()}
+pub(crate) fn model_rig(name:&str)->Option<&'static [String]>{catalog().model_rigs.get(name).map(Vec::as_slice)}
 pub(crate) fn direct_row(name:&str,clip:&str)->Option<usize>{catalog().direct.get(&format!("{name}|{clip}")).copied()}
 pub(crate) fn row(index:usize)->Option<&'static Row>{catalog().rows.get(index).filter(|r|!r.invalid)}
 /// Resolve a name in the actual active rig, not the standard 67-node
@@ -214,6 +224,25 @@ pub(crate) fn resolved_alignment(row:&Row,frame2:&[Vec3],source_node:usize,pivot
  let oy=row.shift_y.as_ref()?.evaluate(offset_flag,tables)?;
  Some(crate::original_entry_alignment::alignment(src,dst,source_facing,Some(ox),Some(oy),row.axes?))
 }
+/// Native child entry: exact parent-Animation selector and named-node
+/// follow-up. Caller must supply the actual parent +0xf0 and child
+/// +0x38/+0x40 positions in the same native coordinate space as frames.
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub(crate) struct ChildEntry{
+ pub alignment:crate::original_entry_alignment::Alignment,
+ pub node:usize,pub delta38:Vec3,pub delta40:Vec3,
+}
+pub(crate) fn prepare_child_named_entry(row:&Row,names:&[String],frames:&mut [Vec<Vec3>],
+ flag18:bool,facing:i32,parent_animation:Vec3,position38:Vec3,position40:Vec3)->Option<ChildEntry>{
+ let src=row.source.as_ref()?;let dst=row.target.as_ref()?;
+ if src.object!=3||src.player!=1||dst.object!=3||dst.player!=3||row.axes!=Some([true,false,true])||
+    !matches!(facing,-1|1)||!parent_animation.is_finite(){return None}
+ let node=row.shift_node_in(names)?;
+ let align=resolved_alignment(row,frames.get(2)?,node,node,None,Some(parent_animation),None,
+  facing,facing,false,false,0.,0.,false,&Tables::Unavailable)?;
+ let (delta38,delta40)=translate_named_entry(row,names,frames,flag18,align.translation,position38,position40)?;
+ Some(ChildEntry{alignment:align,node,delta38,delta40})
+}
 /// Shared XYZ buffer sample. Slot indices and native flags are supplied by
 /// the recovered transition state, never inferred from render FPS.
 pub(crate) fn sample_buffer(frames:&[Vec<Vec3>],previous:usize,center:usize,
@@ -249,8 +278,9 @@ pub(crate) fn sample_buffer(frames:&[Vec<Vec3>],previous:usize,center:usize,
   assert_eq!(r.shift_node_in(&names),Some(1));
   assert_eq!(r.shift_node_in(&["NPivot","NHeel_1"]),None);
   assert_eq!(r.shift_node_in(&["Ranged-Node2_1","Ranged-Node2_1"]),None);
-  let mut rig=names.iter().map(|n|n.to_string()).collect::<Vec<_>>();
-  rig.extend((1..=65).map(|i|format!("macro-{i}")));
+  let rig=model_rig("mdl_ranged_kunai_of_wind").unwrap();
+  assert_eq!(rig.len(),69);assert_eq!(r.shift_node_in(rig),Some(1));
+  assert_eq!(model_rig("SkeletonMissile").unwrap().len(),4);
   let mut frames=vec![vec![Vec3::ONE;69];4];
   let shift=Vec3::new(5.,0.,3.);
   let got=translate_named_entry(r,&rig,&mut frames,true,shift,Vec3::X,Vec3::Y).unwrap();
@@ -262,6 +292,19 @@ pub(crate) fn sample_buffer(frames:&[Vec<Vec3>],previous:usize,center:usize,
   assert_eq!(unseeded[0],frames[2]);
   let before=frames.clone();
   assert!(translate_named_entry(r,&rig,&mut frames,true,Vec3::splat(f32::NAN),Vec3::X,Vec3::Y).is_none());
+  assert_eq!(frames,before);
+ }
+ #[test]fn source_child_named_entry_applies_parent_animation_axes(){
+  let r=row(direct_row("RangedKunaiOfWindWeapon","kunai_of_wind_start").unwrap()).unwrap();
+  let names=model_rig("mdl_ranged_kunai_of_wind").unwrap();
+  let mut frames=vec![vec![Vec3::new(1.,2.,3.);69];4];
+  let original=frames.clone();
+  let e=prepare_child_named_entry(r,names,&mut frames,true,1,Vec3::new(10.,20.,30.),Vec3::X,Vec3::Y).unwrap();
+  assert_eq!(e.node,1);assert_eq!(e.alignment.translation,Vec3::new(10.,0.,30.));
+  assert_eq!(e.delta38,Vec3::new(10.,2.,33.));assert_eq!(e.delta40,Vec3::new(11.,1.,33.));
+  assert_eq!(frames[..2],original[..2]);assert_eq!(frames[2][1],Vec3::new(11.,2.,33.));
+  let before=frames.clone();
+  assert!(prepare_child_named_entry(r,names,&mut frames,true,0,Vec3::ZERO,Vec3::X,Vec3::Y).is_none());
   assert_eq!(frames,before);
  }
  #[test]fn native_buffer_uses_all_coordinates(){
@@ -291,7 +334,7 @@ report={"native_sha256":SHA,"direct_region_verification":direct,
  "unknown_player_names":dict(unknown_players),"nonstandard_nodes":dict(unknown_nodes),
  "raw_depth_tracks":len(rawmeta),"raw_frames":frames_total,"raw_frame_flags":dict(flags),
  "live_binding":"direct unique source Move + clip -> native Align row attached to physics pose identity",
- "shift_model_node":"retain source name; resolve against explicit active rig; translate authored frames and return named-node deltas; native consumer not bound",
+ "shift_model_node":"resolve original model rig by name; prepare parent Animation child working buffer with named-node deltas; native actor fields and delta consumer not bound",
  "live_native_interpolator":False,
  "remaining":["Bind native per-fighter table population and flag producer for symbolic offsets",
  "Resolve native template composition order, runtime model references, alternate node lookup and per-node flags",
