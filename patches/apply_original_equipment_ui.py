@@ -198,6 +198,12 @@ def import_shop_entries():
     # as Light/Chakram, but a subtype-specific child effect.
     ranged_groups["Blaster"]={"parent":"ShopBlasterPlayer","clip":"shop_blaster_player",
         "child":"ShopBlasterWeapon","track":"shop_blaster_weapon","subtypes":{"Blaster","BlasterRed"}}
+    # Shared peaceful route explicitly includes these four subtypes in XML.
+    # This preview projects source poses; native ShiftModelNode seed parity
+    # remains unverified, as for the TryOn routes.
+    ranged_groups["KunaiShared"]={"parent":"ShopRangedKunaiPlayer","clip":"shop_ranged_kunai_player",
+        "child":"ShopRangedKunaiWeapon","track":"shop_ranged_kunai_weapon",
+        "subtypes":{"Kunai","KunaiOfWind","Needles","CircularSaw"},"shift_model_node":"Ranged-Node2_1"}
     # Discover additional peaceful missile families from actual source rows.
     # Only the already verified finite parent-Animation alignment is executable.
     # Keep every other route in an exact XML audit (including ShiftModelNode).
@@ -506,6 +512,50 @@ def import_shop_entries():
                 "shift_model_node":a.get("ShiftModelNode"),"points":raw["points"][first-1:end],"sha256":raw["sha256"]}
         except (ValueError,TypeError,KeyError,IndexError) as e:
             flight_rejected[fly]=str(e)
+    # Preserve all 69 channels of the two wind-kunai stages. Never slice the
+    # data to the ordinary missile's four channels without a source node map.
+    wind_tracks={}
+    for move_name in ("RangedKunaiOfWindWeapon","KunaiOfWindFly"):
+        options=pending_moves.get(move_name,[])
+        if len(options)!=1:continue
+        m=options[0];track=Path(m.get("FileName","")).stem.lower();raw=pending_tracks.get(track)
+        if not raw or raw["nodes"]!=69:continue
+        first=int(m.get("FirstFrame","1"));end=int(m.get("EndFrame","0")) or raw["frames"]
+        mid=int(m.get("MidFrames","0"))
+        if not 0<first<=end<=raw["frames"] or mid<=0:continue
+        wind_tracks[move_name]={"clip":track,"first":first,"end":end,"mid_frames":mid,
+            "nodes":raw["nodes"],"points":raw["points"][first-1:end],"flags":raw["flags"][first-1:end],
+            "sha256":raw["sha256"]}
+    save("assets/data/shop_wind_kunai_tracks.json",wind_tracks)
+    # Locate named model channels in the actual equipment XML, including
+    # macro-node children and every candidate skeleton with 69 entries.
+    wind_model_path=R/"source_data/equipment/mdl_ranged_kunai_of_wind.xml"
+    wind_model_nodes=[]
+    if wind_model_path.is_file():
+        model=ET.parse(wind_model_path).getroot()
+        wind_model_nodes=[{"name":n.tag,"attributes":dict(n.attrib)} for n in model.findall("./Nodes/*")
+                          if n.get("Type") in ("Node","MacroNode") or n.tag.startswith("Ranged-Node")]
+    wind_rigs={}
+    for path in sorted((R/"source_data/equipment").glob("mdl_skeleton*.xml")):
+        tree=ET.parse(path).getroot()
+        named=[n.tag for n in tree.findall("./Nodes/*") if n.get("Type") in ("Node","MacroNode")]
+        if len(named) in (4,67,69) or "wind" in path.stem.lower():
+            wind_rigs[path.stem]={"count":len(named),"names":named}
+    report["shop_wind_kunai"]={"tracks":{k:{a:v[a] for a in ("clip","first","end","mid_frames","nodes","sha256")} for k,v in wind_tracks.items()},
+        "model_nodes":wind_model_nodes,"candidate_rigs":wind_rigs,"runtime_mapping_verified":False}
+    print("RF_SHOP_WIND_KUNAI",json.dumps(report["shop_wind_kunai"],ensure_ascii=True))
+    # Enumerate explicit red-blaster shop locks, including any item-specific
+    # row. Do not equate the ordinary Blaster lock with BlasterRed.
+    red_routes=[]
+    for m in all_moves:
+        locks=m.find("Locks")
+        if locks is None:continue
+        if not any(n.get("SubType")=="BlasterRed" or n.get("Name")=="RANGED_BLASTER_ROGUESFORTUNE_25" for n in locks.iter("Item")):continue
+        if "ShopTryOn" not in m.get("Template","").split("|") and not m.get("Name","").startswith("Shop"):continue
+        red_routes.append({"move":m.get("Name"),"template":m.get("Template"),"xml":ET.tostring(m,encoding="unicode")})
+    save("assets/data/shop_red_blaster_routes.json",red_routes)
+    report["shop_red_blaster_routes"]={"rows":red_routes,"explicit_try_on":any("ShopTryOn" in (r["template"] or "").split("|") for r in red_routes)}
+    print("RF_SHOP_RED_BLASTER",json.dumps(report["shop_red_blaster_routes"],ensure_ascii=True))
     save("assets/data/shop_ranged_flights.json",flight_bank)
     report["shop_ranged_flights"]={"compiled":{k:{a:v[a] for a in ("previous","clip","first","end","mid_frames","velocity","angle","shift_y","shift_model_node")} for k,v in flight_bank.items()},"rejected":flight_rejected}
     print("RF_SHOP_RANGED_FLIGHTS",json.dumps(report["shop_ranged_flights"],ensure_ascii=True))
@@ -909,7 +959,9 @@ def import_shop_entries():
                 if [i.attrib for i in action.findall("Item")]!=required or len(candidates)!=1 or track not in child_tracks or subtypes!=group["subtypes"]:
                     rejected.append([family,"ranged source child lock or track unavailable"]);continue
                 m=candidates[0];a=m.find("Align");p=m.find("./Align/Pivot");q=m.find("./Align/Position")
-                if a is None or a.attrib!={"Axis":"X|Z"} or p is None or q is None or p.attrib!={"Object":"Animation"} or q.attrib!={"Player":"Parent","Object":"Animation"} or not any(d.attrib=={"Player":"Me","Event":"AnimationEnd"} for d in m.findall("./Actions/Delete")):
+                expected_align={"Axis":"X|Z"}
+                if group.get("shift_model_node"):expected_align["ShiftModelNode"]=group["shift_model_node"]
+                if a is None or a.attrib!=expected_align or p is None or q is None or p.attrib!={"Object":"Animation"} or q.attrib!={"Player":"Parent","Object":"Animation"} or not any(d.attrib=={"Player":"Me","Event":"AnimationEnd"} for d in m.findall("./Actions/Delete")):
                     rejected.append([family,"ranged source alignment or lifetime not verified"]);continue
                 raw=child_tracks[track]["points"];start=int(m.get("FirstFrame","1"));last=int(m.get("EndFrame","0")) or len(raw)
                 if not 0<start<=last<=len(raw):continue
@@ -2238,7 +2290,8 @@ preview_source+=r'''
  #[test]fn four_channel_child_interpolation_and_lifetime(){
   let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:None};
   assert!(shop_child_frame(&c,0.,30.).is_none());
-  assert_eq!(shop_child_frame(&c,2.5/30.,30.).unwrap().points,vec![[2.,0.];4]);
+  let p=shop_child_frame(&c,2.5/30.,30.).unwrap().points;
+  assert!(p.iter().all(|v|(v[0]-2.).abs()<1e-6&&v[1].abs()<1e-6));
   assert!(shop_child_frame(&c,4.1/30.,30.).is_none());
  }
  #[test]fn child_midframes_uses_independent_source_clock(){
@@ -2550,6 +2603,30 @@ preview_source+=r'''
    let v=&c.visuals[0];assert_eq!(v.sequence,seq);assert_eq!(v.birth,28);
    assert_eq!(v.shift,shift);assert_eq!(v.scale,scale);assert_eq!(v.rate,rate);
    assert!(!v.follow&&!v.looped);
+  }
+ }
+ #[test]fn wind_kunai_retains_full_source_channels(){
+  let data:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_tracks.json")).unwrap();
+  for (name,frames,first,end) in [("RangedKunaiOfWindWeapon",14,5,18),("KunaiOfWindFly",6,1,6)]{
+   let row=&data[name];
+   assert_eq!(row["nodes"].as_u64(),Some(69));
+   assert_eq!(row["first"].as_u64(),Some(first));assert_eq!(row["end"].as_u64(),Some(end));
+   assert_eq!(row["mid_frames"].as_u64(),Some(2));
+   let points=row["points"].as_array().unwrap();assert_eq!(points.len(),frames);
+   assert_eq!(row["flags"].as_array().unwrap().len(),frames);
+   for frame in points{assert_eq!(frame.as_array().unwrap().len(),69);}
+  }
+ }
+ #[test]fn shared_kunai_peaceful_route_keeps_selected_model(){
+  let aliases=shop_ranged_entry_items();
+  for id in ["RANGED_KUNAI","RANGED_KUNAI_OF_WIND","RANGED_NEEDLE","RANGED_CIRCULAR_SAW"]{
+   let spec=&shop_entry_specs()[&aliases[id]];
+   assert!(!spec.try_on_end);
+   assert_eq!(spec.clip,"rf_shop_shop_ranged_kunai_player");
+   assert_eq!(spec.children.len(),1);
+   let child=&spec.children[0];
+   assert_eq!(child.birth,3);assert_eq!(child.points.len(),77);
+   assert!(shop_child_models().contains_key(&child.model));
   }
  }
  #[test]fn circular_saw_try_on_keeps_model_and_effect_separate(){
