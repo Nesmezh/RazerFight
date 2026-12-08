@@ -465,7 +465,7 @@ def audit_projectile_node_flag_producers(n, dump, out):
         raise ValueError("physical-node class missing from original metadata")
     # Inspect the entire physical-node class, not only previously known
     # constructors. Include both byte and paired/wider stores for review.
-    flag_access=re.compile(r"\\b(?:strb|sturb|strh|sturh|str|stur|stp)\\s+.*\\[[^\\]]+, #0x(?:a[0-9]|50|80|84|88|90|94|9c)\\b")
+    flag_access=re.compile(r"\b(?:strb|sturb|strh|sturh|str|stur|stp)\s+.*\[[^\]]+, #0x(?:a[0-9]|50|80|84|88|90|94|9c)\b")
     regions=[]
     missing=[]
     for a in owners:
