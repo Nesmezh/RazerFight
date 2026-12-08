@@ -489,13 +489,22 @@ def audit_wind_controller_order(n, dump, out):
     finalizer_hashes={
         0x32b607c:(728,"e78c7fafae9ff6a60cf0c85163b94edd854d734449434651447c80c73a4aceaf"),
         0x32b6450:(1076,"b033bffe0cd2f81b9887d683c5a25ca59402807a555d968eff8d090a73ea2c92"),
+        0x32b6354:(184,"2fabc94504851d0f2762cc668cf77d5eada18e1cb93a02305a09e897ae9bb9f4"),
+        0x32b6884:(28,"a9a5978f96b72ea14fcbb385769ac4998cf001e2e306c327d6330cd8b9fd6850"),
+        0x31fc724:(132,"34b11981b088ededc62982917c8ed9f5396b73be2e2bd9e7734d67ee64aa84dc"),
+        0x32b820c:(28,"40bb24b8da35d9fcc2a296f67b7bb3458073d32521be412e45e3e51ae144f968"),
     }
     for address,label in ((0x32b607c,"center-of-mass node list finalizer"),
                           (0x32b6450,"suffix index-pair helper"),
                           (0x32b6354,"named node lookup"),
                           (0x32b6884,"macro list getter"),
                           (0x31fc724,"macro XML parser"),
-                          (0x32b820c,"node name dictionary getter")):
+                          (0x32b820c,"node name dictionary getter"),
+                          (0x31fc7a8,"macro child name and coefficient parser"),
+                          (0x32b8338,"physical node list getter"),
+                          (0x3320fd8,"initial node position setter"),
+                          (0x332115c,"node position reset"),
+                          (0x3321460,"absolute pose setter")):
         i=bisect.bisect_right(starts,address)
         if address not in index or i>=len(starts):
             raise ValueError(f"missing wind finalizer metadata at {address:#x}")
@@ -516,6 +525,24 @@ def audit_wind_controller_order(n, dump, out):
     # This proves the static consumer and append mechanism, not the
     # runtime name permutation or the correctness of the rendered mesh.
     required={
+        # Audit 271: distinct macro/general/dictionary storage, including
+        # both constructor branches converging before index assignment.
+        0x32b6354:{
+            0x32b6390:"ldr x9, [x8, #0x10]",
+            0x32b63a4:"bl #0x2d0db3c",
+            0x32b63cc:"ldr x0, [x8, #0x30]",
+            0x32b63e8:"bl #0x22c6c28",
+            0x32b63f4:"csel x0, x8, xzr, ne",
+        },
+        0x32b6884:{0x32b6890:"ldr x0, [x8, #0x20]"},
+        0x32b820c:{0x32b8218:"ldr x0, [x8, #0x30]"},
+        0x31fc724:{
+            0x31fc758:"ldr w8, [x20, #0x50]",
+            0x31fc75c:"cmp w8, #1",
+            0x31fc76c:"ldr x20, [x20, #0xc8]",
+            0x31fc78c:"mov w2, #1",
+            0x31fc794:"b #0x31fc7a8",
+        },
         0x32b607c:{
             0x32b6164:"bl #0x2664418",
             0x32b6180:"bl #0x23893b8",
@@ -623,7 +650,15 @@ def audit_wind_controller_order(n, dump, out):
             0x32b6440:"ldr x0, [x8, #0x28]",
         },
         0x31fde38:{
+            0x31fe114:"tbnz w24, #0, #0x31fe1f8",
+            0x31fe118:"tbnz w0, #0, #0x31fe1f8",
             0x31fe168:"bl #0x33264a0",
+            0x31fe18c:"bl #0x31fc724",
+            0x31fe1f0:"cbnz x21, #0x31fe38c",
+            0x31fe218:"bl #0x3320af0",
+            0x31fe30c:"bl #0x32b8338",
+            0x31fe358:"b #0x31fe38c",
+            0x31fe398:"bl #0x3320fd8",
             0x31fe19c:"bl #0x32b6884",
             0x31fe1c4:"ldrsw x10, [x0, #0x18]",
             0x31fe1e0:"str x21, [x8, #0x20]!",
@@ -632,6 +667,11 @@ def audit_wind_controller_order(n, dump, out):
             0x31fe3b4:"str w8, [x21, #0x54]",
             0x31fe598:"bl #0x32b6434",
             0x31fe5d4:"str x21, [x8, #0x20]!",
+            0x31fe604:"bl #0x32b820c",
+            0x31fe614:"ldr x1, [x21, #0x48]",
+            0x31fe620:"tbnz w0, #0, #0x31fe64c",
+            0x31fe62c:"bl #0x32b820c",
+            0x31fe648:"bl #0x22c541c",
         },
         0x32b8228:{
             0x32b826c:"ldr x9, [x8, #0x20]",
@@ -659,6 +699,11 @@ def audit_wind_controller_order(n, dump, out):
         "finalizer_behavior":"resolve each input name and append reference to separate +0x38 list; log missing name",
         "suffix_pair_helper_static_verified":True,
         "suffix_pair_behavior":"clear pair list, match _1 to _2, append pair of +0x54 indices and set mutual +0x10 references",
+        "named_lookup_static_verified":True,
+        "name_dictionary_offset":0x30,
+        "macro_child_parser_wrapper_static_verified":True,
+        "constructor_common_index_assignment_static_verified":True,
+        "constructor_index_behavior":"both physical and macro branches assign +0x54 from current general list count before append; name dictionary keeps first entry",
         "composed_model_order_verified":False,
         "delta_pairs":[{"field":0x38,"delta_register":"x20","call":"0x347dca4"},
                        {"field":0x40,"delta_register":"x21","call":"0x347dcb8"}],
