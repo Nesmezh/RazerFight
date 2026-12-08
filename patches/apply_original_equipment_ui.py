@@ -3065,14 +3065,26 @@ preview_source+=r'''
 // Native 0x347d720 enumerates the general node list; for each entry
 // 0x347dca4 adds delta38 and 0x347dcb8 adds delta40 independently.
 // 0x2fa6c98: fadd XY at +0x10 and fadd Z at +0x18.
-// Inputs are already-computed deltas; the producer and runtime field
-// mapping must be verified before wiring this into the live TryOn path.
+// Audit 267: 0x2fa5f90 subtracts first operand minus second in XYZ;
+// 0x2fa72a4 copies the result. Live field/name mapping remains unverified.
 #[allow(dead_code)]
 fn shop_wind_apply_dual_delta(nodes:&mut [([f32;3],[f32;3])],delta38:[f32;3],delta40:[f32;3]){
  for (field38,field40) in nodes{
   for k in 0..3{field38[k]+=delta38[k];}
   for k in 0..3{field40[k]+=delta40[k];}
  }
+}
+// 0x347db98 resolves ShiftModelNode by name, +0x54 indexes the
+// sampled frame (0x347dbd8), and that same sample is the left operand
+// for both differences. Snapshot both reference fields before mutating
+// the ordered list; never derive the second delta from the first.
+#[allow(dead_code)]
+fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usize,sample:[f32;3])->Option<([f32;3],[f32;3])>{
+ let (field38,field40)=*nodes.get(reference_index)?;
+ let delta38=std::array::from_fn(|k|sample[k]-field38[k]);
+ let delta40=std::array::from_fn(|k|sample[k]-field40[k]);
+ shop_wind_apply_dual_delta(nodes,delta38,delta40);
+ Some((delta38,delta40))
 }
 #[cfg(test)]mod shop_geometry_recovery_tests{
  use super::*;
@@ -3184,6 +3196,25 @@ fn shop_wind_apply_dual_delta(nodes:&mut [([f32;3],[f32;3])],delta38:[f32;3],del
   let before=nodes.clone();
   shop_wind_apply_dual_delta(&mut nodes,[0.;3],[0.;3]);
   assert_eq!(nodes,before);
+ }
+ #[test]fn wind_native_shift_model_node_uses_sample_minus_each_reference_field(){
+  let mut nodes=vec![([1.,2.,3.],[10.,20.,30.]);69];
+  nodes[17]=([-2.,4.,8.],[9.,-3.,1.]);
+  let sample=[5.,-6.,7.];
+  let original=nodes.clone();
+  assert_eq!(shop_wind_shift_model_node(&mut nodes,17,sample),Some(([7.,-10.,-1.],[-4.,-3.,6.])));
+  assert_eq!(nodes[17],(sample,sample));
+  for (old,new) in original.iter().zip(&nodes){
+   for k in 0..3{
+    assert_eq!(new.0[k]-sample[k],old.0[k]-original[17].0[k]);
+    assert_eq!(new.1[k]-sample[k],old.1[k]-original[17].1[k]);
+   }
+  }
+  let shifted=nodes.clone();
+  assert_eq!(shop_wind_shift_model_node(&mut nodes,17,sample),Some(([0.;3],[0.;3])));
+  assert_eq!(nodes,shifted);
+  assert_eq!(shop_wind_shift_model_node(&mut nodes,69,sample),None);
+  assert_eq!(nodes,shifted);
  }
  #[test]fn wind_xml_append_candidate_preserves_distinct_index_spaces(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
