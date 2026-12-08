@@ -454,6 +454,60 @@ def import_shop_entries():
     # Geometry is imported from the original child XML, not a held weapon.
     child_models={};missile_nodes={};ranged_items={};ranged_rejected={};pending_model_items={};pending_model_rejected={}
     pending_model_types={"Kunai","KunaiOfWind","Needles","CircularSaw","Blaster","BlasterRed","Shuriken","Chakram","Skull"}
+    axe_geometry_audit={}
+    def recover_axe_geometry(root,base,g,target,audit):
+        # Resolve named original LCC graphs without assuming XML declaration
+        # order. Only complete original triangle/edge sets are accepted.
+        import copy
+        rig=list(base.find("Nodes"));nodes=list(root.find("Nodes"))
+        names=[n.tag for n in rig];by_name={n.tag:n for n in nodes}
+        audit["rig"]=names;audit["nodes"]=[{"name":n.tag,"attributes":dict(n.attrib)} for n in nodes]
+        audit["figures"]=[dict(f.attrib) for f in root.find("Figures")]
+        audit["edges"]=[{"name":e.tag,"attributes":dict(e.attrib)} for e in root.find("Edges")]
+        if len(set(names))!=4 or len(by_name)!=len(nodes) or set(names)&set(by_name):raise ValueError("ambiguous axe source nodes")
+        memo={name:{i:1.} for i,name in enumerate(names)}
+        visiting=set()
+        def resolve(name):
+            if name in memo:return memo[name]
+            if name in visiting:raise ValueError("cyclic axe LCC "+name)
+            n=by_name.get(name)
+            if n is None or n.get("Type")!="MacroNode":raise ValueError("unresolved axe source node "+str(name))
+            visiting.add(name)
+            try:
+                count=int(n.get("NodesCount","0"))
+                if not 0<count<=256:raise ValueError("invalid axe LCC count")
+                weights={}
+                for i in range(1,count+1):
+                    w=float(n.attrib["LCC"+str(i)])
+                    for j,v in resolve(n.attrib["ChildNode"+str(i)]).items():weights[j]=weights.get(j,0.)+w*v
+                weights={j:w for j,w in weights.items() if w!=0.}
+                if not weights or not all(math.isfinite(w) for w in weights.values()):raise ValueError("invalid axe weights")
+                memo[name]=weights
+                return weights
+            finally:visiting.remove(name)
+        if not isinstance(g,dict):raise ValueError("original geometry metadata unavailable")
+        out=copy.deepcopy(g);out.update(vertices=[],triangles=[],capsules=[],edges={})
+        indices={}
+        def index(name):
+            weights=resolve(name)
+            if name not in indices:
+                indices[name]=len(out["vertices"]);out["vertices"].append(sorted(weights.items()))
+            return indices[name]
+        for figure in root.find("Figures"):
+            if figure.get("Type")!="Triangle":raise ValueError("unsupported axe figure "+figure.tag)
+            out["triangles"].append([index(figure.attrib["Node"+str(i)]) for i in (1,2,3)])
+        for edge in root.find("Edges"):
+            if edge.get("Type")!="Edge" or edge.tag in out["edges"]:raise ValueError("unsupported axe edge")
+            out["edges"][edge.tag]=[index(edge.attrib["Node1"]),index(edge.attrib["Node2"])]
+        out["total"]=len(out["triangles"])
+        if out["total"]!=target or not target:raise ValueError("axe figure count mismatch")
+        # Require all prior successfully decoded figures and edges to agree.
+        from collections import Counter
+        def v(model,i):return tuple(sorted((j,round(w,8)) for j,w in model["vertices"][i] if w!=0))
+        def tris(model):return Counter(tuple(v(model,i) for i in t) for t in model["triangles"])
+        if g["capsules"] or tris(g)-tris(out) or any(tuple(v(g,i) for i in edge)!=tuple(v(out,i) for i in out["edges"].get(key,[])) for key,edge in g["edges"].items()):
+            raise ValueError("axe recovery differs from existing decoded figures")
+        return out
     sys.path.insert(0,str(R/"tools"))
     try:
         from import_equipment import geometry as convert_geometry
@@ -478,7 +532,7 @@ def import_shop_entries():
             if item.get("kind")!="Ranged":continue
             group=next((k for k,g in ranged_groups.items() if item.get("subtype") in g["subtypes"]),None)
             pending=item.get("subtype") in pending_model_types
-            if (group is None and not pending) or item_id=="RANGED_SUPER_AXES":continue
+            if group is None and not pending:continue
             name=item.get("model","")
             model_key="ShopRanged:"+name
             try:
@@ -490,17 +544,29 @@ def import_shop_entries():
                         if node.get("Type")!="Node":base.find("Nodes").remove(node)
                     if len(base.find("Nodes"))!=4:raise ValueError("invalid missile rig")
                     g=convert_geometry(p.read_bytes(),base)
+                    if item_id in ("RANGED_BEAST_AXES","RANGED_SUPER_AXES"):
+                        audit=axe_geometry_audit.setdefault(item_id,{"model":name,"source_sha256":sha(p.read_bytes()),"expected":item["total_figures"]})
+                        audit["converter"]={"total":g.get("total"),"triangles":len(g.get("triangles",[])),"capsules":len(g.get("capsules",[]))} if isinstance(g,dict) else None
+                        if not g or g["total"]!=item["total_figures"] or len(g["triangles"])+len(g["capsules"])!=g["total"]:
+                            g=recover_axe_geometry(ET.parse(p).getroot(),base,g,item["total_figures"],audit)
+                            audit["method"]="original_named_lcc"
+                        else:audit["method"]="original_converter"
                     if not g or g["total"]!=item["total_figures"] or len(g["triangles"])+len(g["capsules"])!=g["total"] or not g["total"]:raise ValueError("incomplete original missile geometry")
                     if any(j>=4 for vertex in g["vertices"] for j,w in vertex):raise ValueError("non-missile vertex channel")
                     child_models[model_key]=g
+                if item_id in axe_geometry_audit:axe_geometry_audit[item_id]["accepted"]=True
                 if group is not None:ranged_items[item_id]={"group":group,"model":model_key,"subtype":item.get("subtype")}
                 if pending:pending_model_items[item_id]={"model":model_key,"subtype":item.get("subtype"),"source":name,"figures":child_models[model_key]["total"]}
             except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError,AssertionError) as e:
+                if item_id in ("RANGED_BEAST_AXES","RANGED_SUPER_AXES"):
+                    axe_geometry_audit.setdefault(item_id,{"model":name}).update(accepted=False,reason=str(e))
                 if group is not None:ranged_rejected[item_id]=str(e)
                 if pending:pending_model_rejected[item_id]=str(e)
     finally:sys.path.pop(0)
     # Retain exact selected-item meshes for the pending named child routes.
     # A model import alone is not evidence that ShiftModelNode is solved.
+    save("assets/data/shop_ranged_axe_geometry_audit.json",axe_geometry_audit)
+    print("RF_SHOP_RANGED_AXE_GEOMETRY",json.dumps(axe_geometry_audit,ensure_ascii=True))
     save("assets/data/shop_ranged_pending_models.json",pending_model_items)
     report["shop_ranged_pending_models"]={"bound_geometry":pending_model_items,"rejected":pending_model_rejected}
     print("RF_SHOP_RANGED_PENDING_MODELS",json.dumps(report["shop_ranged_pending_models"],ensure_ascii=True))
@@ -3718,7 +3784,10 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   for id in ["RANGED_SHURIKENS","RANGED_CHAKRAM","RANGED_HW15_SKULL"]{
    assert!(aliases.contains_key(id),"missing exact ranged entry {id}");
   }
-  assert!(!aliases.contains_key("RANGED_SUPER_AXES"));
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_axe_geometry_audit.json")).unwrap();
+  for id in ["RANGED_BEAST_AXES","RANGED_SUPER_AXES"]{
+   assert_eq!(aliases.contains_key(id),audit[id]["accepted"].as_bool().unwrap_or(false),"{id} geometry audit");
+  }
   // Other families are admitted only through the exact source route validator.
   for (id,key) in aliases{
    let item=&items[id];let spec=&shop_entry_specs()[key];
