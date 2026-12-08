@@ -2210,7 +2210,7 @@ preview_source+=r'''
 # Child-model playback in the same preview mesh, with no Fight actors.
 preview_source=replace(preview_source,'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>}', 'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>,children:Vec<ShopChild>,shakes:Vec<ShopShake>}')
 preview_source=replace(preview_source,'fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){',r'''
-#[derive(Deserialize)]struct ShopChild{model:String,birth:usize,points:Vec<[[f32;2];4]>,flight_start:Option<usize>,visuals:Vec<ShopChildVisual>,#[serde(default)]collision_only:bool,#[serde(default)]sample_mid_frames:Option<u32>}
+#[derive(Deserialize)]struct ShopChild{model:String,birth:usize,points:Vec<Vec<[f32;2]>>,flight_start:Option<usize>,visuals:Vec<ShopChildVisual>,#[serde(default)]collision_only:bool,#[serde(default)]sample_mid_frames:Option<u32>}
 #[derive(Deserialize)]struct ShopChildVisual{sequence:String,birth:usize,root:usize,shift:[f32;2],scale:[f32;2],rate:f32,looped:bool,follow:bool,background:bool}
 #[derive(Deserialize)]struct ShopShake{birth:usize,duration:u32,amplitude:[f32;2],frequency:[f32;2]}
 fn shop_child_models()->&'static BTreeMap<String,equipment::Geometry>{
@@ -2255,15 +2255,18 @@ fn shop_child_frame(child:&ShopChild,seconds:f32,fps:f32)->Option<Frame>{
  let t=shop_child_time(child,seconds,fps);
  if !t.is_finite()||t<0.||t>=child.points.len() as f32{return None;}
  let i=t.floor() as usize;let j=(i+1).min(child.points.len()-1);
- let points=std::array::from_fn::<_,4,_>(|k|{
-  let a=Vec2::from_array(child.points[i][k]);let b=Vec2::from_array(child.points[j][k]);a.lerp(b,t.fract()).to_array()
- }).to_vec();
+ let a=&child.points[i];let b=&child.points[j];
+ // Preserve every source channel, including model-specific macro nodes.
+ // Reject inconsistent or non-finite frames instead of truncating the rig.
+ if a.is_empty()||a.len()>256||a.len()!=b.len()||a.len()!=child.points[0].len(){return None;}
+ let points:Vec<[f32;2]>=a.iter().zip(b).map(|(p,q)|Vec2::from_array(*p).lerp(Vec2::from_array(*q),t.fract()).to_array()).collect();
+ if !points.iter().flatten().all(|v|v.is_finite()){return None;}
  Some(Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points})
 }
 fn shop_child_visible_frames(child:&ShopChild,fit:&Transform)->usize{
  let Some(start)=child.flight_start else{return child.points.len();};
  // Preview camera: 512x512, fixed vertical 512 units. No imaginary target hit.
- child.points.iter().enumerate().skip(start).find(|(_,p)|p.iter().all(|q|q[0]*fit.scale.x+fit.translation.x>256.))
+ child.points.iter().enumerate().skip(start).find(|(_,p)|!p.is_empty()&&p.iter().all(|q|q[0]*fit.scale.x+fit.translation.x>256.))
   .map(|(i,_)|i).unwrap_or(child.points.len())
 }
 fn shop_child_visual_interval(v:&ShopChildVisual,visible:usize,fps:f32)->Option<(f32,f32)>{
@@ -2347,19 +2350,30 @@ preview_source+=r'''
 #[cfg(test)]mod shop_child_tests{
  use super::*;
  #[test]fn preview_flight_exits_at_actual_viewport_edge(){
-  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[200.,0.];4],[[300.,0.];4]],flight_start:Some(1),visuals:vec![],collision_only:false,sample_mid_frames:None};
+  let c=ShopChild{model:String::new(),birth:2,points:vec![vec![[0.,0.];4],vec![[200.,0.];4],vec![[300.,0.];4]],flight_start:Some(1),visuals:vec![],collision_only:false,sample_mid_frames:None};
   assert_eq!(shop_child_visible_frames(&c,&Transform::default()),2);
   assert_eq!(shop_child_visible_frames(&c,&Transform::from_scale(Vec3::splat(2.))),1);
  }
  #[test]fn four_channel_child_interpolation_and_lifetime(){
-  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:None};
+  let c=ShopChild{model:String::new(),birth:2,points:vec![vec![[0.,0.];4],vec![[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:None};
   assert!(shop_child_frame(&c,0.,30.).is_none());
   let p=shop_child_frame(&c,2.5/30.,30.).unwrap().points;
   assert!(p.iter().all(|v|(v[0]-2.).abs()<1e-6&&v[1].abs()<1e-6));
   assert!(shop_child_frame(&c,4.1/30.,30.).is_none());
  }
+ #[test]fn extended_child_rig_keeps_all_69_channels_and_rejects_bad_frames(){
+  let mut c=ShopChild{model:String::new(),birth:0,points:vec![
+   (0..69).map(|i|[i as f32,-(i as f32)]).collect(),
+   (0..69).map(|i|[i as f32+2.,-(i as f32)+4.]).collect()
+  ],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:Some(2)};
+  let p=shop_child_frame(&c,0.5/30.,30.).unwrap().points;
+  assert_eq!(p.len(),69);
+  for (i,v) in p.iter().enumerate(){assert_eq!(*v,[i as f32+1.,-(i as f32)+2.]);}
+  c.points[1].pop();assert!(shop_child_frame(&c,0.5/30.,30.).is_none());
+  c.points[1].push([f32::NAN,0.]);assert!(shop_child_frame(&c,0.5/30.,30.).is_none());
+ }
  #[test]fn child_midframes_uses_independent_source_clock(){
-  let c=ShopChild{model:String::new(),birth:3,points:vec![[[0.,0.];4],[[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:Some(3)};
+  let c=ShopChild{model:String::new(),birth:3,points:vec![vec![[0.,0.];4],vec![[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:Some(3)};
   assert_eq!(shop_child_fps(&c,30.),20.);
   assert!(shop_child_frame(&c,0.09,30.).is_none());
   let x=shop_child_frame(&c,0.125,30.).unwrap().points[0][0];
@@ -2412,8 +2426,11 @@ preview_source+=r'''
     count+=1;let model=shop_child_models().get(&child.model);
     assert!(model.is_some()||!child.visuals.is_empty()||child.collision_only);
     if child.collision_only{assert!(model.is_none()&&child.visuals.is_empty()&&child.flight_start.is_none());}
-    for v in &child.visuals{assert!(v.root<4&&v.birth<child.points.len()&&crate::vfx::shop_effect_seconds(&v.sequence,v.rate)>0.);}
+    let channels=child.points.first().expect("nonempty child track").len();
+    assert!(channels>0&&channels<=256);
+    for v in &child.visuals{assert!(v.root<channels&&v.birth<child.points.len()&&crate::vfx::shop_effect_seconds(&v.sequence,v.rate)>0.);}
     for points in &child.points{
+     assert_eq!(points.len(),channels);
      let frame=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:points.to_vec()};
      assert!(points.iter().flatten().all(|v|v.is_finite()));
      if let Some(model)=model{let mut out=Vec::new();model.append(&frame,&mut out);assert!(!out.is_empty()&&out.iter().flatten().all(|v|v.is_finite()));}
