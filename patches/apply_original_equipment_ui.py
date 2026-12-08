@@ -194,7 +194,62 @@ def import_shop_entries():
     # ShiftModelNode rule and must not be silently treated as identical.
     ranged_groups={"Light":{"parent":"ShopRangedLightPlayer","clip":"shop_ranged_light_player","child":"ShopRangedLightWeapon","track":"shop_ranged_light_weapon","subtypes":{"Shuriken","Skull"}},
                    "Chakram":{"parent":"ShopRangedChakramPlayer","clip":"shop_ranged_chakram_player","child":"ShopRangedChakramWeapon","track":"shop_ranged_chakram_weapon","subtypes":{"Chakram"}}}
+    # Discover additional peaceful missile families from actual source rows.
+    # Only the already verified finite parent-Animation alignment is executable.
+    # Keep every other route in an exact XML audit (including ShiftModelNode).
+    ranged_route_audit={}
+    all_moves=list(source_moves.iter("Move"))
+    required_items=[{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]
+    reserved=set().union(*(g["subtypes"] for g in ranged_groups.values()),{"Mine"})
+    discovered={}
+    for m in all_moves:
+        name=m.get("Name","");clip=Path(m.get("FileName","")).stem.lower()
+        lock=m.find("Locks")
+        if lock is None or not any(n.get("Name")=="ShopMissile" for n in lock.iter("Screen")):continue
+        types={n.get("SubType") for n in lock.iter("Item") if n.get("Type")=="Ranged" and n.get("SubType")}
+        if not types:continue
+        templates=m.get("Template","").split("|")
+        if not {"ShopPeacefulStart","ShopTryOn"}.intersection(templates):continue
+        linked=[c for c in all_moves if any(n.get("Player")=="Parent" and n.get("Name")==name for n in c.findall(".//Conditions//CurrentAnimation"))]
+        rec={"parent":ET.tostring(m,encoding="unicode"),"clip":clip,"catalog":clip in available,
+             "subtypes":sorted(types),"children":[{"name":c.get("Name"),"clip":Path(c.get("FileName","")).stem.lower(),
+             "xml":ET.tostring(c,encoding="unicode")} for c in linked],"status":"unresolved"}
+        ranged_route_audit.setdefault(name,[]).append(rec)
+        if "ShopPeacefulStart" not in templates or types & reserved:continue
+        if clip not in available or m.get("MidFrames")!="2" or m.get("Labels"):continue
+        if any(n.get("Type") not in ("Ranged","Skeleton") or set(n.attrib)!={"Type","SubType"} for n in lock.iter("Item")):continue
+        if any(n.get("Type")=="Skeleton" and n.get("SubType")!="Skeleton" for n in lock.iter("Item")):continue
+        if any(n.get("Name")!="ShopMissile" for n in lock.iter("Screen")):continue
+        actions=m.findall("./Actions/CreatePlayer")
+        if len(actions)!=1 or actions[0].get("Name") or [n.attrib for n in actions[0].findall("Item")]!=required_items:continue
+        choices=[]
+        for c in linked:
+            track=Path(c.get("FileName","")).stem.lower()
+            a=c.find("Align");p=c.find("./Align/Pivot");q=c.find("./Align/Position")
+            if track not in available or c.get("MidFrames")!="2" or c.find("./Events/Birth") is None:continue
+            if a is None or a.attrib!={"Axis":"X|Z"} or p is None or q is None or p.attrib!={"Object":"Animation"} or q.attrib!={"Player":"Parent","Object":"Animation"}:continue
+            if not any(n.attrib=={"Player":"Parent","Name":name} for n in c.findall("./Conditions/CurrentAnimation")):continue
+            if not any(n.attrib=={"Type":"Skeleton","SubType":"SkeletonMissile"} for n in c.findall("./Locks/Item")):continue
+            if not any(n.attrib=={"Player":"Me","Event":"AnimationEnd"} for n in c.findall("./Actions/Delete")):continue
+            if any(n.tag!="Delete" for n in c.findall("./Actions/*")):continue
+            choices.append((c.get("Name"),track))
+        if len(choices)!=1:continue
+        child,track=choices[0]
+        discovered.setdefault(name,[]).append(({"parent":name,"clip":clip,"child":child,"track":track,"subtypes":types},rec))
+    # Do not let a new route silently override a known or ambiguous subtype.
+    subtype_owners={}
+    for name,rows in discovered.items():
+        for g,_ in rows:
+            for t in g["subtypes"]:subtype_owners.setdefault(t,set()).add(name)
+    for name,rows in sorted(discovered.items()):
+        if len(rows)!=1:continue
+        g,rec=rows[0]
+        if any(len(subtype_owners[t])!=1 for t in g["subtypes"]):continue
+        ranged_groups[name]=g;rec["status"]="eligible_exact_alignment"
     for group,g in ranged_groups.items():entries["ranged:"+group]=(g["parent"],g["clip"])
+    # Preserve the source inventory even when no new route passes validation.
+    save("assets/data/shop_ranged_source_audit.json",ranged_route_audit)
+    print("RF_SHOP_RANGED_SOURCE",json.dumps(ranged_route_audit,ensure_ascii=True))
     wanted={name for _,name in entries.values()}|{"shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon","mine_start"}|{g["track"] for g in ranged_groups.values()}
     sources={}
     for row in catalog:
@@ -557,7 +612,7 @@ def import_shop_entries():
                               {"move":idle.get("Name"),"clip":track,"first":idle_first,"end":idle_last}],
                     "flight_start":None,"visuals":[]})
                 continue
-            if family in ("ranged:Light","ranged:Chakram") and not key:
+            if family.startswith("ranged:") and family.split(":",1)[1] in ranged_groups and not key:
                 group=ranged_groups[family.split(":")[1]];track=group["track"]
                 required=[{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]
                 candidates=[m for m in source_moves.iter("Move") if m.get("Name")==group["child"]
@@ -716,8 +771,13 @@ def import_shop_entries():
         specs[key]=spec;ranged_aliases[item_id]=key
     for group in ranged_groups:specs.pop("ranged:"+group,None)
     save("assets/data/shop_ranged_entry_items.json",ranged_aliases)
+    ranged_inventory={item_id:{"subtype":item.get("subtype"),"model":item.get("model"),"renderable":item.get("renderable"),
+                      "bound":item_id in ranged_aliases} for item_id,item in sorted(load("assets/equipment/items.json").items()) if item.get("kind")=="Ranged"}
+    save("assets/data/shop_ranged_inventory.json",ranged_inventory)
+    print("RF_SHOP_RANGED_INVENTORY",json.dumps(ranged_inventory,ensure_ascii=True))
     report["shop_ranged_peaceful"]={"bound":ranged_aliases,"rejected":ranged_rejected,
-        "deferred":["Kunai (ShiftModelNode)","non-mine ranged TryOn child routes","other ranged subtypes"]}
+        "eligible_groups":{k:{"parent":g["parent"],"child":g["child"],"subtypes":sorted(g["subtypes"])} for k,g in ranged_groups.items()},
+        "deferred":["unverified source alignment (including ShiftModelNode)","non-mine ranged TryOn child routes","unbound ranged items"]}
     print("RF_SHOP_RANGED_PEACEFUL",json.dumps(report["shop_ranged_peaceful"],ensure_ascii=True))
     (R/"assets/equipment/motion.bin").write_bytes(blob)
     save("assets/equipment/motion_index.json",idx)
@@ -2061,15 +2121,17 @@ preview_source+=r'''
    assert!(aliases.contains_key(id),"missing exact ranged entry {id}");
   }
   assert!(!aliases.contains_key("RANGED_SUPER_AXES"));
-  assert!(!aliases.contains_key("RANGED_KUNAI"));
+  // Other families are admitted only through the exact source route validator.
   for (id,key) in aliases{
    let item=&items[id];let spec=&shop_entry_specs()[key];
    assert!(!spec.try_on_end);
    assert_eq!(spec.children.len(),1);
    let child=&spec.children[0];
-   assert_eq!(child.birth,3);
+   if matches!(spec.source_move.as_str(),"ShopRangedLightPlayer"|"ShopRangedChakramPlayer"){assert_eq!(child.birth,3);}
+   assert!(child.birth<spec.end_frame-spec.first_frame+1);
    let model=&shop_child_models()[&child.model];
-   assert!(child.model.starts_with("ShopRanged:")&&!child.points.is_empty());
+   assert_eq!(child.model,format!("ShopRanged:{}",item.model));
+   assert!(!child.points.is_empty());
    let mut actor=Actor::new(0.,1.,Weapon::Fists);actor.ranged_id=id.clone();
    assert_eq!(shop_selected_entry_key(Some("Ranged"),&actor),Some(key.as_str()));
    for i in 0..child.points.len(){
