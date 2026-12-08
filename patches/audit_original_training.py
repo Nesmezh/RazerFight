@@ -519,6 +519,75 @@ def audit_projectile_node_flag_producers(n, dump, out):
     print("DOJO_PROJECTILE_NODE_FLAG_SUMMARY",json.dumps({"owner_methods":len(owners),
           "writers":len(regions),"direct_call_sites":len(callers),"uninspected":missing},ensure_ascii=True),flush=True)
 
+def decode_relr_entries(entries):
+    """ELF64 RELR direct addresses and 63-bit bitmap runs."""
+    cursor=None
+    for entry in entries:
+        if not entry&1:
+            if entry%8:
+                raise ValueError("unaligned RELR address")
+            yield entry
+            cursor=entry+8
+        else:
+            if cursor is None:
+                raise ValueError("RELR bitmap before base")
+            for bit in range(1,64):
+                if entry&(1<<bit):
+                    yield cursor+(bit-1)*8
+            cursor+=63*8
+
+
+def a9_dispatch_table_evidence(n, index, slots, cs):
+    from audit_original_rendering import engine_depth_indirect_refs
+    # Cover direct entries, consecutive bitmap runs and the high bitmap bit.
+    assert list(decode_relr_entries([0x1000, 3|(1<<63), 3, 0x3000])) == [
+        0x1000, 0x1008, 0x11f8, 0x1200, 0x3000]
+    blob=n.elf
+    shoff=struct.unpack_from("<Q",blob,40)[0]
+    shentsize,shnum=struct.unpack_from("<HH",blob,58)
+    relocated=set()
+    for i in range(shnum):
+        _,typ,_,_,off,size,_,_,_,entsize=struct.unpack_from("<IIQQQQIIQQ",blob,shoff+i*shentsize)
+        if typ!=19:continue
+        if entsize!=8 or size%8 or off+size>len(blob):
+            raise ValueError("invalid ELF64 RELR section")
+        relocated.update(decode_relr_entries(v[0] for v in struct.iter_unpack("<Q",blob[off:off+size])))
+    def read_pointer(va):
+        for off,start,size,flags in n.segments:
+            if not flags&1 and start<=va and va+8<=start+size:
+                return struct.unpack_from("<Q",blob,off+va-start)[0]
+        return None
+    target=0x3320508
+    slot_addresses={int(s["address"],16) for s in slots}
+    slot_addresses.update(va for va in relocated if read_pointer(va)==target)
+    tables=[]
+    bases=set()
+    for slot in sorted(slot_addresses):
+        rows=[]
+        for va in range(slot-0x200,slot+0x108,8):
+            value=read_pointer(va)
+            if value is None:continue
+            rows.append({"slot":hex(va),"value":hex(value),"relative_to_a9":va-slot,
+                         "relr":va in relocated,"metadata":index.get(value,[])})
+            # A reference to an earlier table element can reach the A9 slot
+            # by indexing. These are hypotheses, not confirmed table starts.
+            if va<=slot and value in index:
+                bases.add(va)
+        tables.append({"a9_slot":hex(slot),"relr_confirmed":slot in relocated,
+                       "file_value":hex(read_pointer(slot)) if read_pointer(slot) is not None else None,
+                       "nearby_slots":rows})
+    refs=engine_depth_indirect_refs(n,[{"va":hex(v)} for v in sorted(bases)],cs) if bases else {}
+    for ref in refs.get("references",[]):
+        address=int(ref["address"],16)
+        ref["candidate_a9_offsets"]=[{"slot":hex(slot),"byte_offset":slot-address}
+            for slot in sorted(slot_addresses) if 0<=slot-address<=0x200]
+    return {"decoded_relr_count":len(relocated),"tables":tables,
+            "candidate_base_count":len(bases),"base_pointer_scan":refs,
+            "limitations":["RELR membership proves relocation, not live dispatch.",
+                           "Nearby method pointers do not prove a table boundary or A9 invocation.",
+                           "Runtime class/vtable and bool argument still require independent evidence."]}
+
+
 def audit_a9_indirect_dispatch(n, dump, out):
     """Trace address materialization, pointer tables, and metadata slot candidates."""
     from audit_original_rendering import engine_depth_indirect_refs
@@ -533,6 +602,18 @@ def audit_a9_indirect_dispatch(n, dump, out):
     cs=Cs(CS_ARCH_ARM64, CS_MODE_LITTLE_ENDIAN)
     cs.detail=True
     report=engine_depth_indirect_refs(n,[{"va":hex(target)}],cs)
+    report["dispatch_tables"]=a9_dispatch_table_evidence(n,index,report["pointer_slots"],cs)
+    print("DOJO_A9_TABLE_SUMMARY",json.dumps({
+        "decoded_relr_count":report["dispatch_tables"]["decoded_relr_count"],
+        "tables":[{"a9_slot":t["a9_slot"],"relr_confirmed":t["relr_confirmed"],
+                   "file_value":t["file_value"],
+                   "nearby_methods":[r for r in t["nearby_slots"] if r["metadata"]]}
+                  for t in report["dispatch_tables"]["tables"]],
+        "candidate_base_count":report["dispatch_tables"]["candidate_base_count"],
+        "base_references":len(report["dispatch_tables"]["base_pointer_scan"].get("references",[]))},
+        ensure_ascii=True),flush=True)
+    for ref in report["dispatch_tables"]["base_pointer_scan"].get("references",[]):
+        print("DOJO_A9_TABLE_REF",json.dumps(ref,ensure_ascii=True),flush=True)
     report["setter"]=n.region(target,"exact A9 setter",12)
     report["setter_metadata"]=index[target]
     report["direct_calls"]=n.callers({target})
@@ -556,7 +637,7 @@ def audit_a9_indirect_dispatch(n, dump, out):
         if "NIDCEFHMGJE(" in line or re.search(r"\\bVA:\\s*0x3320508\\b",line,re.I)]
     report["limitations"]=[
         "Raw pointer and relative relocation hits are static candidates only.",
-        "Packed relocations and runtime-resolved virtual/delegate tables are not decoded by this scan.",
+        "ELF64 RELR is decoded separately; Android APS2 and runtime virtual/delegate tables remain unresolved.",
         "Address references and dump slot annotations do not prove live projectile A9 or its argument."
     ]
     (out/"original_projectile_a9_indirect.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
