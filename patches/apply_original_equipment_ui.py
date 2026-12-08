@@ -465,6 +465,44 @@ def import_shop_entries():
     save("assets/data/shop_child_tracks.json",child_tracks)
     report["shop_child_assets"]={"models":{k:v["total"] for k,v in child_models.items()},"tracks":{k:{"frames":len(v["points"]),"sha256":v["sha256"]} for k,v in child_tracks.items()}}
 
+    # Compile source flight stages into a typed, independently timed bank.
+    # Start alignment is deliberately external: no inferred ShiftModelNode
+    # displacement is baked into the decoded flight pose.
+    flight_bank={};flight_rejected={}
+    flight_pairs={"KunaiFly":"RangedKunaiWeapon","NeedlesFlyUp":"RangedNeedlesWeaponUp",
+        "NeedlesFlyMiddle":"RangedNeedlesWeaponMiddle","NeedlesFlyDown":"RangedNeedlesWeaponDown",
+        "CircularSawFly":"RangedCircularSawWeapon","KunaiOfWindFly":"RangedKunaiOfWindWeapon"}
+    for fly,previous in flight_pairs.items():
+        try:
+            rows=pending_moves.get(fly,[])
+            if len(rows)!=1:raise ValueError("ambiguous flight row")
+            m=rows[0];track=Path(m.get("FileName","")).stem.lower()
+            raw=pending_tracks[track]
+            if raw["nodes"]!=4:raise ValueError("non-four-node source rig")
+            names={n.get("Name") for n in m.findall(".//Conditions//CurrentAnimation") if n.get("Player","Me")=="Me"}
+            if names!={fly,previous} or m.find("./Events/AnimationEnd") is None:raise ValueError("wrong transition")
+            a=m.find("Align");p=m.find("./Align/Pivot");q=m.find("./Align/Position")
+            if a is None or a.get("Axis")!="X|Y|Z" or p is None or q is None or p.attrib!={"Object":"Nodes","Part":"Ranged-Node2_1"} or q.get("Player")!="Me" or q.get("Object")!="Nodes" or q.get("Part")!="Ranged-Node2_1":raise ValueError("unsupported flight alignment")
+            if set(a.attrib)-{"Axis","ShiftModelNode"} or set(q.attrib)-{"Player","Object","Part","ShiftY"}:raise ValueError("unsupported alignment attribute")
+            v=m.find("Velocity")
+            if v is None or set(v.attrib)-{"X","Y","Z"}:raise ValueError("unsupported velocity")
+            vel=[float(v.get(axis,"0")) for axis in "XYZ"]
+            rot=m.find("Rotation");angle=0.
+            if rot is not None:
+                rp=rot.find("Position")
+                if rp is None or rp.attrib!={"Player":"Me","Object":"Nodes","Part":"Ranged-Node2_1"}:raise ValueError("unsupported rotation pivot")
+                angle=float(rot.get("Angle"))
+            first=int(m.get("FirstFrame","1"));end=int(m.get("EndFrame","0")) or raw["frames"];mid=int(m.get("MidFrames","0"))
+            anchor=missile_nodes["Ranged-Node2_1"];shift_y=float(q.get("ShiftY","0"))
+            if not (0<first<=end<=raw["frames"] and mid>0 and all(math.isfinite(x) for x in vel+[angle,shift_y])):raise ValueError("invalid flight window")
+            flight_bank[fly]={"previous":previous,"clip":track,"first":first,"end":end,"mid_frames":mid,
+                "anchor":anchor,"velocity":vel,"angle":angle,"shift_y":shift_y,
+                "shift_model_node":a.get("ShiftModelNode"),"points":raw["points"][first-1:end],"sha256":raw["sha256"]}
+        except (ValueError,TypeError,KeyError,IndexError) as e:
+            flight_rejected[fly]=str(e)
+    save("assets/data/shop_ranged_flights.json",flight_bank)
+    report["shop_ranged_flights"]={"compiled":{k:{a:v[a] for a in ("previous","clip","first","end","mid_frames","velocity","angle","shift_y","shift_model_node")} for k,v in flight_bank.items()},"rejected":flight_rejected}
+    print("RF_SHOP_RANGED_FLIGHTS",json.dumps(report["shop_ranged_flights"],ensure_ascii=True))
     atlas=load("assets/data/vfx18.json")["sequences"]
     skeleton=ET.parse(R/"source_data/equipment/mdl_skeleton.xml").getroot()
     nodes={n.tag:i for i,n in enumerate(skeleton.find("Nodes"))}
@@ -1865,6 +1903,32 @@ fn shop_child_models()->&'static BTreeMap<String,equipment::Geometry>{
 }
 // Birth is on the parent's authored clock; poses and child VFX use
 // their own source MidFrames at the fixed 60 Hz simulation rate.
+// Source flight stage; the caller must provide a resolved native anchor.
+#[derive(Deserialize)]struct ShopRangedFlight{
+ previous:String,clip:String,first:usize,end:usize,mid_frames:u32,anchor:usize,
+ velocity:[f32;3],angle:f32,shift_y:f32,shift_model_node:Option<String>,points:Vec<[[f32;3];4]>,sha256:String,
+}
+fn shop_ranged_flights()->&'static BTreeMap<String,ShopRangedFlight>{
+ static DB:OnceLock<BTreeMap<String,ShopRangedFlight>>=OnceLock::new();
+ DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_ranged_flights.json")).expect("original ranged flight stages"))
+}
+// Sample the authored loop clock separately from 60 Hz translational velocity.
+// The input anchor is the final resolved start-stage node in native space.
+// Return None for unresolved model-node shifts or rotations; those must be
+// applied by the native alignment/rotation evaluator before activation.
+fn shop_straight_flight_pose(f:&ShopRangedFlight,tick:u32,origin:[f32;3])->Option<[[f32;3];4]>{
+ if f.shift_model_node.is_some()||f.angle!=0.||f.mid_frames==0||f.anchor>=4||f.points.is_empty(){return None;}
+ let cycle=(f.points.len() as u64)*(f.mid_frames as u64);
+ let local=(tick as u64%cycle) as f32/f.mid_frames as f32;
+ let i=local.floor() as usize;let j=(i+1).min(f.points.len()-1);
+ let a=f.points[0][f.anchor];
+ let last=f.points.last()?[f.anchor];let repeats=(tick as u64/cycle) as f32;
+ let pose=std::array::from_fn(|n|std::array::from_fn(|k|{
+  let p=f.points[i][n][k]+(f.points[j][n][k]-f.points[i][n][k])*local.fract();
+  origin[k]+p-a[k]+(last[k]-a[k])*repeats+f.velocity[k]*0.5*tick as f32+if k==1{f.shift_y}else{0.}
+ }));
+ pose.iter().flatten().all(|v|v.is_finite()).then_some(pose)
+}
 fn shop_child_fps(child:&ShopChild,parent_fps:f32)->f32{
  child.sample_mid_frames.filter(|n|*n>0).map(|n|60./n as f32).unwrap_or(parent_fps)
 }
@@ -1985,6 +2049,31 @@ preview_source+=r'''
   assert!((x-2.).abs()<0.0001);
   assert!(shop_child_frame(&c,0.199,30.).is_some());
   assert!(shop_child_frame(&c,0.201,30.).is_none());
+ }
+ #[test]fn original_ranged_flight_stages_keep_mixed_clocks_and_velocity(){
+  let bank=shop_ranged_flights();
+  for (name,prev,mid,velocity,angle,shift) in [
+   ("KunaiFly","RangedKunaiWeapon",20,[30.,0.,0.],0.,false),
+   ("NeedlesFlyMiddle","RangedNeedlesWeaponMiddle",20,[30.,0.,0.],0.,false),
+   ("NeedlesFlyUp","RangedNeedlesWeaponUp",2,[25.,-1.66,0.],-5.,false),
+   ("NeedlesFlyDown","RangedNeedlesWeaponDown",2,[25.,1.66,0.],5.,false),
+   ("CircularSawFly","RangedCircularSawWeapon",2,[25.,0.,0.],-90.,true)
+  ]{
+   let f=&bank[name];
+   assert_eq!(f.previous,prev);assert_eq!(f.mid_frames,mid);assert_eq!(f.velocity,velocity);
+   assert_eq!(f.angle,angle);assert_eq!(f.shift_model_node.is_some(),shift);
+   assert_eq!(f.points.len(),f.end-f.first+1);assert_eq!(f.clip,"kunai_fly");
+   assert_eq!(f.sha256.len(),64);
+   let origin=[100.,20.,5.];
+   if angle==0.{
+    let p=shop_straight_flight_pose(f,0,origin).unwrap();
+    assert!(p[f.anchor].iter().zip(origin).all(|(a,b)|(*a-b).abs()<0.001));
+    let p=shop_straight_flight_pose(f,mid,origin).unwrap();
+    let expected=origin[0]+f.points[1][f.anchor][0]-f.points[0][f.anchor][0]+velocity[0]*0.5*mid as f32;
+    assert!((p[f.anchor][0]-expected).abs()<0.001);
+   }else{assert!(shop_straight_flight_pose(f,0,origin).is_none());}
+  }
+  assert!(!bank.contains_key("KunaiOfWindFly"),"69-node wind rig must not be reduced to four nodes");
  }
  #[test]fn pending_ranged_models_use_real_selected_geometry(){
   let rows:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_pending_models.json")).unwrap();
