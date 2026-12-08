@@ -1529,6 +1529,21 @@ def audit_wind_controller_order(n, dump, out):
     print("RF_WIND_COMPOSITION_TRACE",json.dumps({"edges":composition_edges,
         "regions":len(composition_regions),"truncated":composition_truncated,
         "runtime_order_verified":False},separators=(",",":")),flush=True)
+    # Follow the post-load passes before treating XML order as animation order.
+    loader=composition_regions[0x31fed4c]
+    post_load=[]
+    for site,target in ((0x31ff138,0x32b8718),(0x31ff144,0x32b6940),
+                        (0x31ff154,0x32b5df8),(0x31ff160,0x32b640c)):
+        if not any(call["pc"]==hex(site) and call["target"]==hex(target)
+                   for call in loader["calls"]):
+            raise ValueError(f"model post-load call changed at {site:#x}")
+        end=starts[bisect.bisect_right(starts,target)]
+        region=n.region(target,"model post-load pass",end-target)
+        region["metadata"]=index[target]
+        for call in region["calls"]:
+            call["metadata"]=index.get(int(call["target"],16),[])
+        post_load.append(region)
+        print("RF_WIND_POST_LOAD_PASS",json.dumps(region,separators=(",",":")),flush=True)
     pending=collections.deque((a,0) for a in roots)
     pending.extend((a,1) for a in sorted(caller_starts)[:48])
     seen=set()
@@ -1564,7 +1579,7 @@ def audit_wind_controller_order(n, dump, out):
         "static_contract":static_contract,
         "node_constructor_callers":list(order_callers.values()),
         "composition_callers":list(composition_regions.values()),
-        "composition_edges":composition_edges,
+        "composition_edges":composition_edges,"post_load_passes":post_load,
         "composition_trace_truncated":composition_truncated,
         "finalizer_regions":list(finalizer_regions.values()),
         "limitations":["Finalizer and suffix-pair helper verified statically; composed model node permutation and runtime frame mapping still unverified."]}
