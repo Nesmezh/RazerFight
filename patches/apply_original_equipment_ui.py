@@ -3260,6 +3260,34 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   assert_eq!(shop_wind_shift_model_node(&mut nodes,69,sample),None);
   assert_eq!(nodes,shifted);
  }
+ #[test]fn wind_dual_delta_preserves_source_flight_geometry_per_field(){
+  // Exercise the arithmetic on actual 69-channel flight samples, without
+  // claiming a verified channel-name mapping or enabling the live demo.
+  let probe:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_flight_probe.json")).unwrap();
+  let frames:Vec<Vec<[f32;3]>>=serde_json::from_value(probe["points"].clone()).expect("original wind flight probe");
+  let anchor=probe["anchor"].as_u64().unwrap() as usize;
+  assert_eq!(frames.len(),25);assert!(anchor<4);
+  for pair in frames.windows(2){
+   assert_eq!(pair[0].len(),69);assert_eq!(pair[1].len(),69);
+   let mut nodes:Vec<_>=pair[0].iter().copied().zip(pair[1].iter().copied()).collect();
+   let original=nodes.clone();
+   let sample=pair[1][anchor];
+   let (d38,d40)=shop_wind_shift_model_node(&mut nodes,anchor,sample).unwrap();
+   for k in 0..3{
+    assert!((d38[k]-(sample[k]-original[anchor].0[k])).abs()<0.001);
+    assert_eq!(d40[k],0.);
+    assert!((nodes[anchor].0[k]-sample[k]).abs()<0.001);
+    assert_eq!(nodes[anchor].1[k],sample[k]);
+   }
+   for (old,new) in original.iter().zip(&nodes){
+    assert_eq!(new.1,old.1);
+    for k in 0..3{
+     assert!(new.0[k].is_finite());
+     assert!(((new.0[k]-nodes[anchor].0[k])-(old.0[k]-original[anchor].0[k])).abs()<0.001);
+    }
+   }
+  }
+ }
  #[test]fn wind_indexed_macro_key_cache_preserves_source_child_order(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
   let cache=&audit["indexed_macro_key_cache"];
