@@ -1078,7 +1078,7 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
     owner = ""
     for line in dump.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
-        declaration = re.match(r"[\w ]*\b(?:class|struct) ([\w.$]+)\s*(?::|$)", stripped)
+        declaration = re.match(r"(?:\w+\s+)*(?:class|struct|interface|enum)\s+([\w.$]+)\b", stripped)
         if declaration:
             owner = declaration[1]
         field = re.fullmatch(r".+;\s*//\s*0x([\da-fA-F]+)", stripped)
