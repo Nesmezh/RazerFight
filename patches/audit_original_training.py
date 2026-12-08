@@ -449,6 +449,76 @@ def audit_cloth_static_settings(n, dump, out):
     return report
 
 
+def audit_projectile_node_flag_producers(n, dump, out):
+    """Trace physical-node flag writers and their direct native call sites.
+
+    Offsets alone are not proof of receiver identity outside the node class.
+    Metadata windows and direct branches are candidates, not a runtime trace.
+    """
+    index=collections.defaultdict(list)
+    for address,owner,signature in methods_from_dump(dump):
+        index[address].append({"class":owner,"signature":signature})
+    starts=sorted(index)
+    node_owner="ILLIPBFOIJK"
+    owners=[a for a in starts if any(m["class"]==node_owner for m in index[a])]
+    if not owners:
+        raise ValueError("physical-node class missing from original metadata")
+    # Inspect the entire physical-node class, not only previously known
+    # constructors. Include both byte and paired/wider stores for review.
+    flag_access=re.compile(r"\\b(?:strb|sturb|strh|sturh|str|stur|stp)\\s+.*\\[[^\\]]+, #0x(?:a[0-9]|50|80|84|88|90|94|9c)\\b")
+    regions=[]
+    missing=[]
+    for a in owners:
+        i=bisect.bisect_right(starts,a)
+        if i==len(starts):
+            missing.append(hex(a));continue
+        size=starts[i]-a
+        if not 4<=size<=16384 or size%4:
+            missing.append(hex(a));continue
+        try:
+            region=n.region(a,"physical-node flag writer candidate",size)
+        except ValueError:
+            missing.append(hex(a));continue
+        stores=[line for line in region["assembly"] if flag_access.search(line)]
+        if not stores and a not in {0x3320724,0x33210e8,0x3321194,0x3320af0,0x332082c}:
+            continue
+        region["metadata"]=index[a]
+        region["flag_store_candidates"]=stores
+        for edge in region["calls"]:
+            edge["metadata"]=index.get(int(edge["target"],16),[])
+        regions.append(region)
+        print("DOJO_PROJECTILE_NODE_FLAG_WRITER",json.dumps(region,ensure_ascii=True),flush=True)
+    targets={int(r["address"],16) for r in regions}
+    if not {0x3320724,0x33210e8,0x3321194}.issubset(targets):
+        raise ValueError("required physical-node flag methods were not inspected")
+    callers=[]
+    for hit in n.callers(targets):
+        pc=int(hit["pc"],16)
+        i=bisect.bisect_right(starts,pc)-1
+        owner=starts[i] if i>=0 else None
+        row=dict(hit)
+        row["caller_candidate"]=hex(owner) if owner is not None else None
+        row["metadata"]=index.get(owner,[])
+        # Bound local call-site context by adjacent metadata starts.
+        if owner is not None and i+1<len(starts):
+            begin=max(owner,pc-96)
+            end=min(starts[i+1],pc+40)
+            if end>begin and end-begin<=136:
+                try:
+                    raw=n.read(begin,end-begin,True)
+                    row["context"]=[f"{ins.address:#x}: {ins.mnemonic} {ins.op_str}" for ins in n.cs.disasm(raw,begin)]
+                except ValueError:
+                    row["context"]=[]
+        callers.append(row)
+        print("DOJO_PROJECTILE_NODE_FLAG_CALLSITE",json.dumps(row,ensure_ascii=True),flush=True)
+    report={"owner":node_owner,"owner_method_count":len(owners),"uninspected":missing,
+            "writers":regions,"direct_call_sites":callers,
+            "limitations":["Static candidate windows only; virtual dispatch and live argument values not proven.",
+                           "Base missile skeleton flags do not establish the attached equipment cloth state."]}
+    (out/"original_projectile_node_flag_producers.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+    print("DOJO_PROJECTILE_NODE_FLAG_SUMMARY",json.dumps({"owner_methods":len(owners),
+          "writers":len(regions),"direct_call_sites":len(callers),"uninspected":missing},ensure_ascii=True),flush=True)
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--apk",type=Path,required=True)
@@ -462,6 +532,7 @@ def main():
         n=Native(elf,md)
         audit_cloth_static_settings(n,a.dump,a.out)
         audit_cloth_settings_values(z,n,a.out)
+        audit_projectile_node_flag_producers(n,a.dump,a.out)
         m=models(z,md,a.out)
         projectile_geometry(z,md,a.out)
         controller=trace(n,methods_from_dump(a.dump))
