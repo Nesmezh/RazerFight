@@ -502,6 +502,7 @@ def audit_wind_controller_order(n, dump, out):
         0x2fa66b4:(28,"1d137bb9ff616680c238d7f950f55c5e4fe83f95f3c1ed823d204d883c87a667"),
         0x31fd970:(132,"1fe90824e9666028545ac01e27cc50d1e9a5f2643dd26fd69008929a0b238abe"),
         0x31fd9f4:(132,"4ce5e895bccc8a7bdc2f65e5c3e59f333d3b15d4e5a9a0be6725aa0fb10d242b"),
+        0x31ff4f0:(544,"01a329c32a3299788b0c446848c409328bc7cbb38f2002ad4803761095996c59"),
     }
     for address,label in ((0x32b607c,"center-of-mass node list finalizer"),
                           (0x32b6450,"suffix index-pair helper"),
@@ -539,6 +540,25 @@ def audit_wind_controller_order(n, dump, out):
     # This proves the static consumer and append mechanism, not the
     # runtime name permutation or the correctness of the rendered mesh.
     required={
+        # Audit 274: cache extends both lists from current count through
+        # requested index inclusive; parser consumes indices 1..NodesCount.
+        0x31ff4f0:{
+            0x31ff56c:"ldr x21, [x20, #0x10]",
+            0x31ff574:"ldr w22, [x21, #0x18]",
+            0x31ff578:"cmp w22, w19",
+            0x31ff57c:"b.le #0x31ff59c",
+            0x31ff5d8:"bl #0x2d0e850",
+            0x31ff624:"str x1, [x0, #0x20]!",
+            0x31ff640:"bl #0x2663920",
+            0x31ff648:"ldr x21, [x20, #0x18]",
+            0x31ff66c:"bl #0x2d0e850",
+            0x31ff6ac:"str x1, [x0, #0x20]!",
+            0x31ff6c8:"bl #0x2663920",
+            0x31ff6cc:"add w22, w22, #1",
+            0x31ff6d0:"cmp w22, w19",
+            0x31ff6d4:"b.gt #0x31ff580",
+            0x31ff708:"cbnz x21, #0x31ff5f0",
+        },
         # Audit 273: exact assignment and Vector3 extraction, no arithmetic.
         0x2fa6f44:{
             0x2fa6f48:"cbz x1, #0x2fa6f64",
@@ -583,6 +603,10 @@ def audit_wind_controller_order(n, dump, out):
         0x32b8338:{0x32b8344:"ldr x0, [x8, #0x18]"},
         0x31fc7a8:{
             0x31fc870:"bl #0x3036500",
+            0x31fc8bc:"mov w23, wzr",
+            0x31fc8fc:"add w23, w23, #1",
+            0x31fc900:"mov w1, w23",
+            0x31fca1c:"cmp w22, w23",
             0x31fc904:"bl #0x31fd970",
             0x31fc92c:"bl #0x3036388",
             0x31fc934:"fmov s8, wzr",
@@ -754,6 +778,9 @@ def audit_wind_controller_order(n, dump, out):
         for pc,expected in checks.items():
             if actual.get(pc)!=expected:
                 raise ValueError(f"wind controller contract mismatch at {pc:#x}: {actual.get(pc)!r}")
+    key_literals={x["literal"] for x in finalizer_regions[0x31ff4f0]["literals"]}
+    if not {"{0}{1}","ChildNode","LCC"} <= key_literals:
+        raise ValueError("wind indexed macro cache literal mismatch")
     static_contract={
         "instruction_count":sum(len(checks) for checks in required.values()),
         "delta_consumer_static_verified":True,
@@ -782,6 +809,9 @@ def audit_wind_controller_order(n, dump, out):
         "coordinate_assignment_behavior":"copy XYZ float bits at +0x10,+0x14,+0x18 into existing destination; no arithmetic",
         "coordinate_vector_conversion_static_verified":True,
         "macro_indexed_key_cache_access_static_verified":True,
+        "macro_indexed_key_cache_expansion_static_verified":True,
+        "macro_indexed_key_cache_behavior":"extend ChildNode and LCC lists from current count through requested index inclusive; retain existing entries",
+        "macro_child_key_indices":"1..NodesCount inclusive; cache itself begins at index 0",
         "composed_model_order_verified":False,
         "delta_pairs":[{"field":0x38,"delta_register":"x20","call":"0x347dca4"},
                        {"field":0x40,"delta_register":"x21","call":"0x347dcb8"}],
