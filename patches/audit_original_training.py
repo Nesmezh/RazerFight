@@ -1101,7 +1101,11 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
             if matches:
                 receiver_fields[name] = matches
 
-    source_owner = "CCBAMLLHLPK"
+    # ARM64 instance ABI: x0 is this (EFPINIIBPLJ), x1 is the argument.
+    # The base method saves x0 in x20 and x1 in x19. Do not look for
+    # the source +0xd0 on the argument or equate its +0x28 with this+0x28.
+    source_owner = "EFPINIIBPLJ"
+    argument_owner = "CCBAMLLHLPK"
     ancestors = {source_owner}
     frontier = {source_owner}
     while frontier:
@@ -1120,9 +1124,14 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
     copy_end = starts[bisect.bisect_right(starts, copy_method)]
     copy = n.region(copy_method, "model list reference transfer", copy_end - copy_method)
     expected_copy = {
+        "0x316bee8: mov x19, x1",
+        "0x316beec: mov x20, x0",
         "0x316bf38: ldr x1, [x20, #0xd0]",
         "0x316bf3c: mov x0, x19",
         "0x316bf40: str x1, [x0, #0x28]!",
+        "0x316bf9c: ldr x20, [x20, #0x30]",
+        "0x316bfb0: bl #0x2663214",
+        "0x316bfb4: str x21, [x19, #0x58]!",
     }
     if not expected_copy.issubset(copy["assembly"]):
         raise ValueError("model list reference transfer changed")
@@ -1130,6 +1139,7 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
     source_reads = []
     stores = []
     targets = [("HPDIKFPFIEI", 0x148), *((name, 0x28) for name in receiver_fields),
+               (source_owner, 0x30), (argument_owner, 0x58),
                *((name, 0xd0) for name in sorted(source_types))]
     source_load = re.compile(r"\bldr\s+x\d+, \[x\d+, #0xd0\]")
     for owner, offset in targets:
@@ -1155,13 +1165,13 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
         i = bisect.bisect_right(starts, pc) - 1
         if i >= 0:
             direct_callers.append({**edge, "metadata": index[starts[i]]})
-    # Audit 301 resolved the override call but found no declared +0xd0 field
-    # on the nominal parameter. Preserve raw metadata and inspect the call
-    # boundary before attributing a field or list mutation to a concrete type.
+    # Audit 302 proves the register roles and separates the list transfer
+    # from the individual GAIOKEPOMOD reference copies. Preserve metadata
+    # for the actual source and argument, and inspect list producers.
     raw_lines = dump.read_text(encoding="utf-8").splitlines()
     raw_source_blocks = []
     for pos, line in enumerate(raw_lines):
-        if re.search(r"\b(?:class|struct)\s+CCBAMLLHLPK\b", line):
+        if re.search(r"\b(?:class|struct)\s+(?:CCBAMLLHLPK|EFPINIIBPLJ|KEOOAFHAEHO|GAIOKEPOMOD)\b", line):
             end = min(len(raw_lines), pos + 180)
             for k in range(pos + 1, end):
                 if re.match(r"\s*//\s*Namespace:", raw_lines[k]):
@@ -1171,7 +1181,8 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
                                       "window_capped": end == pos + 180})
     typed_field_candidates = {
         name: [line for offset, line in members
-               if offset == 0xd0 and re.search(r"\bList\s*<\s*(?:System\.)?(?:string|String)\s*>", line)]
+               if offset in (0x28, 0x30, 0x58, 0xd0) and name in (source_owner, argument_owner, "KEOOAFHAEHO")
+               and re.search(r"\bList\s*<\s*(?:System\.)?(?:string|String|GAIOKEPOMOD)\s*>", line)]
         for name, members in fields.items()
     }
     typed_field_candidates = {name: members for name, members in typed_field_candidates.items() if members}
@@ -1188,14 +1199,14 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
             i = bisect.bisect_right(starts, pc) - 1
             if i >= 0:
                 upstream.append({**edge, "owner_address": hex(starts[i]), "metadata": index[starts[i]]})
-    relevant_types = source_types | set(typed_field_candidates) | {"KEOOAFHAEHO"}
+    relevant_types = source_types | set(typed_field_candidates) | {argument_owner, "KEOOAFHAEHO", "GAIOKEPOMOD"}
     typed_methods = [
         address for address in starts if any(
             row["class"] in relevant_types or
             re.search(r"\bCCBAMLLHLPK\b", row["signature"])
             for row in index[address])
     ]
-    priority = sorted(override_starts | {copy_method} |
+    priority = sorted(override_starts | {copy_method, 0x316d990, 0x3398108, 0x3169dc4, 0x316f958, 0x2663214} |
                       {int(edge["owner_address"], 16) for edge in upstream})
     def method_window(address):
         i = bisect.bisect_right(starts, address)
@@ -1215,7 +1226,7 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
         return region
     boundary_regions = [region for address in priority[:32]
                         if (region := method_window(address)) is not None]
-    access_pattern = re.compile(r"\b(?:ldr|str|ldur|stur|add|ldp|stp)\s+[^;]*(?:#0xd0\b|#0x54\b)")
+    access_pattern = re.compile(r"\b(?:ldr|str|ldur|stur|add|ldp|stp)\s+[^;]*(?:#0x28\b|#0x30\b|#0xd0\b|#0x54\b|#0x58\b)")
     list_operation = re.compile(r"\b(?:Add|AddRange|Insert|Clear|Remove|RemoveAt|set_Item|Sort|Reverse|GetEnumerator|get_Count)\s*\(")
     mutations = []
     scanned = 0
@@ -1243,6 +1254,13 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
         "typed_methods_scanned": scanned,
         "typed_scan_truncated": len(typed_methods) > 512,
         "field_and_list_candidates": mutations,
+        "source_and_argument_register_roles_verified": True,
+        "source_field_declarations": {name: [line for offset, line in fields[name]
+            if offset in (0x28, 0x30, 0x54, 0x58, 0xd0)]
+            for name in (source_owner, argument_owner, "GAIOKEPOMOD", "KEOOAFHAEHO")},
+        "argument_list_copy": {"source_owner": source_owner, "source_offset": "0x30",
+            "destination_owner": argument_owner, "destination_offset": "0x58",
+            "constructor_candidate": "0x2663214"},
         "concrete_argument_type_verified": False,
         "composed_node_order_verified": False,
     }
@@ -1253,7 +1271,8 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
         "direct_store_candidates": stores,
         "source_fields": source_fields, "source_read_candidates": source_reads,
         "reference_transfer": {"source_owner": source_owner, "source_offset": "0xd0",
-            "method": hex(copy_method), "receiver_offset": "0x28"}}
+            "method": hex(copy_method), "receiver_owner": argument_owner, "receiver_offset": "0x28",
+            "is_controller_string_list": False}}
     print("RF_WIND_MODEL_LIST_FIELDS", json.dumps(report, separators=(",", ":")), flush=True)
     return report
 
