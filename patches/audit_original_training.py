@@ -519,6 +519,56 @@ def audit_projectile_node_flag_producers(n, dump, out):
     print("DOJO_PROJECTILE_NODE_FLAG_SUMMARY",json.dumps({"owner_methods":len(owners),
           "writers":len(regions),"direct_call_sites":len(callers),"uninspected":missing},ensure_ascii=True),flush=True)
 
+def audit_a9_indirect_dispatch(n, dump, out):
+    """Trace address materialization, pointer tables, and metadata slot candidates."""
+    from audit_original_rendering import engine_depth_indirect_refs
+    from capstone import Cs, CS_ARCH_ARM64, CS_MODE_LITTLE_ENDIAN
+    target=0x3320508
+    index=collections.defaultdict(list)
+    for address,owner,signature in methods_from_dump(dump):
+        index[address].append({"class":owner,"signature":signature})
+    if not any(m["class"]=="ILLIPBFOIJK" and "NIDCEFHMGJE" in m["signature"] for m in index[target]):
+        raise ValueError("A9 setter metadata changed")
+    starts=sorted(index)
+    cs=Cs(CS_ARCH_ARM64, CS_MODE_LITTLE_ENDIAN)
+    cs.detail=True
+    report=engine_depth_indirect_refs(n,[{"va":hex(target)}],cs)
+    report["setter"]=n.region(target,"exact A9 setter",12)
+    report["setter_metadata"]=index[target]
+    report["direct_calls"]=n.callers({target})
+    for ref in report["references"]:
+        pc=int(ref["pc"],16)
+        i=bisect.bisect_right(starts,pc)-1
+        if i<0 or i+1>=len(starts):continue
+        owner=starts[i]
+        ref["owner_candidate"]=hex(owner)
+        ref["metadata"]=index[owner]
+        begin=max(owner,pc-64)
+        end=min(starts[i+1],pc+128)
+        try:
+            ref["context"]=[f"{ins.address:#x}: {ins.mnemonic} {ins.op_str}"
+                            for ins in cs.disasm(n.read(begin,end-begin,True),begin)]
+        except ValueError:
+            ref["context"]=[]
+    dump_lines=dump.read_text(encoding="utf-8").splitlines()
+    report["dump_annotations"]=[dump_lines[max(0,i-2):i+2]
+        for i,line in enumerate(dump_lines)
+        if "NIDCEFHMGJE(" in line or re.search(r"\\bVA:\\s*0x3320508\\b",line,re.I)]
+    report["limitations"]=[
+        "Raw pointer and relative relocation hits are static candidates only.",
+        "Packed relocations and runtime-resolved virtual/delegate tables are not decoded by this scan.",
+        "Address references and dump slot annotations do not prove live projectile A9 or its argument."
+    ]
+    (out/"original_projectile_a9_indirect.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+    print("DOJO_A9_INDIRECT_SUMMARY",json.dumps({
+        "setter":hex(target),"direct_calls":len(report["direct_calls"]),
+        "pointer_slots":len(report["pointer_slots"]),"references":len(report["references"]),
+        "relocation_sections":report["relocation_sections"],
+        "dump_annotations":report["dump_annotations"]},ensure_ascii=True),flush=True)
+    for ref in report["references"]:
+        print("DOJO_A9_INDIRECT_REF",json.dumps(ref,ensure_ascii=True),flush=True)
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--apk",type=Path,required=True)
@@ -533,6 +583,7 @@ def main():
         audit_cloth_static_settings(n,a.dump,a.out)
         audit_cloth_settings_values(z,n,a.out)
         audit_projectile_node_flag_producers(n,a.dump,a.out)
+        audit_a9_indirect_dispatch(n,a.dump,a.out)
         m=models(z,md,a.out)
         projectile_geometry(z,md,a.out)
         controller=trace(n,methods_from_dump(a.dump))
