@@ -1023,6 +1023,16 @@ pub(crate) struct HomeNamedProjectileEntry{
  pub(crate) flag18:bool,
 }
 impl Shot{
+ /// Read the four independently matched physical channels of the staged
+ /// entry only. The 65 macro channels are deliberately not exposed as
+ /// named geometry while their original serialization remains unresolved.
+ pub(crate) fn wind_entry_physical_xyz(&self,working_index:usize)->Option<[Vec3;4]>{
+  let entry=self.home_named_projectile_entry.as_ref()?;
+  let row=entry.frames.get(working_index)?;
+  if row.len()!=69||entry.seed.node!=1{return None;}
+  let physical:[Vec3;4]=row.get(..4)?.try_into().ok()?;
+  physical.iter().all(|p|p.is_finite()).then_some(physical)
+ }
  /// Dispatch the original wind-kunai CreatePlayer action to this child.
  /// The caller must pass the controller's actual authored frame, resolved
  /// working range and XYZ state, never derive them from the shot's age.
@@ -1038,6 +1048,16 @@ impl Shot{
    skeleton.get("Name").map(String::as_str)!=Some("SkeletonMissile")||
    weapon.len()!=2||weapon.get("Type").map(String::as_str)!=Some("Weapon")||
    weapon.get("CopyParentType").map(String::as_str)!=Some("Ranged"){return false;}
+  // Resolve the actual XML item bindings, including the original model
+  // identities, before handing off any controller coordinates.
+  let Some((index,_))=source_projectile_create_action(creator,authored_frame)else{return false;};
+  let Some(models)=source_projectile_child_models(creator,index,|slot|{
+   (slot=="Ranged").then(||parent_ranged.to_owned())
+  })else{return false;};
+  if models.as_slice()!=[
+   ("Skeleton","mdl_skeleton_missile|0c1ee6674b041a2ad3ab1a9e12dda16e17cf12af4e4c5491639fcb2ea624f06"),
+   ("Weapon","mdl_ranged_kunai_of_wind|2c7430a4976a3683ec22e13c0faff08a40f0dc2230c5dfb19dc8087f8e9b6b9e")
+  ]{return false;}
   self.stage_wind_native_birth(range,flag18,mirror,parent_animation,position38,position40)
  }
  /// Construct the named Birth working list from the verified original clip.
@@ -1364,6 +1384,13 @@ mod home_bag_shot_clock_tests{
    assert!(child.home_named_projectile_entry.is_none());
    assert!(child.dispatch_wind_create_player(creator,4,"RANGED_KUNAI_OF_WIND",[5,6],true,false,parent,p38,p40));
    assert_eq!(child.home_named_projectile_entry.as_ref().unwrap().seed.node,1);
+   let entry=child.home_named_projectile_entry.as_ref().unwrap();
+   for (i,row) in entry.frames.iter().enumerate(){
+    let physical=child.wind_entry_physical_xyz(i).unwrap();
+    assert_eq!(physical.as_slice(),&row[..4]);
+    assert_eq!(physical[1],row[entry.seed.node]);
+   }
+   assert!(child.wind_entry_physical_xyz(entry.frames.len()).is_none());
    assert!(!child.dispatch_wind_create_player(creator,4,"RANGED_KUNAI_OF_WIND",[5,6],true,false,parent,p38,p40));
    assert!(child.home_native_interval.is_none());
   }
