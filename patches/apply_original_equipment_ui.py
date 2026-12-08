@@ -745,11 +745,29 @@ def import_shop_entries():
                 scores.sort(key=lambda t:t[0])
                 return scores[:2]
             left=topology_rank(frames[::2]);right=topology_rank(frames[1::2])
+            # Independent birth/start observations of the same serialized
+            # channels. Keep the two clip rankings separate because the strip
+            # deforms and must not be forced to rest.
+            start_frames=wind_tracks["RangedKunaiOfWindWeapon"]["points"]
+            start_left=topology_rank(start_frames[::2]);start_right=topology_rank(start_frames[1::2])
+            rankings=[left,right,start_left,start_right]
+            consensus=all(r[0][1]==left[0][1] for r in rankings)
+            leave_one_out=[topology_rank(frames[:i]+frames[i+1:]) for i in range(len(frames))]
+            stable=all(r[0][1]==left[0][1] for r in leave_one_out)
+            candidates=[{"name":names[i+4],"xml_channel":i+4,
+                         "flight_even":left[0][1][i+4],"flight_odd":right[0][1][i+4],
+                         "start_even":start_left[0][1][i+4],"start_odd":start_right[0][1][i+4]}
+                        for i in uncertain]
             wind_map["strip_topology"]={"uncertain":[names[i+4] for i in uncertain],
                 "edges":len(edges),"train":left,"holdout":right,
                 "xml_train":topology_score(list(range(69)),frames[::2]),
                 "xml_holdout":topology_score(list(range(69)),frames[1::2]),
-                "same_order":left[0][1]==right[0][1],"native_verified":False}
+                "same_order":left[0][1]==right[0][1],"native_verified":False,
+                "start_train":start_left,"start_holdout":start_right,
+                "all_split_consensus":consensus,"flight_leave_one_out_stable":stable,
+                "named_candidates":candidates,
+                "flight_leave_one_out":[{"omitted_frame":i,"score":r[0][0],
+                    "gap":r[1][0]-r[0][0],"indices":r[0][1]} for i,r in enumerate(leave_one_out)]}
         except (ValueError,TypeError,KeyError,IndexError,ZeroDivisionError) as e:
             wind_map["strip_topology"]={"rejected":str(e),"native_verified":False}
     # Separate preview hypothesis from the strict source mapping. These
@@ -758,7 +776,7 @@ def import_shop_entries():
     preview_mapping=wind_map.get("source_channel_mapping")
     if preview_mapping:
         preview_mapping={**preview_mapping,"method":"independent_affine"}
-    elif topology.get("same_order"):
+    elif topology.get("same_order") and topology.get("all_split_consensus") and topology.get("flight_leave_one_out_stable"):
         train=topology["train"];holdout=topology["holdout"]
         if (len(train)==len(holdout)==2 and topology["edges"]>=len(topology["uncertain"])
             and max(train[0][0],holdout[0][0])<=0.15
@@ -3138,6 +3156,10 @@ preview_source+=r'''
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
   if let Some(key)=aliases.get("RANGED_KUNAI_OF_WIND"){
    assert!(audit["preview_channel_mapping"].is_object());
+   if audit["preview_channel_mapping"]["method"].as_str()==Some("independent_strip_topology"){
+    assert_eq!(audit["strip_topology"]["all_split_consensus"].as_bool(),Some(true));
+    assert_eq!(audit["strip_topology"]["flight_leave_one_out_stable"].as_bool(),Some(true));
+   }
    assert_eq!(audit["deformable_geometry"]["status"].as_str(),Some("source_candidate"));
    let spec=&shop_entry_specs()[key];assert!(spec.try_on_end);
    assert_eq!(spec.children.len(),1);
