@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/original-training-audit.yml'
       - 'patches/audit_original_training.py'
+      - 'patches/audit_fitting_input.py'
       - 'patches/dojo_model_decode.py'
       - 'patches/original_training_models.py'
       - 'patches/apply_original_training_models.py'
@@ -88,6 +89,10 @@ jobs:
         run: |
           python -m pip install --no-cache-dir 'UnityPy==1.25.4' 'numpy>=2,<2.3' 'capstone==5.0.3' cryptography
           python -m py_compile patches/audit_original_training.py patches/dojo_model_decode.py
+      - name: Audit fitting item inheritance and base skeleton
+        run: |
+          p="$RUNNER_TEMP/rf-native"
+          python patches/audit_fitting_input.py "$p/libil2cpp.so" "$p/global-metadata.dat" "$p/dump/dump.cs" "$GITHUB_STEP_SUMMARY"
       - name: Verify original training models and DojoScene native code
         run: |
           set -euo pipefail
