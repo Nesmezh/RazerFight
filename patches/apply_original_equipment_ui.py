@@ -1699,25 +1699,41 @@ def import_shop_entries():
             specs[key]=spec;trial_aliases[item_id]=key
     # Complete authored child aliases win. Otherwise allow the original
     # parent animation even if a projectile/effect is not available yet.
-    parent_only=[];restored_children=[]
+    parent_only=[];restored_children=[];trial_child_status={}
     for item_id,(_,name,clip,kind) in unlocked_trials.items():
         if kind!="Ranged" or item_id in trial_aliases:continue
         if unlocked_items[item_id].get("subtype")=="Mine":continue
         spec=specs.get("trial:ranged:source:"+name+":"+clip)
-        if spec is None:continue
+        if spec is None:
+            trial_child_status[item_id]={"status":"missing_parent","parent":name,"clip":clip};continue
         spec=copy.deepcopy(spec)
         model=pending_model_items.get(item_id)
         if (model and len(spec["children"])==1 and spec["children"][0]["model"]=="CopyParentRanged"
                 and spec["children"][0]["source_move"] in extra_flights
                 and spec["children"][0]["flight_start"] is not None):
-            spec["children"][0]["model"]=model["model"];restored_children.append(item_id)
+            c=spec["children"][0];c["model"]=model["model"];restored_children.append(item_id)
+            trial_child_status[item_id]={"status":"source_flight","parent":name,"model":c["model"],
+                "source_move":c["source_move"],"flight_move":extra_flights[c["source_move"]],
+                "birth":c["birth"],"flight_start":c["flight_start"],"samples":len(c["points"])}
         else:
+            expected={"ShopRangedTryOnShurikenPlayer":"RangedShurikenWeapon",
+                      "ShopRangedTryOnHeavyPlayer":"RangedHeavyWeapon"}.get(name)
+            successor=extra_flights.get(expected)
+            reason=("missing selected source geometry" if not model else
+                    "unsupported source child route" if not expected else
+                    "no unique source successor" if not successor else
+                    flight_rejected.get(successor,"child source validation rejected") if successor not in flight_bank else
+                    "child start alignment or frame window rejected")
+            trial_child_status[item_id]={"status":"parent_only","parent":name,"clip":clip,"reason":reason,
+                                        "expected_child":expected,"successor":successor}
             spec["children"]=[];parent_only.append(item_id)
         key="trial:ranged:item:"+item_id
         specs[key]=spec;trial_aliases[item_id]=key
     for key in list(specs):
         if key.startswith("trial:ranged:source:"):specs.pop(key)
     save("assets/data/shop_ranged_trial_items.json",trial_aliases)
+    save("assets/data/shop_ranged_trial_child_status.json",trial_child_status)
+    print("RF_SHOP_RANGED_TRIAL_CHILD_STATUS",json.dumps(trial_child_status,ensure_ascii=True))
     report["shop_ranged_trials"]={"bound":trial_aliases,"parent_only":parent_only,"restored_children":restored_children,"extra_flights":extra_flights,"preview_unlocked":True,"native_shift_seed_verified":False}
     print("RF_SHOP_RANGED_TRIALS",json.dumps(report["shop_ranged_trials"],ensure_ascii=True))
     for group in ranged_groups:specs.pop("ranged:"+group,None)
@@ -3583,7 +3599,46 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
     assert!(FrameWindow{first:spec.first_frame-1,end:spec.end_frame}.valid(clip),"{id}");
    }
   }
-  #[test]fn ordinary_blaster_try_on_uses_two_distinct_authored_children(){
+  #[test]fn recovered_light_and_heavy_trials_render_selected_source_geometry(){
+    let status:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_trial_child_status.json")).unwrap();
+    let inventory:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_inventory.json")).unwrap();
+    let raw_specs:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_entry_ranges.json")).unwrap();
+    let aliases=shop_ranged_trial_items();
+    let mut rendered=0usize;let mut pending=0usize;
+    for (id,row) in status.as_object().unwrap(){
+     match row["status"].as_str().unwrap(){
+      "source_flight"=>{
+       let key=&aliases[id];let spec=&shop_entry_specs()[key];assert!(spec.try_on_end);
+       assert_eq!(spec.children.len(),1,"{id}");
+       let c=&spec.children[0];let source=&raw_specs[key.as_str()]["children"][0];
+       assert_eq!(c.model,format!("ShopRanged:{}",inventory[id.as_str()]["model"].as_str().unwrap()));
+       assert_eq!(source["source_move"],row["source_move"]);
+       assert_eq!(source["stages"][1]["move"],row["flight_move"]);
+       assert_eq!(c.sample_mid_frames,Some(1));
+       let start=c.flight_start.unwrap();
+       assert_eq!(Some(start as u64),row["flight_start"].as_u64());
+       assert!(start>0&&c.points.len()-start==120,"{id}");
+       assert_eq!(c.points.len() as u64,row["samples"].as_u64().unwrap());
+       assert!(shop_child_frame(c,(c.birth as f32-0.01)/30.,30.).is_none());
+       let model=&shop_child_models()[&c.model];let mut count=None;
+       for i in 0..c.points.len(){
+        let t=c.birth as f32/30.+(i as f32+0.001)/60.;
+        let frame=shop_child_frame(c,t,30.).expect("source projectile sample");
+        assert_eq!(frame.points.len(),4,"{id}");
+        let mut out=Vec::new();model.append(&frame,&mut out);
+        assert!(!out.is_empty()&&out.iter().flatten().all(|v|v.is_finite()),"{id} tick {i}");
+        if let Some(n)=count{assert_eq!(out.len(),n,"{id} topology");}else{count=Some(out.len());}
+       }
+       rendered+=1;
+      },
+      "parent_only"=>{assert!(row["reason"].is_string());assert!(shop_entry_specs()[&aliases[id]].children.is_empty());pending+=1;},
+      "missing_parent"=>{assert!(!aliases.contains_key(id));pending+=1;},
+      other=>panic!("unknown ranged coverage state {other}"),
+     }
+    }
+    eprintln!("RF_SHOP_RANGED_TRIAL_RENDERED {rendered} pending {pending}");
+   }
+   #[test]fn ordinary_blaster_try_on_uses_two_distinct_authored_children(){
   let aliases=shop_ranged_trial_items();
   if let Some(key)=aliases.get("RANGED_BLASTER_ROGUESFORTUNE_25"){assert!(shop_entry_specs()[key].children.is_empty());}
   for id in ["RANGED_BLASTER","RANGED_KALI"]{
