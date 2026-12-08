@@ -818,8 +818,16 @@ def recover_shop_partial_geometry():
         # Only accept a separately authored copy with the exact same triangle
         # and edge definitions. Never derive absent nodes from nearby vertices.
         if not apk.is_file():return None
-        candidates=[]
+        candidates=[];model_parameters=None
         with zipfile.ZipFile(apk) as z:
+            # The packaged Preview39 importer already implements the exact
+            # original model envelope with a verified ciphertext round trip.
+            # Do not log cryptographic parameters or reinterpret other assets.
+            try:
+                from decode_models import from_apk as model_params, decode as decode_model
+                model_parameters=model_params(z)
+            except (ImportError,ValueError,KeyError,IndexError,AssertionError) as e:
+                row["model_decoder_error"]=str(e)
             for name in z.namelist():
                 if Path(name).stem.casefold()=="mdl_weapon_knuckles" and Path(name).suffix.casefold()==".xml":
                     candidates.append((name,z.read(name)))
@@ -848,9 +856,21 @@ def recover_shop_partial_geometry():
             entry={"source":origin,"sha256":sha(b),"bytes":len(b),"prefix_hex":b[:96].hex()}
             row["apk_candidates"].append(entry)
             try:
-                candidate=ET.fromstring(b)
+                try:
+                    candidate=ET.fromstring(b)
+                    entry["encoding"]="xml"
+                    decoded=b
+                except ET.ParseError:
+                    if model_parameters is None:raise
+                    decoded=decode_model(b,model_parameters)
+                    candidate=ET.fromstring(decoded)
+                    entry["encoding"]="original model envelope, round-trip verified"
+                entry["decoded_sha256"]=sha(decoded)
+                entry["matches_packaged_xml"]=entry["decoded_sha256"]==row["sha256"]
                 nodes={n.tag:n.attrib for n in candidate.find("Nodes")}
                 entry["nodes"]=len(nodes)
+                required={f.get("Node"+str(i)) for f in candidate.find("Figures") for i in range(1,4)}
+                entry["undefined_figure_nodes"]=sorted(required-set(nodes)-{n.tag for n in base}-{None})
                 if any(nodes.get(k)!=v for k,v in original_nodes.items()) or any(sig(candidate,k)!=sig(root,k) for k in ("Figures","Edges")):
                     entry["reason"]="existing original definitions differ";continue
                 extra={}
