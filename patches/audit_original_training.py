@@ -459,6 +459,7 @@ def audit_wind_controller_order(n, dump, out):
         0x3320724:("macro candidate A",0x7c,"246b45c6ec1beda295e906e5e0a8b5288bd8fc9c531f6245a991356f04f6e983"),
         0x3326234:("macro candidate B",0x108,"168df31833684c8e6b633bd48989c57a4607ac483c8f2e8ff9df14fd90402e51"),
         0x33264a0:("macro candidate C",0x120,"7d2f486a2cac7c3593484834f78c6f446540438a7078d7e2293f2cd9bb49b6a6"),
+        0x349b1bc:("working frame index getter",0x74,"95b74afdaa03b61962db966f9fd7122411633d693502f1091d09e79e204672da"),
         0x32b6434:("ordered node list getter",0x1c,"39dbaa7a2463c3b0f1edd00dd3a1df26d3e0676707ed5727f29d04815c27d414"),
         0x31fd150:("model finalization candidate",0x1fc,"7ec265a861910c27f101ed22d374ca6ace7965d9bb825df434f2a1fcf8d0b567"),
         0x31fda78:("XML Nodes enumeration and finalization",0x3c0,"03aa20391ea8e99629ad02c44d161d3271baa9e19992e3f1ef7d1f0dd26d9dc0"),
@@ -472,7 +473,7 @@ def audit_wind_controller_order(n, dump, out):
     # of the generic report cap. Do not equate call sites with proven order.
     focused=(0x347d720,0x347dd88,0x347dec8,0x3320724,0x3326234,0x33264a0,
              0x32b6434,0x31fd150,0x31fde38,0x347cda0,0x34806ec,0x32b8228,
-             0x2fa5f90,0x2fa72a4,0x2fa6c98,0x31fda78)
+             0x2fa5f90,0x2fa72a4,0x2fa6c98,0x31fda78,0x349b1bc)
     focused_regions={}
     for address in focused:
         label,size,digest=roots[address]
@@ -481,10 +482,38 @@ def audit_wind_controller_order(n, dump, out):
             edge["metadata"]=index.get(int(edge["target"],16),[])
         print("RF_WIND_FOCUSED_REGION",json.dumps(region,ensure_ascii=True,separators=(",",":")),flush=True)
         focused_regions[address]=region
+    # Audit 269 proves XML order and the enumeration loop, but not the
+    # finalizer. Inspect complete metadata-delimited windows separately from
+    # the capped breadth-first graph. Do not invent a hash before first capture.
+    finalizer_regions={}
+    for address,label in ((0x32b607c,"node list finalizer"),(0x32b6450,"node list index-pair helper candidate")):
+        i=bisect.bisect_right(starts,address)
+        if address not in index or i>=len(starts):
+            raise ValueError(f"missing wind finalizer metadata at {address:#x}")
+        size=starts[i]-address
+        if not 4<=size<=16384 or size%4:
+            raise ValueError(f"invalid wind finalizer window at {address:#x}: {size}")
+        region=n.region(address,label,size)
+        region["metadata"]=index[address]
+        region["next_metadata_start"]=hex(starts[i])
+        for edge in region["calls"]:
+            edge["metadata"]=index.get(int(edge["target"],16),[])
+        finalizer_regions[address]=region
+        print("RF_WIND_FINALIZER_REGION",json.dumps(region,ensure_ascii=True,separators=(",",":")),flush=True)
     # Instruction-level contract from successful audit run 48020128964.
     # This proves the static consumer and append mechanism, not the
     # runtime name permutation or the correctness of the rendered mesh.
     required={
+        0x349b1bc:{
+            0x349b1cc:"mov w19, w1",
+            0x349b1ec:"ldr w8, [x20, #0x1c]",
+            0x349b1f0:"cmp w8, w19",
+            0x349b1f4:"b.le #0x349b21c",
+            0x349b1f8:"ldr x0, [x20, #0x10]",
+            0x349b208:"mov w1, w19",
+            0x349b218:"b #0x2663650",
+            0x349b220:"mov x0, xzr",
+        },
         0x31fda78:{
             0x31fdb1c:"blr x9",
             0x31fdb5c:"blr x9",
@@ -576,7 +605,10 @@ def audit_wind_controller_order(n, dump, out):
         "delta_consumer_static_verified":True,
         "delta_producer_static_verified":True,
         "delta_formula":"sample_xyz - reference_field_xyz, independently for +0x38 and +0x40",
-        "sample_lookup":"named node +0x54 in frame selected by 0x349b1bc(mode=2)",
+        "sample_lookup":"named node +0x54 in working animation frame at index 2 via 0x349b1bc",
+        "working_frame_index":2,
+        "working_frame_selector_static_verified":True,
+        "finalizer_semantics_verified":False,
         "delta_pairs":[{"field":0x38,"delta_register":"x20","call":"0x347dca4"},
                        {"field":0x40,"delta_register":"x21","call":"0x347dcb8"}],
         "apply_method":"0x2fa6c98",
@@ -655,6 +687,7 @@ def audit_wind_controller_order(n, dump, out):
         "native_order_verified":False,"delta_consumer_verified":False,
         "static_contract":static_contract,
         "node_constructor_callers":list(order_callers.values()),
+        "finalizer_regions":list(finalizer_regions.values()),
         "limitations":["Static call graph and candidate regions only; no runtime node names or permutation established."]}
     dest=out/"original_wind_controller_order.json"
     dest.write_text(json.dumps(report,ensure_ascii=True,indent=2),encoding="utf-8")
