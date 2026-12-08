@@ -196,6 +196,116 @@ jobs:
                   "around": [] if position is None else context[max(0, position-8):position+6],
               })
           PYTHON
+      - name: Audit fitting pair and post-load list operations
+        run: |
+          python - <<'PYTHON'
+          import base64, json, math, os, re, struct
+          from pathlib import Path
+
+          directory = Path(os.environ["RUNNER_TEMP"]) / "rf-native/training-report"
+          geometry = json.loads((directory / "original_training_projectile_geometry.json").read_text())
+          native = json.loads((directory / "original_wind_controller_order.json").read_text())
+
+          def model_nodes(name, digest):
+              row = next(item for item in geometry["models"][name] if item["xml_sha256"] == digest)
+              return row["nodes"]
+
+          skeleton = model_nodes("mdl_skeleton_missile",
+              "0c1ee6674b041a2ad3ab1a9e12dda16e17cf12af4ee4c5491639fcb2ea624f06")
+          weapon = model_nodes("mdl_ranged_kunai_of_wind",
+              "2c7430a4976a3683ec22e13c0faff08a40f0dc2230c5dfb19dc8087f8e9b6b9e")
+          names = [row["tag"] for row in skeleton + weapon]
+          if len(skeleton) != 4 or len(weapon) != 65 or len(set(names)) != 69:
+              raise ValueError("unexpected source node inventory")
+          physical = {name: index for index, name in enumerate(names[:len(skeleton)])}
+          parents = []
+          for node in weapon:
+              attrs = node["attributes"]
+              count = int(attrs["NodesCount"])
+              parents.append([(physical[attrs[f"ChildNode{i}"]], float(attrs.get(f"LCC{i}", "0")))
+                              for i in range(1, count + 1)])
+
+          clip = next(row for row in geometry["clips"]["kunai_of_wind_fly"]
+                      if row["payload_sha256"] ==
+                      "a152f7c37c0e60e4f07cdde93332fb7907a027e973db1c28817b6f49b3f6b4a1")
+          payload = base64.b64decode(clip["raw_base64"], validate=True)
+          frames = clip["frame_index"]
+          if not frames or any(row["node_count"] != len(names) for row in frames):
+              raise ValueError("wind flight channel count changed")
+          errors = [0.0] * len(weapon)
+          for row in frames:
+              start = row["offset"]
+              points = list(struct.iter_unpack("<fff", payload[start:start + len(names) * 12]))
+              if len(points) != len(names) or not all(math.isfinite(v) for p in points for v in p):
+                  raise ValueError("incomplete or nonfinite wind flight frame")
+              basis = points[:len(skeleton)]
+              span = max(math.dist(a, b) for a in basis for b in basis)
+              if span <= 1e-6:
+                  raise ValueError("degenerate wind flight basis")
+              for i, weights in enumerate(parents):
+                  estimate = [sum(basis[j][axis] * weight for j, weight in weights)
+                              for axis in range(3)]
+                  distance = math.dist(estimate, points[len(skeleton) + i]) / span
+                  errors[i] += distance ** 2
+
+          # Affine residual measures agreement with an XML-order hypothesis.
+          # An animated macro node can move relative to its LCC prediction.
+          macro_rms = [math.sqrt(total / len(frames)) for total in errors]
+          threshold = 0.001
+          pair = {
+              "skeleton_nodes": len(skeleton), "weapon_nodes": len(weapon),
+              "unique_xml_names": len(set(names)), "frames": len(frames),
+              "finite_channels_per_frame": len(names), "affine_rms_threshold": threshold,
+              "xml_order_macros_within_threshold": sum(value <= threshold for value in macro_rms),
+              "xml_order_max_macro_rms": max(macro_rms),
+              "native_runtime_order_observed": False,
+          }
+
+          list_helpers = {
+              "0x32b6434": "general node list", "0x32b6884": "macro node list",
+              "0x32b8338": "physical node list", "0x32b820c": "node name dictionary",
+              "0x32b6450": "suffix pair helper", "0x32b6354": "named node lookup",
+              "0x2663650": "indexed list access", "0x2663920": "list insertion",
+          }
+          transfers = re.compile(r": (?:bl|b)\s+#(0x[0-9a-f]+)$")
+          layout_writes = re.compile(
+              r": (?:str|stur|stp)[bh]?\s+.+\[x\d+,\s*#0x(?:18|20|28|30|38|54)\]"
+          )
+          pass_regions = [*native["post_load_passes"],
+                          *(row for row in native["finalizer_regions"]
+                            if row["address"] in {"0x32b607c", "0x32b6450"})]
+          passes = []
+          for region in pass_regions:
+              routes = []
+              for line in region["assembly"]:
+                  edge = transfers.search(line)
+                  if edge and edge[1] in list_helpers:
+                      routes.append({"instruction": line, "operation": list_helpers[edge[1]]})
+              stores = [line for line in region["assembly"] if layout_writes.search(line)]
+              indirect = [line for line in region["assembly"] if re.search(r": (?:blr|br)\s+x\d+", line)]
+              passes.append({
+                  "address": region["address"], "metadata": region["metadata"],
+                  "list_routes": routes, "offset_store_candidates": stores,
+                  "indirect_transfers": indirect,
+              })
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("### Fitting pair and list operations\n\n```json\n")
+              json.dump({"pair": pair, "xml_order_macro_rms": macro_rms, "passes": passes},
+                        summary, indent=2)
+              summary.write("\n```\n")
+
+          def notice(title, data):
+              print(f"::notice title={title}::{json.dumps(data, ensure_ascii=True).replace('%', '%25')}")
+
+          notice("Fitting source pair channel check", pair)
+          for row in passes:
+              notice("Fitting post-load list operations", {
+                  **row, "list_routes": row["list_routes"][:14],
+                  "offset_store_candidates": row["offset_store_candidates"][:14],
+                  "indirect_transfers": row["indirect_transfers"][:8],
+              })
+          PYTHON
       - name: Test original training asset overlay without full game or APK build
         run: |
           set -euo pipefail
