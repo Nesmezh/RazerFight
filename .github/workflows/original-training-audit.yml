@@ -327,7 +327,7 @@ jobs:
       - name: Trace fitting document and node append order
         run: |
           python - <<'PYTHON'
-          import json, os
+          import json, os, re
           from pathlib import Path
 
           directory = Path(os.environ["RUNNER_TEMP"]) / "rf-native/training-report"
@@ -376,12 +376,23 @@ jobs:
                       "instructions": instructions,
                       "calls": [{"site": edge["pc"], "target": edge["target"],
                                  "methods": [m["signature"] for m in edge["metadata"][:2]]}
-                                for edge in row["calls"] if edge["target"] in call_targets]}
+                                for edge in row["calls"] if call_targets is None or edge["target"] in call_targets]}
 
           documents = evidence("0x31fed4c", [
               (0x31feed8, 0x31fef1c), (0x31fef58, 0x31fefb4), (0x31ff0f0, 0x31ff164),
           ], ("0x349a1cc", "0x31ff278", "0x31fe674", "0x32b5df8", "0x32b640c"))
-          next_document = evidence("0x31fe674", [], ("0x31fda78", "0x31fde38"))
+          between_documents = evidence("0x31fed4c", [(0x31fefb4, 0x31ff114)], None)
+          between_documents["calls"] = [
+              row for row in between_documents["calls"]
+              if 0x31fefb4 <= int(row["site"], 16) <= 0x31ff114
+          ]
+          receiver_pattern = re.compile(r"\bx19\b|\[x\d+,\s*#0x(?:10|18|20|28)\]|: b\w*\s+#|: (?:stp|str|stur)\w*\s")
+          between_documents["list_and_flow_instructions"] = [
+              line for line in between_documents["instructions"] if receiver_pattern.search(line)
+          ]
+          next_document = evidence("0x31fe674", [
+              (0x31fe674, 0x31fe6a8), (0x31fe728, 0x31fe748),
+          ], ("0x31fda78", "0x31fde38"))
           xml_nodes = evidence("0x31fda78", [
               (0x31fdb98, 0x31fdbbc), (0x31fdc88, 0x31fdcac), (0x31fdd2c, 0x31fdd40),
           ], ("0x31fde38", "0x32b607c"))
@@ -394,6 +405,7 @@ jobs:
               ("Fitting authored CreatePlayer item order",
                {"routes": authored_routes, "candidate_layout": layout, "runtime_list_observed": False}),
               ("Fitting document loader and loop", documents),
+              ("Fitting flow between document parses", between_documents),
               ("Fitting document parser entry", next_document),
               ("Fitting XML node loop", xml_nodes),
               ("Fitting general list index and append", general_append),
@@ -405,6 +417,8 @@ jobs:
               json.dump({**dict(payload), "xml_order_candidate": candidate_indices}, summary, indent=2)
               summary.write("\n```\n")
           for title, row in payload:
+              if row is between_documents:
+                  row = {key: value for key, value in row.items() if key != "instructions"}
               print(f"::notice title={title}::{json.dumps(row, ensure_ascii=True).replace('%', '%25')}")
           PYTHON
       - name: Test original training asset overlay without full game or APK build
