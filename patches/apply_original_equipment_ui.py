@@ -567,17 +567,31 @@ def import_shop_entries():
         if len(physical)!=4 or len(macros)!=65 or len(set(physical+wind_map["macro_nodes"]))!=69:
             raise ValueError("unexpected combined wind rig")
         coefficients=[]
+        # Audit 274: 0x31ff4f0 lazily extends both indexed XML key lists
+        # from their current length through the requested index inclusive.
+        # 0x31fc7a8 consumes keys 1..NodesCount, not the unused index 0.
+        child_keys=[]
+        coefficient_keys=[]
+        def wind_macro_keys(index):
+            for i in range(len(child_keys),index+1):
+                child_keys.append(f"ChildNode{i}")
+                coefficient_keys.append(f"LCC{i}")
+            return child_keys[index],coefficient_keys[index]
+        ordered_children=[]
         for node in macros:
             a=node["attributes"]
             if a.get("Type")!="MacroNode" or a.get("NodesCount")!="4":
                 raise ValueError("unexpected wind macro node")
-            names=[a["ChildNode"+str(i)] for i in range(1,5)]
-            weights=[float(a["LCC"+str(i)]) for i in range(1,5)]
+            keys=[wind_macro_keys(i) for i in range(1,int(a["NodesCount"])+1)]
+            names=[a[name_key] for name_key,_ in keys]
+            weights=[float(a[weight_key]) for _,weight_key in keys]
             if set(names)!=set(physical) or not all(math.isfinite(w) for w in weights):
                 raise ValueError("invalid wind macro coefficients")
             if abs(sum(weights)-1.)>0.001:
                 raise ValueError("non-affine wind macro coefficients")
+            ordered_children.append({"macro":node["name"],"children":names,"weights":weights})
             coefficients.append([weights[names.index(name)] for name in physical])
+        wind_map["indexed_macro_key_cache"]={"child_keys":child_keys,"coefficient_keys":coefficient_keys,"ordered_children":ordered_children,"source":"0x31ff4f0 / 0x31fc7a8; XML child order only"}
         wind_map["coefficients"]=coefficients
         if set(wind_tracks)!={"RangedKunaiOfWindWeapon","KunaiOfWindFly"}:
             raise ValueError("missing wind animation stage")
@@ -3245,6 +3259,33 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   assert_eq!(nodes,shifted);
   assert_eq!(shop_wind_shift_model_node(&mut nodes,69,sample),None);
   assert_eq!(nodes,shifted);
+ }
+ #[test]fn wind_indexed_macro_key_cache_preserves_source_child_order(){
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
+  let cache=&audit["indexed_macro_key_cache"];
+  let child_keys=cache["child_keys"].as_array().unwrap();
+  let coefficient_keys=cache["coefficient_keys"].as_array().unwrap();
+  assert_eq!(child_keys.len(),5);assert_eq!(coefficient_keys.len(),5);
+  for i in 0..5{
+   assert_eq!(child_keys[i].as_str().unwrap(),format!("ChildNode{}",i));
+   assert_eq!(coefficient_keys[i].as_str().unwrap(),format!("LCC{}",i));
+  }
+  let macros=audit["macro_nodes"].as_array().unwrap();
+  let physical=audit["physical_nodes"].as_array().unwrap();
+  let ordered=cache["ordered_children"].as_array().unwrap();
+  let canonical=audit["coefficients"].as_array().unwrap();
+  assert_eq!(ordered.len(),65);assert_eq!(canonical.len(),65);
+  for (i,row) in ordered.iter().enumerate(){
+   assert_eq!(row["macro"],macros[i]);
+   let children=row["children"].as_array().unwrap();
+   let weights=row["weights"].as_array().unwrap();
+   assert_eq!(children.len(),4);assert_eq!(weights.len(),4);
+   for (j,name) in physical.iter().enumerate(){
+    let source_index=children.iter().position(|v|v==name).unwrap();
+    assert_eq!(weights[source_index],canonical[i][j]);
+   }
+  }
+  assert_eq!(audit["runtime_mapping_verified"].as_bool(),Some(false));
  }
  #[test]fn wind_xml_append_candidate_preserves_distinct_index_spaces(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
