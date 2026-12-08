@@ -649,6 +649,54 @@ def audit_a9_indirect_dispatch(n, dump, out):
         ensure_ascii=True),flush=True)
     for ref in report["dispatch_tables"]["base_pointer_scan"].get("references",[]):
         print("DOJO_A9_TABLE_REF",json.dumps(ref,ensure_ascii=True),flush=True)
+    # Audit 288 resolved Root.dll's method array, not the live dispatch.
+    # An optimized caller can inline the setter and never reference its RVA.
+    # Scan executable segments for exact immediate byte writes at +0xa9,
+    # including signed unscaled addressing. Receiver type remains a candidate.
+    store_patterns={0x39000000|(0xa9<<10),0x38000000|(0xa9<<12)}
+    inline=[]
+    for off,start,size,flags in n.segments:
+        if not flags&1:continue
+        aligned=(-start)%4
+        raw=memoryview(n.elf)[off+aligned:off+size]
+        raw=raw[:len(raw)//4*4]
+        for j,(word,) in enumerate(struct.iter_unpack("<I",raw)):
+            if word&0xfffffc00 not in store_patterns:continue
+            pc=start+aligned+4*j
+            if pc==target+4:continue
+            ins=next(cs.disasm(struct.pack("<I",word),pc),None)
+            if ins is None or ins.mnemonic not in {"strb","sturb"}:continue
+            i=bisect.bisect_right(starts,pc)-1
+            if i<0 or i+1>=len(starts):continue
+            owner=starts[i]
+            begin=max(owner,pc-96)
+            end=min(starts[i+1],pc+40)
+            try:
+                context=[f"{op.address:#x}: {op.mnemonic} {op.op_str}"
+                         for op in cs.disasm(n.read(begin,end-begin,True),begin)]
+            except ValueError:
+                context=[]
+            row={"pc":hex(pc),"instruction":f"{ins.mnemonic} {ins.op_str}",
+                 "owner_candidate":hex(owner),"metadata":index[owner],"context":context}
+            inline.append(row)
+            print("DOJO_A9_INLINE_STORE",json.dumps(row,ensure_ascii=True),flush=True)
+    report["inline_byte_store_candidates"]=inline
+    # Metadata usage references can reach the method through reflection or
+    # delegates even without a raw code-address reference. Do not equate the
+    # metadata name alone with an actual invocation.
+    script=json.loads(dump.with_name("script.json").read_text(encoding="utf-8-sig"))
+    metadata_matches=[]
+    for section in ("ScriptMethod","ScriptMetadata","ScriptMetadataMethod"):
+        for row in script.get(section,[]) or []:
+            if "NIDCEFHMGJE" not in str(row.get("Name","")):continue
+            metadata_matches.append({"section":section,"entry":row})
+    report["named_metadata_candidates"]=metadata_matches
+    print("DOJO_A9_INLINE_SUMMARY",json.dumps({
+        "byte_store_candidates":len(inline),
+        "named_metadata_candidates":metadata_matches,
+        "limitations":["Receiver identity and argument provenance must be verified.",
+                       "This scan does not cover computed offsets or wider stores."]},
+        ensure_ascii=True),flush=True)
     report["setter"]=n.region(target,"exact A9 setter",12)
     report["setter_metadata"]=index[target]
     report["direct_calls"]=n.callers({target})
