@@ -25,6 +25,26 @@ pub struct SolverRuntime {
     pub right: f32,
     pub friction: f32,
 }
+// Original internalSettings.xml / 0x3209760, verified by audit #279.
+pub const ORIGINAL_FRICTION_FORCE:f32=0.2;
+pub const ORIGINAL_GRAVITATION:f32=0.4;
+pub const ORIGINAL_ITERATIVE_PROCESS:i32=2;
+impl SolverRuntime {
+    /// Scene loader 0x31309f8..0x3130a30 uses static +0x00 as the
+    /// XML fallback and writes +0x0c; 0x354b1f4 snapshots that field.
+    /// None means the scene loader resolved an absent attribute, not
+    /// an unknown scene. The caller must establish that distinction.
+    pub fn from_original_physics(flag_28:bool,model_flag_3c:bool,
+        gravity_multiplier:i32,bounds:[f32;2],scene_friction:Option<f32>)->Option<Self>{
+        let friction=scene_friction.unwrap_or(ORIGINAL_FRICTION_FORCE);
+        if !bounds.iter().all(|v|v.is_finite())||bounds[0]>bounds[1]||
+            !friction.is_finite()||friction<0.{return None;}
+        phys::gravity(ORIGINAL_GRAVITATION,gravity_multiplier)?;
+        Some(Self{flag_28,model_flag_3c,iterations:ORIGINAL_ITERATIVE_PROCESS,
+            gravity_base:ORIGINAL_GRAVITATION,gravity_multiplier,
+            left:bounds[0],right:bounds[1],friction})
+    }
+}
 impl NodeRuntime {
     /// 0x354ab90..0x354abec.
     pub fn integrates(self,s:SolverRuntime)->bool {
@@ -186,6 +206,19 @@ mod tests{
             attenuation:n.number("Attenuation").map(|v|v as f32),
         }).collect();
         (m,body,nodes,SolverRuntime{flag_28:true,model_flag_3c:false,iterations:2,gravity_base:0.1,gravity_multiplier:1,left:-1000.,right:1000.,friction:0.2})
+    }
+    #[test]fn original_xml_settings_and_scene_override(){
+        let base=SolverRuntime::from_original_physics(false,false,1,[-10.,10.],None).unwrap();
+        assert_eq!(base.friction.to_bits(),0x3e4ccccd);
+        assert_eq!(base.gravity_base.to_bits(),0x3ecccccd);
+        assert_eq!(base.iterations,2);
+        let override_zero=SolverRuntime::from_original_physics(false,false,2,[-10.,10.],Some(0.)).unwrap();
+        assert_eq!(override_zero.friction,0.);
+        assert_eq!(phys::gravity(override_zero.gravity_base,override_zero.gravity_multiplier),Some(0.1));
+        assert_eq!(override_zero.iterations,2);
+        assert_eq!(base.friction,0.2);
+        assert!(SolverRuntime::from_original_physics(false,false,1,[-10.,10.],Some(f32::NAN)).is_none());
+        assert!(SolverRuntime::from_original_physics(false,false,0,[-10.,10.],None).is_none());
     }
     #[test]fn mask_matches_branch_order(){
         let (_,_,_,mut s)=fixture();let mut n=NodeRuntime{type_zero:true,flag_a4:false,flag_a5:false,flag_a9:false,collisible:false,effective_mass:1.,attenuation:None};
