@@ -1023,6 +1023,16 @@ pub(crate) struct HomeNamedProjectileEntry{
  pub(crate) flag18:bool,
 }
 impl Shot{
+ /// Construct the named Birth working list from the verified original clip.
+ /// The controller supplies range, flags and all three native XYZ positions;
+ /// neither the sprite position nor the uncertain strip order is consulted.
+ pub(crate) fn stage_wind_native_birth(&mut self,range:[usize;2],flag18:bool,mirror:bool,
+  parent_animation:Vec3,position38:Vec3,position40:Vec3)->bool{
+  const KEY:&str="kunai_of_wind_start|8c966ae4a363569419432f21fac0faad9388de4f99330961958d2f2614b3aa0c";
+  let Some(frames)=source_projectile_working_frames(KEY,range[0],range[1],flag18,mirror)
+   else{return false;};
+  self.stage_wind_named_entry(frames,flag18,parent_animation,position38,position40)
+ }
  /// Stage a wind-kunai Birth entry from the actual controller working list.
  /// Physical channels 0..4 and Ranged-Node2_1 at index 1 are independently
  /// matched in the flight audit. Translation is uniform across all 69
@@ -1324,6 +1334,31 @@ mod home_bag_shot_clock_tests{
   assert!(!s.stage_wind_named_entry(frames,true,parent,Vec3::ZERO,Vec3::ZERO));
   assert_eq!(s.home_named_projectile_entry.as_ref().unwrap().seed.delta38,Vec3::new(10.,2.,33.));
   assert!(other.home_named_projectile_entry.is_none());
+ }
+ #[test]fn wind_native_birth_loads_exact_xyz_source_working_list(){
+  let f=Fight::default();
+  let mut s=shot(0,&f.actors[0],100.,false,None);
+  s.ranged_id="RANGED_KUNAI_OF_WIND".into();s.facing=1.;s.age=0;
+  let key="kunai_of_wind_start|8c966ae4a363569419432f21fac0faad9388de4f99330961958d2f2614b3aa0c";
+  let parent=Vec3::new(10.,20.,30.);
+  let p38=Vec3::new(1.,2.,3.);let p40=Vec3::new(4.,5.,6.);
+  assert!(!s.stage_wind_native_birth([6,5],true,false,parent,p38,p40));
+  assert!(s.home_named_projectile_entry.is_none());
+  for mirror in [false,true]{
+   let raw=source_projectile_working_frames(key,5,6,true,mirror).unwrap();
+   assert!(raw.iter().all(|r|r.len()==69));
+   let mut expected=s.clone();let mut actual=s.clone();
+   assert!(expected.stage_wind_named_entry(raw.clone(),true,parent,p38,p40));
+   assert!(actual.stage_wind_native_birth([5,6],true,mirror,parent,p38,p40));
+   let a=actual.home_named_projectile_entry.as_ref().unwrap();
+   let b=expected.home_named_projectile_entry.as_ref().unwrap();
+   assert_eq!(a.frames,b.frames);
+   assert_eq!(a.frames[..2],raw[..2]);
+   assert_eq!(a.seed.node,1);
+   assert_eq!(a.seed.delta38,b.seed.delta38);
+   assert_eq!(a.seed.delta40,b.seed.delta40);
+   assert!(actual.home_native_interval.is_none());
+  }
  }
  #[test]fn native_interval_prepares_verified_child_order_and_samples(){
   use crate::original_absolute_pose::Node;
