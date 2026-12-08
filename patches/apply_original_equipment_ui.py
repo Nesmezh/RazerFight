@@ -188,7 +188,8 @@ def import_shop_entries():
     save("assets/data/shop_mine_items.json",mine_items)
     if mine_asset:
         entries["ranged:Mine"]=("ShopRangedMinePlayer","shop_ranged_mine_player")
-    wanted={name for _,name in entries.values()}|{"shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon"}
+        entries["trial:ranged:Mine"]=("ShopRangedTryOnMinePlayer","mine_player")
+    wanted={name for _,name in entries.values()}|{"shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon","mine_start"}
     sources={}
     for row in catalog:
         for obj in row.get("text_assets",[]):
@@ -224,7 +225,7 @@ def import_shop_entries():
     idx=load("assets/equipment/motion_index.json")
     blob=bytearray((R/"assets/equipment/motion.bin").read_bytes())
     specs={}; written={}; depth={}; child_tracks={}
-    for k in ("shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon"):
+    for k in ("shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon","mine_start"):
         if k not in payloads:continue
         b,bundle=payloads[k]
         try:
@@ -441,6 +442,59 @@ def import_shop_entries():
             # Explicit, finite child start stages with authored parent Animation
             # alignment. No guessed projectile velocity or combat damage.
             key=action.get("Name","")
+            if family=="trial:ranged:Mine" and key=="Mine":
+                track="mine_start"
+                required=[{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]
+                start_rows=[m for m in source_moves.iter("Move") if m.get("Name")=="MineStart"
+                    and Path(m.get("FileName","")).stem.lower()==track
+                    and m.get("MidFrames")=="2" and m.find("./Events/Birth") is not None
+                    and any(n.attrib=={"Value":"Mine"} for n in m.findall("./Conditions/Name"))
+                    and any(n.attrib=={"Type":"Weapon","SubType":"Mine"} for n in m.findall("./Locks/Item"))]
+                idle_rows=[m for m in source_moves.iter("Move") if m.get("Name")=="MineIdle"
+                    and Path(m.get("FileName","")).stem.lower()==track
+                    and any(n.attrib=={"Player":"Me","Name":"MineStart"} for n in m.findall("./Events/AnimationEnd"))
+                    and any(n.attrib=={"Type":"Weapon","SubType":"Mine"} for n in m.findall("./Locks/Item"))]
+                if ([i.attrib for i in action.findall("Item")]!=required or len(start_rows)!=1 or len(idle_rows)!=1
+                    or track not in child_tracks or "ShopRangedMineWeapon" not in child_models
+                    or not any(n.attrib=={"Type":"Ranged","SubType":"Mine"} for n in rows[0].findall("./Locks/Item"))):
+                    rejected.append([family,"mine trial source locks or clips unavailable"]);continue
+                m=start_rows[0];idle=idle_rows[0]
+                a=m.find("Align");p=m.find("./Align/Pivot");q=m.find("./Align/Position")
+                ia=idle.find("Align");ip=idle.find("./Align/Pivot");iq=idle.find("./Align/Position")
+                if (a is None or a.attrib!={"Axis":"X|Z"} or p is None or p.attrib!={"Object":"Animation"}
+                    or q is None or q.attrib!={"Player":"Parent","Object":"Animation"}
+                    or ia is None or ia.attrib!={"Axis":"X|Z"} or ip is None or ip.attrib!={"Object":"Nodes","Part":"Ranged-Node2_1"}
+                    or iq is None or iq.attrib!={"Player":"Me","Object":"Pivot"}
+                    or idle.get("MidFrames")!="20" or idle.find("Velocity") is not None
+                    or not any(d.attrib=={"Player":"Me","Event":"Strike"} for d in m.findall("./Actions/Delete"))):
+                    rejected.append([family,"mine trial source alignment or lifetime not verified"]);continue
+                raw=child_tracks[track]["points"];start=int(m.get("FirstFrame","1"));last=int(m.get("EndFrame","0")) or len(raw)
+                idle_first=int(idle.get("FirstFrame","1"));idle_last=int(idle.get("EndFrame","0")) or len(raw)
+                if not (0<start<=last<=len(raw) and 0<idle_first<=idle_last<=len(raw) and "Ranged-Node2_1" in missile_nodes):
+                    rejected.append([family,"mine trial source frame window or anchor unavailable"]);continue
+                # Preserve the finite source throw and its aligned idle pose.
+                # Shop has no strike target: the preview owns the child's lifetime.
+                world=[list(map(list,pose)) for pose in raw[start-1:last]]
+                anchor=missile_nodes["Ranged-Node2_1"]
+                origin=world[-1][anchor][0];ref=raw[idle_first-1][anchor][0]
+                # MidFrames=20 versus the parent/throw's MidFrames=2.
+                # Sample the original idle window at the same preview clock.
+                remaining=max(0,end-first+1-birth-len(world))
+                for i in range(remaining):
+                    pos=min(i*2/20,idle_last-idle_first)
+                    lo=idle_first-1+int(pos);hi=min(lo+1,idle_last-1);t=pos-int(pos)
+                    world.append([[raw[lo][j][0]*(1-t)+raw[hi][j][0]*t+origin-ref,
+                                   raw[lo][j][1]*(1-t)+raw[hi][j][1]*t] for j in range(4)])
+                points=[]
+                for i,pose in enumerate(world[:end-first+1-birth]):
+                    parent_i=min(first-1+birth+i,len(root_x)-1)
+                    points.append([[p[0]-root_x[parent_i],p[1]] for p in pose])
+                children.append({"model":"ShopRangedMineWeapon","birth":birth,"points":points,
+                    "source_move":m.get("Name"),"source_clip":track,
+                    "stages":[{"move":m.get("Name"),"clip":track,"first":start,"end":last},
+                              {"move":idle.get("Name"),"clip":track,"first":idle_first,"end":idle_last}],
+                    "flight_start":None,"visuals":[]})
+                continue
             if family=="ranged:Mine" and not key:
                 track="shop_ranged_mine_weapon"
                 candidates=[m for m in source_moves.iter("Move") if m.get("Name")=="ShopRangedMineWeapon"
@@ -758,7 +812,7 @@ def recover_shop_partial_geometry():
         original_nodes={n.tag:n.attrib for n in root.find("Nodes")}
         row["apk_candidates"]=[]
         for origin,b in candidates:
-            entry={"source":origin,"sha256":sha(b)}
+            entry={"source":origin,"sha256":sha(b),"bytes":len(b),"prefix_hex":b[:96].hex()}
             row["apk_candidates"].append(entry)
             try:
                 candidate=ET.fromstring(b)
@@ -775,6 +829,17 @@ def recover_shop_partial_geometry():
                 entry["reason"]="candidate not complete"
             except (ET.ParseError,ValueError,TypeError,KeyError,AttributeError,IndexError) as e:
                 entry["reason"]=str(e)
+                if isinstance(e,ET.ParseError):
+                    line,column=e.position
+                    entry["parse_position"]=[line,column]
+                    raw_lines=b.splitlines()
+                    if 0<line<=len(raw_lines):
+                        entry["parse_context_hex"]=raw_lines[line-1][max(0,column-32):column+48].hex()
+                    # Record original missing names present in the raw payload
+                    # without treating an unparseable candidate as geometry.
+                    missing_names={msg.split(": ",1)[1] for _,msg in row.get("direct_missing",[])
+                                   if msg.startswith("missing source node: ")}
+                    entry["missing_name_occurrences"]={n:b.count(n.encode("utf-8")) for n in sorted(missing_names)}
         return None
     mine_asset={}
     sys.path.insert(0,str(R/"tools"))
@@ -1835,6 +1900,25 @@ preview_source+=r'''
    assert!(!verts.is_empty()&&verts.iter().flatten().all(|v|v.is_finite()));
   }
   eprintln!("RF_SHOP_MINE_PEACEFUL_FRAMES {}",child.points.len());
+ }
+ #[test]fn mine_trial_has_authored_throw_and_finite_child_lifetime(){
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_binding_audit.json")).unwrap();
+  if audit["geometry_ready"].as_bool()!=Some(true){return;}
+  let spec=shop_entry_specs().get("trial:ranged:Mine").expect("original mine TryOn");
+  assert!(spec.try_on_end);
+  assert_eq!(spec.first_frame,1);
+  assert_eq!(spec.end_frame,34);
+  let child=spec.children.iter().find(|c|c.model=="ShopRangedMineWeapon").expect("original mine throw child");
+  assert_eq!(child.birth,2);
+  assert_eq!(child.points.len(),32);
+  assert!(shop_child_frame(child,1./30.,30.).is_none());
+  for i in 0..child.points.len(){
+   let f=shop_child_frame(child,(child.birth+i) as f32/30.+0.0001,30.).unwrap();
+   let mut verts=Vec::new();shop_child_models()[&child.model].append(&f,&mut verts);
+   assert!(!verts.is_empty()&&verts.iter().flatten().all(|v|v.is_finite()));
+  }
+  assert!(shop_child_frame(child,34./30.+0.0001,30.).is_none());
+  eprintln!("RF_SHOP_MINE_TRIAL_FRAMES {}",child.points.len());
  }
  #[test]fn mine_binding_inventory_agrees_with_geometry_and_controller(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_binding_audit.json")).unwrap();
