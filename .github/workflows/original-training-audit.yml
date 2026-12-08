@@ -274,6 +274,11 @@ jobs:
           pass_regions = [*native["post_load_passes"],
                           *(row for row in native["finalizer_regions"]
                             if row["address"] in {"0x32b607c", "0x32b6450"})]
+          list_argument_windows = {
+              "0x32b640c": [(0x32b640c, 0x32b642c)],
+              "0x32b6450": [(0x32b6450, 0x32b6534), (0x32b669c, 0x32b66dc)],
+              "0x32b607c": [(0x32b607c, 0x32b60b8), (0x32b6208, 0x32b6274)],
+          }
           passes = []
           for region in pass_regions:
               routes = []
@@ -283,10 +288,22 @@ jobs:
                       routes.append({"instruction": line, "operation": list_helpers[edge[1]]})
               stores = [line for line in region["assembly"] if layout_writes.search(line)]
               indirect = [line for line in region["assembly"] if re.search(r": (?:blr|br)\s+x\d+", line)]
+              windows = list_argument_windows.get(region["address"], [])
+              context = []
+              for line in region["assembly"]:
+                  pc = int(line.split(":", 1)[0], 16)
+                  if any(first <= pc <= last for first, last in windows):
+                      context.append(line)
+              direct_calls = [
+                  {"pc": row["pc"], "target": row["target"],
+                   "methods": [item["signature"] for item in row["metadata"][:2]]}
+                  for row in region["calls"]
+              ]
               passes.append({
                   "address": region["address"], "metadata": region["metadata"],
                   "list_routes": routes, "offset_store_candidates": stores,
-                  "indirect_transfers": indirect,
+                  "indirect_transfers": indirect, "direct_calls": direct_calls,
+                  "list_argument_context": context,
               })
 
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
@@ -304,6 +321,7 @@ jobs:
                   **row, "list_routes": row["list_routes"][:14],
                   "offset_store_candidates": row["offset_store_candidates"][:14],
                   "indirect_transfers": row["indirect_transfers"][:8],
+                  "direct_calls": row["direct_calls"][:12] if not row["list_argument_context"] else [],
               })
           PYTHON
       - name: Test original training asset overlay without full game or APK build
