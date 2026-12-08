@@ -624,11 +624,8 @@ def import_shop_entries():
             for j in range(1,n+1):assignment[p[j]-1]=j-1
             return assignment
         assert min_cost_assignment([[9.,1.,9.],[9.,9.,1.],[1.,9.,9.]])==[1,2,0]
-        ranked=sorted(wind_map["candidates"],key=lambda row:row["stages"]["KunaiOfWindFly"]["rms"])
-        wind_map["flight_ranked"]=ranked[:2]
-        layout=ranked[0];indices=layout["physical_indices"];channels=layout["macro_indices"]
         frames=wind_tracks["KunaiOfWindFly"]["points"]
-        def wind_assignment_cost(samples):
+        def wind_assignment_cost(samples,indices,channels):
             matrix=[[0.]*65 for _ in range(65)]
             for frame in samples:
                 basis=[frame[i] for i in indices]
@@ -639,19 +636,54 @@ def import_shop_entries():
                     for j,channel in enumerate(channels):
                         matrix[i][j]+=(math.dist(predicted,frame[channel])/span)**2/len(samples)
             return matrix
+        def rms_cost(cost,order):
+            return math.sqrt(sum(cost[i][j] for i,j in enumerate(order))/len(order))
+        def rank_split(samples):
+            ranked=[]
+            for layout in wind_map["candidates"]:
+                indices=layout["physical_indices"];channels=layout["macro_indices"]
+                cost=wind_assignment_cost(samples,indices,channels)
+                order=min_cost_assignment(cost)
+                ranked.append((rms_cost(cost,order),indices,channels,order,cost))
+            ranked.sort(key=lambda row:row[0])
+            return ranked
         if len(frames)>=4:
-            train=wind_assignment_cost(frames[::2]);holdout=wind_assignment_cost(frames[1::2])
-            a=min_cost_assignment(train);b=min_cost_assignment(holdout)
-            def rms_cost(cost,order):
-                return math.sqrt(sum(cost[i][j] for i,j in enumerate(order))/len(order))
+            # Select layout and permutation independently, without using
+            # holdout frames to select the training physical layout.
+            train=rank_split(frames[::2]);holdout=rank_split(frames[1::2])
+            score,indices,channels,a,train_cost=train[0]
+            hold_score,h_indices,h_channels,b,h_cost=holdout[0]
+            cross=wind_assignment_cost(frames[1::2],indices,channels)
+            selected=[channels[j] for j in a]
+            other=[h_channels[j] for j in b]
+            agreement=sum(i==j for i,j in zip(selected,other))
+            # Conservative sufficient uniqueness test: reject ambiguous rows.
+            margin=min(min(row[k] for k in range(65) if k!=j)-row[j]
+                       for matrix in (train_cost,cross) for row,j in zip(matrix,a))
+            cross_rms=rms_cost(cross,a)
+            wind_map["flight_ranked"]=[{"train_rms":r[0],"physical_indices":r[1]} for r in train[:2]]
             wind_map["flight_assignment"]={
-                "physical_indices":indices,"macro_indices":[channels[j] for j in a],
-                "train_rms":rms_cost(train,a),"holdout_rms":rms_cost(holdout,a),
-                "xml_holdout_rms":rms_cost(holdout,list(range(65))),
+                "physical_indices":indices,"macro_indices":selected,
+                "holdout_physical_indices":h_indices,"train_rms":score,
+                "holdout_rms":cross_rms,"holdout_best_rms":hold_score,
+                "xml_holdout_rms":rms_cost(cross,list(range(65))),
                 "agreement_with_xml":sum(i==j for i,j in enumerate(a)),
-                "agreement_between_splits":sum(i==j for i,j in zip(a,b)),
+                "agreement_between_splits":agreement,
+                "train_layout_gap":train[1][0]-score,
+                "holdout_layout_gap":holdout[1][0]-hold_score,
+                "minimum_row_cost_margin":margin,
                 "training_frames":len(frames[::2]),"holdout_frames":len(frames[1::2]),
                 "runtime_verified":False}
+            if (indices==h_indices and agreement==65 and margin>1e-8
+                and max(score,cross_rms)<=0.001
+                and min(train[1][0]-score,holdout[1][0]-hold_score)>0.001):
+                order=indices+selected
+                wind_map["source_channel_mapping"]={"names":physical+wind_map["macro_nodes"],"indices":order}
+                normalized={name:{**track,"points":[[frame[i] for i in order] for frame in track["points"]]}
+                            for name,track in wind_tracks.items()}
+                save("assets/data/shop_wind_kunai_named_tracks.json",normalized)
+            else:
+                wind_map["source_channel_mapping_rejected"]="independent residual, layout or uniqueness gate"
         best=wind_map["candidates"][0]
         if best["max"]<=0.001 and wind_map["candidates"][1]["rms"]>0.01:
             wind_map["validated_candidate"]={
@@ -659,13 +691,54 @@ def import_shop_entries():
                 "rms":best["rms"],"max":best["max"]}
     except (ValueError,TypeError,KeyError,IndexError,ZeroDivisionError) as e:
         wind_map["rejected"]=str(e)
+    # Candidate mesh only: preserve the animated macro weights. Never
+    # substitute the ordinary four-node mesh for the deforming flight.
+    wind_map["deformable_geometry"]={"status":"mapping_unverified"}
+    if wind_map.get("source_channel_mapping"):
+        sys.path.insert(0,str(R/"tools"))
+        try:
+            from import_equipment import geometry as convert_geometry
+            base=ET.parse(R/"source_data/equipment/mdl_skeleton_missile.xml").getroot()
+            node_list=base.find("Nodes")
+            for node in list(node_list):
+                if node.get("Type")!="Node":node_list.remove(node)
+            if [n.tag for n in node_list]!=physical:raise ValueError("physical geometry order mismatch")
+            source_model=ET.parse(wind_model_path).getroot()
+            for node in source_model.findall("./Nodes/*"):
+                if node.get("Type")=="MacroNode":node_list.append(node)
+            if [n.tag for n in node_list]!=wind_map["source_channel_mapping"]["names"]:
+                raise ValueError("combined geometry order mismatch")
+            g=convert_geometry(wind_model_path.read_bytes(),base)
+            if not g or not g["total"] or len(g["triangles"])+len(g["capsules"])!=g["total"]:
+                raise ValueError("incomplete deformable geometry")
+            weights=[(j,w) for vertex in g["vertices"] for j,w in vertex]
+            if not weights or not all(0<=j<69 and math.isfinite(w) for j,w in weights):
+                raise ValueError("invalid deformable geometry channel")
+            if not any(j>=4 and abs(w)>1e-8 for j,w in weights):
+                raise ValueError("converter discarded animated macro channels")
+            save("assets/data/shop_wind_kunai_deformable_geometry.json",g)
+            wind_map["deformable_geometry"]={"status":"source_candidate","figures":g["total"],
+                "weighted_macro_channels":len({j for j,w in weights if j>=4 and abs(w)>1e-8})}
+        except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError,AssertionError) as e:
+            wind_map["deformable_geometry"]={"status":"rejected","reason":str(e)}
+        finally:sys.path.pop(0)
+    # Preserve the exact source XML for the named-node seed evaluator.
+    wind_map["flight_source"]={}
+    for name in ("RangedKunaiOfWindWeapon","KunaiOfWindFly"):
+        rows=pending_moves.get(name,[])
+        if len(rows)==1:
+            m=rows[0]
+            wind_map["flight_source"][name]={tag:[ET.tostring(e,encoding="unicode") for e in m.findall(tag)]
+                for tag in ("Align","Velocity","Rotation","Events","Conditions","Locks","Actions")}
     save("assets/data/shop_wind_kunai_node_audit.json",wind_map)
     report["shop_wind_kunai"]={"tracks":{k:{a:v[a] for a in ("clip","first","end","mid_frames","nodes","sha256")} for k,v in wind_tracks.items()},
         "model_nodes":wind_model_nodes,"candidate_rigs":wind_rigs,"runtime_mapping_verified":False,
         "channel_audit":{"physical":len(physical),"macro":len(macros),
             "candidate_count":len(wind_map["candidates"]),"best":wind_map["candidates"][:2],
             "validated_candidate":wind_map["validated_candidate"],"flight_ranked":wind_map.get("flight_ranked"),
-            "flight_assignment":wind_map.get("flight_assignment"),"rejected":wind_map.get("rejected")}}
+            "flight_assignment":wind_map.get("flight_assignment"),"source_channel_mapping":wind_map.get("source_channel_mapping"),
+            "source_channel_mapping_rejected":wind_map.get("source_channel_mapping_rejected"),
+            "deformable_geometry":wind_map["deformable_geometry"],"flight_source":wind_map["flight_source"],"rejected":wind_map.get("rejected")}}
     print("RF_SHOP_WIND_KUNAI",json.dumps(report["shop_wind_kunai"],ensure_ascii=True))
     # Enumerate explicit red-blaster shop locks, including any item-specific
     # row. Do not equate the ordinary Blaster lock with BlasterRed.
@@ -2772,6 +2845,21 @@ preview_source+=r'''
    assert_eq!(all,(0u64..69).collect());
    assert_eq!(audit["flight_assignment"]["runtime_verified"].as_bool(),Some(false));
   }
+  if let Some(mapping)=audit["source_channel_mapping"].as_object(){
+   let indices=mapping["indices"].as_array().unwrap();
+   let names=mapping["names"].as_array().unwrap();
+   assert_eq!(names.len(),69);assert_eq!(indices.len(),69);
+   let all:std::collections::BTreeSet<_>=indices.iter().map(|n|n.as_u64().unwrap()).collect();
+   assert_eq!(all,(0u64..69).collect());
+   let a=&audit["flight_assignment"];
+   assert_eq!(a["physical_indices"],a["holdout_physical_indices"]);
+   assert_eq!(a["agreement_between_splits"].as_u64(),Some(65));
+   assert!(a["train_rms"].as_f64().unwrap()<=0.001);
+   assert!(a["holdout_rms"].as_f64().unwrap()<=0.001);
+   assert!(a["minimum_row_cost_margin"].as_f64().unwrap()>1e-8);
+  }
+  assert!(audit["flight_source"]["KunaiOfWindFly"]["Align"].is_array());
+  assert!(audit["flight_source"]["KunaiOfWindFly"]["Velocity"].is_array());
   if let Some(channels)=audit["validated_candidate"]["channels"].as_object(){
    assert_eq!(channels.len(),69);
    let indices:std::collections::BTreeSet<_>=channels.values().map(|n|n.as_u64().unwrap()).collect();
