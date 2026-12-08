@@ -279,6 +279,61 @@ def projectile_geometry(z,md,out):
     return summary
 
 
+def audit_cloth_settings_values(z, n, out):
+    """Trace MFKDCGMACCD's XML-backed static fields without assuming defaults."""
+    # 0x3209760 reads the Value attributes, then stores +0/+4/+8.
+    # The floats below are the fallback operands of 0x30349a0, not
+    # unconditional runtime values. IterativeProcess has immediate fallback 2.
+    defaults = {}
+    for name, addr in (("FrictionForce", 0xc66e24), ("Gravitation", 0xc66df8)):
+        raw = n.read(addr, 4)
+        defaults[name] = {"address": hex(addr), "bits": hex(struct.unpack("<I", raw)[0]),
+                          "value": struct.unpack("<f", raw)[0]}
+    defaults["IterativeProcess"] = {"instruction": "0x32098d8", "value": 2}
+    tags = {"FrictionForce", "Gravitation", "IterativeProcess"}
+    files = []
+    errors = []
+    for path in z.namelist():
+        if not path.lower().endswith(".xml"):
+            continue
+        raw = z.read(path)
+        # Handle ordinary UTF-8 and UTF-16 sources; retain every matching
+        # occurrence because scene-specific overrides may differ.
+        if not any(t.encode() in raw or t.encode("utf-16-le") in raw or
+                   t.encode("utf-16-be") in raw for t in tags):
+            continue
+        try:
+            root = ET.fromstring(raw)
+        except ET.ParseError as exc:
+            errors.append({"path": path, "error": str(exc)})
+            continue
+        parents = {child: parent for parent in root.iter() for child in parent}
+        matches = []
+        for element in root.iter():
+            if element.tag not in tags:
+                continue
+            ancestry = []
+            node = element
+            while node is not None:
+                ancestry.append({"tag": node.tag, "attributes": dict(node.attrib)})
+                node = parents.get(node)
+            matches.append({"tag": element.tag, "attributes": dict(element.attrib),
+                            "text": (element.text or "").strip(),
+                            "ancestry": list(reversed(ancestry))})
+        if matches:
+            files.append({"path": path, "sha256": hashlib.sha256(raw).hexdigest(),
+                          "matches": matches})
+    report = {"class": "MFKDCGMACCD", "loader": "0x3209760",
+              "scene_override_writer": "0x3130a30",
+              "field_offsets": {"FrictionForce": 0, "Gravitation": 4,
+                                "IterativeProcess": 8, "scene_friction": 12},
+              "fallbacks": defaults, "xml_candidates": files, "parse_errors": errors,
+              "runtime_values_verified": False}
+    (out/"original_cloth_settings_values.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print("DOJO_CLOTH_SETTINGS_VALUES", json.dumps(report, ensure_ascii=True), flush=True)
+    return report
+
+
 def audit_cloth_static_settings(n, dump, out):
     """Resolve the exact IL2CPP type-info slot and preserve static-field writers."""
     import numpy as np
@@ -305,7 +360,7 @@ def audit_cloth_static_settings(n, dump, out):
     declarations = []
     active = None
     for line in dump.read_text(encoding="utf-8").splitlines():
-        c = re.search(r"\\b(?:class|struct|interface|enum)\\s+([\\w.$<>]+)", line)
+        c = re.search(r"\b(?:class|struct|interface|enum)\s+([\w.$<>]+)", line)
         if c and not line.lstrip().startswith("//") and not line.rstrip().endswith(";"):
             active = c.group(1)
         if active in owners and (" static " in line or "// TypeDefIndex:" in line):
@@ -378,6 +433,7 @@ def main():
         elf=z.read("lib/arm64-v8a/libil2cpp.so")
         n=Native(elf,md)
         audit_cloth_static_settings(n,a.dump,a.out)
+        audit_cloth_settings_values(z,n,a.out)
         m=models(z,md,a.out)
         projectile_geometry(z,md,a.out)
         controller=trace(n,methods_from_dump(a.dump))
