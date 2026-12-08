@@ -348,10 +348,10 @@ def special(s):
  if s.count("pub fn boss_spec(")!=1:raise RuntimeError("boss_spec visibility anchor missing")
  # Per-instance resolved contacts travel with the actual Shot. Ordinary
  # shots have None and retain the existing combat path.
- s=rep(s,"pub wave_delay:u32}","pub wave_delay:u32,pub(crate) home_contact:Option<HomeShotContact>,pub(crate) home_native_interval:Option<HomeNativeProjectileInterval>,pub(crate) home_training_projectile:bool}")
+ s=rep(s,"pub wave_delay:u32}","pub wave_delay:u32,pub(crate) home_contact:Option<HomeShotContact>,pub(crate) home_native_interval:Option<HomeNativeProjectileInterval>,pub(crate) home_named_projectile_entry:Option<HomeNamedProjectileEntry>,pub(crate) home_training_projectile:bool}")
  if s.count("Shot{visual:Default::default(),")!=2:raise RuntimeError("Unexpected shot constructor count")
- s=s.replace("Shot{visual:Default::default(),","Shot{home_contact:None,home_native_interval:None,home_training_projectile:false,visual:Default::default(),")
- s=rep(s,"next.visual=Default::default();next.last_pulse=None;","next.visual=Default::default();next.last_pulse=None;next.home_contact=None;next.home_native_interval=None;next.home_training_projectile=s.home_training_projectile;")
+ s=s.replace("Shot{visual:Default::default(),","Shot{home_contact:None,home_native_interval:None,home_named_projectile_entry:None,home_training_projectile:false,visual:Default::default(),")
+ s=rep(s,"next.visual=Default::default();next.last_pulse=None;","next.visual=Default::default();next.last_pulse=None;next.home_contact=None;next.home_native_interval=None;next.home_named_projectile_entry=None;next.home_training_projectile=s.home_training_projectile;")
  # Share the ordinary straight-shot offset; use the live caster pose at release in Home.
  s=rep(s,"fn shot(i:usize,", "fn straight_projectile_launch_x(a:&crate::core::Actor)->f32{a.x+a.facing*30.}\nfn shot(i:usize,")
  s=rep(s,"_=>(a.x+a.facing*30.,if magic", "_=>(straight_projectile_launch_x(a),if magic")
@@ -1012,7 +1012,37 @@ impl HomeNativeProjectileInterval{
  /// Preserve the last consumed pose and cursor for the native dispatcher.
  pub(crate) fn state(&self)->&HomeNativeProjectileSetup{&self.setup}
 }
+/// Pending original child-entry working list. It belongs to the individual
+/// shot, not the parent animation, and is not an active contact interval.
+/// The two named differences are retained separately until the original
+/// downstream delta consumer is recovered.
+#[derive(Clone,Debug)]
+pub(crate) struct HomeNamedProjectileEntry{
+ pub(crate) frames:Vec<Vec<Vec3>>,
+ pub(crate) seed:crate::original_transition_xml::ChildEntry,
+ pub(crate) flag18:bool,
+}
 impl Shot{
+ /// Stage a wind-kunai Birth entry from the actual controller working list.
+ /// Physical channels 0..4 and Ranged-Node2_1 at index 1 are independently
+ /// matched in the flight audit. Translation is uniform across all 69
+ /// channels, so the unresolved strip order is NOT used for deformation.
+ /// Parent Animation and +0x38/+0x40 must be supplied in native XYZ space;
+ /// the approximate Shot x/y fields must never stand in for these values.
+ pub(crate) fn stage_wind_named_entry(&mut self,mut frames:Vec<Vec<Vec3>>,
+  flag18:bool,parent_animation:Vec3,position38:Vec3,position40:Vec3)->bool{
+  if self.magic||self.ranged_id!="RANGED_KUNAI_OF_WIND"||self.ttl==0||
+   self.home_named_projectile_entry.is_some()||self.age!=0||
+   !matches!(self.facing,-1.0|1.0){return false;}
+  let Some(names)=crate::original_transition_xml::model_rig("mdl_ranged_kunai_of_wind")else{return false;};
+  let Some(row)=crate::original_transition_xml::direct_row("RangedKunaiOfWindWeapon","kunai_of_wind_start")
+   .and_then(crate::original_transition_xml::row)else{return false;};
+  if names.len()!=69||row.shift_node_in(names)!=Some(1){return false;}
+  let Some(seed)=crate::original_transition_xml::prepare_child_named_entry(
+   row,names,&mut frames,flag18,self.facing as i32,parent_animation,position38,position40)
+   else{return false;};
+  self.home_named_projectile_entry=Some(HomeNamedProjectileEntry{frames,seed,flag18});true
+ }
  /// Attach a source-resolved interval to the newly created child.
  /// The original CreatePlayer scheduler must supply the actual action
  /// index and controller state. Unresolved actions stay disabled.
@@ -1270,6 +1300,30 @@ mod home_bag_shot_clock_tests{
   assert!(f.shots.is_empty());
   assert_ne!(f.home_bag.as_ref().unwrap().body.current,before);
   assert_eq!(f.actors[1].hp,hp);
+ }
+ #[test]fn wind_named_entry_is_owned_by_the_exact_shot_and_rejects_bad_state(){
+  let f=Fight::default();
+  let mut s=shot(0,&f.actors[0],100.,false,None);
+  s.ranged_id="RANGED_KUNAI_OF_WIND".into();s.facing=1.;s.age=0;
+  let frames=vec![vec![Vec3::new(1.,2.,3.);69];4];
+  let parent=Vec3::new(10.,20.,30.);
+  assert!(!s.stage_wind_named_entry(frames.clone(),true,parent,Vec3::splat(f32::NAN),Vec3::Y));
+  assert!(s.home_named_projectile_entry.is_none());
+  assert!(!s.stage_wind_named_entry(vec![vec![Vec3::ONE;4];4],true,parent,Vec3::X,Vec3::Y));
+  assert!(s.home_named_projectile_entry.is_none());
+  let mut other=s.clone();other.ranged_id="RANGED_KUNAI".into();
+  assert!(!other.stage_wind_named_entry(frames.clone(),true,parent,Vec3::X,Vec3::Y));
+  assert!(s.stage_wind_named_entry(frames.clone(),true,parent,Vec3::X,Vec3::Y));
+  let entry=s.home_named_projectile_entry.as_ref().unwrap();
+  assert!(entry.flag18);assert_eq!(entry.seed.node,1);
+  assert_eq!(entry.seed.delta38,Vec3::new(10.,2.,33.));
+  assert_eq!(entry.seed.delta40,Vec3::new(11.,1.,33.));
+  assert_eq!(entry.frames[..2],frames[..2]);
+  assert_eq!(entry.frames[2][68],Vec3::new(11.,2.,33.));
+  assert!(s.home_native_interval.is_none());
+  assert!(!s.stage_wind_named_entry(frames,true,parent,Vec3::ZERO,Vec3::ZERO));
+  assert_eq!(s.home_named_projectile_entry.as_ref().unwrap().seed.delta38,Vec3::new(10.,2.,33.));
+  assert!(other.home_named_projectile_entry.is_none());
  }
  #[test]fn native_interval_prepares_verified_child_order_and_samples(){
   use crate::original_absolute_pose::Node;
