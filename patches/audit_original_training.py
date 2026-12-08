@@ -409,11 +409,78 @@ def main():
             raw=z.read(path)
             if not INTEREST.search(path) and not re.search(rb"punch.?bag|punching.?bag|DojoScene|btn_punching_bag",raw,re.I): continue
             config.append({"path":path,"sha256":sha(raw),"matches":[{"offset":x.start(),"context":raw[max(0,x.start()-100):x.end()+100].decode("utf-8","replace")} for x in re.finditer(rb"punch.?bag|punching.?bag|DojoScene|btn_punching_bag",raw,re.I)][:50]})
+        audit_wind_controller_order(n,a.dump,a.out)
         result={"models":m,"native_sha256":sha(elf),"metadata_sha256":sha(md),"unity_sha256":sha(z.read("lib/arm64-v8a/libunity.so")),"scene":{"path":"assets/bin/Data/level3","sha256":sha(level),"objects":scene},"configs":config,"native":native_report(n,a.dump),"limitations":["Candidate method windows and string references do not establish gameplay semantics.","Model selection, button placement, weapon selection and damage rules require native control-flow verification. No gameplay changes."]}
     (a.out/"original_training.json").write_text(json.dumps(result,ensure_ascii=True,indent=2),encoding="utf-8")
     print("DOJO_MODEL_EVIDENCE",json.dumps(m,ensure_ascii=True))
     print("DOJO_NATIVE_EVIDENCE",json.dumps({k:v for k,v in result["native"].items() if k!="regions"},ensure_ascii=True))
     print("DOJO_CONFIG_PATHS",json.dumps([r["path"] for r in config],ensure_ascii=True))
+
+def audit_wind_controller_order(n, dump, out):
+    """Trace the original parser and pose-list consumer, not mesh-fit permutations."""
+    methods=methods_from_dump(dump)
+    index=collections.defaultdict(list)
+    for address,owner,signature in methods:
+        index[address].append({"class":owner,"signature":signature})
+    starts=sorted(index)
+    roots={
+        0x31fb7f8:("original model parser",None,None),
+        0x33efdc0:("original absolute frame reader",0x2a8,"1006480830c734d3e8ea6341d8caa80458d387c91cb76082865892ddd8c5237e"),
+        0x349b0bc:("original animation frame path A",0xf8,"d0eb52867a1a14d0e448cb577d0e90709bcb12afe737c63d0924cc11d4187628"),
+        0x349b230:("original animation frame path B",0x160,"71d53c1f9e959f3d6ad53ef4d75a067ac0d62f404b69378f79993ac638236d65"),
+        0x34806ec:("original absolute pose consumer",0x238,"118eca9869d722da77f2c12989af655f1243a442f246e6232023a30fc19e4615"),
+        0x32b8228:("original macro update pass",0xac,"8fcfd62e05af7419e278a28603e9309d2c558bc80dfb03e5810c0f4530c0af6b"),
+    }
+    # Keep direct caller locations with metadata, but never treat a caller
+    # or a literal alone as proof of the serialized node order.
+    calls=n.callers(set(roots))
+    caller_starts=set()
+    for call in calls:
+        pc=int(call["pc"],16)
+        i=bisect.bisect_right(starts,pc)-1
+        if i>=0:
+            addr=starts[i]
+            call["candidate_owner_address"]=hex(addr)
+            call["metadata"]=index[addr]
+            if pc-addr<8192:caller_starts.add(addr)
+    pending=collections.deque((a,0) for a in roots)
+    pending.extend((a,1) for a in sorted(caller_starts)[:48])
+    seen=set()
+    regions=[]
+    while pending and len(regions)<96:
+        address,depth=pending.popleft()
+        if address in seen:continue
+        seen.add(address)
+        label,size,digest=roots.get(address,("direct controller candidate",None,None))
+        if size is None:
+            i=bisect.bisect_right(starts,address)
+            if i>=len(starts):continue
+            size=min(starts[i]-address,8192)&~3
+        if size<4:continue
+        try:
+            region=n.region(address,label,size,digest)
+        except ValueError:
+            if address in roots:raise
+            continue
+        region["metadata"]=index.get(address,[])
+        region["depth"]=depth
+        for call in region["calls"]:
+            target=int(call["target"],16)
+            call["metadata"]=index.get(target,[])
+            if depth<2 and target in index and target not in seen:
+                pending.append((target,depth+1))
+        regions.append(region)
+    if not set(roots).issubset({int(r["address"],16) for r in regions}):
+        raise ValueError("missing original wind controller evidence")
+    report={"native_sha256":sha(n.elf),"roots":{hex(a):v[0] for a,v in roots.items()},
+        "direct_callers":calls,"regions":regions,"truncated":bool(pending),
+        "native_order_verified":False,
+        "limitations":["Static call graph and candidate regions only; no runtime node names or permutation established."]}
+    dest=out/"original_wind_controller_order.json"
+    dest.write_text(json.dumps(report,ensure_ascii=True,indent=2),encoding="utf-8")
+    print("RF_WIND_CONTROLLER_AUDIT",json.dumps({"report":dest.name,"sha256":sha(dest.read_bytes()),
+        "roots":report["roots"],"regions":len(regions),"callers":len(calls),
+        "native_order_verified":False,"truncated":report["truncated"]}),flush=True)
 
 if __name__=="__main__":
     main()
