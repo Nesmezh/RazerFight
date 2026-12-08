@@ -2780,9 +2780,10 @@ fn shop_child_fps(child:&ShopChild,parent_fps:f32)->f32{
 fn shop_child_time(child:&ShopChild,seconds:f32,parent_fps:f32)->f32{
  (seconds*parent_fps-child.birth as f32)*(shop_child_fps(child,parent_fps)/parent_fps)
 }
-// Reconstruct the two coordinate fields on the preview's fixed tick
-// clock. The previous authored sample is a preview seed, not proof of
-// the native field40 contents. Both fields receive independent deltas.
+// Reconstruct both coordinate fields on the preview's fixed tick clock.
+// The prior world pose seeds field40 through the recovered reset helper;
+// field38 is then overwritten independently with the next authored sample.
+// This is the preview lifecycle, not verified native combat field seeding.
 fn shop_wind_flight_state(f:&ShopWindFlight,tick:usize)->Option<Vec<([f32;3],[f32;3])>>{
  let first=f.rows.first()?;let last=f.rows.last()?;
  if first.len()!=69||f.anchor>=4||f.mid_frames==0||f.previous.len()!=69||
@@ -2793,11 +2794,22 @@ fn shop_wind_flight_state(f:&ShopWindFlight,tick:usize)->Option<Vec<([f32;3],[f3
   let alpha=(local%f.mid_frames) as f32/f.mid_frames as f32;
   f.rows[i].iter().zip(&f.rows[j]).map(|(a,b)|std::array::from_fn(|k|a[k]+(b[k]-a[k])*alpha)).collect()
  };
+ let target_at=|t:usize,pose:&[[f32;3]]|-> [f32;3]{
+  std::array::from_fn(|k|f.origin[k]+pose[f.anchor][k]-first[f.anchor][k]
+    +(last[f.anchor][k]-first[f.anchor][k])*(t/period) as f32+f.velocity[k]*0.5*t as f32)
+ };
  let pose=raw(tick);
+ let target=target_at(tick,&pose);
  let prev=if tick==0{f.previous.clone()}else{raw(tick-1)};
- let target=std::array::from_fn(|k|f.origin[k]+pose[f.anchor][k]-first[f.anchor][k]
-    +(last[f.anchor][k]-first[f.anchor][k])*(tick/period) as f32+f.velocity[k]*0.5*tick as f32);
- let mut nodes:Vec<_>=pose.into_iter().zip(prev).collect();
+ let prev_target=if tick==0{f.origin}else{target_at(tick-1,&prev)};
+ let prev_anchor=prev[f.anchor];
+ let mut nodes:Vec<_>=pose.into_iter().zip(prev).map(|(sample,old)|{
+  let world=std::array::from_fn(|k|old[k]+(prev_target[k]-prev_anchor[k]));
+  let mut node=(world,[0.;3]);
+  shop_wind_reset_position(&mut node);
+  shop_wind_set_absolute_pose(&mut node,sample);
+  node
+ }).collect();
  shop_wind_shift_model_node(&mut nodes,f.anchor,target)?;
  nodes.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())).then_some(nodes)
 }
@@ -3547,6 +3559,7 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    let model=&shop_child_models()[&child.model];
    let flight=child.wind_flight.as_ref().expect("wind XYZ flight state");
    let start=child.flight_start.unwrap();
+   let mut previous_state:Option<Vec<([f32;3],[f32;3])>>=None;
    for tick in start..child.points.len(){
     let state=shop_wind_flight_state(flight,tick-start).expect("wind dual state");
     assert_eq!(state.len(),69);
@@ -3555,6 +3568,16 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
     for (node,expected) in state.iter().zip(&child.points[tick]){
      for k in 0..2{assert!((node.0[k]-expected[k]).abs()<0.002,"wind projection tick {tick}");}
     }
+    if let Some(old)=previous_state.as_ref(){
+     let old_anchor=old[flight.anchor].0;
+     for (prior,current) in old.iter().zip(&state){
+      for k in 0..3{
+       assert!(((current.1[k]-anchor.1[k])-(prior.0[k]-old_anchor[k])).abs()<0.004,
+        "field40 must retain prior world-pose shape at tick {tick}");
+      }
+     }
+    }
+    previous_state=Some(state);
    }
    let mut previous:Option<Vec<[f32;3]>>=None;
    let mut changed=false;
