@@ -717,8 +717,8 @@ def import_shop_entries():
             edges=set()
             for figure in model.find("Figures"):
                 if figure.get("Type")!="Triangle":continue
-                idx=[names.index(figure.attrib["Node"+str(i)]) for i in (1,2,3)]
-                for u,v in ((idx[0],idx[1]),(idx[1],idx[2]),(idx[2],idx[0])):
+                triangle_indices=[names.index(figure.attrib["Node"+str(i)]) for i in (1,2,3)]
+                for u,v in ((triangle_indices[0],triangle_indices[1]),(triangle_indices[1],triangle_indices[2]),(triangle_indices[2],triangle_indices[0])):
                     if u in rest and v in rest and (u-4 in uncertain or v-4 in uncertain):
                         if math.dist(rest[u],rest[v])>1e-5:edges.add(tuple(sorted((u,v))))
             if not edges:raise ValueError("no original topology links for ambiguous nodes")
@@ -1472,6 +1472,7 @@ def import_shop_entries():
             count=len(frames);first,end=1,count
         name=("rf_shop_trial_"+k+"_"+str(source_first)+"_"+str(source_end)) if trial else "rf_shop_"+k
         if name not in written:
+            assert isinstance(idx,dict),"shop animation index overwritten before clip import"
             assert name not in idx
             idx[name]=len(blob);blob+=struct.pack("<I",count)
             for f in frames:
