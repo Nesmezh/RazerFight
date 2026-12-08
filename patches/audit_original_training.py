@@ -1320,10 +1320,84 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
                          "register_owner_verified": False}
             node_index_regions.append(candidate)
             print("RF_FITTING_NODE_INDEX_REGION", json.dumps(candidate, separators=(",", ":")), flush=True)
+    # Audit 305: prove the trivial accessor bodies separately from
+    # the candidate scan. Follow both direct references and the composition
+    # finalizers; the equipment getter order is NOT a frame/node index map.
+    index_setter, index_getter = 0x33205d8, 0x3321130
+    index_accessors = {}
+    for address, expected in (
+        (index_setter, "str w1, [x0, #0x54]"),
+        (index_getter, "ldr w0, [x0, #0x54]"),
+    ):
+        region = method_window(address)
+        if (region is None or not any(row["class"] == node_owner for row in region["metadata"])
+                or len(region["assembly"]) < 2
+                or region["assembly"][0].split(": ", 1)[-1].strip() != expected
+                or region["assembly"][1].split(": ", 1)[-1].strip() != "ret"):
+            raise ValueError(f"node index accessor changed at {address:#x}")
+        index_accessors[hex(address)] = region
+    index_callers = []
+    for edge in n.callers({index_setter, index_getter}):
+        pc = int(edge["pc"], 16)
+        i = bisect.bisect_right(starts, pc) - 1
+        if i < 0:
+            continue
+        owner = starts[i]
+        region = method_window(owner)
+        if region is None:
+            continue
+        assembly = region["assembly"]
+        position = next((p for p, line in enumerate(assembly)
+                         if line.startswith(f"{pc:#x}:")), None)
+        index_callers.append({**edge, "owner_address": hex(owner),
+            "metadata": region["metadata"], "window_capped": region["window_capped"],
+            "context": [] if position is None else assembly[max(0, position-32):position+20]})
+    # The clone/copy method stores a value loaded from +0x9c. Its base
+    # register may point to a different object, so retain its full body.
+    # Include the functions reached at the end of the XML composition path.
+    index_flow_roots = (0x332095c, 0x31fde38, 0x31fe674, 0x32b5df8,
+        0x32b640c, 0x32b6940, 0x32b70e8, 0x32b8718, 0x32b6450,
+        0x32b87e0, 0x347e108, 0x34804d4, 0x347d720, 0x3481030)
+    index_flow_regions = {}
+    for address in index_flow_roots:
+        region = method_window(address)
+        if region is not None:
+            index_flow_regions[hex(address)] = region
+    # A direct caller may be a small wrapper, or the setter may be
+    # inlined. Keep list storage (+0x10 -> +0x28) and all typed node
+    # constructors/mutators as separate evidence, not inferred ordering.
+    node_list_writers = []
+    node_store = re.compile(r"\b(?:str|stur|stp)\s+[^;]*\[x\d+,\s*#0x(?:28|54)\]")
+    for address in starts:
+        if not any(row["class"] == node_owner or
+                   row["class"] == "MKOAKJBABIJ" or
+                   re.search(r"\bILLIPBFOIJK\b", row["signature"])
+                   for row in index[address]):
+            continue
+        region = method_window(address)
+        if region is None:
+            continue
+        assembly = region["assembly"]
+        stores = [{"instruction": line, "context": assembly[max(0, pos-12):pos+8]}
+                  for pos, line in enumerate(assembly) if node_store.search(line)]
+        if stores:
+            node_list_writers.append({"address": hex(address), "metadata": region["metadata"],
+                "stores": stores, "window_capped": region["window_capped"]})
+    index_flow_audit = {
+        "field": "ILLIPBFOIJK.KAOMJBPBPDK",
+        "setter": hex(index_setter), "getter": hex(index_getter),
+        "accessors_verified": True, "accessors": index_accessors,
+        "direct_callers": index_callers, "flow_regions": index_flow_regions,
+        "node_list_writer_candidates": node_list_writers,
+        "source_index_assignment_verified": False,
+        "composed_node_order_verified": False,
+    }
+    print("RF_FITTING_INDEX_FLOW", json.dumps(index_flow_audit, separators=(",", ":")), flush=True)
     fitting_order_audit = {
         "regions": fitting_regions,
         "equipped_model_order": model_order,
         "equipped_model_order_verified": True,
+        "index_flow_audit": index_flow_audit,
         "node_index_declarations": [line for offset, line in fields[node_owner] if offset == 0x54],
         "node_index_regions": node_index_regions,
         "model_list_declarations": {name: [line for offset, line in fields[name]
