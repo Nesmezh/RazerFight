@@ -857,6 +857,48 @@ def audit_wind_controller_order(n, dump, out):
             edge["metadata"]=index.get(int(edge["target"],16),[])
         order_callers[address]=region
         print("RF_WIND_ORDER_CALLER",json.dumps(region,separators=(",",":")),flush=True)
+    # Audit 275: the individual XML parser is verified, but the
+    # caller which combines equipment and missile skeletons is not.
+    # Trace the reverse call graph independently of the generic BFS cap.
+    composition_regions={}
+    composition_edges=[]
+    composition_frontier={0x31fda78}
+    composition_seen=set(composition_frontier)
+    composition_truncated=False
+    for depth in range(1,4):
+        if not composition_frontier:break
+        next_frontier=set()
+        for edge in n.callers(composition_frontier):
+            pc=int(edge["pc"],16)
+            i=bisect.bisect_right(starts,pc)-1
+            if i<0 or i+1>=len(starts):continue
+            address=starts[i]
+            size=starts[i+1]-address
+            if not 4<=size<=16384 or size%4 or pc>=address+size:continue
+            composition_edges.append({"depth":depth,"pc":edge["pc"],
+                "target":edge["target"],"owner":hex(address),"metadata":index[address]})
+            if address in composition_seen:continue
+            if len(composition_regions)>=48:
+                composition_truncated=True
+                continue
+            composition_seen.add(address)
+            try:
+                region=n.region(address,"composed skeleton reverse caller",size)
+            except ValueError:
+                composition_truncated=True
+                continue
+            region["depth"]=depth
+            region["metadata"]=index[address]
+            for call in region["calls"]:
+                call["metadata"]=index.get(int(call["target"],16),[])
+            composition_regions[address]=region
+            next_frontier.add(address)
+            print("RF_WIND_COMPOSITION_CALLER",json.dumps(region,separators=(",",":")),flush=True)
+        composition_frontier=next_frontier
+    if composition_frontier:composition_truncated=True
+    print("RF_WIND_COMPOSITION_TRACE",json.dumps({"edges":composition_edges,
+        "regions":len(composition_regions),"truncated":composition_truncated,
+        "runtime_order_verified":False},separators=(",",":")),flush=True)
     pending=collections.deque((a,0) for a in roots)
     pending.extend((a,1) for a in sorted(caller_starts)[:48])
     seen=set()
@@ -891,6 +933,9 @@ def audit_wind_controller_order(n, dump, out):
         "native_order_verified":False,"delta_consumer_verified":False,
         "static_contract":static_contract,
         "node_constructor_callers":list(order_callers.values()),
+        "composition_callers":list(composition_regions.values()),
+        "composition_edges":composition_edges,
+        "composition_trace_truncated":composition_truncated,
         "finalizer_regions":list(finalizer_regions.values()),
         "limitations":["Finalizer and suffix-pair helper verified statically; composed model node permutation and runtime frame mapping still unverified."]}
     dest=out/"original_wind_controller_order.json"
