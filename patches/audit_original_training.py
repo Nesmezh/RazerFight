@@ -1230,7 +1230,9 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
                             if row["owner"] in receiver_fields and row["offset"] == "0x28"]
     controller_store_sites = [row for row in stores
                               if row["owner"] == "HPDIKFPFIEI" and row["offset"] == "0x148"]
-    writer_addresses = {int(row["method"], 16) for row in receiver_store_sites + controller_store_sites}
+    document_builder = 0x316ffa8
+    writer_addresses = {document_builder, *(int(row["method"], 16)
+                                           for row in receiver_store_sites + controller_store_sites)}
     writer_edges = []
     if writer_addresses:
         for edge in n.callers(writer_addresses):
@@ -1254,6 +1256,9 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
         "controller_slot_stores": controller_store_sites,
         "receiver_list_stores": receiver_store_sites,
         "writer_callers": writer_edges,
+        "document_builder": hex(document_builder),
+        "builder_fields": [line for offset, line in fields[source_owner]
+                           if offset == 0x28 or 0xb8 <= offset <= 0xe8],
     }
     boundary_regions = [region for address in priority[:32]
                         if (region := method_window(address)) is not None]

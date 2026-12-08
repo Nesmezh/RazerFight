@@ -424,7 +424,7 @@ jobs:
       - name: Trace child model document-list producers
         run: |
           python - <<'PYTHON'
-          import json, os
+          import json, os, re
           from pathlib import Path
 
           directory = Path(os.environ["RUNNER_TEMP"]) / "rf-native/training-report"
@@ -455,6 +455,27 @@ jobs:
                   line for line in region["assembly"]
                   if first <= int(line.split(":", 1)[0], 16) <= last
               ]
+          builder_address = source["document_builder"]
+          fitting = native["model_list_fields"]["producer_audit"]["fitting_order_audit"]
+          builder = fitting["regions"][builder_address]
+          assembly = builder["assembly"]
+          slot_pattern = re.compile(r": ldr x\d+, \[x19, #0x[0-9a-f]+\]")
+          normalizer_calls = [position for position, line in enumerate(assembly)
+                              if ": bl #0x3170308" in line]
+          builder_trace = {
+              "address": builder_address, "metadata": builder["metadata"],
+              "entry": assembly[:23],
+              "slot_loads": [line for line in assembly if slot_pattern.search(line)],
+              "normalizer_contexts": [assembly[max(0, i-7):i+8] for i in normalizer_calls],
+              "inline_element_stores": [line for line in assembly
+                                        if re.search(r": str x\d+, \[x\d+, #0x20\]!", line)],
+              "list_insertion_calls": [row for row in builder["calls"]
+                                       if row["target"] in {"0x2663920", "0x2663b2c"}],
+          }
+          builder_callers = sorted(
+              (row for row in source["writer_callers"] if row["target"] == builder_address),
+              key=lambda row: row["caller"] not in declared_child | {"0x3169dc4"},
+          )
           tracked_calls = sorted(source["writer_callers"],
                                  key=lambda row: row["caller"] not in declared_child)
           summary_records = [
@@ -468,14 +489,22 @@ jobs:
               ("Fitting document-list handoff", handoff),
               ("Fitting child model direct edges", edges),
           ]
-          summary_records += [("Fitting receiver list store", row)
-                              for row in source["receiver_list_stores"][:3]]
+          summary_records += [("Fitting document builder slot loads", {
+              "address": builder_address, "fields": source["builder_fields"],
+              "loads": builder_trace["slot_loads"], "entry": builder_trace["entry"],
+          }), ("Fitting document builder insertions", {
+              "list_insertion_calls": builder_trace["list_insertion_calls"],
+              "normalizer_contexts": builder_trace["normalizer_contexts"],
+              "inline_element_stores": builder_trace["inline_element_stores"],
+          })]
+          summary_records += [("Fitting document builder caller", row) for row in builder_callers[:3]]
           summary_records += [("Fitting controller receiver store", row)
-                              for row in source["controller_slot_stores"][:2]]
-          summary_records += [("Fitting document writer caller", row) for row in tracked_calls[:2]]
+                              for row in source["controller_slot_stores"][:1]]
+          summary_records += [("Fitting document writer caller", row) for row in tracked_calls[:1]]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write("### Fitting child model document-list sources\n\n```json\n")
-              json.dump({"source": source, "handoff": handoff, "direct_edges": edges},
+              json.dump({"source": source, "handoff": handoff, "direct_edges": edges,
+                         "builder": builder_trace, "builder_callers": builder_callers},
                         summary, indent=2)
               summary.write("\n```\n")
           for title, row in summary_records:
