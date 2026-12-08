@@ -429,6 +429,7 @@ fn shot_hit_cycle(s:&Shot)->Option<u32>{
  models:BTreeMap<String,SourceProjectileModel>,
  clips:BTreeMap<String,SourceProjectileClip>,
  item_models:BTreeMap<String,SourceProjectileItem>,
+ wind_item_candidates:BTreeMap<String,Vec<[String;2]>>,
  creators:BTreeMap<String,Vec<SourceProjectileCreator>>,
  creator_move_attributes:BTreeMap<String,BTreeMap<String,String>>,
  magic_create_bindings:BTreeMap<String,SourceMagicCreateBinding>,
@@ -447,6 +448,21 @@ fn projectile_item_model(item:&str,kind:&str)->Option<&'static str>{
  let (key,_)=matches.next()?;
  if matches.next().is_some(){return None;}
  Some(key)
+}
+/// Wind birth has an explicit two-item action and an exact selected ID.
+ /// Preserve all source item candidates and reject conflicting model names.
+ /// The model payloads must be the exact APK-verified identities.
+fn wind_create_model_identities()->bool{
+ let db=source_projectile_geometry();
+ for (item,model,key) in [
+  ("SkeletonMissile","mdl_skeleton_missile","mdl_skeleton_missile|0c1ee6674b041a2ad3ab1a9e12dda16e17cf12af4e4c5491639fcb2ea624f06"),
+  ("RANGED_KUNAI_OF_WIND","mdl_ranged_kunai_of_wind","mdl_ranged_kunai_of_wind|2c7430a4976a3683ec22e13c0faff08a40f0dc2230c5dfb19dc8087f8e9b6b9e")
+ ]{
+  let Some(candidates)=db.wind_item_candidates.get(item)else{return false;};
+  if candidates.is_empty()||candidates.iter().any(|entry|entry[1]!=model)||
+   !db.models.get(key).is_some_and(|entry|entry.name==model){return false;}
+ }
+ true
 }
 /// The dispatcher supplies the reported authored frame, not physics age
 /// or the interpolated buffer index. Ambiguous events fail closed.
@@ -1048,16 +1064,10 @@ impl Shot{
    skeleton.get("Name").map(String::as_str)!=Some("SkeletonMissile")||
    weapon.len()!=2||weapon.get("Type").map(String::as_str)!=Some("Weapon")||
    weapon.get("CopyParentType").map(String::as_str)!=Some("Ranged"){return false;}
-  // Resolve the actual XML item bindings, including the original model
-  // identities, before handing off any controller coordinates.
-  let Some((index,_))=source_projectile_create_action(creator,authored_frame)else{return false;};
-  let Some(models)=source_projectile_child_models(creator,index,|slot|{
-   (slot=="Ranged").then(||parent_ranged.to_owned())
-  })else{return false;};
-  if models.as_slice()!=[
-   ("Skeleton","mdl_skeleton_missile|0c1ee6674b041a2ad3ab1a9e12dda16e17cf12af4e4c5491639fcb2ea624f06"),
-   ("Weapon","mdl_ranged_kunai_of_wind|2c7430a4976a3683ec22e13c0faff08a40f0dc2230c5dfb19dc8087f8e9b6b9e")
-  ]{return false;}
+  // CreatePlayer explicitly specifies the destination slot. Resolve
+  // the source item and its unique model independently of that slot:
+  // a generic Type equality must not stand in for CopyParentType.
+  if !wind_create_model_identities(){return false;}
   self.stage_wind_native_birth(range,flag18,mirror,parent_animation,position38,position40)
  }
  /// Construct the named Birth working list from the verified original clip.
@@ -1377,6 +1387,7 @@ mod home_bag_shot_clock_tests{
   let mut s=shot(0,&f.actors[0],100.,false,None);
   s.ranged_id="RANGED_KUNAI_OF_WIND".into();s.facing=1.;s.age=0;
   let parent=Vec3::new(10.,20.,30.);let p38=Vec3::X;let p40=Vec3::Y;
+  assert!(wind_create_model_identities(),"wind source item candidates: {:?}",source_projectile_geometry().wind_item_candidates);
   for creator in ["RangedKunaiPlayer","ShopRangedTryOnKunaiPlayer"]{
    let mut child=s.clone();
    assert!(!child.dispatch_wind_create_player(creator,3,"RANGED_KUNAI_OF_WIND",[5,6],true,false,parent,p38,p40));
@@ -13739,6 +13750,10 @@ def write_projectile_geometry(root):
   if not name:continue
   item_candidates.setdefault(item.get("Name"),set()).add((item.get("Type",""),name))
  item_models={k:{"kind":next(iter(v))[0],"model":next(iter(v))[1]} for k,v in item_candidates.items() if len(v)==1}
+ # Keep the exact original candidates even when source Type labels differ.
+ # Do not silently drop an item with more than one candidate type.
+ wind_item_candidates={k:sorted(item_candidates.get(k,set())) for k in ("SkeletonMissile","RANGED_KUNAI_OF_WIND")}
+ print("RF_BAG_WIND_ITEM_BINDINGS",json.dumps(wind_item_candidates,ensure_ascii=True),flush=True)
  creators={};creator_move_attributes={}
  for m in tree.findall("./Moves/Move"):
   if not m.get("Name"):continue
@@ -13823,7 +13838,7 @@ def write_projectile_geometry(root):
    "base":dedup[sha],"frames":frames}
  dst=root/"assets/data";dst.mkdir(parents=True,exist_ok=True)
  report={"attacks":attacks,"models":models,"clips":clips,"item_models":item_models,"creators":creators,
-  "creator_move_attributes":creator_move_attributes,"magic_create_bindings":{},
+  "creator_move_attributes":creator_move_attributes,"magic_create_bindings":{},"wind_item_candidates":wind_item_candidates,
   "moves_sha256":digest(moves_raw),"provenance":"exact XML and raw frames pinned to APK audit 47514007336"}
  (dst/"home_projectile_frames.bin").write_bytes(payload)
  print("RF_BAG_GEOMETRY_CATALOG",json.dumps({"attacks":len(attacks),"models":len(models),"clips":len(clips),
