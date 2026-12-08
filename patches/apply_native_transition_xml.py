@@ -156,12 +156,45 @@ impl Offset{
 pub(crate) struct Selector{pub object:i32,pub player:i32,pub part:String,pub standard_node:Option<usize>}
 #[derive(Clone,Debug,Deserialize)]
 pub(crate) struct Row{pub invalid:bool,pub source:Option<Selector>,pub target:Option<Selector>,
- pub axes:Option<[bool;3]>,pub shift_model_index:Option<usize>,pub shift_x:Option<Offset>,pub shift_y:Option<Offset>}
+ pub axes:Option<[bool;3]>,pub shift_model_index:Option<usize>,#[serde(default)]pub shift_model_node:String,pub shift_x:Option<Offset>,pub shift_y:Option<Offset>}
 #[derive(Deserialize)]struct Catalog{nodes:BTreeMap<String,usize>,rows:Vec<Row>,direct:BTreeMap<String,usize>}
 fn catalog()->&'static Catalog{static DB:OnceLock<Catalog>=OnceLock::new();DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_transition_align.json")).expect("original Align catalog"))}
 pub(crate) fn standard_node(name:&str)->Option<usize>{catalog().nodes.get(name).copied()}
 pub(crate) fn direct_row(name:&str,clip:&str)->Option<usize>{catalog().direct.get(&format!("{name}|{clip}")).copied()}
 pub(crate) fn row(index:usize)->Option<&'static Row>{catalog().rows.get(index).filter(|r|!r.invalid)}
+/// Resolve a name in the actual active rig, not the standard 67-node
+/// catalog. An ambiguous or absent name must not silently select node 0.
+pub(crate) fn rig_node<T:AsRef<str>>(names:&[T],name:&str)->Option<usize>{
+ if name.is_empty(){return None}
+ let mut hits=names.iter().enumerate().filter(|(_,n)|n.as_ref()==name);
+ let i=hits.next()?.0;
+ if hits.next().is_some(){None}else{Some(i)}
+}
+impl Row{
+ pub(crate) fn has_shift_model_node(&self)->bool{!self.shift_model_node.is_empty()}
+ pub(crate) fn shift_node_in<T:AsRef<str>>(&self,names:&[T])->Option<usize>{
+  rig_node(names,&self.shift_model_node)
+ }
+}
+/// Apply the recovered working-buffer translation and compute the two
+/// native named-node follow-up differences from the translated slot 2.
+/// The actual +0x38/+0x40 positions must be supplied by the actor state;
+/// do not substitute a rest position or a parent render pivot.
+/// The returned differences are not automatically written to seed slots:
+/// the native consumer of those differences is a separate binding.
+pub(crate) fn translate_named_entry<T:AsRef<str>>(row:&Row,names:&[T],
+ frames:&mut [Vec<Vec3>],flag18:bool,shift:Vec3,position38:Vec3,position40:Vec3)->Option<(Vec3,Vec3)>{
+ let node=row.shift_node_in(names)?;
+ if frames.len()<3||!shift.is_finite()||!position38.is_finite()||!position40.is_finite()
+   ||frames.iter().any(|f|f.len()!=names.len()||f.iter().any(|p|!p.is_finite())){return None}
+ // Validate all arithmetic before mutating the caller's working buffer.
+ let p=frames[2][node]+shift;
+ let deltas=crate::original_entry_alignment::named_node_deltas(p,position38,position40);
+ if !deltas.0.is_finite()||!deltas.1.is_finite()
+   ||frames.iter().skip(if flag18{2}else{0}).flatten().any(|p|!(*p+shift).is_finite()){return None}
+ crate::original_entry_alignment::translate_frames(frames,flag18,shift);
+ Some(deltas)
+}
 fn object(n:i32)->Option<crate::original_entry_alignment::Object>{
  use crate::original_entry_alignment::Object::*;
  Some(match n{0=>None,1=>Nodes,2=>Wall,3=>Animation,4=>Pivot,_=>return Option::None})
@@ -206,6 +239,31 @@ pub(crate) fn sample_buffer(frames:&[Vec<Vec3>],previous:usize,center:usize,
   let r=row(i).unwrap();assert_eq!(r.axes,Some([true,false,true]));
   assert_eq!(r.source.as_ref().unwrap().standard_node,Some(30));assert_eq!(r.target.as_ref().unwrap().object,4);
  }
+ #[test]fn missile_shift_model_node_uses_its_own_rig(){
+  let i=direct_row("RangedKunaiOfWindWeapon","kunai_of_wind_start").unwrap();
+  let r=row(i).unwrap();
+  assert!(r.has_shift_model_node());assert_eq!(r.shift_model_node,"Ranged-Node2_1");
+  assert_eq!(r.shift_model_index,None);
+  assert_eq!(r.axes,Some([true,false,true]));
+  let names=["Ranged-Node1_1","Ranged-Node2_1","Ranged-Node3_1","Ranged-Node4_1"];
+  assert_eq!(r.shift_node_in(&names),Some(1));
+  assert_eq!(r.shift_node_in(&["NPivot","NHeel_1"]),None);
+  assert_eq!(r.shift_node_in(&["Ranged-Node2_1","Ranged-Node2_1"]),None);
+  let mut rig=names.iter().map(|n|n.to_string()).collect::<Vec<_>>();
+  rig.extend((1..=65).map(|i|format!("macro-{i}")));
+  let mut frames=vec![vec![Vec3::ONE;69];4];
+  let shift=Vec3::new(5.,0.,3.);
+  let got=translate_named_entry(r,&rig,&mut frames,true,shift,Vec3::X,Vec3::Y).unwrap();
+  assert_eq!(got,(Vec3::new(5.,1.,4.),Vec3::new(6.,0.,4.)));
+  assert_eq!(frames[0],vec![Vec3::ONE;69]);assert_eq!(frames[1],frames[0]);
+  assert_eq!(frames[2],vec![Vec3::new(6.,1.,4.);69]);assert_eq!(frames[3],frames[2]);
+  let mut unseeded=vec![vec![Vec3::ONE;69];3];
+  assert_eq!(translate_named_entry(r,&rig,&mut unseeded,false,shift,Vec3::X,Vec3::Y),Some(got));
+  assert_eq!(unseeded[0],frames[2]);
+  let before=frames.clone();
+  assert!(translate_named_entry(r,&rig,&mut frames,true,Vec3::splat(f32::NAN),Vec3::X,Vec3::Y).is_none());
+  assert_eq!(frames,before);
+ }
  #[test]fn native_buffer_uses_all_coordinates(){
   let f=vec![vec![Vec3::new(0.,2.,4.);67],vec![Vec3::new(2.,4.,8.);67],vec![Vec3::new(8.,12.,16.);67]];
   let got=sample_buffer(&f,0,1,4,3).unwrap();assert_eq!(got.len(),67);assert_eq!(got[18],Vec3::new(5.,8.,12.));
@@ -233,6 +291,7 @@ report={"native_sha256":SHA,"direct_region_verification":direct,
  "unknown_player_names":dict(unknown_players),"nonstandard_nodes":dict(unknown_nodes),
  "raw_depth_tracks":len(rawmeta),"raw_frames":frames_total,"raw_frame_flags":dict(flags),
  "live_binding":"direct unique source Move + clip -> native Align row attached to physics pose identity",
+ "shift_model_node":"retain source name; resolve against explicit active rig; translate authored frames and return named-node deltas; native consumer not bound",
  "live_native_interpolator":False,
  "remaining":["Bind native per-fighter table population and flag producer for symbolic offsets",
  "Resolve native template composition order, runtime model references, alternate node lookup and per-node flags",
