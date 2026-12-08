@@ -2127,10 +2127,11 @@ preview_source+=r'''
    assert!(!spec.try_on_end);
    assert_eq!(spec.children.len(),1);
    let child=&spec.children[0];
-   if matches!(spec.source_move.as_str(),"ShopRangedLightPlayer"|"ShopRangedChakramPlayer"){assert_eq!(child.birth,3);}
+   if matches!(spec.clip.as_str(),"rf_shop_shop_ranged_light_player"|"rf_shop_shop_ranged_chakram_player"){assert_eq!(child.birth,3);}
    assert!(child.birth<spec.end_frame-spec.first_frame+1);
    let model=&shop_child_models()[&child.model];
-   assert_eq!(child.model,format!("ShopRanged:{}",item.model));
+   let inventory:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_inventory.json")).unwrap();
+   assert_eq!(child.model,format!("ShopRanged:{}",inventory[id]["model"].as_str().unwrap()));
    assert!(!child.points.is_empty());
    let mut actor=Actor::new(0.,1.,Weapon::Fists);actor.ranged_id=id.clone();
    assert_eq!(shop_selected_entry_key(Some("Ranged"),&actor),Some(key.as_str()));
