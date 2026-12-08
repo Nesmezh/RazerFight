@@ -1309,7 +1309,10 @@ def import_shop_entries():
                     "source_move":start_name,"source_clip":start_track["clip"],"sample_mid_frames":1,
                     "stages":[{"move":start_name,"clip":start_track["clip"],"first":start_track["first"],"end":start_track["end"],"mid_frames":2},
                               {"move":fly_name,"clip":flight_track["clip"],"first":flight_track["first"],"end":flight_track["end"],"mid_frames":2}],
-                    "flight_start":flight_start,"visuals":[]})
+                    "flight_start":flight_start,"visuals":[],
+                    "wind_flight":{"anchor":anchor,"origin":origin,"velocity":[velocity,0.,0.],
+                                   "mid_frames":flight_track["mid_frames"],"rows":flight_track["points"],
+                                   "previous":start_track["points"][-1]}})
                 continue
             if family in ("trial:ranged:Kunai","trial:ranged:Needles"):
                 routes={"":("RangedKunaiWeapon","KunaiFly"),
@@ -2684,7 +2687,13 @@ preview_source+=r'''
 # Child-model playback in the same preview mesh, with no Fight actors.
 preview_source=replace(preview_source,'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>}', 'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>,children:Vec<ShopChild>,shakes:Vec<ShopShake>}')
 preview_source=replace(preview_source,'fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){',r'''
-#[derive(Deserialize)]struct ShopChild{model:String,birth:usize,points:Vec<Vec<[f32;2]>>,flight_start:Option<usize>,visuals:Vec<ShopChildVisual>,#[serde(default)]collision_only:bool,#[serde(default)]sample_mid_frames:Option<u32>}
+#[derive(Deserialize)]struct ShopChild{model:String,birth:usize,points:Vec<Vec<[f32;2]>>,flight_start:Option<usize>,visuals:Vec<ShopChildVisual>,#[serde(default)]collision_only:bool,#[serde(default)]sample_mid_frames:Option<u32>,#[serde(default)]wind_flight:Option<ShopWindFlight>}
+// Source XYZ samples for the experimental preview. Native field seeding
+// and the six ambiguous channel names are not established by this route.
+#[derive(Deserialize)]struct ShopWindFlight{
+ anchor:usize,origin:[f32;3],velocity:[f32;3],mid_frames:usize,
+ rows:Vec<Vec<[f32;3]>>,previous:Vec<[f32;3]>,
+}
 #[derive(Deserialize)]struct ShopChildVisual{sequence:String,birth:usize,root:usize,shift:[f32;2],scale:[f32;2],rate:f32,looped:bool,follow:bool,background:bool}
 #[derive(Deserialize)]struct ShopShake{birth:usize,duration:u32,amplitude:[f32;2],frequency:[f32;2]}
 fn shop_child_models()->&'static BTreeMap<String,equipment::Geometry>{
@@ -2725,6 +2734,27 @@ fn shop_child_fps(child:&ShopChild,parent_fps:f32)->f32{
 fn shop_child_time(child:&ShopChild,seconds:f32,parent_fps:f32)->f32{
  (seconds*parent_fps-child.birth as f32)*(shop_child_fps(child,parent_fps)/parent_fps)
 }
+// Reconstruct the two coordinate fields on the preview's fixed tick
+// clock. The previous authored sample is a preview seed, not proof of
+// the native field40 contents. Both fields receive independent deltas.
+fn shop_wind_flight_state(f:&ShopWindFlight,tick:usize)->Option<Vec<([f32;3],[f32;3])>>{
+ let first=f.rows.first()?;let last=f.rows.last()?;
+ if first.len()!=69||f.anchor>=4||f.mid_frames==0||f.previous.len()!=69||
+    f.rows.iter().any(|r|r.len()!=69){return None;}
+ let period=f.rows.len().checked_mul(f.mid_frames)?;
+ let raw=|t:usize|->Vec<[f32;3]>{
+  let local=t%period;let i=local/f.mid_frames;let j=(i+1).min(f.rows.len()-1);
+  let alpha=(local%f.mid_frames) as f32/f.mid_frames as f32;
+  f.rows[i].iter().zip(&f.rows[j]).map(|(a,b)|std::array::from_fn(|k|a[k]+(b[k]-a[k])*alpha)).collect()
+ };
+ let pose=raw(tick);
+ let prev=if tick==0{f.previous.clone()}else{raw(tick-1)};
+ let target=std::array::from_fn(|k|f.origin[k]+pose[f.anchor][k]-first[f.anchor][k]
+    +(last[f.anchor][k]-first[f.anchor][k])*(tick/period) as f32+f.velocity[k]*0.5*tick as f32);
+ let mut nodes:Vec<_>=pose.into_iter().zip(prev).collect();
+ shop_wind_shift_model_node(&mut nodes,f.anchor,target)?;
+ nodes.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())).then_some(nodes)
+}
 fn shop_child_frame(child:&ShopChild,seconds:f32,fps:f32)->Option<Frame>{
  let t=shop_child_time(child,seconds,fps);
  if !t.is_finite()||t<0.||t>=child.points.len() as f32{return None;}
@@ -2733,7 +2763,13 @@ fn shop_child_frame(child:&ShopChild,seconds:f32,fps:f32)->Option<Frame>{
  // Preserve every source channel, including model-specific macro nodes.
  // Reject inconsistent or non-finite frames instead of truncating the rig.
  if a.is_empty()||a.len()>256||a.len()!=b.len()||a.len()!=child.points[0].len(){return None;}
- let points:Vec<[f32;2]>=a.iter().zip(b).map(|(p,q)|Vec2::from_array(*p).lerp(Vec2::from_array(*q),t.fract()).to_array()).collect();
+ let points:Vec<[f32;2]>=if let Some((flight,start))=child.wind_flight.as_ref().zip(child.flight_start).filter(|(_,start)|i>=*start){
+  let current=shop_wind_flight_state(flight,i-start)?;
+  let next=shop_wind_flight_state(flight,j-start)?;
+  // Only the rendering projection drops Z; both XYZ fields remain
+  // available in the tick state and are validated before projection.
+  current.iter().zip(&next).map(|(p,q)|std::array::from_fn(|k|p.0[k]+(q.0[k]-p.0[k])*t.fract())).collect()
+ }else{a.iter().zip(b).map(|(p,q)|Vec2::from_array(*p).lerp(Vec2::from_array(*q),t.fract()).to_array()).collect()};
  if !points.iter().flatten().all(|v|v.is_finite()){return None;}
  Some(Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points})
 }
@@ -2824,12 +2860,12 @@ preview_source+=r'''
 #[cfg(test)]mod shop_child_tests{
  use super::*;
  #[test]fn preview_flight_exits_at_actual_viewport_edge(){
-  let c=ShopChild{model:String::new(),birth:2,points:vec![vec![[0.,0.];4],vec![[200.,0.];4],vec![[300.,0.];4]],flight_start:Some(1),visuals:vec![],collision_only:false,sample_mid_frames:None};
+  let c=ShopChild{model:String::new(),birth:2,points:vec![vec![[0.,0.];4],vec![[200.,0.];4],vec![[300.,0.];4]],flight_start:Some(1),visuals:vec![],collision_only:false,sample_mid_frames:None,wind_flight:None};
   assert_eq!(shop_child_visible_frames(&c,&Transform::default()),2);
   assert_eq!(shop_child_visible_frames(&c,&Transform::from_scale(Vec3::splat(2.))),1);
  }
  #[test]fn four_channel_child_interpolation_and_lifetime(){
-  let c=ShopChild{model:String::new(),birth:2,points:vec![vec![[0.,0.];4],vec![[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:None};
+  let c=ShopChild{model:String::new(),birth:2,points:vec![vec![[0.,0.];4],vec![[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:None,wind_flight:None};
   assert!(shop_child_frame(&c,0.,30.).is_none());
   let p=shop_child_frame(&c,2.5/30.,30.).unwrap().points;
   assert!(p.iter().all(|v|(v[0]-2.).abs()<1e-6&&v[1].abs()<1e-6));
@@ -2839,7 +2875,7 @@ preview_source+=r'''
   let mut c=ShopChild{model:String::new(),birth:0,points:vec![
    (0..69).map(|i|[i as f32,-(i as f32)]).collect(),
    (0..69).map(|i|[i as f32+2.,-(i as f32)+4.]).collect()
-  ],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:Some(2)};
+  ],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:Some(2),wind_flight:None};
   let p=shop_child_frame(&c,0.5/30.,30.).unwrap().points;
   assert_eq!(p.len(),69);
   for (i,v) in p.iter().enumerate(){assert_eq!(*v,[i as f32+1.,-(i as f32)+2.]);}
@@ -2847,7 +2883,7 @@ preview_source+=r'''
   c.points[1].push([f32::NAN,0.]);assert!(shop_child_frame(&c,0.5/30.,30.).is_none());
  }
  #[test]fn child_midframes_uses_independent_source_clock(){
-  let c=ShopChild{model:String::new(),birth:3,points:vec![vec![[0.,0.];4],vec![[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:Some(3)};
+  let c=ShopChild{model:String::new(),birth:3,points:vec![vec![[0.,0.];4],vec![[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:Some(3),wind_flight:None};
   assert_eq!(shop_child_fps(&c,30.),20.);
   assert!(shop_child_frame(&c,0.09,30.).is_none());
   let x=shop_child_frame(&c,0.125,30.).unwrap().points[0][0];
@@ -3463,6 +3499,17 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_ne!(child.points[28],child.points[40]);
    // Exercise the real preview renderer at every imported 60 Hz tick.
    let model=&shop_child_models()[&child.model];
+   let flight=child.wind_flight.as_ref().expect("wind XYZ flight state");
+   let start=child.flight_start.unwrap();
+   for tick in start..child.points.len(){
+    let state=shop_wind_flight_state(flight,tick-start).expect("wind dual state");
+    assert_eq!(state.len(),69);
+    let anchor=state[flight.anchor];
+    for k in 0..3{assert!((anchor.0[k]-anchor.1[k]).abs()<0.002);}
+    for (node,expected) in state.iter().zip(&child.points[tick]){
+     for k in 0..2{assert!((node.0[k]-expected[k]).abs()<0.002,"wind projection tick {tick}");}
+    }
+   }
    let mut previous:Option<Vec<[f32;3]>>=None;
    let mut changed=false;
    for tick in 0..child.points.len(){
