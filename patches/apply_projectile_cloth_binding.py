@@ -131,7 +131,14 @@ impl Shot{
  // uses the common source parser unless an effective value was supplied.
  // Do not seed physical nodes from the XML rest pose in gameplay.
  #[allow(dead_code)]
- fn install_projectile_cloth_simulation(&mut self,mut simulation:ProjectileClothSimulation)->Option<()>{
+ fn install_projectile_cloth_simulation(&mut self,mut simulation:ProjectileClothSimulation,
+  resolved_scene_friction:Option<f32>)->Option<()>{
+  // Scene attributes must already be resolved by the original scene loader.
+  // None represents an absent attribute, never an unresolved scene.
+  let previous=simulation.settings;
+  simulation.settings=crate::original_training_solver::SolverRuntime::from_original_physics(
+   previous.flag_28,previous.model_flag_3c,previous.gravity_multiplier,
+   [previous.left,previous.right],resolved_scene_friction)?;
   let model=projectile_cloth_model(&self.ranged_id)?;
   let binding=self.projectile_cloth.as_mut()?;
   if simulation.nodes.len()!=model.nodes.len()||simulation.body.current.len()!=model.nodes.len()||
@@ -213,7 +220,7 @@ mod projectile_cloth_binding_tests{
   let model=projectile_cloth_model("RANGED_BEAST_AXES").unwrap();
   assert_eq!(model.nodes.len(),10);assert_eq!(model.edges.len(),99);
   let body=BodyState::new(model).unwrap();
-  // Explicit test fixture only, NOT original projectile runtime constants.
+  // Geometry, multiplier and flags are a test fixture; XML constants are verified.
   let nodes=model.nodes.iter().map(|n|{
    let cloth=n.attr("Cloth")==Some("1");
    assert!(!cloth||n.attr("Attenuation").is_none());
@@ -221,8 +228,10 @@ mod projectile_cloth_binding_tests{
     collisible:false,effective_mass:n.number("Mass").unwrap() as f32,
     attenuation:None}
   }).collect();
-  let settings=SolverRuntime{flag_28:false,model_flag_3c:false,iterations:2,
-   gravity_base:0.1,gravity_multiplier:1,left:0.,right:0.,friction:0.};
+  let settings=SolverRuntime::from_original_physics(false,false,1,[0.,0.],None).unwrap();
+  assert_eq!(settings.gravity_base,0.4);
+  assert_eq!(settings.friction,0.2);
+  assert_eq!(settings.iterations,2);
   let mut simulation=ProjectileClothSimulation{body,nodes,links:vec![false;99],settings};
   simulation.initialize_source_attenuation(model).unwrap();
   assert_eq!(simulation.nodes.iter().filter(|n|n.flag_a4&&n.attenuation==Some(0.)).count(),8);
@@ -285,4 +294,4 @@ mod projectile_cloth_binding_tests{
 }
 '''
 p.write_text(s, encoding="utf-8")
-print("RF_PROJECTILE_CLOTH_BINDING shared solver adapter installed; initial attenuation from common XML parser; native pose seeds and runtime settings required")
+print("RF_PROJECTILE_CLOTH_BINDING shared solver adapter installed; initial attenuation from common XML parser; native pose seeds, flags, multiplier and resolved scene friction required")
