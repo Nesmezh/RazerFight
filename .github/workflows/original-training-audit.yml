@@ -113,6 +113,56 @@ jobs:
               message = json.dumps(record, ensure_ascii=True).replace("%", "%25")
               print(f"::notice title=Wind model list::{message}")
           PYTHON
+      - name: Publish fitting node index diagnostics
+        run: |
+          python - <<'PYTHON'
+          import json, os, re
+          from pathlib import Path
+
+          report = Path(os.environ["RUNNER_TEMP"]) / "rf-native/training-report/original_wind_controller_order.json"
+          fields = json.loads(report.read_text(encoding="utf-8"))["model_list_fields"]
+          flow = fields["producer_audit"]["fitting_order_audit"]["index_flow_audit"]
+          setter_calls = [row for row in flow["direct_callers"] if row["target"] == flow["setter"]]
+          field_stores = [
+              {"address": row["address"], "metadata": row["metadata"],
+               "window_capped": row["window_capped"], "instruction": store["instruction"],
+               "context": store["context"]}
+              for row in flow["node_list_writer_candidates"]
+              if row["address"] != flow["setter"]
+              for store in row["stores"]
+              if re.search(r"\[x\d+,\s*#0x54\]", store["instruction"])
+          ]
+          counts = {
+              "setter": flow["setter"],
+              "direct_setter_calls": len(setter_calls),
+              "other_store_candidates": len(field_stores),
+              "source_index_assignment_verified": flow["source_index_assignment_verified"],
+              "composed_node_order_verified": flow["composed_node_order_verified"],
+          }
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("### Fitting node index evidence\n\n```json\n")
+              json.dump({**counts, "calls": setter_calls, "stores": field_stores},
+                        summary, ensure_ascii=False, indent=2)
+              summary.write("\n```\n")
+
+          def notice(title, record):
+              message = json.dumps(record, ensure_ascii=True).replace("%", "%25")
+              print(f"::notice title={title}::{message}")
+
+          for row in setter_calls[:4]:
+              preceding = [line for line in row["context"]
+                           if int(line.split(":", 1)[0], 16) < int(row["pc"], 16)]
+              notice("Fitting index setter call", {
+                  "pc": row["pc"], "method": row["owner_address"],
+                  "before": preceding[-10:],
+              })
+          for row in field_stores[:4]:
+              notice("Fitting index store candidate", {
+                  "method": row["address"], "instruction": row["instruction"],
+                  "around": row["context"][-15:],
+              })
+          notice("Fitting node index audit", counts)
+          PYTHON
       - name: Test original training asset overlay without full game or APK build
         run: |
           set -euo pipefail
