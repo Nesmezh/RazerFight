@@ -251,6 +251,32 @@ def import_shop_entries():
     save("assets/data/shop_ranged_source_audit.json",ranged_route_audit)
     print("RF_SHOP_RANGED_SOURCE",json.dumps(ranged_route_audit,ensure_ascii=True))
     wanted={name for _,name in entries.values()}|{"shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon","mine_start"}|{g["track"] for g in ranged_groups.values()}
+    # Retain exact parent and child payloads for all targeted shop routes,
+    # including named children, ShiftModelNode and mixed-clock successors.
+    # This is intentionally separate from the playable spec map.
+    pending_parents={"ShopRangedKunaiPlayer","ShopRangedTryOnKunaiPlayer",
+                     "ShopRangedTryOnNeedlesPlayer","ShopRangedTryOnCircularSawPlayer","ShopRangedTryOnBlaster"}
+    pending_moves={}
+    for m in all_moves:
+        if m.get("Name") in pending_parents:
+            pending_moves.setdefault(m.get("Name"),[]).append(m)
+    # Traverse exact CurrentAnimation references; include successor stages
+    # without inferring an edge from a similar filename.
+    frontier=set(pending_moves)
+    while frontier:
+        nxt=set()
+        for m in all_moves:
+            name=m.get("Name","")
+            if not name or name in pending_moves:continue
+            if any(n.get("Name") in frontier for n in m.findall(".//Conditions//CurrentAnimation")):
+                # A child or successor must be an actual missile skeleton.
+                if not any(n.get("Type")=="Skeleton" and n.get("SubType")=="SkeletonMissile" for n in m.findall("./Locks//Item")):continue
+                nxt.add(name)
+        for m in all_moves:
+            if m.get("Name") in nxt:pending_moves.setdefault(m.get("Name"),[]).append(m)
+        frontier=nxt
+    pending_clips={Path(m.get("FileName","")).stem.lower() for rows in pending_moves.values() for m in rows}
+    wanted|=pending_clips-{""}
     sources={}
     for row in catalog:
         for obj in row.get("text_assets",[]):
@@ -335,6 +361,48 @@ def import_shop_entries():
             child_tracks[k]={"points":track,"sha256":sha(b),"source_bundle":bundle}
         except (ValueError,AssertionError,struct.error) as e:
             rejected.append([k,"invalid child payload: "+str(e)])
+    # Decode original tracks without flattening Z, discarding flags or
+    # forcing a different MidFrames clock. No source track becomes playable
+    # until all child names, locks, alignment and lifetime are resolved.
+    pending_tracks={};pending_failures={}
+    for k in sorted(pending_clips-{""}):
+        if k not in payloads:
+            pending_failures[k]="ambiguous or missing original payload";continue
+        b,bundle=payloads[k]
+        try:
+            count,=struct.unpack_from("<I",b);assert 0<count<5000
+            offset=4;poses=[];flags=[]
+            for _ in range(count):
+                flag,n=struct.unpack_from("<BI",b,offset);offset+=5
+                assert flag in range(6) and 0<n<=256 and offset+n*12<=len(b)
+                pts=list(struct.iter_unpack("<fff",b[offset:offset+n*12]));offset+=n*12
+                assert all(math.isfinite(v) and abs(v)<100000 for p in pts for v in p)
+                poses.append(pts);flags.append(flag)
+            assert offset==len(b) or b[offset:]==b"\\x01"
+            assert len({len(p) for p in poses})==1
+            pending_tracks[k]={"points":poses,"flags":flags,"sha256":sha(b),"bundle":bundle,
+                               "frames":count,"nodes":len(poses[0])}
+        except (ValueError,AssertionError,struct.error) as e:
+            pending_failures[k]="invalid original payload: "+str(e)
+    pending_routes={}
+    for name,rows in sorted(pending_moves.items()):
+        records=[]
+        for m in rows:
+            k=Path(m.get("FileName","")).stem.lower();track=pending_tracks.get(k)
+            first=int(m.get("FirstFrame","1"));end=int(m.get("EndFrame","0")) or (track["frames"] if track else 0)
+            valid=bool(track and 0<first<=end<=track["frames"])
+            records.append({"clip":k,"first":first,"end":end,"mid_frames":int(m.get("MidFrames","0")),
+                            "frame_window_valid":valid,"xml":ET.tostring(m,encoding="unicode"),
+                            "shift_model_node":m.find("Align").get("ShiftModelNode") if m.find("Align") is not None else None,
+                            "creates":[{"attributes":a.attrib,"items":[i.attrib for i in a.findall("Item")]} for a in m.findall("./Actions/CreatePlayer")]})
+        pending_routes[name]=records
+    # Full source poses remain in the diagnostic output, not the APK.
+    save("analysis/shop_ranged_pending_tracks.json",pending_tracks)
+    save("assets/data/shop_ranged_pending_routes.json",pending_routes)
+    pending_summary={"tracks":{k:{a:v[a] for a in ("sha256","bundle","frames","nodes")} for k,v in pending_tracks.items()},
+                     "missing":pending_failures,"routes":pending_routes}
+    report["shop_ranged_pending_sources"]={"tracks":len(pending_tracks),"missing":pending_failures,"routes":len(pending_routes)}
+    print("RF_SHOP_RANGED_PENDING",json.dumps(pending_summary,ensure_ascii=True))
     # Geometry is imported from the original child XML, not a held weapon.
     child_models={};missile_nodes={};ranged_items={};ranged_rejected={}
     sys.path.insert(0,str(R/"tools"))
@@ -2113,6 +2181,25 @@ preview_source+=r'''
    assert!(!verts.is_empty()&&verts.iter().flatten().all(|v|v.is_finite()));
   }
   eprintln!("RF_SHOP_MINE_PEACEFUL_FRAMES {}",child.points.len());
+ }
+ #[test]fn ranged_pending_routes_preserve_exact_original_creation_frames(){
+  let rows:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_pending_routes.json")).unwrap();
+  for (name,expected) in [
+   ("ShopRangedKunaiPlayer",vec![(6,"")]),
+   ("ShopRangedTryOnKunaiPlayer",vec![(4,"")]),
+   ("ShopRangedTryOnNeedlesPlayer",vec![(6,"NeedleUp"),(6,"NeedleMiddle"),(6,"NeedleDown")]),
+   ("ShopRangedTryOnCircularSawPlayer",vec![(4,"CircularSawModel"),(4,"CircularSawEffect")]),
+   ("ShopRangedTryOnBlaster",vec![(4,"Blaster"),(21,"BlasterEffect")])
+  ]{
+   let variants=rows[name].as_array().expect("original shop ranged parent");
+   assert!(variants.iter().any(|r|{
+    let Some(creates)=r["creates"].as_array() else{return false};
+    creates.iter().map(|a|(a["attributes"]["Frame"].as_str().and_then(|v|v.parse::<u32>().ok()).unwrap_or(0),a["attributes"]["Name"].as_str().unwrap_or(""))).collect::<Vec<_>>()==expected
+   }),"{name}: source CreatePlayer mismatch");
+  }
+  for (id,key) in shop_ranged_entry_items(){
+   assert!(!key.starts_with("trial:"),"unverified trial must not activate: {id}");
+  }
  }
  #[test]fn ranged_peaceful_uses_selected_model_and_original_child_track(){
   let items:BTreeMap<String,equipment::Item>=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();
