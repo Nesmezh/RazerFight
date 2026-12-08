@@ -473,7 +473,35 @@ def import_shop_entries():
             if any(name not in by_name or by_name[name].get("Type")!="MacroNode" for name in anchors):raise ValueError("unresolved cloth attachment")
             if any(not all(math.isfinite(float(n[k])) for k in ("X","Y","Z","Mass")) for n in cloth.values()):raise ValueError("invalid cloth node")
             if any(not all(math.isfinite(float(e["attributes"][k])) for k in ("Length","Force")) for e in cloth_edges):raise ValueError("invalid cloth constraint")
-            audit["cloth_graph"]={"nodes":cloth,"figures":cloth_figures,"edges":cloth_edges,"anchors":{n:dict(by_name[n].attrib) for n in anchors},"runtime_bound":False}
+            # Stable local slots follow XML declaration order; this is not
+            # evidence of the original combined native node list ordering.
+            local_order=[n.tag for n in nodes if n.tag in cloth or n.tag in anchors]
+            if len(local_order)!=len(cloth)+len(anchors):raise ValueError("ambiguous cloth graph slots")
+            slots={name:i for i,name in enumerate(local_order)}
+            attachment_terms={}
+            for name in anchors:
+                n=by_name[name];count=int(n.attrib["NodesCount"])
+                if not 0<count<=256:raise ValueError("invalid cloth attachment terms")
+                terms=[]
+                for i in range(1,count+1):
+                    child=n.attrib["ChildNode"+str(i)];weight=float(n.attrib["LCC"+str(i)])
+                    if child not in names or not math.isfinite(weight):raise ValueError("unresolved missile attachment channel")
+                    terms.append([names.index(child),weight])
+                attachment_terms[name]=terms
+            indexed_edges=[]
+            for e in cloth_edges:
+                a=e["attributes"]
+                if a["Node1"] not in slots or a["Node2"] not in slots:raise ValueError("unresolved cloth edge endpoint")
+                length=float(a["Length"])
+                if length<=0 or a["Node1"]==a["Node2"]:raise ValueError("invalid cloth edge topology")
+                indexed_edges.append([slots[a["Node1"]],slots[a["Node2"]]])
+            indexed_figures=[]
+            for f in cloth_figures:
+                if f.get("Type")!="Triangle" or any(f.get("Node"+str(i)) not in slots for i in (1,2,3)):raise ValueError("unresolved cloth triangle")
+                indexed_figures.append([slots[f["Node"+str(i)]] for i in (1,2,3)])
+            audit["cloth_graph"]={"nodes":cloth,"figures":cloth_figures,"edges":cloth_edges,"anchors":{n:dict(by_name[n].attrib) for n in anchors},"runtime_bound":False,
+                "binding":{"rig_order":names,"local_order":local_order,"anchor_terms":attachment_terms,
+                           "edge_slots":indexed_edges,"figure_slots":indexed_figures,"native_order_verified":False}}
         if len(set(names))!=4 or len(by_name)!=len(nodes) or set(names)&set(by_name):raise ValueError("ambiguous axe source nodes")
         memo={name:{i:1.} for i,name in enumerate(names)}
         visiting=set()
@@ -3842,6 +3870,36 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   assert_eq!(beast["edges"].as_array().unwrap().len(),99);
   assert_eq!(beast["anchors"].as_object().unwrap().len(),2);
   assert_eq!(beast["runtime_bound"].as_bool(),Some(false));
+  let binding=&beast["binding"];
+  let order=binding["local_order"].as_array().unwrap();
+  let rig=binding["rig_order"].as_array().unwrap();
+  assert_eq!(order.len(),10);assert_eq!(rig.len(),4);
+  assert_eq!(order.iter().map(|n|n.as_str().unwrap()).collect::<std::collections::BTreeSet<_>>().len(),10);
+  assert_eq!(binding["native_order_verified"].as_bool(),Some(false));
+  for (edge,index) in beast["edges"].as_array().unwrap().iter().zip(binding["edge_slots"].as_array().unwrap()){
+   for (i,key) in ["Node1","Node2"].iter().enumerate(){
+    let slot=index[i].as_u64().unwrap() as usize;
+    assert_eq!(order[slot],edge["attributes"][*key]);
+   }
+  }
+  assert_eq!(binding["edge_slots"].as_array().unwrap().len(),99);
+  for (figure,index) in beast["figures"].as_array().unwrap().iter().zip(binding["figure_slots"].as_array().unwrap()){
+   for (i,key) in ["Node1","Node2","Node3"].iter().enumerate(){
+    assert_eq!(order[index[i].as_u64().unwrap() as usize],figure[*key]);
+   }
+  }
+  assert_eq!(binding["figure_slots"].as_array().unwrap().len(),8);
+  assert_eq!(binding["anchor_terms"].as_object().unwrap().len(),2);
+  for (name,terms) in binding["anchor_terms"].as_object().unwrap(){
+   let source=&beast["anchors"][name.as_str()];
+   let terms=terms.as_array().unwrap();
+   assert_eq!(terms.len(),source["NodesCount"].as_str().unwrap().parse::<usize>().unwrap());
+   for (i,term) in terms.iter().enumerate(){
+    assert_eq!(rig[term[0].as_u64().unwrap() as usize],source[format!("ChildNode{}",i+1).as_str()]);
+    let weight=source[format!("LCC{}",i+1).as_str()].as_str().unwrap().parse::<f64>().unwrap();
+    assert!((term[1].as_f64().unwrap()-weight).abs()<1e-12);
+   }
+  }
   // Other families are admitted only through the exact source route validator.
   for (id,key) in aliases{
    let item=&items[id];let spec=&shop_entry_specs()[key];
