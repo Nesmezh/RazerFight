@@ -14,6 +14,65 @@ pub struct NodeRuntime {
     pub effective_mass: f32,
     pub attenuation: Option<f32>,
 }
+/// Original ILLIPBFOIJK node flag lifecycle, audit #284.
+/// The decoded ObscuredBool at +0x88/+0x90 is (kind == 0).
+/// +0xa9's setter is known; its projectile caller is not yet resolved.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct OriginalNodeFlags {
+    kind: i32,
+    a0: bool,
+    a1: bool,
+    a2: bool,
+    a3: bool,
+    pub a4: bool,
+    pub a5: bool,
+    pub a9: Option<bool>,
+}
+impl OriginalNodeFlags {
+    /// 0x3320af0 calls 0x3320724 with kind=0 after setting +0xa0=1.
+    /// No assumption about a live A9 value is made here.
+    pub fn new_physical() -> Self {
+        Self{kind:0,a0:true,a1:false,a2:false,a3:false,a4:false,a5:true,a9:None}
+    }
+    /// 0x3320724: changing kind does not rewrite saved A2.
+    pub fn set_kind(&mut self, kind:i32) {
+        self.kind=kind;
+        self.a4=self.a3 && kind==0;
+        self.a5=self.a0 || kind!=0;
+    }
+    /// 0x33210e8; parser 0x31fe264 resolves XML Cloth.
+    pub fn set_cloth(&mut self, cloth:bool) {
+        self.a3=cloth;
+        self.a4=cloth && self.kind==0;
+        self.a2=self.a4;
+    }
+    /// 0x31fe270 copies A3 to A1 after XML Cloth setter.
+    pub fn save_source_cloth(&mut self) { self.a1=self.a3; }
+    /// 0x33212b4; parser 0x31fe46c resolves XML Fixed.
+    pub fn set_fixed(&mut self, fixed:bool) {
+        self.a0=fixed;
+        self.a5=fixed || self.kind!=0;
+    }
+    /// Flag subset of 0x3321194. The caller must separately restore
+    /// the two coordinate fields, attenuation and other node state.
+    pub fn reset_flags(&mut self, saved_fixed:bool) {
+        self.set_cloth(self.a1);
+        self.set_fixed(saved_fixed);
+    }
+    /// 0x33207f0 and 0x332108c: conditional clear and restore.
+    pub fn clear_a4(&mut self) { if self.kind==0 {self.a4=false;} }
+    pub fn restore_a4(&mut self) { if self.kind==0 {self.a4=self.a2;} }
+    /// 0x3320508: accept only an independently resolved argument.
+    pub fn set_a9(&mut self, value:bool) { self.a9=Some(value); }
+    /// Never silently default the unresolved live flag to false.
+    pub fn apply_to(self, mut runtime:NodeRuntime)->Option<NodeRuntime> {
+        runtime.type_zero=self.kind==0;
+        runtime.flag_a4=self.a4;
+        runtime.flag_a5=self.a5;
+        runtime.flag_a9=self.a9?;
+        Some(runtime)
+    }
+}
 #[derive(Clone,Copy,Debug)]
 pub struct SolverRuntime {
     pub flag_28: bool,
@@ -269,6 +328,27 @@ mod tests{
         assert_eq!(base.friction,0.2);
         assert!(SolverRuntime::from_original_physics(false,false,1,[-10.,10.],Some(f32::NAN)).is_none());
         assert!(SolverRuntime::from_original_physics(false,false,0,[-10.,10.],None).is_none());
+    }
+    #[test]fn original_flag_lifecycle_keeps_unresolved_a9_distinct(){
+        let mut f=OriginalNodeFlags::new_physical();
+        assert_eq!((f.a4,f.a5,f.a9),(false,true,None));
+        f.set_cloth(true);f.save_source_cloth();f.set_fixed(false);
+        assert_eq!((f.a4,f.a5),(true,false));
+        f.clear_a4();assert!(!f.a4);
+        f.restore_a4();assert!(f.a4);
+        f.set_kind(1);assert_eq!((f.a4,f.a5),(false,true));
+        f.set_kind(0);assert_eq!((f.a4,f.a5),(true,false));
+        f.set_cloth(false);f.set_fixed(true);
+        f.reset_flags(false);
+        assert_eq!((f.a4,f.a5,f.a9),(true,false,None));
+        let runtime=NodeRuntime{type_zero:false,flag_a4:false,flag_a5:true,
+            flag_a9:false,collisible:true,effective_mass:1.,attenuation:Some(0.)};
+        assert!(f.apply_to(runtime).is_none());
+        f.set_a9(true);
+        let n=f.apply_to(runtime).unwrap();
+        assert!(n.type_zero&&n.flag_a4&&!n.flag_a5&&n.flag_a9);
+        assert!(n.collisible);assert_eq!(n.effective_mass,1.);
+        f.set_a9(false);assert!(!f.apply_to(runtime).unwrap().flag_a9);
     }
     #[test]fn mask_matches_branch_order(){
         let (_,_,_,mut s)=fixture();let mut n=NodeRuntime{type_zero:true,flag_a4:false,flag_a5:false,flag_a9:false,collisible:false,effective_mass:1.,attenuation:None};
