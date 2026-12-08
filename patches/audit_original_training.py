@@ -498,6 +498,10 @@ def audit_wind_controller_order(n, dump, out):
         0x3320fd8:(180,"79dc9814baee8260440d92465733c7a1fb4eab961189520012c194c76c1c08ef"),
         0x332115c:(36,"c5548098653e68a9b4b85d8eb07fad6de417b5ff71d87da4d0edda104bd4a7c5"),
         0x3321460:(28,"ea13b51c9d489a9d57372de601b31f050c42f80ca4caf03f5fab63a84fdb1c2c"),
+        0x2fa6f44:(36,"6988dc6b0b9378a153909091c125914bba4391a6c0c7f0705b7facf60db3c869"),
+        0x2fa66b4:(28,"1d137bb9ff616680c238d7f950f55c5e4fe83f95f3c1ed823d204d883c87a667"),
+        0x31fd970:(132,"1fe90824e9666028545ac01e27cc50d1e9a5f2643dd26fd69008929a0b238abe"),
+        0x31fd9f4:(132,"4ce5e895bccc8a7bdc2f65e5c3e59f333d3b15d4e5a9a0be6725aa0fb10d242b"),
     }
     for address,label in ((0x32b607c,"center-of-mass node list finalizer"),
                           (0x32b6450,"suffix index-pair helper"),
@@ -513,7 +517,8 @@ def audit_wind_controller_order(n, dump, out):
                           (0x2fa6f44,"coordinate assignment helper"),
                           (0x2fa66b4,"native coordinate to Vector3 conversion"),
                           (0x31fd970,"indexed macro child name key"),
-                          (0x31fd9f4,"indexed macro coefficient key")):
+                          (0x31fd9f4,"indexed macro coefficient key"),
+                          (0x31ff4f0,"indexed macro key cache expansion")):
         i=bisect.bisect_right(starts,address)
         if address not in index or i>=len(starts):
             raise ValueError(f"missing wind finalizer metadata at {address:#x}")
@@ -534,6 +539,31 @@ def audit_wind_controller_order(n, dump, out):
     # This proves the static consumer and append mechanism, not the
     # runtime name permutation or the correctness of the rendered mesh.
     required={
+        # Audit 273: exact assignment and Vector3 extraction, no arithmetic.
+        0x2fa6f44:{
+            0x2fa6f48:"cbz x1, #0x2fa6f64",
+            0x2fa6f4c:"ldr d0, [x1, #0x10]",
+            0x2fa6f50:"str d0, [x0, #0x10]",
+            0x2fa6f54:"ldr s0, [x1, #0x18]",
+            0x2fa6f58:"str s0, [x0, #0x18]",
+        },
+        0x2fa66b4:{
+            0x2fa66b8:"cbz x0, #0x2fa66cc",
+            0x2fa66bc:"ldp s0, s1, [x0, #0x10]",
+            0x2fa66c0:"ldr s2, [x0, #0x18]",
+        },
+        0x31fd970:{
+            0x31fd9ac:"ldr x0, [x20, #0x10]",
+            0x31fd9b4:"ldr w8, [x0, #0x18]",
+            0x31fd9c8:"bl #0x31ff4f0",
+            0x31fd9ec:"b #0x2663650",
+        },
+        0x31fd9f4:{
+            0x31fda30:"ldr x0, [x20, #0x18]",
+            0x31fda38:"ldr w8, [x0, #0x18]",
+            0x31fda4c:"bl #0x31ff4f0",
+            0x31fda70:"b #0x2663650",
+        },
         # Audit 272: separate protected initial position and two coordinate objects.
         0x3320fd8:{
             0x3321028:"bl #0x2fa66b4",
@@ -748,7 +778,10 @@ def audit_wind_controller_order(n, dump, out):
         "absolute_pose_route":"0x3321460 passes destination +0x38 and input to 0x2fa6f44",
         "macro_child_parser_static_verified":True,
         "macro_child_parser_behavior":"NodesCount iterations, indexed name and optional coefficient (default zero), append each pair in enumeration order",
-        "coordinate_assignment_helper_verified":False,
+        "coordinate_assignment_helper_verified":True,
+        "coordinate_assignment_behavior":"copy XYZ float bits at +0x10,+0x14,+0x18 into existing destination; no arithmetic",
+        "coordinate_vector_conversion_static_verified":True,
+        "macro_indexed_key_cache_access_static_verified":True,
         "composed_model_order_verified":False,
         "delta_pairs":[{"field":0x38,"delta_register":"x20","call":"0x347dca4"},
                        {"field":0x40,"delta_register":"x21","call":"0x347dcb8"}],
