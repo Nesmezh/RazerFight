@@ -1516,7 +1516,8 @@ def audit_wind_controller_order(n, dump, out):
     composition_frontier={0x31fda78}
     composition_seen=set(composition_frontier)
     composition_truncated=False
-    for depth in range(1,4):
+    # Depth 3 reaches the model controller; inspect the callers that supply its document list.
+    for depth in range(1,6):
         if not composition_frontier:break
         next_frontier=set()
         for edge in n.callers(composition_frontier):
