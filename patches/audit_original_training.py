@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read-only DojoScene audit: verify original model bytes and native method candidates."""
-import argparse, bisect, collections, hashlib, json, re, struct, sys, zipfile
+import argparse, bisect, collections, hashlib, json, math, re, struct, sys, zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 import UnityPy
@@ -264,6 +264,22 @@ def projectile_geometry(z,md,out):
         variants=[v for v in found_models.get(model_name,[]) if v["xml_sha256"]==digest]
         if not variants or any([(n["tag"],n["attributes"].get("Type")) for n in v["nodes"]]!=expected for v in variants):
             raise ValueError(f"wind source XML order mismatch: {model_name}")
+    # Source positions are the authored seed, not proof of the world-space
+    # field38/field40 state after CreatePlayer and ShiftModelNode.
+    seed_digest=wind_expected["mdl_skeleton_missile"][0]
+    seed_variant=next(v for v in found_models["mdl_skeleton_missile"] if v["xml_sha256"]==seed_digest)
+    seed_nodes=[]
+    for node in seed_variant["nodes"]:
+        a=node["attributes"]
+        xyz=[float(a[k]) for k in ("X","Y","Z")]
+        if not all(math.isfinite(x) for x in xyz):
+            raise ValueError("nonfinite original wind seed")
+        seed_nodes.append({"name":node["tag"],"authored_xyz":xyz,"attributes":a})
+    seed_report={"source_sha256":seed_digest,"nodes":seed_nodes,
+                 "cloth_nodes":[n["name"] for n in seed_nodes if n["attributes"].get("Cloth")=="1"],
+                 "world_seed_verified":False}
+    (out/"original_wind_physical_seeds.json").write_text(json.dumps(seed_report,indent=2),encoding="utf-8")
+    print("DOJO_WIND_PHYSICAL_SEEDS",json.dumps(seed_report,ensure_ascii=True),flush=True)
     print("RF_WIND_XML_ORDER_CONTRACT",json.dumps({"physical_count":4,"macro_count":65,"source_xml_order_verified":True,"runtime_order_verified":False}),flush=True)
     for model_name in ("mdl_skeleton_missile","mdl_ranged_kunai_of_wind"):
         for variant in found_models.get(model_name,[]):
@@ -293,6 +309,7 @@ def audit_cloth_settings_values(z, n, out):
     tags = {"FrictionForce", "Gravitation", "IterativeProcess"}
     files = []
     errors = []
+    scene_friction_attributes = []
     for path in z.namelist():
         if not path.lower().endswith(".xml"):
             continue
@@ -310,6 +327,16 @@ def audit_cloth_settings_values(z, n, out):
         parents = {child: parent for parent in root.iter() for child in parent}
         matches = []
         for element in root.iter():
+            # Native 0x31309a8 resolves the literal FrictionForce and
+            # 0x31309b8 calls XmlAttributeCollection.get_ItemOf.
+            if "FrictionForce" in element.attrib:
+                ancestry=[]
+                node=element
+                while node is not None:
+                    ancestry.append({"tag":node.tag,"attributes":dict(node.attrib)})
+                    node=parents.get(node)
+                scene_friction_attributes.append({"path":path,"sha256":hashlib.sha256(raw).hexdigest(),
+                    "value":element.attrib["FrictionForce"],"ancestry":list(reversed(ancestry))})
             if element.tag not in tags:
                 continue
             ancestry = []
@@ -328,6 +355,7 @@ def audit_cloth_settings_values(z, n, out):
               "field_offsets": {"FrictionForce": 0, "Gravitation": 4,
                                 "IterativeProcess": 8, "scene_friction": 12},
               "fallbacks": defaults, "xml_candidates": files, "parse_errors": errors,
+              "scene_friction_attribute": "FrictionForce", "scene_friction_candidates": scene_friction_attributes,
               "runtime_values_verified": False}
     (out/"original_cloth_settings_values.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print("DOJO_CLOTH_SETTINGS_VALUES", json.dumps(report, ensure_ascii=True), flush=True)
