@@ -87,8 +87,22 @@ fn projectile_cloth_model(id:&str)->Option<&'static crate::original_training_mod
  PROJECTILE_CLOTH_MODELS.iter().find(|(key,_)|*key==id).map(|(_,model)|model)
 }
 impl ProjectileClothSimulation{
+ // At installation only, resolve missing initial attenuation through the
+ // original common model parser (0x31fe29c -> 0x30349a0, fields +0x80/+0x84).
+ // Preserve any effective value already supplied by a native modifier.
+ fn initialize_source_attenuation(&mut self,model:&crate::original_training_models::SourceModel)->Option<()>{
+  if self.nodes.len()!=model.nodes.len(){return None;}
+  for (node,source) in self.nodes.iter_mut().zip(model.nodes.iter()){
+   if source.attr("Cloth")==Some("1"){
+    if !node.flag_a4||!node.type_zero{return None;}
+    if node.attenuation.is_none(){node.attenuation=Some(crate::original_training_bag::source_attenuation(source)?);}
+    if !node.attenuation?.is_finite(){return None;}
+   }
+  }
+  Some(())
+ }
  // Accept only resolved native state and settings from the producer.
- // The XML lacks attenuation for all eight cloth nodes.
+ // Missing attenuation after initialization remains a solver error.
  fn step(&mut self,model:&crate::original_training_models::SourceModel,
   anchors:&std::collections::BTreeMap<String,([f32;3],[f32;3])>
  )->Option<()>{
@@ -111,15 +125,17 @@ impl ProjectileClothSimulation{
 }
 impl Shot{
  // Native dispatcher must supply both seed fields for all local slots,
- // effective masses, flags, attenuation and the runtime solver settings.
+ // effective masses, flags and the runtime solver settings; initial attenuation
+ // uses the common source parser unless an effective value was supplied.
  // Do not seed physical nodes from the XML rest pose in gameplay.
  #[allow(dead_code)]
- fn install_projectile_cloth_simulation(&mut self,simulation:ProjectileClothSimulation)->Option<()>{
+ fn install_projectile_cloth_simulation(&mut self,mut simulation:ProjectileClothSimulation)->Option<()>{
   let model=projectile_cloth_model(&self.ranged_id)?;
   let binding=self.projectile_cloth.as_mut()?;
   if simulation.nodes.len()!=model.nodes.len()||simulation.body.current.len()!=model.nodes.len()||
    simulation.body.previous.len()!=model.nodes.len()||simulation.links.len()!=model.edges.len()||
    !simulation.body.current.iter().chain(&simulation.body.previous).flatten().all(|v|v.is_finite()){return None;}
+  simulation.initialize_source_attenuation(model)?;
   binding.simulation=Some(simulation);binding.solved_tick=None;Some(())
  }
 }
@@ -201,11 +217,17 @@ mod projectile_cloth_binding_tests{
    assert!(!cloth||n.attr("Attenuation").is_none());
    NodeRuntime{type_zero:cloth,flag_a4:cloth,flag_a5:!cloth,flag_a9:false,
     collisible:false,effective_mass:n.number("Mass").unwrap() as f32,
-    attenuation:cloth.then_some(0.02)}
+    attenuation:None}
   }).collect();
   let settings=SolverRuntime{flag_28:false,model_flag_3c:false,iterations:2,
    gravity_base:0.1,gravity_multiplier:1,left:0.,right:0.,friction:0.};
   let mut simulation=ProjectileClothSimulation{body,nodes,links:vec![false;99],settings};
+  simulation.initialize_source_attenuation(model).unwrap();
+  assert_eq!(simulation.nodes.iter().filter(|n|n.flag_a4&&n.attenuation==Some(0.)).count(),8);
+  let first=simulation.nodes.iter().position(|n|n.flag_a4).unwrap();
+  simulation.nodes[first].attenuation=Some(0.02); // explicit test modifier
+  simulation.initialize_source_attenuation(model).unwrap();
+  assert_eq!(simulation.nodes[first].attenuation,Some(0.02));
   let anchors=model.nodes.iter().enumerate().filter(|(_,n)|n.attr("Type")==Some("MacroNode"))
    .map(|(i,n)|{let p=simulation.body.current[i];let q=[p[0]+1.,p[1],p[2]];(n.name.to_string(),(q,p))}).collect();
   let before=simulation.body.clone();
@@ -239,4 +261,4 @@ mod projectile_cloth_binding_tests{
 }
 '''
 p.write_text(s, encoding="utf-8")
-print("RF_PROJECTILE_CLOTH_BINDING shared solver adapter installed; native pose seeds and runtime settings required")
+print("RF_PROJECTILE_CLOTH_BINDING shared solver adapter installed; initial attenuation from common XML parser; native pose seeds and runtime settings required")
