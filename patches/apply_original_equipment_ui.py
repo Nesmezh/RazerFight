@@ -279,6 +279,9 @@ def import_shop_entries():
         for m in all_moves:
             if m.get("Name") in nxt:pending_moves.setdefault(m.get("Name"),[]).append(m)
         frontier=nxt
+    # Ordinary blaster has its own explicit TryOn parent. The red variant
+    # is not admitted under a different subtype's lock.
+    entries["trial:ranged:Blaster"]=("ShopRangedTryOnBlaster","ranged_blaster_player")
     pending_clips={Path(m.get("FileName","")).stem.lower() for rows in pending_moves.values() for m in rows}
     wanted|=pending_clips-{""}
     sources={}
@@ -538,14 +541,17 @@ def import_shop_entries():
             local=cycle[j];ref=cycle[0][anchor]
             points.append([[origin[0]+p[0]-ref[0]+speed*(j+1),origin[1]+p[1]-ref[1]] for p in local])
         return {"move":m.get("Name"),"clip":track_name,"first":first,"end":last,"velocity_x":speed,"flight_start":start},m
-    def child_visuals(m,base_frame,stop_frame,subtype=None):
+    def child_visuals(m,base_frame,stop_frame,subtype=None,weapon_name=None):
         out=[]
         for e in m.findall("./Actions/Effect"):
             seq=e.get("Sequence","");p=e.find("Position")
             condition=e.find("Conditions")
             if condition is None:
                 if len(e)!=1:continue
-            elif subtype is None or len(e)!=2 or len(condition)!=1 or condition[0].tag!="Item" or condition[0].attrib!={"Type":"Weapon","SubType":subtype}:continue
+            else:
+                expected=({"Type":"Weapon","SubType":subtype} if subtype is not None else
+                          {"Type":"Weapon","Name":weapon_name} if weapon_name is not None else None)
+                if expected is None or len(e)!=2 or len(condition)!=1 or condition[0].tag!="Item" or condition[0].attrib!=expected:continue
             if seq not in atlas or p is None:continue
             if p.get("Player")!="Me" or p.get("Object")!="Nodes" or p.get("Part") not in missile_nodes:continue
             event=e.get("Event","")
@@ -682,6 +688,46 @@ def import_shop_entries():
             # Explicit, finite child start stages with authored parent Animation
             # alignment. No guessed projectile velocity or combat damage.
             key=action.get("Name","")
+            if family=="trial:ranged:Blaster" and key in ("Blaster","BlasterEffect"):
+                # The fitting room is a pose renderer, not a physical child
+                # actor. Its named model node is taken from the authored
+                # pose on every sample; native seed-state parity is not
+                # established by this visual path.
+                bullet=key=="BlasterEffect"
+                child_name="RangedBlasterBullet" if bullet else "RangedBlasterModel"
+                required=[{"Type":"Skeleton","Name":"SkeletonMissile"},
+                    {"Name":"BlasterBullet","Type":"Weapon"} if bullet else {"CopyParentType":"Ranged","Type":"Weapon"}]
+                options=pending_moves.get(child_name,[])
+                if len(options)!=1 or [i.attrib for i in action.findall("Item")]!=required:
+                    rejected.append([family,"wrong named blaster child"]);continue
+                m=options[0];track=Path(m.get("FileName","")).stem.lower();raw=pending_tracks.get(track)
+                if not raw or raw["nodes"]!=4 or m.get("MidFrames")!="2" or m.find("./Events/Birth") is None:continue
+                if not any(n.get("Value")==key for n in m.findall(".//Conditions//Name")) or not any(n.get("Player")=="Parent" and n.get("Name")==move for n in m.findall(".//Conditions//CurrentAnimation")):continue
+                lock_type={"Type":"Weapon","Name":"BlasterBullet"} if bullet else {"Type":"Weapon","SubType":"Blaster"}
+                if not any(n.attrib==lock_type for n in m.findall("./Locks//Item")):continue
+                a=m.find("Align");p=m.find("./Align/Pivot");q=m.find("./Align/Position")
+                expected_align={"Axis":"X|Z"} if bullet else {"Axis":"X|Z","ShiftModelNode":"Ranged-Node2_1"}
+                if a is None or a.attrib!=expected_align or p is None or q is None or p.attrib!={"Object":"Animation"} or q.attrib!={"Player":"Parent","Object":"Animation"}:continue
+                if not any(d.attrib=={"Player":"Me","Event":"AnimationEnd"} for d in m.findall("./Actions/Delete")):continue
+                start=int(m.get("FirstFrame","1"));last=int(m.get("EndFrame","0")) or raw["frames"]
+                if not 0<start<=last<=raw["frames"]:continue
+                points=[]
+                for i,pose in enumerate(raw["points"][start-1:last]):
+                    parent_i=min(first-1+birth+i,len(root_x)-1)
+                    points.append([[p[0]-root_x[parent_i],p[1]] for p in pose])
+                visuals=child_visuals(m,1-start,len(points),subtype=None if bullet else "Blaster",weapon_name="BlasterBullet" if bullet else None)
+                seq="mgc_tonfa_guns_middle" if bullet else "mgc_tonfa_guns_start"
+                if len(visuals)!=1 or visuals[0]["sequence"]!=seq or visuals[0]["birth"]!=(23 if bullet else 21)-start:
+                    rejected.append([family,"original blaster atlas or event unavailable"]);continue
+                for cue in m.findall("./Actions/Sound"):
+                    if cue.get("Frame","").isdigit() and not list(cue) and not cue.get("Event"):
+                        frame=birth+int(cue.get("Frame"))-start
+                        if 0<=frame<=end-first:sounds.append({"frame":frame,"name":cue.get("Name",""),"voice":cue.get("Voice",""),"volume":float(cue.get("Volume","1"))})
+                children.append({"model":"" if bullet else "CopyParentRanged","birth":birth,"points":points,
+                    "source_move":child_name,"source_clip":track,"sample_mid_frames":2,
+                    "stages":[{"move":child_name,"clip":track,"first":start,"end":last}],
+                    "flight_start":0 if bullet else None,"visuals":visuals})
+                continue
             if family=="trial:ranged:Mine" and key=="Mine":
                 track="mine_start"
                 required=[{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]
@@ -905,6 +951,19 @@ def import_shop_entries():
             if child["model"]=="CopyParentRanged":child["model"]=row["model"]
         key="ranged:item:"+item_id
         specs[key]=spec;ranged_aliases[item_id]=key
+    # Only an entire two-child route can replace the existing trial.
+    trial_aliases={}
+    blaster_trial=specs.pop("trial:ranged:Blaster",None)
+    if blaster_trial and [c["source_move"] for c in blaster_trial["children"]]==["RangedBlasterModel","RangedBlasterBullet"]:
+        for item_id,row in sorted(pending_model_items.items()):
+            if row["subtype"]!="Blaster":continue
+            spec=copy.deepcopy(blaster_trial)
+            spec["children"][0]["model"]=row["model"]
+            key="trial:ranged:item:"+item_id
+            specs[key]=spec;trial_aliases[item_id]=key
+    save("assets/data/shop_ranged_trial_items.json",trial_aliases)
+    report["shop_ranged_trials"]={"bound":trial_aliases,"native_shift_seed_verified":False}
+    print("RF_SHOP_RANGED_TRIALS",json.dumps(report["shop_ranged_trials"],ensure_ascii=True))
     for group in ranged_groups:specs.pop("ranged:"+group,None)
     save("assets/data/shop_ranged_entry_items.json",ranged_aliases)
     ranged_inventory={item_id:{"subtype":item.get("subtype"),"model":item.get("model"),"renderable":item.get("renderable"),
@@ -1475,6 +1534,10 @@ fn shop_ranged_entry_items()->&'static BTreeMap<String,String>{
  static ITEMS:OnceLock<BTreeMap<String,String>>=OnceLock::new();
  ITEMS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_ranged_entry_items.json")).expect("original ranged peaceful entry ids"))
 }
+fn shop_ranged_trial_items()->&'static BTreeMap<String,String>{
+ static ITEMS:OnceLock<BTreeMap<String,String>>=OnceLock::new();
+ ITEMS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_ranged_trial_items.json")).expect("original ranged trial ids"))
+}
 fn shop_selected_entry_key<'a>(kind:Option<&str>,actor:&'a Actor)->Option<&'a str>{
  if kind==Some("Ranged"){return shop_ranged_entry_items().get(&actor.ranged_id).map(String::as_str);}
  shop_entry_key(kind,equipment::family(actor))
@@ -1720,10 +1783,14 @@ preview_source=replace(preview_source,'#[derive(Deserialize)]struct ShopEntrySpe
 #[derive(Deserialize)]struct ShopEntrySpec{clip:String,first_frame:usize,end_frame:usize,try_on_end:bool,sounds:Vec<ShopCue>}
 fn shop_trial(lib:&Library,selection:&Selection,actor:&Actor)->Option<&'static ShopEntrySpec>{
  if selection.screen!=Screen::Shop{return None;}
- let key=shop_entry_key(selection.shop_kind.as_deref(),equipment::family(actor))?;
- let spec=shop_entry_specs().get(&format!("trial:{key}")).or_else(||{
-  matches!(key,"Armor"|"Helm").then(||shop_entry_specs().get(key)).flatten()
- })?;
+ let spec=if selection.shop_kind.as_deref()==Some("Ranged"){
+  shop_ranged_trial_items().get(&actor.ranged_id).and_then(|key|shop_entry_specs().get(key))?
+ }else{
+  let key=shop_entry_key(selection.shop_kind.as_deref(),equipment::family(actor))?;
+  shop_entry_specs().get(&format!("trial:{key}")).or_else(||{
+   matches!(key,"Armor"|"Helm").then(||shop_entry_specs().get(key)).flatten()
+  })?
+ };
  let clip=lib.db.clips.get(&spec.clip)?;
  let window=FrameWindow{first:spec.first_frame.checked_sub(1)?,end:spec.end_frame};
  // Armor/helm share their entry animation. It is trimmed for trial playback
@@ -2249,7 +2316,7 @@ preview_source=replace(preview_source,r''' if is_try{
  }''')
 preview_source=replace(preview_source,' if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)', ' let mut draws=if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)')
 preview_source=replace(preview_source,'let mut draws=match fit.selection.action{','match fit.selection.action{')
-preview_source=replace(preview_source,' Move::Ranged=>equipment::ranged(&fit.actor.ranged_id)',r''' Move::Ranged if fit.selection.screen==Screen::Shop&&shop_has_authored_mine(fit.trial)=>vec![],
+preview_source=replace(preview_source,' Move::Ranged=>equipment::ranged(&fit.actor.ranged_id)',r''' Move::Ranged if fit.selection.screen==Screen::Shop&&fit.trial.is_some_and(|s|shop_has_authored_mine(Some(s))||s.children.iter().any(|c|c.model.starts_with("ShopRanged:")&&shop_child_models().contains_key(&c.model)))=>vec![],
  Move::Ranged=>equipment::ranged(&fit.actor.ranged_id)''')
 preview_source=replace(preview_source,'visual,shop_visual,clip)).unwrap_or_default(),_=>vec![]};','visual,shop_visual,clip)).unwrap_or_default(),_=>vec![]}}else{Vec::new()};')
 preview_source=replace(preview_source,r''' if let Some(spec)=fit.trial{
@@ -2350,6 +2417,24 @@ preview_source+=r'''
    let v=&c.visuals[0];assert_eq!(v.sequence,seq);assert_eq!(v.birth,28);
    assert_eq!(v.shift,shift);assert_eq!(v.scale,scale);assert_eq!(v.rate,rate);
    assert!(!v.follow&&!v.looped);
+  }
+ }
+ #[test]fn ordinary_blaster_try_on_uses_two_distinct_authored_children(){
+  let aliases=shop_ranged_trial_items();
+  assert!(!aliases.contains_key("RANGED_BLASTER_ROGUESFORTUNE_25"));
+  for id in ["RANGED_BLASTER","RANGED_KALI"]{
+   let spec=&shop_entry_specs()[&aliases[id]];
+   assert!(spec.try_on_end);
+   assert_eq!(spec.children.len(),2);
+   let gun=&spec.children[0];let shot=&spec.children[1];
+   assert_eq!((gun.birth,shot.birth),(1,18));
+   assert_eq!(gun.points.len(),43);assert_eq!(shot.points.len(),26);
+   assert!(shop_child_models().contains_key(&gun.model));
+   assert_eq!(gun.visuals[0].sequence,"mgc_tonfa_guns_start");
+   assert_eq!(gun.visuals[0].birth,15);
+   assert_eq!(shot.visuals[0].sequence,"mgc_tonfa_guns_middle");
+   assert_eq!(shot.visuals[0].birth,1);
+   assert!(shot.visuals[0].looped&&shot.visuals[0].follow);
   }
  }
  #[test]fn ranged_pending_routes_preserve_exact_original_creation_frames(){
