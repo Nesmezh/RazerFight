@@ -2,6 +2,7 @@
 """Read-only DojoScene audit: verify original model bytes and native method candidates."""
 import argparse, bisect, collections, hashlib, json, math, re, struct, sys, zipfile
 import xml.etree.ElementTree as ET
+from itertools import combinations
 from pathlib import Path
 import UnityPy
 from audit_original_rendering import Native, sha
@@ -66,6 +67,28 @@ def native_report(n, dump):
         except (ValueError,UnicodeError,struct.error): continue
         if INTEREST.search(s): literals.append({"index":i,"value":s})
     return {"dojo_method_count":len(dojo),"candidate_count":len(chosen),"regions":regions,"literal_candidates":literals}
+
+def wind_flight_shape(clip):
+    """Measure authored shape changes independently of world position and rotation."""
+    import base64
+
+    frames=clip["frame_index"]
+    if len(frames)<2 or any(frame["node_count"]!=69 for frame in frames):
+        raise ValueError("unexpected wind flight frame dimensions")
+    payload=base64.b64decode(clip["raw_base64"],validate=True)
+    pairs=list(combinations(range(4,69),2))
+    distances=[]
+    for frame in frames:
+        values=struct.unpack_from("<207f",payload,frame["offset"])
+        points=list(zip(values[::3],values[1::3],values[2::3]))
+        distances.append([math.dist(points[a],points[b]) for a,b in pairs])
+    spans=[max(lengths)-min(lengths) for lengths in zip(*distances)]
+    epsilon=0.001 # Authored coordinate units; allow float roundoff.
+    return {"clip_sha256":clip["payload_sha256"],"authored_frames":len(frames),
+        "macro_channel_pairs":len(pairs),"shape_change_threshold":epsilon,
+        "changing_pairs":sum(span>epsilon for span in spans),
+        "max_pair_distance_change":max(spans)}
+
 
 def projectile_geometry(z,md,out):
     """Extract named geometry/clip assets directly from the pinned APK.
@@ -302,15 +325,25 @@ def projectile_geometry(z,md,out):
             raise ValueError(f"wind macro child references changed: {row['name']}")
         macro_children.append({"name":row["name"],"children":children})
     if (len(physical)!=4 or len(macros)!=65 or
-            any(r["shock_attribute"] is not None or r["cloth_attribute"]!="0" for r in physical) or
+            any(r["shock_attribute"] is not None or r["cloth_attribute"]!="0" or
+                r["attributes"].get("Fixed")!="0" for r in physical) or
             any(r["shock_attribute"] is not None or r["cloth_attribute"] is not None for r in macros)):
         raise ValueError("wind XML flag contract changed")
     composition_flags={"physical_nodes":len(physical),"macro_nodes":len(macros),
-        "physical_xml_cloth_enabled":0,"physical_xml_shock_enabled":0,
+        "physical_xml_cloth_enabled":0,"physical_xml_fixed_enabled":0,"physical_xml_shock_enabled":0,
         "macro_children_resolved":len(macro_children),"macro_children":macro_children,
         "runtime_producer_verified":False,"live_solver_activation_verified":False}
     (out/"original_wind_composition_flags.json").write_text(json.dumps(composition_flags,indent=2),encoding="utf-8")
     print("DOJO_WIND_COMPOSITION_FLAGS",json.dumps(composition_flags),flush=True)
+    flight_digest="a152f7c37c0e60e4f07cdde93332fb7907a027e973db1c28817b6f49b3f6b4a1"
+    flight=next((v for v in found_clips.get("kunai_of_wind_fly",[]) if v["payload_sha256"]==flight_digest),None)
+    if flight is None:
+        raise ValueError("original wind flight clip missing")
+    shape=wind_flight_shape(flight)
+    if shape["changing_pairs"]==0:
+        raise ValueError("wind flight clip contains only rigid motion within tolerance")
+    (out/"original_wind_flight_shape.json").write_text(json.dumps(shape,indent=2),encoding="utf-8")
+    print("DOJO_WIND_FLIGHT_SHAPE",json.dumps(shape),flush=True)
     seed_report={"source_sha256":seed_digest,"nodes":seed_nodes,
                  "cloth_nodes":[n["name"] for n in seed_nodes if n["attributes"].get("Cloth")=="1"],
                  "world_seed_verified":False}
@@ -659,6 +692,41 @@ def a9_dispatch_table_evidence(n, index, slots, cs):
                            "Runtime class/vtable and bool argument still require independent evidence."]}
 
 
+def verify_xml_node_flags(parser, reload_node, setters):
+    """Record the checked flag source paths shared by load and reload."""
+    report={}
+    for attribute, setter, source_field, effective_field, paths, stores in (
+        ("Cloth", "0x33210e8", "A3", "A4", (
+            (parser, 0x31fe234, 0x31fe248, 0x31fe250, 0x31fe264),
+            (reload_node, 0x3549d00, 0x3549d14, 0x3549d1c, 0x3549d2c)), (
+            "0x33210f4: strb w8, [x0, #0xa3]",
+            "0x3321118: strb w8, [x19, #0xa4]")),
+        ("Fixed", "0x33212b4", "A0", "A5", (
+            (parser, 0x31fe440, 0x31fe454, 0x31fe45c, 0x31fe46c),
+            (reload_node, 0x3549dc8, 0x3549ddc, 0x3549de4, 0x3549df4)), (
+            "0x33212c0: strb w8, [x0, #0xa0]",
+            "0x33212e8: strb w8, [x19, #0xa5]")),
+    ):
+        if not set(stores).issubset(setters[setter]["assembly"]):
+            raise ValueError(f"{attribute} flag stores changed")
+        sites=[]
+        for region, literal_pc, default_pc, parse_pc, setter_pc in paths:
+            receiver="x21" if region is parser else "x19"
+            instructions={f"{default_pc:#x}: mov w1, wzr",
+                f"{parse_pc:#x}: bl #0x3035420",
+                f"{setter_pc-12:#x}: and w1, w0, #1",
+                f"{setter_pc-8:#x}: mov x0, {receiver}",
+                f"{setter_pc:#x}: bl #{setter}"}
+            if not instructions.issubset(region["assembly"]) or not any(
+                    row["pc"]==hex(literal_pc) and row["literal"]==attribute
+                    for row in region["literals"]):
+                raise ValueError(f"{attribute} source path changed in {region['address']}")
+            sites.append({"loader":region["address"],"setter_call":hex(setter_pc)})
+        report[attribute]={"default":False,"setter":setter,"source_field":source_field,
+            "effective_field":effective_field,"load_sites":sites}
+    return report
+
+
 def audit_a9_indirect_dispatch(n, dump, out):
     """Trace address materialization, pointer tables, and metadata slot candidates."""
     from audit_original_rendering import engine_depth_indirect_refs
@@ -775,6 +843,7 @@ def audit_a9_indirect_dispatch(n, dump, out):
             continue
         if any(re.search(r"\\b(?:ldrb|ldurb)\\s+.*\\[[^\\]]+, #0xa9\\]",line) for line in region["assembly"]):
             relevant.add(a)
+    model_paths={}
     for a in sorted(relevant):
         i=bisect.bisect_right(starts,a)
         if i==len(starts) or a not in index:continue
@@ -782,7 +851,10 @@ def audit_a9_indirect_dispatch(n, dump, out):
         if size<4:continue
         region=n.region(a,"A9 producer or consumer",size)
         region["metadata"]=index[a]
+        model_paths[hex(a)]=region
         print("DOJO_A9_MODEL_PATH",json.dumps(region,ensure_ascii=True),flush=True)
+    report["xml_cloth_fixed_source"]=verify_xml_node_flags(parser,model_paths["0x35499c0"],model_paths)
+    print("DOJO_XML_CLOTH_FIXED_SOURCE",json.dumps(report["xml_cloth_fixed_source"]),flush=True)
     for hit in n.callers(relevant):
         pc=int(hit["pc"],16)
         i=bisect.bisect_right(starts,pc)-1
