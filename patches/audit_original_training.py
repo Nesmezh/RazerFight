@@ -482,18 +482,30 @@ def audit_wind_controller_order(n, dump, out):
             edge["metadata"]=index.get(int(edge["target"],16),[])
         print("RF_WIND_FOCUSED_REGION",json.dumps(region,ensure_ascii=True,separators=(",",":")),flush=True)
         focused_regions[address]=region
-    # Audit 269 proves XML order and the enumeration loop, but not the
-    # finalizer. Inspect complete metadata-delimited windows separately from
-    # the capped breadth-first graph. Do not invent a hash before first capture.
+    # Audit 270 captured the finalizer and the suffix-pair helper.
+    # Pin those windows and inspect the separate name lookup, macro-list
+    # getter and macro parser without assuming a composed model permutation.
     finalizer_regions={}
-    for address,label in ((0x32b607c,"node list finalizer"),(0x32b6450,"node list index-pair helper candidate")):
+    finalizer_hashes={
+        0x32b607c:(728,"e78c7fafae9ff6a60cf0c85163b94edd854d734449434651447c80c73a4aceaf"),
+        0x32b6450:(1076,"b033bffe0cd2f81b9887d683c5a25ca59402807a555d968eff8d090a73ea2c92"),
+    }
+    for address,label in ((0x32b607c,"center-of-mass node list finalizer"),
+                          (0x32b6450,"suffix index-pair helper"),
+                          (0x32b6354,"named node lookup"),
+                          (0x32b6884,"macro list getter"),
+                          (0x31fc724,"macro XML parser"),
+                          (0x32b820c,"node name dictionary getter")):
         i=bisect.bisect_right(starts,address)
         if address not in index or i>=len(starts):
             raise ValueError(f"missing wind finalizer metadata at {address:#x}")
         size=starts[i]-address
         if not 4<=size<=16384 or size%4:
             raise ValueError(f"invalid wind finalizer window at {address:#x}: {size}")
-        region=n.region(address,label,size)
+        pinned=finalizer_hashes.get(address)
+        if pinned and size!=pinned[0]:
+            raise ValueError(f"wind finalizer window length changed at {address:#x}: {size}")
+        region=n.region(address,label,size,pinned[1] if pinned else None)
         region["metadata"]=index[address]
         region["next_metadata_start"]=hex(starts[i])
         for edge in region["calls"]:
@@ -504,6 +516,39 @@ def audit_wind_controller_order(n, dump, out):
     # This proves the static consumer and append mechanism, not the
     # runtime name permutation or the correctness of the rendered mesh.
     required={
+        0x32b607c:{
+            0x32b6164:"bl #0x2664418",
+            0x32b6180:"bl #0x23893b8",
+            0x32b6190:"ldr x1, [x22, #0x10]",
+            0x32b6198:"bl #0x32b6354",
+            0x32b619c:"mov x20, x0",
+            0x32b6208:"bl #0x3b5bf34",
+            0x32b620c:"ldr x8, [x19, #0x10]",
+            0x32b6214:"ldr x0, [x8, #0x38]",
+            0x32b6234:"ldrsw x10, [x0, #0x18]",
+            0x32b624c:"str w9, [x0, #0x18]",
+            0x32b6250:"str x20, [x8, #0x20]!",
+            0x32b6260:"b #0x32b6178",
+            0x32b6274:"bl #0x2663920",
+            0x32b6278:"b #0x32b6178",
+        },
+        0x32b6450:{
+            0x32b6520:"stp wzr, w8, [x19, #0x18]",
+            0x32b6534:"bl #0x2ea8194",
+            0x32b659c:"ldr x23, [x21, #0x48]",
+            0x32b65b8:"bl #0x2d0fc70",
+            0x32b65d4:"bl #0x2d0fc70",
+            0x32b65e0:"bl #0x2d0db3c",
+            0x32b65f4:"bl #0x2d04b30",
+            0x32b6640:"bl #0x2d0db3c",
+            0x32b664c:"ldr w24, [x21, #0x54]",
+            0x32b6650:"ldr w25, [x22, #0x54]",
+            0x32b6670:"mov w1, w24",
+            0x32b6674:"mov w2, w25",
+            0x32b66b8:"str x23, [x0, #0x20]!",
+            0x32b66e4:"str x22, [x0, #0x10]!",
+            0x32b66f0:"str x21, [x22, #0x10]!",
+        },
         0x349b1bc:{
             0x349b1cc:"mov w19, w1",
             0x349b1ec:"ldr w8, [x20, #0x1c]",
@@ -594,9 +639,10 @@ def audit_wind_controller_order(n, dump, out):
             0x32b82a8:"bl #0x3326234",
         },
     }
+    checked_regions={**focused_regions,**finalizer_regions}
     for address,checks in required.items():
         actual={int(line.split(":",1)[0],16):line.split(":",1)[1].strip()
-                for line in focused_regions[address]["assembly"]}
+                for line in checked_regions[address]["assembly"]}
         for pc,expected in checks.items():
             if actual.get(pc)!=expected:
                 raise ValueError(f"wind controller contract mismatch at {pc:#x}: {actual.get(pc)!r}")
@@ -608,7 +654,12 @@ def audit_wind_controller_order(n, dump, out):
         "sample_lookup":"named node +0x54 in working animation frame at index 2 via 0x349b1bc",
         "working_frame_index":2,
         "working_frame_selector_static_verified":True,
-        "finalizer_semantics_verified":False,
+        "finalizer_semantics_verified":True,
+        "finalizer_list_offset":0x38,
+        "finalizer_behavior":"resolve each input name and append reference to separate +0x38 list; log missing name",
+        "suffix_pair_helper_static_verified":True,
+        "suffix_pair_behavior":"clear pair list, match _1 to _2, append pair of +0x54 indices and set mutual +0x10 references",
+        "composed_model_order_verified":False,
         "delta_pairs":[{"field":0x38,"delta_register":"x20","call":"0x347dca4"},
                        {"field":0x40,"delta_register":"x21","call":"0x347dcb8"}],
         "apply_method":"0x2fa6c98",
@@ -688,7 +739,7 @@ def audit_wind_controller_order(n, dump, out):
         "static_contract":static_contract,
         "node_constructor_callers":list(order_callers.values()),
         "finalizer_regions":list(finalizer_regions.values()),
-        "limitations":["Static call graph and candidate regions only; no runtime node names or permutation established."]}
+        "limitations":["Finalizer and suffix-pair helper verified statically; composed model node permutation and runtime frame mapping still unverified."]}
     dest=out/"original_wind_controller_order.json"
     dest.write_text(json.dumps(report,ensure_ascii=True,indent=2),encoding="utf-8")
     print("RF_WIND_CONTROLLER_AUDIT",json.dumps({"report":dest.name,"sha256":sha(dest.read_bytes()),
