@@ -3057,7 +3057,7 @@ preview_source=replace(preview_source,r''' if is_try{
  }''')
 preview_source=replace(preview_source,' if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)', ' let mut draws=if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)')
 preview_source=replace(preview_source,'let mut draws=match fit.selection.action{','match fit.selection.action{')
-preview_source=replace(preview_source,' Move::Ranged=>equipment::ranged(&fit.actor.ranged_id)',r''' Move::Ranged if fit.selection.screen==Screen::Shop&&fit.trial.is_some_and(|s|shop_has_authored_mine(Some(s))||s.children.iter().any(|c|c.model.starts_with("ShopRanged:")&&shop_child_models().contains_key(&c.model)))=>vec![],
+preview_source=replace(preview_source,' Move::Ranged=>equipment::ranged(&fit.actor.ranged_id)',r''' Move::Ranged if fit.selection.screen==Screen::Shop&&fit.trial.is_some_and(|s|shop_has_authored_mine(Some(s))||s.children.iter().any(|c|(c.model.starts_with("ShopRanged:")||c.model=="ShopRangedWindDeformable")&&shop_child_models().contains_key(&c.model)))=>vec![],
  Move::Ranged=>equipment::ranged(&fit.actor.ranged_id)''')
 preview_source=replace(preview_source,'visual,shop_visual,clip)).unwrap_or_default(),_=>vec![]};','visual,shop_visual,clip)).unwrap_or_default(),_=>vec![]}}else{Vec::new()};')
 preview_source=replace(preview_source,r''' if let Some(spec)=fit.trial{
@@ -3461,6 +3461,23 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert!(child.points.iter().all(|p|p.len()==69));
    assert!(shop_child_models().contains_key(&child.model));
    assert_ne!(child.points[28],child.points[40]);
+   // Exercise the real preview renderer at every imported 60 Hz tick.
+   let model=&shop_child_models()[&child.model];
+   let mut previous:Option<Vec<[f32;3]>>=None;
+   let mut changed=false;
+   for tick in 0..child.points.len(){
+    let seconds=child.birth as f32/30.+(tick as f32+0.001)/60.;
+    let frame=shop_child_frame(child,seconds,30.).expect("wind sample");
+    assert_eq!(frame.points.len(),69);
+    let mut out=Vec::new();model.append(&frame,&mut out);
+    assert!(!out.is_empty()&&out.iter().flatten().all(|v|v.is_finite()),"wind tick {tick}");
+    if let Some(old)=previous.as_ref(){
+     assert_eq!(out.len(),old.len(),"wind topology at {tick}");
+     if tick>=28&&old!=&out{changed=true;}
+    }
+    previous=Some(out);
+   }
+   assert!(changed,"deforming mesh must move during flight");
   }else{
    assert!(audit["preview_channel_mapping"].is_null()||audit["deformable_geometry"]["status"].as_str()!=Some("source_candidate"));
   }
