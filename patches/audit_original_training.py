@@ -1544,6 +1544,25 @@ def audit_wind_controller_order(n, dump, out):
             call["metadata"]=index.get(int(call["target"],16),[])
         post_load.append(region)
         print("RF_WIND_POST_LOAD_PASS",json.dumps(region,separators=(",",":")),flush=True)
+    # Track the string list through the controller, XML lookup and post-load pass.
+    # Its elements identify documents; they cannot resolve channels within one XML.
+    list_route={
+        0x3398108: ("0x339812c: mov x20, x1","0x33982a8: mov x1, x20",
+                    "0x33982b0: bl #0x31fed4c"),
+        0x31fed4c: ("0x31fed70: mov x20, x1","0x31fef14: ldr x22, [sp, #0x30]",
+                    "0x31fef64: mov x1, x22","0x31fef6c: bl #0x349a1cc",
+                    "0x31fef70: mov x1, x0","0x31fef7c: bl #0x31ff278",
+                    "0x31fef80: mov x23, x0","0x31fefa8: mov x1, x23",
+                    "0x31fefac: mov x2, x22","0x31fefb0: bl #0x31fe674",
+                    "0x31ff14c: mov x1, x20","0x31ff154: bl #0x32b5df8"),
+    }
+    for owner, instructions in list_route.items():
+        if not set(instructions).issubset(composition_regions[owner]["assembly"]):
+            raise ValueError(f"model document list route changed at {owner:#x}")
+    print("RF_WIND_DOCUMENT_LIST_ROUTE",json.dumps({
+        "controller":"0x3398108","document_lookup":"0x31ff278",
+        "document_parser":"0x31fe674","post_load":"0x32b5df8",
+        "within_document_channel_order_verified":False}),flush=True)
     pending=collections.deque((a,0) for a in roots)
     pending.extend((a,1) for a in sorted(caller_starts)[:48])
     seen=set()
