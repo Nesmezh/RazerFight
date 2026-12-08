@@ -1323,7 +1323,7 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
     # Audit 305: prove the trivial accessor bodies separately from
     # the candidate scan. Follow both direct references and the composition
     # finalizers; the equipment getter order is NOT a frame/node index map.
-    index_setter, index_getter = 0x33205d8, 0x3321130
+    index_setter, index_getter, index_copy = 0x33205d8, 0x3321130, 0x332095c
     index_accessors = {}
     for address, expected in (
         (index_setter, "str w1, [x0, #0x54]"),
@@ -1337,7 +1337,7 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
             raise ValueError(f"node index accessor changed at {address:#x}")
         index_accessors[hex(address)] = region
     index_callers = []
-    for edge in n.callers({index_setter, index_getter}):
+    for edge in n.callers({index_setter, index_getter, index_copy}):
         pc = int(edge["pc"], 16)
         i = bisect.bisect_right(starts, pc) - 1
         if i < 0:
@@ -1383,12 +1383,61 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
         if stores:
             node_list_writers.append({"address": hex(address), "metadata": region["metadata"],
                 "stores": stores, "window_capped": region["window_capped"]})
+    # The source of the copy is an ILLIPBFOIJK argument. Retain stores
+    # whose byte ranges overlap +0x9c, including wide and paired stores.
+    # An immediate displacement alone does not identify the base object.
+    source_classes = {node_owner}
+    frontier = {node_owner}
+    while frontier:
+        frontier = {name for name, parents in bases.items() if parents & frontier} - source_classes
+        source_classes.update(frontier)
+    source_store = re.compile(
+        r": (st(?:r|ur|tr)[bh]?|stp|stnp)\s+([bhsdqxw](?:\d+|zr))"
+        r"(?:,\s*([bhsdqxw](?:\d+|zr)))?,\s*\[(x\d+),\s*#(-?(?:0x[\da-f]+|\d+))\]"
+    )
+    register_width = {"b": 1, "h": 2, "s": 4, "w": 4, "d": 8, "x": 8, "q": 16}
+    copy_store_candidates = []
+    for address in starts:
+        if address not in index_flow_roots and address not in fitting_roots and not any(
+            row["class"] in source_classes or re.search(r"\bILLIPBFOIJK\b", row["signature"])
+            for row in index[address]
+        ):
+            continue
+        region = method_window(address)
+        if region is None:
+            continue
+        assembly = region["assembly"]
+        for pos, line in enumerate(assembly):
+            match = source_store.search(line)
+            if match is None:
+                continue
+            opcode, first, second, base, displacement = match.groups()
+            offset = int(displacement, 0)
+            width = ({"b": 1, "h": 2}[opcode[-1]] if opcode.endswith(("b", "h"))
+                     else register_width[first[0]] + (register_width[second[0]] if second else 0))
+            if offset < 0xa0 and offset + width > 0x9c:
+                copy_store_candidates.append({
+                    "method": hex(address), "metadata": region["metadata"],
+                    "instruction": line, "base_register": base, "width": width,
+                    "entry": assembly[:12], "context": assembly[max(0, pos-8):pos+5],
+                })
+    copy_store_candidates.sort(key=lambda row: not any(
+        item["class"] in source_classes for item in row["metadata"]))
+    copy_source_audit = {
+        "field_declarations": {
+            name: [line for offset, line in fields[name] if 0x90 <= offset <= 0xa0]
+            for name in sorted(source_classes)
+        },
+        "callers": [row for row in index_callers if row["target"] == hex(index_copy)],
+        "store_candidates": copy_store_candidates,
+    }
     index_flow_audit = {
         "field": "ILLIPBFOIJK.KAOMJBPBPDK",
         "setter": hex(index_setter), "getter": hex(index_getter),
         "accessors_verified": True, "accessors": index_accessors,
         "direct_callers": index_callers, "flow_regions": index_flow_regions,
         "node_list_writer_candidates": node_list_writers,
+        "copy_source_audit": copy_source_audit,
         "source_index_assignment_verified": False,
         "composed_node_order_verified": False,
     }
