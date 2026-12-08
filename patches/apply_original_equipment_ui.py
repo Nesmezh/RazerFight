@@ -541,8 +541,72 @@ def import_shop_entries():
         named=[n.tag for n in tree.findall("./Nodes/*") if n.get("Type") in ("Node","MacroNode")]
         if len(named) in (4,67,69) or "wind" in path.stem.lower():
             wind_rigs[path.stem]={"count":len(named),"names":named}
+    # The source model contributes 65 MacroNodes to the four physical
+    # missile nodes. Verify candidate serialization orders numerically, not
+    # just by matching the total count. LCC predicts the rest affine
+    # relationship; animated deformation may violate it, so a failed check
+    # is diagnostic only and never authorizes a fallback channel order.
+    from itertools import permutations
+    wind_map={"physical_nodes":[],"macro_nodes":[],"candidates":[],
+              "validated_candidate":None,"runtime_mapping_verified":False}
+    physical=wind_rigs.get("mdl_skeleton_missile",{}).get("names",[])
+    macros=wind_model_nodes
+    wind_map["physical_nodes"]=physical
+    wind_map["macro_nodes"]=[n["name"] for n in macros]
+    try:
+        if len(physical)!=4 or len(macros)!=65 or len(set(physical+wind_map["macro_nodes"]))!=69:
+            raise ValueError("unexpected combined wind rig")
+        coefficients=[]
+        for node in macros:
+            a=node["attributes"]
+            if a.get("Type")!="MacroNode" or a.get("NodesCount")!="4":
+                raise ValueError("unexpected wind macro node")
+            names=[a["ChildNode"+str(i)] for i in range(1,5)]
+            weights=[float(a["LCC"+str(i)]) for i in range(1,5)]
+            if set(names)!=set(physical) or not all(math.isfinite(w) for w in weights):
+                raise ValueError("invalid wind macro coefficients")
+            if abs(sum(weights)-1.)>0.001:
+                raise ValueError("non-affine wind macro coefficients")
+            coefficients.append([weights[names.index(name)] for name in physical])
+        wind_map["coefficients"]=coefficients
+        if set(wind_tracks)!={"RangedKunaiOfWindWeapon","KunaiOfWindFly"}:
+            raise ValueError("missing wind animation stage")
+        # Check both possible contiguous placements of the physical nodes,
+        # all permutations of those four channels and the XML macro order.
+        # This is deliberately not a proof of arbitrary serialization order.
+        for start_index in (0,65):
+            macro_indices=list(range(4,69)) if start_index==0 else list(range(65))
+            for indices in permutations(range(start_index,start_index+4)):
+                total=0.;peak=0.;count=0;stage_errors={}
+                for move,track in wind_tracks.items():
+                    stage_total=0.;stage_count=0;stage_peak=0.
+                    for frame in track["points"]:
+                        basis=[frame[i] for i in indices]
+                        span=max(math.dist(a,b) for a in basis for b in basis)
+                        if span<=1e-6:
+                            raise ValueError("degenerate wind physical basis")
+                        for channel,weights in zip(macro_indices,coefficients):
+                            predicted=[sum(w*p[axis] for w,p in zip(weights,basis)) for axis in range(3)]
+                            error=math.dist(predicted,frame[channel])/span
+                            stage_total+=error*error;stage_count+=1;stage_peak=max(stage_peak,error)
+                    stage_errors[move]={"rms":math.sqrt(stage_total/stage_count),"max":stage_peak}
+                    total+=stage_total;count+=stage_count;peak=max(peak,stage_peak)
+                wind_map["candidates"].append({"physical_indices":list(indices),"macro_indices":macro_indices,
+                    "rms":math.sqrt(total/count),"max":peak,"stages":stage_errors})
+        wind_map["candidates"].sort(key=lambda row:row["rms"])
+        best=wind_map["candidates"][0]
+        if best["max"]<=0.001 and wind_map["candidates"][1]["rms"]>0.01:
+            wind_map["validated_candidate"]={
+                "channels":dict(zip(physical+wind_map["macro_nodes"],best["physical_indices"]+best["macro_indices"])),
+                "rms":best["rms"],"max":best["max"]}
+    except (ValueError,TypeError,KeyError,IndexError,ZeroDivisionError) as e:
+        wind_map["rejected"]=str(e)
+    save("assets/data/shop_wind_kunai_node_audit.json",wind_map)
     report["shop_wind_kunai"]={"tracks":{k:{a:v[a] for a in ("clip","first","end","mid_frames","nodes","sha256")} for k,v in wind_tracks.items()},
-        "model_nodes":wind_model_nodes,"candidate_rigs":wind_rigs,"runtime_mapping_verified":False}
+        "model_nodes":wind_model_nodes,"candidate_rigs":wind_rigs,"runtime_mapping_verified":False,
+        "channel_audit":{"physical":len(physical),"macro":len(macros),
+            "candidate_count":len(wind_map["candidates"]),"best":wind_map["candidates"][:2],
+            "validated_candidate":wind_map["validated_candidate"],"rejected":wind_map.get("rejected")}}
     print("RF_SHOP_WIND_KUNAI",json.dumps(report["shop_wind_kunai"],ensure_ascii=True))
     # Enumerate explicit red-blaster shop locks, including any item-specific
     # row. Do not equate the ordinary Blaster lock with BlasterRed.
@@ -2615,6 +2679,20 @@ preview_source+=r'''
    let points=row["points"].as_array().unwrap();assert_eq!(points.len(),frames);
    assert_eq!(row["flags"].as_array().unwrap().len(),frames);
    for frame in points{assert_eq!(frame.as_array().unwrap().len(),69);}
+  }
+ }
+ #[test]fn wind_kunai_source_rig_has_69_named_nodes(){
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
+  let physical=audit["physical_nodes"].as_array().unwrap();
+  let macros=audit["macro_nodes"].as_array().unwrap();
+  assert_eq!(physical.len(),4);assert_eq!(macros.len(),65);
+  let names:std::collections::BTreeSet<_>=physical.iter().chain(macros.iter()).map(|n|n.as_str().unwrap()).collect();
+  assert_eq!(names.len(),69);assert!(names.contains("Ranged-Node2_1"));
+  assert_eq!(audit["runtime_mapping_verified"].as_bool(),Some(false));
+  if let Some(channels)=audit["validated_candidate"]["channels"].as_object(){
+   assert_eq!(channels.len(),69);
+   let indices:std::collections::BTreeSet<_>=channels.values().map(|n|n.as_u64().unwrap()).collect();
+   assert_eq!(indices,(0u64..69).collect());
   }
  }
  #[test]fn shared_kunai_peaceful_route_keeps_selected_model(){
