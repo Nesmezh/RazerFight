@@ -289,6 +289,28 @@ def projectile_geometry(z,md,out):
                 "shock_attribute":a.get("Shock"),"cloth_attribute":a.get("Cloth")})
     (out/"original_wind_a9_xml_flags.json").write_text(json.dumps(flag_rows,indent=2),encoding="utf-8")
     print("DOJO_WIND_A9_XML_FLAGS",json.dumps(flag_rows,ensure_ascii=True),flush=True)
+    # Audit 290: distinguish physical nodes from macro references. A missing
+    # Shock attribute on a MacroNode is not evidence that it is a physical node.
+    physical=[r for r in flag_rows if r["type"]=="Node"]
+    macros=[r for r in flag_rows if r["type"]=="MacroNode"]
+    physical_names={r["name"] for r in physical}
+    macro_children=[]
+    for row in macros:
+        a=row["attributes"]
+        children=[a.get(f"ChildNode{i}") for i in range(1,int(a["NodesCount"])+1)]
+        if len(children)!=4 or set(children)!=physical_names:
+            raise ValueError(f"wind macro child references changed: {row['name']}")
+        macro_children.append({"name":row["name"],"children":children})
+    if (len(physical)!=4 or len(macros)!=65 or
+            any(r["shock_attribute"] is not None or r["cloth_attribute"]!="0" for r in physical) or
+            any(r["shock_attribute"] is not None or r["cloth_attribute"] is not None for r in macros)):
+        raise ValueError("wind XML flag contract changed")
+    composition_flags={"physical_nodes":len(physical),"macro_nodes":len(macros),
+        "physical_xml_cloth_enabled":0,"physical_xml_shock_enabled":0,
+        "macro_children_resolved":len(macro_children),"macro_children":macro_children,
+        "runtime_producer_verified":False,"live_solver_activation_verified":False}
+    (out/"original_wind_composition_flags.json").write_text(json.dumps(composition_flags,indent=2),encoding="utf-8")
+    print("DOJO_WIND_COMPOSITION_FLAGS",json.dumps(composition_flags),flush=True)
     seed_report={"source_sha256":seed_digest,"nodes":seed_nodes,
                  "cloth_nodes":[n["name"] for n in seed_nodes if n["attributes"].get("Cloth")=="1"],
                  "world_seed_verified":False}
@@ -731,7 +753,16 @@ def audit_a9_indirect_dispatch(n, dump, out):
         "parser":"0x31fde38","store":"0x31fe504","receiver":"ILLIPBFOIJK",
         "source_verified":True,"live_attached_model_verified":False}
     print("DOJO_A9_XML_SOURCE",json.dumps(report["xml_a9_source"]),flush=True)
-    relevant={0x35499c0,0x3035420,0x3320508}
+    # Follow the separate Cloth -> A3 -> A4 and Fixed -> A0 -> A5 paths,
+    # including initialization/reset and the composed-model reload caller.
+    relevant={0x35499c0,0x354a07c,0x3035420,0x3320508,0x33210e8,
+              0x33212b4,0x3320724,0x3321194,0x3320af0,0x332082c}
+    # 0x354a07c is a callsite inside DKOBGPECKLP, not a method entry.
+    reload_callsite=0x354a07c
+    reload_owner=starts[bisect.bisect_right(starts,reload_callsite)-1]
+    relevant.discard(reload_callsite)
+    relevant.add(reload_owner)
+
     # Include physical-node getters that read A9, and their callers. A
     # consumer's condition is not established by a byte-offset match alone.
     for a in starts:
