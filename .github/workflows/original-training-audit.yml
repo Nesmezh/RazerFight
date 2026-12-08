@@ -324,6 +324,89 @@ jobs:
                   "direct_calls": row["direct_calls"][:12] if not row["list_argument_context"] else [],
               })
           PYTHON
+      - name: Trace fitting document and node append order
+        run: |
+          python - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+
+          directory = Path(os.environ["RUNNER_TEMP"]) / "rf-native/training-report"
+          native = json.loads((directory / "original_wind_controller_order.json").read_text())
+          geometry = json.loads((directory / "original_training_projectile_geometry.json").read_text())
+          fitting = native["model_list_fields"]["producer_audit"]["fitting_order_audit"]
+          regions = {row["address"]: row for row in
+                     [*native["regions"], *native["composition_callers"], *native["finalizer_regions"]]}
+          regions.update(fitting["index_flow_audit"]["flow_regions"])
+          expected_roles = [
+              {"Type": "Skeleton", "Name": "SkeletonMissile"},
+              {"CopyParentType": "Ranged", "Type": "Weapon"},
+          ]
+          authored_routes = []
+          for move in geometry["creators"]:
+              if move["attributes"].get("Name") != "ShopRangedTryOnKunaiPlayer":
+                  continue
+              for actions in (row for row in move["children"] if row["tag"] == "Actions"):
+                  for action in (row for row in actions["children"] if row["tag"] == "CreatePlayer"):
+                      roles = [row["attributes"] for row in action["children"] if row["tag"] == "Item"]
+                      if roles == expected_roles:
+                          authored_routes.append({"move": move["attributes"]["Name"],
+                                                  "action": action["attributes"], "items": roles})
+          layout = []
+          candidate_indices = []
+          for model, digest in (
+              ("mdl_skeleton_missile", "0c1ee6674b041a2ad3ab1a9e12dda16e17cf12af4ee4c5491639fcb2ea624f06"),
+              ("mdl_ranged_kunai_of_wind", "2c7430a4976a3683ec22e13c0faff08a40f0dc2230c5dfb19dc8087f8e9b6b9e"),
+          ):
+              nodes = next(row["nodes"] for row in geometry["models"][model] if row["xml_sha256"] == digest)
+              start = len(candidate_indices)
+              for index, row in enumerate(nodes, start):
+                  candidate_indices.append({"index": index, "name": row["tag"], "model": model})
+              layout.append({"model": model, "source_count": len(nodes),
+                             "candidate_first_index": start,
+                             "candidate_last_index": len(candidate_indices) - 1})
+
+          def evidence(address, windows, call_targets=()):
+              row = regions[address]
+              instructions = []
+              for line in row["assembly"]:
+                  pc = int(line.split(":", 1)[0], 16)
+                  if any(first <= pc <= last for first, last in windows):
+                      instructions.append(line)
+              return {"address": address, "metadata": row.get("metadata", []),
+                      "instructions": instructions,
+                      "calls": [{"site": edge["pc"], "target": edge["target"],
+                                 "methods": [m["signature"] for m in edge["metadata"][:2]]}
+                                for edge in row["calls"] if edge["target"] in call_targets]}
+
+          documents = evidence("0x31fed4c", [
+              (0x31feed8, 0x31fef1c), (0x31fef58, 0x31fefb4), (0x31ff0f0, 0x31ff164),
+          ], ("0x349a1cc", "0x31ff278", "0x31fe674", "0x32b5df8", "0x32b640c"))
+          next_document = evidence("0x31fe674", [], ("0x31fda78", "0x31fde38"))
+          xml_nodes = evidence("0x31fda78", [
+              (0x31fdb98, 0x31fdbbc), (0x31fdc88, 0x31fdcac), (0x31fdd2c, 0x31fdd40),
+          ], ("0x31fde38", "0x32b607c"))
+          general_append = evidence("0x31fde38", [
+              (0x31fe38c, 0x31fe3b8), (0x31fe594, 0x31fe5f8), (0x31fe648, 0x31fe670),
+          ], ("0x32b6434", "0x2663920"))
+          list_getter = evidence("0x32b6434", [(0x32b6434, 0x32b644c)])
+          pass_publish = evidence("0x32b5df8", [(0x32b5df8, 0x32b5e58)])
+          payload = [
+              ("Fitting authored CreatePlayer item order",
+               {"routes": authored_routes, "candidate_layout": layout, "runtime_list_observed": False}),
+              ("Fitting document loader and loop", documents),
+              ("Fitting document parser entry", next_document),
+              ("Fitting XML node loop", xml_nodes),
+              ("Fitting general list index and append", general_append),
+              ("Fitting general list storage", list_getter),
+              ("Fitting document-list post-load writer", pass_publish),
+          ]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("### Fitting document and node append order\n\n```json\n")
+              json.dump({**dict(payload), "xml_order_candidate": candidate_indices}, summary, indent=2)
+              summary.write("\n```\n")
+          for title, row in payload:
+              print(f"::notice title={title}::{json.dumps(row, ensure_ascii=True).replace('%', '%25')}")
+          PYTHON
       - name: Test original training asset overlay without full game or APK build
         run: |
           set -euo pipefail
