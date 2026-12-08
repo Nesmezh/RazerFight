@@ -144,10 +144,25 @@ jobs:
               "source_index_assignment_verified": flow["source_index_assignment_verified"],
               "composed_node_order_verified": flow["composed_node_order_verified"],
           }
+          copy = flow["flow_regions"]["0x332095c"]
+          copy_end = next(i for i, line in enumerate(copy["assembly"])
+                          if line.startswith("0x3320a14:"))
+          copy_prefix = copy["assembly"][:copy_end + 1]
+          copy_operands = {
+              "method": copy["address"], "metadata": copy["metadata"],
+              "source": [line for line in copy_prefix
+                         if re.search(r"\bx20\b", line) and
+                         ("mov x20" in line or "#0x94" in line or "#0x9c" in line)],
+              "destination": [line for line in copy_prefix if re.search(r"\bx19\b", line)],
+          }
+          constructor = flow["flow_regions"]["0x31fde38"]
+          assignment = [line for line in constructor["assembly"]
+                        if 0x31fe3a4 <= int(line.split(":", 1)[0], 16) <= 0x31fe3b4]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write("### Fitting node index evidence\n\n```json\n")
               json.dump({**counts, "calls": setter_calls, "stores": field_stores,
-                         "copy_source": source, "channel_lookup": channel},
+                         "copy_source": source, "copy_operands": copy_operands,
+                         "xml_index_assignment": assignment, "channel_lookup": channel},
                         summary, ensure_ascii=False, indent=2)
               summary.write("\n```\n")
 
@@ -155,50 +170,31 @@ jobs:
               message = json.dumps(record, ensure_ascii=True).replace("%", "%25")
               print(f"::notice title={title}::{message}")
 
-          for row in setter_calls[:4]:
-              preceding = [line for line in row["context"]
-                           if int(line.split(":", 1)[0], 16) < int(row["pc"], 16)]
-              notice("Fitting index setter call", {
-                  "pc": row["pc"], "method": row["owner_address"],
-                  "before": preceding[-10:],
-              })
-          for row in field_stores[:4]:
-              notice("Fitting index store candidate", {
-                  "method": row["address"], "instruction": row["instruction"],
-                  "around": row["context"][-15:],
-              })
-          copy = flow["flow_regions"]["0x332095c"]
-          copy_load = next(i for i, line in enumerate(copy["assembly"])
-                           if line.startswith("0x3320a0c:"))
-          copy_prefix = copy["assembly"][:copy_load + 1]
-          notice("Fitting index copy source", {
-              "method": copy["address"], "metadata": copy["metadata"],
-              "entry": copy_prefix[:15],
-              "source_register_uses": [line for line in copy_prefix[15:]
-                                       if re.search(r"\b[wx]20\b", line)],
-          })
-          constructor = flow["flow_regions"]["0x31fde38"]
-          assignment = [line for line in constructor["assembly"]
-                        if 0x31fe3a4 <= int(line.split(":", 1)[0], 16) <= 0x31fe3b4]
-          notice("Fitting XML node index assignment", {
-              "method": constructor["address"], "instructions": assignment,
+          # GitHub keeps at most ten notices per step. Publish the distinct
+          # index, copy, and channel evidence before optional candidates.
+          notice("Fitting node index audit", counts)
+          notice("Fitting merged node and animation lookup", {
+              "method": pose["address"], "instructions": channel,
           })
           notice("Fitting index copy source layout", {
               "fields": source["field_declarations"],
               "copy_calls": len(source["callers"]),
               "store_candidates": len(source["store_candidates"]),
           })
-          for row in source["callers"][:2]:
-              notice("Fitting index copy caller", {
-                  "pc": row["pc"], "method": row["owner_address"],
-                  "metadata": row["metadata"], "around": row["context"][24:36],
-              })
-          for row in source["store_candidates"][:5]:
-              notice("Fitting index source store", row)
-          notice("Fitting merged node and animation lookup", {
-              "method": pose["address"], "instructions": channel,
+          notice("Fitting copy source and destination bases", copy_operands)
+          notice("Fitting XML node index assignment", {
+              "method": constructor["address"], "instructions": assignment,
           })
-          notice("Fitting node index audit", counts)
+          for row in source["store_candidates"][:3]:
+              notice("Fitting index source store", row)
+          for row in source["callers"][:2]:
+              pc = row["pc"] + ":"
+              context = row["context"]
+              position = next((i for i, line in enumerate(context) if line.startswith(pc)), None)
+              notice("Fitting index copy caller", {
+                  "pc": row["pc"], "method": row["owner_address"], "metadata": row["metadata"],
+                  "around": [] if position is None else context[max(0, position-8):position+6],
+              })
           PYTHON
       - name: Test original training asset overlay without full game or APK build
         run: |
