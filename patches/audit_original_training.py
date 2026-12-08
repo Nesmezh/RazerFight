@@ -1268,23 +1268,62 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
             region["label"] = label
             fitting_regions[hex(address)] = region
             print("RF_FITTING_MODEL_ORDER_REGION", json.dumps(region, separators=(",", ":")), flush=True)
-    # Restrict the +0x54 scan to the actual node type. EFPINIIBPLJ+0x54
-    # is a float, not an index. Stack accesses and unrelated classes are
-    # not evidence of a node index.
+    # Audit 304: the virtual getter appends six nullable base fields,
+    # and its override appends two more. This is not EDHALFIAMLE or
+    # the composed ILLIPBFOIJK node list; keep their proofs separate.
+    model_order = {}
+    for address, expected in (
+        (0x316a594, [0xb8, 0xc0, 0xd8, 0xe0, 0xc8, 0xd0]),
+        (0x3542b20, [0x260, 0x268]),
+    ):
+        assembly = fitting_regions[hex(address)]["assembly"]
+        actual = []
+        for pos, line in enumerate(assembly[:-1]):
+            match = re.search(r"\bldr x1, \[x20, #(0x[0-9a-f]+)\]", line)
+            if match and re.search(r"\bcbz x1,", " ".join(assembly[pos+1:pos+3])):
+                actual.append(int(match[1], 16))
+        if actual != expected:
+            raise ValueError(f"equipment getter order changed at {address:#x}: {actual}")
+        model_order[hex(address)] = [hex(offset) for offset in actual]
+    if not any(edge["target"] == "0x316a594" for edge in fitting_regions["0x3542b20"]["calls"]):
+        raise ValueError("derived equipment getter does not call base")
+    print("RF_FITTING_EQUIPPED_MODEL_ORDER", json.dumps({
+        "base": model_order["0x316a594"], "derived_append": model_order["0x3542b20"],
+        "skips_null": True, "distinct_from_composed_nodes": True,
+    }), flush=True)
+
+    # The previous raw regex escaped the backslashes twice, so it
+    # could never match normal Capstone instructions. Include typed
+    # node consumers as candidates, without claiming their register roles.
     node_owner = "ILLIPBFOIJK"
     node_index_regions = []
-    node_index_pattern = re.compile(r"\\b(?:ldr|ldrsw|str|ldur|stur)\\s+w?x?\\d+, \\[x\\d+, #0x54\\]")
+    node_index_pattern = re.compile(r"\b(?:ldr|ldrsw|str|ldur|stur)\s+(?:w|x)\d+, \[x\d+, #0x54\]")
+    if not node_index_pattern.search("0x1234: ldr w8, [x19, #0x54]"):
+        raise ValueError("node index scanner regex does not match ARM64")
+    if node_index_pattern.search("0x1234: ldr s8, [x19, #0x54]") or node_index_pattern.search("0x1234: ldr w8, [sp, #0x54]"):
+        raise ValueError("node index scanner accepts float or stack access")
+    node_related = {"ILLIPBFOIJK", "MKOAKJBABIJ", "KMGJMADMHKN", "FOEDLNHCMNF"}
     for address in starts:
-        if not any(row["class"] == node_owner for row in index[address]):
+        if address not in fitting_roots and not any(
+            row["class"] in node_related or re.search(r"\bILLIPBFOIJK\b", row["signature"])
+            for row in index[address]
+        ):
             continue
         region = method_window(address)
         if region is None:
             continue
-        if any(node_index_pattern.search(line) for line in region["assembly"]):
-            node_index_regions.append(region)
-            print("RF_FITTING_NODE_INDEX_REGION", json.dumps(region, separators=(",", ":")), flush=True)
+        accesses = [{"instruction": line, "context": region["assembly"][max(0, pos-8):pos+10]}
+                    for pos, line in enumerate(region["assembly"]) if node_index_pattern.search(line)]
+        if accesses:
+            candidate = {"address": region["address"], "metadata": region["metadata"],
+                         "accesses": accesses, "window_capped": region["window_capped"],
+                         "register_owner_verified": False}
+            node_index_regions.append(candidate)
+            print("RF_FITTING_NODE_INDEX_REGION", json.dumps(candidate, separators=(",", ":")), flush=True)
     fitting_order_audit = {
         "regions": fitting_regions,
+        "equipped_model_order": model_order,
+        "equipped_model_order_verified": True,
         "node_index_declarations": [line for offset, line in fields[node_owner] if offset == 0x54],
         "node_index_regions": node_index_regions,
         "model_list_declarations": {name: [line for offset, line in fields[name]
