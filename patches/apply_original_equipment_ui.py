@@ -1668,6 +1668,12 @@ fn shop_child_draws(server:&AssetServer,spec:&ShopEntrySpec,elapsed:f32,fps:f32,
  }
  out
 }
+// Authored mine geometry owns its complete trial lifetime, including
+// the pre-birth and post-delete frames. Do not draw the old held sprite
+// in addition to it. Other ranged items retain their existing path.
+fn shop_has_authored_mine(spec:Option<&ShopEntrySpec>)->bool{
+ spec.is_some_and(|s|s.children.iter().any(|c|c.model=="ShopRangedMineWeapon"&&!c.points.is_empty()&&shop_child_models().contains_key(&c.model)))
+}
 fn shop_child_geometry(spec:&ShopEntrySpec,elapsed:f32,fps:f32,fit:&Transform,verts:&mut Vec<[f32;3]>){
  for child in &spec.children{
   if elapsed*fps>= (child.birth+shop_child_visible_frames(child,fit)) as f32{continue;}
@@ -1885,6 +1891,8 @@ preview_source=replace(preview_source,r''' if is_try{
  }''')
 preview_source=replace(preview_source,' if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)', ' let mut draws=if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)')
 preview_source=replace(preview_source,'let mut draws=match fit.selection.action{','match fit.selection.action{')
+preview_source=replace(preview_source,' Move::Ranged=>equipment::ranged(&fit.actor.ranged_id)',r''' Move::Ranged if fit.selection.screen==Screen::Shop&&shop_has_authored_mine(fit.trial)=>vec![],
+ Move::Ranged=>equipment::ranged(&fit.actor.ranged_id)''')
 preview_source=replace(preview_source,'visual,shop_visual,clip)).unwrap_or_default(),_=>vec![]};','visual,shop_visual,clip)).unwrap_or_default(),_=>vec![]}}else{Vec::new()};')
 preview_source=replace(preview_source,r''' if let Some(spec)=fit.trial{
   draws.extend(shop_effect_draws(&server,spec,clip,shop_trial_window(fit,clip),elapsed,&frame,&display_fit));
@@ -1966,6 +1974,22 @@ preview_source+=r'''
    assert!(!verts.is_empty()&&verts.iter().flatten().all(|v|v.is_finite()));
   }
   eprintln!("RF_SHOP_MINE_PEACEFUL_FRAMES {}",child.points.len());
+ }
+ #[test]fn original_mine_replaces_legacy_held_sprite_for_entire_trial(){
+  assert!(!shop_has_authored_mine(None));
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_binding_audit.json")).unwrap();
+  if audit["geometry_ready"].as_bool()!=Some(true){return;}
+  assert!(shop_has_authored_mine(shop_entry_specs().get("trial:ranged:Mine")));
+  assert!(shop_has_authored_mine(shop_entry_specs().get("ranged:Mine")));
+  assert!(!shop_has_authored_mine(shop_entry_specs().get("trial:GiantSword")));
+  let mut checked=0;
+  for (key,spec) in shop_entry_specs(){
+   if key!="trial:ranged:Mine"&&key!="ranged:Mine"{
+    assert!(!shop_has_authored_mine(Some(spec)),"unexpected mine renderer for {key}");
+    checked+=1;
+   }
+  }
+  assert!(checked>0);
  }
  #[test]fn mine_trial_has_authored_throw_and_finite_child_lifetime(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_mine_binding_audit.json")).unwrap();
@@ -2458,9 +2482,10 @@ report["changes"].append("FireBatonsFlame: source SkeletonMagic four-node track,
 report["unresolved"].append("Native attachment rotation/size, shaders, conditional Hit effects and device playback require further verification. No replacement geometry is fabricated.")
 if not report["shop_geometry_recovery"]["WEAPON_KNUCKLES"]["recovered"]:
     report["unresolved"].append("WEAPON_KNUCKLES: "+str(report["shop_geometry_recovery"]["WEAPON_KNUCKLES"]["reason"]))
-report["unresolved"].append("MAGIC_MINE runtime animation binding not yet verified; geometry readiness is reported separately.")
+report["changes"].append("Ranged Mine: authored peaceful and TryOn child geometry replaces the legacy held sprite in Shop trials; geometry and item-specific clips remain separately audited.")
+report["unresolved"].append("Mine preview has no combat strike target; strike-only explosion and native shop stage timing remain unverified. Device rendering still requires validation.")
 report["changes"].append("Shop TryOn: original weapon demo aliases bounded by authored frame ranges and finite AnimationEnd; dispatch named source sounds once across skipped render frames.")
-report["unresolved"].append("Shop TryOn effect, child-player, conditional/random/looped sound and exact original event dispatcher remain deferred; no damage or gameplay side effects are simulated.")
+report["unresolved"].append("Shop TryOn conditional/random/looped sound, unsupported effects and child-player actions, and exact original event dispatcher remain deferred; supported source events are imported. No damage or gameplay side effects are simulated.")
 report["changes"].append("Shop flexible weapons: independent source-model constraint solver at 60 Hz, interpolated output and original depth samples; no combat reactions.")
 report["unresolved"].append("Preview chain solver is the existing port, not verified native Unity dynamics. Additional authored chain channel identities and missing composite flex graphs remain unresolved.")
 report["changes"].append("Shop weapon rig: select exact extended Itu geometry for 75-node poses; source LCC for entry from 67-node layout; audit flexible model node names without assuming channel order.")
