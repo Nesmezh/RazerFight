@@ -2885,20 +2885,30 @@ fn shop_wind_flight_state(f:&ShopWindFlight,tick:usize)->Option<Vec<([f32;3],[f3
   std::array::from_fn(|k|f.origin[k]+pose[f.anchor][k]-first[f.anchor][k]
     +(last[f.anchor][k]-first[f.anchor][k])*(t/period) as f32+f.velocity[k]*0.5*t as f32)
  };
- let pose=raw(tick);
- let target=target_at(tick,&pose);
- let prev=if tick==0{f.previous.clone()}else{raw(tick-1)};
- let prev_target=if tick==0{f.origin}else{target_at(tick-1,&prev)};
- let prev_anchor=prev[f.anchor];
- let mut nodes:Vec<_>=pose.into_iter().zip(prev).map(|(sample,old)|{
-  let world=std::array::from_fn(|k|old[k]+(prev_target[k]-prev_anchor[k]));
-  let mut node=(world,[0.;3]);
-  shop_wind_reset_position(&mut node);
-  shop_wind_set_absolute_pose(&mut node,sample);
-  node
+ // Seed once from the terminal start-stage pose, then carry both
+ // fields through every fixed tick. Seek/re-render replays this finite
+ // preview state rather than mutating it on the render clock.
+ let prev_anchor=f.previous[f.anchor];
+ let mut nodes:Vec<_>=f.previous.iter().map(|old|{
+  let world=std::array::from_fn(|k|old[k]+(f.origin[k]-prev_anchor[k]));
+  (world,world)
  }).collect();
- shop_wind_shift_model_node(&mut nodes,f.anchor,target)?;
- nodes.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())).then_some(nodes)
+ for t in 0..=tick{
+  let pose=raw(t);
+  let target=target_at(t,&pose);
+  shop_wind_advance_preview_tick(&mut nodes,&pose,f.anchor,target)?;
+ }
+ Some(nodes)
+}
+fn shop_wind_advance_preview_tick(nodes:&mut [([f32;3],[f32;3])],pose:&[[f32;3]],anchor:usize,target:[f32;3])->Option<()>{
+ if nodes.len()!=pose.len()||anchor>=nodes.len()||!target.iter().all(|v|v.is_finite())||
+    !pose.iter().flatten().all(|v|v.is_finite())||!nodes.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())){return None;}
+ for (node,sample) in nodes.iter_mut().zip(pose){
+  shop_wind_reset_position(node);
+  shop_wind_set_absolute_pose(node,*sample);
+ }
+ shop_wind_shift_model_node(nodes,anchor,target)?;
+ nodes.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())).then_some(())
 }
 fn shop_child_frame(child:&ShopChild,seconds:f32,fps:f32)->Option<Frame>{
  let t=shop_child_time(child,seconds,fps);
@@ -3468,6 +3478,14 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   shop_wind_reset_position(&mut nodes[0]);
   assert_eq!(nodes[0],([8.,9.,10.],[8.,9.,10.]));
   assert_eq!(nodes[1],([1.,14.5,-4.25],[-4.,17.5,-1.25]));
+ }
+ #[test]fn wind_preview_tick_carries_prior_world_pose_across_samples(){
+  let mut nodes=vec![([10.,20.,30.],[0.;3]),([13.,24.,35.],[0.;3])];
+  shop_wind_advance_preview_tick(&mut nodes,&[[1.,2.,3.],[7.,9.,11.]],0,[100.,200.,300.]).unwrap();
+  assert_eq!(nodes[1],([106.,207.,308.],[103.,204.,305.]));
+  shop_wind_advance_preview_tick(&mut nodes,&[[2.,4.,6.],[3.,5.,7.]],0,[110.,210.,310.]).unwrap();
+  assert_eq!(nodes[1],([111.,211.,311.],[116.,217.,318.]));
+  assert!(shop_wind_advance_preview_tick(&mut nodes,&[],0,[0.;3]).is_none());
  }
  #[test]fn wind_native_shift_model_node_uses_sample_minus_each_reference_field(){
   let mut nodes=vec![([1.,2.,3.],[10.,20.,30.]);69];
