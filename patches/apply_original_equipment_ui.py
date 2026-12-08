@@ -3074,6 +3074,18 @@ fn shop_wind_apply_dual_delta(nodes:&mut [([f32;3],[f32;3])],delta38:[f32;3],del
   for k in 0..3{field40[k]+=delta40[k];}
  }
 }
+// Audit 273: 0x2fa6f44 copies the XYZ bits into the existing object.
+// 0x3321460 writes field38 only; 0x332115c copies field38 into field40.
+// Neither touches the protected initial position. These helpers implement
+// the coordinate lifecycle independently of the unverified live pose map.
+#[allow(dead_code)]
+fn shop_wind_set_absolute_pose(node:&mut ([f32;3],[f32;3]),sample:[f32;3]){
+ node.0=sample;
+}
+#[allow(dead_code)]
+fn shop_wind_reset_position(node:&mut ([f32;3],[f32;3])){
+ node.1=node.0;
+}
 // 0x347db98 resolves ShiftModelNode by name, +0x54 indexes the
 // sampled frame (0x347dbd8), and that same sample is the left operand
 // for both differences. Snapshot both reference fields before mutating
@@ -3196,6 +3208,24 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   let before=nodes.clone();
   shop_wind_apply_dual_delta(&mut nodes,[0.;3],[0.;3]);
   assert_eq!(nodes,before);
+ }
+ #[test]fn wind_native_coordinate_assignment_preserves_independent_fields(){
+  let mut node=([1.,2.,3.],[4.,5.,6.]);
+  let sample=[-0.0,12.5,-7.25];
+  shop_wind_set_absolute_pose(&mut node,sample);
+  assert_eq!(node.0.map(f32::to_bits),sample.map(f32::to_bits));
+  assert_eq!(node.1,[4.,5.,6.]);
+  shop_wind_reset_position(&mut node);
+  assert_eq!(node.1.map(f32::to_bits),sample.map(f32::to_bits));
+  let mut nodes=vec![node;69];
+  shop_wind_apply_dual_delta(&mut nodes,[1.,2.,3.],[-4.,5.,6.]);
+  assert_eq!(nodes[0],([1.,14.5,-4.25],[-4.,17.5,-1.25]));
+  assert!(nodes.iter().all(|n|*n==nodes[0]));
+  shop_wind_set_absolute_pose(&mut nodes[0],[8.,9.,10.]);
+  assert_eq!(nodes[0].1,[-4.,17.5,-1.25]);
+  shop_wind_reset_position(&mut nodes[0]);
+  assert_eq!(nodes[0],([8.,9.,10.],[8.,9.,10.]));
+  assert_eq!(nodes[1],([1.,14.5,-4.25],[-4.,17.5,-1.25]));
  }
  #[test]fn wind_native_shift_model_node_uses_sample_minus_each_reference_field(){
   let mut nodes=vec![([1.,2.,3.],[10.,20.,30.]);69];
