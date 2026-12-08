@@ -189,7 +189,13 @@ def import_shop_entries():
     if mine_asset:
         entries["ranged:Mine"]=("ShopRangedMinePlayer","shop_ranged_mine_player")
         entries["trial:ranged:Mine"]=("ShopRangedTryOnMinePlayer","mine_player")
-    wanted={name for _,name in entries.values()}|{"shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon","mine_start"}
+    # Peaceful Shuriken/Skull and Chakram share the same verified
+    # parent Animation alignment as Mine. Kunai has an additional
+    # ShiftModelNode rule and must not be silently treated as identical.
+    ranged_groups={"Light":{"parent":"ShopRangedLightPlayer","clip":"shop_ranged_light_player","child":"ShopRangedLightWeapon","track":"shop_ranged_light_weapon","subtypes":{"Shuriken","Skull"}},
+                   "Chakram":{"parent":"ShopRangedChakramPlayer","clip":"shop_ranged_chakram_player","child":"ShopRangedChakramWeapon","track":"shop_ranged_chakram_weapon","subtypes":{"Chakram"}}}
+    for group,g in ranged_groups.items():entries["ranged:"+group]=(g["parent"],g["clip"])
+    wanted={name for _,name in entries.values()}|{"shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon","mine_start"}|{g["track"] for g in ranged_groups.values()}
     sources={}
     for row in catalog:
         for obj in row.get("text_assets",[]):
@@ -258,7 +264,7 @@ def import_shop_entries():
     idx=load("assets/equipment/motion_index.json")
     blob=bytearray((R/"assets/equipment/motion.bin").read_bytes())
     specs={}; written={}; depth={}; child_tracks={}
-    for k in ("shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon","mine_start"):
+    for k in ("shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon","mine_start",*(g["track"] for g in ranged_groups.values())):
         if k not in payloads:continue
         b,bundle=payloads[k]
         try:
@@ -275,7 +281,7 @@ def import_shop_entries():
         except (ValueError,AssertionError,struct.error) as e:
             rejected.append([k,"invalid child payload: "+str(e)])
     # Geometry is imported from the original child XML, not a held weapon.
-    child_models={};missile_nodes={}
+    child_models={};missile_nodes={};ranged_items={};ranged_rejected={}
     sys.path.insert(0,str(R/"tools"))
     try:
         from import_equipment import geometry as convert_geometry
@@ -294,6 +300,29 @@ def import_shop_entries():
             if len(g["triangles"])+len(g["capsules"])!=g["total"] or not g["total"]:continue
             if any(j>=4 for vertex in g["vertices"] for j,w in vertex):continue
             child_models[key]=g
+        # Resolve CopyParentType=Ranged using the selected item's actual
+        # model and its original four-node missile rig, not a held sprite.
+        for item_id,item in sorted(load("assets/equipment/items.json").items()):
+            if item.get("kind")!="Ranged":continue
+            group=next((k for k,g in ranged_groups.items() if item.get("subtype") in g["subtypes"]),None)
+            if group is None or item_id=="RANGED_SUPER_AXES":continue
+            name=item.get("model","")
+            model_key="ShopRanged:"+name
+            try:
+                if not name or not item.get("renderable"):raise ValueError("no source visual model")
+                if model_key not in child_models:
+                    p=R/"source_data/equipment"/(name+".xml")
+                    base=ET.parse(R/"source_data/equipment/mdl_skeleton_missile.xml").getroot()
+                    for node in list(base.find("Nodes")):
+                        if node.get("Type")!="Node":base.find("Nodes").remove(node)
+                    if len(base.find("Nodes"))!=4:raise ValueError("invalid missile rig")
+                    g=convert_geometry(p.read_bytes(),base)
+                    if not g or g["total"]!=item["total_figures"] or len(g["triangles"])+len(g["capsules"])!=g["total"] or not g["total"]:raise ValueError("incomplete original missile geometry")
+                    if any(j>=4 for vertex in g["vertices"] for j,w in vertex):raise ValueError("non-missile vertex channel")
+                    child_models[model_key]=g
+                ranged_items[item_id]={"group":group,"model":model_key}
+            except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError,AssertionError) as e:
+                ranged_rejected[item_id]=str(e)
     finally:sys.path.pop(0)
     if mine_asset:child_models["ShopRangedMineWeapon"]=mine_asset["geometry"]
     save("assets/data/shop_child_geometry.json",child_models)
@@ -528,6 +557,30 @@ def import_shop_entries():
                               {"move":idle.get("Name"),"clip":track,"first":idle_first,"end":idle_last}],
                     "flight_start":None,"visuals":[]})
                 continue
+            if family in ("ranged:Light","ranged:Chakram") and not key:
+                group=ranged_groups[family.split(":")[1]];track=group["track"]
+                required=[{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]
+                candidates=[m for m in source_moves.iter("Move") if m.get("Name")==group["child"]
+                    and Path(m.get("FileName","")).stem.lower()==track and m.get("MidFrames")=="2"
+                    and m.find("./Events/Birth") is not None
+                    and any(n.attrib=={"Player":"Parent","Name":move} for n in m.findall("./Conditions/CurrentAnimation"))
+                    and any(n.attrib=={"Type":"Skeleton","SubType":"SkeletonMissile"} for n in m.findall("./Locks/Item"))]
+                lock=rows[0].find("Locks")
+                subtypes={i.get("SubType") for i in lock.iter("Item") if i.get("Type")=="Ranged" and i.get("SubType")}
+                if [i.attrib for i in action.findall("Item")]!=required or len(candidates)!=1 or track not in child_tracks or subtypes!=group["subtypes"]:
+                    rejected.append([family,"ranged source child lock or track unavailable"]);continue
+                m=candidates[0];a=m.find("Align");p=m.find("./Align/Pivot");q=m.find("./Align/Position")
+                if a is None or a.attrib!={"Axis":"X|Z"} or p is None or q is None or p.attrib!={"Object":"Animation"} or q.attrib!={"Player":"Parent","Object":"Animation"} or not any(d.attrib=={"Player":"Me","Event":"AnimationEnd"} for d in m.findall("./Actions/Delete")):
+                    rejected.append([family,"ranged source alignment or lifetime not verified"]);continue
+                raw=child_tracks[track]["points"];start=int(m.get("FirstFrame","1"));last=int(m.get("EndFrame","0")) or len(raw)
+                if not 0<start<=last<=len(raw):continue
+                points=[]
+                for i,pose in enumerate(raw[start-1:last]):
+                    parent_i=min(first-1+birth+i,len(root_x)-1)
+                    points.append([[p[0]-root_x[parent_i],p[1]] for p in pose])
+                children.append({"model":"CopyParentRanged","birth":birth,"points":points,"source_move":m.get("Name"),"source_clip":track,
+                    "stages":[{"move":m.get("Name"),"clip":track,"first":start,"end":last}],"flight_start":None,"visuals":[]})
+                continue
             if family=="ranged:Mine" and not key:
                 track="shop_ranged_mine_weapon"
                 candidates=[m for m in source_moves.iter("Move") if m.get("Name")=="ShopRangedMineWeapon"
@@ -648,6 +701,24 @@ def import_shop_entries():
                        "source_move":move,"source_bundle":bundle,"sha256":sha(b),"nodes":len(frames[0]),
                        "source_first":source_first,"source_end":source_end,"try_on_end":trial,
                        "sounds":sounds,"effects":effects,"children":children,"shakes":shakes,"deferred_actions":deferred}
+    # The source trajectory is shared; bind each alias to the exact selected
+    # model. No generic/fallback geometry is admitted to these entries.
+    import copy
+    ranged_aliases={}
+    for item_id,row in sorted(ranged_items.items()):
+        template=specs.get("ranged:"+row["group"])
+        if not template or not any(c["model"]=="CopyParentRanged" for c in template["children"]):
+            ranged_rejected[item_id]="original peaceful child path unavailable";continue
+        spec=copy.deepcopy(template)
+        for child in spec["children"]:
+            if child["model"]=="CopyParentRanged":child["model"]=row["model"]
+        key="ranged:item:"+item_id
+        specs[key]=spec;ranged_aliases[item_id]=key
+    for group in ranged_groups:specs.pop("ranged:"+group,None)
+    save("assets/data/shop_ranged_entry_items.json",ranged_aliases)
+    report["shop_ranged_peaceful"]={"bound":ranged_aliases,"rejected":ranged_rejected,
+        "deferred":["Kunai (ShiftModelNode)","non-mine ranged TryOn child routes","other ranged subtypes"]}
+    print("RF_SHOP_RANGED_PEACEFUL",json.dumps(report["shop_ranged_peaceful"],ensure_ascii=True))
     (R/"assets/equipment/motion.bin").write_bytes(blob)
     save("assets/equipment/motion_index.json",idx)
     save("assets/data/shop_entry_ranges.json",specs)
@@ -1204,9 +1275,17 @@ fn shop_mine_items()->&'static Vec<String>{
 fn shop_entry_key(kind:Option<&str>,family:&str)->Option<&str>{
  match kind{Some("Armor")=>Some("Armor"),Some("Helm")=>Some("Helm"),Some("Weapon")=>Some(family),Some("RangedMine")=>Some("ranged:Mine"),_=>None}
 }
+fn shop_ranged_entry_items()->&'static BTreeMap<String,String>{
+ static ITEMS:OnceLock<BTreeMap<String,String>>=OnceLock::new();
+ ITEMS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_ranged_entry_items.json")).expect("original ranged peaceful entry ids"))
+}
+fn shop_selected_entry_key<'a>(kind:Option<&str>,actor:&'a Actor)->Option<&'a str>{
+ if kind==Some("Ranged"){return shop_ranged_entry_items().get(&actor.ranged_id).map(String::as_str);}
+ shop_entry_key(kind,equipment::family(actor))
+}
 fn shop_entry(lib:&Library,selection:&Selection,actor:&Actor)->Option<(&'static str,FrameWindow)>{
  if selection.screen!=Screen::Shop{return None;}
- let key=shop_entry_key(selection.shop_kind.as_deref(),equipment::family(actor))?;
+ let key=shop_selected_entry_key(selection.shop_kind.as_deref(),actor)?;
  let spec=shop_entry_specs().get(key)?;
  let clip=lib.db.clips.get(&spec.clip)?;
  let window=FrameWindow{first:spec.first_frame.checked_sub(1)?,end:spec.end_frame};
@@ -1858,7 +1937,7 @@ preview_source+=r'''
 preview_source=replace(preview_source,'fn shop_preview_shake(spec:&ShopEntrySpec,',r'''
 fn shop_intro_spec(fit:&Fitting)->Option<&'static ShopEntrySpec>{
  let (name,_)=fit.intro?;
- let key=shop_entry_key(fit.selection.shop_kind.as_deref(),equipment::family(&fit.actor))?;
+ let key=shop_selected_entry_key(fit.selection.shop_kind.as_deref(),&fit.actor)?;
  shop_entry_specs().get(key).filter(|s|s.clip.as_str()==name)
 }
 fn shop_preview_shake(spec:&ShopEntrySpec,''')
@@ -1974,6 +2053,33 @@ preview_source+=r'''
    assert!(!verts.is_empty()&&verts.iter().flatten().all(|v|v.is_finite()));
   }
   eprintln!("RF_SHOP_MINE_PEACEFUL_FRAMES {}",child.points.len());
+ }
+ #[test]fn ranged_peaceful_uses_selected_model_and_original_child_track(){
+  let items:BTreeMap<String,equipment::Item>=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();
+  let aliases=shop_ranged_entry_items();
+  for id in ["RANGED_SHURIKENS","RANGED_CHAKRAM","RANGED_HW15_SKULL"]{
+   assert!(aliases.contains_key(id),"missing exact ranged entry {id}");
+  }
+  assert!(!aliases.contains_key("RANGED_SUPER_AXES"));
+  assert!(!aliases.contains_key("RANGED_KUNAI"));
+  for (id,key) in aliases{
+   let item=&items[id];let spec=&shop_entry_specs()[key];
+   assert!(!spec.try_on_end);
+   assert_eq!(spec.children.len(),1);
+   let child=&spec.children[0];
+   assert_eq!(child.birth,3);
+   let model=&shop_child_models()[&child.model];
+   assert!(child.model.starts_with("ShopRanged:")&&!child.points.is_empty());
+   let mut actor=Actor::new(0.,1.,Weapon::Fists);actor.ranged_id=id.clone();
+   assert_eq!(shop_selected_entry_key(Some("Ranged"),&actor),Some(key.as_str()));
+   for i in 0..child.points.len(){
+    let frame=shop_child_frame(child,(child.birth+i) as f32/30.+0.0001,30.).unwrap();
+    let mut out=Vec::new();model.append(&frame,&mut out);
+    assert!(!out.is_empty()&&out.iter().flatten().all(|v|v.is_finite()),"{id}");
+   }
+   assert!(item.renderable);
+  }
+  eprintln!("RF_SHOP_RANGED_ITEMS {}",aliases.len());
  }
  #[test]fn original_mine_replaces_legacy_held_sprite_for_entire_trial(){
   assert!(!shop_has_authored_mine(None));
