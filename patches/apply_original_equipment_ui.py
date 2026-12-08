@@ -282,8 +282,11 @@ def import_shop_entries():
             previous=unlocked_trials.get(item_id)
             if previous is None or score>previous[0]:
                 unlocked_trials[item_id]=(score,name,clip,kind)
+    def unlocked_ranged_key(name,clip,subtype):
+        suffix=":"+subtype if name=="ShopRangedTryOnHeavyPlayer" else ""
+        return "trial:ranged:source:"+name+":"+clip+suffix
     for item_id,(score,name,clip,kind) in unlocked_trials.items():
-        if kind=="Ranged":entries["trial:ranged:source:"+name+":"+clip]=(name,clip)
+        if kind=="Ranged":entries[unlocked_ranged_key(name,clip,unlocked_items[item_id].get("subtype") or "")]=(name,clip)
         elif not score[0]:
             subtype=unlocked_items[item_id].get("subtype")
             if subtype:entries.setdefault("trial:"+subtype,(name,clip))
@@ -516,16 +519,19 @@ def import_shop_entries():
     # Discover exact successor names from the original conditions; never
     # infer a flight by its filename or reuse the kunai velocity.
     extra_flights={}
-    for previous in ("RangedShurikenWeapon","RangedHeavyWeapon"):
+    for previous,subtype in (("RangedShurikenWeapon","Shuriken"),("RangedHeavyWeapon","Chakram"),("RangedHeavyWeapon","Skull")):
         choices=[]
         for fly,rows in pending_moves.items():
             if len(rows)!=1:continue
             m=rows[0]
             names={n.get("Name") for n in m.findall(".//Conditions//CurrentAnimation") if n.get("Player","Me")=="Me"}
             if names=={fly,previous} and fly!=previous and m.find("./Events/AnimationEnd") is not None and m.find("Velocity") is not None:
+                locks=[n for n in m.findall("./Locks//Item") if n.get("Type")=="Weapon"]
+                if previous=="RangedHeavyWeapon" and [n.attrib for n in locks]!=[{"Type":"Weapon","SubType":subtype}]:continue
+                if previous=="RangedShurikenWeapon" and locks and [n.attrib for n in locks]!=[{"Type":"Weapon","SubType":subtype}]:continue
                 choices.append(fly)
         if len(choices)==1:
-            extra_flights[previous]=choices[0];flight_pairs[choices[0]]=previous
+            extra_flights[subtype]=choices[0];flight_pairs[choices[0]]=previous
     for fly,previous in flight_pairs.items():
         try:
             rows=pending_moves.get(fly,[])
@@ -1336,8 +1342,9 @@ def import_shop_entries():
                         "NeedleMiddle":("RangedNeedlesWeaponMiddle","NeedlesFlyMiddle"),
                         "NeedleDown":("RangedNeedlesWeaponDown","NeedlesFlyDown")}
                 if extra_child:
-                    if key or extra_child not in extra_flights:continue
-                    child_name,fly_name=extra_child,extra_flights[extra_child]
+                    subtype=family.rsplit(":",1)[1] if extra_child=="RangedHeavyWeapon" else "Shuriken"
+                    if key or subtype not in extra_flights:continue
+                    child_name,fly_name=extra_child,extra_flights[subtype]
                 else:
                     if key not in routes or (family.endswith(":Kunai")!=(key=="")):continue
                     child_name,fly_name=routes[key]
@@ -1703,22 +1710,25 @@ def import_shop_entries():
     for item_id,(_,name,clip,kind) in unlocked_trials.items():
         if kind!="Ranged" or item_id in trial_aliases:continue
         if unlocked_items[item_id].get("subtype")=="Mine":continue
-        spec=specs.get("trial:ranged:source:"+name+":"+clip)
+        subtype=unlocked_items[item_id].get("subtype") or ""
+        spec=specs.get(unlocked_ranged_key(name,clip,subtype))
         if spec is None:
             trial_child_status[item_id]={"status":"missing_parent","parent":name,"clip":clip};continue
         spec=copy.deepcopy(spec)
         model=pending_model_items.get(item_id)
         if (model and len(spec["children"])==1 and spec["children"][0]["model"]=="CopyParentRanged"
-                and spec["children"][0]["source_move"] in extra_flights
+                and subtype in extra_flights
+                and len(spec["children"][0]["stages"])==2
+                and spec["children"][0]["stages"][1]["move"]==extra_flights[subtype]
                 and spec["children"][0]["flight_start"] is not None):
             c=spec["children"][0];c["model"]=model["model"];restored_children.append(item_id)
             trial_child_status[item_id]={"status":"source_flight","parent":name,"model":c["model"],
-                "source_move":c["source_move"],"flight_move":extra_flights[c["source_move"]],
+                "source_move":c["source_move"],"flight_move":extra_flights[subtype],"subtype":subtype,
                 "birth":c["birth"],"flight_start":c["flight_start"],"samples":len(c["points"])}
         else:
             expected={"ShopRangedTryOnShurikenPlayer":"RangedShurikenWeapon",
                       "ShopRangedTryOnHeavyPlayer":"RangedHeavyWeapon"}.get(name)
-            successor=extra_flights.get(expected)
+            successor=extra_flights.get(subtype)
             reason=("missing selected source geometry" if not model else
                     "unsupported source child route" if not expected else
                     "no unique source successor" if not successor else
@@ -3637,6 +3647,10 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
        assert_eq!(c.model,format!("ShopRanged:{}",inventory[id.as_str()]["model"].as_str().unwrap()));
        assert_eq!(source["source_move"],row["source_move"]);
        assert_eq!(source["stages"][1]["move"],row["flight_move"]);
+       let subtype=inventory[id.as_str()]["subtype"].as_str().unwrap();
+       assert_eq!(row["subtype"].as_str(),Some(subtype));
+       let expected=match subtype{"Shuriken"=>"ShurikenFly","Chakram"=>"ChakramFly","Skull"=>"SkullFly",_=>panic!("unsupported recovered subtype {subtype}")};
+       assert_eq!(row["flight_move"].as_str(),Some(expected),"{id} original subtype lock");
        assert_eq!(c.sample_mid_frames,Some(1));
        let start=c.flight_start.unwrap();
        assert_eq!(Some(start as u64),row["flight_start"].as_u64());
