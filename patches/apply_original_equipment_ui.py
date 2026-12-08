@@ -464,6 +464,16 @@ def import_shop_entries():
         audit["rig"]=names;audit["nodes"]=[{"name":n.tag,"attributes":dict(n.attrib)} for n in nodes]
         audit["figures"]=[dict(f.attrib) for f in root.find("Figures")]
         audit["edges"]=[{"name":e.tag,"attributes":dict(e.attrib)} for e in root.find("Edges")]
+        # Preserve the physical cloth graph separately from the rigid mesh.
+        cloth={n.tag:dict(n.attrib) for n in nodes if n.get("Type")=="Node" and n.get("Cloth")=="1"}
+        if cloth:
+            cloth_figures=[dict(f.attrib) for f in root.find("Figures") if any(f.get("Node"+str(i)) in cloth for i in (1,2,3))]
+            cloth_edges=[{"name":e.tag,"attributes":dict(e.attrib)} for e in root.find("Edges") if e.get("Node1") in cloth or e.get("Node2") in cloth]
+            anchors=sorted({e["attributes"][k] for e in cloth_edges for k in ("Node1","Node2") if e["attributes"][k] not in cloth})
+            if any(name not in by_name or by_name[name].get("Type")!="MacroNode" for name in anchors):raise ValueError("unresolved cloth attachment")
+            if any(not all(math.isfinite(float(n[k])) for k in ("X","Y","Z","Mass")) for n in cloth.values()):raise ValueError("invalid cloth node")
+            if any(not all(math.isfinite(float(e["attributes"][k])) for k in ("Length","Force")) for e in cloth_edges):raise ValueError("invalid cloth constraint")
+            audit["cloth_graph"]={"nodes":cloth,"figures":cloth_figures,"edges":cloth_edges,"anchors":{n:dict(by_name[n].attrib) for n in anchors},"runtime_bound":False}
         if len(set(names))!=4 or len(by_name)!=len(nodes) or set(names)&set(by_name):raise ValueError("ambiguous axe source nodes")
         memo={name:{i:1.} for i,name in enumerate(names)}
         visiting=set()
@@ -566,6 +576,7 @@ def import_shop_entries():
     # Retain exact selected-item meshes for the pending named child routes.
     # A model import alone is not evidence that ShiftModelNode is solved.
     save("assets/data/shop_ranged_axe_geometry_audit.json",axe_geometry_audit)
+    save("assets/data/shop_ranged_cloth_graphs.json",{key:row["cloth_graph"] for key,row in axe_geometry_audit.items() if "cloth_graph" in row})
     print("RF_SHOP_RANGED_AXE_GEOMETRY",json.dumps(axe_geometry_audit,ensure_ascii=True))
     save("assets/data/shop_ranged_pending_models.json",pending_model_items)
     report["shop_ranged_pending_models"]={"bound_geometry":pending_model_items,"rejected":pending_model_rejected}
@@ -3788,6 +3799,13 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   for id in ["RANGED_BEAST_AXES","RANGED_SUPER_AXES"]{
    assert_eq!(aliases.contains_key(id),audit[id]["accepted"].as_bool().unwrap_or(false),"{id} geometry audit");
   }
+  let cloth:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_cloth_graphs.json")).unwrap();
+  let beast=&cloth["RANGED_BEAST_AXES"];
+  assert_eq!(beast["nodes"].as_object().unwrap().len(),8);
+  assert_eq!(beast["figures"].as_array().unwrap().len(),8);
+  assert_eq!(beast["edges"].as_array().unwrap().len(),99);
+  assert_eq!(beast["anchors"].as_object().unwrap().len(),2);
+  assert_eq!(beast["runtime_bound"].as_bool(),Some(false));
   // Other families are admitted only through the exact source route validator.
   for (id,key) in aliases{
    let item=&items[id];let spec=&shop_entry_specs()[key];
