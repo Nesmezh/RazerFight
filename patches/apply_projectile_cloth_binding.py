@@ -50,7 +50,7 @@ for key,graph in sorted(graphs.items()):
         raise RuntimeError("cloth edge endpoints disagree")
     model=audits[key]
     models.append("("+lit(key)+",crate::original_training_models::SourceModel{name:"+lit(model["model"])+",sha256:"+lit(model["source_sha256"])+",nodes:"+elements((n,nodes[n]) for n in order)+",edges:"+elements(edges)+",figures:&[]})")
-s += "\\nstatic PROJECTILE_CLOTH_MODELS:&[(&str,crate::original_training_models::SourceModel)]=&[\\n"+",\\n".join(models)+"\\n];\\n"
+s += "\nstatic PROJECTILE_CLOTH_MODELS:&[(&str,crate::original_training_models::SourceModel)]=&[\n"+",\n".join(models)+"\n];\n"
 
 s += r'''
 // The topology belongs to the individual Shot, not to the render clock.
