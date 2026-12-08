@@ -556,8 +556,44 @@ jobs:
                       if declaration.strip() == "}":
                           break
                   break
+          literals_by_pc = {row["pc"]: row for row in constructor["literals"]}
+          item_type_matches = []
+          for row in slot_writes:
+              pc = row["instruction"].split(":", 1)[0] + ":"
+              position = next(i for i, line in enumerate(assembly) if line.startswith(pc))
+              compares = [i for i in range(max(0, position-16), position)
+                          if ": bl #0x2d0d580" in assembly[i]]
+              if not compares:
+                  continue
+              compare = compares[-1]
+              context = assembly[max(0, compare-10):position+2]
+              constants = [literals_by_pc[line.split(":", 1)[0]] for line in context
+                           if line.split(":", 1)[0] in literals_by_pc]
+              item_type_matches.append({
+                  "store": row["instruction"], "compare": assembly[compare],
+                  "literals": constants, "context": context,
+              })
+
+          def field_declarations(class_name, offsets):
+              for i, line in enumerate(dump):
+                  if re.search(rf"\bclass\s+{class_name}\b", line):
+                      break
+              else:
+                  return []
+              result = []
+              for line in dump[i+1:i+360]:
+                  if line.strip() in {"// Methods", "}"}:
+                      break
+                  field = re.search(r";\s*//\s*0x([0-9a-fA-F]+)\s*$", line)
+                  if field and int(field[1], 16) in offsets:
+                      result.append(line.strip())
+              return result
+
           report = {
               "constructor": constructor["metadata"], "entry": assembly[:48],
+              "item_type_matches": item_type_matches,
+              "item_fields": field_declarations("GAIOKEPOMOD", {0x18, 0x28, 0x30}),
+              "container_fields": field_declarations("ModelContainer", {0x50, 0x70}),
               "slot_writes": slot_writes, "branch_points": branch_points,
               "builder_handoff": handoff, "typed_calls": typed_calls, "upstream": upstream,
               "enum": enum, "runtime_slot_values_observed": False,
@@ -572,9 +608,10 @@ jobs:
               ("Fitting child constructor builder handoff", handoff),
               ("Fitting child constructor typed calls", typed_calls[:24]),
           ]
-          records += [("Fitting child equipment slot write", row)
-                      for row in slot_writes if re.search(r"#0x(?:b8|c0|c8|d0|d8|e0|e8)\]", row["instruction"])][:3]
-          records += [("Fitting child constructor caller", row) for row in upstream[:3]]
+          records += [("Fitting child model field types", {
+              "item": report["item_fields"], "container": report["container_fields"],
+          })]
+          records += [("Fitting item type and destination slot", row) for row in item_type_matches[:5]]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write("### Fitting child model slot assignments\n\n```json\n")
               json.dump(report, summary, indent=2)
