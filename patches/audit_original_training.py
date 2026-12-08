@@ -275,6 +275,20 @@ def projectile_geometry(z,md,out):
         if not all(math.isfinite(x) for x in xyz):
             raise ValueError("nonfinite original wind seed")
         seed_nodes.append({"name":node["tag"],"authored_xyz":xyz,"attributes":a})
+    # Audit 289: the source of physical-node A9 is the XML Shock attribute.
+    # Preserve exact raw attributes from both models, including absence and
+    # node type. MacroNode attributes alone do not prove a live physical node.
+    flag_rows=[]
+    for model_name,(digest,_) in wind_expected.items():
+        variant=next(v for v in found_models[model_name] if v["xml_sha256"]==digest)
+        for node in variant["nodes"]:
+            a=node["attributes"]
+            flag_rows.append({"model":model_name,"xml_sha256":digest,
+                "name":node["tag"],"type":a.get("Type"),
+                "attributes":a,
+                "shock_attribute":a.get("Shock"),"cloth_attribute":a.get("Cloth")})
+    (out/"original_wind_a9_xml_flags.json").write_text(json.dumps(flag_rows,indent=2),encoding="utf-8")
+    print("DOJO_WIND_A9_XML_FLAGS",json.dumps(flag_rows,ensure_ascii=True),flush=True)
     seed_report={"source_sha256":seed_digest,"nodes":seed_nodes,
                  "cloth_nodes":[n["name"] for n in seed_nodes if n["attributes"].get("Cloth")=="1"],
                  "world_seed_verified":False}
@@ -697,6 +711,60 @@ def audit_a9_indirect_dispatch(n, dump, out):
         "limitations":["Receiver identity and argument provenance must be verified.",
                        "This scan does not cover computed offsets or wider stores."]},
         ensure_ascii=True),flush=True)
+    # Audit 289 identified the XML write, not a dynamic setter invocation.
+    # Require the original instructions and literal to agree before recording
+    # the source mapping. Inspect the separate attached-model loader as well.
+    parser=n.region(0x31fde38,"physical node XML parser",2108)
+    expected={
+        "0x31fe214: mov x21, x0",
+        "0x31fe218: bl #0x3320af0",
+        "0x31fe4f0: bl #0x38b7e4c",
+        "0x31fe4f4: mov w1, wzr",
+        "0x31fe4fc: bl #0x3035420",
+        "0x31fe500: and w8, w0, #1",
+        "0x31fe504: strb w8, [x21, #0xa9]",
+    }
+    if not expected.issubset(set(parser["assembly"])) or not any(
+        x["pc"]=="0x31fe4e0" and x["literal"]=="Shock" for x in parser["literals"]):
+        raise ValueError("A9 XML source instructions or Shock literal changed")
+    report["xml_a9_source"]={"attribute":"Shock","default":False,
+        "parser":"0x31fde38","store":"0x31fe504","receiver":"ILLIPBFOIJK",
+        "source_verified":True,"live_attached_model_verified":False}
+    print("DOJO_A9_XML_SOURCE",json.dumps(report["xml_a9_source"]),flush=True)
+    relevant={0x35499c0,0x3035420,0x3320508}
+    # Include physical-node getters that read A9, and their callers. A
+    # consumer's condition is not established by a byte-offset match alone.
+    for a in starts:
+        if not any(m["class"]=="ILLIPBFOIJK" for m in index[a]):continue
+        i=bisect.bisect_right(starts,a)
+        if i==len(starts) or not 4<=starts[i]-a<=16384:continue
+        try:
+            region=n.region(a,"physical node A9 consumer",starts[i]-a)
+        except ValueError:
+            continue
+        if any(re.search(r"\\b(?:ldrb|ldurb)\\s+.*\\[[^\\]]+, #0xa9\\]",line) for line in region["assembly"]):
+            relevant.add(a)
+    for a in sorted(relevant):
+        i=bisect.bisect_right(starts,a)
+        if i==len(starts) or a not in index:continue
+        size=min(starts[i]-a,16384)
+        if size<4:continue
+        region=n.region(a,"A9 producer or consumer",size)
+        region["metadata"]=index[a]
+        print("DOJO_A9_MODEL_PATH",json.dumps(region,ensure_ascii=True),flush=True)
+    for hit in n.callers(relevant):
+        pc=int(hit["pc"],16)
+        i=bisect.bisect_right(starts,pc)-1
+        if i<0 or i+1>=len(starts):continue
+        begin=max(starts[i],pc-64)
+        end=min(starts[i+1],pc+40)
+        try:
+            context=[f"{op.address:#x}: {op.mnemonic} {op.op_str}"
+                     for op in cs.disasm(n.read(begin,end-begin,True),begin)]
+        except ValueError:
+            context=[]
+        print("DOJO_A9_MODEL_CALLER",json.dumps({**hit,"metadata":index[starts[i]],
+            "context":context},ensure_ascii=True),flush=True)
     report["setter"]=n.region(target,"exact A9 setter",12)
     report["setter_metadata"]=index[target]
     report["direct_calls"]=n.callers({target})
