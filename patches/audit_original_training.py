@@ -431,6 +431,31 @@ def audit_wind_controller_order(n, dump, out):
         0x34806ec:("original absolute pose consumer",0x238,"118eca9869d722da77f2c12989af655f1243a442f246e6232023a30fc19e4615"),
         0x32b8228:("original macro update pass",0xac,"8fcfd62e05af7419e278a28603e9309d2c558bc80dfb03e5810c0f4530c0af6b"),
     }
+    # Pin the named alignment and macro-list entry points independently of
+    # the breadth-first traversal cap. Hashes originate in the original APK
+    # audit, not the XML ordering or the mesh fit.
+    roots.update({
+        0x347d720:("Align and named-node delta producer",0x668,"fb3e50bed30b36a1132c74576cd8c4af7f90cce4ab17c163f9105265b3d42e6a"),
+        0x347dd88:("named alignment adjacent follow-up A",0x140,"ba7a14afd3377c15d8c5bccdbf70526b192d4962b8668e1d7c00220ebb22f913"),
+        0x347dec8:("named alignment adjacent follow-up B",0x64,"75b624a413279b7b4b7d20ee56599818ce9e650efc8f89f74e523d7fe7bb5b7a"),
+        0x3320724:("macro candidate A",0x7c,"246b45c6ec1beda295e906e5e0a8b5288bd8fc9c531f6245a991356f04f6e983"),
+        0x3326234:("macro candidate B",0x108,"168df31833684c8e6b633bd48989c57a4607ac483c8f2e8ff9df14fd90402e51"),
+        0x33264a0:("macro candidate C",0x120,"7d2f486a2cac7c3593484834f78c6f446540438a7078d7e2293f2cd9bb49b6a6"),
+        0x32b6434:("ordered node list getter",0x1c,"39dbaa7a2463c3b0f1edd00dd3a1df26d3e0676707ed5727f29d04815c27d414"),
+        0x31fd150:("model finalization candidate",0x1fc,"7ec265a861910c27f101ed22d374ca6ace7965d9bb825df434f2a1fcf8d0b567"),
+        0x31fde38:("model list construction candidate",0x83c,"d8d05cfdb45f528c98796c94181288da750ed0899e05b0ff0bda8156541d271a"),
+        0x347cda0:("controller ordered model assignment",0x174,"24ad565a09e416f0389d9446afc3fc37a26c57c96d82df8922b0395b596e3dc6"),
+    })
+    # Emit bounded hash-locked disassembly directly in logs, independently
+    # of the generic report cap. Do not equate call sites with proven order.
+    focused=(0x347d720,0x347dd88,0x347dec8,0x3320724,0x3326234,0x33264a0,
+             0x32b6434,0x31fd150,0x31fde38,0x347cda0,0x34806ec,0x32b8228)
+    for address in focused:
+        label,size,digest=roots[address]
+        region=n.region(address,label,size,digest)
+        for edge in region["calls"]:
+            edge["metadata"]=index.get(int(edge["target"],16),[])
+        print("RF_WIND_FOCUSED_REGION",json.dumps(region,ensure_ascii=True,separators=(",",":")),flush=True)
     # Keep direct caller locations with metadata, but never treat a caller
     # or a literal alone as proof of the serialized node order.
     calls=n.callers(set(roots))
@@ -474,7 +499,7 @@ def audit_wind_controller_order(n, dump, out):
         raise ValueError("missing original wind controller evidence")
     report={"native_sha256":sha(n.elf),"roots":{hex(a):v[0] for a,v in roots.items()},
         "direct_callers":calls,"regions":regions,"truncated":bool(pending),
-        "native_order_verified":False,
+        "native_order_verified":False,"delta_consumer_verified":False,
         "limitations":["Static call graph and candidate regions only; no runtime node names or permutation established."]}
     dest=out/"original_wind_controller_order.json"
     dest.write_text(json.dumps(report,ensure_ascii=True,indent=2),encoding="utf-8")
