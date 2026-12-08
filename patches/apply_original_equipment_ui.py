@@ -282,6 +282,8 @@ def import_shop_entries():
     # Ordinary blaster has its own explicit TryOn parent. The red variant
     # is not admitted under a different subtype's lock.
     entries["trial:ranged:Blaster"]=("ShopRangedTryOnBlaster","ranged_blaster_player")
+    entries["trial:ranged:Kunai"]=("ShopRangedTryOnKunaiPlayer","ranged_light_player")
+    entries["trial:ranged:Needles"]=("ShopRangedTryOnNeedlesPlayer","ranged_light_player")
     pending_clips={Path(m.get("FileName","")).stem.lower() for rows in pending_moves.values() for m in rows}
     wanted|=pending_clips-{""}
     sources={}
@@ -688,6 +690,66 @@ def import_shop_entries():
             # Explicit, finite child start stages with authored parent Animation
             # alignment. No guessed projectile velocity or combat damage.
             key=action.get("Name","")
+            if family in ("trial:ranged:Kunai","trial:ranged:Needles"):
+                routes={"":("RangedKunaiWeapon","KunaiFly"),
+                        "NeedleUp":("RangedNeedlesWeaponUp","NeedlesFlyUp"),
+                        "NeedleMiddle":("RangedNeedlesWeaponMiddle","NeedlesFlyMiddle"),
+                        "NeedleDown":("RangedNeedlesWeaponDown","NeedlesFlyDown")}
+                if key not in routes or (family.endswith(":Kunai")!=(key=="")):continue
+                child_name,fly_name=routes[key]
+                required=[{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]
+                options=pending_moves.get(child_name,[]);flight=flight_bank.get(fly_name)
+                if len(options)!=1 or not flight or flight["previous"]!=child_name or [i.attrib for i in action.findall("Item")]!=required:continue
+                m=options[0];track=Path(m.get("FileName","")).stem.lower();raw=pending_tracks.get(track)
+                if not raw or raw["nodes"]!=4 or m.get("MidFrames")!="2" or m.find("./Events/Birth") is None:continue
+                if not any(n.get("Player")=="Parent" and n.get("Name")==move for n in m.findall(".//Conditions//CurrentAnimation")):continue
+                names=[n.get("Value") for n in m.findall(".//Conditions//Name")]
+                if names!=([key] if key else []):continue
+                if not any(n.attrib=={"Type":"Skeleton","SubType":"SkeletonMissile"} for n in m.findall("./Locks//Item")):continue
+                a=m.find("Align");p=m.find("./Align/Pivot");q=m.find("./Align/Position")
+                if a is None or a.attrib!={"Axis":"X|Z","ShiftModelNode":"Ranged-Node2_1"} or p is None or q is None or p.attrib!={"Object":"Animation"} or q.attrib!={"Player":"Parent","Object":"Animation"}:continue
+                start=int(m.get("FirstFrame","1"));last=int(m.get("EndFrame","0")) or raw["frames"]
+                if not 0<start<=last<=raw["frames"] or flight["shift_model_node"] is not None:continue
+                anchor=flight["anchor"];rot=m.find("Rotation");angle=0.
+                if rot is not None:
+                    rp=rot.find("Position")
+                    if rp is None or rp.attrib!={"Player":"Me","Object":"Nodes","Part":"Ranged-Node2_1"}:continue
+                    angle=float(rot.get("Angle"))
+                def rotated_xy(p,origin,degrees):
+                    rad=math.radians(degrees);c=math.cos(rad);s=math.sin(rad)
+                    x=p[0]-origin[0];y=p[1]-origin[1]
+                    return [origin[0]+x*c-y*s,origin[1]+x*s+y*c]
+                # Project the original start clip on the preview clock at 60 Hz.
+                # This is a visual approximation of the native named-node seed,
+                # not a replacement for the live combat ShiftModelNode evaluator.
+                points=[]
+                start_poses=raw["points"][start-1:last]
+                for tick in range(len(start_poses)*2):
+                    i=tick//2;j=min(i+1,len(start_poses)-1);alpha=(tick%2)/2
+                    pose=[[a+(b-a)*alpha for a,b in zip(p,q)] for p,q in zip(start_poses[i],start_poses[j])]
+                    parent_i=min(first-1+birth+i,len(root_x)-1)
+                    next_i=min(parent_i+1,len(root_x)-1)
+                    root=root_x[parent_i]+(root_x[next_i]-root_x[parent_i])*alpha
+                    points.append([[x-root,y] for x,y in (rotated_xy(p,pose[anchor],angle) for p in pose)])
+                flight_start=len(points);origin=points[-1][anchor]
+                cycle=flight["points"];mid=flight["mid_frames"];base=cycle[0][anchor]
+                # The preview is finite and stops drawing at the actual viewport
+                # edge; the 120-tick cap is a safety bound, not a source hit.
+                for tick in range(min(120,len(cycle)*mid)):
+                    i=tick//mid;j=min(i+1,len(cycle)-1);alpha=(tick%mid)/mid
+                    pose=[[a+(b-a)*alpha for a,b in zip(p,q)] for p,q in zip(cycle[i],cycle[j])]
+                    row=[]
+                    for p in pose:
+                        x,y=rotated_xy(p,base,flight["angle"])
+                        row.append([origin[0]+x-base[0]+flight["velocity"][0]*.5*tick,
+                                    origin[1]+y-base[1]+flight["velocity"][1]*.5*tick+flight["shift_y"]])
+                    points.append(row)
+                children.append({"model":"CopyParentRanged","birth":birth,"points":points,
+                    "source_move":child_name,"source_clip":track,"sample_mid_frames":1,
+                    "stages":[{"move":child_name,"clip":track,"first":start,"end":last},
+                              {"move":fly_name,"clip":flight["clip"],"first":flight["first"],"end":flight["end"],"mid_frames":mid}],
+                    "flight_start":flight_start,"visuals":[]})
+                continue
             if family=="trial:ranged:Blaster" and key in ("Blaster","BlasterEffect"):
                 # The fitting room is a pose renderer, not a physical child
                 # actor. Its named model node is taken from the authored
@@ -959,6 +1021,17 @@ def import_shop_entries():
             if row["subtype"]!="Blaster":continue
             spec=copy.deepcopy(blaster_trial)
             spec["children"][0]["model"]=row["model"]
+            key="trial:ranged:item:"+item_id
+            specs[key]=spec;trial_aliases[item_id]=key
+    for subtype,expected_children in (
+            ("Kunai",["RangedKunaiWeapon"]),
+            ("Needles",["RangedNeedlesWeaponUp","RangedNeedlesWeaponMiddle","RangedNeedlesWeaponDown"])):
+        template=specs.pop("trial:ranged:"+subtype,None)
+        if not template or [c["source_move"] for c in template["children"]]!=expected_children:continue
+        for item_id,row in sorted(pending_model_items.items()):
+            if row["subtype"]!=subtype:continue
+            spec=copy.deepcopy(template)
+            for c in spec["children"]:c["model"]=row["model"]
             key="trial:ranged:item:"+item_id
             specs[key]=spec;trial_aliases[item_id]=key
     save("assets/data/shop_ranged_trial_items.json",trial_aliases)
@@ -2000,7 +2073,7 @@ fn shop_child_fps(child:&ShopChild,parent_fps:f32)->f32{
  child.sample_mid_frames.filter(|n|*n>0).map(|n|60./n as f32).unwrap_or(parent_fps)
 }
 fn shop_child_time(child:&ShopChild,seconds:f32,parent_fps:f32)->f32{
- (seconds-child.birth as f32/parent_fps)*shop_child_fps(child,parent_fps)
+ (seconds*parent_fps-child.birth as f32)*(shop_child_fps(child,parent_fps)/parent_fps)
 }
 fn shop_child_frame(child:&ShopChild,seconds:f32,fps:f32)->Option<Frame>{
  let t=shop_child_time(child,seconds,fps);
@@ -2417,6 +2490,24 @@ preview_source+=r'''
    let v=&c.visuals[0];assert_eq!(v.sequence,seq);assert_eq!(v.birth,28);
    assert_eq!(v.shift,shift);assert_eq!(v.scale,scale);assert_eq!(v.rate,rate);
    assert!(!v.follow&&!v.looped);
+  }
+ }
+ #[test]fn kunai_and_needles_try_on_keep_all_named_children_and_flight(){
+  let aliases=shop_ranged_trial_items();
+  assert!(!aliases.contains_key("RANGED_KUNAI_OF_WIND"));
+  for (id,count,birth) in [("RANGED_KUNAI",1,3),("RANGED_NEEDLE",3,5)]{
+   let spec=&shop_entry_specs()[&aliases[id]];
+   assert!(spec.try_on_end);
+   assert_eq!(spec.children.len(),count);
+   for c in &spec.children{
+    assert_eq!(c.birth,birth);assert_eq!(c.sample_mid_frames,Some(1));
+    assert!(shop_child_models().contains_key(&c.model));
+    let start=c.flight_start.unwrap();
+    assert!(start>0&&start+1<c.points.len());
+    assert!(c.points[start+1][1][0]>c.points[start][1][0]);
+    assert!(shop_child_frame(c,(birth as f32-0.1)/30.,30.).is_none());
+    assert!(shop_child_frame(c,birth as f32/30.+0.001,30.).is_some());
+   }
   }
  }
  #[test]fn ordinary_blaster_try_on_uses_two_distinct_authored_children(){
