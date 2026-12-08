@@ -382,7 +382,7 @@ def import_shop_entries():
                 pts=list(struct.iter_unpack("<fff",b[offset:offset+n*12]));offset+=n*12
                 assert all(math.isfinite(v) and abs(v)<100000 for p in pts for v in p)
                 poses.append(pts);flags.append(flag)
-            assert offset==len(b) or b[offset:]==b"\\x01"
+            assert offset==len(b) or b[offset:]==b"\x01"
             assert len({len(p) for p in poses})==1
             pending_tracks[k]={"points":poses,"flags":flags,"sha256":sha(b),"bundle":bundle,
                                "frames":count,"nodes":len(poses[0])}
@@ -408,7 +408,8 @@ def import_shop_entries():
     report["shop_ranged_pending_sources"]={"tracks":len(pending_tracks),"missing":pending_failures,"routes":len(pending_routes)}
     print("RF_SHOP_RANGED_PENDING",json.dumps(pending_summary,ensure_ascii=True))
     # Geometry is imported from the original child XML, not a held weapon.
-    child_models={};missile_nodes={};ranged_items={};ranged_rejected={}
+    child_models={};missile_nodes={};ranged_items={};ranged_rejected={};pending_model_items={};pending_model_rejected={}
+    pending_model_types={"Kunai","KunaiOfWind","Needles","CircularSaw","Blaster","BlasterRed"}
     sys.path.insert(0,str(R/"tools"))
     try:
         from import_equipment import geometry as convert_geometry
@@ -432,7 +433,8 @@ def import_shop_entries():
         for item_id,item in sorted(load("assets/equipment/items.json").items()):
             if item.get("kind")!="Ranged":continue
             group=next((k for k,g in ranged_groups.items() if item.get("subtype") in g["subtypes"]),None)
-            if group is None or item_id=="RANGED_SUPER_AXES":continue
+            pending=item.get("subtype") in pending_model_types
+            if (group is None and not pending) or item_id=="RANGED_SUPER_AXES":continue
             name=item.get("model","")
             model_key="ShopRanged:"+name
             try:
@@ -447,10 +449,17 @@ def import_shop_entries():
                     if not g or g["total"]!=item["total_figures"] or len(g["triangles"])+len(g["capsules"])!=g["total"] or not g["total"]:raise ValueError("incomplete original missile geometry")
                     if any(j>=4 for vertex in g["vertices"] for j,w in vertex):raise ValueError("non-missile vertex channel")
                     child_models[model_key]=g
-                ranged_items[item_id]={"group":group,"model":model_key,"subtype":item.get("subtype")}
+                if group is not None:ranged_items[item_id]={"group":group,"model":model_key,"subtype":item.get("subtype")}
+                if pending:pending_model_items[item_id]={"model":model_key,"subtype":item.get("subtype"),"source":name,"figures":child_models[model_key]["total"]}
             except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError,AssertionError) as e:
-                ranged_rejected[item_id]=str(e)
+                if group is not None:ranged_rejected[item_id]=str(e)
+                if pending:pending_model_rejected[item_id]=str(e)
     finally:sys.path.pop(0)
+    # Retain exact selected-item meshes for the pending named child routes.
+    # A model import alone is not evidence that ShiftModelNode is solved.
+    save("assets/data/shop_ranged_pending_models.json",pending_model_items)
+    report["shop_ranged_pending_models"]={"bound_geometry":pending_model_items,"rejected":pending_model_rejected}
+    print("RF_SHOP_RANGED_PENDING_MODELS",json.dumps(report["shop_ranged_pending_models"],ensure_ascii=True))
     if mine_asset:child_models["ShopRangedMineWeapon"]=mine_asset["geometry"]
     save("assets/data/shop_child_geometry.json",child_models)
     save("assets/data/shop_child_tracks.json",child_tracks)
@@ -1847,15 +1856,23 @@ preview_source+=r'''
 # Child-model playback in the same preview mesh, with no Fight actors.
 preview_source=replace(preview_source,'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>}', 'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>,children:Vec<ShopChild>,shakes:Vec<ShopShake>}')
 preview_source=replace(preview_source,'fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){',r'''
-#[derive(Deserialize)]struct ShopChild{model:String,birth:usize,points:Vec<[[f32;2];4]>,flight_start:Option<usize>,visuals:Vec<ShopChildVisual>,#[serde(default)]collision_only:bool}
+#[derive(Deserialize)]struct ShopChild{model:String,birth:usize,points:Vec<[[f32;2];4]>,flight_start:Option<usize>,visuals:Vec<ShopChildVisual>,#[serde(default)]collision_only:bool,#[serde(default)]sample_mid_frames:Option<u32>}
 #[derive(Deserialize)]struct ShopChildVisual{sequence:String,birth:usize,root:usize,shift:[f32;2],scale:[f32;2],rate:f32,looped:bool,follow:bool,background:bool}
 #[derive(Deserialize)]struct ShopShake{birth:usize,duration:u32,amplitude:[f32;2],frequency:[f32;2]}
 fn shop_child_models()->&'static BTreeMap<String,equipment::Geometry>{
  static DB:OnceLock<BTreeMap<String,equipment::Geometry>>=OnceLock::new();
  DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_child_geometry.json")).expect("original child geometry"))
 }
+// Birth is on the parent's authored clock; poses and child VFX use
+// their own source MidFrames at the fixed 60 Hz simulation rate.
+fn shop_child_fps(child:&ShopChild,parent_fps:f32)->f32{
+ child.sample_mid_frames.filter(|n|*n>0).map(|n|60./n as f32).unwrap_or(parent_fps)
+}
+fn shop_child_time(child:&ShopChild,seconds:f32,parent_fps:f32)->f32{
+ (seconds-child.birth as f32/parent_fps)*shop_child_fps(child,parent_fps)
+}
 fn shop_child_frame(child:&ShopChild,seconds:f32,fps:f32)->Option<Frame>{
- let t=seconds*fps-child.birth as f32;
+ let t=shop_child_time(child,seconds,fps);
  if !t.is_finite()||t<0.||t>=child.points.len() as f32{return None;}
  let i=t.floor() as usize;let j=(i+1).min(child.points.len()-1);
  let points=std::array::from_fn::<_,4,_>(|k|{
@@ -1880,13 +1897,14 @@ fn shop_child_visual_interval(v:&ShopChildVisual,visible:usize,fps:f32)->Option<
 fn shop_child_draws(server:&AssetServer,spec:&ShopEntrySpec,elapsed:f32,fps:f32,fit:&Transform,visibility_fit:&Transform)->Vec<(Sprite,Transform)>{
  let mut out=Vec::new();
  for child in &spec.children{
-  let t=elapsed*fps-child.birth as f32;
+  let child_fps=shop_child_fps(child,fps);
+  let t=shop_child_time(child,elapsed,fps);
   if !t.is_finite()||t<0.{continue;}
   let visible_frames=shop_child_visible_frames(child,visibility_fit);
   let frame=if t<visible_frames as f32{shop_child_frame(child,elapsed,fps)}else{None};
-  let seconds=t/fps;
+  let seconds=t/child_fps;
   for v in &child.visuals{
-   let Some((begin,end))=shop_child_visual_interval(v,visible_frames,fps)else{continue;};
+   let Some((begin,end))=shop_child_visual_interval(v,visible_frames,child_fps)else{continue;};
    if seconds<begin||seconds>=end{continue;}
    let age=seconds-begin;
    let root=if v.follow{frame.as_ref().and_then(|f|f.points.get(v.root)).copied()}else{child.points.get(v.birth).and_then(|p|p.get(v.root)).copied()};
@@ -1904,7 +1922,7 @@ fn shop_has_authored_mine(spec:Option<&ShopEntrySpec>)->bool{
 }
 fn shop_child_geometry(spec:&ShopEntrySpec,elapsed:f32,fps:f32,fit:&Transform,verts:&mut Vec<[f32;3]>){
  for child in &spec.children{
-  if elapsed*fps>= (child.birth+shop_child_visible_frames(child,fit)) as f32{continue;}
+  if shop_child_time(child,elapsed,fps)>=shop_child_visible_frames(child,fit) as f32{continue;}
   if let (Some(model),Some(frame))=(shop_child_models().get(&child.model),shop_child_frame(child,elapsed,fps)){
    model.append(&frame,verts);
   }
@@ -1931,8 +1949,9 @@ preview_source=replace(preview_source,'spec.effects.iter().map(|e|shop_effect_in
  let effect_end=spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max);
  let child_end=spec.children.iter().map(|c|{
   let visible=fit.map(|f|shop_child_visible_frames(c,f)).unwrap_or(c.points.len());
-  let end=(c.birth+visible) as f32/clip.fps;
-  c.visuals.iter().filter_map(|v|shop_child_visual_interval(v,visible,clip.fps))
+  let child_fps=shop_child_fps(c,clip.fps);
+  let end=c.birth as f32/clip.fps+visible as f32/child_fps;
+  c.visuals.iter().filter_map(|v|shop_child_visual_interval(v,visible,child_fps))
    .map(|(_,stop)|c.birth as f32/clip.fps+stop)
    .filter(|t|t.is_finite()).fold(end,f32::max)
  }).fold(effect_end,f32::max);
@@ -1948,15 +1967,37 @@ preview_source+=r'''
 #[cfg(test)]mod shop_child_tests{
  use super::*;
  #[test]fn preview_flight_exits_at_actual_viewport_edge(){
-  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[200.,0.];4],[[300.,0.];4]],flight_start:Some(1),visuals:vec![],collision_only:false};
+  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[200.,0.];4],[[300.,0.];4]],flight_start:Some(1),visuals:vec![],collision_only:false,sample_mid_frames:None};
   assert_eq!(shop_child_visible_frames(&c,&Transform::default()),2);
   assert_eq!(shop_child_visible_frames(&c,&Transform::from_scale(Vec3::splat(2.))),1);
  }
  #[test]fn four_channel_child_interpolation_and_lifetime(){
-  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false};
+  let c=ShopChild{model:String::new(),birth:2,points:vec![[[0.,0.];4],[[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:None};
   assert!(shop_child_frame(&c,0.,30.).is_none());
   assert_eq!(shop_child_frame(&c,2.5/30.,30.).unwrap().points,vec![[2.,0.];4]);
   assert!(shop_child_frame(&c,4.1/30.,30.).is_none());
+ }
+ #[test]fn child_midframes_uses_independent_source_clock(){
+  let c=ShopChild{model:String::new(),birth:3,points:vec![[[0.,0.];4],[[4.,0.];4]],flight_start:None,visuals:vec![],collision_only:false,sample_mid_frames:Some(3)};
+  assert_eq!(shop_child_fps(&c,30.),20.);
+  assert!(shop_child_frame(&c,0.09,30.).is_none());
+  let x=shop_child_frame(&c,0.125,30.).unwrap().points[0][0];
+  assert!((x-2.).abs()<0.0001);
+  assert!(shop_child_frame(&c,0.199,30.).is_some());
+  assert!(shop_child_frame(&c,0.201,30.).is_none());
+ }
+ #[test]fn pending_ranged_models_use_real_selected_geometry(){
+  let rows:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_pending_models.json")).unwrap();
+  let items:serde_json::Value=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();
+  for (id,row) in rows.as_object().unwrap(){
+   let name=row["model"].as_str().unwrap();
+   assert_eq!(name,format!("ShopRanged:{}",items[id]["model"].as_str().unwrap()));
+   assert_eq!(row["figures"],items[id]["total_figures"]);
+   let model=&shop_child_models()[name];
+   let f=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:vec![[0.,0.],[10.,0.],[10.,10.],[0.,10.]]};
+   let mut verts=Vec::new();model.append(&f,&mut verts);
+   assert!(!verts.is_empty()&&verts.iter().flatten().all(|v|v.is_finite()),"{id}");
+  }
  }
  #[test]fn child_mesh_and_shake_source_are_finite(){
   let mut count=0;
@@ -2069,7 +2110,7 @@ preview_source+=r'''
    for child in &spec.children{
     assert!(!child.points.is_empty(),"{key}");
     for i in 0..child.points.len(){
-     let t=(child.birth as f32+i as f32+0.5)/clip.fps;
+     let t=child.birth as f32/clip.fps+(i as f32+0.5)/shop_child_fps(child,clip.fps);
      assert!(shop_child_frame(child,t,clip.fps).is_some(),"{key} child {i}");
     }
    }
