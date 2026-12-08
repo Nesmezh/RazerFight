@@ -255,6 +255,15 @@ def projectile_geometry(z,md,out):
     print("DOJO_PROJECTILE_GEOMETRY",json.dumps(summary,ensure_ascii=True),flush=True)
     print("DOJO_PROJECTILE_BUNDLES",json.dumps([r for r in bundle_inventory if r["matched"]],ensure_ascii=True),flush=True)
     print("DOJO_PROJECTILE_HASHES",json.dumps({"models":{k:sorted({v["xml_sha256"] for v in rows}) for k,rows in found_models.items()},"clips":{k:sorted({v["payload_sha256"] for v in rows}) for k,rows in found_clips.items()}},ensure_ascii=True),flush=True)
+    # Exact document order is source evidence, not runtime proof.
+    for model_name in ("mdl_skeleton_missile","mdl_ranged_kunai_of_wind"):
+        for variant in found_models.get(model_name,[]):
+            names=[{"name":node["tag"],"type":node["attributes"].get("Type")}
+                   for node in variant["nodes"]]
+            print("RF_WIND_XML_ORDER",json.dumps({"model":model_name,
+                "xml_sha256":variant["xml_sha256"],"entry":variant["entry"],
+                "path_id":variant["path_id"],"nodes":names,
+                "runtime_order_verified":False},separators=(",",":")),flush=True)
     for a in attacks:
         if a["move"] in {"FireballStart","MagicWaveStart","MassBombMiddle","RangedShurikenWeapon","RangedHeavyWeapon"}:
             print("DOJO_PROJECTILE_EDGE",json.dumps(a,ensure_ascii=True),flush=True)
@@ -424,7 +433,7 @@ def audit_wind_controller_order(n, dump, out):
         index[address].append({"class":owner,"signature":signature})
     starts=sorted(index)
     roots={
-        0x31fb7f8:("original model parser",None,None),
+        0x31fb7f8:("original edge attribute parser",0x86c,"990391255849da104cf71d8a94cefed3828e7ebd4f3b03a10648ccddd395f9ba"),
         0x33efdc0:("original absolute frame reader",0x2a8,"1006480830c734d3e8ea6341d8caa80458d387c91cb76082865892ddd8c5237e"),
         0x349b0bc:("original animation frame path A",0xf8,"d0eb52867a1a14d0e448cb577d0e90709bcb12afe737c63d0924cc11d4187628"),
         0x349b230:("original animation frame path B",0x160,"71d53c1f9e959f3d6ad53ef4d75a067ac0d62f404b69378f79993ac638236d65"),
@@ -445,11 +454,15 @@ def audit_wind_controller_order(n, dump, out):
         0x31fd150:("model finalization candidate",0x1fc,"7ec265a861910c27f101ed22d374ca6ace7965d9bb825df434f2a1fcf8d0b567"),
         0x31fde38:("model list construction candidate",0x83c,"d8d05cfdb45f528c98796c94181288da750ed0899e05b0ff0bda8156541d271a"),
         0x347cda0:("controller ordered model assignment",0x174,"24ad565a09e416f0389d9446afc3fc37a26c57c96d82df8922b0395b596e3dc6"),
+        0x2fa5f90:("XYZ subtraction",0xa0,"646404a30cec631e37c099e06b2585301d63d21ca22a44a2c2e9e3e4073733fc"),
+        0x2fa72a4:("XYZ copy constructor",0x44,"9b794c9d3cc9fd9954a6b7ff35c0d77fa0c0293d7d942d3ad98d2a8f16697c88"),
+        0x2fa6c98:("XYZ in-place addition",0x34,"d70e02beb0ce80a332d318de75adc99e5b423c8f56bea495f0b591b579ed7228"),
     })
     # Emit bounded hash-locked disassembly directly in logs, independently
     # of the generic report cap. Do not equate call sites with proven order.
     focused=(0x347d720,0x347dd88,0x347dec8,0x3320724,0x3326234,0x33264a0,
-             0x32b6434,0x31fd150,0x31fde38,0x347cda0,0x34806ec,0x32b8228)
+             0x32b6434,0x31fd150,0x31fde38,0x347cda0,0x34806ec,0x32b8228,
+             0x2fa5f90,0x2fa72a4,0x2fa6c98)
     focused_regions={}
     for address in focused:
         label,size,digest=roots[address]
@@ -462,7 +475,37 @@ def audit_wind_controller_order(n, dump, out):
     # This proves the static consumer and append mechanism, not the
     # runtime name permutation or the correctness of the rendered mesh.
     required={
+        0x2fa5f90:{
+            0x2fa5fa8:"mov x19, x1",
+            0x2fa5fac:"mov x20, x0",
+            0x2fa5fd8:"ldr d8, [x20, #0x10]",
+            0x2fa5fdc:"ldr d9, [x19, #0x10]",
+            0x2fa5fe0:"ldr s10, [x20, #0x18]",
+            0x2fa5fe8:"ldr s11, [x19, #0x18]",
+            0x2fa6000:"fsub v8.2s, v8.2s, v9.2s",
+            0x2fa6004:"fsub s9, s10, s11",
+            0x2fa600c:"str d8, [x19, #0x10]",
+            0x2fa6010:"str s9, [x19, #0x18]",
+        },
+        0x2fa72a4:{
+            0x2fa72c8:"ldr d0, [x20, #0x10]",
+            0x2fa72cc:"str d0, [x19, #0x10]",
+            0x2fa72d0:"ldr s0, [x20, #0x18]",
+            0x2fa72d4:"str s0, [x19, #0x18]",
+        },
+        0x2fa6c98:{
+            0x2fa6ca8:"fadd v0.2s, v0.2s, v1.2s",
+            0x2fa6cb8:"fadd s0, s0, s1",
+        },
         0x347d720:{
+            0x347db98:"bl #0x32b6354",
+            0x347dbac:"ldr w20, [x21, #0x54]",
+            0x347dbb0:"mov w1, #2",
+            0x347dbb8:"bl #0x349b1bc",
+            0x347dbd0:"mov w1, w20",
+            0x347dbd8:"bl #0x2663650",
+            0x347dbe4:"mov x22, x0",
+            0x347dc10:"mov x0, x22",
             0x347dbdc:"ldr x1, [x21, #0x38]",
             0x347dbe8:"bl #0x2fa5f90",
             0x347dc04:"mov x20, x0",
@@ -511,6 +554,9 @@ def audit_wind_controller_order(n, dump, out):
     static_contract={
         "instruction_count":sum(len(checks) for checks in required.values()),
         "delta_consumer_static_verified":True,
+        "delta_producer_static_verified":True,
+        "delta_formula":"sample_xyz - reference_field_xyz, independently for +0x38 and +0x40",
+        "sample_lookup":"named node +0x54 in frame selected by 0x349b1bc(mode=2)",
         "delta_pairs":[{"field":0x38,"delta_register":"x20","call":"0x347dca4"},
                        {"field":0x40,"delta_register":"x21","call":"0x347dcb8"}],
         "apply_method":"0x2fa6c98",
@@ -535,6 +581,24 @@ def audit_wind_controller_order(n, dump, out):
             call["candidate_owner_address"]=hex(addr)
             call["metadata"]=index[addr]
             if pc-addr<8192:caller_starts.add(addr)
+    # Resolve the caller of the actual node constructor, rather than the
+    # edge parser at 0x31fb7f8.
+    order_callers={}
+    for call in calls:
+        if int(call["target"],16)!=0x31fde38 or "candidate_owner_address" not in call:
+            continue
+        address=int(call["candidate_owner_address"],16)
+        if address in order_callers:continue
+        i=bisect.bisect_right(starts,address)
+        if i>=len(starts):continue
+        size=starts[i]-address
+        if not 4<=size<=16384 or size%4:continue
+        region=n.region(address,"native node-constructor caller",size)
+        region["metadata"]=index[address]
+        for edge in region["calls"]:
+            edge["metadata"]=index.get(int(edge["target"],16),[])
+        order_callers[address]=region
+        print("RF_WIND_ORDER_CALLER",json.dumps(region,separators=(",",":")),flush=True)
     pending=collections.deque((a,0) for a in roots)
     pending.extend((a,1) for a in sorted(caller_starts)[:48])
     seen=set()
@@ -568,6 +632,7 @@ def audit_wind_controller_order(n, dump, out):
         "direct_callers":calls,"regions":regions,"truncated":bool(pending),
         "native_order_verified":False,"delta_consumer_verified":False,
         "static_contract":static_contract,
+        "node_constructor_callers":list(order_callers.values()),
         "limitations":["Static call graph and candidate regions only; no runtime node names or permutation established."]}
     dest=out/"original_wind_controller_order.json"
     dest.write_text(json.dumps(report,ensure_ascii=True,indent=2),encoding="utf-8")
