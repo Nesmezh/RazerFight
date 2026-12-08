@@ -37,6 +37,45 @@ if p.is_file() and p.suffix.lower()==".apk":
  # GOT pointers to string literals recovered using the actual APK's script.json.
  for va,target in [(0x40c8bb8,0x4216560),(0x40c8bd8,0x4216568),(0x40ca338,0x42117b0),(0x40b4e70,0x4204b10),(0x40c3708,0x421be68),(0x40d3ad0,0x4213028)]:
   assert struct.unpack("<Q",read(va,8))[0]==target,hex(va)
+ # Read-only native evidence for the unresolved child model and ShiftModelNode.
+ # These are known, independently audited regions. Direct branches are
+ # decoded from the original ARM64 words, not reconstructed XML order.
+ wind_audit_regions=[
+  ("align_and_named_followup",0x347d720,0x668,"fb3e50bed30b36a1132c74576cd8c4af7f90cce4ab17c163f9105265b3d42e6a"),
+  ("align_followup_a",0x347dd88,0x140,"ba7a14afd3377c15d8c5bccdbf70526b192d4962b8668e1d7c00220ebb22f913"),
+  ("align_followup_b",0x347dec8,0x64,"75b624a413279b7b4b7d20ee56599818ce9e650efc8f89f74e523d7fe7bb5b7a"),
+  ("macro_a",0x3320724,0x7c,"246b45c6ec1beda295e906e5e0a8b5288bd8fc9c531f6245a991356f04f6e983"),
+  ("macro_b",0x3326234,0x108,"168df31833684c8e6b633bd48989c57a4607ac483c8f2e8ff9df14fd90402e51"),
+  ("macro_c",0x33264a0,0x120,"7d2f486a2cac7c3593484834f78c6f446540438a7078d7e2293f2cd9bb49b6a6"),
+  ("animation_raw_loader",0x33efdc0,0x2a8,"1006480830c734d3e8ea6341d8caa80458d387c91cb76082865892ddd8c5237e"),
+ ]
+ def native_branch(va,w):
+  if w & 0x7c000000 != 0x14000000:return None
+  imm=w & 0x03ffffff
+  if imm & 0x02000000:imm-=0x04000000
+  return {"at":hex(va),"kind":"BL" if w & 0x80000000 else "B","target":hex(va+4*imm)}
+ # Distinguish the raw machine evidence from its unproven semantics.
+ # Capture the complete bounded regions and their direct call destinations.
+ wind_native_evidence=[]
+ for label,va,size,expected in wind_audit_regions:
+  raw=read(va,size)
+  assert digest(raw)==expected,(label,hex(va))
+  words=[w[0] for w in struct.iter_unpack("<I",raw)]
+  calls=[hit for i,w in enumerate(words) if (hit:=native_branch(va+4*i,w))]
+  row={"region":label,"address":hex(va),"length":size,"sha256":expected,
+   "words":[f"{w:08x}" for w in words],"branches":calls}
+  wind_native_evidence.append(row)
+  print("RF_WIND_NATIVE_REGION",json.dumps(row,separators=(",",":")),flush=True)
+ # Capture short entry excerpts of unique direct call targets for follow-up
+ # analysis; do not infer function boundaries or assert a node ordering.
+ targets=sorted({int(c["target"],16) for row in wind_native_evidence for c in row["branches"] if c["kind"]=="BL"})
+ for target in targets:
+  try:raw=read(target,64)
+  except ValueError:continue
+  print("RF_WIND_NATIVE_CALLEE",json.dumps({"address":hex(target),"sha256":digest(raw),
+   "words":[f"{w[0]:08x}" for w in struct.iter_unpack("<I",raw)]},separators=(",",":")),flush=True)
+ print("RF_WIND_NATIVE_ORDER_STATUS",json.dumps({"native_regions":len(wind_native_evidence),
+  "direct_call_targets":len(targets),"runtime_order_verified":False,"delta_consumer_verified":False}),flush=True)
  direct=True
  del b
 moves=R/"source_data/config/animations/moves.xml"
@@ -59,6 +98,14 @@ wind_root=ET.parse(equipment_dir/"mdl_ranged_kunai_of_wind.xml").getroot()
 wind_names=missile_names+[n.tag for n in wind_root.find("Nodes") if n.get("Type")=="MacroNode"]
 assert len(missile_names)==4 and len(set(wind_names))==len(wind_names)==69
 model_rigs={"SkeletonMissile":missile_names,"mdl_ranged_kunai_of_wind":wind_names}
+# XML order is only a candidate for the native animation-channel order.
+# Keep the six uncertain strip channels visible in the diagnostic output.
+print("RF_WIND_XML_ORDER_CANDIDATE",json.dumps({
+ "physical":[{"index":i,"name":n} for i,n in enumerate(missile_names)],
+ "macro":[{"index":i+4,"name":n} for i,n in enumerate(wind_names[4:])],
+ "skeleton_sha256":digest((equipment_dir/"mdl_skeleton_missile.xml").read_bytes()),
+ "model_sha256":digest((equipment_dir/"mdl_ranged_kunai_of_wind.xml").read_bytes()),
+ "runtime_order_verified":False},separators=(",",":")),flush=True)
 objects={"Nodes":1,"Wall":2,"Animation":3,"Pivot":4}
 players={"Null":0,"Me":1,"Enemy":2,"Parent":3,"Child":4,"Both":5,"EnemyChild":6,"SuperParent":7}
 unknown_objects=collections.Counter();unknown_players=collections.Counter();unknown_nodes=collections.Counter();keys=collections.Counter();rows=[];by_move={}
