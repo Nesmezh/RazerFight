@@ -245,7 +245,7 @@ def phys(s):
  let row=crate::original_transition_xml::row(crate::original_transition_xml::direct_row(name,clip)?)?;
  let src=row.source.as_ref()?;let dst=row.target.as_ref()?;
  if src.object!=1||src.player!=1||dst.object!=4||dst.player!=1||
-    row.axes!=Some([true,false,true])||row.shift_model_index.is_some(){return None}
+    row.axes!=Some([true,false,true])||row.has_shift_model_node(){return None}
  for o in [row.shift_x.as_ref()?,row.shift_y.as_ref()?]{if o.key.is_some()||o.literal!=0.{return None}}
  let spec=crate::original_regular_transition::spec(name,clip)?;
  let clock=crate::original_ai_state::spec(name,clip)?;
