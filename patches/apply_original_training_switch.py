@@ -1023,6 +1023,23 @@ pub(crate) struct HomeNamedProjectileEntry{
  pub(crate) flag18:bool,
 }
 impl Shot{
+ /// Dispatch the original wind-kunai CreatePlayer action to this child.
+ /// The caller must pass the controller's actual authored frame, resolved
+ /// working range and XYZ state, never derive them from the shot's age.
+ pub(crate) fn dispatch_wind_create_player(&mut self,creator:&str,authored_frame:i32,
+  parent_ranged:&str,range:[usize;2],flag18:bool,mirror:bool,
+  parent_animation:Vec3,position38:Vec3,position40:Vec3)->bool{
+  if !matches!(creator,"RangedKunaiPlayer"|"ShopRangedTryOnKunaiPlayer")||
+   parent_ranged!="RANGED_KUNAI_OF_WIND"||self.ranged_id!=parent_ranged{return false;}
+  let Some((_,action))=source_projectile_create_action(creator,authored_frame)else{return false;};
+  if action.items.len()!=2{return false;}
+  let skeleton=&action.items[0];let weapon=&action.items[1];
+  if skeleton.len()!=2||skeleton.get("Type").map(String::as_str)!=Some("Skeleton")||
+   skeleton.get("Name").map(String::as_str)!=Some("SkeletonMissile")||
+   weapon.len()!=2||weapon.get("Type").map(String::as_str)!=Some("Weapon")||
+   weapon.get("CopyParentType").map(String::as_str)!=Some("Ranged"){return false;}
+  self.stage_wind_native_birth(range,flag18,mirror,parent_animation,position38,position40)
+ }
  /// Construct the named Birth working list from the verified original clip.
  /// The controller supplies range, flags and all three native XYZ positions;
  /// neither the sprite position nor the uncertain strip order is consulted.
@@ -1334,6 +1351,24 @@ mod home_bag_shot_clock_tests{
   assert!(!s.stage_wind_named_entry(frames,true,parent,Vec3::ZERO,Vec3::ZERO));
   assert_eq!(s.home_named_projectile_entry.as_ref().unwrap().seed.delta38,Vec3::new(10.,2.,33.));
   assert!(other.home_named_projectile_entry.is_none());
+ }
+ #[test]fn wind_create_player_dispatch_requires_source_frame_and_parent_item(){
+  let f=Fight::default();
+  let mut s=shot(0,&f.actors[0],100.,false,None);
+  s.ranged_id="RANGED_KUNAI_OF_WIND".into();s.facing=1.;s.age=0;
+  let parent=Vec3::new(10.,20.,30.);let p38=Vec3::X;let p40=Vec3::Y;
+  for creator in ["RangedKunaiPlayer","ShopRangedTryOnKunaiPlayer"]{
+   let mut child=s.clone();
+   assert!(!child.dispatch_wind_create_player(creator,3,"RANGED_KUNAI_OF_WIND",[5,6],true,false,parent,p38,p40));
+   assert!(!child.dispatch_wind_create_player(creator,4,"RANGED_KUNAI",[5,6],true,false,parent,p38,p40));
+   assert!(child.home_named_projectile_entry.is_none());
+   assert!(child.dispatch_wind_create_player(creator,4,"RANGED_KUNAI_OF_WIND",[5,6],true,false,parent,p38,p40));
+   assert_eq!(child.home_named_projectile_entry.as_ref().unwrap().seed.node,1);
+   assert!(!child.dispatch_wind_create_player(creator,4,"RANGED_KUNAI_OF_WIND",[5,6],true,false,parent,p38,p40));
+   assert!(child.home_native_interval.is_none());
+  }
+  assert!(!s.dispatch_wind_create_player("RangedShurikenPlayer",5,"RANGED_KUNAI_OF_WIND",[5,6],true,false,parent,p38,p40));
+  assert!(s.home_named_projectile_entry.is_none());
  }
  #[test]fn wind_native_birth_loads_exact_xyz_source_working_list(){
   let f=Fight::default();
