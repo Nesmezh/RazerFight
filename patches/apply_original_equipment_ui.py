@@ -289,6 +289,7 @@ def import_shop_entries():
     # is not admitted under a different subtype's lock.
     entries["trial:ranged:Blaster"]=("ShopRangedTryOnBlaster","ranged_blaster_player")
     entries["trial:ranged:Kunai"]=("ShopRangedTryOnKunaiPlayer","ranged_light_player")
+    entries["trial:ranged:KunaiOfWind"]=("ShopRangedTryOnKunaiPlayer","ranged_light_player")
     entries["trial:ranged:Needles"]=("ShopRangedTryOnNeedlesPlayer","ranged_light_player")
     entries["trial:ranged:CircularSaw"]=("ShopRangedTryOnCircularSawPlayer","ranged_circular_saw_player")
     pending_clips={Path(m.get("FileName","")).stem.lower() for rows in pending_moves.values() for m in rows}
@@ -693,8 +694,9 @@ def import_shop_entries():
         wind_map["rejected"]=str(e)
     # Candidate mesh only: preserve the animated macro weights. Never
     # substitute the ordinary four-node mesh for the deforming flight.
-    wind_map["deformable_geometry"]={"status":"mapping_unverified"}
-    if wind_map.get("source_channel_mapping"):
+    wind_map["deformable_geometry"]={"status":"source_unavailable"}
+    wind_geometry=None
+    if wind_model_path.is_file() and len(physical)==4 and len(macros)==65:
         sys.path.insert(0,str(R/"tools"))
         try:
             from import_equipment import geometry as convert_geometry
@@ -706,7 +708,7 @@ def import_shop_entries():
             source_model=ET.parse(wind_model_path).getroot()
             for node in source_model.findall("./Nodes/*"):
                 if node.get("Type")=="MacroNode":node_list.append(node)
-            if [n.tag for n in node_list]!=wind_map["source_channel_mapping"]["names"]:
+            if [n.tag for n in node_list]!=physical+wind_map["macro_nodes"]:
                 raise ValueError("combined geometry order mismatch")
             g=convert_geometry(wind_model_path.read_bytes(),base)
             if not g or not g["total"] or len(g["triangles"])+len(g["capsules"])!=g["total"]:
@@ -716,12 +718,19 @@ def import_shop_entries():
                 raise ValueError("invalid deformable geometry channel")
             if not any(j>=4 and abs(w)>1e-8 for j,w in weights):
                 raise ValueError("converter discarded animated macro channels")
+            if g["total"]!=79:raise ValueError("unexpected wind source figure count")
+            wind_geometry=g
             save("assets/data/shop_wind_kunai_deformable_geometry.json",g)
             wind_map["deformable_geometry"]={"status":"source_candidate","figures":g["total"],
                 "weighted_macro_channels":len({j for j,w in weights if j>=4 and abs(w)>1e-8})}
         except (OSError,ValueError,TypeError,KeyError,IndexError,AttributeError,AssertionError) as e:
             wind_map["deformable_geometry"]={"status":"rejected","reason":str(e)}
         finally:sys.path.pop(0)
+    # Keep the ordinary idle geometry separate from the animated mesh.
+    wind_mesh_key="ShopRangedWindDeformable"
+    if wind_geometry is not None and wind_map.get("source_channel_mapping"):
+        child_models[wind_mesh_key]=wind_geometry
+        save("assets/data/shop_child_geometry.json",child_models)
     # Preserve the exact source XML for the named-node seed evaluator.
     wind_map["flight_source"]={}
     for name in ("RangedKunaiOfWindWeapon","KunaiOfWindFly"):
@@ -988,6 +997,54 @@ def import_shop_entries():
                 children.append({"model":"" if effect else "CopyParentRanged","birth":birth,"points":points,
                     "source_move":child_name,"source_clip":track,"sample_mid_frames":1,
                     "stages":stages,"flight_start":flight_start,"visuals":visuals})
+                continue
+            if family=="trial:ranged:KunaiOfWind":
+                if key or [i.attrib for i in action.findall("Item")]!=[{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]:continue
+                mapping=wind_map.get("source_channel_mapping")
+                if not mapping or wind_mesh_key not in child_models:continue
+                start_name="RangedKunaiOfWindWeapon";fly_name="KunaiOfWindFly"
+                start_rows=pending_moves.get(start_name,[]);fly_rows=pending_moves.get(fly_name,[])
+                if len(start_rows)!=1 or len(fly_rows)!=1:continue
+                sm=start_rows[0];fm=fly_rows[0]
+                if not any(n.attrib=={"Type":"Weapon","SubType":"KunaiOfWind"} for n in sm.findall("./Locks//Item")):continue
+                if not any(n.get("Player")=="Parent" and n.get("Name")==move for n in sm.findall(".//Conditions//CurrentAnimation")):continue
+                if sm.find("./Events/Birth") is None or fm.find("./Events/AnimationEnd") is None:continue
+                a=sm.find("Align");p=sm.find("./Align/Pivot");q=sm.find("./Align/Position")
+                if a is None or a.attrib!={"Axis":"X|Z","ShiftModelNode":"Ranged-Node2_1"} or p is None or p.attrib!={"Object":"Animation"} or q is None or q.attrib!={"Player":"Parent","Object":"Animation"}:continue
+                a=fm.find("Align");p=fm.find("./Align/Pivot");q=fm.find("./Align/Position");v=fm.find("Velocity")
+                if a is None or a.attrib!={"Axis":"X|Y|Z"} or p is None or p.attrib!={"Object":"Nodes","Part":"Ranged-Node2_1"} or q is None or q.attrib!={"Player":"Me","Object":"Nodes","Part":"Ranged-Node2_1"} or v is None or set(v.attrib)!={"X"}:continue
+                if {n.get("Name") for n in fm.findall(".//Conditions//CurrentAnimation") if n.get("Player","Me")=="Me"}!={start_name,fly_name}:continue
+                velocity=float(v.get("X"))
+                if not math.isfinite(velocity) or velocity<=0:continue
+                start_track=normalized[start_name];flight_track=normalized[fly_name]
+                if start_track["mid_frames"]!=2 or flight_track["mid_frames"]!=2:continue
+                anchor=mapping["names"].index("Ranged-Node2_1")
+                def wind_sample(track,tick):
+                    mid=track["mid_frames"];rows=track["points"]
+                    i=tick//mid;j=min(i+1,len(rows)-1);alpha=(tick%mid)/mid
+                    return [[a+(b-a)*alpha for a,b in zip(p,q)] for p,q in zip(rows[i],rows[j])]
+                points=[]
+                # Existing parent-animation preview projection, not a
+                # verified native ShiftModelNode seed.
+                for tick in range(len(start_track["points"])*2):
+                    pose=wind_sample(start_track,tick)
+                    i=min(first-1+birth+tick//2,len(root_x)-1);j=min(i+1,len(root_x)-1)
+                    root=root_x[i]+(root_x[j]-root_x[i])*(tick%2)/2
+                    points.append([[p[0]-root,p[1]] for p in pose])
+                flight_start=len(points);origin=list(points[-1][anchor])
+                base=flight_track["points"][0][anchor];last=flight_track["points"][-1][anchor]
+                period=len(flight_track["points"])*2
+                for tick in range(120):
+                    local=tick%period;repeats=tick//period
+                    pose=wind_sample(flight_track,local)
+                    points.append([[origin[0]+p[0]-base[0]+(last[0]-base[0])*repeats+velocity*.5*tick,
+                                    origin[1]+p[1]-base[1]+(last[1]-base[1])*repeats] for p in pose])
+                if any(len(row)!=69 or not all(math.isfinite(x) for p in row for x in p) for row in points):continue
+                children.append({"model":wind_mesh_key,"birth":birth,"points":points,
+                    "source_move":start_name,"source_clip":start_track["clip"],"sample_mid_frames":1,
+                    "stages":[{"move":start_name,"clip":start_track["clip"],"first":start_track["first"],"end":start_track["end"],"mid_frames":2},
+                              {"move":fly_name,"clip":flight_track["clip"],"first":flight_track["first"],"end":flight_track["end"],"mid_frames":2}],
+                    "flight_start":flight_start,"visuals":[]})
                 continue
             if family in ("trial:ranged:Kunai","trial:ranged:Needles"):
                 routes={"":("RangedKunaiWeapon","KunaiFly"),
@@ -1335,6 +1392,12 @@ def import_shop_entries():
             for c in spec["children"]:c["model"]=row["model"]
             key="trial:ranged:item:"+item_id
             specs[key]=spec;trial_aliases[item_id]=key
+    wind_trial=specs.pop("trial:ranged:KunaiOfWind",None)
+    if wind_trial and [c["source_move"] for c in wind_trial["children"]]==["RangedKunaiOfWindWeapon"]:
+        for item_id,row in sorted(pending_model_items.items()):
+            if row["subtype"]!="KunaiOfWind" or row["source"]!="mdl_ranged_kunai_of_wind":continue
+            key="trial:ranged:item:"+item_id
+            specs[key]=copy.deepcopy(wind_trial);trial_aliases[item_id]=key
     saw_trial=specs.pop("trial:ranged:CircularSaw",None)
     if saw_trial and [c["source_move"] for c in saw_trial["children"]]==["RangedCircularSawModel","RangedCircularSawWeapon"]:
         for item_id,row in sorted(pending_model_items.items()):
@@ -2901,7 +2964,22 @@ preview_source+=r'''
  }
  #[test]fn kunai_and_needles_try_on_keep_all_named_children_and_flight(){
   let aliases=shop_ranged_trial_items();
-  assert!(!aliases.contains_key("RANGED_KUNAI_OF_WIND"));
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
+  if let Some(key)=aliases.get("RANGED_KUNAI_OF_WIND"){
+   assert!(audit["source_channel_mapping"].is_object());
+   assert_eq!(audit["deformable_geometry"]["status"].as_str(),Some("source_candidate"));
+   let spec=&shop_entry_specs()[key];assert!(spec.try_on_end);
+   assert_eq!(spec.children.len(),1);
+   let child=&spec.children[0];
+   assert_eq!(child.model,"ShopRangedWindDeformable");
+   assert_eq!(child.birth,3);assert_eq!(child.flight_start,Some(28));
+   assert_eq!(child.sample_mid_frames,Some(1));assert_eq!(child.points.len(),148);
+   assert!(child.points.iter().all(|p|p.len()==69));
+   assert!(shop_child_models().contains_key(&child.model));
+   assert_ne!(child.points[28],child.points[40]);
+  }else{
+   assert!(audit["source_channel_mapping"].is_null()||audit["deformable_geometry"]["status"].as_str()!=Some("source_candidate"));
+  }
   for (id,count,birth) in [("RANGED_KUNAI",1,3),("RANGED_NEEDLE",3,5)]{
    let spec=&shop_entry_specs()[&aliases[id]];
    assert!(spec.try_on_end);
