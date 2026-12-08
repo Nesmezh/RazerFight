@@ -107,7 +107,9 @@ impl ProjectileClothSimulation{
   anchors:&std::collections::BTreeMap<String,([f32;3],[f32;3])>
  )->Option<()>{
   if self.nodes.len()!=model.nodes.len()||self.body.current.len()!=model.nodes.len()||
-   self.body.previous.len()!=model.nodes.len()||self.settings.iterations<=0{return None;}
+   self.body.previous.len()!=model.nodes.len(){return None;}
+  // 0x354ad14..0x354ad84: signed iteration count <=0 skips link passes,
+  // but 0x354aae0 calls node integration before constraint solving.
   let mut next=self.body.clone();
   for (i,node) in model.nodes.iter().enumerate(){
    if node.attr("Type")==Some("MacroNode"){
@@ -230,6 +232,28 @@ mod projectile_cloth_binding_tests{
   assert_eq!(simulation.nodes[first].attenuation,Some(0.02));
   let anchors=model.nodes.iter().enumerate().filter(|(_,n)|n.attr("Type")==Some("MacroNode"))
    .map(|(i,n)|{let p=simulation.body.current[i];let q=[p[0]+1.,p[1],p[2]];(n.name.to_string(),(q,p))}).collect();
+  // Original signed +0x14 allows zero or negative iteration counts:
+  // integrate the physical nodes once, but skip all ordered edge passes.
+  let mut zero=simulation.clone();
+  zero.settings.iterations=0;
+  let mut negative=zero.clone();
+  negative.settings.iterations=-1;
+  let before_zero=zero.body.clone();
+  zero.step(model,&anchors).unwrap();
+  negative.step(model,&anchors).unwrap();
+  assert_eq!(zero.body,negative.body);
+  for (i,n) in model.nodes.iter().enumerate(){
+   if n.attr("Cloth")==Some("1"){
+    let mut expected=before_zero.current[i];
+    expected[1]-=zero.settings.gravity_base;
+    assert_eq!(zero.body.current[i],expected);
+    assert_eq!(zero.body.previous[i],before_zero.current[i]);
+   }else{
+    let (a,b)=anchors[n.name];
+    assert_eq!(zero.body.current[i],a);
+    assert_eq!(zero.body.previous[i],b);
+   }
+  }
   let before=simulation.body.clone();
   simulation.step(model,&anchors).unwrap();
   assert_ne!(simulation.body.current,before.current);
