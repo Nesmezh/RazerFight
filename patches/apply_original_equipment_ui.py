@@ -754,6 +754,20 @@ def import_shop_entries():
             consensus=all(r[0][1]==left[0][1] for r in rankings)
             leave_one_out=[topology_rank(frames[:i]+frames[i+1:]) for i in range(len(frames))]
             stable=all(r[0][1]==left[0][1] for r in leave_one_out)
+            # Distinguish stability of the leave-one-out family itself
+            # from agreement with the even-frame winner. The latter is
+            # intentionally still required by the existing preview gate.
+            full_flight=topology_rank(frames)
+            full_start=topology_rank(start_frames)
+            loo_consensus=all(r[0][1]==full_flight[0][1] for r in leave_one_out)
+            # Compare the same two plausible permutations on each frame,
+            # without changing the deformation mapping at runtime.
+            alternative=left[0][1]
+            baseline=full_flight[0][1]
+            def comparison(samples):
+                return [{"frame":i,"baseline":topology_score(baseline,[row]),
+                         "alternative":topology_score(alternative,[row])}
+                        for i,row in enumerate(samples)]
             candidates=[{"name":names[i+4],"xml_channel":i+4,
                          "flight_even":left[0][1][i+4],"flight_odd":right[0][1][i+4],
                          "start_even":start_left[0][1][i+4],"start_odd":start_right[0][1][i+4]}
@@ -766,6 +780,11 @@ def import_shop_entries():
                 "start_train":start_left,"start_holdout":start_right,
                 "all_split_consensus":consensus,"flight_leave_one_out_stable":stable,
                 "named_candidates":candidates,
+                "full_clip_rankings":{"flight":full_flight,"start":full_start},
+                "flight_leave_one_out_consensus_with_full_clip":loo_consensus,
+                "full_clip_consensus":full_flight[0][1]==full_start[0][1],
+                "competing_orders":{"baseline":baseline,"alternative":alternative,
+                    "flight_frames":comparison(frames),"start_frames":comparison(start_frames)},
                 "flight_leave_one_out":[{"omitted_frame":i,"score":r[0][0],
                     "gap":r[1][0]-r[0][0],"indices":r[0][1]} for i,r in enumerate(leave_one_out)]}
         except (ValueError,TypeError,KeyError,IndexError,ZeroDivisionError) as e:
