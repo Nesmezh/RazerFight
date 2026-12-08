@@ -594,6 +594,64 @@ def import_shop_entries():
                 wind_map["candidates"].append({"physical_indices":list(indices),"macro_indices":macro_indices,
                     "rms":math.sqrt(total/count),"max":peak,"stages":stage_errors})
         wind_map["candidates"].sort(key=lambda row:row["rms"])
+        # The throw deliberately deforms the macro mesh; do not make a
+        # rigid-rest residual on that stage a channel identity test.
+        # Rank physical layouts independently on the flight stage, then
+        # solve a one-to-one assignment for the 65 macro channels.
+        def min_cost_assignment(cost):
+            n=len(cost)
+            if not n or any(len(row)!=n for row in cost):
+                raise ValueError("non-square wind assignment")
+            u=[0.]*(n+1);v=[0.]*(n+1);p=[0]*(n+1);way=[0]*(n+1)
+            for i in range(1,n+1):
+                p[0]=i;j0=0;best_cost=[math.inf]*(n+1);used=[False]*(n+1)
+                while True:
+                    used[j0]=True;i0=p[j0];delta=math.inf;j1=0
+                    for j in range(1,n+1):
+                        if used[j]:continue
+                        cur=cost[i0-1][j-1]-u[i0]-v[j]
+                        if cur<best_cost[j]:best_cost[j]=cur;way[j]=j0
+                        if best_cost[j]<delta:delta=best_cost[j];j1=j
+                    if not math.isfinite(delta):raise ValueError("invalid wind assignment")
+                    for j in range(n+1):
+                        if used[j]:u[p[j]]+=delta;v[j]-=delta
+                        else:best_cost[j]-=delta
+                    j0=j1
+                    if p[j0]==0:break
+                while j0:
+                    j1=way[j0];p[j0]=p[j1];j0=j1
+            assignment=[-1]*n
+            for j in range(1,n+1):assignment[p[j]-1]=j-1
+            return assignment
+        assert min_cost_assignment([[9.,1.,9.],[9.,9.,1.],[1.,9.,9.]])==[1,2,0]
+        ranked=sorted(wind_map["candidates"],key=lambda row:row["stages"]["KunaiOfWindFly"]["rms"])
+        wind_map["flight_ranked"]=ranked[:2]
+        layout=ranked[0];indices=layout["physical_indices"];channels=layout["macro_indices"]
+        frames=wind_tracks["KunaiOfWindFly"]["points"]
+        def wind_assignment_cost(samples):
+            matrix=[[0.]*65 for _ in range(65)]
+            for frame in samples:
+                basis=[frame[i] for i in indices]
+                span=max(math.dist(a,b) for a in basis for b in basis)
+                if span<=1e-6:raise ValueError("degenerate wind flight basis")
+                for i,weights in enumerate(coefficients):
+                    predicted=[sum(w*p[axis] for w,p in zip(weights,basis)) for axis in range(3)]
+                    for j,channel in enumerate(channels):
+                        matrix[i][j]+=(math.dist(predicted,frame[channel])/span)**2/len(samples)
+            return matrix
+        if len(frames)>=4:
+            train=wind_assignment_cost(frames[::2]);holdout=wind_assignment_cost(frames[1::2])
+            a=min_cost_assignment(train);b=min_cost_assignment(holdout)
+            def rms_cost(cost,order):
+                return math.sqrt(sum(cost[i][j] for i,j in enumerate(order))/len(order))
+            wind_map["flight_assignment"]={
+                "physical_indices":indices,"macro_indices":[channels[j] for j in a],
+                "train_rms":rms_cost(train,a),"holdout_rms":rms_cost(holdout,a),
+                "xml_holdout_rms":rms_cost(holdout,list(range(65))),
+                "agreement_with_xml":sum(i==j for i,j in enumerate(a)),
+                "agreement_between_splits":sum(i==j for i,j in zip(a,b)),
+                "training_frames":len(frames[::2]),"holdout_frames":len(frames[1::2]),
+                "runtime_verified":False}
         best=wind_map["candidates"][0]
         if best["max"]<=0.001 and wind_map["candidates"][1]["rms"]>0.01:
             wind_map["validated_candidate"]={
@@ -606,7 +664,8 @@ def import_shop_entries():
         "model_nodes":wind_model_nodes,"candidate_rigs":wind_rigs,"runtime_mapping_verified":False,
         "channel_audit":{"physical":len(physical),"macro":len(macros),
             "candidate_count":len(wind_map["candidates"]),"best":wind_map["candidates"][:2],
-            "validated_candidate":wind_map["validated_candidate"],"rejected":wind_map.get("rejected")}}
+            "validated_candidate":wind_map["validated_candidate"],"flight_ranked":wind_map.get("flight_ranked"),
+            "flight_assignment":wind_map.get("flight_assignment"),"rejected":wind_map.get("rejected")}}
     print("RF_SHOP_WIND_KUNAI",json.dumps(report["shop_wind_kunai"],ensure_ascii=True))
     # Enumerate explicit red-blaster shop locks, including any item-specific
     # row. Do not equate the ordinary Blaster lock with BlasterRed.
@@ -2706,6 +2765,13 @@ preview_source+=r'''
   let names:std::collections::BTreeSet<_>=physical.iter().chain(macros.iter()).map(|n|n.as_str().unwrap()).collect();
   assert_eq!(names.len(),69);assert!(names.contains("Ranged-Node2_1"));
   assert_eq!(audit["runtime_mapping_verified"].as_bool(),Some(false));
+  if let Some(indices)=audit["flight_assignment"]["macro_indices"].as_array(){
+   assert_eq!(indices.len(),65);
+   let physical_indices=audit["flight_assignment"]["physical_indices"].as_array().unwrap();
+   let all:std::collections::BTreeSet<_>=indices.iter().chain(physical_indices.iter()).map(|n|n.as_u64().unwrap()).collect();
+   assert_eq!(all,(0u64..69).collect());
+   assert_eq!(audit["flight_assignment"]["runtime_verified"].as_bool(),Some(false));
+  }
   if let Some(channels)=audit["validated_candidate"]["channels"].as_object(){
    assert_eq!(channels.len(),69);
    let indices:std::collections::BTreeSet<_>=channels.values().map(|n|n.as_u64().unwrap()).collect();
