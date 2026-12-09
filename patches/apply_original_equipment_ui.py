@@ -1758,8 +1758,15 @@ def import_shop_entries():
                 if family=="ranged:Light" and beast_preview_input:
                     # Preserve all four authored XYZ channels and the exact
                     # parent-root projection used by the shop child renderer.
+                    authored_channels=len(raw[start-1])
+                    rig_names=beast_preview_input["rig_order"]
+                    physical_names=beast_preview_input["constructor_local_seeds"]
+                    if (authored_channels!=len(rig_names) or len(physical_names)!=8
+                            or set(rig_names)&set(physical_names)):
+                        raise ValueError("Beast Axes authored rig and physical node declarations disagree")
                     beast_preview_input.update({"source_move":m.get("Name"),"source_clip":track,
                         "source_clip_sha256":child_tracks[track]["sha256"],"birth":birth,"mid_frames":2,
+                        "authored_channels":authored_channels,
                         "rig_track_xyz":[[list(p) for p in pose] for pose in raw[start-1:last]],
                         "parent_root_x":[root_x[min(first-1+birth+i,len(root_x)-1)] for i in range(last-start+1)],
                         "source_first":start,"source_end":last,
@@ -1970,6 +1977,23 @@ def import_shop_entries():
             "initial_offset":[0.,0.,0.],"initial_sample_cursor":0x7fffffff,
             "rebuilt_sample_cursor":0,
             "verified_regions":{label:[addr,size,digest] for label,(addr,size,digest) in entry_regions.items()}}
+        # The writer uses the same ordinal for the model list and the sample
+        # row. The frame cursor is used only within the row. The authored track
+        # and renderer orders above do not establish this combined list's order.
+        sample_regions={
+            "resize_rows_from_move":(0x347e748,0x28,"0d29e8f05d2f0569602c9c34d1936f3051f6cc81c68da6285753177d2c79e980"),
+            "move_row_count_getter":(0x33ed0e0,0x10,"af151af1dd423f3b2144fad5b6a9d7d33e62920c0464c8a0ce3db3426d1d9958"),
+            "resize_count_comparison":(0x1e9d61c,0x18,"87c0c93ba9c23aa157f0c78c4be8e7c567c7bf57f732dc4186d09567663c18d0"),
+            "ordered_model_list":(0x32b6434,0x1c,"39dbaa7a2463c3b0f1edd00dd3a1df26d3e0676707ed5727f29d04815c27d414"),
+            "model_node_by_row":(0x3480780,0x2c,"4d78ff467cf50131946f0558517d4beed63919bb7ac01a7a2172f61dece62663"),
+            "sample_by_row_and_cursor":(0x34807e0,0x28,"b53197b4cfc7ecb7bee9bf8d8814050a4eda3b45a4a83a6cc466d52534180d0e"),
+        }
+        for label,(addr,size,digest) in sample_regions.items():
+            assert sha(birth_native_read(addr,size))==digest,label
+        beast_preview_input["native_sample_binding"]={
+            "row_count_source_field":0xb8,"row_list_field":0x138,
+            "frame_cursor_field":0x140,"combined_order_verified":False,
+            "verified_regions":{label:[addr,size,digest] for label,(addr,size,digest) in sample_regions.items()}}
         # Audit 22: A9 is read directly from the source node XML.
         # Decode the exact IL2CPP literal slot rather than guessing its name.
         with zipfile.ZipFile(apk) as native_apk:
@@ -5560,6 +5584,24 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   let root:Vec<f32>=serde_json::from_value(src["parent_root_x"].clone()).unwrap();
   assert!(!raw.is_empty());assert_eq!(raw.len(),root.len());
   assert!(raw.iter().flatten().flatten().chain(root.iter()).all(|v|v.is_finite()));
+  assert_eq!(src["authored_channels"].as_u64(),Some(raw[0].len() as u64));
+  let rig_names=src["rig_order"].as_array().unwrap();
+  assert_eq!(rig_names.len(),raw[0].len());
+  assert!(rig_names.iter().all(|n|!seeds.contains_key(n.as_str().unwrap())));
+  // The shuriken alias uses the same light child trajectory. Verify the
+  // four authored channels at birth through the ordinary preview sampler.
+  let light_key=&shop_ranged_entry_items()["RANGED_SHURIKENS"];
+  let child=&shop_entry_specs()[light_key].children[0];
+  assert_eq!(child.birth,src["birth"].as_u64().unwrap() as usize);
+  let frame=shop_child_frame(child,child.birth as f32/30.,30.).unwrap();
+  let expected=raw[0].map(|p|[p[0]-root[0],p[1]]);
+  assert_eq!(frame.points.as_slice(),expected.as_slice());
+  if let Some(binding)=src.get("native_sample_binding"){
+   assert_eq!(binding["row_count_source_field"].as_u64(),Some(0xb8));
+   assert_eq!(binding["row_list_field"].as_u64(),Some(0x138));
+   assert_eq!(binding["frame_cursor_field"].as_u64(),Some(0x140));
+   assert_eq!(binding["combined_order_verified"].as_bool(),Some(false));
+  }
   assert_eq!(src["source_move"].as_str(),Some("ShopRangedLightWeapon"));
   assert_eq!(src["mid_frames"].as_u64(),Some(2));
   assert_eq!(src["source_align"],serde_json::json!({"Axis":"X|Z"}));
