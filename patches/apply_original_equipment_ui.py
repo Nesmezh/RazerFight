@@ -2021,6 +2021,63 @@ def import_shop_weapon_rigs():
                     distances=[math.dist(f[a],f[b]) for f in frames]
                     edge_motion.append({"name":edge["name"],"min":min(distances),
                         "median":statistics.median(distances),"max":max(distances)})
+                # Match independently of XML order. In the authored stance the
+                # nunchaku handles and the four-node kusarigama weight are rigid.
+                # Never require the seven flexible chain segments to stay rigid.
+                if key==family:
+                    rigid_edges=[e for e in edges if family=="Nunchaku" or
+                                 e["name"] in {"KusarigamaChain-Edge"+str(i) for i in range(1,7)}]
+                    rigid_names=sorted({n for e in rigid_edges for n in e["nodes"]})
+                    channel_range=range(67,expected)
+                    # All observed frames must satisfy every matched rigid length.
+                    spans={}
+                    for i in channel_range:
+                        for j in range(i+1,expected):
+                            ds=[math.dist(f[i],f[j]) for f in frames]
+                            spans[i,j]=(min(ds),max(ds))
+                    neighbors={n:[] for n in rigid_names}
+                    for e in rigid_edges:
+                        a,b=e["nodes"];length=float(e["attributes"]["Length"])
+                        assert math.isfinite(length) and length>0
+                        neighbors[a].append((b,length));neighbors[b].append((a,length))
+                    order=sorted(rigid_names,key=lambda n:(-len(neighbors[n]),n))
+                    matches=[]
+                    def search(assigned,used):
+                        if len(assigned)==len(order):
+                            matches.append(dict(assigned));return
+                        name=order[len(assigned)]
+                        for i in channel_range:
+                            if i in used:continue
+                            for other,length in neighbors[name]:
+                                if other not in assigned:continue
+                                lo,hi=spans[tuple(sorted((i,assigned[other])))]
+                                if max(abs(lo-length),abs(hi-length))>0.001:break
+                            else:
+                                assigned[name]=i;used.add(i)
+                                search(assigned,used)
+                                used.remove(i);del assigned[name]
+                    search({},set())
+                    # Preserve every possible mapping, including mirrored handles.
+                    # Consensus is evidence for only those names that do not vary.
+                    consensus={name:matches[0][name] for name in order
+                               if matches and len({m[name] for m in matches})==1}
+                    entry["rigid_stance_match"]={"edge_count":len(rigid_edges),
+                        "frame_count":count,"max_absolute_tolerance":0.001,
+                        "matches":matches,"consensus":consensus,
+                        "ambiguous_names":[n for n in order if n not in consensus],
+                        "unconstrained_names":sorted(extra-set(order)),
+                        "native_runtime_verified":False}
+                    # Preserve exact source relationships that might distinguish
+                    # the two handles or connect the chain to the base rig.
+                    refs=[]
+                    for section in root:
+                        if section.tag in ("Figures","Nodes","Edges"):continue
+                        for element in section.iter():
+                            hits={k:v for k,v in element.attrib.items() if v in extra}
+                            if hits:refs.append({"section":section.tag,"name":element.tag,
+                                                "attributes":dict(element.attrib)})
+                    entry["extra_node_attributes"]={n.tag:dict(n.attrib) for n in root.find("Nodes") if n.tag in extra}
+                    entry["source_anchor_references"]=refs
                 entry["clips"][clip]={"frames":count,"source_sha256":spec["sha256"],
                     "edge_motion":edge_motion,
                     "extra_displacement":{name:max(math.dist(f[i],frames[0][i]) for f in frames)
@@ -2667,6 +2724,15 @@ preview_source+=r'''
 # No reaction is applied to an Actor and no Profile/Fight resource is written.
 flex_path="src/flex.rs"
 flex_source=source(flex_path)
+# Emit the actual version-locked solver contract once, so a subsequent
+# authored-pose adapter can seed positions and history without guessing fields.
+import re
+flex_lines=flex_source.splitlines()
+flex_contract=[]
+for i,line in enumerate(flex_lines):
+    if re.search(r"\bstruct\s+(?:State|Model)\b|\bfn\s+(?:new|step|matches_key|models)\s*\(",line):
+        flex_contract.append({"line":i+1,"source":"\n".join(flex_lines[max(0,i-1):min(len(flex_lines),i+22)])})
+print("RF_SHOP_FLEX_SOLVER_CONTRACT",json.dumps(flex_contract,ensure_ascii=True))
 flex_source+=r'''
 /// Independent 60 Hz preview state using the imported model constraints.
 /// The fixed-step accumulator never participates in the combat simulation.
@@ -2777,6 +2843,17 @@ impl ShopWeaponFlex{
    assert_eq!(names.iter().map(|v|v.as_str().unwrap()).collect::<std::collections::BTreeSet<_>>().len(),n);
    for (i,index) in indices.iter().enumerate(){assert_eq!(index.as_u64(),Some(i as u64));}
    assert_eq!(row["channel_order_verified"].as_bool(),Some(false));
+   let rigid=&row["rigid_stance_match"];
+   assert_eq!(rigid["edge_count"].as_u64(),Some(if n==75{12}else{6}));
+   let matches=rigid["matches"].as_array().unwrap();assert!(!matches.is_empty());
+   let expected=if n==75{8}else{4};
+   for m in matches{
+    let m=m.as_object().unwrap();assert_eq!(m.len(),expected);
+    let used=m.values().map(|v|v.as_u64().unwrap() as usize).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(used.len(),expected);assert!(used.iter().all(|i|*i>=67&&*i<n));
+   }
+   assert_eq!(rigid["native_runtime_verified"].as_bool(),Some(false));
+   println!("RF_SHOP_FLEX_RIGID_MATCH {} {}",model,rigid);
    let clips=row["clips"].as_object().unwrap();assert_eq!(clips.len(),2);
    for (_,clip) in clips{
     let motion=clip["extra_displacement"].as_object().unwrap();
