@@ -2779,7 +2779,12 @@ preview_source=replace(preview_source,'fn fitting(lib:&Library,selection:Selecti
 #[derive(Deserialize)]struct ShopEntrySpec{clip:String,first_frame:usize,end_frame:usize}
 fn shop_entry_specs()->&'static BTreeMap<String,ShopEntrySpec>{
  static DB:OnceLock<BTreeMap<String,ShopEntrySpec>>=OnceLock::new();
- DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_entry_ranges.json")).expect("original shop entry ranges"))
+ DB.get_or_init(||{
+  let mut entries:BTreeMap<String,ShopEntrySpec>=serde_json::from_str(include_str!("../assets/data/shop_entry_ranges.json")).expect("original shop entry ranges");
+  // Child cues may have been appended after later cues on the parent track.
+  for spec in entries.values_mut(){spec.sounds.sort_by_key(|cue|cue.frame);}
+  entries
+ })
 }
 fn shop_mine_items()->&'static Vec<String>{
  static ITEMS:OnceLock<Vec<String>>=OnceLock::new();
@@ -3295,20 +3300,20 @@ fn shop_trial(lib:&Library,selection:&Selection,actor:&Actor)->Option<&'static S
 fn shop_trial_window(fit:&Fitting,clip:&Clip)->FrameWindow{
  fit.trial.map(|s|FrameWindow{first:s.first_frame-1,end:s.end_frame}).unwrap_or_else(||FrameWindow::full(clip))
 }
-fn shop_cue_range(cursor:Option<usize>,current:usize,frame:usize)->bool{
- cursor.is_none_or(|old|frame>old)&&frame<=current
-}
-fn shop_play_cues(commands:&mut Commands,server:&AssetServer,actor:&Actor,spec:&ShopEntrySpec,cursor:&mut Option<usize>,elapsed:f32,fps:f32,enabled:bool){
+fn shop_due_cues<'a>(spec:&'a ShopEntrySpec,cursor:&mut Option<usize>,elapsed:f32,fps:f32,enabled:bool)->impl Iterator<Item=&'a ShopCue>+'a{
  let last=(spec.end_frame-spec.first_frame) as f32;
  let current=(elapsed.max(0.)*fps).min(last).floor() as usize;
- if enabled{
-  for cue in &spec.sounds{
-   if shop_cue_range(*cursor,current,cue.frame)&&(cue.voice.is_empty()||cue.voice==actor.voice){
-    crate::audio::shop_sound(commands,server,&cue.name,cue.volume);
-   }
+ let previous=*cursor;
+ // Muting consumes cues. A repeated or earlier sample cannot replay them.
+ *cursor=Some(previous.map_or(current,|old|old.max(current)));
+ spec.sounds.iter().filter(move |cue|enabled&&previous.is_none_or(|old|cue.frame>old)&&cue.frame<=current)
+}
+fn shop_play_cues(commands:&mut Commands,server:&AssetServer,actor:&Actor,spec:&ShopEntrySpec,cursor:&mut Option<usize>,elapsed:f32,fps:f32,enabled:bool){
+ for cue in shop_due_cues(spec,cursor,elapsed,fps,enabled){
+  if cue.voice.is_empty()||cue.voice==actor.voice{
+   crate::audio::shop_sound(commands,server,&cue.name,cue.volume);
   }
  }
- *cursor=Some(current);
 }
 ''')
 preview_source=replace(preview_source,'intro:Option<(&\'static str,FrameWindow)>}', 'intro:Option<(&\'static str,FrameWindow)>,trial:Option<&\'static ShopEntrySpec>}')
@@ -3338,12 +3343,18 @@ preview_source+=r'''
 #[cfg(test)]mod shop_trial_event_tests{
  use super::*;
  #[test]fn cue_dispatch_crosses_skipped_frames_without_duplicates(){
-  let mut cursor=None;let mut result=Vec::new();
-  for t in [0,0,3,3,8,8,10]{
-   for frame in [0,1,3,5,8,10]{if shop_cue_range(cursor,t,frame){result.push(frame);}}
-   cursor=Some(t);
+  let sounds=[(0,"start"),(1,"ready"),(3,"swing"),(3,"voice"),(5,"muted"),(8,"hit"),(10,"end")]
+   .into_iter().map(|(frame,name)|ShopCue{frame,name:name.into(),voice:String::new(),volume:1.}).collect();
+  let spec=ShopEntrySpec{clip:String::new(),first_frame:1,end_frame:11,try_on_end:true,sounds,effects:vec![],children:vec![],shakes:vec![]};
+  let mut cursor=None;
+  let mut played=Vec::new();
+  for (frame,enabled) in [(0,true),(0,true),(3,true),(1,true),(3,true),(5,false),(4,true),(8,true),(8,true),(30,true)]{
+   played.extend(shop_due_cues(&spec,&mut cursor,frame as f32/30.,30.,enabled).map(|cue|cue.name.as_str()));
   }
-  assert_eq!(result,vec![0,1,3,5,8,10]);
+  assert_eq!(played,vec!["start","ready","swing","voice","hit","end"]);
+  // A new selection or TryOn uses a fresh cursor and plays frame zero again.
+  cursor=None;
+  assert_eq!(shop_due_cues(&spec,&mut cursor,0.,30.,true).map(|cue|cue.name.as_str()).collect::<Vec<_>>(),vec!["start"]);
  }
  #[test]fn original_weapon_trial_aliases_are_finite(){
   let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
@@ -3827,6 +3838,19 @@ preview_source+=r'''
    let duration=window.duration(clip);
    let end=shop_effect_end(spec,clip,duration,None);
    assert!(end.is_finite()&&end>=duration,"{key}");
+   let last_frame=window.end-window.first-1;
+   assert!(spec.sounds.iter().all(|cue|cue.frame<=last_frame),"{key}");
+   assert!(spec.sounds.windows(2).all(|cues|cues[0].frame<=cues[1].frame),"{key}");
+   for render_fps in [30.,60.,120.]{
+    let mut cursor=None;
+    let last_tick=(duration*render_fps).ceil() as usize;
+    let mut played=Vec::new();
+    for tick in 0..=last_tick{
+     played.extend(shop_due_cues(spec,&mut cursor,tick as f32/render_fps,clip.fps,true));
+    }
+    assert_eq!(played.len(),spec.sounds.len(),"{key} at {render_fps} FPS");
+    assert!(played.iter().zip(&spec.sounds).all(|(&played,cue)|std::ptr::eq(played,cue)),"{key} at {render_fps} FPS");
+   }
    for i in 0..(window.end-window.first){
     let frame=sample_window(clip,i as f32/clip.fps,window,false);
     assert!(frame.points.iter().flatten().all(|v|v.is_finite()),"{key} frame {i}");
