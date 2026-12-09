@@ -153,6 +153,12 @@ jobs:
           follow.update({0x33a2f08:0x114,0x33ee1cc:0x7c,0x1b8de08:0x100,
                          0x347cda0:0xf8,0x2fa71b8:0x30,0x347fe1c:0x180,
                          0x2fa64d8:0x20,0x2fa6a20:0x80})
+          # Follow both sides of the getter: 0x33ee22c invokes a helper
+          # with the inline +0xd0 structure, then 0x33ee230 clears x0
+          # before calling 0x2fa625c. Do not equate that to zero until
+          # the callee and the vector copy have been inspected.
+          follow.update({0x1b8d7f4:0x240,0x2fa625c:0x100,0x2fa72a4:0x80,
+                         0x2fa6f44:0x60,0x347e7b4:0x100})
           follow_rows={hex(start):asm(start,size) for start,size in follow.items()}
           def read_data(va,n):
               for i in range(ct):
@@ -161,7 +167,7 @@ jobs:
               raise ValueError(hex(va))
           eps_bytes=read_data(0xc66e30,4)
           epsilon=struct.unpack("<f",eps_bytes)[0]
-          assert 0<=epsilon<1
+          assert eps_bytes.hex()=="ffe6db2e"
           print("RF_BEAST_ENQUEUE_EPSILON",epsilon,eps_bytes.hex())
           with zipfile.ZipFile(p/"SF2_mod.apk") as z:
               for row in source_rows:
@@ -171,9 +177,34 @@ jobs:
                   row["full_move_xml"]=[ET.tostring(m,encoding="unicode") for m in matches]
                   print("RF_BEAST_ENQUEUE_MOVE",json.dumps(row))
 
+          # Collect exact template definitions and inherited references from
+          # the same XML, not just the two leaf Move definitions.
+          template_names=set()
+          for row in source_rows:
+              if row["name"] in {"ShopRangedLightPlayer","ShopRangedLightWeapon"}:
+                  template_names.update(row["attributes"].get("Template","").split("|"))
+          template_names.discard("")
+          template_rows=[]
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              for name in z.namelist():
+                  if not name.startswith("assets/sfml_data/mod/gamedata/animations/") or not name.endswith(".xml"):continue
+                  data=z.read(name)
+                  try: doc=ET.fromstring(data)
+                  except ET.ParseError: continue
+                  for elem in doc.iter():
+                      if elem.get("Name") in template_names and (elem.tag!="Move" or elem.get("FileName") is None):
+                          template_rows.append({"file":name,"sha256":sha(data),"name":elem.get("Name"),"tag":elem.tag,"xml":ET.tostring(elem,encoding="unicode")})
+          for row in template_rows:print("RF_BEAST_ENQUEUE_TEMPLATE",json.dumps(row))
+          getter_callers=[]
+          for o,v,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if word>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(word,pc)
+                  if t[0]==0x33ee1cc:getter_callers.append({"site":hex(pc),"op":t[1]})
+          print("RF_BEAST_ENQUEUE_GETTER_CALLERS",json.dumps(getter_callers))
           for addr,lines in follow_rows.items():
               print("RF_BEAST_BIRTH_FOLLOW",addr,json.dumps(lines))
-          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"follow_regions":follow_rows,"enqueue_epsilon":epsilon,"enqueue_epsilon_bits":eps_bytes.hex(),"runtime_birth_transform_verified":False}
+          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"follow_regions":follow_rows,"enqueue_epsilon":epsilon,"enqueue_epsilon_bits":eps_bytes.hex(),"enqueue_templates":template_rows,"enqueue_getter_callers":getter_callers,"runtime_birth_transform_verified":False}
           (out/"beast_axes_birth_shift.json").write_text(json.dumps(birth,indent=2))
           print("RF_BEAST_BIRTH_XML",json.dumps(source_rows))
           print("RF_BEAST_SHIFT_REGION",json.dumps(shift))
