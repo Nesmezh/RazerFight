@@ -355,6 +355,41 @@ jobs:
               "executor_verified":False,"world_birth_verified":False},indent=2))
 
 
+
+          # Audit 17: the only non-parser confirmed action type consumer is
+          # 0x34ea760. 0x35843e0 uses a different ADRP page (0x4093000);
+          # reject that earlier lookahead false positive. 0x357c478 is
+          # exception cleanup, not a method entry.
+          runtime_windows={0x34ea760:0x310,0x30bbb8c:0x38,0x336b318:0x110,
+                           0x357bf98:0x20,0x347eb98:0x2b8}
+          runtime_regions={hex(a):asm(a,n) for a,n in runtime_windows.items()}
+          for addr,rows in runtime_regions.items():
+              print("RF_BEAST_ACTION_CONSUMER",addr,json.dumps(rows))
+          runtime_targets={0x34ea760,0x357bf98,0x357bfa0,0x357bfa8,0x357bfb0,0x30bbb8c}
+          runtime_calls=[]
+          # Search every incoming call in one executable pass, including the
+          # action getters that expose the parsed descriptor list and strings.
+          for o,v,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if word>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(word,pc)
+                  if t[0] not in runtime_targets:continue
+                  row={"target":hex(t[0]),"site":hex(pc),"op":t[1],"assembly":asm(pc-0x40,0x100)}
+                  runtime_calls.append(row)
+                  print("RF_BEAST_ACTION_GETTER_CALL",json.dumps(row))
+          # Resolve relocatable data references to exact function starts.
+          # These are evidence of pointer tables, not verified vtable slots.
+          runtime_pointers={}
+          for target in sorted(runtime_targets|{0x357bef4,0x357bfb8}):
+              cells=list(data_hits(target))
+              runtime_pointers[hex(target)]=[{"cell":hex(cell),"context":read_data(cell-16,40).hex()} for cell in cells]
+          print("RF_BEAST_ACTION_POINTERS",json.dumps(runtime_pointers))
+          (out/"beast_axes_action_consumers.json").write_text(json.dumps({
+              "native_sha256":identity["native_sha256"],"regions":runtime_regions,
+              "direct_callers":runtime_calls,"pointer_candidates":runtime_pointers,
+              "rejected_lookahead":{"0x35843e0":"different ADRP page"},
+              "executor_verified":False,"world_birth_verified":False},indent=2))
+
           (out/"beast_axes_create_player_source.json").write_text(json.dumps({"slots":{hex(k):v for k,v in spawn_slots.items()},"references":spawn_xrefs},indent=2))
 
           # Include named template definitions stored as tags or in ZML
