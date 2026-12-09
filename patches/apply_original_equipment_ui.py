@@ -3417,12 +3417,16 @@ audio_source=replace(audio_source,r''' pub fn strike(&mut self,a:&Actor,owner:us
   if critical{self.random_named(&["snd_critical_sfx","snd_crit"],0.9);}
  }
  fn projectile_strike(&mut self,movement:&str)->bool{
-  let Some(cues)=index().moves.get(movement)else{return false;};
   let mut played=false;
-  for cue in cues.iter().filter(|cue|projectile_strike_cue(cue)){
-   self.play_cue(cue,None);
-   played=true;
+  if let Some(cues)=index().moves.get(movement){
+   for cue in cues.iter().filter(|cue|projectile_strike_cue(cue)){
+    self.play_cue(cue,None);
+    played=true;
+   }
   }
+  // Direct original RangedCrossbowBolt Actions/RandomSound[Event=Strike].
+  // Do not invent a replacement asset when the original name is unavailable.
+  if !played&&movement=="RangedCrossbowBolt"{played=self.named("snd_multibow_hit",1.0);}
   played
  }
  pub fn shot_hit(&mut self,magic:bool,subtype:&str,ranged_id:&str,blocked:bool,critical:bool){
@@ -3529,6 +3533,23 @@ mod weapon_hit_audio_tests{
   assert!(!audio.cues("LaidoKatanaSlash",&unarmed,0,"",Some((0,u32::MAX)),1));
  }
  #[test]
+ fn crossbow_and_last_untimed_melee_source_audio(){
+  let mut audio=AudioState::default();
+  let original=path("snd_multibow_hit");
+  let movement=ranged_contact_move("RANGED_BP_S4_PIRATE");
+  assert_eq!(movement,Some("RangedCrossbowBolt"));
+  audio.shot_hit(false,"","RANGED_BP_S4_PIRATE",false,false);
+  assert!(!audio.queue.is_empty());
+  if let Some(file)=original{
+   assert!(Path::new(env!("CARGO_MANIFEST_DIR")).join("assets").join(file).is_file());
+   assert!(files(&audio).contains(&file),"crossbow must use its packaged original impact");
+  }
+  let details=|name:&str|index().moves.get(name).into_iter().flatten().map(|cue|
+   serde_json::json!({"event":cue.event,"voice":cue.voice,"frame":cue.frame,"paths":cue.paths})).collect::<Vec<_>>();
+  let summary=serde_json::json!({"crossbow_original_path":original,"crossbow_played":files(&audio),"crossbow_index":details("RangedCrossbowBolt"),"shadow_index":details("tttttc")});
+  println!("RF_REMAINING_WEAPON_AUDIO {}",summary);
+ }
+ #[test]
  fn equipped_weapon_audio_resolves_to_packaged_files(){
   let items:BTreeMap<String,crate::equipment::Item>=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();
   let shared:BTreeSet<_>=HIT_SOUNDS.iter().map(|name|path(name).expect("shared hit sound")).collect();
@@ -3573,6 +3594,7 @@ mod weapon_hit_audio_tests{
      Some(cues) if cues.iter().any(projectile_strike_cue)=>{
       assets.extend(cues.iter().filter(|cue|projectile_strike_cue(cue)).flat_map(|cue|cue.paths.iter().cloned()));
      }
+     _ if ranged_subtype(id)=="Crossbow"&&path("snd_multibow_hit").is_some()=>{},
      _=>ranged_fallback.push(id.clone()),
     }
     let mut audio=AudioState::default();
@@ -3592,7 +3614,8 @@ mod weapon_hit_audio_tests{
   assert!(ranged_with_distinct_hit.contains("RANGED_SUPER_MINE"));
   let summary=serde_json::json!({
    "melee_items":melee_count,"melee_attack_paths":melee_actions,"melee_with_authored_contact":authored_melee,
-   "melee_with_timed_unvoiced_cues":melee_with_timed_audio,"melee_without_timed_effect":melee_without_timed_effect,
+   "melee_with_timed_unvoiced_cues":melee_with_timed_audio,
+   "melee_with_confirmed_timed_effect":melee_actions-melee_without_timed_effect.len(),"melee_without_timed_effect":melee_without_timed_effect,
    "melee_with_distinct_hit":melee_with_distinct_hit,
    "ranged_items":ranged_count,"ranged_shared_fallback":ranged_fallback,"ranged_with_distinct_hit":ranged_with_distinct_hit,
    "packaged_paths_checked":assets.len()
@@ -3606,6 +3629,18 @@ mod weapon_hit_audio_tests{
 }
 '''
 write(audio_path,audio_source)
+# Report the exact retained source, not a guessed sound inferred from weapon type.
+import xml.etree.ElementTree as audio_et
+audio_moves=audio_et.parse(R/"source_data/config/animations/moves.xml").getroot()
+audio_rows={}
+for audio_move in audio_moves.iter("Move"):
+    if audio_move.get("Name") in {"tttttc","RangedCrossbowBolt","LaidoKatanaSlash","LaidoKatanaLowSlash","LaidoKatanaDoubleSlash"}:
+        audio_rows.setdefault(audio_move.get("Name"),[]).append({
+            "template":audio_move.get("Template"),
+            "actions":audio_et.tostring(audio_move.find("Actions"),encoding="unicode") if audio_move.find("Actions") is not None else None
+        })
+assert any('snd_multibow_hit' in (row["actions"] or "") for row in audio_rows.get("RangedCrossbowBolt",[])), "original crossbow impact binding missing"
+print("RF_REMAINING_WEAPON_AUDIO_XML",json.dumps(audio_rows,ensure_ascii=False))
 p="src/core.rs";s=source(p)
 s=replace(s," // Resolve the independent critical roll at commit time, never in the CCD sweep.",
  " let attack_audio_moves=f.actors.each_ref().map(crate::audio::source_move);\n // Resolve the independent critical roll at commit time, never in the CCD sweep.")
