@@ -200,6 +200,12 @@ impl ShopBeastAxesSolver{
   if local.len()!=10||!rigid.iter().chain(&local).flatten().all(|v|v.is_finite()){return None;}
   Some((rigid,local))
  }
+ // Render without advancing simulation; the parent root must be sampled
+ // on the same clock as the supplied interpolation factor.
+ pub(crate) fn render_vertices(&self,alpha:f32,parent_root_x:f32)->Option<Vec<[f32;3]>>{
+  let (rigid,local)=self.sample(alpha)?;
+  crate::menu_preview::beast_axes_render_vertices(&rigid,&local,parent_root_x)
+ }
 }
 impl Shot{
  // Native dispatcher must supply both seed fields for all local slots,
@@ -462,6 +468,8 @@ mod projectile_cloth_binding_tests{
   let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).unwrap();
   let track:Vec<[[f32;3];4]>=serde_json::from_value(src["rig_track_xyz"].clone()).unwrap();
   assert!(track.len()>1);
+  let parent_root:Vec<f32>=serde_json::from_value(src["parent_root_x"].clone()).unwrap();
+  assert_eq!(parent_root.len(),track.len());
   // Explicit fixture world translations. The source-bound constructor
   // now consumes the verified XML/Velocity path, not a local test closure.
   let offset=[11.,-7.,3.];
@@ -512,8 +520,14 @@ mod projectile_cloth_binding_tests{
     let target=frame*60/fps;
     while tick<target{tick+=1;sim.advance(tick as u64,rigid(tick)).unwrap();}
     let before=sim.simulation.body.clone();
-    let (a,b)=sim.sample((frame*60%fps) as f32/fps as f32).unwrap();
-    let verts=crate::menu_preview::beast_axes_probe_vertices(&a,&b).unwrap();
+    let alpha=(frame*60%fps) as f32/fps as f32;
+    let root_at=|tick:usize|{
+     let i=(tick/mid).min(parent_root.len()-1);let j=(i+1).min(parent_root.len()-1);
+     parent_root[i]+(parent_root[j]-parent_root[i])*(tick%mid) as f32/mid as f32
+    };
+    let p=root_at(tick.saturating_sub(1));let q=root_at(tick);
+    let verts=sim.render_vertices(alpha,p+(q-p)*alpha).unwrap();
+    assert!(sim.render_vertices(alpha,f32::NAN).is_none());
     assert_eq!(verts.len(),214*3);
     assert!(verts.iter().flatten().all(|v|v.is_finite()));
     assert_eq!(sim.simulation.body,before);
@@ -521,8 +535,8 @@ mod projectile_cloth_binding_tests{
    }
    assert_eq!(tick,60);
    assert_ne!(sim.simulation.body,initial);
-   let (a,b)=sim.sample(1.).unwrap();
-   let verts=crate::menu_preview::beast_axes_probe_vertices(&a,&b).unwrap();
+   let root=parent_root[(60/mid).min(parent_root.len()-1)];
+   let verts=sim.render_vertices(1.,root).unwrap();
    if let Some(expected)=&reference{assert_eq!(&verts,expected);}else{reference=Some(verts);}
   }
  }
