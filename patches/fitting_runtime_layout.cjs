@@ -13,7 +13,7 @@ const FITTING_LAYOUT = Object.freeze({
   stringLength: 0x10n, stringData: 0x14n
 });
 
-function readFittingListCandidate(read, list, nameOffset=FITTING_LAYOUT.nodeName) {
+function readFittingListCandidate(read, list, nameOffset=FITTING_LAYOUT.nodeName, expectedSize=69) {
   const L = FITTING_LAYOUT;
   const requirePointer = (address, label) => {
     if (typeof address !== "bigint" || address <= 0n || address % 8n !== 0n)
@@ -29,7 +29,7 @@ function readFittingListCandidate(read, list, nameOffset=FITTING_LAYOUT.nodeName
   const items = requirePointer(read.pointer(list + L.listItems), "items");
   const size = requireInt(read.i32(list + L.listSize), "size");
   const version = requireInt(read.i32(list + L.listVersion), "version");
-  if (size !== 69) throw new Error("Expected exactly 69 observed entries; got " + size);
+  if (size !== expectedSize || size<1 || size>69) throw new Error("Expected exactly "+expectedSize+" observed entries; got " + size);
   const capacity = read.u64(items + L.arrayLength);
   if (typeof capacity !== "bigint" || capacity < BigInt(size) || capacity > 65536n)
     throw new Error("Invalid array capacity");
@@ -270,7 +270,22 @@ function anchoredListCandidates(ranges,evidence,expected) {
       }
     }
   }
-  const triedArrays=new Set(),triedLists=new Set(),matches=[],partial=[];
+  const triedArrays=new Set(),triedLists=new Set(),matches=[],partial=[],partialLists=[];
+  function classChain(obj){
+    const chain=[],seen=new Set();
+    try{
+      let k=read.pointer(obj);
+      for(let i=0;i<12&&k>0n&&k%8n===0n&&!seen.has(k);i++){
+        seen.add(k);
+        const n=read.pointer(k+0x10n);
+        const name=boundedAsciiName(j=>ptr(hex(n+BigInt(j))).readU8());
+        if(!name)break;
+        chain.push(name);
+        k=read.pointer(k+0x58n);
+      }
+    }catch(_){}
+    return chain;
+  }
   const anchors=[...evidence.typed_nodes,...evidence.reference_classes.filter(n=>
     n.klass==="PJJOHIPIIKI" && n.name_offset==="0x48")];
   const unique=new Map(anchors.map(n=>[n.address,n]));
@@ -280,7 +295,7 @@ function anchoredListCandidates(ranges,evidence,expected) {
     const verifiedNodeType=evidence.typed_nodes.some(n=>n.address===node.address);
     for(const hit of refs(address)){
       backrefs++;
-      if(backrefs>256)return {matches,partial,scans,backrefs,failed,truncated:true};
+      if(backrefs>256)return {matches,partial,partialLists,scans,backrefs,failed,truncated:true};
       for(let i=0;i<69;i++){
         const array=hit-L.arrayData-BigInt(i)*8n;
         if(array<=0n||triedArrays.has(array))continue;
@@ -301,10 +316,10 @@ function anchoredListCandidates(ranges,evidence,expected) {
               if(names.has(label))observed.push({position:j,name:label});
             }catch(_){}
           }
-          if(observed.length<3||!observed.some(r=>r.position===i&&r.name===evidence.anchor))continue;
+          if(observed.length<2||!observed.some(r=>r.position===i&&r.name===evidence.anchor))continue;
         }catch(_){continue;}
         triedArrays.add(array);
-        if(triedArrays.size>16)return {matches,partial,scans,backrefs,failed,truncated:true};
+        if(triedArrays.size>16)return {matches,partial,partialLists,scans,backrefs,failed,truncated:true};
         const detail={array:hex(array),capacity:Number(capacity),anchor_node:node.address,
           anchor_class:node.klass,verified_node_type:verifiedNodeType,observed,lists:[]};
         partial.push(detail);
@@ -318,19 +333,32 @@ function anchoredListCandidates(ranges,evidence,expected) {
             detail.lists.push({address:hex(list),count,version:read.i32(list+L.listVersion)});
             // Do not interpret +0x54 as an animation index on a class
             // that has not been linked to the known node type.
-            if(count!==69||!verifiedNodeType)continue;
-            const row=readFittingListCandidate(read,list,nameOffset);
+            if(![2,4,6,63,69].includes(count)||!verifiedNodeType)continue;
+            // Do not mistake unrelated structures for a managed list.
+            const listClass=classChain(list)[0]||"";
+            if(!/^List(?:`1)?$/.test(listClass))continue;
+            let typed=true;
+            for(let j=0;j<count;j++){
+              const n=read.pointer(array+L.arrayData+BigInt(j)*8n);
+              if(!classChain(n).includes("ILLIPBFOIJK")){typed=false;break;}
+            }
+            if(!typed)continue;
+            const row=readFittingListCandidate(read,list,nameOffset,count);
             const observedNames=new Set(row.rows.map(n=>n.name));
+            if(observedNames.size===count&&[...observedNames].every(n=>names.has(n))){
+              partialLists.push({...row,kind:"runtime_sublist",count,
+                list_class:listClass,anchor_node:node.address,anchor_class:node.klass});
+            }
             if(names.size===69&&observedNames.size===69&&[...observedNames].every(n=>names.has(n))){
               matches.push({...row,observed_name_offset:hex(nameOffset),anchor_node:node.address});
-              return {matches,partial,scans,backrefs,failed,truncated:false};
+              return {matches,partial,partialLists,scans,backrefs,failed,truncated:false};
             }
           }catch(_){}
         }
       }
     }
   }
-  return {matches,partial,scans,backrefs,failed,truncated:false};
+  return {matches,partial,partialLists,scans,backrefs,failed,truncated:false};
 }
 
 function scanFittingLists(resident, expected) {
@@ -380,10 +408,12 @@ function scanFittingLists(resident, expected) {
     coverage.push({base:r.base,size:r.size,scanned:done});
   }
   let anchorEvidence=null,anchored=null,correctedAttempts=0;
+  const sublists=[],extraAnchors=[];
   if(!exact && anchorHits>0){
     anchorEvidence=inspectNamedAnchor(ranges,anchor);
     if(anchorEvidence.typed_nodes.length || anchorEvidence.reference_classes.some(n=>n.klass==="PJJOHIPIIKI" && n.name_offset==="0x48")){
       anchored=anchoredListCandidates(ranges,anchorEvidence,expected);
+      sublists.push(...anchored.partialLists);
       if(anchored.matches.length){candidates.push(...anchored.matches);exact=true;}
     }
     // If the original typed node proves a different name field, retry only
@@ -404,6 +434,19 @@ function scanFittingLists(resident, expected) {
       if(exact)break;
     }
   }
+  // Three independently observed model groups. Never invent their merged list order.
+  for(const name of exact?[]:["Ranged-Node4_1","MacroKunaiOfWind-RANGED-Node02"]){
+    if(sublists.some(s=>s.rows.some(r=>r.name===name)))continue;
+    const evidence=inspectNamedAnchor(ranges,name);
+    const lookup=evidence.typed_nodes.length?anchoredListCandidates(ranges,evidence,expected):null;
+    extraAnchors.push({evidence,lookup});
+    if(lookup){
+      sublists.push(...lookup.partialLists);
+      if(lookup.matches.length){candidates.push(...lookup.matches);exact=true;break;}
+    }
+  }
+  const uniqueSublists=[...new Map(sublists.map(s=>[s.list,s])).values()];
+  const covered=new Set(uniqueSublists.flatMap(s=>s.rows.map(r=>r.name)));
   function hexOffset(n){return "0x"+n.toString(16);}
   const eligible=ranges.reduce((n,r)=>n+r.size,0);
   return {kind:"bounded_list_discovery",mode,pagemap_error:pagemapError,
@@ -414,7 +457,7 @@ function scanFittingLists(resident, expected) {
     anchor_evidence:anchorEvidence,anchored_lookup:anchored&&{...anchored,matches:anchored.matches.length},corrected_attempts:correctedAttempts,rejection_reasons:rejections,
     failed_chunks:failed,hit_limit:hitLimit,attempted,rejected,
     truncated:mode!=="present_pages"||scanned<eligible||hitLimit||failed>0,
-    coverage,candidates};
+    coverage,candidates,sublists:uniqueSublists,sublist_name_count:covered.size,extra_anchors:extraAnchors};
 }
 
 function fridaReadAdapter() {

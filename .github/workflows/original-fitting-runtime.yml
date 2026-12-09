@@ -599,7 +599,29 @@ jobs:
               identity=classify(audit,result)
               # If equipping did not create the composed list, immediately
               # try the already observed fighter region in this same emulator.
-              if not identity["exact_membership_count"]:
+              def save_sublists(result,label):
+                  lists=result.get("sublists",[])
+                  mapping={}
+                  for group in lists:
+                      for row in group["rows"]:
+                          mapping.setdefault(row["name"],set()).add(row["index"])
+                  evidence={"kind":"original_runtime_sublists","state":label,
+                            "name_count":len(mapping),"expected_count":69,
+                            "owner_verified":False,"timing_verified":False,
+                            "merged_order_verified":False,"lists":lists,
+                            "missing_names":sorted(set(names)-set(mapping)),
+                            "conflicting_indices":{k:sorted(v) for k,v in mapping.items() if len(v)!=1}}
+                  (report/f"fitting_snapshot_{label}_sublists.json").write_text(json.dumps(evidence,indent=2))
+                  print("RF_FITTING_SUBLISTS",json.dumps(evidence))
+                  if len(mapping)==69 and not evidence["conflicting_indices"]:
+                      rows=[{"name":k,"index":next(iter(v))} for k,v in mapping.items()]
+                      rows.sort(key=lambda r:(r["index"],r["name"]))
+                      (report/f"fitting_index_map_{label}_candidate.json").write_text(json.dumps(
+                          {"kind":"original_runtime_index_map_candidate","order":"sorted_by_raw_index_not_list_order",
+                           "owner_verified":False,"timing_verified":False,"rows":rows},indent=2))
+                  return len(mapping)
+              covered=save_sublists(result,"equipped")
+              if not identity["exact_membership_count"] and covered<69:
                   import subprocess,time
                   adb=str(Path(os.environ["ANDROID_HOME"])/"platform-tools"/"adb")
                   (report/"fitting-equipped-discovery.json").write_text(json.dumps(result,indent=2))
@@ -611,11 +633,12 @@ jobs:
                   ranges=resident_ranges(raw.decode(errors="replace"))
                   result=script.exports_sync.discover(ranges,names)
                   identity=classify(audit,result)
+                  covered=save_sublists(result,"after_tap")
                   (report/"screen-after-character-tap.png").write_bytes(
                       subprocess.check_output([adb,"exec-out","screencap","-p"],timeout=20))
               (report/"fitting-list-identity.json").write_text(json.dumps(identity,indent=2))
               (report/"fitting-list-candidates.json").write_text(json.dumps(result,indent=2))
-              print("RF_FITTING_DIRECT",json.dumps({k:v for k,v in result.items() if k not in ("coverage","candidates","anchor_evidence","rejection_reasons")}))
+              print("RF_FITTING_DIRECT",json.dumps({k:v for k,v in result.items() if k not in ("coverage","candidates","anchor_evidence","rejection_reasons","sublists","extra_anchors")}))
               print("RF_FITTING_ANCHOR",json.dumps(result.get("anchor_evidence")))
               matches=[r for r in identity["candidates"] if r["exact_name_membership"]]
               if matches:
@@ -624,6 +647,8 @@ jobs:
                   print("RF_FITTING_ROWS",json.dumps(rows))
                   print("69 original runtime names and indices captured; owner and pre-pose timing not verified")
               else:
+                  print("No complete 69-entry composed list; sublist name count:",covered)
+                  print("RF_FITTING_EXTRA_ANCHORS",json.dumps([r["evidence"] for r in result.get("extra_anchors",[])]))
                   print("No complete 69-name match; anchor hits:",result["anchor_hits"])
                   raise SystemExit(1)
           finally:
