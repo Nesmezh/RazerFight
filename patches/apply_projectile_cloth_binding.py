@@ -477,11 +477,24 @@ mod projectile_cloth_binding_tests{
    let a=pose(tick);let b=pose(tick.saturating_sub(1));
    std::array::from_fn(|i|(a[i],b[i]))
   };
+  // Audit 13: model reset calls restore_a4 on general nodes, while
+  // entry preparation clears A4 on kind-zero nodes. Exercise the
+  // shared lifecycle on the eight physical nodes, with fixture A9.
   let nodes:Vec<_>=model.nodes.iter().map(|n|{
    let cloth=n.attr("Cloth")==Some("1");
-   NodeRuntime{type_zero:cloth,flag_a4:cloth,flag_a5:!cloth,flag_a9:false,
-    collisible:false,effective_mass:n.number("Mass").unwrap() as f32,attenuation:None}
+   let runtime=NodeRuntime{type_zero:cloth,flag_a4:cloth,flag_a5:!cloth,flag_a9:false,
+    collisible:false,effective_mass:n.number("Mass").unwrap() as f32,attenuation:None};
+   if !cloth{return runtime;}
+   let mut flags=crate::original_training_solver::OriginalNodeFlags::new_physical();
+   flags.set_cloth(cloth);flags.save_source_cloth();
+   flags.set_fixed(n.attr("Fixed")==Some("1"));
+   flags.clear_a4();assert!(!flags.a4);
+   flags.restore_a4();assert!(flags.a4);
+   assert!(flags.apply_to(runtime).is_none());
+   flags.set_a9(runtime.flag_a9);
+   flags.apply_to(runtime).unwrap()
   }).collect();
+  assert_eq!(nodes.iter().filter(|n|n.flag_a4&&n.type_zero).count(),8);
   let settings=SolverRuntime::from_original_physics(false,true,1,[0.,0.],None).unwrap();
   let links=vec![false;model.edges.len()];
   assert!(ShopBeastAxesSolver::new(rigid(0),|_|None,nodes.clone(),links.clone(),settings).is_none());
