@@ -518,6 +518,45 @@ jobs:
               "actor_vector_reset":[1,1,1],"frame_offset_field":"0xf8",
               "world_birth_verified":False},indent=2))
 
+
+          # Audit 21 identifies the frame writer's exact conjunction:
+          # model+0x3c && node+0xa9. Reuse the known node setter from
+          # the training solver and inspect model setter callers first.
+          skip_targets={0x3320508:"node A9 setter",0x32b7d8c:"model 3C setter"}
+          skip_regions={hex(a):asm(a,0x24) for a in skip_targets}
+          skip_calls={hex(a):[] for a in skip_targets}
+          for o,v,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if word>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(word,pc)
+                  if t[0] not in skip_targets:continue
+                  row={"site":hex(pc),"op":t[1],"assembly":asm(pc-0x60,0xc0)}
+                  skip_calls[hex(t[0])].append(row)
+                  print("RF_BEAST_SKIP_SETTER_CALL",hex(t[0]),json.dumps(row))
+          # Find stores within node/model method neighborhoods as well
+          # as calls: constructors and inlined writes can bypass setters.
+          skip_writes=[]
+          for start,size,offset in [(0x3320000,0x1800,0xa9),(0x31fe000,0x900,0xa9),
+                                    (0x32b5000,0x4000,0x3c),(0x347cda0,0x5200,0x3c)]:
+              for i in md.disasm(read(start,size),start):
+                  if i.mnemonic not in ("strb","sturb"):continue
+                  if f"#{offset:#x}]" not in i.op_str:continue
+                  row={"site":hex(i.address),"instruction":i.mnemonic+" "+i.op_str,
+                       "assembly":asm(i.address-0x40,0x90)}
+                  skip_writes.append(row)
+                  print("RF_BEAST_SKIP_FIELD_WRITE",json.dumps(row))
+          skip_ptrs={}
+          for a in skip_targets:
+              cells=data_hits(a)
+              skip_ptrs[hex(a)]=[{"cell":hex(cell),"context":read_data(cell-16,40).hex()} for cell in cells[:64]]
+              print("RF_BEAST_SKIP_POINTERS",hex(a),json.dumps(skip_ptrs[hex(a)]))
+              print("RF_BEAST_SKIP_SETTER",hex(a),json.dumps(skip_regions[hex(a)]))
+          (out/"beast_axes_skip_flags.json").write_text(json.dumps({
+              "native_sha256":identity["native_sha256"],"regions":skip_regions,
+              "direct_calls":skip_calls,"field_writes":skip_writes,"pointer_cells":skip_ptrs,
+              "predicate":"model_3c && node_a9","live_flags_verified":False,
+              "world_birth_verified":False},indent=2))
+
           (out/"beast_axes_create_player_source.json").write_text(json.dumps({"slots":{hex(k):v for k,v in spawn_slots.items()},"references":spawn_xrefs},indent=2))
 
           # Include named template definitions stored as tags or in ZML
