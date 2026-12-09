@@ -885,6 +885,23 @@ jobs:
                   print("RF_BEAST_SPECIAL_PIVOT_STORE",json.dumps(row))
           (out/"beast_axes_special_pivot.json").write_text(json.dumps(special_report,indent=2))
 
+          # Audit 31: the cached-pivot initializer falls back to general
+          # node index zero. Establish when it actually runs relative to
+          # the model loader and the child recenter call.
+          pivot_init_targets={0x32b8718,0x32b84a8,0x32b7e48,0x32b87e0}
+          pivot_init_calls=[]
+          for o,v,fs in segments:
+              for i,(w,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if w>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(w,pc)
+                  if t[0] not in pivot_init_targets:continue
+                  row={"site":hex(pc),"target":hex(t[0]),"op":t[1],"assembly":asm(pc-0x40,0x80)}
+                  pivot_init_calls.append(row)
+                  print("RF_BEAST_PIVOT_FALLBACK_CALL",json.dumps(row))
+          fallback={"address":hex(0x32b8718),"sha256":sha(read(0x32b8718,0xc8)),"assembly":asm(0x32b8718,0xc8)}
+          print("RF_BEAST_PIVOT_FALLBACK_BODY",json.dumps(fallback))
+          (out/"beast_axes_pivot_fallback_calls.json").write_text(json.dumps({"identity":identity,"fallback":fallback,"calls":pivot_init_calls},indent=2))
+
           # Collect exact template definitions and inherited references from
           # the same XML, not just the two leaf Move definitions.
           template_names=set()
