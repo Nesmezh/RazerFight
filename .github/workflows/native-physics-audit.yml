@@ -199,14 +199,20 @@ jobs:
           # Include named template definitions stored as tags or in ZML
           # files, not only Name attributes in moves.xml.
           vector_xml=[]
+          vector_xml_unreadable=[]
           relevant={"ShopRangedLightPlayer","ShopRangedLightWeapon","ShopPeacefulStart",
                     "ShopPeacefulRestore","StanceShop","StageStance","Stance","RangedMissile","SoundStrike"}
           with zipfile.ZipFile(p/"SF2_mod.apk") as z:
               for file in z.namelist():
                   if not file.startswith("assets/sfml_data/") or not file.lower().endswith((".xml",".zml")):continue
                   raw=z.read(file)
+                  # Only documents containing the named moves/templates can
+                  # affect this query. Preserve bytes and report failures.
+                  if not any(n.encode("ascii") in raw for n in relevant):continue
                   try:doc=ET.fromstring(raw)
-                  except ET.ParseError:continue
+                  except (ET.ParseError,LookupError) as err:
+                      vector_xml_unreadable.append({"file":file,"error":str(err),"sha256":sha(raw)})
+                      continue
                   for elem in doc.iter():
                       name=elem.get("Name") or elem.tag
                       if name not in relevant or elem.tag=="CurrentAnimation":continue
@@ -218,7 +224,9 @@ jobs:
                            "vectors":matched}
                       vector_xml.append(row)
           print("RF_BEAST_VECTOR_XML_ROWS",json.dumps(vector_xml))
-          (out/"beast_axes_move_vector_source.json").write_text(json.dumps({"literals":vector_literals,"xml_rows":vector_xml},indent=2))
+          print("RF_BEAST_VECTOR_XML_UNREADABLE",json.dumps(vector_xml_unreadable))
+          assert vector_literals=={"element":"Velocity","x":"X","y":"Y","z":"Z","second_x":"Ax","second_y":"Ay","second_z":"Az","flag":"SaveVelocity"}
+          (out/"beast_axes_move_vector_source.json").write_text(json.dumps({"literals":vector_literals,"xml_rows":vector_xml,"unreadable":vector_xml_unreadable},indent=2))
           eps_bytes=read_data(0xc66e30,4)
           epsilon=struct.unpack("<f",eps_bytes)[0]
           assert eps_bytes.hex()=="ffe6db2e"
