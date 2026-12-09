@@ -595,9 +595,25 @@ jobs:
               ranges=resident_ranges((report/"smaps.txt").read_text())
               result=script.exports_sync.discover(ranges,names)
               identity=classify(audit,result)
+              # If equipping did not create the composed list, immediately
+              # try the already observed fighter region in this same emulator.
+              if not identity["exact_membership_count"]:
+                  import subprocess,time
+                  adb=str(Path(os.environ["ANDROID_HOME"])/"platform-tools"/"adb")
+                  (report/"fitting-equipped-discovery.json").write_text(json.dumps(result,indent=2))
+                  print("RF_FITTING_EQUIPPED_ANCHOR",json.dumps(result.get("anchor_evidence")))
+                  print("RF_FITTING_EQUIPPED_ARRAYS",json.dumps(result.get("anchored_lookup")))
+                  subprocess.run([adb,"shell","input","tap","177","210"],timeout=15,check=True)
+                  time.sleep(0.25)
+                  raw=subprocess.check_output([adb,"shell","cat",f"/proc/{pid}/smaps"],timeout=20)
+                  ranges=resident_ranges(raw.decode(errors="replace"))
+                  result=script.exports_sync.discover(ranges,names)
+                  identity=classify(audit,result)
+                  (report/"screen-after-character-tap.png").write_bytes(
+                      subprocess.check_output([adb,"exec-out","screencap","-p"],timeout=20))
               (report/"fitting-list-identity.json").write_text(json.dumps(identity,indent=2))
               (report/"fitting-list-candidates.json").write_text(json.dumps(result,indent=2))
-              print("RF_FITTING_DIRECT",json.dumps({k:v for k,v in result.items() if k not in ("coverage","candidates","anchor_evidence")}))
+              print("RF_FITTING_DIRECT",json.dumps({k:v for k,v in result.items() if k not in ("coverage","candidates","anchor_evidence","rejection_reasons")}))
               print("RF_FITTING_ANCHOR",json.dumps(result.get("anchor_evidence")))
               matches=[r for r in identity["candidates"] if r["exact_name_membership"]]
               if matches:

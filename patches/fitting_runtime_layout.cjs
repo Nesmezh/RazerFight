@@ -158,6 +158,23 @@ function inspectNamedAnchor(ranges, anchor) {
   const hex=v=>"0x"+v.toString(16);
   const knownStrings=new Set(), knownNodes=new Set(), classRefs=new Set();
   let failed=0,rawHits=0,referenceHits=0;
+  // Inspect the candidate Il2CppClass parent chain at +0x58. This
+  // is runtime evidence, not a declaration of the original class hierarchy.
+  function ancestry(obj) {
+    const chain=[],seen=new Set();
+    try {
+      let k=read.pointer(obj);
+      for(let i=0;i<12 && k>0n && k%8n===0n && !seen.has(k);i++){
+        seen.add(k);
+        const name=read.pointer(k+0x10n);
+        const label=boundedAsciiName(j=>ptr(hex(name+BigInt(j))).readU8());
+        if(!label)break;
+        chain.push(label);
+        k=read.pointer(k+0x58n);
+      }
+    }catch(_){}
+    return chain;
+  }
   function klassName(obj) {
     try {
       const k=read.pointer(obj);
@@ -212,9 +229,10 @@ function inspectNamedAnchor(ranges, anchor) {
         const klass=klassName(obj);
         if(klass && /^[A-Z]{11}$/.test(klass) && referenceClasses.length<96 && !classRefs.has(key)){
           classRefs.add(key);
-          referenceClasses.push({address:hex(obj),klass,name_offset:hex(off),string:s.address});
+          referenceClasses.push({address:hex(obj),klass,name_offset:hex(off),string:s.address,
+            ancestry:ancestry(obj)});
         }
-        if(klass==="ILLIPBFOIJK"){
+        if(klass==="ILLIPBFOIJK" || (off===FITTING_LAYOUT.nodeName && klass && ancestry(obj).includes("ILLIPBFOIJK"))){
           try {
             const index=read.i32(obj+FITTING_LAYOUT.nodeIndex);
             knownNodes.add(key);offsets.add(Number(off));
@@ -252,36 +270,67 @@ function anchoredListCandidates(ranges,evidence,expected) {
       }
     }
   }
-  const triedArrays=new Set(),triedLists=new Set(),matches=[];
-  for(const node of evidence.typed_nodes.slice(0,3)){
+  const triedArrays=new Set(),triedLists=new Set(),matches=[],partial=[];
+  const anchors=[...evidence.typed_nodes,...evidence.reference_classes.filter(n=>
+    n.klass==="PJJOHIPIIKI" && n.name_offset==="0x48")];
+  const unique=new Map(anchors.map(n=>[n.address,n]));
+  for(const node of [...unique.values()].slice(0,4)){
     const address=BigInt(node.address),nameOffset=BigInt(node.name_offset);
     const klass=read.pointer(address);
+    const verifiedNodeType=evidence.typed_nodes.some(n=>n.address===node.address);
     for(const hit of refs(address)){
       backrefs++;
-      if(backrefs>256)return {matches,scans,backrefs,failed,truncated:true};
+      if(backrefs>256)return {matches,partial,scans,backrefs,failed,truncated:true};
       for(let i=0;i<69;i++){
         const array=hit-L.arrayData-BigInt(i)*8n;
         if(array<=0n||triedArrays.has(array))continue;
-        // Test actual array shape and class of endpoints before expensive backref scan.
+        let capacity,observed=[];
+        // Accept mixed runtime classes; prove an array by independently
+        // decoding several original names rather than identical class pointers.
         try{
-          const capacity=read.u64(array+L.arrayLength);
-          if(capacity<69n||capacity>65536n)continue;
-          const first=read.pointer(array+L.arrayData);
-          const last=read.pointer(array+L.arrayData+68n*8n);
-          if(read.pointer(first)!==klass||read.pointer(last)!==klass)continue;
+          capacity=read.u64(array+L.arrayLength);
+          if(capacity<=BigInt(i)||capacity>65536n)continue;
+          for(let j=0;j<Math.min(Number(capacity),69);j++){
+            try{
+              const n=read.pointer(array+L.arrayData+BigInt(j)*8n);
+              if(n<=0n||n%8n!==0n)continue;
+              const s=read.pointer(n+nameOffset);
+              const len=read.i32(s+L.stringLength);
+              if(len<1||len>128)continue;
+              const label=read.utf16(s+L.stringData,len);
+              if(names.has(label))observed.push({position:j,name:label});
+            }catch(_){}
+          }
+          if(observed.length<3||!observed.some(r=>r.position===i&&r.name===evidence.anchor))continue;
         }catch(_){continue;}
         triedArrays.add(array);
-        if(triedArrays.size>12)return {matches,scans,backrefs,failed,truncated:true};
+        if(triedArrays.size>16)return {matches,partial,scans,backrefs,failed,truncated:true};
+        const detail={array:hex(array),capacity:Number(capacity),anchor_node:node.address,
+          anchor_class:node.klass,verified_node_type:verifiedNodeType,observed,lists:[]};
+        partial.push(detail);
         for(const ref of refs(array)){
           const list=ref-L.listItems;
           if(list<=0n||triedLists.has(list))continue;
           triedLists.add(list);
           try{
+            const count=read.i32(list+L.listSize);
+            if(count<=0||BigInt(count)>capacity)continue;
+            detail.lists.push({address:hex(list),count,version:read.i32(list+L.listVersion)});
+            // Do not interpret +0x54 as an animation index on a class
+            // that has not been linked to the known node type.
+            if(count!==69||!verifiedNodeType)continue;
             const row=readFittingListCandidate(read,list,nameOffset);
-            const observed=new Set(row.rows.map(n=>n.name));
-            if(names.size===69&&observed.size===69&&[...observed].every(n=>names.has(n))){
+            const observedNames=new Set(row.rows.map(n=>n.name));
+            if(names.size===69&&observedNames.size===69&&[...observedNames].every(n=>names.has(n))){
               matches.push({...row,observed_name_offset:hex(nameOffset),anchor_node:node.address});
-              return {matches,scans,backrefs,failed,truncated:false};
+              return {matches,partial,scans,backrefs,failed,truncated:false};
+            }
+          }catch(_){}
+        }
+      }
+    }
+  }
+  return {matches,partial,scans,backrefs,failed,truncated:false};
             }
           }catch(_){}
         }
@@ -340,7 +389,7 @@ function scanFittingLists(resident, expected) {
   let anchorEvidence=null,anchored=null,correctedAttempts=0;
   if(!exact && anchorHits>0){
     anchorEvidence=inspectNamedAnchor(ranges,anchor);
-    if(anchorEvidence.typed_nodes.length){
+    if(anchorEvidence.typed_nodes.length || anchorEvidence.reference_classes.some(n=>n.klass==="PJJOHIPIIKI" && n.name_offset==="0x48")){
       anchored=anchoredListCandidates(ranges,anchorEvidence,expected);
       if(anchored.matches.length){candidates.push(...anchored.matches);exact=true;}
     }
