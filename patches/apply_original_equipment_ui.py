@@ -541,7 +541,6 @@ def import_shop_entries():
             cloth_indices=[i for i,f in enumerate(source_figures) if any(f.get("Node"+str(k)) in cloth for k in (1,2,3))]
             if target!=214 or cloth_indices!=list(range(206,214)) or len(g["triangles"])!=206 or g["capsules"]:
                 raise ValueError("unexpected Beast Axes rigid/cloth split")
-            candidate=copy.deepcopy(g)
             # Verify the original rigid triangle sequence before appending.
             for figure in source_figures[:206]:
                 if figure.get("Type")!="Triangle":raise ValueError("unexpected rigid figure")
@@ -550,18 +549,34 @@ def import_shop_entries():
                 return tuple(tuple(sorted((j,round(w,8)) for j,w in model["vertices"][i] if w!=0)) for i in tri)
             if [canonical(g,t) for t in g["triangles"]]!=[canonical(out,t) for t in out["triangles"]]:
                 raise ValueError("Beast Axes rigid source sequence differs")
+            # The legacy converter's edge map is not the complete source
+            # constraint inventory. Rebuild the two rigid edges from XML
+            # before appending the 99 ordered cloth constraints.
+            cloth_names={e["name"] for e in cloth_edges}
+            for edge in root.find("Edges"):
+                if edge.get("Type")!="Edge" or edge.tag in out["edges"]:raise ValueError("invalid Beast Axes source edge")
+                if edge.tag not in cloth_names:
+                    out["edges"][edge.tag]=[index(edge.attrib["Node1"]),index(edge.attrib["Node2"])]
+            if len(out["edges"])!=2 or len(cloth_edges)!=99:raise ValueError("unexpected Beast Axes edge split")
+            candidate=out
             offset=len(candidate["vertices"])
             candidate["vertices"].extend([[[4+i,1.]] for i in range(len(local_order))])
             candidate["triangles"].extend([[offset+i for i in slots3] for slots3 in indexed_figures])
             for edge,slots2 in zip(cloth_edges,indexed_edges):
                 candidate["edges"][edge["name"]]=[offset+i for i in slots2]
             candidate["total"]=len(candidate["triangles"])
-            if candidate["total"]!=target or len(candidate["edges"])!=len(root.find("Edges")):
-                raise ValueError("incomplete Beast Axes candidate geometry")
+            if candidate["total"]!=target or set(candidate["edges"])!={e.tag for e in root.find("Edges")}:
+                raise ValueError("incomplete Beast Axes candidate geometry: figures="+str(candidate["total"])+", edges="+str(len(candidate["edges"])))
+            audit["edge_split"]={"rigid":2,"cloth":99,"total":101}
             child_models[beast_candidate_key]=candidate
             rest=[[float(n.attrib[k]) for k in ("X","Y","Z")] for n in rig]+[[float(by_name[n].attrib[k]) for k in ("X","Y","Z")] for n in local_order]
             if not all(math.isfinite(v) for p in rest for v in p):raise ValueError("invalid Beast Axes rest pose")
-            beast_preview_input.update({"rest_xyz":rest,"rig_order":names,"local_order":local_order,"model_key":beast_candidate_key,
+            # Native XML constructor 0x31fde38/0x31fe06c negates Y;
+            # 0x3320af0 copies the same local XYZ into fields 38 and 40.
+            # These are local constructor seeds, not post-alignment poses.
+            seeds={n:{"field38":[float(cloth[n]["X"]),-float(cloth[n]["Y"]),float(cloth[n]["Z"])],
+                      "field40":[float(cloth[n]["X"]),-float(cloth[n]["Y"]),float(cloth[n]["Z"])]} for n in cloth}
+            beast_preview_input.update({"rest_xyz":rest,"constructor_local_seeds":seeds,"rig_order":names,"local_order":local_order,"model_key":beast_candidate_key,
                 "source_sha256":audit["source_sha256"],"runtime_seed_verified":False})
             audit["deformable_candidate"]={"figures":target,"rigid_figures":206,"cloth_figures":8,"channels":14,"runtime_bound":False}
             raise ValueError("full named Beast Axes mesh recovered; native seed and runtime state not verified")
@@ -5076,6 +5091,18 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).unwrap();
   assert_eq!(audit["RANGED_BEAST_AXES"]["deformable_candidate"]["figures"].as_u64(),Some(214));
   assert_eq!(src["runtime_seed_verified"].as_bool(),Some(false));
+  let split=&audit["RANGED_BEAST_AXES"]["edge_split"];
+  assert_eq!((split["rigid"].as_u64(),split["cloth"].as_u64(),split["total"].as_u64()),(Some(2),Some(99),Some(101)));
+  let seeds=src["constructor_local_seeds"].as_object().unwrap();
+  assert_eq!(seeds.len(),8);
+  let graph=&audit["RANGED_BEAST_AXES"]["cloth_graph"]["nodes"];
+  for (name,seed) in seeds{
+   let field: [f32;3]=serde_json::from_value(seed["field38"].clone()).unwrap();
+   let prev: [f32;3]=serde_json::from_value(seed["field40"].clone()).unwrap();
+   let n=&graph[name.as_str()];
+   let parse=|k:&str|n[k].as_str().unwrap().parse::<f32>().unwrap();
+   assert_eq!(field,[parse("X"),-parse("Y"),parse("Z")]);assert_eq!(field,prev);
+  }
   let mesh=&shop_child_models()["ShopRangedBeastAxesDeformable"];
   let rest:Vec<[f32;3]>=serde_json::from_value(src["rest_xyz"].clone()).unwrap();
   assert_eq!(rest.len(),14);
