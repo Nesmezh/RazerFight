@@ -553,11 +553,23 @@ def import_shop_entries():
             # constraint inventory. Rebuild the two rigid edges from XML
             # before appending the 99 ordered cloth constraints.
             cloth_names={e["name"] for e in cloth_edges}
+            rigid_constraints=[]
             for edge in root.find("Edges"):
-                if edge.get("Type")!="Edge" or edge.tag in out["edges"]:raise ValueError("invalid Beast Axes source edge")
-                if edge.tag not in cloth_names:
-                    out["edges"][edge.tag]=[index(edge.attrib["Node1"]),index(edge.attrib["Node2"])]
-            if len(out["edges"])!=2 or len(cloth_edges)!=99:raise ValueError("unexpected Beast Axes edge split")
+                if edge.get("Type")!="Edge":raise ValueError("invalid Beast Axes source edge")
+                if edge.tag in cloth_names:continue
+                endpoints=[index(edge.attrib["Node1"]),index(edge.attrib["Node2"])]
+                # The original contains two RANGED-Edge1 records with the
+                # same endpoints and different Force. Preserve both records
+                # in the physical inventory, but one named render edge.
+                if edge.tag in out["edges"] and out["edges"][edge.tag]!=endpoints:
+                    raise ValueError("conflicting Beast Axes named render edge")
+                out["edges"][edge.tag]=endpoints
+                rigid_constraints.append({"name":edge.tag,"attributes":dict(edge.attrib)})
+            if len(rigid_constraints)!=2 or len(out["edges"])!=1 or len(cloth_edges)!=99:
+                raise ValueError("unexpected Beast Axes edge split")
+            if [r["name"] for r in rigid_constraints]!=["RANGED-Edge1"]*2 or rigid_constraints[0]["attributes"]["Force"]==rigid_constraints[1]["attributes"]["Force"]:
+                raise ValueError("unexpected Beast Axes duplicate source constraint")
+            audit["rigid_constraints"]=rigid_constraints
             candidate=out
             offset=len(candidate["vertices"])
             candidate["vertices"].extend([[[4+i,1.]] for i in range(len(local_order))])
@@ -567,7 +579,8 @@ def import_shop_entries():
             candidate["total"]=len(candidate["triangles"])
             if candidate["total"]!=target or set(candidate["edges"])!={e.tag for e in root.find("Edges")}:
                 raise ValueError("incomplete Beast Axes candidate geometry: figures="+str(candidate["total"])+", edges="+str(len(candidate["edges"])))
-            audit["edge_split"]={"rigid":2,"cloth":99,"total":101}
+            audit["edge_split"]={"rigid":2,"cloth":99,"total":101,"unique_render_edges":len(candidate["edges"])}
+            if len(candidate["edges"])!=100:raise ValueError("unexpected Beast Axes named render edge count")
             child_models[beast_candidate_key]=candidate
             rest=[[float(n.attrib[k]) for k in ("X","Y","Z")] for n in rig]+[[float(by_name[n].attrib[k]) for k in ("X","Y","Z")] for n in local_order]
             if not all(math.isfinite(v) for p in rest for v in p):raise ValueError("invalid Beast Axes rest pose")
@@ -4086,6 +4099,16 @@ fn shop_has_authored_mine(spec:Option<&ShopEntrySpec>)->bool{
 // Renderer adapter for the complete original Beast Axes geometry. Inputs
 // must be in the same world coordinate convention; a missing physical
 // field never becomes a rigid fallback or an invented cloth position.
+// Install only caller-resolved world offsets. Both fields receive the
+// native dual-delta operation; constructor coordinates never masquerade
+// as post-spawn coordinates. The actual birth transform is still required.
+fn shop_beast_axes_world_seeds(local:&[([f32;3],[f32;3])],delta38:[f32;3],delta40:[f32;3])->Option<Vec<([f32;3],[f32;3])>>{
+ if local.len()!=8||!delta38.iter().chain(&delta40).all(|v|v.is_finite())||
+  !local.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())){return None;}
+ let mut world=local.to_vec();
+ shop_wind_apply_dual_delta(&mut world,delta38,delta40);
+ world.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())).then_some(world)
+}
 fn shop_beast_axes_mesh_frame(rigid:&[[f32;3];4],local:&[[f32;3]])->Option<Frame>{
  if local.len()!=10||!rigid.iter().chain(local.iter()).flatten().all(|v|v.is_finite()){return None;}
  let points=rigid.iter().chain(local.iter()).map(|p|[p[0],p[1]]).collect();
@@ -5093,6 +5116,12 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   assert_eq!(src["runtime_seed_verified"].as_bool(),Some(false));
   let split=&audit["RANGED_BEAST_AXES"]["edge_split"];
   assert_eq!((split["rigid"].as_u64(),split["cloth"].as_u64(),split["total"].as_u64()),(Some(2),Some(99),Some(101)));
+  assert_eq!(split["unique_render_edges"].as_u64(),Some(100));
+  let constraints=audit["RANGED_BEAST_AXES"]["rigid_constraints"].as_array().unwrap();
+  assert_eq!(constraints.len(),2);
+  assert_eq!(constraints[0]["name"],constraints[1]["name"]);
+  for key in ["Node1","Node2","Length"]{assert_eq!(constraints[0]["attributes"][key],constraints[1]["attributes"][key]);}
+  assert_ne!(constraints[0]["attributes"]["Force"],constraints[1]["attributes"]["Force"]);
   let seeds=src["constructor_local_seeds"].as_object().unwrap();
   assert_eq!(seeds.len(),8);
   let graph=&audit["RANGED_BEAST_AXES"]["cloth_graph"]["nodes"];
@@ -5103,6 +5132,19 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    let parse=|k:&str|n[k].as_str().unwrap().parse::<f32>().unwrap();
    assert_eq!(field,[parse("X"),-parse("Y"),parse("Z")]);assert_eq!(field,prev);
   }
+  let local:Vec<([f32;3],[f32;3])>=src["local_order"].as_array().unwrap().iter().filter_map(|name|{
+   let seed=seeds.get(name.as_str()?)?;
+   Some((serde_json::from_value(seed["field38"].clone()).unwrap(),serde_json::from_value(seed["field40"].clone()).unwrap()))
+  }).collect();
+  // Explicit fixture offsets exercise the recovered dual-field operation,
+  // not the still-unresolved native birth transform.
+  let d38=[10.,-5.,2.];let d40=[-2.,7.,3.];
+  let world=shop_beast_axes_world_seeds(&local,d38,d40).unwrap();
+  for ((a,b),(x,y)) in local.iter().zip(&world){
+   for k in 0..3{assert_eq!(x[k],a[k]+d38[k]);assert_eq!(y[k],b[k]+d40[k]);}
+  }
+  assert!(shop_beast_axes_world_seeds(&local[..7],d38,d40).is_none());
+  assert!(shop_beast_axes_world_seeds(&local,[f32::NAN,0.,0.],d40).is_none());
   let mesh=&shop_child_models()["ShopRangedBeastAxesDeformable"];
   let rest:Vec<[f32;3]>=serde_json::from_value(src["rest_xyz"].clone()).unwrap();
   assert_eq!(rest.len(),14);
