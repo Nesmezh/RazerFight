@@ -1934,6 +1934,21 @@ def import_shop_entries():
             "edges":[[site,target] for site,target,_ in edges],
             "parent_vector_field":0x408,"vector_component_offsets":[0x10,0x14,0x18],
             "vector_semantics_verified":False,"world_birth_verified":False}
+        frame_edges=[(0x347e79c,0x2fa6964,0x25),(0x347fe8c,0x2fa67ec,0x25),
+                     (0x347feac,0x2fa6c98,0x05),(0x3480758,0x347fe1c,0x25),
+                     (0x34807dc,0x332115c,0x25),(0x3480818,0x2fa6f44,0x25),
+                     (0x348082c,0x2fa6c98,0x25),(0x348083c,0x3321460,0x25),
+                     (0x348084c,0x332143c,0x25)]
+        for site,target,opcode in frame_edges:
+            word,=struct.unpack("<I",birth_native_read(site,4))
+            imm=word&0x3ffffff
+            if imm&0x2000000:imm-=0x4000000
+            assert word>>26==opcode and site+4*imm==target,hex(site)
+        beast_preview_input["native_frame_writer_evidence"]={
+            "edges":[[site,target] for site,target,_ in frame_edges],
+            "offset_field":0xf8,"movement_field":0x100,"factor_field":0x110,
+            "skip_model_field":0x3c,"skip_node_field":0xa9,
+            "world_birth_verified":False}
         del native_blob
     save("assets/data/shop_beast_axes_preview_input.json",beast_preview_input)
     print("RF_SHOP_BEAST_AXES_PREVIEW",json.dumps({k:v for k,v in beast_preview_input.items() if k not in ("rig_track_xyz","parent_root_x")},ensure_ascii=True))
@@ -4192,6 +4207,30 @@ fn shop_beast_axes_world_seeds(local:&[([f32;3],[f32;3])],delta38:[f32;3],delta4
  shop_wind_apply_dual_delta(&mut world,delta38,delta40);
  world.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())).then_some(world)
 }
+// Audit 21: 0x347fe1c copies the movement vector, scales it by
+// +0x110 (unless exactly 1), then adds to the +0xf8 accumulator.
+// This is separate from the entry alignment (+0xf0).
+#[allow(dead_code)]
+fn beast_axes_frame_offset_tick(offset:[f32;3],movement:[f32;3],factor:f32)->Option<[f32;3]>{
+ if !factor.is_finite()||!offset.iter().chain(&movement).all(|v|v.is_finite()){return None;}
+ let delta=if factor==1.{movement}else{movement.map(|v|v*factor)};
+ let next=std::array::from_fn(|i|offset[i]+delta[i]);
+ next.iter().all(|v|v.is_finite()).then_some(next)
+}
+// 0x34806ec: skip when both model+0x3c and node+0xa9 are set;
+// otherwise reset field40 from field38, then write sample+offset to
+// field38. The caller must supply the actual per-node frame sample and
+// native flags. This does not resolve birth pose or the flag producer.
+#[allow(dead_code)]
+fn beast_axes_native_frame_write(fields:([f32;3],[f32;3]),sample:[f32;3],offset:[f32;3],model_3c:bool,node_a9:bool)->Option<(([f32;3],[f32;3]),bool)>{
+ if !fields.0.iter().chain(&fields.1).all(|v|v.is_finite()){return None;}
+ if model_3c&&node_a9{return Some((fields,false));}
+ if !sample.iter().chain(&offset).all(|v|v.is_finite()){return None;}
+ let current=std::array::from_fn(|i|sample[i]+offset[i]);
+ if !current.iter().all(|v|v.is_finite()){return None;}
+ // true denotes the native 0x332143c call, not the physical A9 flag.
+ Some(((current,fields.0),true))
+}
 // 0x33a2f08 copies the move's 0x33ee1cc vector, tests its L1
 // distance from zero at 0x2fa71b8, and scales X by the signed argument
 // only after the comparison. 0x347cda0 resets field40 before adding
@@ -5317,6 +5356,34 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   let original=frames.clone();
   assert!(shop_beast_axes_animation_alignment(&mut frames,Vec3::splat(f32::NAN),false).is_none());
   assert_eq!(frames,original);
+ }
+ #[test]fn beast_axes_native_offset_and_frame_writer_preserve_distinct_fields(){
+  let mut offset=[0.;3];
+  for _ in 0..60{offset=beast_axes_frame_offset_tick(offset,[2.,-4.,6.],0.5).unwrap();}
+  assert_eq!(offset,[60.,-120.,180.]);
+  assert_eq!(beast_axes_frame_offset_tick(offset,[1.,2.,3.],1.).unwrap(),[61.,-118.,183.]);
+  assert!(beast_axes_frame_offset_tick(offset,[1.,2.,3.],f32::NAN).is_none());
+  assert!(beast_axes_frame_offset_tick([f32::MAX;3],[f32::MAX;3],1.).is_none());
+  let fields=([1.,2.,3.],[4.,5.,6.]);
+  for m in [false,true]{for a in [false,true]{
+   let (next,written)=beast_axes_native_frame_write(fields,[10.,20.,30.],[3.,-4.,5.],m,a).unwrap();
+   if m&&a{assert_eq!(next,fields);assert!(!written);}
+   else{assert_eq!(next,([13.,16.,35.],fields.0));assert!(written);}
+  }}
+  assert!(beast_axes_native_frame_write(fields,[f32::NAN;3],offset,false,false).is_none());
+  let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).unwrap();
+  let velocity:[f32;3]=serde_json::from_value(src["velocity_source"]["effective"]["velocity"].clone()).unwrap();
+  let acceleration:[f32;3]=serde_json::from_value(src["velocity_source"]["effective"]["acceleration"].clone()).unwrap();
+  assert_eq!(velocity,[0.;3]);assert_eq!(acceleration,[0.;3]);
+  // Use the verified source's zero motion with all three frame schedules.
+  // This is a fixed-clock accumulator test, not a live birth pose proof.
+  for fps in [30usize,60,120]{
+   let mut offset=[0.;3];let mut tick=0;
+   for frame in 1..=fps{
+    while tick<frame*60/fps{offset=beast_axes_frame_offset_tick(offset,velocity,0.5).unwrap();tick+=1;}
+   }
+   assert_eq!(tick,60);assert_eq!(offset,[0.;3]);
+  }
  }
  #[test]fn beast_axes_complete_source_mesh_uses_all_fourteen_channels(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_axe_geometry_audit.json")).unwrap();
