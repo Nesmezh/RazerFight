@@ -717,7 +717,7 @@ jobs:
           # Audit 26: follow only the actual constructor callees and final
           # configuration action. The prior 0x35432cc window included
           # unrelated neighboring methods; the tail below is explicit.
-          config_windows.update({0x316f958:0x300,0x3542ca8:0x624,
+          config_windows.update({0x316f958:0x650,0x3542ca8:0x3ec,
                                  0x316ffa8:0x300,0x3397218:0x220,
                                  0x32b6e80:0x200})
           config_report={"native_sha256":identity["native_sha256"],
@@ -743,6 +743,19 @@ jobs:
                   except (ValueError,AssertionError,UnicodeDecodeError,struct.error):continue
                   if val is not None:config_report["literals"][hex(pc)]={"slot":hex(slot),"value":val}
           print("RF_BEAST_CONFIG_LITERALS",json.dumps(config_report["literals"]))
+          # Audit 27: the base constructor window ended before its
+          # actual field initialization. Inspect the remaining tail and
+          # the model pivot-name writers, excluding stack-relative stores.
+          pivot_writers=[]
+          for start,end,offset in ((0x32b5000,0x32b9000,0x48),(0x316d000,0x3171000,0x88)):
+              for ins in md.disasm(read(start,end-start),start):
+                  if ins.mnemonic not in ("str","stur","stp"):continue
+                  if ("#"+hex(offset)+"]") not in ins.op_str and ("#"+hex(offset-8)+"]") not in ins.op_str:continue
+                  if "[sp" in ins.op_str:continue
+                  row={"site":hex(ins.address),"assembly":asm(ins.address-0x28,0x50)}
+                  pivot_writers.append(row)
+                  print("RF_BEAST_PIVOT_TARGET_WRITER",json.dumps(row))
+          config_report["pivot_target_candidates"]=pivot_writers
           with zipfile.ZipFile(p/"SF2_mod.apk") as z:
               for file in z.namelist():
                   if Path(file).name.lower() not in ("mdl_skeleton_missile.xml","mdl_ranged_beast_axes.xml","mdl_ranged_super_axes.xml"):continue
