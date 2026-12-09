@@ -13,7 +13,7 @@ const FITTING_LAYOUT = Object.freeze({
   stringLength: 0x10n, stringData: 0x14n
 });
 
-function readFittingListCandidate(read, list) {
+function readFittingListCandidate(read, list, nameOffset=FITTING_LAYOUT.nodeName) {
   const L = FITTING_LAYOUT;
   const requirePointer = (address, label) => {
     if (typeof address !== "bigint" || address <= 0n || address % 8n !== 0n)
@@ -37,7 +37,7 @@ function readFittingListCandidate(read, list) {
   const addresses = [];
   for (let i = 0; i < size; i++) {
     const node = requirePointer(read.pointer(items + L.arrayData + BigInt(i)*L.pointerSize), "node " + i);
-    const nameObject = requirePointer(read.pointer(node + L.nodeName), "name " + i);
+    const nameObject = requirePointer(read.pointer(node + nameOffset), "name " + i);
     const length = requireInt(read.i32(nameObject + L.stringLength), "name length");
     if (length < 1 || length > 512) throw new Error("Invalid name length at " + i);
     const name = read.utf16(nameObject + L.stringData, length);
@@ -55,7 +55,7 @@ function readFittingListCandidate(read, list) {
     if (read.pointer(items + L.arrayData + BigInt(i)*L.pointerSize) !== node ||
         read.i32(node + L.nodeIndex) !== rows[i].index)
       throw new Error("Node changed during capture at " + i);
-    const nameObject = requirePointer(read.pointer(node + L.nodeName), "name " + i);
+    const nameObject = requirePointer(read.pointer(node + nameOffset), "name " + i);
     const length = requireInt(read.i32(nameObject + L.stringLength), "name length");
     if (length !== rows[i].name.length || read.utf16(nameObject + L.stringData, length) !== rows[i].name)
       throw new Error("Name changed during capture at " + i);
@@ -138,6 +138,82 @@ function presentRanges(ranges) {
   return result;
 }
 
+// Follow actual managed string references instead of guessing the list address.
+function inspectNamedAnchor(ranges, anchor) {
+  const pattern=Array.from(anchor,c=>c.charCodeAt(0).toString(16).padStart(2,"0")+" 00").join(" ");
+  const read=fridaReadAdapter(), strings=[], nodes=[], assumed=[], offsets=new Set();
+  const hex=v=>"0x"+v.toString(16);
+  const knownStrings=new Set(), knownNodes=new Set();
+  let failed=0,rawHits=0,referenceHits=0;
+  function klassName(obj) {
+    try {
+      const k=read.pointer(obj);
+      if(k===0n || k%8n!==0n)return null;
+      const name=read.pointer(k+0x10n);
+      if(name===0n)return null;
+      return ptr(hex(name)).readCString(128).split("\0")[0];
+    }catch(_){return null;}
+  }
+  function search(pattern,callback) {
+    for(const r of ranges) {
+      for(let offset=0;offset<r.size;offset+=2*1024*1024){
+        const length=Math.min(2*1024*1024,r.size-offset);
+        const overlap=Math.min(pattern.split(" ").length-1,r.size-offset-length);
+        try {
+          for(const m of Memory.scanSync(ptr(r.base).add(offset),length+overlap,pattern)){
+            const address=BigInt(m.address.toString());
+            if(address>=BigInt(r.base)+BigInt(offset+length))continue;
+            callback(address);
+          }
+        }catch(_){failed++;}
+      }
+    }
+  }
+  search(pattern,address=>{
+    rawHits++;
+    const obj=address-FITTING_LAYOUT.stringData;
+    if(obj<=0n || obj%8n!==0n || knownStrings.has(obj))return;
+    try {
+      if(read.i32(obj+FITTING_LAYOUT.stringLength)!==anchor.length ||
+         read.utf16(address,anchor.length)!==anchor)return;
+      if(ptr(hex(address+BigInt(anchor.length*2))).readU16()!==0)return;
+      const klass=klassName(obj);
+      knownStrings.add(obj);
+      strings.push({address:hex(obj),klass});
+    }catch(_){}
+  });
+  // Restrict pointer scans to validated string-shaped objects. Scan only once
+  // per pointer; preserve even non-String class results for layout diagnosis.
+  const limited=strings.slice(0,32);
+  for(const s of limited){
+    const value=BigInt(s.address);
+    const bytes=Array.from({length:8},(_,i)=>Number((value>>BigInt(8*i))&255n).toString(16).padStart(2,"0")).join(" ");
+    search(bytes,hit=>{
+      if(hit%8n!==0n)return;
+      referenceHits++;
+      for(let off=0x10n;off<=0x100n;off+=8n){
+        const obj=hit-off;
+        if(obj<=0n)continue;
+        const key=hex(obj)+":"+hex(off);
+        if(knownNodes.has(key))continue;
+        const klass=klassName(obj);
+        if(klass==="ILLIPBFOIJK"){
+          try {
+            const index=read.i32(obj+FITTING_LAYOUT.nodeIndex);
+            knownNodes.add(key);offsets.add(Number(off));
+            nodes.push({address:hex(obj),klass,name_offset:hex(off),index,string:s.address});
+          }catch(_){}
+        }else if(off===FITTING_LAYOUT.nodeName && klass && assumed.length<32){
+          assumed.push({address:hex(obj),klass,name_offset:hex(off)});
+        }
+      }
+    });
+  }
+  return {anchor,raw_hits:rawHits,string_objects:strings,reference_hits:referenceHits,
+    typed_nodes:nodes,typed_name_offsets:[...offsets],assumed_offset_classes:assumed,
+    failed_chunks:failed,truncated:strings.length>limited.length};
+}
+
 function scanFittingLists(resident, expected) {
   const source=prioritizeResidentRanges(resident);
   let ranges,mode="present_pages",pagemapError=null;
@@ -150,7 +226,7 @@ function scanFittingLists(resident, expected) {
   }
   const names=new Set(expected||[]);
   const budget=2*1024*1024*1024,chunk=2*1024*1024;
-  const read=fridaReadAdapter(),candidates=[],seen=new Set(),coverage=[];
+  const read=fridaReadAdapter(),candidates=[],seen=new Set(),coverage=[],rejections={};
   const anchor="MacroKunaiOfWindStrip-Node16";
   const pattern=Array.from(anchor,c=>c.charCodeAt(0).toString(16).padStart(2,"0")+" 00").join(" ");
   let scanned=0,failed=0,attempted=0,rejected=0,hitLimit=false,anchorHits=0,exact=false;
@@ -177,19 +253,42 @@ function scanFittingLists(resident, expected) {
               candidates.push(row);exact=true;break;
             }
             if(candidates.length<16)candidates.push(row);
-          }catch(_){rejected++;}
+          }catch(e){rejected++; const reason=String(e).replace(/ at \\d+$/,''); rejections[reason]=(rejections[reason]||0)+1;}
         }
       }catch(_){failed++;}
       if(hitLimit||exact)break;
     }
     coverage.push({base:r.base,size:r.size,scanned:done});
   }
+  let anchorEvidence=null,correctedAttempts=0;
+  if(!exact && anchorHits>0){
+    anchorEvidence=inspectNamedAnchor(ranges,anchor);
+    // If the original typed node proves a different name field, retry only
+    // addresses already observed with List.size == 69, without rescanning.
+    for(const offset of anchorEvidence.typed_name_offsets){
+      if(BigInt(offset)===FITTING_LAYOUT.nodeName)continue;
+      for(const list of seen){
+        correctedAttempts++;
+        try{
+          const row=readFittingListCandidate(read,list,BigInt(offset));
+          const observed=new Set(row.rows.map(n=>n.name));
+          if(names.size===69&&observed.size===69&&[...observed].every(n=>names.has(n))){
+            candidates.push({...row,observed_name_offset:hexOffset(offset)});
+            exact=true;break;
+          }
+        }catch(_){}
+      }
+      if(exact)break;
+    }
+  }
+  function hexOffset(n){return "0x"+n.toString(16);}
   const eligible=ranges.reduce((n,r)=>n+r.size,0);
   return {kind:"bounded_list_discovery",mode,pagemap_error:pagemapError,
     scanned_bytes:scanned,eligible_bytes:eligible,
     original_virtual_bytes:source.reduce((n,r)=>n+r.size,0),
     resident_bytes:source.reduce((n,r)=>n+r.rss,0),
     anchor_name:anchor,anchor_hits:anchorHits,exact_match_early_stop:exact,
+    anchor_evidence:anchorEvidence,corrected_attempts:correctedAttempts,rejection_reasons:rejections,
     failed_chunks:failed,hit_limit:hitLimit,attempted,rejected,
     truncated:mode!=="present_pages"||scanned<eligible||hitLimit||failed>0,
     coverage,candidates};
