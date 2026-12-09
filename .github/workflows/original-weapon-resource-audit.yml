@@ -1,0 +1,105 @@
+name: Original APK weapon resource audit (no build)
+on:
+  push:
+    branches: [preview39-original-map]
+    paths: ['.github/workflows/original-weapon-resource-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch verified original APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/rf-weapon-apk"
+          python3 patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern 'SF2_mod.apk' --dir "$RUNNER_TEMP/rf-weapon-apk" --jobs 2
+          python -m pip install 'UnityPy==1.25.4'
+      - name: Inventory every APK entry and inspect Unity objects
+        run: |
+          python - <<'PY'
+          import collections, gc, hashlib, json, os, re, struct, zipfile
+          from pathlib import Path
+          import UnityPy
+          apk=Path(os.environ["RUNNER_TEMP"])/"rf-weapon-apk"/"SF2_mod.apk"
+          target="snd_multibow_hit"
+          terms=[target,"multibow","crossbow","mdl_weapon_knuckles","mdl_mine","WEAPON_KNUCKLES-MacroNode"]
+          patterns=[(t,e,t.encode(e).lower()) for t in terms for e in ("utf-8","utf-16le")]
+          def matches(data):
+              data=data.lower()
+              return sorted({t for t,e,p in patterns if p in data})
+          def serialized(h,n):
+              if len(h)<20:return False
+              meta,size,version,offset=struct.unpack(">4I",h[:16])
+              return 5<=version<=100 and (version>=22 or (0<meta<n and size==n and 0<offset<=n))
+          out={"apk_sha256":None,"entries":[],"audio_clips":[],"named_objects":[],"text_hits":[],"parse_errors":[]}
+          with apk.open("rb") as f: out["apk_sha256"]=hashlib.file_digest(f,"sha256").hexdigest()
+          with zipfile.ZipFile(apk) as z:
+              for info in z.infolist():
+                  if info.is_dir():continue
+                  with z.open(info) as f:
+                      header=f.read(64)
+                      hit=set(matches(header+info.filename.encode()))
+                      tail=header[-128:]
+                      while chunk:=f.read(4*1024*1024):
+                          hit.update(matches(tail+chunk))
+                          tail=chunk[-128:]
+                  candidate=header.startswith((b"UnityFS",b"UnityRaw",b"UnityWeb")) or serialized(header,info.file_size)
+                  row={"path":info.filename,"size":info.file_size,"raw_matches":sorted(hit),"unity_candidate":candidate}
+                  if header.startswith((b"FSB5",b"OggS",b"RIFF",b"ID3")):row["audio_signature"]=header[:4].decode("ascii",errors="replace")
+                  out["entries"].append(row)
+                  if not candidate:continue
+                  try:
+                      env=UnityPy.load(z.read(info))
+                      row["object_count"]=0
+                      for obj in env.objects:
+                          row["object_count"]+=1
+                          typ=obj.type.name
+                          if typ not in ("AudioClip","TextAsset","Mesh","GameObject","MonoBehaviour"):continue
+                          base={"entry":info.filename,"serialized_file":str(getattr(obj.assets_file,"name","")),"path_id":obj.path_id,"type":typ}
+                          try:
+                              if typ=="MonoBehaviour":
+                                  raw=obj.get_raw_data()
+                                  found=matches(raw)
+                                  if found:out["text_hits"].append(dict(base,matches=found))
+                                  continue
+                              data=obj.read()
+                              name=str(getattr(data,"m_Name",""))
+                              item=dict(base,name=name)
+                              if typ=="AudioClip":
+                                  resource=getattr(data,"m_Resource",None)
+                                  if resource is not None:
+                                      item["resource"]={k:getattr(resource,k,None) for k in ("m_Source","m_Offset","m_Size")}
+                                  out["audio_clips"].append(item)
+                              if matches(name.encode("utf-8")):out["named_objects"].append(item)
+                              if typ=="TextAsset":
+                                  raw=getattr(data,"m_Script",b"")
+                                  if isinstance(raw,str):raw=raw.encode("utf-8",errors="surrogateescape")
+                                  found=matches(raw)
+                                  if found:out["text_hits"].append(dict(item,matches=found,sha256=hashlib.sha256(raw).hexdigest()))
+                          except Exception as exc:
+                              out["parse_errors"].append(dict(base,error=repr(exc)))
+                      del env
+                  except Exception as exc:
+                      out["parse_errors"].append({"entry":info.filename,"error":repr(exc)})
+                  gc.collect()
+          exact=[r for r in out["audio_clips"] if r["name"].casefold()==target]
+          candidates=[r for r in out["audio_clips"] if matches(r["name"].encode())]
+          summary={"entries":len(out["entries"]),"unity_candidates":sum(r["unity_candidate"] for r in out["entries"]),"audio_clips":len(out["audio_clips"]),"exact_audio_clips":exact,"related_audio_clips":candidates,"raw_hits":[r for r in out["entries"] if r["raw_matches"]],"named_objects":out["named_objects"],"text_hits":len(out["text_hits"]),"parse_errors":len(out["parse_errors"])}
+          Path("weapon-resource-audit.json").write_text(json.dumps(out,ensure_ascii=True,indent=2))
+          print("RF_WEAPON_RESOURCE_SUMMARY",json.dumps(summary,ensure_ascii=True))
+          print("Exact AudioClip:",len(exact),"; parse errors:",len(out["parse_errors"]))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-weapon-resource-audit
+          path: weapon-resource-audit.json
+          if-no-files-found: warn
