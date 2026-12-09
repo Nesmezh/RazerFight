@@ -4207,6 +4207,30 @@ pub(crate) fn shop_beast_axes_transition_seeds(fields:&[([f32;3],[f32;3])],mid:u
  if !a.iter().chain(&b).all(|v|v.is_finite()){return None;}
  Some((a.into_iter().map(|v|v.to_array()).collect(),b.into_iter().map(|v|v.to_array()).collect()))
 }
+// Compose the verified source-local constructor, explicit birth transform
+// and verified enqueue operation. The caller must supply the actual world
+// deltas; no implicit zero or rest-pose world fallback.
+#[allow(dead_code)]
+pub(crate) fn shop_beast_axes_physical_fields(delta38:[f32;3],delta40:[f32;3],direction:i32)->Option<BTreeMap<String,([f32;3],[f32;3])>>{
+ if direction!=1&&direction != -1{return None;}
+ let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).ok()?;
+ if src["enqueue_shift_verified"].as_bool()!=Some(true){return None;}
+ let velocity:[f32;3]=serde_json::from_value(src["velocity_source"]["effective"]["velocity"].clone()).ok()?;
+ let seeds=src["constructor_local_seeds"].as_object()?;
+ if seeds.len()!=8{return None;}
+ let mut names=Vec::new();let mut local=Vec::new();
+ for name in src["local_order"].as_array()?{
+  let name=name.as_str()?;
+  if let Some(seed)=seeds.get(name){
+   if names.iter().any(|n|n==name){return None;}
+   names.push(name.to_owned());
+   local.push((serde_json::from_value(seed["field38"].clone()).ok()?,serde_json::from_value(seed["field40"].clone()).ok()?));
+  }
+ }
+ let world=shop_beast_axes_world_seeds(&local,delta38,delta40)?;
+ let fields=shop_beast_axes_enqueue_shift(&world,velocity,direction)?;
+ Some(names.into_iter().zip(fields).collect())
+}
 fn shop_beast_axes_mesh_frame(rigid:&[[f32;3];4],local:&[[f32;3]])->Option<Frame>{
  if local.len()!=10||!rigid.iter().chain(local.iter()).flatten().all(|v|v.is_finite()){return None;}
  let points=rigid.iter().chain(local.iter()).map(|p|[p[0],p[1]]).collect();
@@ -5297,6 +5321,17 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   for ((a,b),(x,y)) in local.iter().zip(&world){
    for k in 0..3{assert_eq!(x[k],a[k]+d38[k]);assert_eq!(y[k],b[k]+d40[k]);}
   }
+  let named=shop_beast_axes_physical_fields(d38,d40,1).unwrap();
+  assert_eq!(named.len(),8);
+  assert_eq!(named,shop_beast_axes_physical_fields(d38,d40,-1).unwrap());
+  for (name,(a,b)) in &named{
+   let seed=&seeds[name];
+   let x:[f32;3]=serde_json::from_value(seed["field38"].clone()).unwrap();
+   let y:[f32;3]=serde_json::from_value(seed["field40"].clone()).unwrap();
+   for k in 0..3{assert_eq!(a[k],x[k]+d38[k]);assert_eq!(b[k],y[k]+d40[k]);}
+  }
+  assert!(shop_beast_axes_physical_fields(d38,d40,0).is_none());
+  assert!(shop_beast_axes_physical_fields([f32::NAN,0.,0.],d40,1).is_none());
   assert!(shop_beast_axes_world_seeds(&local[..7],d38,d40).is_none());
   assert!(shop_beast_axes_world_seeds(&local,[f32::NAN,0.,0.],d40).is_none());
   // Native entry buffer reads both position fields; with identical
