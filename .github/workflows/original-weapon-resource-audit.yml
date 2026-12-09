@@ -30,7 +30,7 @@ jobs:
           import UnityPy
           apk=Path(os.environ["RUNNER_TEMP"])/"rf-weapon-apk"/"SF2_mod.apk"
           target="snd_multibow_hit"
-          terms=[target,"multibow","crossbow","mdl_weapon_knuckles","mdl_mine","WEAPON_KNUCKLES-MacroNode"]
+          terms=[target,"multibow","crossbow","mdl_weapon_knuckles","mdl_mine","WEAPON_KNUCKLES-MacroNode","beast_axes","BEAST_AXES-Node"]
           patterns=[(t,e,t.encode(e).lower()) for t in terms for e in ("utf-8","utf-16le")]
           def matches(data):
               data=data.lower()
@@ -39,7 +39,29 @@ jobs:
               if len(h)<20:return False
               meta,size,version,offset=struct.unpack(">4I",h[:16])
               return 5<=version<=100 and (version>=22 or (0<meta<n and size==n and 0<offset<=n))
-          out={"apk_sha256":None,"entries":[],"audio_clips":[],"named_objects":[],"text_hits":[],"parse_errors":[]}
+          out={"apk_sha256":None,"entries":[],"audio_clips":[],"named_objects":[],"text_hits":[],"parse_errors":[],"audio_banks":[],"bank_errors":[]}
+          # FSB5 sample names are optional, but when present they are stored
+          # in the bank name table, not necessarily in a Unity AudioClip name.
+          def bank_names(stream,offset,size):
+              stream.seek(offset)
+              head=stream.read(60)
+              if len(head)!=60 or head[:4]!=b"FSB5":return None
+              version,count,headers,names,payload,mode=struct.unpack_from("<6I",head,4)
+              header_size=64 if version==0 else 60
+              if version not in (0,1) or not 0<count<=100000 or headers<8*count or names>32*1024*1024 or offset+header_size+headers+names+payload>size:return None
+              if not names:return {"offset":offset,"sample_count":count,"names":[],"unnamed":True}
+              if names<4*count:return None
+              stream.seek(offset+header_size+headers)
+              table=stream.read(names)
+              if len(table)!=names:return None
+              result=[]
+              for i in range(count):
+                  at=struct.unpack_from("<I",table,4*i)[0]
+                  if at<4*count or at>=names:return None
+                  end=table.find(b"\x00",at)
+                  if end<0:return None
+                  result.append(table[at:end].decode("utf-8",errors="replace"))
+              return {"offset":offset,"sample_count":count,"names":result,"unnamed":False}
           with apk.open("rb") as f: out["apk_sha256"]=hashlib.file_digest(f,"sha256").hexdigest()
           with zipfile.ZipFile(apk) as z:
               for info in z.infolist():
@@ -48,9 +70,22 @@ jobs:
                       header=f.read(64)
                       hit=set(matches(header+info.filename.encode()))
                       tail=header[-128:]
+                      bank_offsets={m.start() for m in re.finditer(b"FSB5",header)}
+                      cursor=len(header)
                       while chunk:=f.read(4*1024*1024):
-                          hit.update(matches(tail+chunk))
+                          block=tail+chunk
+                          hit.update(matches(block))
+                          bank_offsets.update(cursor-len(tail)+m.start() for m in re.finditer(b"FSB5",block))
+                          cursor+=len(chunk)
                           tail=chunk[-128:]
+                  if bank_offsets:
+                      with z.open(info) as bank_stream:
+                          for offset in sorted(bank_offsets):
+                              try:
+                                  bank=bank_names(bank_stream,offset,info.file_size)
+                                  if bank is not None:out["audio_banks"].append(dict(bank,entry=info.filename))
+                              except (OSError,ValueError,struct.error) as exc:
+                                  out["bank_errors"].append({"entry":info.filename,"offset":offset,"error":repr(exc)})
                   candidate=header.startswith((b"UnityFS",b"UnityRaw",b"UnityWeb")) or serialized(header,info.file_size)
                   row={"path":info.filename,"size":info.file_size,"raw_matches":sorted(hit),"unity_candidate":candidate}
                   if header.startswith((b"FSB5",b"OggS",b"RIFF",b"ID3")):row["audio_signature"]=header[:4].decode("ascii",errors="replace")
@@ -93,6 +128,9 @@ jobs:
           exact=[r for r in out["audio_clips"] if r["name"].casefold()==target]
           candidates=[r for r in out["audio_clips"] if matches(r["name"].encode())]
           summary={"entries":len(out["entries"]),"unity_candidates":sum(r["unity_candidate"] for r in out["entries"]),"audio_clips":len(out["audio_clips"]),"exact_audio_clips":exact,"related_audio_clips":candidates,"raw_hits":[r for r in out["entries"] if r["raw_matches"]],"named_objects":out["named_objects"],"text_hits":len(out["text_hits"]),"parse_errors":len(out["parse_errors"])}
+          summary["audio_banks"]=[{"entry":b["entry"],"offset":b["offset"],"sample_count":b["sample_count"],"unnamed":b["unnamed"],"related_names":[n for n in b["names"] if any(t in n.casefold() for t in ("bow","bolt","arrow"))]} for b in out["audio_banks"]]
+          summary["bank_errors"]=len(out["bank_errors"])
+          summary["related_clip_alias_candidates"]=[r for r in out["audio_clips"] if any(t in r["name"].casefold() for t in ("bow","bolt","arrow"))]
           Path("weapon-resource-audit.json").write_text(json.dumps(out,ensure_ascii=True,indent=2))
           print("RF_WEAPON_RESOURCE_SUMMARY",json.dumps(summary,ensure_ascii=True))
           print("Exact AudioClip:",len(exact),"; parse errors:",len(out["parse_errors"]))
