@@ -82,7 +82,18 @@ jobs:
           command -v avdmanager
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          sdkmanager --install "platform-tools" "emulator" "build-tools;34.0.0" "system-images;android-30;google_apis;x86_64"
+          # Run 29 failed on an incomplete emulator ZIP, before capture.
+          # Retry the package install in the same job rather than restarting CI.
+          sdk_ok=0
+          for attempt in 1 2 3; do
+            if sdkmanager --install "platform-tools" "emulator" "build-tools;34.0.0" "system-images;android-30;google_apis;x86_64"; then
+              sdk_ok=1
+              break
+            fi
+            echo "::warning::SDK install failed on attempt $attempt"
+            if [[ "$attempt" -lt 3 ]]; then sleep $((attempt * 5)); fi
+          done
+          test "$sdk_ok" -eq 1
           "$ANDROID_HOME/emulator/emulator" -accel-check
           echo no | avdmanager create avd --force --name rf-fitting --package "system-images;android-30;google_apis;x86_64"
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$RF_DIR/SF2_mod.apk" > "$RF_DIR/report/apk-badging.txt"
