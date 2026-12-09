@@ -1941,6 +1941,24 @@ def import_shop_entries():
             "edges":[[site,target] for site,target,_ in edges],
             "parent_vector_field":0x408,"vector_component_offsets":[0x10,0x14,0x18],
             "vector_semantics_verified":False,"world_birth_verified":False}
+        # A factory match reuses the actor's model. The reset drops its old
+        # controllers while retaining +0x250, then passes that model to both
+        # constructors. A new controller is not a new set of physical nodes.
+        reuse_regions={
+            "existing_child_lookup":(0x33a1180,0x48,"60887ceb74c4c6ed12a28fa750fca9eaf19dab712fe699ac146b627fdb6fda07"),
+            "existing_model_dispatch":(0x33a126c,0x34,"cd95b09d0cb049aeaa2843b91e675eb222d8dbe291f944251f9ededef4a3ded1"),
+            "slot_six_rebind":(0x33a7cb0,0x10,"470f9f0271866124421092a1e6ff00f4b22a9240c9659e64d4fb593c92fb0060"),
+            "retain_or_release_model":(0x339878c,0x10,"7827d4cbbd1c9e62458a3471db8db113e48cd649bdfbb27a9afd706ab3e91a2b"),
+            "rebind_model_controllers":(0x33a3bf0,0x98,"8a75a9f12a6bbeedf69de76a4a9411a148bd66fa40bec1f590b0839df07e5928"),
+            "solver_keeps_model_reference":(0x354b274,0x18,"64f70b472db4423e00a2f243ae1c9024fa73da279caf2e64d2566b7ae3d4231b"),
+        }
+        for label,(addr,size,digest) in reuse_regions.items():
+            assert sha(birth_native_read(addr,size))==digest,label
+        beast_preview_input["native_factory_reuse"]={
+            "actor_model_field":0x250,"factory_virtual_slot_offset":0x198,
+            "solver_field":0x280,"animation_controller_field":0x290,
+            "rebind_cleanup_releases_model":False,"world_pose_at_rebind_verified":False,
+            "verified_regions":{label:[addr,size,digest] for label,(addr,size,digest) in reuse_regions.items()}}
         frame_edges=[(0x347e79c,0x2fa6964,0x25),(0x347fe8c,0x2fa67ec,0x25),
                      (0x347feac,0x2fa6c98,0x05),(0x3480758,0x347fe1c,0x25),
                      (0x34807dc,0x332115c,0x25),(0x3480818,0x2fa6f44,0x25),
@@ -5669,6 +5687,13 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_eq!(evidence["edges"][6],serde_json::json!([0x33a1a64_u32,0x2fa6690_u32]));
    assert_eq!(evidence["world_birth_verified"].as_bool(),Some(false));
    assert_eq!(evidence["vector_semantics_verified"].as_bool(),Some(false));
+  }
+  if let Some(reuse)=src.get("native_factory_reuse"){
+   assert_eq!(reuse["actor_model_field"].as_u64(),Some(0x250));
+   assert_eq!(reuse["solver_field"].as_u64(),Some(0x280));
+   assert_eq!(reuse["animation_controller_field"].as_u64(),Some(0x290));
+   assert_eq!(reuse["rebind_cleanup_releases_model"].as_bool(),Some(false));
+   assert_eq!(reuse["world_pose_at_rebind_verified"].as_bool(),Some(false));
   }
   assert_eq!(src["source_create_items"],serde_json::json!([{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]));
   assert_eq!(src["source_parent_first"].as_u64(),Some(3));
