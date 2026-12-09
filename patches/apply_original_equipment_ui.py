@@ -1949,6 +1949,47 @@ def import_shop_entries():
             "offset_field":0xf8,"movement_field":0x100,"factor_field":0x110,
             "skip_model_field":0x3c,"skip_node_field":0xa9,
             "world_birth_verified":False}
+        # Audit 22: A9 is read directly from the source node XML.
+        # Decode the exact IL2CPP literal slot rather than guessing its name.
+        with zipfile.ZipFile(apk) as native_apk:
+            metadata=[n for n in native_apk.namelist() if n.endswith("/global-metadata.dat")]
+            assert len(metadata)==1
+            md_blob=native_apk.read(metadata[0])
+        def birth_data_read(addr,n):
+            ph=struct.unpack_from("<Q",native_blob,32)[0]
+            es,ct=struct.unpack_from("<HH",native_blob,54)
+            for i in range(ct):
+                k,fl,o,v,_,fs,_,_=struct.unpack_from("<IIQQQQQQ",native_blob,ph+i*es)
+                if k==1 and not fl&1 and v<=addr and addr+n<=v+fs:
+                    return native_blob[o+addr-v:o+addr-v+n]
+            raise ValueError(hex(addr))
+        header=struct.unpack_from("<64I",md_blob)
+        assert header[:2]==(0xfab11baf,31)
+        lit_off,lit_size,data_off,data_size=header[2:6]
+        ptr,=struct.unpack("<Q",birth_data_read(0x40b4e88,8))
+        token,=struct.unpack("<Q",birth_data_read(ptr,8))
+        assert not token>>32 and token&0xe0000001==0xa0000001
+        idx=(token&0x1fffffff)>>1
+        assert idx<lit_size//8
+        size,offset=struct.unpack_from("<II",md_blob,lit_off+idx*8)
+        assert offset+size<=data_size
+        a9_attribute=md_blob[data_off+offset:data_off+offset+size].decode("utf-8")
+        assert a9_attribute
+        source_nodes=axe_geometry_audit["RANGED_BEAST_AXES"]["cloth_graph"]["nodes"]
+        assert len(source_nodes)==8
+        # The parser passes false for a missing XML attribute. Retain the
+        # exact lexical values; do not silently coerce unfamiliar encodings.
+        a9_values={}
+        for name,attrs in source_nodes.items():
+            raw=attrs.get(a9_attribute)
+            parsed=None if raw not in (None,"0","1") else raw=="1"
+            a9_values[name]={"raw":raw,"initial_a9":parsed}
+        beast_preview_input["native_skip_source"]={
+            "metadata_sha256":sha(md_blob),"a9_attribute":a9_attribute,
+            "a9_literal_slot":0x40b4e88,"a9_parser_write":0x31fe504,
+            "model_3c_reset_site":0x32b6fe8,"model_3c_reset":False,
+            "nodes":a9_values,"live_flags_verified":False}
+        del md_blob
         del native_blob
     save("assets/data/shop_beast_axes_preview_input.json",beast_preview_input)
     print("RF_SHOP_BEAST_AXES_PREVIEW",json.dumps({k:v for k,v in beast_preview_input.items() if k not in ("rig_track_xyz","parent_root_x")},ensure_ascii=True))
@@ -5413,6 +5454,22 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   let seeds=src["constructor_local_seeds"].as_object().unwrap();
   assert_eq!(seeds.len(),8);
   let graph=&audit["RANGED_BEAST_AXES"]["cloth_graph"]["nodes"];
+  if let Some(flags)=src.get("native_skip_source"){
+   assert_eq!(flags["model_3c_reset"].as_bool(),Some(false));
+   assert_eq!(flags["live_flags_verified"].as_bool(),Some(false));
+   assert_eq!(flags["a9_literal_slot"].as_u64(),Some(0x40b4e88));
+   let attr=flags["a9_attribute"].as_str().unwrap();
+   assert!(!attr.is_empty());
+   let rows=flags["nodes"].as_object().unwrap();
+   assert_eq!(rows.len(),8);
+   for (name,row) in rows{
+    assert!(seeds.contains_key(name));
+    let raw=graph[name.as_str()].get(attr).and_then(|v|v.as_str());
+    assert_eq!(row["raw"].as_str(),raw);
+    let expected=match raw{None|Some("0")=>Some(false),Some("1")=>Some(true),_=>None};
+    assert_eq!(row["initial_a9"].as_bool(),expected);
+   }
+  }
   for (name,seed) in seeds{
    let field: [f32;3]=serde_json::from_value(seed["field38"].clone()).unwrap();
    let prev: [f32;3]=serde_json::from_value(seed["field40"].clone()).unwrap();
