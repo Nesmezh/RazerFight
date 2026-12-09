@@ -1959,6 +1959,21 @@ def import_shop_entries():
             "solver_field":0x280,"animation_controller_field":0x290,
             "rebind_cleanup_releases_model":False,"world_pose_at_rebind_verified":False,
             "verified_regions":{label:[addr,size,digest] for label,(addr,size,digest) in reuse_regions.items()}}
+        # Controller recreation tail-calls the model initializer. The
+        # initializer can modify the retained nodes before the animation writer.
+        rebind_pose_regions={
+            "read_config_target_and_tail_call":(0x33a4018,0x28,"e7197b64d1df6e1135a95ab3eb283ae0c2b707c820a8063ff8e51e86d6b6a4f2"),
+            "shift_then_run_solver_and_copy_previous":(0x33a0070,0x64,"5c2374ddb2fc9436fe7e8fa363e7b46a5e323d5827f6c64bcda83df3b0e1972a"),
+            "resolve_pivot_and_subtract_both_fields":(0x32b852c,0x7c,"31312a163bd3b34f5dd147e4b8230b35b52123ab07718caa29587920ac87274a"),
+            "apply_separate_deltas":(0x32b861c,0x34,"730a47e56887187672fa9c000365cbfd74f8af43a688b5143d1fb022521ad874"),
+        }
+        for label,(addr,size,digest) in rebind_pose_regions.items():
+            assert sha(birth_native_read(addr,size))==digest,label
+        beast_preview_input["native_rebind_pose"]={
+            "config_field":0x148,"target_field":0x88,"default_pivot_name_field":0x48,
+            "shift_site":0x33a0088,"solver_site":0x33a0098,"copy_previous_site":0x33a00cc,
+            "live_target_and_pivot_verified":False,
+            "verified_regions":{label:[addr,size,digest] for label,(addr,size,digest) in rebind_pose_regions.items()}}
         frame_edges=[(0x347e79c,0x2fa6964,0x25),(0x347fe8c,0x2fa67ec,0x25),
                      (0x347feac,0x2fa6c98,0x05),(0x3480758,0x347fe1c,0x25),
                      (0x34807dc,0x332115c,0x25),(0x3480818,0x2fa6f44,0x25),
@@ -5694,6 +5709,15 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_eq!(reuse["animation_controller_field"].as_u64(),Some(0x290));
    assert_eq!(reuse["rebind_cleanup_releases_model"].as_bool(),Some(false));
    assert_eq!(reuse["world_pose_at_rebind_verified"].as_bool(),Some(false));
+  }
+  if let Some(rebind)=src.get("native_rebind_pose"){
+   assert_eq!(rebind["config_field"].as_u64(),Some(0x148));
+   assert_eq!(rebind["target_field"].as_u64(),Some(0x88));
+   assert_eq!(rebind["default_pivot_name_field"].as_u64(),Some(0x48));
+   assert_eq!(rebind["shift_site"].as_u64(),Some(0x33a0088));
+   assert_eq!(rebind["solver_site"].as_u64(),Some(0x33a0098));
+   assert_eq!(rebind["copy_previous_site"].as_u64(),Some(0x33a00cc));
+   assert_eq!(rebind["live_target_and_pivot_verified"].as_bool(),Some(false));
   }
   assert_eq!(src["source_create_items"],serde_json::json!([{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]));
   assert_eq!(src["source_parent_first"].as_u64(),Some(3));
