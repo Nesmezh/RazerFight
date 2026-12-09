@@ -4837,6 +4837,177 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
  }
 }
 '''
+# A preview mesh is visible only after a frame from the current fitting is published.
+preview_source=replace(preview_source,'RenderLayers::layer(1),PreviewMesh));',
+ 'RenderLayers::layer(1),PreviewMesh,Visibility::Hidden));')
+preview_source=replace(preview_source,'mut q:Query<(&Mesh2d,&mut Transform),With<PreviewMesh>>',
+ 'mut q:Query<(&Mesh2d,&mut Transform,&mut Visibility),With<PreviewMesh>>')
+preview_source=replace(preview_source,'/// A selected shop item is a temporary fitting; it never mutates the saved profile.',r'''
+fn reset_preview_playback(preview:&mut Preview){
+ preview.elapsed=0.;
+ preview.try_attack=false;
+ preview.trial_cursor=None;
+ preview.intro_elapsed=None;
+ preview.weapon_flex=Default::default();
+ preview.visual=Default::default();
+ preview.shop_visual=Default::default();
+}
+fn hide_preview_mesh(q:&mut Query<(&Mesh2d,&mut Transform,&mut Visibility),With<PreviewMesh>>){
+ for (_,_,mut visible) in q{
+  visible.set_if_neq(Visibility::Hidden);
+ }
+}
+/// A selected shop item is a temporary fitting; it never mutates the saved profile.''')
+preview_source=replace(preview_source,
+ ' if !active{preview.fitting=None;preview.weapon_flex=Default::default();preview.intro_elapsed=None;preview.last_pose=None;preview.transition=None;preview.elapsed=0.;preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();return;}\n let Some(lib)=lib else{return};',r'''
+ let Some(lib)=lib.filter(|_|active)else{
+  reset_preview_playback(&mut preview);
+  preview.fitting=None;
+  preview.last_pose=None;
+  preview.transition=None;
+  hide_preview_mesh(&mut q);
+  return;
+ };''')
+preview_source=replace(preview_source,
+ ' preview.elapsed=0.;preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();preview.fitting=fitting(&lib,selected);preview.intro_elapsed=preview.fitting.as_ref().and_then(|f|f.intro).map(|_|0.);preview.trial_cursor=None;preview.weapon_flex=Default::default();}}',
+ ' reset_preview_playback(&mut preview);\n preview.fitting=fitting(&lib,selected);\n preview.intro_elapsed=preview.fitting.as_ref().and_then(|f|f.intro).map(|_|0.);\n }}')
+preview_source=replace(preview_source,' let Some(fit)=preview.fitting.as_ref()else{return};',
+ ' let Some(fit)=preview.fitting.as_ref()else{hide_preview_mesh(&mut q);return;};')
+preview_source=replace(preview_source,r''' let mut frame=if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};sample_window(clip,elapsed+pose_offset,shop_trial_window(fit,clip),false)}
+ else if let (Some(t),Some((name,window)))=(preview.intro_elapsed,fit.intro){
+  let Some(clip)=lib.db.clips.get(name)else{return};sample_window(clip,t,window,false)
+ }else{let Some(clip)=lib.db.clips.get(fit.idle)else{return};sample_window(clip,elapsed,fit.idle_window,fit.loop_idle)};''',r'''
+ let frame=if is_try{
+  fit.attack.and_then(|name|lib.db.clips.get(name))
+   .map(|clip|sample_window(clip,elapsed+pose_offset,shop_trial_window(fit,clip),false))
+ }else if let (Some(t),Some((name,window)))=(preview.intro_elapsed,fit.intro){
+  lib.db.clips.get(name).map(|clip|sample_window(clip,t,window,false))
+ }else{
+  lib.db.clips.get(fit.idle).map(|clip|sample_window(clip,elapsed,fit.idle_window,fit.loop_idle))
+ };
+ let Some(mut frame)=frame else{hide_preview_mesh(&mut q);return;};''')
+preview_source=replace(preview_source,r''' if let Ok((h,mut t))=q.single_mut(){*t=display_fit;t.translation+=preview_shake.extend(0.);if let Some(mesh)=meshes.get_mut(&h.0){if mesh.count_vertices()==verts.len(){mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION,verts);}else{*mesh=crate::rendering::mesh(verts);}}}''',r'''
+ if let Ok((h,mut t,mut visible))=q.single_mut(){
+  if let Some(mesh)=meshes.get_mut(&h.0){
+   *t=display_fit;
+   t.translation+=preview_shake.extend(0.);
+   if mesh.count_vertices()==verts.len(){
+    mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION,verts);
+   }else{
+    *mesh=crate::rendering::mesh(verts);
+   }
+   visible.set_if_neq(Visibility::Visible);
+  }else{
+   visible.set_if_neq(Visibility::Hidden);
+  }
+ }''')
+preview_source=replace(preview_source,''' use super::*;
+ #[test]fn shake_is_local_finite_and_returns_to_rest(){''',r''' use super::*;
+ #[test]fn interrupted_mine_trial_hides_old_mesh_and_effects_on_switch_and_close(){
+  let mut session=Session::default();
+  session.go(Screen::Shop);
+  session.filter=4;
+  let content=Content::load();
+  let mut profile=Profile::default();
+  profile.sound=false;
+  profile.equipped=content.profile.equipped.clone();
+  profile.equipped.insert("Weapon".into(),"Fists".into());
+  let mine=crate::menu::list_items(&content,&profile,&session).into_iter()
+   .find(|(_,item)|shop_mine_items().contains(&item.id)).expect("visible mine offer").0;
+  session.selected=mine;
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  equipment::add_clips(&mut db);
+  let mut app=App::new();
+  app.add_plugins((MinimalPlugins,bevy::asset::AssetPlugin::default()))
+   .init_asset::<Image>()
+   .init_asset::<Mesh>()
+   .init_asset::<crate::silhouette_material::SilhouetteMaterial>()
+   .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(1./60.)))
+   .insert_resource(Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()})
+   .insert_resource(session)
+   .insert_resource(content)
+   .insert_resource(profile)
+   .add_systems(Startup,setup)
+   .add_systems(Update,render);
+  let view=app.world_mut().spawn(PreviewView).id();
+  app.update();
+  let world=app.world_mut();
+  let mesh=world.query_filtered::<Entity,With<PreviewMesh>>().single(world).unwrap();
+  let camera=world.query_filtered::<Entity,With<PreviewCamera>>().single(world).unwrap();
+  let fx=world.query::<(Entity,&PreviewFx)>().iter(world).max_by_key(|(_,slot)|slot.0).unwrap().0;
+  let start_flight=|app:&mut App|{
+   let spec=shop_entry_specs().get("trial:ranged:Mine").expect("mine trial");
+   let fps=app.world().resource::<Library>().db.clips[&spec.clip].fps;
+   let child=spec.children.iter().find(|child|child.model=="ShopRangedMineWeapon").unwrap();
+   {
+    let mut preview=app.world_mut().resource_mut::<Preview>();
+    try_attack(&mut preview);
+    preview.elapsed=(child.birth+1) as f32/fps;
+   }
+   app.update();
+   let preview=app.world().resource::<Preview>();
+   assert!(preview.try_attack);
+   let fit=preview.fitting.as_ref().unwrap();
+   let clip=&app.world().resource::<Library>().db.clips[&spec.clip];
+   let frame=sample_window(clip,preview.elapsed,shop_trial_window(fit,clip),false);
+   let mut vertices=Vec::new();
+   geometry(&fit.actor,&frame,&mut vertices);
+   let body_vertices=vertices.len();
+   shop_child_geometry(spec,preview.elapsed,fps,&fit.fit,&mut vertices);
+   assert!(vertices.len()>body_vertices,"mine must be present before interrupting");
+   let mesh_handle=&app.world().get::<Mesh2d>(mesh).unwrap().0;
+   assert_eq!(app.world().resource::<Assets<Mesh>>().get(mesh_handle).unwrap().count_vertices(),vertices.len());
+   assert_eq!(app.world().get::<Visibility>(mesh),Some(&Visibility::Visible));
+   app.world_mut().entity_mut(fx).insert(Visibility::Visible);
+  };
+  start_flight(&mut app);
+  app.world_mut().resource_mut::<Session>().filter=2;
+  app.update();
+  let preview=app.world().resource::<Preview>();
+  assert_ne!(preview.fitting.as_ref().unwrap().selection.selected_item,Some(mine));
+  assert!(!preview.try_attack);
+  assert_eq!(app.world().get::<Visibility>(mesh),Some(&Visibility::Visible));
+  assert_eq!(app.world().get::<Visibility>(fx),Some(&Visibility::Hidden));
+  app.world_mut().resource_mut::<Session>().filter=4;
+  app.update();
+  start_flight(&mut app);
+  let clips=std::mem::take(&mut app.world_mut().resource_mut::<Library>().db.clips);
+  app.world_mut().resource_mut::<Session>().filter=2;
+  app.update();
+  assert!(app.world().get::<Camera>(camera).unwrap().is_active);
+  assert!(app.world().resource::<Preview>().fitting.is_none());
+  assert_eq!(app.world().get::<Visibility>(mesh),Some(&Visibility::Hidden));
+  assert_eq!(app.world().get::<Visibility>(fx),Some(&Visibility::Hidden));
+  app.world_mut().resource_mut::<Library>().db.clips=clips;
+  app.update();
+  let preview=app.world().resource::<Preview>();
+  assert_ne!(preview.fitting.as_ref().unwrap().selection.selected_item,Some(mine));
+  assert!(!preview.try_attack);
+  assert_eq!(app.world().get::<Visibility>(mesh),Some(&Visibility::Visible));
+  app.world_mut().resource_mut::<Session>().filter=4;
+  app.update();
+  start_flight(&mut app);
+  app.world_mut().resource_mut::<Session>().go(Screen::Map);
+  app.world_mut().despawn(view);
+  app.update();
+  let preview=app.world().resource::<Preview>();
+  assert!(preview.fitting.is_none()&&!preview.try_attack&&preview.trial_cursor.is_none());
+  assert_eq!(preview.elapsed,0.);
+  assert!(!app.world().get::<Camera>(camera).unwrap().is_active);
+  assert_eq!(app.world().get::<Visibility>(mesh),Some(&Visibility::Hidden));
+  assert_eq!(app.world().get::<Visibility>(fx),Some(&Visibility::Hidden));
+  app.world_mut().spawn(PreviewView);
+  {
+   let mut session=app.world_mut().resource_mut::<Session>();
+   session.go(Screen::Shop);
+   session.filter=4;
+   session.selected=mine;
+  }
+  app.update();
+  assert!(!app.world().resource::<Preview>().try_attack);
+  assert_eq!(app.world().get::<Visibility>(mesh),Some(&Visibility::Visible));
+ }
+ #[test]fn shake_is_local_finite_and_returns_to_rest(){''')
 write(preview_path,preview_source)
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
