@@ -2089,6 +2089,7 @@ def import_shop_weapon_rigs():
     # edge incidence. Never assume that the particle vector is in XML order.
     flex_models=load("assets/equipment/flex.json")
     verified_seeds={}
+    ranked_seeds={}
     for model,entry in candidates.items():
         consensus=entry.get("rigid_stance_match",{}).get("consensus",{})
         if model not in canonical_frames or model not in flex_models:continue
@@ -2176,12 +2177,24 @@ def import_shop_weapon_rigs():
                     "xml_score":score(dict(zip(all_names,range(67,67+len(all_names))))),
                     "native_runtime_verified":False}
             entry["full_channel_ranking"]=ranked
+            # A guarded preview candidate requires a unique winner in both
+            # authored clips and agreement with the source XML order.
+            # This does not certify the native runtime indices.
+            xml_mapping=dict(zip(all_names,range(67,67+len(all_names))))
+            if len(ranked)==2 and all(len(row["links"])>0 and len(row["top"])>=2
+                and math.isfinite(row["top"][0]["score"])
+                and row["top"][1]["score"]>row["top"][0]["score"]+1e-9
+                and row["top"][0]["mapping"]==xml_mapping for row in ranked.values()):
+                ranked_seeds[model]=[[resolved[name],xml_mapping[name]] for name in all_names]
+                entry["guarded_full_seed_candidate"]=ranked_seeds[model]
             print("RF_SHOP_FLEX_FULL_RANKING",model,json.dumps(ranked,ensure_ascii=True))
         # Retain only the previously source-proven subset. The full ranking
         # alone is not evidence that the serialized channel order is exact.
         if consensus and set(consensus)<=set(resolved) and len(set(resolved[n] for n in consensus))==len(consensus):
             entry["solver_seed_indices"]={name:resolved[name] for name in consensus}
             verified_seeds[model]=[[resolved[name],channel] for name,channel in sorted(consensus.items())]
+    save("assets/data/shop_flex_ranked_seeds.json",ranked_seeds)
+    print("RF_SHOP_FLEX_RANKED_SEEDS",json.dumps(ranked_seeds,ensure_ascii=True))
     save("assets/data/shop_flex_verified_seeds.json",verified_seeds)
     print("RF_SHOP_FLEX_VERIFIED_SEEDS",json.dumps(verified_seeds,ensure_ascii=True))
     save("assets/data/shop_flex_channel_candidates.json",candidates)
@@ -2905,6 +2918,7 @@ impl ShopWeaponFlex{
   crate::equipment::add_clips(&mut db);
   let depth:std::collections::BTreeMap<String,Vec<Vec<f32>>>=serde_json::from_str(
    include_str!("../assets/data/shop_entry_depth.json")).unwrap();
+  let maps:std::collections::BTreeMap<String,Vec<(usize,usize)>>=serde_json::from_str(include_str!("../assets/data/shop_flex_ranked_seeds.json")).unwrap();
   for (key,clip_name) in [
    ("mdl_weapon_nunchaku","rf_shop_nunchaku_stance"),
    ("mdl_weapon_nunchaku","rf_shop_trial_nunchaku_heavy_slash_2_45"),
@@ -2940,9 +2954,21 @@ impl ShopWeaponFlex{
    let mut max_free_motion=0f32;
    let mut max_vertex_motion=0f32;
    let mut max_vertex_rate_error=0f32;
+   let mapping=&maps[key];
+   assert_eq!(mapping.len(),channels-N);
+   assert_eq!(mapping.iter().map(|x|x.0).collect::<std::collections::BTreeSet<_>>(),(N..channels).collect());
+   assert_eq!(mapping.iter().map(|x|x.1).collect::<std::collections::BTreeSet<_>>(),(N..channels).collect());
+   let seeds:Vec<_>=mapping.iter().map(|&(i,k)|(i,Vec3::new(clip.frames[0].points[k][0],clip.frames[0].points[k][1],zs[0][k]))).collect();
+   let base=State::new(key,&models()[key],&poses[0]);
+   let mut accepted_rates=Vec::new();
    for hz in [30usize,60,120]{
     let mut preview=ShopWeaponFlex::default();
-    preview.advance(Some(key),&poses[0],0.);
+    preview.advance_seeded(Some(key),&poses[0],&seeds,0.);
+    let seeded=preview.current().unwrap().0;
+    let accepted=seeds.iter().all(|&(i,v)|seeded.p[i]==v);
+    assert!(accepted||seeded.p==base.p,"partial full-chain initialization");
+    assert_eq!(seeded.p,seeded.old);assert_eq!(seeded.p,seeded.last);
+    accepted_rates.push(accepted);
     let start=preview.current().unwrap().0.p.to_vec();
     let start_vertices:Vec<Vec3>=vertex_ids.iter().map(|&i|preview.current().unwrap().0.vertex(i,0.).unwrap()).collect();
     let per_frame=hz/30;
@@ -2980,6 +3006,8 @@ impl ShopWeaponFlex{
    assert!(max_motion>0.01,"{clip_name} must move the flexible model");
    assert!(max_free_motion>0.01,"{clip_name}: free particles did not move");
    assert!(max_vertex_motion>0.01,"{clip_name}: weighted geometry did not move");
+   assert!(accepted_rates.iter().all(|&a|a==accepted_rates[0]));
+   println!("RF_SHOP_FLEX_FULL_SEED {}",serde_json::json!({"model":key,"clip":clip_name,"mapping":mapping,"accepted":accepted_rates[0],"fps":[30,60,120]}));
    println!("RF_SHOP_FLEX_GEOMETRY {}",serde_json::json!({
     "model":key,"clip":clip_name,"free_particles":reference[0].len()-N,
     "weighted_vertices":vertex_ids.len(),"max_free_motion":max_free_motion,
@@ -3111,12 +3139,17 @@ fn preview_flex_pose(lib:&Library,frame:&Frame,fit:&Fitting,is_try:bool,elapsed:
   (std::array::from_fn(|k|a[k].z),std::array::from_fn(|k|b[k].z))
  };
  let pose=std::array::from_fn(|k|Vec3::new(frame.points[k][0],frame.points[k][1],z0[k]+(z1[k]-z0[k])*t.fract()));
- // Seed only the canonical stance from which channel evidence was derived.
+ // Full, source-ranked initialization is preview-only and remains
+ // subject to the existing atomic seam guard. No native-order claim.
  let mut seeds=Vec::new();
- if name=="rf_shop_kusarigama_stance"&&equipment::model_keys(&fit.actor)[2]==Some("mdl_weapon_kusarigama"){
+ let key=equipment::model_keys(&fit.actor)[2];
+ let canonical=matches!((key,name),
+  (Some("mdl_weapon_kusarigama"),"rf_shop_kusarigama_stance"|"rf_shop_trial_kusarigama_super_slash_2_59")|
+  (Some("mdl_weapon_nunchaku"),"rf_shop_nunchaku_stance"|"rf_shop_trial_nunchaku_heavy_slash_2_45"));
+ if canonical{
   static SEEDS:OnceLock<BTreeMap<String,Vec<(usize,usize)>>>=OnceLock::new();
-  let db=SEEDS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_flex_verified_seeds.json")).expect("verified shop flex seed mapping"));
-  if let (Some(mapping),Some(rows))=(db.get("mdl_weapon_kusarigama"),shop_depth().get(name)){
+  let db=SEEDS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_flex_ranked_seeds.json")).expect("source ranked shop flex seed mapping"));
+  if let (Some(mapping),Some(rows))=(key.and_then(|k|db.get(k)),shop_depth().get(name)){
    for &(particle,channel) in mapping{
     let a=clip.frames[i].points.get(channel)?;let b=clip.frames[j].points.get(channel)?;
     let a=Vec3::new(a[0],a[1],*rows.get(i)?.get(channel)?);
