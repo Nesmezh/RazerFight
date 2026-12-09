@@ -98,6 +98,50 @@ jobs:
           set -euo pipefail
           p="$RUNNER_TEMP/rf-native"
           python -u patches/audit_original_training.py --apk "$p/SF2_mod.apk" --dump "$p/dump/dump.cs" --out "$p/training-report"
+      - name: Trace final model node list and animation lookup
+        run: |
+          python - <<'PYTHON'
+          import json, os, re
+          from pathlib import Path
+
+          report = Path(os.environ["RUNNER_TEMP"]) / "rf-native/training-report/original_wind_controller_order.json"
+          native = json.loads(report.read_text())
+          fitting = native["model_list_fields"]["producer_audit"]["fitting_order_audit"]
+          regions = {row["address"]: row for row in
+                     [*native["composition_callers"], *native["post_load_passes"],
+                      *fitting["regions"].values()]}
+          regions.update(fitting["index_flow_audit"]["flow_regions"])
+          paths = {
+              "0x31fed4c": [(0x31ff130, 0x31ff1ac)],
+              "0x32b8718": [(0x32b8754, 0x32b87dc)],
+              "0x32b5fe0": [(0x32b5fe0, 0x32b6000)],
+              "0x32b6450": [(0x32b6510, 0x32b653c), (0x32b6690, 0x32b66e0)],
+              "0x34806ec": [(0x3480798, 0x34807f4)],
+          }
+          index_store = re.compile(r": (?:str|stur|stp)\w*\s+.*#0x54\]")
+          details = []
+          for address, windows in paths.items():
+              region = regions[address]
+              code = []
+              for line in region["assembly"]:
+                  pc = int(line.split(":", 1)[0], 16)
+                  if any(first <= pc <= last for first, last in windows):
+                      code.append(line)
+              if not code:
+                  raise ValueError(f"missing static evidence for {address}")
+              details.append({"address": address, "methods": region["metadata"],
+                              "instructions": code,
+                              "index_store_candidates": [
+                                  line for line in region["assembly"] if index_store.search(line)
+                              ]})
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("### Final model node list and animation lookup\n\n")
+              summary.write("Static instruction windows. No runtime model snapshot was collected.\n\n")
+              summary.write("```json\n" + json.dumps(details, indent=2) + "\n```\n")
+          for item in details:
+              print(f"::notice title=Final model node list {item['address']}::"
+                    + json.dumps(item, ensure_ascii=True).replace('%', '%25'))
+          PYTHON
       - name: Publish model-list diagnostics in the check summary
         run: |
           python - <<'PYTHON'
@@ -648,50 +692,6 @@ jobs:
               summary.write("\n```\n")
           for title, row in records:
               print(f"::notice title={title}::{json.dumps(row, ensure_ascii=True).replace('%', '%25')}")
-          PYTHON
-      - name: Trace final model node list and animation lookup
-        run: |
-          python - <<'PYTHON'
-          import json, os, re
-          from pathlib import Path
-
-          report = Path(os.environ["RUNNER_TEMP"]) / "rf-native/training-report/original_wind_controller_order.json"
-          native = json.loads(report.read_text())
-          fitting = native["model_list_fields"]["producer_audit"]["fitting_order_audit"]
-          regions = {row["address"]: row for row in
-                     [*native["composition_callers"], *native["post_load_passes"],
-                      *fitting["regions"].values()]}
-          regions.update(fitting["index_flow_audit"]["flow_regions"])
-          paths = {
-              "0x31fed4c": [(0x31ff130, 0x31ff1ac)],
-              "0x32b8718": [(0x32b8754, 0x32b87dc)],
-              "0x32b5fe0": [(0x32b5fe0, 0x32b6000)],
-              "0x32b6450": [(0x32b6510, 0x32b653c), (0x32b6690, 0x32b66e0)],
-              "0x34806ec": [(0x3480798, 0x34807f4)],
-          }
-          index_store = re.compile(r": (?:str|stur|stp)\w*\s+.*#0x54\]")
-          details = []
-          for address, windows in paths.items():
-              region = regions[address]
-              code = []
-              for line in region["assembly"]:
-                  pc = int(line.split(":", 1)[0], 16)
-                  if any(first <= pc <= last for first, last in windows):
-                      code.append(line)
-              if not code:
-                  raise ValueError(f"missing static evidence for {address}")
-              details.append({"address": address, "methods": region["metadata"],
-                              "instructions": code,
-                              "index_store_candidates": [
-                                  line for line in region["assembly"] if index_store.search(line)
-                              ]})
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
-              summary.write("### Final model node list and animation lookup\n\n")
-              summary.write("Static instruction windows. No runtime model snapshot was collected.\n\n")
-              summary.write("```json\n" + json.dumps(details, indent=2) + "\n```\n")
-          for item in details:
-              print(f"::notice title=Final model node list {item['address']}::"
-                    + json.dumps(item, ensure_ascii=True).replace('%', '%25'))
           PYTHON
       - name: Test original training asset overlay without full game or APK build
         run: |
