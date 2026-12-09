@@ -1,0 +1,21 @@
+name: Fitting runtime layout tests
+on:
+  push:
+    branches: [preview39-original-map]
+    paths:
+      - 'patches/fitting_runtime_layout.cjs'
+      - 'patches/test_fitting_runtime_layout.cjs'
+      - '.github/workflows/fitting-runtime-layout-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  layout-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --check patches/fitting_runtime_layout.cjs
+      - run: node --test patches/test_fitting_runtime_layout.cjs

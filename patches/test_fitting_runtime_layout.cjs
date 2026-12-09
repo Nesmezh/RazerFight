@@ -1,0 +1,60 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {readFittingCandidate: capture, FITTING_LAYOUT:L} = require("./fitting_runtime_layout.cjs");
+
+function fixture() {
+  const mem = new Map(), owner = 0x1000n, container = 0x2000n, list = 0x3000n, items = 0x4000n;
+  const set = (p,v) => mem.set(p,v);
+  const get = p => { if (!mem.has(p)) throw Error("unmapped " + p); return mem.get(p); };
+  const read = {pointer:get, i32:get, u64:get, utf16:get};
+  set(owner+L.ownerContainer,container); set(container+L.containerList,list);
+  set(list+L.listItems,items); set(list+L.listSize,69); set(list+L.listVersion,7);
+  set(items+L.arrayLength,96n);
+  const expected = [];
+  for (let i=0;i<69;i++) {
+    const node = 0x10000n+BigInt(i)*0x100n, name = 0x30000n+BigInt(i)*0x100n;
+    const label = "node_"+String(68-i).padStart(2,"0");
+    const index = i === 1 ? -1 : (i*3)%69;
+    set(items+L.arrayData+BigInt(i)*8n,node); set(node+L.nodeName,name);
+    set(node+L.nodeIndex,index); set(name+L.stringLength,label.length); set(name+L.stringData,label);
+    expected.push({name:label,index});
+  }
+  return {read,set,owner,list,items,expected};
+}
+test("preserves observed order and raw indices including non-permutation", () => {
+  const f=fixture(), result=capture(f.read,f.owner);
+  assert.deepEqual(result.rows,f.expected);
+  assert.equal(result.kind,"runtime_candidate");
+  assert.equal(result.timing_verified,false);
+});
+test("rejects wrong observed count", () => {
+  const f=fixture(); f.set(f.list+L.listSize,68);
+  assert.throws(()=>capture(f.read,f.owner),/exactly 69/);
+});
+test("rejects insufficient capacity", () => {
+  const f=fixture(); f.set(f.items+L.arrayLength,68n);
+  assert.throws(()=>capture(f.read,f.owner),/capacity/);
+});
+test("rejects null node", () => {
+  const f=fixture(); f.set(f.items+L.arrayData,0n);
+  assert.throws(()=>capture(f.read,f.owner),/node 0 pointer/);
+});
+test("rejects list version change", () => {
+  const f=fixture(), get=f.read.i32; let reads=0;
+  f.read.i32=p=>p===f.list+L.listVersion ? 7+reads++ : get(p);
+  assert.throws(()=>capture(f.read,f.owner),/List changed/);
+});
+test("rejects index changed during capture", () => {
+  const f=fixture(), get=f.read.i32; let reads=0;
+  f.read.i32=p=>p===0x10000n+L.nodeIndex ? reads++ : get(p);
+  assert.throws(()=>capture(f.read,f.owner),/Node changed/);
+});
+test("rejects invalid string length", () => {
+  const f=fixture(); f.set(0x30000n+L.stringLength,513);
+  assert.throws(()=>capture(f.read,f.owner),/name length/);
+});
+test("preserves duplicate names as evidence", () => {
+  const f=fixture(); f.set(0x30100n+L.stringData,f.expected[0].name);
+  assert.equal(capture(f.read,f.owner).rows[1].name,f.expected[0].name);
+});
