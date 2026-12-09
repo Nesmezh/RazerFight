@@ -41,9 +41,13 @@ jobs:
           (p/"report"/"apk.json").write_text(json.dumps(report, indent=2))
           print(json.dumps(report))
           PY
+      - name: Initialize Android SDK command-line tools
+        uses: android-actions/setup-android@v4
       - name: Prepare Android 11 Google APIs x86_64
         run: |
           set -euo pipefail
+          command -v sdkmanager
+          command -v avdmanager
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
           sdkmanager --install "platform-tools" "emulator" "build-tools;34.0.0" "system-images;android-30;google_apis;x86_64"
