@@ -5,6 +5,8 @@ on:
     paths:
       - 'patches/fitting_runtime_layout.cjs'
       - 'patches/test_fitting_runtime_layout.cjs'
+      - 'patches/classify_fitting_candidates.py'
+      - 'patches/test_classify_fitting_candidates.py'
       - '.github/workflows/fitting-runtime-layout-tests.yml'
   workflow_dispatch:
 permissions:
@@ -19,3 +21,4 @@ jobs:
           persist-credentials: false
       - run: node --check patches/fitting_runtime_layout.cjs
       - run: node --test patches/test_fitting_runtime_layout.cjs
+      - run: python3 -m unittest discover -s patches -p test_classify_fitting_candidates.py -v
