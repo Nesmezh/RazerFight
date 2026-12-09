@@ -2119,7 +2119,12 @@ def import_shop_entries():
             "constructor_default_target":{"bits":default_target_bits,"xyz":[default_target]*3,
                 "vector_constructor":0x2fa625c,"store_site":0x316fed8,"runtime_override_verified":False},
             "pivot_name_origin":{"model_store_site":0x32b7680,"static_type_slot":0x40b4e58,
-                "static_field":0x2f0,"literal_verified":False},
+                "static_field":0x2f0,"literal_verified":False,
+                "settings_store_candidate":0x338c6fc,
+                "settings_key":birth_literal(0x40d6350),"default_name":birth_literal(0x40ba470),
+                "default_present_in_concrete_nodes":birth_literal(0x40ba470) in appended,
+                "settings_override_verified":False},
+
             "post_solver_copy_site":0x32b8400,"model_headers":model_headers,
             "live_target_and_pivot_verified":False,
             "verified_regions":{label:[addr,size,digest] for label,(addr,size,digest) in config_regions.items()}}
@@ -4433,6 +4438,23 @@ pub(crate) fn beast_axes_recenter_complete_model(nodes:&BTreeMap<String,([f32;3]
  if !values.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())){return None;}
  Some(nodes.keys().cloned().zip(values).collect())
 }
+// 0x32b8540: if default pivot lookup returns null, native exits
+// without shifting. A missing named pivot is not a zero vector.
+// Keep this separate from constructor target resolution.
+#[allow(dead_code)]
+pub(crate) fn beast_axes_recenter_by_pivot_lookup(
+ nodes:&BTreeMap<String,([f32;3],[f32;3])>,pivot:Option<([f32;3],[f32;3])>,target:[f32;3]
+)->Option<BTreeMap<String,([f32;3],[f32;3])>>{
+ if let Some(pivot)=pivot{return beast_axes_recenter_complete_model(nodes,pivot,target);}
+ let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).ok()?;
+ let rigid=src["rig_order"].as_array()?;
+ let physical=src["constructor_local_seeds"].as_object()?;
+ if rigid.len()!=4||physical.len()!=8||nodes.len()!=12||
+  !rigid.iter().all(|n|n.as_str().is_some_and(|n|nodes.contains_key(n)))||
+  !physical.keys().all(|n|nodes.contains_key(n))||
+  !nodes.values().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())){return None;}
+ Some(nodes.clone())
+}
 // Audit 21: 0x347fe1c copies the movement vector, scales it by
 // +0x110 (unless exactly 1), then adds to the +0xf8 accumulator.
 // This is separate from the entry alignment (+0xf0).
@@ -5620,6 +5642,19 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   fields.insert("unknown".into(),pivot);
   assert!(beast_axes_recenter_complete_model(&fields,pivot,target).is_none());
  }
+ #[test]fn beast_axes_missing_native_pivot_does_not_translate_model(){
+  let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).unwrap();
+  let mut fields=shop_beast_axes_physical_fields([0.;3],[0.;3],1).unwrap();
+  for name in src["rig_order"].as_array().unwrap(){
+   fields.insert(name.as_str().unwrap().to_owned(),([1.,2.,3.],[4.,5.,6.]));
+  }
+  assert!(!fields.contains_key("NPivot"));
+  assert_eq!(beast_axes_recenter_by_pivot_lookup(&fields,None,[-100.;3]).unwrap(),fields);
+  let pivot=fields["Ranged-Node1_1"];
+  assert_eq!(beast_axes_recenter_by_pivot_lookup(&fields,Some(pivot),[-100.;3]).unwrap()["Ranged-Node1_1"],([-100.;3],[-100.;3]));
+  fields.remove("BEAST_AXES-Node8");
+  assert!(beast_axes_recenter_by_pivot_lookup(&fields,None,[-100.;3]).is_none());
+ }
  #[test]fn beast_axes_native_offset_and_frame_writer_preserve_distinct_fields(){
   let mut offset=[0.;3];
   for _ in 0..60{offset=beast_axes_frame_offset_tick(offset,[2.,-4.,6.],0.5).unwrap();}
@@ -5824,6 +5859,10 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_eq!(default["runtime_override_verified"].as_bool(),Some(false));
    assert_eq!(config["pivot_name_origin"]["static_field"].as_u64(),Some(0x2f0));
    assert_eq!(config["pivot_name_origin"]["literal_verified"].as_bool(),Some(false));
+   assert_eq!(config["pivot_name_origin"]["settings_key"].as_str(),Some("PivotNode"));
+   assert_eq!(config["pivot_name_origin"]["default_name"].as_str(),Some("NPivot"));
+   assert_eq!(config["pivot_name_origin"]["default_present_in_concrete_nodes"].as_bool(),Some(false));
+   assert_eq!(config["pivot_name_origin"]["settings_override_verified"].as_bool(),Some(false));
    assert!(config["model_reuse_dispatch_site"].as_u64().unwrap()<config["parent_vector_copy_site"].as_u64().unwrap());
    assert!(config["new_model_dispatch_site"].as_u64().unwrap()<config["parent_vector_copy_site"].as_u64().unwrap());
    assert_eq!(config["parent_vector_is_initial_target_verified"].as_bool(),Some(false));
