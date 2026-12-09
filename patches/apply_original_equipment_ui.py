@@ -2083,6 +2083,43 @@ def import_shop_weapon_rigs():
                     "extra_displacement":{name:max(math.dist(f[i],frames[0][i]) for f in frames)
                         for name,i in indices.items() if name in extra}}
         candidates[model]=entry
+    # Match the source-proven rigid cluster to solver particles using named
+    # edge incidence. Never assume that the particle vector is in XML order.
+    flex_models=load("assets/equipment/flex.json")
+    verified_seeds={}
+    for model,entry in candidates.items():
+        consensus=entry.get("rigid_stance_match",{}).get("consensus",{})
+        if not consensus or model not in flex_models:continue
+        model_data=flex_models[model]
+        particles=model_data["particles"]
+        links={}
+        for link in model_data["links"]:
+            links.setdefault(link["name"],[]).append(link)
+        incident={name:[] for name in consensus}
+        for edge in entry["source_edges"]:
+            a,b=edge["nodes"]
+            if a not in incident and b not in incident:continue
+            found=links.get(edge["name"],[])
+            if len(found)!=1:continue
+            weights=found[0]["weights"]
+            if len(weights)!=2 or not all(67<=i<67+len(particles) and abs(abs(w)-1)<1e-5 for i,w in weights):continue
+            if abs(sum(w for _,w in weights))>1e-5:continue
+            pair={i for i,_ in weights}
+            if len(pair)!=2:continue
+            for name in (a,b):
+                if name in incident:incident[name].append(pair)
+        resolved={}
+        for name,sets in incident.items():
+            possible=set.intersection(*sets) if len(sets)>=2 else set()
+            if len(possible)==1:resolved[name]=next(iter(possible))
+        if set(resolved)!=set(consensus) or len(set(resolved.values()))!=len(resolved):
+            entry["solver_seed_rejected"]={"consensus":consensus,"resolved":resolved,
+                "solver_link_names":sorted(links)}
+            continue
+        entry["solver_seed_indices"]=resolved
+        verified_seeds[model]=[[resolved[name],channel] for name,channel in sorted(consensus.items())]
+    save("assets/data/shop_flex_verified_seeds.json",verified_seeds)
+    print("RF_SHOP_FLEX_VERIFIED_SEEDS",json.dumps(verified_seeds,ensure_ascii=True))
     save("assets/data/shop_flex_channel_candidates.json",candidates)
     print("RF_SHOP_FLEX_CHANNEL_CANDIDATES",json.dumps(candidates,ensure_ascii=True))
     report["shop_weapon_rigs"]=result
@@ -2733,6 +2770,34 @@ for i,line in enumerate(flex_lines):
     if re.search(r"\bstruct\s+(?:State|Model)\b|\bfn\s+(?:new|step|matches_key|models)\s*\(",line):
         flex_contract.append({"line":i+1,"source":"\n".join(flex_lines[max(0,i-1):min(len(flex_lines),i+22)])})
 print("RF_SHOP_FLEX_SOLVER_CONTRACT",json.dumps(flex_contract,ensure_ascii=True))
+# Keep combat constructor unchanged; seed only the independent shop state.
+flex_source=replace(flex_source,'fn new(key:&\'static str,model:&\'static Model,pose:&Pose)->Self{',
+r'''fn new(key:&'static str,model:&'static Model,pose:&Pose)->Self{
+  Self::new_seeded(key,model,pose,&[])
+ }
+ fn new_seeded(key:&'static str,model:&'static Model,pose:&Pose,seeds:&[(usize,Vec3)])->Self{''')
+flex_source=replace(flex_source,'let initial=model.links.iter().map(|l|eval(&p,&l.weights).length()).collect();',
+r'''// Apply the proven rigid cluster only if it does not worsen the
+  // surrounding flexible links. Reject the entire seed on a bad seam.
+  if !seeds.is_empty(){
+   let mut seeded=p.clone();
+   let mut ids=std::collections::BTreeSet::new();
+   let valid=seeds.iter().all(|&(i,v)|i>=N&&i<seeded.len()&&v.is_finite()&&ids.insert(i));
+   if valid{
+    for &(i,v) in seeds{seeded[i]=v;}
+    let compatible=model.links.iter().all(|l|{
+     let touches=l.weights.iter().any(|(i,_)|ids.contains(i));
+     let outside=l.weights.iter().any(|(i,_)|!ids.contains(i));
+     if !touches||!outside{return true;}
+     let before=eval(&p,&l.weights).length();
+     let after=eval(&seeded,&l.weights).length();
+     after.is_finite()&&after<=before.max(l.max).max(l.length)+0.001
+      &&after+0.001>=before.min(l.min).min(l.length)
+    });
+    if compatible{p=seeded;}
+   }
+  }
+  let initial=model.links.iter().map(|l|eval(&p,&l.weights).length()).collect();''')
 flex_source+=r'''
 /// Independent 60 Hz preview state using the imported model constraints.
 /// The fixed-step accumulator never participates in the combat simulation.
@@ -2742,11 +2807,14 @@ pub(crate) struct ShopWeaponFlex{
 }
 impl ShopWeaponFlex{
  pub(crate) fn advance(&mut self,key:Option<&'static str>,pose:&Pose,delta:f32){
+  self.advance_seeded(key,pose,&[],delta);
+ }
+ pub(crate) fn advance_seeded(&mut self,key:Option<&'static str>,pose:&Pose,seeds:&[(usize,Vec3)],delta:f32){
   let Some(key)=key else{*self=Self::default();return;};
   let Some(model)=models().get(key)else{*self=Self::default();return;};
   if !pose.iter().all(|p|p.is_finite()){*self=Self::default();return;}
   if self.state.as_ref().is_none_or(|s|!s.matches_key(key)){
-   self.state=Some(State::new(key,model,pose));self.previous=Some(*pose);self.accumulator=0.;return;
+   self.state=Some(State::new_seeded(key,model,pose,seeds));self.previous=Some(*pose);self.accumulator=0.;return;
   }
   let dt=if delta.is_finite(){delta.clamp(0.,0.1)}else{0.};
   let old=self.previous.unwrap_or(*pose);
@@ -2863,6 +2931,37 @@ impl ShopWeaponFlex{
    }
   }
  }
+ #[test]fn shop_flex_verified_seed_cluster_is_atomic_and_finite(){
+  let maps:std::collections::BTreeMap<String,Vec<(usize,usize)>>=serde_json::from_str(
+   include_str!("../assets/data/shop_flex_verified_seeds.json")).unwrap();
+  let key="mdl_weapon_kusarigama";
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);
+  let clip=&db.clips["rf_shop_kusarigama_stance"];
+  let depth:std::collections::BTreeMap<String,Vec<Vec<f32>>>=serde_json::from_str(
+   include_str!("../assets/data/shop_entry_depth.json")).unwrap();
+  let row=&depth["rf_shop_kusarigama_stance"][0];
+  let f=&clip.frames[0];let pose:Pose=std::array::from_fn(|i|Vec3::new(f.points[i][0],f.points[i][1],row[i]));
+  let base=State::new(key,&models()[key],&pose);
+  if let Some(mapping)=maps.get(key){
+   assert_eq!(mapping.len(),4);
+   assert_eq!(mapping.iter().map(|x|x.1).collect::<std::collections::BTreeSet<_>>(),(74usize..78).collect());
+   let seeds:Vec<_>=mapping.iter().map(|&(i,k)|(i,Vec3::new(f.points[k][0],f.points[k][1],row[k]))).collect();
+   let mut preview=ShopWeaponFlex::default();preview.advance_seeded(Some(key),&pose,&seeds,0.);
+   let (state,_)=preview.current().unwrap();
+   let accepted=seeds.iter().all(|&(i,v)|state.p[i]==v);
+   let rejected=state.p==base.p;
+   assert!(accepted||rejected,"partial cluster application");
+   assert_eq!(state.p,state.old);assert_eq!(state.p,state.last);
+   println!("RF_SHOP_FLEX_SEED_APPLIED {}",serde_json::json!({"model":key,"mapping":mapping,"accepted":accepted}));
+   for _ in 0..60{preview.advance(Some(key),&pose,1./60.);}
+   assert!(preview.current().unwrap().0.p.iter().all(|p|p.is_finite()));
+  }else{
+   println!("RF_SHOP_FLEX_SEED_APPLIED {}",serde_json::json!({"model":key,"accepted":false,"reason":"solver graph mapping not established"}));
+  }
+  let invalid=State::new_seeded(key,&models()[key],&pose,&[(N,Vec3::splat(f32::NAN))]);
+  assert_eq!(invalid.p,base.p);
+ }
  #[test]fn shop_flex_fixed_clock_and_model_switch(){
   let db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
   let pose=crate::ragdoll::world_points(&db.clips["stance_idle"].frames[0],"stance_idle",0,0.,1.,0.);
@@ -2890,7 +2989,7 @@ fn shop_depth()->&'static BTreeMap<String,Vec<Vec<f32>>>{
  static DB:OnceLock<BTreeMap<String,Vec<Vec<f32>>>>=OnceLock::new();
  DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_entry_depth.json")).expect("original shop entry depth"))
 }
-fn preview_flex_pose(lib:&Library,frame:&Frame,fit:&Fitting,is_try:bool,elapsed:f32,intro:Option<f32>,pose_offset:f32)->Option<crate::transition::Pose>{
+fn preview_flex_pose(lib:&Library,frame:&Frame,fit:&Fitting,is_try:bool,elapsed:f32,intro:Option<f32>,pose_offset:f32)->Option<(crate::transition::Pose,Vec<(usize,Vec3)>)>{
  if frame.points.len()<crate::transition::N{return None;}
  let (name,window,seconds,looping)=if is_try{
   let name=fit.attack?;let clip=lib.db.clips.get(name)?;(name,FrameWindow::full(clip),elapsed+pose_offset,false)
@@ -2911,7 +3010,22 @@ fn preview_flex_pose(lib:&Library,frame:&Frame,fit:&Fitting,is_try:bool,elapsed:
   let b=crate::ragdoll::world_points_at(frame,name,j as f32*60./clip.fps,0.,1.,0.);
   (std::array::from_fn(|k|a[k].z),std::array::from_fn(|k|b[k].z))
  };
- Some(std::array::from_fn(|k|Vec3::new(frame.points[k][0],frame.points[k][1],z0[k]+(z1[k]-z0[k])*t.fract())))
+ let pose=std::array::from_fn(|k|Vec3::new(frame.points[k][0],frame.points[k][1],z0[k]+(z1[k]-z0[k])*t.fract()));
+ // Seed only the canonical stance from which channel evidence was derived.
+ let mut seeds=Vec::new();
+ if name=="rf_shop_kusarigama_stance"&&equipment::model_keys(&fit.actor)[2]==Some("mdl_weapon_kusarigama"){
+  static SEEDS:OnceLock<BTreeMap<String,Vec<(usize,usize)>>>=OnceLock::new();
+  let db=SEEDS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_flex_verified_seeds.json")).expect("verified shop flex seed mapping"));
+  if let (Some(mapping),Some(rows))=(db.get("mdl_weapon_kusarigama"),shop_depth().get(name)){
+   for &(particle,channel) in mapping{
+    let a=clip.frames[i].points.get(channel)?;let b=clip.frames[j].points.get(channel)?;
+    let a=Vec3::new(a[0],a[1],*rows.get(i)?.get(channel)?);
+    let b=Vec3::new(b[0],b[1],*rows.get(j)?.get(channel)?);
+    seeds.push((particle,a.lerp(b,t.fract())));
+   }
+  }
+ }
+ Some((pose,seeds))
 }
 fn fitting(lib:&Library,selection:Selection)->Option<Fitting>{''')
 # Keep the existing geometry anchor for the downstream Home camera overlay.
@@ -2921,8 +3035,8 @@ preview_source=replace(preview_source,'if verts.is_empty(){verts=vec![[0.,0.,0.]
   // Only weapon models that already have a source flex graph participate.
   // The Itu extended geometry is handled independently by its authored rig.
   let key=if matches!(family,"Nunchaku"|"Kusarigama"|"CompositeSword"|"CompositeScythe"|"CompositeGlaive"|"CompositeStaff"|"CompositeSpear"){equipment::model_keys(&fit.actor)[2]}else{None};
-  if let Some(pose)=preview_flex_pose(&lib,&frame,fit,is_try,elapsed,preview.intro_elapsed,pose_offset){
-   preview.weapon_flex.advance(key,&pose,delta);
+  if let Some((pose,seeds))=preview_flex_pose(&lib,&frame,fit,is_try,elapsed,preview.intro_elapsed,pose_offset){
+   preview.weapon_flex.advance_seeded(key,&pose,&seeds,delta);
   }else{preview.weapon_flex=Default::default();}
   if let Some((state,alpha))=preview.weapon_flex.current(){
    if let Some(w)=preview_weapon_model(&fit.actor,&frame){
