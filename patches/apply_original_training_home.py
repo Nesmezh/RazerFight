@@ -105,9 +105,10 @@ def preview(s):
         """ if s.screen==Screen::Home&&fight.home_player_active&&fight.ready{
   preview.fitting=None;
   let a=&fight.actors[0];
-  if let Ok((h,mut t))=q.single_mut(){
+  if let Ok((h,mut t,mut visible))=q.single_mut(){
    let x=crate::rendering::render_home_actor(&mut meshes,h,&mut t,a,&lib);
    preview.home_player_offset=x-crate::original_dojo::home_spawn_x();
+   visible.set_if_neq(Visibility::Visible);
   }
   return;
  }

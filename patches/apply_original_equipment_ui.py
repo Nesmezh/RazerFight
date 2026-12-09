@@ -4917,6 +4917,7 @@ preview_source=replace(preview_source,''' use super::*;
    .init_asset::<Image>()
    .init_asset::<Mesh>()
    .init_asset::<crate::silhouette_material::SilhouetteMaterial>()
+   .init_resource::<crate::core::Fight>()
    .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(std::time::Duration::from_secs_f32(1./60.)))
    .insert_resource(Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()})
    .insert_resource(session)
@@ -4928,7 +4929,8 @@ preview_source=replace(preview_source,''' use super::*;
   app.update();
   let world=app.world_mut();
   let mesh=world.query_filtered::<Entity,With<PreviewMesh>>().single(world).unwrap();
-  let camera=world.query_filtered::<Entity,With<PreviewCamera>>().single(world).unwrap();
+  let camera=world.query_filtered::<(Entity,&Camera),With<PreviewCamera>>().iter(world)
+   .find(|(_,camera)|camera.order==-1).expect("equipment preview camera").0;
   let fx=world.query::<(Entity,&PreviewFx)>().iter(world).max_by_key(|(_,slot)|slot.0).unwrap().0;
   let start_flight=|app:&mut App|{
    let spec=shop_entry_specs().get("trial:ranged:Mine").expect("mine trial");
