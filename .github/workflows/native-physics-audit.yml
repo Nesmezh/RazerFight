@@ -434,6 +434,47 @@ jobs:
               "regions":factory_regions,"direct_calls":factory_calls,"helper_windows":helper_regions,
               "world_birth_verified":False},indent=2))
 
+
+          # Audit 19: new-child branch goes through 0x33a1308 and
+          # 0x3135c4c -> 0x33987c0. Parent +0x408 copies three scalar
+          # components into the child's +0x408 object via 0x2fa6690.
+          # Inspect that object and the actual actor/model constructor
+          # separately; a copied vector is not proof of world position.
+          for site,target,op in [(0x33a11d0,0x33a1308,"BL"),(0x33a1214,0x3135c4c,"BL"),
+                                 (0x3135c50,0x33987c0,"B"),(0x33a12b4,0x33a1a44,"BL"),
+                                 (0x33a1a64,0x2fa6690,"B"),(0x347e744,0x347d720,"BL")]:
+              assert direct(struct.unpack("<I",read(site,4))[0],site)==(target,op),hex(site)
+          actor_windows={0x33a1308:0x3b4,0x33987c0:0xc00,0x33a1a44:0x28,
+                         0x2fa6690:0x50,0x33a00d4:0x200,0x33a6594:0x1f4,
+                         0x347e640:0x130,0x33a6020:0x180}
+          actor_regions={hex(a):asm(a,n) for a,n in actor_windows.items()}
+          for addr,rows in actor_regions.items():
+              print("RF_BEAST_ACTOR_INIT",addr,json.dumps(rows))
+          # Find direct call sites to the vector copy/setter, and exact
+          # references to previously confirmed parent-link initialization.
+          # Keep receiver origins visible in bounded assembly contexts.
+          actor_targets={0x33a1a44,0x33987c0,0x33a6594,0x347e640,0x2fa6690}
+          actor_calls={hex(a):[] for a in actor_targets}
+          for o,v,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if word>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(word,pc)
+                  if t[0] not in actor_targets:continue
+                  actor_calls[hex(t[0])].append({"site":hex(pc),"op":t[1]})
+          actor_contexts={}
+          for addr,rows in actor_calls.items():
+              # Include every incoming site in the inventory, and inspect
+              # up to 48 contexts per target to avoid giant generic logs.
+              actor_contexts[addr]=[dict(row,assembly=asm(int(row["site"],16)-0x40,0x90)) for row in rows[:48]]
+              print("RF_BEAST_ACTOR_CALLERS",addr,json.dumps(rows))
+              for row in actor_contexts[addr]:
+                  print("RF_BEAST_ACTOR_CALLSITE",addr,json.dumps(row))
+          (out/"beast_axes_actor_init.json").write_text(json.dumps({
+              "native_sha256":identity["native_sha256"],"regions":actor_regions,
+              "incoming":actor_calls,"contexts":actor_contexts,
+              "parent_vector_field":"0x408","vector_copy_verified":True,
+              "vector_semantics_verified":False,"world_birth_verified":False},indent=2))
+
           (out/"beast_axes_create_player_source.json").write_text(json.dumps({"slots":{hex(k):v for k,v in spawn_slots.items()},"references":spawn_xrefs},indent=2))
 
           # Include named template definitions stored as tags or in ZML
