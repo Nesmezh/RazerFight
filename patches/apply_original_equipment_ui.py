@@ -2524,6 +2524,41 @@ def recover_shop_partial_geometry():
             except (ValueError,TypeError,KeyError,IndexError,AssertionError,AttributeError) as e:
                 row["reason"]="source conversion rejected: "+str(e)
     finally:sys.path.pop(0)
+    # Check the exact catalog binding and other original XML namespaces
+    # before treating a missing humanoid mesh as missing visible equipment.
+    missing_ids=("WEAPON_SHADOW_SF3","BlasterBullet","BlasterRedBullet",
+                 "SkeletonCircularSaw","SkeletonTonfa","Fists","MAGIC_MINE")
+    missing_nodes=set(audit.get("WEAPON_KNUCKLES",{}).get("missing_named_nodes",[]))
+    lookup={key:{"item":items.get(key),"source_refs":[]} for key in missing_ids}
+    extra_nodes=[]
+    tokens={name:name.encode("utf-8") for name in (*missing_ids,*sorted(missing_nodes))}
+    for source in sorted((R/"source_data").rglob("*.xml")):
+        data=source.read_bytes()
+        matched={name for name,token in tokens.items() if token in data}
+        if not matched:continue
+        try:doc=ET.fromstring(data)
+        except ET.ParseError:continue
+        relative=str(source.relative_to(R))
+        for node in doc.iter():
+            if node.tag in missing_nodes and node.get("Type")=="MacroNode":
+                extra_nodes.append({"source":relative,"sha256":sha(data),"name":node.tag,"attrs":node.attrib})
+            for key in matched.intersection(missing_ids):
+                if node.tag!=key and key not in node.attrib.values():continue
+                refs=lookup[key]["source_refs"]
+                if len(refs)<30:
+                    refs.append({"source":relative,"tag":node.tag,"attrs":dict(node.attrib),
+                                 "children":[{"tag":child.tag,"attrs":dict(child.attrib)} for child in list(node)[:12]]})
+    catalog_candidates=[]
+    for bundle in load("analysis/bundle_catalog.json"):
+        for obj in bundle.get("text_assets",[]):
+            name=Path(obj["name"]).stem.lower()
+            if name.startswith("mdl_") and any(t in name for t in ("shadow","sf3","knuck","mine","blaster","circular_saw","circularsaw","tonfa")):
+                catalog_candidates.append({"bundle":bundle["name"],"name":obj["name"],"bytes":obj["bytes"]})
+    missing_model_audit={"items":lookup,"additional_knuckle_node_definitions":extra_nodes,
+                         "catalog_candidates":catalog_candidates,
+                         "mine_standalone_figures":audit.get("MAGIC_MINE",{}).get("figures")}
+    save("assets/data/shop_missing_model_bindings.json",missing_model_audit)
+    print("RF_SHOP_MISSING_MODEL_BINDINGS",json.dumps(missing_model_audit,ensure_ascii=True))
     save("assets/data/shop_recovered_geometry.json",overrides)
     save("assets/data/shop_mine_geometry.json",mine_asset)
     # Inspect the actual magic shop controller database and source move
