@@ -2135,7 +2135,11 @@ def import_shop_entries():
                 "settings_override_verified":True,"effective_name":effective_pivot_name,
                 "settings_sha256":sha(pivot_settings_raw),
                 "special_lookup_site":0x32b63b4,"model_container_field":0x10,
-                "special_pivot_field":0x10,"special_pivot_presence_verified":False},
+                "special_pivot_field":0x10,"special_pivot_presence_verified":False,
+                "fallback_entry":0x32b8718,"named_lookup_site":0x32b8758,
+                "first_node_index":0,"first_node_get_site":0x32b87b8,
+                "fallback_store_site":0x32b87c8,
+                "xml_first_node_candidate":appended[0],"fallback_call_order_verified":False},
 
             "post_solver_copy_site":0x32b8400,"model_headers":model_headers,
             "live_target_and_pivot_verified":False,
@@ -4467,6 +4471,25 @@ pub(crate) fn beast_axes_recenter_by_pivot_lookup(
   !nodes.values().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())){return None;}
  Some(nodes.clone())
 }
+// 0x32b8718 initializes the cached pivot: resolve the configured
+// name (including the existing special pointer), otherwise preserve
+// the cached pointer, otherwise take general node list index zero.
+// Require caller-supplied native order: BTreeMap order is not native order.
+#[allow(dead_code)]
+pub(crate) fn beast_axes_select_native_pivot<'a>(
+ nodes:&BTreeMap<String,([f32;3],[f32;3])>,native_order:&'a [String],
+ configured_name:&'a str,cached:Option<&'a str>
+)->Option<Option<&'a str>>{
+ if nodes.len()!=native_order.len()||
+  native_order.iter().collect::<std::collections::BTreeSet<_>>().len()!=native_order.len()||
+  !native_order.iter().all(|n|nodes.contains_key(n)){return None;}
+ if let Some(name)=cached{
+  if !nodes.contains_key(name){return None;}
+  return Some(Some(name));
+ }
+ if nodes.contains_key(configured_name){return Some(Some(configured_name));}
+ Some(native_order.first().map(String::as_str))
+}
 // Audit 21: 0x347fe1c copies the movement vector, scales it by
 // +0x110 (unless exactly 1), then adds to the +0xf8 accumulator.
 // This is separate from the entry alignment (+0xf0).
@@ -5667,6 +5690,26 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   fields.remove("BEAST_AXES-Node8");
   assert!(beast_axes_recenter_by_pivot_lookup(&fields,None,[-100.;3]).is_none());
  }
+ #[test]fn beast_axes_native_pivot_fallback_uses_list_order_not_sorted_names(){
+  let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).unwrap();
+  let order:Vec<String>=serde_json::from_value(src["native_model_composition"]["xml_append_order"].clone()).unwrap();
+  let mut fields=shop_beast_axes_physical_fields([0.;3],[0.;3],1).unwrap();
+  for name in src["rig_order"].as_array().unwrap(){
+   fields.insert(name.as_str().unwrap().to_owned(),([1.,2.,3.],[4.,5.,6.]));
+  }
+  assert_eq!(order.len(),12);
+  assert_ne!(fields.keys().next().unwrap(),&order[0]);
+  assert_eq!(beast_axes_select_native_pivot(&fields,&order,"NPivot",None),Some(Some("Ranged-Node1_1")));
+  assert_eq!(beast_axes_select_native_pivot(&fields,&order,"NPivot",Some("BEAST_AXES-Node8")),Some(Some("BEAST_AXES-Node8")));
+  assert_eq!(beast_axes_select_native_pivot(&fields,&order,"Ranged-Node2_1",None),Some(Some("Ranged-Node2_1")));
+  assert!(beast_axes_select_native_pivot(&fields,&order[..11],"NPivot",None).is_none());
+  let mut duplicate=order.clone();duplicate[0]=duplicate[1].clone();
+  assert!(beast_axes_select_native_pivot(&fields,&duplicate,"NPivot",None).is_none());
+  assert_eq!(beast_axes_select_native_pivot(&BTreeMap::new(),&[],"NPivot",None),Some(None));
+  let name=beast_axes_select_native_pivot(&fields,&order,"NPivot",None).unwrap().unwrap();
+  let centered=beast_axes_recenter_by_pivot_lookup(&fields,fields.get(name).copied(),[-100.;3]).unwrap();
+  assert_eq!(centered[name],([-100.;3],[-100.;3]));
+ }
  #[test]fn beast_axes_native_offset_and_frame_writer_preserve_distinct_fields(){
   let mut offset=[0.;3];
   for _ in 0..60{offset=beast_axes_frame_offset_tick(offset,[2.,-4.,6.],0.5).unwrap();}
@@ -5878,6 +5921,10 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_eq!(config["pivot_name_origin"]["effective_name"].as_str(),Some("NPivot"));
    assert_eq!(config["pivot_name_origin"]["special_lookup_site"].as_u64(),Some(0x32b63b4));
    assert_eq!(config["pivot_name_origin"]["special_pivot_presence_verified"].as_bool(),Some(false));
+   assert_eq!(config["pivot_name_origin"]["fallback_entry"].as_u64(),Some(0x32b8718));
+   assert_eq!(config["pivot_name_origin"]["first_node_index"].as_u64(),Some(0));
+   assert_eq!(config["pivot_name_origin"]["xml_first_node_candidate"].as_str(),Some("Ranged-Node1_1"));
+   assert_eq!(config["pivot_name_origin"]["fallback_call_order_verified"].as_bool(),Some(false));
    assert!(config["model_reuse_dispatch_site"].as_u64().unwrap()<config["parent_vector_copy_site"].as_u64().unwrap());
    assert!(config["new_model_dispatch_site"].as_u64().unwrap()<config["parent_vector_copy_site"].as_u64().unwrap());
    assert_eq!(config["parent_vector_is_initial_target_verified"].as_bool(),Some(false));
