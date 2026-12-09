@@ -455,6 +455,8 @@ def import_shop_entries():
     child_models={};missile_nodes={};ranged_items={};ranged_rejected={};pending_model_items={};pending_model_rejected={}
     pending_model_types={"Kunai","KunaiOfWind","Needles","CircularSaw","Blaster","BlasterRed","Shuriken","Chakram","Skull"}
     axe_geometry_audit={}
+    beast_preview_input={}
+    beast_candidate_key="ShopRangedBeastAxesDeformable"
     def recover_axe_geometry(root,base,g,target,audit):
         # Resolve named original LCC graphs without assuming XML declaration
         # order. Only complete original triangle/edge sets are accepted.
@@ -531,6 +533,38 @@ def import_shop_entries():
             if name not in indices:
                 indices[name]=len(out["vertices"]);out["vertices"].append(sorted(weights.items()))
             return indices[name]
+        # Keep the original rigid converter and validate the source figure
+        # order independently. Beast Axes has an additional local cloth graph;
+        # its indices are renderer adapter slots, not native frame indices.
+        if cloth and root.find("Nodes") is not None and audit.get("model")=="mdl_ranged_beast_axes":
+            source_figures=list(root.find("Figures"))
+            cloth_indices=[i for i,f in enumerate(source_figures) if any(f.get("Node"+str(k)) in cloth for k in (1,2,3))]
+            if target!=214 or cloth_indices!=list(range(206,214)) or len(g["triangles"])!=206 or g["capsules"]:
+                raise ValueError("unexpected Beast Axes rigid/cloth split")
+            candidate=copy.deepcopy(g)
+            # Verify the original rigid triangle sequence before appending.
+            for figure in source_figures[:206]:
+                if figure.get("Type")!="Triangle":raise ValueError("unexpected rigid figure")
+                out["triangles"].append([index(figure.attrib["Node"+str(i)]) for i in (1,2,3)])
+            def canonical(model,tri):
+                return tuple(tuple(sorted((j,round(w,8)) for j,w in model["vertices"][i] if w!=0)) for i in tri)
+            if [canonical(g,t) for t in g["triangles"]]!=[canonical(out,t) for t in out["triangles"]]:
+                raise ValueError("Beast Axes rigid source sequence differs")
+            offset=len(candidate["vertices"])
+            candidate["vertices"].extend([[[4+i,1.]] for i in range(len(local_order))])
+            candidate["triangles"].extend([[offset+i for i in slots3] for slots3 in indexed_figures])
+            for edge,slots2 in zip(cloth_edges,indexed_edges):
+                candidate["edges"][edge["name"]]=[offset+i for i in slots2]
+            candidate["total"]=len(candidate["triangles"])
+            if candidate["total"]!=target or len(candidate["edges"])!=len(root.find("Edges")):
+                raise ValueError("incomplete Beast Axes candidate geometry")
+            child_models[beast_candidate_key]=candidate
+            rest=[[float(n.attrib[k]) for k in ("X","Y","Z")] for n in rig]+[[float(by_name[n].attrib[k]) for k in ("X","Y","Z")] for n in local_order]
+            if not all(math.isfinite(v) for p in rest for v in p):raise ValueError("invalid Beast Axes rest pose")
+            beast_preview_input.update({"rest_xyz":rest,"rig_order":names,"local_order":local_order,"model_key":beast_candidate_key,
+                "source_sha256":audit["source_sha256"],"runtime_seed_verified":False})
+            audit["deformable_candidate"]={"figures":target,"rigid_figures":206,"cloth_figures":8,"channels":14,"runtime_bound":False}
+            raise ValueError("full named Beast Axes mesh recovered; native seed and runtime state not verified")
         for figure in root.find("Figures"):
             if figure.get("Type")!="Triangle":raise ValueError("unsupported axe figure "+figure.tag)
             out["triangles"].append([index(figure.attrib["Node"+str(i)]) for i in (1,2,3)])
@@ -1658,6 +1692,14 @@ def import_shop_entries():
                 for i,pose in enumerate(raw[start-1:last]):
                     parent_i=min(first-1+birth+i,len(root_x)-1)
                     points.append([[p[0]-root_x[parent_i],p[1]] for p in pose])
+                if family=="ranged:Light" and beast_preview_input:
+                    # Preserve all four authored XYZ channels and the exact
+                    # parent-root projection used by the shop child renderer.
+                    beast_preview_input.update({"source_move":m.get("Name"),"source_clip":track,
+                        "source_clip_sha256":child_tracks[track]["sha256"],"birth":birth,"mid_frames":2,
+                        "rig_track_xyz":[[list(p) for p in pose] for pose in raw[start-1:last]],
+                        "parent_root_x":[root_x[min(first-1+birth+i,len(root_x)-1)] for i in range(last-start+1)],
+                        "source_first":start,"source_end":last})
                 children.append({"model":"CopyParentRanged","birth":birth,"points":points,"source_move":m.get("Name"),"source_clip":track,
                     "stages":[{"move":m.get("Name"),"clip":track,"first":start,"end":last}],"flight_start":None,"visuals":[]})
                 continue
@@ -1782,6 +1824,8 @@ def import_shop_entries():
                        "source_move":move,"source_bundle":bundle,"sha256":sha(b),"nodes":len(frames[0]),
                        "source_first":source_first,"source_end":source_end,"try_on_end":trial,
                        "sounds":sounds,"effects":effects,"children":children,"shakes":shakes,"deferred_actions":deferred}
+    save("assets/data/shop_beast_axes_preview_input.json",beast_preview_input)
+    print("RF_SHOP_BEAST_AXES_PREVIEW",json.dumps({k:v for k,v in beast_preview_input.items() if k not in ("rig_track_xyz","parent_root_x")},ensure_ascii=True))
     # The source trajectory is shared; bind each alias to the exact selected
     # model. No generic/fallback geometry is admitted to these entries.
     import copy
@@ -4024,6 +4068,14 @@ fn shop_child_draws(server:&AssetServer,spec:&ShopEntrySpec,elapsed:f32,fps:f32,
 fn shop_has_authored_mine(spec:Option<&ShopEntrySpec>)->bool{
  spec.is_some_and(|s|s.children.iter().any(|c|c.model=="ShopRangedMineWeapon"&&!c.points.is_empty()&&shop_child_models().contains_key(&c.model)))
 }
+// Renderer adapter for the complete original Beast Axes geometry. Inputs
+// must be in the same world coordinate convention; a missing physical
+// field never becomes a rigid fallback or an invented cloth position.
+fn shop_beast_axes_mesh_frame(rigid:&[[f32;3];4],local:&[[f32;3]])->Option<Frame>{
+ if local.len()!=10||!rigid.iter().chain(local.iter()).flatten().all(|v|v.is_finite()){return None;}
+ let points=rigid.iter().chain(local.iter()).map(|p|[p[0],p[1]]).collect();
+ Some(Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points})
+}
 fn shop_child_geometry(spec:&ShopEntrySpec,elapsed:f32,fps:f32,fit:&Transform,verts:&mut Vec<[f32;3]>){
  for child in &spec.children{
   if shop_child_time(child,elapsed,fps)>=shop_child_visible_frames(child,fit) as f32{continue;}
@@ -5018,6 +5070,31 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   for (id,key) in shop_ranged_entry_items(){
    assert!(!key.starts_with("trial:"),"unverified trial must not activate: {id}");
   }
+ }
+ #[test]fn beast_axes_complete_source_mesh_uses_all_fourteen_channels(){
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_axe_geometry_audit.json")).unwrap();
+  let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).unwrap();
+  assert_eq!(audit["RANGED_BEAST_AXES"]["deformable_candidate"]["figures"].as_u64(),Some(214));
+  assert_eq!(src["runtime_seed_verified"].as_bool(),Some(false));
+  let mesh=&shop_child_models()["ShopRangedBeastAxesDeformable"];
+  let rest:Vec<[f32;3]>=serde_json::from_value(src["rest_xyz"].clone()).unwrap();
+  assert_eq!(rest.len(),14);
+  let rigid:[[f32;3];4]=rest[..4].try_into().unwrap();
+  let frame=shop_beast_axes_mesh_frame(&rigid,&rest[4..]).unwrap();
+  let mut original=Vec::new();mesh.append(&frame,&mut original);
+  assert!(!original.is_empty()&&original.iter().flatten().all(|v|v.is_finite()));
+  let mut deformed=rest[4..].to_vec();
+  for p in &mut deformed[2..]{p[1]+=5.;}
+  let changed_frame=shop_beast_axes_mesh_frame(&rigid,&deformed).unwrap();
+  let mut changed=Vec::new();mesh.append(&changed_frame,&mut changed);
+  assert_eq!(original.len(),changed.len());assert_ne!(original,changed);
+  assert!(shop_beast_axes_mesh_frame(&rigid,&rest[4..13]).is_none());
+  let raw:Vec<[[f32;3];4]>=serde_json::from_value(src["rig_track_xyz"].clone()).unwrap();
+  let root:Vec<f32>=serde_json::from_value(src["parent_root_x"].clone()).unwrap();
+  assert!(!raw.is_empty());assert_eq!(raw.len(),root.len());
+  assert!(raw.iter().flatten().flatten().chain(root.iter()).all(|v|v.is_finite()));
+  assert_eq!(src["source_move"].as_str(),Some("ShopRangedLightWeapon"));
+  assert_eq!(src["mid_frames"].as_u64(),Some(2));
  }
  #[test]fn ranged_peaceful_uses_selected_model_and_original_child_track(){
   let items:BTreeMap<String,equipment::Item>=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();
