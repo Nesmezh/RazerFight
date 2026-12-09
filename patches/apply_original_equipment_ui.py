@@ -2930,12 +2930,21 @@ impl ShopWeaponFlex{
    }).collect();
    assert!(poses.len()>1);
    let mut reference:Vec<Vec<Vec3>>=Vec::new();
+   let mut reference_vertices:Vec<Vec<Vec3>>=Vec::new();
+   let vertex_ids:Vec<usize>=models()[key].vertices.iter()
+    .filter(|(_,w)|w.iter().any(|&(i,c)|i>=N&&c.abs()>1e-6))
+    .map(|(&i,_)|i).collect();
+   assert!(!vertex_ids.is_empty(),"{clip_name}: no flexible vertices");
    let mut max_error=0f32;
    let mut max_motion=0f32;
+   let mut max_free_motion=0f32;
+   let mut max_vertex_motion=0f32;
+   let mut max_vertex_rate_error=0f32;
    for hz in [30usize,60,120]{
     let mut preview=ShopWeaponFlex::default();
     preview.advance(Some(key),&poses[0],0.);
     let start=preview.current().unwrap().0.p.to_vec();
+    let start_vertices:Vec<Vec3>=vertex_ids.iter().map(|&i|preview.current().unwrap().0.vertex(i,0.).unwrap()).collect();
     let per_frame=hz/30;
     for frame in 1..poses.len(){
      for sub in 1..=per_frame{
@@ -2948,8 +2957,18 @@ impl ShopWeaponFlex{
      assert!(!state.p.is_empty()&&state.p.iter().all(|p|p.is_finite()));
      assert_eq!(state.p.len(),start.len());
      for (p,q) in state.p.iter().zip(&start){max_motion=max_motion.max((*p-*q).length());}
-     if hz==30{reference.push(state.p.to_vec());}
+     for (p,q) in state.p[N..].iter().zip(&start[N..]){max_free_motion=max_free_motion.max((*p-*q).length());}
+     // Sample the same weighted, interpolated vertices used by append_flex,
+     // rather than mistaking movement of the 67 body anchors for chain motion.
+     let vertices:Vec<Vec3>=vertex_ids.iter().map(|&i|state.vertex(i,alpha).unwrap()).collect();
+     assert!(vertices.iter().all(|v|v.is_finite()));
+     for (p,q) in vertices.iter().zip(&start_vertices){max_vertex_motion=max_vertex_motion.max((*p-*q).length());}
+     if hz==30{reference.push(state.p.to_vec());reference_vertices.push(vertices);}
      else{
+      for (i,(p,q)) in vertices.iter().zip(&reference_vertices[frame-1]).enumerate(){
+       let error=(*p-*q).length();max_vertex_rate_error=max_vertex_rate_error.max(error);
+       assert!(error<0.05,"{clip_name} {hz} FPS frame {frame} flex vertex {}: {error}",vertex_ids[i]);
+      }
       assert_eq!(state.p.len(),reference[frame-1].len());
       for (node,(p,q)) in state.p.iter().zip(&reference[frame-1]).enumerate(){
        let error=(*p-*q).length();max_error=max_error.max(error);
@@ -2959,6 +2978,13 @@ impl ShopWeaponFlex{
     }
    }
    assert!(max_motion>0.01,"{clip_name} must move the flexible model");
+   assert!(max_free_motion>0.01,"{clip_name}: free particles did not move");
+   assert!(max_vertex_motion>0.01,"{clip_name}: weighted geometry did not move");
+   println!("RF_SHOP_FLEX_GEOMETRY {}",serde_json::json!({
+    "model":key,"clip":clip_name,"free_particles":reference[0].len()-N,
+    "weighted_vertices":vertex_ids.len(),"max_free_motion":max_free_motion,
+    "max_vertex_motion":max_vertex_motion,"max_vertex_rate_error":max_vertex_rate_error
+   }));
    println!("RF_SHOP_FLEX_MOTION {}",serde_json::json!({
     "model":key,"clip":clip_name,"frames":poses.len(),"ticks":(poses.len()-1)*2,
     "nodes":reference[0].len(),"max_rate_error":max_error,"max_motion":max_motion
@@ -3017,7 +3043,17 @@ impl ShopWeaponFlex{
    let rejected=state.p==base.p;
    assert!(accepted||rejected,"partial cluster application");
    assert_eq!(state.p,state.old);assert_eq!(state.p,state.last);
-   println!("RF_SHOP_FLEX_SEED_APPLIED {}",serde_json::json!({"model":key,"mapping":mapping,"accepted":accepted}));
+   let mut proposed=base.p.clone();
+   let ids:std::collections::BTreeSet<usize>=seeds.iter().map(|&(i,_)|i).collect();
+   for &(i,v) in &seeds{proposed[i]=v;}
+   let rejected_links:Vec<_>=base.model.links.iter().filter_map(|l|{
+    if !l.weights.iter().any(|(i,_)|ids.contains(i))||!l.weights.iter().any(|(i,_)|!ids.contains(i)){return None;}
+    let before=eval(&base.p,&l.weights).length();let after=eval(&proposed,&l.weights).length();
+    let lo=before.min(l.min).min(l.length);let hi=before.max(l.max).max(l.length);
+    if after.is_finite()&&after<=hi+0.001&&after+0.001>=lo{return None;}
+    Some(serde_json::json!({"name":l.name,"before":before,"after":after,"lo":lo,"hi":hi}))
+   }).collect();
+   println!("RF_SHOP_FLEX_SEED_APPLIED {}",serde_json::json!({"model":key,"mapping":mapping,"accepted":accepted,"rejected_links":rejected_links}));
    for _ in 0..60{preview.advance(Some(key),&pose,1./60.);}
    assert!(preview.current().unwrap().0.p.iter().all(|p|p.is_finite()));
   }else{
