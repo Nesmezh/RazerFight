@@ -2139,14 +2139,16 @@ def import_shop_entries():
             "create_child_factory":(0x33a111c,0x1ec),
             "child_configuration":(0x33a1308,0x33c),
             "base_configuration_constructor":(0x316f958,0x650),
-            "derived_configuration_tail":(0x3542ca8,0x124),
+            "derived_configuration_tail":(0x3542ca8,0x624),
             "configuration_constructor_window":(0x35432cc,0x400),
             "configuration_assignment":(0x3399ed0,0x140),
             "cached_pivot_initializer":(0x32b8718,0xc8),
             "special_pivot_lookup":(0x32b6354,0xb4),
             "configuration_item_dispatch":(0x3397218,0x400),
             "configuration_finalize":(0x316ffa8,0x240),
-            "child_post_model_config":(0x33a17a8,0x180),
+            "child_post_model_config":(0x33a17a8,0x29c),
+            "child_config_pre_model":(0x33a16bc,0xec),
+            "configuration_model_item_apply":(0x2ff8680,0x180),
             "loader_finalize_calls":(0x31ff138,0x38),
             "model_recenter":(0x32b84a8,0x1dc),
             "read_target_then_initialize":(0x33a4018,0x28),
@@ -2167,11 +2169,27 @@ def import_shop_entries():
             0x32b8784:0xb4000089,0x32b87b8:0x97ceaba6,0x32b87c8:0xf9000261}
         for site,word in pivot_branch_words.items():
             assert struct.unpack("<I",birth_native_read(site,4))[0]==word,hex(site)
+        # The derived constructor explicitly calls the base constructor.
+        # The lookup alias is the model's configured name (+0x48), not
+        # a hard-coded NPivot string. The initializer passes that same name.
+        birth_contract_words={
+            0x33a13b8:0x940687c5,0x3543318:0x97f0b190,
+            0x3543328:0x17fffe60,0x316feac:0x52b85908,
+            0x316fecc:0x97f8d8e4,0x316fed8:0xf8088c01,
+            0x33a4018:0xf940a668,0x33a4020:0xf9404501,
+            0x32b8750:0xf9402661,0x32b6390:0xf9400909,
+            0x32b6398:0xf9402681,0x32b63a4:0x97e95de6,
+            0x32b63ac:0x360000c0,0x32b63b4:0xf9400900,
+            0x32b63cc:0xf9401900}
+        for site,word in birth_contract_words.items():
+            assert struct.unpack("<I",birth_native_read(site,4))[0]==word,hex(site)
         beast_preview_input["native_config_origin"]={
             "config_construct_site":0x33a11d0,"config_assign_site":0x3399f78,
             "model_reuse_dispatch_site":0x33a1280,"new_model_dispatch_site":0x33a129c,
             "parent_vector_copy_site":0x33a12b4,"parent_vector_is_initial_target_verified":False,
             "base_constructor":0x316f958,"derived_constructor_tail":0x3542ca8,
+            "constructor_call_chain":[0x33a13b8,0x35432cc,0x3543318,0x316f958],
+            "rebind_target_load_site":0x33a4020,"constructor_invocation_verified":True,
             "constructor_default_target":{"bits":default_target_bits,"xyz":[default_target]*3,
                 "vector_constructor":0x2fa625c,"store_site":0x316fed8,"runtime_override_verified":False},
             "pivot_name_origin":{"model_store_site":0x32b7680,"static_type_slot":0x40b4e58,
@@ -2188,6 +2206,7 @@ def import_shop_entries():
                 "fallback_store_site":0x32b87c8,
                 "xml_first_node_candidate":appended[0],"fallback_call_order_verified":True,
                 "named_lookup_entry":0x32b6354,"named_result_overwrites_cache":True,
+                "special_alias_field":0x48,"initializer_queries_alias":True,
                 "loader_finalization_calls":pivot_load_edges,"loader_selects_cached_pivot":True},
 
             "post_solver_copy_site":0x32b8400,"model_headers":model_headers,
@@ -4532,13 +4551,14 @@ pub(crate) fn beast_axes_select_native_pivot<'a>(
  if nodes.len()!=native_order.len()||
   native_order.iter().collect::<std::collections::BTreeSet<_>>().len()!=native_order.len()||
   !native_order.iter().all(|n|nodes.contains_key(n)){return None;}
- // The named lookup precedes cache fallback. NPivot itself is the
- // special lookup of the cached pointer, not a regular named node.
- if configured_name!="NPivot"&&nodes.contains_key(configured_name){return Some(Some(configured_name));}
+ // The initializer queries model+0x48 itself. The native lookup
+ // first returns the cached special pointer when the requested name
+ // equals this alias; with no cache it searches the ordinary name map.
  if let Some(name)=cached{
   if !nodes.contains_key(name){return None;}
   return Some(Some(name));
  }
+ if nodes.contains_key(configured_name){return Some(Some(configured_name));}
  Some(native_order.first().map(String::as_str))
 }
 // Audit 21: 0x347fe1c copies the movement vector, scales it by
@@ -5753,7 +5773,7 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   assert_eq!(beast_axes_select_native_pivot(&fields,&order,"NPivot",None),Some(Some("Ranged-Node1_1")));
   assert_eq!(beast_axes_select_native_pivot(&fields,&order,"NPivot",Some("BEAST_AXES-Node8")),Some(Some("BEAST_AXES-Node8")));
   assert_eq!(beast_axes_select_native_pivot(&fields,&order,"Ranged-Node2_1",None),Some(Some("Ranged-Node2_1")));
-  assert_eq!(beast_axes_select_native_pivot(&fields,&order,"Ranged-Node2_1",Some("BEAST_AXES-Node8")),Some(Some("Ranged-Node2_1")));
+  assert_eq!(beast_axes_select_native_pivot(&fields,&order,"Ranged-Node2_1",Some("BEAST_AXES-Node8")),Some(Some("BEAST_AXES-Node8")));
   assert!(beast_axes_select_native_pivot(&fields,&order[..11],"NPivot",None).is_none());
   let mut duplicate=order.clone();duplicate[0]=duplicate[1].clone();
   assert!(beast_axes_select_native_pivot(&fields,&duplicate,"NPivot",None).is_none());
@@ -5979,6 +5999,10 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_eq!(config["pivot_name_origin"]["fallback_call_order_verified"].as_bool(),Some(true));
    assert_eq!(config["pivot_name_origin"]["named_lookup_entry"].as_u64(),Some(0x32b6354));
    assert_eq!(config["pivot_name_origin"]["named_result_overwrites_cache"].as_bool(),Some(true));
+   assert_eq!(config["pivot_name_origin"]["special_alias_field"].as_u64(),Some(0x48));
+   assert_eq!(config["pivot_name_origin"]["initializer_queries_alias"].as_bool(),Some(true));
+   assert_eq!(config["constructor_invocation_verified"].as_bool(),Some(true));
+   assert_eq!(config["rebind_target_load_site"].as_u64(),Some(0x33a4020));
    assert_eq!(config["pivot_name_origin"]["loader_selects_cached_pivot"].as_bool(),Some(true));
    let calls=config["pivot_name_origin"]["loader_finalization_calls"].as_array().unwrap();
    assert_eq!(calls[0],serde_json::json!([0x31ff138,0x32b8718]));
