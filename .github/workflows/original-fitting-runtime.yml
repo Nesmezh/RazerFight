@@ -403,62 +403,93 @@ jobs:
           "$adb" pull /sdcard/rf-ranged.xml "$report/ranged.xml" || true
           pid="$(timeout 10 "$adb" shell pidof "$package" | tr -d '\r' | awk '{print $1}' || true)"
           [[ "$pid" =~ ^[0-9]+$ ]]
-          # Run 17: frame 18 is the visually identified wind kunai.
-          # Stop only on a matching title crop; swipe counts alone are unreliable.
+          # Run 18 skipped the target item. Use slower, shorter drags,
+          # verify stable titles between drags and reverse once at the end.
           focus="$(timeout 15 "$adb" shell dumpsys window | grep 'mCurrentFocus' | tail -n 1 || true)"
           if [[ "$focus" == *"$package/"* ]]; then
             "$RF_DIR/frida-env/bin/python" - <<'PY'
-          import base64, hashlib, io, json, os, subprocess, time
+          import base64, hashlib, io, json, os, subprocess, sys, time
           from pathlib import Path
           from PIL import Image, ImageChops, ImageStat
+          sys.path.insert(0,"patches")
+          from audit_fitting_title_match import scores, text_features
 
           root=Path(os.environ["RF_DIR"])
           p=root/"report"
           adb=str(Path(os.environ["ANDROID_HOME"])/"platform-tools"/"adb")
           navigation=p/"ranged-navigation.json"
           source=p/"screen-ranged-8.png"
-          box=(412,70,513,113)
+          box=(412,70,513,153)
           def decode(raw):
               im=Image.open(io.BytesIO(raw)).convert("RGB")
               if im.size!=(640,320):
                   raise ValueError(f"unexpected screen size: {im.size}")
               return im
-          def score(a,b):
-              return max(ImageStat.Stat(ImageChops.difference(a.crop(box),b.crop(box))).mean)
+          def grab():
+              raw=subprocess.check_output([adb,"exec-out","screencap","-p"],timeout=20)
+              return raw,decode(raw)
+          def stable(a,b):
+              return max(ImageStat.Stat(ImageChops.difference(a.crop(box),b.crop(box))).mean)<0.6
+          def match(s):
+              # All historical non-reference titles have stroke error >=0.598.
+              # Keep a generous separation; new positive frames still need review.
+              return s["raw"]<=4.0 and s["stroke_error"]<=0.30 and s["icon_error"]<=9.0
           reference=decode((root/"reference/ranged-survey-18.png").read_bytes())
-          negatives=[decode((root/f"reference/ranged-survey-{i}.png").read_bytes()) for i in (17,19)]
-          negative_scores=[score(reference,n) for n in negatives]
-          threshold=min(4.0,min(negative_scores)*0.4)
-          if threshold<0.5:
-              raise ValueError("title reference insufficiently discriminative")
+          ref_mask=text_features(reference)
+          negatives=[]
+          for path in sorted((root/"reference").glob("ranged-survey-*.png")):
+              if path.name!="ranged-survey-18.png":
+                  negatives.append({"file":path.name,**scores(reference,decode(path.read_bytes()),ref_mask)})
+          if len(negatives)!=44 or any(match(s) for s in negatives):
+              raise ValueError("reference negative validation failed")
           result={"source_run":48285442996,"source_frame":18,"target_title":"Кунаи ветра",
-                  "title_crop":box,"threshold":threshold,"negative_scores":negative_scores,
+                  "calibration_run":48290986110,"negative_checks":len(negatives),
+                  "thresholds":{"raw":4.0,"stroke_error":0.30,"icon_error":9.0},
                   "frames":[],"target_title_match":False,"fitting_verified":False}
           if navigation.is_file() and source.is_file():
               previous=json.loads(navigation.read_text())
               if previous.get("attempted") and previous.get("screen_changed"):
                   raw=source.read_bytes()
-                  for i in range(56):
-                      im=decode(raw)
-                      error=score(reference,im)
-                      filename=f"wind-search-{i:02d}.png"
+                  im=decode(raw)
+                  direction=1
+                  reversals=0
+                  stuck=0
+                  distances=(65,75,85,95)
+                  for i in range(120):
+                      s=scores(reference,im,ref_mask)
+                      filename=f"wind-search-{i:03d}.png"
                       (p/filename).write_bytes(raw)
-                      result["frames"].append({"step":i,"score":error,"file":filename})
-                      if error<=threshold:
-                          # Require a second matching screenshot after settling.
+                      result["frames"].append({"step":i,"direction":direction,"stuck":stuck,"file":filename,**s})
+                      if match(s):
                           time.sleep(2)
-                          confirm=subprocess.check_output([adb,"exec-out","screencap","-p"],timeout=20)
-                          confirm_score=score(reference,decode(confirm))
-                          if confirm_score<=threshold:
-                              result.update(target_title_match=True,step=i,confirm_score=confirm_score,
+                          confirm,confirm_im=grab()
+                          confirm_scores=scores(reference,confirm_im,ref_mask)
+                          if match(confirm_scores):
+                              result.update(target_title_match=True,step=i,confirm_scores=confirm_scores,
                                             target_sha256=hashlib.sha256(confirm).hexdigest())
                               (p/"screen-wind-selected.png").write_bytes(confirm)
                               break
-                      if i==55:break
-                      subprocess.run([adb,"shell","input","swipe","315","90","315","205","600"],
+                      if i==119:break
+                      if stuck>=8:
+                          if reversals:break
+                          direction=-direction
+                          reversals+=1
+                          stuck=0
+                      distance=distances[min(stuck//2,len(distances)-1)]
+                      y1=120 if direction==1 else 200
+                      y2=y1+direction*distance
+                      old=im
+                      subprocess.run([adb,"shell","input","swipe","315",str(y1),"315",str(y2),"1200"],
                           timeout=15,check=True)
-                      time.sleep(2.5)
-                      raw=subprocess.check_output([adb,"exec-out","screencap","-p"],timeout=20)
+                      time.sleep(0.7)
+                      raw,im=grab()
+                      for _ in range(5):
+                          time.sleep(0.5)
+                          newer,newer_im=grab()
+                          settled=stable(im,newer_im)
+                          raw,im=newer,newer_im
+                          if settled:break
+                      stuck=stuck+1 if stable(old,im) else 0
           (p/"wind-navigation.json").write_text(json.dumps(result,indent=2))
           print("RF_WIND_NAVIGATION",json.dumps(result))
           if result["target_title_match"]:
