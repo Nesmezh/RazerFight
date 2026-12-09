@@ -390,6 +390,50 @@ jobs:
               "rejected_lookahead":{"0x35843e0":"different ADRP page"},
               "executor_verified":False,"world_birth_verified":False},indent=2))
 
+
+          # Audit 18: consumer 0x34ea760 reads action fields +0x58/+0x60
+          # and +0x48 at 0x34ea920-924, then calls the existing verified
+          # native child factory. Reuse dependent-clock provenance.
+          birth_chain={
+              0x33a5c0c:(0x1b8,"401398a76a61b8960fd7787e2e9c4492722b21e0f5369cb35df8d150f27ee73b"),
+              0x33a111c:(0x1ec,"a41936d5986336284404f1f60c425379b12c9f27ed5a98007be6a419b397dad4"),
+              0x33a1a6c:(0xc4,"207aebe378b65e8f74b7bcc85828a7bf9633af135a644b6fce328b1f273c0e20"),
+              0x33a6594:(0x1f4,"11880ebf7675cffd9f4047a245cef2e1a26452564426eb2dbbe00b5ce61f222f"),
+          }
+          for site,target in [(0x34ea930,0x33a111c),(0x34ea940,0x34e7390),
+                              (0x33a5cbc,0x33a111c),(0x33a12e8,0x33a1a6c)]:
+              assert direct(struct.unpack("<I",read(site,4))[0],site)==(target,"BL"),hex(site)
+          factory_regions={}
+          factory_calls={}
+          for a,(n,h) in birth_chain.items():
+              raw=read(a,n)
+              assert sha(raw)==h,hex(a)
+              factory_regions[hex(a)]=asm(a,n)
+              factory_calls[hex(a)]=[{"site":hex(a+4*i),"target":hex(t[0]),"op":t[1]} for i,(w,) in enumerate(struct.iter_unpack("<I",raw)) if (t:=direct(w,a+4*i)) and t[1]=="BL"]
+          # Inspect preparation of pre-created preview children, and the
+          # actual frame action path separately. Do not equate precreation
+          # with the frame-six world-state initialization.
+          for a,n in [(0x34e7390,0x180),(0x34ea330,0x178),(0x34e7cc8,0x180),
+                      (0x33a6020,0x180),(0x339a634,0x1c)]:
+              factory_regions[hex(a)]=asm(a,n)
+          for addr,rows in factory_regions.items():
+              print("RF_BEAST_FACTORY_REGION",addr,json.dumps(rows))
+          print("RF_BEAST_FACTORY_CALLS",json.dumps(factory_calls))
+          # Follow the direct non-runtime helpers in the factory and frame
+          # handler. Collect bounded excerpts, not inferred method lengths.
+          helper_targets={int(row["target"],16) for rows in factory_calls.values() for row in rows
+                          if int(row["target"],16)>=0x2d00000 and int(row["target"],16) not in birth_chain}
+          helper_regions={hex(a):asm(a,0x200) for a in sorted(helper_targets)}
+          for addr,rows in helper_regions.items():
+              print("RF_BEAST_FACTORY_HELPER",addr,json.dumps(rows))
+          (out/"beast_axes_factory_birth.json").write_text(json.dumps({
+              "native_sha256":identity["native_sha256"],"verified_call_sites":{
+                  "preview_factory":"0x34ea930","frame_action_factory":"0x33a5cbc",
+                  "child_registration":"0x33a12e8"},
+              "verified_method_hashes":{hex(a):h for a,(n,h) in birth_chain.items()},
+              "regions":factory_regions,"direct_calls":factory_calls,"helper_windows":helper_regions,
+              "world_birth_verified":False},indent=2))
+
           (out/"beast_axes_create_player_source.json").write_text(json.dumps({"slots":{hex(k):v for k,v in spawn_slots.items()},"references":spawn_xrefs},indent=2))
 
           # Include named template definitions stored as tags or in ZML
