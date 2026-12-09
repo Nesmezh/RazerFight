@@ -2104,11 +2104,22 @@ def import_shop_entries():
             "post_solver_copy":(0x32b8354,0x154,"bf73b7730d3936ecfb93ae61d67f5dcb7a5c41401b6de7e5c736d9bae9c5ac49")}
         for label,(addr,size,digest) in config_regions.items():
             assert sha(birth_native_read(addr,size))==digest,label
+        # Audit 27 recovered the complete constructor. The immediate
+        # 0xc2c80000 is passed in all three float registers to 0x2fa625c
+        # and the result is stored at configuration +0x88.
+        assert sha(birth_native_read(0x316f958,0x650))=="a213b6203f08da949e8bf2e56730d2a0d5f9321ac6e1c325babc04005a747026"
+        default_target_bits=0xc2c80000
+        default_target=struct.unpack("<f",struct.pack("<I",default_target_bits))[0]
+        assert default_target==-100.
         beast_preview_input["native_config_origin"]={
             "config_construct_site":0x33a11d0,"config_assign_site":0x3399f78,
             "model_reuse_dispatch_site":0x33a1280,"new_model_dispatch_site":0x33a129c,
             "parent_vector_copy_site":0x33a12b4,"parent_vector_is_initial_target_verified":False,
             "base_constructor":0x316f958,"derived_constructor_tail":0x3542ca8,
+            "constructor_default_target":{"bits":default_target_bits,"xyz":[default_target]*3,
+                "vector_constructor":0x2fa625c,"store_site":0x316fed8,"runtime_override_verified":False},
+            "pivot_name_origin":{"model_store_site":0x32b7680,"static_type_slot":0x40b4e58,
+                "static_field":0x2f0,"literal_verified":False},
             "post_solver_copy_site":0x32b8400,"model_headers":model_headers,
             "live_target_and_pivot_verified":False,
             "verified_regions":{label:[addr,size,digest] for label,(addr,size,digest) in config_regions.items()}}
@@ -5806,6 +5817,13 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   if let Some(config)=src.get("native_config_origin"){
    assert_eq!(config["config_construct_site"].as_u64(),Some(0x33a11d0));
    assert_eq!(config["config_assign_site"].as_u64(),Some(0x3399f78));
+   let default=&config["constructor_default_target"];
+   assert_eq!(default["bits"].as_u64(),Some(0xc2c80000));
+   assert_eq!(serde_json::from_value::<[f32;3]>(default["xyz"].clone()).unwrap(),[-100.;3]);
+   assert_eq!(default["store_site"].as_u64(),Some(0x316fed8));
+   assert_eq!(default["runtime_override_verified"].as_bool(),Some(false));
+   assert_eq!(config["pivot_name_origin"]["static_field"].as_u64(),Some(0x2f0));
+   assert_eq!(config["pivot_name_origin"]["literal_verified"].as_bool(),Some(false));
    assert!(config["model_reuse_dispatch_site"].as_u64().unwrap()<config["parent_vector_copy_site"].as_u64().unwrap());
    assert!(config["new_model_dispatch_site"].as_u64().unwrap()<config["parent_vector_copy_site"].as_u64().unwrap());
    assert_eq!(config["parent_vector_is_initial_target_verified"].as_bool(),Some(false));
