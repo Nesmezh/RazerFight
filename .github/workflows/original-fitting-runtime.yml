@@ -136,27 +136,54 @@ jobs:
           printf '%s\n%s\n' "$package" "$activity" > "$report/launch-target.txt"
           timeout 600 "$adb" install --abi arm64-v8a "$RF_INSTALL_APK" 2>&1 | tee "$report/install.txt"
           grep -q '^Success' "$report/install.txt"
-          "$adb" shell input keyevent 82
-          timeout 60 "$adb" shell am start -W -n "$package/$activity" | tee "$report/start.txt"
-          grep -q 'Status: ok' "$report/start.txt"
-          sleep 60
-          "$adb" shell pidof "$package" | tee "$report/pid.txt"
-          test -s "$report/pid.txt"
+          # Root the disposable emulator before launch, not during Unity startup.
+          timeout 20 "$adb" root > "$report/adb-root.txt" 2>&1 || true
+          timeout 45 "$adb" wait-for-device
+          "$adb" shell id | tee "$report/adb-id.txt"
           "$adb" shell dumpsys package "$package" > "$report/package.txt"
-          # Debuggable Google APIs image: collect read-only mapping evidence if root works.
-          if timeout 20 "$adb" root > "$report/adb-root.txt" 2>&1; then
-            timeout 45 "$adb" wait-for-device
-            pid="$("$adb" shell pidof "$package" | tr -d '\r' | awk '{print $1}')"
+          "$adb" shell input keyevent 82
+          "$adb" logcat -c
+          # ActivityManager's own -W timeout is not proof of process failure.
+          timeout 30 "$adb" shell am start -n "$package/$activity" 2>&1 | tee "$report/start.txt"
+          if grep -Eq 'Error:|Exception|Permission Denial' "$report/start.txt"; then
+            echo "::error::Activity launch rejected"
+            exit 1
+          fi
+          mapped=0
+          : > "$report/process-timeline.txt"
+          for i in $(seq 1 36); do
+            pid="$(timeout 10 "$adb" shell pidof "$package" | tr -d '\r' | awk '{print $1}' || true)"
+            printf '%s pid=%s\n' "$(date -u +%FT%TZ)" "${pid:-absent}" | tee -a "$report/process-timeline.txt"
             if [[ "$pid" =~ ^[0-9]+$ ]]; then
-              "$adb" shell cat "/proc/$pid/maps" > "$report/maps.txt" 2>&1 || true
+              echo "$pid" > "$report/pid.txt"
+              if timeout 10 "$adb" shell cat "/proc/$pid/maps" > "$report/maps-latest.txt" 2>&1; then
+                if grep -q 'libil2cpp.so' "$report/maps-latest.txt"; then
+                  cp "$report/maps-latest.txt" "$report/maps.txt"
+                  mapped=1
+                  echo "IL2CPP mapping observed at poll $i"
+                fi
+              fi
             fi
+            if (( i % 6 == 0 )); then
+              timeout 15 "$adb" exec-out screencap -p > "$report/screen-$i.png" || rm -f "$report/screen-$i.png"
+              timeout 15 "$adb" shell dumpsys activity activities > "$report/activities-$i.txt" || true
+            fi
+            sleep 5
+          done
+          "$adb" logcat -d > "$report/launch-logcat.txt" 2>&1 || true
+          grep -Ei 'FATAL EXCEPTION|Fatal signal|Unity|il2cpp|ANR in|am_crash|am_anr|native.bridge' "$report/launch-logcat.txt" | tail -n 100 | tee "$report/launch-excerpts.txt" || true
+          final_pid="$(timeout 10 "$adb" shell pidof "$package" | tr -d '\r' | awk '{print $1}' || true)"
+          if [[ ! "$final_pid" =~ ^[0-9]+$ ]]; then
+            echo "::error::Original process absent after startup observation"
+            exit 1
           fi
-          if grep -q 'libil2cpp.so' "$report/maps.txt" 2>/dev/null; then
-            echo "Original process and IL2CPP mapping observed" | tee "$report/result.txt"
-          else
-            echo "Original process observed; IL2CPP mapping not confirmed" | tee "$report/result.txt"
-            echo "::warning::Runtime mapping not confirmed; no fitting snapshot captured"
+          if [ "$mapped" != 1 ]; then
+            echo "::error::Process alive but IL2CPP mapping not confirmed"
+            exit 1
           fi
+          timeout 10 "$adb" shell cat "/proc/$final_pid/maps" > "$report/maps-final.txt"
+          grep -q 'libil2cpp.so' "$report/maps-final.txt"
+          echo "Original process and IL2CPP mapping observed after startup" | tee "$report/result.txt"
           echo "This is a preflight only. No node snapshot is produced." >> "$report/result.txt"
       - name: Upload diagnostics (not a fitting snapshot)
         if: always()
