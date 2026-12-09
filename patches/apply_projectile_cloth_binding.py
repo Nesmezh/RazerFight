@@ -143,6 +143,55 @@ impl ProjectileClothSimulation{
   self.body=next;Some(())
  }
 }
+// Shop adapter: same solver as projectiles, but with a separate lifetime.
+// The caller must supply verified world fields and runtime flags. No XML
+// rest-pose fallback. Do not register the shop alias until birth is resolved.
+#[allow(dead_code)]
+pub(crate) struct ShopBeastAxesSolver{
+ simulation:ProjectileClothSimulation,
+ rigid:[([f32;3],[f32;3]);4],
+ tick:u64,
+}
+#[allow(dead_code)]
+impl ShopBeastAxesSolver{
+ fn anchors(rigid:&[([f32;3],[f32;3]);4])->Option<std::collections::BTreeMap<String,([f32;3],[f32;3])>>{
+  let graph=projectile_cloth_graph("RANGED_BEAST_AXES")?;
+  if graph.binding.rig_order.len()!=4||!rigid.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())){return None;}
+  projectile_cloth_anchors(graph,|name|rigid.get(graph.binding.rig_order.iter().position(|n|n==name)?).copied())
+ }
+ pub(crate) fn new(rigid:[([f32;3],[f32;3]);4],
+  mut physical_fields:impl FnMut(&str)->Option<([f32;3],[f32;3])>,
+  nodes:Vec<crate::original_training_solver::NodeRuntime>,links:Vec<bool>,
+  settings:crate::original_training_solver::SolverRuntime)->Option<Self>{
+  let model=projectile_cloth_model("RANGED_BEAST_AXES")?;
+  let anchors=Self::anchors(&rigid)?;
+  if model.nodes.len()!=10||anchors.len()!=2||nodes.len()!=10||links.len()!=model.edges.len(){return None;}
+  let body=crate::original_training_solver::BodyState::from_named_native_fields(model,|name|{
+   if let Some(fields)=anchors.get(name){Some(*fields)}else{physical_fields(name)}
+  })?;
+  let mut simulation=ProjectileClothSimulation{body,nodes,links,settings};
+  simulation.initialize_source_attenuation(model)?;
+  Some(Self{simulation,rigid,tick:0})
+ }
+ // The caller schedules one step at 60 Hz. Reject duplicate and skipped
+ // ticks, and leave the previous render sample intact on a solver error.
+ pub(crate) fn advance(&mut self,tick:u64,rigid:[([f32;3],[f32;3]);4])->Option<()>{
+  if self.tick.checked_add(1)?!=tick{return None;}
+  let anchors=Self::anchors(&rigid)?;
+  let model=projectile_cloth_model("RANGED_BEAST_AXES")?;
+  self.simulation.step(model,&anchors)?;
+  self.rigid=rigid;self.tick=tick;Some(())
+ }
+ // Pure rendering sample, in native coordinates. Projection is separate.
+ pub(crate) fn sample(&self,alpha:f32)->Option<([[f32;3];4],Vec<[f32;3]>)>{
+  if !alpha.is_finite()||!(0.0..=1.0).contains(&alpha){return None;}
+  let lerp=|a:[f32;3],b:[f32;3]|std::array::from_fn(|k|b[k]+(a[k]-b[k])*alpha);
+  let rigid=self.rigid.map(|(a,b)|lerp(a,b));
+  let local:Vec<_>=self.simulation.body.current.iter().zip(&self.simulation.body.previous).map(|(a,b)|lerp(*a,*b)).collect();
+  if local.len()!=10||!rigid.iter().chain(&local).flatten().all(|v|v.is_finite()){return None;}
+  Some((rigid,local))
+ }
+}
 impl Shot{
  // Native dispatcher must supply both seed fields for all local slots,
  // effective masses, flags and the runtime solver settings; initial attenuation
@@ -396,6 +445,58 @@ mod projectile_cloth_binding_tests{
    assert_eq!(verts.len(),214*3);
    if let Some(expected)=&final_mesh{assert_eq!(&verts,expected,"full mesh changed with render FPS");}
    else{final_mesh=Some(verts);}
+  }
+ }
+ #[test]fn beast_axes_shop_adapter_uses_source_track_and_named_physical_fields(){
+  use crate::original_training_solver::{NodeRuntime,SolverRuntime};
+  let model=projectile_cloth_model("RANGED_BEAST_AXES").unwrap();
+  let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).unwrap();
+  let track:Vec<[[f32;3];4]>=serde_json::from_value(src["rig_track_xyz"].clone()).unwrap();
+  assert!(track.len()>1);
+  // Source constructor coordinates and raw authored track, with an explicit
+  // fixture translation. Neither is asserted to be native world birth.
+  let offset=[11.,-7.,3.];
+  let physical=|name:&str|->Option<([f32;3],[f32;3])>{
+   let s=src["constructor_local_seeds"].get(name)?;
+   let a:[f32;3]=serde_json::from_value(s["field38"].clone()).ok()?;
+   let b:[f32;3]=serde_json::from_value(s["field40"].clone()).ok()?;
+   Some((std::array::from_fn(|k|a[k]+offset[k]),std::array::from_fn(|k|b[k]+offset[k])))
+  };
+  let rigid=|tick:usize|{
+   let a=track[tick.min(track.len()-1)];let b=track[tick.saturating_sub(1).min(track.len()-1)];
+   std::array::from_fn(|i|(a[i],b[i]))
+  };
+  let nodes:Vec<_>=model.nodes.iter().map(|n|{
+   let cloth=n.attr("Cloth")==Some("1");
+   NodeRuntime{type_zero:cloth,flag_a4:cloth,flag_a5:!cloth,flag_a9:false,
+    collisible:false,effective_mass:n.number("Mass").unwrap() as f32,attenuation:None}
+  }).collect();
+  let settings=SolverRuntime::from_original_physics(false,true,1,[0.,0.],None).unwrap();
+  let links=vec![false;model.edges.len()];
+  assert!(ShopBeastAxesSolver::new(rigid(0),|_|None,nodes.clone(),links.clone(),settings).is_none());
+  let mut reference=None;
+  for fps in [30usize,60,120]{
+   let mut sim=ShopBeastAxesSolver::new(rigid(0),physical,nodes.clone(),links.clone(),settings).unwrap();
+   let initial=sim.simulation.body.clone();
+   assert!(sim.advance(2,rigid(2)).is_none());
+   assert!(sim.sample(f32::NAN).is_none());
+   let mut tick=0usize;
+   for frame in 1..=fps{
+    let target=frame*60/fps;
+    while tick<target{tick+=1;sim.advance(tick as u64,rigid(tick)).unwrap();}
+    let before=sim.simulation.body.clone();
+    let (a,b)=sim.sample((frame*60%fps) as f32/fps as f32).unwrap();
+    let verts=crate::menu_preview::beast_axes_probe_vertices(&a,&b).unwrap();
+    assert_eq!(verts.len(),214*3);
+    assert!(verts.iter().flatten().all(|v|v.is_finite()));
+    assert_eq!(sim.simulation.body,before);
+    assert!(sim.advance(tick as u64,rigid(tick)).is_none());
+   }
+   assert_eq!(tick,60);
+   assert_ne!(sim.simulation.body,initial);
+   let (a,b)=sim.sample(1.).unwrap();
+   let verts=crate::menu_preview::beast_axes_probe_vertices(&a,&b).unwrap();
+   if let Some(expected)=&reference{assert_eq!(&verts,expected);}else{reference=Some(verts);}
   }
  }
  #[test]fn real_shot_owns_source_graph_without_inventing_native_pose(){
