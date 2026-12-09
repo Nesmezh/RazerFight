@@ -205,6 +205,20 @@ impl ShopBeastAxesSolver{
   let rigid:Vec<_>=graph.binding.rig_order.iter().map(|name|fields.get(name).copied()).collect::<Option<Vec<_>>>()?;
   Self::new(rigid.try_into().ok()?,|name|fields.get(name).copied(),nodes,links,settings)
  }
+ // Model-load finalization at 0x31ff138 selects the cached pivot
+ // before the later actor recenter. Require the actual native list order
+ // and caller-resolved target; never select from sorted map keys.
+ pub(crate) fn new_from_native_model_order(
+  raw:&std::collections::BTreeMap<String,([f32;3],[f32;3])>,
+  native_order:&[String],cached:Option<&str>,target:[f32;3],
+  nodes:Vec<crate::original_training_solver::NodeRuntime>,links:Vec<bool>,
+  settings:crate::original_training_solver::SolverRuntime)->Option<Self>{
+  let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).ok()?;
+  let configured=src["native_config_origin"]["pivot_name_origin"]["effective_name"].as_str()?;
+  let name=crate::menu_preview::beast_axes_select_native_pivot(raw,native_order,configured,cached)??;
+  let pivot=*raw.get(name)?;
+  Self::new_from_recentered_model(raw,pivot,target,nodes,links,settings)
+ }
  // The caller schedules one step at 60 Hz. Reject duplicate and skipped
  // ticks, and leave the previous render sample intact on a solver error.
  pub(crate) fn advance(&mut self,tick:u64,rigid:[([f32;3],[f32;3]);4])->Option<()>{
@@ -545,6 +559,13 @@ mod projectile_cloth_binding_tests{
   assert_eq!(recentered.rigid[0],(target,target));
   assert_eq!(recentered.render_vertices(1.,parent_root[0]).unwrap().len(),214*3);
   assert!(ShopBeastAxesSolver::new_from_recentered_model(&raw,pivot,[f32::NAN,0.,0.],nodes.clone(),links.clone(),settings).is_none());
+  let order:Vec<String>=serde_json::from_value(src["native_model_composition"]["xml_append_order"].clone()).unwrap();
+  let selected=ShopBeastAxesSolver::new_from_native_model_order(&raw,&order,None,target,nodes.clone(),links.clone(),settings).unwrap();
+  assert_eq!(selected.rigid,recentered.rigid);
+  assert_eq!(selected.simulation.body,recentered.simulation.body);
+  let retained=ShopBeastAxesSolver::new_from_native_model_order(&raw,&order,Some("Ranged-Node2_1"),target,nodes.clone(),links.clone(),settings).unwrap();
+  assert_eq!(retained.rigid[1],(target,target));
+  assert!(ShopBeastAxesSolver::new_from_native_model_order(&raw,&order[..11],None,target,nodes.clone(),links.clone(),settings).is_none());
   recentered.advance(1,recentered.rigid).unwrap();
   assert_eq!(recentered.render_vertices(1.,parent_root[0]).unwrap().len(),214*3);
   let mut reference=None;
