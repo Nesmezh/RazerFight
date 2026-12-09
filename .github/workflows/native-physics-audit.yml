@@ -662,6 +662,49 @@ jobs:
                   row["full_move_xml"]=[ET.tostring(m,encoding="unicode") for m in matches]
                   print("RF_BEAST_ENQUEUE_MOVE",json.dumps(row))
 
+          # Audit 24: the retained model is recentered before the solver
+          # runs. Resolve the initializer's target and default pivot rather
+          # than assuming the animation Align offset is the birth position.
+          rebind_windows={0x33a4018:0x28,0x33a0070:0x64,0x32b852c:0x7c,
+                          0x32b861c:0x34,0x33a3bf0:0x98,0x33a4424:0x20}
+          rebind_targets={0x33a0070,0x32b852c,0x32b861c}
+          rebind_report={"native_sha256":identity["native_sha256"],"regions":{},"callers":[],"field_candidates":[],"runtime_target_verified":False}
+          for a,n in rebind_windows.items():
+              row={"address":hex(a),"sha256":sha(read(a,n)),"assembly":asm(a,n)}
+              rebind_report["regions"][hex(a)]=row
+              print("RF_BEAST_REBIND_REGION",json.dumps(row))
+          # Include the direct callees of the recentering and node-delta
+          # routines, preserving their addresses and a bounded entry window.
+          helpers={}
+          for a,n in rebind_windows.items():
+              for i,(word,) in enumerate(struct.iter_unpack("<I",read(a,n))):
+                  site=a+i*4;t=direct(word,site)
+                  if not t or t[0] in rebind_windows or t[1]!="BL":continue
+                  if t[0] in helpers:continue
+                  try:helpers[t[0]]=asm(t[0],0x100)
+                  except ValueError:continue
+          rebind_report["helpers"]={hex(a):rows for a,rows in helpers.items()}
+          for a,rows in helpers.items():print("RF_BEAST_REBIND_HELPER",hex(a),json.dumps(rows))
+          for o,v,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if word>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(word,pc)
+                  if t[0] not in rebind_targets:continue
+                  row={"target":hex(t[0]),"site":hex(pc),"op":t[1],"assembly":asm(pc-0x30,0x50)}
+                  rebind_report["callers"].append(row)
+                  print("RF_BEAST_REBIND_CALL",json.dumps(row))
+          # A store to +0x88 alone does not establish object identity.
+          # Limit candidate stores to the actor initializer neighborhood;
+          # the caller context must prove the receiver is actor+0x148.
+          for start in range(0x3397000,0x33a8000,0x1000):
+              for ins in md.disasm(read(start,0x1000),start):
+                  if ins.mnemonic not in ("str","stur","stp"):continue
+                  if not any(k in ins.op_str for k in ("#0x88]","#0x148]","#0x48]")):continue
+                  row={"site":hex(ins.address),"assembly":asm(ins.address-0x18,0x34)}
+                  rebind_report["field_candidates"].append(row)
+          print("RF_BEAST_REBIND_FIELD_CANDIDATES",json.dumps(rebind_report["field_candidates"]))
+          (out/"beast_axes_rebind_target.json").write_text(json.dumps(rebind_report,indent=2))
+          
           # Collect exact template definitions and inherited references from
           # the same XML, not just the two leaf Move definitions.
           template_names=set()
