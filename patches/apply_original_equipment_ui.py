@@ -147,6 +147,33 @@ def import_shop_entries():
       "TwoHanded":("TwoHandedStartStance-Left","two_hand_stance"),
     }
     source_moves=ET.parse(R/"source_data/config/animations/moves.xml").getroot()
+    # 0x3346a78: leaf Velocity wins; otherwise the first inherited
+    # template Velocity wins. Missing attributes default to zero.
+    # An unresolved template must not be interpreted as an absent element.
+    def source_move_velocity(move, templates):
+        node=move.find("Velocity")
+        if node is None:
+            for name in filter(None,move.get("Template","").split("|")):
+                if name not in templates:return None
+                node=templates[name].find("Velocity")
+                if node is not None:break
+        attributes={} if node is None else dict(node.attrib)
+        import math
+        try:
+            values=[float(attributes.get(k,"0")) for k in ("X","Y","Z","Ax","Ay","Az")]
+        except ValueError:return None
+        if not all(math.isfinite(v) for v in values):return None
+        return {"velocity":values[:3],"acceleration":values[3:],"source_attributes":attributes}
+    # Regression on the actual loader precedence, including an unknown
+    # earlier template, a zero default and an explicit leaf override.
+    fixture=ET.fromstring('<Move Template="A|B"/>')
+    empty=ET.fromstring('<Template/>')
+    speed=ET.fromstring('<Template><Velocity X="3" Ay="-2"/></Template>')
+    assert source_move_velocity(fixture,{"B":speed}) is None
+    assert source_move_velocity(fixture,{"A":empty,"B":speed})["velocity"]==[3.,0.,0.]
+    assert source_move_velocity(fixture,{"A":empty,"B":empty})["velocity"]==[0.,0.,0.]
+    assert source_move_velocity(ET.fromstring('<Move Template="A"><Velocity Z="5"/></Move>'),{})["velocity"]==[0.,0.,5.]
+    assert source_move_velocity(ET.fromstring('<Move><Velocity X="nan"/></Move>'),{}) is None
     catalog=load("analysis/bundle_catalog.json")
     available={obj["name"].lower() for row in catalog for obj in row.get("text_assets",[])}
     candidates={}
@@ -1729,7 +1756,12 @@ def import_shop_entries():
                         "parent_root_x":[root_x[min(first-1+birth+i,len(root_x)-1)] for i in range(last-start+1)],
                         "source_first":start,"source_end":last,
                         "source_align":dict(a.attrib),"source_pivot":dict(p.attrib),"source_position":dict(q.attrib),
-                        "source_create_frame":int(action.attrib["Frame"])})
+                        "source_create_frame":int(action.attrib["Frame"]),
+                        # Audit 10 confirms no direct Velocity on this leaf.
+                        # Keep missing inheritance distinct from a resolved zero.
+                        "velocity_source":{"leaf":None if m.find("Velocity") is None else dict(m.find("Velocity").attrib),
+                                           "templates":list(filter(None,m.get("Template","").split("|"))),
+                                           "effective":source_move_velocity(m,{})}})
                 children.append({"model":"CopyParentRanged","birth":birth,"points":points,"source_move":m.get("Name"),"source_clip":track,
                     "stages":[{"move":m.get("Name"),"clip":track,"first":start,"end":last}],"flight_start":None,"visuals":[]})
                 continue
@@ -5198,6 +5230,9 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).unwrap();
   assert_eq!(audit["RANGED_BEAST_AXES"]["deformable_candidate"]["figures"].as_u64(),Some(214));
   assert_eq!(src["runtime_seed_verified"].as_bool(),Some(false));
+  assert_eq!(src["velocity_source"]["leaf"],serde_json::Value::Null);
+  assert_eq!(src["velocity_source"]["templates"],serde_json::json!(["RangedMissile","SoundStrike"]));
+  assert_eq!(src["velocity_source"]["effective"],serde_json::Value::Null);
   let split=&audit["RANGED_BEAST_AXES"]["edge_split"];
   assert_eq!((split["rigid"].as_u64(),split["cloth"].as_u64(),split["total"].as_u64()),(Some(2),Some(99),Some(101)));
   assert_eq!(split["unique_render_edges"].as_u64(),Some(100));
