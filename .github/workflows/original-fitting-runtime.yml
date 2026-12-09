@@ -98,6 +98,15 @@ jobs:
           PY
             echo "RF_INSTALL_APK=$RF_DIR/install-test.apk" >> "$GITHUB_ENV"
           fi
+      - name: Prepare pinned Frida observer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RF_DIR/frida-env"
+          "$RF_DIR/frida-env/bin/pip" install 'frida==17.5.1'
+          curl --fail --location --retry 3 'https://github.com/frida/frida/releases/download/17.5.1/frida-server-17.5.1-android-x86_64.xz' -o "$RF_DIR/frida-server.xz"
+          echo "19a89ad75c341abffb089b9f68e2cc0c340b22d20503f5a0f9c1737f580344df  $RF_DIR/frida-server.xz" | sha256sum -c -
+          xz -dc "$RF_DIR/frida-server.xz" > "$RF_DIR/frida-server"
       - name: Boot emulator and verify original process
         shell: bash
         run: |
@@ -184,6 +193,92 @@ jobs:
           timeout 10 "$adb" shell cat "/proc/$final_pid/maps" > "$report/maps-final.txt"
           grep -q 'libil2cpp.so' "$report/maps-final.txt"
           echo "Original process and IL2CPP mapping observed after startup" | tee "$report/result.txt"
+          # Inspect foreground without assuming a Unity canvas exposes UI nodes.
+          timeout 20 "$adb" shell dumpsys window > "$report/window-final.txt" || true
+          grep -E 'mCurrentFocus|mFocusedApp' "$report/window-final.txt" | tail -n 8 || true
+          if timeout 20 "$adb" shell uiautomator dump /sdcard/rf-window.xml > "$report/uiautomator.txt" 2>&1; then
+            "$adb" pull /sdcard/rf-window.xml "$report/window.xml" || true
+          fi
+          # Only attach to the installed test instance, using its observed PID.
+          "$adb" push "$RF_DIR/frida-server" /data/local/tmp/rf-frida-server
+          "$adb" shell chmod 700 /data/local/tmp/rf-frida-server
+          "$adb" shell 'nohup /data/local/tmp/rf-frida-server -l 127.0.0.1:27042 >/data/local/tmp/rf-frida.log 2>&1 </dev/null &'
+          "$adb" forward tcp:27042 tcp:27042
+          sleep 3
+          export RF_GAME_PID="$final_pid"
+          timeout 90 "$RF_DIR/frida-env/bin/python" - <<'PY'
+          import json, os, struct, threading, zipfile
+          from pathlib import Path
+          import frida
+
+          root = Path(os.environ["RF_DIR"])
+          pid = int(os.environ["RF_GAME_PID"])
+          target = 0x33205d8
+          count = 16
+          # Verify bytes from the original release independently of the observer.
+          with zipfile.ZipFile(root/"SF2_mod.apk") as z:
+              elf = z.read("lib/arm64-v8a/libil2cpp.so")
+          if elf[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", elf, 18)[0] != 183:
+              raise SystemExit("Expected original AArch64 ELF")
+          phoff = struct.unpack_from("<Q", elf, 32)[0]
+          entsize, n = struct.unpack_from("<HH", elf, 54)
+          for i in range(n):
+              typ, flags, offset, va, _, filesz, _, _ = struct.unpack_from("<IIQQQQQQ", elf, phoff+i*entsize)
+              if typ == 1 and flags & 1 and va <= target and target+count <= va+filesz:
+                  expected = elf[offset+target-va:offset+target-va+count].hex()
+                  break
+          else:
+              raise SystemExit("Setter not found in executable ELF segment")
+          report = {"pid": pid, "target_rva": hex(target), "expected_bytes": expected, "realms": {}}
+          out = root/"report"/"frida-probe.json"
+          def save():
+              out.write_text(json.dumps(report, indent=2))
+          save()
+          device = frida.get_device_manager().add_remote_device("127.0.0.1:27042")
+          source = """
+          const m = Process.findModuleByName('libil2cpp.so');
+          const result = {arch: Process.arch, pointerSize: Process.pointerSize, module: null};
+          if (m !== null) {
+            result.module = {name: m.name, base: m.base.toString(), size: m.size};
+            try {
+              const address = m.base.add(0x33205d8);
+              const bytes = new Uint8Array(address.readByteArray(16));
+              result.bytes = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+            } catch (e) { result.read_error = String(e); }
+          }
+          send(result);
+          """
+          for realm in ("native", "emulated"):
+              session = None
+              result = {}
+              report["realms"][realm] = result
+              try:
+                  session = device.attach(pid, realm=realm)
+                  script = session.create_script(source)
+                  ready = threading.Event()
+                  def on_message(message, data):
+                      result["message"] = message
+                      ready.set()
+                  script.on("message", on_message)
+                  script.load()
+                  if not ready.wait(10):
+                      raise TimeoutError("No observer result")
+                  payload = result["message"].get("payload", {})
+                  result["setter_bytes_match"] = payload.get("bytes") == expected
+                  result["arm64_verified"] = payload.get("arch") == "arm64" and result["setter_bytes_match"]
+              except Exception as exc:
+                  result["error"] = str(exc)
+              finally:
+                  if session:
+                      try:
+                          session.detach()
+                      except Exception as exc:
+                          result["detach_error"] = str(exc)
+                  save()
+          print(json.dumps(report, indent=2))
+          if not any(r.get("arm64_verified") for r in report["realms"].values()):
+              raise SystemExit("ARM64 observer access not verified; no fitting capture")
+          PY
           echo "This is a preflight only. No node snapshot is produced." >> "$report/result.txt"
       - name: Upload diagnostics (not a fitting snapshot)
         if: always()
