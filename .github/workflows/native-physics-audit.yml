@@ -172,6 +172,12 @@ jobs:
           # Audit 7 locates the actual loader call. Trace its branch
           # from the function entry, including every assignment to s8-s13.
           follow.update({0x33469f0:0x408})
+          # Velocity is resolved by audit 11; inspect the remaining actor
+          # birth/entry preparation and frame-to-model writers, not the
+          # already verified Velocity decoder.
+          follow.update({0x347eb98:0x2b8,0x347ee50:0x240,0x347f560:0x200,
+                         0x348144c:0x380,0x33f1700:0x180,0x33f1bc8:0x200,
+                         0x347dd88:0x100,0x2d0e424:0x50,0x349b4b4:0x170})
           follow_rows={hex(start):asm(start,size) for start,size in follow.items()}
           def read_data(va,n):
               for i in range(ct):
