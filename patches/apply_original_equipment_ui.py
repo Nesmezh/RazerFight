@@ -2602,6 +2602,20 @@ def recover_shop_partial_geometry():
             name=Path(obj["name"]).stem.lower()
             if name.startswith("mdl_") and any(t in name for t in ("shadow","sf3","knuck","mine","blaster","circular_saw","circularsaw","tonfa")):
                 catalog_candidates.append({"bundle":bundle["name"],"name":obj["name"],"bytes":obj["bytes"]})
+    # A missing mesh on a source-hidden entry is not a missing shop demonstration.
+    # Do not infer visibility from the imported item's renderable flag.
+    for key,row in lookup.items():
+        definitions=[ref["attrs"] for ref in row["source_refs"]
+                     if ref["source"]=="source_data/config/list.xml" and ref["tag"]=="Item"
+                     and ref["attrs"].get("Name")==key]
+        if len(definitions)==1:
+            definition=definitions[0]
+            row["source_shop_hidden"]=definition.get("ShopHide")=="1"
+            row["source_model"]=definition.get("Model")
+            row["shop_model_classification"]=("source_hidden" if row["source_shop_hidden"] else
+                "explicit_model" if row["source_model"] else "no_explicit_model")
+        else:
+            row["shop_model_classification"]="source_definition_unresolved"
     missing_model_audit={"items":lookup,"additional_knuckle_node_definitions":extra_nodes,
                          "catalog_candidates":catalog_candidates,
                          "mine_standalone_figures":audit.get("MAGIC_MINE",{}).get("figures")}
@@ -2650,7 +2664,8 @@ def recover_shop_partial_geometry():
                              if value and attr.casefold() in ("model","modelname","mesh")})
             fields=("kind","subtype","model","renderable","figures","total_figures")
             summary={"item":{field:item[field] for field in fields if field in item},
-                     "source_references_logged":len(refs),"source_tags":source_types,"model_bindings":bindings}
+                     "source_references_logged":len(refs),"source_tags":source_types,"model_bindings":bindings,
+                     "shop_model_classification":row["shop_model_classification"]}
             print(f"::notice title=Shop model lookup {key}::{json.dumps(summary,ensure_ascii=True)}")
         knuckles=audit.get("WEAPON_KNUCKLES",{})
         summary={"knuckles_rendered_figures":knuckles.get("item",{}).get("figures"),
@@ -3637,10 +3652,24 @@ for audio_move in audio_moves.iter("Move"):
     if audio_move.get("Name") in {"tttttc","RangedCrossbowBolt","LaidoKatanaSlash","LaidoKatanaLowSlash","LaidoKatanaDoubleSlash"}:
         audio_rows.setdefault(audio_move.get("Name"),[]).append({
             "template":audio_move.get("Template"),
+            "attributes":dict(audio_move.attrib),
+            "locks":audio_et.tostring(audio_move.find("Locks"),encoding="unicode") if audio_move.find("Locks") is not None else None,
+            "conditions":audio_et.tostring(audio_move.find("Conditions"),encoding="unicode") if audio_move.find("Conditions") is not None else None,
+            "intervals":audio_et.tostring(audio_move.find("Intervals"),encoding="unicode") if audio_move.find("Intervals") is not None else None,
             "actions":audio_et.tostring(audio_move.find("Actions"),encoding="unicode") if audio_move.find("Actions") is not None else None
         })
 assert any('snd_multibow_hit' in (row["actions"] or "") for row in audio_rows.get("RangedCrossbowBolt",[])), "original crossbow impact binding missing"
 print("RF_REMAINING_WEAPON_AUDIO_XML",json.dumps(audio_rows,ensure_ascii=False))
+# Identify the actual ShadowLegacy attack candidates by original item locks.
+# No fabricated move or sound assignment is made from the item name.
+shadow_candidates=[]
+for audio_move in audio_moves.iter("Move"):
+    if not any(n.get("SubType")=="ShadowLegacy" or n.get("Name")=="WEAPON_SHADOW_SF3" for n in audio_move.iter("Item")):
+        continue
+    shadow_candidates.append({"name":audio_move.get("Name"),"template":audio_move.get("Template"),
+                              "type":audio_move.get("Type"),"xml":audio_et.tostring(audio_move,encoding="unicode")})
+print("RF_SHADOW_LEGACY_SOURCE",json.dumps(shadow_candidates,ensure_ascii=False))
+report["shadow_legacy_source_candidates"]=[{"name":row["name"],"template":row["template"],"type":row["type"]} for row in shadow_candidates]
 p="src/core.rs";s=source(p)
 s=replace(s," // Resolve the independent critical roll at commit time, never in the CCD sweep.",
  " let attack_audio_moves=f.actors.each_ref().map(crate::audio::source_move);\n // Resolve the independent critical roll at commit time, never in the CCD sweep.")
