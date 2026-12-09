@@ -221,6 +221,61 @@ jobs:
                  "second_x":0x40d40a0,"second_y":0x40d40a8,"second_z":0x40d40b0,"flag":0x40d4098}
           vector_literals={k:slot_literal(v) for k,v in slots.items()}
           print("RF_BEAST_VECTOR_LITERAL_MAP",json.dumps(vector_literals))
+          # Trace the actual CreatePlayer parser rather than repeating
+          # the now-resolved Velocity and Align branches. Resolve metadata
+          # literal token -> data address -> pointer slot -> executable xref.
+          spawn_names={"CreatePlayer","CopyParentType","SkeletonMissile"}
+          spawn_tokens={}
+          for idx in range(literal_size//8):
+              n,o=struct.unpack_from("<II",md_blob,literal_off+idx*8)
+              if n>32 or o+n>data_size:continue
+              val=md_blob[data_off+o:data_off+o+n]
+              if val in {k.encode("ascii") for k in spawn_names}:
+                  spawn_tokens[0xa0000001|(idx<<1)]=val.decode("ascii")
+          data_segments=[]
+          for i in range(ct):
+              k,fl,o,v,_,fs,_,_=struct.unpack_from("<IIQQQQQQ",elf,ph+i*es)
+              if k==1 and not fl&1:data_segments.append((o,v,fs))
+          def data_hits(value):
+              needle=struct.pack("<Q",value)
+              for o,v,fs in data_segments:
+                  at=elf.find(needle,o,o+fs)
+                  while at!=-1:
+                      addr=v+at-o
+                      if addr%8==0:yield addr
+                      at=elf.find(needle,at+1,o+fs)
+          spawn_slots={}
+          for token,name in spawn_tokens.items():
+              for ptr in data_hits(token):
+                  for slot in data_hits(ptr):
+                      spawn_slots[slot]=name
+          spawn_pages={a&~0xfff for a in spawn_slots}
+          spawn_xrefs=[]
+          for o,v,fs in segments:
+              words=memoryview(elf)[o:o+fs-fs%4]
+              for i,(word,) in enumerate(struct.iter_unpack("<I",words)):
+                  if word&0x9f000000!=0x90000000:continue
+                  pc=v+4*i
+                  imm=((word>>5)&0x7ffff)<<2|((word>>29)&3)
+                  if imm&0x100000:imm-=0x200000
+                  page=(pc&~0xfff)+(imm<<12)
+                  if page not in spawn_pages:continue
+                  reg=word&31
+                  # Exact adjacent ADRP/LDR only, plus bounded lookahead
+                  # candidates explicitly labelled as non-adjacent.
+                  for d in range(1,7):
+                      if 4*(i+d+1)>len(words):break
+                      w=struct.unpack_from("<I",words,4*(i+d))[0]
+                      if w&0xffc00000!=0xf9400000 or ((w>>5)&31)!=reg:continue
+                      slot=page+((w>>10)&0xfff)*8
+                      if slot not in spawn_slots:continue
+                      row={"literal":spawn_slots[slot],"slot":hex(slot),"adrp":hex(pc),
+                           "load":hex(pc+4*d),"adjacent":d==1,"assembly":asm(pc-0x30,0x100)}
+                      spawn_xrefs.append(row)
+                      print("RF_BEAST_CREATE_PLAYER_XREF",json.dumps(row))
+          print("RF_BEAST_CREATE_PLAYER_SLOTS",json.dumps({hex(k):v for k,v in spawn_slots.items()}))
+          (out/"beast_axes_create_player_source.json").write_text(json.dumps({"slots":{hex(k):v for k,v in spawn_slots.items()},"references":spawn_xrefs},indent=2))
+
           # Include named template definitions stored as tags or in ZML
           # files, not only Name attributes in moves.xml.
           vector_xml=[]
