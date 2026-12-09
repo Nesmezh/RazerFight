@@ -727,7 +727,7 @@ jobs:
               raise SystemExit('FIX 5: map fit patch verification failed')
           print('FIX 5: verified map aspect ratio patch in', p.resolve())
           PY
-          for suite in shop_demo_lifecycle_tests shop_geometry_recovery_tests; do
+          for suite in shop_demo_lifecycle_tests shop_geometry_recovery_tests shop_weapon_catalog_geometry_audit; do
             test_log="$RUNNER_TEMP/$suite.log"
             cargo test --lib "$suite" -- --show-output | tee "$test_log"
             test_count=$(awk '/^running [1-9][0-9]* tests?$/ { print $2 }' "$test_log")
@@ -739,9 +739,21 @@ jobs:
             awk '/^RF_FITTING_INPUT_CHANNELS / {
               sub(/^RF_FITTING_INPUT_CHANNELS /, "")
               print "::notice title=Equipment demonstration channel check::" $0
+            }
+            /^RF_SHOP_CATALOG_RUNTIME / {
+              sub(/^RF_SHOP_CATALOG_RUNTIME /, "")
+              print "::notice title=Shop held mesh coverage::" $0
+            }
+            /^RF_SHOP_KNUCKLES_RUNTIME / {
+              sub(/^RF_SHOP_KNUCKLES_RUNTIME /, "")
+              print "::notice title=Shop knuckles rendered frames::" $0
+            }
+            /^RF_SHOP_MINE_(PEACEFUL|TRIAL)_FRAMES / {
+              stage=($1=="RF_SHOP_MINE_PEACEFUL_FRAMES" ? "entry" : "trial")
+              print "::notice title=Shop mine rendered frames::" stage " " $2
             }' "$test_log"
           done
-          time cargo test --lib -- --show-output --skip shop_demo_lifecycle_tests --skip shop_geometry_recovery_tests
+          time cargo test --lib -- --show-output --skip shop_demo_lifecycle_tests --skip shop_geometry_recovery_tests --skip shop_weapon_catalog_geometry_audit
           if command -v sccache >/dev/null && [[ -n "${RUSTC_WRAPPER:-}" ]]; then sccache --show-stats || true; fi
           echo 'Full source overlays and host unit tests completed; no APK packaging.' >> "$GITHUB_STEP_SUMMARY"
           df -h "$PWD" "$RUNNER_TEMP"

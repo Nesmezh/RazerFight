@@ -2728,15 +2728,38 @@ preview_source+=r'''
  #[test]fn shop_weapon_catalog_geometry_audit(){
   let items:BTreeMap<String,equipment::Item>=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();
   let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();equipment::add_clips(&mut db);
-  let(mut full,mut partial,mut missing)=(0,0,0);let mut empty=Vec::new();let mut missing_ids=Vec::new();let mut partial_ids=Vec::new();
+  let (mut full,mut partial,mut missing)=(0,0,0);
+  let mut empty=Vec::new();let mut missing_ids=Vec::new();let mut partial_ids=Vec::new();
+  let mut no_held_mesh=BTreeMap::new();
   for (id,item) in items{if item.kind!="Weapon"{continue;}
-   if !item.renderable{missing+=1;missing_ids.push(id.clone());continue;}
-   if item.figures<item.total_figures{partial+=1;partial_ids.push((id.clone(),item.figures,item.total_figures));}else{full+=1;}
-   let mut actor=Actor::new(0.,1.,Weapon::Fists);equipment::equip(&mut actor,id.clone(),String::new(),String::new(),String::new());
+   let mut actor=Actor::new(0.,1.,Weapon::Fists);
+   equipment::equip(&mut actor,id.clone(),String::new(),String::new(),String::new());
    let name=actor.clip();let clip=&db.clips[name];let(w,looping)=idle_window(equipment::family(&actor),name,clip);
-   let mut vertices=Vec::new();if let Some(model)=equipment::weapon_model(&actor){model.append(&sample_window(clip,0.,w,looping),&mut vertices);}
+   let frame=sample_window(clip,0.,w,looping);
+   let mut vertices=Vec::new();
+   if !item.renderable&&!shop_recovered_geometry().contains_key(&id){
+    missing+=1;
+    shop_geometry(&actor,&frame,&mut vertices);
+    let mut body_and_head=Vec::new();
+    if equipment::body_visible(&actor){equipment::body_model(&actor).append(&frame,&mut body_and_head);}
+    if equipment::head_visible(&actor){equipment::head_model(&actor).append(&frame,&mut body_and_head);}
+    assert_eq!(vertices,body_and_head,"unexpected held mesh for {id}");
+    no_held_mesh.insert(id.clone(),equipment::visual_status(&id));
+    missing_ids.push(id);
+    continue;
+   }
+   if let Some(model)=shop_recovered_geometry().get(&id).or_else(||preview_weapon_model(&actor,&frame)){
+    model.append(&frame,&mut vertices);
+   }
+   let triangles=vertices.len()/3;
+   if triangles<item.total_figures as usize{
+    partial+=1;partial_ids.push((id.clone(),triangles,item.total_figures));
+   }else{full+=1;}
    if vertices.is_empty()||vertices.iter().flatten().any(|v|!v.is_finite()){empty.push(id);}
   }
+  eprintln!("RF_SHOP_CATALOG_RUNTIME {}",serde_json::json!({
+   "full":full,"partial":partial,"no_held_mesh":no_held_mesh,"partial_models":partial_ids,"invalid_meshes":empty
+  }));
   eprintln!("RF_SHOP_WEAPONS full={full} partial={partial} missing={missing} empty_or_invalid={empty:?}");
   eprintln!("RF_SHOP_MISSING_MODELS {missing_ids:?} RF_SHOP_PARTIAL_MODELS {partial_ids:?}");
   for id in &missing_ids{eprintln!("RF_SHOP_MISSING_REASON {id} {}",equipment::visual_status(id));}
@@ -4748,20 +4771,37 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    let spec=&shop_entry_specs()[key];
    let clip=&db.clips[&spec.clip];
    assert!(spec.first_frame>0&&spec.end_frame<=clip.frames.len());
-   for frame in &clip.frames[spec.first_frame-1..spec.end_frame]{
+   let frames=&clip.frames[spec.first_frame-1..spec.end_frame];
+   let mut min_triangles=usize::MAX;
+   let mut max_triangles=0;
+   for frame in frames{
     assert_eq!(frame.points.len(),67);
     let mut before=Vec::new();let mut after=Vec::new();
     geometry(&a,frame,&mut before);
     shop_geometry(&a,frame,&mut after);
     assert!(!after.is_empty()&&after.iter().flatten().all(|v|v.is_finite()));
-    if let Some(model)=recovered.get("WEAPON_KNUCKLES"){
-     let mut base_mesh=Vec::new();let mut recovered_mesh=Vec::new();
-     base.append(frame,&mut base_mesh);model.append(frame,&mut recovered_mesh);
+    let mut base_mesh=Vec::new();
+    base.append(frame,&mut base_mesh);
+    let weapon_vertices=if let Some(model)=recovered.get("WEAPON_KNUCKLES"){
+     let mut recovered_mesh=Vec::new();
+     model.append(frame,&mut recovered_mesh);
      assert!(recovered_mesh.len()>base_mesh.len(),"missing recovered triangles in {key}");
      assert_eq!(after.len(),before.len()-base_mesh.len()+recovered_mesh.len(),"shop draw path {key}");
-    }else{assert_eq!(before,after);}
+     recovered_mesh.len()
+    }else{
+     assert_eq!(before,after);
+     base_mesh.len()
+    };
+    assert!(weapon_vertices>0&&weapon_vertices%3==0,"invalid held mesh in {key}");
+    let triangles=weapon_vertices/3;
+    min_triangles=min_triangles.min(triangles);
+    max_triangles=max_triangles.max(triangles);
     count+=1;
    }
+   assert!(!frames.is_empty(),"no preview frames in {key}");
+   eprintln!("RF_SHOP_KNUCKLES_RUNTIME {}",serde_json::json!({
+    "route":key,"frames":frames.len(),"min_triangles":min_triangles,"max_triangles":max_triangles
+   }));
   }
   assert!(count>0);
   eprintln!("RF_SHOP_KNUCKLES_RENDERED_FRAMES {count} recovered={}",recovered.contains_key("WEAPON_KNUCKLES"));
