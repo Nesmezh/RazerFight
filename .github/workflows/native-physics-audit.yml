@@ -159,6 +159,10 @@ jobs:
           # the callee and the vector copy have been inspected.
           follow.update({0x1b8d7f4:0x240,0x2fa625c:0x100,0x2fa72a4:0x80,
                          0x2fa6f44:0x60,0x347e7b4:0x100})
+          # Audit 5 proves 0x2fa625c preserves XYZ. Inspect the
+          # initialized/default branches of the inline vector at move+0xd0.
+          follow.update({0x1b8d698:0x15c,0x1b8d96c:0x10,0x1b8f0ec:0x180,
+                         0x1b8e3b0:0x180,0x1b8db00:0x100,0x33eeda0:0x100})
           follow_rows={hex(start):asm(start,size) for start,size in follow.items()}
           def read_data(va,n):
               for i in range(ct):
@@ -194,17 +198,44 @@ jobs:
                   for elem in doc.iter():
                       if elem.get("Name") in template_names and (elem.tag!="Move" or elem.get("FileName") is None):
                           template_rows.append({"file":name,"sha256":sha(data),"name":elem.get("Name"),"tag":elem.tag,"xml":ET.tostring(elem,encoding="unicode")})
+          # Bare CurrentAnimation and Template references are not
+          # definitions. Keep only actual XML records with payloads.
+          template_rows=[r for r in template_rows if r["tag"]!="CurrentAnimation" and len(ET.fromstring(r["xml"]))>0]
           for row in template_rows:print("RF_BEAST_ENQUEUE_TEMPLATE",json.dumps(row))
+          print("RF_BEAST_ENQUEUE_TEMPLATE_DEFINITIONS",len(template_rows))
           getter_callers=[]
+          vector_targets={0x1b8d96c,0x1b8f0ec,0x1b8e3b0,0x1b8d698,0x1b8de08}
+          vector_sites={hex(t):[] for t in vector_targets}
           for o,v,fs in segments:
               for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
                   if word>>26 not in (0b100101,0b000101):continue
                   pc=v+4*i;t=direct(word,pc)
                   if t[0]==0x33ee1cc:getter_callers.append({"site":hex(pc),"op":t[1]})
+                  if t[0] in vector_targets:vector_sites[hex(t[0])].append({"site":hex(pc),"op":t[1]})
           print("RF_BEAST_ENQUEUE_GETTER_CALLERS",json.dumps(getter_callers))
+          # Prioritize the move constructor/loader area; keep all sites
+          # in the artifact, but disassemble only relevant call contexts.
+          vector_contexts=[]
+          for target,sites in vector_sites.items():
+              print("RF_BEAST_VECTOR_CALL_COUNT",target,len(sites))
+              for site in sites:
+                  pc=int(site["site"],16)
+                  if not 0x33e0000<=pc<0x3400000:continue
+                  row={"target":target,**site,"assembly":asm(pc-0x40,0x60)}
+                  vector_contexts.append(row)
+                  print("RF_BEAST_VECTOR_MOVE_CALL",json.dumps(row))
+          # Locate references to the inline struct address in that range
+          # even if its initialization goes through an inlined setter.
+          move_field_refs=[]
+          for start in range(0x33e0000,0x3400000,0x1000):
+              for ins in md.disasm(read(start,0x1000),start):
+                  if ins.mnemonic=="add" and ins.op_str.endswith(", #0xd0"):
+                      row={"site":hex(ins.address),"assembly":asm(ins.address-0x10,0x30)}
+                      move_field_refs.append(row)
+          print("RF_BEAST_MOVE_D0_REFS",json.dumps(move_field_refs))
           for addr,lines in follow_rows.items():
               print("RF_BEAST_BIRTH_FOLLOW",addr,json.dumps(lines))
-          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"follow_regions":follow_rows,"enqueue_epsilon":epsilon,"enqueue_epsilon_bits":eps_bytes.hex(),"enqueue_templates":template_rows,"enqueue_getter_callers":getter_callers,"runtime_birth_transform_verified":False}
+          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"follow_regions":follow_rows,"enqueue_epsilon":epsilon,"enqueue_epsilon_bits":eps_bytes.hex(),"enqueue_templates":template_rows,"enqueue_getter_callers":getter_callers,"vector_sites":vector_sites,"vector_move_contexts":vector_contexts,"move_d0_references":move_field_refs,"runtime_birth_transform_verified":False}
           (out/"beast_axes_birth_shift.json").write_text(json.dumps(birth,indent=2))
           print("RF_BEAST_BIRTH_XML",json.dumps(source_rows))
           print("RF_BEAST_SHIFT_REGION",json.dumps(shift))
