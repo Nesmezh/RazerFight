@@ -119,6 +119,7 @@ jobs:
           cleanup() {
             if timeout 15 "$adb" get-state >/dev/null 2>&1; then
               timeout 20 "$adb" logcat -d -t 1500 > "$report/logcat.txt" 2>&1 || true
+              timeout 10 "$adb" shell cat /data/local/tmp/rf-frida.log > "$report/frida-server.log" 2>&1 || true
               timeout 15 "$adb" exec-out screencap -p > "$report/screen.png" || rm -f "$report/screen.png"
               timeout 15 "$adb" shell dumpsys activity activities > "$report/activities.txt" || true
             fi
@@ -193,6 +194,21 @@ jobs:
           timeout 10 "$adb" shell cat "/proc/$final_pid/maps" > "$report/maps-final.txt"
           grep -q 'libil2cpp.so' "$report/maps-final.txt"
           echo "Original process and IL2CPP mapping observed after startup" | tee "$report/result.txt"
+          # Close only the observed optional Google Play Games upgrade prompt.
+          for attempt in 1 2 3; do
+            focus="$(timeout 15 "$adb" shell dumpsys window | grep 'mCurrentFocus' | tail -n 1 || true)"
+            echo "Foreground $attempt: $focus" | tee -a "$report/foreground-timeline.txt"
+            if [[ "$focus" == *com.google.android.gms*PlayGamesUpgradeActivity* ]]; then
+              "$adb" shell input keyevent KEYCODE_BACK
+              sleep 10
+            else
+              break
+            fi
+          done
+          timeout 15 "$adb" exec-out screencap -p > "$report/screen-after-prompt.png" || rm -f "$report/screen-after-prompt.png"
+          final_pid="$(timeout 10 "$adb" shell pidof "$package" | tr -d '\r' | awk '{print $1}' || true)"
+          [[ "$final_pid" =~ ^[0-9]+$ ]]
+          timeout 10 "$adb" shell cat "/proc/$final_pid/maps" > "$report/maps-final.txt"
           # Inspect foreground without assuming a Unity canvas exposes UI nodes.
           timeout 20 "$adb" shell dumpsys window > "$report/window-final.txt" || true
           grep -E 'mCurrentFocus|mFocusedApp' "$report/window-final.txt" | tail -n 8 || true
@@ -225,11 +241,23 @@ jobs:
           for i in range(n):
               typ, flags, offset, va, _, filesz, _, _ = struct.unpack_from("<IIQQQQQQ", elf, phoff+i*entsize)
               if typ == 1 and flags & 1 and va <= target and target+count <= va+filesz:
-                  expected = elf[offset+target-va:offset+target-va+count].hex()
+                  file_offset = offset+target-va
+                  expected = elf[file_offset:file_offset+count].hex()
                   break
           else:
               raise SystemExit("Setter not found in executable ELF segment")
-          report = {"pid": pid, "target_rva": hex(target), "expected_bytes": expected, "realms": {}}
+          candidates = []
+          for line in (root/"report"/"maps-final.txt").read_text().splitlines():
+              parts = line.split(maxsplit=5)
+              if len(parts) != 6 or "libil2cpp.so" not in parts[5] or "r" not in parts[1]:
+                  continue
+              lo, hi = (int(v, 16) for v in parts[0].split("-"))
+              off = int(parts[2], 16)
+              if off <= file_offset and file_offset+count <= off+hi-lo:
+                  candidates.append({"address": hex(lo+file_offset-off), "mapping": line})
+          report = {"pid": pid, "target_rva": hex(target), "file_offset": hex(file_offset),
+                    "expected_bytes": expected, "map_candidates": candidates, "realms": {}}
+
           out = root/"report"/"frida-probe.json"
           def save():
               out.write_text(json.dumps(report, indent=2))
@@ -237,7 +265,15 @@ jobs:
           device = frida.get_device_manager().add_remote_device("127.0.0.1:27042")
           source = """
           const m = Process.findModuleByName('libil2cpp.so');
-          const result = {arch: Process.arch, pointerSize: Process.pointerSize, module: null};
+          const result = {arch: Process.arch, pointerSize: Process.pointerSize, module: null, map_reads: []};
+          for (const candidate of CANDIDATES) {
+            const row = {address: candidate.address};
+            try {
+              const bytes = new Uint8Array(ptr(candidate.address).readByteArray(16));
+              row.bytes = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+            } catch (e) { row.error = String(e); }
+            result.map_reads.push(row);
+          }
           if (m !== null) {
             result.module = {name: m.name, base: m.base.toString(), size: m.size};
             try {
@@ -248,6 +284,7 @@ jobs:
           }
           send(result);
           """
+          source = source.replace("CANDIDATES", json.dumps(candidates))
           for realm in ("native", "emulated"):
               session = None
               result = {}
@@ -265,6 +302,7 @@ jobs:
                       raise TimeoutError("No observer result")
                   payload = result["message"].get("payload", {})
                   result["setter_bytes_match"] = payload.get("bytes") == expected
+                  result["map_bytes_match"] = any(row.get("bytes") == expected for row in payload.get("map_reads", []))
                   result["arm64_verified"] = payload.get("arch") == "arm64" and result["setter_bytes_match"]
               except Exception as exc:
                   result["error"] = str(exc)
@@ -277,7 +315,9 @@ jobs:
                   save()
           print(json.dumps(report, indent=2))
           if not any(r.get("arm64_verified") for r in report["realms"].values()):
-              raise SystemExit("ARM64 observer access not verified; no fitting capture")
+              if any(r.get("map_bytes_match") for r in report["realms"].values()):
+                  print("Original setter bytes verified through native memory mapping; ARM64 execution observer still unverified")
+              raise SystemExit("ARM64 execution observer access not verified; no fitting capture")
           PY
           echo "This is a preflight only. No node snapshot is produced." >> "$report/result.txt"
       - name: Upload diagnostics (not a fitting snapshot)
