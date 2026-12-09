@@ -58,3 +58,20 @@ test("preserves duplicate names as evidence", () => {
   const f=fixture(); f.set(0x30100n+L.stringData,f.expected[0].name);
   assert.equal(capture(f.read,f.owner).rows[1].name,f.expected[0].name);
 });
+
+test("discovers an aligned list without a known owner", () => {
+  const f=fixture(), {discoverListCandidates}=require("./fitting_runtime_layout.cjs");
+  const result=discoverListCandidates(f.read,[0x7003n,0x7018n,f.list+L.listSize,f.list+L.listSize]);
+  assert.equal(result.attempted,2);
+  assert.equal(result.rejected,1);
+  assert.equal(result.candidates.length,1);
+  assert.deepEqual(result.candidates[0].rows,f.expected);
+  assert.equal(result.candidates[0].timing_verified,false);
+});
+test("enforces search attempt limit", () => {
+  const f=fixture(), {discoverListCandidates}=require("./fitting_runtime_layout.cjs");
+  const result=discoverListCandidates(f.read,[0x7018n,f.list+L.listSize],1);
+  assert.equal(result.attempted,1);
+  assert.equal(result.truncated,true);
+  assert.equal(result.candidates.length,0);
+});

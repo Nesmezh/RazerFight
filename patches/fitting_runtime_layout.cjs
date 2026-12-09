@@ -13,7 +13,7 @@ const FITTING_LAYOUT = Object.freeze({
   stringLength: 0x10n, stringData: 0x14n
 });
 
-function readFittingCandidate(read, owner) {
+function readFittingListCandidate(read, list) {
   const L = FITTING_LAYOUT;
   const requirePointer = (address, label) => {
     if (typeof address !== "bigint" || address <= 0n || address % 8n !== 0n)
@@ -25,9 +25,7 @@ function readFittingCandidate(read, owner) {
       throw new Error("Invalid " + label);
     return value;
   };
-  owner = requirePointer(owner, "owner");
-  const container = requirePointer(read.pointer(owner + L.ownerContainer), "container");
-  const list = requirePointer(read.pointer(container + L.containerList), "list");
+  list = requirePointer(list, "list");
   const items = requirePointer(read.pointer(list + L.listItems), "items");
   const size = requireInt(read.i32(list + L.listSize), "size");
   const version = requireInt(read.i32(list + L.listVersion), "version");
@@ -49,9 +47,7 @@ function readFittingCandidate(read, owner) {
     addresses.push(node);
   }
   // Reject changed list identity, backing array, size, version or row pointers.
-  if (read.pointer(owner + L.ownerContainer) !== container ||
-      read.pointer(container + L.containerList) !== list ||
-      read.pointer(list + L.listItems) !== items ||
+  if (read.pointer(list + L.listItems) !== items ||
       read.i32(list + L.listSize) !== size || read.i32(list + L.listVersion) !== version)
     throw new Error("List changed during capture");
   for (let i = 0; i < size; i++) {
@@ -64,8 +60,64 @@ function readFittingCandidate(read, owner) {
     if (length !== rows[i].name.length || read.utf16(nameObject + L.stringData, length) !== rows[i].name)
       throw new Error("Name changed during capture at " + i);
   }
-  return {kind: "runtime_candidate", timing_verified: false, owner: "0x"+owner.toString(16),
+  return {kind: "runtime_candidate", timing_verified: false, 
     list: "0x"+list.toString(16), version, rows};
+}
+
+function readFittingCandidate(read, owner) {
+  const L=FITTING_LAYOUT;
+  if (typeof owner !== "bigint" || owner<=0n || owner%8n!==0n) throw Error("Invalid owner pointer");
+  const container=read.pointer(owner+L.ownerContainer);
+  if (typeof container !== "bigint" || container<=0n || container%8n!==0n) throw Error("Invalid container pointer");
+  const list=read.pointer(container+L.containerList);
+  const result=readFittingListCandidate(read,list);
+  if (read.pointer(owner+L.ownerContainer)!==container || read.pointer(container+L.containerList)!==list)
+    throw Error("Owner changed during capture");
+  return {...result,owner:"0x"+owner.toString(16)};
+}
+
+function discoverListCandidates(read, sizeHits, maxAttempts=25000, maxResults=16) {
+  const seen=new Set(), candidates=[];
+  let attempted=0,rejected=0,truncated=false;
+  for (const hit of sizeHits) {
+    if (typeof hit!=="bigint" || hit<FITTING_LAYOUT.listSize || hit%8n!==0n) continue;
+    const list=hit-FITTING_LAYOUT.listSize;
+    if (seen.has(list)) continue;
+    if (attempted>=maxAttempts || candidates.length>=maxResults) {truncated=true;break;}
+    seen.add(list);attempted++;
+    try {candidates.push(readFittingListCandidate(read,list));}
+    catch (_) {rejected++;}
+  }
+  return {attempted,rejected,truncated,candidates};
+}
+
+// Native-realm read-only scan of anonymous writable ranges of the test game.
+// No execution hooks and no certification of owner, model or pose timing.
+function scanFittingLists() {
+  const ranges=Process.enumerateRanges({protection:"rw-",coalesce:false})
+    .filter(r=>!r.file || r.file.path.startsWith("/dev/ashmem") ||
+      r.file.path.startsWith("/memfd:") || r.file.path.includes("[anon:"))
+    .sort((a,b)=>b.size-a.size);
+  const budget=192*1024*1024,chunk=1024*1024,hits=[];
+  let scanned=0,failed=0,hitLimit=false;
+  for (const r of ranges) {
+    if (scanned>=budget || hitLimit) break;
+    for (let offset=0;offset<r.size && scanned<budget;offset+=chunk) {
+      const length=Math.min(chunk,r.size-offset,budget-scanned);
+      scanned+=length;
+      try {
+        for (const match of Memory.scanSync(r.base.add(offset),length,"45 00 00 00")) {
+          const address=BigInt(match.address.toString());
+          if (address%8n===0n) hits.push(address);
+          if (hits.length>=25000) {hitLimit=true;break;}
+        }
+      } catch (_) {failed++;}
+      if (hitLimit) break;
+    }
+  }
+  return {kind:"bounded_list_discovery",scanned_bytes:scanned,
+    eligible_bytes:ranges.reduce((n,r)=>n+r.size,0),failed_chunks:failed,
+    hit_limit:hitLimit,...discoverListCandidates(fridaReadAdapter(),hits)};
 }
 
 function fridaReadAdapter() {
@@ -79,6 +131,6 @@ function fridaReadAdapter() {
 }
 
 if (typeof module !== "undefined" && module.exports)
-  module.exports = {readFittingCandidate, FITTING_LAYOUT};
+  module.exports = {readFittingCandidate, readFittingListCandidate, discoverListCandidates, FITTING_LAYOUT};
 if (typeof rpc !== "undefined")
-  rpc.exports = {readcandidate: owner => readFittingCandidate(fridaReadAdapter(), BigInt(owner))};
+  rpc.exports = {readcandidate: owner => readFittingCandidate(fridaReadAdapter(), BigInt(owner)), discover: scanFittingLists};
