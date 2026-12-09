@@ -1023,6 +1023,32 @@ def import_shop_entries():
         order=ranking[0][1] if ranking else assignment["physical_indices"]+assignment["macro_indices"]
         if len(set(names))==69 and sorted(order)==list(range(69)):
             preview_mapping={"names":names,"indices":order,"method":"unlocked_source_candidate"}
+    # Original runtime run 30 established the raw +0x54 index of every
+    # named node. Prefer this captured mapping over geometric hypotheses.
+    # This proves name/index associations, not the combined traversal order
+    # or the state at the first animation pose.
+    runtime_index_capture=json.loads(
+        Path(__file__).with_name("fitting_index_map_run30.json").read_text(encoding="utf-8"))
+    names=physical+wind_map["macro_nodes"]
+    rows=runtime_index_capture["rows"]
+    if (runtime_index_capture.get("kind")!="original_runtime_index_map_candidate"
+        or runtime_index_capture.get("source_run")!=48313412566
+        or len(names)!=69 or len(set(names))!=69 or len(rows)!=69
+        or any(not isinstance(row.get("name"),str) or type(row.get("index")) is not int for row in rows)
+        or {row["name"] for row in rows}!=set(names)
+        or sorted(row["index"] for row in rows)!=list(range(69))):
+        raise ValueError("Invalid original wind-kunai runtime index evidence")
+    by_name={row["name"]:row["index"] for row in rows}
+    observed_indices=[by_name[name] for name in names]
+    wind_map["runtime_index_evidence"]={
+        "source_run":runtime_index_capture["source_run"],
+        "name_index_verified":True,"owner_verified":False,
+        "merged_order_verified":False,"timing_verified":False,
+        "prior_preview_mapping":preview_mapping,
+        "changed_channels":sum(a!=b for a,b in zip(preview_mapping["indices"],observed_indices)) if preview_mapping else None}
+    save("assets/data/shop_wind_kunai_runtime_index_map.json",runtime_index_capture)
+    preview_mapping={"names":names,"indices":observed_indices,
+                     "method":"original_runtime_index_map_run30"}
     wind_map["preview_channel_mapping"]=preview_mapping
     if preview_mapping:
         order=preview_mapping["indices"]
@@ -3592,6 +3618,27 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
     assert_eq!(weights[source_index],canonical[i][j]);
    }
   }
+  assert_eq!(audit["runtime_mapping_verified"].as_bool(),Some(false));
+ }
+ #[test]fn wind_preview_channels_match_original_runtime_indices(){
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_node_audit.json")).unwrap();
+  let original:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_runtime_index_map.json")).unwrap();
+  assert_eq!(original["source_run"].as_u64(),Some(48313412566));
+  let rows=original["rows"].as_array().unwrap();
+  let expected:std::collections::BTreeMap<_,_>=rows.iter().map(|r|
+   (r["name"].as_str().unwrap(),r["index"].as_u64().unwrap())).collect();
+  assert_eq!(expected.len(),69);
+  let mapping=&audit["preview_channel_mapping"];
+  assert_eq!(mapping["method"].as_str(),Some("original_runtime_index_map_run30"));
+  let names=mapping["names"].as_array().unwrap();
+  let indices=mapping["indices"].as_array().unwrap();
+  assert_eq!(names.len(),69);assert_eq!(indices.len(),69);
+  for (name,index) in names.iter().zip(indices){
+   assert_eq!(expected.get(name.as_str().unwrap()).copied(),index.as_u64(),"node {name}");
+  }
+  assert_eq!(audit["runtime_index_evidence"]["name_index_verified"].as_bool(),Some(true));
+  assert_eq!(audit["runtime_index_evidence"]["merged_order_verified"].as_bool(),Some(false));
+  assert_eq!(audit["runtime_index_evidence"]["timing_verified"].as_bool(),Some(false));
   assert_eq!(audit["runtime_mapping_verified"].as_bool(),Some(false));
  }
  #[test]fn wind_xml_append_candidate_preserves_distinct_index_spaces(){
