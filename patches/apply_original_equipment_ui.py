@@ -4366,6 +4366,18 @@ fn shop_beast_axes_world_seeds(local:&[([f32;3],[f32;3])],delta38:[f32;3],delta4
  shop_wind_apply_dual_delta(&mut world,delta38,delta40);
  world.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())).then_some(world)
 }
+// Audit 24: 0x33a0088 -> 0x32b84a8 resolves the default pivot.
+// 0x2fa5f90 subtracts each pivot field from the same target;
+// 0x2fa6c98 then adds the independent deltas to each node.
+// This is the pre-solver step only; target and pivot must be supplied
+// by the caller from the actual model, not an animation alignment.
+#[allow(dead_code)]
+pub(crate) fn shop_beast_axes_recenter_fields(nodes:&[([f32;3],[f32;3])],pivot:([f32;3],[f32;3]),target:[f32;3])->Option<Vec<([f32;3],[f32;3])>>{
+ if !pivot.0.iter().chain(&pivot.1).chain(&target).all(|v|v.is_finite()){return None;}
+ let d38=std::array::from_fn(|i|target[i]-pivot.0[i]);
+ let d40=std::array::from_fn(|i|target[i]-pivot.1[i]);
+ shop_beast_axes_world_seeds(nodes,d38,d40)
+}
 // Audit 21: 0x347fe1c copies the movement vector, scales it by
 // +0x110 (unless exactly 1), then adds to the +0xf8 accumulator.
 // This is separate from the entry alignment (+0xf0).
@@ -5515,6 +5527,22 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   let original=frames.clone();
   assert!(shop_beast_axes_animation_alignment(&mut frames,Vec3::splat(f32::NAN),false).is_none());
   assert_eq!(frames,original);
+ }
+ #[test]fn beast_axes_recenter_preserves_independent_pivot_fields(){
+  let pivot=([2.,-3.,5.],[-7.,11.,13.]);
+  let target=[20.,30.,-40.];
+  let mut fields=vec![([4.,1.,-2.],[8.,-6.,15.]);8];
+  fields[0]=pivot;
+  let next=shop_beast_axes_recenter_fields(&fields,pivot,target).unwrap();
+  assert_eq!(next[0],(target,target));
+  assert_eq!(next[1],([22.,34.,-47.],[35.,13.,-38.]));
+  // The target may be zero: it is not an implicit missing-value sentinel.
+  assert_eq!(shop_beast_axes_recenter_fields(&fields,pivot,[0.;3]).unwrap()[0],([0.;3],[0.;3]));
+  assert!(shop_beast_axes_recenter_fields(&fields[..7],pivot,target).is_none());
+  assert!(shop_beast_axes_recenter_fields(&fields,pivot,[f32::NAN,0.,0.]).is_none());
+  assert!(shop_beast_axes_recenter_fields(&fields,([f32::INFINITY,0.,0.],pivot.1),target).is_none());
+  assert!(shop_beast_axes_recenter_fields(&fields,([-f32::MAX,0.,0.],pivot.1),[f32::MAX,0.,0.]).is_none());
+  assert_eq!(fields[0],pivot);
  }
  #[test]fn beast_axes_native_offset_and_frame_writer_preserve_distinct_fields(){
   let mut offset=[0.;3];
