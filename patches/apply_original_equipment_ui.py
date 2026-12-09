@@ -2593,6 +2593,29 @@ def recover_shop_partial_geometry():
     save("assets/data/shop_geometry_recovery_audit.json",audit)
     report["shop_geometry_recovery"]={k:{"recovered":v["recovered"],"reason":v.get("reason"),"figures":v.get("figures")} for k,v in audit.items()}
     print("RF_SHOP_GEOMETRY_RECOVERY",json.dumps(audit,ensure_ascii=True))
+    if os.environ.get("GITHUB_ACTIONS")=="true":
+        for key,row in lookup.items():
+            item=row["item"] or {}
+            refs=row["source_refs"]
+            source_types=sorted({ref["tag"] for ref in refs})
+            bindings=sorted({value for ref in refs for attr,value in ref["attrs"].items()
+                             if "model" in attr.casefold() or attr.casefold() in ("mesh","filename")})
+            fields=("kind","subtype","model","renderable","figures","total_figures")
+            summary={"item":{field:item[field] for field in fields if field in item},
+                     "source_references_logged":len(refs),"source_tags":source_types,"model_bindings":bindings}
+            print(f"::notice title=Shop model lookup {key}::{json.dumps(summary,ensure_ascii=True)}")
+        knuckles=audit.get("WEAPON_KNUCKLES",{})
+        summary={"knuckles_rendered_figures":knuckles.get("item",{}).get("figures"),
+                 "knuckles_total_figures":knuckles.get("item",{}).get("total_figures"),
+                 "knuckles_recovered":knuckles.get("recovered",False),
+                 "knuckles_missing_nodes":len(knuckles.get("missing_named_nodes",[])),
+                 "knuckles_exact_node_matches":len({node["name"] for node in extra_nodes}|
+                                                   {node["name"] for match in knuckles.get("exact_cross_model_definitions",[])
+                                                    for node in match["definitions"]}),
+                 "catalog_model_candidates":sorted({candidate["name"] for candidate in catalog_candidates}),
+                 "mine_standalone_figures":missing_model_audit["mine_standalone_figures"],
+                 "mine_shop_graph_matches":sorted(graph_rows)}
+        print("::notice title=Shop standalone geometry and model candidates::"+json.dumps(summary,ensure_ascii=True))
 recover_shop_partial_geometry()
 import_shop_entries()
 import_shop_weapon_rigs()
