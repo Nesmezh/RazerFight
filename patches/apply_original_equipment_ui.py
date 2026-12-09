@@ -4196,6 +4196,17 @@ fn shop_beast_axes_animation_alignment(frames:&mut [Vec<Vec3>],parent_offset:Vec
  frames.clone_from_slice(&next);
  Some(a.difference)
 }
+// Reuse the verified 0x347eb98 kernel for arbitrary named model
+// channels. The two transition frames are not solver field38/field40.
+#[allow(dead_code)]
+pub(crate) fn shop_beast_axes_transition_seeds(fields:&[([f32;3],[f32;3])],mid:u32)->Option<(Vec<[f32;3]>,Vec<[f32;3]>)>{
+ if fields.len()!=14||!fields.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())){return None;}
+ let current:[Vec3;14]=std::array::from_fn(|i|Vec3::from_array(fields[i].0));
+ let previous:[Vec3;14]=std::array::from_fn(|i|Vec3::from_array(fields[i].1));
+ let (a,b)=crate::original_regular_transition::entry_seeds(&current,&previous,mid)?;
+ if !a.iter().chain(&b).all(|v|v.is_finite()){return None;}
+ Some((a.into_iter().map(|v|v.to_array()).collect(),b.into_iter().map(|v|v.to_array()).collect()))
+}
 fn shop_beast_axes_mesh_frame(rigid:&[[f32;3];4],local:&[[f32;3]])->Option<Frame>{
  if local.len()!=10||!rigid.iter().chain(local.iter()).flatten().all(|v|v.is_finite()){return None;}
  let points=rigid.iter().chain(local.iter()).map(|p|[p[0],p[1]]).collect();
@@ -5288,8 +5299,19 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   }
   assert!(shop_beast_axes_world_seeds(&local[..7],d38,d40).is_none());
   assert!(shop_beast_axes_world_seeds(&local,[f32::NAN,0.,0.],d40).is_none());
+  // Native entry buffer reads both position fields; with identical
+  // constructor fields it produces identical transition samples.
   let mesh=&shop_child_models()["ShopRangedBeastAxesDeformable"];
   let rest:Vec<[f32;3]>=serde_json::from_value(src["rest_xyz"].clone()).unwrap();
+  let mut fields:Vec<_>=rest.iter().map(|p|(*p,*p)).collect();
+  let (a,b)=shop_beast_axes_transition_seeds(&fields,2).unwrap();
+  assert_eq!(a,rest);assert_eq!(b,rest);
+  fields[13].1[0]-=2.;
+  let (a,b)=shop_beast_axes_transition_seeds(&fields,2).unwrap();
+  assert_eq!(a[13],fields[13].1);assert_eq!(b[13][0],fields[13].0[0]+(fields[13].0[0]-fields[13].1[0]));
+  assert_eq!(&a[..13],&rest[..13]);assert_eq!(&b[..13],&rest[..13]);
+  assert!(shop_beast_axes_transition_seeds(&fields[..13],2).is_none());
+  assert!(shop_beast_axes_transition_seeds(&fields,u32::MAX).is_none());
   assert_eq!(rest.len(),14);
   let rigid:[[f32;3];4]=rest[..4].try_into().unwrap();
   let frame=shop_beast_axes_mesh_frame(&rigid,&rest[4..]).unwrap();
