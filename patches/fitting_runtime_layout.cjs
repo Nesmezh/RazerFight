@@ -361,6 +361,70 @@ function anchoredListCandidates(ranges,evidence,expected) {
   return {matches,partial,partialLists,scans,backrefs,failed,truncated:false};
 }
 
+// Read only instances of classes already observed in a validated model list.
+// This avoids rescanning the entire heap once per common managed string.
+function findMissingTypedNodes(ranges,sublists,evidence,expected){
+  const read=fridaReadAdapter(),L=FITTING_LAYOUT;
+  const hex=v=>"0x"+v.toString(16);
+  const known=new Set(sublists.flatMap(s=>s.rows.map(r=>r.name)));
+  const missing=new Set(expected.filter(n=>!known.has(n)));
+  const classes=new Map(),rows=[],seen=new Set();
+  function addClass(k){
+    if(k<=0n||k%8n!==0n||classes.has(k))return;
+    try{
+      const p=read.pointer(k+0x10n);
+      const label=boundedAsciiName(i=>ptr(hex(p+BigInt(i))).readU8());
+      if(label)classes.set(k,label);
+    }catch(_){}
+  }
+  for(const s of sublists){
+    try{
+      const items=read.pointer(BigInt(s.list)+L.listItems);
+      for(let i=0;i<s.rows.length;i++){
+        const node=read.pointer(items+L.arrayData+BigInt(i)*8n);
+        let k=read.pointer(node);
+        for(let j=0;j<8&&k>0n;j++){
+          addClass(k);
+          if(classes.get(k)==="ILLIPBFOIJK")break;
+          k=read.pointer(k+0x58n);
+        }
+      }
+    }catch(_){}
+  }
+  for(const n of evidence?.typed_nodes||[]){
+    try{addClass(read.pointer(BigInt(n.address)));}catch(_){}
+  }
+  let failed=0,attempted=0;
+  for(const [klass,label] of classes){
+    const pattern=Array.from({length:8},(_,i)=>Number((klass>>BigInt(8*i))&255n).toString(16).padStart(2,"0")).join(" ");
+    for(const r of ranges){
+      for(let off=0;off<r.size;off+=2*1024*1024){
+        const len=Math.min(2*1024*1024,r.size-off);
+        let hits;
+        try{hits=Memory.scanSync(ptr(r.base).add(off),Math.min(len+7,r.size-off),pattern);}
+        catch(_){failed++;continue;}
+        for(const hit of hits){
+          const a=BigInt(hit.address.toString());
+          if(a%8n!==0n||a>=BigInt(r.base)+BigInt(off+len)||seen.has(a))continue;
+          seen.add(a);attempted++;
+          try{
+            const name=read.pointer(a+L.nodeName);
+            const size=read.i32(name+L.stringLength);
+            if(size<1||size>64)continue;
+            const value=read.utf16(name+L.stringData,size);
+            if(!missing.has(value))continue;
+            const index=read.i32(a+L.nodeIndex);
+            if(read.pointer(a)!==klass||read.pointer(a+L.nodeName)!==name||
+               read.i32(a+L.nodeIndex)!==index||read.utf16(name+L.stringData,size)!==value)continue;
+            rows.push({name:value,index,address:hex(a),klass:label});
+          }catch(_){}
+        }
+      }
+    }
+  }
+  return {rows,classes:[...classes.values()],attempted,failed};
+}
+
 function scanFittingLists(resident, expected) {
   const source=prioritizeResidentRanges(resident);
   let ranges,mode="present_pages",pagemapError=null;
@@ -434,19 +498,9 @@ function scanFittingLists(resident, expected) {
       if(exact)break;
     }
   }
-  // Three independently observed model groups. Never invent their merged list order.
-  for(const name of exact?[]:["Ranged-Node4_1","MacroKunaiOfWind-RANGED-Node02"]){
-    if(sublists.some(s=>s.rows.some(r=>r.name===name)))continue;
-    const evidence=inspectNamedAnchor(ranges,name);
-    const lookup=evidence.typed_nodes.length?anchoredListCandidates(ranges,evidence,expected):null;
-    extraAnchors.push({evidence,lookup});
-    if(lookup){
-      sublists.push(...lookup.partialLists);
-      if(lookup.matches.length){candidates.push(...lookup.matches);exact=true;break;}
-    }
-  }
   const uniqueSublists=[...new Map(sublists.map(s=>[s.list,s])).values()];
   const covered=new Set(uniqueSublists.flatMap(s=>s.rows.map(r=>r.name)));
+  const missingNodes=exact?null:findMissingTypedNodes(ranges,uniqueSublists,anchorEvidence,expected);
   function hexOffset(n){return "0x"+n.toString(16);}
   const eligible=ranges.reduce((n,r)=>n+r.size,0);
   return {kind:"bounded_list_discovery",mode,pagemap_error:pagemapError,
@@ -457,7 +511,7 @@ function scanFittingLists(resident, expected) {
     anchor_evidence:anchorEvidence,anchored_lookup:anchored&&{...anchored,matches:anchored.matches.length},corrected_attempts:correctedAttempts,rejection_reasons:rejections,
     failed_chunks:failed,hit_limit:hitLimit,attempted,rejected,
     truncated:mode!=="present_pages"||scanned<eligible||hitLimit||failed>0,
-    coverage,candidates,sublists:uniqueSublists,sublist_name_count:covered.size,extra_anchors:extraAnchors};
+    coverage,candidates,sublists:uniqueSublists,sublist_name_count:covered.size,extra_anchors:extraAnchors,missing_nodes:missingNodes};
 }
 
 function fridaReadAdapter() {

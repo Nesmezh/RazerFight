@@ -605,7 +605,11 @@ jobs:
                   for group in lists:
                       for row in group["rows"]:
                           mapping.setdefault(row["name"],set()).add(row["index"])
+                  isolated=result.get("missing_nodes") or {}
+                  for row in isolated.get("rows",[]):
+                      mapping.setdefault(row["name"],set()).add(row["index"])
                   evidence={"kind":"original_runtime_sublists","state":label,
+                            "isolated_typed_nodes":isolated,
                             "name_count":len(mapping),"expected_count":69,
                             "owner_verified":False,"timing_verified":False,
                             "merged_order_verified":False,"lists":lists,
@@ -613,13 +617,13 @@ jobs:
                             "conflicting_indices":{k:sorted(v) for k,v in mapping.items() if len(v)!=1}}
                   (report/f"fitting_snapshot_{label}_sublists.json").write_text(json.dumps(evidence,indent=2))
                   print("RF_FITTING_SUBLISTS",json.dumps(evidence))
-                  if len(mapping)==69 and not evidence["conflicting_indices"]:
+                  if len(mapping)==69 and not evidence["conflicting_indices"] and sorted(next(iter(v)) for v in mapping.values())==list(range(69)):
                       rows=[{"name":k,"index":next(iter(v))} for k,v in mapping.items()]
                       rows.sort(key=lambda r:(r["index"],r["name"]))
                       (report/f"fitting_index_map_{label}_candidate.json").write_text(json.dumps(
                           {"kind":"original_runtime_index_map_candidate","order":"sorted_by_raw_index_not_list_order",
                            "owner_verified":False,"timing_verified":False,"rows":rows},indent=2))
-                  return len(mapping)
+                  return len(mapping) if not evidence["conflicting_indices"] else 0
               covered=save_sublists(result,"equipped")
               if not identity["exact_membership_count"] and covered<69:
                   import subprocess,time
@@ -646,6 +650,8 @@ jobs:
                   (report/"fitting_snapshot_candidate.json").write_text(json.dumps(rows,indent=2))
                   print("RF_FITTING_ROWS",json.dumps(rows))
                   print("69 original runtime names and indices captured; owner and pre-pose timing not verified")
+              elif covered==69 and any((report/f"fitting_index_map_{label}_candidate.json").exists() for label in ("equipped","after_tap")):
+                  print("69 raw name/index associations captured; merged list order and pre-pose timing unverified")
               else:
                   print("No complete 69-entry composed list; sublist name count:",covered)
                   print("RF_FITTING_EXTRA_ANCHORS",json.dumps([r["evidence"] for r in result.get("extra_anchors",[])]))
