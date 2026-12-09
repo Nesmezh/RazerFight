@@ -98,15 +98,6 @@ jobs:
           PY
             echo "RF_INSTALL_APK=$RF_DIR/install-test.apk" >> "$GITHUB_ENV"
           fi
-      - name: Prepare pinned Frida observer
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RF_DIR/frida-env"
-          "$RF_DIR/frida-env/bin/pip" install 'frida==17.5.1'
-          curl --fail --location --retry 3 'https://github.com/frida/frida/releases/download/17.5.1/frida-server-17.5.1-android-x86_64.xz' -o "$RF_DIR/frida-server.xz"
-          echo "19a89ad75c341abffb089b9f68e2cc0c340b22d20503f5a0f9c1737f580344df  $RF_DIR/frida-server.xz" | sha256sum -c -
-          xz -dc "$RF_DIR/frida-server.xz" > "$RF_DIR/frida-server"
       - name: Boot emulator and verify original process
         shell: bash
         run: |
@@ -204,135 +195,7 @@ jobs:
           if timeout 20 "$adb" shell uiautomator dump /sdcard/rf-window.xml > "$report/uiautomator.txt" 2>&1; then
             "$adb" pull /sdcard/rf-window.xml "$report/window.xml" || true
           fi
-          # Only attach to the installed test instance, using its observed PID.
-          "$adb" push "$RF_DIR/frida-server" /data/local/tmp/rf-frida-server
-          "$adb" shell chmod 700 /data/local/tmp/rf-frida-server
-          "$adb" shell 'nohup /data/local/tmp/rf-frida-server -l 127.0.0.1:27042 >/data/local/tmp/rf-frida.log 2>&1 </dev/null &'
-          "$adb" forward tcp:27042 tcp:27042
-          sleep 3
-          export RF_GAME_PID="$final_pid"
-          probe_rc=0
-          timeout 150 "$RF_DIR/frida-env/bin/python" - <<'PY' || probe_rc=$?
-          import json, os, struct, threading, zipfile, subprocess, time
-          from pathlib import Path
-          import frida
-
-          root = Path(os.environ["RF_DIR"])
-          pid = int(os.environ["RF_GAME_PID"])
-          target = 0x33205d8
-          count = 16
-          # Verify bytes from the original release independently of the observer.
-          with zipfile.ZipFile(root/"SF2_mod.apk") as z:
-              elf = z.read("lib/arm64-v8a/libil2cpp.so")
-          if elf[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", elf, 18)[0] != 183:
-              raise SystemExit("Expected original AArch64 ELF")
-          phoff = struct.unpack_from("<Q", elf, 32)[0]
-          entsize, n = struct.unpack_from("<HH", elf, 54)
-          for i in range(n):
-              typ, flags, offset, va, _, filesz, _, _ = struct.unpack_from("<IIQQQQQQ", elf, phoff+i*entsize)
-              if typ == 1 and flags & 1 and va <= target and target+count <= va+filesz:
-                  file_offset = offset+target-va
-                  expected = elf[file_offset:file_offset+count].hex()
-                  break
-          else:
-              raise SystemExit("Setter not found in executable ELF segment")
-          candidates = []
-          for line in (root/"report"/"maps-final.txt").read_text().splitlines():
-              parts = line.split(maxsplit=5)
-              if len(parts) != 6 or "libil2cpp.so" not in parts[5] or "r" not in parts[1]:
-                  continue
-              lo, hi = (int(v, 16) for v in parts[0].split("-"))
-              off = int(parts[2], 16)
-              if off <= file_offset and file_offset+count <= off+hi-lo:
-                  candidates.append({"address": hex(lo+file_offset-off), "mapping": line})
-          report = {"pid": pid, "target_rva": hex(target), "file_offset": hex(file_offset),
-                    "expected_bytes": expected, "map_candidates": candidates, "realms": {}}
-
-          out = root/"report"/"frida-probe.json"
-          def save():
-              out.write_text(json.dumps(report, indent=2))
-          save()
-          source = """
-          const m = Process.findModuleByName('libil2cpp.so');
-          const result = {arch: Process.arch, pointerSize: Process.pointerSize, module: null, map_reads: []};
-          for (const candidate of CANDIDATES) {
-            const row = {address: candidate.address};
-            try {
-              const bytes = new Uint8Array(ptr(candidate.address).readByteArray(16));
-              row.bytes = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-            } catch (e) { row.error = String(e); }
-            result.map_reads.push(row);
-          }
-          if (m !== null) {
-            result.module = {name: m.name, base: m.base.toString(), size: m.size};
-            try {
-              const address = m.base.add(0x33205d8);
-              const bytes = new Uint8Array(address.readByteArray(16));
-              result.bytes = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-            } catch (e) { result.read_error = String(e); }
-          }
-          send(result);
-          """
-          source = source.replace("CANDIDATES", json.dumps(candidates))
-          # Test the emulated realm on a fresh server before any native session.
-          # Reconnect independently for the second realm, preserving both outcomes.
-          for realm in ("emulated", "native"):
-              session = None
-              device = None
-              result = {}
-              report["realms"][realm] = result
-              try:
-                  adb = str(Path(os.environ["ANDROID_HOME"])/"platform-tools"/"adb")
-                  if realm == "native":
-                      subprocess.run([adb, "shell", "pkill -x rf-frida-server"], timeout=10, check=False)
-                      time.sleep(2)
-                      subprocess.run([adb, "shell", "nohup /data/local/tmp/rf-frida-server -l 127.0.0.1:27042 >/data/local/tmp/rf-frida-native.log 2>&1 </dev/null &"], timeout=10, check=True)
-                      time.sleep(3)
-                  manager = frida.get_device_manager()
-                  try:
-                      manager.remove_remote_device("127.0.0.1:27042")
-                  except Exception:
-                      pass
-                  device = manager.add_remote_device("127.0.0.1:27042")
-                  result["server_reachable"] = any(p.pid == pid for p in device.enumerate_processes())
-                  session = device.attach(pid, realm=realm)
-                  script = session.create_script(source)
-                  ready = threading.Event()
-                  def on_message(message, data):
-                      result["message"] = message
-                      ready.set()
-                  script.on("message", on_message)
-                  script.load()
-                  if not ready.wait(10):
-                      raise TimeoutError("No observer result")
-                  payload = result["message"].get("payload", {})
-                  result["setter_bytes_match"] = payload.get("bytes") == expected
-                  result["map_bytes_match"] = any(row.get("bytes") == expected for row in payload.get("map_reads", []))
-                  result["arm64_verified"] = payload.get("arch") == "arm64" and result["setter_bytes_match"]
-              except Exception as exc:
-                  result["error"] = str(exc)
-              finally:
-                  if session:
-                      try:
-                          session.detach()
-                      except Exception as exc:
-                          result["detach_error"] = str(exc)
-                  try:
-                      log = "rf-frida.log" if realm == "emulated" else "rf-frida-native.log"
-                      capture = subprocess.run([str(Path(os.environ["ANDROID_HOME"])/"platform-tools"/"adb"), "shell", "cat", "/data/local/tmp/"+log], capture_output=True, text=True, timeout=10)
-                      (root/"report"/("frida-"+realm+".log")).write_text(capture.stdout+capture.stderr)
-                      result["server_log_tail"] = (capture.stdout+capture.stderr)[-3000:]
-                  except Exception as exc:
-                      result["log_error"] = str(exc)
-                  save()
-          print(json.dumps(report, indent=2))
-          if not any(r.get("arm64_verified") for r in report["realms"].values()):
-              if any(r.get("map_bytes_match") for r in report["realms"].values()):
-                  print("Original setter bytes verified through native memory mapping; ARM64 execution observer still unverified")
-              raise SystemExit("ARM64 execution observer access not verified; no fitting capture")
-          PY
-          echo "Observer exit status: $probe_rc" | tee "$report/observer-status.txt"
-          # UI recovery is independent of the observer result. Only use explicit
+          # Run UI recovery without any injected observer. Only use explicit
           # decline controls exposed by the optional upgrade dialog.
           focus="$(timeout 15 "$adb" shell dumpsys window | grep 'mCurrentFocus' | tail -n 1 || true)"
           if [[ "$focus" == *com.google.android.gms*PlayGamesUpgradeActivity* ]]; then
@@ -367,11 +230,33 @@ jobs:
           PY
             fi
           fi
-          timeout 15 "$adb" shell dumpsys window > "$report/window-after-observer.txt" || true
-          grep -E 'mCurrentFocus|mFocusedApp' "$report/window-after-observer.txt" | tail -n 8 || true
-          timeout 15 "$adb" exec-out screencap -p > "$report/screen-after-observer.png" || rm -f "$report/screen-after-observer.png"
-          echo "This is a preflight only. No node snapshot is produced." >> "$report/result.txt"
-          exit "$probe_rc"
+          # Give the original activity time to resume after a normal cancellation.
+          : > "$report/ui-recovery-timeline.txt"
+          foreground=0
+          for i in $(seq 1 18); do
+            focus="$(timeout 15 "$adb" shell dumpsys window | grep 'mCurrentFocus' | tail -n 1 || true)"
+            pid="$(timeout 10 "$adb" shell pidof "$package" | tr -d '\r' | awk '{print $1}' || true)"
+            printf '%s pid=%s %s\n' "$(date -u +%FT%TZ)" "${pid:-absent}" "$focus" | tee -a "$report/ui-recovery-timeline.txt"
+            if [[ "$focus" == *"$package/"* && "$pid" =~ ^[0-9]+$ ]]; then
+              foreground=1
+            fi
+            if (( i % 3 == 0 )); then
+              timeout 15 "$adb" exec-out screencap -p > "$report/ui-recovery-$i.png" || rm -f "$report/ui-recovery-$i.png"
+            fi
+            sleep 5
+          done
+          timeout 15 "$adb" shell dumpsys window > "$report/window-after-ui.txt" || true
+          timeout 15 "$adb" exec-out screencap -p > "$report/screen-after-ui.png" || rm -f "$report/screen-after-ui.png"
+          "$adb" logcat -d > "$report/ui-logcat.txt" 2>&1 || true
+          focus="$(grep 'mCurrentFocus' "$report/window-after-ui.txt" | tail -n 1 || true)"
+          pid="$(timeout 10 "$adb" shell pidof "$package" | tr -d '\r' | awk '{print $1}' || true)"
+          if [[ "$focus" == *"$package/"* && "$pid" =~ ^[0-9]+$ && "$foreground" == 1 ]]; then
+            echo "Original UI foreground and process confirmed without Frida" | tee "$report/ui-result.txt"
+          else
+            echo "Original UI recovery not confirmed without Frida" | tee "$report/ui-result.txt"
+            exit 1
+          fi
+          echo "No node snapshot is produced by this UI-only test." >> "$report/result.txt"
       - name: Upload diagnostics (not a fitting snapshot)
         if: always()
         uses: actions/upload-artifact@v4
@@ -382,7 +267,7 @@ jobs:
           retention-days: 7
   native-arm64-capability:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 18
+    timeout-minutes: 30
     steps:
       - name: Identify ARM64 host and KVM availability
         shell: bash
@@ -417,16 +302,49 @@ jobs:
           fi
           timeout 180 sdkmanager --list > "$p/sdk-list.txt" 2>&1
           grep -E 'system-images;android-[0-9]+;[^; ]+;arm64-v8a|^[[:space:]]*emulator[[:space:]]*\|' "$p/sdk-list.txt" | tee "$p/arm64-packages.txt" || true
-          if ! test -c /dev/kvm; then
-            echo "No KVM device: accelerated native Android emulator not established" | tee "$p/result.txt"
+          accel=off
+          if test -c /dev/kvm; then
+            sudo chmod a+rw /dev/kvm
+            accel=on
+          fi
+          echo "Acceleration mode: $accel" | tee "$p/accel-mode.txt"
+          image="system-images;android-30;default;arm64-v8a"
+          timeout 600 sdkmanager --install emulator platform-tools "$image" > "$p/emulator-install.txt" 2>&1 || { tail -n 60 "$p/emulator-install.txt"; exit 1; }
+          emulator="$ANDROID_HOME/emulator/emulator"
+          adb="$ANDROID_HOME/platform-tools/adb"
+          file "$emulator" "$adb" | tee "$p/emulator-binary.txt"
+          timeout 30 "$emulator" -version 2>&1 | tee "$p/emulator-version.txt" || exit 1
+          timeout 30 "$adb" version 2>&1 | tee "$p/adb-version.txt" || exit 1
+          echo no | avdmanager create avd --force --name rf-arm64 --package "$image" > "$p/avd.txt" 2>&1 || { cat "$p/avd.txt"; exit 1; }
+          export ANDROID_SERIAL=emulator-5556
+          "$emulator" -avd rf-arm64 -port 5556 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel "$accel" -memory 3072 > "$p/emulator.log" 2>&1 &
+          emu_pid=$!
+          cleanup() {
+            tail -n 80 "$p/emulator.log" || true
+            timeout 10 "$adb" emu kill >/dev/null 2>&1 || true
+            kill "$emu_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          booted=0
+          for i in $(seq 1 120); do
+            if ! kill -0 "$emu_pid" 2>/dev/null; then
+              echo "ARM64 emulator exited before boot" | tee "$p/result.txt"
+              exit 1
+            fi
+            state="$(timeout 5 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$state" = 1 ]; then booted=1; break; fi
+            if (( i % 12 == 0 )); then echo "ARM64 boot poll $i: ${state:-not-ready}"; fi
+            sleep 5
+          done
+          if [ "$booted" != 1 ]; then
+            echo "ARM64 Android did not boot within diagnostic polling limit" | tee "$p/result.txt"
             exit 1
           fi
-          sudo chmod a+rw /dev/kvm
-          timeout 360 sdkmanager --install emulator > "$p/emulator-install.txt" 2>&1 || { cat "$p/emulator-install.txt"; exit 1; }
-          file "$ANDROID_HOME/emulator/emulator" | tee "$p/emulator-binary.txt"
-          timeout 30 "$ANDROID_HOME/emulator/emulator" -accel-check | tee "$p/accel.txt" || exit 1
-          grep -q 'arm64-v8a' "$p/arm64-packages.txt" || exit 1
-          echo "ARM64 SDK and emulator capability checked; original APK not yet run on this host" | tee "$p/result.txt"
+          "$adb" shell uname -m | tee "$p/guest-arch.txt"
+          "$adb" shell getprop ro.product.cpu.abilist | tee "$p/guest-abi.txt"
+          grep -q '^aarch64' "$p/guest-arch.txt"
+          grep -q arm64-v8a "$p/guest-abi.txt"
+          echo "ARM64 Android boot verified; APK and observer not yet tested on this host" | tee "$p/result.txt"
       - name: Upload native ARM64 capability diagnostics
         if: always()
         uses: actions/upload-artifact@v4
