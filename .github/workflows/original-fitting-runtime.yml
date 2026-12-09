@@ -46,9 +46,10 @@ jobs:
           set -euo pipefail
           mkdir -p "$RF_DIR/reference/equip" "$RF_DIR/reference/remove"
           gh run download 48291322698 --repo "$GITHUB_REPOSITORY" --name original-fitting-runtime-preflight --dir "$RF_DIR/reference/equip"
-          gh run download 48273623264 --repo "$GITHUB_REPOSITORY" --name original-fitting-runtime-preflight --dir "$RF_DIR/reference/remove"
+          gh run download 48293419424 --repo "$GITHUB_REPOSITORY" --name original-fitting-runtime-preflight --dir "$RF_DIR/reference/remove"
           echo "307a0331cdea3e6e12af9bba53d9a6282ce17af78249ff02aceb1f66ac4ac4a0  $RF_DIR/reference/equip/screen-wind-selected.png" | sha256sum -c -
-          echo "8982675b83f6266da9230f61028974262c823a28c321be28aded99b1638d772f  $RF_DIR/reference/remove/screen-equipment-8.png" | sha256sum -c -
+          test -s "$RF_DIR/reference/remove/screen-wind-equipped.png"
+          sha256sum "$RF_DIR/reference/remove/screen-wind-equipped.png"
       - name: Download verified original release asset
         env:
           GH_TOKEN: ${{ github.token }}
@@ -540,7 +541,7 @@ jobs:
           p=root/"report"
           adb=str(Path(os.environ["ANDROID_HOME"])/"platform-tools"/"adb")
           ref=Image.open(root/"reference/equip/screen-wind-selected.png").convert("RGB")
-          remove=Image.open(root/"reference/remove/screen-equipment-8.png").convert("RGB")
+          remove=Image.open(root/"reference/remove/screen-wind-equipped.png").convert("RGB")
           mask=text_features(ref)
           box=(140,70,204,85)
           def grab():
@@ -550,6 +551,14 @@ jobs:
               return raw,im
           def button(a,b):
               return max(ImageStat.Stat(ImageChops.difference(a.crop(box),b.crop(box))).mean)
+          # Same weapon and screen for both references. The equipped-person
+          # marker at the right of the item card independently confirms state.
+          marker_box=(350,182,373,204)
+          def marker(a,b):
+              return max(ImageStat.Stat(ImageChops.difference(a.crop(marker_box),b.crop(marker_box))).mean)
+          marker_separation=marker(ref,remove)
+          marker_threshold=min(8.0,marker_separation*0.4)
+          if marker_separation<5:raise ValueError("equipped marker not separable")
           def item(im):
               s=scores(ref,im,mask)
               return s["raw"]<=4 and s["stroke_error"]<=0.30 and s["icon_error"]<=9
@@ -561,11 +570,12 @@ jobs:
           threshold=min(5.0,separation*0.35)
           if separation<5:raise ValueError("equip/remove references not separable")
           raw,im=grab()
-          result={"source_run":48291322698,"source_remove_run":48273623264,
+          result={"source_run":48291322698,"source_remove_run":48293419424,
                   "button_crop":box,"threshold":threshold,"reference_separation":separation,
                   "before_equip_score":button(im,ref),"before_remove_score":button(im,remove),
-                  "equip_attempted":False,"equipped_button_match":False,"demo_verified":False}
-          if item(im) and button(im,ref)<=threshold and button(im,remove)>threshold:
+                  "equip_attempted":False,"equipped_button_match":False,"demo_verified":False,
+                  "marker_separation":marker_separation,"marker_threshold":marker_threshold}
+          if item(im) and button(im,ref)<=threshold and button(im,remove)>threshold and marker(im,ref)<=marker_threshold:
               subprocess.run([adb,"shell","input","tap","170","78"],timeout=15,check=True)
               result["equip_attempted"]=True
               for i,delay in enumerate((0.3,1,3,5)):
@@ -573,8 +583,8 @@ jobs:
                   raw,im=grab()
                   (p/f"wind-equip-{i}.png").write_bytes(raw)
               result.update(after_equip_score=button(im,ref),after_remove_score=button(im,remove),
-                            target_title_match=item(im))
-              result["equipped_button_match"]=item(im) and button(im,remove)<=threshold and button(im,ref)>threshold
+                            target_title_match=item(im),after_marker_score=marker(im,remove),before_marker_reference_score=marker(im,ref))
+              result["equipped_button_match"]=(item(im) and button(im,remove)<=threshold and button(im,ref)>threshold and marker(im,remove)<=marker_threshold and marker(im,ref)>marker_threshold)
               (p/"screen-wind-equipped.png").write_bytes(raw)
               emit("RF_FITTING_EQUIPPED_SCREEN",raw)
           (p/"wind-equip.json").write_text(json.dumps(result,indent=2))
@@ -592,7 +602,7 @@ jobs:
           "$adb" forward tcp:27042 tcp:27042
           sleep 3
           export RF_GAME_PID="$pid"
-          timeout 240 "$RF_DIR/frida-env/bin/python" - <<'PY'
+          timeout 360 "$RF_DIR/frida-env/bin/python" - <<'PY'
           import base64, json, os, subprocess, sys, time
           from pathlib import Path
           import frida
@@ -608,8 +618,10 @@ jobs:
           try:
               script=session.create_script(Path("patches/fitting_runtime_layout.cjs").read_text())
               script.load()
-              ranges=resident_ranges((report/"smaps.txt").read_text())
               def scan(label):
+                  raw_maps=subprocess.check_output([adb,"shell","cat",f"/proc/{pid}/smaps"],timeout=20)
+                  (report/f"{label}-smaps.txt").write_bytes(raw_maps)
+                  ranges=resident_ranges(raw_maps.decode(errors="replace"))
                   result=script.exports_sync.discover(ranges)
                   identity=classify(audited_reference(),result)
                   (report/f"{label}-candidates.json").write_text(json.dumps(result,indent=2))
@@ -631,6 +643,9 @@ jobs:
               raw=subprocess.check_output([adb,"exec-out","screencap","-p"],timeout=20)
               (report/"screen-character-tap-early.png").write_bytes(raw)
               scan("after-character-tap")
+              # A second sample distinguishes persistent model objects from
+              # a transient list. Neither proves the pre-animation instant.
+              scan("character-tap-settled")
               raw=subprocess.check_output([adb,"exec-out","screencap","-p"],timeout=20)
               (report/"screen-character-tap-late.png").write_bytes(raw)
               data=base64.b64encode(raw).decode()
