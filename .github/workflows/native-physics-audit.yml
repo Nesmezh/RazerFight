@@ -225,6 +225,36 @@ jobs:
                       vector_xml.append(row)
           print("RF_BEAST_VECTOR_XML_ROWS",json.dumps(vector_xml))
           print("RF_BEAST_VECTOR_XML_UNREADABLE",json.dumps(vector_xml_unreadable))
+          # Find the actual template declaration container, including empty
+          # definitions (which legitimately have no Velocity) and references.
+          template_inventory=[]
+          template_files=[]
+          names={"RangedMissile","SoundStrike","ShopPeacefulStart","ShopPeacefulRestore","StanceShop","StageStance","Stance"}
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              for file in z.namelist():
+                  if not file.startswith("assets/sfml_data/"):continue
+                  if "template" in file.lower():template_files.append(file)
+                  if not file.lower().endswith((".xml",".zml")):continue
+                  raw=z.read(file)
+                  if not any(n.encode("ascii") in raw for n in names):continue
+                  try:doc=ET.fromstring(raw)
+                  except (ET.ParseError,LookupError):continue
+                  parents={c:p for p in doc.iter() for c in p}
+                  for elem in doc.iter():
+                      if elem.tag=="CurrentAnimation":continue
+                      if elem.tag not in names and not names.intersection(elem.attrib.values()):continue
+                      parent=parents.get(elem)
+                      # Exclude ordinary gameplay references except direct
+                      # declarations under a template collection.
+                      if elem.tag not in names and elem.tag!="Template" and not any("template" in v.tag.lower() for v in [parent] if v is not None):continue
+                      row={"file":file,"root":doc.tag,"tag":elem.tag,"attributes":dict(elem.attrib),
+                           "parent":None if parent is None else {"tag":parent.tag,"attributes":dict(parent.attrib)},
+                           "children":[c.tag for c in elem],"velocity":[dict(c.attrib) for c in elem if c.tag=="Velocity"]}
+                      template_inventory.append(row)
+          print("RF_BEAST_TEMPLATE_FILES",json.dumps(template_files))
+          print("RF_BEAST_TEMPLATE_DECLARATIONS",json.dumps(template_inventory))
+          (out/"beast_axes_template_inventory.json").write_text(json.dumps({"files":template_files,"declarations":template_inventory},indent=2))
+
           assert vector_literals=={"element":"Velocity","x":"X","y":"Y","z":"Z","second_x":"Ax","second_y":"Ay","second_z":"Az","flag":"SaveVelocity"}
           (out/"beast_axes_move_vector_source.json").write_text(json.dumps({"literals":vector_literals,"xml_rows":vector_xml,"unreadable":vector_xml_unreadable},indent=2))
           eps_bytes=read_data(0xc66e30,4)
