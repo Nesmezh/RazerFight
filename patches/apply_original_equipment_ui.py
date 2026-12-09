@@ -3709,6 +3709,33 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    // Exercise the real preview renderer at every imported 60 Hz tick.
    let model=&shop_child_models()[&child.model];
    let flight=child.wind_flight.as_ref().expect("wind XYZ flight state");
+   let raw_tracks:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_tracks.json")).unwrap();
+   let source_flight:Vec<Vec<[f32;3]>>=serde_json::from_value(raw_tracks["KunaiOfWindFly"]["points"].clone()).unwrap();
+   let source_start:Vec<Vec<[f32;3]>>=serde_json::from_value(raw_tracks["RangedKunaiOfWindWeapon"]["points"].clone()).unwrap();
+   let mapping=&audit["preview_channel_mapping"];
+   let names=mapping["names"].as_array().unwrap();
+   let xml_names=audit["native_order_candidate"]["general_names"].as_array().unwrap();
+   assert_eq!(names,xml_names);
+   let channels:Vec<usize>=serde_json::from_value(mapping["indices"].clone()).unwrap();
+   let mut sorted_channels=channels.clone();
+   sorted_channels.sort_unstable();
+   assert_eq!(sorted_channels,(0..names.len()).collect::<Vec<_>>());
+   assert_eq!(flight.rows.len(),source_flight.len());
+   assert_eq!(flight.previous.len(),names.len());
+   assert!(flight.rows.iter().all(|row|row.len()==names.len()));
+   assert_eq!(names[flight.anchor].as_str(),Some("Ranged-Node2_1"));
+   let last_start=source_start.last().unwrap();
+   for (node,&channel) in channels.iter().enumerate(){
+    assert_eq!(flight.previous[node],last_start[channel],"start node {}",names[node]);
+    for (frame,(actual,raw)) in flight.rows.iter().zip(&source_flight).enumerate(){
+     assert_eq!(actual[node],raw[channel],"flight frame {frame}, node {}",names[node]);
+    }
+   }
+   let moved=channels.iter().enumerate().filter(|&(node,channel)|node!=*channel).count();
+   println!("RF_FITTING_INPUT_CHANNELS {}",serde_json::json!({
+    "nodes":names.len(),"flight_frames":flight.rows.len(),
+    "preview_method":mapping["method"],"channels_changed_from_xml":moved
+   }));
    let start=child.flight_start.unwrap();
    let mut previous_state:Option<Vec<([f32;3],[f32;3])>>=None;
    for tick in start..child.points.len(){

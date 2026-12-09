@@ -717,6 +717,10 @@ jobs:
               exit 1
             fi
             echo "::notice title=Equipment demo host tests::$suite passed ($test_count tests)"
+            awk '/^RF_FITTING_INPUT_CHANNELS / {
+              sub(/^RF_FITTING_INPUT_CHANNELS /, "")
+              print "::notice title=Equipment demonstration channel check::" $0
+            }' "$test_log"
           done
           time cargo test --lib -- --show-output --skip shop_demo_lifecycle_tests --skip shop_geometry_recovery_tests
           if command -v sccache >/dev/null && [[ -n "${RUSTC_WRAPPER:-}" ]]; then sccache --show-stats || true; fi

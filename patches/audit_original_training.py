@@ -1393,7 +1393,7 @@ def audit_wind_model_list_fields(n, dump, index, starts, controller):
     # Include the functions reached at the end of the XML composition path.
     index_flow_roots = (0x332095c, 0x31fde38, 0x31fe674, 0x32b5df8,
         0x32b640c, 0x32b6940, 0x32b70e8, 0x32b8718, 0x32b6450,
-        0x32b87e0, 0x347e108, 0x34804d4, 0x347d720, 0x3481030)
+        0x32b87e0, 0x32b5fe0, 0x347e108, 0x34804d4, 0x347d720, 0x3481030)
     index_flow_regions = {}
     for address in index_flow_roots:
         region = method_window(address)
