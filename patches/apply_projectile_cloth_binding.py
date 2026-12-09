@@ -556,7 +556,16 @@ mod projectile_cloth_binding_tests{
   for (name,fields) in graph.binding.rig_order.iter().zip(rigid(0)){raw.insert(name.clone(),fields);}
   let pivot=rigid(0)[0];let target=[pivot.0[0]+offset[0],pivot.0[1]+offset[1],pivot.0[2]+offset[2]];
   let mut recentered=ShopBeastAxesSolver::new_from_recentered_model(&raw,pivot,target,nodes.clone(),links.clone(),settings).unwrap();
-  assert_eq!(recentered.rigid[0],(target,target));
+  // Native recenter performs separate f32 subtraction then addition
+  // (0x2fa5f90 -> 0x2fa6c98). Cancellation need not reproduce the
+  // target bit-for-bit when the selected pivot differs from the target.
+  // Compare exact results of the native operation order, not an
+  // algebraically simplified target and not an arbitrary epsilon.
+  let expected_pivot=|p:([f32;3],[f32;3])|{
+   let shift=|v:[f32;3]|std::array::from_fn(|k|v[k]+(target[k]-v[k]));
+   (shift(p.0),shift(p.1))
+  };
+  assert_eq!(recentered.rigid[0],expected_pivot(pivot));
   assert_eq!(recentered.render_vertices(1.,parent_root[0]).unwrap().len(),214*3);
   assert!(ShopBeastAxesSolver::new_from_recentered_model(&raw,pivot,[f32::NAN,0.,0.],nodes.clone(),links.clone(),settings).is_none());
   let order:Vec<String>=serde_json::from_value(src["native_model_composition"]["xml_append_order"].clone()).unwrap();
@@ -564,7 +573,7 @@ mod projectile_cloth_binding_tests{
   assert_eq!(selected.rigid,recentered.rigid);
   assert_eq!(selected.simulation.body,recentered.simulation.body);
   let retained=ShopBeastAxesSolver::new_from_native_model_order(&raw,&order,Some("Ranged-Node2_1"),target,nodes.clone(),links.clone(),settings).unwrap();
-  assert_eq!(retained.rigid[1],(target,target));
+  assert_eq!(retained.rigid[1],expected_pivot(rigid(0)[1]));
   assert!(ShopBeastAxesSolver::new_from_native_model_order(&raw,&order[..11],None,target,nodes.clone(),links.clone(),settings).is_none());
   recentered.advance(1,recentered.rigid).unwrap();
   assert_eq!(recentered.render_vertices(1.,parent_root[0]).unwrap().len(),214*3);
