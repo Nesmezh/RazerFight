@@ -76,6 +76,26 @@ def literal_references(native, addresses):
     return references
 
 
+def parse_virtual_slots(lines):
+    """Match IL2CPP dump slot comments to methods on the model receivers."""
+    wanted = {"EFPINIIBPLJ": {8, 9}, "KEOOAFHAEHO": {8, 9}, "GAIOKEPOMOD": {6}}
+    owner = ""
+    slots = []
+    for line in lines:
+        declaration = re.match(r"\s*(?:\w+\s+)*(?:class|struct|interface|enum)\s+([\w.$<>]+)", line)
+        if declaration:
+            owner = declaration[1]
+        if owner not in wanted:
+            continue
+        match = re.search(r"\bVA:\s*(0x[0-9a-fA-F]+)\b.*\bSlot:\s*(\d+)", line)
+        if not match:
+            continue
+        slot = int(match[2])
+        if slot in wanted[owner]:
+            slots.append({"class": owner, "slot": slot, "address": match[1].lower()})
+    return slots
+
+
 def trace_inputs(native, index, starts, class_lines):
     """Trace the parsed item record and the first writers of the skeleton field."""
     parents = {}
@@ -112,7 +132,9 @@ def trace_inputs(native, index, starts, class_lines):
 
     record_constructor = 0x3222844
     record_owners = {row["class"] for row in index.get(record_constructor, [])}
+    virtual_slots = parse_virtual_slots(class_lines)
     roots = {record_constructor, 0x357bed4, 0x357bfa8}
+    roots.update(int(row["address"], 16) for row in virtual_slots)
     typed_consumer = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(record_owners | {"CCNNJHEEPDK"}))) + r")\b")
     roots.update(address for address, rows in index.items()
                  if any(row["class"] in record_owners or typed_consumer.search(row["signature"])
@@ -173,6 +195,7 @@ def trace_inputs(native, index, starts, class_lines):
 
     return {
         "record_owners": sorted(record_owners), "methods": list(methods.values()), "direct_callers": callers,
+        "virtual_slots": virtual_slots,
         "skeleton_receiver_types": [declarations.get(name, name) for name in sorted(skeleton_types)],
         "skeleton_source_writes": skeleton_writes,
     }
@@ -276,57 +299,29 @@ def main():
 
     flow = report["input_flow"]
     methods = {row["address"]: row for row in flow["methods"]}
-    for first, last in ((0x3397218, 0x3397298), (0x339729c, 0x3397338), (0x339733c, 0x33973ec)):
-        row = methods.get("0x3397218", {})
-        instructions = [line for line in row.get("assembly", [])
-                        if first <= int(line.split(":", 1)[0], 16) <= last]
-        if instructions:
-            notice("Fitting parent item resolution", {
-                "metadata": row["metadata"], "instructions": instructions,
-                "calls": [call for call in row["calls"]
-                          if first <= int(call["pc"], 16) <= last and call["metadata"]],
-            })
-
     parser = methods.get("0x2ff5238", {})
     assembly = parser.get("assembly", [])
-    type_writes = [
-        {"instruction": line, "context": assembly[max(0, i-10):i+5]}
-        for i, line in enumerate(assembly)
-        if re.search(r": (?:str|stur)\s+x\w+,\s*\[x\d+,\s*#0x30\]", line)
-    ]
-    notice("Fitting XML item type sources", {
-        "metadata": parser.get("metadata", []),
-        "literals": [ref for ref in parser.get("literals", [])
-                     if ref["literal"].casefold() in {"type", "name", "model", "weapon"}],
-        "type_field_writes": type_writes[:3],
-    })
-
-    for address in ("0x33a1308", "0x33a5c0c", "0x33a111c"):
-        row = methods.get(address)
-        if row is None:
+    type_refs = {row["pc"]: row for row in parser.get("literals", []) if row["literal"] == "Type"}
+    for i, line in enumerate(assembly):
+        pc = line.split(":", 1)[0]
+        if pc in type_refs:
+            notice("Fitting XML Type attribute flow", {
+                "reference": type_refs[pc], "context": assembly[max(0, i-7):i+23],
+            })
+    notice("Fitting item virtual model slots", flow["virtual_slots"])
+    for row in flow["virtual_slots"][:6]:
+        region = methods.get(row["address"])
+        if region is None:
             continue
-        assembly = row["assembly"]
-        important_calls = [call for call in row["calls"] if call["target"] in {
-            "0x3397218", "0x33a1308", "0x33a111c", "0x316ffa8", "0x316d990",
-        }]
-        sites = {call["pc"] for call in important_calls}
-        contexts = [assembly[max(0, i-6):i+4]
-                    for i, line in enumerate(assembly) if line.split(":", 1)[0] in sites]
-        slot_accesses = [line for line in assembly
-                         if re.search(r"\[x\d+,\s*#0x(?:60|b8)\]", line)]
-        notice("Fitting child skeleton and item dispatch", {
-            "address": address, "metadata": row["metadata"],
-            "calls": important_calls, "contexts": contexts[:4], "slot_accesses": slot_accesses[:12],
-            "literals": [ref for ref in row["literals"] if "skeleton" in ref["literal"].casefold()][:4],
+        assembly = region["assembly"]
+        slots = [line for line in assembly if re.search(r"\[x\d+,\s*#0x(?:10|18|28|30|b8|c0|c8|d0|d8|e0)\]", line)]
+        notice("Fitting virtual model slot method", {
+            **row, "metadata": region["metadata"], "entry": assembly[:14],
+            "slot_accesses": slots[:18],
+            "literals": [ref for ref in region["literals"]
+                         if ref["literal"] in {"Skeleton", "Weapon", "Ranged"}],
+            "typed_calls": [call for call in region["calls"] if call["metadata"]][:7],
         })
-
-    skeleton = sorted(flow["skeleton_source_writes"], key=lambda row: (
-        not row["owner_in_hierarchy"], row["method"] == "0x2fe9448",
-    ))
-    notice("Fitting skeleton source types", {
-        "types": flow["skeleton_receiver_types"], "candidate_writes": len(skeleton),
-        "methods": sorted({row["method"] for row in skeleton}),
-    })
 
 
 if __name__ == "__main__":
