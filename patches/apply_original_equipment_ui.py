@@ -1970,7 +1970,7 @@ def import_shop_weapon_rigs():
              "channel_order_verified":False}
     # Candidate channel names and actual authored 3D edge motion. The source
     # list is not a native index proof: do not activate any mapping here.
-    import math, statistics
+    import math, statistics, struct
     skeleton_path=R/"source_data/equipment/mdl_skeleton.xml"
     base=[n.tag for n in ET.parse(skeleton_path).getroot().find("Nodes")]
     assert len(base)==67 and len(set(base))==67
