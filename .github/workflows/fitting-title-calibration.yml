@@ -1,0 +1,40 @@
+name: Fitting title calibration (offline)
+on:
+  push:
+    branches: [preview39-original-map]
+    paths:
+      - '.github/workflows/fitting-title-calibration.yml'
+      - 'patches/audit_fitting_title_match.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  calibrate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve existing screenshot evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rf-calibration/reference" "$RUNNER_TEMP/rf-calibration/failed"
+          gh run download 48285442996 --repo "$GITHUB_REPOSITORY" --name original-fitting-runtime-preflight --dir "$RUNNER_TEMP/rf-calibration/reference"
+          gh run download 48287779146 --repo "$GITHUB_REPOSITORY" --name original-fitting-runtime-preflight --dir "$RUNNER_TEMP/rf-calibration/failed"
+      - name: Compare original title and icon independently
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rf-title-venv"
+          "$RUNNER_TEMP/rf-title-venv/bin/pip" install 'Pillow==11.3.0'
+          "$RUNNER_TEMP/rf-title-venv/bin/python" -m py_compile patches/audit_fitting_title_match.py
+          "$RUNNER_TEMP/rf-title-venv/bin/python" patches/audit_fitting_title_match.py "$RUNNER_TEMP/rf-calibration/reference" "$RUNNER_TEMP/rf-calibration/failed" "$RUNNER_TEMP/rf-calibration/report"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fitting-title-calibration
+          path: ${{ runner.temp }}/rf-calibration/report/
+          if-no-files-found: warn
+          retention-days: 7
