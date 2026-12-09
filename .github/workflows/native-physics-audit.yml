@@ -178,6 +178,11 @@ jobs:
           follow.update({0x347eb98:0x2b8,0x347ee50:0x240,0x347f560:0x200,
                          0x348144c:0x380,0x33f1700:0x180,0x33f1bc8:0x200,
                          0x347dd88:0x100,0x2d0e424:0x50,0x349b4b4:0x170})
+          # Follow model reset and per-node reset reached by 0x347ee50,
+          # plus the motion-frame remapping call. The entry seed arithmetic
+          # is already shared with the regular transition Rust module.
+          follow.update({0x32b6aa8:0x240,0x33207f0:0x100,0x34804d4:0x218,
+                         0x349b5d0:0x300,0x33f1700:0x2a4})
           follow_rows={hex(start):asm(start,size) for start,size in follow.items()}
           def read_data(va,n):
               for i in range(ct):
