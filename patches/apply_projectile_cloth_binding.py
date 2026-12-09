@@ -462,8 +462,19 @@ mod projectile_cloth_binding_tests{
    let b:[f32;3]=serde_json::from_value(s["field40"].clone()).ok()?;
    Some((std::array::from_fn(|k|a[k]+offset[k]),std::array::from_fn(|k|b[k]+offset[k])))
   };
+  let mid=src["mid_frames"].as_u64().unwrap() as usize;
+  assert_eq!(mid,2,"original shop source clock");
+  // Exercise the existing preview interpolation convention: source rows
+  // are 30 Hz, solver ticks 60 Hz. Do not advance an entire row each tick.
+  let pose=|tick:usize|->[[f32;3];4]{
+   let i=(tick/mid).min(track.len()-1);
+   let j=(i+1).min(track.len()-1);
+   let alpha=(tick%mid) as f32/mid as f32;
+   std::array::from_fn(|n|std::array::from_fn(|k|track[i][n][k]+(track[j][n][k]-track[i][n][k])*alpha))
+  };
+  assert_eq!(pose(0),track[0]);assert_eq!(pose(mid),track[1]);
   let rigid=|tick:usize|{
-   let a=track[tick.min(track.len()-1)];let b=track[tick.saturating_sub(1).min(track.len()-1)];
+   let a=pose(tick);let b=pose(tick.saturating_sub(1));
    std::array::from_fn(|i|(a[i],b[i]))
   };
   let nodes:Vec<_>=model.nodes.iter().map(|n|{
