@@ -112,7 +112,7 @@ def audit(native, methods):
         "native_addresses": sum(value == name for value in addresses.values()),
         "adjacent_references": sum(row["literal"] == name for row in refs),
     } for name in LITERALS}
-    owners = {"GAIOKEPOMOD": "0x30", "EFPINIIBPLJ": "0xb8"}
+    owners = {"GAIOKEPOMOD": "0x30", "EFPINIIBPLJ": "0xb8", "CCBAMLLHLPK": "0x10"}
     slot_writes = {owner: [] for owner in owners}
     for i, address in enumerate(starts[:-1]):
         classes = {row["class"] for row in index[address]} & owners.keys()
@@ -133,7 +133,24 @@ def audit(native, methods):
                     slot_writes[owner].append({"method": hex(address), "metadata": index[address],
                         "instruction": line, "entry": assembly[:10],
                         "context": assembly[max(0, pos-8):pos+5]})
-    return {"literal_inventory": counts, "literal_references": refs, "slot_write_candidates": slot_writes}
+    parser_owner = "CCNNJHEEPDK"
+    parser_methods = []
+    for i, address in enumerate(starts[:-1]):
+        if not any(row["class"] == parser_owner for row in index[address]):
+            continue
+        size = min(starts[i+1]-address, 16384) & ~3
+        if size < 4:
+            continue
+        try:
+            region = native.region(address, "item inheritance method", size)
+        except ValueError:
+            continue
+        region["metadata"] = index[address]
+        for call in region["calls"]:
+            call["metadata"] = index.get(int(call["target"], 16), [])
+        parser_methods.append(region)
+    return {"literal_inventory": counts, "literal_references": refs,
+            "slot_write_candidates": slot_writes, "inheritance_methods": parser_methods}
 
 
 def main():
@@ -159,8 +176,29 @@ def main():
         unique = {row["method"]: row for row in rows}
         if unique:
             notice("Fitting literal callers " + name, list(unique.values())[:3])
+    parser = next((row for row in report["inheritance_methods"]
+                   if row["address"] == "0x357bfb8"), None)
+    if parser:
+        core = [line for line in parser["assembly"]
+                if 0x357c2d4 <= int(line.split(":", 1)[0], 16) <= 0x357c448]
+        notice("Fitting CopyParentType parser field flow", {
+            "entry": parser["assembly"][:18], "instructions": core,
+            "calls": [call for call in parser["calls"]
+                      if 0x357c2d4 <= int(call["pc"], 16) <= 0x357c448],
+        })
+    consumers = []
+    for row in report["inheritance_methods"]:
+        if row["address"] == "0x357bfb8":
+            continue
+        typed_calls = [call for call in row["calls"] if call["metadata"]]
+        consumers.append({"address": row["address"], "metadata": row["metadata"],
+                          "calls": typed_calls[:6]})
+    notice("Fitting inheritance class methods", consumers[:7])
     for owner, rows in report["slot_write_candidates"].items():
-        ordered = sorted(rows, key=lambda row: row["method"] == "0x3169dc4")
+        ordered = sorted(rows, key=lambda row: (
+            any(".ctor(" in item["signature"] for item in row["metadata"]),
+            row["method"] == "0x3169dc4",
+        ))
         notice("Fitting input field candidates " + owner, {"total": len(rows), "rows": ordered[:3]})
 
 
