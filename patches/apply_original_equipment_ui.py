@@ -4843,15 +4843,6 @@ preview_source=replace(preview_source,'RenderLayers::layer(1),PreviewMesh));',
 preview_source=replace(preview_source,'mut q:Query<(&Mesh2d,&mut Transform),With<PreviewMesh>>',
  'mut q:Query<(&Mesh2d,&mut Transform,&mut Visibility),With<PreviewMesh>>')
 preview_source=replace(preview_source,'/// A selected shop item is a temporary fitting; it never mutates the saved profile.',r'''
-fn reset_preview_playback(preview:&mut Preview){
- preview.elapsed=0.;
- preview.try_attack=false;
- preview.trial_cursor=None;
- preview.intro_elapsed=None;
- preview.weapon_flex=Default::default();
- preview.visual=Default::default();
- preview.shop_visual=Default::default();
-}
 fn hide_preview_mesh(q:&mut Query<(&Mesh2d,&mut Transform,&mut Visibility),With<PreviewMesh>>){
  for (_,_,mut visible) in q{
   visible.set_if_neq(Visibility::Hidden);
@@ -4859,18 +4850,22 @@ fn hide_preview_mesh(q:&mut Query<(&Mesh2d,&mut Transform,&mut Visibility),With<
 }
 /// A selected shop item is a temporary fitting; it never mutates the saved profile.''')
 preview_source=replace(preview_source,
- ' if !active{preview.fitting=None;preview.weapon_flex=Default::default();preview.intro_elapsed=None;preview.last_pose=None;preview.transition=None;preview.elapsed=0.;preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();return;}\n let Some(lib)=lib else{return};',r'''
- let Some(lib)=lib.filter(|_|active)else{
-  reset_preview_playback(&mut preview);
-  preview.fitting=None;
+ ' if !active{preview.fitting=None;preview.weapon_flex=Default::default();preview.intro_elapsed=None;preview.last_pose=None;preview.transition=None;preview.elapsed=0.;preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();return;}',r'''
+ // A visible viewport still needs its camera to clear the old image while loading.
+ let active=active&&lib.is_some();
+ if !active{preview.fitting=None;
+  preview.weapon_flex=Default::default();
+  preview.intro_elapsed=None;
   preview.last_pose=None;
   preview.transition=None;
+  preview.elapsed=0.;
+  preview.try_attack=false;
+  preview.trial_cursor=None;
+  preview.visual=Default::default();
+  preview.shop_visual=Default::default();
   hide_preview_mesh(&mut q);
   return;
- };''')
-preview_source=replace(preview_source,
- ' preview.elapsed=0.;preview.try_attack=false;preview.visual=Default::default();preview.shop_visual=Default::default();preview.fitting=fitting(&lib,selected);preview.intro_elapsed=preview.fitting.as_ref().and_then(|f|f.intro).map(|_|0.);preview.trial_cursor=None;preview.weapon_flex=Default::default();}}',
- ' reset_preview_playback(&mut preview);\n preview.fitting=fitting(&lib,selected);\n preview.intro_elapsed=preview.fitting.as_ref().and_then(|f|f.intro).map(|_|0.);\n }}')
+ }''')
 preview_source=replace(preview_source,' let Some(fit)=preview.fitting.as_ref()else{return};',
  ' let Some(fit)=preview.fitting.as_ref()else{hide_preview_mesh(&mut q);return;};')
 preview_source=replace(preview_source,r''' let mut frame=if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};sample_window(clip,elapsed+pose_offset,shop_trial_window(fit,clip),false)}
