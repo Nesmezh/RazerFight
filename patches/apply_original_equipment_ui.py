@@ -2143,7 +2143,10 @@ def import_shop_entries():
             "configuration_constructor_window":(0x35432cc,0x400),
             "configuration_assignment":(0x3399ed0,0x140),
             "cached_pivot_initializer":(0x32b8718,0xc8),
-            "special_pivot_lookup":(0x32b63b4,0x80),
+            "special_pivot_lookup":(0x32b6354,0xb4),
+            "configuration_item_dispatch":(0x3397218,0x400),
+            "configuration_finalize":(0x316ffa8,0x240),
+            "child_post_model_config":(0x33a17a8,0x180),
             "loader_finalize_calls":(0x31ff138,0x38),
             "model_recenter":(0x32b84a8,0x1dc),
             "read_target_then_initialize":(0x33a4018,0x28),
@@ -2156,6 +2159,14 @@ def import_shop_entries():
             birth_path_words[label]={"va":hex(addr),"sha256":sha(raw),
                 "words":[f"{word:08x}" for word in struct.unpack("<"+"I"*(size//4),raw)]}
         print("RF_BEAST_BIRTH_PATH_WORDS",json.dumps(birth_path_words,separators=(",",":")))
+        # Audit 32: the named lookup runs BEFORE consulting the cached
+        # pointer. A non-null result replaces it; only a null result can
+        # retain the old cache or select index zero.
+        pivot_branch_words={0x32b8758:0x97fff6ff,0x32b875c:0xb40000c0,
+            0x32b876c:0xf8010c01,0x32b8780:0xf8410e69,
+            0x32b8784:0xb4000089,0x32b87b8:0x97ceaba6,0x32b87c8:0xf9000261}
+        for site,word in pivot_branch_words.items():
+            assert struct.unpack("<I",birth_native_read(site,4))[0]==word,hex(site)
         beast_preview_input["native_config_origin"]={
             "config_construct_site":0x33a11d0,"config_assign_site":0x3399f78,
             "model_reuse_dispatch_site":0x33a1280,"new_model_dispatch_site":0x33a129c,
@@ -2175,7 +2186,8 @@ def import_shop_entries():
                 "fallback_entry":0x32b8718,"named_lookup_site":0x32b8758,
                 "first_node_index":0,"first_node_get_site":0x32b87b8,
                 "fallback_store_site":0x32b87c8,
-                "xml_first_node_candidate":appended[0],"fallback_call_order_verified":False,
+                "xml_first_node_candidate":appended[0],"fallback_call_order_verified":True,
+                "named_lookup_entry":0x32b6354,"named_result_overwrites_cache":True,
                 "loader_finalization_calls":pivot_load_edges,"loader_selects_cached_pivot":True},
 
             "post_solver_copy_site":0x32b8400,"model_headers":model_headers,
@@ -4520,11 +4532,13 @@ pub(crate) fn beast_axes_select_native_pivot<'a>(
  if nodes.len()!=native_order.len()||
   native_order.iter().collect::<std::collections::BTreeSet<_>>().len()!=native_order.len()||
   !native_order.iter().all(|n|nodes.contains_key(n)){return None;}
+ // The named lookup precedes cache fallback. NPivot itself is the
+ // special lookup of the cached pointer, not a regular named node.
+ if configured_name!="NPivot"&&nodes.contains_key(configured_name){return Some(Some(configured_name));}
  if let Some(name)=cached{
   if !nodes.contains_key(name){return None;}
   return Some(Some(name));
  }
- if nodes.contains_key(configured_name){return Some(Some(configured_name));}
  Some(native_order.first().map(String::as_str))
 }
 // Audit 21: 0x347fe1c copies the movement vector, scales it by
@@ -5739,6 +5753,7 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   assert_eq!(beast_axes_select_native_pivot(&fields,&order,"NPivot",None),Some(Some("Ranged-Node1_1")));
   assert_eq!(beast_axes_select_native_pivot(&fields,&order,"NPivot",Some("BEAST_AXES-Node8")),Some(Some("BEAST_AXES-Node8")));
   assert_eq!(beast_axes_select_native_pivot(&fields,&order,"Ranged-Node2_1",None),Some(Some("Ranged-Node2_1")));
+  assert_eq!(beast_axes_select_native_pivot(&fields,&order,"Ranged-Node2_1",Some("BEAST_AXES-Node8")),Some(Some("Ranged-Node2_1")));
   assert!(beast_axes_select_native_pivot(&fields,&order[..11],"NPivot",None).is_none());
   let mut duplicate=order.clone();duplicate[0]=duplicate[1].clone();
   assert!(beast_axes_select_native_pivot(&fields,&duplicate,"NPivot",None).is_none());
@@ -5961,7 +5976,9 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_eq!(config["pivot_name_origin"]["fallback_entry"].as_u64(),Some(0x32b8718));
    assert_eq!(config["pivot_name_origin"]["first_node_index"].as_u64(),Some(0));
    assert_eq!(config["pivot_name_origin"]["xml_first_node_candidate"].as_str(),Some("Ranged-Node1_1"));
-   assert_eq!(config["pivot_name_origin"]["fallback_call_order_verified"].as_bool(),Some(false));
+   assert_eq!(config["pivot_name_origin"]["fallback_call_order_verified"].as_bool(),Some(true));
+   assert_eq!(config["pivot_name_origin"]["named_lookup_entry"].as_u64(),Some(0x32b6354));
+   assert_eq!(config["pivot_name_origin"]["named_result_overwrites_cache"].as_bool(),Some(true));
    assert_eq!(config["pivot_name_origin"]["loader_selects_cached_pivot"].as_bool(),Some(true));
    let calls=config["pivot_name_origin"]["loader_finalization_calls"].as_array().unwrap();
    assert_eq!(calls[0],serde_json::json!([0x31ff138,0x32b8718]));
