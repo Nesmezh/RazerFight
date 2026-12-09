@@ -4114,17 +4114,20 @@ fn shop_beast_axes_world_seeds(local:&[([f32;3],[f32;3])],delta38:[f32;3],delta4
 // 0x33a2f08 copies the move's 0x33ee1cc vector, tests its L1
 // distance from zero at 0x2fa71b8, and scales X by the signed argument
 // only after the comparison. 0x347cda0 resets field40 before adding
-// that vector to field38 for every general node. Keep the epsilon
-// explicit until the source constant and effective move vector are read.
+// that vector to field38 for every general node. APK audit #4 read
+// literal at VA 0xc66e30: little-endian ff e6 db 2e. The effective
+// move vector and runtime birth transform still require source evidence.
 #[allow(dead_code)]
-fn shop_beast_axes_enqueue_shift(local:&[([f32;3],[f32;3])],move_vector:[f32;3],direction:i32,epsilon:f32)->Option<Vec<([f32;3],[f32;3])>>{
- if local.len()!=8||!epsilon.is_finite()||epsilon<0.||
+const SHOP_BEAST_AXES_ENQUEUE_EPSILON:f32=f32::from_bits(0x2edbe6ff);
+#[allow(dead_code)]
+fn shop_beast_axes_enqueue_shift(local:&[([f32;3],[f32;3])],move_vector:[f32;3],direction:i32)->Option<Vec<([f32;3],[f32;3])>>{
+ if local.len()!=8||
     !move_vector.iter().all(|v|v.is_finite())||
     !local.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())){return None;}
  let magnitude=(move_vector[0].abs()+move_vector[1].abs())+move_vector[2].abs();
  if !magnitude.is_finite(){return None;}
  let mut result=local.to_vec();
- if magnitude<=epsilon{return Some(result);}
+ if magnitude<=SHOP_BEAST_AXES_ENQUEUE_EPSILON{return Some(result);}
  let shift=[move_vector[0]*direction as f32,move_vector[1],move_vector[2]];
  if !shift.iter().all(|v|v.is_finite()){return None;}
  for node in &mut result{
@@ -5157,13 +5160,25 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
  }
  #[test]fn beast_axes_enqueue_and_animation_alignment_remain_separate(){
   let local=vec![([1.,2.,3.],[9.,8.,7.]);8];
-  // Fixture epsilon, not a claim about the native literal.
-  let shifted=shop_beast_axes_enqueue_shift(&local,[4.,5.,6.],-1,0.01).unwrap();
+  let epsilon=SHOP_BEAST_AXES_ENQUEUE_EPSILON;
+  assert_eq!(epsilon.to_bits(),0x2edbe6ff);
+  let below=f32::from_bits(epsilon.to_bits()-1);
+  let above=f32::from_bits(epsilon.to_bits()+1);
+  let shifted=shop_beast_axes_enqueue_shift(&local,[4.,5.,6.],-1).unwrap();
   assert_eq!(shifted,vec![([-3.,7.,9.],[1.,2.,3.]);8]);
-  assert_eq!(shop_beast_axes_enqueue_shift(&local,[0.001,0.,0.],-1,0.01).unwrap(),local);
-  assert_eq!(shop_beast_axes_enqueue_shift(&local,[0.01,0.,0.],1,0.01).unwrap(),local);
-  assert!(shop_beast_axes_enqueue_shift(&local,[f32::NAN,0.,0.],1,0.01).is_none());
-  assert!(shop_beast_axes_enqueue_shift(&local[..7],[1.,0.,0.],1,0.01).is_none());
+  for x in [0.,below,epsilon,-epsilon]{
+   assert_eq!(shop_beast_axes_enqueue_shift(&local,[x,0.,0.],-1).unwrap(),local);
+  }
+  // At tiny nonzero shifts the position may round back to its original
+  // value, but field40 reset must distinguish the taken branch.
+  for x in [above,-above]{
+   let moved=shop_beast_axes_enqueue_shift(&local,[x,0.,0.],1).unwrap();
+   assert!(moved.iter().all(|n|n.1==[1.,2.,3.]));
+  }
+  assert_eq!(shop_beast_axes_enqueue_shift(&local,[epsilon*0.5,-epsilon*0.5,0.],1).unwrap(),local);
+  assert!(shop_beast_axes_enqueue_shift(&local,[epsilon*0.5,-epsilon*0.5,epsilon*0.5],1).unwrap().iter().all(|n|n.1==[1.,2.,3.]));
+  assert!(shop_beast_axes_enqueue_shift(&local,[f32::NAN,0.,0.],1).is_none());
+  assert!(shop_beast_axes_enqueue_shift(&local[..7],[1.,0.,0.],1).is_none());
   let mut frames=vec![vec![Vec3::new(1.,2.,3.);4];5];
   let difference=shop_beast_axes_animation_alignment(&mut frames,Vec3::new(11.,22.,33.),true).unwrap();
   assert_eq!(difference,Vec3::new(11.,22.,33.));
