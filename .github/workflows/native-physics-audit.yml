@@ -168,6 +168,9 @@ jobs:
           # initialization to distinguish a zero default from an override.
           follow.update({0x33f2000:0x120,0x33f09a0:0x180,0x1b8e578:0x94,
                          0x2fa66b4:0x50,0x1b8e60c:0x100,0x1b75a78:0x30})
+          # Audit 7 locates the actual loader call. Trace its branch
+          # from the function entry, including every assignment to s8-s13.
+          follow.update({0x33469f0:0x408})
           follow_rows={hex(start):asm(start,size) for start,size in follow.items()}
           def read_data(va,n):
               for i in range(ct):
@@ -285,9 +288,30 @@ jobs:
                       xml_candidates.setdefault(k,[])
                       if len(xml_candidates[k])<4:xml_candidates[k].append({"tag":elem.tag,"value":value})
           print("RF_BEAST_XML_VECTOR_KEYS",json.dumps(xml_candidates))
+          # Direct-child XML inventory for identifying loader object types.
+          # Include examples with and without explicit source vectors.
+          move_child_tags={}
+          for elem in root.iter("Move"):
+              for child in elem:
+                  if child.tag not in move_child_tags:move_child_tags[child.tag]={"count":0,"examples":[]}
+                  row=move_child_tags[child.tag];row["count"]+=1
+                  if len(row["examples"])<3:
+                      row["examples"].append({"move":elem.get("Name"),"attributes":dict(child.attrib)})
+          print("RF_BEAST_MOVE_CHILD_TAGS",json.dumps(move_child_tags))
+          # Resolve the virtual-dispatch input origins by printing all
+          # direct incoming calls to the loader range from outside itself.
+          loader_sites=[]
+          for o,v,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if word>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(word,pc)
+                  if not 0x33469f0<=t[0]<0x3346df8 or 0x33469f0<=pc<0x3346df8:continue
+                  row={"target":hex(t[0]),"site":hex(pc),"op":t[1],"assembly":asm(pc-0x40,0x60)}
+                  loader_sites.append(row)
+                  print("RF_BEAST_MOVE_VECTOR_LOADER_CALL",json.dumps(row))
           for addr,lines in follow_rows.items():
               print("RF_BEAST_BIRTH_FOLLOW",addr,json.dumps(lines))
-          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"follow_regions":follow_rows,"enqueue_epsilon":epsilon,"enqueue_epsilon_bits":eps_bytes.hex(),"enqueue_templates":template_rows,"enqueue_getter_callers":getter_callers,"vector_sites":vector_sites,"vector_move_contexts":vector_contexts,"move_d0_references":move_field_refs,"setter_sites":setter_sites,"vector_static_candidates":static_candidates,"xml_vector_keys":xml_candidates,"runtime_birth_transform_verified":False}
+          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"follow_regions":follow_rows,"enqueue_epsilon":epsilon,"enqueue_epsilon_bits":eps_bytes.hex(),"enqueue_templates":template_rows,"enqueue_getter_callers":getter_callers,"vector_sites":vector_sites,"vector_move_contexts":vector_contexts,"move_d0_references":move_field_refs,"setter_sites":setter_sites,"vector_static_candidates":static_candidates,"xml_vector_keys":xml_candidates,"move_child_tags":move_child_tags,"move_vector_loader_sites":loader_sites,"runtime_birth_transform_verified":False}
           (out/"beast_axes_birth_shift.json").write_text(json.dumps(birth,indent=2))
           print("RF_BEAST_BIRTH_XML",json.dumps(source_rows))
           print("RF_BEAST_SHIFT_REGION",json.dumps(shift))
