@@ -5,6 +5,11 @@ on:
     paths:
       - '.github/workflows/original-fitting-runtime.yml'
   workflow_dispatch:
+    inputs:
+      probe_arm64:
+        description: Repeat optional ARM64 host capability probe
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -98,6 +103,15 @@ jobs:
           PY
             echo "RF_INSTALL_APK=$RF_DIR/install-test.apk" >> "$GITHUB_ENV"
           fi
+      - name: Prepare read-only native memory observer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RF_DIR/frida-env"
+          "$RF_DIR/frida-env/bin/pip" install 'frida==17.5.1'
+          curl --fail --location --retry 3 'https://github.com/frida/frida/releases/download/17.5.1/frida-server-17.5.1-android-x86_64.xz' -o "$RF_DIR/frida-server.xz"
+          echo "19a89ad75c341abffb089b9f68e2cc0c340b22d20503f5a0f9c1737f580344df  $RF_DIR/frida-server.xz" | sha256sum -c -
+          xz -dc "$RF_DIR/frida-server.xz" > "$RF_DIR/frida-server"
       - name: Boot emulator and verify original process
         shell: bash
         run: |
@@ -256,7 +270,34 @@ jobs:
             echo "Original UI recovery not confirmed without Frida" | tee "$report/ui-result.txt"
             exit 1
           fi
-          echo "No node snapshot is produced by this UI-only test." >> "$report/result.txt"
+          # Only scan after confirmed UI recovery, without emulated realm or hooks.
+          "$adb" push "$RF_DIR/frida-server" /data/local/tmp/rf-frida-server
+          "$adb" shell chmod 700 /data/local/tmp/rf-frida-server
+          "$adb" shell 'nohup /data/local/tmp/rf-frida-server -l 127.0.0.1:27042 >/data/local/tmp/rf-frida.log 2>&1 </dev/null &'
+          "$adb" forward tcp:27042 tcp:27042
+          sleep 3
+          export RF_GAME_PID="$pid"
+          timeout 150 "$RF_DIR/frida-env/bin/python" - <<'PY'
+          import json, os
+          from pathlib import Path
+          import frida
+
+          report = Path(os.environ["RF_DIR"])/"report"
+          pid = int(os.environ["RF_GAME_PID"])
+          device = frida.get_device_manager().add_remote_device("127.0.0.1:27042")
+          session = device.attach(pid, realm="native")
+          try:
+              source = Path("patches/fitting_runtime_layout.cjs").read_text()
+              script = session.create_script(source)
+              script.load()
+              result = script.exports_sync.discover()
+              (report/"fitting-list-candidates.json").write_text(json.dumps(result, indent=2))
+              print(json.dumps({k:v for k,v in result.items() if k != "candidates"}))
+              print("Observed structural candidates:", len(result["candidates"]))
+          finally:
+              session.detach()
+          PY
+          echo "Discovery only: no certified fitting_snapshot.json produced." >> "$report/result.txt"
       - name: Upload diagnostics (not a fitting snapshot)
         if: always()
         uses: actions/upload-artifact@v4
@@ -266,6 +307,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   native-arm64-capability:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe_arm64
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:
