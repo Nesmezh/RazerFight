@@ -300,6 +300,61 @@ jobs:
           print("RF_BEAST_CREATE_PLAYER_ACTION_SLOTS",json.dumps(action_slots))
           (out/"beast_axes_create_player_action_slots.json").write_text(json.dumps(action_slots,indent=2))
 
+          # Audit 16 proves the parser and descriptor list, not the executor.
+          # Inspect the following method windows and all exact action/descriptor
+          # type references. Neighboring windows are candidates, not method IDs.
+          executor_windows={0x357c474:0x1000,0x3222888:0xc00,0x30bbcf4:0x3c0}
+          executor_regions={hex(a):asm(a,n) for a,n in executor_windows.items()}
+          for a,rows in executor_regions.items():
+              print("RF_BEAST_EXECUTOR_WINDOW",a,json.dumps(rows))
+          action_type_slots={}
+          for slot in (0x40d3bd0,0x40e5558):
+              ptr=struct.unpack("<Q",read_data(slot,8))[0]
+              token=struct.unpack("<Q",read_data(ptr,8))[0]
+              for cell in data_hits(token):
+                  for alias in data_hits(cell):
+                      action_type_slots[alias]={"origin":hex(slot),"token":hex(token)}
+          assert 0x40d3bd0 in action_type_slots and 0x40e5558 in action_type_slots
+          type_pages={a&~0xfff for a in action_type_slots}
+          executor_refs=[]
+          for o,v,fs in segments:
+              words=memoryview(elf)[o:o+fs-fs%4]
+              for i,(word,) in enumerate(struct.iter_unpack("<I",words)):
+                  if word&0x9f000000!=0x90000000:continue
+                  pc=v+4*i
+                  imm=((word>>5)&0x7ffff)<<2|((word>>29)&3)
+                  if imm&0x100000:imm-=0x200000
+                  page=(pc&~0xfff)+(imm<<12)
+                  if page not in type_pages:continue
+                  reg=word&31
+                  for d in range(1,7):
+                      if 4*(i+d+1)>len(words):break
+                      w=struct.unpack_from("<I",words,4*(i+d))[0]
+                      if w&0xffc00000!=0xf9400000 or ((w>>5)&31)!=reg:continue
+                      slot=page+((w>>10)&0xfff)*8
+                      if slot not in action_type_slots:continue
+                      row={"slot":hex(slot),"type":action_type_slots[slot],
+                           "adrp":hex(pc),"load":hex(pc+4*d),"adjacent":d==1,
+                           "assembly":asm(pc-0x30,0x100)}
+                      executor_refs.append(row)
+                      print("RF_BEAST_EXECUTOR_TYPE_REF",json.dumps(row))
+          # Preserve incoming direct branch sites to the observed neighboring
+          # method starts separately from virtual dispatch candidates.
+          executor_callers=[]
+          for o,v,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if word>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(word,pc)
+                  if t[0] not in (0x357c478,0x3222888):continue
+                  row={"target":hex(t[0]),"site":hex(pc),"op":t[1],"assembly":asm(pc-0x40,0x100)}
+                  executor_callers.append(row)
+                  print("RF_BEAST_EXECUTOR_CALLER",json.dumps(row))
+          (out/"beast_axes_create_player_executor.json").write_text(json.dumps({
+              "native_sha256":identity["native_sha256"],"type_slots":{hex(k):v for k,v in action_type_slots.items()},
+              "references":executor_refs,"neighbor_windows":executor_regions,"direct_callers":executor_callers,
+              "executor_verified":False,"world_birth_verified":False},indent=2))
+
+
           (out/"beast_axes_create_player_source.json").write_text(json.dumps({"slots":{hex(k):v for k,v in spawn_slots.items()},"references":spawn_xrefs},indent=2))
 
           # Include named template definitions stored as tags or in ZML
