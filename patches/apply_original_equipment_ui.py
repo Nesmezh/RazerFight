@@ -1727,7 +1727,9 @@ def import_shop_entries():
                         "source_clip_sha256":child_tracks[track]["sha256"],"birth":birth,"mid_frames":2,
                         "rig_track_xyz":[[list(p) for p in pose] for pose in raw[start-1:last]],
                         "parent_root_x":[root_x[min(first-1+birth+i,len(root_x)-1)] for i in range(last-start+1)],
-                        "source_first":start,"source_end":last})
+                        "source_first":start,"source_end":last,
+                        "source_align":dict(a.attrib),"source_pivot":dict(p.attrib),"source_position":dict(q.attrib),
+                        "source_create_frame":int(action.attrib["Frame"])})
                 children.append({"model":"CopyParentRanged","birth":birth,"points":points,"source_move":m.get("Name"),"source_clip":track,
                     "stages":[{"move":m.get("Name"),"clip":track,"first":start,"end":last}],"flight_start":None,"visuals":[]})
                 continue
@@ -4114,6 +4116,15 @@ fn shop_beast_axes_mesh_frame(rigid:&[[f32;3];4],local:&[[f32;3]])->Option<Frame
  let points=rigid.iter().chain(local.iter()).map(|p|[p[0],p[1]]).collect();
  Some(Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points})
 }
+// Host-only seam: exercise the exact production mesh adapter with solved
+// slots, without publishing an unverified runtime alias.
+#[cfg(test)]
+pub(crate) fn beast_axes_probe_vertices(rigid:&[[f32;3];4],local:&[[f32;3]])->Option<Vec<[f32;3]>>{
+ let frame=shop_beast_axes_mesh_frame(rigid,local)?;
+ let mut verts=Vec::new();
+ shop_child_models().get("ShopRangedBeastAxesDeformable")?.append(&frame,&mut verts);
+ Some(verts)
+}
 fn shop_child_geometry(spec:&ShopEntrySpec,elapsed:f32,fps:f32,fit:&Transform,verts:&mut Vec<[f32;3]>){
  for child in &spec.children{
   if shop_child_time(child,elapsed,fps)>=shop_child_visible_frames(child,fit) as f32{continue;}
@@ -5164,6 +5175,10 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   assert!(raw.iter().flatten().flatten().chain(root.iter()).all(|v|v.is_finite()));
   assert_eq!(src["source_move"].as_str(),Some("ShopRangedLightWeapon"));
   assert_eq!(src["mid_frames"].as_u64(),Some(2));
+  assert_eq!(src["source_align"],serde_json::json!({"Axis":"X|Z"}));
+  assert_eq!(src["source_pivot"],serde_json::json!({"Object":"Animation"}));
+  assert_eq!(src["source_position"],serde_json::json!({"Player":"Parent","Object":"Animation"}));
+  assert_eq!(src["source_create_frame"].as_u64(),Some(6));
  }
  #[test]fn ranged_peaceful_uses_selected_model_and_original_child_track(){
   let items:BTreeMap<String,equipment::Item>=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();

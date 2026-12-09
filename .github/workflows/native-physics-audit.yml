@@ -142,7 +142,17 @@ jobs:
                   for move in doc.iter("Move"):
                       if move.get("Name") not in wanted:continue
                       source_rows.append({"file":name,"sha256":sha(data),"name":move.get("Name"),"align":[ET.tostring(x,encoding="unicode") for x in move.findall("Align")],"creates":[ET.tostring(x,encoding="unicode") for x in move.findall("./Actions/CreatePlayer")],"attributes":dict(move.attrib)})
-          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"runtime_birth_transform_verified":False}
+          # Audit 2: 0x347dac0 stores Position-Pivot at actor+0xf0,
+          # 0x347db74 updates the animation controller, then empty
+          # ShiftModelNode skips the optional general-node additions.
+          # Inspect the common animation offset and physical reset path.
+          follow={0x349b4b4:0x100,0x347e6e4:0x100,0x347df6c:0x180,0x347f090:0x180,
+                  0x34806ec:0x1c0,0x32b5fb8-0x60:0xc0,0x32b7ea8-0x60:0xc0,
+                  0x32b88dc-0x60:0xc0,0x347ce5c-0x60:0xc0,0x32b8400-0x60:0xc0}
+          follow_rows={hex(start):asm(start,size) for start,size in follow.items()}
+          for addr,lines in follow_rows.items():
+              print("RF_BEAST_BIRTH_FOLLOW",addr,json.dumps(lines))
+          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"follow_regions":follow_rows,"runtime_birth_transform_verified":False}
           (out/"beast_axes_birth_shift.json").write_text(json.dumps(birth,indent=2))
           print("RF_BEAST_BIRTH_XML",json.dumps(source_rows))
           print("RF_BEAST_SHIFT_REGION",json.dumps(shift))

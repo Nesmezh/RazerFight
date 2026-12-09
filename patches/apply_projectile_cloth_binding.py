@@ -354,6 +354,14 @@ mod projectile_cloth_binding_tests{
     for k in 0..3{assert!((point[k]-off.body.current[slot][k]).abs()<0.001);}
    }
   }
+  // Test the full source mesh rather than just the eight cloth triangles.
+  // Rigid and local samples here share the existing XML-space fixture;
+  // this does not assert native shop birth coordinates or Y conversion.
+  let preview:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).unwrap();
+  let rest:Vec<[f32;3]>=serde_json::from_value(preview["rest_xyz"].clone()).unwrap();
+  let rigid_rest:[[f32;3];4]=rest[..4].try_into().unwrap();
+  assert_eq!(rest.len(),14);
+  let mut final_mesh=None;
   for fps in [30usize,60,120]{
    let mut sim=make(false);
    let mut tick=0usize;
@@ -370,12 +378,24 @@ mod projectile_cloth_binding_tests{
     let before=sim.body.clone();
     let alpha=(frame*60%fps) as f32/fps as f32;
     assert_eq!(sim.figure_positions(graph,alpha).unwrap().len(),8);
+    let shift=if tick==0{0.}else{(tick-1) as f32+alpha};
+    let rigid=rigid_rest.map(|p|[p[0]+shift,p[1],p[2]]);
+    let local:Vec<[f32;3]>=sim.body.previous.iter().zip(&sim.body.current)
+     .map(|(a,b)|std::array::from_fn(|k|a[k]+(b[k]-a[k])*alpha)).collect();
+    let verts=crate::menu_preview::beast_axes_probe_vertices(&rigid,&local).unwrap();
+    assert_eq!(verts.len(),214*3,"full mesh vertex count at {fps} FPS frame {frame}");
+    assert!(verts.iter().flatten().all(|v|v.is_finite()));
     assert_eq!(sim.body,before,"render sampling must not advance solver");
    }
    assert_eq!(tick,60);
    assert_eq!(sim.body,off.body,"render FPS changed fixed-tick result");
    assert_eq!(sim.figure_positions(graph,1.).unwrap(),reference);
    assert_ne!(initial,reference);
+   let rigid=rigid_rest.map(|p|[p[0]+60.,p[1],p[2]]);
+   let verts=crate::menu_preview::beast_axes_probe_vertices(&rigid,&sim.body.current).unwrap();
+   assert_eq!(verts.len(),214*3);
+   if let Some(expected)=&final_mesh{assert_eq!(&verts,expected,"full mesh changed with render FPS");}
+   else{final_mesh=Some(verts);}
   }
  }
  #[test]fn real_shot_owns_source_graph_without_inventing_native_pose(){
