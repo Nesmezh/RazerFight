@@ -90,9 +90,9 @@ pub(crate) fn spec(name:&str,clip:&str)->Option<Spec>{
 }
 /// For nonnegative MidFrames, ARM64 CSINC/ASR computes floor((mid+1)/2).
 /// Seed0 = current - delta*factor; seed1 = current + delta*factor.
-pub(crate) fn entry_seeds(current:&Pose,previous:&Pose,mid:u32)->Option<(Pose,Pose)>{
+pub(crate) fn entry_seeds<const C:usize>(current:&[Vec3;C],previous:&[Vec3;C],mid:u32)->Option<([Vec3;C],[Vec3;C])>{
  let factor=(mid.checked_add(1)?/2) as f32;
- let delta:Pose=std::array::from_fn(|i|(current[i]-previous[i])*factor);
+ let delta:[Vec3;C]=std::array::from_fn(|i|(current[i]-previous[i])*factor);
  Some((std::array::from_fn(|i|current[i]-delta[i]),std::array::from_fn(|i|current[i]+delta[i])))
 }
 #[derive(Clone,Debug)]
