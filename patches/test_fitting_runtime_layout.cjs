@@ -91,3 +91,11 @@ test("pagemap includes present pages only and coalesces adjacent pages",()=>{
   assert.deepEqual(presentPageRuns(buffer,0x1000n,4096),
     [{base:"0x2000",size:8192},{base:"0x5000",size:4096}]);
 });
+
+test("class names stop at the first NUL instead of decoding adjacent metadata", () => {
+  const {boundedAsciiName}=require("./fitting_runtime_layout.cjs");
+  const bytes=Buffer.from("ILLIPBFOIJK\0PJJOHIPIIKI\0");
+  assert.equal(boundedAsciiName(i=>bytes[i]),"ILLIPBFOIJK");
+  assert.equal(boundedAsciiName(i=>255),null);
+  assert.equal(boundedAsciiName(i=>65,4),null);
+});

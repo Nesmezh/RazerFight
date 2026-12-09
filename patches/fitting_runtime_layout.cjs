@@ -138,12 +138,25 @@ function presentRanges(ranges) {
   return result;
 }
 
+// IL2CPP class names are NUL-terminated ASCII. A fixed-size CString read
+// is not a valid equality check: Frida may decode NUL as a replacement char.
+function boundedAsciiName(readByte, limit=128) {
+  let out="";
+  for(let i=0;i<limit;i++){
+    const b=readByte(i);
+    if(b===0)return out.length?out:null;
+    if(!Number.isInteger(b)||b<32||b>126)return null;
+    out+=String.fromCharCode(b);
+  }
+  return null;
+}
+
 // Follow actual managed string references instead of guessing the list address.
 function inspectNamedAnchor(ranges, anchor) {
   const pattern=Array.from(anchor,c=>c.charCodeAt(0).toString(16).padStart(2,"0")+" 00").join(" ");
-  const read=fridaReadAdapter(), strings=[], nodes=[], assumed=[], offsets=new Set();
+  const read=fridaReadAdapter(), strings=[], nodes=[], assumed=[], referenceClasses=[], offsets=new Set();
   const hex=v=>"0x"+v.toString(16);
-  const knownStrings=new Set(), knownNodes=new Set();
+  const knownStrings=new Set(), knownNodes=new Set(), classRefs=new Set();
   let failed=0,rawHits=0,referenceHits=0;
   function klassName(obj) {
     try {
@@ -151,7 +164,7 @@ function inspectNamedAnchor(ranges, anchor) {
       if(k===0n || k%8n!==0n)return null;
       const name=read.pointer(k+0x10n);
       if(name===0n)return null;
-      return ptr(hex(name)).readCString(128).split("\0")[0];
+      return boundedAsciiName(i=>ptr(hex(name+BigInt(i))).readU8());
     }catch(_){return null;}
   }
   function search(pattern,callback) {
@@ -197,6 +210,10 @@ function inspectNamedAnchor(ranges, anchor) {
         const key=hex(obj)+":"+hex(off);
         if(knownNodes.has(key))continue;
         const klass=klassName(obj);
+        if(klass && /^[A-Z]{11}$/.test(klass) && referenceClasses.length<96 && !classRefs.has(key)){
+          classRefs.add(key);
+          referenceClasses.push({address:hex(obj),klass,name_offset:hex(off),string:s.address});
+        }
         if(klass==="ILLIPBFOIJK"){
           try {
             const index=read.i32(obj+FITTING_LAYOUT.nodeIndex);
@@ -210,8 +227,68 @@ function inspectNamedAnchor(ranges, anchor) {
     });
   }
   return {anchor,raw_hits:rawHits,string_objects:strings,reference_hits:referenceHits,
-    typed_nodes:nodes,typed_name_offsets:[...offsets],assumed_offset_classes:assumed,
+    typed_nodes:nodes,typed_name_offsets:[...offsets],assumed_offset_classes:assumed,reference_classes:referenceClasses,
     failed_chunks:failed,truncated:strings.length>limited.length};
+}
+
+// Follow a verified typed node to its backing array, then to List._items.
+function anchoredListCandidates(ranges,evidence,expected) {
+  const read=fridaReadAdapter(),L=FITTING_LAYOUT,names=new Set(expected||[]);
+  const hex=v=>"0x"+v.toString(16);
+  const pattern=v=>Array.from({length:8},(_,i)=>Number((v>>BigInt(8*i))&255n).toString(16).padStart(2,"0")).join(" ");
+  let failed=0,scans=0,backrefs=0;
+  function* refs(v){
+    scans++;
+    for(const r of ranges){
+      for(let off=0;off<r.size;off+=2*1024*1024){
+        const n=Math.min(2*1024*1024,r.size-off);
+        let matches;
+        try{matches=Memory.scanSync(ptr(r.base).add(off),Math.min(n+7,r.size-off),pattern(v));}
+        catch(_){failed++;continue;}
+        for(const m of matches){
+          const h=BigInt(m.address.toString());
+          if(h%8n===0n&&h<BigInt(r.base)+BigInt(off+n))yield h;
+        }
+      }
+    }
+  }
+  const triedArrays=new Set(),triedLists=new Set(),matches=[];
+  for(const node of evidence.typed_nodes.slice(0,3)){
+    const address=BigInt(node.address),nameOffset=BigInt(node.name_offset);
+    const klass=read.pointer(address);
+    for(const hit of refs(address)){
+      backrefs++;
+      if(backrefs>256)return {matches,scans,backrefs,failed,truncated:true};
+      for(let i=0;i<69;i++){
+        const array=hit-L.arrayData-BigInt(i)*8n;
+        if(array<=0n||triedArrays.has(array))continue;
+        // Test actual array shape and class of endpoints before expensive backref scan.
+        try{
+          const capacity=read.u64(array+L.arrayLength);
+          if(capacity<69n||capacity>65536n)continue;
+          const first=read.pointer(array+L.arrayData);
+          const last=read.pointer(array+L.arrayData+68n*8n);
+          if(read.pointer(first)!==klass||read.pointer(last)!==klass)continue;
+        }catch(_){continue;}
+        triedArrays.add(array);
+        if(triedArrays.size>12)return {matches,scans,backrefs,failed,truncated:true};
+        for(const ref of refs(array)){
+          const list=ref-L.listItems;
+          if(list<=0n||triedLists.has(list))continue;
+          triedLists.add(list);
+          try{
+            const row=readFittingListCandidate(read,list,nameOffset);
+            const observed=new Set(row.rows.map(n=>n.name));
+            if(names.size===69&&observed.size===69&&[...observed].every(n=>names.has(n))){
+              matches.push({...row,observed_name_offset:hex(nameOffset),anchor_node:node.address});
+              return {matches,scans,backrefs,failed,truncated:false};
+            }
+          }catch(_){}
+        }
+      }
+    }
+  }
+  return {matches,scans,backrefs,failed,truncated:false};
 }
 
 function scanFittingLists(resident, expected) {
@@ -260,12 +337,16 @@ function scanFittingLists(resident, expected) {
     }
     coverage.push({base:r.base,size:r.size,scanned:done});
   }
-  let anchorEvidence=null,correctedAttempts=0;
+  let anchorEvidence=null,anchored=null,correctedAttempts=0;
   if(!exact && anchorHits>0){
     anchorEvidence=inspectNamedAnchor(ranges,anchor);
+    if(anchorEvidence.typed_nodes.length){
+      anchored=anchoredListCandidates(ranges,anchorEvidence,expected);
+      if(anchored.matches.length){candidates.push(...anchored.matches);exact=true;}
+    }
     // If the original typed node proves a different name field, retry only
     // addresses already observed with List.size == 69, without rescanning.
-    for(const offset of anchorEvidence.typed_name_offsets){
+    for(const offset of exact?[]:anchorEvidence.typed_name_offsets){
       if(BigInt(offset)===FITTING_LAYOUT.nodeName)continue;
       for(const list of seen){
         correctedAttempts++;
@@ -288,7 +369,7 @@ function scanFittingLists(resident, expected) {
     original_virtual_bytes:source.reduce((n,r)=>n+r.size,0),
     resident_bytes:source.reduce((n,r)=>n+r.rss,0),
     anchor_name:anchor,anchor_hits:anchorHits,exact_match_early_stop:exact,
-    anchor_evidence:anchorEvidence,corrected_attempts:correctedAttempts,rejection_reasons:rejections,
+    anchor_evidence:anchorEvidence,anchored_lookup:anchored&&{...anchored,matches:anchored.matches.length},corrected_attempts:correctedAttempts,rejection_reasons:rejections,
     failed_chunks:failed,hit_limit:hitLimit,attempted,rejected,
     truncated:mode!=="present_pages"||scanned<eligible||hitLimit||failed>0,
     coverage,candidates};
@@ -305,6 +386,6 @@ function fridaReadAdapter() {
 }
 
 if (typeof module !== "undefined" && module.exports)
-  module.exports = {readFittingCandidate, readFittingListCandidate, discoverListCandidates, prioritizeResidentRanges, presentPageRuns, FITTING_LAYOUT};
+  module.exports = {readFittingCandidate, readFittingListCandidate, discoverListCandidates, prioritizeResidentRanges, presentPageRuns, boundedAsciiName, FITTING_LAYOUT};
 if (typeof rpc !== "undefined")
   rpc.exports = {readcandidate: owner => readFittingCandidate(fridaReadAdapter(), BigInt(owner)), discover: scanFittingLists};
