@@ -2149,6 +2149,11 @@ def import_shop_entries():
             "child_post_model_config":(0x33a17a8,0x29c),
             "child_config_pre_model":(0x33a16bc,0xec),
             "configuration_model_item_apply":(0x2ff8680,0x180),
+            "factory_pre_configuration":(0x339785c,0x140),
+            "child_post_config_finalize":(0x339cc70,0x240),
+            "child_parent_vector_setter":(0x33a1a44,0x28),
+            "factory_post_vector_finalize":(0x339a390,0x200),
+            "factory_child_registration":(0x33a1a6c,0x180),
             "loader_finalize_calls":(0x31ff138,0x38),
             "model_recenter":(0x32b84a8,0x1dc),
             "read_target_then_initialize":(0x33a4018,0x28),
@@ -2183,6 +2188,31 @@ def import_shop_entries():
             0x32b63cc:0xf9401900}
         for site,word in birth_contract_words.items():
             assert struct.unpack("<I",birth_native_read(site,4))[0]==word,hex(site)
+        # Trace the post-constructor path from the completed overlay log.
+        # These edges establish call order, not the live value of +0x88.
+        target_path_edges=[(0x33a11d0,0x33a1308),(0x33a11dc,0x339785c),
+            (0x33a15ec,0x3397218),(0x33a1610,0x316ffa8),
+            (0x3397394,0x2ff8680),(0x33a1234,0x33a16bc),
+            (0x33a1250,0x33a16f8),(0x33a12a8,0x33a17a8),
+            (0x33a19a8,0x339cc70),(0x33a12b4,0x33a1a44),
+            (0x33a12dc,0x339a390),(0x33a12e8,0x33a1a6c),
+            (0x33a403c,0x33a0070)]
+        for site,target in target_path_edges:
+            word,=struct.unpack("<I",birth_native_read(site,4))
+            assert word>>26==(5 if site==0x33a403c else 0x25),hex(site)
+            delta=word&0x3ffffff
+            if delta&0x2000000:delta-=0x4000000
+            assert site+delta*4==target,hex(site)
+        # The item apply routine writes fields +0x30/+0x38/+0x40 of
+        # its destination. The factory copies a different parent field
+        # (+0x408) through a setter after model dispatch; do not identify
+        # it with configuration+0x88 without tracing the setter body.
+        target_path_words={0x3397354:0xf940a6a0,0x339736c:0xd63f0120,
+            0x339737c:0xd63f0120,0x33973ac:0xd63f0120,
+            0x2ff86ac:0xf8030c01,0x2ff86cc:0xf8038c01,0x2ff86f4:0xf8040e61,
+            0x33a12ac:0xf9420661,0x33a12b0:0xaa1403e0}
+        for site,word in target_path_words.items():
+            assert struct.unpack("<I",birth_native_read(site,4))[0]==word,hex(site)
         beast_preview_input["native_config_origin"]={
             "config_construct_site":0x33a11d0,"config_assign_site":0x3399f78,
             "model_reuse_dispatch_site":0x33a1280,"new_model_dispatch_site":0x33a129c,
@@ -2190,6 +2220,11 @@ def import_shop_entries():
             "base_constructor":0x316f958,"derived_constructor_tail":0x3542ca8,
             "constructor_call_chain":[0x33a13b8,0x35432cc,0x3543318,0x316f958],
             "rebind_target_load_site":0x33a4020,"constructor_invocation_verified":True,
+            "post_constructor_target_path":{"call_edges":target_path_edges,
+                "item_apply_destination_offsets":[0x30,0x38,0x40],
+                "parent_copy_source_field":0x408,"parent_copy_setter":0x33a1a44,
+                "post_config_finalize":0x339cc70,"virtual_dispatch_sites":[0x339736c,0x339737c,0x33973ac],
+                "live_override_verified":False},
             "constructor_default_target":{"bits":default_target_bits,"xyz":[default_target]*3,
                 "vector_constructor":0x2fa625c,"store_site":0x316fed8,"runtime_override_verified":False},
             "pivot_name_origin":{"model_store_site":0x32b7680,"static_type_slot":0x40b4e58,
@@ -6003,6 +6038,12 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_eq!(config["pivot_name_origin"]["initializer_queries_alias"].as_bool(),Some(true));
    assert_eq!(config["constructor_invocation_verified"].as_bool(),Some(true));
    assert_eq!(config["rebind_target_load_site"].as_u64(),Some(0x33a4020));
+   let target_path=&config["post_constructor_target_path"];
+   assert_eq!(target_path["parent_copy_source_field"].as_u64(),Some(0x408));
+   assert_eq!(target_path["parent_copy_setter"].as_u64(),Some(0x33a1a44));
+   assert_eq!(target_path["item_apply_destination_offsets"],serde_json::json!([0x30,0x38,0x40]));
+   assert_eq!(target_path["call_edges"].as_array().unwrap().len(),13);
+   assert_eq!(target_path["live_override_verified"].as_bool(),Some(false));
    assert_eq!(config["pivot_name_origin"]["loader_selects_cached_pivot"].as_bool(),Some(true));
    let calls=config["pivot_name_origin"]["loader_finalization_calls"].as_array().unwrap();
    assert_eq!(calls[0],serde_json::json!([0x31ff138,0x32b8718]));
