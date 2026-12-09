@@ -2075,10 +2075,17 @@ def import_shop_entries():
         assert concrete_types=={"CenterOfMass","Node"}
         assert birth_literal(0x40ca388)=="MacroNode"
         model_name=axe_geometry_audit["RANGED_BEAST_AXES"]["model"]
-        document_nodes={}
+        document_nodes={};model_headers={}
         for name in ("mdl_skeleton_missile",model_name):
             root=ET.parse(R/"source_data/equipment"/(name+".xml")).getroot()
             document_nodes[name]=[node.tag for node in root.find("Nodes") if node.get("Type") in concrete_types]
+            # The actual XML is extracted from Unity bundles by the existing
+            # importer. Audit 25's loose APK-file inventory was empty.
+            model_headers[name]={"sha256":sha((R/"source_data/equipment"/(name+".xml")).read_bytes()),
+                "root":root.tag,"attributes":dict(root.attrib),
+                "header":[{"tag":e.tag,"attributes":dict(e.attrib),"text":(e.text or "").strip()}
+                          for e in root if e.tag not in ("Nodes","Edges","Figures") and len(e)==0],
+                "concrete_nodes":document_nodes[name]}
         appended=[node for nodes in document_nodes.values() for node in nodes]
         assert len(appended)==len(set(appended)),"ambiguous Beast Axes parser node names"
         physical=beast_preview_input["constructor_local_seeds"]
@@ -2088,6 +2095,23 @@ def import_shop_entries():
             "physical_xml_indices":{name:i for i,name in enumerate(appended) if name in physical},
             "animated_xml_prefix":appended[:beast_preview_input["authored_channels"]],
             "post_load_order_verified":False}
+        # Audit 25: the factory configuration construction precedes model
+        # initialization, and the parent +0x408 copy follows it.
+        config_regions={"child_configuration":(0x33a1308,0x33c,"4c45b1207a74ed4cb22cff1fd5080bc6ec2f1d27ecb4fb7cfe099768be1fe2f3"),
+            "configuration_constructor_window":(0x35432cc,0x400,"43253acf55962387df851392b2846c5ec9deb6051ef1d781a3ac3893e3874dc3"),
+            "configuration_assignment_window":(0x3399ed0,0x140,"eec8024300ddc5f3861542f07fbcfa86b5d711e9ab9e1c1da3fcea24f05f973d"),
+            "model_recenter":(0x32b84a8,0x1dc,"e36dffa2e0b16357f42f198dfda79bedb87e2913ea9eab6b5a91cfa7d9ffc49d"),
+            "post_solver_copy":(0x32b8354,0x154,"bf73b7730d3936ecfb93ae61d67f5dcb7a5c41401b6de7e5c736d9bae9c5ac49")}
+        for label,(addr,size,digest) in config_regions.items():
+            assert sha(birth_native_read(addr,size))==digest,label
+        beast_preview_input["native_config_origin"]={
+            "config_construct_site":0x33a11d0,"config_assign_site":0x3399f78,
+            "model_reuse_dispatch_site":0x33a1280,"new_model_dispatch_site":0x33a129c,
+            "parent_vector_copy_site":0x33a12b4,"parent_vector_is_initial_target_verified":False,
+            "base_constructor":0x316f958,"derived_constructor_tail":0x3542ca8,
+            "post_solver_copy_site":0x32b8400,"model_headers":model_headers,
+            "live_target_and_pivot_verified":False,
+            "verified_regions":{label:[addr,size,digest] for label,(addr,size,digest) in config_regions.items()}}
 
         # A9 is read from the exact IL2CPP literal and node XML.
         a9_attribute=birth_literal(0x40b4e88)
@@ -5737,6 +5761,22 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_eq!(reuse["animation_controller_field"].as_u64(),Some(0x290));
    assert_eq!(reuse["rebind_cleanup_releases_model"].as_bool(),Some(false));
    assert_eq!(reuse["world_pose_at_rebind_verified"].as_bool(),Some(false));
+  }
+  if let Some(config)=src.get("native_config_origin"){
+   assert_eq!(config["config_construct_site"].as_u64(),Some(0x33a11d0));
+   assert_eq!(config["config_assign_site"].as_u64(),Some(0x3399f78));
+   assert!(config["model_reuse_dispatch_site"].as_u64().unwrap()<config["parent_vector_copy_site"].as_u64().unwrap());
+   assert!(config["new_model_dispatch_site"].as_u64().unwrap()<config["parent_vector_copy_site"].as_u64().unwrap());
+   assert_eq!(config["parent_vector_is_initial_target_verified"].as_bool(),Some(false));
+   assert_eq!(config["post_solver_copy_site"].as_u64(),Some(0x32b8400));
+   assert_eq!(config["live_target_and_pivot_verified"].as_bool(),Some(false));
+   let headers=config["model_headers"].as_object().unwrap();
+   assert_eq!(headers.len(),2);
+   assert_eq!(headers["mdl_skeleton_missile"]["concrete_nodes"],src["rig_order"]);
+   for header in headers.values(){
+    assert_eq!(header["sha256"].as_str().unwrap().len(),64);
+    assert!(!header["root"].as_str().unwrap().is_empty());
+   }
   }
   if let Some(rebind)=src.get("native_rebind_pose"){
    assert_eq!(rebind["config_field"].as_u64(),Some(0x148));
