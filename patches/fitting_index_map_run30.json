@@ -1,0 +1,287 @@
+{
+  "kind": "original_runtime_index_map_candidate",
+  "source_run": 48313412566,
+  "source_job": 148336298513,
+  "order": "sorted_by_raw_index_not_list_order",
+  "owner_verified": false,
+  "timing_verified": false,
+  "merged_order_verified": false,
+  "rows": [
+    {
+      "name": "Ranged-Node1_1",
+      "index": 0
+    },
+    {
+      "name": "Ranged-Node2_1",
+      "index": 1
+    },
+    {
+      "name": "Ranged-Node3_1",
+      "index": 2
+    },
+    {
+      "name": "Ranged-Node4_1",
+      "index": 3
+    },
+    {
+      "name": "MacroKunaiOfWind-Node1",
+      "index": 4
+    },
+    {
+      "name": "MacroKunaiOfWind-Node2",
+      "index": 5
+    },
+    {
+      "name": "MacroKunaiOfWind-Node3",
+      "index": 6
+    },
+    {
+      "name": "MacroKunaiOfWind-Node4",
+      "index": 7
+    },
+    {
+      "name": "MacroKunaiOfWind-Node5",
+      "index": 8
+    },
+    {
+      "name": "MacroKunaiOfWind-Node6",
+      "index": 9
+    },
+    {
+      "name": "MacroKunaiOfWind-Node7",
+      "index": 10
+    },
+    {
+      "name": "MacroKunaiOfWind-Node8",
+      "index": 11
+    },
+    {
+      "name": "MacroKunaiOfWind-Node9",
+      "index": 12
+    },
+    {
+      "name": "MacroKunaiOfWind-Node10",
+      "index": 13
+    },
+    {
+      "name": "MacroKunaiOfWind-Node11",
+      "index": 14
+    },
+    {
+      "name": "MacroKunaiOfWind-Node12",
+      "index": 15
+    },
+    {
+      "name": "MacroKunaiOfWind-Node13",
+      "index": 16
+    },
+    {
+      "name": "MacroKunaiOfWind-Node14",
+      "index": 17
+    },
+    {
+      "name": "MacroKunaiOfWind-Node15",
+      "index": 18
+    },
+    {
+      "name": "MacroKunaiOfWind-Node16",
+      "index": 19
+    },
+    {
+      "name": "MacroKunaiOfWind-Node17",
+      "index": 20
+    },
+    {
+      "name": "MacroKunaiOfWind-Node18",
+      "index": 21
+    },
+    {
+      "name": "MacroKunaiOfWind-Node19",
+      "index": 22
+    },
+    {
+      "name": "MacroKunaiOfWind-Node20",
+      "index": 23
+    },
+    {
+      "name": "MacroKunaiOfWind-Node21",
+      "index": 24
+    },
+    {
+      "name": "MacroKunaiOfWind-Node22",
+      "index": 25
+    },
+    {
+      "name": "MacroKunaiOfWind-Node23",
+      "index": 26
+    },
+    {
+      "name": "MacroKunaiOfWind-Node24",
+      "index": 27
+    },
+    {
+      "name": "MacroKunaiOfWind-Node25",
+      "index": 28
+    },
+    {
+      "name": "MacroKunaiOfWind-Node26",
+      "index": 29
+    },
+    {
+      "name": "MacroKunaiOfWind-Node27",
+      "index": 30
+    },
+    {
+      "name": "MacroKunaiOfWind-Node28",
+      "index": 31
+    },
+    {
+      "name": "MacroKunaiOfWind-Node29",
+      "index": 32
+    },
+    {
+      "name": "MacroKunaiOfWind-Node30",
+      "index": 33
+    },
+    {
+      "name": "MacroKunaiOfWind-Node31",
+      "index": 34
+    },
+    {
+      "name": "MacroKunaiOfWind-Node32",
+      "index": 35
+    },
+    {
+      "name": "MacroKunaiOfWind-Node33",
+      "index": 36
+    },
+    {
+      "name": "MacroKunaiOfWind-Node34",
+      "index": 37
+    },
+    {
+      "name": "MacroKunaiOfWind-Node35",
+      "index": 38
+    },
+    {
+      "name": "MacroKunaiOfWind-Node36",
+      "index": 39
+    },
+    {
+      "name": "MacroKunaiOfWind-Node37",
+      "index": 40
+    },
+    {
+      "name": "MacroKunaiOfWind-Node38",
+      "index": 41
+    },
+    {
+      "name": "MacroKunaiOfWind-Node39",
+      "index": 42
+    },
+    {
+      "name": "MacroKunaiOfWind-Node40",
+      "index": 43
+    },
+    {
+      "name": "MacroKunaiOfWind-Node41",
+      "index": 44
+    },
+    {
+      "name": "MacroKunaiOfWind-Node42",
+      "index": 45
+    },
+    {
+      "name": "MacroKunaiOfWind-Node43",
+      "index": 46
+    },
+    {
+      "name": "MacroKunaiOfWind-Node44",
+      "index": 47
+    },
+    {
+      "name": "MacroKunaiOfWind-Node45",
+      "index": 48
+    },
+    {
+      "name": "MacroKunaiOfWind-Node46",
+      "index": 49
+    },
+    {
+      "name": "MacroKunaiOfWind-Node47",
+      "index": 50
+    },
+    {
+      "name": "MacroKunaiOfWind-RANGED-Node01",
+      "index": 51
+    },
+    {
+      "name": "MacroKunaiOfWind-RANGED-Node02",
+      "index": 52
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node1",
+      "index": 53
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node2",
+      "index": 54
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node3",
+      "index": 55
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node4",
+      "index": 56
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node5",
+      "index": 57
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node6",
+      "index": 58
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node7",
+      "index": 59
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node8",
+      "index": 60
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node9",
+      "index": 61
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node10",
+      "index": 62
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node11",
+      "index": 63
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node12",
+      "index": 64
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node13",
+      "index": 65
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node14",
+      "index": 66
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node15",
+      "index": 67
+    },
+    {
+      "name": "MacroKunaiOfWindStrip-Node16",
+      "index": 68
+    }
+  ]
+}
