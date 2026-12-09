@@ -4402,6 +4402,26 @@ pub(crate) fn shop_beast_axes_recenter_fields(nodes:&[([f32;3],[f32;3])],pivot:(
  let d40=std::array::from_fn(|i|target[i]-pivot.1[i]);
  shop_beast_axes_world_seeds(nodes,d38,d40)
 }
+// The native recenter pass iterates the general node list, not only
+// the eight deformable nodes. Keep the four rigid channels and eight
+// physical channels in the same world convention. Macro nodes are
+// evaluated separately; the caller must supply the actual pivot fields.
+#[allow(dead_code)]
+fn beast_axes_recenter_complete_model(nodes:&BTreeMap<String,([f32;3],[f32;3])>,pivot:([f32;3],[f32;3]),target:[f32;3])->Option<BTreeMap<String,([f32;3],[f32;3])>>{
+ let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).ok()?;
+ let rigid=src["rig_order"].as_array()?;
+ let physical=src["constructor_local_seeds"].as_object()?;
+ if rigid.len()!=4||physical.len()!=8||nodes.len()!=12{return None;}
+ let names:Vec<&str>=rigid.iter().map(|n|n.as_str()).collect::<Option<Vec<_>>>()?;
+ if !names.iter().all(|n|nodes.contains_key(*n))||!physical.keys().all(|n|nodes.contains_key(n)){return None;}
+ if !pivot.0.iter().chain(&pivot.1).chain(&target).all(|v|v.is_finite()){return None;}
+ let d38:[f32;3]=std::array::from_fn(|i|target[i]-pivot.0[i]);
+ let d40:[f32;3]=std::array::from_fn(|i|target[i]-pivot.1[i]);
+ let mut values:Vec<_>=nodes.values().copied().collect();
+ shop_wind_apply_dual_delta(&mut values,d38,d40);
+ if !values.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())){return None;}
+ Some(nodes.keys().cloned().zip(values).collect())
+}
 // Audit 21: 0x347fe1c copies the movement vector, scales it by
 // +0x110 (unless exactly 1), then adds to the +0xf8 accumulator.
 // This is separate from the entry alignment (+0xf0).
@@ -5567,6 +5587,27 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   assert!(shop_beast_axes_recenter_fields(&fields,([f32::INFINITY,0.,0.],pivot.1),target).is_none());
   assert!(shop_beast_axes_recenter_fields(&fields,([-f32::MAX,0.,0.],pivot.1),[f32::MAX,0.,0.]).is_none());
   assert_eq!(fields[0],pivot);
+ }
+ #[test]fn beast_axes_recenter_full_model_keeps_rigid_and_physical_channels_together(){
+  let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).unwrap();
+  let mut fields=BTreeMap::new();
+  for name in src["rig_order"].as_array().unwrap().iter().map(|n|n.as_str().unwrap()).chain(src["constructor_local_seeds"].as_object().unwrap().keys().map(String::as_str)){
+   fields.insert(name.to_owned(),([4.,1.,-2.],[8.,-6.,15.]));
+  }
+  assert_eq!(fields.len(),12);
+  let pivot=([2.,-3.,5.],[-7.,11.,13.]);
+  let target=[20.,30.,-40.];
+  fields.insert("Ranged-Node2_1".into(),pivot);
+  let next=beast_axes_recenter_complete_model(&fields,pivot,target).unwrap();
+  assert_eq!(next["Ranged-Node2_1"],(target,target));
+  assert_eq!(next["Ranged-Node1_1"],next["BEAST_AXES-Node8"]);
+  assert_eq!(next["BEAST_AXES-Node8"],([22.,34.,-47.],[35.,13.,-38.]));
+  assert_eq!(fields["Ranged-Node2_1"],pivot);
+  assert!(beast_axes_recenter_complete_model(&fields,pivot,[f32::NAN,0.,0.]).is_none());
+  fields.remove("BEAST_AXES-Node8");
+  assert!(beast_axes_recenter_complete_model(&fields,pivot,target).is_none());
+  fields.insert("unknown".into(),pivot);
+  assert!(beast_axes_recenter_complete_model(&fields,pivot,target).is_none());
  }
  #[test]fn beast_axes_native_offset_and_frame_writer_preserve_distinct_fields(){
   let mut offset=[0.;3];
