@@ -331,13 +331,6 @@ function anchoredListCandidates(ranges,evidence,expected) {
     }
   }
   return {matches,partial,scans,backrefs,failed,truncated:false};
-            }
-          }catch(_){}
-        }
-      }
-    }
-  }
-  return {matches,scans,backrefs,failed,truncated:false};
 }
 
 function scanFittingLists(resident, expected) {
