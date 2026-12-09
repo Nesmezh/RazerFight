@@ -668,7 +668,7 @@ jobs:
           if missing:
               print('::warning::Unresolved original map resources: '+', '.join(missing))
           PY
-      - name: Rust unit tests (host) - FIX 5 with mandatory source patches
+      - name: Run equipment demonstration tests and remaining host tests
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         shell: bash
@@ -708,7 +708,17 @@ jobs:
               raise SystemExit('FIX 5: map fit patch verification failed')
           print('FIX 5: verified map aspect ratio patch in', p.resolve())
           PY
-          time cargo test --lib -- --show-output
+          for suite in shop_demo_lifecycle_tests shop_geometry_recovery_tests; do
+            test_log="$RUNNER_TEMP/$suite.log"
+            cargo test --lib "$suite" -- --show-output | tee "$test_log"
+            test_count=$(awk '/^running [1-9][0-9]* tests?$/ { print $2 }' "$test_log")
+            if [[ -z "$test_count" ]]; then
+              echo "::error::No host tests matched $suite"
+              exit 1
+            fi
+            echo "::notice title=Equipment demo host tests::$suite passed ($test_count tests)"
+          done
+          time cargo test --lib -- --show-output --skip shop_demo_lifecycle_tests --skip shop_geometry_recovery_tests
           if command -v sccache >/dev/null && [[ -n "${RUSTC_WRAPPER:-}" ]]; then sccache --show-stats || true; fi
           echo 'Full source overlays and host unit tests completed; no APK packaging.' >> "$GITHUB_STEP_SUMMARY"
           df -h "$PWD" "$RUNNER_TEMP"
