@@ -192,6 +192,19 @@ impl ShopBeastAxesSolver{
   let fields=crate::menu_preview::shop_beast_axes_physical_fields(delta38,delta40,direction)?;
   Self::new(rigid,|name|fields.get(name).copied(),nodes,links,settings)
  }
+ // Connect the native full-model recentering pass to the actual cloth
+ // constructor. Caller supplies the resolved model coordinates and pivot;
+ // no rest-pose defaults or implicit target are permitted here.
+ pub(crate) fn new_from_recentered_model(
+  raw:&std::collections::BTreeMap<String,([f32;3],[f32;3])>,
+  pivot:([f32;3],[f32;3]),target:[f32;3],
+  nodes:Vec<crate::original_training_solver::NodeRuntime>,links:Vec<bool>,
+  settings:crate::original_training_solver::SolverRuntime)->Option<Self>{
+  let fields=crate::menu_preview::beast_axes_recenter_complete_model(raw,pivot,target)?;
+  let graph=projectile_cloth_graph("RANGED_BEAST_AXES")?;
+  let rigid:Vec<_>=graph.binding.rig_order.iter().map(|name|fields.get(name).copied()).collect::<Option<Vec<_>>>()?;
+  Self::new(rigid.try_into().ok()?,|name|fields.get(name).copied(),nodes,links,settings)
+ }
  // The caller schedules one step at 60 Hz. Reject duplicate and skipped
  // ticks, and leave the previous render sample intact on a solver error.
  pub(crate) fn advance(&mut self,tick:u64,rigid:[([f32;3],[f32;3]);4])->Option<()>{
@@ -522,6 +535,18 @@ mod projectile_cloth_binding_tests{
   let settings=SolverRuntime::from_original_physics(false,true,1,[0.,0.],None).unwrap();
   let links=vec![false;model.edges.len()];
   assert!(ShopBeastAxesSolver::new(rigid(0),|_|None,nodes.clone(),links.clone(),settings).is_none());
+  // Explicit fixture, not a recovered shop-world target. Test the
+  // full recenter -> actual solver -> complete mesh path.
+  let mut raw=crate::menu_preview::shop_beast_axes_physical_fields([0.;3],[0.;3],1).unwrap();
+  let graph=projectile_cloth_graph("RANGED_BEAST_AXES").unwrap();
+  for (name,fields) in graph.binding.rig_order.iter().zip(rigid(0)){raw.insert(name.clone(),fields);}
+  let pivot=rigid(0)[0];let target=[pivot.0[0]+offset[0],pivot.0[1]+offset[1],pivot.0[2]+offset[2]];
+  let mut recentered=ShopBeastAxesSolver::new_from_recentered_model(&raw,pivot,target,nodes.clone(),links.clone(),settings).unwrap();
+  assert_eq!(recentered.rigid[0],(target,target));
+  assert_eq!(recentered.render_vertices(1.,parent_root[0]).unwrap().len(),214*3);
+  assert!(ShopBeastAxesSolver::new_from_recentered_model(&raw,pivot,[f32::NAN,0.,0.],nodes.clone(),links.clone(),settings).is_none());
+  recentered.advance(1,recentered.rigid).unwrap();
+  assert_eq!(recentered.render_vertices(1.,parent_root[0]).unwrap().len(),214*3);
   let mut reference=None;
   for fps in [30usize,60,120]{
    let mut sim=ShopBeastAxesSolver::new_from_source(rigid(0),offset,offset,1,nodes.clone(),links.clone(),settings).unwrap();

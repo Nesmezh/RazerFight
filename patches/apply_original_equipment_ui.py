@@ -4407,7 +4407,7 @@ pub(crate) fn shop_beast_axes_recenter_fields(nodes:&[([f32;3],[f32;3])],pivot:(
 // physical channels in the same world convention. Macro nodes are
 // evaluated separately; the caller must supply the actual pivot fields.
 #[allow(dead_code)]
-fn beast_axes_recenter_complete_model(nodes:&BTreeMap<String,([f32;3],[f32;3])>,pivot:([f32;3],[f32;3]),target:[f32;3])->Option<BTreeMap<String,([f32;3],[f32;3])>>{
+pub(crate) fn beast_axes_recenter_complete_model(nodes:&BTreeMap<String,([f32;3],[f32;3])>,pivot:([f32;3],[f32;3]),target:[f32;3])->Option<BTreeMap<String,([f32;3],[f32;3])>>{
  let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).ok()?;
  let rigid=src["rig_order"].as_array()?;
  let physical=src["constructor_local_seeds"].as_object()?;
