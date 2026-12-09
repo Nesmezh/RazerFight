@@ -2120,6 +2120,17 @@ def import_shop_entries():
         pivot_settings=[e for e in ET.fromstring(pivot_settings_raw).iter() if e.tag=="PivotNode"]
         assert len(pivot_settings)==1 and pivot_settings[0].attrib=={"Name":"NPivot"}
         effective_pivot_name=pivot_settings[0].attrib["Name"]
+        # Audit 31: the loader invokes cached pivot initialization after
+        # document enumeration, before model finalization helpers.
+        assert sha(birth_native_read(0x32b8718,0xc8))=="ef6724c2ebac266f17950abbd064554e6a3f4a84bbdd11be05d1a24694718007"
+        pivot_load_edges=[(0x31ff138,0x32b8718),(0x31ff144,0x32b6940),
+                          (0x31ff154,0x32b5df8),(0x31ff160,0x32b640c),(0x31ff16c,0x32b70e8)]
+        for site,target in pivot_load_edges:
+            word,=struct.unpack("<I",birth_native_read(site,4))
+            assert word>>26==0x25
+            delta=word&0x3ffffff
+            if delta&0x2000000:delta-=0x4000000
+            assert site+delta*4==target
         beast_preview_input["native_config_origin"]={
             "config_construct_site":0x33a11d0,"config_assign_site":0x3399f78,
             "model_reuse_dispatch_site":0x33a1280,"new_model_dispatch_site":0x33a129c,
@@ -2139,7 +2150,8 @@ def import_shop_entries():
                 "fallback_entry":0x32b8718,"named_lookup_site":0x32b8758,
                 "first_node_index":0,"first_node_get_site":0x32b87b8,
                 "fallback_store_site":0x32b87c8,
-                "xml_first_node_candidate":appended[0],"fallback_call_order_verified":False},
+                "xml_first_node_candidate":appended[0],"fallback_call_order_verified":False,
+                "loader_finalization_calls":pivot_load_edges,"loader_selects_cached_pivot":True},
 
             "post_solver_copy_site":0x32b8400,"model_headers":model_headers,
             "live_target_and_pivot_verified":False,
@@ -5925,6 +5937,10 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_eq!(config["pivot_name_origin"]["first_node_index"].as_u64(),Some(0));
    assert_eq!(config["pivot_name_origin"]["xml_first_node_candidate"].as_str(),Some("Ranged-Node1_1"));
    assert_eq!(config["pivot_name_origin"]["fallback_call_order_verified"].as_bool(),Some(false));
+   assert_eq!(config["pivot_name_origin"]["loader_selects_cached_pivot"].as_bool(),Some(true));
+   let calls=config["pivot_name_origin"]["loader_finalization_calls"].as_array().unwrap();
+   assert_eq!(calls[0],serde_json::json!([0x31ff138,0x32b8718]));
+   assert_eq!(calls[4],serde_json::json!([0x31ff16c,0x32b70e8]));
    assert!(config["model_reuse_dispatch_site"].as_u64().unwrap()<config["parent_vector_copy_site"].as_u64().unwrap());
    assert!(config["new_model_dispatch_site"].as_u64().unwrap()<config["parent_vector_copy_site"].as_u64().unwrap());
    assert_eq!(config["parent_vector_is_initial_target_verified"].as_bool(),Some(false));
