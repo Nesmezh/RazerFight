@@ -4236,14 +4236,22 @@ fn shop_beast_axes_mesh_frame(rigid:&[[f32;3];4],local:&[[f32;3]])->Option<Frame
  let points=rigid.iter().chain(local.iter()).map(|p|[p[0],p[1]]).collect();
  Some(Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points})
 }
-// Host-only seam: exercise the exact production mesh adapter with solved
-// slots, without publishing an unverified runtime alias.
-#[cfg(test)]
-pub(crate) fn beast_axes_probe_vertices(rigid:&[[f32;3];4],local:&[[f32;3]])->Option<Vec<[f32;3]>>{
- let frame=shop_beast_axes_mesh_frame(rigid,local)?;
+// Rendering adapter for solved native coordinates. Use the same
+// parent-root projection as the original authored shop child tracks.
+// The caller supplies the matching root sample, never a guessed offset.
+#[allow(dead_code)]
+pub(crate) fn beast_axes_render_vertices(rigid:&[[f32;3];4],local:&[[f32;3]],parent_root_x:f32)->Option<Vec<[f32;3]>>{
+ if !parent_root_x.is_finite(){return None;}
+ let mut frame=shop_beast_axes_mesh_frame(rigid,local)?;
+ for p in &mut frame.points{p[0]-=parent_root_x;}
+ if !frame.points.iter().flatten().all(|v|v.is_finite()){return None;}
  let mut verts=Vec::new();
  shop_child_models().get("ShopRangedBeastAxesDeformable")?.append(&frame,&mut verts);
- Some(verts)
+ (verts.len()==214*3&&verts.iter().flatten().all(|v|v.is_finite())).then_some(verts)
+}
+#[cfg(test)]
+pub(crate) fn beast_axes_probe_vertices(rigid:&[[f32;3];4],local:&[[f32;3]])->Option<Vec<[f32;3]>>{
+ beast_axes_render_vertices(rigid,local,0.)
 }
 fn shop_child_geometry(spec:&ShopEntrySpec,elapsed:f32,fps:f32,fit:&Transform,verts:&mut Vec<[f32;3]>){
  for child in &spec.children{
