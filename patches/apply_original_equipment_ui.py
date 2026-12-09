@@ -3329,7 +3329,254 @@ pub(crate) fn stop_shop_sounds(commands:&mut Commands,scope:&mut Option<Entity>)
  if let Some(owner)=scope.take(){commands.entity(owner).try_despawn();}
 }
 '''
+# Preserve the source movement selected at the contact and the item carried by a projectile.
+audio_source=replace(audio_source,'fn source_move(a:&Actor)', 'pub(crate) fn source_move(a:&Actor)')
+audio_source=replace(audio_source,'const MAX_QUEUE:usize=128;',r'''const MAX_QUEUE:usize=128;
+const HIT_SOUNDS:&[&str]=&["snd_hit1","snd_hit2","snd_hit3","snd_hit4","snd_hit5","snd_hit6"];
+const BLOCK_SOUNDS:&[&str]=&["block1","block2","block3","block4","block5"];
+
+fn ranged_subtype(id:&str)->&'static str{
+ crate::equipment::item(id).map(|item|item.subtype.as_str()).unwrap_or("")
+}
+fn ranged_contact_move(id:&str)->Option<&'static str>{
+ Some(match ranged_subtype(id){
+  "Shuriken"=>"ShurikenFly",
+  "Kunai"=>"KunaiFly",
+  "KunaiOfWind"=>"KunaiOfWindFly",
+  // The three source needle flight routes have the same Strike cue bank.
+  "Needles"=>"NeedlesFlyMiddle",
+  "Chakram"=>"ChakramFly",
+  "Skull"=>"SkullFly",
+  "CircularSaw"=>"CircularSawFly",
+  "Blaster"|"BlasterRed"=>"RangedBlasterBullet",
+  "Crossbow"=>"RangedCrossbowBolt",
+  "Mine"=>"MineStart",
+  "TitansHarpoon"=>"TitansHarpoonFly",
+  "RootPotion"=>"RootPotionFly",
+  "GlaivebowArrow"=>"GlaivebowArrowMiddle",
+  "SaturnBlaster"=>"SaturnBlasterModelStrike",
+  _=>return None,
+ })
+}
+fn ranged_launch_sound(id:&str)->Option<&'static str>{
+ Some(match ranged_subtype(id){
+  // These release cues are already played by the selected fighter's animation.
+  "Chakram"|"Skull"|"Kunai"|"KunaiOfWind"|"Needles"=>return None,
+  "Mine"|"GlaivebowArrow"|"SaturnBlaster"=>return None,
+  "Crossbow"=>"snd_bow_fast",
+  "Blaster"|"BlasterRed"=>"snd_musket_shot_1",
+  "TitansHarpoon"=>"snd_harpoon_shoot",
+  _=>"snd_shuriken_fly",
+ })
+}
+fn projectile_strike_cue(cue:&Cue)->bool{
+ cue.event=="Strike"&&!cue.enemy_only&&cue.voice.is_empty()&&!cue.paths.is_empty()
+}''')
+audio_source=replace(audio_source,' fn cues(&mut self,movement:&str',r''' fn play_cue(&mut self,cue:&Cue,key:Option<(usize,u64)>){
+  self.serial=self.serial.wrapping_add(1);
+  let file=&cue.paths[(self.serial as usize)%cue.paths.len()];
+  self.play(file,cue.volume,key);
+ }
+ fn cues(&mut self,movement:&str''')
+audio_source=replace(audio_source,r'''   self.serial=self.serial.wrapping_add(1);let file=&cue.paths[(self.serial as usize)%cue.paths.len()];
+   // Only frame/start cues may loop; one-shot contacts must never spawn an endless sound.
+   let key=(cue.looped&&event!="Strike"&&event!="AnimationEnd").then_some((owner,generation));
+   self.play(file,cue.volume,key);played=true;''',r'''   // Only frame/start cues may loop.
+   let key=(cue.looped&&event!="Strike"&&event!="AnimationEnd").then_some((owner,generation));
+   self.play_cue(cue,key);played=true;''')
+audio_source=replace(audio_source,'   self.serial=self.serial.wrapping_add(1);let file=&cue.paths[(self.serial as usize)%cue.paths.len()];self.play(file,cue.volume,None);','   self.play_cue(cue,None);')
+audio_source=replace(audio_source,r''' pub fn strike(&mut self,a:&Actor,owner:usize,blocked:bool,critical:bool){
+  if blocked{self.random_named(&["block1","block2","block3","block4","block5"],0.85);}
+  else{let movement=source_move(a);if !self.cues(movement,a,owner,"Strike",None,self.track[owner].generation){self.random_named(&["snd_hit1","snd_hit2","snd_hit3","snd_hit4","snd_hit5","snd_hit6"],0.85);}if critical{self.random_named(&["snd_critical_sfx","snd_crit"],0.9);}}
+ }
+ pub fn shot_hit(&mut self,magic:bool,subtype:&str,blocked:bool,head:bool){
+  if blocked{self.random_named(&["block1","block2","block3"],0.85);return;}
+  let effect=match subtype{"RifleShot"=>"snd_musket_shot_1","FireBall"|"Fireball"=>"snd_magic_fireball_end","FireSplash"=>"snd_magic_fire_splash_end","IceBall"=>"snd_magic_ice_ball_end","EnergyBall"=>"snd_magic_energyball_end","WaterBall"=>"snd_magic_water_ball_end","MagicWave"|"Wave"=>"snd_magic_wave_end","MagicBomb"|"Bomb"=>"snd_magic_bomb_end","MindThrow"=>"snd_magic_mind_throw_hit","LightningArrow"=>"snd_magic_lightningarrow_end",_=>""};
+  if !magic||!self.named(effect,0.9){self.random_named(&["snd_hit1","snd_hit2","snd_hit3","snd_hit4"],0.85);}if head{self.named("snd_critical_sfx",0.8);}
+ }''',r''' pub fn strike(&mut self,a:&Actor,owner:usize,blocked:bool,critical:bool){
+  self.strike_from_move(a,owner,source_move(a),blocked,critical);
+ }
+ pub(crate) fn strike_from_move(&mut self,a:&Actor,owner:usize,movement:&str,blocked:bool,critical:bool){
+  if blocked{self.random_named(BLOCK_SOUNDS,0.85);return;}
+  if !self.cues(movement,a,owner,"Strike",None,self.track[owner].generation){
+   self.random_named(HIT_SOUNDS,0.85);
+  }
+  if critical{self.random_named(&["snd_critical_sfx","snd_crit"],0.9);}
+ }
+ fn projectile_strike(&mut self,movement:&str)->bool{
+  let Some(cues)=index().moves.get(movement)else{return false;};
+  let mut played=false;
+  for cue in cues.iter().filter(|cue|projectile_strike_cue(cue)){
+   self.play_cue(cue,None);
+   played=true;
+  }
+  played
+ }
+ pub fn shot_hit(&mut self,magic:bool,subtype:&str,ranged_id:&str,blocked:bool,critical:bool){
+  if blocked{self.random_named(&BLOCK_SOUNDS[..3],0.85);return;}
+  if subtype=="RifleShot"{
+   if !self.projectile_strike("RifleShotMiddle"){self.random_named(HIT_SOUNDS,0.85);}
+  }else if !magic{
+   if !ranged_contact_move(ranged_id).is_some_and(|movement|self.projectile_strike(movement)){
+    self.random_named(HIT_SOUNDS,0.85);
+   }
+  }else{
+   let effect=match subtype{"FireBall"|"Fireball"=>"snd_magic_fireball_end","FireSplash"=>"snd_magic_fire_splash_end","IceBall"=>"snd_magic_ice_ball_end","EnergyBall"=>"snd_magic_energyball_end","WaterBall"=>"snd_magic_water_ball_end","MagicWave"|"Wave"=>"snd_magic_wave_end","MagicBomb"|"Bomb"=>"snd_magic_bomb_end","MindThrow"=>"snd_magic_mind_throw_hit","LightningArrow"=>"snd_magic_lightningarrow_end",_=>""};
+   if !self.named(effect,0.9){self.random_named(&HIT_SOUNDS[..4],0.85);}
+  }
+  if critical{self.named("snd_critical_sfx",0.8);}
+ }''')
+audio_source=replace(audio_source,r'''  let effect=if magic{match subtype{"RifleShot"=>"snd_musket_shot_1","FireBall"|"Fireball"=>"snd_magic_fireball_middle","FireSplash"=>"snd_magic_fire_splash_middle1","EnergyBall"=>"snd_magic_energyball_middle","LightningArrow"=>"snd_magic_lightningarrow_middle","IceBall"=>"snd_magic_ice_ball_start","MagicAcidCloud"=>"snd_magic_acid_cloud",_=>""}}else{match crate::equipment::item(ranged).map(|i|i.subtype.as_str()).unwrap_or(""){"Crossbow"=>"snd_bow_fast","Blaster"=>"energy_shot_1",_=>"snd_shuriken_fly"}};
+  self.named(effect,0.8);''',r'''  if !magic{
+   if let Some(name)=ranged_launch_sound(ranged){self.named(name,0.8);}
+   return;
+  }
+  let effect=match subtype{"RifleShot"=>"snd_musket_shot_1","FireBall"|"Fireball"=>"snd_magic_fireball_middle","FireSplash"=>"snd_magic_fire_splash_middle1","EnergyBall"=>"snd_magic_energyball_middle","LightningArrow"=>"snd_magic_lightningarrow_middle","IceBall"=>"snd_magic_ice_ball_start","MagicAcidCloud"=>"snd_magic_acid_cloud",_=>""};
+  self.named(effect,0.8);''')
+audio_source+=r'''
+#[cfg(test)]
+mod weapon_hit_audio_tests{
+ use super::*;
+ use std::{collections::BTreeSet,path::Path};
+ use crate::inventory::Weapon;
+
+ fn files(audio:&AudioState)->Vec<&str>{
+  audio.queue.iter().map(|play|play.file.as_str()).collect()
+ }
+
+ #[test]
+ fn authored_impact_survives_attacker_reaction_and_uses_the_projectile_bank(){
+  let mut audio=AudioState::default();
+  let attacker=Actor::new(0.,1.,Weapon::Fists);
+  // A trade can replace the source actor's active move before the second hit commits.
+  audio.strike_from_move(&attacker,0,"TwoHandedAxeSlash",false,false);
+  let axe=path("sfx_wpn_axe_hit_02").unwrap();
+  assert_eq!(files(&audio),[axe]);
+
+  audio.queue.clear();
+  audio.strike_from_move(&attacker,0,"TwoHandedAxeSlash",true,false);
+  assert_eq!(audio.queue.len(),1);
+  assert!(BLOCK_SOUNDS.iter().any(|name|path(name)==Some(audio.queue[0].file.as_str())));
+
+  audio.queue.clear();
+  audio.shot_launch(true,"RifleShot","");
+  assert_eq!(files(&audio),[path("snd_musket_shot_1").unwrap()]);
+  audio.queue.clear();
+  audio.shot_hit(true,"RifleShot","",false,false);
+  assert!(files(&audio).contains(&path("snd_musket_shot_2").unwrap()));
+  assert!(!files(&audio).contains(&path("snd_musket_shot_1").unwrap()));
+  audio.queue.clear();
+  audio.shot_hit(false,"","RANGED_SUPER_MINE",false,false);
+  assert!(files(&audio).contains(&path("snd_magic_bomb_end").unwrap()));
+  audio.queue.clear();
+  audio.shot_hit(false,"","RANGED_HW15_SKULL",false,false);
+  assert!(files(&audio).contains(&path("snd_magic_wave_end").unwrap()));
+  audio.queue.clear();
+  audio.shot_hit(false,"","RANGED_BLASTER_ROGUESFORTUNE_25",true,false);
+  assert_eq!(audio.queue.len(),1);
+  assert!(BLOCK_SOUNDS.iter().any(|name|path(name)==Some(audio.queue[0].file.as_str())));
+
+  for id in ["RANGED_BLASTER","RANGED_BLASTER_ROGUESFORTUNE_25"]{
+   audio.queue.clear();
+   audio.shot_launch(false,"",id);
+   assert_eq!(files(&audio),[path("snd_musket_shot_1").unwrap()]);
+  }
+  audio.queue.clear();
+  audio.shot_launch(false,"","RANGED_BP_S4_PIRATE");
+  assert_eq!(files(&audio),[path("snd_bow_fast").unwrap()]);
+ }
+
+ #[test]
+ fn equipped_weapon_audio_resolves_to_packaged_files(){
+  let items:BTreeMap<String,crate::equipment::Item>=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();
+  let shared:BTreeSet<_>=HIT_SOUNDS.iter().map(|name|path(name).expect("shared hit sound")).collect();
+  let mut assets=BTreeSet::<String>::new();
+  let mut melee_count=0;
+  let mut authored_melee=0;
+  let mut melee_actions=0;
+  let mut melee_with_timed_audio=0;
+  let mut melee_with_distinct_hit=BTreeSet::new();
+  let mut ranged_count=0;
+  let mut ranged_with_distinct_hit=BTreeSet::new();
+  let mut ranged_fallback=Vec::new();
+  for (id,item) in &items{
+   if item.kind=="Weapon"&&!matches!(id.as_str(),"BlasterBullet"|"BlasterRedBullet"|"SkeletonCircularSaw"|"SkeletonTonfa"|"MAGIC_MINE"){
+    melee_count+=1;
+    let mut actor=Actor::new(0.,1.,Weapon::Fists);
+    crate::equipment::equip(&mut actor,id.clone(),String::new(),String::new(),String::new());
+    for action in [Move::Punch,Move::Heavy,Move::Upper,Move::Low,Move::Spin,Move::Double,Move::Super]{
+     melee_actions+=1;
+     actor.anim.set(crate::equipment::resolve(&actor,action));
+     let movement=source_move(&actor);
+     let cues=index().moves.get(movement).map(Vec::as_slice).unwrap_or_default();
+     if cues.iter().any(projectile_strike_cue){authored_melee+=1;}
+     if cues.iter().any(|cue|cue.event.is_empty()&&!cue.paths.is_empty()&&cue.voice.is_empty()){
+      melee_with_timed_audio+=1;
+     }
+     assets.extend(cues.iter().flat_map(|cue|cue.paths.iter().cloned()));
+     let mut audio=AudioState::default();
+     audio.strike(&actor,0,false,false);
+     assert!(!audio.queue.is_empty(),"{id} {action:?} {movement}");
+     if audio.queue.iter().any(|play|!shared.contains(play.file.as_str())){
+      melee_with_distinct_hit.insert(id.clone());
+     }
+     assets.extend(audio.queue.into_iter().map(|play|play.file));
+    }
+   }else if item.kind=="Ranged"&&id!="NoRanged"{
+    ranged_count+=1;
+    match ranged_contact_move(id).and_then(|movement|index().moves.get(movement)){
+     Some(cues) if cues.iter().any(projectile_strike_cue)=>{
+      assets.extend(cues.iter().filter(|cue|projectile_strike_cue(cue)).flat_map(|cue|cue.paths.iter().cloned()));
+     }
+     _=>ranged_fallback.push(id.clone()),
+    }
+    let mut audio=AudioState::default();
+    audio.shot_hit(false,"",id,false,false);
+    assert!(!audio.queue.is_empty(),"{id}");
+    if audio.queue.iter().any(|play|!shared.contains(play.file.as_str())){
+     ranged_with_distinct_hit.insert(id.clone());
+    }
+    audio.shot_launch(false,"",id);
+    assets.extend(audio.queue.into_iter().map(|play|play.file));
+    assert!(ranged_launch_sound(id).is_none_or(|name|path(name).is_some()),"{id}");
+   }
+  }
+  let root=Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+  for asset in &assets{assert!(root.join(asset).is_file(),"missing weapon audio file {asset}");}
+  assert!(melee_with_distinct_hit.contains("WEAPON_NONNA"));
+  assert!(ranged_with_distinct_hit.contains("RANGED_SUPER_MINE"));
+  let summary=serde_json::json!({
+   "melee_items":melee_count,"melee_attack_paths":melee_actions,"melee_with_authored_contact":authored_melee,
+   "melee_with_timed_unvoiced_cues":melee_with_timed_audio,"melee_with_distinct_hit":melee_with_distinct_hit,
+   "ranged_items":ranged_count,"ranged_shared_fallback":ranged_fallback,"ranged_with_distinct_hit":ranged_with_distinct_hit,
+   "packaged_paths_checked":assets.len()
+  });
+  if std::env::var("GITHUB_ACTIONS").as_deref()==Ok("true"){
+   println!("::notice title=Weapon audio coverage::{summary}");
+  }else{
+   println!("RF_WEAPON_AUDIO_COVERAGE {summary}");
+  }
+ }
+}
+'''
 write(audio_path,audio_source)
+p="src/core.rs";s=source(p)
+s=replace(s," // Resolve the independent critical roll at commit time, never in the CCD sweep.",
+ " let attack_audio_moves=f.actors.each_ref().map(crate::audio::source_move);\n // Resolve the independent critical roll at commit time, never in the CCD sweep.")
+s=replace(s,"ff.audio.strike(attacker,owner,h.blocked,h.critical);",
+ "ff.audio.strike_from_move(attacker,owner,attack_audio_moves[owner],h.blocked,h.critical);")
+s=replace(s,"let (magic,subtype,point,direction)=(h.magic,h.subtype.clone(),h.point,h.direction);",
+ "let ranged_id=h.ranged_id.clone();let (magic,subtype,point,direction)=(h.magic,h.subtype.clone(),h.point,h.direction);")
+s=replace(s,"ff.audio.shot_hit(magic,&subtype,blocked,critical);",
+ "ff.audio.shot_hit(magic,&subtype,&ranged_id,blocked,critical);")
+write(p,s)
+p="src/special.rs";s=source(p)
+s=replace(s,"pub(crate) subtype:String,pub(crate) point:Vec2,",
+ "pub(crate) subtype:String,pub(crate) ranged_id:String,pub(crate) point:Vec2,")
+s=replace(s,"subtype:s.subtype.clone(),point:contact.point,",
+ "subtype:s.subtype.clone(),ranged_id:s.ranged_id.clone(),point:contact.point,")
+write(p,s)
+
 preview_source=replace(preview_source,'#[derive(Deserialize)]struct ShopEntrySpec{clip:String,first_frame:usize,end_frame:usize}',r'''
 #[derive(Deserialize)]struct ShopCue{frame:usize,name:String,voice:String,volume:f32}
 #[derive(Deserialize)]struct ShopEntrySpec{clip:String,first_frame:usize,end_frame:usize,try_on_end:bool,sounds:Vec<ShopCue>}

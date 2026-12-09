@@ -1275,7 +1275,7 @@ fn collect_home_bag_shots(f:&mut Fight){
   }else{None};
   let Some(contact_point)=contact_point else{return true;};
   s.last_pulse=Some(cycle);
-  audio.shot_hit(s.magic,&s.subtype,false,false);
+  audio.shot_hit(s.magic,&s.subtype,&s.ranged_id,false,false);
   if s.interval!=0{return true;}
   if s.home_training_projectile&&s.magic{
    vfx.impact(now,contact_point,false,false,Some(&s.subtype),false,s.facing);
@@ -1491,7 +1491,7 @@ mod home_bag_shot_clock_tests{
   attacker.hp=100.;victim.hp=100.;
   attacker.damage_stats=None;victim.damage_stats=None;
   let hit=ShotHit{visual_strike:false,source_animation:None,owner:0,damage:10.,rule:None,
-   magic:false,style:"projectile".into(),subtype:String::new(),point:Vec2::new(victim.x,124.),
+   magic:false,style:"projectile".into(),subtype:String::new(),ranged_id:String::new(),point:Vec2::new(victim.x,124.),
    time:0.5,head:false,allow_critical:false,critical:false,blocked:false,direction:1.};
   apply_hit(attacker,victim,hit,&mut f.rng,&lib);
   assert!(victim.status.bomb>0);
