@@ -769,6 +769,71 @@ jobs:
                   print("RF_BEAST_CONFIG_MODEL",json.dumps(row))
           (out/"beast_axes_config_origin.json").write_text(json.dumps(config_report,indent=2))
 
+          # Audit 28: recover the static model pivot string and writes
+          # to the configuration vector. Restrict analysis to actual
+          # static-type references and pointer-sized stores at +0x2f0.
+          pivot_slot=0x40b4e58
+          pivot_ptr=struct.unpack("<Q",read_data(pivot_slot,8))[0]
+          pivot_token=struct.unpack("<Q",read_data(pivot_ptr,8))[0]
+          pivot_aliases=set(data_hits(pivot_ptr))
+          for p2 in data_hits(pivot_token):
+              pivot_aliases.update(data_hits(p2))
+          pivot_aliases.add(pivot_slot)
+          pivot_pages={a&~0xfff for a in pivot_aliases}
+          pivot_refs=[];static_stores=[];target_stores=[]
+          # Search executable words once. A candidate is not a resolved
+          # string until its static type and literal producer are verified.
+          for o,v,fs in segments:
+              words=memoryview(elf)[o:o+fs-fs%4]
+              for i,(w,) in enumerate(struct.iter_unpack("<I",words)):
+                  pc=v+4*i
+                  if w&0x9f000000==0x90000000:
+                      imm=((w>>5)&0x7ffff)<<2|((w>>29)&3)
+                      if imm&0x100000:imm-=0x200000
+                      page=(pc&~0xfff)+(imm<<12)
+                      if page in pivot_pages:
+                          for d in range(1,13):
+                              if 4*(i+d+1)>len(words):break
+                              q=struct.unpack_from("<I",words,4*(i+d))[0]
+                              if q&0xffc00000!=0xf9400000 or ((q>>5)&31)!=(w&31):continue
+                              slot=page+((q>>10)&0xfff)*8
+                              if slot not in pivot_aliases:continue
+                              pivot_refs.append({"site":hex(pc),"load":hex(pc+4*d),"slot":hex(slot)})
+                  if w&0xffc00000!=0xf9000000 or ((w>>5)&31)==31:continue
+                  off=((w>>10)&0xfff)*8
+                  if off==0x2f0:
+                      static_stores.append(pc)
+                  elif off==0x88 and 0x316d000<=pc<0x3171000:
+                      target_stores.append(pc)
+          print("RF_BEAST_STATIC_PIVOT_TYPE",json.dumps({"slot":hex(pivot_slot),"pointer":hex(pivot_ptr),"token":hex(pivot_token),"aliases":[hex(x) for x in sorted(pivot_aliases)],"refs":pivot_refs}))
+          def literal_candidates(start,end):
+              rows=[];words=list(struct.iter_unpack("<I",read(start,end-start)))
+              for i,(w,) in enumerate(words):
+                  if w&0x9f000000!=0x90000000:continue
+                  pc=start+4*i
+                  imm=((w>>5)&0x7ffff)<<2|((w>>29)&3)
+                  if imm&0x100000:imm-=0x200000
+                  page=(pc&~0xfff)+(imm<<12)
+                  for d in range(1,min(9,len(words)-i)):
+                      q=words[i+d][0]
+                      if q&0xffc00000!=0xf9400000 or ((q>>5)&31)!=(w&31):continue
+                      slot=page+((q>>10)&0xfff)*8
+                      try:literal=slot_literal(slot)
+                      except (ValueError,AssertionError,UnicodeDecodeError,struct.error):continue
+                      if literal is not None:rows.append({"site":hex(pc),"slot":hex(slot),"value":literal})
+              return rows
+          static_candidates=[]
+          ref_addresses=[int(r["site"],16) for r in pivot_refs]
+          for pc in static_stores:
+              if not any(abs(pc-a)<=0x2400 for a in ref_addresses):continue
+              start=pc-0x100;end=pc+0x30
+              row={"store":hex(pc),"assembly":asm(start,end-start),"literals":literal_candidates(start,end)}
+              static_candidates.append(row)
+              print("RF_BEAST_STATIC_PIVOT_CANDIDATE",json.dumps(row))
+          for pc in target_stores:
+              print("RF_BEAST_CONFIG_TARGET_WRITE",json.dumps({"site":hex(pc),"assembly":asm(pc-0x30,0x50)}))
+          (out/"beast_axes_pivot_static.json").write_text(json.dumps({"identity":identity,"type_slot":hex(pivot_slot),"type_token":hex(pivot_token),"refs":pivot_refs,"static_candidates":static_candidates,"target_stores":[hex(x) for x in target_stores]},indent=2))
+
           # Collect exact template definitions and inherited references from
           # the same XML, not just the two leaf Move definitions.
           template_names=set()
