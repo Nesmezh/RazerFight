@@ -14,9 +14,9 @@ jobs:
   boot-original:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    env:
-      RF_DIR: ${{ runner.temp }}/rf-fitting
     steps:
+      - name: Set runtime working directory
+        run: echo "RF_DIR=$RUNNER_TEMP/rf-fitting" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
