@@ -1279,12 +1279,14 @@ def import_shop_entries():
                 pts=list(struct.iter_unpack("<fff",b[offset:offset+n*12]));offset+=n*12
                 assert all(math.isfinite(v) and abs(v)<100000 for p in pts for v in p)
                 frames.append([(p[0]-pts[18][0],p[1]) for p in pts])
-                zframes.append([p[2]-pts[18][2] for p in pts[:67]])
+                # Preserve every authored depth channel, including extended weapon rigs.
+                zframes.append([p[2]-pts[18][2] for p in pts])
                 root_x.append(pts[18][0])
             assert offset==len(b) or b[offset:]==b"\x01"
             end=end or count
             assert 0<first<=end<=count
             assert len({len(f) for f in frames})==1
+            assert all(len(f)==len(z) for f,z in zip(frames,zframes))
             if family=="LaidoKatana":
                 assert sha(b)=="35c16baca11fdc91a9d92a70d7d2da04d8abdebcd5e13cdab98a8cf63db04a49"
                 assert len(frames[0])==75
@@ -2653,6 +2655,17 @@ impl ShopWeaponFlex{
   ]{
    let clip=&db.clips[clip_name];let zs=&depth[clip_name];
    assert_eq!(clip.fps,30.);assert_eq!(zs.len(),clip.frames.len());
+   let channels=clip.frames[0].points.len();
+   assert!(channels>=crate::transition::N);
+   for (f,z) in clip.frames.iter().zip(zs){
+    assert_eq!(f.points.len(),channels,"{clip_name}: inconsistent source channels");
+    assert_eq!(z.len(),channels,"{clip_name}: lost authored depth channels");
+    assert!(z.iter().all(|v|v.is_finite()));
+   }
+   println!("RF_SHOP_FLEX_CHANNELS {}",serde_json::json!({
+    "clip":clip_name,"channels_xyz":channels,"extra_channels":channels-crate::transition::N,
+    "frames":zs.len(),"channel_order_verified":false
+   }));
    let poses:Vec<Pose>=clip.frames.iter().zip(zs).map(|(f,z)|{
     assert!(f.points.len()>=crate::transition::N&&z.len()>=crate::transition::N);
     std::array::from_fn(|i|Vec3::new(f.points[i][0],f.points[i][1],z[i]))
