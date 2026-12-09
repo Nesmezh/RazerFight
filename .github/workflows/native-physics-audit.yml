@@ -20,6 +20,11 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/rf-physics-audit"
           gh release download original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-physics-audit"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install targeted native disassembler
+        run: python -m pip install 'capstone==5.0.3'
       - name: Collect source XML and native direct-call evidence
         run: |
           set -euo pipefail
@@ -98,6 +103,53 @@ jobs:
                   pc=v+4*i;t=direct(word,pc)
                   if t[0] in known:
                       callers[hex(t[0])].append({"pc":hex(pc),"op":t[1]})
+          # ShopRangedLightWeapon lacks the combat ShiftModelNode attribute.
+          # Inspect the actual dual-field writer and its incoming branches
+          # before reusing the combat formula for shop birth.
+          from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM
+          md=Cs(CS_ARCH_ARM64,CS_MODE_ARM)
+          def asm(start,size):
+              return [f"{i.address:#x}: {i.mnemonic} {i.op_str}" for i in md.disasm(read(start,size),start)]
+          targets={0x347d720:"dual-field model shift",0x3321460:"field38 absolute writer",0x332115c:"field38 to field40 reset",0x3320af0:"constructor-local field copy"}
+          incoming={a:[] for a in targets}
+          for o,v,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if word>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(word,pc)
+                  if t[0] not in incoming:continue
+                  incoming[t[0]].append({"site":hex(pc),"op":t[1]})
+          evidence={}
+          for a,label in targets.items():
+              rows=incoming[a]
+              contexts=[]
+              # Keep every shift caller; cap the generic node writer excerpts
+              # while preserving the complete incoming-site inventory.
+              for row in (rows if a==0x347d720 else rows[:24]):
+                  pc=int(row["site"],16)
+                  try: context=asm(pc-0x60,0x80)
+                  except ValueError: context=[]
+                  contexts.append(dict(row,assembly=context))
+              evidence[hex(a)]={"label":label,"incoming":rows,"contexts":contexts}
+          shift=asm(0x347d720,0x347dd20-0x347d720)
+          source_rows=[]
+          wanted={"ShopRangedLightPlayer","ShopRangedLightWeapon","RangedShurikenWeapon","RangedKunaiOfWindWeapon"}
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              for name in z.namelist():
+                  if not name.endswith("/animations/moves.xml"):continue
+                  data=z.read(name)
+                  try: doc=ET.fromstring(data)
+                  except ET.ParseError: continue
+                  for move in doc.iter("Move"):
+                      if move.get("Name") not in wanted:continue
+                      source_rows.append({"file":name,"sha256":sha(data),"name":move.get("Name"),"align":[ET.tostring(x,encoding="unicode") for x in move.findall("Align")],"creates":[ET.tostring(x,encoding="unicode") for x in move.findall("./Actions/CreatePlayer")],"attributes":dict(move.attrib)})
+          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"runtime_birth_transform_verified":False}
+          (out/"beast_axes_birth_shift.json").write_text(json.dumps(birth,indent=2))
+          print("RF_BEAST_BIRTH_XML",json.dumps(source_rows))
+          print("RF_BEAST_SHIFT_REGION",json.dumps(shift))
+          for address,row in evidence.items():
+              print("RF_BEAST_BIRTH_CALLERS",address,row["label"],len(row["incoming"]),json.dumps(row["incoming"]))
+              if address=="0x347d720":
+                  for context in row["contexts"]:print("RF_BEAST_SHIFT_CALLSITE",json.dumps(context))
           result={"identity":identity,"verified_regions":regions,"direct_incoming_branches":callers,"limits":["Direct AArch64 B/BL only; indirect and virtual calls not established.","A branch address alone does not establish a function's semantics.","No gameplay implementation or runtime APK comparison performed."]}
           (out/"native_physics_calls.json").write_text(json.dumps(result,indent=2))
           summary={"native_sha256":identity["native_sha256"],"source_state_definitions":len(catalog),"verified_regions":sum(n is not None for _,n,_ in known.values()),"incoming_branches":{a:len(v) for a,v in callers.items()}}
