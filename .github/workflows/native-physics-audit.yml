@@ -42,7 +42,8 @@ jobs:
               moves=z.read(xml_path); settings=z.read(settings_path)
               metadata=[n for n in z.namelist() if n.endswith("/global-metadata.dat")]
               assert len(metadata)==1
-              identity={"native_sha256":sha(elf),"metadata_sha256":sha(z.read(metadata[0])),"moves_sha256":sha(moves),"settings_sha256":sha(settings)}
+              md_blob=z.read(metadata[0])
+              identity={"native_sha256":sha(elf),"metadata_sha256":sha(md_blob),"moves_sha256":sha(moves),"settings_sha256":sha(settings)}
           root=ET.fromstring(moves)
           catalog=[]
           for index,m in enumerate(root.find("Moves")):
@@ -177,6 +178,47 @@ jobs:
                   k,fl,o,v,_,fs,_,_=struct.unpack_from("<IIQQQQQQ",elf,ph+i*es)
                   if k==1 and v<=va and va+n<=v+fs:return elf[o+va-v:o+va-v+n]
               raise ValueError(hex(va))
+          # Decode exact metadata literal indirections using the same
+          # token format as patches/audit_original_rendering.py Native.refs.
+          header=struct.unpack_from("<64I",md_blob)
+          assert header[:2]==(0xfab11baf,31)
+          literal_off,literal_size,data_off,data_size=header[2:6]
+          def slot_literal(slot):
+              ptr=struct.unpack("<Q",read_data(slot,8))[0]
+              token=struct.unpack("<Q",read_data(ptr,8))[0]
+              if token>>32 or token&0xe0000001!=0xa0000001:return None
+              idx=(token&0x1fffffff)>>1
+              assert idx<literal_size//8
+              size,offset=struct.unpack_from("<II",md_blob,literal_off+idx*8)
+              assert offset+size<=data_size
+              return md_blob[data_off+offset:data_off+offset+size].decode("utf-8")
+          slots={"element":0x40bf880,"x":0x408b758,"y":0x408db18,"z":0x408db10,
+                 "second_x":0x40d40a0,"second_y":0x40d40a8,"second_z":0x40d40b0,"flag":0x40d4098}
+          vector_literals={k:slot_literal(v) for k,v in slots.items()}
+          print("RF_BEAST_VECTOR_LITERAL_MAP",json.dumps(vector_literals))
+          # Include named template definitions stored as tags or in ZML
+          # files, not only Name attributes in moves.xml.
+          vector_xml=[]
+          relevant={"ShopRangedLightPlayer","ShopRangedLightWeapon","ShopPeacefulStart",
+                    "ShopPeacefulRestore","StanceShop","StageStance","Stance","RangedMissile","SoundStrike"}
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              for file in z.namelist():
+                  if not file.startswith("assets/sfml_data/") or not file.lower().endswith((".xml",".zml")):continue
+                  raw=z.read(file)
+                  try:doc=ET.fromstring(raw)
+                  except ET.ParseError:continue
+                  for elem in doc.iter():
+                      name=elem.get("Name") or elem.tag
+                      if name not in relevant or elem.tag=="CurrentAnimation":continue
+                      key=vector_literals["element"]
+                      matched=[dict(c.attrib) for c in elem if c.tag==key]
+                      if elem.tag=="Template" and len(elem)==0 and len(elem.attrib)==1:continue
+                      row={"file":file,"sha256":sha(raw),"tag":elem.tag,"name":name,
+                           "attributes":dict(elem.attrib),"children":[c.tag for c in elem],
+                           "vectors":matched}
+                      vector_xml.append(row)
+          print("RF_BEAST_VECTOR_XML_ROWS",json.dumps(vector_xml))
+          (out/"beast_axes_move_vector_source.json").write_text(json.dumps({"literals":vector_literals,"xml_rows":vector_xml},indent=2))
           eps_bytes=read_data(0xc66e30,4)
           epsilon=struct.unpack("<f",eps_bytes)[0]
           assert eps_bytes.hex()=="ffe6db2e"
