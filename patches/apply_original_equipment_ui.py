@@ -3271,10 +3271,14 @@ preview_source=replace(preview_source,'if verts.is_empty(){verts=vec![[0.,0.,0.]
 audio_path="src/audio.rs"
 audio_source=source(audio_path)
 audio_source+=r'''
-/// Resolve only a named original audio asset. Preview never uses the combat
-/// queue, hit fallback, or a looping cue.
-pub(crate) fn shop_sound(commands:&mut Commands,server:&AssetServer,name:&str,volume:f32){
- if let Some(file)=path(name){spawn(commands,server,Play{file:file.into(),volume:volume.clamp(0.,1.),loop_key:None},false);}
+/// One-shot shop cues belong to the current demonstration's audio scope.
+pub(crate) fn shop_sound(commands:&mut Commands,server:&AssetServer,scope:&mut Option<Entity>,name:&str,volume:f32){
+ let Some(file)=path(name)else{return;};
+ let owner=*scope.get_or_insert_with(||commands.spawn_empty().id());
+ commands.spawn((ChildOf(owner),AudioPlayer::new(server.load(file)),PlaybackSettings::DESPAWN.with_volume(Volume::Linear(volume.clamp(0.,1.)))));
+}
+pub(crate) fn stop_shop_sounds(commands:&mut Commands,scope:&mut Option<Entity>){
+ if let Some(owner)=scope.take(){commands.entity(owner).try_despawn();}
 }
 '''
 write(audio_path,audio_source)
@@ -3308,10 +3312,10 @@ fn shop_due_cues<'a>(spec:&'a ShopEntrySpec,cursor:&mut Option<usize>,elapsed:f3
  *cursor=Some(previous.map_or(current,|old|old.max(current)));
  spec.sounds.iter().filter(move |cue|enabled&&previous.is_none_or(|old|cue.frame>old)&&cue.frame<=current)
 }
-fn shop_play_cues(commands:&mut Commands,server:&AssetServer,actor:&Actor,spec:&ShopEntrySpec,cursor:&mut Option<usize>,elapsed:f32,fps:f32,enabled:bool){
+fn shop_play_cues(commands:&mut Commands,server:&AssetServer,actor:&Actor,spec:&ShopEntrySpec,cursor:&mut Option<usize>,scope:&mut Option<Entity>,elapsed:f32,fps:f32,enabled:bool){
  for cue in shop_due_cues(spec,cursor,elapsed,fps,enabled){
   if cue.voice.is_empty()||cue.voice==actor.voice{
-   crate::audio::shop_sound(commands,server,&cue.name,cue.volume);
+   crate::audio::shop_sound(commands,server,scope,&cue.name,cue.volume);
   }
  }
 }
@@ -3332,7 +3336,7 @@ preview_source=replace(preview_source,' if preview.try_attack{if advance_trial(&
  if preview.try_attack{if is_shop{
   if let Some(spec)=fit.trial{
    if let Some(clip)=lib.db.clips.get(&spec.clip){
-    shop_play_cues(&mut commands,&server,&fit.actor,spec,&mut preview.trial_cursor,preview.elapsed+delta,clip.fps,p.sound);
+    shop_play_cues(&mut commands,&server,&fit.actor,spec,&mut preview.trial_cursor,&mut preview.shop_audio_scope,preview.elapsed+delta,clip.fps,p.sound);
    }
   }
  }
@@ -3888,7 +3892,7 @@ preview_source=replace(preview_source,' else if let Some(mut elapsed)=preview.in
  else if let Some(mut elapsed)=preview.intro_elapsed{
   if let Some(spec)=shop_intro_spec(fit){
    if let Some(clip)=lib.db.clips.get(&spec.clip){
-    shop_play_cues(&mut commands,&server,&fit.actor,spec,&mut preview.trial_cursor,elapsed+delta,clip.fps,p.sound);
+    shop_play_cues(&mut commands,&server,&fit.actor,spec,&mut preview.trial_cursor,&mut preview.shop_audio_scope,elapsed+delta,clip.fps,p.sound);
    }
   }''')
 preview_source=replace(preview_source,r''' let preview_shake=if is_try&&fit.selection.screen==Screen::Shop{
@@ -4898,13 +4902,14 @@ preview_source=replace(preview_source,r''' if let Ok((h,mut t))=q.single_mut(){*
  }''')
 preview_source=replace(preview_source,''' use super::*;
  #[test]fn shake_is_local_finite_and_returns_to_rest(){''',r''' use super::*;
- #[test]fn interrupted_mine_trial_hides_old_mesh_and_effects_on_switch_and_close(){
+ #[test]fn interrupted_mine_trial_clears_old_draws_and_audio_on_switch_close_and_restart(){
+  use bevy::ecs::system::RunSystemOnce;
   let mut session=Session::default();
   session.go(Screen::Shop);
   session.filter=4;
   let content=Content::load();
   let mut profile=Profile::default();
-  profile.sound=false;
+  profile.sound=true;
   profile.equipped=content.profile.equipped.clone();
   profile.equipped.insert("Weapon".into(),"Fists".into());
   let mine=crate::menu::list_items(&content,&profile,&session).into_iter()
@@ -4915,6 +4920,7 @@ preview_source=replace(preview_source,''' use super::*;
   let mut app=App::new();
   app.add_plugins((MinimalPlugins,bevy::asset::AssetPlugin::default()))
    .init_asset::<Image>()
+   .init_asset::<bevy::audio::AudioSource>()
    .init_asset::<Mesh>()
    .init_asset::<crate::silhouette_material::SilhouetteMaterial>()
    .init_resource::<crate::core::Fight>()
@@ -4932,6 +4938,22 @@ preview_source=replace(preview_source,''' use super::*;
   let camera=world.query_filtered::<(Entity,&Camera),With<PreviewCamera>>().iter(world)
    .find(|(_,camera)|camera.order==-1).expect("equipment preview camera").0;
   let fx=world.query::<(Entity,&PreviewFx)>().iter(world).max_by_key(|(_,slot)|slot.0).unwrap().0;
+  let other_sound=world.spawn(AudioPlayer::new(Handle::<bevy::audio::AudioSource>::default())).id();
+  let start_cue=|app:&mut App|{
+   let world=app.world_mut();
+   let owner=world.run_system_once(|mut commands:Commands,server:Res<AssetServer>,mut preview:ResMut<Preview>|{
+    crate::audio::shop_sound(&mut commands,&server,&mut preview.shop_audio_scope,"snd_hit1",1.);
+    preview.shop_audio_scope.expect("shop cue owner")
+   }).unwrap();
+   let player=*world.get::<Children>(owner).unwrap().last().unwrap();
+   assert!(world.get::<AudioPlayer>(player).is_some());
+   (owner,player)
+  };
+  let assert_stopped=|app:&App,(owner,player):(Entity,Entity)|{
+   assert!(app.world().get_entity(owner).is_err(),"interrupted audio scope remains");
+   assert!(app.world().get_entity(player).is_err(),"interrupted audio player remains");
+   assert!(app.world().get_entity(other_sound).is_ok(),"unrelated audio was stopped");
+  };
   let start_flight=|app:&mut App|{
    let spec=shop_entry_specs().get("trial:ranged:Mine").expect("mine trial");
    let fps=app.world().resource::<Library>().db.clips[&spec.clip].fps;
@@ -4957,9 +4979,20 @@ preview_source=replace(preview_source,''' use super::*;
    assert_eq!(app.world().get::<Visibility>(mesh),Some(&Visibility::Visible));
    app.world_mut().entity_mut(fx).insert(Visibility::Visible);
   };
+  let intro_cue=start_cue(&mut app);
   start_flight(&mut app);
+  assert_stopped(&app,intro_cue);
+  let finishing_cue=start_cue(&mut app);
+  app.world_mut().resource_mut::<Preview>().elapsed=60.;
+  app.update();
+  assert!(!app.world().resource::<Preview>().try_attack);
+  assert!(app.world().get_entity(finishing_cue.1).is_ok(),"natural completion should allow the tail");
+  start_flight(&mut app);
+  assert_stopped(&app,finishing_cue);
+  let switched_cue=start_cue(&mut app);
   app.world_mut().resource_mut::<Session>().filter=2;
   app.update();
+  assert_stopped(&app,switched_cue);
   let preview=app.world().resource::<Preview>();
   assert_ne!(preview.fitting.as_ref().unwrap().selection.selected_item,Some(mine));
   assert!(!preview.try_attack);
@@ -4984,9 +5017,11 @@ preview_source=replace(preview_source,''' use super::*;
   app.world_mut().resource_mut::<Session>().filter=4;
   app.update();
   start_flight(&mut app);
+  let closing_cue=start_cue(&mut app);
   app.world_mut().resource_mut::<Session>().go(Screen::Map);
   app.world_mut().despawn(view);
   app.update();
+  assert_stopped(&app,closing_cue);
   let preview=app.world().resource::<Preview>();
   assert!(preview.fitting.is_none()&&!preview.try_attack&&preview.trial_cursor.is_none());
   assert_eq!(preview.elapsed,0.);
@@ -5003,8 +5038,28 @@ preview_source=replace(preview_source,''' use super::*;
   app.update();
   assert!(!app.world().resource::<Preview>().try_attack);
   assert_eq!(app.world().get::<Visibility>(mesh),Some(&Visibility::Visible));
+  let muted_cue=start_cue(&mut app);
+  app.world_mut().resource_mut::<Profile>().sound=false;
+  app.update();
+  assert_stopped(&app,muted_cue);
  }
  #[test]fn shake_is_local_finite_and_returns_to_rest(){''')
+# Interrupt the old audio scope before scheduling any cues for a new selection or TryOn.
+preview_source=replace(preview_source,'trial_cursor:Option<usize>,weapon_flex:', 'trial_cursor:Option<usize>,shop_audio_scope:Option<Entity>,weapon_flex:')
+preview_source=replace(preview_source,'trial_cursor:None,weapon_flex:', 'trial_cursor:None,shop_audio_scope:None,weapon_flex:')
+preview_source=replace(preview_source,' let active=active&&lib.is_some();',r''' let active=active&&lib.is_some();
+ if !active||s.screen!=Screen::Shop||!p.sound{
+  crate::audio::stop_shop_sounds(&mut commands,&mut preview.shop_audio_scope);
+ }''')
+preview_source=replace(preview_source,' if selected.screen==Screen::Shop&&preview.fitting.as_ref().is_some_and(|f|f.selection.screen==Screen::Shop){begin_shop_transition(&mut preview);}',r'''
+ crate::audio::stop_shop_sounds(&mut commands,&mut preview.shop_audio_scope);
+ if selected.screen==Screen::Shop&&preview.fitting.as_ref().is_some_and(|f|f.selection.screen==Screen::Shop){begin_shop_transition(&mut preview);}''')
+preview_source=replace(preview_source,r''' if preview.try_attack{if is_shop{
+  if let Some(spec)=fit.trial{''',r''' if preview.try_attack{if is_shop{
+  if preview.trial_cursor.is_none(){
+   crate::audio::stop_shop_sounds(&mut commands,&mut preview.shop_audio_scope);
+  }
+  if let Some(spec)=fit.trial{''')
 write(preview_path,preview_source)
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
