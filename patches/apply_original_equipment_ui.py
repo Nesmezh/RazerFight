@@ -1949,6 +1949,27 @@ def import_shop_entries():
             "offset_field":0xf8,"movement_field":0x100,"factor_field":0x110,
             "skip_model_field":0x3c,"skip_node_field":0xa9,
             "world_birth_verified":False}
+        # Normal entry disables the sampled-frame writer until the working
+        # interval is built. Its initial offset is independent of Align.
+        entry_regions={
+            "align_position_from_parent":(0x347d9c8,0x10,"8d4e8a95af89bd3332b31346a682c4033ad305f6daccb1ea02eeb78864b7252d"),
+            "align_named_shift_guard":(0x347db78,0x10,"21ba7923602928f87e8a4bf8a7c88eacbda6c3cf4f2a9a8bbe8bca2cf9fc571a"),
+            "is_null_or_empty":(0x2d0e424,0x1c,"fbf9e22841ddaf4ceb0bfd4b5244e5927687a67e5240719de77d2325aab6e8d1"),
+            "reset_frame_state":(0x347e778,0x28,"85f39c6aef576b200b8499e005bbea3b71eb5a265e55fadb22b7026bbd3dbb5f"),
+            "zero_vector":(0x2fa6964,0xc,"8b1efbdfb7f6d7330323c090ea01b13aaab45584a1d0ae7ad685038d1d03e91e"),
+            "frame_writer_gate":(0x347d1a8,0x50,"bd7eace8a7e9b501a16ba65dfc4cd8bc1cfa2c1a573cb804d66f303b36aa33a9"),
+            "reset_cursor_after_sampling":(0x347d120,0x20,"6bfb90b70343b82cbb3c6b323f95c60989c4352b2cd13e73807ad4c501f71666"),
+            "build_interval_before_write":(0x3481b10,0x2c,"b709980f6325589e41ad644892bc4143fdaf00ea375ad4f1c7e0f10da337a7b7"),
+        }
+        for label,(addr,size,digest) in entry_regions.items():
+            assert sha(birth_native_read(addr,size))==digest,label
+        assert beast_preview_input["source_align"]=={"Axis":"X|Z"}
+        assert beast_preview_input["source_position"]=={"Player":"Parent","Object":"Animation"}
+        beast_preview_input["native_frame_entry"]={
+            "named_model_shift":False,"parent_alignment_field":0xf0,
+            "initial_offset":[0.,0.,0.],"initial_sample_cursor":0x7fffffff,
+            "rebuilt_sample_cursor":0,
+            "verified_regions":{label:[addr,size,digest] for label,(addr,size,digest) in entry_regions.items()}}
         # Audit 22: A9 is read directly from the source node XML.
         # Decode the exact IL2CPP literal slot rather than guessing its name.
         with zipfile.ZipFile(apk) as native_apk:
@@ -5417,10 +5438,19 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   let velocity:[f32;3]=serde_json::from_value(src["velocity_source"]["effective"]["velocity"].clone()).unwrap();
   let acceleration:[f32;3]=serde_json::from_value(src["velocity_source"]["effective"]["acceleration"].clone()).unwrap();
   assert_eq!(velocity,[0.;3]);assert_eq!(acceleration,[0.;3]);
+  let mut initial_offset=[0.;3];
+  if let Some(entry)=src.get("native_frame_entry"){
+   assert_eq!(entry["named_model_shift"].as_bool(),Some(false));
+   assert_eq!(entry["parent_alignment_field"].as_u64(),Some(0xf0));
+   initial_offset=serde_json::from_value(entry["initial_offset"].clone()).unwrap();
+   assert_eq!(initial_offset,[0.;3]);
+   assert_eq!(entry["initial_sample_cursor"].as_i64(),Some(i64::from(i32::MAX)));
+   assert_eq!(entry["rebuilt_sample_cursor"].as_i64(),Some(0));
+  }
   // Use the verified source's zero motion with all three frame schedules.
   // This is a fixed-clock accumulator test, not a live birth pose proof.
   for fps in [30usize,60,120]{
-   let mut offset=[0.;3];let mut tick=0;
+   let mut offset=initial_offset;let mut tick=0;
    for frame in 1..=fps{
     while tick<frame*60/fps{offset=beast_axes_frame_offset_tick(offset,velocity,0.5).unwrap();tick+=1;}
    }
