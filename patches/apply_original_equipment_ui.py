@@ -3371,7 +3371,20 @@ fn ranged_launch_sound(id:&str)->Option<&'static str>{
 }
 fn projectile_strike_cue(cue:&Cue)->bool{
  cue.event=="Strike"&&!cue.enemy_only&&cue.voice.is_empty()&&!cue.paths.is_empty()
+}
+fn itu_blade_sound(actor:&Actor,movement:&str,cue:&Cue)->bool{
+ // These two packaged sounds are blade scrapes, with their own authored frames.
+ // The hero's voice cues continue to use the actor's voice selection.
+ if actor.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!actor.weapon.armed()||!movement.starts_with("LaidoKatana")
+    ||cue.voice!="Itu"||!cue.event.is_empty()||cue.frame.is_none()||cue.looped{
+  return false;
+ }
+ let [file]=cue.paths.as_slice()else{return false;};
+ ["itu_katana_scrape_short_1","itu_katana_scrape_short_2"].iter().any(|name|path(name)==Some(file.as_str()))
 }''')
+audio_source=replace(audio_source,
+ '   if !cue.voice.is_empty()&&(a.dummy||cue.voice!=a.voice){continue;}',
+ '   if !cue.voice.is_empty()&&(a.dummy||(cue.voice!=a.voice&&!itu_blade_sound(a,movement,cue))){continue;}')
 audio_source=replace(audio_source,' fn cues(&mut self,movement:&str',r''' fn play_cue(&mut self,cue:&Cue,key:Option<(usize,u64)>){
   self.serial=self.serial.wrapping_add(1);
   let file=&cue.paths[(self.serial as usize)%cue.paths.len()];
@@ -3487,6 +3500,35 @@ mod weapon_hit_audio_tests{
  }
 
  #[test]
+ fn itu_scrapes_follow_the_equipped_blade_without_playing_the_hero_voice(){
+  let mut actor=Actor::new(0.,1.,Weapon::Fists);
+  crate::equipment::equip(&mut actor,"WPN_ITU_IPRAXHIM_MADE".into(),String::new(),String::new(),String::new());
+  let trials:[(Move,&str,&[&str]);3]=[
+   (Move::Punch,"LaidoKatanaSlash",&["itu_katana_scrape_short_2"]),
+   (Move::Low,"LaidoKatanaLowSlash",&["itu_katana_scrape_short_1","itu_katana_scrape_short_2"]),
+   (Move::Double,"LaidoKatanaDoubleSlash",&["itu_katana_scrape_short_2","itu_katana_scrape_short_1","itu_katana_scrape_short_2"]),
+  ];
+  for (action,movement,scrapes) in trials{
+   actor.anim.set(action);
+   actor.voice="Male".into();
+   let expected=scrapes.iter().map(|name|path(name).unwrap()).collect::<Vec<_>>();
+   let mut audio=AudioState::default();
+   audio.cues(movement,&actor,0,"",Some((0,u32::MAX)),1);
+   assert_eq!(files(&audio),expected,"{movement}");
+   audio.queue.clear();
+   actor.voice="Itu".into();
+   audio.cues(movement,&actor,0,"",Some((0,u32::MAX)),1);
+   let heard=files(&audio);
+   assert!(heard.iter().any(|file|!expected.contains(file)),"missing hero voice for {movement}");
+   assert_eq!(heard.into_iter().filter(|file|expected.contains(file)).collect::<Vec<_>>(),expected,"{movement}");
+  }
+  let mut unarmed=actor;
+  unarmed.weapon=Weapon::Fists;
+  unarmed.voice="Male".into();
+  let mut audio=AudioState::default();
+  assert!(!audio.cues("LaidoKatanaSlash",&unarmed,0,"",Some((0,u32::MAX)),1));
+ }
+ #[test]
  fn equipped_weapon_audio_resolves_to_packaged_files(){
   let items:BTreeMap<String,crate::equipment::Item>=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();
   let shared:BTreeSet<_>=HIT_SOUNDS.iter().map(|name|path(name).expect("shared hit sound")).collect();
@@ -3495,6 +3537,7 @@ mod weapon_hit_audio_tests{
   let mut authored_melee=0;
   let mut melee_actions=0;
   let mut melee_with_timed_audio=0;
+  let mut melee_without_timed_effect=Vec::new();
   let mut melee_with_distinct_hit=BTreeSet::new();
   let mut ranged_count=0;
   let mut ranged_with_distinct_hit=BTreeSet::new();
@@ -3512,6 +3555,8 @@ mod weapon_hit_audio_tests{
      if cues.iter().any(projectile_strike_cue){authored_melee+=1;}
      if cues.iter().any(|cue|cue.event.is_empty()&&!cue.paths.is_empty()&&cue.voice.is_empty()){
       melee_with_timed_audio+=1;
+     }else if !cues.iter().any(|cue|itu_blade_sound(&actor,movement,cue)){
+      melee_without_timed_effect.push((id.clone(),format!("{action:?}"),movement));
      }
      assets.extend(cues.iter().flat_map(|cue|cue.paths.iter().cloned()));
      let mut audio=AudioState::default();
@@ -3547,7 +3592,8 @@ mod weapon_hit_audio_tests{
   assert!(ranged_with_distinct_hit.contains("RANGED_SUPER_MINE"));
   let summary=serde_json::json!({
    "melee_items":melee_count,"melee_attack_paths":melee_actions,"melee_with_authored_contact":authored_melee,
-   "melee_with_timed_unvoiced_cues":melee_with_timed_audio,"melee_with_distinct_hit":melee_with_distinct_hit,
+   "melee_with_timed_unvoiced_cues":melee_with_timed_audio,"melee_without_timed_effect":melee_without_timed_effect,
+   "melee_with_distinct_hit":melee_with_distinct_hit,
    "ranged_items":ranged_count,"ranged_shared_fallback":ranged_fallback,"ranged_with_distinct_hit":ranged_with_distinct_hit,
    "packaged_paths_checked":assets.len()
   });
