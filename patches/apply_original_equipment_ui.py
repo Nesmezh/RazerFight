@@ -1979,6 +1979,7 @@ def import_shop_weapon_rigs():
     motion=(R/"assets/equipment/motion.bin").read_bytes()
     source_clips=report["shop_entry_clips"]["imported"]
     candidates={}
+    canonical_frames={}
     for model,row in result["flexible_models"].items():
         family=row["family"]
         if family not in ("Nunchaku","Kusarigama") or row.get("missing_xml"):continue
@@ -2015,6 +2016,7 @@ def import_shop_weapon_rigs():
                     xy=list(struct.iter_unpack("<ff",motion[offset:offset+n*8]));offset+=n*8
                     assert len(xy)==n
                     frames.append([(x,y,z[i]) for i,(x,y) in enumerate(xy)])
+                canonical_frames.setdefault(model,{})[key]=frames
                 edge_motion=[]
                 for edge in edges:
                     a,b=edge["candidate_indices"]
@@ -2089,13 +2091,14 @@ def import_shop_weapon_rigs():
     verified_seeds={}
     for model,entry in candidates.items():
         consensus=entry.get("rigid_stance_match",{}).get("consensus",{})
-        if not consensus or model not in flex_models:continue
+        if model not in canonical_frames or model not in flex_models:continue
         model_data=flex_models[model]
         particles=model_data["particles"]
         links={}
         for link in model_data["links"]:
             links.setdefault(link["name"],[]).append(link)
-        incident={name:[] for name in consensus}
+        all_names=entry["native_order_candidate"]["general_names"][67:]
+        incident={name:[] for name in all_names}
         for edge in entry["source_edges"]:
             a,b=edge["nodes"]
             if a not in incident and b not in incident:continue
@@ -2112,12 +2115,73 @@ def import_shop_weapon_rigs():
         for name,sets in incident.items():
             possible=set.intersection(*sets) if len(sets)>=2 else set()
             if len(possible)==1:resolved[name]=next(iter(possible))
-        if set(resolved)!=set(consensus) or len(set(resolved.values()))!=len(resolved):
-            entry["solver_seed_rejected"]={"consensus":consensus,"resolved":resolved,
-                "solver_link_names":sorted(links)}
-            continue
-        entry["solver_seed_indices"]=resolved
-        verified_seeds[model]=[[resolved[name],channel] for name,channel in sorted(consensus.items())]
+        # Propagate the known endpoint along a named edge, including the
+        # first chain particle which has only one direct free-free edge.
+        for _ in all_names:
+            changed=False
+            for name,sets in incident.items():
+                if name in resolved or not sets:continue
+                possible=set.intersection(*sets)-set(resolved.values())
+                if len(possible)==1:
+                    resolved[name]=next(iter(possible));changed=True
+            if not changed:break
+        entry["solver_particle_names"]=resolved
+        entry["solver_links"]=[l for l in model_data["links"] if any(i>=67 for i,_ in l["weights"])]
+        if set(resolved)!=set(all_names) or len(set(resolved.values()))!=len(resolved):
+            entry["solver_seed_rejected"]={"consensus":consensus,"resolved":resolved}
+        else:
+            # Rank remaining permutations separately on stance and attack.
+            # Distances in animated chain segments may vary; rankings are
+            # diagnostic only, never certify the native serialized order.
+            from itertools import permutations
+            inverse={i:name for name,i in resolved.items()}
+            family="Nunchaku" if model=="mdl_weapon_nunchaku" else "Kusarigama"
+            options=[]
+            for fixed in entry["rigid_stance_match"]["matches"]:
+                remaining=sorted(set(all_names)-set(fixed))
+                unused=sorted(set(range(67,67+len(all_names)))-set(fixed.values()))
+                for order in permutations(unused):
+                    options.append({**fixed,**dict(zip(remaining,order))})
+            # Compute per-link cost tables once for the possible assigned
+            # channels. Use named source solver constraints including base
+            # anchors, not only the isolated rigid weapon geometry.
+            ranked={}
+            for clip_key,frames in canonical_frames[model].items():
+                tables=[]
+                for l in entry["solver_links"]:
+                    w=l["weights"]
+                    if any(i>=67 and i not in inverse for i,_ in w):continue
+                    free=sorted({i for i,_ in w if i>=67})
+                    if not free or len(free)>2:continue
+                    target=float(l["length"])
+                    if not math.isfinite(target) or target<=0:continue
+                    names_for_link=[inverse[i] for i in free]
+                    from itertools import product
+                    costs={}
+                    for values in product(range(67,67+len(all_names)),repeat=len(free)):
+                        if len(set(values))!=len(values):continue
+                        mapping=dict(zip(free,values))
+                        errors=[]
+                        for f in frames:
+                            delta=[sum(c*f[mapping.get(i,i)][axis] for i,c in w) for axis in range(3)]
+                            d=math.sqrt(sum(v*v for v in delta))
+                            errors.append(abs(d-target)/max(target,1.))
+                        costs[values]=sum(errors)/len(errors)
+                    tables.append((names_for_link,costs,l["name"]))
+                def score(mapping):
+                    return sum(costs[tuple(mapping[n] for n in names)] for names,costs,_ in tables)/max(1,len(tables))
+                scores=sorted((score(m),i) for i,m in enumerate(options))
+                ranked[clip_key]={"links":[name for _,_,name in tables],"candidate_count":len(options),
+                    "top":[{"score":v,"mapping":options[i]} for v,i in scores[:3]],
+                    "xml_score":score(dict(zip(all_names,range(67,67+len(all_names))))),
+                    "native_runtime_verified":False}
+            entry["full_channel_ranking"]=ranked
+            print("RF_SHOP_FLEX_FULL_RANKING",model,json.dumps(ranked,ensure_ascii=True))
+        # Retain only the previously source-proven subset. The full ranking
+        # alone is not evidence that the serialized channel order is exact.
+        if consensus and set(consensus)<=set(resolved) and len(set(resolved[n] for n in consensus))==len(consensus):
+            entry["solver_seed_indices"]={name:resolved[name] for name in consensus}
+            verified_seeds[model]=[[resolved[name],channel] for name,channel in sorted(consensus.items())]
     save("assets/data/shop_flex_verified_seeds.json",verified_seeds)
     print("RF_SHOP_FLEX_VERIFIED_SEEDS",json.dumps(verified_seeds,ensure_ascii=True))
     save("assets/data/shop_flex_channel_candidates.json",candidates)
