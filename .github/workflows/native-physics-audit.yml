@@ -864,6 +864,27 @@ jobs:
           print("RF_BEAST_PIVOT_STRING_FALLBACK",json.dumps(asm(0x3036388,0x80)))
           (out/"beast_axes_pivot_settings.json").write_text(json.dumps({"identity":identity,"settings":pivot_settings,"target_writers":config_target_writers,"live_target_verified":False},indent=2))
 
+          # Audit 30: default-name lookup has a special pointer at
+          # model+0x10 -> +0x10, distinct from the ordinary name map.
+          # Inspect the model container constructor, loader and its
+          # pointer writes instead of assuming missing XML means null.
+          special_regions={0x32b6354:0xb8,0x32b70e8:0x240,
+                           0x32b73b0:0x430,0x32b7698:0x500,
+                           0x31fdf00:0xa00,0x32b7da0:0x200}
+          special_report={"identity":identity,"regions":{},"stores":[]}
+          for start,size in special_regions.items():
+              row={"address":hex(start),"sha256":sha(read(start,size)),"assembly":asm(start,size)}
+              special_report["regions"][hex(start)]=row
+              print("RF_BEAST_SPECIAL_PIVOT_REGION",json.dumps(row))
+          for start,end in ((0x32b5000,0x32b9000),(0x31fdf00,0x31ff000)):
+              for ins in md.disasm(read(start,end-start),start):
+                  if ins.mnemonic not in ("str","stur","stp") or "[sp" in ins.op_str:continue
+                  if not ins.op_str.startswith("x") or "#0x10]" not in ins.op_str:continue
+                  row={"site":hex(ins.address),"assembly":asm(ins.address-0x30,0x60)}
+                  special_report["stores"].append(row)
+                  print("RF_BEAST_SPECIAL_PIVOT_STORE",json.dumps(row))
+          (out/"beast_axes_special_pivot.json").write_text(json.dumps(special_report,indent=2))
+
           # Collect exact template definitions and inherited references from
           # the same XML, not just the two leaf Move definitions.
           template_names=set()
