@@ -1969,12 +1969,12 @@ def import_shop_entries():
         ptr,=struct.unpack("<Q",birth_data_read(0x40b4e88,8))
         token,=struct.unpack("<Q",birth_data_read(ptr,8))
         assert not token>>32 and token&0xe0000001==0xa0000001
-        idx=(token&0x1fffffff)>>1
-        assert idx<lit_size//8
-        size,offset=struct.unpack_from("<II",md_blob,lit_off+idx*8)
-        assert offset+size<=data_size
-        a9_attribute=md_blob[data_off+offset:data_off+offset+size].decode("utf-8")
-        assert a9_attribute
+        a9_literal_idx=(token&0x1fffffff)>>1
+        assert a9_literal_idx<lit_size//8
+        a9_literal_size,a9_literal_offset=struct.unpack_from("<II",md_blob,lit_off+a9_literal_idx*8)
+        assert a9_literal_offset+a9_literal_size<=data_size
+        a9_attribute=md_blob[data_off+a9_literal_offset:data_off+a9_literal_offset+a9_literal_size].decode("utf-8")
+        assert a9_attribute=="Shock",a9_attribute
         source_nodes=axe_geometry_audit["RANGED_BEAST_AXES"]["cloth_graph"]["nodes"]
         assert len(source_nodes)==8
         # The parser passes false for a missing XML attribute. Retain the
@@ -1991,6 +1991,7 @@ def import_shop_entries():
             "nodes":a9_values,"live_flags_verified":False}
         del md_blob
         del native_blob
+    assert isinstance(idx,dict),"shop animation index must survive native metadata extraction"
     save("assets/data/shop_beast_axes_preview_input.json",beast_preview_input)
     print("RF_SHOP_BEAST_AXES_PREVIEW",json.dumps({k:v for k,v in beast_preview_input.items() if k not in ("rig_track_xyz","parent_root_x")},ensure_ascii=True))
     # The source trajectory is shared; bind each alias to the exact selected
