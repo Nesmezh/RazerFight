@@ -76,7 +76,109 @@ def literal_references(native, addresses):
     return references
 
 
-def audit(native, methods):
+def trace_inputs(native, index, starts, class_lines):
+    """Trace the parsed item record and the first writers of the skeleton field."""
+    parents = {}
+    declarations = {}
+    for line in class_lines:
+        match = re.match(r"\s*(?:\w+\s+)*class\s+([\w.$<>]+)(?:\s*:\s*([\w.$<>]+))?", line)
+        if match:
+            name, parent = match.groups()
+            declarations[name] = line.strip()
+            if parent:
+                parents[name] = parent
+    skeleton_types = {"CCBAMLLHLPK"}
+    while True:
+        descendants = {name for name, parent in parents.items() if parent in skeleton_types}
+        if descendants <= skeleton_types:
+            break
+        skeleton_types.update(descendants)
+
+    def method(address):
+        i = bisect.bisect_right(starts, address)
+        if address not in index or i >= len(starts):
+            return None
+        size = min(starts[i]-address, 16384) & ~3
+        if size < 4:
+            return None
+        try:
+            row = native.region(address, "fitting input flow", size)
+        except ValueError:
+            return None
+        row["metadata"] = index[address]
+        for edge in row["calls"]:
+            edge["metadata"] = index.get(int(edge["target"], 16), [])
+        return row
+
+    record_constructor = 0x3222844
+    record_owners = {row["class"] for row in index.get(record_constructor, [])}
+    roots = {record_constructor, 0x357bed4, 0x357bfa8}
+    typed_consumer = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(record_owners | {"CCNNJHEEPDK"}))) + r")\b")
+    roots.update(address for address, rows in index.items()
+                 if any(row["class"] in record_owners or typed_consumer.search(row["signature"])
+                        for row in rows))
+    methods = {}
+    for depth in range(2):
+        following = set()
+        for address in sorted(roots - methods.keys()):
+            region = method(address)
+            if region is None:
+                continue
+            methods[address] = region
+            for line in region["assembly"]:
+                tail = re.search(r": b #(0x[0-9a-f]+)$", line)
+                if tail:
+                    target = int(tail[1], 16)
+                    if target in index:
+                        following.add(target)
+            for edge in region["calls"]:
+                if any(re.search(r"ModelContainer|GAIOKEPOMOD|CCBAMLLHLPK|HPDIKFPFIEI|CreatePlayer",
+                                 row["class"] + " " + row["signature"]) for row in edge["metadata"]):
+                    following.add(int(edge["target"], 16))
+        roots = following
+    callers = []
+    targets = {record_constructor, 0x357bfa8, 0x2ff8504, 0x2ff8680}
+    targets.update(address for address, row in methods.items()
+                   if any(item["class"] in record_owners for item in row["metadata"]))
+    for edge in native.callers(targets):
+        pc = int(edge["pc"], 16)
+        i = bisect.bisect_right(starts, pc) - 1
+        if not 0 <= i < len(starts)-1:
+            continue
+        owner = starts[i]
+        try:
+            start, end = max(owner, pc-36), min(starts[i+1], pc+20)
+            row = native.region(start, "fitting direct caller", end-start)
+        except ValueError:
+            continue
+        callers.append({**edge, "caller": hex(owner), "metadata": index[owner],
+                        "context": row["assembly"], "literals": row["literals"]})
+
+    skeleton_writes = []
+    for address, metadata in index.items():
+        declared = any(row["class"] in skeleton_types for row in metadata)
+        if not declared and not any(re.search(r"\bCCBAMLLHLPK\b", row["signature"])
+                                    for row in metadata):
+            continue
+        region = method(address)
+        if region is None:
+            continue
+        for i, line in enumerate(region["assembly"]):
+            if re.search(r": (?:str|stur|stp)\s+x\w+.*\[x\d+,\s*#0x10\]", line):
+                skeleton_writes.append({
+                    "method": hex(address), "metadata": metadata, "owner_in_hierarchy": declared,
+                    "instruction": line, "entry": region["assembly"][:10],
+                    "context": region["assembly"][max(0, i-6):i+4],
+                })
+
+    return {
+        "record_owners": sorted(record_owners), "methods": list(methods.values()), "direct_callers": callers,
+        "skeleton_receiver_types": [declarations.get(name, name) for name in sorted(skeleton_types)],
+        "skeleton_source_writes": skeleton_writes,
+    }
+
+
+def audit(native, methods, class_lines=()):
     index = collections.defaultdict(list)
     for address, owner, signature in methods:
         index[address].append({"class": owner, "signature": signature})
@@ -150,7 +252,8 @@ def audit(native, methods):
             call["metadata"] = index.get(int(call["target"], 16), [])
         parser_methods.append(region)
     return {"literal_inventory": counts, "literal_references": refs,
-            "slot_write_candidates": slot_writes, "inheritance_methods": parser_methods}
+            "slot_write_candidates": slot_writes, "inheritance_methods": parser_methods,
+            "input_flow": trace_inputs(native, index, starts, class_lines)}
 
 
 def main():
@@ -161,7 +264,8 @@ def main():
     parser.add_argument("summary", type=Path)
     args = parser.parse_args()
     native = Native(args.elf.read_bytes(), args.metadata.read_bytes())
-    report = audit(native, methods_from_dump(args.dump))
+    report = audit(native, methods_from_dump(args.dump),
+                   args.dump.read_text(encoding="utf-8-sig").splitlines())
     with args.summary.open("a", encoding="utf-8") as summary:
         summary.write("### Fitting item inheritance and base skeleton\n\n```json\n")
         json.dump(report, summary, ensure_ascii=True, indent=2)
@@ -170,36 +274,36 @@ def main():
     def notice(title, data):
         print(f"::notice title={title}::{json.dumps(data, ensure_ascii=True).replace('%', '%25')}")
 
-    notice("Fitting input literal inventory", report["literal_inventory"])
-    for name in ("CopyParentType", "SkeletonMissile", "CreatePlayer"):
-        rows = [row for row in report["literal_references"] if row["literal"] == name]
-        unique = {row["method"]: row for row in rows}
-        if unique:
-            notice("Fitting literal callers " + name, list(unique.values())[:3])
-    parser = next((row for row in report["inheritance_methods"]
-                   if row["address"] == "0x357bfb8"), None)
-    if parser:
-        core = [line for line in parser["assembly"]
-                if 0x357c2d4 <= int(line.split(":", 1)[0], 16) <= 0x357c448]
-        notice("Fitting CopyParentType parser field flow", {
-            "entry": parser["assembly"][:18], "instructions": core,
-            "calls": [call for call in parser["calls"]
-                      if 0x357c2d4 <= int(call["pc"], 16) <= 0x357c448],
-        })
-    consumers = []
-    for row in report["inheritance_methods"]:
-        if row["address"] == "0x357bfb8":
-            continue
-        typed_calls = [call for call in row["calls"] if call["metadata"]]
-        consumers.append({"address": row["address"], "metadata": row["metadata"],
-                          "calls": typed_calls[:6]})
-    notice("Fitting inheritance class methods", consumers[:7])
-    for owner, rows in report["slot_write_candidates"].items():
-        ordered = sorted(rows, key=lambda row: (
-            any(".ctor(" in item["signature"] for item in row["metadata"]),
-            row["method"] == "0x3169dc4",
-        ))
-        notice("Fitting input field candidates " + owner, {"total": len(rows), "rows": ordered[:3]})
+    flow = report["input_flow"]
+    methods = {row["address"]: row for row in flow["methods"]}
+    for address in ("0x3222844", "0x357bed4", "0x357bfa8"):
+        row = methods.get(address)
+        if row:
+            notice("Fitting item record and dispatch", {
+                "address": address, "metadata": row["metadata"],
+                "instructions": row["assembly"][:32], "calls": row["calls"][:5],
+            })
+    notice("Fitting record method inventory", [
+        {"address": row["address"], "metadata": row["metadata"],
+         "calls": [call for call in row["calls"] if call["metadata"]][:2]}
+        for row in flow["methods"][:14]
+    ])
+    record_targets = {row["address"] for row in flow["methods"]
+                      if any(m["class"] in flow["record_owners"] for m in row["metadata"])}
+    consumers = [row for row in flow["direct_callers"]
+                 if row["target"] in record_targets | {"0x357bfa8"}
+                 and row["caller"] != "0x357bfb8"]
+    notice("Fitting item record callers", {"total": len(consumers), "rows": consumers[:3]})
+    writers = [row for row in flow["direct_callers"] if row["target"] in {"0x2ff8504", "0x2ff8680"}]
+    notice("Fitting item type write callers", {"total": len(writers), "rows": writers[:3]})
+    skeleton = sorted(flow["skeleton_source_writes"], key=lambda row: (
+        not row["owner_in_hierarchy"], row["method"] == "0x2fe9448",
+    ))
+    notice("Fitting skeleton source types", {
+        "types": flow["skeleton_receiver_types"], "candidate_writes": len(skeleton),
+    })
+    for row in skeleton[:3]:
+        notice("Fitting skeleton source write", row)
 
 
 if __name__ == "__main__":
