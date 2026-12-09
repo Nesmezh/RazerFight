@@ -276,34 +276,57 @@ def main():
 
     flow = report["input_flow"]
     methods = {row["address"]: row for row in flow["methods"]}
-    for address in ("0x3222844", "0x357bed4", "0x357bfa8"):
-        row = methods.get(address)
-        if row:
-            notice("Fitting item record and dispatch", {
-                "address": address, "metadata": row["metadata"],
-                "instructions": row["assembly"][:32], "calls": row["calls"][:5],
+    for first, last in ((0x3397218, 0x3397298), (0x339729c, 0x3397338), (0x339733c, 0x33973ec)):
+        row = methods.get("0x3397218", {})
+        instructions = [line for line in row.get("assembly", [])
+                        if first <= int(line.split(":", 1)[0], 16) <= last]
+        if instructions:
+            notice("Fitting parent item resolution", {
+                "metadata": row["metadata"], "instructions": instructions,
+                "calls": [call for call in row["calls"]
+                          if first <= int(call["pc"], 16) <= last and call["metadata"]],
             })
-    notice("Fitting record method inventory", [
-        {"address": row["address"], "metadata": row["metadata"],
-         "calls": [call for call in row["calls"] if call["metadata"]][:2]}
-        for row in flow["methods"][:14]
-    ])
-    record_targets = {row["address"] for row in flow["methods"]
-                      if any(m["class"] in flow["record_owners"] for m in row["metadata"])}
-    consumers = [row for row in flow["direct_callers"]
-                 if row["target"] in record_targets | {"0x357bfa8"}
-                 and row["caller"] != "0x357bfb8"]
-    notice("Fitting item record callers", {"total": len(consumers), "rows": consumers[:3]})
-    writers = [row for row in flow["direct_callers"] if row["target"] in {"0x2ff8504", "0x2ff8680"}]
-    notice("Fitting item type write callers", {"total": len(writers), "rows": writers[:3]})
+
+    parser = methods.get("0x2ff5238", {})
+    assembly = parser.get("assembly", [])
+    type_writes = [
+        {"instruction": line, "context": assembly[max(0, i-10):i+5]}
+        for i, line in enumerate(assembly)
+        if re.search(r": (?:str|stur)\s+x\w+,\s*\[x\d+,\s*#0x30\]", line)
+    ]
+    notice("Fitting XML item type sources", {
+        "metadata": parser.get("metadata", []),
+        "literals": [ref for ref in parser.get("literals", [])
+                     if ref["literal"].casefold() in {"type", "name", "model", "weapon"}],
+        "type_field_writes": type_writes[:3],
+    })
+
+    for address in ("0x33a1308", "0x33a5c0c", "0x33a111c"):
+        row = methods.get(address)
+        if row is None:
+            continue
+        assembly = row["assembly"]
+        important_calls = [call for call in row["calls"] if call["target"] in {
+            "0x3397218", "0x33a1308", "0x33a111c", "0x316ffa8", "0x316d990",
+        }]
+        sites = {call["pc"] for call in important_calls}
+        contexts = [assembly[max(0, i-6):i+4]
+                    for i, line in enumerate(assembly) if line.split(":", 1)[0] in sites]
+        slot_accesses = [line for line in assembly
+                         if re.search(r"\[x\d+,\s*#0x(?:60|b8)\]", line)]
+        notice("Fitting child skeleton and item dispatch", {
+            "address": address, "metadata": row["metadata"],
+            "calls": important_calls, "contexts": contexts[:4], "slot_accesses": slot_accesses[:12],
+            "literals": [ref for ref in row["literals"] if "skeleton" in ref["literal"].casefold()][:4],
+        })
+
     skeleton = sorted(flow["skeleton_source_writes"], key=lambda row: (
         not row["owner_in_hierarchy"], row["method"] == "0x2fe9448",
     ))
     notice("Fitting skeleton source types", {
         "types": flow["skeleton_receiver_types"], "candidate_writes": len(skeleton),
+        "methods": sorted({row["method"] for row in skeleton}),
     })
-    for row in skeleton[:3]:
-        notice("Fitting skeleton source write", row)
 
 
 if __name__ == "__main__":
