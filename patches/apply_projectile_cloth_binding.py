@@ -87,6 +87,24 @@ fn projectile_cloth_model(id:&str)->Option<&'static crate::original_training_mod
  PROJECTILE_CLOTH_MODELS.iter().find(|(key,_)|*key==id).map(|(_,model)|model)
 }
 impl ProjectileClothSimulation{
+ // Resolve the original cloth figures from the solved local slots, never
+ // from the four rigid missile channels. Interpolate only for rendering.
+ fn figure_positions(&self,graph:&ProjectileClothGraph,alpha:f32)->Option<Vec<[[f32;3];3]>>{
+  if !alpha.is_finite()||!(0.0..=1.0).contains(&alpha)||
+   self.body.current.len()!=graph.binding.local_order.len()||
+   self.body.previous.len()!=graph.binding.local_order.len(){return None;}
+  let mut result=Vec::with_capacity(graph.binding.figure_slots.len());
+  for slots in &graph.binding.figure_slots{
+   let mut triangle=[[0.;3];3];
+   for (vertex,&slot) in triangle.iter_mut().zip(slots){
+    let a=self.body.previous.get(slot)?;let b=self.body.current.get(slot)?;
+    for k in 0..3{vertex[k]=a[k]+(b[k]-a[k])*alpha;}
+    if !vertex.iter().all(|v|v.is_finite()){return None;}
+   }
+   result.push(triangle);
+  }
+  Some(result)
+ }
  // At installation only, resolve missing initial attenuation through the
  // original common model parser (0x31fe29c -> 0x30349a0, fields +0x80/+0x84).
  // Preserve any effective value already supplied by a native modifier.
@@ -324,6 +342,41 @@ mod projectile_cloth_binding_tests{
    if moved{moving_ticks+=1;}
   }
   assert_eq!(moving_ticks,60);
+  // Same original topology, masses and constraints at three render rates.
+  // This is a fixed-clock solver/mesh probe with explicit fixture anchors,
+  // not a capture of the live shop's unresolved native state producer.
+  let graph=projectile_cloth_graph("RANGED_BEAST_AXES").unwrap();
+  let reference=off.figure_positions(graph,1.).unwrap();
+  assert_eq!(reference.len(),8);
+  assert!(off.figure_positions(graph,f32::NAN).is_none());
+  for (triangle,slots) in reference.iter().zip(&graph.binding.figure_slots){
+   for (point,&slot) in triangle.iter().zip(slots){
+    for k in 0..3{assert!((point[k]-off.body.current[slot][k]).abs()<0.001);}
+   }
+  }
+  for fps in [30usize,60,120]{
+   let mut sim=make(false);
+   let mut tick=0usize;
+   let initial=sim.figure_positions(graph,1.).unwrap();
+   for frame in 1..=fps{
+    let target=frame*60/fps;
+    while tick<target{
+     tick+=1;
+     let anchors=model.nodes.iter().enumerate().filter(|(_,n)|n.attr("Type")==Some("MacroNode"))
+      .map(|(i,n)|{let p=body.current[i];
+       (n.name.to_string(),([p[0]+tick as f32,p[1],p[2]],[p[0]+(tick-1) as f32,p[1],p[2]]))}).collect();
+     sim.step(model,&anchors).unwrap();
+    }
+    let before=sim.body.clone();
+    let alpha=(frame*60%fps) as f32/fps as f32;
+    assert_eq!(sim.figure_positions(graph,alpha).unwrap().len(),8);
+    assert_eq!(sim.body,before,"render sampling must not advance solver");
+   }
+   assert_eq!(tick,60);
+   assert_eq!(sim.body,off.body,"render FPS changed fixed-tick result");
+   assert_eq!(sim.figure_positions(graph,1.).unwrap(),reference);
+   assert_ne!(initial,reference);
+  }
  }
  #[test]fn real_shot_owns_source_graph_without_inventing_native_pose(){
   let mut actor=crate::core::Actor::new(0.,1.,crate::inventory::Weapon::Fists);
