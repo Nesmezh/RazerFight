@@ -2236,6 +2236,32 @@ def recover_shop_partial_geometry():
                 apk_geometry=recover_knuckle_apk(root,base_nodes,old,row,target)
                 if apk_geometry is not None:
                     overrides[key]=apk_geometry;row["recovered"]=True;row["figures"]=target;continue
+                # The exact APK TextAsset is incomplete. Search the already
+                # extracted original model XMLs for the missing definitions by
+                # exact node name, without importing unrelated variant meshes.
+                # A cross-file match is evidence only unless its provenance
+                # and model ownership are established.
+                missing_names={msg.split(": ",1)[1] for _,msg in row.get("direct_missing",[])
+                               if msg.startswith("missing source node: ")}
+                references={f.get("Node"+str(i)) for f in root.find("Figures") for i in (1,2,3)}
+                missing_names.update(references-{n.tag for n in nodes}-{n.tag for n in base_nodes}-{None})
+                matches=[]
+                tokens=[name.encode("utf-8") for name in sorted(missing_names)]
+                for source in sorted(directory.glob("*.xml")):
+                    if source==p:continue
+                    data=source.read_bytes()
+                    if not any(token in data for token in tokens):continue
+                    try:
+                        other=ET.fromstring(data)
+                    except ET.ParseError:continue
+                    definitions=[{"name":n.tag,"attrs":n.attrib}
+                                 for n in other.findall("./Nodes/*") if n.tag in missing_names]
+                    if definitions:
+                        matches.append({"source":source.name,"sha256":sha(data),"definitions":definitions})
+                row["missing_named_nodes"]=sorted(missing_names)
+                row["exact_cross_model_definitions"]=matches
+                print("RF_KNUCKLES_MISSING_NODES",json.dumps({
+                    "missing_names":sorted(missing_names),"matches":matches},ensure_ascii=True))
                 macros={n.tag:n for n in nodes if n.get("Type")=="MacroNode"}
                 if len(macros)!=sum(n.get("Type")=="MacroNode" for n in nodes):continue
                 pending=list(macros);ordered=[]
