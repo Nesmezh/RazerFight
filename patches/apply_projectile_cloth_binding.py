@@ -173,6 +173,15 @@ impl ShopBeastAxesSolver{
   simulation.initialize_source_attenuation(model)?;
   Some(Self{simulation,rigid,tick:0})
  }
+ // Source-bound constructor: keep explicit native birth transforms
+ // separate from the verified zero enqueue Velocity and from rendering.
+ pub(crate) fn new_from_source(rigid:[([f32;3],[f32;3]);4],
+  delta38:[f32;3],delta40:[f32;3],direction:i32,
+  nodes:Vec<crate::original_training_solver::NodeRuntime>,links:Vec<bool>,
+  settings:crate::original_training_solver::SolverRuntime)->Option<Self>{
+  let fields=crate::menu_preview::shop_beast_axes_physical_fields(delta38,delta40,direction)?;
+  Self::new(rigid,|name|fields.get(name).copied(),nodes,links,settings)
+ }
  // The caller schedules one step at 60 Hz. Reject duplicate and skipped
  // ticks, and leave the previous render sample intact on a solver error.
  pub(crate) fn advance(&mut self,tick:u64,rigid:[([f32;3],[f32;3]);4])->Option<()>{
@@ -453,15 +462,9 @@ mod projectile_cloth_binding_tests{
   let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).unwrap();
   let track:Vec<[[f32;3];4]>=serde_json::from_value(src["rig_track_xyz"].clone()).unwrap();
   assert!(track.len()>1);
-  // Source constructor coordinates and raw authored track, with an explicit
-  // fixture translation. Neither is asserted to be native world birth.
+  // Explicit fixture world translations. The source-bound constructor
+  // now consumes the verified XML/Velocity path, not a local test closure.
   let offset=[11.,-7.,3.];
-  let physical=|name:&str|->Option<([f32;3],[f32;3])>{
-   let s=src["constructor_local_seeds"].get(name)?;
-   let a:[f32;3]=serde_json::from_value(s["field38"].clone()).ok()?;
-   let b:[f32;3]=serde_json::from_value(s["field40"].clone()).ok()?;
-   Some((std::array::from_fn(|k|a[k]+offset[k]),std::array::from_fn(|k|b[k]+offset[k])))
-  };
   let mid=src["mid_frames"].as_u64().unwrap() as usize;
   assert_eq!(mid,2,"original shop source clock");
   // Exercise the existing preview interpolation convention: source rows
@@ -500,7 +503,7 @@ mod projectile_cloth_binding_tests{
   assert!(ShopBeastAxesSolver::new(rigid(0),|_|None,nodes.clone(),links.clone(),settings).is_none());
   let mut reference=None;
   for fps in [30usize,60,120]{
-   let mut sim=ShopBeastAxesSolver::new(rigid(0),physical,nodes.clone(),links.clone(),settings).unwrap();
+   let mut sim=ShopBeastAxesSolver::new_from_source(rigid(0),offset,offset,1,nodes.clone(),links.clone(),settings).unwrap();
    let initial=sim.simulation.body.clone();
    assert!(sim.advance(2,rigid(2)).is_none());
    assert!(sim.sample(f32::NAN).is_none());
