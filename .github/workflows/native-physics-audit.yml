@@ -705,6 +705,51 @@ jobs:
           print("RF_BEAST_REBIND_FIELD_CANDIDATES",json.dumps(rebind_report["field_candidates"]))
           (out/"beast_axes_rebind_target.json").write_text(json.dumps(rebind_report,indent=2))
           
+          # Audit 25: factory allocates the configuration via 0x33a1308
+          # and passes it through 0x3135c4c -> 0x33987c0. The parent
+          # +0x408 copy occurs AFTER the virtual model initialization.
+          # Inspect the complete config construction, not arbitrary +0x88
+          # stores in unrelated actor methods.
+          config_windows={0x33a1308:0x33a1644-0x33a1308,
+                          0x35432cc:0x400,0x33987c0:0x500,
+                          0x3399ed0:0x140,0x33a111c:0x1ec,
+                          0x32b84a8:0x1dc,0x32b8354:0x154}
+          config_report={"native_sha256":identity["native_sha256"],
+                         "regions":{},"literals":{},"model_documents":[],
+                         "target_runtime_verified":False}
+          for a,n in config_windows.items():
+              row={"address":hex(a),"length":n,"sha256":sha(read(a,n)),"assembly":asm(a,n)}
+              config_report["regions"][hex(a)]=row
+              print("RF_BEAST_CONFIG_REGION",json.dumps(row))
+          # Identify all literal references in the configuration path,
+          # including named model defaults. Only direct ADRP/LDR pairs
+          # are accepted as a resolved literal; other slots stay unknown.
+          for a,n in config_windows.items():
+              words=list(struct.iter_unpack("<I",read(a,n)))
+              for i in range(len(words)-1):
+                  w=words[i][0];q=words[i+1][0]
+                  if w&0x9f000000!=0x90000000 or q&0xffc00000!=0xf9400000 or ((q>>5)&31)!=(w&31):continue
+                  pc=a+i*4
+                  imm=((w>>5)&0x7ffff)<<2|((w>>29)&3)
+                  if imm&0x100000:imm-=0x200000
+                  slot=(pc&~0xfff)+(imm<<12)+((q>>10)&0xfff)*8
+                  try:val=slot_literal(slot)
+                  except (ValueError,AssertionError,UnicodeDecodeError,struct.error):continue
+                  if val is not None:config_report["literals"][hex(pc)]={"slot":hex(slot),"value":val}
+          print("RF_BEAST_CONFIG_LITERALS",json.dumps(config_report["literals"]))
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              for file in z.namelist():
+                  if Path(file).name.lower() not in ("mdl_skeleton_missile.xml","mdl_ranged_beast_axes.xml","mdl_ranged_super_axes.xml"):continue
+                  raw=z.read(file)
+                  try:doc=ET.fromstring(raw)
+                  except ET.ParseError:continue
+                  row={"path":file,"sha256":sha(raw),"root":doc.tag,"attributes":dict(doc.attrib),
+                       "header":[{"tag":e.tag,"attributes":dict(e.attrib),"text":(e.text or "").strip()} for e in doc if e.tag!="Nodes" and len(e)==0],
+                       "nodes":[{"tag":e.tag,"attributes":dict(e.attrib)} for e in doc.findall("./Nodes/*")]}
+                  config_report["model_documents"].append(row)
+                  print("RF_BEAST_CONFIG_MODEL",json.dumps(row))
+          (out/"beast_axes_config_origin.json").write_text(json.dumps(config_report,indent=2))
+
           # Collect exact template definitions and inherited references from
           # the same XML, not just the two leaf Move definitions.
           template_names=set()
