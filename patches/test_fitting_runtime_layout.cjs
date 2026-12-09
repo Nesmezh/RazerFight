@@ -75,3 +75,10 @@ test("enforces search attempt limit", () => {
   assert.equal(result.truncated,true);
   assert.equal(result.candidates.length,0);
 });
+
+test("prioritizes dense resident ranges and excludes empty reservations", () => {
+  const {prioritizeResidentRanges}=require("./fitting_runtime_layout.cjs");
+  const rows=[{base:"huge",size:100000,rss:10},{base:"empty",size:100,rss:0},
+    {base:"dense",size:100,rss:100},{base:"middle",size:200,rss:100}];
+  assert.deepEqual(prioritizeResidentRanges(rows).map(r=>r.base),["dense","middle","huge"]);
+});

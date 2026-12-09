@@ -4,6 +4,9 @@ on:
     branches: [preview39-original-map]
     paths:
       - '.github/workflows/original-fitting-runtime.yml'
+      - 'patches/fitting_runtime_layout.cjs'
+      - 'patches/fitting_runtime_reference.py'
+      - 'patches/classify_fitting_candidates.py'
   workflow_dispatch:
     inputs:
       probe_arm64:
@@ -270,6 +273,19 @@ jobs:
             echo "Original UI recovery not confirmed without Frida" | tee "$report/ui-result.txt"
             exit 1
           fi
+          # Export a bounded screenshot for review without guessing tap coordinates.
+          python3 - <<'PY'
+          import base64, os
+          from pathlib import Path
+          path=Path(os.environ["RF_DIR"])/"report"/"screen-after-ui.png"
+          if path.is_file() and path.stat().st_size <= 500000:
+              data=base64.b64encode(path.read_bytes()).decode()
+              chunks=[data[i:i+2500] for i in range(0,len(data),2500)]
+              for i,chunk in enumerate(chunks,1):
+                  print(f"RF_FITTING_SCREEN {i}/{len(chunks)} {chunk}")
+          PY
+          # Inventory resident writable mappings; avoid huge sparse reservations.
+          timeout 20 "$adb" shell cat "/proc/$pid/smaps" > "$report/smaps.txt"
           # Only scan after confirmed UI recovery, without emulated realm or hooks.
           "$adb" push "$RF_DIR/frida-server" /data/local/tmp/rf-frida-server
           "$adb" shell chmod 700 /data/local/tmp/rf-frida-server
@@ -278,9 +294,12 @@ jobs:
           sleep 3
           export RF_GAME_PID="$pid"
           timeout 150 "$RF_DIR/frida-env/bin/python" - <<'PY'
-          import json, os
+          import json, os, sys
           from pathlib import Path
           import frida
+          sys.path.insert(0, 'patches')
+          from fitting_runtime_reference import resident_ranges, audited_reference
+          from classify_fitting_candidates import classify
 
           report = Path(os.environ["RF_DIR"])/"report"
           pid = int(os.environ["RF_GAME_PID"])
@@ -290,9 +309,16 @@ jobs:
               source = Path("patches/fitting_runtime_layout.cjs").read_text()
               script = session.create_script(source)
               script.load()
-              result = script.exports_sync.discover()
+              ranges = resident_ranges((report/"smaps.txt").read_text())
+              (report/"resident-ranges.json").write_text(json.dumps(ranges, indent=2))
+              result = script.exports_sync.discover(ranges)
               (report/"fitting-list-candidates.json").write_text(json.dumps(result, indent=2))
-              print(json.dumps({k:v for k,v in result.items() if k != "candidates"}))
+              identity=classify(audited_reference(),result)
+              (report/"fitting-list-identity.json").write_text(json.dumps(identity,indent=2))
+              print(json.dumps({k:v for k,v in result.items() if k not in ("candidates","coverage")}))
+              print("RF_FITTING_IDENTITY",json.dumps({k:v for k,v in identity.items() if k!="candidates"}))
+              for row in identity["candidates"]:
+                  print("RF_FITTING_CANDIDATE",json.dumps(row))
               print("Observed structural candidates:", len(result["candidates"]))
           finally:
               session.detach()

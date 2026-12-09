@@ -93,31 +93,46 @@ function discoverListCandidates(read, sizeHits, maxAttempts=25000, maxResults=16
 
 // Native-realm read-only scan of anonymous writable ranges of the test game.
 // No execution hooks and no certification of owner, model or pose timing.
-function scanFittingLists() {
-  const ranges=Process.enumerateRanges({protection:"rw-",coalesce:false})
-    .filter(r=>!r.file || r.file.path.startsWith("/dev/ashmem") ||
-      r.file.path.startsWith("/memfd:") || r.file.path.includes("[anon:"))
-    .sort((a,b)=>b.size-a.size);
-  const budget=192*1024*1024,chunk=1024*1024,hits=[];
-  let scanned=0,failed=0,hitLimit=false;
+function prioritizeResidentRanges(ranges) {
+  // Prefer populated heap mappings, not enormous mostly empty reservations.
+  return ranges.filter(r=>r.size>0 && r.rss>0).sort((a,b)=>
+    (b.rss/b.size-a.rss/a.size) || (a.size-b.size));
+}
+
+function scanFittingLists(resident) {
+  const ranges=prioritizeResidentRanges(resident);
+  const budget=768*1024*1024,chunk=1024*1024,perRange=64*1024*1024;
+  const read=fridaReadAdapter(), candidates=[], seen=new Set();
+  let scanned=0,failed=0,attempted=0,rejected=0,hitLimit=false;
+  const coverage=[];
   for (const r of ranges) {
     if (scanned>=budget || hitLimit) break;
-    for (let offset=0;offset<r.size && scanned<budget;offset+=chunk) {
-      const length=Math.min(chunk,r.size-offset,budget-scanned);
-      scanned+=length;
+    let done=0;
+    for (let offset=0;offset<Math.min(r.size,perRange) && scanned<budget;offset+=chunk) {
+      const length=Math.min(chunk,r.size-offset,perRange-offset,budget-scanned);
+      scanned+=length;done+=length;
       try {
-        for (const match of Memory.scanSync(r.base.add(offset),length,"45 00 00 00")) {
+        for (const match of Memory.scanSync(ptr(r.base).add(offset),length,"45 00 00 00")) {
           const address=BigInt(match.address.toString());
-          if (address%8n===0n) hits.push(address);
-          if (hits.length>=25000) {hitLimit=true;break;}
+          if (address%8n!==0n) continue;
+          const list=address-FITTING_LAYOUT.listSize;
+          if (seen.has(list)) continue;
+          if (attempted>=100000 || candidates.length>=32) {hitLimit=true;break;}
+          seen.add(list);attempted++;
+          try {candidates.push(readFittingListCandidate(read,list));}
+          catch (_) {rejected++;}
         }
       } catch (_) {failed++;}
       if (hitLimit) break;
     }
+    coverage.push({base:r.base,size:r.size,rss:r.rss,scanned:done});
   }
   return {kind:"bounded_list_discovery",scanned_bytes:scanned,
-    eligible_bytes:ranges.reduce((n,r)=>n+r.size,0),failed_chunks:failed,
-    hit_limit:hitLimit,...discoverListCandidates(fridaReadAdapter(),hits)};
+    eligible_bytes:ranges.reduce((n,r)=>n+r.size,0),
+    resident_bytes:ranges.reduce((n,r)=>n+r.rss,0),
+    failed_chunks:failed,hit_limit:hitLimit,attempted,rejected,
+    truncated:hitLimit||coverage.some(r=>r.scanned<r.size)||coverage.length<ranges.length,
+    coverage,candidates};
 }
 
 function fridaReadAdapter() {
@@ -131,6 +146,6 @@ function fridaReadAdapter() {
 }
 
 if (typeof module !== "undefined" && module.exports)
-  module.exports = {readFittingCandidate, readFittingListCandidate, discoverListCandidates, FITTING_LAYOUT};
+  module.exports = {readFittingCandidate, readFittingListCandidate, discoverListCandidates, prioritizeResidentRanges, FITTING_LAYOUT};
 if (typeof rpc !== "undefined")
   rpc.exports = {readcandidate: owner => readFittingCandidate(fridaReadAdapter(), BigInt(owner)), discover: scanFittingLists};
