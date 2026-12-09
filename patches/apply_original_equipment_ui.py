@@ -1369,7 +1369,7 @@ def import_shop_entries():
         first,end,mid=ranges.pop();b,bundle=payloads[k]
         try:
             count,=struct.unpack_from("<I",b);assert 0<count<5000
-            offset=4;frames=[];zframes=[];root_x=[]
+            offset=4;frames=[];zframes=[];root_x=[];root_xyz=[]
             for _ in range(count):
                 flag,n=struct.unpack_from("<BI",b,offset);offset+=5
                 assert flag in range(6) and 67<=n<=256 and offset+n*12<=len(b)
@@ -1378,7 +1378,7 @@ def import_shop_entries():
                 frames.append([(p[0]-pts[18][0],p[1]) for p in pts])
                 # Preserve every authored depth channel, including extended weapon rigs.
                 zframes.append([p[2]-pts[18][2] for p in pts])
-                root_x.append(pts[18][0])
+                root_x.append(pts[18][0]);root_xyz.append(list(pts[18]))
             assert offset==len(b) or b[offset:]==b"\x01"
             end=end or count
             assert 0<first<=end<=count
@@ -1765,6 +1765,11 @@ def import_shop_entries():
                         "source_first":start,"source_end":last,
                         "source_align":dict(a.attrib),"source_pivot":dict(p.attrib),"source_position":dict(q.attrib),
                         "source_create_frame":int(action.attrib["Frame"]),
+                        "source_create_items":[dict(item.attrib) for item in action.findall("Item")],
+                        "source_parent_first":first,"source_parent_mid_frames":mid,
+                        "source_parent_clip_sha256":sha(b),
+                        "source_parent_birth_root_xyz":root_xyz[first-1+birth],
+                        "source_parent_root_xyz":[root_xyz[min(first-1+birth+i,len(root_xyz)-1)] for i in range(last-start+1)],
                         # Audit 11 verifies the empty direct declarations.
                         "velocity_source":{"leaf":None if m.find("Velocity") is None else dict(m.find("Velocity").attrib),
                                            "templates":list(filter(None,m.get("Template","").split("|"))),
@@ -5376,6 +5381,15 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   assert_eq!(src["source_pivot"],serde_json::json!({"Object":"Animation"}));
   assert_eq!(src["source_position"],serde_json::json!({"Player":"Parent","Object":"Animation"}));
   assert_eq!(src["source_create_frame"].as_u64(),Some(6));
+  assert_eq!(src["source_create_items"],serde_json::json!([{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]));
+  assert_eq!(src["source_parent_first"].as_u64(),Some(3));
+  assert_eq!(src["source_parent_mid_frames"].as_u64(),Some(2));
+  assert_eq!(src["birth"].as_u64(),Some(3));
+  let root_xyz:Vec<[f32;3]>=serde_json::from_value(src["source_parent_root_xyz"].clone()).unwrap();
+  let birth:[f32;3]=serde_json::from_value(src["source_parent_birth_root_xyz"].clone()).unwrap();
+  assert_eq!(root_xyz.len(),raw.len());assert_eq!(birth,root_xyz[0]);
+  assert!(root_xyz.iter().flatten().all(|v|v.is_finite()));
+  assert!(root_xyz.iter().zip(&root).all(|(p,x)|p[0]==*x));
  }
  #[test]fn ranged_peaceful_uses_selected_model_and_original_child_track(){
   let items:BTreeMap<String,equipment::Item>=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();
