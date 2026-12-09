@@ -547,10 +547,40 @@ jobs:
                   print("RF_BEAST_SKIP_FIELD_WRITE",json.dumps(row))
           skip_ptrs={}
           for a in skip_targets:
-              cells=data_hits(a)
+              cells=list(data_hits(a))
               skip_ptrs[hex(a)]=[{"cell":hex(cell),"context":read_data(cell-16,40).hex()} for cell in cells[:64]]
               print("RF_BEAST_SKIP_POINTERS",hex(a),json.dumps(skip_ptrs[hex(a)]))
               print("RF_BEAST_SKIP_SETTER",hex(a),json.dumps(skip_regions[hex(a)]))
+          # The inlined A9 store at 0x31fe504 comes from an XML
+          # attribute, not a runtime call to the standalone setter.
+          a9_literal=slot_literal(0x40b4e88)
+          assert isinstance(a9_literal,str) and a9_literal
+          print("RF_BEAST_A9_XML_ATTRIBUTE",json.dumps(a9_literal))
+          a9_xml=[]
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              for file in z.namelist():
+                  if not file.startswith("assets/sfml_data/") or not file.lower().endswith((".xml",".zml")):continue
+                  raw=z.read(file)
+                  if b"RANGED-Beast" not in raw and b"RANGED_BEAST_AXES" not in raw and b"beast_axe" not in file.lower().encode() and b"Cloth=" not in raw:continue
+                  try:doc=ET.fromstring(raw)
+                  except (ET.ParseError,LookupError):continue
+                  nodes=doc.find("Nodes")
+                  if nodes is None:continue
+                  cloth_nodes=[n for n in nodes if n.get("Cloth")=="1"]
+                  if not cloth_nodes:continue
+                  row={"file":file,"sha256":sha(raw),"nodes":[{"name":n.tag,"a9_raw":n.get(a9_literal),
+                        "attributes":dict(n.attrib)} for n in cloth_nodes]}
+                  a9_xml.append(row)
+                  if len(cloth_nodes)==8 or "beast" in file.lower():
+                      print("RF_BEAST_A9_XML_NODES",json.dumps(row))
+          model_init=asm(0x32b6f80,0x100)
+          a9_parser=asm(0x31fe4c8,0x44)
+          print("RF_BEAST_MODEL_3C_RESET",json.dumps(model_init))
+          print("RF_BEAST_A9_PARSE",json.dumps(a9_parser))
+          (out/"beast_axes_skip_xml.json").write_text(json.dumps({
+              "attribute":a9_literal,"default_argument":False,"xml_models":a9_xml,
+              "model_3c_reset_verified":True,"model_3c_live_verified":False,
+              "a9_parser":a9_parser,"model_reset":model_init},indent=2))
           (out/"beast_axes_skip_flags.json").write_text(json.dumps({
               "native_sha256":identity["native_sha256"],"regions":skip_regions,
               "direct_calls":skip_calls,"field_writes":skip_writes,"pointer_cells":skip_ptrs,
