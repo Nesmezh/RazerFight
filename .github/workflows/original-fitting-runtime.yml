@@ -1,0 +1,120 @@
+name: Original fitting runtime preflight
+on:
+  push:
+    branches: [preview39-original-map]
+    paths:
+      - '.github/workflows/original-fitting-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: original-fitting-runtime-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  boot-original:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      RF_DIR: ${{ runner.temp }}/rf-fitting
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download verified original release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RF_DIR/report"
+          python3 patches/download_release_verified.py --repo "$GITHUB_REPOSITORY" --tag original-apk --dir "$RF_DIR" --pattern SF2_mod.apk --jobs 1
+          python3 - <<'PY'
+          import hashlib, os, zipfile, json
+          from pathlib import Path
+          p = Path(os.environ["RF_DIR"])
+          with zipfile.ZipFile(p / "SF2_mod.apk") as z:
+              name = "lib/arm64-v8a/libil2cpp.so"
+              with z.open(name) as f:
+                  digest = hashlib.file_digest(f, "sha256").hexdigest()
+              report = {"apk_size": (p/"SF2_mod.apk").stat().st_size,
+                        "native_libraries": sorted({n.split("/")[1] for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")}),
+                        "arm64_il2cpp_sha256": digest}
+          (p/"report"/"apk.json").write_text(json.dumps(report, indent=2))
+          print(json.dumps(report))
+          PY
+      - name: Prepare Android 11 Google APIs x86_64
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          sdkmanager --install "platform-tools" "emulator" "build-tools;34.0.0" "system-images;android-30;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          echo no | avdmanager create avd --force --name rf-fitting --package "system-images;android-30;google_apis;x86_64"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$RF_DIR/SF2_mod.apk" > "$RF_DIR/report/apk-badging.txt"
+      - name: Boot emulator and verify original process
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RF_DIR/report"
+          adb="$ANDROID_HOME/platform-tools/adb"
+          export ANDROID_SERIAL=emulator-5554
+          "$ANDROID_HOME/emulator/emulator" -avd rf-fitting -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 3072 -partition-size 8192 > "$report/emulator.log" 2>&1 &
+          emu_pid=$!
+          cleanup() {
+            if timeout 15 "$adb" get-state >/dev/null 2>&1; then
+              timeout 20 "$adb" logcat -d -t 1500 > "$report/logcat.txt" 2>&1 || true
+              timeout 15 "$adb" exec-out screencap -p > "$report/screen.png" || rm -f "$report/screen.png"
+              timeout 15 "$adb" shell dumpsys activity activities > "$report/activities.txt" || true
+            fi
+            timeout 15 "$adb" emu kill >/dev/null 2>&1 || true
+            kill "$emu_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          timeout 300 "$adb" wait-for-device
+          booted=0
+          for i in $(seq 1 90); do
+            if [ "$(timeout 10 "$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then booted=1; break; fi
+            kill -0 "$emu_pid"
+            sleep 5
+          done
+          test "$booted" = 1
+          "$adb" shell getprop > "$report/android-properties.txt"
+          "$adb" shell getprop ro.product.cpu.abilist | tee "$report/abilist.txt"
+          "$adb" shell getprop ro.dalvik.vm.native.bridge | tee "$report/native-bridge.txt"
+          grep -q arm64-v8a "$report/abilist.txt" || { echo "::error::Android image does not advertise ARM64 translation"; exit 1; }
+          package="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" "$report/apk-badging.txt" | head -n1)"
+          activity="$(sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p" "$report/apk-badging.txt" | head -n1)"
+          test -n "$package"
+          test -n "$activity"
+          printf '%s\n%s\n' "$package" "$activity" > "$report/launch-target.txt"
+          timeout 600 "$adb" install --abi arm64-v8a "$RF_DIR/SF2_mod.apk" | tee "$report/install.txt"
+          grep -q '^Success' "$report/install.txt"
+          "$adb" shell input keyevent 82
+          timeout 60 "$adb" shell am start -W -n "$package/$activity" | tee "$report/start.txt"
+          grep -q 'Status: ok' "$report/start.txt"
+          sleep 60
+          "$adb" shell pidof "$package" | tee "$report/pid.txt"
+          test -s "$report/pid.txt"
+          "$adb" shell dumpsys package "$package" > "$report/package.txt"
+          # Debuggable Google APIs image: collect read-only mapping evidence if root works.
+          if timeout 20 "$adb" root > "$report/adb-root.txt" 2>&1; then
+            timeout 45 "$adb" wait-for-device
+            pid="$("$adb" shell pidof "$package" | tr -d '\r' | awk '{print $1}')"
+            if [[ "$pid" =~ ^[0-9]+$ ]]; then
+              "$adb" shell cat "/proc/$pid/maps" > "$report/maps.txt" 2>&1 || true
+            fi
+          fi
+          if grep -q 'libil2cpp.so' "$report/maps.txt" 2>/dev/null; then
+            echo "Original process and IL2CPP mapping observed" | tee "$report/result.txt"
+          else
+            echo "Original process observed; IL2CPP mapping not confirmed" | tee "$report/result.txt"
+            echo "::warning::Runtime mapping not confirmed; no fitting snapshot captured"
+          fi
+          echo "This is a preflight only. No node snapshot is produced." >> "$report/result.txt"
+      - name: Upload diagnostics (not a fitting snapshot)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: original-fitting-runtime-preflight
+          path: ${{ runner.temp }}/rf-fitting/report/
+          if-no-files-found: warn
+          retention-days: 7
