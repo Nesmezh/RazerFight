@@ -4152,11 +4152,9 @@ pub(crate) fn itu_contact_frame(a:&Actor,lib:&Library,pose:&crate::transition::P
 }
 '''
 def itu_regular(s):
- # Reuse the already audited native entry seeds, alignment and sample cursor.
- s=rep(s,"pub(crate) fn entry_seeds(current:&Pose,previous:&Pose,mid:u32)->Option<(Pose,Pose)>{",
- "pub(crate) fn entry_seeds<const M:usize>(current:&[Vec3;M],previous:&[Vec3;M],mid:u32)->Option<([Vec3;M],[Vec3;M])>{")
- s=rep(s,"let delta:Pose=std::array::from_fn(|i|(current[i]-previous[i])*factor);",
- "let delta:[Vec3;M]=std::array::from_fn(|i|(current[i]-previous[i])*factor);")
+ # The shared entry kernel is already generic in the base overlay.
+ # Keep the Itu overlay compatible without rewriting it a second time.
+ assert s.count("pub(crate) fn entry_seeds<const C:usize>")==1
  s=rep(s,"#[derive(Clone,Debug)]\npub(crate) struct Regular{",r'''#[derive(Clone,Debug)]
 struct ItuEntry{frames:Arc<Vec<[Vec3;8]>>,initial:[Vec3;8]}
 #[derive(Clone,Debug)]
