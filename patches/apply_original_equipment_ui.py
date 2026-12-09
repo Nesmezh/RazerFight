@@ -2640,6 +2640,60 @@ impl ShopWeaponFlex{
 }
 #[cfg(test)]mod shop_flex_tests{
  use super::*;
+ #[test]fn shop_flex_authored_motion_matches_at_30_60_120_fps(){
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);
+  let depth:std::collections::BTreeMap<String,Vec<Vec<f32>>>=serde_json::from_str(
+   include_str!("../assets/data/shop_entry_depth.json")).unwrap();
+  for (key,clip_name) in [
+   ("mdl_weapon_nunchaku","rf_shop_nunchaku_stance"),
+   ("mdl_weapon_nunchaku","rf_shop_trial_nunchaku_heavy_slash_2_45"),
+   ("mdl_weapon_kusarigama","rf_shop_kusarigama_stance"),
+   ("mdl_weapon_kusarigama","rf_shop_trial_kusarigama_super_slash_2_59"),
+  ]{
+   let clip=&db.clips[clip_name];let zs=&depth[clip_name];
+   assert_eq!(clip.fps,30.);assert_eq!(zs.len(),clip.frames.len());
+   let poses:Vec<Pose>=clip.frames.iter().zip(zs).map(|(f,z)|{
+    assert!(f.points.len()>=crate::transition::N&&z.len()>=crate::transition::N);
+    std::array::from_fn(|i|Vec3::new(f.points[i][0],f.points[i][1],z[i]))
+   }).collect();
+   assert!(poses.len()>1);
+   let mut reference:Vec<Vec<Vec3>>=Vec::new();
+   let mut max_error=0f32;
+   let mut max_motion=0f32;
+   for hz in [30usize,60,120]{
+    let mut preview=ShopWeaponFlex::default();
+    preview.advance(Some(key),&poses[0],0.);
+    let start=preview.current().unwrap().0.p.to_vec();
+    let per_frame=hz/30;
+    for frame in 1..poses.len(){
+     for sub in 1..=per_frame{
+      let pose=crate::transition::interpolate(&poses[frame-1],&poses[frame],sub as f32/per_frame as f32);
+      preview.advance(Some(key),&pose,1./hz as f32);
+     }
+     let (state,alpha)=preview.current().unwrap();
+     assert_eq!(state.age as usize,frame*2,"{clip_name} at {hz} FPS");
+     assert!((0. ..=1.).contains(&alpha));
+     assert!(!state.p.is_empty()&&state.p.iter().all(|p|p.is_finite()));
+     assert_eq!(state.p.len(),start.len());
+     for (p,q) in state.p.iter().zip(&start){max_motion=max_motion.max((*p-*q).length());}
+     if hz==30{reference.push(state.p.to_vec());}
+     else{
+      assert_eq!(state.p.len(),reference[frame-1].len());
+      for (node,(p,q)) in state.p.iter().zip(&reference[frame-1]).enumerate(){
+       let error=(*p-*q).length();max_error=max_error.max(error);
+       assert!(error<0.05,"{clip_name} {hz} FPS frame {frame} node {node}: {error}");
+      }
+     }
+    }
+   }
+   assert!(max_motion>0.01,"{clip_name} must move the flexible model");
+   println!("RF_SHOP_FLEX_MOTION {}",serde_json::json!({
+    "model":key,"clip":clip_name,"frames":poses.len(),"ticks":(poses.len()-1)*2,
+    "nodes":reference[0].len(),"max_rate_error":max_error,"max_motion":max_motion
+   }));
+  }
+ }
  #[test]fn shop_flex_fixed_clock_and_model_switch(){
   let db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
   let pose=crate::ragdoll::world_points(&db.clips["stance_idle"].frames[0],"stance_idle",0,0.,1.,0.);
