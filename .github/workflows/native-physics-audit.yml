@@ -149,10 +149,31 @@ jobs:
           follow={0x349b4b4:0x100,0x347e6e4:0x100,0x347df6c:0x180,0x347f090:0x180,
                   0x34806ec:0x1c0,0x32b5fb8-0x60:0xc0,0x32b7ea8-0x60:0xc0,
                   0x32b88dc-0x60:0xc0,0x347ce5c-0x60:0xc0,0x32b8400-0x60:0xc0}
+          # Trace the separate enqueue displacement, not the Align vector.
+          follow.update({0x33a2f08:0x114,0x33ee1cc:0x7c,0x1b8de08:0x100,
+                         0x347cda0:0xf8,0x2fa71b8:0x30,0x347fe1c:0x180,
+                         0x2fa64d8:0x20,0x2fa6a20:0x80})
           follow_rows={hex(start):asm(start,size) for start,size in follow.items()}
+          def read_data(va,n):
+              for i in range(ct):
+                  k,fl,o,v,_,fs,_,_=struct.unpack_from("<IIQQQQQQ",elf,ph+i*es)
+                  if k==1 and v<=va and va+n<=v+fs:return elf[o+va-v:o+va-v+n]
+              raise ValueError(hex(va))
+          eps_bytes=read_data(0xc66e30,4)
+          epsilon=struct.unpack("<f",eps_bytes)[0]
+          assert 0<=epsilon<1
+          print("RF_BEAST_ENQUEUE_EPSILON",epsilon,eps_bytes.hex())
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              for row in source_rows:
+                  if row["name"] not in {"ShopRangedLightPlayer","ShopRangedLightWeapon"}:continue
+                  doc=ET.fromstring(z.read(row["file"]))
+                  matches=[m for m in doc.iter("Move") if dict(m.attrib)==row["attributes"]]
+                  row["full_move_xml"]=[ET.tostring(m,encoding="unicode") for m in matches]
+                  print("RF_BEAST_ENQUEUE_MOVE",json.dumps(row))
+
           for addr,lines in follow_rows.items():
               print("RF_BEAST_BIRTH_FOLLOW",addr,json.dumps(lines))
-          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"follow_regions":follow_rows,"runtime_birth_transform_verified":False}
+          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"follow_regions":follow_rows,"enqueue_epsilon":epsilon,"enqueue_epsilon_bits":eps_bytes.hex(),"runtime_birth_transform_verified":False}
           (out/"beast_axes_birth_shift.json").write_text(json.dumps(birth,indent=2))
           print("RF_BEAST_BIRTH_XML",json.dumps(source_rows))
           print("RF_BEAST_SHIFT_REGION",json.dumps(shift))

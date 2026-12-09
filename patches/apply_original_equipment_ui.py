@@ -4111,6 +4111,41 @@ fn shop_beast_axes_world_seeds(local:&[([f32;3],[f32;3])],delta38:[f32;3],delta4
  shop_wind_apply_dual_delta(&mut world,delta38,delta40);
  world.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())).then_some(world)
 }
+// 0x33a2f08 copies the move's 0x33ee1cc vector, tests its L1
+// distance from zero at 0x2fa71b8, and scales X by the signed argument
+// only after the comparison. 0x347cda0 resets field40 before adding
+// that vector to field38 for every general node. Keep the epsilon
+// explicit until the source constant and effective move vector are read.
+#[allow(dead_code)]
+fn shop_beast_axes_enqueue_shift(local:&[([f32;3],[f32;3])],move_vector:[f32;3],direction:i32,epsilon:f32)->Option<Vec<([f32;3],[f32;3])>>{
+ if local.len()!=8||!epsilon.is_finite()||epsilon<0.||
+    !move_vector.iter().all(|v|v.is_finite())||
+    !local.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())){return None;}
+ let magnitude=(move_vector[0].abs()+move_vector[1].abs())+move_vector[2].abs();
+ if !magnitude.is_finite(){return None;}
+ let mut result=local.to_vec();
+ if magnitude<=epsilon{return Some(result);}
+ let shift=[move_vector[0]*direction as f32,move_vector[1],move_vector[2]];
+ if !shift.iter().all(|v|v.is_finite()){return None;}
+ for node in &mut result{
+  shop_wind_reset_position(node);
+  for k in 0..3{node.0[k]+=shift[k];}
+ }
+ result.iter().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())).then_some(result)
+}
+// Shop XML: Pivot Animation => zero; Position Parent/Animation => parent's
+// +0xf0. X and Z only. Reuse the hash-locked common alignment primitive
+// rather than the named-node shift used by battle throws.
+#[allow(dead_code)]
+fn shop_beast_axes_animation_alignment(frames:&mut [Vec<Vec3>],parent_offset:Vec3,flag18:bool)->Option<Vec3>{
+ if !parent_offset.is_finite()||frames.iter().any(|f|f.len()!=4||f.iter().any(|p|!p.is_finite())){return None;}
+ let a=crate::original_entry_alignment::alignment(Vec3::ZERO,parent_offset,1,None,None,[true,false,true]);
+ let mut next=frames.to_vec();
+ crate::original_entry_alignment::translate_frames(&mut next,flag18,a.translation);
+ if next.iter().flatten().any(|p|!p.is_finite()){return None;}
+ frames.clone_from_slice(&next);
+ Some(a.difference)
+}
 fn shop_beast_axes_mesh_frame(rigid:&[[f32;3];4],local:&[[f32;3]])->Option<Frame>{
  if local.len()!=10||!rigid.iter().chain(local.iter()).flatten().all(|v|v.is_finite()){return None;}
  let points=rigid.iter().chain(local.iter()).map(|p|[p[0],p[1]]).collect();
@@ -5119,6 +5154,29 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   for (id,key) in shop_ranged_entry_items(){
    assert!(!key.starts_with("trial:"),"unverified trial must not activate: {id}");
   }
+ }
+ #[test]fn beast_axes_enqueue_and_animation_alignment_remain_separate(){
+  let local=vec![([1.,2.,3.],[9.,8.,7.]);8];
+  // Fixture epsilon, not a claim about the native literal.
+  let shifted=shop_beast_axes_enqueue_shift(&local,[4.,5.,6.],-1,0.01).unwrap();
+  assert_eq!(shifted,vec![([-3.,7.,9.],[1.,2.,3.]);8]);
+  assert_eq!(shop_beast_axes_enqueue_shift(&local,[0.001,0.,0.],-1,0.01).unwrap(),local);
+  assert_eq!(shop_beast_axes_enqueue_shift(&local,[0.01,0.,0.],1,0.01).unwrap(),local);
+  assert!(shop_beast_axes_enqueue_shift(&local,[f32::NAN,0.,0.],1,0.01).is_none());
+  assert!(shop_beast_axes_enqueue_shift(&local[..7],[1.,0.,0.],1,0.01).is_none());
+  let mut frames=vec![vec![Vec3::new(1.,2.,3.);4];5];
+  let difference=shop_beast_axes_animation_alignment(&mut frames,Vec3::new(11.,22.,33.),true).unwrap();
+  assert_eq!(difference,Vec3::new(11.,22.,33.));
+  assert_eq!(frames[0],vec![Vec3::new(1.,2.,3.);4]);
+  assert_eq!(frames[1],frames[0]);
+  assert_eq!(frames[2],vec![Vec3::new(12.,2.,36.);4]);
+  assert_eq!(frames[4],frames[2]);
+  let mut unseeded=vec![vec![Vec3::ZERO;4];3];
+  shop_beast_axes_animation_alignment(&mut unseeded,Vec3::ONE,false).unwrap();
+  assert_eq!(unseeded,vec![vec![Vec3::new(1.,0.,1.);4];3]);
+  let original=frames.clone();
+  assert!(shop_beast_axes_animation_alignment(&mut frames,Vec3::splat(f32::NAN),false).is_none());
+  assert_eq!(frames,original);
  }
  #[test]fn beast_axes_complete_source_mesh_uses_all_fourteen_channels(){
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_axe_geometry_audit.json")).unwrap();
