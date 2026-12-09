@@ -1896,6 +1896,54 @@ def import_shop_entries():
     print("RF_SHOP_RANGED_PEACEFUL",json.dumps(report["shop_ranged_peaceful"],ensure_ascii=True))
     (R/"assets/equipment/motion.bin").write_bytes(blob)
     save("assets/equipment/motion_index.json",idx)
+    # Resolve a malformed Lynx cue only when the packaged move index
+    # confirms the same absolute frame, voice and single named source file.
+    audio_index=load("assets/data/audio_index.json")
+    audio_names=audio_index["names"]
+    def packaged_sound(file):
+        if not file:return False
+        path=R/"assets"/file
+        return path.is_file() and path.stat().st_size>0
+    aliases=[]
+    lynx=specs.get("trial:Lynx")
+    if lynx and lynx["source_move"]=="ShopLynxSuperSlash":
+        canonical="snd_low_pl_attack1"
+        file=audio_names.get(canonical)
+        indexed=[cue for cue in audio_index["moves"].get(lynx["source_move"],[])
+                 if cue["frame"]==5 and cue["voice"]=="Low" and not cue["event"]
+                 and not cue["looped"] and not cue["enemy_only"]]
+        if packaged_sound(file) and len(indexed)==1 and indexed[0]["paths"]==[file]:
+            for cue in lynx["sounds"]:
+                if (cue["name"]=="snd_snd_low_pl_attack1" and lynx["source_first"]+cue["frame"]==5
+                    and cue["voice"]=="Low" and cue["volume"]==indexed[0]["volume"]):
+                    aliases.append({"route":"trial:Lynx","source_frame":5,"voice":"Low","from":cue["name"],"to":canonical})
+                    cue["name"]=canonical
+    ascii_lower=str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ","abcdefghijklmnopqrstuvwxyz")
+    routes={key:spec for key,spec in specs.items() if key.removeprefix("trial:")!="Kusarigama"}
+    missing={}
+    events=0
+    seen=set()
+    for key,spec in sorted(routes.items()):
+        for cue in spec["sounds"]:
+            name=cue["name"]
+            normalized=name.translate(ascii_lower)
+            seen.add(normalized)
+            events+=1
+            file=audio_names.get(normalized)
+            if packaged_sound(file):continue
+            row=missing.setdefault(name,{"reason":"file_missing_or_empty" if file else "name_unindexed",
+                                         "events":0,"routes":set()})
+            row["events"]+=1
+            row["routes"].add(key)
+    for row in missing.values():row["routes"]=sorted(row["routes"])
+    audio_coverage={"routes":len(routes),"routes_with_cues":sum(bool(spec["sounds"]) for spec in routes.values()),
+                    "events":events,"unique_names":len(seen),"resolved":events-sum(row["events"] for row in missing.values()),
+                    "missing":missing,"verified_aliases":aliases}
+    report["shop_audio_coverage"]=audio_coverage
+    audio_summary=json.dumps(audio_coverage,ensure_ascii=True)
+    print("RF_SHOP_AUDIO_COVERAGE",audio_summary)
+    if os.environ.get("GITHUB_ACTIONS")=="true":
+        print("::notice title=Shop audio coverage::"+audio_summary)
     save("assets/data/shop_entry_ranges.json",specs)
     save("assets/data/shop_entry_depth.json",depth)
     # Retain exact XML of the remaining child paths from the original
@@ -3845,6 +3893,10 @@ preview_source+=r'''
    let last_frame=window.end-window.first-1;
    assert!(spec.sounds.iter().all(|cue|cue.frame<=last_frame),"{key}");
    assert!(spec.sounds.windows(2).all(|cues|cues[0].frame<=cues[1].frame),"{key}");
+   if key=="trial:Lynx"{
+    let low=spec.sounds.iter().find(|cue|cue.frame==4&&cue.voice=="Low").expect("Lynx low voice at source frame five");
+    assert_eq!(low.name,"snd_low_pl_attack1");
+   }
    for render_fps in [30.,60.,120.]{
     let mut cursor=None;
     let last_tick=(duration*render_fps).ceil() as usize;
