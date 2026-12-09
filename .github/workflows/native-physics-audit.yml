@@ -163,6 +163,11 @@ jobs:
           # initialized/default branches of the inline vector at move+0xd0.
           follow.update({0x1b8d698:0x15c,0x1b8d96c:0x10,0x1b8f0ec:0x180,
                          0x1b8e3b0:0x180,0x1b8db00:0x100,0x33eeda0:0x100})
+          # Audit 6 found the exact setter and default initializer.
+          # Include full setter/constructor boundaries and static-vector
+          # initialization to distinguish a zero default from an override.
+          follow.update({0x33f2000:0x120,0x33f09a0:0x180,0x1b8e578:0x94,
+                         0x2fa66b4:0x50,0x1b8e60c:0x100,0x1b75a78:0x30})
           follow_rows={hex(start):asm(start,size) for start,size in follow.items()}
           def read_data(va,n):
               for i in range(ct):
@@ -233,9 +238,56 @@ jobs:
                       row={"site":hex(ins.address),"assembly":asm(ins.address-0x10,0x30)}
                       move_field_refs.append(row)
           print("RF_BEAST_MOVE_D0_REFS",json.dumps(move_field_refs))
+          # The setter ends at 0x33f2100; find the actual prologue rather
+          # than guessing a start from a callsite in its body.
+          setter_range=asm(0x33f1f80,0x190)
+          print("RF_BEAST_D0_SETTER_REGION",json.dumps(setter_range))
+          # Direct callers to every instruction boundary in the narrow
+          # region identify the actual function entry and XML loader.
+          setter_sites=[]
+          for o,v,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if word>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(word,pc)
+                  if not 0x33f1f80<=t[0]<=0x33f20f8 or 0x33f1f80<=pc<=0x33f20f8:continue
+                  row={"target":hex(t[0]),"site":hex(pc),"op":t[1],"assembly":asm(pc-0x60,0x90)}
+                  setter_sites.append(row)
+                  print("RF_BEAST_D0_SETTER_CALL",json.dumps(row))
+          # Static field +0xb8 is supplied by the class behind this GOT
+          # slot. Find its direct stores to static XYZ via class references.
+          static_candidates=[]
+          for o,v,fs in segments:
+              for start in range(v,v+fs-fs%4,0x4000):
+                  n=min(0x4000,v+fs-fs%4-start)
+                  # Cheap prefilter ADRP xN, 0x408b000; decode only matches.
+                  block=read(start,n)
+                  for i,(word,) in enumerate(struct.iter_unpack("<I",block)):
+                      if word&0x9f000000!=0x90000000:continue
+                      pc=start+4*i
+                      imm=((word>>5)&0x7ffff)<<2 | ((word>>29)&3)
+                      if imm&0x100000:imm-=0x200000
+                      if (pc&~0xfff)+(imm<<12)!=0x408b000:continue
+                      lines=asm(pc,min(0x20,v+fs-pc))
+                      if not any("#0xf8]" in line and "ldr " in line for line in lines):continue
+                      # Identify potential class initialization paths only.
+                      if not 0x1b8c000<=pc<0x1b90000:continue
+                      context=asm(pc,0xc0)
+                      if any("str " in line and "#0xb8]" in line for line in context) or any("stp " in line and "s" in line for line in context):
+                          static_candidates.append({"site":hex(pc),"assembly":context})
+          print("RF_BEAST_VECTOR_STATIC_CANDIDATES",json.dumps(static_candidates))
+          # Inventory XML tag/attribute names mentioning move displacement,
+          # plus values on the exact child and its parent. This remains
+          # evidence only until the loader setter call is matched.
+          xml_candidates={}
+          for elem in root.iter():
+              for k,value in elem.attrib.items():
+                  if any(term in k.lower() for term in ("shift","offset","displacement","translation")):
+                      xml_candidates.setdefault(k,[])
+                      if len(xml_candidates[k])<4:xml_candidates[k].append({"tag":elem.tag,"value":value})
+          print("RF_BEAST_XML_VECTOR_KEYS",json.dumps(xml_candidates))
           for addr,lines in follow_rows.items():
               print("RF_BEAST_BIRTH_FOLLOW",addr,json.dumps(lines))
-          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"follow_regions":follow_rows,"enqueue_epsilon":epsilon,"enqueue_epsilon_bits":eps_bytes.hex(),"enqueue_templates":template_rows,"enqueue_getter_callers":getter_callers,"vector_sites":vector_sites,"vector_move_contexts":vector_contexts,"move_d0_references":move_field_refs,"runtime_birth_transform_verified":False}
+          birth={"native_sha256":identity["native_sha256"],"source_moves":source_rows,"shift_region":shift,"writers":evidence,"follow_regions":follow_rows,"enqueue_epsilon":epsilon,"enqueue_epsilon_bits":eps_bytes.hex(),"enqueue_templates":template_rows,"enqueue_getter_callers":getter_callers,"vector_sites":vector_sites,"vector_move_contexts":vector_contexts,"move_d0_references":move_field_refs,"setter_sites":setter_sites,"vector_static_candidates":static_candidates,"xml_vector_keys":xml_candidates,"runtime_birth_transform_verified":False}
           (out/"beast_axes_birth_shift.json").write_text(json.dumps(birth,indent=2))
           print("RF_BEAST_BIRTH_XML",json.dumps(source_rows))
           print("RF_BEAST_SHIFT_REGION",json.dumps(shift))
