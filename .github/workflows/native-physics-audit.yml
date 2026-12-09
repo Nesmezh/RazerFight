@@ -834,6 +834,36 @@ jobs:
               print("RF_BEAST_CONFIG_TARGET_WRITE",json.dumps({"site":hex(pc),"assembly":asm(pc-0x30,0x50)}))
           (out/"beast_axes_pivot_static.json").write_text(json.dumps({"identity":identity,"type_slot":hex(pivot_slot),"type_token":hex(pivot_token),"refs":pivot_refs,"static_candidates":static_candidates,"target_stores":[hex(x) for x in target_stores]},indent=2))
 
+          # Audit 29: inspect actual settings, not just the fallback literal.
+          # The global string loader at 0x338c6e8 receives NPivot as default.
+          pivot_settings=[]
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              for file in z.namelist():
+                  if not file.lower().endswith(".xml") or "settings" not in file.lower():continue
+                  raw=z.read(file)
+                  try:doc=ET.fromstring(raw)
+                  except ET.ParseError:continue
+                  for elem in doc.iter():
+                      if elem.tag=="PivotNode" or "PivotNode" in elem.attrib or elem.get("Name")=="PivotNode" or elem.get("Key")=="PivotNode":
+                          row={"file":file,"sha256":sha(raw),"xml":ET.tostring(elem,encoding="unicode")}
+                          pivot_settings.append(row)
+          print("RF_BEAST_EFFECTIVE_PIVOT_SETTINGS",json.dumps(pivot_settings))
+          # Include pre-index STR and unscaled STUR; audit 28 only
+          # decoded unsigned offset STR and missed the known constructor.
+          config_target_writers=[]
+          for start,end in ((0x316d000,0x3171000),(0x33a1000,0x33a1700),(0x3397000,0x339a100)):
+              for ins in md.disasm(read(start,end-start),start):
+                  if ins.mnemonic not in ("str","stur","stp") or "[sp" in ins.op_str:continue
+                  if not any(x in ins.op_str for x in ("#0x88]","#0x80]")):continue
+                  if not ins.op_str.startswith(("x","q")):continue
+                  row={"site":hex(ins.address),"assembly":asm(ins.address-0x24,0x48)}
+                  config_target_writers.append(row)
+                  print("RF_BEAST_TARGET_WRITE_FULL",json.dumps(row))
+          assert any(x["site"]=="0x316fed8" for x in config_target_writers)
+          print("RF_BEAST_PIVOT_SETTINGS_LOADER",json.dumps(asm(0x338c654,0xb0)))
+          print("RF_BEAST_PIVOT_STRING_FALLBACK",json.dumps(asm(0x3036388,0x80)))
+          (out/"beast_axes_pivot_settings.json").write_text(json.dumps({"identity":identity,"settings":pivot_settings,"target_writers":config_target_writers,"live_target_verified":False},indent=2))
+
           # Collect exact template definitions and inherited references from
           # the same XML, not just the two leaf Move definitions.
           template_names=set()
