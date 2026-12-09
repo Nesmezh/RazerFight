@@ -714,6 +714,12 @@ jobs:
                           0x35432cc:0x400,0x33987c0:0x500,
                           0x3399ed0:0x140,0x33a111c:0x1ec,
                           0x32b84a8:0x1dc,0x32b8354:0x154}
+          # Audit 26: follow only the actual constructor callees and final
+          # configuration action. The prior 0x35432cc window included
+          # unrelated neighboring methods; the tail below is explicit.
+          config_windows.update({0x316f958:0x300,0x3542ca8:0x624,
+                                 0x316ffa8:0x300,0x3397218:0x220,
+                                 0x32b6e80:0x200})
           config_report={"native_sha256":identity["native_sha256"],
                          "regions":{},"literals":{},"model_documents":[],
                          "target_runtime_verified":False}
