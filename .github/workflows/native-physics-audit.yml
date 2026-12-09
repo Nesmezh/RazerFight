@@ -183,6 +183,20 @@ jobs:
           # is already shared with the regular transition Rust module.
           follow.update({0x32b6aa8:0x240,0x33207f0:0x100,0x34804d4:0x218,
                          0x349b5d0:0x300,0x33f1700:0x2a4})
+          # Audit 13 resolves the clear/restore lifecycle. Locate every
+          # incoming call to the two operations and the model-wide restore.
+          follow.update({0x332108c:0x5c,0x3321194:0xd8})
+          flag_targets={0x332108c,0x33207f0,0x32b6aa8,0x3321194}
+          flag_sites=[]
+          for o,v,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if word>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(word,pc)
+                  if t[0] not in flag_targets:continue
+                  row={"target":hex(t[0]),"site":hex(pc),"op":t[1],"assembly":asm(pc-0x40,0x80)}
+                  flag_sites.append(row)
+                  print("RF_BEAST_NODE_LIFECYCLE_CALL",json.dumps(row))
+          (out/"beast_axes_flag_lifecycle.json").write_text(json.dumps(flag_sites,indent=2))
           follow_rows={hex(start):asm(start,size) for start,size in follow.items()}
           def read_data(va,n):
               for i in range(ct):
