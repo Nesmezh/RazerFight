@@ -173,6 +173,16 @@ impl ShopBeastAxesSolver{
   simulation.initialize_source_attenuation(model)?;
   Some(Self{simulation,rigid,tick:0})
  }
+ // Original XML Shock -> A9, verified by the native metadata literal
+ // at 0x40b4e88 and the parser store at 0x31fe504. This is the initial
+ // value only; callers still must resolve later runtime overrides.
+ pub(crate) fn source_initial_a9(name:&str)->Option<bool>{
+  static SOURCE:std::sync::OnceLock<serde_json::Value>=std::sync::OnceLock::new();
+  let src=SOURCE.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).expect("verified Beast Axes input"));
+  let flags=src.get("native_skip_source")?;
+  if flags["a9_attribute"].as_str()!=Some("Shock"){return None;}
+  flags["nodes"].get(name)?.get("initial_a9")?.as_bool()
+ }
  // Source-bound constructor: keep explicit native birth transforms
  // separate from the verified zero enqueue Velocity and from rendering.
  pub(crate) fn new_from_source(rigid:[([f32;3],[f32;3]);4],
@@ -502,7 +512,10 @@ mod projectile_cloth_binding_tests{
    flags.clear_a4();assert!(!flags.a4);
    flags.restore_a4();assert!(flags.a4);
    assert!(flags.apply_to(runtime).is_none());
-   flags.set_a9(runtime.flag_a9);
+   let source_a9=ShopBeastAxesSolver::source_initial_a9(n.name).expect("native Shock source");
+   assert_eq!(source_a9,n.attr("Shock")==Some("1"));
+   assert!(!source_a9,"original Beast Axes initial Shock");
+   flags.set_a9(source_a9);
    flags.apply_to(runtime).unwrap()
   }).collect();
   assert_eq!(nodes.iter().filter(|n|n.flag_a4&&n.type_zero).count(),8);
