@@ -2131,6 +2131,31 @@ def import_shop_entries():
             delta=word&0x3ffffff
             if delta&0x2000000:delta-=0x4000000
             assert site+delta*4==target
+        # Export the actual instruction words in the decisive birth path.
+        # Hashes and call-edge assertions alone cannot resolve the runtime
+        # target override or special/cached pivot branch. Keep addresses
+        # and bytes together so the next pass can decode dataflow directly.
+        birth_path_regions={
+            "create_child_factory":(0x33a111c,0x1ec),
+            "child_configuration":(0x33a1308,0x33c),
+            "base_configuration_constructor":(0x316f958,0x650),
+            "derived_configuration_tail":(0x3542ca8,0x124),
+            "configuration_constructor_window":(0x35432cc,0x400),
+            "configuration_assignment":(0x3399ed0,0x140),
+            "cached_pivot_initializer":(0x32b8718,0xc8),
+            "special_pivot_lookup":(0x32b63b4,0x80),
+            "loader_finalize_calls":(0x31ff138,0x38),
+            "model_recenter":(0x32b84a8,0x1dc),
+            "read_target_then_initialize":(0x33a4018,0x28),
+            "initialize_solver_copy":(0x33a0070,0x64),
+        }
+        birth_path_words={}
+        for label,(addr,size) in birth_path_regions.items():
+            raw=birth_native_read(addr,size)
+            assert len(raw)==size and size%4==0
+            birth_path_words[label]={"va":hex(addr),"sha256":sha(raw),
+                "words":[f"{word:08x}" for word in struct.unpack("<"+"I"*(size//4),raw)]}
+        print("RF_BEAST_BIRTH_PATH_WORDS",json.dumps(birth_path_words,separators=(",",":")))
         beast_preview_input["native_config_origin"]={
             "config_construct_site":0x33a11d0,"config_assign_site":0x3399f78,
             "model_reuse_dispatch_site":0x33a1280,"new_model_dispatch_site":0x33a129c,
