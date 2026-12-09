@@ -2111,6 +2111,15 @@ def import_shop_entries():
         default_target_bits=0xc2c80000
         default_target=struct.unpack("<f",struct.pack("<I",default_target_bits))[0]
         assert default_target==-100.
+        # Audit 29: the actual original settings name is NPivot.
+        # Audit 24's lookup has a separate default-pivot pointer in
+        # model+0x10 -> +0x10. XML-name absence alone does not prove null.
+        with zipfile.ZipFile(apk) as native_apk:
+            pivot_settings_raw=native_apk.read("assets/sfml_data/mod/gamedata/internalSettings.xml")
+        assert sha(pivot_settings_raw)=="c69865a003630d71feae3959c6bf741361c0e943abe43602a41a5bddd4d65148"
+        pivot_settings=[e for e in ET.fromstring(pivot_settings_raw).iter() if e.tag=="PivotNode"]
+        assert len(pivot_settings)==1 and pivot_settings[0].attrib=={"Name":"NPivot"}
+        effective_pivot_name=pivot_settings[0].attrib["Name"]
         beast_preview_input["native_config_origin"]={
             "config_construct_site":0x33a11d0,"config_assign_site":0x3399f78,
             "model_reuse_dispatch_site":0x33a1280,"new_model_dispatch_site":0x33a129c,
@@ -2123,7 +2132,10 @@ def import_shop_entries():
                 "settings_store_candidate":0x338c6fc,
                 "settings_key":birth_literal(0x40d6350),"default_name":birth_literal(0x40ba470),
                 "default_present_in_concrete_nodes":birth_literal(0x40ba470) in appended,
-                "settings_override_verified":False},
+                "settings_override_verified":True,"effective_name":effective_pivot_name,
+                "settings_sha256":sha(pivot_settings_raw),
+                "special_lookup_site":0x32b63b4,"model_container_field":0x10,
+                "special_pivot_field":0x10,"special_pivot_presence_verified":False},
 
             "post_solver_copy_site":0x32b8400,"model_headers":model_headers,
             "live_target_and_pivot_verified":False,
@@ -5862,7 +5874,10 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_eq!(config["pivot_name_origin"]["settings_key"].as_str(),Some("PivotNode"));
    assert_eq!(config["pivot_name_origin"]["default_name"].as_str(),Some("NPivot"));
    assert_eq!(config["pivot_name_origin"]["default_present_in_concrete_nodes"].as_bool(),Some(false));
-   assert_eq!(config["pivot_name_origin"]["settings_override_verified"].as_bool(),Some(false));
+   assert_eq!(config["pivot_name_origin"]["settings_override_verified"].as_bool(),Some(true));
+   assert_eq!(config["pivot_name_origin"]["effective_name"].as_str(),Some("NPivot"));
+   assert_eq!(config["pivot_name_origin"]["special_lookup_site"].as_u64(),Some(0x32b63b4));
+   assert_eq!(config["pivot_name_origin"]["special_pivot_presence_verified"].as_bool(),Some(false));
    assert!(config["model_reuse_dispatch_site"].as_u64().unwrap()<config["parent_vector_copy_site"].as_u64().unwrap());
    assert!(config["new_model_dispatch_site"].as_u64().unwrap()<config["parent_vector_copy_site"].as_u64().unwrap());
    assert_eq!(config["parent_vector_is_initial_target_verified"].as_bool(),Some(false));
