@@ -3804,6 +3804,84 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
     }
     previous_state=Some(state);
    }
+   // Independently check the source trajectory and the shape of the named
+   // strip mesh in body-relative coordinates. Translation alone must not
+   // satisfy the deformation regression.
+   let strip:Vec<usize>=names.iter().enumerate().filter_map(|(i,n)|
+    n.as_str().unwrap().starts_with("MacroKunaiOfWindStrip-").then_some(i)).collect();
+   assert_eq!(strip.len(),16);
+   let geometry:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_wind_kunai_deformable_geometry.json")).unwrap();
+   let vertices=geometry["vertices"].as_array().unwrap();
+   let mut strip_edges=std::collections::BTreeSet::new();
+   for tri in geometry["triangles"].as_array().unwrap(){
+    let tri=tri.as_array().unwrap();
+    let node=|i:usize|{
+     let weights=vertices[tri[i].as_u64().unwrap() as usize].as_array().unwrap();
+     assert_eq!(weights.len(),1,"named source triangle must retain its node");
+     let w=&weights[0];assert_eq!(w[1].as_f64(),Some(1.));
+     w[0].as_u64().unwrap() as usize
+    };
+    for (a,b) in [(0,1),(1,2),(2,0)]{
+     let (a,b)=(node(a),node(b));
+     if a!=b&&strip.contains(&a)&&strip.contains(&b){strip_edges.insert((a.min(b),a.max(b)));}
+    }
+   }
+   assert!(!strip_edges.is_empty(),"source mesh must retain internal strip edges");
+   let period=source_flight.len()*flight.mid_frames;
+   let anchor_channel=channels[flight.anchor];
+   let first=source_flight[0][anchor_channel];
+   let last=source_flight.last().unwrap()[anchor_channel];
+   let mut base_lengths=std::collections::BTreeMap::new();
+   let mut maximum_edge_change=std::collections::BTreeMap::<(usize,usize),f32>::new();
+   let mut maximum_local_move=vec![0f32;strip.len()];
+   let mut base_local=vec![[0f32;3];strip.len()];
+   for tick in 0..child.points.len()-start{
+    let state=shop_wind_flight_state(flight,tick).expect("wind fixed tick");
+    let local=tick%period;let i=local/flight.mid_frames;
+    let j=(i+1).min(source_flight.len()-1);
+    let alpha=(local%flight.mid_frames) as f32/flight.mid_frames as f32;
+    let sample=|n:usize|-> [f32;3]{
+     let a=source_flight[i][channels[n]];let b=source_flight[j][channels[n]];
+     std::array::from_fn(|k|a[k]+(b[k]-a[k])*alpha)
+    };
+    let raw_anchor=sample(flight.anchor);
+    let body=state[flight.anchor].0;
+    for k in 0..3{
+     let expected=flight.origin[k]+raw_anchor[k]-first[k]
+      +(last[k]-first[k])*(tick/period) as f32+flight.velocity[k]*0.5*tick as f32;
+     assert!((body[k]-expected).abs()<0.004,"wind trajectory tick {tick}, axis {k}");
+    }
+    for (slot,&n) in strip.iter().enumerate(){
+     let raw=sample(n);
+     let relative:[f32;3]=std::array::from_fn(|k|state[n].0[k]-body[k]);
+     for k in 0..3{
+      assert!((relative[k]-(raw[k]-raw_anchor[k])).abs()<0.004,
+       "strip {} tick {tick} axis {k}",names[n]);
+      if tick==0{base_local[slot][k]=relative[k];}
+      maximum_local_move[slot]=maximum_local_move[slot].max((relative[k]-base_local[slot][k]).abs());
+     }
+    }
+    for &(a,b) in &strip_edges{
+     let distance=|x:[f32;3],y:[f32;3]|->f32{
+      (0..3).map(|k|(x[k]-y[k]).powi(2)).sum::<f32>().sqrt()
+     };
+     let expected=distance(sample(a),sample(b));
+     let actual=distance(state[a].0,state[b].0);
+     assert!((actual-expected).abs()<0.008,"strip edge {a}-{b} tick {tick}");
+     let baseline=*base_lengths.entry((a,b)).or_insert(actual);
+     let change=maximum_edge_change.entry((a,b)).or_insert(0.);
+     *change=(*change).max((actual-baseline).abs());
+    }
+   }
+   assert!(maximum_local_move.iter().any(|&v|v>0.008),"strip must move relative to body");
+   assert!(maximum_edge_change.values().any(|&v|v>0.008),"strip shape must change independently of rigid motion");
+   println!("RF_WIND_STRIP_TICKS {}",serde_json::json!({
+    "flight_ticks":child.points.len()-start,"strip_nodes":strip.len(),
+    "strip_edges":strip_edges.len(),"node_relative_max":strip.iter().zip(&maximum_local_move)
+      .map(|(&n,&v)|(names[n].as_str().unwrap(),v)).collect::<std::collections::BTreeMap<_,_>>(),
+    "deforming_edges":maximum_edge_change.values().filter(|&&v|v>0.008).count(),
+    "max_edge_length_change":maximum_edge_change.values().copied().fold(0f32,f32::max)
+   }));
    let mut previous:Option<Vec<[f32;3]>>=None;
    let mut changed=false;
    for tick in 0..child.points.len(){
