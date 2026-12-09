@@ -392,49 +392,72 @@ jobs:
           "$adb" pull /sdcard/rf-ranged.xml "$report/ranged.xml" || true
           pid="$(timeout 10 "$adb" shell pidof "$package" | tr -d '\r' | awk '{print $1}' || true)"
           [[ "$pid" =~ ^[0-9]+$ ]]
-          # Run 15 confirmed ranged equipment and a preceding item above the
-          # selected Wanderer's Luck. Survey the scroll, without equip/buy taps.
+          # Run 16 confirmed the ranged scroll moves toward earlier items.
+          # Survey both directions, retain every observed screen, and never buy/equip.
           focus="$(timeout 15 "$adb" shell dumpsys window | grep 'mCurrentFocus' | tail -n 1 || true)"
           if [[ "$focus" == *"$package/"* ]]; then
             "$RF_DIR/frida-env/bin/python" - <<'PY'
           import base64, hashlib, io, json, os, subprocess, time
           from pathlib import Path
-          from PIL import Image, ImageDraw
+          from PIL import Image, ImageDraw, ImageChops, ImageStat
+
           p=Path(os.environ["RF_DIR"])/"report"
           adb=str(Path(os.environ["ANDROID_HOME"])/"platform-tools"/"adb")
           navigation=p/"ranged-navigation.json"
           source=p/"screen-ranged-8.png"
-          result={"source_run":48278509137,"source_screen":"ranged category, Wanderer's Luck",
-                  "swipe":[315,90,315,226,600],"frames":[],"target_verified":False}
+          result={"source_run":48282645621,"source_screen":"ranged scroll survey",
+                  "frames":[],"target_verified":False,"directions":[]}
+          images=[]
+          def record(raw, direction, step):
+              im=Image.open(io.BytesIO(raw)).convert("RGB")
+              if im.size!=(640,320):
+                  raise ValueError(f"unexpected screen size: {im.size}")
+              filename=f"ranged-survey-{len(images):02d}.png"
+              (p/filename).write_bytes(raw)
+              result["frames"].append({"frame":len(images),"direction":direction,"step":step,
+                  "file":filename,"sha256":hashlib.sha256(raw).hexdigest()})
+              images.append(im)
+              return im
           if navigation.is_file() and source.is_file():
               previous=json.loads(navigation.read_text())
               if previous.get("attempted") and previous.get("screen_changed"):
-                  raw=source.read_bytes()
-                  first=Image.open(io.BytesIO(raw))
-                  if first.size==(640,320):
-                      images=[first.copy().convert("RGB")]
-                      result["frames"].append({"step":0,"sha256":hashlib.sha256(raw).hexdigest()})
-                      for i in range(1,9):
-                          subprocess.run([adb,"shell","input","swipe","315","90","315","226","600"],timeout=15,check=True)
+                  record(source.read_bytes(),"start",0)
+                  for direction,y1,y2,limit in (("later",226,90,6),("earlier",90,226,40)):
+                      same=0
+                      done=0
+                      for i in range(1,limit+1):
+                          subprocess.run([adb,"shell","input","swipe","315",str(y1),"315",str(y2),"600"],
+                              timeout=15,check=True)
                           time.sleep(2.5)
                           raw=subprocess.check_output([adb,"exec-out","screencap","-p"],timeout=20)
-                          (p/f"ranged-scroll-{i:02d}.png").write_bytes(raw)
-                          im=Image.open(io.BytesIO(raw))
-                          if im.size!=(640,320):break
-                          images.append(im.convert("RGB"))
-                          result["frames"].append({"step":i,"sha256":hashlib.sha256(raw).hexdigest()})
+                          prev=images[-1]
+                          im=record(raw,direction,i)
+                          # Compare the item title and stats, not the animated fighter.
+                          delta=ImageStat.Stat(ImageChops.difference(
+                              prev.crop((412,70,513,153)),im.crop((412,70,513,153)))).mean
+                          same=same+1 if max(delta)<0.6 else 0
+                          done=i
+                          if same>=4:break
+                      result["directions"].append({"direction":direction,"swipes":done,
+                          "stopped_on_repeated_title":same>=4,"limit":limit})
+                  for start in range(0,len(images),9):
+                      group=images[start:start+9]
+                      page=start//9+1
                       tile_w,tile_h=304,224
-                      sheet=Image.new("RGB",(tile_w*3,tile_h*((len(images)+2)//3)),(24,24,24))
+                      sheet=Image.new("RGB",(tile_w*3,tile_h*((len(group)+2)//3)),(24,24,24))
                       draw=ImageDraw.Draw(sheet)
-                      for i,im in enumerate(images):
-                          x,y=(i%3)*tile_w,(i//3)*tile_h
+                      for j,im in enumerate(group):
+                          frame=start+j
+                          row=result["frames"][frame]
+                          x,y=(j%3)*tile_w,(j//3)*tile_h
                           sheet.paste(im.crop((230,32,534,240)),(x,y+16))
-                          draw.text((x+4,y+1),f"STEP {i}",fill=(255,255,255))
-                      sheet.save(p/"ranged-scroll-contact.jpg",quality=88)
-                      data=base64.b64encode((p/"ranged-scroll-contact.jpg").read_bytes()).decode()
+                          draw.text((x+4,y+1),f"FRAME {frame} {row['direction']} {row['step']}",fill=(255,255,255))
+                      path=p/f"ranged-survey-page-{page:02d}.jpg"
+                      sheet.save(path,quality=88)
+                      data=base64.b64encode(path.read_bytes()).decode()
                       chunks=[data[i:i+2500] for i in range(0,len(data),2500)]
                       for i,chunk in enumerate(chunks,1):
-                          print(f"RF_FITTING_RANGED_SURVEY {i}/{len(chunks)} {chunk}")
+                          print(f"RF_FITTING_SURVEY_PAGE {page} {i}/{len(chunks)} {chunk}")
           (p/"ranged-survey.json").write_text(json.dumps(result,indent=2))
           print("RF_FITTING_RANGED_SURVEY_RESULT",json.dumps(result))
           PY
