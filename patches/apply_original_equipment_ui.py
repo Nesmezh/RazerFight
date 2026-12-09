@@ -2599,7 +2599,7 @@ def recover_shop_partial_geometry():
             refs=row["source_refs"]
             source_types=sorted({ref["tag"] for ref in refs})
             bindings=sorted({value for ref in refs for attr,value in ref["attrs"].items()
-                             if "model" in attr.casefold() or attr.casefold() in ("mesh","filename")})
+                             if value and attr.casefold() in ("model","modelname","mesh")})
             fields=("kind","subtype","model","renderable","figures","total_figures")
             summary={"item":{field:item[field] for field in fields if field in item},
                      "source_references_logged":len(refs),"source_tags":source_types,"model_bindings":bindings}
