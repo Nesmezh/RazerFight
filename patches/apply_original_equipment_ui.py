@@ -1968,6 +1968,66 @@ def import_shop_weapon_rigs():
         result["flexible_models"][model]={"family":family,"free_nodes":free,"model_sha256":sha(p.read_bytes()),
              "entry_channels":report["shop_entry_clips"]["imported"].get(family,{}).get("nodes"),
              "channel_order_verified":False}
+    # Candidate channel names and actual authored 3D edge motion. The source
+    # list is not a native index proof: do not activate any mapping here.
+    import math, statistics
+    skeleton_path=R/"source_data/equipment/mdl_skeleton.xml"
+    base=[n.tag for n in ET.parse(skeleton_path).getroot().find("Nodes")]
+    assert len(base)==67 and len(set(base))==67
+    depth=load("assets/data/shop_entry_depth.json")
+    motion_index=load("assets/equipment/motion_index.json")
+    motion=(R/"assets/equipment/motion.bin").read_bytes()
+    source_clips=report["shop_entry_clips"]["imported"]
+    candidates={}
+    for model,row in result["flexible_models"].items():
+        family=row["family"]
+        if family not in ("Nunchaku","Kusarigama") or row.get("missing_xml"):continue
+        names=base+row["free_nodes"]
+        expected={"Nunchaku":75,"Kusarigama":78}[family]
+        if len(names)!=expected or len(set(names))!=expected or row["entry_channels"]!=expected:
+            candidates[model]={"rejected":"source names or channel count mismatch"};continue
+        indices=dict(zip(names,range(expected)))
+        root=ET.parse(R/"source_data/equipment"/(model+".xml")).getroot()
+        extra=set(row["free_nodes"])
+        edges=[]
+        for edge in root.find("Edges"):
+            a,b=edge.get("Node1"),edge.get("Node2")
+            if a in indices and b in indices and (a in extra or b in extra):
+                edges.append({"name":edge.tag,"nodes":[a,b],"attributes":dict(edge.attrib),
+                              "candidate_indices":[indices[a],indices[b]]})
+        entry={"native_order_candidate":{"general_names":names},
+               "preview_channel_mapping":{"names":names,"indices":list(range(expected))},
+               "model_sha256":row["model_sha256"],"channel_order_verified":False,
+               "source_edges":edges,"clips":{}}
+        # Only the canonical source models need the full frame-by-frame
+        # diagnostic; variants retain their own named graph and source hash.
+        if model in ("mdl_weapon_nunchaku","mdl_weapon_kusarigama"):
+            for key in (family,"trial:"+family):
+                spec=source_clips.get(key)
+                if spec is None:continue
+                clip=spec["clip"];zs=depth[clip];offset=motion_index[clip]
+                count,=struct.unpack_from("<I",motion,offset);offset+=4
+                assert count==len(zs)
+                frames=[]
+                for z in zs:
+                    n,=struct.unpack_from("<H",motion,offset);offset+=2
+                    assert n==expected and len(z)==n
+                    xy=list(struct.iter_unpack("<ff",motion[offset:offset+n*8]));offset+=n*8
+                    assert len(xy)==n
+                    frames.append([(x,y,z[i]) for i,(x,y) in enumerate(xy)])
+                edge_motion=[]
+                for edge in edges:
+                    a,b=edge["candidate_indices"]
+                    distances=[math.dist(f[a],f[b]) for f in frames]
+                    edge_motion.append({"name":edge["name"],"min":min(distances),
+                        "median":statistics.median(distances),"max":max(distances)})
+                entry["clips"][clip]={"frames":count,"source_sha256":spec["sha256"],
+                    "edge_motion":edge_motion,
+                    "extra_displacement":{name:max(math.dist(f[i],frames[0][i]) for f in frames)
+                        for name,i in indices.items() if name in extra}}
+        candidates[model]=entry
+    save("assets/data/shop_flex_channel_candidates.json",candidates)
+    print("RF_SHOP_FLEX_CHANNEL_CANDIDATES",json.dumps(candidates,ensure_ascii=True))
     report["shop_weapon_rigs"]=result
     print("RF_SHOP_RIGS",json.dumps(result,ensure_ascii=True))
 
@@ -2705,6 +2765,25 @@ impl ShopWeaponFlex{
     "model":key,"clip":clip_name,"frames":poses.len(),"ticks":(poses.len()-1)*2,
     "nodes":reference[0].len(),"max_rate_error":max_error,"max_motion":max_motion
    }));
+  }
+ }
+ #[test]fn shop_flex_named_candidate_graphs_preserve_source_channels(){
+  let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_flex_channel_candidates.json")).unwrap();
+  for (model,n) in [("mdl_weapon_nunchaku",75usize),("mdl_weapon_kusarigama",78usize)]{
+   let row=&audit[model];
+   let names=row["native_order_candidate"]["general_names"].as_array().unwrap();
+   let indices=row["preview_channel_mapping"]["indices"].as_array().unwrap();
+   assert_eq!(names.len(),n);assert_eq!(indices.len(),n);
+   assert_eq!(names.iter().map(|v|v.as_str().unwrap()).collect::<std::collections::BTreeSet<_>>().len(),n);
+   for (i,index) in indices.iter().enumerate(){assert_eq!(index.as_u64(),Some(i as u64));}
+   assert_eq!(row["channel_order_verified"].as_bool(),Some(false));
+   let clips=row["clips"].as_object().unwrap();assert_eq!(clips.len(),2);
+   for (_,clip) in clips{
+    let motion=clip["extra_displacement"].as_object().unwrap();
+    assert_eq!(motion.len(),n-67);
+    assert!(motion.values().all(|v|v.as_f64().is_some_and(|x|x.is_finite()&&x>=0.)));
+    assert!(motion.values().any(|v|v.as_f64().unwrap()>0.01));
+   }
   }
  }
  #[test]fn shop_flex_fixed_clock_and_model_switch(){
