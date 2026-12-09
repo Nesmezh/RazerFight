@@ -370,6 +370,12 @@ jobs:
                              "candidate_first_index": start,
                              "candidate_last_index": len(candidate_indices) - 1})
 
+          if ([row["source_count"] for row in layout] != [4, 65]
+                  or len({row["name"] for row in candidate_indices}) != 69):
+              raise ValueError("unexpected skeleton and weapon XML node layout")
+          if [row["index"] for row in candidate_indices] != list(range(69)):
+              raise ValueError("candidate XML indices are not contiguous")
+
           def evidence(address, windows, call_targets=()):
               row = regions[address]
               instructions = []

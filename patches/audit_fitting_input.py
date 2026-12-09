@@ -299,29 +299,57 @@ def main():
 
     flow = report["input_flow"]
     methods = {row["address"]: row for row in flow["methods"]}
-    parser = methods.get("0x2ff5238", {})
-    assembly = parser.get("assembly", [])
-    type_refs = {row["pc"]: row for row in parser.get("literals", []) if row["literal"] == "Type"}
-    for i, line in enumerate(assembly):
-        pc = line.split(":", 1)[0]
-        if pc in type_refs:
-            notice("Fitting XML Type attribute flow", {
-                "reference": type_refs[pc], "context": assembly[max(0, i-7):i+23],
-            })
-    notice("Fitting item virtual model slots", flow["virtual_slots"])
-    for row in flow["virtual_slots"][:6]:
-        region = methods.get(row["address"])
-        if region is None:
+    assignments = {}
+    targets = {}
+    for slot in flow["virtual_slots"]:
+        if slot["slot"] != 9 or slot["address"] not in methods:
             continue
-        assembly = region["assembly"]
-        slots = [line for line in assembly if re.search(r"\[x\d+,\s*#0x(?:10|18|28|30|b8|c0|c8|d0|d8|e0)\]", line)]
-        notice("Fitting virtual model slot method", {
-            **row, "metadata": region["metadata"], "entry": assembly[:14],
-            "slot_accesses": slots[:18],
-            "literals": [ref for ref in region["literals"]
-                         if ref["literal"] in {"Skeleton", "Weapon", "Ranged"}],
-            "typed_calls": [call for call in region["calls"] if call["metadata"]][:7],
+        row = methods[slot["address"]]
+        start = int(row["address"], 16)
+        end = start + row["length"]
+        assembly = row["assembly"]
+        transfers = []
+        for i, line in enumerate(assembly):
+            branch = re.search(r": (b|bl) #(0x[0-9a-f]+)$", line)
+            if not branch:
+                continue
+            target = int(branch[2], 16)
+            if start <= target < end or target in {0x1a75310, 0x1a75604, 0x2d0db3c}:
+                continue
+            transfers.append({"instruction": line, "target": branch[2],
+                              "context": assembly[max(0, i-6):i+2]})
+            if branch[2] in methods:
+                targets[branch[2]] = methods[branch[2]]
+        comparison = next((i for i, line in enumerate(assembly) if "bl #0x2d0db3c" in line), 0)
+        assignments[row["address"]] = {
+            "class": slot["class"], "address": row["address"], "metadata": row["metadata"],
+            "string_literals": row["literals"],
+            "dispatch_instructions": assembly[max(0, comparison-5):],
+            "external_transfers": transfers,
+        }
+    for row in assignments.values():
+        instructions = row["dispatch_instructions"]
+        literal_refs = [ref for ref in row["string_literals"]
+                        if ref["literal"] in {"Skeleton", "Weapon", "Ranged"}]
+        notice("Fitting model slot dispatch", {
+            "class": row["class"], "address": row["address"], "literals": literal_refs,
+            "transfers": [{"instruction": transfer["instruction"], "target": transfer["target"]}
+                          for transfer in row["external_transfers"]],
         })
+        for offset in range(0, min(len(instructions), 110), 43):
+            notice("Fitting model slot branch instructions", {
+                "address": row["address"], "instructions": instructions[offset:offset+43],
+            })
+
+    slot_write = re.compile(r": (?:str|stur|stp|add)\s+.+#0x(?:b8|c0)(?:\]|$)")
+    endpoints = []
+    for address, row in targets.items():
+        writes = [line for line in row["assembly"] if slot_write.search(line)]
+        model_method = any(item["class"] in {"EFPINIIBPLJ", "KEOOAFHAEHO"} for item in row["metadata"])
+        if writes or model_method:
+            endpoints.append({"address": address, "metadata": row["metadata"],
+                              "slot_writes": writes, "instructions": row["assembly"][:16]})
+    notice("Fitting skeleton and weapon slot endpoints", endpoints[:5])
 
 
 if __name__ == "__main__":
