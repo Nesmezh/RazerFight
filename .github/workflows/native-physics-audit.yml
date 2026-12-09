@@ -197,6 +197,21 @@ jobs:
                   flag_sites.append(row)
                   print("RF_BEAST_NODE_LIFECYCLE_CALL",json.dumps(row))
           (out/"beast_axes_flag_lifecycle.json").write_text(json.dumps(flag_sites,indent=2))
+          # Audit 15 resolves the XML dispatch and constructor. Follow
+          # CreatePlayer's action class and CopyParentType descriptor.
+          follow.update({0x357bef4:0x580,0x3222844:0x1b0,0x30bbbc4:0x130,
+                         0x3339f64:0x40})
+          spawn_targets={0x357bef4,0x3222844}
+          spawn_calls=[]
+          for o,v,fs in segments:
+              for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[o:o+fs-fs%4])):
+                  if word>>26 not in (0b100101,0b000101):continue
+                  pc=v+4*i;t=direct(word,pc)
+                  if t[0] not in spawn_targets:continue
+                  row={"target":hex(t[0]),"site":hex(pc),"op":t[1],"assembly":asm(pc-0x40,0x80)}
+                  spawn_calls.append(row)
+                  print("RF_BEAST_CREATE_PLAYER_CALL",json.dumps(row))
+          (out/"beast_axes_create_player_calls.json").write_text(json.dumps(spawn_calls,indent=2))
           follow_rows={hex(start):asm(start,size) for start,size in follow.items()}
           def read_data(va,n):
               for i in range(ct):
@@ -274,6 +289,17 @@ jobs:
                       spawn_xrefs.append(row)
                       print("RF_BEAST_CREATE_PLAYER_XREF",json.dumps(row))
           print("RF_BEAST_CREATE_PLAYER_SLOTS",json.dumps({hex(k):v for k,v in spawn_slots.items()}))
+          # Recover the action object's encoded type reference and neighboring
+          # parser metadata. The token is reported raw; do not assume a method
+          # index or guess the class's virtual dispatch address.
+          action_slots={}
+          for slot in [0x40d3bd0,0x40e5550,0x40e5558,0x40e5560,0x40e5568,0x40e5570]:
+              ptr=struct.unpack("<Q",read_data(slot,8))[0]
+              token=struct.unpack("<Q",read_data(ptr,8))[0]
+              action_slots[hex(slot)]={"pointer":hex(ptr),"token":hex(token),"literal":slot_literal(slot)}
+          print("RF_BEAST_CREATE_PLAYER_ACTION_SLOTS",json.dumps(action_slots))
+          (out/"beast_axes_create_player_action_slots.json").write_text(json.dumps(action_slots,indent=2))
+
           (out/"beast_axes_create_player_source.json").write_text(json.dumps({"slots":{hex(k):v for k,v in spawn_slots.items()},"references":spawn_xrefs},indent=2))
 
           # Include named template definitions stored as tags or in ZML
