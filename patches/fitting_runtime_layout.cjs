@@ -99,39 +99,99 @@ function prioritizeResidentRanges(ranges) {
     (b.rss/b.size-a.rss/a.size) || (a.size-b.size));
 }
 
-function scanFittingLists(resident) {
-  const ranges=prioritizeResidentRanges(resident);
-  const budget=768*1024*1024,chunk=1024*1024,perRange=64*1024*1024;
-  const read=fridaReadAdapter(), candidates=[], seen=new Set();
-  let scanned=0,failed=0,attempted=0,rejected=0,hitLimit=false;
-  const coverage=[];
-  for (const r of ranges) {
-    if (scanned>=budget || hitLimit) break;
-    let done=0;
-    for (let offset=0;offset<Math.min(r.size,perRange) && scanned<budget;offset+=chunk) {
-      const length=Math.min(chunk,r.size-offset,perRange-offset,budget-scanned);
-      scanned+=length;done+=length;
-      try {
-        for (const match of Memory.scanSync(ptr(r.base).add(offset),length,"45 00 00 00")) {
-          const address=BigInt(match.address.toString());
-          if (address%8n!==0n) continue;
-          const list=address-FITTING_LAYOUT.listSize;
-          if (seen.has(list)) continue;
-          if (attempted>=100000 || candidates.length>=32) {hitLimit=true;break;}
-          seen.add(list);attempted++;
-          try {candidates.push(readFittingListCandidate(read,list));}
-          catch (_) {rejected++;}
-        }
-      } catch (_) {failed++;}
-      if (hitLimit) break;
+// Linux pagemap bit 63: page currently present. No physical frame numbers needed.
+function presentPageRuns(bytes, base, pageSize) {
+  const view=new DataView(bytes);
+  if (view.byteLength%8) throw Error("incomplete pagemap entries");
+  const runs=[];
+  let start=-1;
+  for(let i=0;i<=view.byteLength/8;i++){
+    const present=i<view.byteLength/8 && (view.getUint32(i*8+4,true)>>>31)===1;
+    if(present && start<0)start=i;
+    if(!present && start>=0){
+      runs.push({base:"0x"+(base+BigInt(start*pageSize)).toString(16),size:(i-start)*pageSize});
+      start=-1;
     }
-    coverage.push({base:r.base,size:r.size,rss:r.rss,scanned:done});
   }
-  return {kind:"bounded_list_discovery",scanned_bytes:scanned,
-    eligible_bytes:ranges.reduce((n,r)=>n+r.size,0),
-    resident_bytes:ranges.reduce((n,r)=>n+r.rss,0),
+  return runs;
+}
+
+function presentRanges(ranges) {
+  const f=new File("/proc/self/pagemap","rb"), page=Process.pageSize;
+  const result=[];
+  try {
+    for(const r of ranges){
+      const base=BigInt(r.base), count=Math.floor(r.size/page);
+      for(let i=0;i<count;i+=131072){
+        const n=Math.min(131072,count-i), address=base+BigInt(i*page);
+        f.seek(Number(address/BigInt(page)*8n),File.SEEK_SET);
+        const bytes=f.readBytes(n*8);
+        if(bytes.byteLength!==n*8)throw Error("short pagemap read");
+        for(const row of presentPageRuns(bytes,address,page)){
+          const prev=result[result.length-1];
+          if(prev && BigInt(prev.base)+BigInt(prev.size)===BigInt(row.base))prev.size+=row.size;
+          else result.push({...row,rss:row.size});
+        }
+      }
+    }
+  }finally{f.close();}
+  return result;
+}
+
+function scanFittingLists(resident, expected) {
+  const source=prioritizeResidentRanges(resident);
+  let ranges,mode="present_pages",pagemapError=null;
+  try {
+    ranges=presentRanges(source);
+    if(!ranges.length)throw Error("no present pages reported");
+  }catch(e){
+    mode="fallback_dense_ranges";pagemapError=String(e);
+    ranges=source.map(r=>({...r,size:Math.min(r.size,128*1024*1024)}));
+  }
+  const names=new Set(expected||[]);
+  const budget=2*1024*1024*1024,chunk=2*1024*1024;
+  const read=fridaReadAdapter(),candidates=[],seen=new Set(),coverage=[];
+  const anchor="MacroKunaiOfWindStrip-Node16";
+  const pattern=Array.from(anchor,c=>c.charCodeAt(0).toString(16).padStart(2,"0")+" 00").join(" ");
+  let scanned=0,failed=0,attempted=0,rejected=0,hitLimit=false,anchorHits=0,exact=false;
+  for(const r of ranges){
+    if(scanned>=budget||hitLimit||exact)break;
+    let done=0;
+    for(let offset=0;offset<r.size&&scanned<budget;offset+=chunk){
+      const length=Math.min(chunk,r.size-offset,budget-scanned);
+      scanned+=length;done+=length;
+      const base=ptr(r.base).add(offset);
+      try {
+        anchorHits+=Memory.scanSync(base,Math.min(length+pattern.split(" ").length-1,r.size-offset),pattern).length;
+        for(const match of Memory.scanSync(base,length,"45 00 00 00")){
+          const address=BigInt(match.address.toString());
+          if(address%8n!==0n)continue;
+          const list=address-FITTING_LAYOUT.listSize;
+          if(seen.has(list))continue;
+          if(attempted>=250000){hitLimit=true;break;}
+          seen.add(list);attempted++;
+          try {
+            const row=readFittingListCandidate(read,list);
+            const observed=new Set(row.rows.map(n=>n.name));
+            if(names.size===69&&observed.size===69&&[...observed].every(n=>names.has(n))){
+              candidates.push(row);exact=true;break;
+            }
+            if(candidates.length<16)candidates.push(row);
+          }catch(_){rejected++;}
+        }
+      }catch(_){failed++;}
+      if(hitLimit||exact)break;
+    }
+    coverage.push({base:r.base,size:r.size,scanned:done});
+  }
+  const eligible=ranges.reduce((n,r)=>n+r.size,0);
+  return {kind:"bounded_list_discovery",mode,pagemap_error:pagemapError,
+    scanned_bytes:scanned,eligible_bytes:eligible,
+    original_virtual_bytes:source.reduce((n,r)=>n+r.size,0),
+    resident_bytes:source.reduce((n,r)=>n+r.rss,0),
+    anchor_name:anchor,anchor_hits:anchorHits,exact_match_early_stop:exact,
     failed_chunks:failed,hit_limit:hitLimit,attempted,rejected,
-    truncated:hitLimit||coverage.some(r=>r.scanned<r.size)||coverage.length<ranges.length,
+    truncated:mode!=="present_pages"||scanned<eligible||hitLimit||failed>0,
     coverage,candidates};
 }
 
@@ -146,6 +206,6 @@ function fridaReadAdapter() {
 }
 
 if (typeof module !== "undefined" && module.exports)
-  module.exports = {readFittingCandidate, readFittingListCandidate, discoverListCandidates, prioritizeResidentRanges, FITTING_LAYOUT};
+  module.exports = {readFittingCandidate, readFittingListCandidate, discoverListCandidates, prioritizeResidentRanges, presentPageRuns, FITTING_LAYOUT};
 if (typeof rpc !== "undefined")
   rpc.exports = {readcandidate: owner => readFittingCandidate(fridaReadAdapter(), BigInt(owner)), discover: scanFittingLists};

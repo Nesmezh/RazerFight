@@ -82,3 +82,12 @@ test("prioritizes dense resident ranges and excludes empty reservations", () => 
     {base:"dense",size:100,rss:100},{base:"middle",size:200,rss:100}];
   assert.deepEqual(prioritizeResidentRanges(rows).map(r=>r.base),["dense","middle","huge"]);
 });
+
+test("pagemap includes present pages only and coalesces adjacent pages",()=>{
+  const {presentPageRuns}=require("./fitting_runtime_layout.cjs");
+  const buffer=new ArrayBuffer(6*8),view=new DataView(buffer);
+  for(const i of [1,2,4])view.setUint32(i*8+4,0x80000000,true);
+  view.setUint32(5*8+4,0x40000000,true);
+  assert.deepEqual(presentPageRuns(buffer,0x1000n,4096),
+    [{base:"0x2000",size:8192},{base:"0x5000",size:4096}]);
+});
