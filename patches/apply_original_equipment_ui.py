@@ -1905,6 +1905,36 @@ def import_shop_entries():
                        "source_move":move,"source_bundle":bundle,"sha256":sha(b),"nodes":len(frames[0]),
                        "source_first":source_first,"source_end":source_end,"try_on_end":trial,
                        "sounds":sounds,"effects":effects,"children":children,"shakes":shakes,"deferred_actions":deferred}
+    # Audit 19 verifies the factory and parent vector handoff, but not
+    # the conversion from that actor vector to physical node world fields.
+    if beast_preview_input and apk.is_file():
+        with zipfile.ZipFile(apk) as native_apk:
+            native_blob=native_apk.read("lib/arm64-v8a/libil2cpp.so")
+        assert sha(native_blob)=="989303f321fc6abfc8dc4e7a15fb348b5038adc2a042b93aa7f7d36de98ed4d9"
+        def birth_native_read(addr,n):
+            ph=struct.unpack_from("<Q",native_blob,32)[0]
+            es,ct=struct.unpack_from("<HH",native_blob,54)
+            for i in range(ct):
+                k,fl,o,v,_,fs,_,_=struct.unpack_from("<IIQQQQQQ",native_blob,ph+i*es)
+                if k==1 and fl&1 and v<=addr and addr+n<=v+fs:
+                    return native_blob[o+addr-v:o+addr-v+n]
+            raise ValueError(hex(addr))
+        assert sha(birth_native_read(0x33a111c,0x1ec))=="a41936d5986336284404f1f60c425379b12c9f27ed5a98007be6a419b397dad4"
+        edges=[(0x34ea930,0x33a111c,0x25),(0x33a5cbc,0x33a111c,0x25),
+               (0x33a11d0,0x33a1308,0x25),(0x33a1214,0x3135c4c,0x25),
+               (0x3135c50,0x33987c0,0x05),(0x33a12b4,0x33a1a44,0x25),
+               (0x33a1a64,0x2fa6690,0x05),(0x33a12e8,0x33a1a6c,0x25)]
+        for site,target,opcode in edges:
+            word,=struct.unpack("<I",birth_native_read(site,4))
+            imm=word&0x3ffffff
+            if imm&0x2000000:imm-=0x4000000
+            assert word>>26==opcode and site+4*imm==target,hex(site)
+        beast_preview_input["native_factory_evidence"]={
+            "native_sha256":sha(native_blob),
+            "edges":[[site,target] for site,target,_ in edges],
+            "parent_vector_field":0x408,"vector_component_offsets":[0x10,0x14,0x18],
+            "vector_semantics_verified":False,"world_birth_verified":False}
+        del native_blob
     save("assets/data/shop_beast_axes_preview_input.json",beast_preview_input)
     print("RF_SHOP_BEAST_AXES_PREVIEW",json.dumps({k:v for k,v in beast_preview_input.items() if k not in ("rig_track_xyz","parent_root_x")},ensure_ascii=True))
     # The source trajectory is shared; bind each alias to the exact selected
@@ -5381,6 +5411,17 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   assert_eq!(src["source_pivot"],serde_json::json!({"Object":"Animation"}));
   assert_eq!(src["source_position"],serde_json::json!({"Player":"Parent","Object":"Animation"}));
   assert_eq!(src["source_create_frame"].as_u64(),Some(6));
+  // APK-backed source builds retain verified factory call provenance.
+  // Never confuse the copied actor vector with initialized physics.
+  if let Some(evidence)=src.get("native_factory_evidence"){
+   assert_eq!(evidence["parent_vector_field"].as_u64(),Some(0x408));
+   assert_eq!(evidence["vector_component_offsets"],serde_json::json!([16,20,24]));
+   assert_eq!(evidence["edges"].as_array().unwrap().len(),8);
+   assert_eq!(evidence["edges"][5],serde_json::json!([0x33a12b4_u32,0x33a1a44_u32]));
+   assert_eq!(evidence["edges"][6],serde_json::json!([0x33a1a64_u32,0x2fa6690_u32]));
+   assert_eq!(evidence["world_birth_verified"].as_bool(),Some(false));
+   assert_eq!(evidence["vector_semantics_verified"].as_bool(),Some(false));
+  }
   assert_eq!(src["source_create_items"],serde_json::json!([{"Type":"Skeleton","Name":"SkeletonMissile"},{"CopyParentType":"Ranged","Type":"Weapon"}]));
   assert_eq!(src["source_parent_first"].as_u64(),Some(3));
   assert_eq!(src["source_parent_mid_frames"].as_u64(),Some(2));
