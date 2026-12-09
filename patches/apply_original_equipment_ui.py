@@ -1994,8 +1994,6 @@ def import_shop_entries():
             "row_count_source_field":0xb8,"row_list_field":0x138,
             "frame_cursor_field":0x140,"combined_order_verified":False,
             "verified_regions":{label:[addr,size,digest] for label,(addr,size,digest) in sample_regions.items()}}
-        # Audit 22: A9 is read directly from the source node XML.
-        # Decode the exact IL2CPP literal slot rather than guessing its name.
         with zipfile.ZipFile(apk) as native_apk:
             metadata=[n for n in native_apk.namelist() if n.endswith("/global-metadata.dat")]
             assert len(metadata)==1
@@ -2011,14 +2009,55 @@ def import_shop_entries():
         header=struct.unpack_from("<64I",md_blob)
         assert header[:2]==(0xfab11baf,31)
         lit_off,lit_size,data_off,data_size=header[2:6]
-        ptr,=struct.unpack("<Q",birth_data_read(0x40b4e88,8))
-        token,=struct.unpack("<Q",birth_data_read(ptr,8))
-        assert not token>>32 and token&0xe0000001==0xa0000001
-        a9_literal_idx=(token&0x1fffffff)>>1
-        assert a9_literal_idx<lit_size//8
-        a9_literal_size,a9_literal_offset=struct.unpack_from("<II",md_blob,lit_off+a9_literal_idx*8)
-        assert a9_literal_offset+a9_literal_size<=data_size
-        a9_attribute=md_blob[data_off+a9_literal_offset:data_off+a9_literal_offset+a9_literal_size].decode("utf-8")
+        def birth_literal(slot):
+            ptr,=struct.unpack("<Q",birth_data_read(slot,8))
+            token,=struct.unpack("<Q",birth_data_read(ptr,8))
+            assert not token>>32 and token&0xe0000001==0xa0000001,hex(slot)
+            literal_index=(token&0x1fffffff)>>1
+            assert literal_index<lit_size//8,hex(slot)
+            length,offset=struct.unpack_from("<II",md_blob,lit_off+literal_index*8)
+            assert offset+length<=data_size,hex(slot)
+            return md_blob[data_off+offset:data_off+offset+length].decode("utf-8")
+
+        # The equipment receiver registers the target type. The document
+        # builder emits Skeleton before Weapon, and the XML parser assigns
+        # +0x54 from Count before appending each concrete node. MacroNode
+        # uses its own list. Retain the expected order at this boundary.
+        composition_regions={
+            "first_authored_row_count":(0x33f2d3c,0x30,"9667d074ab4c898946c7dc6bbff114edd7fd3a401ae66d9187e489d89b8488dc"),
+            "equipment_slots":(0x316f864,0x40,"a819b764f8d5f1590dbfba2cbd738e5e7f663e5c7c36db581f3d0ac0e1200996"),
+            "document_append_order":(0x316fffc,0x144,"8ea4c62b0975a891a1dd72a9aa4d2990b0cc72a8a513165a68e0bd8b647f8a54"),
+            "document_loader":(0x31feeec,0xc8,"9eecd3afe1995f03a78f339d5baef74a93f7c534e9ad5b8679bd2eb0c667a293"),
+            "enumerate_nodes":(0x31fdb98,0x110,"deb74c73073f4db5ce53b19a343c311548b6e33cfcfc7acd8910f2a48492a09d"),
+            "concrete_node_types":(0x31fe0ec,0x4c,"364a84f582d91cae392f6f976fa62e5c5ad2993beec010053d9affb4356281a3"),
+            "index_from_count":(0x31fe39c,0x1c,"c9b7736b241c09e17e40ce90e9c51f3ed348e7d2b41e5ea53f80233d45da5d3b"),
+            "append_concrete_node":(0x31fe590,0x70,"b17259af0da5f9b2acd4fda19148358219b1ffdbc91de9e2e7e249b37ba09e35"),
+        }
+        for label,(addr,size,digest) in composition_regions.items():
+            assert sha(birth_native_read(addr,size))==digest,label
+        document_types=[birth_literal(0x40b9d40),birth_literal(0x40b8480)]
+        assert document_types==["Skeleton","Weapon"]
+        assert [item["Type"] for item in beast_preview_input["source_create_items"]]==document_types
+        concrete_types={birth_literal(0x40ca3a0),birth_literal(0x40ca368)}
+        assert concrete_types=={"CenterOfMass","Node"}
+        assert birth_literal(0x40ca388)=="MacroNode"
+        model_name=axe_geometry_audit["RANGED_BEAST_AXES"]["model"]
+        document_nodes={}
+        for name in ("mdl_skeleton_missile",model_name):
+            root=ET.parse(R/"source_data/equipment"/(name+".xml")).getroot()
+            document_nodes[name]=[node.tag for node in root.find("Nodes") if node.get("Type") in concrete_types]
+        appended=[node for nodes in document_nodes.values() for node in nodes]
+        assert len(appended)==len(set(appended)),"ambiguous Beast Axes parser node names"
+        physical=beast_preview_input["constructor_local_seeds"]
+        assert set(physical)<=set(document_nodes[model_name])
+        beast_preview_input["native_model_composition"]={
+            "document_types":document_types,"xml_append_order":appended,
+            "physical_xml_indices":{name:i for i,name in enumerate(appended) if name in physical},
+            "animated_xml_prefix":appended[:beast_preview_input["authored_channels"]],
+            "post_load_order_verified":False}
+
+        # A9 is read from the exact IL2CPP literal and node XML.
+        a9_attribute=birth_literal(0x40b4e88)
         assert a9_attribute=="Shock",a9_attribute
         source_nodes=axe_geometry_audit["RANGED_BEAST_AXES"]["cloth_graph"]["nodes"]
         assert len(source_nodes)==8
@@ -5601,6 +5640,18 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_eq!(binding["row_list_field"].as_u64(),Some(0x138));
    assert_eq!(binding["frame_cursor_field"].as_u64(),Some(0x140));
    assert_eq!(binding["combined_order_verified"].as_bool(),Some(false));
+  }
+  if let Some(composition)=src.get("native_model_composition"){
+   let order=composition["xml_append_order"].as_array().unwrap();
+   let physical_indices=composition["physical_xml_indices"].as_object().unwrap();
+   assert_eq!(composition["animated_xml_prefix"],src["rig_order"]);
+   assert_eq!(order.len(),rig_names.len()+seeds.len());
+   assert_eq!(physical_indices.len(),seeds.len());
+   for (index,node) in order.iter().enumerate().skip(rig_names.len()){
+    let name=node.as_str().unwrap();
+    assert!(seeds.contains_key(name));
+    assert_eq!(physical_indices[name].as_u64(),Some(index as u64));
+   }
   }
   assert_eq!(src["source_move"].as_str(),Some("ShopRangedLightWeapon"));
   assert_eq!(src["mid_frames"].as_u64(),Some(2));
