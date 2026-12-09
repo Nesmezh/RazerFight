@@ -6,7 +6,7 @@ on:
   # Explicit one-shot milestone request; ordinary source pushes do not build APKs.
   push:
     branches: [preview39-original-map]
-    paths: ['patches/apply_original_equipment_ui.py', 'patches/apply_shop_vs_reference.py', 'patches/apply_original_autumn_dojo.py', 'patches/apply_fps_overlay.py', 'patches/fps_overlay.rs', 'patches/fps_sample.rs', '.github/workflows/original-training-integration.yml', 'patches/apply_original_training_home.py', 'patches/apply_original_training_bag.py', 'patches/apply_original_training_switch.py', 'patches/original_training_descriptors.py', 'patches/original_key_buffer.rs', 'patches/apply_native_throw_raw_frames.py', 'patches/verify_original_disciple_absolute.py', 'patches/apply_original_disciple_runtime_clips.py', 'patches/audit_projectile_runtime_source.py', 'patches/apply_projectile_cloth_binding.py', 'patches/test_throw_overlay_preflight.py', 'patches/download_release_verified.py']
+    paths: ['patches/apply_original_equipment_ui.py', 'patches/apply_shop_vs_reference.py', 'patches/apply_original_autumn_dojo.py', 'patches/apply_fps_overlay.py', 'patches/fps_overlay.rs', 'patches/fps_sample.rs', '.github/workflows/original-training-integration.yml', 'patches/apply_original_training_home.py', 'patches/apply_original_training_bag.py', 'patches/apply_original_training_switch.py', 'patches/original_training_descriptors.py', 'patches/original_key_buffer.rs', 'patches/apply_native_throw_raw_frames.py', 'patches/verify_original_disciple_absolute.py', 'patches/apply_original_disciple_runtime_clips.py', 'patches/audit_projectile_runtime_source.py', 'patches/apply_projectile_cloth_binding.py', 'patches/test_throw_overlay_preflight.py', 'patches/verify_fitting_snapshot.py', 'patches/download_release_verified.py']
   workflow_dispatch:
     inputs:
       release_tag:
@@ -19,6 +19,10 @@ on:
         type: string
         required: false
         default: 'original-apk'
+      fitting_snapshot:
+        description: 'Repository path to JSON rows captured before the first fitting animation pose'
+        type: string
+        required: false
       experimental_chaos:
         description: 'Opt in to incomplete Chaos System research overlays (not for normal builds)'
         type: boolean
@@ -414,6 +418,21 @@ jobs:
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/apply_original_equipment_ui.py"
+      - name: Compare original fitting snapshot with preview channels
+        if: steps.prepare.outputs.ready == 'true' && github.event_name == 'workflow_dispatch' && inputs.fitting_snapshot != ''
+        working-directory: ${{ steps.prepare.outputs.dir }}
+        env:
+          FITTING_SNAPSHOT: ${{ inputs.fitting_snapshot }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          snapshot="$(realpath -e -- "$GITHUB_WORKSPACE/$FITTING_SNAPSHOT")"
+          case "$snapshot" in
+            "$GITHUB_WORKSPACE"/*) ;;
+            *) echo "::error::Fitting snapshot path must be inside the checkout"; exit 1 ;;
+          esac
+          python3 "$GITHUB_WORKSPACE/patches/verify_fitting_snapshot.py" \
+            assets/data/shop_wind_kunai_node_audit.json "$snapshot"
       - name: Apply source-bound battle HUD and uniform control scaling
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
