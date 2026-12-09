@@ -54,6 +54,50 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -accel-check
           echo no | avdmanager create avd --force --name rf-fitting --package "system-images;android-30;google_apis;x86_64"
           "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$RF_DIR/SF2_mod.apk" > "$RF_DIR/report/apk-badging.txt"
+      - name: Prepare verified installable copy of original APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/34.0.0"
+          report="$RF_DIR/report"
+          original="$RF_DIR/SF2_mod.apk"
+          if "$bt/apksigner" verify --verbose "$original" > "$report/original-signature.txt" 2>&1; then
+            echo "RF_INSTALL_APK=$original" >> "$GITHUB_ENV"
+            echo "Original signature verified; using original file"
+          else
+            echo "Original signature invalid; creating isolated test-signed copy"
+            keytool -genkeypair -keystore "$RF_DIR/test.jks" -storepass android -keypass android -alias rf-runtime -keyalg RSA -keysize 2048 -validity 30 -dname "CN=RazerFight Runtime Test" -noprompt
+            "$bt/apksigner" sign --ks "$RF_DIR/test.jks" --ks-key-alias rf-runtime --ks-pass pass:android --key-pass pass:android --out "$RF_DIR/install-test.apk" "$original"
+            "$bt/apksigner" verify --verbose "$RF_DIR/install-test.apk" | tee "$report/test-signature.txt"
+            python3 - <<'PY'
+          import hashlib, json, os, re, zipfile
+          from pathlib import Path
+          p = Path(os.environ["RF_DIR"])
+          signature = re.compile(r"^META-INF/(?:MANIFEST[.]MF|[^/]+[.](?:SF|RSA|DSA|EC)|SIG-[^/]+)$", re.I)
+          def payloads(path):
+              with zipfile.ZipFile(path) as z:
+                  hashes = {}
+                  for entry in z.infolist():
+                      if entry.is_dir() or signature.fullmatch(entry.filename):
+                          continue
+                      if entry.filename in hashes:
+                          raise ValueError(f"duplicate archive entry: {entry.filename}")
+                      with z.open(entry) as stream:
+                          hashes[entry.filename] = hashlib.file_digest(stream, "sha256").hexdigest()
+                  return hashes
+          original = payloads(p/"SF2_mod.apk")
+          signed = payloads(p/"install-test.apk")
+          differences = sorted(k for k in original.keys() | signed.keys() if original.get(k) != signed.get(k))
+          result = {"original_entries": len(original), "signed_entries": len(signed),
+                    "changed_non_signature_entries": differences,
+                    "arm64_il2cpp_sha256": original["lib/arm64-v8a/libil2cpp.so"]}
+          (p/"report"/"payload-verification.json").write_text(json.dumps(result, indent=2))
+          print(json.dumps(result))
+          if differences:
+              raise SystemExit("Test copy differs from original game payload")
+          PY
+            echo "RF_INSTALL_APK=$RF_DIR/install-test.apk" >> "$GITHUB_ENV"
+          fi
       - name: Boot emulator and verify original process
         shell: bash
         run: |
@@ -90,7 +134,7 @@ jobs:
           test -n "$package"
           test -n "$activity"
           printf '%s\n%s\n' "$package" "$activity" > "$report/launch-target.txt"
-          timeout 600 "$adb" install --abi arm64-v8a "$RF_DIR/SF2_mod.apk" | tee "$report/install.txt"
+          timeout 600 "$adb" install --abi arm64-v8a "$RF_INSTALL_APK" 2>&1 | tee "$report/install.txt"
           grep -q '^Success' "$report/install.txt"
           "$adb" shell input keyevent 82
           timeout 60 "$adb" shell am start -W -n "$package/$activity" | tee "$report/start.txt"
