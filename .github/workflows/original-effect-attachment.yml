@@ -1,0 +1,92 @@
+name: Extract original effect attachment (no build)
+on:
+  push:
+    branches: [preview39-original-map]
+    paths: ['.github/workflows/original-effect-attachment.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch verified original APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-effect" --jobs 2
+          python -m pip install 'capstone==5.0.3' 'numpy>=2,<2.3' 'UnityPy==1.25.4'
+      - name: Locate original attachment attribute readers
+        run: |
+          PYTHONPATH=patches python -u - <<'PY'
+          import json, os, zipfile, struct
+          from pathlib import Path
+          import numpy as np
+          from audit_original_rendering import Native
+          p=Path(os.environ["RUNNER_TEMP"])/"rf-effect"/"SF2_mod.apk"
+          with zipfile.ZipFile(p) as z:
+              meta=next(n for n in z.namelist() if n.endswith("/global-metadata.dat"))
+              n=Native(z.read("lib/arm64-v8a/libil2cpp.so"),z.read(meta))
+          names={"Attach","RootPoint","AttachPoint","OffsetVector","StartRotAngle"}
+          tokens={}
+          a,b=n.sections[0]
+          d,total=n.sections[1]
+          for i in range(b//8):
+              length,offset=struct.unpack_from("<II",n.metadata,a+i*8)
+              if length not in {len(x) for x in names} or offset+length>total:continue
+              value=n.metadata[d+offset:d+offset+length].decode("ascii",errors="replace")
+              if value in names:tokens[0xa0000001|(i<<1)]=value
+          print("RF_ATTACH_TOKENS",json.dumps(tokens),flush=True)
+          # Follow the same two-level pointer/token chain as Native.refs.
+          def words64():
+              for off,va,size,flags in n.segments:
+                  skip=(-va)%8
+                  if size>skip:
+                      yield va+skip,np.frombuffer(n.elf,dtype="<u8",offset=off+skip,count=(size-skip)//8)
+          objects={}
+          for va,words in words64():
+              for i in np.flatnonzero(np.isin(words,list(tokens))):
+                  objects[va+int(i)*8]=tokens[int(words[i])]
+          slots={}
+          for va,words in words64():
+              for i in np.flatnonzero(np.isin(words,list(objects))):
+                  slots[va+int(i)*8]=objects[int(words[i])]
+          print("RF_ATTACH_SLOTS",json.dumps({hex(k):v for k,v in slots.items()}),flush=True)
+          refs=[]
+          for off,va,size,flags in n.segments:
+              if not flags&1:continue
+              words=np.frombuffer(n.elf,dtype="<u4",offset=off,count=size//4)
+              for begin in range(0,len(words)-1,1024*1024):
+                  chunk=words[begin:min(len(words),begin+1024*1024+1)]
+                  ix=np.flatnonzero((chunk[:-1]&0x9f000000)==0x90000000)
+                  x=chunk[ix];y=chunk[ix+1]
+                  keep=((y&0xffc00000)==0xf9400000)&((x&31)==((y>>5)&31))
+                  ix=ix[keep];x=x[keep];y=y[keep]
+                  pc=va+(begin+ix.astype(np.int64))*4
+                  imm=(((x>>5)&0x7ffff)<<2|((x>>29)&3)).astype(np.int64)
+                  imm=np.where(imm>=0x100000,imm-0x200000,imm)
+                  addr=(pc&~0xfff)+(imm<<12)+(((y>>10)&0xfff).astype(np.int64)*8)
+                  for k in np.flatnonzero(np.isin(addr,list(slots))):
+                      p=int(pc[k]); verified=n.refs(p,n.read(p,8,True))
+                      refs.extend(v for v in verified if v["literal"] in names)
+          print("RF_ATTACH_REFS",json.dumps(refs),flush=True)
+          # Cluster nearby attribute references; retain the exact ARM64
+          # instructions and call targets, without inferring method bounds.
+          centers=sorted({int(r["pc"],16) for r in refs if r["literal"]!="Attach"})
+          clusters=[]
+          for pc in centers:
+              if clusters and pc-clusters[-1][-1]<=0x500:clusters[-1].append(pc)
+              else:clusters.append([pc])
+          for group in clusters:
+              start=group[0]-0xc0;end=group[-1]+0x240
+              if end-start>0x2400:
+                  print("RF_ATTACH_CLUSTER_TOO_WIDE",hex(start),hex(end),flush=True)
+                  continue
+              row=n.region(start,"attachment attribute reference window",end-start)
+              print("RF_ATTACH_SOURCE",json.dumps(row,separators=(",",":")),flush=True)
+          PY
