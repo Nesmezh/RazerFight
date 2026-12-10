@@ -221,3 +221,7 @@ save(D/"live_arenas_autumn_full.json",live)
 s=s.replace(a,'include_str!("../assets/data/live_arenas_autumn_full.json")',1)
 p.write_text(s,encoding="utf-8")
 print("Autumn dojo:",len(layers),"original image/effect objects;",sum(m["quality"].startswith("original full") for m in sprites.values()),"/",len(sprites),"HD sprites; ordinary dojo restricted to Shop.")
+
+# Shop-only reference framing, after the source shop scene is installed.
+import runpy
+runpy.run_path(str(Path(__file__).with_name('apply_shop_reference_framing.py')),run_name='__main__')
