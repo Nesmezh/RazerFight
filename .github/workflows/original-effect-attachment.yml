@@ -21,142 +21,48 @@ jobs:
         run: |
           python patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-effect" --jobs 2
           python -m pip install 'capstone==5.0.3' 'numpy>=2,<2.3' 'UnityPy==1.25.4'
-      - name: Find subscribers for the verified stop delegate types
+      - name: Extract the active effect stop operations
         run: |
           PYTHONPATH=patches python -u - <<'PY'
-          import json, os, struct, zipfile
+          import json, os, zipfile
+          import xml.etree.ElementTree as ET
           from pathlib import Path
-
-          import numpy as np
           from audit_original_rendering import Native
 
           p = Path(os.environ["RUNNER_TEMP"])/"rf-effect"/"SF2_mod.apk"
           with zipfile.ZipFile(p) as z:
               meta = next(n for n in z.namelist() if n.endswith("/global-metadata.dat"))
               n = Native(z.read("lib/arm64-v8a/libil2cpp.so"), z.read(meta))
-
-          def word(address):
-              return struct.unpack("<Q", n.read(address, 8))[0]
-
-          strings_offset, strings_size = n.sections[2]
-          strings = n.metadata[strings_offset:strings_offset+strings_size]
-          methods_offset, methods_size = n.sections[5]
-          images_offset, images_size = n.sections[20]
-          def string_at(index):
-              assert 0 <= index < len(strings)
-              end = strings.index(b"\0", index)
-              return strings[index:end].decode("utf-8")
-
-          def method_from_token(token):
-              # In v31 the MethodDef token indexes a 36-byte metadata row.
-              assert token >> 29 == 3 and token & 1, hex(token)
-              assert methods_size % 36 == 0 and images_size % 40 == 0
-              index = (token & 0x1fffffff) >> 1
-              assert index < methods_size//36
-              row = methods_offset + 36*index
-              name, owner = struct.unpack_from("<Ii", n.metadata, row)
-              method_token, = struct.unpack_from("<I", n.metadata, row+24)
-              assert method_token >> 24 == 6 and method_token & 0xffffff
-              images = []
-              for i in range(images_size//40):
-                  name_index, _, first, count = struct.unpack_from("<IIiI", n.metadata, images_offset+40*i)
-                  if first <= owner < first+count:
-                      images.append(string_at(name_index))
-              assert len(images) == 1, (index, owner, images)
-              return images[0], string_at(name), (method_token & 0xffffff)-1
-
-          def code_module(name, method_index):
-              needle = name.encode() + b"\0"
-              addresses = set()
-              for off, va, size, flags in n.segments:
-                  if flags & 1:
+              moves = ET.fromstring(z.read("assets/sfml_data/mod/gamedata/animations/moves.xml"))
+          receivers = [
+              ("StopEffect", 0x339646c, 0x3396488, 0x30de888),
+              ("StopFollowEffect", 0x33963fc, 0x3396418, 0x30de970),
+          ]
+          for name, listener, call, target in receivers:
+              entry = n.region(listener, name + " listener", 0x40)
+              assert {"pc":hex(call),"target":hex(target)} in entry["calls"]
+              row = n.region(target, name + " effect handler", 0x1b0)
+              print("RF_EFFECT_ACTIVE_BODY", json.dumps(row,separators=(",",":")))
+              for address in dict.fromkeys(int(row["target"],16) for row in row["calls"]):
+                  if 0x1a75300 <= address <= 0x1a75a00 or abs(address-target)<0x180:
                       continue
-                  pos = n.elf.find(needle, off, off+size)
-                  while pos != -1:
-                      addresses.add(va+pos-off)
-                      pos = n.elf.find(needle, pos+len(needle), off+size)
-              candidates = set()
-              for off, va, size, flags in n.segments:
-                  if flags & 1:
-                      continue
-                  skip = (-va) % 8
-                  words = np.frombuffer(n.elf, dtype="<u8", offset=off+skip, count=(size-skip)//8)
-                  for i in np.flatnonzero(np.isin(words, list(addresses))):
-                      module = va+skip+int(i)*8
-                      try:
-                          count, pointers = word(module+8), word(module+16)
-                          if not method_index < count < 1000000 or pointers % 8:
-                              continue
-                          word(pointers+8*(count-1))
-                          address = word(pointers+8*method_index)
-                          n.read(address, 4, True)
-                          candidates.add((module, address))
-                      except ValueError:
-                          continue
-              assert len(candidates) == 1, (name, method_index, candidates)
-              return candidates.pop()
-
-          default_methods = [0x33ab428, 0x33ab438]
-          for address in default_methods:
-              row = n.region(address, "default delegate", 4)
-              assert row["assembly"] == [f"{address:#x}: ret "]
-          types = {0x40d6860: "StopEffect", 0x40d6858: "StopFollowEffect"}
-          matches = set()
-          for off, va, size, flags in n.segments:
-              if not flags & 1:
-                  continue
-              words = np.frombuffer(n.elf, dtype="<u4", offset=off, count=size//4)
-              for begin in range(0, len(words)-5, 1024*1024):
-                  chunk = words[begin:min(len(words), begin+1024*1024+5)]
-                  indexes = np.flatnonzero((chunk[:-5]&0x9f000000)==0x90000000)
-                  adrp = chunk[indexes]
-                  pc = va+(begin+indexes.astype(np.int64))*4
-                  imm = (((adrp>>5)&0x7ffff)<<2|((adrp>>29)&3)).astype(np.int64)
-                  imm = np.where(imm>=0x100000,imm-0x200000,imm)
-                  page = (pc&~0xfff)+(imm<<12)
-                  for gap in range(1,6):
-                      ldr = chunk[indexes+gap]
-                      keep = ((ldr&0xffc00000)==0xf9400000)&(((ldr>>5)&31)==(adrp&31))
-                      address = page+(((ldr>>10)&0xfff).astype(np.int64)*8)
-                      for i in np.flatnonzero(keep & np.isin(address, list(types))):
-                          matches.add((int(pc[i]), int(address[i])))
-          print("RF_EFFECT_TYPE_REFS", json.dumps([[hex(pc),types[slot]] for pc,slot in sorted(matches)]))
-          resolved = {}
-          dumped = set()
-          for pc, slot in sorted(matches):
-              label = types[slot]
-              region = n.region(pc-0x40, label + " delegate constructor reference", 0xc0)
-              print("RF_EFFECT_TYPE_CONTEXT", json.dumps(region, separators=(",", ":")))
-              # A MethodDef reference loaded near a delegate constructor is
-              # a candidate. The call's input registers still need checking.
-              raw = n.read(pc-0x20, 0x80, True)
-              instructions = list(n.cs.disasm(raw, pc-0x20))
-              pages = {}
-              for ins in instructions:
-                  operands = ins.op_str.split(", ")
-                  if ins.mnemonic == "adrp":
-                      pages[operands[0]] = int(operands[1][1:], 0)
-                      continue
-                  if ins.mnemonic != "ldr" or not operands[0].startswith("x") or len(operands) != 3:
-                      continue
-                  base, offset = operands[1][1:], operands[2][1:-1]
-                  if base not in pages or not offset.startswith("0x"):
-                      continue
-                  got = pages[base]+int(offset,16)
                   try:
-                      token = word(word(got))
-                      if token >> 29 != 3 or token & 1 == 0:
-                          continue
-                      if token not in resolved:
-                          image, name, index = method_from_token(token)
-                          module, address = code_module(image,index)
-                          resolved[token] = (image,name,index,hex(address))
-                      print("RF_EFFECT_SUBSCRIBER_METHOD", json.dumps([label,hex(pc),hex(ins.address),hex(got),*resolved[token]]))
-                      address = int(resolved[token][-1],16)
-                      if address not in default_methods and address not in dumped:
-                          dumped.add(address)
-                          candidate = n.region(address, label + " nearby method reference", 0x150)
-                          print("RF_EFFECT_SUBSCRIBER_BODY", json.dumps(candidate, separators=(",", ":")))
-                  except (AssertionError, ValueError, UnicodeError):
+                      region = n.region(address, name + " effect handler callee", 0xc0)
+                  except ValueError:
                       continue
+                  print("RF_EFFECT_ACTIVE_CALLEE", json.dumps(region,separators=(",",":")))
+          for move in moves.iter("Move"):
+              name = move.get("Name","")
+              actions = move.find("Actions")
+              if actions is None:
+                  continue
+              follow_stops = actions.findall("StopFollowEffect")
+              if not follow_stops:
+                  continue
+              for action in follow_stops:
+                  match = [effect for effect in actions.findall("Effect") if effect.get("Name")==action.get("Name")]
+                  print("RF_EFFECT_FOLLOW_XML", json.dumps([
+                      name, move.get("Template"), action.attrib, len(action),
+                      [[e.attrib, [child.attrib for child in e]] for e in match]
+                  ],separators=(",",":")))
           PY
