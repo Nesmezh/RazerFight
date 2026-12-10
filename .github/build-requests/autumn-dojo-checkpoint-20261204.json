@@ -1,12 +1,12 @@
 {
-  "purpose": "Retry signed ARM64 APK after correcting shop transition patch for extended Itu rig",
+  "purpose": "Build signed ARM64 APK with full shop scenery and fighter dimming and reference floor after successful host integration 603",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "shop-framing-20261210-retry-244",
+  "request": "shop-lighting-20261210-8b12050",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "0ba5709c6e40a660dc0a4d55d48a27eded253040"
+  "requested_source_commit": "8b12050c038d2f8b85be1276d19d67aacf97292e"
 }
