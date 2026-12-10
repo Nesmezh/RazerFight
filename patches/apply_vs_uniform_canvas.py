@@ -501,6 +501,8 @@ def bind_intro_source():
         candidates=sorted(apk.glob("*.apk"))
         if len(candidates)==1:apk=candidates[0]
     index={};sources=[]
+    itu_stance_clips=("laido_katana_idle","laido_katana_stance_e_idle")
+    itu_stance_moves={clip:[] for clip in itu_stance_clips}
     with zipfile.ZipFile(apk) as z:
         for path in z.namelist():
             # The live move registry uses the battle animation table, not
@@ -516,6 +518,18 @@ def bind_intro_source():
             for m in tree.iter():
                 if m.tag.rsplit("}",1)[-1]!="Move":continue
                 a=m.attrib;templates=a.get("Template","").split("|")
+                clip=Path(a.get("FileName","")).stem.casefold()
+                if clip in itu_stance_moves:
+                    itu_stance_moves[clip].append({
+                        "move":a.get("Name"),"template":a.get("Template"),
+                        "first_frame":a.get("FirstFrame"),"end_frame":a.get("EndFrame"),
+                        "ends_stage":a.get("EndsStage"),"priority":a.get("Priority"),
+                        "selectors":{
+                            tag:[{"kind":child.tag.rsplit("}",1)[-1],"attrs":dict(child.attrib)}
+                                 for group in m if group.tag.rsplit("}",1)[-1]==tag for child in group]
+                            for tag in ("Locks","Conditions","Events","Align")
+                        }
+                    })
                 for side,template in (("left","StanceLeft"),("right","StanceRight")):
                     if template not in templates or not a.get("Name") or not a.get("FileName"):continue
                     record={"attributes":dict(a),"locks":[ET.tostring(e,encoding="unicode") for e in m if e.tag.rsplit("}",1)[-1] in {"Locks","Conditions","Events","Align"}],"path":path,"sha256":digest}
@@ -584,6 +598,7 @@ def bind_intro_source():
                      "first":3,"end":96,"mid":1,"native_intro":True,"native_no_interp":True,
                      "ends_stage":itu_matches[0]["attributes"]["EndsStage"]=="1"} if itu_bound else None
     db["itu_mirror_node"]=itu_matches[0]["attributes"]["MirrorNode"] if itu_bound else None
+    db["itu_stance_moves"]=itu_stance_moves
     itu_report={"bound":itu_bound,"source":itu_matches,"raw_first":2,"raw_last":95,
                 "nodes":75,"raw_pack_sha256":"35c16baca11fdc91a9d92a70d7d2da04d8abdebcd5e13cdab98a8cf63db04a49",
                 "mirror_node":db.get("itu_mirror_node"),"ends_stage":itu_bound,
@@ -612,7 +627,7 @@ cinematic=replace_once(cinematic,
     "end:usize, mid:u32, #[serde(default)] native_intro:bool, #[serde(default)] native_no_interp:bool, #[serde(default)] ends_stage:bool }")
 cinematic=replace_once(cinematic,
     "struct Data {",
-    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>,")
+    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
 cinematic=replace_once(cinematic,
     "fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*c.mid*2).max(1)}",
     """fn stride(c:&ClipRef)->u32{if c.native_intro{(c.mid+1)*2}else{c.mid*2}}
@@ -781,6 +796,37 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
   assert_eq!(last,expected);assert_eq!(dx,0.);
   assert!((67..75).any(|j|first[j]!=last[j]));
  }
+ /// Compare authored shapes in raw coordinates. A uniform translation or
+ /// a consistent axis reflection cannot change these distance residuals.
+ fn compare_authored_stances(c:&ClipRef,heel:usize,pivot:usize)->serde_json::Value{
+  let (_,terminal)=crate::original_absolute_pose::raw_frame(&c.clip,c.end-1).expect("terminal entry frame");
+  assert_eq!(terminal.len(),75);
+  let rows=data().itu_stance_moves.as_object().expect("stance move report");
+  assert_eq!(rows.len(),2);
+  let mut report=Vec::new();
+  for (clip,moves) in rows{
+   let moves=moves.as_array().expect("stance move declarations");
+   let declared:std::collections::BTreeSet<usize>=moves.iter()
+    .filter_map(|m|m["first_frame"].as_str()?.parse().ok()).collect();
+   let mut comparisons=Vec::new();
+   for frame in std::iter::once(0).chain(declared.into_iter().filter(|n|*n!=0)){
+    let (_,points)=crate::original_absolute_pose::raw_frame(clip,frame).expect("stance frame");
+    assert_eq!(points.len(),terminal.len());
+    let heel_shift=points[heel]-terminal[heel];
+    let pivot_shift=points[pivot]-terminal[pivot];
+    let residual:Vec<_>=points.iter().zip(&terminal).map(|(after,before)|{
+     (*after-*before-heel_shift).length()
+    }).collect();
+    comparisons.push(serde_json::json!({
+     "frame":frame,"heel_shift_raw":heel_shift.to_array(),"pivot_shift_raw":pivot_shift.to_array(),
+     "max_body_residual":residual[..67].iter().copied().fold(0.,f32::max),
+     "max_weapon_residual":residual[67..].iter().copied().fold(0.,f32::max),
+    }));
+   }
+   report.push(serde_json::json!({"clip":clip,"moves":moves,"comparisons":comparisons}));
+  }
+  serde_json::Value::Array(report)
+ }
  #[test]fn declared_heel_remains_continuous_into_first_combat_step(){
   use crate::assets::ClipDb;
   let c=data().itu_intro.as_ref().expect("verified Itu left declaration");
@@ -805,6 +851,7 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
    f.cinematic.intro_age=Some(length(c)-2);
 
    let a=&f.actors[0];
+   let selected_before_handoff=a.clip().to_owned();
    let (_,_,authored)=itu_entry_at(a,c,&lib,length(c) as f32-2.,1.).expect("staged endpoint");
    assert!(intro_step_live(&mut f,&lib));
    assert!(!f.cinematic.itu_handoff_done);
@@ -842,13 +889,17 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
    }).fold(0.,f32::max);
    reports.push(serde_json::json!({
     "fight_banner":start_banner,
+    "clip_before_handoff":selected_before_handoff,
     "clip":a.clip(),
     "heel_delta":heel_delta.to_array(),
     "pivot_delta":pivot_delta.to_array(),
     "max_node_residual_after_heel_translation":residual,
    }));
   }
-  let report=serde_json::Value::Array(reports);
+  let report=serde_json::json!({
+   "authored_stances":compare_authored_stances(c,heel,pivot),
+   "runtime":reports,
+  });
   if let Some(path)=std::env::var_os("RF_ITU_FIRST_TICK_REPORT"){
    std::fs::write(path,report.to_string()).expect("write the first combat tick report");
   }
