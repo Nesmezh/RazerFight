@@ -1924,6 +1924,17 @@ def import_shop_entries():
                 if len(candidates)!=1 or track not in child_tracks or not magic_verified:
                     rejected.append([family,"FireBatonsFlame source track, rig or birth condition unavailable"]);continue
                 m=candidates[0];a=m.find("Align");p=m.find("./Align/Pivot");q=m.find("./Align/Position")
+                # Original host run 601: the child owns only an attack interval
+                # and Delete on AnimationEnd. Both visible effects are on
+                # ShopFireBatonsSuperSlash; never duplicate them on the child.
+                c=m.find("Conditions");op=c.find("Operator")
+                if (c.attrib or len(c)!=2 or c[0].tag!="Name" or c[0].attrib!={"Value":key}
+                    or op is None or op.attrib!={"Type":"Or"} or len(op)!=2
+                    or any(n.tag!="CurrentAnimation" or list(n) for n in op)
+                    or {tuple(sorted(n.attrib.items())) for n in op}!={tuple(sorted({"Player":"Parent","Name":v}.items())) for v in ("FireBatonsSuperSlash","ShopFireBatonsSuperSlash")}
+                    or m.find("Actions") is None or len(m.find("Actions"))!=1
+                    or m.find("./Actions/Delete") is None):
+                    rejected.append([family,"FireBatonsFlame child condition or action differs from verified source"]);continue
                 if a is None or a.attrib!={"Axis":"X|Y|Z"} or p is None or q is None or p.attrib!={"Object":"Animation"} or q.attrib!={"Player":"Parent","Object":"Animation"}:
                     rejected.append([family,"FireBatonsFlame alignment unsupported"]);continue
                 if Path(m.get("FileName","")).stem.lower()!=track or not any(d.attrib=={"Player":"Me","Event":"AnimationEnd"} for d in m.findall("./Actions/Delete")) or not any(e.get("Name")=="Magic-Edge6_1" for e in m.findall(".//AttackingParts/Edge")) or [i.get("Name") for i in action.findall("Item")]!=["SkeletonMagic"]:
@@ -1936,7 +1947,7 @@ def import_shop_entries():
                     points.append([[p[0]-root_x[parent_i],p[1]] for p in row])
                 children.append({"model":"","birth":birth,"points":points,"source_move":m.get("Name"),"source_clip":track,
                     "stages":[{"move":m.get("Name"),"clip":track,"first":start,"end":last}],
-                    "flight_start":None,"visuals":[],"collision_only":True})
+                    "flight_start":None,"visuals":[],"collision_only":True,"sample_mid_frames":int(m.get("MidFrames"))})
                 continue
             if key=="RifleShot" and family=="trial:Rifle":
                 candidates=[m for m in source_moves.iter("Move") if m.get("Name")=="RifleShotStart"
