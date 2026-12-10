@@ -42,6 +42,19 @@ assert dimensions,"No original PNG dimensions available"
 (R/"assets/data/shop_icon_dimensions.json").write_text(json.dumps(dimensions,separators=(",",":"))+"\n",encoding="utf-8")
 (R/"assets/data/shop_icon_visible_rects.json").write_text(json.dumps(visible_rects,separators=(",",":"))+"\n",encoding="utf-8")
 
+# Preserve the original shop manifest for Forge. Bake the same RGB
+# attenuation into every scenery layer, including its base color, so
+# no foreground image can bypass a separate overlay. Keep source alpha
+# and transparency animation unchanged.
+SHOP_SCENE_LIGHT=0.76
+shop=json.loads((R/"assets/data/original_dojo_ui.json").read_text(encoding="utf-8"))
+def dim_rgb(color):
+    return [v*SHOP_SCENE_LIGHT if i<3 else v for i,v in enumerate(color)]
+shop["color"]=dim_rgb(shop.get("color",[40/255,20/255,9/255]))
+for layer in shop["layers"]:
+    layer["tint"]=dim_rgb(layer["tint"])
+(R/"assets/data/shop_reference_dimmed.json").write_text(json.dumps(shop,separators=(",",":"))+"\n",encoding="utf-8")
+
 edit("src/menu_equipment.rs",[
     (
         'if let Some(path)=menu::item_icon(it){let icon=c.spawn((ImageNode::new(server.load(path)),Node{height:Val::Percent(100.),max_width:Val::Percent(100.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,img_root,icon);if locked{c.entity(icon).insert(crate::original_ui_material::LockedItemGrayscale);}}',
@@ -50,6 +63,10 @@ edit("src/menu_equipment.rs",[
     (
         'let root=c.spawn((rect(center_x-w*0.5,84.-h,w,h),ZIndex(-1),bevy::ui::FocusPolicy::Pass)).id();',
         'let root=c.spawn((rect(center_x-w*0.5,shop_preview_bottom(h)-h,w,h),ZIndex(-1),bevy::ui::FocusPolicy::Pass)).id();'
+    ),
+    (
+        'let image=c.spawn((PreviewView,ImageNode::new(pv.image.clone()),Node{width:Val::Percent(100.),height:Val::Percent(100.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,root,image);',
+        'let image=c.spawn((PreviewView,ImageNode{color:crate::original_dojo::shop_reference_preview_tint(),..ImageNode::new(pv.image.clone())},Node{width:Val::Percent(100.),height:Val::Percent(100.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,root,image);'
     ),
 ],r'''
 // Equal maximum visible extents, while retaining each source sprite aspect.
@@ -163,15 +180,35 @@ fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
 # aligned to the screenshot baseline, rather than multiple tiled quads.
 edit("src/original_dojo.rs",[],r'''
 pub(crate) const SHOP_FLOOR_Y:f32=780./921.;
+fn shop_dimmed_data()->&'static Dojo{
+ static D:OnceLock<Dojo>=OnceLock::new();
+ D.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_reference_dimmed.json")).expect("dimmed original shop manifest"))
+}
+pub(crate) fn shop_reference_preview_tint()->Color{
+ Color::srgb(0.76,0.76,0.76)
+}
 pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetServer){
- shop_background(c,root,server);
- let shade=c.spawn((node([0.,0.,1.,1.]),BackgroundColor(Color::srgba(0.,0.,0.,0.12)),FocusPolicy::Pass)).id();
- attach(c,root,shade);
- let floor=c.spawn((node([0.,SHOP_FLOOR_Y,1.,1.-SHOP_FLOOR_Y]),BackgroundColor(Color::srgb(40./255.,20./255.,11./255.)),FocusPolicy::Pass)).id();
+ scene(c,root,server,shop_dimmed_data(),None);
+ // Explicit local stacking: the continuous reference floor must cover
+ // the scenery canvas, while the independent shop UI stays above it.
+ let floor=c.spawn((node([0.,SHOP_FLOOR_Y,1.,1.-SHOP_FLOOR_Y]),ZIndex(1),BackgroundColor(Color::srgb(40./255.,20./255.,11./255.)),FocusPolicy::Pass)).id();
  attach(c,root,floor);
+}
+#[cfg(test)]mod shop_lighting_reference_tests{
+ use super::*;
+ #[test]fn every_shop_layer_is_dimmed_without_alpha_changes(){
+  let source=shop_data();
+  let dim=shop_dimmed_data();
+  assert_eq!(source.layers.len(),dim.layers.len());
+  for (a,b) in source.layers.iter().zip(&dim.layers){
+   for i in 0..3{assert!((b.tint[i]-a.tint[i]*0.76).abs()<0.00001);}
+   assert_eq!(a.tint[3],b.tint[3]);
+  }
+  for i in 0..3{assert!((dim.color[i]-source.color[i]*0.76).abs()<0.00001);}
+ }
 }
 ''')
 edit("src/menu.rs",[
     ('crate::original_dojo::shop_background(&mut cmd,background,&server);','crate::original_dojo::shop_background_fixed(&mut cmd,background,&server);'),
 ])
-print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":780/921,"floor_rgb":[40,20,11],"shade_alpha":0.12,"icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source node 18 X, grounded idle, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
+print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":780/921,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source node 18 X, grounded idle, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
