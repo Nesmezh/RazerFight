@@ -3208,6 +3208,41 @@ import_shop_weapon_rigs()
 
 # Shop-only framing. The independent preview camera and original animation
 # sampler already exist in the source package; do not modify Home/Fight.
+magic_vfx_path="src/magic_vfx_controller.rs"
+magic_vfx=source(magic_vfx_path)
+magic_vfx=replace(magic_vfx,'  match c.kind.as_str(){',r'''
+  match c.kind.as_str(){
+   "StopEffect" | "StopFollowEffect" if self.shop_subtype.is_some() => {
+    let first = self.instances.iter().position(|instance| {
+     let name_matches = if c.kind == "StopEffect" && c.name.is_empty() {
+      c.scope.is_empty() || instance.command.scope == c.scope
+     } else {
+      instance.command.name == c.name
+     };
+     instance.alive(now) && name_matches
+    });
+    if let Some(index) = first {
+     if c.kind == "StopEffect" {
+      self.instances.remove(index);
+     } else {
+      let instance = &mut self.instances[index];
+      if instance.follow {
+       instance.at = ctx.position_at(instance.command, instance.anchor_x);
+       instance.follow = false;
+      }
+     }
+    }
+    false
+   },''')
+magic_vfx=replace(magic_vfx,'    self.instances.retain(|i|i.command.name!=c.name);if self.instances.len()>=MAX_ACTIVE{self.instances.remove(0);}',r'''
+    if self.shop_subtype.is_none() {
+     self.instances.retain(|i| i.command.name != c.name);
+    }
+    if self.instances.len() >= MAX_ACTIVE {
+     self.instances.remove(0);
+    }''')
+write(magic_vfx_path,magic_vfx)
+
 preview_path="src/menu_preview.rs"
 preview_source=source(preview_path)
 preview_source=replace(preview_source,'fn fitting(lib:&Library,selection:Selection)->Option<Fitting>{',r'''// Compatibility framing derived from the reference shop silhouette.
@@ -6382,7 +6417,8 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   let spec=shop_entry_specs().get("ranged:Mine").expect("peaceful mine entry");
   let effect=spec.effects.iter().find(|e|e.name=="EffectTimeBomb").expect("original mine peaceful effect");
   assert_eq!(effect.sequence,"mgc_effect_mine_player");
-  assert_eq!((effect.birth,effect.stop,effect.root),(53,Some(68),37));
+  assert_eq!((effect.birth,effect.root),(53,37));
+  assert!(spec.named_effect_stops.iter().any(|stop|stop.name==effect.name&&stop.frame==68));
   assert_eq!(effect.scale,[0.2,0.2]);
   assert!(!effect.follow&&!effect.looped);
   let trial=shop_entry_specs().get("trial:ranged:Mine").expect("original mine throw");
