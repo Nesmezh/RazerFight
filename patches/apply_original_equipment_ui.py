@@ -2921,10 +2921,55 @@ def recover_shop_partial_geometry():
         missing=required-set(original_nodes)-base_names
         if not missing:return None
         found=[]
-        for path in sorted(directory.glob("*.xml")):
-            if path==source_path:continue
+        def original_alias_payloads():
+            # Include models outside the packaged equipment directory and
+            # original TextAssets omitted from that extracted inventory.
+            extracted=set()
+            for path in sorted((R/"source_data").rglob("*.xml")):
+                if path==source_path:continue
+                try:raw=path.read_bytes()
+                except OSError:continue
+                if b"<Nodes" not in raw or b"<Figures" not in raw:continue
+                if path.parent==directory:extracted.add(path.stem.casefold())
+                yield str(path.relative_to(R)),raw
+            if not apk.is_file():return
+            from probe import unpack
+            from serial import objects
+            from import_apk import text
+            from decode_models import from_apk as model_params, decode as decode_model
+            catalog=load("analysis/bundle_catalog.json")
+            counts=Counter(Path(o["name"]).stem.casefold() for bundle in catalog
+                           for o in bundle.get("text_assets",[]) if Path(o["name"]).stem.casefold().startswith("mdl_"))
+            def eligible(name):
+                stem=Path(name).stem.casefold()
+                return stem.startswith("mdl_") and (stem not in extracted or counts[stem]>1)
+            with zipfile.ZipFile(apk) as z:
+                try:params=model_params(z)
+                except (ValueError,LookupError,AssertionError,IndexError):params=None
+                entries=set(z.namelist())
+                seen=set()
+                for bundle in catalog:
+                    if bundle["name"] not in entries or not any(eligible(o["name"]) for o in bundle.get("text_assets",[])):continue
+                    try:
+                        data=z.read(bundle["name"])
+                        for cab,raw in (unpack(data) if data.startswith(b"UnityFS\\0") else [(b"",data)]):
+                            if len(raw)<48 or int.from_bytes(raw[8:12],"big")!=22:continue
+                            for pid,cl,obj in objects(raw):
+                                if cl!=49:continue
+                                name,payload=text(obj)
+                                if not eligible(name):continue
+                                digest=sha(payload)
+                                if digest in seen:continue
+                                seen.add(digest)
+                                try:
+                                    if b"<Nodes" in payload and b"<Figures" in payload:decoded=payload
+                                    elif params is not None:decoded=decode_model(payload,params)
+                                    else:continue
+                                    yield bundle["name"]+":"+name,decoded
+                                except (ET.ParseError,ValueError,LookupError,TypeError,AttributeError,AssertionError):continue
+                    except (OSError,ValueError,LookupError,TypeError,AttributeError,AssertionError,RuntimeError):continue
+        for origin,raw in original_alias_payloads():
             try:
-                raw=path.read_bytes()
                 candidate=ET.fromstring(raw)
                 cn=candidate.find("Nodes");cf=candidate.find("Figures");ce=candidate.find("Edges")
                 if cn is None or cf is None or ce is None or len(cf)!=target or len(ce):continue
@@ -2961,7 +3006,7 @@ def recover_shop_partial_geometry():
                 extra={}
                 g=direct_triangles(reconstructed,base,old,extra)
                 if g is None or not compatible(g,old,target):continue
-                found.append((path.name,sha(raw),additions,g))
+                found.append((origin,sha(raw),additions,g))
             except (OSError,ET.ParseError,UnicodeError,LookupError,ValueError,TypeError,AttributeError):
                 # Some unrelated source assets have obfuscated XML declarations.
                 # Reject only the unreadable candidate, not the whole overlay.
