@@ -21,11 +21,10 @@ jobs:
         run: |
           python patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-effect" --jobs 2
           python -m pip install 'capstone==5.0.3' 'numpy>=2,<2.3' 'UnityPy==1.25.4'
-      - name: Inspect how named effect state changes
+      - name: Inspect the name lookup and effect state update
         run: |
           PYTHONPATH=patches python -u - <<'PY'
           import json, os, zipfile
-          import xml.etree.ElementTree as ET
           from pathlib import Path
           from audit_original_rendering import Native
 
@@ -33,7 +32,6 @@ jobs:
           with zipfile.ZipFile(p) as z:
               meta = next(n for n in z.namelist() if n.endswith("/global-metadata.dat"))
               n = Native(z.read("lib/arm64-v8a/libil2cpp.so"), z.read(meta))
-              moves = ET.fromstring(z.read("assets/sfml_data/mod/gamedata/animations/moves.xml"))
           receivers = [
               ("StopEffect", 0x339646c, 0x3396488, 0x30de888),
               ("StopFollowEffect", 0x33963fc, 0x3396418, 0x30de970),
@@ -42,9 +40,10 @@ jobs:
               entry = n.region(listener, name + " listener", 0x40)
               assert {"pc":hex(call),"target":hex(target)} in entry["calls"]
               assert name in ("StopEffect", "StopFollowEffect")
-              operation = 0x3533f38 if name == "StopEffect" else 0x353425c
-              assert any(line.endswith(f": b #{operation:#x}") for line in n.region(target, name + " forwarder", 0x20)["assembly"])
-              row = n.region(operation, name + " active effect operation", 0x190)
+              wrapper, operation = (0x3533f38, 0x3533e14) if name == "StopEffect" else (0x353425c, 0x3533ae0)
+              assert any(line.endswith(f": b #{wrapper:#x}") for line in n.region(target, name + " forwarder", 0x20)["assembly"])
+              assert any(line.endswith(f": b #{operation:#x}") for line in n.region(wrapper, name + " name accessor", 0x18)["assembly"])
+              row = n.region(operation, name + " active effect operation", 0x240)
               print("RF_EFFECT_ACTIVE_BODY", json.dumps(row,separators=(",",":")))
               for address in dict.fromkeys(int(row["target"],16) for row in row["calls"]):
                   if 0x1a75300 <= address <= 0x1a75a00 or abs(address-target)<0x180:
@@ -54,18 +53,4 @@ jobs:
                   except ValueError:
                       continue
                   print("RF_EFFECT_ACTIVE_CALLEE", json.dumps(region,separators=(",",":")))
-          for move in moves.iter("Move"):
-              name = move.get("Name","")
-              actions = move.find("Actions")
-              if actions is None:
-                  continue
-              follow_stops = actions.findall("StopFollowEffect")
-              if not follow_stops:
-                  continue
-              for action in follow_stops:
-                  match = [effect for effect in actions.findall("Effect") if effect.get("Name")==action.get("Name")]
-                  print("RF_EFFECT_FOLLOW_XML", json.dumps([
-                      name, move.get("Template"), action.attrib, len(action),
-                      [[e.attrib, [child.attrib for child in e]] for e in match]
-                  ],separators=(",",":")))
           PY
