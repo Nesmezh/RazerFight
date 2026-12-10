@@ -4538,7 +4538,7 @@ fn corrected_itu_nodes(nodes:[Vec3;8],old_pivot:Vec3,new_pivot:Vec3)->Option<[Ve
  let result=nodes.map(|p|p+delta);
  result.iter().all(|p|p.is_finite()).then_some(result)
 }
-fn itu_macro_nodes(pose:&crate::transition::Pose)->Option<[Vec3;8]>{
+pub(crate) fn itu_macro_nodes(pose:&crate::transition::Pose)->Option<[Vec3;8]>{
  use std::sync::OnceLock;
  static W:OnceLock<[[(usize,f32);4];8]>=OnceLock::new();
  let weights=W.get_or_init(||serde_json::from_str(include_str!("../assets/data/itu_entry_weights.json")).expect("original Itu model LCC"));
@@ -13557,11 +13557,32 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
 '''
 
 def itu_rendering(s):
+ import re
+ # Pass the authored cinematic pose only from the actual battle renderer.
+ # All other actor_surface callers (Home, assistants) retain their old path.
+ signature=re.compile(r"(?m)^(\s*(?:pub(?:\([^)]*\))?\s+)?fn actor_surface\()([^\n)]*)(\))")
+ sig=signature.search(s)
+ if sig is None:raise RuntimeError("actor_surface signature missing")
+ s=s[:sig.start()]+sig.group(1)+sig.group(2).rstrip().rstrip(",")+",stage_itu:Option<&[Vec3]>"+sig.group(3)+s[sig.end():]
+ start=s.index("pub fn render(")
+ next_fn=re.search(r"(?m)^(?:pub(?:\([^)]*\))?\s+)?fn\s+\w+\s*\(",s[start+1:])
+ end=start+1+next_fn.start() if next_fn else len(s)
+ calls=re.compile(r"\bactor_surface\(([^()\n]+)\)")
+ main=s[start:end]
+ main,n=calls.subn(lambda m:"actor_surface("+m.group(1)+",crate::cinematic::staged_itu_world(&f,id.0,&lib,rig.alpha).as_deref())",main)
+ if n!=1:raise RuntimeError("expected one live actor_surface call, got "+str(n))
+ def other(part):
+  return calls.sub(lambda m:m.group(0) if "stage_itu:Option" in m.group(1) else "actor_surface("+m.group(1)+",None)",part)
+ s=other(s[:start])+main+other(s[end:])
  s=rep(s,"let depth=pose.iter().take(19).any(|p|(p.z-pose[18].z).abs()>0.001);",
  """let itu=if !staged&&frame.points.len()==75{crate::physics::presented_itu_nodes(a,alpha)}else{None};
  let depth=pose.iter().take(19).any(|p|(p.z-pose[18].z).abs()>0.001)||itu.is_some();""")
  s=rep(s,"let Some(g)=g else{continue};\n  if !staged&&depth{",
  """let Some(g)=g else{continue};
+  if let Some(full)=stage_itu.filter(|p|p.len()==75&&frame.points.len()==75&&equipment::weapon_model(a).is_some_and(|w|std::ptr::eq(w,g))){
+   if let Some(w)=equipment::weapon_model_for_frame(a,frame){w.append_surface(full,&mut surface,None,x,a.facing,alpha);}
+   continue;
+  }
   if let Some(extra)=itu.as_ref().filter(|_|equipment::weapon_model(a).is_some_and(|w|std::ptr::eq(w,g))){
    let mut full=pose.to_vec();full.extend_from_slice(extra);
    if let Some(w)=equipment::weapon_model_for_frame(a,frame){w.append_surface(&full,&mut surface,None,x,a.facing,alpha);}

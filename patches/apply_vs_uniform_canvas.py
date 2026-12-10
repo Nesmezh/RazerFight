@@ -571,8 +571,23 @@ def bind_intro_source():
             else:
                 row.update({"status":"unresolved","matching_declarations":len(matches),"timing_candidates":len(timings)})
             results.append(row)
+    # Itu's alternate 75-node stance is not a standard 67-node family
+    # clip. Bind its original left declaration separately. The verified
+    # raw pack (imported later in the build) must contain all 96 frames.
+    itu_matches=[m for m in index.get(("LaidoKatanaStartStance-Left","left"),[])
+                 if Path(m["attributes"]["FileName"]).stem.casefold()=="laido_katana_stance_e"]
+    itu_expected={"FirstFrame":"2","MidFrames":"1","NoInterpolationFrames":"1",
+                  "EndsStage":"1","CameraCOMAlignStage":"StartStance","MirrorNode":"NHeel_1"}
+    itu_bound=bool(itu_matches) and all(all(m["attributes"].get(k)==val for k,val in itu_expected.items())
+                 and m["attributes"].get("EndFrame","0")=="0" for m in itu_matches)
+    db["itu_intro"]={"name":"LaidoKatanaStartStance-Left","clip":"laido_katana_stance_e",
+                     "first":3,"end":96,"mid":1,"native_intro":True,"native_no_interp":True} if itu_bound else None
+    itu_report={"bound":itu_bound,"source":itu_matches,"raw_first":2,"raw_last":95,
+                "nodes":75,"raw_pack_sha256":"35c16baca11fdc91a9d92a70d7d2da04d8abdebcd5e13cdab98a8cf63db04a49",
+                "scope":"left authored entry; runtime raw buffer and equipment identity required; no invented right entry"}
+    print("RF_ENTRY_ITU_SOURCE",json.dumps(itu_report,ensure_ascii=False))
     p.write_text(json.dumps(db,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
-    report={"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches in the battle animation table, excluding credits. Explicit native EndFrame is checked against the retained window. Entry fade removed for exact NoInterpolationFrames=1; legacy exit blend and native pose interpolation still require restoration."]}
+    report={"itu_intro":itu_report,"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches in the battle animation table, excluding credits. Explicit native EndFrame is checked against the retained window. Entry fade removed for exact NoInterpolationFrames=1; legacy exit blend and native pose interpolation still require restoration."]}
     (root/"analysis/fight_intro_source.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print("RF_ENTRY_INTRO_BINDINGS",json.dumps({"bound":report["bound"],"total":report["total"],"unresolved":[[r["family"],r["side"],r["name"],r["clip"]] for r in results if r["status"]!="bound"]},ensure_ascii=False))
     return {"bound":report["bound"],"total":report["total"],"report":"analysis/fight_intro_source.json"}
@@ -593,6 +608,9 @@ cinematic=replace_once(cinematic,
     "end:usize, mid:u32 }",
     "end:usize, mid:u32, #[serde(default)] native_intro:bool, #[serde(default)] native_no_interp:bool }")
 cinematic=replace_once(cinematic,
+    "struct Data {",
+    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>,")
+cinematic=replace_once(cinematic,
     "fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*c.mid*2).max(1)}",
     """fn stride(c:&ClipRef)->u32{if c.native_intro{(c.mid+1)*2}else{c.mid*2}}
 fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*stride(c)).max(1)}""")
@@ -611,7 +629,15 @@ cinematic=replace_once(cinematic,"fn pose(c:&ClipRef,age:f32,base:&Frame,enter:b
 fn pose(c:&ClipRef,age:f32,base:&Frame,enter:bool)->(Frame,f32){""")
 cinematic=replace_once(cinematic,
     "fn intro(a:&Actor,i:usize)->Option<&'static ClipRef>{clip(a,if i==0{\"left\"}else{\"right\"})}",
-    """fn intro(a:&Actor,i:usize)->Option<&'static ClipRef>{clip(a,if i==0{"left"}else{"right"})}
+    """fn intro(a:&Actor,i:usize)->Option<&'static ClipRef>{
+ if i==0&&!a.dummy&&crate::equipment::static_model(&a.armor_id).is_none()&&
+    a.weapon.armed()&&a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"{
+  if let Some(c)=data().itu_intro.as_ref().filter(|c|crate::original_absolute_pose::frame_count(&c.clip)==Some(c.end)){
+   return Some(c)
+  }
+ }
+ clip(a,if i==0{"left"}else{"right"})
+}
 fn select_intro(f:&Fight,i:usize)->Option<&'static ClipRef>{
  let c=intro(&f.actors[i],i)?;
  if !c.native_intro{return Some(c)}
@@ -658,6 +684,73 @@ cinematic=replace_once(cinematic,
 cinematic=replace_once(cinematic,
     " if let Some(age)=f.cinematic.intro_age{if let Some(c)=intro(a,i)",
     " if let Some(age)=f.cinematic.intro_age.filter(|_|!round_visible(f)&&f.cinematic.fight_banner_age.is_none()){if let Some(c)=selected_intro(f,i)")
+cinematic=replace_once(cinematic,
+    "if let Some(c)=selected_intro(f,i){let (p,dx)=pose(c,age.saturating_sub(2) as f32+alpha*2.,&base,true);",
+    "if let Some(c)=selected_intro(f,i){if is_itu_intro(c){if let Some((frame,root,_))=itu_entry_sample(f,i,lib,alpha){return(frame,root,true)}return(base,x,false)}let (p,dx)=pose(c,age.saturating_sub(2) as f32+alpha*2.,&base,true);")
+cinematic+=r'''
+/// The dedicated original Itu entry uses the raw 75-node source, not the
+/// legacy 67-node cinematic cache. Raw XML FirstFrame=2 is index 2;
+/// ClipRef stores the corresponding one-based index 3.
+fn is_itu_intro(c:&ClipRef)->bool{
+ c.native_intro&&c.name=="LaidoKatanaStartStance-Left"&&c.clip=="laido_katana_stance_e"&&c.first==3&&c.end==96
+}
+fn itu_authored(c:&ClipRef,age:f32)->Option<(Vec<Vec3>,f32)>{
+ if !is_itu_intro(c)||crate::original_absolute_pose::frame_count(&c.clip)!=Some(c.end){return None}
+ let pos=((c.first-1) as f32+age.max(0.)/stride(c).max(1) as f32).min((c.end-1) as f32);
+ let lo=pos.floor() as usize;let hi=(lo+1).min(c.end-1);
+ let (_,a)=crate::original_absolute_pose::raw_frame(&c.clip,lo)?;
+ let (_,b)=crate::original_absolute_pose::raw_frame(&c.clip,hi)?;
+ let (_,last)=crate::original_absolute_pose::raw_frame(&c.clip,c.end-1)?;
+ if a.len()!=75||b.len()!=75||last.len()!=75{return None}
+ let sample:Vec<_>=a.iter().zip(&b).map(|(p,q)|p.lerp(*q,pos.fract())).collect();
+ let dx=sample[18].x-last[18].x;
+ Some((sample,dx))
+}
+/// Shared by the displayed frame, camera and the weapon mesh. The port's
+/// existing exit blend remains until the native EndsStage handoff is bound.
+fn itu_entry_sample(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<(Frame,f32,Vec<Vec3>)>{
+ let age=f.cinematic.intro_age.filter(|_|!round_visible(f)&&f.cinematic.fight_banner_age.is_none())?;
+ let a=&f.actors[i];let c=selected_intro(f,i)?;
+ if !a.weapon.armed()||a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!is_itu_intro(c){return None}
+ let age=age.saturating_sub(2) as f32+alpha.clamp(0.,1.)*2.;
+ let (sample,dx)=itu_authored(c,age)?;
+ let (mut base,x)=crate::physics::render_pose(a,lib,alpha);
+ let body=crate::physics::presented(a,lib,alpha);
+ let extra=crate::physics::presented_itu_nodes(a,alpha).or_else(||crate::physics::itu_macro_nodes(&body))?;
+ if base.points.len()<67{return None}
+ let mix=stage_mix(c,age,true);
+ let root=(x+dx*a.facing*mix).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);
+ let pivot=sample[18];let mut world=Vec::with_capacity(75);let mut points=Vec::with_capacity(75);
+ for (j,p) in sample.iter().enumerate(){
+  let old=if j<67{body[j]}else{extra[j-67]};
+  let old_xy=base.points.get(j).copied().unwrap_or([(old.x-x)*a.facing,old.y]);
+  // Native loader negates Y; the port's display Frame uses source Y.
+  let authored=Vec2::new(p.x-pivot.x,-p.y);
+  let xy=Vec2::from_array(old_xy).lerp(authored,mix);
+  let z=old.z+(p.z-pivot.z+body[18].z-old.z)*mix;
+  points.push(xy.to_array());world.push(Vec3::new(root+xy.x*a.facing,xy.y,z));
+ }
+ if !world.iter().all(|p|p.is_finite()){return None}
+ base.points=points;Some((base,root,world))
+}
+pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<Vec<Vec3>>{
+ itu_entry_sample(f,i,lib,alpha).map(|(_,_,world)|world)
+}
+#[cfg(test)]mod itu_fight_entry_tests{
+ use super::*;
+ #[test]fn original_itu_entry_uses_all_75_nodes_and_raw_xml_range(){
+  let c=data().itu_intro.as_ref().expect("verified Itu left declaration");
+  assert!(is_itu_intro(c));assert_eq!(stride(c),4);assert_eq!(length(c),94*4);
+  let (first,_)=itu_authored(c,0.).unwrap();
+  let (_,expected)=crate::original_absolute_pose::raw_frame(&c.clip,2).unwrap();
+  assert_eq!(first,expected);assert_eq!(first.len(),75);
+  let (last,dx)=itu_authored(c,length(c) as f32).unwrap();
+  let (_,expected)=crate::original_absolute_pose::raw_frame(&c.clip,95).unwrap();
+  assert_eq!(last,expected);assert_eq!(dx,0.);
+  assert!((67..75).any(|j|first[j]!=last[j]));
+ }
+}
+'''
 # Exercise the exact live gate without requiring animation assets.
 cinematic+="""
 /// ROUND begins immediately after VS, including rounds without a VS screen.
