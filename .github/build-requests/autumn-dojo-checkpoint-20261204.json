@@ -1,12 +1,12 @@
 {
-  "purpose": "Rebuild signed ARM64 APK after preserving native down-kick arbitration",
+  "purpose": "Rebuild signed ARM64 APK after fixing opponent-bound round context",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "down-kick-arbitration-fix-20261210-ec29740",
+  "request": "down-kick-round-context-fix-20261210-a4432ee",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "ec297403f827e7b64028500a45ea8cdd0d60f543"
+  "requested_source_commit": "a4432ee9afc58ba30462c9ed396d4ca96707df39"
 }
