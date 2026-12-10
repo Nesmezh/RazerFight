@@ -1365,17 +1365,23 @@ def import_shop_entries():
             local=cycle[j];ref=cycle[0][anchor]
             points.append([[origin[0]+p[0]-ref[0]+speed*(j+1),origin[1]+p[1]-ref[1]] for p in local])
         return {"move":m.get("Name"),"clip":track_name,"first":first,"end":last,"velocity_x":speed,"flight_start":start},m
+    # A fitting preview can evaluate only the exact, positive item predicate
+    # already established by its selected source weapon. Other conditions
+    # (Hit, Name, combat state, compound predicates) remain unresolved.
+    def effect_item_condition(action,expected):
+        condition=action.find("Conditions")
+        if condition is None:return True
+        if expected is None or condition.attrib or len(condition)!=1:return False
+        item=condition[0]
+        return item.tag=="Item" and not list(item) and item.attrib==expected
     def child_visuals(m,base_frame,stop_frame,subtype=None,weapon_name=None):
         out=[]
+        expected=({"Type":"Weapon","SubType":subtype} if subtype is not None else
+                  {"Type":"Weapon","Name":weapon_name} if weapon_name is not None else None)
         for e in m.findall("./Actions/Effect"):
             seq=e.get("Sequence","");p=e.find("Position")
             condition=e.find("Conditions")
-            if condition is None:
-                if len(e)!=1:continue
-            else:
-                expected=({"Type":"Weapon","SubType":subtype} if subtype is not None else
-                          {"Type":"Weapon","Name":weapon_name} if weapon_name is not None else None)
-                if expected is None or len(e)!=2 or len(condition)!=1 or condition[0].tag!="Item" or condition[0].attrib!=expected:continue
+            if len(e)!=(1 if condition is None else 2) or not effect_item_condition(e,expected):continue
             if seq not in atlas or p is None:continue
             if p.get("Player")!="Me" or p.get("Object")!="Nodes" or p.get("Part") not in missile_nodes:continue
             event=e.get("Event","")
@@ -1387,7 +1393,17 @@ def import_shop_entries():
             shift=[float(p.get("ShiftX","0")),float(p.get("ShiftY","0"))]
             rate=float(e.get("TimeScale","1"))
             if rate<=0 or not all(math.isfinite(v) for v in scale+shift+[rate]):continue
-            out.append({"sequence":seq,"birth":birth,"root":missile_nodes[p.get("Part")],"shift":shift,"scale":scale,"rate":rate,
+            # Use explicit authored frame stops on the same named child
+            # effect. Do not equate AnimationEnd with a child stage boundary
+            # here: the caller may supply a transition-relative base_frame.
+            stops=[]
+            if e.get("Name"):
+                for action in m.findall("./Actions/StopEffect"):
+                    if action.get("Name")!=e.get("Name") or not effect_item_condition(action,expected):continue
+                    if action.get("Event") or not action.get("Frame","").isdigit():continue
+                    frame=base_frame+int(action.get("Frame"))-1
+                    if birth<=frame<stop_frame:stops.append(frame)
+            out.append({"sequence":seq,"birth":birth,"stop":min(stops,default=None),"root":missile_nodes[p.get("Part")],"shift":shift,"scale":scale,"rate":rate,
                         "looped":e.get("Looped","0")=="1","follow":p.get("Follow","0")=="1","background":e.get("OnBackground","0")=="1"})
         return out
     # SkeletonMagic is a four-node source attack rig; its flame sprites are
@@ -1441,20 +1457,13 @@ def import_shop_entries():
         action_rows=list(actions) if actions is not None else []
         # Preserve simple source effects only, with exact atlas identity and
         # named skeleton anchors. Never dispatch Hit without a target.
+        expected_item={"Type":"Weapon","SubType":family.removeprefix("trial:")}
+        locks=rows[0].find("Locks")
+        if locks is None or not any(i.attrib==expected_item for i in locks.iter("Item")):
+            expected_item=None
         for effect in action_rows:
             if effect.tag!="Effect":continue
-            condition=effect.find("Conditions")
-            # A single positive weapon subtype condition is known from
-            # the already matched shop family. Never evaluate Hit or a
-            # general combat condition in the fitting room.
-            if condition is not None:
-                rows_condition=list(condition)
-                expected_family=family.removeprefix("trial:")
-                if condition.attrib or len(rows_condition)!=1:continue
-                item_condition=rows_condition[0]
-                if item_condition.tag!="Item" or list(item_condition) or item_condition.attrib!={"Type":"Weapon","SubType":expected_family}:continue
-                locks=rows[0].find("Locks")
-                if locks is None or not any(i.attrib==item_condition.attrib for i in locks.iter("Item")):continue
+            if not effect_item_condition(effect,expected_item):continue
             effect_parts=[x for x in effect if x.tag!="Conditions"]
             sequence=effect.get("Sequence","");event=effect.get("Event","")
             if event not in ("","AnimationStart","AnimationEnd"):continue
@@ -1494,8 +1503,10 @@ def import_shop_entries():
             if not all(math.isfinite(v) for v in [*scale,*shift,angle,rate]) or rate<=0 or min(map(abs,scale))<=0:continue
             stops=[]
             for stop in action_rows:
-                if stop.tag!="StopEffect" or stop.get("Name")!=effect.get("Name") or stop.find("Conditions") is not None:continue
+                if stop.tag!="StopEffect" or not effect.get("Name") or stop.get("Name")!=effect.get("Name"):continue
+                if not effect_item_condition(stop,expected_item):continue
                 if stop.get("Event")=="AnimationEnd":stops.append(end-first+1)
+                elif stop.get("Event")=="AnimationStart":stops.append(0)
                 elif not stop.get("Event") and stop.get("Frame","").isdigit():stops.append(int(stop.get("Frame"))-first)
             # Unbounded loops never survive the finite preview.
             stop=min([v for v in stops if v>=birth],default=(end-first+1 if loop else None))
@@ -4404,7 +4415,7 @@ preview_source=replace(preview_source,'fn shop_effect_interval(e:&ShopEffect,fps
  anchor:usize,origin:[f32;3],velocity:[f32;3],mid_frames:usize,
  rows:Vec<Vec<[f32;3]>>,previous:Vec<[f32;3]>,
 }
-#[derive(Deserialize)]struct ShopChildVisual{sequence:String,birth:usize,root:usize,shift:[f32;2],scale:[f32;2],rate:f32,looped:bool,follow:bool,background:bool}
+#[derive(Deserialize)]struct ShopChildVisual{sequence:String,birth:usize,#[serde(default)]stop:Option<usize>,root:usize,shift:[f32;2],scale:[f32;2],rate:f32,looped:bool,follow:bool,background:bool}
 #[derive(Deserialize)]struct ShopShake{birth:usize,duration:u32,amplitude:[f32;2],frequency:[f32;2]}
 fn shop_child_models()->&'static BTreeMap<String,equipment::Geometry>{
  static DB:OnceLock<BTreeMap<String,equipment::Geometry>>=OnceLock::new();
@@ -4520,6 +4531,7 @@ fn shop_child_visual_interval(v:&ShopChildVisual,visible:usize,fps:f32)->Option<
  let begin=v.birth as f32/fps;
  let natural=if v.looped{f32::INFINITY}else{begin+crate::vfx::shop_effect_seconds(&v.sequence,v.rate)};
  let end=if v.follow||v.looped{natural.min(visible as f32/fps)}else{natural};
+ let end=end.min(v.stop.map(|frame|frame as f32/fps).unwrap_or(f32::INFINITY));
  if !end.is_finite()||end<=begin{return None;}
  Some((begin,end))
 }
