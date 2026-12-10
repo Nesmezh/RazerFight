@@ -6995,6 +6995,110 @@ if "june_start_idle" in load("assets/equipment/motion_index.json"):
   assert!(!old_loop);
   assert_eq!(old_w,FrameWindow{first:old.frames.len()-1,end:old.frames.len()});
  }'''+preview_source[end:]
+
+# Weapon fitting is a one-shot authored demonstration followed by a held
+# terminal pose. Keep the existing trial/intro identity for sampling; the
+# held flag separates completed playback from active event dispatch.
+preview_source=replace(preview_source,'trial_cursor:Option<usize>,shop_audio_scope:', 'shop_demo_held:bool,shop_demo_hold_age:f32,trial_cursor:Option<usize>,shop_audio_scope:')
+preview_source=replace(preview_source,'trial_cursor:None,shop_audio_scope:', 'shop_demo_held:false,shop_demo_hold_age:0.,trial_cursor:None,shop_audio_scope:')
+preview_source=replace(preview_source,'preview.elapsed=0.;preview.try_attack=true;', 'preview.elapsed=0.;preview.try_attack=true;preview.shop_demo_held=false;preview.shop_demo_hold_age=0.;')
+preview_source=replace(preview_source,'preview.intro_elapsed=preview.fitting.as_ref().and_then(|f|f.intro).map(|_|0.);preview.trial_cursor=None;preview.weapon_flex=Default::default();', 'preview.intro_elapsed=preview.fitting.as_ref().and_then(|f|f.intro).map(|_|0.);preview.trial_cursor=None;preview.weapon_flex=Default::default();preview.shop_demo_held=false;preview.shop_demo_hold_age=0.;')
+preview_source=replace(preview_source,'  preview.try_attack=false;\n  preview.trial_cursor=None;', '  preview.try_attack=false;\n  preview.shop_demo_held=false;preview.shop_demo_hold_age=0.;\n  preview.trial_cursor=None;')
+preview_source=replace(preview_source,' let is_shop=fit.selection.screen==Screen::Shop;',r'''
+ let is_shop=fit.selection.screen==Screen::Shop;
+ let hold_weapon=is_shop&&matches!(fit.selection.shop_kind.as_deref(),Some("Weapon"|"Ranged"));
+ let was_held=preview.shop_demo_held;''')
+# Keep the downstream Home-clock boundary and the original nonweapon
+# completion branch. The terminal elapsed is never reset to zero.
+preview_source=replace(preview_source,' if preview.try_attack{if is_shop{\n  if preview.trial_cursor.is_none(){', ' if preview.try_attack{if is_shop{\n  if !preview.shop_demo_held&&preview.trial_cursor.is_none(){')
+preview_source=replace(preview_source,'  if let Some(spec)=fit.trial{\n   if let Some(clip)=lib.db.clips.get(&spec.clip){\n    shop_play_cues', '  if let Some(spec)=fit.trial.filter(|_|!preview.shop_demo_held){\n   if let Some(clip)=lib.db.clips.get(&spec.clip){\n    shop_play_cues')
+preview_source=replace(preview_source,' if advance_trial(&mut preview.elapsed,delta,trial_duration){',r'''
+ if if hold_weapon{
+  advance_shop_weapon_demo(&mut preview.elapsed,delta,trial_duration,&mut preview.shop_demo_held,&mut preview.shop_demo_hold_age);
+  if preview.shop_demo_held{preview.transition=None;}
+  false
+ }else{advance_trial(&mut preview.elapsed,delta,trial_duration)}{''')
+preview_source=replace(preview_source,'  if let Some(spec)=shop_intro_spec(fit){\n   if let Some(clip)=lib.db.clips.get(&spec.clip){\n    shop_play_cues', '  if let Some(spec)=shop_intro_spec(fit).filter(|_|!preview.shop_demo_held){\n   if let Some(clip)=lib.db.clips.get(&spec.clip){\n    shop_play_cues')
+preview_source=replace(preview_source,'  if advance_trial(&mut elapsed,delta,intro_duration){preview.intro_elapsed=None;preview.elapsed=0.;begin_shop_transition(preview);}',r'''
+  if hold_weapon{
+   advance_shop_weapon_demo(&mut elapsed,delta,intro_duration,&mut preview.shop_demo_held,&mut preview.shop_demo_hold_age);
+   preview.intro_elapsed=Some(elapsed);
+   if preview.shop_demo_held{preview.transition=None;}
+  }else if advance_trial(&mut elapsed,delta,intro_duration){preview.intro_elapsed=None;preview.elapsed=0.;begin_shop_transition(preview);}''')
+# The normal renderer samples the clamped source window (including Itu's
+# extended nodes). Keep the last flex solver state and interpolation alpha.
+preview_source=replace(preview_source,'   preview.weapon_flex.advance_seeded(key,&pose,&seeds,delta);', '   if !was_held{preview.weapon_flex.advance_seeded(key,&pose,&seeds,delta);}')
+preview_source=replace(preview_source,' if let Some((spec,clip,_,t))=authored{\n  shop_child_geometry(spec,t,clip.fps,&fit.fit,&mut verts);', ' if let Some((spec,clip,_,t))=authored.filter(|_|!preview.shop_demo_held){\n  shop_child_geometry(spec,t,clip.fps,&fit.fit,&mut verts);')
+preview_source=replace(preview_source,' let mut draws=if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};', ' let mut draws=if is_try&&!preview.shop_demo_held{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};')
+# June's original persistent entry effects continue to animate on the
+# held pose, not on the old idle pose. Finite attack effects and detached
+# children still expire; other weapons do not retain demonstration VFX.
+preview_source=replace(preview_source,'fn shop_effect_draws(server:&AssetServer,spec:&ShopEntrySpec,clip:&Clip,window:FrameWindow,elapsed:f32,frame:&Frame,fit:&Transform)->Vec<(Sprite,Transform)>{',r'''
+fn shop_effect_draws(server:&AssetServer,spec:&ShopEntrySpec,clip:&Clip,window:FrameWindow,elapsed:f32,frame:&Frame,fit:&Transform,hold_age:Option<f32>)->Vec<(Sprite,Transform)>{''')
+preview_source=replace(preview_source,'  if elapsed<birth||elapsed>=end{continue;}\n  let detached=detach.filter', '  if elapsed<birth||elapsed>=end||hold_age.is_some()&&(!e.looped||end.is_finite()){continue;}\n  let detached=detach.filter')
+preview_source=replace(preview_source,'crate::vfx::shop_effect_draw(server,&e.sequence,elapsed-birth,at,fit,e.scale,e.rate,e.looped,e.background,rotation)', 'crate::vfx::shop_effect_draw(server,&e.sequence,elapsed-birth+hold_age.unwrap_or(0.),at,fit,e.scale,e.rate,e.looped,e.background,rotation)')
+preview_source=replace(preview_source,r''' if let Some((spec,clip,w,t))=authored{
+  draws.extend(shop_effect_draws(&server,spec,clip,w,t,&frame,&display_fit));
+  draws.extend(shop_child_draws(&server,spec,t,clip.fps,&display_fit,&fit.fit));
+ }''',r'''
+ if !preview.shop_demo_held{
+  if let Some((spec,clip,w,t))=authored{
+   draws.extend(shop_effect_draws(&server,spec,clip,w,t,&frame,&display_fit,None));
+   draws.extend(shop_child_draws(&server,spec,t,clip.fps,&display_fit,&fit.fit));
+  }
+ }else if equipment::family(&fit.actor)=="RuinBringer"{
+  // The original peaceful entry owns June's persistent glow/acid.
+  // Reuse its source attachment definitions after a TryOn as well.
+  let persistent=fit.intro.and_then(|(name,w)|shop_intro_spec(fit).and_then(|spec|
+   lib.db.clips.get(name).map(|clip|(spec,clip,w,w.duration(clip))))).or(authored);
+  if let Some((spec,clip,w,t))=persistent{
+   draws.extend(shop_effect_draws(&server,spec,clip,w,t,&frame,&display_fit,Some(preview.shop_demo_hold_age)));
+  }
+ }''')
+preview_source+=r'''
+fn advance_shop_weapon_demo(elapsed:&mut f32,delta:f32,duration:f32,held:&mut bool,hold_age:&mut f32){
+ let dt=if delta.is_finite(){delta.max(0.)}else{0.};
+ if *held{*hold_age+=dt;return;}
+ let end=if duration.is_finite(){duration.max(0.)}else{0.};
+ *elapsed=(*elapsed+dt).min(end);
+ if *elapsed>=end{*held=true;*hold_age=0.;}
+}
+#[cfg(test)]mod shop_weapon_terminal_pose_tests{
+ use super::*;
+ #[test]fn every_imported_demo_holds_exact_source_end_at_all_render_rates(){
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  equipment::add_clips(&mut db);
+  let mut checked=0;
+  for (key,spec) in shop_entry_specs(){
+   let clip=&db.clips[&spec.clip];
+   let w=FrameWindow{first:spec.first_frame-1,end:spec.end_frame};
+   let duration=shop_effect_end(spec,clip,w.duration(clip),None);
+   for fps in [30.,60.,120.]{
+    let (mut t,mut held,mut age)=(0.,false,0.);
+    for _ in 0..((duration*fps).ceil() as usize+3){
+     advance_shop_weapon_demo(&mut t,1./fps,duration,&mut held,&mut age);
+    }
+    assert!(held,"{key} at {fps}");
+    assert_eq!(t,duration);
+    assert_eq!(sample_window(clip,t,w,false).points,clip.frames[w.end-1].points,"{key}");
+    advance_shop_weapon_demo(&mut t,5.,duration,&mut held,&mut age);
+    assert_eq!(t,duration);
+    assert!(age>=5.);
+    assert_eq!(sample_window(clip,t,w,false).points,clip.frames[w.end-1].points);
+   }
+   checked+=1;
+  }
+  assert!(checked>0);
+ }
+ #[test]fn june_entry_contains_persistent_original_effects(){
+  let spec=&shop_entry_specs()["RuinBringer"];
+  let intervals=shop_effect_intervals(spec,30.);
+  assert!(spec.effects.iter().zip(intervals).any(|(e,(_,end,_))|
+   e.looped&&end.is_infinite()&&matches!(e.sequence.as_str(),"mgc_glow"|"mgc_effect_purple_acid")));
+ }
+}
+'''
+
 write(preview_path,preview_source)
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
