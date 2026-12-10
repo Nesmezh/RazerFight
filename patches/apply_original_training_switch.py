@@ -14765,10 +14765,13 @@ def smooth_stance_physics(s):
  // Ordinary grounded walk/stance changes use the recovered source
  // seed kernel when the full Regular controller cannot be prepared.
  // This is a pose bridge only, never a movement admission timer.
+ let melee_walk=grounded_melee_walk_change(state.sampled_action,action)&&
+  a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"&&a.push==0.&&
+  (!grounded_melee_bridge_action(action)||a.anim.source_clock().is_some_and(|c|c.age()<=1));
  let walk_swap=if !turning&&regular.is_none()&&state.kinematic.is_some()&&
   state.ragdoll.is_none()&&a.reaction.is_none()&&a.hp>0.&&a.status.stun==0&&a.status.slow==0&&
   state.elevation==0.&&state.vertical_speed==0.&&state.facing==a.facing&&previous.is_some()&&
-  walk_stance_change(state.sampled_action,action){
+  (walk_stance_change(state.sampled_action,action)||melee_walk){
   turn_spec.zip(turn_selector).filter(|(spec,_)|!spec.no_interpolation)
    .and_then(|(spec,selector)|source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector))
  }else{None};
@@ -14807,7 +14810,7 @@ def smooth_stance_physics(s):
  }
  // The target already has reflected world X; only apply the native
  // MirrorNode comparison and pair permutation, not a second reflection.
- if regular.is_none()&&action.free(){
+ if regular.is_none()&&(action.free()||grounded_melee_bridge_action(action)){
   if turning&&!state.double_jump_rebind_flex{
    state.turn_pair_swap=turn_selector.zip(turn_spec).and_then(|(selector,spec)|
     source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)).unwrap_or(false);
@@ -15324,6 +15327,17 @@ fn walk_stance_change(previous:Option<Move>,next:Move)->bool{
  matches!(next,Move::Idle|Move::Forward|Move::Back)&&
  previous.is_some_and(|p|p!=next&&matches!(p,Move::Idle|Move::Forward|Move::Back))
 }
+/// Bounded grounded melee compatibility only. Do not mix special,
+/// airborne, spin, paired or physical-reaction entry histories.
+fn grounded_melee_bridge_action(action:Move)->bool{
+ matches!(action,Move::Punch|Move::Heavy|Move::Upper|Move::Low|Move::Double|
+  Move::Kick|Move::LowKick|Move::HighKick|Move::Sweep|Move::SourceLowKick|Move::BackKick)
+}
+fn grounded_melee_walk_change(previous:Option<Move>,next:Move)->bool{
+ previous.is_some_and(|p|
+  (matches!(p,Move::Forward|Move::Back)&&grounded_melee_bridge_action(next))||
+  (grounded_melee_bridge_action(p)&&matches!(next,Move::Forward|Move::Back)))
+}
 /// Exact SetDirectionIdleStance declarations observed in the original
 /// moves.xml, integration audit 47716834674. Select only the identical
 /// idle clip and uniquely imported descriptor; no guessed weapon alias.
@@ -15418,6 +15432,20 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
    }
   }
   assert!(!walk_stance_change(None,Move::Forward));
+ }
+ #[test]fn walk_melee_bridge_does_not_replace_special_or_airborne_controller(){
+  for walk in [Move::Forward,Move::Back]{
+   for strike in [Move::Punch,Move::Heavy,Move::Double,Move::Kick,Move::Sweep]{
+    assert!(grounded_melee_walk_change(Some(walk),strike));
+    assert!(grounded_melee_walk_change(Some(strike),walk));
+   }
+   for other in [Move::Jump,Move::DoubleJumpKick,Move::Spin,Move::Super,Move::Throw,Move::Hit,Move::Roll]{
+    assert!(!grounded_melee_walk_change(Some(walk),other));
+    assert!(!grounded_melee_walk_change(Some(other),walk));
+   }
+  }
+  assert!(!grounded_melee_walk_change(None,Move::Punch));
+  assert!(!grounded_melee_walk_change(Some(Move::Punch),Move::Punch));
  }
  #[test]fn stance_handoff_is_zero_ticks_for_all_movements(){
   for action in [Move::Forward,Move::Back,Move::Punch,Move::Kick,Move::Jump,Move::Duck,Move::Roll,Move::BackRoll,Move::FrontFlip,Move::BackFlip,Move::DoubleJumpKick,Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards,Move::WallDashForward50,Move::WallDashForward100]{
@@ -15927,6 +15955,8 @@ def preflight():
  assert "NativeTurnHandoff::new(old,turn_previous,turn_mid)" in stance
  assert "walk_stance_change(state.sampled_action,action)" in stance
  assert "else if let Some(swap)=walk_swap" in stance
+ assert "grounded_melee_walk_change(state.sampled_action,action)" in stance
+ assert "action.free()||grounded_melee_bridge_action(action)" in stance
  assert "source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)" in stance
  assert "if state.turn_pair_swap{apply_turn_pair_swap(&mut target);}" in stance
  assert "fn stance_handoff_ticks(_midframes:Option<u32>,_previous:Option<Move>)->u32{0}" in stance
