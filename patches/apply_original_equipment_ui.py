@@ -2907,6 +2907,70 @@ def recover_shop_partial_geometry():
         if missing:return None
         g["total"]=len(root.find("Figures"))
         return g
+    def recover_knuckle_alias(root,base,old,row,target,source_path):
+        # The source model is missing both copies of six macro vertices.
+        # Another authored model may carry the same mesh under different
+        # names. Match its full ordered triangle graph and every surviving
+        # original node attribute before accepting any additional vertices.
+        original_nodes={n.tag:n for n in root.find("Nodes")}
+        base_names={n.tag for n in base}
+        figures=list(root.find("Figures"))
+        if len(figures)!=target or len(root.find("Edges")):return None
+        keys=("Node1","Node2","Node3")
+        required={f.attrib[k] for f in figures for k in keys}
+        missing=required-set(original_nodes)-base_names
+        if not missing:return None
+        found=[]
+        for path in sorted(directory.glob("*.xml")):
+            if path==source_path:continue
+            try:
+                raw=path.read_bytes()
+                candidate=ET.fromstring(raw)
+                cn=candidate.find("Nodes");cf=candidate.find("Figures");ce=candidate.find("Edges")
+                if cn is None or cf is None or ce is None or len(cf)!=target or len(ce):continue
+                other={n.tag:n for n in cn}
+                if len(other)!=len(cn) or len(other)!=len(original_nodes)+len(missing):continue
+                mapping={n:n for n in base_names};inverse=dict(mapping)
+                valid=True
+                for a,b in zip(figures,cf):
+                    if {k:v for k,v in a.attrib.items() if k not in keys}!={k:v for k,v in b.attrib.items() if k not in keys}:
+                        valid=False;break
+                    for k in keys:
+                        x,y=a.attrib[k],b.attrib[k]
+                        if (x in mapping and mapping[x]!=y) or (y in inverse and inverse[y]!=x):
+                            valid=False;break
+                        mapping[x]=y;inverse[y]=x
+                    if not valid:break
+                if not valid or set(other)!={mapping.get(n) for n in set(original_nodes)|missing}:continue
+                def translated(node):
+                    attrs=dict(node.attrib)
+                    for k,v in list(attrs.items()):
+                        if k.startswith("ChildNode"):
+                            attrs[k]=inverse[v]
+                    return attrs
+                if any(translated(other[mapping[name]])!=n.attrib for name,n in original_nodes.items()):continue
+                additions={}
+                for name in sorted(missing):
+                    attrs=translated(other[mapping[name]])
+                    if attrs.get("Type")!="MacroNode":break
+                    additions[name]=attrs
+                if set(additions)!=missing:continue
+                reconstructed=copy.deepcopy(root)
+                for name,attrs in additions.items():
+                    reconstructed.find("Nodes").append(ET.Element(name,attrs))
+                extra={}
+                g=direct_triangles(reconstructed,base,old,extra)
+                if g is None or not compatible(g,old,target):continue
+                found.append((path.name,sha(raw),additions,g))
+            except (OSError,ET.ParseError,ValueError,TypeError,KeyError,AttributeError,IndexError):
+                continue
+        if not found:return None
+        if any(entry[2]!=found[0][2] for entry in found):
+            row["alias_conflict"]=[entry[0] for entry in found]
+            return None
+        row["method"]="source alias with exact topology and surviving node attributes"
+        row["alias_sources"]=[{"source":entry[0],"sha256":entry[1]} for entry in found]
+        return found[0][3]
     def recover_knuckle_apk(root,base,old,row,target):
         # Only accept a separately authored copy with the exact same triangle
         # and edge definitions. Never derive absent nodes from nearby vertices.
@@ -3085,6 +3149,9 @@ def recover_shop_partial_geometry():
                 apk_geometry=recover_knuckle_apk(root,base_nodes,old,row,target)
                 if apk_geometry is not None:
                     overrides[key]=apk_geometry;row["recovered"]=True;row["figures"]=target;continue
+                alias_geometry=recover_knuckle_alias(root,base_nodes,old,row,target,p)
+                if alias_geometry is not None:
+                    overrides[key]=alias_geometry;row["recovered"]=True;row["figures"]=target;continue
                 # The exact APK TextAsset is incomplete. Search the already
                 # extracted original model XMLs for the missing definitions by
                 # exact node name, without importing unrelated variant meshes.
