@@ -4208,10 +4208,11 @@ def ui(s):
     crate::special::can_cast(&f.actors[0]))));''')
 def itu_physics(s):
  # Do not change the standard rig length used by ragdoll, cloth or throws.
- s=rep(s,"pub struct MotionState{","pub struct MotionState{itu_last:Option<[Vec3;8]>,itu_previous:Option<[Vec3;8]>,")
+ s=rep(s,"pub struct MotionState{","pub struct MotionState{itu_last:Option<[Vec3;8]>,itu_previous:Option<[Vec3;8]>,itu_uncaptured_seed:Option<([Vec3;8],Vec3)>,")
  s=rep(s,"let p=current_world(a,lib);a.motion.previous_world=a.motion.last_world.replace(p);",
   """let p=current_world(a,lib);let itu=current_itu_nodes(a,lib,&p);
  a.motion.itu_previous=std::mem::replace(&mut a.motion.itu_last,itu);
+ a.motion.itu_uncaptured_seed=None;
  a.motion.previous_world=a.motion.last_world.replace(p);""")
  s=rep(s,"(ragdoll::frame(&p,x,a.facing),x)",
   """{let mut frame=ragdoll::frame(&p,x,a.facing);
@@ -4250,7 +4251,9 @@ fn current_itu_nodes(a:&Actor,lib:&Library,pose:&crate::transition::Pose)->Optio
 pub(crate) fn presented_itu_nodes(a:&Actor,alpha:f32)->Option<[Vec3;8]>{
  if a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!a.weapon.armed()||a.motion.ragdoll.is_some(){return None;}
  let current=a.motion.itu_last?;
- let previous=a.motion.itu_previous.unwrap_or(current);
+ // At the first extended capture after a standard-rig move, the
+ // previous endpoint is the same original macro model used for entry.
+ let previous=a.motion.itu_previous.or_else(||a.motion.previous_world.as_ref().and_then(itu_macro_nodes)).unwrap_or(current);
  Some(std::array::from_fn(|i|previous[i].lerp(current[i],alpha.clamp(0.,1.))))
 }
 fn append_itu_frame(frame:&mut Frame,extra:&[Vec3;8],x:f32,facing:f32){
@@ -4445,7 +4448,8 @@ pub(crate) struct Regular{
 '''
 def itu_regular_physics(s):
  s=rep(s,"crate::original_regular_transition::Regular::prepare_oriented(source_data_clip(a),spec,anchor,old,prev,a.facing as i32,selector,pair)?.with_clock(clock)",r'''if pair.is_none()&&a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&a.weapon.armed()&&source_data_clip(a).starts_with("laido_katana_"){
-  let (c,p)=itu_entry_history(a,&old,&prev)?;
+  let sampled=if a.motion.advanced_since_capture{current_itu_nodes(a,lib,&old)}else{None};
+  let (c,p)=itu_entry_history(a,&old,&prev,sampled)?;
   crate::original_regular_transition::Regular::prepare_itu(source_data_clip(a),spec,anchor,old,prev,a.facing as i32,selector,c,p)?.with_clock(clock)
  }else{
   crate::original_regular_transition::Regular::prepare_oriented(source_data_clip(a),spec,anchor,old,prev,a.facing as i32,selector,pair)?.with_clock(clock)
@@ -4458,6 +4462,12 @@ def itu_regular_physics(s):
   let correction=pose[18]-body[18];
   let result=extra.map(|v|v+correction);
   return result.iter().all(|v|v.is_finite()).then_some(result);
+ }
+ if state.advanced_since_capture{
+  if let Some((extra,pivot))=state.itu_uncaptured_seed{
+   let result=extra.map(|v|v+pose[18]-pivot);
+   return result.iter().all(|v|v.is_finite()).then_some(result)
+  }
  }
  if state.blend.is_some()||state.native_sample_root.is_some(){return None}
  let clip=&state.clip;''')
@@ -4475,14 +4485,27 @@ fn itu_macro_nodes(pose:&crate::transition::Pose)->Option<[Vec3;8]>{
  }
  out.iter().all(|p|p.is_finite()).then_some(out)
 }
-fn itu_entry_history(a:&Actor,current:&crate::transition::Pose,previous:&crate::transition::Pose)->Option<([Vec3;8],[Vec3;8])>{
+/// Save the exact consumed extended sample before an admitted action
+/// retires its controller. Keep its original pivot for later corrections.
+fn preserve_uncaptured_itu_seed(a:&mut Actor){
+ if a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!a.weapon.armed()||
+    !a.motion.advanced_since_capture||a.motion.ragdoll.is_some()||
+    !a.motion.clip.starts_with("laido_katana_"){return}
+ if let Some((extra,pivot))=a.motion.native_regular.as_ref().and_then(|r|
+    Some((r.sample_itu(r.age)?,r.sample(r.age)?.0[18]))){
+  a.motion.itu_uncaptured_seed=Some((extra,pivot));
+ }
+}
+fn itu_entry_history(a:&Actor,current:&crate::transition::Pose,previous:&crate::transition::Pose,sampled:Option<[Vec3;8]>)->Option<([Vec3;8],[Vec3;8])>{
  let m=&a.motion;
  // Match the exact body history selected by regular_entry_previous.
  // If advance has consumed a pose without capture, the last extended
  // capture belongs to the previous body, not the current body.
  let c=if m.advanced_since_capture{
-  if let Some((extra,body))=m.native_regular.as_ref().and_then(|r|Some((r.sample_itu(r.age)?,r.sample(r.age)?.0))){
-   extra.map(|p|p+current[18]-body[18])
+  if let Some(extra)=sampled{extra}
+  else if let Some((extra,pivot))=m.native_regular.as_ref().and_then(|r|Some((r.sample_itu(r.age)?,r.sample(r.age)?.0[18])))
+   .or(m.itu_uncaptured_seed){
+   extra.map(|p|p+current[18]-pivot)
   }else{itu_macro_nodes(current)?}
  }else if let (Some(extra),Some(body))=(m.itu_last,m.last_world){
   // Current world may include post-capture root/arena corrections.
@@ -4504,11 +4527,11 @@ fn itu_entry_history(a:&Actor,current:&crate::transition::Pose,previous:&crate::
   a.motion.itu_last=Some(last);
   a.motion.last_world=Some(prev);
   a.motion.advanced_since_capture=true;
-  let (current,previous)=itu_entry_history(&a,&body,&prev).unwrap();
+  let (current,previous)=itu_entry_history(&a,&body,&prev,None).unwrap();
   assert_eq!(current,itu_macro_nodes(&body).unwrap());
   assert_eq!(previous,last);
   a.motion.advanced_since_capture=false;
-  let (current,previous)=itu_entry_history(&a,&body,&prev).unwrap();
+  let (current,previous)=itu_entry_history(&a,&body,&prev,None).unwrap();
   assert_eq!(current,last.map(|p|p+Vec3::X));
   assert_eq!(previous,older);
  }
@@ -4537,10 +4560,23 @@ fn itu_entry_history(a:&Actor,current:&crate::transition::Pose,previous:&crate::
   a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();a.motion.clip=clip.into();
   a.motion.facing=1.;a.motion.sample_tick=6.;a.motion.kinematic=Some(corrected);
   a.motion.anchor_x=a.x;a.motion.anchor_y=0.;a.motion.native_regular=Some(r);
+  // A new input can retire the old buffer between advance and capture.
+  // Both entry and capture must retain the eight consumed native nodes.
+  a.motion.advanced_since_capture=true;
+  invalidate_weapon_restart(&mut a);
+  assert!(a.motion.native_regular.is_none());
+  let cached=current_itu_nodes(&a,&lib,&corrected).unwrap();
+  let (entry,_)=itu_entry_history(&a,&corrected,&prev,None).unwrap();
+  for i in 0..8{
+   assert!((cached[i]-extra[i]-correction).length()<0.001);
+   assert!((entry[i]-cached[i]).length()<0.001);
+  }
   capture(&mut a,&lib);
+  assert!(a.motion.itu_uncaptured_seed.is_none());
   let captured=presented_itu_nodes(&a,1.).unwrap();
   for i in 0..8{assert!((captured[i]-extra[i]-correction).length()<0.001);}
-  let frame=itu_contact_frame(&a,&lib,&corrected).unwrap();
+  let mut frame=ragdoll::frame(&corrected,corrected[18].x,a.facing);
+  append_itu_frame(&mut frame,&captured,corrected[18].x,a.facing);
   assert_eq!(frame.points.len(),75);
   assert_eq!(current_world(&a,&lib).len(),67);
  }
@@ -5328,6 +5364,7 @@ pub(crate) fn axe_kick_shift_source_frame(a:&Actor)->Option<i32>{
 /// a chain returns to a previous identity before a new pose is consumed.
 /// Keep the consumed pose and previous world history for alignment.
 pub(crate) fn invalidate_weapon_restart(a:&mut Actor){
+ preserve_uncaptured_itu_seed(a);
  a.motion.completed_attack_handoff=false;
  // A new admitted entry also owns a fresh compatibility seed bridge.
  // Preserve the actual consumed poses, never a former target pose.
@@ -16253,7 +16290,7 @@ fn regular_entry_previous(state:&MotionState)->Option<crate::transition::Pose>{
  out["src/physics.rs"]=airborne_seed_history(out["src/physics.rs"])
  # The one-selection logical handoff is retired at physical consumption.
  out["src/physics.rs"]=rep(out["src/physics.rs"],"state.advanced_since_capture=true;",
- "state.completed_attack_handoff=false;state.advanced_since_capture=true;")
+ "state.completed_attack_handoff=false;state.itu_uncaptured_seed=None;state.advanced_since_capture=true;")
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
  install_dojo_new_home(root)
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
