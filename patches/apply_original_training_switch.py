@@ -3717,6 +3717,7 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
   use bevy::input::touch::{TouchInput,TouchPhase};
   use crate::control_layout::ControlId as Id;
   use crate::original_key_buffer::NativePhysicalEnableRoute;
+  for (button,key) in [(Id::Punch,9),(Id::Kick,10)]{
   for sector in [Up,UpRight,Right,DownRight,Down,DownLeft,Left,UpLeft]{
    let mut c=Controls::default();c.initialize_native_actor_input();assert!(c.begin_native_fight_capture());
    let signals=c.stick_signals.begin(sector);let _=feed_live_stick_history(&mut c,signals);
@@ -3725,11 +3726,13 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    let event=|phase|TouchInput{id:15,window,phase,position:Vec2::new(95.,10.),force:None};
    let mut edges=vec![];
    let _=replay_raw_physical_lifecycle(&mut c,&[event(TouchPhase::Started),event(TouchPhase::Ended),event(TouchPhase::Started),event(TouchPhase::Ended)],
-    window,RawStickCapture{owner:Some(7),sector,..default()},Vec2::splat(100.),[0.,0.,1.,1.],|_|Some(Id::Punch),1.,false,&mut CombatTouchCapture::new(),[false;4],&mut edges);
+    window,RawStickCapture{owner:Some(7),sector,..default()},Vec2::splat(100.),[0.,0.,1.,1.],|_|Some(button),1.,false,&mut CombatTouchCapture::new(),[false;4],&mut edges);
    let presses:Vec<_>=edges.iter().filter(|e|e.kind==crate::original_key_buffer::KeyEventKind::Pressed).collect();
    assert_eq!(presses.len(),2);
    assert!(presses.iter().all(|e|e.snapshot.held.contains(&(sector as u8))));
-   assert!(presses[1].snapshot.has_double_recent(9));
+   assert!(presses.iter().all(|e|e.key==key));
+   assert!(presses[1].snapshot.has_double_recent(key));
+  }
   }
  }
  #[test]fn immediate_gameplay_dispatch_keeps_later_real_double(){
