@@ -287,7 +287,38 @@ fn shop_foot_friction(current:Vec3,previous:Vec3,friction:f32)->f32{
  if !current.is_finite()||!previous.is_finite()||!friction.is_finite()||current.y>0.{return 0.;}
  crate::original_node_boundary::boundary(current,previous,true,-f32::MAX,f32::MAX,friction.max(0.)).x-current.x
 }
-fn shop_floor_root_track(clip:&Clip,w:FrameWindow,roots:&[f32],origin:f32)->Vec<f32>{
+// Use the original ordered rigid links to propagate the contact response
+// through the physical body. Solve the unmodified pose in parallel and
+// subtract it: only the floor-induced displacement is retained, not a
+// new ragdoll pose or a correction of the authored animation itself.
+// Muscle activation and the animated macro-node controller are not
+// recovered for shop clips, so do not impose those constraints here.
+fn shop_contact_links(base:&mut [Vec3],contact:&mut [Vec3]){
+ use crate::original_physical_solver as native;
+ for _ in 0..2{
+  for link in crate::original_node_boundary::links().iter().filter(|l|l.direct&&l.kind=="Edge"){
+   let (a,b)=(link.a,link.b);
+   if a>=base.len()||b>=base.len()||a>=contact.len()||b>=contact.len(){continue;}
+   let (ma,mb)=(native::nodes()[a].mass,native::nodes()[b].mass);
+   if let (Some([pa,pb]),Some([qa,qb]))=(
+    native::constrain(base[a],base[b],ma,mb,link.length,true,true),
+    native::constrain(contact[a],contact[b],ma,mb,link.length,true,true)
+   ){
+    base[a]=pa;base[b]=pb;contact[a]=qa;contact[b]=qb;
+   }
+  }
+ }
+}
+fn shop_contact_pose(name:&str,w:FrameWindow,frame:&Frame,t:f32,root:f32,origin:f32)->Option<Vec<Vec3>>{
+ let n=crate::original_physical_solver::nodes().len();
+ let rows=shop_depth().get(name)?;
+ let i=w.first+t.floor() as usize;let j=(i+1).min(w.end-1);
+ let a=rows.get(i)?;let b=rows.get(j)?;
+ if frame.points.len()<n||a.len()<n||b.len()<n{return None;}
+ let pose:Vec<_>=(0..n).map(|k|Vec3::new(frame.points[k][0]+root,frame.points[k][1]-origin,a[k]+(b[k]-a[k])*t.fract())).collect();
+ pose.iter().all(|p|p.is_finite()).then_some(pose)
+}
+fn shop_floor_root_track(name:&str,clip:&Clip,w:FrameWindow,roots:&[f32],origin:f32)->Vec<f32>{
  // Precompute once at the original 60 Hz. The presentation only
  // interpolates this track; rendering frequency cannot change friction.
  let last=(w.end-w.first-1) as f32;
@@ -304,12 +335,39 @@ fn shop_floor_root_track(clip:&Clip,w:FrameWindow,roots:&[f32],origin:f32)->Vec<
   let frame=sample_window(clip,seconds,w,false);
   let root=shop_root_delta(roots,w,seconds*clip.fps).unwrap_or(prev_x);
   let mut support=[ShopFootContact::default();2];
+  // The original Z channels are required for rigid length constraints.
+  // Missing depth retains the existing 2D contact response, never Z=0
+  // masquerading as a recovered 3D skeleton.
+  let t=(seconds*clip.fps).min(last);
+  let pt=(((tick-1) as f32/60.)*clip.fps).min(last);
+  let constrained=shop_contact_pose(name,w,&frame,t,root+offset,origin)
+   .zip(shop_contact_pose(name,w,&previous,pt,prev_x+offset,origin))
+   .and_then(|(mut base,prior)|{
+    let mut contact=base.clone();
+    let mut touching=false;
+    for &(i,_) in &feet{
+     if base[i].y<=0.{
+      contact[i]=crate::original_node_boundary::boundary(base[i],prior[i],true,-f32::MAX,f32::MAX,friction.max(0.));
+      touching=true;
+     }
+    }
+    if !touching{return None;}
+    shop_contact_links(&mut base,&mut contact);
+    Some((base,contact))
+   });
   for &(i,side) in &feet{
    let (Some(p),Some(q))=(frame.points.get(i),previous.points.get(i))else{continue;};
    let a=Vec3::new(p[0]+root+offset,p[1]-origin,0.);
    let b=Vec3::new(q[0]+prev_x+offset,q[1]-origin,0.);
    if a.is_finite()&&b.is_finite()&&a.y<=0.{
-    support[side].add(a.x,shop_foot_friction(a,b,friction),crate::original_physical_solver::nodes()[i].mass);
+    let raw=shop_foot_friction(a,b,friction);
+    // Keep the response inside the native friction interval. Rigid
+    // projection can redistribute it but cannot invent propulsion or
+    // reverse the direction of the authored slide.
+    let correction=constrained.as_ref().map(|(base,contact)|{
+     (contact[i].x-base[i].x).clamp(raw.min(0.),raw.max(0.))
+    }).filter(|v|v.is_finite()).unwrap_or(raw);
+    support[side].add(a.x,correction,crate::original_physical_solver::nodes()[i].mass);
    }
   }
   let com=shop_com_x(&frame).map(|x|x+root+offset);
@@ -348,7 +406,7 @@ fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&
    let (origin,pose)=if ay<=by{(ay,a)}else{(by,b)};
    let sole_offset=shop_body_low(actor,pose)?-origin;
    let root_correction=shop_source_roots().get(name)
-    .map(|roots|shop_floor_root_track(clip,w,roots,origin)).unwrap_or_default();
+    .map(|roots|shop_floor_root_track(name,clip,w,roots,origin)).unwrap_or_default();
    Some(ShopSceneFloor{clip:name.to_owned(),first:w.first,end:w.end,origin,sole_offset,root_correction,duration:last/clip.fps})
   });
  }
@@ -389,6 +447,15 @@ fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
   assert_eq!(shop_floor_root_at(&[0.,-2.,-4.],1./120.,2./60.),-1.);
   assert_eq!(shop_floor_root_at(&[0.,-2.,-4.],10.,2./60.),-4.);
   assert_eq!(shop_floor_root_at(&[0.,-2.,-4.],0.025,0.025),-4.);
+ }
+ #[test]fn rigid_contact_projection_does_not_change_authored_pose_without_contact(){
+  let n=crate::original_physical_solver::nodes().len();
+  let original:Vec<_>=(0..n).map(|i|Vec3::new(i as f32*3.,i as f32*2.+10.,i as f32)).collect();
+  let mut base=original.clone();let mut contact=original.clone();
+  shop_contact_links(&mut base,&mut contact);
+  assert_eq!(base,contact);
+  assert!(base.iter().all(|p|p.is_finite()));
+  assert_eq!(crate::original_node_boundary::links().iter().filter(|l|l.direct&&l.kind=="Edge").count(),101);
  }
  #[test]fn support_load_follows_source_com_without_forcing_a_stance(){
   let mut feet=[ShopFootContact::default();2];
@@ -492,7 +559,7 @@ pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetSer
 edit("src/menu.rs",[
     ('crate::original_dojo::shop_background(&mut cmd,background,&server);','crate::original_dojo::shop_background_fixed(&mut cmd,background,&server);'),
 ])
-print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary and penetration-dependent foot friction at 60 Hz, mass-weighted foot contacts and source COM support projection, landing contact, contact sole offset, authored airborne motion, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
+print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary and penetration-dependent foot friction at 60 Hz, mass-weighted foot contacts and source COM support projection, 3D ordered rigid-link differential contact response, landing contact, contact sole offset, authored airborne motion, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
 
 
 # Keep shop texture handles alive across the dirty MenuRoot rebuild.
