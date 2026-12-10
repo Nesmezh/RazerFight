@@ -1,0 +1,46 @@
+name: Extract original triangle loader (no build)
+on:
+  push:
+    branches: [preview39-original-map]
+    paths: ['.github/workflows/original-triangle-loader.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch verified original APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-triangle" --jobs 2
+          python -m pip install 'capstone==5.0.3' 'numpy>=2,<2.3' 'UnityPy==1.25.4'
+      - name: Extract original figure parser and node lookup
+        run: |
+          PYTHONPATH=patches python -u - <<'PY'
+          import json, os, zipfile
+          from pathlib import Path
+          from audit_original_rendering import Native
+          p=Path(os.environ["RUNNER_TEMP"])/"rf-triangle"/"SF2_mod.apk"
+          with zipfile.ZipFile(p) as z:
+              meta=next(n for n in z.namelist() if n.endswith("/global-metadata.dat"))
+              n=Native(z.read("lib/arm64-v8a/libil2cpp.so"),z.read(meta))
+          # The verified document dispatcher invokes these three entries
+          # after the Nodes parser. Windows include neighbouring functions;
+          # their extents are not claimed as individual method boundaries.
+          windows={
+              0x31fe674:0x138, 0x31fc208:0x8f0,
+              0x31fe7ac:0x5a0, 0x31fcaf8:0xf80,
+              0x31fb000:0x1208, 0x32b6354:0xb8,
+              0x32b607c:0x2d8, 0x31fde38:0x83c,
+          }
+          for address,size in windows.items():
+              row=n.region(address,"source parser window",size)
+              print("RF_TRIANGLE_SOURCE",json.dumps(row,separators=(",",":")),flush=True)
+          PY
