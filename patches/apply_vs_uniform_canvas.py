@@ -503,7 +503,9 @@ def bind_intro_source():
     index={};sources=[]
     with zipfile.ZipFile(apk) as z:
         for path in z.namelist():
-            if not path.startswith("assets/sfml_data/") or not path.lower().endswith("/moves.xml"):continue
+            # The live move registry uses the battle animation table, not
+            # credits or other screens with their own duplicate declarations.
+            if path.casefold()!="assets/sfml_data/mod/gamedata/animations/moves.xml":continue
             raw=z.read(path)
             normalized=re.sub(br'(?i)(encoding\s*=\s*["\'])WiHM_1-ows-1251(["\'])',br'\g<1>windows-1251\2',raw,count=1)
             try:tree=ET.fromstring(normalized)
@@ -549,10 +551,14 @@ def bind_intro_source():
                 except (KeyError,ValueError):continue
                 if first<1 or mid<0 or mid>120:continue
                 if first!=c["first"]:continue
-                if "LastFrame" in a:
-                    try:
-                        if int(a["LastFrame"])!=c["end"]:continue
-                    except ValueError:continue
+                # Native EndFrame is a raw zero-based inclusive index;
+                # the retained cinematic end is a one-based inclusive index.
+                # Zero denotes the source buffer's default last frame.
+                try:
+                    end_raw=int(a.get("EndFrame","0"))
+                    if end_raw<0 or (end_raw>0 and end_raw+1!=c["end"]):continue
+                    if "LastFrame" in a and int(a["LastFrame"])!=c["end"]:continue
+                except ValueError:continue
                 timings.setdefault((first,mid),[]).append(m)
             frames=db["clips"].get(c["clip"],[])
             roots=db["root_tracks"].get(c["clip"],[])
@@ -560,12 +566,13 @@ def bind_intro_source():
                 (first,mid),evidence=next(iter(timings.items()))
                 c["mid"]=mid;c["native_intro"]=True
                 c["native_no_interp"]=all(m["attributes"].get("NoInterpolationFrames")=="1" for m in evidence)
-                row.update({"status":"bound","mid":mid,"interval_60hz":mid+1,"no_interpolation_frames":c["native_no_interp"],"source":evidence})
+                row.update({"status":"bound","mid":mid,"interval_60hz":mid+1,"no_interpolation_frames":c["native_no_interp"],"source":evidence,
+                            "stage_fields":[{k:m["attributes"][k] for k in ("EndsStage","CameraCOMAlignStage","MirrorNode","EndFrame","Priority") if k in m["attributes"]} for m in evidence]})
             else:
                 row.update({"status":"unresolved","matching_declarations":len(matches),"timing_candidates":len(timings)})
             results.append(row)
     p.write_text(json.dumps(db,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
-    report={"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches. Entry fade removed for exact NoInterpolationFrames=1; legacy exit blend and native pose interpolation still require restoration."]}
+    report={"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches in the battle animation table, excluding credits. Explicit native EndFrame is checked against the retained window. Entry fade removed for exact NoInterpolationFrames=1; legacy exit blend and native pose interpolation still require restoration."]}
     (root/"analysis/fight_intro_source.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print("RF_ENTRY_INTRO_BINDINGS",json.dumps({"bound":report["bound"],"total":report["total"],"unresolved":[[r["family"],r["side"],r["name"],r["clip"]] for r in results if r["status"]!="bound"]},ensure_ascii=False))
     return {"bound":report["bound"],"total":report["total"],"report":"analysis/fight_intro_source.json"}
@@ -745,7 +752,7 @@ p.write_text(cinematic,encoding="utf-8")
 # The complete Rust sources are extracted from the release during the workflow.
 # Report exact coverage rather than claiming that a missing anchor was patched.
 def bind_entry_render():
-    targets={"render","render_static","render_assistants","render_boss_geometry","render_dropped","render_shadows"}
+    targets={"render","render_static","render_assistants","render_boss_geometry","render_dropped"}
     p=root/"src/rendering.rs"
     src=p.read_text(encoding="utf-8")
     headers=list(re.finditer(r"(?m)^(?:pub(?:\([^)\n]*\))?\s+)?fn\s+(\w+)\s*\(",src))
@@ -787,6 +794,21 @@ def bind_entry_render():
     for a,b,value in reversed(edits):src=src[:a]+value+src[b:]
     if edits:p.write_text(src,encoding="utf-8")
     for name in sorted(targets):coverage.setdefault(name,{"status":"function not found"})
+    # The ground-shadow compositor is a separate system, not a function
+    # in rendering.rs. Hide its output before reading potentially stale
+    # fighter mesh visibility; recompute normally on the first intro frame.
+    shadow=root/"src/shadow_mask.rs"
+    if shadow.is_file():
+        source=shadow.read_text(encoding="utf-8")
+        anchor="if !session.battle_visible()||!fight.ready{*vis=Visibility::Hidden;return;}"
+        if source.count(anchor)==1:
+            source=source.replace(anchor,"if !session.battle_visible()||!fight.ready||crate::cinematic::round_visible(&fight){*vis=Visibility::Hidden;return;}",1)
+            shadow.write_text(source,encoding="utf-8")
+            coverage["render_shadows"]={"status":"bound","sites":1,"mode":"ground-shadow output gate in shadow_mask.rs"}
+        else:
+            coverage["render_shadows"]={"status":"unresolved exact ground-shadow anchor"}
+    else:
+        coverage["render_shadows"]={"status":"shadow_mask.rs missing"}
     # Retain exact anchors for unresolved render paths and shadow-mask helper.
     for name in ("src/rendering.rs","src/shadow_mask.rs"):
         p=root/name
