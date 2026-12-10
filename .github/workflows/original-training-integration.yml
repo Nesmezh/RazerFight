@@ -730,7 +730,10 @@ jobs:
           export RF_ITU_FIRST_TICK_REPORT="$RUNNER_TEMP/rf-itu-first-combat-tick.json"
           for suite in shop_demo_lifecycle_tests shop_geometry_recovery_tests shop_weapon_catalog_geometry_audit itu_fight_entry_tests; do
             test_log="$RUNNER_TEMP/$suite.log"
-            cargo test --lib "$suite" -- --show-output | tee "$test_log"
+            if ! cargo test --lib "$suite" -- --show-output 2>&1 | tee "$test_log"; then
+              tail -n 100 "$test_log" > "$RUNNER_TEMP/rf-targeted-host-failure.txt"
+              exit 1
+            fi
             test_count=$(awk '/^running [1-9][0-9]* tests?$/ { print $2 }' "$test_log")
             if [[ -z "$test_count" ]]; then
               echo "::error::No host tests matched $suite"
@@ -771,6 +774,14 @@ jobs:
           name: itu-first-combat-tick
           path: ${{ runner.temp }}/rf-itu-first-combat-tick.json
           if-no-files-found: error
+
+      - name: Upload targeted host test failure
+        if: failure() && steps.prepare.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: targeted-host-test-failure
+          path: ${{ runner.temp }}/rf-targeted-host-failure.txt
+          if-no-files-found: ignore
 
       - name: Report actual integration source anchors on failure
         if: failure() && steps.prepare.outputs.ready == 'true'
