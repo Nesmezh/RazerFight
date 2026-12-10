@@ -3015,6 +3015,8 @@ def recover_shop_partial_geometry():
                     native_triangle_plans[key]={"geometry":template,"rows":rows}
                     row["figures"]=len(direct["triangles"])
                     row["native_null_policy_verified"]=True
+                    row["native_skipped_figures"]=len(skipped)
+                    row["geometry_status"]="source_null_skip"
                     row["reason"]="original null lookup skips unresolved triangles; no replacement vertices"
                     row["method"]="native ordered null-skip"
                 else:
@@ -3085,7 +3087,7 @@ def recover_shop_partial_geometry():
     save("assets/data/shop_mine_binding_audit.json",mine_binding)
     print("RF_SHOP_MINE_BINDING",json.dumps(mine_binding,ensure_ascii=True))
     save("assets/data/shop_geometry_recovery_audit.json",audit)
-    report["shop_geometry_recovery"]={k:{"recovered":v["recovered"],"reason":v.get("reason"),"figures":v.get("figures")} for k,v in audit.items()}
+    report["shop_geometry_recovery"]={k:{"recovered":v["recovered"],"reason":v.get("reason"),"figures":v.get("figures"),"geometry_status":v.get("geometry_status"),"native_null_policy_verified":v.get("native_null_policy_verified",False),"native_skipped_figures":v.get("native_skipped_figures",0)} for k,v in audit.items()}
     print("RF_SHOP_GEOMETRY_RECOVERY",json.dumps(audit,ensure_ascii=True))
     if os.environ.get("GITHUB_ACTIONS")=="true":
         for key,row in lookup.items():
@@ -3223,8 +3225,10 @@ preview_source+=r'''
  #[test]fn shop_weapon_catalog_geometry_audit(){
   let items:BTreeMap<String,equipment::Item>=serde_json::from_str(include_str!("../assets/equipment/items.json")).unwrap();
   let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();equipment::add_clips(&mut db);
-  let (mut full,mut partial,mut missing)=(0,0,0);
+  let (mut full,mut partial,mut missing,mut native_null_skip)=(0,0,0,0);
   let mut empty=Vec::new();let mut missing_ids=Vec::new();let mut partial_ids=Vec::new();
+  let mut native_null_ids=Vec::new();
+  let recovery:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_geometry_recovery_audit.json")).expect("shop source geometry report");
   let mut no_held_mesh=BTreeMap::new();
   for (id,item) in items{if item.kind!="Weapon"{continue;}
    let mut actor=Actor::new(0.,1.,Weapon::Fists);
@@ -3248,18 +3252,25 @@ preview_source+=r'''
    }
    let triangles=vertices.len()/3;
    if triangles<item.total_figures as usize{
-    partial+=1;partial_ids.push((id.clone(),triangles,item.total_figures));
+    let source=&recovery[id.as_str()];
+    let skipped=source["native_skipped_figures"].as_u64().unwrap_or(0);
+    if shop_native_triangle_geometry().contains_key(&id)
+      &&source["native_null_policy_verified"].as_bool()==Some(true)
+      &&source["figures"].as_u64()==Some(triangles as u64)
+      &&triangles as u64+skipped==item.total_figures as u64{
+     native_null_skip+=1;native_null_ids.push((id.clone(),triangles,item.total_figures,skipped));
+    }else{partial+=1;partial_ids.push((id.clone(),triangles,item.total_figures));}
    }else{full+=1;}
    if vertices.is_empty()||vertices.iter().flatten().any(|v|!v.is_finite()){empty.push(id);}
   }
   eprintln!("RF_SHOP_CATALOG_RUNTIME {}",serde_json::json!({
-   "full":full,"partial":partial,"no_held_mesh":no_held_mesh,"partial_models":partial_ids,"invalid_meshes":empty
+   "full":full,"partial":partial,"native_null_skip":native_null_skip,"native_null_models":native_null_ids,"no_held_mesh":no_held_mesh,"partial_models":partial_ids,"invalid_meshes":empty
   }));
-  eprintln!("RF_SHOP_WEAPONS full={full} partial={partial} missing={missing} empty_or_invalid={empty:?}");
+  eprintln!("RF_SHOP_WEAPONS full={full} partial={partial} native_null_skip={native_null_skip} missing={missing} empty_or_invalid={empty:?}");
   eprintln!("RF_SHOP_MISSING_MODELS {missing_ids:?} RF_SHOP_PARTIAL_MODELS {partial_ids:?}");
   for id in &missing_ids{eprintln!("RF_SHOP_MISSING_REASON {id} {}",equipment::visual_status(id));}
   assert!(missing_ids.iter().all(|id|equipment::visual_status(id)!="unresolved"));
-  assert_eq!(full+partial+missing,236);
+  assert_eq!(full+partial+native_null_skip+missing,236);
   assert!(empty.is_empty(),"renderable weapons with invalid idle geometry: {empty:?}");
  }
 }
@@ -6916,8 +6927,11 @@ report["unresolved"].append("The preview uses viewport exit and a safety-bounded
 report["changes"].append("FireBatonsFlame: source SkeletonMagic four-node track, parent Animation alignment, exact Birth and AnimationEnd lifetime; collision-only preview child with original parent flame atlas, no simulated damage. Add regression tests for all three projectile families and classify missing equipment by source visual status.")
 report["unresolved"].append("Native attachment rotation/size, shaders, conditional Hit effects and device playback require further verification. No replacement geometry is fabricated.")
 report["changes"].append("Shop triangle loader: original ordered Node1/Node2/Node3 null return; unresolved figures skipped without replacement geometry or cross-model scans.")
-if not report["shop_geometry_recovery"]["WEAPON_KNUCKLES"]["recovered"]:
-    report["unresolved"].append("WEAPON_KNUCKLES: "+str(report["shop_geometry_recovery"]["WEAPON_KNUCKLES"]["reason"]))
+knuckles_status=report["shop_geometry_recovery"]["WEAPON_KNUCKLES"]
+if knuckles_status["native_null_policy_verified"]:
+    report["changes"].append("WEAPON_KNUCKLES: source null-skip topology accepted; rendered and skipped counts tracked separately; live device parity pending.")
+elif not knuckles_status["recovered"]:
+    report["unresolved"].append("WEAPON_KNUCKLES: "+str(knuckles_status["reason"]))
 report["changes"].append("Ranged Mine: authored peaceful and TryOn child geometry replaces the legacy held sprite in Shop trials; geometry and item-specific clips remain separately audited.")
 report["unresolved"].append("Mine preview has no combat strike target; strike-only explosion and native shop stage timing remain unverified. Device rendering still requires validation.")
 report["changes"].append("Shop TryOn: original weapon demo aliases bounded by authored frame ranges and finite AnimationEnd; dispatch named source sounds once across skipped render frames.")
