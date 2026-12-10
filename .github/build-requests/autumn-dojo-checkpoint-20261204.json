@@ -1,12 +1,12 @@
 {
-  "purpose": "Retry Android ARM64 APK with shop flex step available in release builds",
+  "purpose": "Build Android ARM64 APK with latest original June stances and shop changes",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "weapon-effects-20261210-retry-239",
+  "request": "june-stance-20261210-fa4921c8",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "d023443938421a1a4afbb63bf93f5aa594b772d8"
+  "requested_source_commit": "fa4921c859a0b23094aa2ec9d868cb8ef9a9e9d7"
 }
