@@ -1326,6 +1326,14 @@ def import_shop_entries():
     skeleton=ET.parse(R/"source_data/equipment/mdl_skeleton.xml").getroot()
     nodes={n.tag:i for i,n in enumerate(skeleton.find("Nodes"))}
     assert len(nodes)==67 and nodes["NPivot"]==18
+    # Same source-locked pair construction as apply_native_orientation_loop.
+    # This map is independent of the facing sign used for local OffsetVector.Y.
+    assert sha((R/"source_data/equipment/mdl_skeleton.xml").read_bytes())=="c8e77fd9b5d3808b1c730d2f9d65e49c40470e5bbcf1af8f745d6c30a88e78fc"
+    mirror_pairs={}
+    for name,i in nodes.items():
+        if name.endswith("_1") and name[:-2]+"_2" in nodes:
+            j=nodes[name[:-2]+"_2"]
+            mirror_pairs[i]=j;mirror_pairs[j]=i
     def flight_stage(key,stage,points,track_name):
         # Original named AnimationEnd transition, default Me scope.
         # Existing combat port: source Velocity * 0.5 per 60 Hz tick,
@@ -1462,19 +1470,23 @@ def import_shop_entries():
             # trimmed, so leave their pre-window events unresolved.
             if not ((0 if trial else 1-first)<=birth<=end-first+1):continue
             anchor=effect.find("Position");attach=effect.find("Attach")
+            is_mirrored=False;mirror_nodes=None
             if anchor is not None and attach is None and len(effect_parts)==1 and anchor.get("Player")=="Me" and anchor.get("Object")=="Nodes" and anchor.get("Part") in nodes:
                 root=nodes[anchor.get("Part")];tip=None;follow=anchor.get("Follow","0")=="1"
                 shift=[float(anchor.get("ShiftX","0")),float(anchor.get("ShiftY","0"))]
                 angle=0.
             elif attach is not None and anchor is None and len(effect_parts)==1 and attach.get("Player")=="Me" and attach.get("RootPoint") in nodes and attach.get("AttachPoint") in nodes:
-                # The fixed authored shop pose does not expose a live
-                # native mirror-state transition. Do not silently treat
-                # IsMirrored as a flip of the sprite or of OffsetVector.
-                if attach.get("IsMirrored","0")!="0":continue
+                # 0x35663a4 stores IsMirrored separately from facing.
+                # 0x3565d00 resolves the two counterparts in the source map.
+                mirror_attr=attach.get("IsMirrored","0")
+                if mirror_attr not in ("0","1"):continue
+                is_mirrored=mirror_attr=="1"
                 try:shift=list(map(float,attach.get("OffsetVector","0;0").split(";")))
                 except ValueError:continue
                 if len(shift)!=2 or (attachment_basis is None and shift!=[0.,0.]):continue
                 root=nodes[attach.get("RootPoint")];tip=nodes[attach.get("AttachPoint")];follow=True
+                if is_mirrored and root in mirror_pairs and tip in mirror_pairs:
+                    mirror_nodes=[mirror_pairs[root],mirror_pairs[tip]]
                 angle=float(attach.get("StartRotAngle","0"))
             else:continue
             scale=[float(effect.get("ScaleX",effect.get("Scale","1"))),float(effect.get("ScaleY",effect.get("Scale","1")))]
@@ -1489,6 +1501,7 @@ def import_shop_entries():
             stop=min([v for v in stops if v>=birth],default=(end-first+1 if loop else None))
             effects.append({"name":effect.get("Name",""),"sequence":sequence,"birth":birth,"stop":stop,
                             "root":root,"tip":tip,"follow":follow,"shift":shift,"angle":angle,"scale":scale,
+                            "is_mirrored":is_mirrored,"mirror_nodes":mirror_nodes,
                             "rate":rate,"looped":loop,"background":effect.get("OnBackground","0")=="1"})
 
         for action in list(actions) if actions is not None else []:
@@ -4284,6 +4297,15 @@ preview_source=replace(preview_source,'fn shop_trial(lib:&Library,selection:&Sel
 #[derive(Deserialize)]struct ShopEffect{
  name:String,sequence:String,birth:i32,stop:Option<i32>,root:usize,tip:Option<usize>,follow:bool,
  shift:[f32;2],angle:f32,scale:[f32;2],rate:f32,looped:bool,background:bool,
+ #[serde(default)]is_mirrored:bool,#[serde(default)]mirror_nodes:Option<[usize;2]>,
+}
+fn shop_effect_nodes(e:&ShopEffect,mirrored:bool)->(usize,Option<usize>){
+ // 0x3566090: restore the original named nodes when mirror state clears.
+ // A sprite flip is not a substitute for remapping the attachment nodes.
+ if e.is_mirrored&&mirrored{
+  if let Some([a,b])=e.mirror_nodes{return (a,Some(b));}
+ }
+ (e.root,e.tip)
 }
 fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){
  let begin=e.birth as f32/fps;
@@ -4306,7 +4328,7 @@ fn shop_effect_anchor(clip:&Clip,window:FrameWindow,birth:i32)->Frame{
 // node positions, a static basis scaled by its length, and the local
 // XML offset (Y multiplied by the facing direction). The shop uses
 // the authored, unflipped pose (+1), not the live combat mirror state.
-fn shop_attachment_pose(root:Vec2,tip:Vec2,shift:Vec2,angle:f32)->(Vec2,f32){
+fn shop_attachment_pose(root:Vec2,tip:Vec2,shift:Vec2,angle:f32,facing:f32)->(Vec2,f32){
  static BASIS:OnceLock<Option<[f32;3]>>=OnceLock::new();
  let d=tip-root;
  let theta=d.y.atan2(d.x);
@@ -4315,7 +4337,7 @@ fn shop_attachment_pose(root:Vec2,tip:Vec2,shift:Vec2,angle:f32)->(Vec2,f32){
  };
  let length=(d.x*d.x+d.y*d.y).sqrt();
  let x=shift.x+length*bx;
- let y=shift.y+length*by;
+ let y=shift.y*facing+length*by;
  let (sin,cos)=theta.sin_cos();
  let position=root+Vec2::new(x*cos-y*sin,x*sin+y*cos);
  (position,(theta*factor+angle).to_radians())
@@ -4327,13 +4349,16 @@ fn shop_effect_draws(server:&AssetServer,spec:&ShopEntrySpec,clip:&Clip,window:F
   if elapsed<birth||elapsed>=end{continue;}
   let sampled=if e.follow{None}else{Some(shop_effect_anchor(clip,window,e.birth))};
   let f=sampled.as_ref().unwrap_or(frame);
-  let Some(root)=f.points.get(e.root).copied().map(Vec2::from_array)else{continue;};
+  // Shop clips currently sample the original unreflected pose directly.
+  // Keep the native mirror-state parameter distinct from direction.
+  let (root_index,tip_index)=shop_effect_nodes(e,false);
+  let Some(root)=f.points.get(root_index).copied().map(Vec2::from_array)else{continue;};
   // Original 0x3565e4c..0x3565e58 returns without updating
   // an attachment if either node is absent. Never substitute a
   // zero-angle one-node attachment for an unresolved two-node one.
-  let (at,rotation)=if let Some(i)=e.tip{
+  let (at,rotation)=if let Some(i)=tip_index{
    let Some(p)=f.points.get(i)else{continue;};
-   shop_attachment_pose(root,Vec2::from_array(*p),Vec2::from_array(e.shift),e.angle)
+   shop_attachment_pose(root,Vec2::from_array(*p),Vec2::from_array(e.shift),e.angle,1.)
   }else{(root+Vec2::from_array(e.shift),e.angle.to_radians())};
   out.extend(crate::vfx::shop_effect_draw(server,&e.sequence,elapsed-birth,at,fit,e.scale,e.rate,e.looped,e.background,rotation));
  }
@@ -5057,7 +5082,7 @@ preview_source+=r'''
   assert_eq!(shop_effect_anchor(&clip,w,-2).points,vec![[1.,0.]]);
   assert_eq!(shop_effect_anchor(&clip,w,-1).points,vec![[2.,0.]]);
   assert_eq!(shop_effect_anchor(&clip,w,0).points,vec![[3.,0.]]);
-  let e=ShopEffect{name:String::new(),sequence:String::new(),birth:-2,stop:Some(1),root:0,tip:None,follow:false,shift:[0.;2],angle:0.,scale:[1.;2],rate:1.,looped:true,background:false};
+  let e=ShopEffect{name:String::new(),sequence:String::new(),birth:-2,stop:Some(1),root:0,tip:None,follow:false,shift:[0.;2],angle:0.,scale:[1.;2],rate:1.,looped:true,background:false,is_mirrored:false,mirror_nodes:None};
   let (a,b)=shop_effect_interval(&e,30.);
   assert!((a+2./30.).abs()<0.0001&&(b-1./30.).abs()<0.0001);
  }
