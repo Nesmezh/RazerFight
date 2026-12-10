@@ -14,14 +14,27 @@ def emit(label, value):
     print("RF_ENTRY_"+label, json.dumps(value, ensure_ascii=True, separators=(",",":"), default=str), flush=True)
 def tag(e): return e.tag.rsplit("}",1)[-1]
 def attrs_text(e): return " ".join([tag(e), *e.attrib.keys(), *e.attrib.values()])
+def parse_xml(raw):
+    # The mod APK uses this malformed declaration in some XML files.
+    # Normalize only the declaration in memory; retain the raw source hash
+    # and explicitly record the decoding assumption. Never replace bytes
+    # or silently ignore invalid characters.
+    declaration=re.match(br"^(?:\xef\xbb\xbf)?\s*<\?xml\b[^?]*\?>",raw,re.I)
+    if declaration:
+        m=re.search(br"\bencoding\s*=\s*(['\"])(WiHM_1-ows-1251)\1",declaration.group(),re.I)
+        if m:
+            start=declaration.start()+m.start(2); end=declaration.start()+m.end(2)
+            return ET.fromstring(raw[:start]+b"windows-1251"+raw[end:]), "WiHM_1-ows-1251 -> windows-1251 (in-memory declaration only)"
+    return ET.fromstring(raw),None
 def xml_evidence(z, out):
-    catalog=[]; matches=[]; modes=[]; errors=[]
+    catalog=[]; matches=[]; modes=[]; errors=[]; normalized=[]
     for path in z.namelist():
         if not path.startswith("assets/sfml_data/") or not path.lower().endswith(".xml"): continue
         raw=z.read(path)
-        try: root=ET.fromstring(raw)
-        except ET.ParseError as exc:
-            errors.append({"path":path,"error":str(exc)}); continue
+        try: root,normalization=parse_xml(raw)
+        except (ET.ParseError,LookupError,UnicodeError,ValueError) as exc:
+            errors.append({"path":path,"sha256":sha(raw),"error":str(exc)}); continue
+        if normalization: normalized.append({"path":path,"sha256":sha(raw),"normalization":normalization})
         parents={child:parent for parent in root.iter() for child in parent}
         def ancestry(e):
             chain=[]
@@ -58,10 +71,17 @@ def xml_evidence(z, out):
         unique.setdefault(key,row)
     save(out,"xml_entry.json",list(unique.values()))
     save(out,"mode_catalog.json",modes)
-    save(out,"xml_inventory.json",{"files":catalog,"errors":errors})
-    emit("XML",{"files":len(catalog),"entry_records":len(unique),"mode_records":len(modes),"parse_errors":len(errors)})
+    save(out,"xml_inventory.json",{"files":catalog,"errors":errors,"normalized_declarations":normalized})
+    emit("XML",{"files":len(catalog),"entry_records":len(unique),"mode_records":len(modes),"parse_errors":len(errors),"normalized_declarations":len(normalized)})
+    for row in errors[:20]: emit("XML_ERROR",row)
+    for row in normalized[:20]: emit("XML_ENCODING",row)
     for row in catalog:
         if row["entry_matches"] or row["mode_records"]: emit("XML_FILE",row)
+    # Keep a compact, readable index in the logs even when artifact
+    # download is unavailable. The full XML remains in the JSON report.
+    for row in unique.values():
+        if PurePosixPath(row["path"]).name.lower() in {"moves.xml","templates.xml","internalsettings.xml"}:
+            emit("ENTRY_RECORD",{"path":row["path"],"tag":row["tag"],"attributes":row["attributes"],"ancestry":row["ancestry"][-2:]})
 def unity_evidence(z,out):
     import UnityPy
     rows=[]; errors=[]; scripts=set(); inventory=[]
@@ -113,6 +133,15 @@ def unity_evidence(z,out):
     for row in rows:
         if row["type"] in {"AnimationClip","AnimatorController","MonoBehaviour"}:
             emit("UNITY_OBJECT",{k:v for k,v in row.items() if k not in {"tree","tree_error"}})
+            if row["type"]=="MonoBehaviour":
+                tree=row.get("tree",{})
+                if isinstance(tree,dict):
+                    scalar={k:v for k,v in tree.items() if isinstance(v,(str,int,float,bool)) and re.search(r"time|delay|duration|speed|fade|round|intro|start|end|fight|versus",k,re.I)}
+                    if scalar:emit("UNITY_TIMING",{"name":row["name"],"script":row.get("script"),"id":row["id"],"fields":scalar})
+            elif row["type"]=="AnimationClip":
+                tree=row.get("tree",{})
+                if isinstance(tree,dict):
+                    emit("CLIP_TIMING",{"name":row["name"],"id":row["id"],"sample_rate":tree.get("m_SampleRate"),"settings":tree.get("m_AnimationClipSettings")})
     return scripts
 def native_evidence(elf_path,dump_path,scripts,out):
     from capstone import Cs,CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN
@@ -170,6 +199,10 @@ def main():
     p.add_argument("--apk",type=Path,required=True);p.add_argument("--elf",type=Path,required=True)
     p.add_argument("--dump",type=Path,required=True);p.add_argument("--out",type=Path,required=True)
     a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
+    sample='<?xml version="1.0" encoding="WiHM_1-ows-1251"?><Root Name="Тень"/>'.encode("cp1251")
+    root,normalized=parse_xml(sample)
+    assert root.get("Name")=="Тень" and normalized
+    assert parse_xml(b"<Root/>")[1] is None
     with zipfile.ZipFile(a.apk) as z:
         xml_evidence(z,a.out)
         scripts=unity_evidence(z,a.out)
