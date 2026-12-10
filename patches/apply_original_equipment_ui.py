@@ -4278,9 +4278,13 @@ fn shop_effect_draws(server:&AssetServer,spec:&ShopEntrySpec,clip:&Clip,window:F
   let sampled=if e.follow{None}else{Some(shop_effect_anchor(clip,window,e.birth))};
   let f=sampled.as_ref().unwrap_or(frame);
   let Some(root)=f.points.get(e.root).copied().map(Vec2::from_array)else{continue;};
-  let rotation=e.tip.and_then(|i|f.points.get(i)).map(|p|{
+  // Original 0x3565e4c..0x3565e58 returns without updating
+  // an attachment if either node is absent. Never substitute a
+  // zero-angle one-node attachment for an unresolved two-node one.
+  let rotation=if let Some(i)=e.tip{
+   let Some(p)=f.points.get(i)else{continue;};
    let d=Vec2::from_array(*p)-root;d.y.atan2(d.x)
-  }).unwrap_or(0.)+e.angle.to_radians();
+  }else{0.}+e.angle.to_radians();
   let at=root+Vec2::from_array(e.shift);
   out.extend(crate::vfx::shop_effect_draw(server,&e.sequence,elapsed-birth,at,fit,e.scale,e.rate,e.looped,e.background,rotation));
  }
