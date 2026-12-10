@@ -96,10 +96,12 @@ header_old = ''' // The source ExperiencePanel overlaps SceneTitlePanel in its c
 header_new = ''' // Original TopPanel composition: level/MAX, unlimited-energy wings,
  // coin and ruby counters, and the original AddMoney control.
  let level=group(c,bar,[0.13,0.,0.19536,1.]);
- art(c,level,server,"TopPanel.level",[0.195,0.12,0.15,0.76]);
- text(c,level,[0.303,0.205,0.128,0.359],p.level.to_string(),16.,Color::WHITE);
- if p.level>=52{art(c,level,server,"TopPanel.max",[0.431,0.33,0.17,0.31]);}
- else{let exp=group(c,level,[0.43,0.30,0.48,0.36]);art(c,exp,server,"TopPanel.level_bar_Empty_short",[0.,0.25,1.,0.42]);text(c,exp,[0.,0.56,1.,0.40],format_currency(p.xp),fit_number(p.xp,10.),Color::WHITE);}
+ // Reference crop 320x100: star (38,15)-(117,91), digits (119,36)-(164,66), MAX (175,37)-(259,68).
+ // Preserve the original star scale; derive horizontal offsets from its 79 px reference width.
+ art(c,level,server,"TopPanel.level",[0.195,0.15,0.15,0.76]);
+ text(c,level,[0.3488,0.33,0.0855,0.36],p.level.to_string(),16.,Color::WHITE);
+ if p.level>=52{art(c,level,server,"TopPanel.max",[0.4551,0.37,0.1595,0.31]);}
+ else{let exp=group(c,level,[0.4551,0.30,0.48,0.36]);art(c,exp,server,"TopPanel.level_bar_Empty_short",[0.,0.25,1.,0.42]);text(c,exp,[0.,0.56,1.,0.40],format_currency(p.xp),fit_number(p.xp,10.),Color::WHITE);}
  let energy=group(c,bar,[0.305,0.,0.228,1.]);
  art(c,energy,server,"TopPanel.unlimited_energy",[0.34,0.10,0.28,0.80]);
  let coins=group(c,bar,[0.49,0.,0.14,1.]);
