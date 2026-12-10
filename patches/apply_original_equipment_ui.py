@@ -397,7 +397,7 @@ def import_shop_entries():
     pending_clips={Path(m.get("FileName","")).stem.lower() for rows in pending_moves.values() for m in rows}
     wanted|=pending_clips-{""}
     # June's authored idle continuations are shared by combat and fitting.
-    wanted|={"june_start_idle","june_mainidle"}
+    wanted|={"june_start","june_start_idle","june_mainidle","june_h"}
     sources={}
     for row in catalog:
         for obj in row.get("text_assets",[]):
@@ -2646,6 +2646,76 @@ def import_shop_entries():
         add_june_idle("Idle3Middle","RuinBringerIdle3Middle","june_h",1100)
         add_june_idle("IdleOrdinary","RuinBringerIdle","june_h",1)
         save("assets/equipment/moves.json",moves)
+    # Compare source-authored boundary poses, not the presentation blend.
+    # The reference is the last source frame of june_start; visual comparison
+    # to the user's screenshot remains a separate device-side observation.
+    june_names={"june_start","june_start_idle","june_mainidle","june_h"}
+    june_audit={"moves":[],"boundaries":[],"unresolved":[],"screenshot_verified":False}
+    june_rows=[]
+    for m in source_moves.iter("Move"):
+        k=Path(m.get("FileName","")).stem.lower()
+        if k not in june_names and m.get("Name")!=specs.get("trial:RuinBringer",{}).get("source_move"):continue
+        if not any(n.get("Type")=="Weapon" and n.get("SubType")=="RuinBringer"
+                   for n in m.findall("./Locks//Item")):continue
+        june_rows.append((m,k))
+    june_tracks={}
+    def june_track(k):
+        if k in june_tracks:return june_tracks[k]
+        retained=R/"source_data/equipment"/(k+".bytes")
+        if k in payloads:b,bundle=payloads[k]
+        elif retained.is_file():b,bundle=retained.read_bytes(),str(retained.relative_to(R))
+        else:return None
+        try:
+            count,=struct.unpack_from("<I",b);assert 0<count<5000
+            offset=4;poses=[]
+            for _ in range(count):
+                marker,n=struct.unpack_from("<BI",b,offset);offset+=5
+                assert marker in range(6) and n==67 and offset+n*12<=len(b)
+                pts=list(struct.iter_unpack("<fff",b[offset:offset+n*12]));offset+=n*12
+                assert all(math.isfinite(v) and abs(v)<100000 for p in pts for v in p)
+                poses.append([(p[0]-pts[18][0],p[1],p[2]-pts[18][2]) for p in pts])
+            assert offset==len(b) or b[offset:]==b"\x01"
+        except (ValueError,AssertionError,struct.error):return None
+        june_tracks[k]=(poses,sha(b),bundle)
+        return june_tracks[k]
+    june_edges=[]
+    for m,k in june_rows:
+        name=m.get("Name")
+        rec={"move":name,"clip":k,"xml":ET.tostring(m,encoding="unicode")}
+        june_audit["moves"].append(rec)
+        track=june_track(k)
+        if track is None:
+            june_audit["unresolved"].append([name,"missing or invalid 67-node source clip"]);continue
+        poses,digest,bundle=track
+        try:
+            first=int(m.get("FirstFrame","1"));end=int(m.get("EndFrame",str(len(poses))))
+            assert 1<=first<=end<=len(poses)
+        except (ValueError,AssertionError):
+            june_audit["unresolved"].append([name,"invalid source frame range"]);continue
+        rec.update({"first_frame":first,"end_frame":end,"sha256":digest,"source":bundle})
+        june_edges.append((rec,poses[first-1],poses[end-1]))
+    def june_delta(a,b):
+        d=[math.sqrt(sum((x-y)**2 for x,y in zip(p,q))) for p,q in zip(a,b)]
+        return {"nodes":len(d),"max_xyz":max(d),"rms_xyz":math.sqrt(sum(x*x for x in d)/len(d)),
+                "body_max_xyz":max(d[:19]),"body_rms_xyz":math.sqrt(sum(x*x for x in d[:19])/19)}
+    # Report every source start/hold/recovery boundary without assuming
+    # that the smallest geometric distance is an authorized XML transition.
+    for left,lf,ll in june_edges:
+        for right,rf,rl in june_edges:
+            june_audit["boundaries"].append({"from":left["move"],"to":right["move"],
+                "from_frame":left["end_frame"],"to_frame":right["first_frame"],
+                "delta":june_delta(ll,rf)})
+    june_audit["reference_matches"]=[
+        {"reference":left["move"],"candidate":right["move"],"first":june_delta(ll,rf),"last":june_delta(ll,rl)}
+        for left,lf,ll in june_edges if left["clip"]=="june_start"
+        for right,rf,rl in june_edges if right["clip"] in june_names]
+    june_audit["shop_trial"]=specs.get("trial:RuinBringer")
+    june_audit["shop_idle"]=load("assets/data/weapon_preview_idle_ranges.json").get("RuinBringer")
+    save("assets/data/june_stance_boundary_audit.json",june_audit)
+    report["june_stance_boundary_audit"]={"moves":len(june_audit["moves"]),
+        "boundaries":len(june_audit["boundaries"]),"unresolved":june_audit["unresolved"],
+        "reference_matches":june_audit["reference_matches"],"screenshot_verified":False}
+    print("RF_JUNE_STANCE_BOUNDARIES",json.dumps(report["june_stance_boundary_audit"],ensure_ascii=True))
     report["june_original_stances"]=june_stances
     print("RF_JUNE_ORIGINAL_STANCES",json.dumps(june_stances,ensure_ascii=True))
     (R/"assets/equipment/motion.bin").write_bytes(blob)
