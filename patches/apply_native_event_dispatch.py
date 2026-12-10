@@ -187,7 +187,9 @@ def sampled_step_lock(s):
   return rep(s,old,"in_lock(name,a.clip(),crate::physics::sampled_move_frame(a).map(|f|f.floor() as usize).unwrap_or_else(||a.anim.frame()),step_or_idle)")
  assert "pub(crate) fn may_change_free_move(_a:&Actor,_desired:Move)->bool{\n true\n}" in s
  return s
-edit("src/combat_timing.rs",sampled_step_lock)
+p=R/"src/combat_timing.rs"
+s=p.read_text(encoding="utf-8");v=sampled_step_lock(s)
+if v!=s:p.write_text(v,encoding="utf-8")
 # Add an actual runtime preflight test to prove dispatch is not dead code.
 def tests(s):
  return s+r'''
