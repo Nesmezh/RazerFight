@@ -337,6 +337,91 @@ for m in xml:
 assert len(direction_rows)==10
 save("analysis/native_direction_runtime_clips.json",direction_rows)
 print("RF_DIRECTION_RUNTIME_CLIPS",json.dumps(direction_rows),flush=True)
+
+# The Lynx SF3 entrance and follow-up are source clips, not ordinary
+# attack aliases. Retain all authored nodes and the original pivot track.
+lynx_keys=("lynx_st","lynx_st_id")
+lynx_frames={}
+lynx_roots={}
+lynx_report={"clips":{},"runtime_transition_enabled":False}
+def same_points(a,b):
+    return len(a)==len(b) and all(len(u)==len(v) and all(
+        math.isclose(x,y,abs_tol=1e-5,rel_tol=0.) for x,y in zip(u,v))
+        for u,v in zip(a,b))
+for key in lynx_keys:
+    frames,roots=parse(key)
+    assert all(len(p)>=67 for p in frames),key
+    assert len(frames)==99 if key=="lynx_st" else len(frames)>=41,(key,len(frames))
+    lynx_frames[key]=frames
+    lynx_roots[key]=roots
+    if key in clips["clips"]:
+        old=clips["clips"][key]["frames"]
+        assert len(old)==len(frames) and all(
+            same_points(f["points"],p) for f,p in zip(old,frames)),(key,"point conflict")
+    else:
+        clips["clips"][key]={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,
+            "offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
+            "source":key+".bytes","armed":True}
+    if key in phys["tracks"]:assert phys["tracks"][key]==roots,(key,"root conflict")
+    phys["tracks"][key]=roots
+    lynx_report["clips"][key]={"frames":len(frames),
+        "node_counts":sorted(set(map(len,frames))),"sha256":raw[key]["sha256"],
+        "source":raw[key]["source"],"depth_frames":depth[key]["frames"]}
+# Prove the cinematic coordinate convention against its already imported
+# opening clip. If it differs, keep the exact combat/raw assets but do not
+# overwrite the cinematic cache or silently guess a conversion.
+cinematic=read("assets/data/cinematic.json")
+opening=cinematic["clips"].get("lynx_st",[])
+opening_roots=cinematic["root_tracks"].get("lynx_st",[])
+ref_ok=(len(opening)==len(lynx_frames["lynx_st"]) and all(
+    len(p)>=67 and len(p)<=len(q) and same_points(p,q[:len(p)])
+    for p,q in zip(opening,lynx_frames["lynx_st"])) and
+    len(opening_roots)==len(lynx_roots["lynx_st"]) and all(
+    isinstance(x,(int,float)) and math.isclose(x,y,abs_tol=1e-5,rel_tol=0.)
+    for x,y in zip(opening_roots,lynx_roots["lynx_st"])))
+lynx_report["cinematic_reference_verified"]=ref_ok
+if ref_ok:
+    node_counts=set(map(len,opening))
+    assert len(node_counts)==1,node_counts
+    node_count=next(iter(node_counts))
+    if all(len(p)>=node_count for p in lynx_frames["lynx_st_id"]):
+        idle_points=[p[:node_count] for p in lynx_frames["lynx_st_id"]]
+        idle_roots=lynx_roots["lynx_st_id"]
+        old=cinematic["clips"].get("lynx_st_id")
+        old_roots=cinematic["root_tracks"].get("lynx_st_id")
+        assert old is None or (len(old)==len(idle_points) and all(
+            same_points(p,q) for p,q in zip(old,idle_points))),"Lynx cinematic point conflict"
+        assert old_roots is None or old_roots==idle_roots,"Lynx cinematic root conflict"
+        cinematic["clips"]["lynx_st_id"]=idle_points
+        cinematic["root_tracks"]["lynx_st_id"]=idle_roots
+        save("assets/data/cinematic.json",cinematic)
+lynx_report["cinematic_idle_frames"]=len(cinematic["clips"].get("lynx_st_id",[]))
+# Measure the raw seam at the declared indices. These are diagnostic
+# offsets, not a claim that the native Align/MirrorNode executor is restored.
+import xml.etree.ElementTree as ET
+skeleton=ET.parse(R/"source_data/equipment/mdl_skeleton.xml").getroot()
+standard=[n.tag for n in skeleton.find("Nodes")]
+assert len(standard)==67 and standard[18]=="NPivot",standard
+def absolute_nodes(key,index):
+    data=(R/raw[key]["source"]).read_bytes()
+    off=4
+    for i in range(index+1):
+        marker,count=struct.unpack_from("<BI",data,off);off+=5
+        if i==index:return list(struct.iter_unpack("<fff",data[off:off+count*12]))
+        off+=count*12
+    raise AssertionError((key,index))
+last=absolute_nodes("lynx_st",98)
+first=absolute_nodes("lynx_st_id",1)
+lynx_report["seam"]={"opening_raw_index":98,"idle_raw_index":1,
+    "candidate_heel_offsets":{}}
+for name in ("NHeel_1","NHeel_2"):
+    i=standard.index(name)
+    old=[last[i][0]-last[18][0],last[i][1],last[i][2]-last[18][2]]
+    new=[first[i][0]-first[18][0],first[i][1],first[i][2]-first[18][2]]
+    lynx_report["seam"]["candidate_heel_offsets"][name]=[x-y for x,y in zip(old,new)]
+save("analysis/lynx_sf3_entry_import.json",lynx_report)
+print("RF_LYNX_SF3_ENTRY_IMPORT",json.dumps(lynx_report),flush=True)
+
 save("assets/fight/clips.json",clips)
 save("assets/equipment/physics.json",phys)
 save("analysis/native_disciple_runtime_clips.json",{"reference_clips":references,"clips":report})

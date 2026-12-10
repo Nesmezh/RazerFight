@@ -41,12 +41,23 @@ if disciple:
     direction_rows=[m for m in move_rows if "SetDirectionTransition" in m.get("Template","").split("|")]
     assert len(direction_rows)==10,[(m.get("Name"),m.get("FileName")) for m in direction_rows]
     required_names+=tuple(m.get("Name") for m in direction_rows)
+    # Recover both sides of the Lynx SF3 entrance-to-idle seam. These
+    # names may have duplicate declarations with the same original file.
+    required_names+=("LynxStartStance-Right","LynxStartStanceIdle")
 raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
 report_name="native_disciple_raw_frame_report.json" if disciple else "native_throw_raw_frame_report.json"
 clips={}
 for name in required_names:
     rows=by_name.get(name,[])
-    assert len(rows)==1,("source throw Move identity",name,len(rows))
+    lynx_names={"LynxStartStance-Right":("lynx_st","StanceRight"),
+                "LynxStartStanceIdle":("lynx_st_id","StartIdleStance")}
+    if disciple and name in lynx_names:
+        key,phase=lynx_names[name]
+        assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
+                            and phase in m.get("Template","").split("|") for m in rows),(
+                                "Lynx source Move identity",name,len(rows))
+    else:
+        assert len(rows)==1,("source throw Move identity",name,len(rows))
     move=rows[0]
     clip=Path(move.get("FileName","")).stem.lower()
     assert clip,("source throw Move has no FileName",name)
