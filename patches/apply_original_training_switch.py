@@ -4789,10 +4789,13 @@ def wall_runtime_physics(s):
   let (left,right)=native_pair_alignment_bounds(a);
   crate::original_regular_transition::Regular::prepare_wall(rule,old,prev,a.facing as i32,left,right)?.with_clock(clock)
  }else if pair.is_none()&&a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&a.weapon.armed()&&source_data_clip(a).starts_with("laido_katana_"){''')
- # The native buffer root is already in world X after facing orientation.
- # The legacy movement integrator multiplies delta by facing below.
+ # Regular samples are already world-oriented. Convert their root
+ # displacement to the local sign expected by the legacy integrator.
+ # Keep separate paired/physical entry policies untouched.
  s=rep(s,"delta=p[18].x-r.last_world_root;",r'''delta=p[18].x-r.last_world_root;
-  if r.wall_no_repulsion(){delta*=a.facing;}''')
+  if r.wall_no_repulsion()||action.free()||action.attack()||matches!(action,Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards){
+   delta=regular_local_root_delta(delta,a.facing);
+  }''')
  # Only the successfully prepared wall sample may bypass the ordinary
  # root repulsion. Preserve damping and physical ragdoll collision code.
  import re
@@ -4805,8 +4808,52 @@ def wall_runtime_physics(s):
  a.x=if no_wall_repulsion{root_next}else{root_next.clamp('''+m.group(1)+''')};'''
  s=s[:m.start()]+replacement+s[m.end():]
  return s+r'''
+/// Convert an already oriented native world displacement back into
+/// the local coordinate convention of root_next. Reflection is applied
+/// exactly once in the final world result, for either facing.
+fn regular_local_root_delta(world_delta:f32,facing:f32)->f32{
+ world_delta*facing
+}
 #[cfg(test)]mod source_wall_runtime_tests{
  use super::*;
+ #[test]fn ordinary_regular_root_displacement_preserves_world_direction(){
+  for facing in [1.,-1.]{
+   for dx in [-17.5,0.,23.25]{
+    assert_eq!(regular_local_root_delta(dx,facing)*facing,dx);
+   }
+  }
+ }
+ #[test]fn real_regular_punch_root_follows_prepared_world_pose_on_both_sides(){
+  use crate::assets::{ClipDb,Library};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   let mut a=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
+   for _ in 0..2{advance(&mut a,true,&lib);capture(&mut a,&lib);}
+   a.anim.set(Move::Punch);
+   let w=crate::combat_timing::window(&a,&lib).expect("exact punch clock");
+   a.anim.begin_source(w);
+   let mut moved=false;
+   for _ in 0..8{
+    let before=a.x;
+    let previous=a.motion.native_regular.as_ref().map(|r|r.last_world_root)
+     .unwrap_or_else(||current_world(&a,&lib)[18].x);
+    let c=a.anim.clock.as_mut().unwrap();
+    if c.done(){break}
+    c.advance(true);a.anim.tick=c.tick();
+    advance(&mut a,true,&lib);
+    let r=a.motion.native_regular.as_ref().expect("native punch sample");
+    let dx=r.last_world_root-previous;
+    assert!((a.x-before-dx).abs()<0.01,"facing {facing}, world delta {dx}, applied {}",a.x-before);
+    moved|=dx.abs()>0.001;
+    assert!(a.motion.blend.is_none());
+    capture(&mut a,&lib);
+   }
+   assert!(moved,"punch fixture must exercise actual root displacement");
+  }
+ }
+
  #[test]fn explicit_wall_moves_reach_the_native_physics_buffer(){
   use crate::assets::{ClipDb,Library};
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
