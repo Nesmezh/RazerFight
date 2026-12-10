@@ -21,12 +21,11 @@ jobs:
         run: |
           python patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-effect" --jobs 2
           python -m pip install 'capstone==5.0.3' 'numpy>=2,<2.3' 'UnityPy==1.25.4'
-      - name: Locate the effect delegate bindings and authored stops
+      - name: Resolve the effect delegate targets and inspect named stops
         run: |
           PYTHONPATH=patches python -u - <<'PY'
-          import bisect, json, os, zipfile
-          import xml.etree.ElementTree as ET
-          from pathlib import Path, PurePosixPath
+          import json, os, struct, zipfile
+          from pathlib import Path
 
           import numpy as np
           from audit_original_rendering import Native
@@ -35,89 +34,91 @@ jobs:
           with zipfile.ZipFile(p) as z:
               meta = next(n for n in z.namelist() if n.endswith("/global-metadata.dat"))
               n = Native(z.read("lib/arm64-v8a/libil2cpp.so"), z.read(meta))
-              moves_files = [name for name in z.namelist() if PurePosixPath(name).name.lower() == "moves.xml"]
-              print("RF_EFFECT_MOVES_FILES", json.dumps(moves_files))
-              for name in moves_files:
-                  try:
-                      root = ET.fromstring(z.read(name))
-                  except ET.ParseError as error:
-                      print("RF_EFFECT_XML_UNREADABLE", name, str(error))
+
+          def word(address):
+              return struct.unpack("<Q", n.read(address, 8))[0]
+
+          strings_offset, strings_size = n.sections[2]
+          strings = n.metadata[strings_offset:strings_offset+strings_size]
+          methods_offset, methods_size = n.sections[5]
+          images_offset, images_size = n.sections[20]
+          def string_at(index):
+              assert 0 <= index < len(strings)
+              end = strings.index(b"\0", index)
+              return strings[index:end].decode("utf-8")
+
+          def method_from_token(token):
+              # In v31 the MethodDef token indexes a 36-byte metadata row.
+              assert token >> 29 == 3 and token & 1, hex(token)
+              assert methods_size % 36 == 0 and images_size % 40 == 0
+              index = (token & 0x1fffffff) >> 1
+              assert index < methods_size//36
+              row = methods_offset + 36*index
+              name, owner = struct.unpack_from("<Ii", n.metadata, row)
+              method_token, = struct.unpack_from("<I", n.metadata, row+24)
+              assert method_token >> 24 == 6 and method_token & 0xffffff
+              images = []
+              for i in range(images_size//40):
+                  name_index, _, first, count = struct.unpack_from("<IIiI", n.metadata, images_offset+40*i)
+                  if first <= owner < first+count:
+                      images.append(string_at(name_index))
+              assert len(images) == 1, (index, owner, images)
+              return images[0], string_at(name), (method_token & 0xffffff)-1
+
+          def code_module(name, method_index):
+              needle = name.encode() + b"\0"
+              addresses = set()
+              for off, va, size, flags in n.segments:
+                  if flags & 1:
                       continue
-                  counts = {}
-                  linked = []
-                  for move in root.iter("Move"):
-                      actions = move.find("Actions")
-                      if actions is None:
-                          continue
-                      effects = {e.get("Name") for e in actions.findall("Effect") if e.get("Name")}
-                      item = move.get("Name", "")
-                      for action in actions:
-                          if action.tag not in ("StopFollowEffect", "StopEffect"):
+                  pos = n.elf.find(needle, off, off+size)
+                  while pos != -1:
+                      addresses.add(va+pos-off)
+                      pos = n.elf.find(needle, pos+len(needle), off+size)
+              candidates = set()
+              for off, va, size, flags in n.segments:
+                  if flags & 1:
+                      continue
+                  skip = (-va) % 8
+                  words = np.frombuffer(n.elf, dtype="<u8", offset=off+skip, count=(size-skip)//8)
+                  for i in np.flatnonzero(np.isin(words, list(addresses))):
+                      module = va+skip+int(i)*8
+                      try:
+                          count, pointers = word(module+8), word(module+16)
+                          if not method_index < count < 1000000 or pointers % 8:
                               continue
-                          counts[action.tag] = counts.get(action.tag, 0) + 1
-                          if len(linked) < 40 and (action.get("Name") in effects or item.startswith(("Shop", "RifleShot", "FireBatons", "Glaivebow"))):
-                              linked.append([item, action.tag, action.attrib])
-                  print("RF_EFFECT_XML_STOPS", json.dumps({"counts": counts, "examples": linked}, separators=(",", ":")))
-
-          callbacks = {0x58: (0x339a754, "Effect"), 0x60: (0x33a7a2c, "StopEffect"), 0x68: (0x339cf3c, "StopFollowEffect")}
-          for offset, (pc, label) in callbacks.items():
-              row = n.region(pc, label, 0x1c)
-              assert row["assembly"][0] == f"{pc:#x}: ldr x8, [x21, #{offset:#x}]"
-              assert any(line.endswith(": blr x9") for line in row["assembly"])
-
-          # Event registration often records each managed reference using a
-          # pre-index store or an address passed to the GC write barrier.
-          # Keep only neighborhoods with more than one of the known fields.
-          groups = []
-          for file_offset, va, size, flags in n.segments:
-              if not flags & 1:
-                  continue
-              words = np.frombuffer(n.elf, dtype="<u4", offset=file_offset, count=size//4)
-              write_barrier = set()
-              branch = np.flatnonzero((words & 0x7c000000) == 0x14000000)
-              delta = (words[branch] & 0x03ffffff).astype(np.int64)
-              delta = np.where(delta >= 0x02000000, delta-0x04000000, delta)
-              for at in branch[va + (branch + delta)*4 == 0x1a75310]:
-                  write_barrier.update(range(max(0, int(at)-9), int(at)))
-              hits = {}
-              for offset in callbacks:
-                  unsigned_store = (words & 0xfffffc00) == (0xf9000000 | ((offset//8)<<10))
-                  pre_index_store = (words & 0xfffffc00) == (0xf8000c00 | (offset<<12))
-                  add_to_x0 = (words & 0xfffffc1f) == (0x91000000 | (offset<<10))
-                  for at in np.flatnonzero(unsigned_store | pre_index_store | add_to_x0):
-                      at = int(at)
-                      if not (unsigned_store[at] or pre_index_store[at] or at in write_barrier):
+                          word(pointers+8*(count-1))
+                          address = word(pointers+8*method_index)
+                          n.read(address, 4, True)
+                          candidates.add((module, address))
+                      except ValueError:
                           continue
-                      base = (int(words[at]) >> 5) & 31
-                      if base in (29, 31):
-                          continue
-                      hits[at] = (offset, base, at in write_barrier)
-              offsets = sorted(hits)
-              for at in offsets:
-                  if hits[at][0] != 0x60:
-                      continue
-                  left = bisect.bisect_left(offsets, at-112)
-                  right = bisect.bisect_right(offsets, at+112)
-                  nearby = offsets[left:right]
-                  match = [pos for pos in nearby if hits[pos][1] == hits[at][1]]
-                  fields = {hits[pos][0] for pos in match}
-                  if 0x68 not in fields:
-                      continue
-                  score = (len(fields), sum(hits[pos][2] for pos in match), -abs(va+at*4-0x33a0000))
-                  groups.append((score, va, at, match, hits))
-          print("RF_EFFECT_BINDING_CANDIDATES", len(groups))
-          chosen = []
-          for score, va, at, match, hits in sorted(groups, key=lambda group: group[0], reverse=True):
-              pc = va+at*4
-              if any(abs(pc-prev) < 0x180 for prev in chosen):
+              assert len(candidates) == 1, (name, method_index, candidates)
+              return candidates.pop()
+
+          bindings = [
+              ("Effect", 0x33990b4, 0x58, 0x40d6b30),
+              ("StopEffect", 0x339913c, 0x60, 0x40d6af0),
+              ("StopFollowEffect", 0x33991c4, 0x68, 0x40d6b70),
+          ]
+          for label, store, field, slot in bindings:
+              row = n.region(store, label + " delegate store", 4)
+              assert row["assembly"] == [f"{store:#x}: str x21, [x0, #{field:#x}]!"]
+              pointer = word(slot)
+              token = word(pointer)
+              print("RF_EFFECT_METHOD_SLOT", json.dumps([label, hex(slot), hex(pointer), hex(token)]))
+              image, method_name, index = method_from_token(token)
+              module, address = code_module(image, index)
+              print("RF_EFFECT_BOUND_METHOD", json.dumps([label, image, method_name, index, hex(module), hex(address)]))
+              if label == "Effect":
                   continue
-              chosen.append(pc)
-              start = va+max(0, min(match)-18)*4
-              end = va+(max(match)+22)*4
-              end = min(end, next(va0+size for _, va0, size, flags in n.segments if va0 == va and flags & 1))
-              row = n.region(start, "possible adjacent effect delegate writes", end-start)
-              row["matches"] = [[hex(va+pos*4), hex(hits[pos][0])] for pos in match]
-              print("RF_EFFECT_BINDING", json.dumps(row, separators=(",", ":")))
-              if len(chosen) == 12:
-                  break
+              # Keep branch targets past the first return visible.
+              main = n.region(address, label + " delegate target", 0x260)
+              print("RF_EFFECT_BOUND_RUNTIME", json.dumps(main, separators=(",", ":")))
+              targets = dict.fromkeys(int(row["target"], 16) for row in main["calls"])
+              for target in list(targets)[:12]:
+                  if 0x1a75300 <= target <= 0x1a75a00:
+                      continue
+                  region = n.region(target, label + " direct callee", 0x140)
+                  print("RF_EFFECT_BOUND_CALLEE", json.dumps(region, separators=(",", ":")))
           PY
