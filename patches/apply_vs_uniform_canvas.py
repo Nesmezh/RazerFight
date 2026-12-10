@@ -50,10 +50,16 @@ def source_vs():
             raise SystemExit("Original VS component hash changed")
         fields = struct.unpack_from("<15f", raw, 32)
         rects = {}
+        def tree(o):
+            try: return o.read_typetree()
+            except Exception: return o.read_typetree(check_read=False)
         for o in objects.values():
             if o.type.name != "RectTransform": continue
-            q = o.read_typetree()
+            q = tree(o)
             rects[q["m_GameObject"]["m_PathID"]] = q
+        def rect_data(q):
+            def xy(key): return [q[key]["x"],q[key]["y"]]
+            return {"position":xy("m_LocalPosition"),"size":xy("m_SizeDelta"),"scale":xy("m_LocalScale"),"pivot":xy("m_Pivot"),"rotation":q["m_LocalRotation"]}
         def component_rect(index):
             file_id, path_id = struct.unpack_from("<iq", raw, 92+index*12)
             if file_id != 0: raise SystemExit("Unexpected external VS component")
@@ -61,10 +67,33 @@ def source_vs():
             file_id, go = struct.unpack_from("<iq", component.get_raw_data(), 0)
             if file_id != 0: raise SystemExit("Unexpected external VS GameObject")
             q = rects[go]
-            def xy(key): return [q[key]["x"],q[key]["y"]]
-            return {"position":xy("m_LocalPosition"),"size":xy("m_SizeDelta"),"scale":xy("m_LocalScale"),"pivot":xy("m_Pivot"),"rotation":q["m_LocalRotation"]}
+            result = rect_data(q)
+            result["parent"] = q["m_Father"]
+            # Use named Unity fields only when actually present in the
+            # serialized type tree; never infer offsets from a byte pattern.
+            try: t = tree(component)
+            except Exception: t = {}
+            result["image_fields"] = {k:t[k] for k in ("m_Color","m_Type","m_FillMethod","m_FillAmount","m_FillOrigin") if k in t}
+            return result
         rects_source = [component_rect(i) for i in range(7)]
-        result = {"fields":list(fields),"extra_interval":extra,"rects":rects_source,"animation_seconds":sum(fields[8:]),"sequence_seconds":sum(fields[8:])+extra}
+        parent = rects_source[3]["parent"]
+        if parent != rects_source[4]["parent"] or parent["m_FileID"]!=0:
+            raise SystemExit("Unexpected VS stripe hierarchy")
+        stripe_parent = rect_data(tree(objects[parent["m_PathID"]]))
+        rot = stripe_parent["rotation"]
+        if abs(rot["x"])+abs(rot["y"])>1e-5:
+            raise SystemExit("VS stripe parent is not planar")
+        # Quaternion z is sin(angle/2), not the rotation angle.
+        stripe_parent["angle_unity"] = 2*math.atan2(rot["z"],rot["w"])
+        stripe_parent["angle_ui"] = -stripe_parent["angle_unity"]
+        logo_fields = rects_source[2]["image_fields"]
+        logo_alpha = logo_fields.get("m_Color",{}).get("a")
+        fills=[]
+        for i,r in enumerate(rects_source[3:5]):
+            im=r["image_fields"]
+            exact=im.get("m_Type")==3 and im.get("m_FillMethod")==0 and im.get("m_FillOrigin") in (0,1) and "m_FillAmount" in im
+            fills.append({"source_bound":exact,"origin":int(im["m_FillOrigin"]) if exact else 1-i,"start":float(im["m_FillAmount"]) if exact else 0.})
+        result = {"fields":list(fields),"extra_interval":extra,"rects":rects_source,"stripe_parent":stripe_parent,"stripe_fills":fills,"logo_alpha_source_bound":logo_alpha is not None,"logo_alpha_start":float(logo_alpha) if logo_alpha is not None else 0.,"animation_seconds":sum(fields[8:]),"sequence_seconds":sum(fields[8:])+extra}
         print("RF_VS_BOUND_SOURCE",json.dumps(result))
         return result
 
@@ -93,7 +122,18 @@ constants = "\n".join([
     "const VS_IMAGE_START: [f32;2] = "+rust_pair(rs[2]["scale"])+";",
     "const VS_IMAGE_END: [f32;2] = "+rust_pair(fields[4:6])+";",
     "const VS_ALPHA_END: f32 = "+rust_float(fields[6])+";",
+    "const VS_ALPHA_START: f32 = "+rust_float(source["logo_alpha_start"])+";",
     "const VS_FILL_END: f32 = "+rust_float(fields[7])+";",
+    "const VS_FILL_START: [f32;2] = "+rust_pair([r["start"] for r in source["stripe_fills"]])+";",
+    "const VS_FILL_ORIGIN: [u8;2] = ["+", ".join(str(r["origin"]) for r in source["stripe_fills"])+"];",
+    "const VS_STRIPE_ANGLE: f32 = "+rust_float(source["stripe_parent"]["angle_ui"])+";",
+    "const VS_STRIPE_PARENT_SCALE: [f32;2] = "+rust_pair(source["stripe_parent"]["scale"])+";",
+    "const VS_STRIPE_POS: [[f32;2];2] = ["+", ".join(rust_pair(r["position"]) for r in rs[3:5])+"];",
+    "const VS_STRIPE_SIZE: [[f32;2];2] = ["+", ".join(rust_pair([r["size"][i]*r["scale"][i] for i in range(2)]) for r in rs[3:5])+"];",
+    "const VS_STRIPE_PIVOT: [[f32;2];2] = ["+", ".join(rust_pair(r["pivot"]) for r in rs[3:5])+"];",
+    "const VS_NAME_POS: [[f32;2];2] = ["+", ".join(rust_pair(r["position"]) for r in rs[5:7])+"];",
+    "const VS_NAME_SIZE: [[f32;2];2] = ["+", ".join(rust_pair([r["size"][i]*r["scale"][i] for i in range(2)]) for r in rs[5:7])+"];",
+    "const VS_NAME_PIVOT: [[f32;2];2] = ["+", ".join(rust_pair(r["pivot"]) for r in rs[5:7])+"];",
 ])
 vs_source = r'''//! Original VS assets and imported Unity reference layout (sharedassets0.assets).
 //! All source-sized VS elements share one uniform 2730x1536 canvas scale.
@@ -135,7 +175,7 @@ fn vs_sample(seconds:f32)->VsSample {
     let name_start=stripe_start+VS_FILL_TIME+VS_AFTER_FILL;
     VsSample{avatar:vs_ease(seconds/VS_MOVE),
         logo:vs_ease((seconds-logo_start)/VS_SCALE_TIME),
-        stripe:[vs_ease((seconds-stripe_start)/half)*VS_FILL_END,vs_ease((seconds-stripe_start-half)/half)*VS_FILL_END],
+        stripe:[VS_FILL_START[0]+vs_ease((seconds-stripe_start)/half)*(VS_FILL_END-VS_FILL_START[0]),VS_FILL_START[1]+vs_ease((seconds-stripe_start-half)/half)*(VS_FILL_END-VS_FILL_START[1])],
         names:seconds+0.00001>=name_start}
 }
 fn source_rect(pos:[f32;2],size:[f32;2],pivot:[f32;2],scale:f32,cw:f32,ch:f32)->Node {
@@ -144,6 +184,18 @@ fn source_rect(pos:[f32;2],size:[f32;2],pivot:[f32;2],scale:f32,cw:f32,ch:f32)->
 }
 fn lerp_pair(a:[f32;2],b:[f32;2],t:f32)->[f32;2]{
     [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]
+}
+// Crop in the already-scaled source rectangle, before the parent rotation.
+// This keeps the original fixed edge stationary throughout the fill.
+fn stripe_geometry(i:usize,fill:f32,scale:f32,cw:f32,ch:f32)->(Node,f32){
+    let fill=fill.clamp(0.,1.);
+    let shift=if VS_FILL_ORIGIN[i]==1{1.-fill}else{0.};
+    let size=VS_STRIPE_SIZE[i];
+    let pos=VS_STRIPE_POS[i];
+    let pivot=VS_STRIPE_PIVOT[i];
+    let x=cw*0.5+(pos[0]+size[0]*(shift-pivot[0]))*scale;
+    let y=ch*0.5-(pos[1]+size[1]*(1.-pivot[1]))*scale;
+    (px_rect(x,y,size[0]*scale*fill,size[1]*scale),shift)
 }
 fn name(c: &mut Commands, parent: Entity, index: u8) {
     let mut node = px_rect(0.0, 0.0, 0.0, 0.0);
@@ -161,12 +213,12 @@ pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, 
     c.entity(root).add_child(bg);
     let canvas = c.spawn((px_rect(left, top, cw, ch), VsCanvas)).id();
     c.entity(root).add_child(canvas);
-    let stripes = c.spawn((rect([0.0, 0.0, 1.0, 1.0]), Transform::from_scale(Vec3::splat(1.82)).with_rotation(Quat::from_rotation_z(-0.23344536)), GlobalZIndex(17), bevy::ui::FocusPolicy::Pass)).id();
+    let stripes = c.spawn((rect([0.0, 0.0, 1.0, 1.0]), Transform::from_scale(Vec3::new(VS_STRIPE_PARENT_SCALE[0],VS_STRIPE_PARENT_SCALE[1],1.)).with_rotation(Quat::from_rotation_z(VS_STRIPE_ANGLE)), GlobalZIndex(17), bevy::ui::FocusPolicy::Pass)).id();
     c.entity(canvas).add_child(stripes);
     // Child pivots match Unity: left stripe pivots on its right edge, right stripe on its left.
-    let left_stripe = c.spawn((px_rect(cw * 0.5 - 984.0 * scale * 1.065, ch * 0.5 - 484.0 * scale * 0.5 + 6.0 * scale, 984.0 * scale, 484.0 * scale), ImageNode::new(server.load("original_ui/ui3/Stripe.left.png")), Transform::from_scale(Vec3::splat(1.13)), StripePart(0), bevy::ui::FocusPolicy::Pass)).id();
+    let left_stripe = c.spawn((stripe_geometry(0,VS_FILL_START[0],scale,cw,ch).0, ImageNode::new(server.load("original_ui/ui3/Stripe.left.png")), StripePart(0), bevy::ui::FocusPolicy::Pass)).id();
     c.entity(stripes).add_child(left_stripe);
-    let right_stripe = c.spawn((px_rect(cw * 0.5 + 984.0 * scale * 0.065, ch * 0.5 - 508.0 * scale * 0.5 - 6.0 * scale, 984.0 * scale, 508.0 * scale), ImageNode::new(server.load("original_ui/ui3/Stripe.right.png")), Transform::from_scale(Vec3::splat(1.13)), StripePart(1), bevy::ui::FocusPolicy::Pass)).id();
+    let right_stripe = c.spawn((stripe_geometry(1,VS_FILL_START[1],scale,cw,ch).0, ImageNode::new(server.load("original_ui/ui3/Stripe.right.png")), StripePart(1), bevy::ui::FocusPolicy::Pass)).id();
     c.entity(stripes).add_child(right_stripe);
     let vs = c.spawn((px_rect(965.0 * scale, -70.0 * scale, 730.0 * scale, 1536.0 * scale), ImageNode::new(server.load("original_ui/VSScreen.VS.png")), Part(4), GlobalZIndex(18), bevy::ui::FocusPolicy::Pass)).id();
     c.entity(canvas).add_child(vs);
@@ -202,14 +254,9 @@ pub(crate) fn update(
     for (stripe, mut node, mut img) in &mut stripe_nodes {
         let i=stripe.0 as usize;
         let fill=sample.stripe[i].clamp(0.,1.);
-        let width=984.0*scale;
-        let (x,y,h)=if i==0 {(cw*0.5-width*1.065,ch*0.5-484.0*scale*0.5+6.0*scale,484.0*scale)}
-            else {(cw*0.5+width*0.065,ch*0.5-508.0*scale*0.5-6.0*scale,508.0*scale)};
-        // Reveal from the central edge. Serialized Image fillOrigin still
-        // needs verification; preserve the existing stripe parent layout.
-        let shift=if i==0{1.-fill}else{0.};
-        *node=px_rect(x+width*shift,y,width*fill,h);
-        img.color=if fill>0.{Color::WHITE}else{Color::NONE};
+        let (geometry,shift)=stripe_geometry(i,fill,scale,cw,ch);
+        *node=geometry;
+        img.color=if fill>0. && images.get(&img.image).is_some(){Color::WHITE}else{Color::NONE};
         img.rect=images.get(&img.image).map(|image|{
             let size=image.size().as_vec2();
             Rect::new(size.x*shift,0.,size.x*(shift+fill),size.y)
@@ -246,15 +293,15 @@ pub(crate) fn update(
                     VS_AVATAR_SIZE[i],VS_AVATAR_PIVOT[i],scale,cw,ch);
             }
             2 | 3 => {
-                let is_left = part.0 == 2;
-                let center_x = (1365.0 + if is_left { -650.0 } else { 650.0 }) * scale;
-                let center_y = (768.0 + if is_left { -300.0 } else { 300.0 }) * scale;
-                *node = px_rect(center_x - 375.0 * scale, center_y - 175.0 * scale, 750.0 * scale, 350.0 * scale);
+                let i=(part.0-2) as usize;
+                *node=source_rect(VS_NAME_POS[i],VS_NAME_SIZE[i],VS_NAME_PIVOT[i],scale,cw,ch);
+                node.align_items=AlignItems::Center;
+                node.justify_content=JustifyContent::Center;
             }
             4 => {
                 let z=lerp_pair(VS_IMAGE_START,VS_IMAGE_END,sample.logo);
                 *node=source_rect(VS_IMAGE_POS,[VS_IMAGE_SIZE[0]*z[0],VS_IMAGE_SIZE[1]*z[1]],VS_IMAGE_PIVOT,scale,cw,ch);
-                if let Some(mut img)=img{img.color=Color::srgba(1.,1.,1.,sample.logo*VS_ALPHA_END);}
+                if let Some(mut img)=img{img.color=Color::srgba(1.,1.,1.,VS_ALPHA_START+sample.logo*(VS_ALPHA_END-VS_ALPHA_START));}
             }
             _ => {}
         }
@@ -263,7 +310,7 @@ pub(crate) fn update(
         let value = if name.0 == 0 { &left_name } else { &right_name };
         if text.0 != *value { **text = value.clone(); }
         let len = value.chars().count();
-        let size = (wh * 80.0 / REF_H).min(wh * 0.52 / len.max(1) as f32).max(12.0);
+        let size = (scale * 80.0).min(ch * 0.52 / len.max(1) as f32).max(12.0);
         if (font.font_size - size).abs() > 0.1 { font.font_size = size; }
     }
 }
@@ -282,12 +329,28 @@ mod tests {
         let stripe=logo+VS_SCALE_TIME+VS_AFTER_SCALE;
         let middle=vs_sample(stripe+VS_FILL_TIME*0.5);
         assert!((middle.stripe[0]-VS_FILL_END).abs()<1e-5);
-        assert!(middle.stripe[1]<1e-5);
+        assert!((middle.stripe[1]-VS_FILL_START[1]).abs()<1e-5);
         let names=stripe+VS_FILL_TIME+VS_AFTER_FILL;
         assert!(!vs_sample(names-1./60.).names);
         assert!(vs_sample(names).names);
         let end=names+VS_NAME_HOLD+VS_EXTRA;
         assert!((VS_TICKS as f32/60.-end).abs()<1./60.+1e-5);
+    }
+    #[test]
+    fn stripe_crop_preserves_source_edge(){
+        fn px(v:Val)->f32{if let Val::Px(x)=v{x}else{panic!("expected px")}}
+        for i in 0..2{
+            let (full,_)=stripe_geometry(i,1.,1.,REF_W,REF_H);
+            let (part,shift)=stripe_geometry(i,0.25,1.,REF_W,REF_H);
+            assert!((px(part.width)-px(full.width)*0.25).abs()<0.001);
+            if VS_FILL_ORIGIN[i]==1{
+                assert!((px(part.left)+px(part.width)-px(full.left)-px(full.width)).abs()<0.001);
+                assert!((shift-0.75).abs()<0.001);
+            }else{
+                assert!((px(part.left)-px(full.left)).abs()<0.001);
+                assert_eq!(shift,0.);
+            }
+        }
     }
     #[test]
     fn vs_update_system_initializes_without_query_conflicts() {
@@ -304,11 +367,13 @@ p.write_text(vs_source, encoding="utf-8")
 report_path = root / "analysis/shop_vs_reference_report.json"
 report = json.loads(report_path.read_text(encoding="utf-8"))
 report.setdefault("changes", []).append("VS layout: source 2730x1536 canvas uses a uniform fit scale, preserving original VS and stripe proportions on ultrawide screens; the background remains full-screen.")
-report.setdefault("changes", []).append("VS stripe pivots are preserved: left anchored on its right edge, right anchored on its left edge; Unity scales and rotation remain unchanged.")
+report.setdefault("changes", []).append("VS stripe rectangles and parent scale come from the original component references. Quaternion rotation is converted to the full planar UI angle; cropping preserves the source edge.")
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
-report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing, initial Image alpha/fill origin and PvP-specific callback binding remain to be verified.")
+report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
+if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
+    report["limitations"].append("Stripped Image type trees: initial alpha and/or horizontal fill origin still use the explicitly reported compatibility values.")
 report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 assert "VsCanvas" in vs_source and "canvas_geometry" in vs_source and "GlobalZIndex(20)" in vs_source
