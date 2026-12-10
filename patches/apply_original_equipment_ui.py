@@ -1374,7 +1374,7 @@ def import_shop_entries():
         if expected is None or condition.attrib or len(condition)!=1:return False
         item=condition[0]
         return item.tag=="Item" and not list(item) and item.attrib==expected
-    def child_visuals(m,base_frame,stop_frame,subtype=None,weapon_name=None):
+    def child_visuals(m,base_frame,stop_frame,subtype=None,weapon_name=None,stage_bounds=None):
         out=[]
         expected=({"Type":"Weapon","SubType":subtype} if subtype is not None else
                   {"Type":"Weapon","Name":weapon_name} if weapon_name is not None else None)
@@ -1385,7 +1385,14 @@ def import_shop_entries():
             if seq not in atlas or p is None:continue
             if p.get("Player")!="Me" or p.get("Object")!="Nodes" or p.get("Part") not in missile_nodes:continue
             event=e.get("Event","")
-            if event in ("AnimationStart","AnimationEnd"):birth=base_frame
+            if stage_bounds is not None:
+                stage_start,stage_end,source_first=stage_bounds
+                if event=="AnimationStart":birth=stage_start
+                elif event=="AnimationEnd" and stage_end is not None:birth=stage_end
+                elif not event and e.get("Frame","").isdigit():birth=stage_start+int(e.get("Frame"))-source_first
+                else:continue
+                if birth<stage_start or (stage_end is not None and birth>stage_end):continue
+            elif event in ("AnimationStart","AnimationEnd"):birth=base_frame
             elif not event and e.get("Frame","").isdigit():birth=base_frame+int(e.get("Frame"))-1
             else:continue
             if not 0<=birth<stop_frame:continue
@@ -1400,9 +1407,17 @@ def import_shop_entries():
             if e.get("Name"):
                 for action in m.findall("./Actions/StopEffect"):
                     if action.get("Name")!=e.get("Name") or not effect_item_condition(action,expected):continue
-                    if action.get("Event") or not action.get("Frame","").isdigit():continue
-                    frame=base_frame+int(action.get("Frame"))-1
-                    if birth<=frame<stop_frame:stops.append(frame)
+                    event=action.get("Event","")
+                    if stage_bounds is not None:
+                        if event=="AnimationStart":frame=stage_start
+                        elif event=="AnimationEnd" and stage_end is not None:frame=stage_end
+                        elif not event and action.get("Frame","").isdigit():frame=stage_start+int(action.get("Frame"))-source_first
+                        else:continue
+                        if frame<stage_start or (stage_end is not None and frame>stage_end):continue
+                    else:
+                        if event or not action.get("Frame","").isdigit():continue
+                        frame=base_frame+int(action.get("Frame"))-1
+                    if birth<=frame<=stop_frame:stops.append(frame)
             out.append({"sequence":seq,"birth":birth,"stop":min(stops,default=None),"root":missile_nodes[p.get("Part")],"shift":shift,"scale":scale,"rate":rate,
                         "looped":e.get("Looped","0")=="1","follow":p.get("Follow","0")=="1","background":e.get("OnBackground","0")=="1"})
         return out
@@ -1942,7 +1957,11 @@ def import_shop_entries():
                 if flight is None:
                     rejected.append([family,"RifleShot middle transition not verified"]);continue
                 stage_meta,middle=flight
-                visual=child_visuals(m,stage_meta["flight_start"],len(points))+child_visuals(middle,stage_meta["flight_start"],len(points))
+                # Start has a finite authored window; Middle is a repeating
+                # flight stage, so do not invent its terminal AnimationEnd.
+                boundary=stage_meta["flight_start"]
+                visual=child_visuals(m,0,len(points),stage_bounds=(0,boundary,start))
+                visual+=child_visuals(middle,boundary,len(points),stage_bounds=(boundary,None,stage_meta["first"]))
                 if not visual:
                     rejected.append([family,"RifleShot atlas effects unavailable"]);continue
                 for cue in m.findall("./Actions/Sound"):
