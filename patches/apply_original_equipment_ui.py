@@ -4524,7 +4524,7 @@ preview_source+=r'''
 }
 '''
 # Child-model playback in the same preview mesh, with no Fight actors.
-preview_source=replace(preview_source,'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>}', 'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>,children:Vec<ShopChild>,shakes:Vec<ShopShake>}')
+preview_source=replace(preview_source,'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>,#[serde(default)]named_effect_stops:Vec<ShopEffectStop>}', 'sounds:Vec<ShopCue>,effects:Vec<ShopEffect>,#[serde(default)]named_effect_stops:Vec<ShopEffectStop>,children:Vec<ShopChild>,shakes:Vec<ShopShake>}')
 preview_source=replace(preview_source,'fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){',r'''
 #[derive(Deserialize)]struct ShopChild{model:String,birth:usize,points:Vec<Vec<[f32;2]>>,flight_start:Option<usize>,visuals:Vec<ShopChildVisual>,#[serde(default)]collision_only:bool,#[serde(default)]sample_mid_frames:Option<u32>,#[serde(default)]wind_flight:Option<ShopWindFlight>}
 // Source XYZ samples for the experimental preview. Native field seeding
