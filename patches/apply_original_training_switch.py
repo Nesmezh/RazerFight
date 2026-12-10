@@ -4377,6 +4377,37 @@ pub(crate) struct Regular{
   let extra=self.itu.as_ref().expect("extended Regular entry");
   assert_eq!(extra.frames[0],x);
   assert_eq!(extra.frames[1],y);
+  // Compare the first two generated native buffers (all 75 XYZ
+  // trajectories) with the independent APK recurrence. At a join,
+  // position and analytic velocity agree; the original second
+  // derivative may differ and must not be artificially clamped.
+  let n=self.interval;
+  for i in 0..75{
+   let frame=|j:usize|if i<N{self.frames[j][i]}else{extra.frames[j][i-N]};
+   let mut observed=if i<N{current[i]}else{c[i-N]};
+   let mut velocity=None;
+   for block in 0..2{
+    let (a,b,c)=(frame(block),frame(block+1),frame(block+2));
+    let samples=crate::original_animation_playback::quadratic_samples(a.to_array(),b.to_array(),c.to_array(),n).unwrap();
+    let left=(b-a)/n as f32;
+    let right=(c-b)/n as f32;
+    if let Some(old)=velocity{assert_eq!(old,left);}
+    velocity=Some(right);
+    let mut previous_delta=None;
+    for (k,expected) in samples.into_iter().enumerate(){
+     let age=block as u32*n+k as u32+1;
+     let actual=if i<N{self.sample(age).unwrap().0[i]}else{self.sample_itu(age).unwrap()[i-N]};
+     let expected=Vec3::from_array(expected);
+     assert!(actual.distance(expected)<0.002,"native sample node {i} age {age}");
+     let delta=actual-observed;
+     if let Some(last)=previous_delta{
+      let acceleration=(c-2.*b+a)/(n*n) as f32;
+      assert!((delta-last-acceleration).length()<0.004,"native acceleration node {i} age {age}");
+     }
+     previous_delta=Some(delta);observed=actual;
+    }
+   }
+  }
  }
  pub(crate) fn with_clock(mut self,clock:crate::combat_timing::Clock)->Option<Self>{''')
  return s+r'''
@@ -4473,25 +4504,22 @@ def itu_regular_physics(s):
  }''')
  s=rep(s,"state.ragdoll.is_some()||state.blend.is_some()||state.native_regular.is_some()||\n state.native_sample_root.is_some()||state.kinematic.is_none()||", "state.ragdoll.is_some()||state.kinematic.is_none()||")
  s=rep(s,' !state.clip.starts_with("laido_katana_"){return None}\n let clip=&state.clip;',r''' !state.clip.starts_with("laido_katana_"){return None}
+ // A captured body and weapon pose is the authoritative consumed
+ // endpoint. A planned/new Regular cursor cannot replace that endpoint.
+ if !state.advanced_since_capture{
+  if let (Some(extra),Some(body))=(state.itu_last,state.last_world){
+   return corrected_itu_nodes(extra,body[18],pose[18])
+  }
+ }
  if let Some(r)=&state.native_regular{
   let extra=r.sample_itu(r.age)?;
   let (body,_)=r.sample(r.age)?;
-  let correction=pose[18]-body[18];
-  let result=extra.map(|v|v+correction);
-  return result.iter().all(|v|v.is_finite()).then_some(result);
+  return corrected_itu_nodes(extra,body[18],pose[18])
  }
  if state.advanced_since_capture{
   if let Some((extra,pivot))=state.itu_uncaptured_seed{
-   let result=extra.map(|v|v+pose[18]-pivot);
-   return result.iter().all(|v|v.is_finite()).then_some(result)
+   return corrected_itu_nodes(extra,pivot,pose[18])
   }
- }else if let (Some(extra),Some(body))=(state.itu_last,state.last_world){
-  // The body and eight extra nodes were captured together. A new
-  // logical action may already have retired the Regular buffer, but
-  // the consumed physical pose has not advanced. Never resample its
-  // old clip linearly (or drop the extended geometry altogether).
-  let result=extra.map(|v|v+pose[18]-body[18]);
-  return result.iter().all(|v|v.is_finite()).then_some(result)
  }
  // Authored local coordinates require the consumed facing. Native
  // and captured samples above are already world coordinates and
@@ -4502,6 +4530,14 @@ def itu_regular_physics(s):
 /// If entering from a 67-node move, evaluate the exact original model's
 /// macro anchors. Otherwise preserve the physical extended capture.
 /// Both sources use the actual standard-rig positions, not raw idle poses.
+fn corrected_itu_nodes(nodes:[Vec3;8],old_pivot:Vec3,new_pivot:Vec3)->Option<[Vec3;8]>{
+ // Compute the shared world correction first, exactly as for the
+ // standard rig. (node + new_pivot) - old_pivot rounds differently
+ // and can inject a false displacement even with an unchanged root.
+ let delta=new_pivot-old_pivot;
+ let result=nodes.map(|p|p+delta);
+ result.iter().all(|p|p.is_finite()).then_some(result)
+}
 fn itu_macro_nodes(pose:&crate::transition::Pose)->Option<[Vec3;8]>{
  use std::sync::OnceLock;
  static W:OnceLock<[[(usize,f32);4];8]>=OnceLock::new();
@@ -4553,12 +4589,11 @@ fn itu_entry_history(a:&Actor,current:&crate::transition::Pose,previous:&crate::
   if let Some(extra)=sampled{extra}
   else if let Some((extra,pivot))=m.native_regular.as_ref().and_then(|r|Some((r.sample_itu(r.age)?,r.sample(r.age)?.0[18])))
    .or(m.itu_uncaptured_seed){
-   extra.map(|p|p+current[18]-pivot)
+   corrected_itu_nodes(extra,pivot,current[18])?
   }else{itu_macro_nodes(current)?}
  }else if let (Some(extra),Some(body))=(m.itu_last,m.last_world){
   // Current world may include post-capture root/arena corrections.
-  let correction=current[18]-body[18];
-  extra.map(|p|p+correction)
+  corrected_itu_nodes(extra,body[18],current[18])?
  }else{itu_macro_nodes(current)?};
  let p=if m.advanced_since_capture{m.itu_last}else{m.itu_previous};
  let previous=match p{Some(nodes)=>nodes,None=>itu_macro_nodes(previous)?};
@@ -4581,6 +4616,17 @@ pub(crate) fn assert_itu_selected_chain_history(old:&Actor,next:&Actor,lib:&Libr
 }
 #[cfg(test)]mod itu_native_capture_tests{
  use super::*;
+ #[test]fn itu_world_correction_preserves_zero_displacement_and_relative_velocity(){
+  // Non-binary fractional nodes plus a large pivot expose cancellation
+  // from the old add-then-subtract expression without changing units.
+  let nodes=std::array::from_fn(|i|Vec3::new(i as f32+0.125,-0.375,0.0625));
+  let pivot=Vec3::splat(1_048_576.);
+  assert_eq!(corrected_itu_nodes(nodes,pivot,pivot),Some(nodes));
+  let delta=Vec3::new(0.5,-0.25,0.125);
+  let translated=corrected_itu_nodes(nodes,pivot,pivot+delta).unwrap();
+  for i in 0..8{assert_eq!(translated[i]-nodes[i],delta);}
+  assert!(corrected_itu_nodes(nodes,pivot,Vec3::splat(f32::NAN)).is_none());
+ }
  #[test]fn itu_uncaptured_entry_uses_last_extended_pose_as_previous(){
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   let body:crate::transition::Pose=std::array::from_fn(|i|Vec3::new(i as f32,2.,3.));
