@@ -8478,7 +8478,9 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  let double_ready=a.anim.action.free()&&!physics::source_live_local_animation(a)
   .is_some_and(|s|s.uninterrupt||s.semi_uninterrupt||s.tags.contains(&"Physical"));
  c.resume_deferred_double(double_ready,cancel_double,a.facing as i32);
- let round_is_fight=if c.native_vertical_double_ready.is_some()&&round_is_fight.is_none(){Some(true)}else{round_is_fight};
+ // Only the opponent-free Home adapter can infer a fight context from
+ // a vertical double. An actual opponent requires the caller's verified round.
+ let round_is_fight=if b.is_none()&&c.native_vertical_double_ready.is_some()&&round_is_fight.is_none(){Some(true)}else{round_is_fight};
  let settling_upper=c.settle_upper_touch();
  c.resolve_fixed_tick_stick_gesture(a.facing,a.armor_id=="BODY_GATEKEEPER");
  // Preserve each event's candidate set separately, including unresolved
