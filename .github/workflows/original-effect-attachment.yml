@@ -21,7 +21,7 @@ jobs:
         run: |
           python patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-effect" --jobs 2
           python -m pip install 'capstone==5.0.3' 'numpy>=2,<2.3' 'UnityPy==1.25.4'
-      - name: Extract verified StopEffect and StopFollowEffect constructors and neighboring runtime
+      - name: Trace named effect stop and follow callbacks
         run: |
           PYTHONPATH=patches python -u - <<'PY'
           import json, os, zipfile
@@ -37,16 +37,29 @@ jobs:
           assert {"StopEffect","StopFollowEffect","Effect"} <= {r["literal"] for r in dispatch["literals"]}
           expected={("0x333a05c","0x32b3484"),("0x3339f5c","0x2faeaa4"),("0x333a0dc","0x31d6cbc")}
           assert expected <= {(r["pc"],r["target"]) for r in dispatch["calls"]}
-          windows=[
-              (0x32b3484,0x600,"StopEffect constructor and adjacent methods"),
-              (0x32b3200,0x284,"preceding StopEffect methods"),
-              (0x2faeaa4,0x400,"StopFollowEffect constructor and adjacent methods"),
-              (0x2fae800,0x2a4,"preceding StopFollowEffect methods"),
-              (0x31d65c0,0x900,"Effect parser and runtime neighborhood"),
+          callbacks = [
+              ("StopEffect", 0x32b347c, 0x32b34bc, 0x33a79fc),
+              ("StopFollowEffect", 0x2fae9d0, 0x2faea84, 0x339cf14),
+              ("Effect", None, 0x31d6d64, 0x339a72c),
           ]
-          for address,size,label in windows:
-              print("RF_EFFECT_EXECUTOR",json.dumps(n.region(address,label,size),separators=(",",":")))
-          print("RF_EFFECT_CTOR_CALLERS",json.dumps(n.callers({0x32b3484,0x2faeaa4,0x31d6cbc})))
-          # No inferred particle drain duration: constructor evidence is not
-          # proof of the actual lifetime behavior.
+          for name, getter, stub, runtime in callbacks:
+              dispatch_stub = n.region(stub, name + " callback", 0x18)
+              assert f"{stub+0x14:#x}: b #{runtime:#x}" in dispatch_stub["assembly"]
+              if getter is not None:
+                  accessor = n.region(getter, name + " Name accessor", 8)
+                  assert f"{getter:#x}: ldr x0, [x0, #0x48]" in accessor["assembly"]
+              print("RF_EFFECT_CALLBACK", json.dumps(dispatch_stub, separators=(",", ":")))
+              raw = n.read(runtime, 0x700, True)
+              instructions = list(n.cs.disasm(raw, runtime))
+              end = next((row.address+row.size for row in instructions if row.mnemonic == "ret"), runtime+0x700)
+              main = n.region(runtime, name + " first return path", end-runtime)
+              print("RF_EFFECT_RUNTIME", json.dumps(main, separators=(",", ":")))
+              for target in dict.fromkeys(int(row["target"], 16) for row in main["calls"]):
+                  if 0x1a75300 <= target <= 0x1a75a00:
+                      continue
+                  try:
+                      region = n.region(target, name + " direct callee", 0x100)
+                  except ValueError:
+                      continue
+                  print("RF_EFFECT_CALLEE", json.dumps(region, separators=(",", ":")))
           PY
