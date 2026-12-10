@@ -178,7 +178,7 @@ edit("src/menu_preview.rs",[
     ('if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
     ('  if fit.actor.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&frame.points.len()==75&&from.points.len()==67{','  let aligned=shop_pose_in_fit(from,old_fit,&display_fit);\n  let from=&aligned;\n  if fit.actor.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&frame.points.len()==75&&from.points.len()==67{'),
     ('  display_fit=blend_shop_fit(old_fit,&fit.fit,a);','  // The old pose is already in the current fitting coordinates.\n  if fit.selection.screen==Screen::Shop&&a>0.{shop_transition_floor_guard(&fit.actor,&mut frame,&display_fit);}'),
-    ('let display_fit=fit.fit.clone();\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','let mut display_fit=fit.fit.clone();\n if fit.selection.screen==Screen::Shop{\n  let track=if is_try{fit.attack.and_then(|name|lib.db.clips.get(name).map(|clip|(name,clip,shop_trial_window(fit,clip),elapsed+pose_offset)))}else if let (Some(t),Some((name,w)))=(preview.intro_elapsed,fit.intro){lib.db.clips.get(name).map(|clip|(name,clip,w,t))}else{None};\n  if let Some((name,clip,w,t))=track{shop_scene_pose(&fit.actor,&frame,&mut display_fit,name,clip,w,t,&mut preview.shop_scene_floor);}else{shop_ground_idle(&fit.actor,&mut frame,&display_fit);}\n  display_fit.translation.x+=preview.shop_root_anchor;\n }\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
+    ('let display_fit=fit.fit.clone();\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','let mut display_fit=fit.fit.clone();\n if fit.selection.screen==Screen::Shop{\n  let track=if is_try{fit.attack.and_then(|name|lib.db.clips.get(name).map(|clip|(name,clip,shop_trial_window(fit,clip),elapsed+pose_offset)))}else if let (Some(t),Some((name,w)))=(preview.intro_elapsed,fit.intro){lib.db.clips.get(name).map(|clip|(name,clip,w,t))}else{None};\n  if let Some((name,clip,w,t))=track{shop_scene_pose(&fit.actor,&frame,&mut display_fit,name,clip,w,t,hold_weapon,&mut preview.shop_scene_floor);}else{shop_ground_idle(&fit.actor,&mut frame,&display_fit);}\n  display_fit.translation.x+=preview.shop_root_anchor;\n }\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
     (
         'let preview_shake=authored.map(|(spec,clip,_,t)|shop_preview_shake(spec,t,clip.fps,display_fit.scale.x)).unwrap_or(Vec2::ZERO);',
         'let preview_shake=Vec2::ZERO; // Shop does not shake the fighter or detached effects.'
@@ -218,7 +218,7 @@ fn shop_pose_in_fit(from:&Frame,old:&Transform,new:&Transform)->Frame{
 // Source clips were imported relative to NPivot in X, so reapply the
 // authored pivot displacement rather than pinning the fighter to the origin.
 use crate::original_dojo::SHOP_GROUND_TARGET_Y;
-struct ShopSceneFloor{clip:String,first:usize,end:usize,origin:f32,sole_offset:f32,contact_track:Vec<Vec2>,duration:f32}
+struct ShopSceneFloor{clip:String,first:usize,end:usize,origin:f32,sole_offset:f32,contact_track:Vec<Vec2>,duration:f32,terminal_ground:bool}
 fn shop_source_roots()->&'static std::collections::BTreeMap<String,Vec<f32>>{
  static ROOTS:std::sync::OnceLock<std::collections::BTreeMap<String,Vec<f32>>>=std::sync::OnceLock::new();
  ROOTS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_root_tracks.json")).expect("original shop pivot tracks"))
@@ -396,15 +396,38 @@ impl ShopFloorHistory{
   Vec3::new(p[0]+self.world_root(),p[1]-origin+self.correction.y,0.)
  }
 }
-fn shop_floor_track(actor:&Actor,name:&str,clip:&Clip,w:FrameWindow,roots:&[f32],origin:f32,sole_offset:f32)->Vec<Vec2>{
+// Held weapon poses must stand on the same visible floor as idle.
+// Use a short presentation-only approach over the final six 60 Hz
+// ticks, without altering the source points or the earlier jump arc.
+// This settling interval is a port-side choice, not a decoded curve.
+fn shop_terminal_weight(seconds:f32,duration:f32,enabled:bool)->f32{
+ if !enabled||!seconds.is_finite()||!duration.is_finite(){return 0.;}
+ if duration<=0.||seconds>=duration{return 1.;}
+ let span=duration.min(6./60.);
+ let x=((seconds-(duration-span))/span).clamp(0.,1.);
+ x*x*(3.-2.*x)
+}
+fn shop_terminal_lift(base:f32,mesh_min:f32,weight:f32)->f32{
+ if weight>=1.{return mesh_min;}
+ (base+(mesh_min-base)*weight).max(mesh_min)
+}
+fn shop_display_floor_lift(actor:&Actor,frame:&Frame,origin:f32,sole_offset:f32,base:f32,weight:f32)->f32{
+ if weight<=0.{return base;}
+ let Some(low)=shop_body_low(actor,frame)else{return base;};
+ // Signed offset: unlike the collision-only lift, this may lower
+ // a hovering final pose. No mesh vertex is edited.
+ shop_terminal_lift(base,origin+sole_offset-low,weight)
+}
+fn shop_floor_track(actor:&Actor,name:&str,clip:&Clip,w:FrameWindow,roots:&[f32],origin:f32,sole_offset:f32,terminal_ground:bool)->Vec<Vec2>{
  // Precompute once at the original 60 Hz. The presentation only
  // interpolates this track; rendering frequency cannot change friction.
  let last=(w.end-w.first-1) as f32;
- let ticks=(last/clip.fps*60.).ceil() as usize;
+ let duration=last/clip.fps;
+ let ticks=(duration*60.).ceil() as usize;
  let mut corrections=Vec::with_capacity(ticks+1);
  let mut previous=sample_window(clip,0.,w,false);
  let mut history=ShopFloorHistory{authored_root:0.,correction:Vec2::new(0.,shop_floor_lift(actor,&previous,origin,sole_offset))};
- corrections.push(history.correction);
+ corrections.push(Vec2::new(history.correction.x,shop_display_floor_lift(actor,&previous,origin,sole_offset,history.correction.y,shop_terminal_weight(0.,duration,terminal_ground))));
  let friction=shop_floor_source().params.friction;
  let feet:Vec<_>=shop_foot_nodes().collect();
  for tick in 1..=ticks{
@@ -452,7 +475,9 @@ fn shop_floor_track(actor:&Actor,name:&str,clip:&Clip,w:FrameWindow,roots:&[f32]
   let com=shop_com_x(&frame).map(|x|x+root+offset);
   let next=Vec2::new(offset+shop_support_correction(support,com),shop_floor_lift(actor,&frame,origin,sole_offset));
   history=ShopFloorHistory{authored_root:root,correction:next};
-  corrections.push(history.correction);
+  // Keep the native contact history separate from the presentation
+  // settling offset; a visual sole calibration is not a new collision.
+  corrections.push(Vec2::new(next.x,shop_display_floor_lift(actor,&frame,origin,sole_offset,next.y,shop_terminal_weight(seconds,duration,terminal_ground))));
   previous=frame;
  }
  corrections
@@ -489,7 +514,7 @@ fn shop_effect_scene_fit(c:&ShopSceneFloor,root:f32,name:&str,w:FrameWindow,fps:
  if c.clip!=name{return None;}
  shop_event_fit(c,root,shop_source_roots().get(name)?,w,fps,event,fit)
 }
-fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&Clip,w:FrameWindow,seconds:f32,cache:&mut Option<ShopSceneFloor>){
+fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&Clip,w:FrameWindow,seconds:f32,terminal_ground:bool,cache:&mut Option<ShopSceneFloor>){
  if !w.valid(clip)||!clip.fps.is_finite()||clip.fps<=0.||!fit.scale.is_finite()||fit.scale.y<=0.{return;}
  let last=(w.end-w.first-1) as f32;
  let t=(seconds.max(0.)*clip.fps).clamp(0.,last);
@@ -499,14 +524,14 @@ fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&
  // A fixed source-space floor for the whole clip. Use the lower
  // endpoint contact as origin, and the corresponding sole mesh offset
  // once, rather than interpolating a moving floor through the clip.
- if cache.as_ref().is_none_or(|c|c.clip!=name||c.first!=w.first||c.end!=w.end){
+ if cache.as_ref().is_none_or(|c|c.clip!=name||c.first!=w.first||c.end!=w.end||c.terminal_ground!=terminal_ground){
   let a=&clip.frames[w.first];let b=&clip.frames[w.end-1];
   *cache=shop_physical_support(a).zip(shop_physical_support(b)).and_then(|(ay,by)|{
    let (origin,pose)=if ay<=by{(ay,a)}else{(by,b)};
    let sole_offset=shop_body_low(actor,pose)?-origin;
    let roots=shop_source_roots().get(name).map(Vec::as_slice).unwrap_or(&[]);
-   let contact_track=shop_floor_track(actor,name,clip,w,roots,origin,sole_offset);
-   Some(ShopSceneFloor{clip:name.to_owned(),first:w.first,end:w.end,origin,sole_offset,contact_track,duration:last/clip.fps})
+   let contact_track=shop_floor_track(actor,name,clip,w,roots,origin,sole_offset,terminal_ground);
+   Some(ShopSceneFloor{clip:name.to_owned(),first:w.first,end:w.end,origin,sole_offset,contact_track,duration:last/clip.fps,terminal_ground})
   });
  }
  if let Some(c)=cache.as_ref(){
@@ -514,7 +539,12 @@ fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&
   let correction=shop_floor_at(&c.contact_track,seconds,c.duration);
   // Interpolation is presentation-only. The continuous guard prevents
   // a sampled mesh crossing the floor between two physics ticks.
-  let lift=correction.y.max(shop_floor_lift(actor,frame,c.origin,c.sole_offset));
+  let weight=shop_terminal_weight(seconds,c.duration,c.terminal_ground);
+  let base=shop_floor_lift(actor,frame,c.origin,c.sole_offset);
+  let guarded=shop_display_floor_lift(actor,frame,c.origin,c.sole_offset,base,weight);
+  // At the held endpoint use the actual terminal mesh height, not
+  // an interpolated collision offset from an earlier pose.
+  let lift=if weight>=1.{guarded}else{correction.y.max(guarded)};
   fit.translation.y=SHOP_GROUND_TARGET_Y+(-plane+lift)*fit.scale.y;
   fit.translation.x+=correction.x*fit.scale.x;
  }
@@ -599,10 +629,30 @@ fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
   assert_eq!(shop_root_delta(&roots,w,0.5),Some(20.));
   assert_eq!(shop_root_delta(&roots,w,100.),Some(-20.));
  }
+ #[test]fn terminal_grounding_is_signed_continuous_and_preserves_earlier_airborne_motion(){
+  assert_eq!(shop_terminal_weight(0.5,1.,true),0.);
+  assert_eq!(shop_terminal_weight(1.,1.,false),0.);
+  assert_eq!(shop_terminal_weight(1.,1.,true),1.);
+  assert_eq!(shop_terminal_weight(0.,0.,true),1.);
+  for hz in [30.,60.,120.]{
+   let mut previous=0.;
+   for i in 0..=hz as usize{
+    let weight=shop_terminal_weight(i as f32/hz,1.,true);
+    assert!(weight>=previous&&weight<=1.);
+    previous=weight;
+   }
+   assert_eq!(previous,1.);
+  }
+  assert_eq!(shop_terminal_lift(0.,-8.,0.),0.);
+  assert_eq!(shop_terminal_lift(0.,-8.,0.5),-4.);
+  assert_eq!(shop_terminal_lift(0.,-8.,1.),-8.);
+  assert_eq!(shop_terminal_lift(3.,1.,1.),1.);
+  assert_eq!(shop_terminal_lift(4.,4.,0.5),4.);
+ }
  #[test]fn detached_effect_uses_event_projection_not_current_fighter_translation(){
   let w=FrameWindow{first:0,end:3};
   let c=ShopSceneFloor{clip:"test".into(),first:0,end:3,origin:10.,sole_offset:-2.,
-   contact_track:vec![Vec2::ZERO,Vec2::new(-2.,3.),Vec2::new(-4.,0.)],duration:2./60.};
+   contact_track:vec![Vec2::ZERO,Vec2::new(-2.,3.),Vec2::new(-4.,0.)],duration:2./60.,terminal_ground:false};
   let roots=[100.,120.,160.];
   let current=Transform::from_xyz(90.,-200.,0.).with_scale(Vec3::splat(2.));
   let a=shop_event_fit(&c,5.,&roots,w,60.,1,&current).unwrap();
@@ -701,7 +751,7 @@ pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetSer
 edit("src/menu.rs",[
     ('crate::original_dojo::shop_background(&mut cmd,background,&server);','crate::original_dojo::shop_background_fixed(&mut cmd,background,&server);'),
 ])
-print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary and penetration-dependent foot friction at 60 Hz, mass-weighted foot contacts and source COM support projection, 3D differential contact response using all 193 ordered source links, inactive macro endpoints and COM/macro post-pass, landing contact, previous resolved root and vertical lift history, interpolated 60 Hz contact track, continuous nonpenetration, authored airborne motion, screen-space transition continuity, replay/idle NPivot handoff retained across fitting changes, event-time projection for detached effects, blended floor guard, terminal entry blend completion, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh or recovered shop-specific muscle activation; contact-only standard rig adapter"}))
+print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary and penetration-dependent foot friction at 60 Hz, mass-weighted foot contacts and source COM support projection, 3D differential contact response using all 193 ordered source links, inactive macro endpoints and COM/macro post-pass, landing contact, previous resolved root and vertical lift history, interpolated 60 Hz contact track, continuous nonpenetration, signed terminal sole alignment over six physics ticks for held weapons, authored airborne motion before terminal settling, screen-space transition continuity, replay/idle NPivot handoff retained across fitting changes, event-time projection for detached effects, blended floor guard, terminal entry blend completion, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh or recovered shop-specific muscle activation; contact-only standard rig adapter"}))
 
 
 # Keep shop texture handles alive across the dirty MenuRoot rebuild.
