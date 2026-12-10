@@ -584,10 +584,10 @@ def bind_intro_source():
                      "first":3,"end":96,"mid":1,"native_intro":True,"native_no_interp":True} if itu_bound else None
     itu_report={"bound":itu_bound,"source":itu_matches,"raw_first":2,"raw_last":95,
                 "nodes":75,"raw_pack_sha256":"35c16baca11fdc91a9d92a70d7d2da04d8abdebcd5e13cdab98a8cf63db04a49",
-                "scope":"left authored entry; runtime raw buffer and equipment identity required; no invented right entry"}
+                "scope":"left authored entry; runtime raw buffer and equipment identity required; direct endpoint transfer in port; native EndsStage and NHeel_1 not yet verified; no invented right entry"}
     print("RF_ENTRY_ITU_SOURCE",json.dumps(itu_report,ensure_ascii=False))
     p.write_text(json.dumps(db,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
-    report={"itu_intro":itu_report,"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches in the battle animation table, excluding credits. Explicit native EndFrame is checked against the retained window. Entry fade removed for exact NoInterpolationFrames=1; legacy exit blend and native pose interpolation still require restoration."]}
+    report={"itu_intro":itu_report,"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches in the battle animation table, excluding credits. Explicit native EndFrame is checked against the retained window. Entry fade removed for exact NoInterpolationFrames=1. The left 75-node Itu entry transfers its authored endpoint to physical history without an idle fade; other legacy exit blends, native EndsStage execution, MirrorNode and native pose interpolation still require restoration."]}
     (root/"analysis/fight_intro_source.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print("RF_ENTRY_INTRO_BINDINGS",json.dumps({"bound":report["bound"],"total":report["total"],"unresolved":[[r["family"],r["side"],r["name"],r["clip"]] for r in results if r["status"]!="bound"]},ensure_ascii=False))
     return {"bound":report["bound"],"total":report["total"],"report":"analysis/fight_intro_source.json"}
@@ -659,7 +659,7 @@ cinematic=replace_once(cinematic,
 cinematic=replace_once(cinematic,"if let Some(c)=intro(&f.actors[i],i){stage_audio","if let Some(c)=selected_intro(f,i){stage_audio")
 cinematic=replace_once(cinematic,
     "pub intro_age:Option<u32>,pub victory:",
-    "pub intro_age:Option<u32>,intro_selection:Option<[Option<&'static ClipRef>;2]>,pub round_age:u32,pub round_done:bool,pub fight_banner_age:Option<u32>,pub victory:")
+    "pub intro_age:Option<u32>,intro_selection:Option<[Option<&'static ClipRef>;2]>,itu_handoff_done:bool,pub round_age:u32,pub round_done:bool,pub fight_banner_age:Option<u32>,pub victory:")
 cinematic=replace_once(cinematic,
     " let Some(age)=f.cinematic.intro_age else{return false};",
     """ let Some(age)=f.cinematic.intro_age else{return false};
@@ -706,32 +706,55 @@ fn itu_authored(c:&ClipRef,age:f32)->Option<(Vec<Vec3>,f32)>{
  let dx=sample[18].x-last[18].x;
  Some((sample,dx))
 }
-/// Shared by the displayed frame, camera and the weapon mesh. The port's
-/// existing exit blend remains until the native EndsStage handoff is bound.
+/// Shared by the displayed frame, camera and the weapon mesh.
+/// The exact authored Itu endpoint is transferred to physical history;
+/// native EndsStage dispatch and MirrorNode alignment still need verification.
 fn itu_entry_sample(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<(Frame,f32,Vec<Vec3>)>{
+ if f.cinematic.itu_handoff_done{return None}
  let age=f.cinematic.intro_age.filter(|_|!round_visible(f)&&f.cinematic.fight_banner_age.is_none())?;
  let a=&f.actors[i];let c=selected_intro(f,i)?;
  if !a.weapon.armed()||a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!is_itu_intro(c){return None}
  let age=age.saturating_sub(2) as f32+alpha.clamp(0.,1.)*2.;
+ itu_entry_at(a,c,lib,age,alpha)
+}
+/// Use the same coordinate conversion for the staged display and consumed
+/// physical endpoint. No interpolation towards an unrelated idle frame.
+fn itu_entry_at(a:&Actor,c:&ClipRef,lib:&Library,age:f32,alpha:f32)->Option<(Frame,f32,Vec<Vec3>)>{
  let (sample,dx)=itu_authored(c,age)?;
  let (mut base,x)=crate::physics::render_pose(a,lib,alpha);
  let body=crate::physics::presented(a,lib,alpha);
- let extra=crate::physics::presented_itu_nodes(a,alpha).or_else(||crate::physics::itu_macro_nodes(&body))?;
  if base.points.len()<67{return None}
- let mix=stage_mix(c,age,true);
- let root=(x+dx*a.facing*mix).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);
+ let root=(x+dx*a.facing).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);
  let pivot=sample[18];let mut world=Vec::with_capacity(75);let mut points=Vec::with_capacity(75);
- for (j,p) in sample.iter().enumerate(){
-  let old=if j<67{body[j]}else{extra[j-67]};
-  let old_xy=base.points.get(j).copied().unwrap_or([(old.x-x)*a.facing,old.y]);
-  // Native loader negates Y; the port's display Frame uses source Y.
-  let authored=Vec2::new(p.x-pivot.x,-p.y);
-  let xy=Vec2::from_array(old_xy).lerp(authored,mix);
-  let z=old.z+(p.z-pivot.z+body[18].z-old.z)*mix;
+ for p in &sample{
+  let xy=Vec2::new(p.x-pivot.x,-p.y);
+  let z=p.z-pivot.z+body[18].z;
   points.push(xy.to_array());world.push(Vec3::new(root+xy.x*a.facing,xy.y,z));
  }
  if !world.iter().all(|p|p.is_finite()){return None}
  base.points=points;Some((base,root,world))
+}
+/// Live gate only: retain the existing round/FIGHT sequencing and audio.
+ /// The raw endpoint is consumed at the fixed step, never by the renderer.
+pub(crate) fn intro_step_live(f:&mut Fight,lib:&Library)->bool{
+ let blocked=intro_step(f);
+ if !f.cinematic.itu_handoff_done&&f.cinematic.round_done{
+  if let Some(c)=selected_intro(f,0).filter(|c|is_itu_intro(c)){
+   let ended=f.cinematic.intro_age.is_none_or(|age|age>=length(c))||
+    f.cinematic.fight_banner_age.is_some();
+   if ended&&f.cinematic.intro_selection.is_some(){
+    let a=&f.actors[0];
+    let end=length(c) as f32;
+    // The existing 120-unit presentation clock consumes one physical
+    // step per two units. Use the actual last two samples, not macro nodes.
+    let samples=itu_entry_at(a,c,lib,end-2.,1.).zip(itu_entry_at(a,c,lib,end-4.,1.));
+    if let Some(((_,_,now),(_,_,prev)))=samples{
+     f.cinematic.itu_handoff_done=crate::physics::consume_itu_intro(&mut f.actors[0],&now,&prev,c.end-1);
+    }
+   }
+  }
+ }
+ blocked
 }
 pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<Vec<Vec3>>{
  itu_entry_sample(f,i,lib,alpha).map(|(_,_,world)|world)
@@ -838,6 +861,60 @@ mod fight_entry_gate_tests{
 }
 """
 p.write_text(cinematic,encoding="utf-8")
+# The fixed-step controller is the only production caller of this live
+# handoff; unit tests for the generic stage gate retain the old signature.
+p=root/"src/core.rs"
+core=p.read_text(encoding="utf-8")
+core=replace_once(core,"crate::cinematic::intro_step(&mut f)","crate::cinematic::intro_step_live(&mut f,&lib)")
+p.write_text(core,encoding="utf-8")
+# The complete build applies the extended Itu physics overlay later.
+# Keep the handoff within the same MotionState implementation so all
+# existing regular transitions consume the physical history normally.
+p=root/"src/physics.rs"
+physics=p.read_text(encoding="utf-8")
+physics+=r'''
+/// Source-bound endpoint transfer for the left Itu entry. This is the
+/// port's handoff, not a reconstruction of the native EndsStage executor.
+/// Keep all 75 world points, including the previous physical sample.
+pub(crate) fn consume_itu_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],raw_last:usize)->bool{
+ if a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!a.weapon.armed()||
+    a.motion.ragdoll.is_some()||now.len()!=75||prev.len()!=75||
+    !now.iter().chain(prev).all(|p|p.is_finite())||raw_last!=95{return false}
+ let body:crate::transition::Pose=std::array::from_fn(|i|now[i]);
+ let previous:crate::transition::Pose=std::array::from_fn(|i|prev[i]);
+ let extra:[Vec3;8]=std::array::from_fn(|i|now[67+i]);
+ let previous_extra:[Vec3;8]=std::array::from_fn(|i|prev[67+i]);
+ a.x=body[18].x;
+ let m=&mut a.motion;
+ m.kinematic=Some(body);m.last_world=Some(body);m.previous_world=Some(previous);
+ m.itu_last=Some(extra);m.itu_previous=Some(previous_extra);m.itu_uncaptured_seed=None;
+ m.anchor_x=a.x;m.anchor_y=m.elevation;m.facing=a.facing;
+ m.clip="laido_katana_stance_e".into();m.sample_tick=(raw_last*2) as f32;
+ m.blend=None;m.native_regular=None;m.native_sample_root=None;
+ m.sampled_action=None;m.sampled_source=None;m.advanced_since_capture=false;
+ true
+}
+#[cfg(test)]mod itu_intro_handoff_tests{
+ use super::*;
+ #[test]fn transfers_every_point_and_previous_sample_without_macro_rebuild(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Katana);
+  a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();
+  let now: [Vec3;75]=std::array::from_fn(|i|Vec3::new(i as f32,2.,3.));
+  let prev=now.map(|v|v-Vec3::X);
+  assert!(!consume_itu_intro(&mut a,&now[..74],&prev,95));
+  assert!(consume_itu_intro(&mut a,&now,&prev,95));
+  assert_eq!(a.x,now[18].x);
+  assert_eq!(a.motion.kinematic.unwrap().as_slice(),&now[..67]);
+  assert_eq!(a.motion.last_world.unwrap().as_slice(),&now[..67]);
+  assert_eq!(a.motion.previous_world.unwrap().as_slice(),&prev[..67]);
+  assert_eq!(a.motion.itu_last.unwrap().as_slice(),&now[67..]);
+  assert_eq!(a.motion.itu_previous.unwrap().as_slice(),&prev[67..]);
+  assert!(!a.motion.advanced_since_capture);
+  assert!(a.motion.blend.is_none());
+ }
+}
+'''
+p.write_text(physics,encoding="utf-8")
 
 # Gate only the existing battle render systems, not the camera, simulation,
 # arena layers, preview render targets or Home training. Preserve their
