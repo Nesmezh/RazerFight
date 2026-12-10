@@ -2533,13 +2533,8 @@ impl Controls{
  /// Only directions with a known double-kick row are buffered for Kick.
  /// Movement-only horizontal taps never enter this buffer.
  pub(crate) fn buffer_directional_touch_attacks(&mut self,facing:i32){
-  use crate::original_key_buffer::{KeyEventKind,SequenceMode,source_advanced_attack_candidates,SEQUENCE_RESET};
-  // Host-only dispatch latency; the original sequence history still
-  // uses SEQUENCE_RESET and never receives synthetic physical presses.
-  const ATTACK_DISPATCH_TICKS:u8=10;
-  // Host accessibility window, independent of the first-press wait.
-  // It records only real accepted button edges; native history stays intact.
-  const TOUCH_DOUBLE_TICKS:u8=20;
+  use crate::original_key_buffer::{KeyEventKind,SequenceMode,source_advanced_attack_candidates};
+  // File tuning affects host input only, not the native sequence clock.
   self.native_touch_double_history=self.native_touch_double_history.and_then(|(key,dir,left)|(left>1).then_some((key,dir,left-1)));
   self.native_vertical_double_ready=None;
   // Use the accepted edge's direction even after the touch is lifted.
@@ -2563,7 +2558,8 @@ impl Controls{
      let supports_double=key==9||!source_advanced_attack_candidates(&probe,facing).is_empty();
      if supports_double{
       let remembered=self.native_touch_double_history.take().is_some_and(|(old,dir,_)|old==key&&dir==direction);
-      self.native_touch_double_history=Some((key,direction,TOUCH_DOUBLE_TICKS));
+      let (wait,history)=crate::physics::configured_melee_ticks(key,direction,facing);
+      self.native_touch_double_history=(history>0).then_some((key,direction,history));
       if let Some((first,previous,_))=self.native_directional_attack_wait.take(){
        if previous==direction&&first.key==key{
         event.edge.snapshot.recent=vec![key,key];
@@ -2586,8 +2582,10 @@ impl Controls{
        self.native_advanced_events.main.push(event);
        continue
       }
-      self.native_directional_attack_wait=Some((event.edge,direction,ATTACK_DISPATCH_TICKS.min(SEQUENCE_RESET as u8)));
-      continue
+      if wait>0{
+       self.native_directional_attack_wait=Some((event.edge,direction,wait));
+       continue
+      }
      }
     }
     self.native_touch_double_history=None;
@@ -2658,7 +2656,8 @@ impl Controls{
   }
   if moving{
    if let Some(edge)=fresh{
-    self.native_roll_followup=Some((edge,60));
+    let ticks=crate::physics::configured_movement_attack_buffer_ticks();
+    self.native_roll_followup=(ticks>0).then_some((edge,ticks));
     self.native_dash_attack_probe=early;
     return
    }
@@ -2677,11 +2676,13 @@ impl Controls{
   if let Some(edge)=fresh{
    // A real press may be rejected by the animator even on a free Move.
    // Preserve it until the dispatcher acknowledges the actual entry.
-   self.native_roll_followup=Some((edge,3));
+   let ticks=crate::physics::configured_movement_attack_retry_ticks();
+   self.native_roll_followup=(ticks>0).then_some((edge,ticks));
    return
   }
   if let Some((edge,left))=saved{
-   if left>1{self.native_roll_followup=Some((edge.clone(),(left-1).min(3)));}
+   let retry=crate::physics::configured_movement_attack_retry_ticks();
+   if left>1&&retry>0{self.native_roll_followup=Some((edge.clone(),(left-1).min(retry)));}
    use crate::original_key_buffer::{AdvancedAttack,source_advanced_attack_candidates};
    let rows=source_advanced_attack_candidates(&edge,facing);
    if rows.contains(&AdvancedAttack::DoubleJumpKick){self.native_vertical_double_ready=Some(1);}
@@ -2713,7 +2714,8 @@ impl Controls{
   }
   let double=source_punch_sequence(edge,facing).is_some()||
    (edge.key==10&&source_advanced_attack_candidates(edge,facing).iter().any(|r|matches!(r,AdvancedAttack::DoubleJumpKick|AdvancedAttack::DoubleSweep)));
-  if double{self.native_deferred_double=Some((edge.clone(),facing,45));}
+  let ticks=crate::physics::configured_deferred_double_ticks();
+  if double&&ticks>0{self.native_deferred_double=Some((edge.clone(),facing,ticks));}
  }
  /// A new real attack or a hard state change cancels the queued intent.
  /// Dispatch once on the first free simulation tick, after touch buffering.
@@ -8257,7 +8259,8 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
      (physics::horizontal_dash_handoff(a)||saved_followup.as_ref().is_some_and(|(_,left)|*left<=3)){
    if let Some((edge,left))=saved_followup{
     let same=c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12)).all(|e|e.edge.key==edge.key);
-    if left>1&&same&&c.native_roll_followup.is_none(){c.native_roll_followup=Some((edge,(left-1).min(3)));}
+    let retry=physics::configured_movement_attack_retry_ticks();
+    if left>1&&retry>0&&same&&c.native_roll_followup.is_none(){c.native_roll_followup=Some((edge,(left-1).min(retry)));}
    }
   }
   return action
@@ -14668,6 +14671,117 @@ pub(crate) fn horizontal_dash_handoff(a:&Actor)->bool{
  (a.motion.post_dash_step_ticks>0&&a.motion.sampled_action==Some(Move::Idle)&&state_clip_same(a,a.clip()))
 }
 // File-only dash tuning. Read on startup and at most once per second outside fixed physics.
+// All adjustable host attack timing is measured in fixed 60 Hz ticks.
+const ATTACK_DIRECTIONS:[&str;9]=["neutral","up","up_forward","forward","down_forward","down","down_back","back","up_back"];
+const ATTACK_BUTTONS:[&str;2]=["punch","kick"];
+const ATTACK_WAIT_DEFAULT:u8=10;
+const ATTACK_HISTORY_DEFAULT:u8=20;
+const ATTACK_DEFER_DEFAULT:u8=45;
+const ATTACK_MOVE_BUFFER_DEFAULT:u8=60;
+const ATTACK_MOVE_RETRY_DEFAULT:u8=3;
+const ATTACK_MAX_TICKS:u64=120;
+const fn packed_attack_ticks(wait:u8,history:u8)->u32{(wait as u32)|((history as u32)<<8)}
+static ATTACK_TICKS:[std::sync::atomic::AtomicU32;18]=[const{std::sync::atomic::AtomicU32::new(packed_attack_ticks(ATTACK_WAIT_DEFAULT,ATTACK_HISTORY_DEFAULT))};18];
+static ATTACK_DEFER:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(ATTACK_DEFER_DEFAULT as u32);
+static ATTACK_MOVE_BUFFER:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(ATTACK_MOVE_BUFFER_DEFAULT as u32);
+static ATTACK_MOVE_RETRY:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(ATTACK_MOVE_RETRY_DEFAULT as u32);
+fn attack_profile_index(key:u8,direction:u8,facing:i32)->usize{
+ let d=if direction>8{0}else if facing<0&&direction>=2&&direction!=5{10-direction}else{direction};
+ // Reflect absolute sectors around the vertical axis: 2<->8,3<->7,4<->6.
+ usize::from(key==10)*9+usize::from(d)
+}
+pub(crate) fn configured_melee_ticks(key:u8,direction:u8,facing:i32)->(u8,u8){
+ let v=ATTACK_TICKS[attack_profile_index(key,direction,facing)].load(std::sync::atomic::Ordering::Relaxed);
+ (v as u8,(v>>8) as u8)
+}
+pub(crate) fn configured_deferred_double_ticks()->u8{ATTACK_DEFER.load(std::sync::atomic::Ordering::Relaxed) as u8}
+pub(crate) fn configured_movement_attack_buffer_ticks()->u8{ATTACK_MOVE_BUFFER.load(std::sync::atomic::Ordering::Relaxed) as u8}
+pub(crate) fn configured_movement_attack_retry_ticks()->u8{ATTACK_MOVE_RETRY.load(std::sync::atomic::Ordering::Relaxed) as u8}
+#[cfg(any(target_os="android",test))]
+fn attack_settings_defaults()->serde_json::Value{
+ let mut v=serde_json::json!({"deferred_double_ticks":ATTACK_DEFER_DEFAULT,"movement_attack_buffer_ticks":ATTACK_MOVE_BUFFER_DEFAULT,"movement_attack_retry_ticks":ATTACK_MOVE_RETRY_DEFAULT});
+ for button in ATTACK_BUTTONS{
+  for dir in ATTACK_DIRECTIONS{
+   v[button][dir]=serde_json::json!({"single_wait_ticks":ATTACK_WAIT_DEFAULT,"extra_double_window_ticks":ATTACK_HISTORY_DEFAULT});
+  }
+ }
+ v
+}
+#[cfg(any(target_os="android",test))]
+fn attack_normalize_settings(raw:&serde_json::Value)->(serde_json::Value,bool){
+ let mut result=attack_settings_defaults();
+ let mut valid=raw.is_object();
+ let mut field=|source:&serde_json::Value,target:&mut serde_json::Value|{
+  if let Some(n)=source.as_u64().filter(|n|*n<=ATTACK_MAX_TICKS){*target=serde_json::json!(n);}
+  else{valid=false;}
+ };
+ for key in ["deferred_double_ticks","movement_attack_buffer_ticks","movement_attack_retry_ticks"]{field(&raw[key],&mut result[key]);}
+ for button in ATTACK_BUTTONS{for dir in ATTACK_DIRECTIONS{
+  for key in ["single_wait_ticks","extra_double_window_ticks"]{field(&raw[button][dir][key],&mut result[button][dir][key]);}
+ }}
+ (result,valid)
+}
+#[cfg(any(target_os="android",test))]
+fn attack_read_settings(path:&std::path::Path)->(serde_json::Value,&'static str){
+ use std::io::Write;
+ match std::fs::read_to_string(path){
+  Ok(text)=>match serde_json::from_str::<serde_json::Value>(&text){
+   Ok(raw)=>{let (v,valid)=attack_normalize_settings(&raw);(v,if valid{"ok"}else{"invalid_or_missing_fields_defaulted"})},
+   Err(_)=>(attack_settings_defaults(),"invalid_json"),
+  },
+  Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{
+   let v=attack_settings_defaults();
+   let created=std::fs::OpenOptions::new().write(true).create_new(true).open(path)
+    .and_then(|mut f|writeln!(f,"{}",serde_json::to_string_pretty(&v).unwrap())).is_ok();
+   (v,if created{"created"}else{"create_failed"})
+  },
+  Err(_)=>(attack_settings_defaults(),"read_failed"),
+ }
+}
+#[cfg(target_os="android")]
+fn attack_refresh_settings(path:&std::path::Path){
+ use std::sync::atomic::Ordering::Relaxed;
+ let (v,status)=attack_read_settings(path);
+ let number=|x:&serde_json::Value|x.as_u64().unwrap_or(0) as u8;
+ for (b,button) in ATTACK_BUTTONS.into_iter().enumerate(){for (d,dir) in ATTACK_DIRECTIONS.into_iter().enumerate(){
+  let row=&v[button][dir];
+  ATTACK_TICKS[b*9+d].store(packed_attack_ticks(number(&row["single_wait_ticks"]),number(&row["extra_double_window_ticks"])),Relaxed);
+ }}
+ ATTACK_DEFER.store(number(&v["deferred_double_ticks"]) as u32,Relaxed);
+ ATTACK_MOVE_BUFFER.store(number(&v["movement_attack_buffer_ticks"]) as u32,Relaxed);
+ ATTACK_MOVE_RETRY.store(number(&v["movement_attack_retry_ticks"]) as u32,Relaxed);
+ let report=serde_json::json!({"applied":v,"status":status,"physics_hz":60,"settings_path":path.to_string_lossy()}).to_string();
+ let report_path=path.with_file_name("attack_settings_applied.json");
+ if std::fs::read_to_string(&report_path).ok().as_deref()!=Some(report.as_str()){let _=std::fs::write(report_path,report);}
+}
+#[cfg(test)]
+#[test]
+fn attack_file_direction_mapping_and_real_edits(){
+ for direction in 0..=8{
+  assert_eq!(attack_profile_index(9,direction,1),direction as usize);
+  assert_eq!(attack_profile_index(10,direction,-1),9+[0,1,8,7,6,5,4,3,2][direction as usize]);
+ }
+ let dir=std::env::temp_dir().join(format!("rf-attack-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+ std::fs::create_dir(&dir).unwrap();
+ let path=dir.join("attack_settings.json");
+ let (mut v,status)=attack_read_settings(&path);
+ assert_eq!(status,"created");assert_eq!(v,attack_settings_defaults());
+ v["punch"]["forward"]["single_wait_ticks"]=serde_json::json!(0);
+ v["kick"]["down"]["extra_double_window_ticks"]=serde_json::json!(35);
+ v["deferred_double_ticks"]=serde_json::json!(90);
+ let original=serde_json::to_string(&v).unwrap();
+ std::fs::write(&path,&original).unwrap();
+ assert_eq!(attack_read_settings(&path),(v.clone(),"ok"));
+ assert_eq!(std::fs::read_to_string(&path).unwrap(),original);
+ v["kick"]["down"]["extra_double_window_ticks"]=serde_json::json!(121);
+ let (normalized,valid)=attack_normalize_settings(&v);
+ assert!(!valid);assert_eq!(normalized["kick"]["down"]["extra_double_window_ticks"],serde_json::json!(20));
+ assert_eq!(normalized["punch"]["forward"]["single_wait_ticks"],serde_json::json!(0));
+ std::fs::write(&path,"broken").unwrap();
+ assert_eq!(attack_read_settings(&path),(attack_settings_defaults(),"invalid_json"));
+ assert_eq!(std::fs::read_to_string(&path).unwrap(),"broken");
+ std::fs::remove_dir_all(dir).unwrap();
+}
 const DASH_DEFAULT_TICKS:u32=13;
 const DASH_REPEAT_DEFAULT_TICKS:u32=2;
 const DASH_ATTACK_KEY:&str="dash_attack_window_ticks";
@@ -14745,6 +14859,7 @@ fn dash_refresh_settings(){
   dash_apply_file(path,&DASH_ATTACK_TICKS,DASH_ATTACK_KEY,DASH_DEFAULT_TICKS);
   dash_apply_file(&path.with_file_name("dash_forward_settings.json"),&DASH_FORWARD_REPEAT_TICKS,DASH_REPEAT_KEY,DASH_REPEAT_DEFAULT_TICKS);
   dash_apply_file(&path.with_file_name("dash_backward_settings.json"),&DASH_BACKWARD_REPEAT_TICKS,DASH_REPEAT_KEY,DASH_REPEAT_DEFAULT_TICKS);
+  attack_refresh_settings(&path.with_file_name("attack_settings.json"));
  }
 }
 pub(crate) fn init_dash_file_settings(){
