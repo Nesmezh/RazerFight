@@ -85,7 +85,8 @@ def ui(s):
         """let home=s.screen==crate::campaign::Screen::Home&&f.home_player_active;
  for (mut v,control,stick,z) in &mut q{
   let home_control=stick.is_some()||control.is_some_and(|p|matches!(p.0,ControlId::Joystick|ControlId::Punch|ControlId::Kick)&&!p.1);
-  *v=if (s.active()&&f.ready&&f.vs_left==0)||(home&&f.ready&&!s.menu_open&&home_control){Visibility::Inherited}else{Visibility::Hidden};
+  let round_control=stick.is_some()||control.is_some();
+  *v=if (s.active()&&f.ready&&f.vs_left==0&&(!crate::cinematic::round_visible(&f)||round_control))||(home&&f.ready&&!s.menu_open&&home_control){Visibility::Inherited}else{Visibility::Hidden};
   // Original Home menu root is z=20. Only the reused joystick/punch/kick
   // are raised in Home; the original fight ordering is restored on exit.
   if home_control{if let Some(mut z)=z{
