@@ -62,7 +62,7 @@ edit("src/menu_equipment.rs",[
     ),
     (
         'let root=c.spawn((rect(center_x-w*0.5,84.-h,w,h),ZIndex(-1),bevy::ui::FocusPolicy::Pass)).id();',
-        'let root=c.spawn((rect(center_x-w*0.5,shop_preview_bottom(h)-h,w,h),ZIndex(-1),bevy::ui::FocusPolicy::Pass)).id();'
+        'let root=c.spawn((rect(center_x-w*0.5,shop_preview_bottom(h)-h,w,h),ZIndex(2),bevy::ui::FocusPolicy::Pass)).id();'
     ),
     (
         'let image=c.spawn((PreviewView,ImageNode::new(pv.image.clone()),Node{width:Val::Percent(100.),height:Val::Percent(100.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,root,image);',
@@ -95,9 +95,7 @@ fn shop_reference_icon_node(path:&str,image:&mut ImageNode)->Node{
  Node{width:Val::Px(w),height:Val::Auto,aspect_ratio:Some(w/h),max_width:Val::Percent(100.),max_height:Val::Px(h),flex_shrink:0.,align_self:AlignSelf::Center,..default()}
 }
 fn shop_preview_bottom(height:f32)->f32{
- // The private 512px target places the stance foot at y=-248, eight
- // pixels above its bottom. Align that point with the continuous floor.
- crate::original_dojo::SHOP_FLOOR_Y*100.+height*8./512.
+ crate::original_dojo::shop_preview_bottom_percent(height)
 }
 #[cfg(test)]mod shop_reference_framing_tests{
  use super::*;
@@ -112,7 +110,9 @@ fn shop_preview_bottom(height:f32)->f32{
  }
  #[test]fn preview_feet_match_floor(){
   let h=72.;
-  assert!((shop_preview_bottom(h)-h*8./512.-crate::original_dojo::SHOP_FLOOR_Y*100.).abs()<0.001);
+  let ground=crate::original_dojo::SHOP_GROUND_TARGET_Y;
+  let target=crate::original_dojo::SHOP_TARGET_SIZE;
+  assert!((shop_preview_bottom(h)-h*(0.5+ground/target)-crate::original_dojo::SHOP_FLOOR_Y*100.).abs()<0.001);
  }
 }
 ''')
@@ -130,7 +130,7 @@ edit("src/menu_equipment.rs",[
     ),
     (
         'let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,band,bg);',
-        'let bg=if s.screen==Screen::Shop{c.spawn((rect(0.,100.*crate::original_dojo::SHOP_FLOOR_Y,100.,100.*(1.-crate::original_dojo::SHOP_FLOOR_Y)),BackgroundColor(crate::original_dojo::shop_reference_floor_color()),bevy::ui::FocusPolicy::Pass)).id()}else{c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id()};attach(c,band,bg);'
+        'if s.screen!=Screen::Shop{let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,band,bg);}'
     ),
 ])
 # Reference crop 2: resolve the original locale's ButtonFont role, not
@@ -153,7 +153,7 @@ edit("src/menu_preview.rs",[
     ('preview.trial_cursor=None;preview.weapon_flex=Default::default();preview.shop_demo_held=false;', 'preview.trial_cursor=None;preview.weapon_flex=Default::default();preview.shop_scene_floor=None;preview.shop_demo_held=false;'),
     (
         ' let center=(lo.x+hi.x)*0.5;\n Some(Transform::from_xyz(-center*scale,-248.-lo.y*scale,0.).with_scale(Vec3::splat(scale)))',
-        ' // Original shop clip X is already relative to source node 18.\n // Do not move that root when a new stance changes its visual bounds.\n Some(Transform::from_xyz(0.,-248.-lo.y*scale,0.).with_scale(Vec3::splat(scale)))'
+        ' // Original shop clip X is already relative to source node 18.\n // Do not move that root when a new stance changes its visual bounds.\n Some(Transform::from_xyz(0.,crate::original_dojo::SHOP_GROUND_TARGET_Y-lo.y*scale,0.).with_scale(Vec3::splat(scale)))'
     ),
     ('assert!((foot.x+head.x).abs()<0.001);','assert_eq!(t.translation.x,0.);'),
     ('let mut display_fit=fit.fit.clone();','let display_fit=fit.fit.clone();'),
@@ -183,7 +183,7 @@ fn shop_pose_in_fit(from:&Frame,old:&Transform,new:&Transform)->Frame{
 // The scene and its UI floor share the same target-space plane.
 // Source clips were imported relative to NPivot in X, so reapply the
 // authored pivot displacement rather than pinning the fighter to the origin.
-const SHOP_GROUND_TARGET_Y:f32=-248.;
+use crate::original_dojo::SHOP_GROUND_TARGET_Y;
 struct ShopSceneFloor{clip:String,first:usize,end:usize,origin:f32,sole_offset:f32,root_correction:Vec<f32>}
 fn shop_source_roots()->&'static std::collections::BTreeMap<String,Vec<f32>>{
  static ROOTS:std::sync::OnceLock<std::collections::BTreeMap<String,Vec<f32>>>=std::sync::OnceLock::new();
@@ -371,6 +371,16 @@ fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
 # aligned to the screenshot baseline, rather than multiple tiled quads.
 edit("src/original_dojo.rs",[],r'''
 pub(crate) const SHOP_FLOOR_Y:f32=380./450.;
+pub(crate) const SHOP_CANVAS_HEIGHT:f32=360.;
+pub(crate) const SHOP_CANVAS_WIDTH:f32=2730.*SHOP_CANVAS_HEIGHT/1536.;
+pub(crate) const SHOP_TARGET_SIZE:f32=512.;
+pub(crate) const SHOP_GROUND_TARGET_Y:f32=-248.;
+pub(crate) fn shop_preview_bottom_percent(height:f32)->f32{
+ SHOP_FLOOR_Y*100.+height*(0.5+SHOP_GROUND_TARGET_Y/SHOP_TARGET_SIZE)
+}
+pub(crate) fn shop_floor_center_offset()->f32{
+ (SHOP_FLOOR_Y-0.5)*SHOP_CANVAS_HEIGHT
+}
 fn shop_dimmed_data()->&'static Dojo{
  static D:OnceLock<Dojo>=OnceLock::new();
  D.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_reference_dimmed.json")).expect("dimmed original shop manifest"))
@@ -383,18 +393,27 @@ pub(crate) fn shop_reference_preview_tint()->Color{
 }
 pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetServer){
  scene(c,root,server,shop_dimmed_data(),None);
- // Explicit local stacking: the continuous reference floor must cover
- // the scenery canvas, while the independent shop UI stays above it.
- // Use the same centered 360-logical-pixel band as the equipment
- // viewport. The full-width floor and the fighter now share a baseline
- // even when the display has a different aspect ratio.
- let band=c.spawn((Node{position_type:PositionType::Absolute,top:Val::Percent(50.),margin:UiRect::top(Val::Px(-180.)),width:Val::Percent(100.),height:Val::Px(360.),..default()},ZIndex(1),FocusPolicy::Pass)).id();
- attach(c,root,band);
- let floor=c.spawn((node([0.,SHOP_FLOOR_Y,1.,1.-SHOP_FLOOR_Y]),BackgroundColor(shop_reference_floor_color()),FocusPolicy::Pass)).id();
- attach(c,band,floor);
+ // A single continuous floor extends to the bottom of the real
+ // viewport, including the area outside the centered UI reference band.
+ let floor=c.spawn((Node{position_type:PositionType::Absolute,
+  top:Val::Percent(50.),margin:UiRect::top(Val::Px(shop_floor_center_offset())),
+  left:Val::Px(0.),right:Val::Px(0.),bottom:Val::Px(0.),..default()},
+  ZIndex(1),BackgroundColor(shop_reference_floor_color()),FocusPolicy::Pass)).id();
+ attach(c,root,floor);
 }
 #[cfg(test)]mod shop_lighting_reference_tests{
  use super::*;
+ #[test]fn floor_and_fighter_share_one_projection_at_all_viewport_sizes(){
+  for viewport_height in [300.,360.,450.,720.,1080.]{
+   let top=(viewport_height-SHOP_CANVAS_HEIGHT)*0.5;
+   let floor=viewport_height*0.5+shop_floor_center_offset();
+   for h in [72.,100.]{
+    let bottom=top+shop_preview_bottom_percent(h)*SHOP_CANVAS_HEIGHT/100.;
+    let foot=bottom-h*SHOP_CANVAS_HEIGHT/100.*(0.5+SHOP_GROUND_TARGET_Y/SHOP_TARGET_SIZE);
+    assert!((foot-floor).abs()<0.001);
+   }
+  }
+ }
  #[test]fn every_shop_layer_is_dimmed_without_alpha_changes(){
   let source=shop_data();
   let dim=shop_dimmed_data();
@@ -667,3 +686,36 @@ edit("src/menu.rs",[
     ),
 ])
 print("RF_SHOP_PERSISTENT_TABS",json.dumps({"lifecycle":"independent root, create once on shop entry, remove on exit","layout":"existing original category block, same centered canvas","selection":"update image handle only","payment":"existing display-only sprite","device_verified":False}))
+
+
+# Keep the fighter presentation inside the same persistent scene root
+# as the backdrop and floor. Item/tab rebuilds only replace foreground UI.
+edit("src/menu_equipment.rs",[
+    ('shop_battle_size_preview(c,root,pv,left+pw*0.5);','// The persistent shop scene owns the fighter viewport.'),
+],r'''
+pub(crate) fn sync_shop_scene_view(
+ mut c:Commands,pv:Res<Preview>,
+ scenes:Query<Entity,Added<crate::menu::PersistentShopBackground>>,
+){
+ for scene in &scenes{
+  let band=c.spawn((Node{position_type:PositionType::Absolute,
+   top:Val::Percent(50.),margin:UiRect::top(Val::Px(-crate::original_dojo::SHOP_CANVAS_HEIGHT*0.5)),
+   width:Val::Percent(100.),height:Val::Px(crate::original_dojo::SHOP_CANVAS_HEIGHT),
+   justify_content:JustifyContent::Center,align_items:AlignItems::Center,..default()},
+   ZIndex(2),bevy::ui::FocusPolicy::Pass)).id();
+  attach(&mut c,scene,band);
+  let canvas=c.spawn((Node{width:Val::Px(crate::original_dojo::SHOP_CANVAS_WIDTH),
+   height:Val::Px(crate::original_dojo::SHOP_CANVAS_HEIGHT),flex_shrink:0.,..default()},
+   bevy::ui::FocusPolicy::Pass)).id();
+  attach(&mut c,band,canvas);
+  let left=7.;
+  let pw=shop_items_source_rect().0-left-1.;
+  shop_battle_size_preview(&mut c,canvas,&pv,left+pw*0.5);
+ }
+}
+''')
+edit("src/lib.rs",[
+    ('.add_systems(Update,menu_equipment::shop_load_nearby_icons.after(equipment_scroll::sync).before(menu_preview::render))',
+     '.add_systems(Update,menu_equipment::shop_load_nearby_icons.after(equipment_scroll::sync).before(menu_preview::render))\n        .add_systems(Update,menu_equipment::sync_shop_scene_view.before(menu_preview::render))'),
+])
+print("RF_SHOP_SCENE_PROJECTION",json.dumps({"scene":"persistent original backdrop, one floor and fighter viewport under common root","projection":"shared 360 logical pixel band, 512 target, single floor coordinate","camera":"existing offscreen camera retained","device_verified":False}))
