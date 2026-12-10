@@ -173,6 +173,22 @@ impl ShopBeastAxesSolver{
   simulation.initialize_source_attenuation(model)?;
   Some(Self{simulation,rigid,tick:0})
  }
+ // Handoff for a model whose native world-space fields are already
+ // initialized. Do not recenter a second time after the caller has run
+ // the birth path. Require all twelve concrete named nodes together.
+ pub(crate) fn new_from_world_model(
+  fields:&std::collections::BTreeMap<String,([f32;3],[f32;3])>,
+  nodes:Vec<crate::original_training_solver::NodeRuntime>,links:Vec<bool>,
+  settings:crate::original_training_solver::SolverRuntime)->Option<Self>{
+  let graph=projectile_cloth_graph("RANGED_BEAST_AXES")?;
+  let model=projectile_cloth_model("RANGED_BEAST_AXES")?;
+  if fields.len()!=12||!fields.values().all(|(a,b)|a.iter().chain(b).all(|v|v.is_finite())){return None;}
+  let rigid:Vec<_>=graph.binding.rig_order.iter().map(|name|fields.get(name).copied()).collect::<Option<Vec<_>>>()?;
+  for node in model.nodes.iter(){
+   if node.attr("Cloth")==Some("1")&&!fields.contains_key(node.name){return None;}
+  }
+  Self::new(rigid.try_into().ok()?,|name|fields.get(name).copied(),nodes,links,settings)
+ }
  // Original XML Shock -> A9, verified by the native metadata literal
  // at 0x40b4e88 and the parser store at 0x31fe504. This is the initial
  // value only; callers still must resolve later runtime overrides.
@@ -201,9 +217,7 @@ impl ShopBeastAxesSolver{
   nodes:Vec<crate::original_training_solver::NodeRuntime>,links:Vec<bool>,
   settings:crate::original_training_solver::SolverRuntime)->Option<Self>{
   let fields=crate::menu_preview::beast_axes_recenter_complete_model(raw,pivot,target)?;
-  let graph=projectile_cloth_graph("RANGED_BEAST_AXES")?;
-  let rigid:Vec<_>=graph.binding.rig_order.iter().map(|name|fields.get(name).copied()).collect::<Option<Vec<_>>>()?;
-  Self::new(rigid.try_into().ok()?,|name|fields.get(name).copied(),nodes,links,settings)
+  Self::new_from_world_model(&fields,nodes,links,settings)
  }
  // Model-load finalization at 0x31ff138 selects the cached pivot
  // before the later actor recenter. Require the actual native list order
@@ -216,9 +230,7 @@ impl ShopBeastAxesSolver{
   let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).ok()?;
   let configured=src["native_config_origin"]["pivot_name_origin"]["effective_name"].as_str()?;
   let fields=crate::menu_preview::beast_axes_recenter_from_native_inputs(raw,native_order,configured,cached,target)?;
-  let graph=projectile_cloth_graph("RANGED_BEAST_AXES")?;
-  let rigid:Vec<_>=graph.binding.rig_order.iter().map(|name|fields.get(name).copied()).collect::<Option<Vec<_>>>()?;
-  Self::new(rigid.try_into().ok()?,|name|fields.get(name).copied(),nodes,links,settings)
+  Self::new_from_world_model(&fields,nodes,links,settings)
  }
  // The caller schedules one step at 60 Hz. Reject duplicate and skipped
  // ticks, and leave the previous render sample intact on a solver error.
@@ -588,6 +600,21 @@ mod projectile_cloth_binding_tests{
   let selected=ShopBeastAxesSolver::new_from_native_model_order(&raw,&order,None,target,nodes.clone(),links.clone(),settings).unwrap();
   assert_eq!(selected.rigid,recentered.rigid);
   assert_eq!(selected.simulation.body,recentered.simulation.body);
+  // A store-side producer can hand off the already centered fields.
+  // This is a fixture exercising the handoff contract, not live APK data.
+  let world=crate::menu_preview::beast_axes_recenter_complete_model(&raw,pivot,target).unwrap();
+  let direct=ShopBeastAxesSolver::new_from_world_model(&world,nodes.clone(),links.clone(),settings).unwrap();
+  assert_eq!(direct.rigid,selected.rigid);
+  assert_eq!(direct.simulation.body,selected.simulation.body);
+  assert_eq!(direct.render_vertices(1.,parent_root[0]),selected.render_vertices(1.,parent_root[0]));
+  let mut incomplete=world.clone();
+  incomplete.remove("BEAST_AXES-Node8");
+  assert!(ShopBeastAxesSolver::new_from_world_model(&incomplete,nodes.clone(),links.clone(),settings).is_none());
+  incomplete.insert("wrong-name".to_string(),([0.;3],[0.;3]));
+  assert!(ShopBeastAxesSolver::new_from_world_model(&incomplete,nodes.clone(),links.clone(),settings).is_none());
+  let mut invalid=world.clone();
+  invalid.get_mut("BEAST_AXES-Node8").unwrap().1[2]=f32::NAN;
+  assert!(ShopBeastAxesSolver::new_from_world_model(&invalid,nodes.clone(),links.clone(),settings).is_none());
   let retained=ShopBeastAxesSolver::new_from_native_model_order(&raw,&order,Some("Ranged-Node2_1"),target,nodes.clone(),links.clone(),settings).unwrap();
   assert_eq!(retained.rigid[1],expected_pivot(rigid(0)[1]));
   assert!(ShopBeastAxesSolver::new_from_native_model_order(&raw,&order[..11],None,target,nodes.clone(),links.clone(),settings).is_none());
@@ -602,7 +629,7 @@ mod projectile_cloth_binding_tests{
   for fps in [30usize,60,120]{
    // Use the complete model recenter constructor on every schedule.
    // Native target and cached-order inputs remain explicit fixtures.
-   let mut sim=ShopBeastAxesSolver::new_from_native_model_order(&raw,&order,None,target,nodes.clone(),links.clone(),settings).unwrap();
+   let mut sim=ShopBeastAxesSolver::new_from_world_model(&world,nodes.clone(),links.clone(),settings).unwrap();
    let initial_rigid=sim.rigid;
    let translated_rigid=|tick:usize|{
     let r=rigid(tick);let base=rigid(0);
