@@ -21,36 +21,26 @@ jobs:
         run: |
           python patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-effect" --jobs 2
           python -m pip install 'capstone==5.0.3' 'numpy>=2,<2.3' 'UnityPy==1.25.4'
-      - name: Inspect the name lookup and effect state update
+      - name: Extract active effect update and explicit stop cleanup
         run: |
           PYTHONPATH=patches python -u - <<'PY'
           import json, os, zipfile
           from pathlib import Path
           from audit_original_rendering import Native
-
-          p = Path(os.environ["RUNNER_TEMP"])/"rf-effect"/"SF2_mod.apk"
+          p=Path(os.environ["RUNNER_TEMP"])/"rf-effect"/"SF2_mod.apk"
           with zipfile.ZipFile(p) as z:
-              meta = next(n for n in z.namelist() if n.endswith("/global-metadata.dat"))
-              n = Native(z.read("lib/arm64-v8a/libil2cpp.so"), z.read(meta))
-          receivers = [
-              ("StopEffect", 0x339646c, 0x3396488, 0x30de888),
-              ("StopFollowEffect", 0x33963fc, 0x3396418, 0x30de970),
+              meta=next(n for n in z.namelist() if n.endswith("/global-metadata.dat"))
+              n=Native(z.read("lib/arm64-v8a/libil2cpp.so"),z.read(meta))
+          assert any("strb w8, [x23, #0x30]" in x for x in n.region(0x3533b9c,"detach flag",8)["assembly"])
+          windows=[
+              (0x3533cb4,0x160,"active list update candidate"),
+              (0x3534150,0x10c,"active list adjacent method"),
+              (0x35340c4,0x8c,"explicit stop and removal"),
+              (0x30f7dc8,0x180,"explicit stop target"),
+              (0x33a4620,0x100,"owner unlink target"),
           ]
-          for name, listener, call, target in receivers:
-              entry = n.region(listener, name + " listener", 0x40)
-              assert {"pc":hex(call),"target":hex(target)} in entry["calls"]
-              assert name in ("StopEffect", "StopFollowEffect")
-              wrapper, operation = (0x3533f38, 0x3533e14) if name == "StopEffect" else (0x353425c, 0x3533ae0)
-              assert any(line.endswith(f": b #{wrapper:#x}") for line in n.region(target, name + " forwarder", 0x20)["assembly"])
-              assert any(line.endswith(f": b #{operation:#x}") for line in n.region(wrapper, name + " name accessor", 0x18)["assembly"])
-              row = n.region(operation, name + " active effect operation", 0x240)
-              print("RF_EFFECT_ACTIVE_BODY", json.dumps(row,separators=(",",":")))
-              for address in dict.fromkeys(int(row["target"],16) for row in row["calls"]):
-                  if 0x1a75300 <= address <= 0x1a75a00 or abs(address-target)<0x180:
-                      continue
-                  try:
-                      region = n.region(address, name + " effect handler callee", 0xc0)
-                  except ValueError:
-                      continue
-                  print("RF_EFFECT_ACTIVE_CALLEE", json.dumps(region,separators=(",",":")))
+          for address,size,label in windows:
+              row=n.region(address,label,size)
+              print("RF_EFFECT_LIFETIME",json.dumps(row,separators=(",",":")))
+          print("RF_EFFECT_UPDATE_CALLERS",json.dumps(n.callers({0x3533cb4,0x3534150,0x35340c4,0x30f7dc8})))
           PY
