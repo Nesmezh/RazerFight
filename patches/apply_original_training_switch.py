@@ -2556,9 +2556,9 @@ impl Controls{
      let mut probe=event.edge.clone();
      probe.snapshot.recent=vec![key,key];
      let supports_double=key==9||!source_advanced_attack_candidates(&probe,facing).is_empty();
+     let (wait,history)=crate::physics::configured_melee_ticks(key,direction,facing);
      if supports_double{
       let remembered=self.native_touch_double_history.take().is_some_and(|(old,dir,_)|old==key&&dir==direction);
-      let (wait,history)=crate::physics::configured_melee_ticks(key,direction,facing);
       self.native_touch_double_history=(history>0).then_some((key,direction,history));
       if let Some((first,previous,_))=self.native_directional_attack_wait.take(){
        if previous==direction&&first.key==key{
@@ -2589,6 +2589,14 @@ impl Controls{
       // Zero wait means immediate single dispatch, not loss of the
       // independently configured second-press history.
       self.native_advanced_events.main.push(event);
+      continue
+     }
+     // A single-only kick can also be tuned, but never manufacture a
+     // double move for a direction without an authored double rule.
+     if wait>0{
+      self.native_touch_double_history=None;
+      if let Some((first,_,_))=self.native_directional_attack_wait.take(){self.native_advanced_events.push(first);}
+      self.native_directional_attack_wait=Some((event.edge,direction,wait));
       continue
      }
     }
@@ -14685,7 +14693,21 @@ const ATTACK_MOVE_BUFFER_DEFAULT:u8=60;
 const ATTACK_MOVE_RETRY_DEFAULT:u8=3;
 const ATTACK_MAX_TICKS:u64=120;
 const fn packed_attack_ticks(wait:u8,history:u8)->u32{(wait as u32)|((history as u32)<<8)}
-static ATTACK_TICKS:[std::sync::atomic::AtomicU32;18]=[const{std::sync::atomic::AtomicU32::new(packed_attack_ticks(ATTACK_WAIT_DEFAULT,ATTACK_HISTORY_DEFAULT))};18];
+const fn attack_default_pair(index:usize)->(u8,u8){
+ if index<9||matches!(index,10|13|14|17){(ATTACK_WAIT_DEFAULT,ATTACK_HISTORY_DEFAULT)}else{(0,0)}
+}
+const fn attack_default_atomic(index:usize)->std::sync::atomic::AtomicU32{
+ let (wait,history)=attack_default_pair(index);
+ std::sync::atomic::AtomicU32::new(packed_attack_ticks(wait,history))
+}
+static ATTACK_TICKS:[std::sync::atomic::AtomicU32;18]=[
+ attack_default_atomic(0),attack_default_atomic(1),attack_default_atomic(2),
+ attack_default_atomic(3),attack_default_atomic(4),attack_default_atomic(5),
+ attack_default_atomic(6),attack_default_atomic(7),attack_default_atomic(8),
+ attack_default_atomic(9),attack_default_atomic(10),attack_default_atomic(11),
+ attack_default_atomic(12),attack_default_atomic(13),attack_default_atomic(14),
+ attack_default_atomic(15),attack_default_atomic(16),attack_default_atomic(17),
+];
 static ATTACK_DEFER:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(ATTACK_DEFER_DEFAULT as u32);
 static ATTACK_MOVE_BUFFER:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(ATTACK_MOVE_BUFFER_DEFAULT as u32);
 static ATTACK_MOVE_RETRY:std::sync::atomic::AtomicU32=std::sync::atomic::AtomicU32::new(ATTACK_MOVE_RETRY_DEFAULT as u32);
@@ -14704,9 +14726,10 @@ pub(crate) fn configured_movement_attack_retry_ticks()->u8{ATTACK_MOVE_RETRY.loa
 #[cfg(any(target_os="android",test))]
 fn attack_settings_defaults()->serde_json::Value{
  let mut v=serde_json::json!({"deferred_double_ticks":ATTACK_DEFER_DEFAULT,"movement_attack_buffer_ticks":ATTACK_MOVE_BUFFER_DEFAULT,"movement_attack_retry_ticks":ATTACK_MOVE_RETRY_DEFAULT});
- for button in ATTACK_BUTTONS{
-  for dir in ATTACK_DIRECTIONS{
-   v[button][dir]=serde_json::json!({"single_wait_ticks":ATTACK_WAIT_DEFAULT,"extra_double_window_ticks":ATTACK_HISTORY_DEFAULT});
+ for (b,button) in ATTACK_BUTTONS.into_iter().enumerate(){
+  for (d,dir) in ATTACK_DIRECTIONS.into_iter().enumerate(){
+   let (wait,history)=attack_default_pair(b*9+d);
+   v[button][dir]=serde_json::json!({"single_wait_ticks":wait,"extra_double_window_ticks":history});
   }
  }
  v
@@ -14764,6 +14787,8 @@ fn attack_file_direction_mapping_and_real_edits(){
  for direction in 0..=8{
   assert_eq!(attack_profile_index(9,direction,1),direction as usize);
   assert_eq!(attack_profile_index(10,direction,-1),9+[0,1,8,7,6,5,4,3,2][direction as usize]);
+  assert_eq!(configured_melee_ticks(9,direction,1),(10,20));
+  assert_eq!(configured_melee_ticks(10,direction,1),attack_default_pair(9+direction as usize));
  }
  let dir=std::env::temp_dir().join(format!("rf-attack-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
  std::fs::create_dir(&dir).unwrap();
