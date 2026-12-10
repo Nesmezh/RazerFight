@@ -14803,7 +14803,7 @@ def smooth_stance_physics(s):
  # Apply the original destination interval where available, with an explicit
  # host-only minimum for unsupported entries. No extra gameplay lock/tick.
  s=rep(s,"let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);",
-       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid,a.motion.sampled_action);let stance_origin=Vec2::new(a.x,a.motion.elevation);let turn_clip=source_data_clip(a);let turn_identity=source_move(a).map(|name|if a.anim.action==Move::Idle&&a.motion.facing!=a.facing{source_direction_idle_identity(name,turn_clip).unwrap_or(name)}else{name});let turn_selector=turn_identity.and_then(|name|crate::original_orientation_loop::selector(name,turn_clip));let turn_spec=turn_identity.and_then(|name|crate::original_regular_transition::spec(name,turn_clip));let turn_mid=turn_spec.map(|spec|spec.midframes).or(authored_mid);let melee_base_entry=turn_spec.is_some_and(|spec|crate::combat_timing::weapon_clock_entry(a,lib)==Some(spec.first));let discrete_base_entry=turn_spec.is_some()&&crate::combat_timing::unshifted_source_clock(a,lib);")
+       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid,a.motion.sampled_action);let stance_origin=Vec2::new(a.x,a.motion.elevation);let turn_clip=source_data_clip(a);let turn_identity=source_move(a).map(|name|if a.anim.action==Move::Idle&&a.motion.facing!=a.facing{source_direction_idle_identity(name,turn_clip).unwrap_or(name)}else{name});let turn_selector=turn_identity.and_then(|name|crate::original_orientation_loop::selector(name,turn_clip));let turn_spec=turn_identity.and_then(|name|crate::original_regular_transition::spec(name,turn_clip));let turn_mid=turn_spec.map(|spec|spec.midframes).or(authored_mid);let melee_base_entry=turn_spec.is_some_and(|spec|crate::combat_timing::weapon_clock_entry(a,lib)==Some(spec.first));let discrete_base_entry=turn_spec.is_some()&&crate::combat_timing::unshifted_source_clock(a,lib);let extended_melee_target=turn_identity.zip(turn_spec).is_some_and(|(name,spec)|standard_melee_fallback_row(name,turn_clip,spec.first)&&!crate::boss::flight(a)&&a.source_skeleton_compatible!=Some(false));")
  s=rep(s,"if regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}",
        r'''let turning=state.kinematic.is_some()&&state.facing!=a.facing&&matches!(state.facing,1.0|-1.0)&&matches!(a.facing,1.0|-1.0)&&action.free();
  let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
@@ -14835,7 +14835,7 @@ def smooth_stance_physics(s):
  // This is a pose bridge only, never a movement admission timer.
  let melee_walk=grounded_melee_walk_change(state.sampled_action,action)&&
   a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"&&a.push==0.&&
-  (!grounded_melee_bridge_action(action)||a.anim.source_clock().is_some_and(|c|c.age()<=1));
+  (!grounded_melee_bridge_action(action)||(melee_base_entry&&a.anim.source_clock().is_some_and(|c|c.age()<=1)));
  // A different admitted ordinary attack may enter directly from the
  // previous consumed attack. The compatibility bridge is restricted to
  // a fresh unshifted clock; authored shifted entries need full Regular.
@@ -14864,11 +14864,17 @@ def smooth_stance_physics(s):
  let bridge_grounded=!turning&&regular.is_none()&&state.kinematic.is_some()&&
   state.ragdoll.is_none()&&a.reaction.is_none()&&a.hp>0.&&a.status.stun==0&&a.status.slow==0&&
   state.elevation==0.&&state.vertical_speed==0.&&state.facing==a.facing&&previous.is_some();
- let no_interp_melee=bridge_grounded&&melee_idle&&turn_spec.is_some_and(|spec|spec.no_interpolation);
+ // Extend only exact unshifted standard-rig entries. The current
+ // physical input admission and dedicated Itu chain are unchanged.
+ let melee_extended=extended_melee_bridge_change(state.sampled_action,action,changed)&&
+  a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"&&a.push==0.&&melee_base_entry&&extended_melee_target&&
+  a.anim.source_clock().is_some_and(|c|c.age()<=1)&&state.sampled_source.is_some()&&
+  state.blend.as_ref().is_none_or(|b|!b.recovery);
+ let no_interp_melee=bridge_grounded&&(melee_idle||melee_extended)&&turn_spec.is_some_and(|spec|spec.no_interpolation);
  let walk_swap=if !turning&&regular.is_none()&&state.kinematic.is_some()&&
   state.ragdoll.is_none()&&a.reaction.is_none()&&a.hp>0.&&a.status.stun==0&&a.status.slow==0&&
   state.elevation==0.&&state.vertical_speed==0.&&state.facing==a.facing&&previous.is_some()&&
-  (walk_stance_change(state.sampled_action,action)||melee_walk||melee_chain||movement_melee||melee_movement||melee_idle){
+  (walk_stance_change(state.sampled_action,action)||melee_walk||melee_chain||movement_melee||melee_movement||melee_idle||melee_extended){
   turn_spec.zip(turn_selector).filter(|(spec,_)|!spec.no_interpolation)
    .and_then(|(spec,selector)|source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector))
  }else{None};
@@ -14912,7 +14918,7 @@ def smooth_stance_physics(s):
  }
  // The target already has reflected world X; only apply the native
  // MirrorNode comparison and pair permutation, not a second reflection.
- if regular.is_none()&&(action.free()||grounded_melee_bridge_action(action)||discrete_melee_bridge_movement(action)){
+ if regular.is_none()&&(action.free()||grounded_melee_bridge_action(action)||discrete_melee_bridge_movement(action)||extended_melee_bridge_action(action)){
   if turning&&!state.double_jump_rebind_flex{
    state.turn_pair_swap=turn_selector.zip(turn_spec).and_then(|(selector,spec)|
     source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)).unwrap_or(false);
@@ -15449,6 +15455,38 @@ fn grounded_melee_walk_change(previous:Option<Move>,next:Move)->bool{
   (matches!(p,Move::Forward|Move::Back)&&grounded_melee_bridge_action(next))||
   (grounded_melee_bridge_action(p)&&matches!(next,Move::Forward|Move::Back)))
 }
+/// Only ordinary rotating and equipped super strikes are candidates.
+fn extended_melee_bridge_action(action:Move)->bool{
+ matches!(action,Move::Spin|Move::Super)
+}
+fn extended_melee_bridge_change(previous:Option<Move>,next:Move,changed:bool)->bool{
+ let Some(old)=previous else{return false};
+ if !changed{return false}
+ // A freshly restarted Double may use fresh physical seeds, never
+ // the old target pose. Other same-identity attacks stay unchanged.
+ if old==next{return next==Move::Double}
+ if extended_melee_bridge_action(next){
+  return matches!(old,Move::Idle|Move::Forward|Move::Back)||
+   grounded_melee_bridge_action(old)||extended_melee_bridge_action(old)||discrete_melee_bridge_movement(old)
+ }
+ extended_melee_bridge_action(old)&&grounded_melee_bridge_action(next)
+}
+/// The exact XML row must describe the ordinary self-pivot X/Z Align
+/// and a standard physical node count. Dedicated rigs and expressions
+/// are not approximated by this compatibility sampler.
+fn standard_melee_fallback_row(name:&str,clip:&str,first:usize)->bool{
+ (||{
+  let row=crate::original_transition_xml::row(crate::original_transition_xml::direct_row(name,clip)?)?;
+  let src=row.source.as_ref()?;let dst=row.target.as_ref()?;
+  if src.object!=1||src.player!=1||src.standard_node.is_none()||dst.object!=4||dst.player!=1||
+     row.axes!=Some([true,false,true])||row.has_shift_model_node(){return Some(false)}
+  for offset in [row.shift_x.as_ref()?,row.shift_y.as_ref()?]{
+   if offset.key.is_some()||offset.literal!=0.{return Some(false)}
+  }
+  let (_,nodes)=crate::original_absolute_pose::raw_frame(clip,first)?;
+  Some(nodes.len()==crate::transition::N)
+ })()==Some(true)
+}
 fn stance_melee_bridge_change(previous:Option<Move>,next:Move)->bool{
  previous==Some(Move::Idle)&&grounded_melee_bridge_action(next)
 }
@@ -15575,6 +15613,24 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
   }
   assert!(!grounded_melee_walk_change(None,Move::Punch));
   assert!(!grounded_melee_walk_change(Some(Move::Punch),Move::Punch));
+ }
+ #[test]fn extended_melee_bridge_requires_new_identity_or_real_double_restart(){
+  for next in [Move::Spin,Move::Super]{
+   for old in [Move::Idle,Move::Forward,Move::Back,Move::Punch,Move::Double,Move::Roll]{
+    assert!(extended_melee_bridge_change(Some(old),next,true));
+    assert!(!extended_melee_bridge_change(Some(old),next,false));
+   }
+   for old in [Move::Jump,Move::DoubleJumpKick,Move::Hit,Move::Fall,Move::Throw,Move::WallJump50]{
+    assert!(!extended_melee_bridge_change(Some(old),next,true));
+   }
+   assert!(!extended_melee_bridge_change(Some(next),next,true));
+   assert!(extended_melee_bridge_change(Some(next),Move::Punch,true));
+   assert!(!extended_melee_bridge_change(None,next,true));
+  }
+  assert!(extended_melee_bridge_change(Some(Move::Double),Move::Double,true));
+  assert!(!extended_melee_bridge_change(Some(Move::Double),Move::Double,false));
+  assert!(!extended_melee_bridge_change(Some(Move::Punch),Move::Punch,true));
+  assert!(!standard_melee_fallback_row("missing_move","missing_clip",0));
  }
  #[test]fn stance_melee_bridge_only_accepts_ordinary_grounded_strikes(){
   for next in [Move::Punch,Move::Heavy,Move::Upper,Move::Low,Move::Double,
@@ -16228,7 +16284,9 @@ def preflight():
  assert "&&discrete_base_entry&&" in stance
  assert "stance_melee_bridge_change(state.sampled_action,action)" in stance
  assert "else if no_interp_melee" in stance
- assert "||melee_movement||melee_idle" in stance
+ assert "||melee_movement||melee_idle||melee_extended" in stance
+ assert "extended_melee_bridge_change(state.sampled_action,action,changed)" in stance
+ assert "&&melee_base_entry&&extended_melee_target&&" in stance
  assert "&&melee_base_entry&&" in stance
  assert "action.free()||grounded_melee_bridge_action(action)" in stance
  assert "source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)" in stance
