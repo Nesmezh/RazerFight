@@ -44,10 +44,14 @@ def source_vs():
         if extra is None or not math.isfinite(extra) or not 0 <= extra <= 60:
             raise SystemExit("Unresolved original VS AppendInterval")
         env = UnityPy.load(z.read("assets/bin/Data/sharedassets0.assets"))
-        objects = {o.path_id:o for o in env.objects if str(o.assets_file.name)=="-4179219369991791152"}
-        raw = objects[144].get_raw_data()
-        if hashlib.sha256(raw).hexdigest() != "ad0254b4b322fcb0a9f53576957dfdc7a67aa1794c7ef2fa912b075b2fbf05e7":
-            raise SystemExit("Original VS component hash changed")
+        # UnityPy assigns a temporary name to an in-memory serialized file.
+        # Bind to the stable APK member, path ID and payload digest instead.
+        candidates = [o for o in env.objects if o.path_id==144 and o.type.name=="MonoBehaviour" and hashlib.sha256(o.get_raw_data()).hexdigest()=="ad0254b4b322fcb0a9f53576957dfdc7a67aa1794c7ef2fa912b075b2fbf05e7"]
+        if len(candidates)!=1:
+            raise SystemExit("Original VS component identity unresolved")
+        controller=candidates[0]
+        objects={o.path_id:o for o in env.objects if o.assets_file is controller.assets_file}
+        raw=controller.get_raw_data()
         fields = struct.unpack_from("<15f", raw, 32)
         rects = {}
         def tree(o):
