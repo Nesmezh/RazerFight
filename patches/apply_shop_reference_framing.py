@@ -108,7 +108,8 @@ edit("src/menu_preview.rs",[
     ('assert!((foot.x+head.x).abs()<0.001);','assert_eq!(t.translation.x,0.);'),
     ('let mut display_fit=fit.fit.clone();','let display_fit=fit.fit.clone();'),
     ('if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
-    ('  blend_shop_pose(from,&mut frame,a);\n  display_fit=blend_shop_fit(old_fit,&fit.fit,a);','  let aligned=shop_pose_in_fit(from,old_fit,&display_fit);\n  blend_shop_pose(&aligned,&mut frame,a);'),
+    ('  if fit.actor.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&frame.points.len()==75&&from.points.len()==67{','  let aligned=shop_pose_in_fit(from,old_fit,&display_fit);\n  let from=&aligned;\n  if fit.actor.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&frame.points.len()==75&&from.points.len()==67{'),
+    ('  display_fit=blend_shop_fit(old_fit,&fit.fit,a);','  // The old pose is already in the current fitting coordinates.'),
     ('let display_fit=fit.fit.clone();\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','let display_fit=fit.fit.clone();\n if fit.selection.screen==Screen::Shop&&!is_try&&preview.intro_elapsed.is_none(){shop_ground_idle(&fit.actor,&mut frame,&display_fit);}\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
     (
         'let preview_shake=authored.map(|(spec,clip,_,t)|shop_preview_shake(spec,t,clip.fps,display_fit.scale.x)).unwrap_or(Vec2::ZERO);',
