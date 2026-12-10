@@ -2239,11 +2239,26 @@ def flip_input(s):
         // Otherwise a stale owner of the same button masks the new Tap.
         let active:Vec<_>=touches.iter().map(|t|t.id()).collect();
         reconcile_missing_combat_releases(&mut c,&mut raw_combat_capture,&active,&raw_touch_events,window,keyboard_combat,&mut combat_events);
-        raw_capture=replay_raw_physical_lifecycle(&mut c,&raw_touch_events,window,
-          RawStickCapture{owner:previous_touch,offset:previous_offset,sector:previous_sector,position:previous_position},
+        let mut seed=RawStickCapture{owner:previous_touch,offset:previous_offset,sector:previous_sector,position:previous_position};
+      // If the OS supplied only combat callbacks, do not overwrite a
+      // newer sampled stick owner/sector with yesterday's raw seed.
+      // Raw stick callbacks, when present, still own chronological order.
+      let sampled_owner=c.joystick_touch;
+      let raw_stick=raw_touch_events.iter().any(|e|e.window==window&&
+       (Some(e.id)==previous_touch||Some(e.id)==sampled_owner));
+      let sampled_reconciled=!raw_touch_events.is_empty()&&!raw_stick&&
+       (sampled_owner!=previous_touch||c.stick_sector!=previous_sector);
+      if sampled_reconciled{
+       seed=RawStickCapture{owner:sampled_owner,offset:c.stick_offset,sector:c.stick_sector,position:c.joystick};
+       let (signals,events)=update_sampled_stick_capture(&mut c,previous_touch,seed.owner,false,seed.sector);
+       retain_sampled_stick_gesture(&mut c,signals,events,facing,gatekeeper);
+      }
+      raw_capture=replay_raw_physical_lifecycle(&mut c,&raw_touch_events,window,
+          seed,
           scale,rect,|p|profile.control_layout.pick_for(p,scale.x/scale.y)
             .filter(|id|*id!=Id::Magic||allow_magic),facing,gatekeeper,
-          &mut raw_combat_capture,keyboard_combat,&mut combat_events);
+          &mut raw_combat_capture,keyboard_combat,&mut combat_events)
+          .or_else(||sampled_reconciled.then_some(seed));
       }
     }
     if let Some(mut raw)=raw_capture{
@@ -2527,11 +2542,16 @@ impl Controls{
   const TOUCH_DOUBLE_TICKS:u8=20;
   self.native_touch_double_history=self.native_touch_double_history.and_then(|(key,dir,left)|(left>1).then_some((key,dir,left-1)));
   self.native_vertical_double_ready=None;
+  // A complete touch burst can end before FixedUpdate. The accepted
+  // attack snapshot, not the current finger state, owns its direction.
+  let queued_direction=self.native_advanced_events.main.iter().any(|e|
+   e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10)&&
+   e.edge.snapshot.held.iter().any(|k|matches!(k,1..=8)));
   if self.native_directional_attack_wait.is_none()&&self.joystick_touch.is_none()&&
-   !(1..=8).any(|key|self.stick_history.is_pressed(key)){return}
+   !(1..=8).any(|key|self.stick_history.is_pressed(key))&&!queued_direction{return}
   let edges=self.native_advanced_events.take_main();
   let conflict=edges.iter().any(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,11|12))||
-   (self.punch&&self.kick)||self.grab||self.magic||self.ranged||self.super_attack||self.double;
+   (self.punch&&self.kick)||self.grab||self.magic||self.ranged||self.super_attack||(self.double&&self.native_punch_sequence.is_none());
   if conflict{
    self.native_directional_attack_wait=None;self.native_touch_double_history=None;
    self.native_advanced_events.main=edges;return
@@ -2678,8 +2698,14 @@ impl Controls{
   use crate::original_key_buffer::{AdvancedAttack,KeyEventKind,source_advanced_attack_candidates,source_punch_sequence};
   let mut presses=self.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12));
   let Some(first)=presses.next()else{return};
-  if presses.next().is_some()||first.edge.kind!=KeyEventKind::Pressed{return}
-  let edge=&first.edge;
+  if first.edge.kind!=KeyEventKind::Pressed||!matches!(first.edge.key,9|10){return}
+  // Two real same-button presses can arrive in one render update.
+  // Keep the latest accepted snapshot; mixed combat buttons remain a conflict.
+  let mut edge=&first.edge;
+  for press in presses{
+   if press.edge.kind!=KeyEventKind::Pressed||press.edge.key!=edge.key{return}
+   edge=&press.edge;
+  }
   let double=source_punch_sequence(edge,facing).is_some()||
    (edge.key==10&&source_advanced_attack_candidates(edge,facing).iter().any(|r|matches!(r,AdvancedAttack::DoubleJumpKick|AdvancedAttack::DoubleSweep)));
   if double{self.native_deferred_double=Some((edge.clone(),facing,45));}
@@ -2860,6 +2886,17 @@ fn replay_raw_physical_lifecycle(c:&mut Controls,events:&[bevy::input::touch::To
  let mut handled=false;
  // The snapshot used for gesture admission must reflect the owner state
  // at this event, not the final held buttons of the render update.
+ // Native enable clears key records, but the touch owner can remain
+ // down. A combat-only raw batch previously skipped the sampled Stick
+ // callback entirely, leaving the held direction absent from its press.
+ // Reconcile the already captured sector before processing combat edges.
+ // The native gate deduplicates an already registered direction.
+ if capture.owner.is_some()&&capture.sector!=Sector::Neutral&&
+    !c.stick_history.is_pressed(capture.sector as u8){
+  let signals=c.stick_signals.drag(capture.sector);
+  let keys=feed_live_stick_history(c,signals);
+  retain_source_advanced_events(c,&keys);
+ }
  let initial=combat_capture_down(combat,keyboard);
  let final_sample=(c.punch,c.kick);
  c.punch=initial[0];c.kick=initial[1];
@@ -3654,6 +3691,45 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
      assert!(c.native_advanced_events.is_empty(),"no synthetic repeat");
     }
    }
+  }
+ }
+ #[test]fn released_stick_double_burst_preserves_event_time_direction(){
+  use crate::original_key_buffer::{NativeKeyHistory,source_punch_sequence,source_advanced_attack_candidates};
+  for facing in [1,-1]{
+   for (key,direction) in (1..=8).map(|d|(9,d)).chain([(10,1),(10,5)]){
+    let mut c=Controls::default();
+    let mut h=NativeKeyHistory::default();h.press_event(direction);
+    c.native_advanced_events.push(h.press_event(key).unwrap());
+    h.release_event(key);
+    c.native_advanced_events.push(h.press_event(key).unwrap());
+    h.release_event(key);h.release_event(direction);
+    c.dispatch_touch_attacks_immediately(facing);
+    let edges=c.native_advanced_events.pending();
+    assert_eq!(edges.len(),1);
+    let e=&edges[0].edge;
+    assert!(e.snapshot.held.contains(&direction)&&e.snapshot.has_double_recent(key));
+    if key==9{assert!(source_punch_sequence(e,facing).is_some());}
+    else{assert!(!source_advanced_attack_candidates(e,facing).is_empty());}
+   }
+  }
+ }
+ #[test]fn combat_only_raw_batch_restores_held_sector_after_native_clear(){
+  use bevy::input::touch::{TouchInput,TouchPhase};
+  use crate::control_layout::ControlId as Id;
+  use crate::original_key_buffer::NativePhysicalEnableRoute;
+  for sector in [Up,UpRight,Right,DownRight,Down,DownLeft,Left,UpLeft]{
+   let mut c=Controls::default();c.initialize_native_actor_input();assert!(c.begin_native_fight_capture());
+   let signals=c.stick_signals.begin(sector);let _=feed_live_stick_history(&mut c,signals);
+   assert!(c.apply_native_input_route(NativePhysicalEnableRoute::ControllerEnable,None));
+   let window=Entity::from_raw(1);
+   let event=|phase|TouchInput{id:15,window,phase,position:Vec2::new(95.,10.),force:None};
+   let mut edges=vec![];
+   let _=replay_raw_physical_lifecycle(&mut c,&[event(TouchPhase::Started),event(TouchPhase::Ended),event(TouchPhase::Started),event(TouchPhase::Ended)],
+    window,RawStickCapture{owner:Some(7),sector,..default()},Vec2::splat(100.),[0.,0.,1.,1.],|_|Some(Id::Punch),1.,false,&mut CombatTouchCapture::new(),[false;4],&mut edges);
+   let presses:Vec<_>=edges.iter().filter(|e|e.kind==crate::original_key_buffer::KeyEventKind::Pressed).collect();
+   assert_eq!(presses.len(),2);
+   assert!(presses.iter().all(|e|e.snapshot.held.contains(&(sector as u8))));
+   assert!(presses[1].snapshot.has_double_recent(9));
   }
  }
  #[test]fn immediate_gameplay_dispatch_keeps_later_real_double(){
