@@ -21,7 +21,7 @@ jobs:
         run: |
           python patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-effect" --jobs 2
           python -m pip install 'capstone==5.0.3' 'numpy>=2,<2.3' 'UnityPy==1.25.4'
-      - name: Locate original attachment attribute readers
+      - name: Locate original named effect stop and lifetime executor
         run: |
           PYTHONPATH=patches python -u - <<'PY'
           import json, os, zipfile, struct
@@ -32,23 +32,32 @@ jobs:
           with zipfile.ZipFile(p) as z:
               meta=next(n for n in z.namelist() if n.endswith("/global-metadata.dat"))
               n=Native(z.read("lib/arm64-v8a/libil2cpp.so"),z.read(meta))
-          # Exact operands of the verified runtime method at 0x3565e1c.
-          windows={
-              0x2fa5f90:0x100,0x2fa66b4:0x100,0x3397c44:0x100,
-              0x3e1f130:0x20,0x3e1f150:0x20,0x3b75118:0x80,
-              0x32b7f24:0x100,0x32b80a0:0x100,
-          }
-          for address,size in windows.items():
-              row=n.region(address,"attachment operand helper",size)
-              print("RF_ATTACH_OPERAND",json.dumps(row,separators=(",",":")),flush=True)
-          print("RF_ATTACH_ANGLE_FACTOR",struct.unpack("<f",n.read(0xc66ea4,4))[0],flush=True)
-          # Resolve the static vector and quaternion type metadata tokens.
-          for slot in (0x408b6a8,0x408b108,0x408b488):
-              ptr=struct.unpack("<Q",n.read(slot,8))[0]
-              token=struct.unpack("<Q",n.read(ptr,8))[0]
-              print("RF_ATTACH_TYPE",json.dumps({"slot":hex(slot),"ptr":hex(ptr),"token":hex(token)}),flush=True)
-          # Identify all executable references to the Vector2 type slot;
-          # print only regions containing stores to its static field block.
+          names={"StopEffect","Effect","Looped","TimeScale","FireBatonsFlame"}
+          a,b=n.sections[0]
+          d,total=n.sections[1]
+          tokens={}
+          for i in range(b//8):
+              length,offset=struct.unpack_from("<II",n.metadata,a+i*8)
+              if length not in {len(x) for x in names} or offset+length>total:continue
+              literal=n.metadata[d+offset:d+offset+length].decode("ascii",errors="replace")
+              if literal in names:tokens[0xa0000001|(i<<1)]=literal
+          print("RF_EFFECT_TOKENS",json.dumps({hex(k):v for k,v in tokens.items()}))
+          assert "StopEffect" in tokens.values(),"No original StopEffect literal"
+          def words64():
+              for off,va,size,flags in n.segments:
+                  skip=(-va)%8
+                  if size>skip:
+                      yield va+skip,np.frombuffer(n.elf,dtype="<u8",offset=off+skip,count=(size-skip)//8)
+          objects={}
+          for va,words in words64():
+              for i in np.flatnonzero(np.isin(words,list(tokens))):
+                  objects[va+int(i)*8]=tokens[int(words[i])]
+          slots={}
+          for va,words in words64():
+              for i in np.flatnonzero(np.isin(words,list(objects))):
+                  slots[va+int(i)*8]=objects[int(words[i])]
+          print("RF_EFFECT_SLOTS",json.dumps({hex(k):v for k,v in slots.items()}))
+          refs=[]
           for off,va,size,flags in n.segments:
               if not flags&1:continue
               words=np.frombuffer(n.elf,dtype="<u4",offset=off,count=size//4)
@@ -61,11 +70,16 @@ jobs:
                   pc=va+(begin+ix.astype(np.int64))*4
                   imm=(((x>>5)&0x7ffff)<<2|((x>>29)&3)).astype(np.int64)
                   imm=np.where(imm>=0x100000,imm-0x200000,imm)
-                  addr=(pc&~0xfff)+(imm<<12)+(((y>>10)&0xfff).astype(np.int64)*8)
-                  for k in np.flatnonzero(addr==0x408b6a8):
+                  address=(pc&~0xfff)+(imm<<12)+(((y>>10)&0xfff).astype(np.int64)*8)
+                  for k in np.flatnonzero(np.isin(address,list(slots))):
                       p=int(pc[k])
-                      row=n.region(p,"static vector reference",0x120)
-                      asm=row["assembly"]
-                      if any("str" in a and ("#0x28]" in a or "#0x20]" in a or "#0x30]" in a) for a in asm):
-                          print("RF_ATTACH_STATIC_VECTOR",json.dumps(row,separators=(",",":")),flush=True)
+                      refs.extend(r for r in n.refs(p,n.read(p,8,True)) if r["literal"] in names)
+          print("RF_EFFECT_REFS",json.dumps(refs))
+          stop_refs=sorted({int(r["pc"],16) for r in refs if r["literal"]=="StopEffect"})
+          for pc in stop_refs:
+              row=n.region(pc-0x100,"StopEffect literal dispatch context",0x340)
+              print("RF_EFFECT_STOP_SOURCE",json.dumps(row,separators=(",",":")))
+          # Report parser evidence only; a literal reference is not proof of
+          # whether active particles drain, disappear or persist after stop.
+          print("RF_EFFECT_STOP_REFERENCE_COUNT",len(stop_refs))
           PY
