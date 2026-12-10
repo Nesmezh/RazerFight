@@ -4494,16 +4494,24 @@ fn itu_macro_nodes(pose:&crate::transition::Pose)->Option<[Vec3;8]>{
 }
 /// Save the exact consumed extended sample before an admitted action
 /// retires its controller. Keep its original pivot for later corrections.
-pub(crate) fn retire_itu_idle_cycle(a:&mut Actor,next:Move){
- // LaidoKatanaIdle is an AnimationEnd re-entry, not Looped=1.
- // Retire only the completed, exact idle identity. A fresh punch
- // remains free to enter before the end of the idle clock.
- if next==Move::Idle&&a.anim.action==Move::Idle&&
+pub(crate) fn retire_itu_locomotion_cycle(a:&mut Actor,next:Move){
+ // The original idle and both 23-frame steps are AnimationEnd
+ // entries, not Looped=1. A held direction starts a fresh authored
+ // step only on completion; no gameplay lock or render-time clock.
+ let (name,clip)=match next{
+  Move::Idle=>("LaidoKatanaIdle","laido_katana_idle"),
+  Move::Forward=>("LaidoKatanaStepForward","laido_katana_step_forward"),
+  Move::Back=>("LaidoKatanaStepBack","laido_katana_step_back"),
+  _=>return,
+ };
+ if next==a.anim.action&&
     a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&a.weapon.armed()&&
     a.reaction.is_none()&&a.motion.ragdoll.is_none()&&
-    source_move(a)==Some("LaidoKatanaIdle")&&source_data_clip(a)=="laido_katana_idle"&&
-    a.motion.sampled_action==Some(Move::Idle)&&a.motion.sampled_source==Some("LaidoKatanaIdle")&&
+    source_move(a)==Some(name)&&source_data_clip(a)==clip&&
+    a.motion.sampled_action==Some(next)&&a.motion.sampled_source==Some(name)&&
     native_regular_finished(a){
+  // Keeps both consumed body poses and the extended capture, even
+  // if the new logical clock is installed before physical capture.
   invalidate_weapon_restart(a);
  }
 }
@@ -4739,6 +4747,76 @@ fn itu_spin_animation_end(a:&Actor,enemy_reaction:Option<&str>)->Option<Move>{
    assert_eq!(cycles,2,"two actual Regular idle completions on facing {facing}");
    animate(&mut a,Move::Punch,&lib);
    assert_eq!(a.anim.action,Move::Punch,"idle re-entry must not lock input");
+  }
+ }
+ #[test]fn itu_held_steps_reenter_and_connect_idle_walk_attack_on_both_facings(){
+  use crate::assets::{ClipDb,Library};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for (name,clip) in [("LaidoKatanaStepForward","laido_katana_step_forward"),("LaidoKatanaStepBack","laido_katana_step_back")]{
+   let spec=crate::original_regular_transition::spec(name,clip).unwrap();
+   assert_eq!((spec.first,spec.midframes,spec.looped),(3,1,false));
+   assert_eq!(crate::original_absolute_pose::frame_count(clip),Some(23));
+  }
+  for facing in [1.,-1.]{
+   let mut a=Actor::new(0.,facing,Weapon::Other);
+   a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();
+   for _ in 0..2{physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);}
+   // Reach an authored idle entry from another logical move.
+   a.anim.set(Move::Punch);
+   for _ in 0..800{
+    animate(&mut a,Move::Idle,&lib);
+    physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    if a.anim.action==Move::Idle&&physics::native_regular_finished(&a){break}
+   }
+   assert!(physics::native_regular_finished(&a));
+   for (desired,name) in [(Move::Forward,"LaidoKatanaStepForward"),(Move::Back,"LaidoKatanaStepBack")]{
+    let mut completed_cycles=0;
+    for _ in 0..800{
+     let completed=a.anim.action==desired&&physics::native_regular_finished(&a);
+     let (prior,_)=physics::render_pose(&a,&lib,1.);
+     animate(&mut a,desired,&lib);
+     physics::prepare_event_step(&mut a,&lib);
+     physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+     if a.anim.action==desired{
+      assert_eq!(physics::source_move(&a),Some(name));
+      let (next,_)=physics::render_pose(&a,&lib,1.);
+      assert_eq!(next.points.len(),75);
+      if completed{
+       assert_eq!(a.anim.source_clock().unwrap().age(),0);
+       assert_eq!(prior.points.len(),75);
+       // Relative to the live pivot, a new Regular entry's age zero
+       // must be the consumed pose, including weapon and sheath nodes.
+       for i in 0..75{
+        let dx=next.points[i][0]-next.points[18][0]-prior.points[i][0]+prior.points[18][0];
+        let dy=next.points[i][1]-next.points[18][1]-prior.points[i][1]+prior.points[18][1];
+        assert!(dx.abs()<0.02&&dy.abs()<0.02,"step re-entry node {i} facing {facing}");
+       }
+       completed_cycles+=1;
+       if completed_cycles==2{break}
+      }
+     }
+    }
+    assert_eq!(completed_cycles,2,"held {name}, facing {facing}");
+   }
+   // Step-to-attack and attack-to-idle must still attach the extended
+   // source rig; do not change the selector or its timing to do so.
+   for desired in [Move::Punch,Move::Idle]{
+    let mut entered=false;
+    for _ in 0..800{
+     animate(&mut a,desired,&lib);
+     physics::prepare_event_step(&mut a,&lib);
+     physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+     if a.anim.action==desired{
+      assert_eq!(physics::render_pose(&a,&lib,1.).0.points.len(),75);
+      assert!(physics::presented_itu_nodes(&a,1.).unwrap().iter().all(|v|v.is_finite()));
+      entered=true;break
+     }
+    }
+    assert!(entered,"failed to enter requested Itu move");
+   }
   }
  }
  #[test]fn animation_end_starts_cooldown_clock_then_returns_to_idle(){
@@ -16065,7 +16143,7 @@ def direction_turn_runtime(out):
  s=rep(s,"a.facing=crate::original_training_tick::facing_toward(a.x,bag.live_pivot()[0],a.facing);","physics::request_source_direction(a,bag.live_pivot()[0],lib);")
  s=rep(s,"fn animate_with_transition_context(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool,selected_entry:Option<(Move,Option<crate::combat_timing::Window>)>){",
        "fn animate_with_transition_context(a:&mut Actor,desired:Move,lib:&Library,enemy_reaction:Option<&'static str>,ordinary_selected:bool,selected_entry:Option<(Move,Option<crate::combat_timing::Window>)>){\n physics::dispatch_source_direction(a,desired,lib);")
- s=rep(s,"a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;","physics::retire_itu_idle_cycle(a,action);physics::finish_source_direction(a);a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;")
+ s=rep(s,"a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;","physics::retire_itu_locomotion_cycle(a,action);physics::finish_source_direction(a);a.anim=Animator{action,tick:0,connected:false,hit_mask:0,clock:None};a.reaction=None;")
  out["src/core.rs"]=s
  s=out["src/combat_timing.rs"]
  s=rep(s,"fn source_base_window(a:&Actor,lib:&Library)->Option<Window>{","fn source_base_window(a:&Actor,lib:&Library)->Option<Window>{\n if let Some((name,clip))=crate::physics::active_direction_entry(a){let len=lib.db.clips.get(clip)?.frames.len();return Window::from_spec(spec_for(name,clip)?,len);}")
