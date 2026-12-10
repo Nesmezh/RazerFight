@@ -5,7 +5,7 @@ import json
 import os
 import zipfile
 from pathlib import Path
-from PIL import ImageFont
+from PIL import Image, ImageFont
 
 R=Path.cwd()
 D=R/"assets/data"
@@ -103,7 +103,41 @@ xp=fidelity["bindings"]["xp_bar"]["rect"]
 assert len(xp)==4 and xp[2]>0 and xp[3]>0
 xp_file="original_ui/TopPanel.level_bar_Empty_short.png"
 assert (R/"assets"/xp_file).is_file()
-save("original_top_panel.json",{"canvas":[2730,1536],"height":192,"parts":parts,
+# Max-level screenshot (320x100), measured visible artwork bounds:
+# star x38..117/y15..91, digits x119..164/y36..66, MAX x175..259/y37..68.
+# Anchor to the recovered star's visible top-left and height, then use one
+# uniform reference scale. Account for transparent padding in original sprites.
+def sprite_ink(p):
+    with Image.open(R/"assets"/p["file"]) as im:
+        w,h=im.size
+        box=im.convert("RGBA").getchannel("A").getbbox()
+    assert box is not None, p["file"]
+    return (box[0]/w,box[1]/h,box[2]/w,box[3]/h)
+def visible_rect(p):
+    x,y,w,h=p["rect"];a,b,c,d=sprite_ink(p)
+    return (x+a*w,y+b*h,(c-a)*w,(d-b)*h)
+def sprite_rect(p,target):
+    x,y,w,h=target;a,b,c,d=sprite_ink(p)
+    sw=w/(c-a);sh=h/(d-b)
+    return [x-a*sw,y-b*sh,sw,sh]
+sx,sy,_,sh=visible_rect(parts["level_icon"])
+scale=sh/76
+assert scale>0
+def ref_rect(x,y,w,h):
+    return [sx+(x-38)*scale,sy+(y-15)*scale,w*scale,h*scale]
+level_font=parts["level_label"]["label"]
+face=ImageFont.truetype(str(R/"assets"/level_font["font_file"]),size=1024)
+glyph=face.getbbox("52")
+ink_height=(glyph[3]-glyph[1])/1024
+assert ink_height>0 and level_font["locale_scale"]>0
+max_layout={
+    "star":sprite_rect(parts["level_icon"],ref_rect(38,15,79,76)),
+    "digits":ref_rect(114.5,13,54,76),
+    "max":sprite_rect(parts["level_max"],ref_rect(175,37,84,31)),
+    "font_size":30*scale/(ink_height*level_font["locale_scale"]),
+}
+print("Max-level reference layout:",json.dumps(max_layout))
+save("original_top_panel.json",{"canvas":[2730,1536],"height":192,"parts":parts,"max_layout":max_layout,
  "header_widths":widths,"money_widths":money,"background":bg,"xp_rect":xp,"xp_file":xp_file})
 (R/"src/original_top_panel.rs").write_text(r'''//! Shared original TopPanel. Sprite and label geometry is recovered from the
 //! original prefab; the retained Unity layout adapter is shared by all menus.
@@ -112,9 +146,10 @@ use serde::Deserialize;
 use std::{collections::BTreeMap,sync::OnceLock};
 use crate::{menu::{Act,OriginalIcon},campaign::Screen,profile::Profile};
 const UNIT:f32=360./1536.;
-#[derive(Deserialize)]struct Label{font_size:f32,color:[f32;4],alignment:u8,font_binding:String,advance:BTreeMap<char,f32>,locale_scale:f32}
+#[derive(Clone,Deserialize)]struct Label{font_size:f32,color:[f32;4],alignment:u8,font_binding:String,advance:BTreeMap<char,f32>,locale_scale:f32}
 #[derive(Deserialize)]struct Part{rect:[f32;4],file:Option<String>,label:Option<Label>,flip:bool}
-#[derive(Deserialize)]struct Data{canvas:[f32;2],height:f32,parts:BTreeMap<String,Part>,header_widths:[f32;5],money_widths:[f32;3],background:String,xp_rect:[f32;4],xp_file:String}
+#[derive(Deserialize)]struct MaxLayout{star:[f32;4],digits:[f32;4],max:[f32;4],font_size:f32}
+#[derive(Deserialize)]struct Data{max_layout:MaxLayout,canvas:[f32;2],height:f32,parts:BTreeMap<String,Part>,header_widths:[f32;5],money_widths:[f32;3],background:String,xp_rect:[f32;4],xp_file:String}
 fn data()->&'static Data{static D:OnceLock<Data>=OnceLock::new();D.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_top_panel.json")).expect("original top panel bindings"))}
 fn part(k:&str)->&'static Part{&data().parts[k]}
 fn px(v:f32)->Val{Val::Px(v*UNIT)}
@@ -154,8 +189,17 @@ pub fn draw(c:&mut Commands,p:Entity,s:&AssetServer,profile:&Profile,absolute_ba
  let canvas=group(c,bar,Node{width:px(d.canvas[0]),height:px(d.height),flex_shrink:0.,..default()});
  let w=d.header_widths;let h=d.height;
  let xp=group(c,canvas,absolute([w[0],0.,w[1],h]));
- art(c,xp,s,"level_icon",None);label(c,xp,"level_label",profile.level.to_string(),false);
- if profile.level>=52{art(c,xp,s,"level_max",None);}else{
+ if profile.level>=52{
+  let layout=&d.max_layout;
+  for (key,r) in [("level_icon",layout.star),("level_max",layout.max)]{
+   let a=part(key);if let Some(file)=&a.file{image(c,xp,s,absolute(r),file,a.flip,None);}
+  }
+  if let Some(l)=&part("level_label").label{
+   let mut l=l.clone();l.alignment=4;l.font_size=layout.font_size;
+   text(c,xp,layout.digits,&l,profile.level.to_string(),false);
+  }
+ }else{
+  art(c,xp,s,"level_icon",None);label(c,xp,"level_label",profile.level.to_string(),false);
   let [x,y,bw,bh]=d.xp_rect;
   image(c,xp,s,absolute([x*w[1],y*h,bw*w[1],bh*h]),&d.xp_file,false,None);
   // Preserve the port's existing saved XP value (not a fabricated progress ratio).
@@ -198,6 +242,7 @@ report={"source_scene":scene,"catalog_sha256":sha(D/"original_ui_catalog.json"),
  "sprite_sha256":{k:sha(R/"assets"/p["file"]) for k,p in parts.items() if p.get("file")},
  "font_bindings":{k:p["label"] for k,p in parts.items() if p.get("label")},
  "reference_canvas":[2730,1536],"header_widths":widths,"money_widths":money,
+ "max_level_reference_layout":max_layout,
  "screens":["Home","Map","Shop","Inventory","Forge","Settings"],
  "limitations":["Existing recovered Unity group sizing adapter retained; native MenuMoneyPanel runtime layout not yet verified.",
  "Non-max XP value and AddMoney local action retain existing behavior.",
