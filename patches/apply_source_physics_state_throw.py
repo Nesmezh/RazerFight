@@ -118,7 +118,8 @@ def flex(s):
     # Preserve the numerical compatibility solver and its floor radius.
     # The world boundary now agrees with the original arena and body solver.
     s=rep(s," fn step(&mut self,pose:&Pose)->Pose{",
-             """ #[cfg(test)]fn step(&mut self,pose:&Pose)->Pose{self.step_in_arena(pose,[-crate::ragdoll::WALL,crate::ragdoll::WALL])}
+             """ // Fixed reference bounds for the isolated shop mannequin and host tests.
+ fn step(&mut self,pose:&Pose)->Pose{self.step_in_arena(pose,[-crate::ragdoll::WALL,crate::ragdoll::WALL])}
  fn step_in_arena(&mut self,pose:&Pose,bounds:[f32;2])->Pose{
   let [left,right]=bounds;let margin=0.75_f32.min((right-left)*0.5);""")
     s=rep(s,"p.x=p.x.clamp(-crate::ragdoll::WALL+0.75,crate::ragdoll::WALL-0.75);",
