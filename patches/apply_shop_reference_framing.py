@@ -184,7 +184,7 @@ fn shop_pose_in_fit(from:&Frame,old:&Transform,new:&Transform)->Frame{
 // Source clips were imported relative to NPivot in X, so reapply the
 // authored pivot displacement rather than pinning the fighter to the origin.
 const SHOP_GROUND_TARGET_Y:f32=-248.;
-struct ShopSceneFloor{clip:String,first:usize,end:usize,support:[f32;2]}
+struct ShopSceneFloor{clip:String,first:usize,end:usize,origin:f32,sole_offset:f32}
 fn shop_source_roots()->&'static std::collections::BTreeMap<String,Vec<f32>>{
  static ROOTS:std::sync::OnceLock<std::collections::BTreeMap<String,Vec<f32>>>=std::sync::OnceLock::new();
  ROOTS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_root_tracks.json")).expect("original shop pivot tracks"))
@@ -195,6 +195,26 @@ fn shop_body_low(actor:&Actor,frame:&Frame)->Option<f32>{
  equipment::body_model(actor).append(frame,&mut body);
  let low=body.iter().map(|p|p[1]).filter(|v|v.is_finite()).fold(f32::INFINITY,f32::min);
  low.is_finite().then_some(low)
+}
+// Use the original independent physical nodes and Collisible mask,
+// never the weapon mesh or an arbitrary extra channel of a 75-node rig.
+fn shop_physical_support(frame:&Frame)->Option<f32>{
+ use crate::original_physical_solver as native;
+ native::independent().iter().copied()
+  .filter(|&i|native::nodes()[i].collisible)
+  .filter_map(|i|frame.points.get(i).map(|p|p[1]))
+  .filter(|y|y.is_finite()).reduce(f32::min)
+}
+// The native floor is Y=0. For a kinematic authored pose use its
+// vertical response only, as a common translation, not as individual
+// node edits (which would deform the animation). X/Z remain authored.
+// Equal previous/current X/Z intentionally disables friction in this
+// adapter; this is not the dynamic ragdoll solver.
+fn shop_native_floor_lift(y:f32)->f32{
+ if !y.is_finite(){return 0.;}
+ let p=Vec3::new(0.,y,0.);
+ let resolved=crate::original_node_boundary::boundary(p,p,true,-f32::MAX,f32::MAX,0.);
+ resolved.y-y
 }
 fn shop_root_delta(roots:&[f32],w:FrameWindow,frame:f32)->Option<f32>{
  if w.first>=w.end||w.end>roots.len()||!frame.is_finite(){return None;}
@@ -210,19 +230,24 @@ fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&
  if let Some(x)=shop_source_roots().get(name).and_then(|roots|shop_root_delta(roots,w,t)){
   fit.translation.x+=x*fit.scale.x;
  }
- // Calibrate the imported source coordinate origin at the grounded
- // entry and terminal poses once per fitting/clip. This is a presentation
- // adapter, not a recovered Unity contact solver. Preserve intermediate
- // vertical motion; correct only floor penetration.
+ // A fixed source-space floor for the whole clip. Use the lower
+ // endpoint contact as origin, and the corresponding sole mesh offset
+ // once, rather than interpolating a moving floor through the clip.
  if cache.as_ref().is_none_or(|c|c.clip!=name||c.first!=w.first||c.end!=w.end){
-  *cache=shop_body_low(actor,&clip.frames[w.first]).zip(shop_body_low(actor,&clip.frames[w.end-1]))
-   .map(|(a,b)|ShopSceneFloor{clip:name.to_owned(),first:w.first,end:w.end,support:[a,b]});
+  let a=&clip.frames[w.first];let b=&clip.frames[w.end-1];
+  *cache=shop_physical_support(a).zip(shop_physical_support(b)).and_then(|(ay,by)|{
+   let (origin,pose)=if ay<=by{(ay,a)}else{(by,b)};
+   let sole_offset=shop_body_low(actor,pose)?-origin;
+   Some(ShopSceneFloor{clip:name.to_owned(),first:w.first,end:w.end,origin,sole_offset})
+  });
  }
- if let (Some(c),Some(low))=(cache.as_ref(),shop_body_low(actor,frame)){
-  let alpha=if last>0.{t/last}else{0.};
-  let baseline=c.support[0]+(c.support[1]-c.support[0])*alpha;
-  let support=baseline.min(low);
-  fit.translation.y=SHOP_GROUND_TARGET_Y-support*fit.scale.y;
+ if let (Some(c),Some(low))=(cache.as_ref(),shop_physical_support(frame)){
+  let plane=c.origin+c.sole_offset;
+  let lift=shop_native_floor_lift(low-c.origin);
+  // A secondary visual guard handles the thickness of the sole without
+  // using weapon vertices or snapping airborne frames down to the floor.
+  let mesh_lift=shop_body_low(actor,frame).map(|y|shop_native_floor_lift(y-plane)).unwrap_or(0.);
+  fit.translation.y=SHOP_GROUND_TARGET_Y+(-plane+lift.max(mesh_lift))*fit.scale.y;
  }
 }
 // Idle uses the same scene floor, without applying root motion.
@@ -238,6 +263,11 @@ fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
 }
 #[cfg(test)]mod shop_vertical_anchor_tests{
  use super::*;
+ #[test]fn native_floor_lift_preserves_airborne_and_grounded_frames(){
+  assert_eq!(shop_native_floor_lift(25.),0.);
+  assert_eq!(shop_native_floor_lift(0.),0.);
+  assert_eq!(shop_native_floor_lift(-3.),3.);
+ }
  #[test]fn source_root_travel_preserves_direction_and_terminal_position(){
   let w=FrameWindow{first:1,end:4};
   let roots=[900.,100.,140.,80.,-500.];
@@ -303,7 +333,7 @@ pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetSer
 edit("src/menu.rs",[
     ('crate::original_dojo::shop_background(&mut cmd,background,&server);','crate::original_dojo::shop_background_fixed(&mut cmd,background,&server);'),
 ])
-print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, clip endpoint floor calibration, no penetration, authored airborne motion, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
+print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary response, authored airborne motion, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
 
 
 # Keep shop texture handles alive across the dirty MenuRoot rebuild.
