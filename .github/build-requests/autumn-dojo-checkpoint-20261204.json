@@ -1,12 +1,12 @@
 {
-  "purpose": "Rebuild signed ARM64 APK after wall interval overlay composition fix",
+  "purpose": "Rebuild signed ARM64 APK after duplicate input events declaration fix",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "attack-timing-wall-overlay-fix-20261210-ea559fe",
+  "request": "input-latency-fix-20261210-1132467",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "ea559fe3f79df8df9201f98f6810a7a9e7cabc22"
+  "requested_source_commit": "1132467e269f3f933db1668933f0faf35ba0532f"
 }
