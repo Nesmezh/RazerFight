@@ -127,6 +127,35 @@ def source_vs():
         return result
 
 source = source_vs()
+
+# The retained source catalog includes UI prefabs stored in separate bundles,
+# which are not part of sharedassets0.assets. Bind only a unique exact
+# FightUI.round sprite reference; never substitute a round-win marker.
+def source_round_art():
+    catalog=json.loads((root/"assets/data/original_ui_catalog.json").read_text())
+    candidates=[]
+    for scene,sc in catalog["scenes"].items():
+        nodes={n["path_id"]:n for n in sc["nodes"]}
+        def bounds(i,seen=()):
+            if i in seen:raise ValueError("cyclic RectTransform")
+            n=nodes[i];p=n["parent"]
+            x,y,pw,ph=bounds(p[1],seen+(i,)) if p[0]==0 and p[1] in nodes else (0.,0.,2730.,1536.)
+            a,b,v,o,d=[n[k] for k in ("anchor_min","anchor_max","pivot","anchored_position","size_delta")]
+            w=pw*(b[0]-a[0])+d[0];h=ph*(b[1]-a[1])+d[1]
+            return x+pw*(a[0]+(b[0]-a[0])*v[0])+o[0]-w*v[0],y+ph*(a[1]+(b[1]-a[1])*v[1])+o[1]-h*v[1],w,h
+        for i,n in nodes.items():
+            for c in n["components"]:
+                im=c.get("image") or {};file=im.get("file") or ""
+                if Path(file).name.lower()!="fightui.round.png" or not (root/"assets"/file).is_file():continue
+                try:x,y,w,h=bounds(i)
+                except (KeyError,ValueError):continue
+                if not all(math.isfinite(v) for v in (x,y,w,h)) or min(w,h)<=0:continue
+                candidates.append({"scene":scene,"source":sc["source"],"sha256":sc["sha256"],"id":i,"file":file,"rect":[x,1536.-y-h,w,h]})
+    print("RF_ROUND_ART_CANDIDATES",json.dumps(candidates))
+    return candidates[0] if len(candidates)==1 else None
+round_art=source_round_art()
+# Preserve the existing source catalog, and log any unresolved visual binding.
+source["round_art"]=round_art
 def rust_float(v): return repr(float(v)) + "f32"
 def rust_pair(v): return "["+", ".join(rust_float(x) for x in v)+"]"
 fields=source["fields"]
@@ -135,6 +164,7 @@ constants = "\n".join([
     "pub const VS_TICKS: u32 = "+str(math.ceil(source["sequence_seconds"]*60-0.0001))+";",
     "pub(crate) const ROUND_TICKS: u32 = "+str(math.ceil(source["round_seconds"]*60-0.0001))+";",
     "pub(crate) const FIGHT_TICKS: u32 = "+str(math.ceil(source["fight_seconds"]*60-0.0001))+";",
+    "const ROUND_ART: Option<(&str,[f32;4])> = "+("Some(("+json.dumps(round_art["file"])+","+rust_pair(round_art["rect"])+"))" if round_art else "None")+";",
     "const VS_MOVE: f32 = "+rust_float(fields[8])+";",
     "const VS_AFTER_MOVE: f32 = "+rust_float(fields[9])+";",
     "const VS_SCALE_TIME: f32 = "+rust_float(fields[10])+";",
@@ -295,9 +325,17 @@ pub(crate) fn update(
     let vs_active = s.active() && f.ready && f.vs_left > 0;
     for mut visibility in &mut roots { *visibility = if vs_active { Visibility::Inherited } else { Visibility::Hidden }; }
     let fight = s.active() && f.ready && f.start_banner && f.vs_left == 0 && f.cinematic.fight_banner_age.is_some() && !f.ended;
+    let round=s.active()&&crate::cinematic::round_visible(&f);
     let aspect = ww / wh.max(1.0);
     for (mut visibility, mut node, mut img) in &mut banner {
+        if let Some((file,r))=ROUND_ART.filter(|_|round){
+            *visibility=Visibility::Inherited;
+            *node=px_rect(left+r[0]*scale,top+r[1]*scale,r[2]*scale,r[3]*scale);
+            let handle=server.load(file);if img.image!=handle{img.image=handle;}
+            img.color=Color::WHITE;continue;
+        }
         *visibility = if fight { Visibility::Inherited } else { Visibility::Hidden };
+        let handle=server.load("original_ui/FightUI.fight.png");if img.image!=handle{img.image=handle;}
         let h = (0.34 * aspect / (830.0 / 196.0)).min(0.23);
         *node = rect([0.33, 0.5 - h * 0.5, 0.34, h]);
         // ScreenFight activates the inscription and hides it on timer expiry.
@@ -492,7 +530,7 @@ report.setdefault("changes", []).append("VS stripe rectangles and parent scale c
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
-report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"limitations":["ROUND sprite, number, darkening and fighter visibility still require source binding; FIGHT banner geometry remains previous layout."]}
+report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"limitations":["ROUND number, darkening and fighter visibility still require source binding; FIGHT banner geometry remains previous layout."]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])}
 report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
     report["limitations"].append("Stripped Image type trees: initial alpha and/or horizontal fill origin still use the explicitly reported compatibility values.")
