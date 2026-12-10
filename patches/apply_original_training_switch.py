@@ -5054,15 +5054,17 @@ def wall_intervals_core(s):
  return s
 
 def wall_intervals_timing(s):
- # Expose source locks to the ordinary admission API without making
- # SemiUninterrupt equivalent to a general KeyPressed transition.
- return rep(s," if a.anim.action==desired{return true;}\n if !matches!(a.anim.action,Move::Forward|Move::Back){return true;}",
- r''' if a.anim.action==desired{return true;}
+ # Ordinary movement admission stays immediate. Only wall moves retain
+ # their source interval locks; the upstream pacing gate is now unconditional.
+ return rep(s,"pub(crate) fn may_change_free_move(_a:&Actor,_desired:Move)->bool{\n true\n}",
+ r'''pub(crate) fn may_change_free_move(a:&Actor,desired:Move)->bool{
+ if a.anim.action==desired{return true;}
  if a.anim.action.wall_name().is_some(){
   return crate::physics::wall_interval(a,"Uninterrupt")==Some(false)&&
          crate::physics::wall_interval(a,"SemiUninterrupt")==Some(false);
  }
- if !matches!(a.anim.action,Move::Forward|Move::Back){return true;}''')
+ true
+}''')
 
 def frame_shift_timing(s):
  s=rep(s,"pub(crate) fn window(a:&Actor,lib:&Library)->Option<Window>{","fn source_base_window(a:&Actor,lib:&Library)->Option<Window>{")
@@ -15623,6 +15625,14 @@ def apply(root):
  install_dojo_new_home(root)
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
 def preflight():
+ # Compose the real pacing gate with the wall interval rewrite.
+ pacing=ast.parse((Path(__file__).parent/"apply_source_combat_pacing.py").read_text(encoding="utf-8"))
+ gate=next(n.value for n in ast.walk(pacing) if isinstance(n,ast.Constant) and isinstance(n.value,str) and "pub(crate) fn may_change_free_move(_a:&Actor,_desired:Move)->bool" in n.value)
+ composed=wall_intervals_timing(gate)
+ assert 'crate::physics::wall_interval(a,"Uninterrupt")==Some(false)' in composed
+ assert 'crate::physics::wall_interval(a,"SemiUninterrupt")==Some(false)' in composed
+ assert "if a.anim.action==desired{return true;}" in composed
+ assert "\n true\n}" in composed
  # Verify the exact stance handoff rewrite without the full source pack.
  stance_fixture="pub struct MotionState{\nlet mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);\nif regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}\nlet mut p=target;"
  stance=smooth_stance_physics(stance_fixture)
