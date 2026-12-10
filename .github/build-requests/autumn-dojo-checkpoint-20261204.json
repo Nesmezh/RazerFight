@@ -1,12 +1,12 @@
 {
-  "purpose": "Build signed ARM64 APK with reference shop equip/enchant geometry, MENU font, level MAX alignment and brown floor after successful host integration 604",
+  "purpose": "Build signed ARM64 APK from latest attack timing calibration and game changes",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "shop-ui-reference-20261210-39fda0a",
+  "request": "attack-timing-calibration-20261210-f263454",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "39fda0ad0a18ed5657a17f47bb6c21b0e6a5fe2c"
+  "requested_source_commit": "f263454e20bb4a99577979ca9e77ad6795fb2b60"
 }
