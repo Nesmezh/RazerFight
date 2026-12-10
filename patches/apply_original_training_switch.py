@@ -4904,7 +4904,7 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
   // predicates are frame-invariant; never infer unlocked from Move::Idle.
   if a.anim.action==Move::Idle&&a.reaction.is_none()&&a.motion.ragdoll.is_none()&&
      a.motion.kinematic.is_some()&&((state_clip_same(a,a.clip())&&
-     a.motion.sampled_action==Some(a.anim.action)&&a.motion.sampled_source==Some(name))||discrete_idle_handoff(a)){
+     a.motion.sampled_action==Some(a.anim.action)&&a.motion.sampled_source==Some(name))||discrete_idle_handoff(a)||completed_attack_idle_handoff(a)){
    if let Some(state)=crate::original_training_descriptors::source_local_animation_without_locks(name,clip){
     return Some(state)
    }
@@ -4966,6 +4966,11 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
  pub(crate) fn source_sampled_animation_membership(a:&Actor,wanted:&str)->Option<bool>{
   let name=source_move(a)?;
   let clip=source_data_clip(a);
+  // Only a committed logical retirement may use the exact lock-free
+  // Idle row before its first physical sample. Retain the old pose.
+  if completed_attack_idle_handoff(a)&&crate::original_training_descriptors::source_local_animation_without_locks(name,clip).is_some(){
+   return crate::original_training_descriptors::source_animation_identity_membership(name,clip,wanted)
+  }
   if a.motion.ragdoll.is_some()||a.motion.kinematic.is_none()||
      !state_clip_same(a,a.clip())||a.motion.sampled_action!=Some(a.anim.action)||
      a.motion.sampled_source!=Some(name){return None}
@@ -5237,6 +5242,7 @@ pub(crate) fn axe_kick_shift_source_frame(a:&Actor)->Option<i32>{
 /// a chain returns to a previous identity before a new pose is consumed.
 /// Keep the consumed pose and previous world history for alignment.
 pub(crate) fn invalidate_weapon_restart(a:&mut Actor){
+ a.motion.completed_attack_handoff=false;
  a.motion.native_regular=None;
  a.motion.planned_event=None;
  a.motion.wall_end_event=None;
@@ -8763,6 +8769,7 @@ fn finish_discrete_movement_before_input(a:&mut Actor,lib:&Library){
   (!itu_spin&&physics::ordinary_attack_end_ready(a));
  if !ready{return}
  if physics::discrete_movement_end_ready(a){physics::mark_discrete_followup(a);}
+ else{physics::mark_completed_attack_handoff(a);}
  physics::finish_source_direction(a);
  a.anim.set(Move::Idle);
  if let Some(w)=crate::combat_timing::window(a,lib){a.anim.begin_source(w);}
@@ -8842,6 +8849,13 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
 }
 #[cfg(test)]mod source_horizontal_dash_tests{
  use super::*;
+ #[test]fn completed_attack_idle_context_requires_committed_retirement(){
+  let mut a=Actor::new(0.,1.,Weapon::Fists);
+  // Mere Idle identity must not grant a retirement marker.
+  physics::mark_completed_attack_handoff(&mut a);
+  assert!(!physics::ordinary_attack_end_ready(&a));
+  assert!(physics::source_live_local_animation(&a).is_none());
+ }
  #[test]fn completed_ordinary_attack_accepts_next_press_without_host_wait(){
   use crate::assets::ClipDb;
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
@@ -14641,7 +14655,7 @@ def install_dojo_new_home(root):
 def smooth_stance_physics(s):
  # Mark only the turn bridge; ordinary non-idle motion blends retain
  # their original root and loop handling.
- s=rep(s,"pub struct MotionState{","pub struct MotionState{turn_handoff:Option<NativeTurnHandoff>,turn_pair_swap:bool,double_jump_rebind_flex:bool,movement_followup_ticks:u8,post_dash_step_ticks:u8,")
+ s=rep(s,"pub struct MotionState{","pub struct MotionState{completed_attack_handoff:bool,turn_handoff:Option<NativeTurnHandoff>,turn_pair_swap:bool,double_jump_rebind_flex:bool,movement_followup_ticks:u8,post_dash_step_ticks:u8,")
  # Native Regular, paired and physical stand-up paths remain authoritative.
  # The legacy idle handoff used a capped (sometimes zero) destination
  # MidFrames value and restarted whenever the looping idle tick wrapped.
@@ -14758,6 +14772,15 @@ pub(crate) fn ordinary_attack_end_ready(a:&Actor)->bool{
  native_regular_finished(a)||a.anim.source_clock().is_some_and(|c|c.done())
 }
 pub(crate) fn mark_discrete_followup(a:&mut Actor){a.motion.movement_followup_ticks=u8::MAX;}
+pub(crate) fn mark_completed_attack_handoff(a:&mut Actor){
+ a.motion.completed_attack_handoff=ordinary_attack_end_ready(a);
+}
+fn completed_attack_idle_handoff(a:&Actor)->bool{
+ a.motion.completed_attack_handoff&&a.anim.action==Move::Idle&&
+ a.motion.sampled_action.is_some_and(ordinary_attack_followup)&&
+ a.motion.kinematic.is_some()&&a.motion.ragdoll.is_none()&&
+ a.reaction.is_none()&&a.status.stun==0&&a.hp>0.
+}
 /// Same-identity repeat must initialize a new Regular buffer rather than
 /// inherit the previous movement's prepared frames or queued event.
 pub(crate) fn reset_rapid_movement_entry(a:&mut Actor){
@@ -15733,6 +15756,9 @@ fn regular_entry_previous(state:&MotionState)->Option<crate::transition::Pose>{
 }
 '''
  assert out["src/physics.rs"].count("fn regular_entry_previous(")==1
+ # The one-selection logical handoff is retired at physical consumption.
+ out["src/physics.rs"]=rep(out["src/physics.rs"],"state.advanced_since_capture=true;",
+ "state.completed_attack_handoff=false;state.advanced_since_capture=true;")
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
  install_dojo_new_home(root)
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
