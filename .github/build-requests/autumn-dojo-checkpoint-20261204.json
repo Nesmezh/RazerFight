@@ -1,12 +1,12 @@
 {
-  "purpose": "Build signed ARM64 APK with shop reference framing, alpha-normalized icons and grounded preview",
+  "purpose": "Retry signed ARM64 APK after correcting shop transition patch for extended Itu rig",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "shop-framing-20261210-836547c",
+  "request": "shop-framing-20261210-retry-244",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "836547c7e7a039b7ac0286ade73c62a37f94ce2b"
+  "requested_source_commit": "0ba5709c6e40a660dc0a4d55d48a27eded253040"
 }
