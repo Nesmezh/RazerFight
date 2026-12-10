@@ -21,26 +21,30 @@ jobs:
         run: |
           python patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-effect" --jobs 2
           python -m pip install 'capstone==5.0.3' 'numpy>=2,<2.3' 'UnityPy==1.25.4'
-      - name: Extract active effect update and explicit stop cleanup
+      - name: Extract original effect player clock and activity transitions
         run: |
           PYTHONPATH=patches python -u - <<'PY'
-          import json, os, zipfile
+          import json, os, struct, zipfile
           from pathlib import Path
           from audit_original_rendering import Native
           p=Path(os.environ["RUNNER_TEMP"])/"rf-effect"/"SF2_mod.apk"
           with zipfile.ZipFile(p) as z:
               meta=next(n for n in z.namelist() if n.endswith("/global-metadata.dat"))
               n=Native(z.read("lib/arm64-v8a/libil2cpp.so"),z.read(meta))
-          assert any("strb w8, [x23, #0x30]" in x for x in n.region(0x3533b9c,"detach flag",8)["assembly"])
+          caller=n.region(0x3533cb4,"active effect update",0x160)
+          assert {"pc":"0x3533de4","target":"0x34b28e8"} in caller["calls"]
+          assert any("ldr s0, [x9, #0xe7c]" in x for x in caller["assembly"])
+          print("RF_EFFECT_CLOCK_CONSTANT",json.dumps({"address":"0xc66e7c","value":struct.unpack("<f",n.read(0xc66e7c,4))[0]}))
           windows=[
-              (0x3533cb4,0x160,"active list update candidate"),
-              (0x3534150,0x10c,"active list adjacent method"),
-              (0x35340c4,0x8c,"explicit stop and removal"),
-              (0x30f7dc8,0x180,"explicit stop target"),
-              (0x33a4620,0x100,"owner unlink target"),
+              (0x34b28e8,0x500,"player update and activity field"),
+              (0x34b2400,0x4e8,"preceding player methods"),
+              (0x33c275c,0x100,"clock denominator producer"),
+              (0x33b16b8,0x180,"owner-bound effect pose updater"),
+              (0x3b83abc,0x80,"explicit stop engine operation"),
+              (0x3b7f8e4,0x80,"explicit deactivation engine operation"),
           ]
           for address,size,label in windows:
               row=n.region(address,label,size)
-              print("RF_EFFECT_LIFETIME",json.dumps(row,separators=(",",":")))
-          print("RF_EFFECT_UPDATE_CALLERS",json.dumps(n.callers({0x3533cb4,0x3534150,0x35340c4,0x30f7dc8})))
+              print("RF_EFFECT_PLAYER",json.dumps(row,separators=(",",":")))
+          print("RF_EFFECT_PLAYER_CALLERS",json.dumps(n.callers({0x34b28e8,0x33c275c})))
           PY
