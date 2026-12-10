@@ -14218,6 +14218,44 @@ def write_projectile_geometry(root):
  (dst/"home_projectile_geometry.json").write_text(json.dumps(report,separators=(",",":"),ensure_ascii=True),encoding="utf-8")
  print("RF_BAG_VERIFIED_CREATE_PLAYER_BINDINGS",len(report["magic_create_bindings"]),flush=True)
 
+def audit_uploaded_frame_shifts(root,tree,table):
+ # Uploaded moves.xml, SHA256 319190a69be43bf8e704cf551e229d12d25f90f5141d11cc62a2ba237d1920d6.
+ # Fingerprints include destination identity, declaration-local order,
+ # attributes and the complete ordered condition subtree. No APK replacement.
+ import hashlib,collections
+ uploaded=set("""015caec94171 0215cdf57a88 02e2d18087dc 0513beeb435a 06f73fc5e669 07d464abd051 086bfb5d9665 09c55710e495 0aa42de08d25 0ab23671940e 0af0dcd8d8fb 0bdc9660393b 0c2c537359a2 0c7644ef6d6a 0e45d37ba1d2 0ea0972bdad6 108966516b8a 10bd30431c63 1179c76308a6 1206292a30f1 128bbbe1bb5e 1619af1774d4 16366696db04 168a88f110e8 1a17a1ef3fb6 1c8b11a58756 1cd99a837bbd 1de01268fbcb 201d0be95f05 224127543e7c 22b5f67374d5 2396ac7c1018 23d00c055de0 266509f74f26 26aee53c7893 2810b704454e 28f5b51524a1 2a0fcf0fc09f 2b4301f5bccd 2de4eb0d7822 2eaa38a50be6 31089b622648 31371eef80cb 32023228ad8f 32c623c6f1d2 32f965bcb3bc 33a73f8e26bd 33a922e23f10 33d0df025363 35368fd0d484 35520837ab5e 369709705db1 36f4f156cc3a 394d5f2afffd 398f14bbe8b5 39a721a0eeb0 3c1ac9c422da 3e52a060f05f 3fabae8f832b 407bdde9adff 40bd6845407d 41a48293b1ec 41f6f4e3f651 43a9333be86b 443e07507025 45b5d6cf6104 464a13bd2fb2 46675ee44304 4b2dc68c1357 4b3fd644f272 4be3d52fa575 4c22d9db2360 4c65dd89dcf5 4cc2e21dba0b 4dd0a4b1ed02 4e4d37823c1e 4f84b9a756da 52b66cf06807 54c1806c1287 55e9f392a2b9 57962268d57e 57f49d96ac54 5823da8f91c0 58414042983b 58724f4e9e51 5a58cb7e99b6 5a9130555266 5bad126a6984 5c16bd9d9cda 5d5469437ee6 5de598e94d8f 5f682ac2c39c 5fc49ae776ac 5fc577f30f57 6237ed97bd19 62cf19241966 64335cf3df97 657e2313a41c 66e4b4d8ab76 6868a63dbb2f 688546f39f1e 68ec8d4de148 6acc4f6a6acc 6d20979d254b 6e207c930a65 6f1d7cda1413 715b08b4382b 722245f58349 72446f2d6817 731d1fdbbf89 76d489252c71 77567cd7153f 79fef87b5e8d 7d1602b81d08 7d25d4cd3ff2 7d43d46eca92 7d4a7390e9ba 7d805e3547c0 7e1b2a54ab98 7e409c69c607 7eb3fc2ec50a 7f36b6b88ff9 7fabf023ba44 80e2a0cb02b8 819e7f14e52b 86b0c7e3dd7a 8703d3565afb 8761ff7e61b7 8910f1c85ef0 89a04b81773a 8a001d27ea54 8a5b4c54c59c 8a78dc797ce4 8c4453c444f1 8d35876933a6 8d633cc944c0 8dc3d3fc0a52 8dea5dfa7e02 8e76dd0cdb3e 8f17d10316d0 9039e42bfc30 916c886b7e8f 9174a8b76689 957322a9a594 958153b6406b 9598b204e678 9669839b19d2 9739ebb1a029 97545b4d1b85 977d3d07b590 9adfc00416cc 9bd6bf7f7f73 9c55f248fff5 9cbb4cdbae1f 9ce698fb8415 9d1ba291d346 9ff651d1dfbf a10251353425 a2b7ef3e1130 a4e0ae5d69a9 a4ef550dc64c a640b818cfb3 a85843b693a2 a977c518f1ee aa253443c706 aa7ec2061e88 aa85bea46b18 aac181d5d505 ac971a0ba3ee ad346f693aa8 adeb561e7b00 afbf3d95a4d1 b0836cc2e78a b083e620dbd2 b0b2d43433a6 b0ed6236f999 b1c44e8d6a1b b1db558c6c43 b25f08dad4f5 b5e1552a2b58 b6573e78dbda b819c7abdb77 b86dbf128c86 bb142916ff9b c0b2f21fe50f c40ac38f962d c4225e3fa3e5 c4f252105cb4 c6212c02be4b c7c02d475903 c7d6cc82a3fa c860faa59088 c92340939163 c9cc93bb2200 c9f138a6a310 ca79ef6101d8 cafc3f5d547c cc137c070b91 cecca3e1ae65 d0cfb3ffd5c8 d101be625951 d18728b837a4 d190cebc3b0b d211c1d19bd7 d2bc5120156d d55f8e4a8fc2 d66f10843a9a d67a28c4428b d74762aa00e7 d752288a1bfa d7784a7e7b34 d857768f10cd da0adc97e60d dae257afd693 dcde1a20717d de49c43dd70b de9020acab4c dea48d0d58ed df40b5779090 dff100fdad6b e0ba49663776 e0ec63943ca3 e1e534ec4d3a e3819e5182c2 e4cad8943304 e5064ca61553 e5b018a7aa32 e8013a8c1219 eb2d67577aeb ec269cf6233b eca4e3027223 eee72a978502 ef107c75ab55 eff6fbb3631d f02ce85b75f6 f07de552d6a5 f0b9f7d11a66 f0e24b5bd2cb f199a2ddfb4d f1ebf9ef10de f2e371dfad8d f36a1d80c861 f57539eee768 f588c23e5896 f6339e27b297 f64830542528 f76d02c704dc f8d7fb85aceb fa9dc40b8024 fccfb2d71e23 fcf2cb4b7660 fe64b97425d5 feb7ff78b554 feed25ce8b47 fffb9ea54d42""".split())
+ assert len(uploaded)==255
+ def xml_node(n):
+  return [n.tag,sorted(n.attrib.items()),(n.text or "").strip(),[xml_node(c) for c in n]]
+ def exported_node(n):
+  return [n["tag"],sorted(n["attrs"].items()),"",[exported_node(c) for c in n["children"]]]
+ def digest(row):
+  return hashlib.sha256(json.dumps(row,ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
+ apk_rows=[[m.get("Name"),m.get("FileName"),i,xml_node(t)] for m in tree.findall("./Moves/Move")
+  for i,t in enumerate(m.findall("./Transitions/Transition"))]
+ export_rows=[]
+ for name,moves in table["moves"].items():
+  for m in moves:
+   transitions=[t for block in m["transitions"] if block["tag"]=="Transitions" for t in block["children"] if t["tag"]=="Transition"]
+   export_rows.extend([name,m["attrs"].get("FileName"),i,exported_node(t)] for i,t in enumerate(transitions))
+ full=[digest(row) for row in apk_rows]
+ prefixes={h[:12] for h in full}
+ exported=collections.Counter(digest(row) for row in export_rows)
+ native=collections.Counter(full)
+ report={
+  "uploaded_count":255,"apk_count":len(apk_rows),"export_count":len(export_rows),
+  "matching_fingerprints":len(uploaded&prefixes),
+  "uploaded_only":sorted(uploaded-prefixes),
+  "apk_only":[{"name":row[0],"clip":row[1],"order":row[2],"rule":row[3],"fingerprint":h[:12]} for row,h in zip(apk_rows,full) if h[:12] not in uploaded],
+  "all_uploaded_rules_exact":hashlib.sha256("\n".join(sorted(full)).encode()).hexdigest()=="ed7df988a89e1f1eb50d3dedd15263988740f827bb9039ae226ce3b5d82a25ab",
+  "export_matches_apk":native==exported,
+  "export_missing":list((native-exported).elements()),"export_extra":list((exported-native).elements()),
+  "scope":"XML and exported Rust input only; not live selector or playback coverage",
+ }
+ (root/"analysis").mkdir(exist_ok=True)
+ (root/"analysis/uploaded_frameshift_comparison.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+ print("RF_UPLOADED_FRAMESHIFT_COMPARISON",json.dumps(report,ensure_ascii=False,separators=(",",":")),flush=True)
+
 def write_explicit_move_priorities(root):
  # Exact APK XML already pinned by apply_original_stick.py. Preserve
  # every direct movement row with its explicit priority or absence.
@@ -14260,6 +14298,7 @@ def write_explicit_move_priorities(root):
    })
   return result
  table={"moves":declarations(tree.findall("./Moves/Move")),"templates":declarations(tree.iter("Template"))}
+ audit_uploaded_frame_shifts(root,tree,table)
  # All four explicitly authored NoAnimation rows in the pinned APK.
  # Keep their actual Actions/Align/SetDirection XML for the later slot
  # consumer; do not silently map these to animated host Moves.
