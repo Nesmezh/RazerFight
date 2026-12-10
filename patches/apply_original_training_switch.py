@@ -4864,13 +4864,17 @@ pub(crate) fn source_weapon_interval_probe(a:&Actor,name:&str)->Option<bool>{
   let (index,last)=wall_frame_bounds(a)?;
   return Some(rule.interval_at(name,index,last))
  }
- let state=source_live_local_animation(a)?;
  match name{
-  "SemiUninterrupt"=>Some(state.semi_uninterrupt),
-  "Uninterrupt"=>Some(state.uninterrupt),
+  "SemiUninterrupt"=>Some(source_live_local_animation(a)?.semi_uninterrupt),
+  "Uninterrupt"=>Some(source_live_local_animation(a)?.uninterrupt),
   _=>{
-   let (index,first,last)=source_live_regular_bounds(a)?;
-   crate::original_training_descriptors::source_explicit_animation_interval(state.name,state.clip,name,index,first,last)
+   // Explicit named intervals must use the same reported source frame
+   // as the local lock reader. Step compatibility is restricted to the
+   // recovered SelfUninterrupt predicate, not a new movement lock.
+   let (index,first,last)=source_live_regular_bounds(a)
+    .or_else(||horizontal_dash_sampled_bounds(a))
+    .or_else(||if name=="SelfUninterrupt"{source_step_self_interval_bounds(a)}else{None})?;
+   crate::original_training_descriptors::source_explicit_animation_interval(source_move(a)?,source_data_clip(a),name,index,first,last)
   },
  }
 }
@@ -4921,7 +4925,8 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
   let first=i32::try_from(spec.first).ok()?;
   let last=i32::try_from(if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end}).ok()?;
   let index=native_event_index(a).or_else(||{
-    if a.motion.ragdoll.is_some()||a.motion.sampled_action!=Some(a.anim.action)||a.motion.sampled_source!=Some(name){return None}
+    if a.motion.ragdoll.is_some()||a.motion.sampled_action!=Some(a.anim.action)||a.motion.sampled_source!=Some(name)||
+       !state_clip_same(a,a.clip()){return None}
     let clock=a.anim.source_clock()?;
     let r=a.motion.native_regular.as_ref()?;
     if r.age!=clock.age(){return None}
@@ -4947,6 +4952,27 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
   if clock.age()==0||clock.native_cursor().is_some(){return None}
   // The actual compatibility sample is stored in zero-based half-frame
   // ticks. XML intervals use one-based authored pose indices.
+  let index=horizontal_dash_compat_index(a.motion.sample_tick*0.5,first,last)?;
+  Some((index,first,last))
+ }
+ /// A grounded, unblended ordinary step may have no Regular buffer.
+ /// Read the actual consumed compatibility pose only when its original
+ /// identity and source clock are still current. Do not infer a lock
+ /// from a missing direct XML interval or modify free-step admission.
+ fn source_step_self_interval_bounds(a:&Actor)->Option<(i32,i32,i32)>{
+  if !matches!(a.anim.action,Move::Forward|Move::Back)||
+     a.motion.sampled_action!=Some(a.anim.action)||a.motion.sampled_source!=source_move(a)||
+     !state_clip_same(a,a.clip())||a.motion.facing!=a.facing||
+     a.motion.kinematic.is_none()||a.motion.native_regular.is_some()||
+     a.motion.blend.is_some()||a.motion.turn_handoff.is_some()||
+     a.motion.ragdoll.is_some()||a.reaction.is_some()||a.status.slow!=0||
+     a.status.stun!=0||a.hp<=0.||a.motion.elevation!=0.||a.motion.vertical_speed!=0.{return None}
+  let clock=a.anim.source_clock()?;
+  if clock.age()==0||clock.native_cursor().is_some(){return None}
+  let clip=source_data_clip(a);
+  let spec=crate::original_regular_transition::spec(source_move(a)?,clip)?;
+  let first=i32::try_from(spec.first).ok()?;
+  let last=i32::try_from(if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end}).ok()?;
   let index=horizontal_dash_compat_index(a.motion.sample_tick*0.5,first,last)?;
   Some((index,first,last))
  }
@@ -15205,6 +15231,15 @@ fn horizontal_dash_early_frame(index:i32,first:i32,last:i32)->bool{
   assert_eq!(horizontal_dash_compat_index(16.,5,16),Some(16));
   assert_eq!(horizontal_dash_compat_index(16.01,5,16),None);
   assert_eq!(horizontal_dash_compat_index(f32::NAN,5,16),None);
+ }
+ #[test]fn explicit_self_interval_never_uses_an_unsampled_or_unrelated_actor(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  assert!(source_step_self_interval_bounds(&a).is_none());
+  a.anim.set(Move::Forward);
+  assert!(source_step_self_interval_bounds(&a).is_none());
+  assert_eq!(source_weapon_interval_probe(&a,"SelfUninterrupt"),None);
+  a.motion.sampled_action=Some(Move::Back);
+  assert!(source_step_self_interval_bounds(&a).is_none());
  }
  #[test]fn opens_only_final_four_source_frames(){
   assert!(!horizontal_dash_early_frame(12,5,16));
