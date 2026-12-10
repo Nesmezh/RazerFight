@@ -169,10 +169,6 @@ edit("src/flex.rs",[
   self.scene_origin=Some(origin);
  }
  pub(crate) fn advance('''),
-    # Initialization must retain the origin even if advance resets the
-    # state on an unsupported family or an invalid source sample.
-    ('self.state=Some(State::new_seeded(key,model,pose,seeds));self.previous=Some(*pose);self.accumulator=0.;return;',
-     'self.state=Some(State::new_seeded(key,model,pose,seeds));self.previous=Some(*pose);self.accumulator=0.;return;'),
 ])
 edit("src/menu_preview.rs",[
     ('shop_demo_held:bool,shop_demo_hold_age:f32,trial_cursor:', 'shop_root_anchor:f32,shop_scene_floor:Option<ShopSceneFloor>,shop_demo_held:bool,shop_demo_hold_age:f32,trial_cursor:'),
@@ -201,16 +197,40 @@ edit("src/menu_preview.rs",[
      'shop_effect_draws(&server,spec,clip,w,t,&frame,&display_fit,None,preview.shop_scene_floor.as_ref().map(|c|(c,preview.shop_root_anchor)))'),
     ('shop_effect_draws(&server,spec,clip,w,t,&frame,&display_fit,Some(preview.shop_demo_hold_age))',
      'shop_effect_draws(&server,spec,clip,w,t,&frame,&display_fit,Some(preview.shop_demo_hold_age),preview.shop_scene_floor.as_ref().map(|c|(c,preview.shop_root_anchor)))'),
-    ('(name,FrameWindow::full(clip),elapsed+pose_offset,false)',
-     '(name,shop_trial_window(fit,clip),elapsed+pose_offset,false)'),
     ('   if !was_held{preview.weapon_flex.advance_seeded(key,&pose,&seeds,delta);}',
      '   if let Some(origin)=shop_flex_scene_origin(&display_fit){preview.weapon_flex.rebase_scene(origin);}\n   if !was_held{preview.weapon_flex.advance_seeded(key,&pose,&seeds,delta);}'),
     (' if let Some((spec,clip,_,t))=authored.filter(|_|!preview.shop_demo_held){\n  shop_child_geometry(spec,t,clip.fps,&fit.fit,&mut verts);',
      ' if let Some((spec,clip,w,t))=authored.filter(|_|!preview.shop_demo_held){\n  shop_child_geometry_scene(spec,t,clip.fps,&fit.fit,&display_fit,preview.shop_scene_floor.as_ref().map(|c|(c,preview.shop_root_anchor,w)),&mut verts);'),
+    ('fn shop_effect_end(spec:&ShopEntrySpec,clip:&Clip,duration:f32,fit:Option<&Transform>)->f32{',
+     '''fn shop_effect_end(spec:&ShopEntrySpec,clip:&Clip,duration:f32,fit:Option<&Transform>)->f32{
+ shop_effect_end_scene(spec,clip,duration,fit,None)
+}
+fn shop_effect_end_scene(spec:&ShopEntrySpec,clip:&Clip,duration:f32,fit:Option<&Transform>,scene:Option<(&ShopSceneFloor,f32,FrameWindow)>)->f32{'''),
+    ('let visible=fit.map(|f|shop_child_visible_frames(c,f)).unwrap_or(c.points.len());',
+     'let visible=fit.map(|f|shop_child_visible_frames_scene(spec,c,clip.fps,f,scene)).unwrap_or(c.points.len());'),
+    (' let intro_duration=fit.intro.and_then(|(name,w)|lib.db.clips.get(name).map(|c|{',
+     ''' // Prepare the same contact track before calculating the child tail.
+ if is_shop{
+  let active=if preview.try_attack{
+   fit.attack.and_then(|name|lib.db.clips.get(name).map(|clip|(name,clip,shop_trial_window(fit,clip))))
+  }else if preview.intro_elapsed.is_some(){
+   fit.intro.and_then(|(name,w)|lib.db.clips.get(name).map(|clip|(name,clip,w)))
+  }else{None};
+  if let Some((name,clip,w))=active{
+   shop_scene_floor_cache(&fit.actor,name,clip,w,hold_weapon,&mut preview.shop_scene_floor);
+  }
+ }
+ let intro_duration=fit.intro.and_then(|(name,w)|lib.db.clips.get(name).map(|c|{'''),
+    ('shop_intro_spec(fit).map(|spec|shop_effect_end(spec,c,duration,Some(&fit.fit))).unwrap_or(duration)',
+     'shop_intro_spec(fit).map(|spec|shop_effect_end_scene(spec,c,duration,Some(&fit.fit),preview.shop_scene_floor.as_ref().map(|floor|(floor,preview.shop_root_anchor,w)))).unwrap_or(duration)'),
+    ('shop_effect_end(spec,clip,trial_duration,Some(&fit.fit))',
+     'shop_effect_end_scene(spec,clip,trial_duration,Some(&fit.fit),preview.shop_scene_floor.as_ref().map(|floor|(floor,preview.shop_root_anchor,shop_trial_window(fit,clip))))'),
     ('fn shop_child_draws(server:&AssetServer,spec:&ShopEntrySpec,elapsed:f32,fps:f32,fit:&Transform,visibility_fit:&Transform)->Vec<(Sprite,Transform)>{',
      'fn shop_child_draws(server:&AssetServer,spec:&ShopEntrySpec,elapsed:f32,fps:f32,fit:&Transform,visibility_fit:&Transform,scene:Option<(&ShopSceneFloor,f32,FrameWindow)>)->Vec<(Sprite,Transform)>{'),
+    ('let visible_frames=shop_child_visible_frames(child,visibility_fit);',
+     'let visible_frames=shop_child_visible_frames_scene(spec,child,fps,visibility_fit,scene);'),
     ('   out.extend(crate::vfx::shop_effect_draw(server,&v.sequence,age,Vec2::from_array(root)+Vec2::from_array(v.shift),fit,v.scale,v.rate,v.looped,v.background,0.));',
-     '   let child_t=if v.follow{t}else{v.birth as f32};\n   let projection=shop_child_scene_fit(spec,child,child_t,fps,fit,scene,!v.follow);\n   out.extend(crate::vfx::shop_effect_draw(server,&v.sequence,age,Vec2::from_array(root)+Vec2::from_array(v.shift),&projection,v.scale,v.rate,v.looped,v.background,0.));'),
+     '   let child_t=if v.follow{t}else{v.birth as f32};\n   let projection=shop_child_scene_fit(spec,child,child_t,fps,fit,visibility_fit,scene,!v.follow);\n   out.extend(crate::vfx::shop_effect_draw(server,&v.sequence,age,Vec2::from_array(root)+Vec2::from_array(v.shift),&projection,v.scale,v.rate,v.looped,v.background,0.));'),
     ('shop_child_draws(&server,spec,t,clip.fps,&display_fit,&fit.fit)',
      'shop_child_draws(&server,spec,t,clip.fps,&display_fit,&fit.fit,preview.shop_scene_floor.as_ref().map(|c|(c,preview.shop_root_anchor,w)))'),
     ('let mut display_fit=fit.fit.clone();','let display_fit=fit.fit.clone();'),
@@ -574,32 +594,37 @@ fn shop_child_anchor_time(child:&ShopChild,t:f32,fps:f32,detached:bool)->Option<
  let time=child.birth as f32/fps+sample/shop_child_fps(child,fps);
  (time.is_finite()&&time>=0.).then_some(time)
 }
-fn shop_child_scene_fit(spec:&ShopEntrySpec,child:&ShopChild,t:f32,fps:f32,fit:&Transform,scene:Option<(&ShopSceneFloor,f32,FrameWindow)>,detached:bool)->Transform{
+fn shop_child_scene_fit(spec:&ShopEntrySpec,child:&ShopChild,t:f32,fps:f32,fit:&Transform,visibility_fit:&Transform,scene:Option<(&ShopSceneFloor,f32,FrameWindow)>,detached:bool)->Transform{
+ let Some(time)=shop_child_anchor_time(child,t,fps,detached)else{return fit.clone();};
  let resolved=scene.and_then(|(c,root,w)|{
   if c.clip!=spec.clip{return None;}
-  let time=shop_child_anchor_time(child,t,fps,detached)?;
   shop_event_fit_at(c,root,shop_source_roots().get(&spec.clip)?,w,fps,time,fit)
  });
- resolved.unwrap_or_else(||fit.clone())
+ // Missing source history uses the same fixed fitting projection
+ // for geometry, visual effects and lifetime; never the moving parent.
+ resolved.unwrap_or_else(||visibility_fit.clone())
+}
+fn shop_child_visible_frames_scene(spec:&ShopEntrySpec,child:&ShopChild,fps:f32,visibility_fit:&Transform,scene:Option<(&ShopSceneFloor,f32,FrameWindow)>)->usize{
+ let Some(start)=child.flight_start else{return child.points.len();};
+ let projection=shop_child_scene_fit(spec,child,start as f32,fps,visibility_fit,visibility_fit,scene,false);
+ // Preserve the established right-edge exit policy and source sample
+ // lifetime; only the projection changes. No invented collision target.
+ shop_child_visible_frames(child,&projection)
 }
 fn shop_child_geometry_scene(spec:&ShopEntrySpec,elapsed:f32,fps:f32,visibility_fit:&Transform,fit:&Transform,scene:Option<(&ShopSceneFloor,f32,FrameWindow)>,verts:&mut Vec<[f32;3]>){
  for child in &spec.children{
   let t=shop_child_time(child,elapsed,fps);
-  if t>=shop_child_visible_frames(child,visibility_fit) as f32{continue;}
+  if t>=shop_child_visible_frames_scene(spec,child,fps,visibility_fit,scene) as f32{continue;}
   if let (Some(model),Some(frame))=(shop_child_models().get(&child.model),shop_child_frame(child,elapsed,fps)){
-   let projection=shop_child_scene_fit(spec,child,t,fps,fit,scene,false);
+   let projection=shop_child_scene_fit(spec,child,t,fps,fit,visibility_fit,scene,false);
    let aligned=shop_pose_in_fit(&frame,&projection,fit);
    model.append(&aligned,verts);
   }
  }
 }
-fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&Clip,w:FrameWindow,seconds:f32,terminal_ground:bool,cache:&mut Option<ShopSceneFloor>){
- if !w.valid(clip)||!clip.fps.is_finite()||clip.fps<=0.||!fit.scale.is_finite()||fit.scale.y<=0.{return;}
+fn shop_scene_floor_cache(actor:&Actor,name:&str,clip:&Clip,w:FrameWindow,terminal_ground:bool,cache:&mut Option<ShopSceneFloor>){
+ if !w.valid(clip)||!clip.fps.is_finite()||clip.fps<=0.{*cache=None;return;}
  let last=(w.end-w.first-1) as f32;
- let t=(seconds.max(0.)*clip.fps).clamp(0.,last);
- if let Some(x)=shop_source_roots().get(name).and_then(|roots|shop_root_delta(roots,w,t)){
-  fit.translation.x+=x*fit.scale.x;
- }
  // A fixed source-space floor for the whole clip. Use the lower
  // endpoint contact as origin, and the corresponding sole mesh offset
  // once, rather than interpolating a moving floor through the clip.
@@ -613,6 +638,15 @@ fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&
    Some(ShopSceneFloor{clip:name.to_owned(),first:w.first,end:w.end,origin,sole_offset,contact_track,duration:last/clip.fps,terminal_ground})
   });
  }
+}
+fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&Clip,w:FrameWindow,seconds:f32,terminal_ground:bool,cache:&mut Option<ShopSceneFloor>){
+ if !w.valid(clip)||!clip.fps.is_finite()||clip.fps<=0.||!fit.scale.is_finite()||fit.scale.y<=0.{return;}
+ let last=(w.end-w.first-1) as f32;
+ let t=(seconds.max(0.)*clip.fps).clamp(0.,last);
+ if let Some(x)=shop_source_roots().get(name).and_then(|roots|shop_root_delta(roots,w,t)){
+  fit.translation.x+=x*fit.scale.x;
+ }
+ shop_scene_floor_cache(actor,name,clip,w,terminal_ground,cache);
  if let Some(c)=cache.as_ref(){
   let plane=c.origin+c.sole_offset;
   let correction=shop_floor_at(&c.contact_track,seconds,c.duration);
@@ -707,6 +741,18 @@ fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
   assert_eq!(shop_root_delta(&roots,w,0.),Some(0.));
   assert_eq!(shop_root_delta(&roots,w,0.5),Some(20.));
   assert_eq!(shop_root_delta(&roots,w,100.),Some(-20.));
+ }
+ #[test]fn projected_flight_exit_uses_the_release_origin(){
+  let child=ShopChild{model:String::new(),birth:0,points:vec![vec![[0.,0.]],vec![[100.,0.]],vec![[200.,0.]],vec![[300.,0.]]],flight_start:Some(1),visuals:vec![],collision_only:false,sample_mid_frames:None,wind_flight:None};
+  let w=FrameWindow{first:0,end:4};
+  let c=ShopSceneFloor{clip:"test".into(),first:0,end:4,origin:0.,sole_offset:0.,
+   contact_track:vec![Vec2::ZERO;4],duration:3./60.,terminal_ground:false};
+  let base=Transform::default();
+  let release=shop_event_fit_at(&c,100.,&[0.,0.,0.,0.],w,60.,0.,&base).unwrap();
+  assert_eq!(shop_child_visible_frames(&child,&base),3);
+  assert_eq!(shop_child_visible_frames(&child,&release),2);
+  let visual=ShopChildVisual{sequence:String::new(),birth:0,stop:None,root:0,shift:[0.;2],scale:[1.;2],rate:1.,looped:true,follow:true,background:false};
+  assert_eq!(shop_child_visual_interval(&visual,2,60.).unwrap().1,2./60.);
  }
  #[test]fn child_flight_projection_freezes_at_last_attached_sample(){
   let child=ShopChild{model:String::new(),birth:3,points:vec![],flight_start:Some(4),visuals:vec![],collision_only:false,sample_mid_frames:Some(1),wind_flight:None};
