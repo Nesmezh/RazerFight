@@ -1526,8 +1526,10 @@ def import_shop_entries():
             scale=[float(effect.get("ScaleX",effect.get("Scale","1"))),float(effect.get("ScaleY",effect.get("Scale","1")))]
             rate=float(effect.get("TimeScale","1"));loop=effect.get("Looped","0")=="1"
             if not all(math.isfinite(v) for v in [*scale,*shift,angle,rate]) or rate<=0 or min(map(abs,scale))<=0:continue
-            # Keep the preview's finite cap separate from named stop events.
-            stop=end-first+1 if loop else None
+            # Native 0x3533cb4 checks playback activity before owner/follow
+            # state; detachment does not terminate a loop. The preview
+            # session boundary is separate from the authored effect lifetime.
+            stop=None
             effects.append({"name":effect.get("Name",""),"sequence":sequence,"birth":birth,"stop":stop,
                             "root":root,"tip":tip,"follow":follow,"shift":shift,"angle":angle,"scale":scale,
                             "is_mirrored":is_mirrored,"mirror_nodes":mirror_nodes,
@@ -4415,6 +4417,8 @@ fn shop_effect_intervals(spec:&ShopEntrySpec,fps:f32)->Vec<(f32,f32,Option<i32>)
  intervals
 }
 fn shop_effect_end(spec:&ShopEntrySpec,clip:&Clip,duration:f32,fit:Option<&Transform>)->f32{
+ // An unbounded loop is not a finite completion dependency. The
+ // preview session owns its final teardown, not the atlas clock.
  let effect_end=shop_effect_intervals(spec,clip.fps).into_iter().map(|(_,end,_)|end).filter(|end|end.is_finite()).fold(duration,f32::max);
  // Keep the visual tail, geometry lifetime and shake duration in one
  // completion calculation. Detached finite sprites can outlive the child.
@@ -4501,7 +4505,8 @@ preview_source+=r'''
    for e in &spec.effects{
     total+=1;assert!(!e.name.is_empty());assert!(e.root<67&&e.tip.is_none_or(|i|i<67));
     assert!(crate::vfx::shop_effect_seconds(&e.sequence,e.rate)>0.);
-    let (a,b)=shop_effect_interval(e,clip.fps);assert!(a.is_finite()&&b.is_finite()&&b>=a);
+    let (a,b)=shop_effect_interval(e,clip.fps);
+    assert!(a.is_finite()&&b>=a&&(b.is_finite()||e.looped));
    }
   }
   eprintln!("RF_SHOP_VFX_COUNT {total}");
