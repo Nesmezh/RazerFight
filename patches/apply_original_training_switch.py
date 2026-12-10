@@ -4602,7 +4602,7 @@ fn animate_with_transition_context(a:&mut Actor,desired:Move,lib:&Library,enemy_
   let selected_entry=c.native_selected_attack_entry.take().filter(|(action,_)|ordinary_selected&&*action==pa);
   animate_player_with_movement_ack(&mut c,a,pa,&lib,reaction_b,ordinary_selected,selected_entry);animate_with_enemy_reaction(b,pb,&lib,reaction_a,false);""")
  s=rep(s,"let action=if a.anim.action.free(){desired}else{Move::Idle};",
- "let action=if let Some(next)=itu_spin_animation_end(a,enemy_reaction){next}else if a.anim.action.free(){desired}else{Move::Idle};")
+ "let action=if let Some(next)=itu_spin_animation_end(a,enemy_reaction){physics::invalidate_weapon_restart(a);next}else if a.anim.action.free(){desired}else{Move::Idle};")
  return s+r'''
 /// Original AnimationEnd transition from the first rotating strike.
 /// The higher-priority SpinningSlash2 requires the exact enemy reaction;
@@ -4829,7 +4829,7 @@ def wall_runtime_physics(s):
  # displacement to the local sign expected by the legacy integrator.
  # Keep separate paired/physical entry policies untouched.
  s=rep(s,"delta=p[18].x-r.last_world_root;",r'''delta=p[18].x-r.last_world_root;
-  if r.wall_no_repulsion()||action.free()||action.attack()||matches!(action,Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards){
+  if r.wall_no_repulsion()||action.free()||action.attack()||matches!(action,Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::DoubleStepForward|Move::BackHandflip|Move::DashBackwards|Move::ItuSpinCooldown){
    delta=regular_local_root_delta(delta,a.facing);
   }''')
  # Only the successfully prepared wall sample may bypass the ordinary
@@ -4890,6 +4890,37 @@ fn regular_local_root_delta(world_delta:f32,facing:f32)->f32{
   }
  }
 
+ #[test]fn itu_spin_cooldown_keeps_world_root_on_both_facings(){
+  use crate::assets::{ClipDb,Library};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   let mut a=Actor::new(0.,facing,crate::inventory::Weapon::Other);
+   a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();
+   for _ in 0..3{advance(&mut a,true,&lib);capture(&mut a,&lib);}
+   a.anim.set(Move::ItuSpinCooldown);
+   let w=crate::combat_timing::window(&a,&lib).expect("original cooldown clock");
+   a.anim.begin_source(w);
+   let mut count=0;
+   for _ in 0..8{
+    let before=a.x;
+    let previous=a.motion.native_regular.as_ref().map(|r|r.last_world_root)
+     .unwrap_or_else(||current_world(&a,&lib)[18].x);
+    let c=a.anim.clock.as_mut().unwrap();
+    if c.done(){break}
+    c.advance(true);a.anim.tick=c.tick();
+    advance(&mut a,true,&lib);
+    let r=a.motion.native_regular.as_ref().expect("native cooldown sample");
+    let dx=r.last_world_root-previous;
+    assert!((a.x-before-dx).abs()<0.01,"cooldown facing {facing}");
+    assert!(a.motion.blend.is_none());
+    count+=1;
+    capture(&mut a,&lib);
+   }
+   assert!(count>0);
+  }
+ }
  #[test]fn explicit_wall_moves_reach_the_native_physics_buffer(){
   use crate::assets::{ClipDb,Library};
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
