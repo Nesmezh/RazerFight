@@ -15875,6 +15875,66 @@ pub(crate) fn dispatch_source_direction(a:&mut Actor,desired:Move,lib:&Library){
 '''
  out["src/physics.rs"]=s
 
+def airborne_seed_history(s):
+ # The authored jump height is already in the absolute source frames.
+ # The legacy elevation channel, on the other hand, is an external
+ # impulse integrated separately by advance(). Record that channel
+ # alongside the world-space history, never infer it from body height.
+ s=rep(s,"pub struct MotionState{","pub struct MotionState{last_world_elevation:Option<f32>,previous_world_elevation:Option<f32>,")
+ s=rep(s,"a.motion.previous_world=a.motion.last_world.replace(p);",
+  "a.motion.previous_world=a.motion.last_world.replace(p);a.motion.previous_world_elevation=a.motion.last_world_elevation.replace(a.motion.elevation);")
+ # Regular is currently admitted only at zero external height/speed.
+ # Its sample path adds the current external height separately.
+ # After landing, the previous captured pose can still contain that
+ # offset: remove only the known old external component for these
+ # standard-rig aerial entries, keeping all authored Y and Z motion.
+ s=rep(s,"let prev=regular_entry_previous(&a.motion)?;",
+  "let prev=regular_entry_previous(&a.motion)?;let prev=airborne_regular_previous(&a.motion,a.anim.action,prev);")
+ return s+r'''
+fn airborne_regular_previous(m:&MotionState,action:Move,previous:crate::transition::Pose)->crate::transition::Pose{
+ if !matches!(action,Move::AxeKick|Move::BackFlipKick|Move::DoubleJumpKick)||
+    m.elevation!=0.||m.vertical_speed!=0.{return previous}
+ let elevation=if m.advanced_since_capture{m.last_world_elevation}else{m.previous_world_elevation};
+ if let Some(y)=elevation.filter(|y|y.is_finite()&&*y>=0.){
+  previous.map(|p|p-Vec3::Y*y)
+ }else{previous}
+}
+#[cfg(test)]mod airborne_regular_history_tests{
+ use super::*;
+ #[test]fn authored_jump_y_is_preserved_and_only_external_height_is_removed(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let pose:crate::transition::Pose=std::array::from_fn(|i|Vec3::new(i as f32,80.+i as f32,3.));
+  let prior=pose.map(|p|p+Vec3::Y*12.);
+  let older=pose.map(|p|p+Vec3::Y*28.);
+  a.motion.last_world=Some(prior);
+  a.motion.previous_world=Some(older);
+  a.motion.last_world_elevation=Some(12.);
+  a.motion.previous_world_elevation=Some(28.);
+  for action in [Move::AxeKick,Move::BackFlipKick,Move::DoubleJumpKick]{
+   for advanced in [true,false]{
+    a.motion.advanced_since_capture=advanced;
+    let prev=regular_entry_previous(&a.motion).unwrap();
+    assert_eq!(airborne_regular_previous(&a.motion,action,prev),pose);
+    let current=pose.map(|p|p+Vec3::new(1.,2.,3.));
+    let normalized=airborne_regular_previous(&a.motion,action,prev);
+    let (seed0,seed1)=crate::original_regular_transition::entry_seeds(&current,&normalized,2).unwrap();
+    assert_eq!(seed0,pose);
+    assert_eq!(seed1,current.map(|p|p+Vec3::new(1.,2.,3.)));
+    assert_eq!(airborne_regular_previous(&a.motion,Move::Punch,prev),prev);
+   }
+  }
+  a.motion.previous_world_elevation=Some(0.);
+  a.motion.advanced_since_capture=false;
+  assert_eq!(airborne_regular_previous(&a.motion,Move::AxeKick,pose),pose);
+  a.motion.previous_world_elevation=None;
+  assert_eq!(airborne_regular_previous(&a.motion,Move::AxeKick,pose),pose);
+  a.motion.elevation=5.;
+  a.motion.previous_world_elevation=Some(28.);
+  assert_eq!(airborne_regular_previous(&a.motion,Move::AxeKick,older),older);
+ }
+}
+'''
+
 def audit_original_turn_rows(root):
  import hashlib,xml.etree.ElementTree as ET
  xml=root/"source_data/config/animations/moves.xml"
@@ -16043,6 +16103,7 @@ fn regular_entry_previous(state:&MotionState)->Option<crate::transition::Pose>{
 }
 '''
  assert out["src/physics.rs"].count("fn regular_entry_previous(")==1
+ out["src/physics.rs"]=airborne_seed_history(out["src/physics.rs"])
  # The one-selection logical handoff is retired at physical consumption.
  out["src/physics.rs"]=rep(out["src/physics.rs"],"state.advanced_since_capture=true;",
  "state.completed_attack_handoff=false;state.advanced_since_capture=true;")
@@ -16081,6 +16142,9 @@ def preflight():
  assert "fn ordinary_attack_end_ready" in stance
  assert "Move::Jump|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::Duck" in stance
  assert "Blend::new(old,[Vec3::ZERO;crate::transition::N],2,false,0.)" not in stance
+ aerial=airborne_seed_history("pub struct MotionState{\na.motion.previous_world=a.motion.last_world.replace(p);\nlet prev=regular_entry_previous(&a.motion)?;")
+ assert "last_world_elevation.replace(a.motion.elevation)" in aerial
+ assert "airborne_regular_previous(&a.motion,a.anim.action,prev)" in aerial
  landing=double_jump_landing_runtime("pub fn advance_flex(a:&mut Actor,lib:&Library){original_body}")
  assert "crate::flex::rebind_landing(a,&previous,&current);" in landing
  assert "return_to_stance_uses_consumed_pose_and_survives_idle_loop" in stance
