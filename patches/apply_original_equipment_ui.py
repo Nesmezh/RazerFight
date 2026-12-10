@@ -2152,6 +2152,11 @@ def import_shop_entries():
             "factory_pre_configuration":(0x339785c,0x140),
             "child_post_config_finalize":(0x339cc70,0x240),
             "child_parent_vector_setter":(0x33a1a44,0x28),
+            "parent_vector_component_writer":(0x2fa6690,0x30),
+            "post_config_tail_target":(0x3031b00,0x100),
+            "solver_initial_update":(0x354ac04,0x180),
+            "model_after_recenter":(0x32b5e74,0x100),
+            "model_after_solver":(0x32b8228,0x12c),
             "factory_post_vector_finalize":(0x339a390,0x200),
             "factory_child_registration":(0x33a1a6c,0x180),
             "loader_finalize_calls":(0x31ff138,0x38),
@@ -2213,6 +2218,17 @@ def import_shop_entries():
             0x33a12ac:0xf9420661,0x33a12b0:0xaa1403e0}
         for site,word in target_path_words.items():
             assert struct.unpack("<I",birth_native_read(site,4))[0]==word,hex(site)
+        # Audit 35: distinguish the receiver of the parent vector handoff
+        # from actor+0x148 (configuration) and its target +0x88.
+        post_birth_words={0x33a1a4c:0xf9420400,0x33a1a54:0x2d428821,
+            0x33a1a58:0xbd401020,0x33a1a64:0x17f0130b,
+            0x339a3ec:0x910de269,0x339a3f8:0xb9001128,0x339a3fc:0x3d800120,
+            0x339ccfc:0xf9009a61,0x339cd14:0xd63f0120,
+            0x339cd74:0x17f25363,0x33a0088:0x97fc6108,
+            0x33a0098:0x9406aadb,0x33a00a8:0x97fc5773,
+            0x33a00b8:0x97fc605c,0x33a00cc:0x17fc60a2}
+        for site,word in post_birth_words.items():
+            assert struct.unpack("<I",birth_native_read(site,4))[0]==word,hex(site)
         beast_preview_input["native_config_origin"]={
             "config_construct_site":0x33a11d0,"config_assign_site":0x3399f78,
             "model_reuse_dispatch_site":0x33a1280,"new_model_dispatch_site":0x33a129c,
@@ -2224,7 +2240,10 @@ def import_shop_entries():
                 "item_apply_destination_offsets":[0x30,0x38,0x40],
                 "parent_copy_source_field":0x408,"parent_copy_setter":0x33a1a44,
                 "post_config_finalize":0x339cc70,"virtual_dispatch_sites":[0x339736c,0x339737c,0x33973ac],
-                "live_override_verified":False},
+                "live_override_verified":False,
+                "parent_copy_receiver_field":0x408,"parent_copy_component_writer":0x2fa6690,
+                "recursive_scalar_state_field":0x378,"post_config_tail_target":0x3031b00,
+                "rebind_call_sequence":[0x32b84a8,0x354ac04,0x32b5e74,0x32b8228,0x32b8354]},
             "constructor_default_target":{"bits":default_target_bits,"xyz":[default_target]*3,
                 "vector_constructor":0x2fa625c,"store_site":0x316fed8,"runtime_override_verified":False},
             "pivot_name_origin":{"model_store_site":0x32b7680,"static_type_slot":0x40b4e58,
@@ -4596,6 +4615,18 @@ pub(crate) fn beast_axes_select_native_pivot<'a>(
  if nodes.contains_key(configured_name){return Some(Some(configured_name));}
  Some(native_order.first().map(String::as_str))
 }
+// Compose the native pivot lookup and dual-field model translation.
+// This accepts explicit live inputs; never substitute XML list order or
+// the constructor default target for a missing runtime snapshot.
+#[allow(dead_code)]
+pub(crate) fn beast_axes_recenter_from_native_inputs(
+ nodes:&BTreeMap<String,([f32;3],[f32;3])>,native_order:&[String],
+ configured_name:&str,cached:Option<&str>,target:[f32;3]
+)->Option<BTreeMap<String,([f32;3],[f32;3])>>{
+ if !target.iter().all(|v|v.is_finite()){return None;}
+ let pivot=beast_axes_select_native_pivot(nodes,native_order,configured_name,cached)?;
+ beast_axes_recenter_by_pivot_lookup(nodes,pivot.and_then(|n|nodes.get(n).copied()),target)
+}
 // Audit 21: 0x347fe1c copies the movement vector, scales it by
 // +0x110 (unless exactly 1), then adds to the +0xf8 accumulator.
 // This is separate from the entry alignment (+0xf0).
@@ -5816,6 +5847,13 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   let name=beast_axes_select_native_pivot(&fields,&order,"NPivot",None).unwrap().unwrap();
   let centered=beast_axes_recenter_by_pivot_lookup(&fields,fields.get(name).copied(),[-100.;3]).unwrap();
   assert_eq!(centered[name],([-100.;3],[-100.;3]));
+  assert_eq!(beast_axes_recenter_from_native_inputs(&fields,&order,"NPivot",None,[-100.;3]).unwrap(),centered);
+  let cached="BEAST_AXES-Node8";
+  let centered_cached=beast_axes_recenter_from_native_inputs(&fields,&order,"NPivot",Some(cached),[10.,20.,30.]).unwrap();
+  assert_eq!(centered_cached[cached],([10.,20.,30.],[10.,20.,30.]));
+  assert!(beast_axes_recenter_from_native_inputs(&fields,&order,"NPivot",Some("absent"),[0.;3]).is_none());
+  assert!(beast_axes_recenter_from_native_inputs(&fields,&order,"NPivot",None,[f32::NAN;3]).is_none());
+  assert!(beast_axes_recenter_from_native_inputs(&fields,&order[..11],"NPivot",None,[0.;3]).is_none());
  }
  #[test]fn beast_axes_native_offset_and_frame_writer_preserve_distinct_fields(){
   let mut offset=[0.;3];
@@ -5958,6 +5996,25 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   assert!(!raw.is_empty());assert_eq!(raw.len(),root.len());
   assert!(raw.iter().flatten().flatten().chain(root.iter()).all(|v|v.is_finite()));
   assert_eq!(src["authored_channels"].as_u64(),Some(raw[0].len() as u64));
+  // Render-adapter regression with explicit rest-position fixtures, NOT
+  // the live solver. Compare every shared 60 Hz tick across render rates.
+  let reference:Vec<_>=(0..60).map(|tick|{
+   let i=(tick/2).min(raw.len()-1);
+   beast_axes_render_vertices(&raw[i],&rest[4..],root[i]).unwrap()
+  }).collect();
+  for fps in [30usize,60,120]{
+   let mut tick=0;
+   for frame in 1..=fps{
+    while tick<frame*60/fps{
+     let i=(tick/2).min(raw.len()-1);
+     let vertices=beast_axes_render_vertices(&raw[i],&rest[4..],root[i]).unwrap();
+     assert_eq!(vertices.len(),214*3);
+     assert_eq!(vertices,reference[tick]);
+     tick+=1;
+    }
+   }
+   assert_eq!(tick,60);
+  }
   let rig_names=src["rig_order"].as_array().unwrap();
   assert_eq!(rig_names.len(),raw[0].len());
   assert!(rig_names.iter().all(|n|!seeds.contains_key(n.as_str().unwrap())));
@@ -6044,6 +6101,10 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert_eq!(target_path["item_apply_destination_offsets"],serde_json::json!([0x30,0x38,0x40]));
    assert_eq!(target_path["call_edges"].as_array().unwrap().len(),13);
    assert_eq!(target_path["live_override_verified"].as_bool(),Some(false));
+   assert_eq!(target_path["parent_copy_receiver_field"].as_u64(),Some(0x408));
+   assert_eq!(target_path["parent_copy_component_writer"].as_u64(),Some(0x2fa6690));
+   assert_eq!(target_path["recursive_scalar_state_field"].as_u64(),Some(0x378));
+   assert_eq!(target_path["rebind_call_sequence"],serde_json::json!([0x32b84a8,0x354ac04,0x32b5e74,0x32b8228,0x32b8354]));
    assert_eq!(config["pivot_name_origin"]["loader_selects_cached_pivot"].as_bool(),Some(true));
    let calls=config["pivot_name_origin"]["loader_finalization_calls"].as_array().unwrap();
    assert_eq!(calls[0],serde_json::json!([0x31ff138,0x32b8718]));
