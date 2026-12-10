@@ -5253,6 +5253,11 @@ pub(crate) fn weapon_shifted_window(a:&Actor,lib:&Library,first:usize)->Option<W
  w.first=shifted.try_into().ok()?;
  Some(w)
 }
+/// Compatibility pose bridges may only use an actual unshifted clock.
+pub(crate) fn unshifted_source_clock(a:&Actor,lib:&Library)->bool{
+ let Some(clock)=a.anim.source_clock()else{return false};
+ source_base_window(a,lib).is_some_and(|w|w.first==clock.window.first&&w.end==clock.window.end)
+}
 pub(crate) fn weapon_clock_entry(a:&Actor,lib:&Library)->Option<usize>{
  if !source_mapped_shift_action(a){return None}
  let spec=crate::original_regular_transition::spec(crate::physics::source_move(a)?,a.clip())?;
@@ -14798,7 +14803,7 @@ def smooth_stance_physics(s):
  # Apply the original destination interval where available, with an explicit
  # host-only minimum for unsupported entries. No extra gameplay lock/tick.
  s=rep(s,"let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);",
-       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid,a.motion.sampled_action);let stance_origin=Vec2::new(a.x,a.motion.elevation);let turn_clip=source_data_clip(a);let turn_identity=source_move(a).map(|name|if a.anim.action==Move::Idle&&a.motion.facing!=a.facing{source_direction_idle_identity(name,turn_clip).unwrap_or(name)}else{name});let turn_selector=turn_identity.and_then(|name|crate::original_orientation_loop::selector(name,turn_clip));let turn_spec=turn_identity.and_then(|name|crate::original_regular_transition::spec(name,turn_clip));let turn_mid=turn_spec.map(|spec|spec.midframes).or(authored_mid);let melee_base_entry=turn_spec.is_some_and(|spec|crate::combat_timing::weapon_clock_entry(a,lib)==Some(spec.first));")
+       "let authored_mid=source_move(a).and_then(|name|crate::original_regular_transition::spec(name,source_data_clip(a))).map(|spec|spec.midframes).or_else(||motion(a).map(|m|m.midframes));let mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);let stance_ticks=stance_handoff_ticks(authored_mid,a.motion.sampled_action);let stance_origin=Vec2::new(a.x,a.motion.elevation);let turn_clip=source_data_clip(a);let turn_identity=source_move(a).map(|name|if a.anim.action==Move::Idle&&a.motion.facing!=a.facing{source_direction_idle_identity(name,turn_clip).unwrap_or(name)}else{name});let turn_selector=turn_identity.and_then(|name|crate::original_orientation_loop::selector(name,turn_clip));let turn_spec=turn_identity.and_then(|name|crate::original_regular_transition::spec(name,turn_clip));let turn_mid=turn_spec.map(|spec|spec.midframes).or(authored_mid);let melee_base_entry=turn_spec.is_some_and(|spec|crate::combat_timing::weapon_clock_entry(a,lib)==Some(spec.first));let discrete_base_entry=turn_spec.is_some()&&crate::combat_timing::unshifted_source_clock(a,lib);")
  s=rep(s,"if regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}",
        r'''let turning=state.kinematic.is_some()&&state.facing!=a.facing&&matches!(state.facing,1.0|-1.0)&&matches!(a.facing,1.0|-1.0)&&action.free();
  let entering_stance=action==Move::Idle&&(state.sampled_action!=Some(Move::Idle)||state.sampled_source!=source||state.clip!=clip||state.facing!=a.facing);
@@ -14844,10 +14849,16 @@ def smooth_stance_physics(s):
   a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"&&a.push==0.&&melee_base_entry&&
   a.anim.source_clock().is_some_and(|c|c.age()<=1)&&state.sampled_source.is_some()&&
   state.blend.as_ref().is_none_or(|b|!b.recovery);
+ // The reverse direction is a pose-only bridge. The existing input
+ // controller has already admitted the new discrete movement.
+ let melee_movement=melee_discrete_bridge_change(state.sampled_action,action)&&
+  a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"&&a.push==0.&&discrete_base_entry&&
+  a.anim.source_clock().is_some_and(|c|c.age()<=1)&&state.sampled_source.is_some()&&
+  state.blend.as_ref().is_none_or(|b|!b.recovery);
  let walk_swap=if !turning&&regular.is_none()&&state.kinematic.is_some()&&
   state.ragdoll.is_none()&&a.reaction.is_none()&&a.hp>0.&&a.status.stun==0&&a.status.slow==0&&
   state.elevation==0.&&state.vertical_speed==0.&&state.facing==a.facing&&previous.is_some()&&
-  (walk_stance_change(state.sampled_action,action)||melee_walk||melee_chain||movement_melee){
+  (walk_stance_change(state.sampled_action,action)||melee_walk||melee_chain||movement_melee||melee_movement){
   turn_spec.zip(turn_selector).filter(|(spec,_)|!spec.no_interpolation)
    .and_then(|(spec,selector)|source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector))
  }else{None};
@@ -14886,7 +14897,7 @@ def smooth_stance_physics(s):
  }
  // The target already has reflected world X; only apply the native
  // MirrorNode comparison and pair permutation, not a second reflection.
- if regular.is_none()&&(action.free()||grounded_melee_bridge_action(action)){
+ if regular.is_none()&&(action.free()||grounded_melee_bridge_action(action)||discrete_melee_bridge_movement(action)){
   if turning&&!state.double_jump_rebind_flex{
    state.turn_pair_swap=turn_selector.zip(turn_spec).and_then(|(selector,spec)|
     source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)).unwrap_or(false);
@@ -14952,7 +14963,9 @@ fn completed_attack_idle_handoff(a:&Actor)->bool{
 /// Same-identity repeat must initialize a new Regular buffer rather than
 /// inherit the previous movement's prepared frames or queued event.
 pub(crate) fn reset_rapid_movement_entry(a:&mut Actor){
- a.motion.native_regular=None;a.motion.planned_event=None;
+ // The new discrete action owns fresh seeds and event state, including
+ // when the same clip is restarted before another pose is captured.
+ invalidate_weapon_restart(a);
 }
  pub(crate) fn discrete_idle_handoff(a:&Actor)->bool{
  a.anim.action==Move::Idle&&a.motion.movement_followup_ticks==u8::MAX&&a.motion.sampled_action.is_some_and(discrete_movement_followup)
@@ -15427,9 +15440,14 @@ fn grounded_melee_chain_change(previous:Option<Move>,next:Move)->bool{
 /// Standard-rig discrete motion to ordinary unshifted melee only.
 /// Wall moves, physical falls, and dedicated airborne attacks keep
 /// their own entry paths; eligibility is evaluated by the caller.
+fn discrete_melee_bridge_movement(action:Move)->bool{
+ action.horizontal_dash_name().is_some()||matches!(action,Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip)
+}
 fn discrete_melee_bridge_change(previous:Option<Move>,next:Move)->bool{
- grounded_melee_bridge_action(next)&&previous.is_some_and(|p|
-  p.horizontal_dash_name().is_some()||matches!(p,Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip))
+ grounded_melee_bridge_action(next)&&previous.is_some_and(discrete_melee_bridge_movement)
+}
+fn melee_discrete_bridge_change(previous:Option<Move>,next:Move)->bool{
+ discrete_melee_bridge_movement(next)&&previous.is_some_and(grounded_melee_bridge_action)
 }
 /// Exact SetDirectionIdleStance declarations observed in the original
 /// moves.xml, integration audit 47716834674. Select only the identical
@@ -15561,15 +15579,20 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
    for next in [Move::Punch,Move::Heavy,Move::Double,Move::Kick,Move::Sweep]{
     assert!(discrete_melee_bridge_change(Some(old),next));
     assert!(!discrete_melee_bridge_change(Some(next),old));
+    assert!(melee_discrete_bridge_change(Some(next),old));
+    assert!(!melee_discrete_bridge_change(Some(old),next));
    }
    for next in [Move::Idle,Move::Throw,Move::Hit,Move::AxeKick,Move::DoubleJumpKick,Move::BackFlipKick]{
     assert!(!discrete_melee_bridge_change(Some(old),next));
+    assert!(!melee_discrete_bridge_change(Some(next),old));
    }
   }
   for old in [Move::Jump,Move::WallJump50,Move::WallDashForward50,Move::Fall,Move::Hit,Move::Throw,Move::Punch]{
    assert!(!discrete_melee_bridge_change(Some(old),Move::Punch));
+   assert!(!melee_discrete_bridge_change(Some(Move::Punch),old));
   }
   assert!(!discrete_melee_bridge_change(None,Move::Punch));
+  assert!(!melee_discrete_bridge_change(None,Move::Roll));
  }
  #[test]fn new_attack_entry_discards_compatibility_seeds_but_keeps_consumed_history(){
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
@@ -15580,6 +15603,13 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
   a.motion.turn_handoff=NativeTurnHandoff::new(current,previous,Some(2));
   a.motion.turn_pair_swap=true;
   invalidate_weapon_restart(&mut a);
+  assert!(a.motion.turn_handoff.is_none());
+  assert!(!a.motion.turn_pair_swap);
+  assert_eq!(a.motion.last_world,Some(current));
+  assert_eq!(a.motion.previous_world,Some(previous));
+  a.motion.turn_handoff=NativeTurnHandoff::new(current,previous,Some(2));
+  a.motion.turn_pair_swap=true;
+  reset_rapid_movement_entry(&mut a);
   assert!(a.motion.turn_handoff.is_none());
   assert!(!a.motion.turn_pair_swap);
   assert_eq!(a.motion.last_world,Some(current));
@@ -16162,7 +16192,9 @@ def preflight():
  assert "grounded_melee_walk_change(state.sampled_action,action)" in stance
  assert "grounded_melee_chain_change(state.sampled_action,action)" in stance
  assert "discrete_melee_bridge_change(state.sampled_action,action)" in stance
- assert "||melee_chain||movement_melee" in stance
+ assert "||melee_chain||movement_melee||melee_movement" in stance
+ assert "melee_discrete_bridge_change(state.sampled_action,action)" in stance
+ assert "&&discrete_base_entry&&" in stance
  assert "&&melee_base_entry&&" in stance
  assert "action.free()||grounded_melee_bridge_action(action)" in stance
  assert "source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)" in stance
