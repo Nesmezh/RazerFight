@@ -3919,6 +3919,22 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    }
   }
  }
+ #[test]fn deferred_double_accepts_two_real_presses_in_one_batch(){
+  use crate::original_key_buffer::NativeKeyHistory;
+  for direction in 1..=8{
+   for facing in [1,-1]{
+    let mut c=Controls::default();let mut h=NativeKeyHistory::default();
+    h.press_event(direction);
+    c.native_advanced_events.push(h.press_event(9).unwrap());
+    h.release_event(9);
+    let second=h.press_event(9).unwrap();
+    c.native_advanced_events.push(second.clone());
+    c.native_physical_batch=c.native_advanced_events.take_main();
+    c.remember_deferred_double(facing);
+    assert_eq!(c.native_deferred_double.as_ref().map(|(e,_,_)|e),Some(&second));
+   }
+  }
+ }
  #[test]fn deferred_double_is_cancelled_by_new_press_facing_change_or_timeout(){
   use crate::original_key_buffer::NativeKeyHistory;
   let mut h=NativeKeyHistory::default();h.press_event(3);
@@ -8168,7 +8184,8 @@ fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Librar
  }
  // A held horizontal direction must not win over an isolated fresh
  // strike merely because the previous movement ended into a step.
- let movement_competes=physics::movement_followup_ready(a)&&matches!(action,Move::Forward|Move::Back);
+ let movement_competes=a.anim.action.free()&&matches!(action,Move::Forward|Move::Back)&&
+  c.native_physical_batch.iter().any(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9|10));
  if (action!=Move::Idle&&!movement_competes)||special||c.native_selected_ordinary_attack.is_some()||
   c.native_selected_projectile.is_some()||!c.native_physical_commands_allowed()||
   c.native_directional_attack_wait.is_some()||c.native_upward_wait.is_some(){return action}
@@ -8252,11 +8269,12 @@ fn shared_physical_attack_binding(c:&Controls,a:&Actor,lib:&Library,dash:bool)->
  // Never override a current native animation lock, physical state,
  // simultaneous special or unresolved multi-button conflict.
  let post_dash_step=physics::post_dash_step(a);
- // The bounded post-dash walk is a host continuation. Allow a genuine
- // melee edge to replace its step lock; never override a Physical state.
- // The dash itself and every other action retain their native locks.
+ // User tuning: a real melee press can replace an ordinary walking
+ // stride immediately, not just a stride after a dash. Never override
+ // a Physical state or the separately configured active dash window.
+ let walking=matches!(a.anim.action,Move::Forward|Move::Back);
  if physics::source_live_local_animation(a).is_some_and(|s|s.tags.contains(&"Physical")||
-   (!post_dash_step&&(s.uninterrupt||(s.semi_uninterrupt&&!(dash&&physics::horizontal_dash_melee_finish_window(a)))))){return None}
+   (!walking&&!post_dash_step&&(s.uninterrupt||(s.semi_uninterrupt&&!(dash&&physics::horizontal_dash_melee_finish_window(a)))))){return None}
  let mut presses=c.native_physical_batch.iter().filter(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12));
  let mut event=&presses.next()?.edge;
  if event.kind!=KeyEventKind::Pressed||!matches!(event.key,9|10){return None}
@@ -8275,7 +8293,8 @@ fn shared_physical_attack_binding(c:&Controls,a:&Actor,lib:&Library,dash:bool)->
  for press in presses{
   let next=&press.edge;
   let same_direction=event.snapshot.held.iter().filter(|k|matches!(**k,1..=8)).eq(next.snapshot.held.iter().filter(|k|matches!(**k,1..=8)));
-  if !(dash||physics::movement_followup_ready(a))||next.kind!=KeyEventKind::Pressed||next.key!=event.key||
+  let recognized_double=same_direction&&next.snapshot.has_double_recent(next.key);
+  if !(dash||physics::movement_followup_ready(a)||recognized_double)||next.kind!=KeyEventKind::Pressed||next.key!=event.key||
    !(same_direction||horizontal_handoff&&horizontal_or_neutral(event)&&horizontal_or_neutral(next)){return None}
   event=next;
  }
@@ -8374,7 +8393,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  // Native transition admission and physical locks remain authoritative.
  c.dispatch_touch_attacks_immediately(a.facing as i32);
  let followup_ready=physics::movement_followup_ready(a)&&!source_movement_state_blocked(a);
- c.retain_movement_followup(dash_active||matches!(a.anim.action,Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip),
+ c.retain_movement_followup(dash_active||matches!(a.anim.action,Move::Jump|Move::Duck|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip),
   followup_ready,dash_early,source_movement_state_blocked(a)||pending.0||pending.1,a.facing as i32);
  let double_ready=a.anim.action.free()&&!physics::source_live_local_animation(a)
   .is_some_and(|s|s.uninterrupt||s.semi_uninterrupt||s.tags.contains(&"Physical"));
