@@ -248,6 +248,31 @@ def vs_scene_evidence(z,out):
                 emit("VS_CLIP",{"path":f["path"],"id":i,"name":name,"type":kind,"tree":q if len(str(q))<10000 else None})
             elif kind=="RectTransform" and target.search(name):
                 emit("VS_RECT",{"path":f["path"],"id":i,"name":name,"tree":q})
+    # Resolve the seven exact VsScreen component references, including the
+    # Image serialization payloads and their RectTransforms, not name matches.
+    for f in files:
+        if f["path"]!="assets/bin/Data/sharedassets0.assets" or str(f["cab"])!="-4179219369991791152":continue
+        objects=f["objects"]; controller=objects[144]; raw=controller.get_raw_data()
+        assert sha(raw)=="ad0254b4b322fcb0a9f53576957dfdc7a67aa1794c7ef2fa912b075b2fbf05e7"
+        for i,name in enumerate(("left_avatar","right_avatar","logo","left_stripe","right_stripe","left_name","right_name")):
+            p=struct.unpack_from("<iq",raw,92+i*12);o=resolve(f,controller,p)
+            assert o is not None
+            b=o.get_raw_data();go=struct.unpack_from("<iq",b,0)
+            q=next((r for r in rows if r["type"]=="RectTransform" and r["path"]==f["path"] and str(r["cab"])==str(f["cab"]) and ptr((r["tree"] or {}).get("m_GameObject"))==go),None)
+            try:t=tree(o)
+            except Exception:t=None
+            emit("VS_EXACT_REF",{"role":name,"id":o.path_id,"sha256":sha(b),"raw_hex":b.hex(),"tree":t,"rect":q["tree"] if q else None})
+    # DOTweenSettings is a ScriptableObject, not a scene component.
+    for f in files:
+        for o in f["objects"].values():
+            if o.type.name!="MonoBehaviour":continue
+            raw=o.get_raw_data()
+            if len(raw)<28:continue
+            script=resolve(f,o,struct.unpack_from(o.reader.endian+"iq",raw,16))
+            if objname(script,"m_ClassName")!="DOTweenSettings":continue
+            try:t=tree(o)
+            except Exception:t=None
+            emit("VS_TWEEN_SETTINGS",{"path":f["path"],"id":o.path_id,"sha256":sha(raw),"raw_hex":raw.hex(),"tree":t})
     save(out,"vs_scene.json",{"objects":rows,"errors":errors})
     emit("VS_SCENE",{"containers":len(files),"objects":len(rows),"errors":len(errors),"scripts":sorted({r["script"] for r in rows if r["script"]})})
     for e in errors[:10]:emit("VS_SCENE_ERROR",e)
@@ -267,7 +292,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     methods=collections.defaultdict(list); owner=""; pending=None
     dump=dump_path.read_text(encoding="utf-8")
     if vs_only:
-        for m in re.finditer(r"(?m)^[^\n]*\bclass\s+(?:VsScreen|PvpVsScreen|PvpVsScreenBossAbilityHint)\b[^\n]*\n\{",dump):
+        for m in re.finditer(r"(?m)^[^\n]*\bclass\s+(?:VsScreen|PvpVsScreen|PvpVsScreenBossAbilityHint|DOTween|DOTweenSettings|Graphic|MaskableGraphic|Image|ResolutionImage|ResolutionImageAvatar)\b[^\n]*\n\{",dump):
             block=dump[m.start():dump.index("\n}",m.end())+2]
             fields=block.split("// Methods",1)[0]
             emit("VS_FIELDS",fields)
@@ -281,9 +306,23 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         if "(" in line and pending>0 and region(pending,4):methods[pending].append((owner,line.strip()))
         pending=None
     starts=sorted(methods)
+    if vs_only:
+        raw=region(0xc66ca8,4)
+        emit("VS_EXTRA_INTERVAL",{"address":"0xc66ca8","value":struct.unpack("<f",raw)[0] if raw else None})
+        # The three delegates are metadata slots, not direct BL targets.
+        # Keep raw values for later relocation/metadata resolution.
+        for addr in (0x40bdf78,0x40bdf88,0x40bdf80):
+            value=None
+            for i in range(ct):
+                kind,flags,off,va,_,size,_,_=struct.unpack_from("<IIQQQQQQ",elf,ph+i*es)
+                if kind==1 and va<=addr and addr+8<=va+size:
+                    value=hex(struct.unpack_from("<Q",elf,off+addr-va)[0]);break
+            emit("VS_CALLBACK_SLOT",{"address":hex(addr),"raw":value})
     # Select named original scene script classes and exact entry-related
     # method signatures; retain obfuscated one-hop callees as candidates.
-    seeds=[a for a in starts if any((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint"} if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
+    def tween_seed(c,sig):
+        return (c in {"DOTween","DOTweenSettings","DOTweenComponent","Sequence","Tween","Tweener"} and re.search(r"\.cctor\(|\.ctor\(|\bInit\(|\bApplySettings\(|\bCreateSequence\(|\bSetup\(|\bReset\(",sig))
+    seeds=[a for a in starts if any(((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint"} or tween_seed(c,sig)) if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
     cs=Cs(CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN)
     def decode(a):
         i=bisect.bisect_right(starts,a)
