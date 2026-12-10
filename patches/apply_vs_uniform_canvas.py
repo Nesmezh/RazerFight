@@ -2,6 +2,7 @@
 """Preserve original VS source proportions on every screen aspect ratio."""
 from pathlib import Path
 import json, os, struct, hashlib, math, zipfile, re
+import xml.etree.ElementTree as ET
 
 root = Path.cwd()
 
@@ -491,6 +492,83 @@ vs_source=vs_source.replace("// SOURCE_VS_CONSTANTS",constants,1)
 p = root / "src/prefight.rs"
 p.write_text(vs_source, encoding="utf-8")
 
+# Bind the existing cinematic entry clips to exact original Move definitions.
+# Do not assume a weapon family name is a native Lock or that two moves sharing
+# a clip have the same entry window. Keep unmatched legacy entries unchanged.
+def bind_intro_source():
+    apk=Path(os.environ.get("RF_ORIGINAL_APK",""))
+    if apk.is_dir():
+        candidates=sorted(apk.glob("*.apk"))
+        if len(candidates)==1:apk=candidates[0]
+    index={};sources=[]
+    with zipfile.ZipFile(apk) as z:
+        for path in z.namelist():
+            if not path.startswith("assets/sfml_data/") or not path.lower().endswith("/moves.xml"):continue
+            raw=z.read(path)
+            normalized=re.sub(br'(?i)(encoding\s*=\s*["\'])WiHM_1-ows-1251(["\'])',br'\g<1>windows-1251\2',raw,count=1)
+            try:tree=ET.fromstring(normalized)
+            except (ET.ParseError,LookupError,UnicodeError,ValueError) as exc:
+                sources.append({"path":path,"error":str(exc)});continue
+            digest=hashlib.sha256(raw).hexdigest()
+            sources.append({"path":path,"sha256":digest})
+            for m in tree.iter():
+                if m.tag.rsplit("}",1)[-1]!="Move":continue
+                a=m.attrib;templates=a.get("Template","").split("|")
+                for side,template in (("left","StanceLeft"),("right","StanceRight")):
+                    if template not in templates or not a.get("Name") or not a.get("FileName"):continue
+                    record={"attributes":dict(a),"locks":[ET.tostring(e,encoding="unicode") for e in m if e.tag.rsplit("}",1)[-1] in {"Locks","Conditions","Events","Align"}],"path":path,"sha256":digest}
+                    index.setdefault((a["Name"],side),[]).append(record)
+    p=root/"assets/data/cinematic.json"
+    db=json.loads(p.read_text(encoding="utf-8"))
+    results=[]
+    for family,entries in db["families"].items():
+        for side in ("left","right"):
+            c=entries.get(side)
+            if not c:continue
+            c["native_intro"]=False
+            row={"family":family,"side":side,"name":c["name"],"clip":c["clip"],"legacy_first":c["first"],"legacy_mid":c["mid"]}
+            matches=index.get((c["name"],side),[])
+            # Deduplicate identical declarations from the mod/base trees,
+            # while retaining different lock/condition declarations.
+            unique={}
+            for m in matches:
+                a=m["attributes"]
+                key=json.dumps([a,m["locks"]],sort_keys=True)
+                unique.setdefault(key,m)
+            matches=list(unique.values())
+            # The existing cinematic clip must be the same source file, not
+            # just a similarly named stance. The frame window must be intact.
+            clip=Path(c["clip"]).stem.casefold()
+            matches=[m for m in matches if Path(m["attributes"]["FileName"]).stem.casefold()==clip]
+            timings={}
+            for m in matches:
+                a=m["attributes"]
+                try:
+                    first=int(a["FirstFrame"]);mid=int(a["MidFrames"])
+                except (KeyError,ValueError):continue
+                if first<1 or mid<0 or mid>120:continue
+                if first!=c["first"]:continue
+                if "LastFrame" in a:
+                    try:
+                        if int(a["LastFrame"])!=c["end"]:continue
+                    except ValueError:continue
+                timings.setdefault((first,mid),[]).append(m)
+            frames=db["clips"].get(c["clip"],[])
+            roots=db["root_tracks"].get(c["clip"],[])
+            if len(timings)==1 and 1<=c["first"]<=c["end"]<=len(frames) and len(roots)==len(frames):
+                (first,mid),evidence=next(iter(timings.items()))
+                c["mid"]=mid;c["native_intro"]=True
+                row.update({"status":"bound","mid":mid,"interval_60hz":mid+1,"source":evidence})
+            else:
+                row.update({"status":"unresolved","matching_declarations":len(matches),"timing_candidates":len(timings)})
+            results.append(row)
+    p.write_text(json.dumps(db,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+    report={"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; native Lock and boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches; legacy pose blending and end-stage transitions remain."]}
+    (root/"analysis/fight_intro_source.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
+    print("RF_ENTRY_INTRO_BINDINGS",json.dumps({"bound":report["bound"],"total":report["total"],"unresolved":[[r["family"],r["side"],r["name"],r["clip"]] for r in results if r["status"]!="bound"]},ensure_ascii=False))
+    return {"bound":report["bound"],"total":report["total"],"report":"analysis/fight_intro_source.json"}
+intro_source=bind_intro_source()
+
 # Reuse the existing cinematic gate, which is already before gameplay,
 # input, damage and AI in the fixed-step controller. Keep intro_age set
 # until FIGHT has expired so existing input guards remain effective.
@@ -499,6 +577,18 @@ cinematic = p.read_text(encoding="utf-8")
 def replace_once(s,a,b):
     if s.count(a)!=1:raise SystemExit("Fight entry anchor missing: "+a[:100])
     return s.replace(a,b,1)
+# The cinematic clock advances by two legacy 120-unit ticks per fixed
+# 60-Hz update. Native regular playback uses MidFrames+1 physical ticks,
+# not MidFrames. Keep victory and unresolved intro timings untouched.
+cinematic=replace_once(cinematic,
+    "end:usize, mid:u32 }",
+    "end:usize, mid:u32, #[serde(default)] native_intro:bool }")
+cinematic=replace_once(cinematic,
+    "fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*c.mid*2).max(1)}",
+    """fn stride(c:&ClipRef)->u32{if c.native_intro{(c.mid+1)*2}else{c.mid*2}}
+fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*stride(c)).max(1)}""")
+cinematic=replace_once(cinematic,"/(2*c.mid) as f32","/stride(c).max(1) as f32")
+cinematic=replace_once(cinematic,"let stride=c.mid*2;let n=length(c);","let stride=stride(c).max(1);let n=length(c);")
 cinematic=replace_once(cinematic,
     "pub intro_age:Option<u32>,pub victory:",
     "pub intro_age:Option<u32>,pub round_age:u32,pub round_done:bool,pub fight_banner_age:Option<u32>,pub victory:")
@@ -592,6 +682,15 @@ mod fight_entry_gate_tests{
   f.vs_left=0;f.start_banner=false;
   assert_eq!(entry_visibility(&f,Visibility::Visible),Visibility::Visible);
  }
+ #[test]fn source_intro_clock_uses_native_interval_without_changing_victory(){
+  for mid in [0,1,2,3,6]{
+   let mut c=ClipRef{name:"test".into(),clip:"test".into(),first:2,end:5,mid,native_intro:true};
+   assert_eq!(stride(&c)/2,mid+1);
+   assert_eq!(length(&c),4*(mid+1)*2);
+   c.native_intro=false;
+   assert_eq!(stride(&c),mid*2);
+  }
+ }
  #[test]fn no_banner_for_training_without_intro(){
   let mut f=Fight::default();
   assert!(!intro_step(&mut f));
@@ -667,7 +766,7 @@ report.setdefault("changes", []).append("VS stripe rectangles and parent scale c
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
-report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"limitations":["FIGHT banner geometry remains previous layout; render visibility requires compiled and device verification."]+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
+report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"intro_source":intro_source,"limitations":["FIGHT banner geometry remains previous layout; render visibility requires compiled and device verification."]+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
 report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
     report["limitations"].append("Stripped Image type trees: initial alpha and/or horizontal fill origin still use the explicitly reported compatibility values.")
