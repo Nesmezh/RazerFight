@@ -4232,7 +4232,7 @@ fn current_itu_nodes(a:&Actor,lib:&Library,pose:&crate::transition::Pose)->Optio
  if a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!a.weapon.armed()||
  state.ragdoll.is_some()||state.blend.is_some()||state.native_regular.is_some()||
  state.native_sample_root.is_some()||state.kinematic.is_none()||
- state.facing!=a.facing||!state.sample_tick.is_finite()||state.sample_tick<0.||
+ !state.sample_tick.is_finite()||state.sample_tick<0.||
  !state.clip.starts_with("laido_katana_"){return None}
  let clip=&state.clip;
  let count=crate::original_absolute_pose::frame_count(clip)?;
@@ -4493,7 +4493,10 @@ def itu_regular_physics(s):
   let result=extra.map(|v|v+pose[18]-body[18]);
   return result.iter().all(|v|v.is_finite()).then_some(result)
  }
- if state.blend.is_some()||state.native_sample_root.is_some(){return None}
+ // Authored local coordinates require the consumed facing. Native
+ // and captured samples above are already world coordinates and
+ // remain authoritative if logical facing changes before advance.
+ if state.facing!=a.facing||state.blend.is_some()||state.native_sample_root.is_some(){return None}
  let clip=&state.clip;''')
  return s+r'''
 /// If entering from a 67-node move, evaluate the exact original model's
@@ -4656,6 +4659,12 @@ pub(crate) fn assert_itu_selected_chain_history(old:&Actor,next:&Actor,lib:&Libr
   let nodes=current_itu_nodes(&a,&lib,&moved).unwrap();
   for i in 0..8{assert!((nodes[i]-captured[i]-shift).length()<0.001);}
   assert_eq!(current_world(&a,&lib).len(),67);
+  // A logical direction change is not a new physical sample. Retain
+  // all 75 world points until advance consumes the new direction.
+  a.facing=-a.facing;
+  let turned=current_itu_nodes(&a,&lib,&moved).unwrap();
+  assert_eq!(turned,nodes);
+  assert_eq!(itu_contact_frame(&a,&lib,&moved).unwrap().points.len(),75);
  }
 }
 '''
@@ -4848,6 +4857,55 @@ fn itu_spin_animation_end(a:&Actor,enemy_reaction:Option<&str>)->Option<Move>{
      }
     }
     assert!(entered,"failed to enter requested Itu move");
+   }
+  }
+ }
+ #[test]fn itu_render_cadences_sample_identical_75_node_physics(){
+  use crate::assets::{ClipDb,Library};
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   let mut a=Actor::new(0.,facing,Weapon::Other);
+   a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();
+   for _ in 0..2{physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);}
+   a.anim.set(Move::Punch);
+   for _ in 0..800{
+    animate(&mut a,Move::Idle,&lib);
+    physics::prepare_event_step(&mut a,&lib);
+    physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+    if a.anim.action==Move::Idle&&physics::native_regular_finished(&a){break}
+   }
+   assert!(physics::native_regular_finished(&a));
+   // Render-only observation: use 120 time units per second,
+   // one actual physics advance per two units regardless of FPS.
+   let mut reference=Vec::new();
+   for fps in [120,60,30]{
+    let mut actor=a.clone();
+    let mut physics_steps=0;
+    for t in 0..480{
+     if t%2==0{
+      let desired=match t{0..=95=>Move::Forward,96..=191=>Move::Back,192..=287=>Move::Punch,288..=383=>Move::Idle,_=>Move::Forward};
+      animate(&mut actor,desired,&lib);
+      physics::prepare_event_step(&mut actor,&lib);
+      physics::advance(&mut actor,true,&lib);physics::capture(&mut actor,&lib);
+      physics_steps+=1;
+     }
+     if t%(120/fps)!=0{continue}
+     let alpha=(t%2) as f32*0.5;
+     let body=physics::presented(&actor,&lib,alpha);
+     let extra=physics::presented_itu_nodes(&actor,alpha).expect("extended render history");
+     let (frame,x)=physics::render_pose(&actor,&lib,alpha);
+     assert_eq!(frame.points.len(),75);
+     let mut world=body.to_vec();world.extend_from_slice(&extra);
+     for (i,p) in world.iter().enumerate(){
+      assert!(p.is_finite());
+      assert!((frame.points[i][0]-(p.x-x)*actor.facing).abs()<0.001);
+      assert!((frame.points[i][1]-p.y).abs()<0.001);
+     }
+     if fps==120{reference.push(world);}else{assert_eq!(world,reference[t]);}
+    }
+    assert_eq!(physics_steps,240);
    }
   }
  }
