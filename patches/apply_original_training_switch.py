@@ -2586,6 +2586,10 @@ impl Controls{
        self.native_directional_attack_wait=Some((event.edge,direction,wait));
        continue
       }
+      // Zero wait means immediate single dispatch, not loss of the
+      // independently configured second-press history.
+      self.native_advanced_events.main.push(event);
+      continue
      }
     }
     self.native_touch_double_history=None;
