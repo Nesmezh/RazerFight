@@ -824,12 +824,16 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
   let residual=held.iter().zip(&first_end).map(|(before,after)| {
    (*after-*before-heel_delta).length()
   }).fold(0.,f32::max);
-  println!("RF_ENTRY_FIRST_TICK {}",serde_json::json!({
+  let report=serde_json::json!({
    "clip":a.clip(),
    "heel_delta":heel_delta.to_array(),
    "pivot_delta":pivot_delta.to_array(),
    "max_node_residual_after_heel_translation":residual,
-  }));
+  });
+  if let Some(path)=std::env::var_os("RF_ITU_FIRST_TICK_REPORT"){
+   std::fs::write(path,report.to_string()).expect("write the first combat tick report");
+  }
+  println!("RF_ENTRY_FIRST_TICK {report}");
  }
  #[test]fn direct_handoff_entry_does_not_wait_for_idle_blend(){
   let c=data().itu_intro.as_ref().expect("verified Itu left declaration");

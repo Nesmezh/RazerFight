@@ -727,6 +727,7 @@ jobs:
               raise SystemExit('FIX 5: map fit patch verification failed')
           print('FIX 5: verified map aspect ratio patch in', p.resolve())
           PY
+          export RF_ITU_FIRST_TICK_REPORT="$RUNNER_TEMP/rf-itu-first-combat-tick.json"
           for suite in shop_demo_lifecycle_tests shop_geometry_recovery_tests shop_weapon_catalog_geometry_audit itu_fight_entry_tests; do
             test_log="$RUNNER_TEMP/$suite.log"
             cargo test --lib "$suite" -- --show-output | tee "$test_log"
@@ -736,12 +737,12 @@ jobs:
               exit 1
             fi
             echo "::notice title=Targeted host tests::$suite passed ($test_count tests)"
-            awk '/RF_ENTRY_FIRST_TICK / {
-              sub(/^.*RF_ENTRY_FIRST_TICK /, "")
-              print "::notice title=Itu first combat tick::" $0
-              print "Itu first combat tick: `" $0 "`" >> ENVIRON["GITHUB_STEP_SUMMARY"]
-            }
-            /^RF_FITTING_INPUT_CHANNELS / {
+            if [[ "$suite" == itu_fight_entry_tests ]]; then
+              report=$(python3 -m json.tool --compact "$RF_ITU_FIRST_TICK_REPORT")
+              printf '::notice title=Itu first combat tick::%s\n' "$report"
+              printf 'Itu first combat tick: `%s`\n' "$report" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            awk '/^RF_FITTING_INPUT_CHANNELS / {
               sub(/^RF_FITTING_INPUT_CHANNELS /, "")
               print "::notice title=Equipment demonstration channel check::" $0
             }
