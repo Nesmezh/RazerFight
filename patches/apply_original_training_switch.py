@@ -14837,10 +14837,17 @@ def smooth_stance_physics(s):
  let melee_chain=grounded_melee_chain_change(state.sampled_action,action)&&
   a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"&&a.push==0.&&melee_base_entry&&
   a.anim.source_clock().is_some_and(|c|c.age()<=1)&&state.sampled_source.is_some();
+ // A movement-to-melee entry has already been admitted by the input
+ // dispatcher. This bridge changes only pose sampling, not the dash
+ // attack window or any XML lock. Shifted entries remain Regular-only.
+ let movement_melee=discrete_melee_bridge_change(state.sampled_action,action)&&
+  a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"&&a.push==0.&&melee_base_entry&&
+  a.anim.source_clock().is_some_and(|c|c.age()<=1)&&state.sampled_source.is_some()&&
+  state.blend.as_ref().is_none_or(|b|!b.recovery);
  let walk_swap=if !turning&&regular.is_none()&&state.kinematic.is_some()&&
   state.ragdoll.is_none()&&a.reaction.is_none()&&a.hp>0.&&a.status.stun==0&&a.status.slow==0&&
   state.elevation==0.&&state.vertical_speed==0.&&state.facing==a.facing&&previous.is_some()&&
-  (walk_stance_change(state.sampled_action,action)||melee_walk||melee_chain){
+  (walk_stance_change(state.sampled_action,action)||melee_walk||melee_chain||movement_melee){
   turn_spec.zip(turn_selector).filter(|(spec,_)|!spec.no_interpolation)
    .and_then(|(spec,selector)|source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector))
  }else{None};
@@ -15417,6 +15424,13 @@ fn grounded_melee_walk_change(previous:Option<Move>,next:Move)->bool{
 fn grounded_melee_chain_change(previous:Option<Move>,next:Move)->bool{
  grounded_melee_bridge_action(next)&&previous.is_some_and(|p|p!=next&&grounded_melee_bridge_action(p))
 }
+/// Standard-rig discrete motion to ordinary unshifted melee only.
+/// Wall moves, physical falls, and dedicated airborne attacks keep
+/// their own entry paths; eligibility is evaluated by the caller.
+fn discrete_melee_bridge_change(previous:Option<Move>,next:Move)->bool{
+ grounded_melee_bridge_action(next)&&previous.is_some_and(|p|
+  p.horizontal_dash_name().is_some()||matches!(p,Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip))
+}
 /// Exact SetDirectionIdleStance declarations observed in the original
 /// moves.xml, integration audit 47716834674. Select only the identical
 /// idle clip and uniquely imported descriptor; no guessed weapon alias.
@@ -15540,6 +15554,22 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
    }
   }
   assert!(!grounded_melee_chain_change(None,Move::Punch));
+ }
+ #[test]fn discrete_melee_bridge_is_restricted_to_confirmed_movement_and_attack_families(){
+  for old in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards,
+    Move::Roll,Move::BackRoll,Move::FrontFlip,Move::BackFlip]{
+   for next in [Move::Punch,Move::Heavy,Move::Double,Move::Kick,Move::Sweep]{
+    assert!(discrete_melee_bridge_change(Some(old),next));
+    assert!(!discrete_melee_bridge_change(Some(next),old));
+   }
+   for next in [Move::Idle,Move::Throw,Move::Hit,Move::AxeKick,Move::DoubleJumpKick,Move::BackFlipKick]{
+    assert!(!discrete_melee_bridge_change(Some(old),next));
+   }
+  }
+  for old in [Move::Jump,Move::WallJump50,Move::WallDashForward50,Move::Fall,Move::Hit,Move::Throw,Move::Punch]{
+   assert!(!discrete_melee_bridge_change(Some(old),Move::Punch));
+  }
+  assert!(!discrete_melee_bridge_change(None,Move::Punch));
  }
  #[test]fn new_attack_entry_discards_compatibility_seeds_but_keeps_consumed_history(){
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
@@ -16131,6 +16161,8 @@ def preflight():
  assert "else if let Some(swap)=walk_swap" in stance
  assert "grounded_melee_walk_change(state.sampled_action,action)" in stance
  assert "grounded_melee_chain_change(state.sampled_action,action)" in stance
+ assert "discrete_melee_bridge_change(state.sampled_action,action)" in stance
+ assert "||melee_chain||movement_melee" in stance
  assert "&&melee_base_entry&&" in stance
  assert "action.free()||grounded_melee_bridge_action(action)" in stance
  assert "source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)" in stance
