@@ -865,6 +865,33 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
   }
   serde_json::Value::Array(report)
  }
+ /// Compare the consumed regular pose and its world-space capture.
+ fn trace_combat_idle_step(tick:u32,a:&Actor,held:&crate::transition::Pose,
+  world:&crate::transition::Pose,pivot:usize,heel:usize,other_heel:usize)->serde_json::Value{
+  let (prepared,depth_offset)=crate::physics::idle_projection_for_test(a);
+  let prepared=prepared.map(|p|{
+   let root_shift=a.x-p[pivot].x;
+   let max_error=p.iter().zip(world).fold(Vec3::ZERO,|max,(prepared,actual)|{
+    let projected=Vec3::new(prepared.x+root_shift,prepared.y+a.motion.elevation,prepared.z);
+    max.max((projected-*actual).abs())
+   });
+   serde_json::json!({
+    "pivot_delta":(p[pivot]-held[pivot]).to_array(),
+    "heel_1_delta":(p[heel]-held[heel]).to_array(),
+    "heel_2_delta":(p[other_heel]-held[other_heel]).to_array(),
+    "max_projection_error_xyz":max_error.to_array(),
+   })
+  });
+  serde_json::json!({
+   "tick":tick,
+   "sampled_frame":crate::physics::sampled_move_frame(a),
+   "depth_offset":depth_offset,
+   "world_pivot_delta":(world[pivot]-held[pivot]).to_array(),
+   "world_heel_1_delta":(world[heel]-held[heel]).to_array(),
+   "world_heel_2_delta":(world[other_heel]-held[other_heel]).to_array(),
+   "prepared":prepared,
+  })
+ }
  #[test]fn declared_heel_remains_continuous_into_first_combat_step(){
   use crate::assets::ClipDb;
   let c=data().itu_intro.as_ref().expect("verified Itu left declaration");
@@ -953,12 +980,14 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
    }).fold(0.,f32::max);
    let mut max_pivot_depth_drift=pivot_delta.z.abs();
    let clip=a.clip();
-   for _ in 1..12{
+   let mut trace=vec![trace_combat_idle_step(1,a,&held,&first_end,pivot,heel,seam_heel)];
+   for tick in 2..=12{
     crate::core::step_idle_animation_for_test(a,&lib);
     crate::physics::advance(a,true,&lib);
     crate::physics::capture(a,&lib);
-    let pivot_z=crate::physics::presented(a,&lib,1.)[pivot].z;
-    max_pivot_depth_drift=max_pivot_depth_drift.max((pivot_z-held[pivot].z).abs());
+    let world=crate::physics::presented(a,&lib,1.);
+    trace.push(trace_combat_idle_step(tick,a,&held,&world,pivot,heel,seam_heel));
+    max_pivot_depth_drift=max_pivot_depth_drift.max((world[pivot].z-held[pivot].z).abs());
    }
    for _ in 0..12{
     crate::physics::advance(&mut depth_reference,true,&lib);
@@ -984,6 +1013,7 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
     "other_heel_delta":other_heel_delta.to_array(),
     "pivot_delta":pivot_delta.to_array(),
     "max_pivot_depth_drift_12_ticks":max_pivot_depth_drift,
+    "trace_12_ticks":trace,
     "max_node_residual_after_heel_translation":residual,
    }));
   }
@@ -1150,6 +1180,11 @@ pub(crate) fn consume_itu_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str,
 }
 #[cfg(test)]
 pub(crate) fn sample_tick_for_test(a:&Actor)->f32{a.motion.sample_tick}
+#[cfg(test)]
+pub(crate) fn idle_projection_for_test(a:&Actor)->(Option<crate::transition::Pose>,f32){
+ let prepared=a.motion.native_regular.as_ref().and_then(|r|r.sample(r.age)).map(|(p,_)|p);
+ (prepared,a.motion.depth_offset)
+}
 #[cfg(test)]mod itu_intro_handoff_tests{
  use super::*;
  #[test]fn transfers_every_point_and_previous_sample_without_macro_rebuild(){
