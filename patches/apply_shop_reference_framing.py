@@ -148,19 +148,27 @@ edit("src/original_scroll.rs",[
 # Do not overwrite its reference coordinates or require obsolete anchors.
 
 edit("src/menu_preview.rs",[
-    ('shop_demo_held:bool,shop_demo_hold_age:f32,trial_cursor:', 'shop_scene_floor:Option<ShopSceneFloor>,shop_demo_held:bool,shop_demo_hold_age:f32,trial_cursor:'),
-    ('shop_demo_held:false,shop_demo_hold_age:0.,trial_cursor:', 'shop_scene_floor:None,shop_demo_held:false,shop_demo_hold_age:0.,trial_cursor:'),
-    ('preview.trial_cursor=None;preview.weapon_flex=Default::default();preview.shop_demo_held=false;', 'preview.trial_cursor=None;preview.weapon_flex=Default::default();preview.shop_scene_floor=None;preview.shop_demo_held=false;'),
+    ('shop_demo_held:bool,shop_demo_hold_age:f32,trial_cursor:', 'shop_root_anchor:f32,shop_scene_floor:Option<ShopSceneFloor>,shop_demo_held:bool,shop_demo_hold_age:f32,trial_cursor:'),
+    ('shop_demo_held:false,shop_demo_hold_age:0.,trial_cursor:', 'shop_root_anchor:0.,shop_scene_floor:None,shop_demo_held:false,shop_demo_hold_age:0.,trial_cursor:'),
+    ('preview.trial_cursor=None;preview.weapon_flex=Default::default();preview.shop_demo_held=false;', 'preview.trial_cursor=None;preview.weapon_flex=Default::default();preview.shop_root_anchor=0.;preview.shop_scene_floor=None;preview.shop_demo_held=false;'),
     (
         ' let center=(lo.x+hi.x)*0.5;\n Some(Transform::from_xyz(-center*scale,-248.-lo.y*scale,0.).with_scale(Vec3::splat(scale)))',
         ' // Original shop clip X is already relative to source node 18.\n // Do not move that root when a new stance changes its visual bounds.\n Some(Transform::from_xyz(0.,crate::original_dojo::SHOP_GROUND_TARGET_Y-lo.y*scale,0.).with_scale(Vec3::splat(scale)))'
     ),
     ('assert!((foot.x+head.x).abs()<0.001);','assert_eq!(t.translation.x,0.);'),
+    ('fn begin_shop_transition(preview:&mut Preview){\n preview.transition=preview.last_pose.as_ref().map(|(f,t)|(f.clone(),t.clone(),0.));',
+     'fn begin_shop_transition(preview:&mut Preview){\n preview.shop_root_anchor=preview.last_pose.as_ref().and_then(|(f,t)|shop_display_root_x(f,t)).unwrap_or(0.);\n preview.shop_scene_floor=None;\n preview.transition=preview.last_pose.as_ref().map(|(f,t)|(f.clone(),t.clone(),0.));'),
+    ('preview.intro_elapsed=None;preview.transition=None;preview.elapsed=0.;preview.try_attack=true;',
+     'preview.intro_elapsed=None;if preview.fitting.as_ref().is_some_and(|f|f.selection.screen==Screen::Shop){begin_shop_transition(preview);}else{preview.transition=None;}preview.elapsed=0.;preview.try_attack=true;'),
+    ('  preview.last_pose=None;\n  preview.transition=None;\n  preview.elapsed=0.;',
+     '  preview.last_pose=None;\n  preview.transition=None;\n  preview.shop_root_anchor=0.;preview.shop_scene_floor=None;\n  preview.elapsed=0.;'),
+    ('  if preview.shop_demo_held{preview.transition=None;}\n  false','  // Finish any entry blend even if the source clip is already held.\n  false'),
+    ('   if preview.shop_demo_held{preview.transition=None;}\n  }else if advance_trial','   // The terminal source sample remains fixed while the entry blend completes.\n  }else if advance_trial'),
     ('let mut display_fit=fit.fit.clone();','let display_fit=fit.fit.clone();'),
     ('if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
     ('  if fit.actor.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&frame.points.len()==75&&from.points.len()==67{','  let aligned=shop_pose_in_fit(from,old_fit,&display_fit);\n  let from=&aligned;\n  if fit.actor.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&frame.points.len()==75&&from.points.len()==67{'),
-    ('  display_fit=blend_shop_fit(old_fit,&fit.fit,a);','  // The old pose is already in the current fitting coordinates.'),
-    ('let display_fit=fit.fit.clone();\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','let mut display_fit=fit.fit.clone();\n if fit.selection.screen==Screen::Shop{\n  let track=if is_try{fit.attack.and_then(|name|lib.db.clips.get(name).map(|clip|(name,clip,shop_trial_window(fit,clip),elapsed+pose_offset)))}else if let (Some(t),Some((name,w)))=(preview.intro_elapsed,fit.intro){lib.db.clips.get(name).map(|clip|(name,clip,w,t))}else{None};\n  if let Some((name,clip,w,t))=track{shop_scene_pose(&fit.actor,&frame,&mut display_fit,name,clip,w,t,&mut preview.shop_scene_floor);}else{shop_ground_idle(&fit.actor,&mut frame,&display_fit);}\n }\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
+    ('  display_fit=blend_shop_fit(old_fit,&fit.fit,a);','  // The old pose is already in the current fitting coordinates.\n  if fit.selection.screen==Screen::Shop&&a>0.{shop_transition_floor_guard(&fit.actor,&mut frame,&display_fit);}'),
+    ('let display_fit=fit.fit.clone();\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','let mut display_fit=fit.fit.clone();\n if fit.selection.screen==Screen::Shop{\n  let track=if is_try{fit.attack.and_then(|name|lib.db.clips.get(name).map(|clip|(name,clip,shop_trial_window(fit,clip),elapsed+pose_offset)))}else if let (Some(t),Some((name,w)))=(preview.intro_elapsed,fit.intro){lib.db.clips.get(name).map(|clip|(name,clip,w,t))}else{None};\n  if let Some((name,clip,w,t))=track{shop_scene_pose(&fit.actor,&frame,&mut display_fit,name,clip,w,t,&mut preview.shop_scene_floor);}else{shop_ground_idle(&fit.actor,&mut frame,&display_fit);}\n  display_fit.translation.x+=preview.shop_root_anchor;\n }\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
     (
         'let preview_shake=authored.map(|(spec,clip,_,t)|shop_preview_shake(spec,t,clip.fps,display_fit.scale.x)).unwrap_or(Vec2::ZERO);',
         'let preview_shake=Vec2::ZERO; // Shop does not shake the fighter or detached effects.'
@@ -169,6 +177,22 @@ edit("src/menu_preview.rs",[
 // Express the old displayed pose in the new fitting coordinates before
 // interpolation. Root transform stays fixed and the first blended frame
 // occupies the same screen position even when the previous floor offset differs.
+// NPivot is source node 18 for both the 67- and 75-node rigs.
+// Capture its displayed coordinate, including an in-progress blend,
+// instead of the target transform alone (which may already be moving).
+fn shop_display_root_x(frame:&Frame,fit:&Transform)->Option<f32>{
+ let p=frame.points.get(18)?;
+ let x=p[0]*fit.scale.x+fit.translation.x;
+ x.is_finite().then_some(x)
+}
+fn shop_transition_floor_guard(actor:&Actor,frame:&mut Frame,fit:&Transform){
+ if !fit.scale.y.is_finite()||fit.scale.y<=0.{return;}
+ if let Some(low)=shop_body_low(actor,frame){
+  let y=low*fit.scale.y+fit.translation.y;
+  let lift=shop_native_floor_lift(y-SHOP_GROUND_TARGET_Y)/fit.scale.y;
+  if lift>0.&&lift.is_finite(){for p in &mut frame.points{p[1]+=lift;}}
+ }
+}
 fn shop_pose_in_fit(from:&Frame,old:&Transform,new:&Transform)->Frame{
  let mut aligned=from.clone();
  if !old.scale.is_finite()||!new.scale.is_finite()||new.scale.x<=0.||new.scale.y<=0.{
@@ -546,6 +570,18 @@ fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
   assert_eq!(shop_root_delta(&roots,w,0.5),Some(20.));
   assert_eq!(shop_root_delta(&roots,w,100.),Some(-20.));
  }
+ #[test]fn replay_anchors_to_displayed_pivot_even_during_a_blend(){
+  let mut frame=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:vec![[0.,0.];75]};
+  frame.points[18]=[4.,2.];
+  let old=Transform::from_xyz(30.,-50.,0.).with_scale(Vec3::splat(2.));
+  let new=Transform::from_xyz(80.,-70.,0.).with_scale(Vec3::splat(2.));
+  let aligned=shop_pose_in_fit(&frame,&old,&new);
+  assert_eq!(shop_display_root_x(&frame,&old),Some(38.));
+  assert_eq!(shop_display_root_x(&aligned,&new),Some(38.));
+  let mut target=Frame{points:vec![[0.,0.];75],..frame.clone()};
+  blend_shop_pose(&aligned,&mut target,0.);
+  assert_eq!(shop_display_root_x(&target,&new),Some(38.));
+ }
  #[test]fn fitting_change_preserves_displayed_pose(){
   let frame=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:vec![[2.,4.],[-5.,-12.]]};
   let old=Transform::from_xyz(0.,-50.,0.).with_scale(Vec3::splat(2.));
@@ -623,7 +659,7 @@ pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetSer
 edit("src/menu.rs",[
     ('crate::original_dojo::shop_background(&mut cmd,background,&server);','crate::original_dojo::shop_background_fixed(&mut cmd,background,&server);'),
 ])
-print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary and penetration-dependent foot friction at 60 Hz, mass-weighted foot contacts and source COM support projection, 3D differential contact response using all 193 ordered source links, inactive macro endpoints and COM/macro post-pass, landing contact, previous resolved root and vertical lift history, interpolated 60 Hz contact track, continuous nonpenetration, authored airborne motion, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh or recovered shop-specific muscle activation; contact-only standard rig adapter"}))
+print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary and penetration-dependent foot friction at 60 Hz, mass-weighted foot contacts and source COM support projection, 3D differential contact response using all 193 ordered source links, inactive macro endpoints and COM/macro post-pass, landing contact, previous resolved root and vertical lift history, interpolated 60 Hz contact track, continuous nonpenetration, authored airborne motion, screen-space transition continuity, replay/idle NPivot handoff, blended floor guard, terminal entry blend completion, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh or recovered shop-specific muscle activation; contact-only standard rig adapter"}))
 
 
 # Keep shop texture handles alive across the dirty MenuRoot rebuild.
