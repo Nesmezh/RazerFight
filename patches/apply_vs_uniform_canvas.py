@@ -783,6 +783,7 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
   let c=data().itu_intro.as_ref().expect("verified Itu left declaration");
   let heel_name=data().itu_mirror_node.as_deref().expect("entry must declare MirrorNode");
   let heel=crate::original_transition_xml::standard_node(heel_name).expect("named heel in fighter rig");
+  let pivot=crate::original_transition_xml::standard_node("NPivot").expect("pivot in fighter rig");
   assert_eq!(heel_name,"NHeel_1");
   assert_eq!(heel,31);
 
@@ -802,15 +803,33 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
   assert!(f.cinematic.itu_handoff_done);
   assert!(!intro_step_live(&mut f,&lib));
   let a=&mut f.actors[0];
-  let held=crate::physics::presented(a,&lib,1.)[heel];
-  assert!(held.distance(authored[heel])<0.001,"heel at handoff: {held:?}, authored: {:?}",authored[heel]);
+  let held=crate::physics::presented(a,&lib,1.);
+  for (node,(actual,expected)) in held.iter().zip(&authored).enumerate(){
+   assert!(actual.distance(*expected)<0.001,"node {node} changed at handoff: {actual:?}, authored: {expected:?}");
+  }
 
   crate::physics::advance(a,true,&lib);
   crate::physics::capture(a,&lib);
-  let first_start=crate::physics::presented(a,&lib,0.)[heel];
-  let first_end=crate::physics::presented(a,&lib,1.)[heel];
-  assert!(first_start.distance(held)<0.001,"heel at first step start: {first_start:?}, held: {held:?}");
-  assert!(first_end.is_finite(),"heel must stay finite on the first combat step");
+  let first_start=crate::physics::presented(a,&lib,0.);
+  let first_end=crate::physics::presented(a,&lib,1.);
+  for (node,(start,end)) in first_start.iter().zip(&first_end).enumerate(){
+   assert!(start.distance(held[node])<0.001,"node {node} changed at first step start: {start:?}, held: {:?}",held[node]);
+   assert!(end.is_finite(),"node {node} must stay finite on the first combat step");
+  }
+
+  // Subtract the same heel translation from every node to distinguish
+  // a world translation from a change of the stance's shape.
+  let heel_delta=first_end[heel]-held[heel];
+  let pivot_delta=first_end[pivot]-held[pivot];
+  let residual=held.iter().zip(&first_end).map(|(before,after)| {
+   (*after-*before-heel_delta).length()
+  }).fold(0.,f32::max);
+  println!("RF_ENTRY_FIRST_TICK {}",serde_json::json!({
+   "clip":a.clip(),
+   "heel_delta":heel_delta.to_array(),
+   "pivot_delta":pivot_delta.to_array(),
+   "max_node_residual_after_heel_translation":residual,
+  }));
  }
  #[test]fn direct_handoff_entry_does_not_wait_for_idle_blend(){
   let c=data().itu_intro.as_ref().expect("verified Itu left declaration");
