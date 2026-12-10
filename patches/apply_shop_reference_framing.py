@@ -415,3 +415,95 @@ edit("src/lib.rs",[
     ),
 ])
 print("RF_SHOP_TAB_TEXTURE_CACHE",json.dumps({"eager_rows":8,"prefetch_rows":2,"loads_per_frame":4,"warm_budget_mib":32,"recent_budget_mib":16,"same_tab_rebuild":False,"original_textures":True,"limitations":"UI row entities remain retained by existing scroll; Android timing and GPU residency not yet measured"}))
+
+
+# Keep the original bottom bar outside the disposable MenuRoot. Extract
+# the existing category layout rather than reconstructing its positions,
+# textures or actions. Only the active icon handle changes on a tab pick.
+p=R/"src/menu_equipment.rs"
+src=p.read_text(encoding="utf-8")
+marker="// Source ShopBottomPanel height and SimpleScroll width; five offline equipment tabs."
+assert src.count(marker)==1
+start=src.index(marker)
+end=src.index("\n}",start)
+block=src[start:end]
+assert "let tabs=" in block and "attach(c,tabs,e);" in block,block
+assert block.count("attach(c,tabs,e);")==1
+block=block.replace("attach(c,tabs,e);","attach(c,tabs,e);if s.screen==Screen::Shop{c.entity(e).insert(ShopTabIcon::default());}",1)
+src=src[:start]+"""// Shop tabs live in their own persistent root; other screens retain the
+ // same original category layout inside their regular root.
+ if s.screen!=Screen::Shop{equipment_category_tabs(c,root,server,s);}
+"""+src[end:]
+src+="\nfn equipment_category_tabs(c:&mut Commands,root:Entity,server:&AssetServer,s:&Session){\n let [_,cat_h]=dimensions(\"category_bar\");\n let is_forge=s.screen==Screen::Forge;\n "+block+"\n}\n"
+p.write_text(src,encoding="utf-8")
+edit("src/menu_equipment.rs",[],r'''
+#[derive(Component)]
+pub(crate) struct PersistentShopTabs;
+#[derive(Component,Default)]
+pub(crate) struct ShopTabIcon{
+ variants:Option<(Handle<Image>,Handle<Image>)>,
+}
+pub(crate) fn spawn_persistent_shop_tabs(c:&mut Commands,server:&AssetServer,s:&Session){
+ // Mirror the original centered 2730:1536, 360-logical-pixel canvas.
+ // No background or hit-catching overlay is added to the viewport.
+ let root=c.spawn((PersistentShopTabs,Node{position_type:PositionType::Absolute,width:Val::Percent(100.),height:Val::Percent(100.),justify_content:JustifyContent::Center,align_items:AlignItems::Center,overflow:Overflow::clip(),..default()},GlobalZIndex(21),bevy::ui::FocusPolicy::Pass)).id();
+ let band=c.spawn((Node{width:Val::Percent(100.),height:Val::Px(360.),flex_shrink:0.,justify_content:JustifyContent::Center,align_items:AlignItems::Center,..default()},bevy::ui::FocusPolicy::Pass)).id();
+ attach(c,root,band);
+ let canvas=c.spawn((Node{width:Val::Px(2730.*360./1536.),height:Val::Px(360.),flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass)).id();
+ attach(c,band,canvas);
+ equipment_category_tabs(c,canvas,server,s);
+}
+fn shop_tab_variants(path:&str)->Option<(String,String)>{
+ if !path.starts_with("original_ui/ShopButtons1.")&&!path.starts_with("original_ui/ShopButtons2."){return None;}
+ let stem=path.strip_suffix(".png")?;
+ let stem=stem.strip_suffix("_active").unwrap_or(stem);
+ let normal=format!("{stem}.png");
+ let active=format!("{stem}_active.png");
+ let dims=shop_texture_dimensions();
+ (dims.contains_key(&normal)&&dims.contains_key(&active)).then_some((normal,active))
+}
+pub(crate) fn sync_persistent_shop_tabs(
+ server:&AssetServer,s:&Session,
+ tabs:&mut Query<(&Act,&mut ImageNode,&mut ShopTabIcon)>,
+){
+ for (act,mut image,mut icon) in tabs.iter_mut(){
+  let Act::SetFilter(index)=act else{continue;};
+  if icon.variants.is_none(){
+   let Some(path)=server.get_path(image.image.id())else{continue;};
+   let Some(path)=path.path().to_str()else{continue;};
+   let Some((normal,active))=shop_tab_variants(path)else{continue;};
+   icon.variants=Some((server.load(normal),server.load(active)));
+  }
+  if let Some((normal,active))=&icon.variants{
+   let wanted=if s.filter%7==*index{active}else{normal};
+   if image.image!=*wanted{image.image=wanted.clone();}
+  }
+ }
+}
+#[cfg(test)]mod shop_persistent_tabs_tests{
+ use super::*;
+ #[test]fn source_tab_pairs_resolve_to_same_two_original_images(){
+  let dims=shop_texture_dimensions();
+  let pairs:Vec<_>=dims.keys().filter(|p|p.starts_with("original_ui/ShopButtons1.")||p.starts_with("original_ui/ShopButtons2.")).filter_map(|p|shop_tab_variants(p)).collect();
+  assert!(pairs.len()>=10,"five source tab pairs required");
+  for (normal,active) in pairs{
+   assert_eq!(shop_tab_variants(&normal),shop_tab_variants(&active));
+  }
+ }
+}
+''')
+edit("src/menu.rs",[
+    (
+        'mut shop_textures:ResMut<crate::menu_equipment::ShopTextureCache>,server:Res<AssetServer>',
+        'mut shop_textures:ResMut<crate::menu_equipment::ShopTextureCache>,shop_tab_roots:Query<Entity,With<crate::menu_equipment::PersistentShopTabs>>,mut shop_tab_icons:Query<(&Act,&mut ImageNode,&mut crate::menu_equipment::ShopTabIcon)>,server:Res<AssetServer>'
+    ),
+    (
+        'if matches!(s.screen,Screen::Home|Screen::Shop){shop_textures.warm_step(&server,&c,&p);}',
+        '''if matches!(s.screen,Screen::Home|Screen::Shop){shop_textures.warm_step(&server,&c,&p);}
+ if s.screen==Screen::Shop{
+  if shop_tab_roots.is_empty(){crate::menu_equipment::spawn_persistent_shop_tabs(&mut cmd,&server,&s);}
+  else{crate::menu_equipment::sync_persistent_shop_tabs(&server,&s,&mut shop_tab_icons);}
+ }else{for e in &shop_tab_roots{cmd.entity(e).despawn();}}'''
+    ),
+])
+print("RF_SHOP_PERSISTENT_TABS",json.dumps({"lifecycle":"independent root, create once on shop entry, remove on exit","layout":"existing original category block, same centered canvas","selection":"update image handle only","payment":"existing display-only sprite","device_verified":False}))
