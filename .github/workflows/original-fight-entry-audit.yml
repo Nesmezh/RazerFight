@@ -1,0 +1,83 @@
+name: Recover original fight entry (all modes, no APK build)
+run-name: Fight entry source - ${{ github.sha }}
+on:
+  push:
+    branches: [preview39-original-map]
+    paths:
+      - '.github/workflows/original-fight-entry-audit.yml'
+      - 'patches/audit_original_fight_entry.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: original-fight-entry-audit-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch original APK from private release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rf-native"
+          gh release download original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-native"
+          python3 - <<'PY'
+          import os, zipfile, shutil, hashlib
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"rf-native"
+          with zipfile.ZipFile(p/"SF2_mod.apk") as z:
+              for name,dest in [("lib/arm64-v8a/libil2cpp.so","libil2cpp.so"),(next(n for n in z.namelist() if n.endswith("/global-metadata.dat")),"global-metadata.dat")]:
+                  with z.open(name) as a,(p/dest).open("wb") as b: shutil.copyfileobj(a,b)
+                  print(dest,hashlib.sha256((p/dest).read_bytes()).hexdigest())
+          PY
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '7.0.x'
+      - name: Resolve actual IL2CPP method addresses
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/rf-native"
+          mkdir -p "$p/dumper" "$p/dump"
+          curl --fail --location --retry 3 'https://github.com/Perfare/Il2CppDumper/releases/download/v6.7.46/Il2CppDumper-net7-v6.7.46.zip' -o "$p/dumper.zip"
+          unzip -q "$p/dumper.zip" -d "$p/dumper"
+          dll="$(find "$p/dumper" -name Il2CppDumper.dll -print -quit)"
+          test -n "$dll"
+          cd "$(dirname "$dll")"
+          # Il2CppDumper v6.7.46 calls Console.ReadKey after successful export.
+          # Preserve exit status but tolerate only that exact post-export exception.
+          set +e
+          ulimit -c 0
+          timeout 300 dotnet "$dll" "$p/libil2cpp.so" "$p/global-metadata.dat" "$p/dump" </dev/null 2>&1 | tee "$p/dumper.log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          test -s "$p/dump/dump.cs"
+          test -s "$p/dump/script.json"
+          if [ "$rc" -ne 0 ]; then
+            test "$rc" -eq 134
+            grep -q 'Generate dummy dll' "$p/dumper.log"
+            grep -q 'Press any key to exit' "$p/dumper.log"
+            grep -q 'Cannot read keys' "$p/dumper.log"
+            echo 'Verified complete export; ignoring only post-export ReadKey failure.'
+          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Recover source scene and native fight-entry transitions
+        run: |
+          set -euo pipefail
+          python -m pip install --no-cache-dir 'UnityPy==1.25.4' 'capstone==5.0.3'
+          python -m py_compile patches/audit_original_fight_entry.py
+          p="$RUNNER_TEMP/rf-native"
+          python -u patches/audit_original_fight_entry.py --apk "$p/SF2_mod.apk" --elf "$p/libil2cpp.so" --dump "$p/dump/dump.cs" --out "$p/fight-entry"
+      - name: Retain fight-entry evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: original-fight-entry-evidence
+          path: ${{ runner.temp }}/rf-native/fight-entry/*.json
+          retention-days: 7
+          if-no-files-found: warn
