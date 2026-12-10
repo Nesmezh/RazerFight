@@ -184,7 +184,7 @@ fn shop_pose_in_fit(from:&Frame,old:&Transform,new:&Transform)->Frame{
 // Source clips were imported relative to NPivot in X, so reapply the
 // authored pivot displacement rather than pinning the fighter to the origin.
 use crate::original_dojo::SHOP_GROUND_TARGET_Y;
-struct ShopSceneFloor{clip:String,first:usize,end:usize,origin:f32,sole_offset:f32,root_correction:Vec<f32>}
+struct ShopSceneFloor{clip:String,first:usize,end:usize,origin:f32,sole_offset:f32,root_correction:Vec<f32>,duration:f32}
 fn shop_source_roots()->&'static std::collections::BTreeMap<String,Vec<f32>>{
  static ROOTS:std::sync::OnceLock<std::collections::BTreeMap<String,Vec<f32>>>=std::sync::OnceLock::new();
  ROOTS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_root_tracks.json")).expect("original shop pivot tracks"))
@@ -225,25 +225,66 @@ fn shop_root_delta(roots:&[f32],w:FrameWindow,frame:f32)->Option<f32>{
 }
 // Read the same source skeleton and friction parameter as the battle
 // solver. Foot identity comes from the source names, not mesh vertices.
-#[derive(serde::Deserialize)]struct ShopFloorNode{name:String}
+#[derive(serde::Deserialize)]struct ShopFloorNode{name:String,children:Vec<usize>}
 #[derive(serde::Deserialize)]struct ShopFloorParams{friction:f32}
-#[derive(serde::Deserialize)]struct ShopFloorSource{nodes:Vec<ShopFloorNode>,params:ShopFloorParams}
+#[derive(serde::Deserialize)]struct ShopFloorSource{nodes:Vec<ShopFloorNode>,com:usize,params:ShopFloorParams}
 fn shop_floor_source()->&'static ShopFloorSource{
  static SOURCE:std::sync::OnceLock<ShopFloorSource>=std::sync::OnceLock::new();
  SOURCE.get_or_init(||serde_json::from_str(include_str!("../assets/equipment/ragdoll.json")).expect("source shop floor nodes and friction"))
 }
-fn shop_foot_nodes()->impl Iterator<Item=usize>{
+fn shop_foot_nodes()->impl Iterator<Item=(usize,usize)>{
  let source=shop_floor_source();
  use crate::original_physical_solver as native;
- native::independent().iter().copied().filter(move |&i|{
+ native::independent().iter().copied().filter_map(move |i|{
   let name=&source.nodes[i].name;
-  native::nodes()[i].collisible&&(name.starts_with("NHeel")||name.starts_with("NToe")||name.starts_with("NFoot"))
+  if !native::nodes()[i].collisible||!(name.starts_with("NHeel")||name.starts_with("NToe")||name.starts_with("NFoot")){return None;}
+  let side=if name.ends_with("_1"){0}else if name.ends_with("_2"){1}else{return None;};
+  Some((i,side))
  })
 }
+// Same source COM child list and masses as ragdoll::rig(). This is a
+// kinematic support projection, not a recovered dynamic balance controller.
+fn shop_com_x(frame:&Frame)->Option<f32>{
+ let source=shop_floor_source();
+ let mut x=0.;let mut mass=0.;
+ for &i in &source.nodes.get(source.com)?.children{
+  let m=crate::original_physical_solver::nodes().get(i)?.mass;
+  let p=frame.points.get(i)?[0];
+  if !m.is_finite()||m<0.||!p.is_finite(){return None;}
+  x+=m*p;mass+=m;
+ }
+ (mass>0.&&x.is_finite()).then(||x/mass)
+}
+#[derive(Clone,Copy,Default)]
+struct ShopFootContact{mass:f32,x:f32,correction:f32}
+impl ShopFootContact{
+ fn add(&mut self,x:f32,correction:f32,mass:f32){
+  if mass<=0.||!mass.is_finite()||!x.is_finite()||!correction.is_finite(){return;}
+  self.mass+=mass;self.x+=x*mass;self.correction+=correction*mass;
+ }
+ fn mean(self)->Option<(f32,f32)>{
+  (self.mass>0.).then(||(self.x/self.mass,self.correction/self.mass))
+ }
+}
+fn shop_support_correction(feet:[ShopFootContact;2],com:Option<f32>)->f32{
+ match (feet[0].mean(),feet[1].mean()){
+  (None,None)=>0.,
+  (Some((_,c)),None)|(None,Some((_,c)))=>c,
+  (Some((x,a)),Some((y,b)))=>{
+   // Project the source COM onto the support segment. No artificial
+   // force toward its midpoint and no root correction from a lifted foot.
+   let t=if (y-x).abs()>f32::EPSILON{
+    com.filter(|v|v.is_finite()).map(|v|((v-x)/(y-x)).clamp(0.,1.))
+     .unwrap_or(feet[1].mass/(feet[0].mass+feet[1].mass))
+   }else{feet[1].mass/(feet[0].mass+feet[1].mass)};
+   a+(b-a)*t
+  }
+ }
+}
 fn shop_foot_friction(current:Vec3,previous:Vec3,friction:f32)->f32{
- // The native contact is penetration-dependent. Do not lock an
- // airborne foot or cancel an authored slide without penetration.
- if !current.is_finite()||!previous.is_finite()||!friction.is_finite()||current.y>0.||previous.y>0.{return 0.;}
+ // The native contact is penetration-dependent, including the first
+ // landing tick. A foot above the floor has no horizontal response.
+ if !current.is_finite()||!previous.is_finite()||!friction.is_finite()||current.y>0.{return 0.;}
  crate::original_node_boundary::boundary(current,previous,true,-f32::MAX,f32::MAX,friction.max(0.)).x-current.x
 }
 fn shop_floor_root_track(clip:&Clip,w:FrameWindow,roots:&[f32],origin:f32)->Vec<f32>{
@@ -262,26 +303,34 @@ fn shop_floor_root_track(clip:&Clip,w:FrameWindow,roots:&[f32],origin:f32)->Vec<
   let seconds=(tick as f32/60.).min(last/clip.fps);
   let frame=sample_window(clip,seconds,w,false);
   let root=shop_root_delta(roots,w,seconds*clip.fps).unwrap_or(prev_x);
-  // One persistent lowest support per tick. The second foot is not
-  // applied again (which would double friction). Landing/takeoff
-  // and a support switch do not pin the fighter to its old root.
-  let support=feet.iter().filter_map(|&i|{
-   let p=frame.points.get(i)?;let q=previous.points.get(i)?;
+  let mut support=[ShopFootContact::default();2];
+  for &(i,side) in &feet{
+   let (Some(p),Some(q))=(frame.points.get(i),previous.points.get(i))else{continue;};
    let a=Vec3::new(p[0]+root+offset,p[1]-origin,0.);
    let b=Vec3::new(q[0]+prev_x+offset,q[1]-origin,0.);
-   (a.is_finite()&&b.is_finite()&&a.y<=0.&&b.y<=0.).then_some((a,b))
-  }).min_by(|(a,_),(b,_)|a.y.total_cmp(&b.y));
-  if let Some((a,b))=support{offset+=shop_foot_friction(a,b,friction);}
+   if a.is_finite()&&b.is_finite()&&a.y<=0.{
+    support[side].add(a.x,shop_foot_friction(a,b,friction),crate::original_physical_solver::nodes()[i].mass);
+   }
+  }
+  let com=shop_com_x(&frame).map(|x|x+root+offset);
+  offset+=shop_support_correction(support,com);
   corrections.push(offset);
   previous=frame;prev_x=root;
  }
  corrections
 }
-fn shop_floor_root_at(track:&[f32],seconds:f32)->f32{
- if track.is_empty()||!seconds.is_finite(){return 0.;}
+fn shop_floor_root_at(track:&[f32],seconds:f32,duration:f32)->f32{
+ if track.is_empty()||!seconds.is_finite()||!duration.is_finite(){return 0.;}
+ if seconds>=duration{return *track.last().unwrap();}
  let t=(seconds.max(0.)*60.).min((track.len()-1) as f32);
  let i=t.floor() as usize;let j=(i+1).min(track.len()-1);
- track[i]+(track[j]-track[i])*t.fract()
+ if i==j{return track[i];}
+ // The final sample may be a fractional tick. Interpolate to its
+ // actual source time, then retain that exact terminal correction.
+ let end=(j as f32/60.).min(duration);
+ let start=i as f32/60.;
+ let a=if end>start{((seconds-start)/(end-start)).clamp(0.,1.)}else{1.};
+ track[i]+(track[j]-track[i])*a
 }
 fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&Clip,w:FrameWindow,seconds:f32,cache:&mut Option<ShopSceneFloor>){
  if !w.valid(clip)||!clip.fps.is_finite()||clip.fps<=0.||!fit.scale.is_finite()||fit.scale.y<=0.{return;}
@@ -300,7 +349,7 @@ fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&
    let sole_offset=shop_body_low(actor,pose)?-origin;
    let root_correction=shop_source_roots().get(name)
     .map(|roots|shop_floor_root_track(clip,w,roots,origin)).unwrap_or_default();
-   Some(ShopSceneFloor{clip:name.to_owned(),first:w.first,end:w.end,origin,sole_offset,root_correction})
+   Some(ShopSceneFloor{clip:name.to_owned(),first:w.first,end:w.end,origin,sole_offset,root_correction,duration:last/clip.fps})
   });
  }
  if let (Some(c),Some(low))=(cache.as_ref(),shop_physical_support(frame)){
@@ -315,7 +364,7 @@ fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&
   let vertical=if low<=c.origin{mesh_low.map(|y|-y).unwrap_or(-plane+lift)}
    else{-plane+lift.max(mesh_lift)};
   fit.translation.y=SHOP_GROUND_TARGET_Y+vertical*fit.scale.y;
-  fit.translation.x+=shop_floor_root_at(&c.root_correction,seconds)*fit.scale.x;
+  fit.translation.x+=shop_floor_root_at(&c.root_correction,seconds,c.duration)*fit.scale.x;
  }
 }
 // Idle uses the same scene floor, without applying root motion.
@@ -336,9 +385,23 @@ fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
   assert_eq!(shop_foot_friction(Vec3::new(4.,2.,0.),prev,0.5),0.);
   assert_eq!(shop_foot_friction(Vec3::new(4.,0.,0.),prev,0.5),0.);
   assert_eq!(shop_foot_friction(Vec3::new(4.,-2.,0.),prev,0.5),-1.);
-  assert_eq!(shop_foot_friction(Vec3::new(4.,-2.,0.),Vec3::Y,0.5),0.);
-  assert_eq!(shop_floor_root_at(&[0.,-2.,-4.],1./120.),-1.);
-  assert_eq!(shop_floor_root_at(&[0.,-2.,-4.],10.),-4.);
+  assert_eq!(shop_foot_friction(Vec3::new(4.,-2.,0.),Vec3::Y,0.5),-1.);
+  assert_eq!(shop_floor_root_at(&[0.,-2.,-4.],1./120.,2./60.),-1.);
+  assert_eq!(shop_floor_root_at(&[0.,-2.,-4.],10.,2./60.),-4.);
+  assert_eq!(shop_floor_root_at(&[0.,-2.,-4.],0.025,0.025),-4.);
+ }
+ #[test]fn support_load_follows_source_com_without_forcing_a_stance(){
+  let mut feet=[ShopFootContact::default();2];
+  feet[0].add(-10.,-4.,2.);
+  assert_eq!(shop_support_correction(feet,Some(10.)),-4.);
+  feet[1].add(10.,0.,3.);
+  assert_eq!(shop_support_correction(feet,Some(-10.)),-4.);
+  assert_eq!(shop_support_correction(feet,Some(0.)),-2.);
+  assert_eq!(shop_support_correction(feet,Some(10.)),0.);
+  assert_eq!(shop_support_correction([ShopFootContact::default();2],Some(0.)),0.);
+  let nodes:Vec<_>=shop_foot_nodes().collect();
+  assert!(nodes.iter().any(|&(_,side)|side==0));
+  assert!(nodes.iter().any(|&(_,side)|side==1));
  }
  #[test]fn native_floor_lift_preserves_airborne_and_grounded_frames(){
   assert_eq!(shop_native_floor_lift(25.),0.);
@@ -429,7 +492,7 @@ pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetSer
 edit("src/menu.rs",[
     ('crate::original_dojo::shop_background(&mut cmd,background,&server);','crate::original_dojo::shop_background_fixed(&mut cmd,background,&server);'),
 ])
-print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary and penetration-dependent foot friction at 60 Hz, contact sole offset, authored airborne motion, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
+print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary and penetration-dependent foot friction at 60 Hz, mass-weighted foot contacts and source COM support projection, landing contact, contact sole offset, authored airborne motion, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
 
 
 # Keep shop texture handles alive across the dirty MenuRoot rebuild.
