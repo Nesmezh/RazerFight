@@ -866,7 +866,7 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
   serde_json::Value::Array(report)
  }
  #[test]fn declared_heel_remains_continuous_into_first_combat_step(){
-  use crate::assets::ClipDb;
+  use crate::{assets::ClipDb,campaign::{Screen,Session},input::Controls};
   let c=data().itu_intro.as_ref().expect("verified Itu left declaration");
   let heel_name=data().itu_mirror_node.as_deref().expect("entry must declare MirrorNode");
   let heel=crate::original_transition_xml::standard_node(heel_name).expect("named heel in fighter rig");
@@ -874,15 +874,19 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
   assert_eq!(heel_name,"NHeel_1");
   assert_eq!(heel,31);
 
-  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
-  crate::equipment::add_clips(&mut db);
-  crate::ragdoll::add_clips(&mut db);
-  let lib=Library{db,pages:vec![],bg:Default::default(),front:Default::default()};
   let (follow,seam_heel)=itu_follow_up(c).expect("verified StartIdleStance phase");
   assert_eq!(length(follow),38*6);
   let mut reports=Vec::new();
   for start_banner in [false,true]{
+   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+   crate::equipment::add_clips(&mut db);
+   crate::ragdoll::add_clips(&mut db);
+   crate::magic_casts::add_clips(&mut db);
+   let lib=Library{db,pages:vec![],bg:Default::default(),front:Default::default()};
    let mut f=Fight::default();
+   f.ready=true;
+   f.vs_left=0;
+   f.actors[1].dummy=true;
    f.start_banner=start_banner;
    f.cinematic.round_done=start_banner;
    f.actors[0]=Actor::new(0.,1.,crate::inventory::Weapon::Katana);
@@ -915,16 +919,35 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
     }
     assert!(!intro_step_live(&mut f,&lib));
    }
-   let a=&mut f.actors[0];
-   let held=crate::physics::presented(a,&lib,1.);
+   let held=crate::physics::presented(&f.actors[0],&lib,1.);
    for (node,(actual,expected)) in held.iter().zip(&authored).enumerate(){
     assert!(actual.distance(*expected)<0.001,"node {node} changed at handoff: {actual:?}, authored: {expected:?}");
    }
 
-   crate::physics::advance(a,true,&lib);
-   crate::physics::capture(a,&lib);
-   let first_start=crate::physics::presented(a,&lib,0.);
-   let first_end=crate::physics::presented(a,&lib,1.);
+   let mut session=Session::default();
+   session.screen=Screen::Fight;
+   let mut app=App::new();
+   app.add_plugins(MinimalPlugins).add_plugins(AssetPlugin::default())
+    .insert_resource(lib).insert_resource(f).insert_resource(session)
+    .init_resource::<crate::profile::Profile>().init_resource::<Controls>()
+    .add_systems(FixedUpdate,crate::core::tick);
+   app.world_mut().run_schedule(FixedUpdate);
+   let fight=app.world().resource::<Fight>();
+   assert_eq!(fight.ticks,1);
+   let a=&fight.actors[0];
+   let lib=app.world().resource::<Library>();
+   let source_move=crate::physics::source_move(a).expect("combat idle source move");
+   assert_eq!(source_move,"LaidoKatanaIdle");
+   let spec=crate::original_ai_state::spec(source_move,a.clip()).expect("combat idle declaration");
+   assert_eq!(spec.first_frame,3);
+   let clock=a.anim.source_clock().expect("combat idle clock started");
+   let configured_frame=clock.start_tick() as f32*0.5;
+   let requested_frame=a.anim.pose_tick(true)*0.5;
+   let sampled_frame=crate::physics::sampled_move_frame(a).expect("first consumed idle sample");
+   assert_eq!(configured_frame,(spec.first_frame-1) as f32);
+   assert!(sampled_frame>=configured_frame,"idle sampled before its configured start: {sampled_frame}");
+   let first_start=crate::physics::presented(a,lib,0.);
+   let first_end=crate::physics::presented(a,lib,1.);
    for (node,(start,end)) in first_start.iter().zip(&first_end).enumerate(){
     assert!(start.distance(held[node])<0.001,"node {node} changed at first step start: {start:?}, held: {:?}",held[node]);
     assert!(end.is_finite(),"node {node} must stay finite on the first combat step");
@@ -933,18 +956,22 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
    // Subtract the same heel translation from every node to distinguish
    // a world translation from a change of the stance's shape.
    let heel_delta=first_end[heel]-held[heel];
+   let other_heel_delta=first_end[seam_heel]-held[seam_heel];
    let pivot_delta=first_end[pivot]-held[pivot];
    assert!(pivot_delta.z.abs()<0.001,"first combat tick reset the handed-off depth: {pivot_delta:?}");
    let residual=held.iter().zip(&first_end).map(|(before,after)| {
     (*after-*before-heel_delta).length()
    }).fold(0.,f32::max);
    let mut max_pivot_depth_drift=pivot_delta.z.abs();
-   for tick in 1..12{
-    crate::physics::advance(a,tick%2==0,&lib);
-    crate::physics::capture(a,&lib);
-    let pivot_z=crate::physics::presented(a,&lib,1.)[pivot].z;
+   let clip=a.clip();
+   for _ in 1..12{
+    app.world_mut().run_schedule(FixedUpdate);
+    let fight=app.world().resource::<Fight>();
+    let lib=app.world().resource::<Library>();
+    let pivot_z=crate::physics::presented(&fight.actors[0],lib,1.)[pivot].z;
     max_pivot_depth_drift=max_pivot_depth_drift.max((pivot_z-held[pivot].z).abs());
    }
+   assert_eq!(app.world().resource::<Fight>().ticks,12);
    assert!(max_pivot_depth_drift<0.001,"idle changed the handed-off depth: {max_pivot_depth_drift}");
    reports.push(serde_json::json!({
     "fight_banner":start_banner,
@@ -952,8 +979,14 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
     "start_idle_clip":follow.clip,
     "start_idle_ticks":length(follow)/2,
     "heel_seam_delta":seam_delta.to_array(),
-    "clip":a.clip(),
+    "clip":clip,
+    "source_move":source_move,
+    "xml_first_frame":spec.first_frame,
+    "configured_frame_zero_based":configured_frame,
+    "first_requested_frame_zero_based":requested_frame,
+    "first_sampled_frame_zero_based":sampled_frame,
     "heel_delta":heel_delta.to_array(),
+    "other_heel_delta":other_heel_delta.to_array(),
     "pivot_delta":pivot_delta.to_array(),
     "max_pivot_depth_drift_12_ticks":max_pivot_depth_drift,
     "max_node_residual_after_heel_translation":residual,
