@@ -32,20 +32,40 @@ jobs:
           with zipfile.ZipFile(p) as z:
               meta=next(n for n in z.namelist() if n.endswith("/global-metadata.dat"))
               n=Native(z.read("lib/arm64-v8a/libil2cpp.so"),z.read(meta))
-          # The attribute parser is confirmed at 0x3566128.
-          # Extract the adjacent methods, mirror handler and actual consumers.
+          # Exact operands of the verified runtime method at 0x3565e1c.
           windows={
-              0x3565700:0xa28, 0x35663b8:0x74, 0x356642c:0x174,
-              0x35665a0:0xa00, 0x31d65c0:0x400,
+              0x2fa5f90:0x100,0x2fa66b4:0x100,0x3397c44:0x100,
+              0x3e1f130:0x20,0x3e1f150:0x20,0x3b75118:0x80,
+              0x32b7f24:0x100,0x32b80a0:0x100,
           }
           for address,size in windows.items():
-              row=n.region(address,"attachment runtime window",size)
-              print("RF_ATTACH_RUNTIME",json.dumps(row,separators=(",",":")),flush=True)
-          # Discover callers of the verified parser and binding routines.
-          targets={0x3566128,0x3565d00,0x35663b8,0x356642c}
-          calls=n.callers(targets)
-          print("RF_ATTACH_CALLERS",json.dumps(calls),flush=True)
-          for pc in sorted({int(x["pc"],16) for x in calls if not 0x3565700<=int(x["pc"],16)<0x3566fa0}):
-              row=n.region(pc-0x80,"attachment caller window",0x180)
-              print("RF_ATTACH_CALLER_SOURCE",json.dumps(row,separators=(",",":")),flush=True)
+              row=n.region(address,"attachment operand helper",size)
+              print("RF_ATTACH_OPERAND",json.dumps(row,separators=(",",":")),flush=True)
+          print("RF_ATTACH_ANGLE_FACTOR",struct.unpack("<f",n.read(0xc66ea4,4))[0],flush=True)
+          # Resolve the static vector and quaternion type metadata tokens.
+          for slot in (0x408b6a8,0x408b108,0x408b488):
+              ptr=struct.unpack("<Q",n.read(slot,8))[0]
+              token=struct.unpack("<Q",n.read(ptr,8))[0]
+              print("RF_ATTACH_TYPE",json.dumps({"slot":hex(slot),"ptr":hex(ptr),"token":hex(token)}),flush=True)
+          # Identify all executable references to the Vector2 type slot;
+          # print only regions containing stores to its static field block.
+          for off,va,size,flags in n.segments:
+              if not flags&1:continue
+              words=np.frombuffer(n.elf,dtype="<u4",offset=off,count=size//4)
+              for begin in range(0,len(words)-1,1024*1024):
+                  chunk=words[begin:min(len(words),begin+1024*1024+1)]
+                  ix=np.flatnonzero((chunk[:-1]&0x9f000000)==0x90000000)
+                  x=chunk[ix];y=chunk[ix+1]
+                  keep=((y&0xffc00000)==0xf9400000)&((x&31)==((y>>5)&31))
+                  ix=ix[keep];x=x[keep];y=y[keep]
+                  pc=va+(begin+ix.astype(np.int64))*4
+                  imm=(((x>>5)&0x7ffff)<<2|((x>>29)&3)).astype(np.int64)
+                  imm=np.where(imm>=0x100000,imm-0x200000,imm)
+                  addr=(pc&~0xfff)+(imm<<12)+(((y>>10)&0xfff).astype(np.int64)*8)
+                  for k in np.flatnonzero(addr==0x408b6a8):
+                      p=int(pc[k])
+                      row=n.region(p,"static vector reference",0x120)
+                      asm=row["assembly"]
+                      if any("str" in a and ("#0x28]" in a or "#0x20]" in a or "#0x30]" in a) for a in asm):
+                          print("RF_ATTACH_STATIC_VECTOR",json.dumps(row,separators=(",",":")),flush=True)
           PY
