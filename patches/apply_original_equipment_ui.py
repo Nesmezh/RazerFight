@@ -1478,13 +1478,13 @@ def import_shop_entries():
             expected_item=None
         named_effect_stops=[]
         for action in action_rows:
-            if action.tag!="StopEffect" or not effect_item_condition(action,expected_item):continue
+            if action.tag not in ("StopEffect","StopFollowEffect") or not effect_item_condition(action,expected_item):continue
             if action.get("Event")=="AnimationEnd":frame=end-first+1
             elif action.get("Event")=="AnimationStart":frame=0
             elif not action.get("Event") and action.get("Frame","").isdigit():frame=int(action.get("Frame"))-first
             else:continue
             if (0 if trial else 1-first)<=frame<=end-first+1:
-                named_effect_stops.append({"name":action.get("Name",""),"frame":frame})
+                named_effect_stops.append({"name":action.get("Name",""),"frame":frame,"detach":action.tag=="StopFollowEffect"})
         named_effect_stops.sort(key=lambda stop:stop["frame"])
         for effect in action_rows:
             if effect.tag!="Effect":continue
@@ -4373,7 +4373,7 @@ pub(crate) fn shop_effect_draw(server:&AssetServer,sequence:&str,elapsed:f32,at:
 write(vfx_path,vfx_source)
 preview_source=replace(preview_source,'try_on_end:bool,sounds:Vec<ShopCue>}', 'try_on_end:bool,sounds:Vec<ShopCue>,effects:Vec<ShopEffect>,#[serde(default)]named_effect_stops:Vec<ShopEffectStop>}')
 preview_source=replace(preview_source,'fn shop_trial(lib:&Library,selection:&Selection,actor:&Actor)->Option<&\'static ShopEntrySpec>{',r'''
-#[derive(Deserialize)]struct ShopEffectStop{name:String,frame:i32}
+#[derive(Deserialize)]struct ShopEffectStop{name:String,frame:i32,#[serde(default)]detach:bool}
 #[derive(Deserialize)]struct ShopEffect{
  name:String,sequence:String,birth:i32,stop:Option<i32>,root:usize,tip:Option<usize>,follow:bool,
  shift:[f32;2],angle:f32,scale:[f32;2],rate:f32,looped:bool,background:bool,
@@ -4393,34 +4393,40 @@ fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){
  let stop=e.stop.map(|f|f as f32/fps).unwrap_or(f32::INFINITY);
  (begin,natural.min(stop))
 }
-fn shop_effect_intervals(spec:&ShopEntrySpec,fps:f32)->Vec<(f32,f32)>{
- let mut intervals:Vec<_>=spec.effects.iter().map(|effect|shop_effect_interval(effect,fps)).collect();
- // Each event stops the first matching running effect in start order.
- // This list belongs to one preview model.
+fn shop_effect_intervals(spec:&ShopEntrySpec,fps:f32)->Vec<(f32,f32,Option<i32>)>{
+ let mut intervals:Vec<_>=spec.effects.iter().map(|effect|{
+  let (begin,end)=shop_effect_interval(effect,fps);(begin,end,None)
+ }).collect();
+ // 0x3533ae0: StopFollowEffect marks the first matching entry +0x30.
+ // It neither removes the entry nor stops its atlas clock.
+ // 0x3533e14: StopEffect uses the first running name match.
  for stop in &spec.named_effect_stops{
   let time=stop.frame as f32/fps;
   let first=spec.effects.iter().zip(&intervals).enumerate()
-   .filter(|(_, (effect,(begin,end)))|*begin<=time&&time<*end&&(stop.name.is_empty()||effect.name==stop.name))
+   .filter(|(_, (effect,(begin,end,_)))|*begin<=time&&time<*end&&
+    (effect.name==stop.name||(!stop.detach&&stop.name.is_empty())))
    .min_by_key(|(index,(effect,_))|(effect.birth,*index));
-  if let Some((index,_))=first{intervals[index].1=time;}
+  if let Some((index,_))=first{
+   if stop.detach{
+    if intervals[index].2.is_none(){intervals[index].2=Some(stop.frame);}
+   }else{intervals[index].1=time;}
+  }
  }
  intervals
 }
 fn shop_effect_end(spec:&ShopEntrySpec,clip:&Clip,duration:f32,fit:Option<&Transform>)->f32{
- let mut end=shop_effect_intervals(spec,clip.fps).into_iter().map(|(_,end)|end).filter(|end|end.is_finite()).fold(duration,f32::max);
- // A detached one-shot can outlive its child and the parent animation.
- for child in &spec.children{
-  if child.visuals.is_empty(){continue;}
-  let child_fps=shop_child_fps(child,clip.fps);
-  let visible=fit.map_or(child.points.len(),|fit|shop_child_visible_frames(child,fit));
-  let birth=child.birth as f32/clip.fps;
-  for visual in child.visuals.iter().filter(|v|!v.follow&&!v.looped){
-   if let Some((_,tail))=shop_child_visual_interval(visual,visible,child_fps){
-    end=end.max(birth+tail);
-   }
-  }
- }
- end
+ let effect_end=shop_effect_intervals(spec,clip.fps).into_iter().map(|(_,end,_)|end).filter(|end|end.is_finite()).fold(duration,f32::max);
+ // Keep the visual tail, geometry lifetime and shake duration in one
+ // completion calculation. Detached finite sprites can outlive the child.
+ let child_end=spec.children.iter().map(|c|{
+  let visible=fit.map(|f|shop_child_visible_frames(c,f)).unwrap_or(c.points.len());
+  let child_fps=shop_child_fps(c,clip.fps);
+  let end=c.birth as f32/clip.fps+visible as f32/child_fps;
+  c.visuals.iter().filter_map(|v|shop_child_visual_interval(v,visible,child_fps))
+   .map(|(_,stop)|c.birth as f32/clip.fps+stop)
+   .filter(|t|t.is_finite()).fold(end,f32::max)
+ }).fold(effect_end,f32::max);
+ spec.shakes.iter().map(|s|s.birth as f32/clip.fps+s.duration as f32/60.).fold(child_end,f32::max)
 }
 fn shop_effect_anchor(clip:&Clip,window:FrameWindow,birth:i32)->Frame{
  if birth<0{
@@ -4450,9 +4456,12 @@ fn shop_attachment_pose(root:Vec2,tip:Vec2,shift:Vec2,angle:f32,facing:f32)->(Ve
 }
 fn shop_effect_draws(server:&AssetServer,spec:&ShopEntrySpec,clip:&Clip,window:FrameWindow,elapsed:f32,frame:&Frame,fit:&Transform)->Vec<(Sprite,Transform)>{
  let mut out=Vec::new();
- for (e,(birth,end)) in spec.effects.iter().zip(shop_effect_intervals(spec,clip.fps)){
+ for (e,(birth,end,detach)) in spec.effects.iter().zip(shop_effect_intervals(spec,clip.fps)){
   if elapsed<birth||elapsed>=end{continue;}
-  let sampled=if e.follow{None}else{Some(shop_effect_anchor(clip,window,e.birth))};
+  let detached=detach.filter(|frame|elapsed>=*frame as f32/clip.fps);
+  let sampled=if !e.follow{Some(shop_effect_anchor(clip,window,e.birth))}
+   else if let Some(frame)=detached{Some(shop_effect_anchor(clip,window,frame))}
+   else{None};
   let f=sampled.as_ref().unwrap_or(frame);
   // Shop clips currently sample the original unreflected pose directly.
   // Keep the native mirror-state parameter distinct from direction.
@@ -4896,17 +4905,6 @@ fn shop_preview_shake(spec:&ShopEntrySpec,seconds:f32,fps:f32,scale:f32)->Vec2{
   .filter(|v|v.is_finite()).fold(Vec2::ZERO,|a,b|a+b)
 }
 fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){''')
-preview_source=replace(preview_source,'spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max)',r'''
- let effect_end=spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max);
- let child_end=spec.children.iter().map(|c|{
-  let visible=fit.map(|f|shop_child_visible_frames(c,f)).unwrap_or(c.points.len());
-  let child_fps=shop_child_fps(c,clip.fps);
-  let end=c.birth as f32/clip.fps+visible as f32/child_fps;
-  c.visuals.iter().filter_map(|v|shop_child_visual_interval(v,visible,child_fps))
-   .map(|(_,stop)|c.birth as f32/clip.fps+stop)
-   .filter(|t|t.is_finite()).fold(end,f32::max)
- }).fold(effect_end,f32::max);
- spec.shakes.iter().map(|s|s.birth as f32/clip.fps+s.duration as f32/60.).fold(child_end,f32::max)''')
 preview_source=replace(preview_source,' if verts.is_empty(){verts=vec![[0.,0.,0.];3];}',r'''
  if is_try{
   if let Some(spec)=fit.trial{
