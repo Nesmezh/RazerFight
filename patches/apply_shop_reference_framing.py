@@ -225,8 +225,8 @@ fn shop_root_delta(roots:&[f32],w:FrameWindow,frame:f32)->Option<f32>{
 }
 // Read the same source skeleton and friction parameter as the battle
 // solver. Foot identity comes from the source names, not mesh vertices.
-#[derive(serde::Deserialize)]struct ShopFloorNode{name:String,children:Vec<usize>}
-#[derive(serde::Deserialize)]struct ShopFloorParams{friction:f32}
+#[derive(serde::Deserialize)]struct ShopFloorNode{name:String,kind:String,children:Vec<usize>,weights:Vec<f32>}
+#[derive(serde::Deserialize)]struct ShopFloorParams{friction:f32,iterations:usize}
 #[derive(serde::Deserialize)]struct ShopFloorSource{nodes:Vec<ShopFloorNode>,com:usize,params:ShopFloorParams}
 fn shop_floor_source()->&'static ShopFloorSource{
  static SOURCE:std::sync::OnceLock<ShopFloorSource>=std::sync::OnceLock::new();
@@ -287,27 +287,52 @@ fn shop_foot_friction(current:Vec3,previous:Vec3,friction:f32)->f32{
  if !current.is_finite()||!previous.is_finite()||!friction.is_finite()||current.y>0.{return 0.;}
  crate::original_node_boundary::boundary(current,previous,true,-f32::MAX,f32::MAX,friction.max(0.)).x-current.x
 }
-// Use the original ordered rigid links to propagate the contact response
-// through the physical body. Solve the unmodified pose in parallel and
-// subtract it: only the floor-induced displacement is retained, not a
-// new ragdoll pose or a correction of the authored animation itself.
-// Muscle activation and the animated macro-node controller are not
-// recovered for shop clips, so do not impose those constraints here.
+// Same endpoint activity and XML order as the recovered standard
+// battle solver (0x354ac04 / 0x31b563c). Edge and Muscle use the
+// common length correction; MacroNode endpoints remain inactive.
+// Keep the original animation: only the difference between the
+// contact and reference passes contributes to the shop root response.
+fn shop_contact_active(i:usize)->bool{
+ let n=&crate::original_physical_solver::nodes()[i];
+ crate::original_physical_solver::independent().contains(&i)&&!n.fixed&&n.mass>0.
+}
+fn shop_contact_post_solve(points:&mut [Vec3]){
+ let source=shop_floor_source();
+ let native=crate::original_physical_solver::nodes();
+ if points.len()<source.nodes.len(){return;}
+ // Original post-solver order: COM first, then weighted MacroNodes.
+ let mut com=Vec3::ZERO;let mut total=0.;
+ for &i in &source.nodes[source.com].children{
+  let mass=native[i].mass;com+=points[i]*mass;total+=mass;
+ }
+ if total>0.&&total.is_finite()&&com.is_finite(){points[source.com]=com/total;}
+ for (i,node) in source.nodes.iter().enumerate(){
+  if node.kind!="MacroNode"{continue;}
+  let mut value=Vec3::ZERO;
+  for (&child,&weight) in node.children.iter().zip(&node.weights){value+=points[child]*weight;}
+  if value.is_finite(){points[i]=value;}
+ }
+}
 fn shop_contact_links(base:&mut [Vec3],contact:&mut [Vec3]){
  use crate::original_physical_solver as native;
- for _ in 0..2{
-  for link in crate::original_node_boundary::links().iter().filter(|l|l.direct&&l.kind=="Edge"){
+ let nodes=native::nodes();
+ if base.len()<nodes.len()||contact.len()<nodes.len(){return;}
+ let active:Vec<_>=(0..nodes.len()).map(shop_contact_active).collect();
+ for _ in 0..shop_floor_source().params.iterations{
+  for link in crate::original_node_boundary::links(){
    let (a,b)=(link.a,link.b);
-   if a>=base.len()||b>=base.len()||a>=contact.len()||b>=contact.len(){continue;}
-   let (ma,mb)=(native::nodes()[a].mass,native::nodes()[b].mass);
+   if !active[a]&&!active[b]{continue;}
+   let (ma,mb)=(nodes[a].mass,nodes[b].mass);
    if let (Some([pa,pb]),Some([qa,qb]))=(
-    native::constrain(base[a],base[b],ma,mb,link.length,true,true),
-    native::constrain(contact[a],contact[b],ma,mb,link.length,true,true)
+    native::constrain(base[a],base[b],ma,mb,link.length,active[a],active[b]),
+    native::constrain(contact[a],contact[b],ma,mb,link.length,active[a],active[b])
    ){
     base[a]=pa;base[b]=pb;contact[a]=qa;contact[b]=qb;
    }
   }
  }
+ shop_contact_post_solve(base);
+ shop_contact_post_solve(contact);
 }
 fn shop_contact_pose(name:&str,w:FrameWindow,frame:&Frame,t:f32,root:f32,origin:f32)->Option<Vec<Vec3>>{
  let n=crate::original_physical_solver::nodes().len();
@@ -455,7 +480,20 @@ fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
   shop_contact_links(&mut base,&mut contact);
   assert_eq!(base,contact);
   assert!(base.iter().all(|p|p.is_finite()));
-  assert_eq!(crate::original_node_boundary::links().iter().filter(|l|l.direct&&l.kind=="Edge").count(),101);
+  let links=crate::original_node_boundary::links();
+  assert_eq!(links.iter().filter(|l|l.direct&&l.kind=="Edge").count(),101);
+  assert_eq!(links.iter().filter(|l|l.direct&&l.kind=="Muscle").count(),70);
+  assert_eq!(links.iter().filter(|l|!l.direct).count(),22);
+  assert_eq!(links.iter().filter(|l|!shop_contact_active(l.a)&&!shop_contact_active(l.b)).count(),6);
+  assert_eq!(shop_floor_source().params.iterations,2);
+  let source=shop_floor_source();
+  for (i,node) in source.nodes.iter().enumerate(){
+   if node.kind=="MacroNode"{
+    assert!(!shop_contact_active(i));
+    let expected=node.children.iter().zip(&node.weights).fold(Vec3::ZERO,|p,(&j,&w)|p+base[j]*w);
+    assert_eq!(base[i],expected);
+   }
+  }
  }
  #[test]fn support_load_follows_source_com_without_forcing_a_stance(){
   let mut feet=[ShopFootContact::default();2];
@@ -559,7 +597,7 @@ pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetSer
 edit("src/menu.rs",[
     ('crate::original_dojo::shop_background(&mut cmd,background,&server);','crate::original_dojo::shop_background_fixed(&mut cmd,background,&server);'),
 ])
-print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary and penetration-dependent foot friction at 60 Hz, mass-weighted foot contacts and source COM support projection, 3D ordered rigid-link differential contact response, landing contact, contact sole offset, authored airborne motion, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
+print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary and penetration-dependent foot friction at 60 Hz, mass-weighted foot contacts and source COM support projection, 3D differential contact response using all 193 ordered source links, inactive macro endpoints and COM/macro post-pass, landing contact, contact sole offset, authored airborne motion, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh or recovered shop-specific muscle activation; contact-only standard rig adapter"}))
 
 
 # Keep shop texture handles alive across the dirty MenuRoot rebuild.
