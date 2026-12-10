@@ -4468,6 +4468,13 @@ def itu_regular_physics(s):
    let result=extra.map(|v|v+pose[18]-pivot);
    return result.iter().all(|v|v.is_finite()).then_some(result)
   }
+ }else if let (Some(extra),Some(body))=(state.itu_last,state.last_world){
+  // The body and eight extra nodes were captured together. A new
+  // logical action may already have retired the Regular buffer, but
+  // the consumed physical pose has not advanced. Never resample its
+  // old clip linearly (or drop the extended geometry altogether).
+  let result=extra.map(|v|v+pose[18]-body[18]);
+  return result.iter().all(|v|v.is_finite()).then_some(result)
  }
  if state.blend.is_some()||state.native_sample_root.is_some(){return None}
  let clip=&state.clip;''')
@@ -4513,7 +4520,8 @@ fn itu_entry_history(a:&Actor,current:&crate::transition::Pose,previous:&crate::
   extra.map(|p|p+correction)
  }else{itu_macro_nodes(current)?};
  let p=if m.advanced_since_capture{m.itu_last}else{m.itu_previous};
- Some((c,p.unwrap_or(itu_macro_nodes(previous)?)))
+ let previous=match p{Some(nodes)=>nodes,None=>itu_macro_nodes(previous)?};
+ Some((c,previous))
 }
 #[cfg(test)]mod itu_native_capture_tests{
  use super::*;
@@ -4575,9 +4583,25 @@ fn itu_entry_history(a:&Actor,current:&crate::transition::Pose,previous:&crate::
   assert!(a.motion.itu_uncaptured_seed.is_none());
   let captured=presented_itu_nodes(&a,1.).unwrap();
   for i in 0..8{assert!((captured[i]-extra[i]-correction).length()<0.001);}
-  let mut frame=ragdoll::frame(&corrected,corrected[18].x,a.facing);
-  append_itu_frame(&mut frame,&captured,corrected[18].x,a.facing);
+  // Even after the capture, a retired controller can still leave
+  // a native root sample. The already consumed extended geometry
+  // is authoritative for contacts, not an unrelated linear clip.
+  a.motion.native_sample_root=Some(0.);
+  invalidate_weapon_restart(&mut a);
+  let frame=itu_contact_frame(&a,&lib,&corrected).unwrap();
   assert_eq!(frame.points.len(),75);
+  let (render,x)=render_pose(&a,&lib,1.);
+  for i in 67..75{
+   assert!((frame.points[i][0]-render.points[i][0]).abs()<0.001);
+   assert!((frame.points[i][1]-render.points[i][1]).abs()<0.001);
+  }
+  assert_eq!(x,corrected[18].x);
+  // A post-capture arena correction translates both the body and
+  // the extended sample once, without reintroducing the old cursor.
+  let shift=Vec3::new(13.,-2.,5.);
+  let moved=corrected.map(|v|v+shift);
+  let nodes=current_itu_nodes(&a,&lib,&moved).unwrap();
+  for i in 0..8{assert!((nodes[i]-captured[i]-shift).length()<0.001);}
   assert_eq!(current_world(&a,&lib).len(),67);
  }
 }
