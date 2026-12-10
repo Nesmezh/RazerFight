@@ -5065,6 +5065,11 @@ def wall_intervals_core(s):
   }else if !ordinary_selected&&source_rapid_movement(desired)&&queued_movement_allowed(a,desired,lib){
   a.anim.set(desired);
  }else if !ordinary_selected&&(a.anim.action.free()||(desired.wall_name().is_some()&&desired!=a.anim.action&&physics::wall_key_ready(a))||source_other_advanced_interruptible(a,desired))&&crate::combat_timing::may_change_free_move(a,desired){
+  // A logical Idle retirement may leave the preceding attack as the
+  // consumed physical identity. A fresh same-identity entry must not
+  // inherit its old Regular cursor or events, even when the new age
+  // equals the old age. Keep kinematic pose and captured history intact.
+  if a.anim.action!=desired{physics::reset_consumed_attack_restart(a,desired);}
   a.anim.set(desired);
  }''')
  # Reject melee contacts before consuming the attack interval's hit mask.
@@ -5236,6 +5241,13 @@ pub(crate) fn invalidate_weapon_restart(a:&mut Actor){
  a.motion.planned_event=None;
  a.motion.wall_end_event=None;
 }
+/// Compatibility admission after logical Idle retirement. The consumed
+/// pose is still the old attack; reset only the controller, not the pose.
+pub(crate) fn reset_consumed_attack_restart(a:&mut Actor,desired:Move){
+ if desired.attack()&&a.motion.sampled_action==Some(desired){
+  invalidate_weapon_restart(a);
+ }
+}
 #[cfg(test)]mod source_repeat_event_reset_tests{
  use super::*;
  #[test]fn repeated_identity_discards_pending_events_but_keeps_sample_identity(){
@@ -5252,6 +5264,22 @@ pub(crate) fn invalidate_weapon_restart(a:&mut Actor){
   assert!(a.motion.native_regular.is_none());
   assert_eq!(a.motion.sampled_action,Some(Move::Punch));
   assert_eq!(a.motion.sampled_source,Some("Punch"));
+ }
+ #[test]fn compatibility_repeat_after_logical_idle_retires_old_events_without_losing_history(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  a.motion.sampled_action=Some(Move::Punch);
+  let p=[Vec3::splat(1.);crate::transition::N];
+  let q=[Vec3::splat(2.);crate::transition::N];
+  a.motion.previous_world=Some(p);a.motion.last_world=Some(q);
+  a.motion.planned_event=Some(("HighPunch",Move::Punch,"high_punch",1,1));
+  a.motion.wall_end_event=Some((Move::Punch,1,1));
+  reset_consumed_attack_restart(&mut a,Move::Kick);
+  assert!(a.motion.planned_event.is_some());
+  reset_consumed_attack_restart(&mut a,Move::Punch);
+  assert!(a.motion.planned_event.is_none()&&a.motion.wall_end_event.is_none());
+  assert_eq!(a.motion.previous_world,Some(p));
+  assert_eq!(a.motion.last_world,Some(q));
+  assert_eq!(a.motion.sampled_action,Some(Move::Punch));
  }
  #[test]fn selected_mixed_chain_discards_old_events_even_when_returning_to_prior_identity(){
   use crate::assets::{ClipDb,Library};
@@ -15694,6 +15722,17 @@ def apply(root):
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
  duck_runtime(out,duck_source(root))
  direction_turn_runtime(out)
+ # The source-alignment overlays replace the entire Regular entry-spec
+ # region. Install the history helper at module scope after composition
+ # if that replacement removed it. Never install a duplicate definition.
+ if "fn regular_entry_previous(" not in out["src/physics.rs"]:
+  out["src/physics.rs"]+=r'''
+/// The immediately preceding consumed physics pose, independent of capture cadence.
+fn regular_entry_previous(state:&MotionState)->Option<crate::transition::Pose>{
+ if state.advanced_since_capture{state.last_world}else{state.previous_world}
+}
+'''
+ assert out["src/physics.rs"].count("fn regular_entry_previous(")==1
  for name,value in out.items():(root/name).write_text(value,encoding="utf-8")
  install_dojo_new_home(root)
  print("Experimental Home target switch wired to existing combat AI and source weapon pool")
