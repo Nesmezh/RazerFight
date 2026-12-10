@@ -8485,9 +8485,18 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  // context, instead of selecting among incomplete competing move families.
  refresh_player_advanced_candidates(c,a,b,round_is_fight,Some(lib));
  if source_plain_down_tap(c){c.wall_tap=None;c.native_dash_retry=None;}
- // The buffered double is the explicit command replacing its deferred
- // single, while authored clip and transition admission stay mandatory.
- if let Some(direction)=c.native_vertical_double_ready.take(){
+ // The buffered double replaces its deferred single, but cannot veto
+ // a different uniquely admitted native down-kick row. In particular,
+ // the second tap still matches Sweep when DoubleSweep is not owned,
+ // and a higher-priority SuckerKick can win against a falling opponent.
+ // Preserve the full joint arbiter (including mixed presses and RNG).
+ let vertical_double=c.native_vertical_double_ready.take();
+ let native_down_wins=vertical_double==Some(5)&&b.is_some_and(|enemy|{
+  use crate::original_key_buffer::{DownKickCandidate,DownKickSelection};
+  matches!(source_live_down_kick_selection(c,a,enemy,round_is_fight,lib),
+   DownKickSelection::Unique(DownKickCandidate::Sweep|DownKickCandidate::LowKick|DownKickCandidate::TitanLowKick|DownKickCandidate::SuckerKick))
+ });
+ if let Some(direction)=vertical_double.filter(|_|!native_down_wins){
   use crate::original_key_buffer::AdvancedAttack;
   let winner=if direction==1{AdvancedAttack::DoubleJumpKick}else{AdvancedAttack::DoubleSweep};
   if !pending.0&&!pending.1&&!c.punch&&!c.grab&&!c.magic&&!c.ranged&&!c.super_attack{
