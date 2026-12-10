@@ -934,9 +934,18 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
    // a world translation from a change of the stance's shape.
    let heel_delta=first_end[heel]-held[heel];
    let pivot_delta=first_end[pivot]-held[pivot];
+   assert!(pivot_delta.z.abs()<0.001,"first combat tick reset the handed-off depth: {pivot_delta:?}");
    let residual=held.iter().zip(&first_end).map(|(before,after)| {
     (*after-*before-heel_delta).length()
    }).fold(0.,f32::max);
+   let mut max_pivot_depth_drift=pivot_delta.z.abs();
+   for tick in 1..12{
+    crate::physics::advance(a,tick%2==0,&lib);
+    crate::physics::capture(a,&lib);
+    let pivot_z=crate::physics::presented(a,&lib,1.)[pivot].z;
+    max_pivot_depth_drift=max_pivot_depth_drift.max((pivot_z-held[pivot].z).abs());
+   }
+   assert!(max_pivot_depth_drift<0.001,"idle changed the handed-off depth: {max_pivot_depth_drift}");
    reports.push(serde_json::json!({
     "fight_banner":start_banner,
     "clip_before_handoff":selected_before_handoff,
@@ -946,6 +955,7 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
     "clip":a.clip(),
     "heel_delta":heel_delta.to_array(),
     "pivot_delta":pivot_delta.to_array(),
+    "max_pivot_depth_drift_12_ticks":max_pivot_depth_drift,
     "max_node_residual_after_heel_translation":residual,
    }));
   }
@@ -1095,6 +1105,9 @@ pub(crate) fn consume_itu_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str,
  m.kinematic=Some(body);m.last_world=Some(body);m.previous_world=Some(previous);
  m.itu_last=Some(extra);m.itu_previous=Some(previous_extra);m.itu_uncaptured_seed=None;
  m.anchor_x=a.x;m.anchor_y=m.elevation;m.facing=a.facing;
+ // Combat clips store Z relative to NPivot. Keep the staged root depth
+ // when the first ordinary sample is projected back into world space.
+ m.depth_offset=body[18].z;
  m.clip=clip.into();m.sample_tick=(raw_last*2) as f32;
  m.blend=None;m.native_regular=None;m.native_sample_root=None;
  m.sampled_action=None;m.sampled_source=None;m.advanced_since_capture=false;
@@ -1107,11 +1120,14 @@ pub(crate) fn consume_itu_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str,
   a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();
   let now: [Vec3;75]=std::array::from_fn(|i|Vec3::new(i as f32,2.,3.));
   let prev=now.map(|v|v-Vec3::X);
+  a.motion.depth_offset=-8.;
   let clip="laido_katana_stance_e_idle";
   assert!(!consume_itu_intro(&mut a,&now[..74],&prev,clip,39));
   assert!(!consume_itu_intro(&mut a,&now,&prev,clip,95));
+  assert_eq!(a.motion.depth_offset,-8.);
   assert!(consume_itu_intro(&mut a,&now,&prev,clip,39));
   assert_eq!(a.x,now[18].x);
+  assert_eq!(a.motion.depth_offset,now[18].z);
   assert_eq!(a.motion.kinematic.unwrap().as_slice(),&now[..67]);
   assert_eq!(a.motion.last_world.unwrap().as_slice(),&now[..67]);
   assert_eq!(a.motion.previous_world.unwrap().as_slice(),&prev[..67]);
