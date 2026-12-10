@@ -181,7 +181,7 @@ def vs_scene_evidence(z,out):
         except Exception:
             try:return getattr(o.read(),key,"") or ""
             except Exception:return ""
-    target=re.compile(r"(^\[?vs\]?$|vs.?screen|versus|vsstripe|vs.?fon|prefight|pvpvs|^stripe[._ ]|^vs[._ ])",re.I)
+    target=re.compile(r"(^\\[?vs\\]?$|vs.?screen|versus|vsstripe|vs.?fon|prefight|pvpvs|^stripe[._ ]|^vs[._ ]|screenfight|fightui|^round(?:[._ ]|$)|^fight!?$|^inscription|^fade.?screen|^darken)",re.I)
     for f in files:
         objects=f["objects"]; go_names={i:objname(o) for i,o in objects.items() if o.type.name=="GameObject"}
         selected={i for i,n in go_names.items() if target.search(n)}
@@ -281,6 +281,22 @@ def vs_scene_evidence(z,out):
             settings_count+=1
             emit("VS_TWEEN_SETTINGS",{"path":f["path"],"id":o.path_id,"sha256":sha(raw),"raw_hex":raw.hex(),"tree":t})
     emit("VS_TWEEN_SETTINGS_COUNT",settings_count)
+    # Retain exact round screen hierarchy and stripped payloads. Sprite
+    # names are recorded directly rather than assuming a file naming scheme.
+    round_pattern=re.compile(r"screenfight|fightui|^round(?:[._ ]|$)|^fight!?$|^inscription|^fade.?screen|^darken",re.I)
+    for row in rows:
+        if round_pattern.search(row["name"]) or round_pattern.search(row["script"]):
+            emit("ROUND_SCENE",{k:v for k,v in row.items() if k!="tree" or len(str(v))<16000})
+    for f in files:
+        for o in f["objects"].values():
+            if o.type.name not in {"Sprite","Texture2D"}:continue
+            # Read the object name only; no pixel export during this pass.
+            try:name=o.peek_name()
+            except Exception:
+                try:name=o.read().m_Name
+                except Exception:continue
+            if isinstance(name,str) and re.search(r"fightui|^round(?:[._ ]|$)|^fight!?$",name,re.I):
+                emit("ROUND_ASSET",{"path":f["path"],"id":o.path_id,"name":name,"type":o.type.name})
     save(out,"vs_scene.json",{"objects":rows,"errors":errors})
     emit("VS_SCENE",{"containers":len(files),"objects":len(rows),"errors":len(errors),"scripts":sorted({r["script"] for r in rows if r["script"]})})
     for e in errors[:10]:emit("VS_SCENE_ERROR",e)
@@ -319,6 +335,9 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     if vs_only:
         raw=region(0xc66ca8,4,code=False)
         emit("VS_EXTRA_INTERVAL",{"address":"0xc66ca8","value":struct.unpack("<f",raw)[0] if raw else None})
+        for name,addr in (("round",0xc66cf8),("fight",0xc66e84)):
+            raw=region(addr,4,code=False)
+            emit("ROUND_DURATION",{"name":name,"address":hex(addr),"seconds":struct.unpack("<f",raw)[0] if raw else None})
         # The three delegates are metadata slots, not direct BL targets.
         # Keep raw values for later relocation/metadata resolution.
         for addr in (0x40bdf78,0x40bdf88,0x40bdf80):
@@ -333,6 +352,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     # Move directly to the next entry phase while preserving the VS evidence.
     round_classes={"PreFight","ScreenFight","IntroModule","StartBattleCommand"}
     def round_seed(c,sig):
+        if c=="ViewerFight":return bool(re.search(r"\b(?:Play|Reset|PreInit)\(",sig))
         if c in round_classes or any(c.startswith(k+".") for k in round_classes):
             if c=="PreFight":return bool(re.search(r"CreateRound|CreateFight\(|CreateVS|ClearInscription|InitPreFight|ViewerPlay|\.ctor",sig))
             return True
