@@ -1476,6 +1476,16 @@ def import_shop_entries():
         locks=rows[0].find("Locks")
         if locks is None or not any(i.attrib==expected_item for i in locks.iter("Item")):
             expected_item=None
+        named_effect_stops=[]
+        for action in action_rows:
+            if action.tag!="StopEffect" or not effect_item_condition(action,expected_item):continue
+            if action.get("Event")=="AnimationEnd":frame=end-first+1
+            elif action.get("Event")=="AnimationStart":frame=0
+            elif not action.get("Event") and action.get("Frame","").isdigit():frame=int(action.get("Frame"))-first
+            else:continue
+            if (0 if trial else 1-first)<=frame<=end-first+1:
+                named_effect_stops.append({"name":action.get("Name",""),"frame":frame})
+        named_effect_stops.sort(key=lambda stop:stop["frame"])
         for effect in action_rows:
             if effect.tag!="Effect":continue
             if not effect_item_condition(effect,expected_item):continue
@@ -1516,15 +1526,8 @@ def import_shop_entries():
             scale=[float(effect.get("ScaleX",effect.get("Scale","1"))),float(effect.get("ScaleY",effect.get("Scale","1")))]
             rate=float(effect.get("TimeScale","1"));loop=effect.get("Looped","0")=="1"
             if not all(math.isfinite(v) for v in [*scale,*shift,angle,rate]) or rate<=0 or min(map(abs,scale))<=0:continue
-            stops=[]
-            for stop in action_rows:
-                if stop.tag!="StopEffect" or not effect.get("Name") or stop.get("Name")!=effect.get("Name"):continue
-                if not effect_item_condition(stop,expected_item):continue
-                if stop.get("Event")=="AnimationEnd":stops.append(end-first+1)
-                elif stop.get("Event")=="AnimationStart":stops.append(0)
-                elif not stop.get("Event") and stop.get("Frame","").isdigit():stops.append(int(stop.get("Frame"))-first)
-            # Unbounded loops never survive the finite preview.
-            stop=min([v for v in stops if v>=birth],default=(end-first+1 if loop else None))
+            # Keep the preview's finite cap separate from named stop events.
+            stop=end-first+1 if loop else None
             effects.append({"name":effect.get("Name",""),"sequence":sequence,"birth":birth,"stop":stop,
                             "root":root,"tip":tip,"follow":follow,"shift":shift,"angle":angle,"scale":scale,
                             "is_mirrored":is_mirrored,"mirror_nodes":mirror_nodes,
@@ -2028,7 +2031,7 @@ def import_shop_entries():
         specs[family]={"clip":name,"first_frame":first,"end_frame":end,"mid_frames":mid,
                        "source_move":move,"source_bundle":bundle,"sha256":sha(b),"nodes":len(frames[0]),
                        "source_first":source_first,"source_end":source_end,"try_on_end":trial,
-                       "sounds":sounds,"effects":effects,"children":children,"shakes":shakes,"deferred_actions":deferred}
+                       "sounds":sounds,"effects":effects,"named_effect_stops":named_effect_stops,"children":children,"shakes":shakes,"deferred_actions":deferred}
     # Audit 19 verifies the factory and parent vector handoff, but not
     # the conversion from that actor vector to physical node world fields.
     if beast_preview_input and apk.is_file():
@@ -4283,7 +4286,7 @@ preview_source+=r'''
  #[test]fn cue_dispatch_crosses_skipped_frames_without_duplicates(){
   let sounds=[(0,"start"),(1,"ready"),(3,"swing"),(3,"voice"),(5,"muted"),(8,"hit"),(10,"end")]
    .into_iter().map(|(frame,name)|ShopCue{frame,name:name.into(),voice:String::new(),volume:1.}).collect();
-  let spec=ShopEntrySpec{clip:String::new(),first_frame:1,end_frame:11,try_on_end:true,sounds,effects:vec![],children:vec![],shakes:vec![]};
+  let spec=ShopEntrySpec{clip:String::new(),first_frame:1,end_frame:11,try_on_end:true,sounds,effects:vec![],named_effect_stops:vec![],children:vec![],shakes:vec![]};
   let mut cursor=None;
   let mut played=Vec::new();
   for (frame,enabled) in [(0,true),(0,true),(3,true),(1,true),(3,true),(5,false),(4,true),(8,true),(8,true),(30,true)]{
@@ -4333,8 +4336,9 @@ pub(crate) fn shop_effect_draw(server:&AssetServer,sequence:&str,elapsed:f32,at:
 }
 '''
 write(vfx_path,vfx_source)
-preview_source=replace(preview_source,'try_on_end:bool,sounds:Vec<ShopCue>}', 'try_on_end:bool,sounds:Vec<ShopCue>,effects:Vec<ShopEffect>}')
+preview_source=replace(preview_source,'try_on_end:bool,sounds:Vec<ShopCue>}', 'try_on_end:bool,sounds:Vec<ShopCue>,effects:Vec<ShopEffect>,#[serde(default)]named_effect_stops:Vec<ShopEffectStop>}')
 preview_source=replace(preview_source,'fn shop_trial(lib:&Library,selection:&Selection,actor:&Actor)->Option<&\'static ShopEntrySpec>{',r'''
+#[derive(Deserialize)]struct ShopEffectStop{name:String,frame:i32}
 #[derive(Deserialize)]struct ShopEffect{
  name:String,sequence:String,birth:i32,stop:Option<i32>,root:usize,tip:Option<usize>,follow:bool,
  shift:[f32;2],angle:f32,scale:[f32;2],rate:f32,looped:bool,background:bool,
@@ -4354,8 +4358,21 @@ fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){
  let stop=e.stop.map(|f|f as f32/fps).unwrap_or(f32::INFINITY);
  (begin,natural.min(stop))
 }
+fn shop_effect_intervals(spec:&ShopEntrySpec,fps:f32)->Vec<(f32,f32)>{
+ let mut intervals:Vec<_>=spec.effects.iter().map(|effect|shop_effect_interval(effect,fps)).collect();
+ // Each event stops the first matching running effect in start order.
+ // This list belongs to one preview model.
+ for stop in &spec.named_effect_stops{
+  let time=stop.frame as f32/fps;
+  let first=spec.effects.iter().zip(&intervals).enumerate()
+   .filter(|(_, (effect,(begin,end)))|*begin<=time&&time<*end&&(stop.name.is_empty()||effect.name==stop.name))
+   .min_by_key(|(index,(effect,_))|(effect.birth,*index));
+  if let Some((index,_))=first{intervals[index].1=time;}
+ }
+ intervals
+}
 fn shop_effect_end(spec:&ShopEntrySpec,clip:&Clip,duration:f32,fit:Option<&Transform>)->f32{
- let mut end=spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max);
+ let mut end=shop_effect_intervals(spec,clip.fps).into_iter().map(|(_,end)|end).filter(|end|end.is_finite()).fold(duration,f32::max);
  // A detached one-shot can outlive its child and the parent animation.
  for child in &spec.children{
   if child.visuals.is_empty(){continue;}
@@ -4398,8 +4415,7 @@ fn shop_attachment_pose(root:Vec2,tip:Vec2,shift:Vec2,angle:f32,facing:f32)->(Ve
 }
 fn shop_effect_draws(server:&AssetServer,spec:&ShopEntrySpec,clip:&Clip,window:FrameWindow,elapsed:f32,frame:&Frame,fit:&Transform)->Vec<(Sprite,Transform)>{
  let mut out=Vec::new();
- for e in &spec.effects{
-  let (birth,end)=shop_effect_interval(e,clip.fps);
+ for (e,(birth,end)) in spec.effects.iter().zip(shop_effect_intervals(spec,clip.fps)){
   if elapsed<birth||elapsed>=end{continue;}
   let sampled=if e.follow{None}else{Some(shop_effect_anchor(clip,window,e.birth))};
   let f=sampled.as_ref().unwrap_or(frame);
@@ -5023,7 +5039,7 @@ preview_source+=r'''
  use super::*;
  #[test]fn shake_is_local_finite_and_returns_to_rest(){
   let s=ShopShake{birth:3,duration:12,amplitude:[4.,2.],frequency:[0.5,0.25]};
-  let spec=ShopEntrySpec{clip:String::new(),first_frame:1,end_frame:10,try_on_end:true,sounds:vec![],effects:vec![],children:vec![],shakes:vec![s]};
+  let spec=ShopEntrySpec{clip:String::new(),first_frame:1,end_frame:10,try_on_end:true,sounds:vec![],effects:vec![],named_effect_stops:vec![],children:vec![],shakes:vec![s]};
   assert_eq!(shop_preview_shake(&spec,0.,30.,1.),Vec2::ZERO);
   let at=4./30.;
   let a=shop_preview_shake(&spec,at,30.,1.);
