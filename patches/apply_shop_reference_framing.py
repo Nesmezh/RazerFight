@@ -184,7 +184,7 @@ fn shop_pose_in_fit(from:&Frame,old:&Transform,new:&Transform)->Frame{
 // Source clips were imported relative to NPivot in X, so reapply the
 // authored pivot displacement rather than pinning the fighter to the origin.
 const SHOP_GROUND_TARGET_Y:f32=-248.;
-struct ShopSceneFloor{clip:String,first:usize,end:usize,origin:f32,sole_offset:f32}
+struct ShopSceneFloor{clip:String,first:usize,end:usize,origin:f32,sole_offset:f32,root_correction:Vec<f32>}
 fn shop_source_roots()->&'static std::collections::BTreeMap<String,Vec<f32>>{
  static ROOTS:std::sync::OnceLock<std::collections::BTreeMap<String,Vec<f32>>>=std::sync::OnceLock::new();
  ROOTS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_root_tracks.json")).expect("original shop pivot tracks"))
@@ -223,6 +223,66 @@ fn shop_root_delta(roots:&[f32],w:FrameWindow,frame:f32)->Option<f32>{
  let x=roots[i]+(roots[j]-roots[i])*t.fract()-roots[w.first];
  x.is_finite().then_some(x)
 }
+// Read the same source skeleton and friction parameter as the battle
+// solver. Foot identity comes from the source names, not mesh vertices.
+#[derive(serde::Deserialize)]struct ShopFloorNode{name:String}
+#[derive(serde::Deserialize)]struct ShopFloorParams{friction:f32}
+#[derive(serde::Deserialize)]struct ShopFloorSource{nodes:Vec<ShopFloorNode>,params:ShopFloorParams}
+fn shop_floor_source()->&'static ShopFloorSource{
+ static SOURCE:std::sync::OnceLock<ShopFloorSource>=std::sync::OnceLock::new();
+ SOURCE.get_or_init(||serde_json::from_str(include_str!("../assets/equipment/ragdoll.json")).expect("source shop floor nodes and friction"))
+}
+fn shop_foot_nodes()->impl Iterator<Item=usize>{
+ let source=shop_floor_source();
+ use crate::original_physical_solver as native;
+ native::independent().iter().copied().filter(move |&i|{
+  let name=&source.nodes[i].name;
+  native::nodes()[i].collisible&&(name.starts_with("NHeel")||name.starts_with("NToe")||name.starts_with("NFoot"))
+ })
+}
+fn shop_foot_friction(current:Vec3,previous:Vec3,friction:f32)->f32{
+ // The native contact is penetration-dependent. Do not lock an
+ // airborne foot or cancel an authored slide without penetration.
+ if !current.is_finite()||!previous.is_finite()||!friction.is_finite()||current.y>0.||previous.y>0.{return 0.;}
+ crate::original_node_boundary::boundary(current,previous,true,-f32::MAX,f32::MAX,friction.max(0.)).x-current.x
+}
+fn shop_floor_root_track(clip:&Clip,w:FrameWindow,roots:&[f32],origin:f32)->Vec<f32>{
+ // Precompute once at the original 60 Hz. The presentation only
+ // interpolates this track; rendering frequency cannot change friction.
+ let last=(w.end-w.first-1) as f32;
+ let ticks=(last/clip.fps*60.).ceil() as usize;
+ let mut corrections=Vec::with_capacity(ticks+1);
+ corrections.push(0.);
+ let mut previous=sample_window(clip,0.,w,false);
+ let mut prev_x=0.;
+ let mut offset=0.;
+ let friction=shop_floor_source().params.friction;
+ let feet:Vec<_>=shop_foot_nodes().collect();
+ for tick in 1..=ticks{
+  let seconds=(tick as f32/60.).min(last/clip.fps);
+  let frame=sample_window(clip,seconds,w,false);
+  let root=shop_root_delta(roots,w,seconds*clip.fps).unwrap_or(prev_x);
+  // One persistent lowest support per tick. The second foot is not
+  // applied again (which would double friction). Landing/takeoff
+  // and a support switch do not pin the fighter to its old root.
+  let support=feet.iter().filter_map(|&i|{
+   let p=frame.points.get(i)?;let q=previous.points.get(i)?;
+   let a=Vec3::new(p[0]+root+offset,p[1]-origin,0.);
+   let b=Vec3::new(q[0]+prev_x+offset,q[1]-origin,0.);
+   (a.is_finite()&&b.is_finite()&&a.y<=0.&&b.y<=0.).then_some((a,b))
+  }).min_by(|(a,_),(b,_)|a.y.total_cmp(&b.y));
+  if let Some((a,b))=support{offset+=shop_foot_friction(a,b,friction);}
+  corrections.push(offset);
+  previous=frame;prev_x=root;
+ }
+ corrections
+}
+fn shop_floor_root_at(track:&[f32],seconds:f32)->f32{
+ if track.is_empty()||!seconds.is_finite(){return 0.;}
+ let t=(seconds.max(0.)*60.).min((track.len()-1) as f32);
+ let i=t.floor() as usize;let j=(i+1).min(track.len()-1);
+ track[i]+(track[j]-track[i])*t.fract()
+}
 fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&Clip,w:FrameWindow,seconds:f32,cache:&mut Option<ShopSceneFloor>){
  if !w.valid(clip)||!clip.fps.is_finite()||clip.fps<=0.||!fit.scale.is_finite()||fit.scale.y<=0.{return;}
  let last=(w.end-w.first-1) as f32;
@@ -238,7 +298,9 @@ fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&
   *cache=shop_physical_support(a).zip(shop_physical_support(b)).and_then(|(ay,by)|{
    let (origin,pose)=if ay<=by{(ay,a)}else{(by,b)};
    let sole_offset=shop_body_low(actor,pose)?-origin;
-   Some(ShopSceneFloor{clip:name.to_owned(),first:w.first,end:w.end,origin,sole_offset})
+   let root_correction=shop_source_roots().get(name)
+    .map(|roots|shop_floor_root_track(clip,w,roots,origin)).unwrap_or_default();
+   Some(ShopSceneFloor{clip:name.to_owned(),first:w.first,end:w.end,origin,sole_offset,root_correction})
   });
  }
  if let (Some(c),Some(low))=(cache.as_ref(),shop_physical_support(frame)){
@@ -246,8 +308,14 @@ fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&
   let lift=shop_native_floor_lift(low-c.origin);
   // A secondary visual guard handles the thickness of the sole without
   // using weapon vertices or snapping airborne frames down to the floor.
-  let mesh_lift=shop_body_low(actor,frame).map(|y|shop_native_floor_lift(y-plane)).unwrap_or(0.);
-  fit.translation.y=SHOP_GROUND_TARGET_Y+(-plane+lift.max(mesh_lift))*fit.scale.y;
+  let mesh_low=shop_body_low(actor,frame);
+  let mesh_lift=mesh_low.map(|y|shop_native_floor_lift(y-plane)).unwrap_or(0.);
+  // At a physical contact, account for the actual sole/body surface
+  // thickness of this pose. Otherwise preserve the source air gap.
+  let vertical=if low<=c.origin{mesh_low.map(|y|-y).unwrap_or(-plane+lift)}
+   else{-plane+lift.max(mesh_lift)};
+  fit.translation.y=SHOP_GROUND_TARGET_Y+vertical*fit.scale.y;
+  fit.translation.x+=shop_floor_root_at(&c.root_correction,seconds)*fit.scale.x;
  }
 }
 // Idle uses the same scene floor, without applying root motion.
@@ -263,6 +331,15 @@ fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
 }
 #[cfg(test)]mod shop_vertical_anchor_tests{
  use super::*;
+ #[test]fn foot_friction_uses_native_penetration_without_air_lock(){
+  let prev=Vec3::ZERO;
+  assert_eq!(shop_foot_friction(Vec3::new(4.,2.,0.),prev,0.5),0.);
+  assert_eq!(shop_foot_friction(Vec3::new(4.,0.,0.),prev,0.5),0.);
+  assert_eq!(shop_foot_friction(Vec3::new(4.,-2.,0.),prev,0.5),-1.);
+  assert_eq!(shop_foot_friction(Vec3::new(4.,-2.,0.),Vec3::Y,0.5),0.);
+  assert_eq!(shop_floor_root_at(&[0.,-2.,-4.],1./120.),-1.);
+  assert_eq!(shop_floor_root_at(&[0.,-2.,-4.],10.),-4.);
+ }
  #[test]fn native_floor_lift_preserves_airborne_and_grounded_frames(){
   assert_eq!(shop_native_floor_lift(25.),0.);
   assert_eq!(shop_native_floor_lift(0.),0.);
@@ -333,7 +410,7 @@ pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetSer
 edit("src/menu.rs",[
     ('crate::original_dojo::shop_background(&mut cmd,background,&server);','crate::original_dojo::shop_background_fixed(&mut cmd,background,&server);'),
 ])
-print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary response, authored airborne motion, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
+print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, fixed clip floor, original Collisible independent nodes, native vertical boundary and penetration-dependent foot friction at 60 Hz, contact sole offset, authored airborne motion, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
 
 
 # Keep shop texture handles alive across the dirty MenuRoot rebuild.
