@@ -4393,7 +4393,7 @@ pub(crate) struct Regular{
     let right=(c-b)/n as f32;
     if let Some(old)=velocity{assert_eq!(old,left);}
     velocity=Some(right);
-    let mut previous_delta=None;
+    let mut previous_delta:Option<Vec3>=None;
     for (k,expected) in samples.into_iter().enumerate(){
      let age=block as u32*n+k as u32+1;
      let actual=if i<N{self.sample(age).unwrap().0[i]}else{self.sample_itu(age).unwrap()[i-N]};
