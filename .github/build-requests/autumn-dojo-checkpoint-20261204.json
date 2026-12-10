@@ -1,12 +1,12 @@
 {
-  "purpose": "Retry signed ARM64 APK with original June idle regression updated",
+  "purpose": "Build signed ARM64 APK with shop reference framing, alpha-normalized icons and grounded preview",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "june-stance-20261210-retry-242",
+  "request": "shop-framing-20261210-836547c",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "8e30b796c0a1b77e3857a0bab9ca9232a4cb3fb2"
+  "requested_source_commit": "836547c7e7a039b7ac0286ade73c62a37f94ce2b"
 }
