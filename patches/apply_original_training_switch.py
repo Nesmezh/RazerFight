@@ -15606,7 +15606,17 @@ pub(crate) fn active_direction_entry(a:&Actor)->Option<(&'static str,&'static st
  a.motion.direction_entry
 }
 pub(crate) fn finish_source_direction(a:&mut Actor){
- a.motion.direction_entry=None;a.motion.direction_pending=None;
+ let retired=a.motion.direction_entry.take();
+ a.motion.direction_pending=None;
+ // An admitted source turn owns a distinct clock even though the
+ // host action is Idle. If the turn is cancelled before a new action
+ // enters, discard that clock, not the last consumed physical poses.
+ // When the caller has already entered a different action/reaction,
+ // its new clock and scheduled events must remain authoritative.
+ if retired.is_some()&&a.anim.action==Move::Idle&&a.reaction.is_none(){
+  a.anim.clock=None;a.anim.tick=0;
+  invalidate_weapon_restart(a);
+ }
 }
 /// SetDirection explicitly compares the two NPivot nodes. Keep the
 /// existing host dead zone at equal/near-equal pivots and do not turn
@@ -15641,8 +15651,8 @@ pub(crate) fn dispatch_source_direction(a:&mut Actor,desired:Move,lib:&Library){
  if let Some(w)=crate::combat_timing::window(a,lib){
   a.anim.begin_source(w);
   // A new exact native cursor must start from the physical pose, not
-  // a prior idle/turn cursor that happened to have the same age.
-  a.motion.native_regular=None;
+  // a prior idle/turn cursor or planned event with the same age.
+  invalidate_weapon_restart(a);
  }else{
   a.motion.direction_entry=old_entry;a.anim=old_anim;
  }
@@ -15662,13 +15672,37 @@ pub(crate) fn dispatch_source_direction(a:&mut Actor,desired:Move,lib:&Library){
   for facing in [1.,-1.]{
    let mut a=Actor::new(0.,facing,crate::inventory::Weapon::Katana);
    advance(&mut a,true,&lib);capture(&mut a,&lib);
+   let last=a.motion.last_world;
+   let previous=a.motion.previous_world;
    a.facing=-facing;a.motion.direction_pending=Some(entry);
+   a.motion.planned_event=Some((entry.0,Move::Idle,entry.1,0,1));
    dispatch_source_direction(&mut a,Move::Idle,&lib);
    assert_eq!(active_direction_entry(&a),Some(entry));
    assert_eq!(source_move(&a),Some(entry.0));assert_eq!(a.clip(),entry.1);
    assert!(a.anim.source_clock().is_some());
+   assert!(a.motion.planned_event.is_none(),"new turn may not inherit prior event");
+   a.motion.planned_event=Some((entry.0,Move::Idle,entry.1,0,1));
    dispatch_source_direction(&mut a,Move::Punch,&lib);
    assert!(active_direction_entry(&a).is_none());
+   assert!(a.anim.source_clock().is_none(),"retired turn clock may not drive idle or attack");
+   assert_eq!(a.anim.tick,0);
+   assert!(a.motion.planned_event.is_none());
+   assert_eq!(a.motion.last_world,last);
+   assert_eq!(a.motion.previous_world,previous);
+   // A late cleanup after actual attack entry must keep that attack's
+   // clock and pending events rather than reset the new controller.
+   a.anim.set(Move::Punch);
+   let w=crate::combat_timing::window(&a,&lib).expect("punch window");
+   a.anim.begin_source(w);
+   let tick=a.anim.tick;
+   a.motion.direction_entry=Some(entry);
+   a.motion.planned_event=Some(("Punch",Move::Punch,a.clip(),0,1));
+   let event=a.motion.planned_event;
+   finish_source_direction(&mut a);
+   assert!(active_direction_entry(&a).is_none());
+   assert!(a.anim.source_clock().is_some());
+   assert_eq!(a.anim.tick,tick);
+   assert_eq!(a.motion.planned_event,event);
   }
  }
 }
