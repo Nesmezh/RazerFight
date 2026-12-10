@@ -524,6 +524,8 @@ def bind_intro_source():
                         "move":a.get("Name"),"template":a.get("Template"),
                         "first_frame":a.get("FirstFrame"),"end_frame":a.get("EndFrame"),
                         "ends_stage":a.get("EndsStage"),"priority":a.get("Priority"),
+                        "mid_frames":a.get("MidFrames"),"mirror_node":a.get("MirrorNode"),
+                        "alignment_axes":next((child.get("Axis") for child in m if child.tag.rsplit("}",1)[-1]=="Align"),None),
                         "selectors":{
                             tag:[{"kind":child.tag.rsplit("}",1)[-1],"attrs":dict(child.attrib)}
                                  for group in m if group.tag.rsplit("}",1)[-1]==tag for child in group]
@@ -597,15 +599,26 @@ def bind_intro_source():
     db["itu_intro"]={"name":"LaidoKatanaStartStance-Left","clip":"laido_katana_stance_e",
                      "first":3,"end":96,"mid":1,"native_intro":True,"native_no_interp":True,
                      "ends_stage":itu_matches[0]["attributes"]["EndsStage"]=="1"} if itu_bound else None
+    follow_clip="laido_katana_stance_e_idle"
+    follow_rows=itu_stance_moves[follow_clip]
+    follow_expected={"move":"LaidoKatanaStartStanceIdle","template":"StartIdleStance|Stance",
+                     "first_frame":"2","end_frame":"39","mid_frames":"2","ends_stage":"1",
+                     "mirror_node":"NHeel_1","alignment_axes":"X|Z"}
+    follow_alignment=[{"kind":"Pivot","attrs":{"Object":"Nodes","Part":"NHeel_2"}},
+                      {"kind":"Position","attrs":{"Player":"Me","Object":"Pivot"}}]
+    follow_bound=itu_bound and len(follow_rows)==1 and all(follow_rows[0].get(k)==v for k,v in follow_expected.items()) and follow_rows[0]["selectors"]["Align"]==follow_alignment
+    db["itu_start_idle"]={"name":follow_rows[0]["move"],"clip":follow_clip,"first":3,"end":40,"mid":2,
+                          "native_intro":True,"native_no_interp":False,"ends_stage":True} if follow_bound else None
     db["itu_mirror_node"]=itu_matches[0]["attributes"]["MirrorNode"] if itu_bound else None
     db["itu_stance_moves"]=itu_stance_moves
     itu_report={"bound":itu_bound,"source":itu_matches,"raw_first":2,"raw_last":95,
                 "nodes":75,"raw_pack_sha256":"35c16baca11fdc91a9d92a70d7d2da04d8abdebcd5e13cdab98a8cf63db04a49",
                 "mirror_node":db.get("itu_mirror_node"),"ends_stage":itu_bound,
+                "start_idle":db["itu_start_idle"],
                 "scope":"left authored entry; runtime raw buffer and equipment identity required; authored EndsStage marks the fixed-step endpoint transfer in the port; host seam test tracks the declared heel; native EndsStage and MirrorNode alignment are unresolved"}
     print("RF_ENTRY_ITU_SOURCE",json.dumps(itu_report,ensure_ascii=False))
     p.write_text(json.dumps(db,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
-    report={"itu_intro":itu_report,"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches in the battle animation table, excluding credits. Explicit native EndFrame is checked against the retained window. Entry fade removed for exact NoInterpolationFrames=1. The left 75-node Itu entry transfers its authored endpoint to physical history without an idle fade; other legacy exit blends, native EndsStage execution, MirrorNode and native pose interpolation still require restoration."]}
+    report={"itu_intro":itu_report,"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches in the battle animation table, excluding credits. Explicit native EndFrame is checked against the retained window. Entry fade removed for exact NoInterpolationFrames=1. The left 75-node Itu entry can play StartIdleStance before transferring its terminal pose. The follow-up is placed by the resolved NHeel_2 node on X and Z. The shared stage controller, legacy exit blends and native pose interpolation remain partially implemented."]}
     (root/"analysis/fight_intro_source.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print("RF_ENTRY_INTRO_BINDINGS",json.dumps({"bound":report["bound"],"total":report["total"],"unresolved":[[r["family"],r["side"],r["name"],r["clip"]] for r in results if r["status"]!="bound"]},ensure_ascii=False))
     return {"bound":report["bound"],"total":report["total"],"report":"analysis/fight_intro_source.json"}
@@ -627,7 +640,7 @@ cinematic=replace_once(cinematic,
     "end:usize, mid:u32, #[serde(default)] native_intro:bool, #[serde(default)] native_no_interp:bool, #[serde(default)] ends_stage:bool }")
 cinematic=replace_once(cinematic,
     "struct Data {",
-    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
+    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[serde(default)] itu_start_idle:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
 cinematic=replace_once(cinematic,
     "fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*c.mid*2).max(1)}",
     """fn stride(c:&ClipRef)->u32{if c.native_intro{(c.mid+1)*2}else{c.mid*2}}
@@ -716,12 +729,21 @@ cinematic+=r'''
 fn is_itu_intro(c:&ClipRef)->bool{
  c.native_intro&&c.name=="LaidoKatanaStartStance-Left"&&c.clip=="laido_katana_stance_e"&&c.first==3&&c.end==96
 }
+fn itu_follow_up(c:&ClipRef)->Option<(&'static ClipRef,usize)>{
+ if !is_itu_intro(c)||!c.ends_stage{return None}
+ let follow=data().itu_start_idle.as_ref()?;
+ if crate::original_absolute_pose::frame_count(&follow.clip)!=Some(73){return None}
+ let heel=crate::original_transition_xml::standard_node("NHeel_2")?;
+ Some((follow,heel))
+}
 fn intro_end(c:&ClipRef)->u32{
  let duration=length(c);
- if is_itu_intro(c)&&c.ends_stage{duration}else{duration+BLEND}
+ if is_itu_intro(c)&&c.ends_stage{
+  duration+itu_follow_up(c).map_or(0,|(follow,_)|length(follow))
+ }else{duration+BLEND}
 }
 fn itu_authored(c:&ClipRef,age:f32)->Option<(Vec<Vec3>,f32)>{
- if !is_itu_intro(c)||crate::original_absolute_pose::frame_count(&c.clip)!=Some(c.end){return None}
+ if crate::original_absolute_pose::frame_count(&c.clip)?<c.end{return None}
  let pos=((c.first-1) as f32+age.max(0.)/stride(c).max(1) as f32).min((c.end-1) as f32);
  let lo=pos.floor() as usize;let hi=(lo+1).min(c.end-1);
  let (_,a)=crate::original_absolute_pose::raw_frame(&c.clip,lo)?;
@@ -746,15 +768,29 @@ fn itu_entry_sample(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<(Frame,f32,
 /// Use the same coordinate conversion for the staged display and consumed
 /// physical endpoint. No interpolation towards an unrelated idle frame.
 fn itu_entry_at(a:&Actor,c:&ClipRef,lib:&Library,age:f32,alpha:f32)->Option<(Frame,f32,Vec<Vec3>)>{
- let (sample,dx)=itu_authored(c,age)?;
  let (mut base,x)=crate::physics::render_pose(a,lib,alpha);
  let body=crate::physics::presented(a,lib,alpha);
  if base.points.len()<67{return None}
+ let follow_age=age-length(c) as f32;
+ let (sample,dx,dz)=if let Some((follow,heel))=itu_follow_up(c).filter(|_|follow_age>=0.){
+  let (terminal,_)=itu_authored(c,length(c) as f32)?;
+  let (first,_)=itu_authored(follow,0.)?;
+  let (sample,_)=itu_authored(follow,follow_age)?;
+  // Use one X/Z translation across the follow-up, anchored at the seam.
+  let anchor=terminal[heel]-terminal[18];
+  let origin=anchor-first[heel];
+  let dx=sample[18].x+origin.x;
+  let dz=sample[18].z+origin.z;
+  (sample,dx,dz)
+ }else{
+  let (sample,dx)=itu_authored(c,age)?;
+  (sample,dx,0.)
+ };
  let root=(x+dx*a.facing).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);
  let pivot=sample[18];let mut world=Vec::with_capacity(75);let mut points=Vec::with_capacity(75);
  for p in &sample{
   let xy=Vec2::new(p.x-pivot.x,-p.y);
-  let z=p.z-pivot.z+body[18].z;
+  let z=p.z-pivot.z+body[18].z+dz;
   points.push(xy.to_array());world.push(Vec3::new(root+xy.x*a.facing,xy.y,z));
  }
  if !world.iter().all(|p|p.is_finite()){return None}
@@ -765,13 +801,15 @@ fn itu_entry_at(a:&Actor,c:&ClipRef,lib:&Library,age:f32,alpha:f32)->Option<(Fra
 fn finish_itu_entry(f:&mut Fight,lib:&Library,age:u32){
  if f.cinematic.itu_handoff_done{return}
  let Some(c)=selected_intro(f,0).filter(|c|is_itu_intro(c)&&c.ends_stage) else{return};
- if age<length(c){return}
+ let end=intro_end(c);
+ if age<end{return}
  let a=&f.actors[0];
- let end=length(c) as f32;
+ let terminal=itu_follow_up(c).map_or(c,|(follow,_)|follow);
+ let end=end as f32;
  // Each physical tick advances the presentation clock by two units.
  let samples=itu_entry_at(a,c,lib,end-2.,1.).zip(itu_entry_at(a,c,lib,end-4.,1.));
  if let Some(((_,_,now),(_,_,prev)))=samples{
-  f.cinematic.itu_handoff_done=crate::physics::consume_itu_intro(&mut f.actors[0],&now,&prev,c.end-1);
+  f.cinematic.itu_handoff_done=crate::physics::consume_itu_intro(&mut f.actors[0],&now,&prev,&terminal.clip,terminal.end-1);
  }
 }
 pub(crate) fn intro_step_live(f:&mut Fight,lib:&Library)->bool{
@@ -840,6 +878,8 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
   crate::equipment::add_clips(&mut db);
   crate::ragdoll::add_clips(&mut db);
   let lib=Library{db,pages:vec![],bg:Default::default(),front:Default::default()};
+  let (follow,seam_heel)=itu_follow_up(c).expect("verified StartIdleStance phase");
+  assert_eq!(length(follow),38*6);
   let mut reports=Vec::new();
   for start_banner in [false,true]{
    let mut f=Fight::default();
@@ -852,9 +892,19 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
 
    let a=&f.actors[0];
    let selected_before_handoff=a.clip().to_owned();
-   let (_,_,authored)=itu_entry_at(a,c,&lib,length(c) as f32-2.,1.).expect("staged endpoint");
-   assert!(intro_step_live(&mut f,&lib));
-   assert!(!f.cinematic.itu_handoff_done);
+   let boundary=length(c);
+   let (_,_,opening_end)=itu_entry_at(a,c,&lib,boundary as f32-2.,1.).expect("opening endpoint");
+   let (_,_,follow_start)=itu_entry_at(a,c,&lib,boundary as f32,1.).expect("StartIdleStance first frame");
+   let seam_delta=follow_start[seam_heel]-opening_end[seam_heel];
+   assert!(seam_delta.x.abs()<0.001&&seam_delta.z.abs()<0.001,"heel alignment: {seam_delta:?}");
+   let end=intro_end(c);
+   let (_,_,authored)=itu_entry_at(a,c,&lib,end as f32-2.,1.).expect("StartIdleStance endpoint");
+   for _ in (boundary-2..end).step_by(2){
+    assert!(intro_step_live(&mut f,&lib));
+    assert!(!f.cinematic.itu_handoff_done);
+    assert!(f.cinematic.fight_banner_age.is_none());
+   }
+   assert_eq!(f.cinematic.intro_age,Some(end));
    assert_eq!(intro_step_live(&mut f,&lib),start_banner);
    assert!(f.cinematic.itu_handoff_done);
    if start_banner{
@@ -890,6 +940,9 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
    reports.push(serde_json::json!({
     "fight_banner":start_banner,
     "clip_before_handoff":selected_before_handoff,
+    "start_idle_clip":follow.clip,
+    "start_idle_ticks":length(follow)/2,
+    "heel_seam_delta":seam_delta.to_array(),
     "clip":a.clip(),
     "heel_delta":heel_delta.to_array(),
     "pivot_delta":pivot_delta.to_array(),
@@ -907,8 +960,8 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
  }
  #[test]fn direct_handoff_entry_does_not_wait_for_idle_blend(){
   let c=data().itu_intro.as_ref().expect("verified Itu left declaration");
-  let end=length(c);
-  assert_eq!(intro_end(c),end);
+  let end=intro_end(c);
+  assert_eq!(end,length(c)+38*6);
 
   let mut f=Fight::default();
   f.cinematic.intro_selection=Some([Some(c),None]);
@@ -1028,10 +1081,11 @@ physics+=r'''
 /// Source-bound endpoint transfer for the left Itu entry. This is the
 /// port's handoff, not a reconstruction of the native EndsStage executor.
 /// Keep all 75 world points, including the previous physical sample.
-pub(crate) fn consume_itu_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],raw_last:usize)->bool{
+pub(crate) fn consume_itu_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str,raw_last:usize)->bool{
  if a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!a.weapon.armed()||
     a.motion.ragdoll.is_some()||now.len()!=75||prev.len()!=75||
-    !now.iter().chain(prev).all(|p|p.is_finite())||raw_last!=95{return false}
+    !now.iter().chain(prev).all(|p|p.is_finite())||
+    !matches!((clip,raw_last),("laido_katana_stance_e",95)|("laido_katana_stance_e_idle",39)){return false}
  let body:crate::transition::Pose=std::array::from_fn(|i|now[i]);
  let previous:crate::transition::Pose=std::array::from_fn(|i|prev[i]);
  let extra:[Vec3;8]=std::array::from_fn(|i|now[67+i]);
@@ -1041,7 +1095,7 @@ pub(crate) fn consume_itu_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],raw_last:u
  m.kinematic=Some(body);m.last_world=Some(body);m.previous_world=Some(previous);
  m.itu_last=Some(extra);m.itu_previous=Some(previous_extra);m.itu_uncaptured_seed=None;
  m.anchor_x=a.x;m.anchor_y=m.elevation;m.facing=a.facing;
- m.clip="laido_katana_stance_e".into();m.sample_tick=(raw_last*2) as f32;
+ m.clip=clip.into();m.sample_tick=(raw_last*2) as f32;
  m.blend=None;m.native_regular=None;m.native_sample_root=None;
  m.sampled_action=None;m.sampled_source=None;m.advanced_since_capture=false;
  true
@@ -1053,8 +1107,10 @@ pub(crate) fn consume_itu_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],raw_last:u
   a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();
   let now: [Vec3;75]=std::array::from_fn(|i|Vec3::new(i as f32,2.,3.));
   let prev=now.map(|v|v-Vec3::X);
-  assert!(!consume_itu_intro(&mut a,&now[..74],&prev,95));
-  assert!(consume_itu_intro(&mut a,&now,&prev,95));
+  let clip="laido_katana_stance_e_idle";
+  assert!(!consume_itu_intro(&mut a,&now[..74],&prev,clip,39));
+  assert!(!consume_itu_intro(&mut a,&now,&prev,clip,95));
+  assert!(consume_itu_intro(&mut a,&now,&prev,clip,39));
   assert_eq!(a.x,now[18].x);
   assert_eq!(a.motion.kinematic.unwrap().as_slice(),&now[..67]);
   assert_eq!(a.motion.last_world.unwrap().as_slice(),&now[..67]);
