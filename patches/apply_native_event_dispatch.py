@@ -179,8 +179,15 @@ edit("src/audio.rs",audio)
 # Guard decisions on the current sampled geometry continue using the
 # already connected sampled_move_frame and sampled_root_displacement.
 # Step lock checks use the same reported index when a valid pose exists.
-edit("src/combat_timing.rs",lambda s:rep(s,"in_lock(name,a.clip(),a.anim.frame(),step_or_idle)",
- "in_lock(name,a.clip(),crate::physics::sampled_move_frame(a).map(|f|f.floor() as usize).unwrap_or_else(||a.anim.frame()),step_or_idle)"))
+# The user-tuned free-movement gate no longer consults step locks.
+# Keep the sampled-frame rewrite compatible with older source payloads.
+def sampled_step_lock(s):
+ old="in_lock(name,a.clip(),a.anim.frame(),step_or_idle)"
+ if old in s:
+  return rep(s,old,"in_lock(name,a.clip(),crate::physics::sampled_move_frame(a).map(|f|f.floor() as usize).unwrap_or_else(||a.anim.frame()),step_or_idle)")
+ assert "pub(crate) fn may_change_free_move(_a:&Actor,_desired:Move)->bool{\n true\n}" in s
+ return s
+edit("src/combat_timing.rs",sampled_step_lock)
 # Add an actual runtime preflight test to prove dispatch is not dead code.
 def tests(s):
  return s+r'''
