@@ -1,12 +1,12 @@
 {
-  "purpose": "Rebuild signed ARM64 APK after duplicate input events declaration fix",
+  "purpose": "Rebuild signed ARM64 APK after preserving native down-kick arbitration",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "input-latency-fix-20261210-1132467",
+  "request": "down-kick-arbitration-fix-20261210-ec29740",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "1132467e269f3f933db1668933f0faf35ba0532f"
+  "requested_source_commit": "ec297403f827e7b64028500a45ea8cdd0d60f543"
 }
