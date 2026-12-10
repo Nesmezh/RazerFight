@@ -21,65 +21,32 @@ jobs:
         run: |
           python patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-effect" --jobs 2
           python -m pip install 'capstone==5.0.3' 'numpy>=2,<2.3' 'UnityPy==1.25.4'
-      - name: Locate original named effect stop and lifetime executor
+      - name: Extract verified StopEffect and StopFollowEffect constructors and neighboring runtime
         run: |
           PYTHONPATH=patches python -u - <<'PY'
-          import json, os, zipfile, struct
+          import json, os, zipfile
           from pathlib import Path
-          import numpy as np
           from audit_original_rendering import Native
           p=Path(os.environ["RUNNER_TEMP"])/"rf-effect"/"SF2_mod.apk"
           with zipfile.ZipFile(p) as z:
               meta=next(n for n in z.namelist() if n.endswith("/global-metadata.dat"))
               n=Native(z.read("lib/arm64-v8a/libil2cpp.so"),z.read(meta))
-          names={"StopEffect","Effect","Looped","TimeScale","FireBatonsFlame"}
-          a,b=n.sections[0]
-          d,total=n.sections[1]
-          tokens={}
-          for i in range(b//8):
-              length,offset=struct.unpack_from("<II",n.metadata,a+i*8)
-              if length not in {len(x) for x in names} or offset+length>total:continue
-              literal=n.metadata[d+offset:d+offset+length].decode("ascii",errors="replace")
-              if literal in names:tokens[0xa0000001|(i<<1)]=literal
-          print("RF_EFFECT_TOKENS",json.dumps({hex(k):v for k,v in tokens.items()}))
-          assert "StopEffect" in tokens.values(),"No original StopEffect literal"
-          def words64():
-              for off,va,size,flags in n.segments:
-                  skip=(-va)%8
-                  if size>skip:
-                      yield va+skip,np.frombuffer(n.elf,dtype="<u8",offset=off+skip,count=(size-skip)//8)
-          objects={}
-          for va,words in words64():
-              for i in np.flatnonzero(np.isin(words,list(tokens))):
-                  objects[va+int(i)*8]=tokens[int(words[i])]
-          slots={}
-          for va,words in words64():
-              for i in np.flatnonzero(np.isin(words,list(objects))):
-                  slots[va+int(i)*8]=objects[int(words[i])]
-          print("RF_EFFECT_SLOTS",json.dumps({hex(k):v for k,v in slots.items()}))
-          refs=[]
-          for off,va,size,flags in n.segments:
-              if not flags&1:continue
-              words=np.frombuffer(n.elf,dtype="<u4",offset=off,count=size//4)
-              for begin in range(0,len(words)-1,1024*1024):
-                  chunk=words[begin:min(len(words),begin+1024*1024+1)]
-                  ix=np.flatnonzero((chunk[:-1]&0x9f000000)==0x90000000)
-                  x=chunk[ix];y=chunk[ix+1]
-                  keep=((y&0xffc00000)==0xf9400000)&((x&31)==((y>>5)&31))
-                  ix=ix[keep];x=x[keep];y=y[keep]
-                  pc=va+(begin+ix.astype(np.int64))*4
-                  imm=(((x>>5)&0x7ffff)<<2|((x>>29)&3)).astype(np.int64)
-                  imm=np.where(imm>=0x100000,imm-0x200000,imm)
-                  address=(pc&~0xfff)+(imm<<12)+(((y>>10)&0xfff).astype(np.int64)*8)
-                  for k in np.flatnonzero(np.isin(address,list(slots))):
-                      p=int(pc[k])
-                      refs.extend(r for r in n.refs(p,n.read(p,8,True)) if r["literal"] in names)
-          print("RF_EFFECT_REFS",json.dumps(refs))
-          stop_refs=sorted({int(r["pc"],16) for r in refs if r["literal"]=="StopEffect"})
-          for pc in stop_refs:
-              row=n.region(pc-0x100,"StopEffect literal dispatch context",0x340)
-              print("RF_EFFECT_STOP_SOURCE",json.dumps(row,separators=(",",":")))
-          # Report parser evidence only; a literal reference is not proof of
-          # whether active particles drain, disappear or persist after stop.
-          print("RF_EFFECT_STOP_REFERENCE_COUNT",len(stop_refs))
+          # Run 4 established the literal comparisons and separate constructor
+          # targets. Verify the same exact dispatch window before extracting.
+          dispatch=n.region(0x3339f24,"action dispatch",0x340,"bf532094f6a44ff366980d18162d0f8b24b45119af7e1f4d4f28d1bfa1edf2af")
+          assert {"StopEffect","StopFollowEffect","Effect"} <= {r["literal"] for r in dispatch["literals"]}
+          expected={("0x333a05c","0x32b3484"),("0x3339f5c","0x2faeaa4"),("0x333a0dc","0x31d6cbc")}
+          assert expected <= {(r["pc"],r["target"]) for r in dispatch["calls"]}
+          windows=[
+              (0x32b3484,0x600,"StopEffect constructor and adjacent methods"),
+              (0x32b3200,0x284,"preceding StopEffect methods"),
+              (0x2faeaa4,0x400,"StopFollowEffect constructor and adjacent methods"),
+              (0x2fae800,0x2a4,"preceding StopFollowEffect methods"),
+              (0x31d65c0,0x900,"Effect parser and runtime neighborhood"),
+          ]
+          for address,size,label in windows:
+              print("RF_EFFECT_EXECUTOR",json.dumps(n.region(address,label,size),separators=(",",":")))
+          print("RF_EFFECT_CTOR_CALLERS",json.dumps(n.callers({0x32b3484,0x2faeaa4,0x31d6cbc})))
+          # No inferred particle drain duration: constructor evidence is not
+          # proof of the actual lifetime behavior.
           PY
