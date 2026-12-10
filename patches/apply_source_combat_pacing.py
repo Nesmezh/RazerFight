@@ -54,13 +54,12 @@ fn in_lock(name:&str,clip:&str,frame:usize,step:bool)->bool{
  let ranges=move_locks().get(&key).or_else(||clip.strip_prefix("armed_").and_then(|c|move_locks().get(&format!("{name}|{c}"))));
  ranges.is_some_and(|r|r.iter().any(|(kind,lo,hi)|(*lo..=*hi).contains(&frame)&&(kind=="Uninterrupt"||kind=="SemiUninterrupt"||(step&&kind=="SelfUninterrupt"))))
 }
-/// Source-controlled step intervals prevent repeated partial strides and
-/// artificial direction changes. Attacks remain governed by their own existing gates.
-pub(crate) fn may_change_free_move(a:&Actor,desired:Move)->bool{
- if a.anim.action==desired{return true;}
- if !matches!(a.anim.action,Move::Forward|Move::Back){return true;}
- let step_or_idle=matches!(desired,Move::Forward|Move::Back|Move::Idle);
- !crate::physics::source_move(a).is_some_and(|name|in_lock(name,a.clip(),a.anim.frame(),step_or_idle))
+/// User tuning: no extra step-to-stance or step-to-action wait.
+/// Keep the source interval table for diagnostics and native selection.
+/// Dash windows, attack admission, physical recovery and the animation
+/// clock are independent of this host free-movement compatibility gate.
+pub(crate) fn may_change_free_move(_a:&Actor,_desired:Move)->bool{
+ true
 }
 pub(crate) fn window(a:&Actor,lib:&Library)->Option<Window>{''')
  s=rep(s,' if a.reaction.is_some()||!(a.anim.action.free()||a.anim.action.attack()||matches!(a.anim.action,Move::Jump|Move::Roll|Move::BackRoll)){return None;}',''' // Paired throws, cast/projectile controllers and native boss reactions retain
@@ -84,6 +83,15 @@ pub(crate) fn window(a:&Actor,lib:&Library)->Option<Window>{''')
   assert!(!in_lock("OneHandedSwordStepForward","one_handed_sword_step_forward",5,false));
   assert!(in_lock("OneHandedSwordStepBack","one_handed_sword_step_back",11,true));
   assert!(!in_lock("OneHandedSwordStepBack","one_handed_sword_step_back",12,true));
+ }
+ #[test]fn free_step_handoff_has_no_wait(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  for from in [Move::Forward,Move::Back,Move::Idle]{
+   a.anim.set(from);
+   for to in [Move::Idle,Move::Forward,Move::Back,Move::Jump,Move::Duck,Move::Punch,Move::Kick]{
+    assert!(may_change_free_move(&a,to));
+   }
+  }
  }
  #[test]fn source_hit_clock_first_pose_and_rate(){
   let w=Window::from_spec(spec_for("MiddleHit","middle_hit").unwrap(),32).unwrap();
