@@ -39,12 +39,11 @@ def main():
          """let Some(id)=pick(event.position/scale)else{continue};
     if id==Id::Punch{crate::input_latency::raw(9);}
     else if id==Id::Kick{crate::input_latency::raw(10);}"""),
-        ("c.combat_button_edges.sample_gated(&mut c.stick_history,&gate,down,|_|true)",
+        ("let events=c.combat_button_edges.sample_gated(&mut c.stick_history,&gate,down,|_|true);",
          """let events=c.combat_button_edges.sample_gated(&mut c.stick_history,&gate,down,|_|true);
  for e in &events{
   if e.kind==crate::original_key_buffer::KeyEventKind::Pressed&&matches!(e.key,9|10){crate::input_latency::accepted(e.key);}
- }
- events"""),
+ }"""),
     ])
     edit("src/core.rs",[
         ("fn player_control_gameplay(c:&mut Controls,a:&Actor,b:Option<&Actor>,lib:&Library)->Move{",
