@@ -4969,16 +4969,24 @@ fn wall_frame_bounds(a:&Actor)->Option<(i32,i32)>{
   let name=source_move(a)?;
   let clip=source_data_clip(a);
   let spec=crate::original_regular_transition::spec(name,clip)?;
-  let first=i32::try_from(spec.first).ok()?;
+  let base_first=i32::try_from(spec.first).ok()?;
   let last=i32::try_from(if spec.end==0{crate::original_absolute_pose::frame_count(clip)?.checked_sub(1)?}else{spec.end}).ok()?;
-  let index=native_event_index(a).or_else(||{
+  // A relative or absolute transition can start before or after the
+  // default FirstFrame. Read the actual prepared entry only when its
+  // sampled identity and age match; never borrow the previous buffer.
+  let consumed=(||{
     if a.motion.ragdoll.is_some()||a.motion.sampled_action!=Some(a.anim.action)||a.motion.sampled_source!=Some(name)||
        !state_clip_same(a,a.clip()){return None}
     let clock=a.anim.source_clock()?;
     let r=a.motion.native_regular.as_ref()?;
     if r.age!=clock.age(){return None}
-    Some(r.reported_index(r.age))
-  })?;
+    Some((r.reported_index(r.age),r.entry_first_frame()?))
+  })();
+  let first=consumed.map_or(base_first,|(_,first)|first);
+  let index=native_event_index(a).or_else(||consumed.map(|(index,_)|index))?;
+  source_checked_interval_bounds(index,first,last)
+ }
+ fn source_checked_interval_bounds(index:i32,first:i32,last:i32)->Option<(i32,i32,i32)>{
   (first<=index&&index<=last).then_some((index,first,last))
  }
  /// Compatibility playback consumes a source pose even without Regular.
@@ -10698,6 +10706,18 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
   assert_eq!(conditions.children.iter().map(|n|(n.tag.as_str(),n.attrs.get("Name").map(String::as_str))).collect::<Vec<_>>(),
    vec![("CurrentAnimation",Some("BackFlip")),("CurrentInterval",Some("SemiUninterrupt"))]);
  }
+ #[test]fn uploaded_jump_chain_declarations_match_pinned_source(){
+  let table=source_weapon_template_table();
+  for (name,old,shift) in [("DoubleJumpKick","ReverseJumpKick","3"),("BackFlipKick","AxeKick","1")]{
+   let [row]=table.moves[name].as_slice()else{panic!("ambiguous {name}")};
+   let [container]=row.transitions.as_ref().unwrap().as_slice()else{panic!("missing {name} transitions")};
+   let [transition]=container.children.as_slice()else{panic!("unexpected {name} transitions")};
+   assert_eq!(transition.attrs.get("FrameShift").map(String::as_str),Some(shift));
+   let [conditions]=transition.children.as_slice()else{panic!("missing conditions")};
+   assert_eq!(conditions.children.iter().map(|n|(n.tag.as_str(),n.attrs.get("Name").map(String::as_str))).collect::<Vec<_>>(),
+    vec![("CurrentAnimation",Some(old)),("CurrentInterval",Some("SemiUninterrupt"))]);
+  }
+ }
  #[test]fn axe_kick_shifted_native_entry_from_live_backflip_on_both_sides(){
   use crate::assets::ClipDb;
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
@@ -15347,6 +15367,13 @@ fn horizontal_dash_early_frame(index:i32,first:i32,last:i32)->bool{
   assert_eq!(horizontal_dash_compat_index(16.01,5,16),None);
   assert_eq!(horizontal_dash_compat_index(f32::NAN,5,16),None);
  }
+ #[test]fn shifted_regular_bounds_accept_earlier_entry_and_reject_retired_frames(){
+  assert_eq!(source_checked_interval_bounds(3,3,40),Some((3,3,40)));
+  assert_eq!(source_checked_interval_bounds(3,6,40),None);
+  assert_eq!(source_checked_interval_bounds(7,8,40),None);
+  assert_eq!(source_checked_interval_bounds(41,3,40),None);
+  assert_eq!(source_checked_interval_bounds(40,8,40),Some((40,8,40)));
+ }
  #[test]fn explicit_self_interval_never_uses_an_unsampled_or_unrelated_actor(){
   let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
   assert!(source_step_self_interval_bounds(&a).is_none());
@@ -15997,6 +16024,11 @@ def apply(root):
  "if c.age()==0{return a.motion.kinematic.is_some()&&regular_entry_previous(&a.motion).is_some()}")
  out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
+ # Query the actual prepared Regular entry rather than the unshifted XML
+ # default when the live interval reader has a matching consumed cursor.
+ out["src/original_regular_transition.rs"]=rep(out["src/original_regular_transition.rs"],
+ "pub(crate) fn reported_index(&self,age:u32)->i32{",
+ "pub(crate) fn entry_first_frame(&self)->Option<i32>{i32::try_from(self.first).ok()}\n pub(crate) fn reported_index(&self,age:u32)->i32{")
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
  duck_runtime(out,duck_source(root))
  direction_turn_runtime(out)
