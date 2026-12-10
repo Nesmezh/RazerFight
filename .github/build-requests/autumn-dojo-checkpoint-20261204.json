@@ -1,12 +1,12 @@
 {
-  "purpose": "Android APK: original weapon effects, discrete CocosAnimation frames, effect detachment and lifetime integration",
+  "purpose": "Retry Android ARM64 APK after fixing named effect stop overlay anchor",
   "source_release": "v0.20.0-preview39",
   "original_apk_release": "original-apk",
   "publish_release": "preview39-builds",
   "experimental_chaos": false,
   "home_soft_particles": false,
   "soft_particles_commit": "72ffb843babd26ac7386a2ba73d492adfc2c96fc",
-  "request": "weapon-effects-20261210",
+  "request": "weapon-effects-20261210-retry-238",
   "dojo_leaves_enabled": false,
-  "requested_source_commit": "3b6ea72025d4ec226fe33b4cd2486d52c36e4c09"
+  "requested_source_commit": "5043a7f3d7fe01c1c57d6a5d35f1bdff3602b0c9"
 }
