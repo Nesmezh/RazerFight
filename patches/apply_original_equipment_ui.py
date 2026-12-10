@@ -396,6 +396,8 @@ def import_shop_entries():
     entries["trial:ranged:CircularSaw"]=("ShopRangedTryOnCircularSawPlayer","ranged_circular_saw_player")
     pending_clips={Path(m.get("FileName","")).stem.lower() for rows in pending_moves.values() for m in rows}
     wanted|=pending_clips-{""}
+    # June's authored idle continuations are shared by combat and fitting.
+    wanted|={"june_start_idle","june_mainidle"}
     sources={}
     for row in catalog:
         for obj in row.get("text_assets",[]):
@@ -2553,6 +2555,99 @@ def import_shop_entries():
         "eligible_groups":{k:{"parent":g["parent"],"child":g["child"],"subtypes":sorted(g["subtypes"])} for k,g in ranged_groups.items()},
         "deferred":["unverified source alignment (including ShiftModelNode)","non-mine ranged TryOn child routes","unbound ranged items"]}
     print("RF_SHOP_RANGED_PEACEFUL",json.dumps(report["shop_ranged_peaceful"],ensure_ascii=True))
+    # Import the original June stance continuations, including absolute
+    # source root/depth tracks, into the shared animation database.
+    june_stances={}
+    june_moves={
+        "june_start_idle":("RuinBringerStartStanceIdle",2,2),
+        "june_mainidle":("RuinBringerIdle2",1,2),
+    }
+    rag=load("assets/equipment/ragdoll.json")
+    ragreport=load("analysis/ragdoll_report.json")
+    physics=load("assets/equipment/physics.json")
+    depth_path=R/"assets/equipment/ragdoll_depth.bin"
+    depth_blob=bytearray(depth_path.read_bytes())
+    for key,(move,first,mid) in june_moves.items():
+        rows=[m for m in source_moves.iter("Move") if m.get("Name")==move
+            and Path(m.get("FileName","")).stem.lower()==key
+            and any(n.get("Type")=="Weapon" and n.get("SubType")=="RuinBringer"
+                    for n in m.findall("./Locks//Item"))]
+        if len(rows)!=1 or key not in payloads:
+            rejected.append([key,"original June continuation unavailable or ambiguous"]);continue
+        row=rows[0]
+        if int(row.get("FirstFrame","1"))!=first or int(row.get("MidFrames","0"))!=mid:
+            rejected.append([key,"June source timing differs"]);continue
+        b,bundle=payloads[key]
+        try:
+            count,=struct.unpack_from("<I",b)
+            assert first<=count<5000
+            offset=4;poses=[];roots=[];raw_depth=bytearray();relative_depth=[]
+            for _ in range(count):
+                marker,n=struct.unpack_from("<BI",b,offset);offset+=5
+                assert marker in range(6) and n==67 and offset+n*12<=len(b)
+                pts=list(struct.iter_unpack("<fff",b[offset:offset+n*12]))
+                assert all(math.isfinite(v) and abs(v)<100000 for p in pts for v in p)
+                poses.append([(p[0]-pts[18][0],p[1]) for p in pts])
+                roots.append(pts[18][0])
+                relative_depth.append([p[2]-pts[18][2] for p in pts])
+                for i in range(n):raw_depth+=b[offset+i*12+8:offset+i*12+12]
+                offset+=n*12
+            assert offset==len(b) or b[offset:]==b"\x01"
+            end=int(row.get("EndFrame",str(count)))
+            assert first<=end<=count
+            assert key not in idx and key not in rag["depth"]
+        except (ValueError,AssertionError,struct.error) as e:
+            rejected.append([key,"invalid June continuation: "+str(e)]);continue
+        idx[key]=len(blob);blob+=struct.pack("<I",count)
+        for points in poses:
+            blob+=struct.pack("<H",len(points))
+            for x,y in points:blob+=struct.pack("<ff",x,y)
+        rel="source_data/equipment/"+key+".bytes"
+        (R/rel).write_bytes(b)
+        rag["depth"][key]={"offset":len(depth_blob),"frames":count}
+        depth_blob+=raw_depth
+        ragreport["source_hashes"][key]={"source":rel,"sha256":sha(b)}
+        physics["tracks"][key]=roots
+        physics["by_clip"][key]=move
+        depth[key]=relative_depth
+        june_stances[key]={"source_move":move,"clip":key,"first_frame":first,"end_frame":end,
+            "mid_frames":mid,"source_bundle":bundle,"sha256":sha(b),
+            "first_pose":poses[first-1][:19],"last_pose":poses[end-1][:19]}
+    if june_stances:
+        depth_path.write_bytes(depth_blob)
+        save("assets/equipment/ragdoll.json",rag)
+        ragreport["depth_tracks"]=len(rag["depth"])
+        ragreport["depth_frames"]=sum(d["frames"] for d in rag["depth"].values())
+        ragreport["depth_sha256"]=sha(depth_blob)
+        ragreport["data_sha256"]=sha((R/"assets/equipment/ragdoll.json").read_bytes())
+        save("analysis/ragdoll_report.json",ragreport)
+        save("assets/equipment/physics.json",physics)
+        moves=load("assets/equipment/moves.json")
+        june=moves["RuinBringer"]
+        def add_june_idle(key,name,clip,priority):
+            june[key]={"name":name,"clip":clip,"types":["RuinBringer"],"action":"Idle",
+                       "intervals":[],"priority":priority}
+        if "june_start_idle" in june_stances:
+            add_june_idle("IdleStart","RuinBringerStartStanceIdle","june_start_idle",11)
+            st=june_stances["june_start_idle"]
+            idle=load("assets/data/weapon_preview_idle_ranges.json")
+            idle["RuinBringer"]={"clip":st["clip"],"first_frame":st["first_frame"],
+                "end_frame":st["end_frame"],"source_move":st["source_move"],
+                "source_template":"StartIdleStance|Stance"}
+            save("assets/data/weapon_preview_idle_ranges.json",idle)
+            timing=load("assets/data/combat_timing.json")
+            timing["idle"]["RuinBringer"]={"clip":st["clip"],"first_frame":st["first_frame"],
+                "end_frame":st["end_frame"],"midframes":st["mid_frames"]}
+            save("assets/data/combat_timing.json",timing)
+        if "june_mainidle" in june_stances:
+            add_june_idle("Idle2","RuinBringerIdle2","june_mainidle",1000)
+            add_june_idle("Idle2Middle","RuinBringerIdle2Middle","june_mainidle",1100)
+        add_june_idle("Idle3","RuinBringerIdle3","june_h",1000)
+        add_june_idle("Idle3Middle","RuinBringerIdle3Middle","june_h",1100)
+        add_june_idle("IdleOrdinary","RuinBringerIdle","june_h",1)
+        save("assets/equipment/moves.json",moves)
+    report["june_original_stances"]=june_stances
+    print("RF_JUNE_ORIGINAL_STANCES",json.dumps(june_stances,ensure_ascii=True))
     (R/"assets/equipment/motion.bin").write_bytes(blob)
     save("assets/equipment/motion_index.json",idx)
     # Resolve a malformed Lynx cue only when the packaged move index
@@ -3207,6 +3302,43 @@ def recover_shop_partial_geometry():
 recover_shop_partial_geometry()
 import_shop_entries()
 import_shop_weapon_rigs()
+
+# Use the original June stance family in the common actor/preview path.
+# Only the authored predecessor animations select Idle2/Idle3; ordinary
+# attack recovery and all other weapon families keep their own rules.
+p="src/physics.rs";s=source(p)
+s=replace(s,"pub struct MotionState{","pub struct MotionState{\n pub(crate) june_idle_variant:u8,")
+write(p,s)
+p="src/equipment.rs";s=source(p)
+s=replace(s,"motions().get(family(a))?.get(action_key(m)?)}",'''let family=family(a);let moves=motions().get(family)?;
+ if family=="RuinBringer"&&m==Move::Idle{
+  let key=match a.motion.june_idle_variant{
+   1=>"Idle2",2=>"Idle2Middle",3=>"Idle3",4=>"Idle3Middle",5=>"IdleOrdinary",_=>"IdleStart",
+  };
+  if let Some(stance)=moves.get(key){return Some(stance);}
+ }
+ moves.get(action_key(m)?)}''')
+s+=r'''
+/// Original RuinBringerIdle2/Idle3 predecessor predicates.
+pub(crate) fn june_idle_predecessor(a:&mut Actor){
+ if family(a)!="RuinBringer"||a.anim.action==Move::Idle{return;}
+ a.motion.june_idle_variant=match crate::physics::source_move(a){
+  Some("RuinBringerStepForward"|"RuinBringerStepBack"|"JuneDoubleStepForward"|
+       "RuinBringerSuperSlash"|"AstralEmbracePlayer"|"AstralSubversionPlayer")=>1,
+  Some("JuneJumpKick"|"JuneBackKick"|"RuinBringerSpinningSlash")=>3,
+  _=>5,
+ };
+}
+pub(crate) fn june_idle_completed(a:&mut Actor){
+ if family(a)!="RuinBringer"||a.anim.action!=Move::Idle{return;}
+ a.motion.june_idle_variant=match a.motion.june_idle_variant{1=>2,3=>4,n=>n};
+}
+'''
+write(p,s)
+p="src/core.rs";s=source(p)
+s=replace(s,"let desired=crate::equipment::resolve(a,desired);","crate::equipment::june_idle_predecessor(a);\n let desired=crate::equipment::resolve(a,desired);")
+s=replace(s," if finished {"," if finished {\n  crate::equipment::june_idle_predecessor(a);\n  crate::equipment::june_idle_completed(a);")
+write(p,s)
 
 # Shop-only framing. The independent preview camera and original animation
 # sampler already exist in the source package; do not modify Home/Fight.
