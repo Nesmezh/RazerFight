@@ -2962,7 +2962,9 @@ def recover_shop_partial_geometry():
                 g=direct_triangles(reconstructed,base,old,extra)
                 if g is None or not compatible(g,old,target):continue
                 found.append((path.name,sha(raw),additions,g))
-            except (OSError,ET.ParseError,ValueError,TypeError,KeyError,AttributeError,IndexError):
+            except (OSError,ET.ParseError,UnicodeError,LookupError,ValueError,TypeError,AttributeError):
+                # Some unrelated source assets have obfuscated XML declarations.
+                # Reject only the unreadable candidate, not the whole overlay.
                 continue
         if not found:return None
         if any(entry[2]!=found[0][2] for entry in found):
