@@ -130,15 +130,14 @@ s = replace_once(
 write(p, s)
 REPORT["changes"].append("Equipment state: the white button toggles between equip and remove without disturbing the existing original menu-scroll animation system.")
 
-# Equipment: original white/green button pair, source notification badge, one primary stat row.
+# Equipment: original white/green button pair without enchant badge, one primary stat row.
 p = "src/menu_equipment.rs"
 s = read(p)
 old = 'fn action(c:&mut Commands,p:Entity,s:impl Into<String>,a:Act,green:bool,server:&AssetServer){let skin=if green{"CommonButtons.BtnGreen"}else{"CommonButtons.BtnWhite"};let e=c.spawn((Button,OriginalIcon,a,Node{min_height:Val::Px(29.),width:Val::Percent(100.),flex_shrink:0.,align_items:AlignItems::Center,justify_content:JustifyContent::Center,..default()},crate::menu_source::skin(server,skin))).id();attach(c,p,e);text(c,e,s,13.,ink());}'
 new = 'fn action(c:&mut Commands,p:Entity,s:impl Into<String>,a:Act,green:bool,server:&AssetServer)->Entity{let height=if matches!(&a,Act::Equip(_)|Act::ForgeItem(_)){26.}else{29.};let skin=if green{"CommonButtons.BtnGreen"}else{"CommonButtons.BtnWhite"};let e=c.spawn((Button,OriginalIcon,a,Node{min_height:Val::Px(height),width:Val::Percent(100.),flex_shrink:0.,align_items:AlignItems::Center,justify_content:JustifyContent::Center,..default()},crate::menu_source::skin(server,skin))).id();attach(c,p,e);text(c,e,s,13.,ink());e}'
 s = replace_once(s, old, new, "Original shop action buttons")
 needle = new + '\n'
-badge = '''fn notification(c:&mut Commands,p:Entity,server:&AssetServer,count:usize){if count==0{return;}let root=c.spawn(Node{position_type:PositionType::Absolute,right:Val::Px(-5.),top:Val::Px(-7.),width:Val::Px(18.),height:Val::Px(18.),..default()}).id();attach(c,p,root);let circle=c.spawn((Node{position_type:PositionType::Absolute,left:Val::Px(0.),top:Val::Px(0.),width:Val::Percent(100.),height:Val::Percent(100.),..default()},ImageNode::new(server.load("original_ui/MiscSprites.notification_circle.png")))).id();attach(c,root,circle);let label=c.spawn((Node{position_type:PositionType::Absolute,left:Val::Px(0.),top:Val::Px(0.),width:Val::Percent(100.),height:Val::Percent(100.),align_items:AlignItems::Center,justify_content:JustifyContent::Center,..default()},Text::new(count.to_string()),TextFont{font_size:10.,..default()},TextColor(Color::WHITE))).id();attach(c,root,label);}
-fn format_value(value:i64)->String{let raw=value.to_string();let mut out=String::new();for(i,ch)in raw.chars().enumerate(){if i>0&&(raw.len()-i)%3==0&&ch!='-'{out.push(' ');}out.push(ch);}out}
+stat_helpers = '''fn format_value(value:i64)->String{let raw=value.to_string();let mut out=String::new();for(i,ch)in raw.chars().enumerate(){if i>0&&(raw.len()-i)%3==0&&ch!='-'{out.push(' ');}out.push(ch);}out}
 fn primary_stat(it:&Item)->Option<&'static str>{match it.kind.as_str(){"Weapon"=>Some("WeaponDamage"),"Armor"=>Some("BodyDefense"),"Helm"=>Some("HeadDefense"),"Ranged"=>Some("RangedDamage"),"Magic"=>Some("MagicDamage"),_=>None}}
 fn stat_view(c:&mut Commands,p:Entity,server:&AssetServer,it:&Item,profile:&Profile,shop:bool){let Some(key)=primary_stat(it).filter(|k|it.attrs.contains_key(*k))else{return;};
  if shop{
@@ -156,17 +155,17 @@ fn stat_view(c:&mut Commands,p:Entity,server:&AssetServer,it:&Item,profile:&Prof
  }
  let row=c.spawn(Node{width:Val::Percent(100.),flex_direction:FlexDirection::Column,row_gap:Val::Px(4.),align_items:AlignItems::Center,..default()}).id();attach(c,p,row);let line=c.spawn(Node{width:Val::Percent(100.),flex_direction:FlexDirection::Row,align_items:AlignItems::Center,justify_content:JustifyContent::Center,column_gap:Val::Px(7.),..default()}).id();attach(c,row,line);if let Some(path)=crate::menu::item_icon(it){let icon=c.spawn((ImageNode::new(server.load(path)),Node{width:Val::Px(24.),height:Val::Px(24.),..default()})).id();attach(c,line,icon);}text(c,line,format_value(value(profile,it,key)),15.,ink());let bar=c.spawn(Node{width:Val::Percent(86.),height:Val::Px(5.),overflow:Overflow::clip(),..default()}).id();attach(c,row,bar);let fill=c.spawn((Node{width:Val::Percent(88.),height:Val::Percent(100.),..default()},ImageNode::new(server.load("original_ui/ShopPieces.Stripe.png")))).id();attach(c,bar,fill);}
 '''
-s = replace_once(s, needle, needle + badge, "Source notification badge and stat row helpers")
+s = replace_once(s, needle, needle + stat_helpers, "Source stat row helpers")
 old = 'for (k,name) in [("WeaponDamage","Damage"),("UnarmedDamage","Unarmed"),("BodyDefense","Defense"),("HeadDefense","Defense"),("RangedDamage","Damage"),("MagicDamage","Damage")]{if it.attrs.contains_key(k){info_stat(c,detail,name,value(p,it,k));}}'
 s = replace_once(s, old, 'if s.screen!=Screen::Forge{stat_view(c,detail,server,it,p,s.screen==Screen::Shop);}', "Original item stat panel; enchantment panel excludes base equipment stat")
 old = '}else if own{if !eq{action(c,controls,"Equip",Act::Equip(i),false,server);}else{text(c,controls,"EQUIPPED",12.,ink());}if let Some(u)=it.upgrades.iter().filter(|u|val(u,"UpgradeLevel")>p.owned[&it.id]&&val(u,"Level")<=p.level).min_by_key(|u|val(u,"UpgradeLevel")){let price=val(u,"Price");let gems=val(u,"BonusPrice");action(c,controls,format!("Upgrade {}",if price>0{format!("{price} coins")}else{format!("{gems} gems")}),Act::Upgrade(i),true,server);}action(c,controls,"Forge",Act::ForgeItem(i),true,server);'
-new = '}else if own{action(c,controls,if eq{"СНЯТЬ"}else{"НАДЕТЬ"},Act::Equip(i),false,server);let enchant=action(c,controls,"ЗАЧАРОВАТЬ",Act::ForgeItem(i),true,server);notification(c,enchant,server,crate::enchant::forge_options(&it.kind).len());'
+new = '}else if own{action(c,controls,if eq{"СНЯТЬ"}else{"НАДЕТЬ"},Act::Equip(i),false,server);action(c,controls,"ЗАЧАРОВАТЬ",Act::ForgeItem(i),true,server);'
 s = replace_once(s, old, new, "Original equip and enchant button pair")
 old = 'else if price>0||gems>0{action(c,controls,format!("Buy {}",if price>0{format!("{price} coins")}else{format!("{gems} gems")}),Act::Buy(i),true,server);}'
 new = 'else if price>0||gems>0{action(c,controls,"КУПИТЬ",Act::Buy(i),true,server);text(c,detail,format!("{}",format_value(if price>0{price}else{gems})),13.,ink());}'
 s = replace_once(s, old, new, "Original buy button label")
 write(p, s)
-REPORT["changes"].append("Equipment actions: source white НАДЕТЬ/СНЯТЬ and green ЗАЧАРОВАТЬ buttons, with the original red notification-circle sprite and a dynamic compatible-enchantment count.")
+REPORT["changes"].append("Equipment actions: source white НАДЕТЬ/СНЯТЬ and green ЗАЧАРОВАТЬ buttons, without a notification badge on the enchant button.")
 REPORT["changes"].append("Item details: shop-only stat row places the icon left of the grouped number and the original stripe directly beneath the number. The enchantment properties panel no longer displays the base damage/defense stat; existing forge effect and recipe handlers remain intact.")
 # Record exact imported sprite identities for the next source-binding pass.
 # Names alone do not prove which sprite is the original stat or scroll arrow.
@@ -213,7 +212,7 @@ REPORT["changes"].append("VS names retain the original Unity left/right position
 for path, required in {
     "src/menu_fidelity.rs": ["if !matches!(s,Screen::Shop|Screen::Inventory|Screen::Forge)", "TopPanel.unlimited_energy", "TopPanel.AddMoney", "TopPanel.max", "format_currency(p.money)"],
     "src/menu.rs": ["p.equipped.remove(&it.kind)"],
-    "src/menu_equipment.rs": ["ЗАЧАРОВАТЬ", "НАДЕТЬ", "СНЯТЬ", "notification(c,enchant,server", "if s.screen!=Screen::Forge{stat_view(c,detail,server,it,p,s.screen==Screen::Shop);}", "rect(10.,32.,83.,13.)", "rect(25.,57.,78.,25.)"],
+    "src/menu_equipment.rs": ["ЗАЧАРОВАТЬ", "НАДЕТЬ", "СНЯТЬ", 'action(c,controls,"ЗАЧАРОВАТЬ",Act::ForgeItem(i),true,server);', "if s.screen!=Screen::Forge{stat_view(c,detail,server,it,p,s.screen==Screen::Shop);}", "rect(10.,32.,83.,13.)", "rect(25.,57.,78.,25.)"],
     "src/prefight.rs": ["Vec3::splat(1.82)", "-0.23344536", "let h=0.42;let w=h/aspect;", "730./2730."],
 }.items():
     text = read(path)
