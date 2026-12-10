@@ -21,7 +21,7 @@ jobs:
         run: |
           python patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-effect" --jobs 2
           python -m pip install 'capstone==5.0.3' 'numpy>=2,<2.3' 'UnityPy==1.25.4'
-      - name: Resolve the effect delegate targets and inspect named stops
+      - name: Find subscribers for the verified stop delegate types
         run: |
           PYTHONPATH=patches python -u - <<'PY'
           import json, os, struct, zipfile
@@ -96,29 +96,67 @@ jobs:
               assert len(candidates) == 1, (name, method_index, candidates)
               return candidates.pop()
 
-          bindings = [
-              ("Effect", 0x33990b4, 0x58, 0x40d6b30),
-              ("StopEffect", 0x339913c, 0x60, 0x40d6af0),
-              ("StopFollowEffect", 0x33991c4, 0x68, 0x40d6b70),
-          ]
-          for label, store, field, slot in bindings:
-              row = n.region(store, label + " delegate store", 4)
-              assert row["assembly"] == [f"{store:#x}: str x21, [x0, #{field:#x}]!"]
-              pointer = word(slot)
-              token = word(pointer)
-              print("RF_EFFECT_METHOD_SLOT", json.dumps([label, hex(slot), hex(pointer), hex(token)]))
-              image, method_name, index = method_from_token(token)
-              module, address = code_module(image, index)
-              print("RF_EFFECT_BOUND_METHOD", json.dumps([label, image, method_name, index, hex(module), hex(address)]))
-              if label == "Effect":
+          default_methods = [0x33ab428, 0x33ab438]
+          for address in default_methods:
+              row = n.region(address, "default delegate", 4)
+              assert row["assembly"] == [f"{address:#x}: ret "]
+          types = {0x40d6860: "StopEffect", 0x40d6858: "StopFollowEffect"}
+          matches = set()
+          for off, va, size, flags in n.segments:
+              if not flags & 1:
                   continue
-              # Keep branch targets past the first return visible.
-              main = n.region(address, label + " delegate target", 0x260)
-              print("RF_EFFECT_BOUND_RUNTIME", json.dumps(main, separators=(",", ":")))
-              targets = dict.fromkeys(int(row["target"], 16) for row in main["calls"])
-              for target in list(targets)[:12]:
-                  if 0x1a75300 <= target <= 0x1a75a00:
+              words = np.frombuffer(n.elf, dtype="<u4", offset=off, count=size//4)
+              for begin in range(0, len(words)-5, 1024*1024):
+                  chunk = words[begin:min(len(words), begin+1024*1024+5)]
+                  indexes = np.flatnonzero((chunk[:-5]&0x9f000000)==0x90000000)
+                  adrp = chunk[indexes]
+                  pc = va+(begin+indexes.astype(np.int64))*4
+                  imm = (((adrp>>5)&0x7ffff)<<2|((adrp>>29)&3)).astype(np.int64)
+                  imm = np.where(imm>=0x100000,imm-0x200000,imm)
+                  page = (pc&~0xfff)+(imm<<12)
+                  for gap in range(1,6):
+                      ldr = chunk[indexes+gap]
+                      keep = ((ldr&0xffc00000)==0xf9400000)&(((ldr>>5)&31)==(adrp&31))
+                      address = page+(((ldr>>10)&0xfff).astype(np.int64)*8)
+                      for i in np.flatnonzero(keep & np.isin(address, list(types))):
+                          matches.add((int(pc[i]), int(address[i])))
+          print("RF_EFFECT_TYPE_REFS", json.dumps([[hex(pc),types[slot]] for pc,slot in sorted(matches)]))
+          resolved = {}
+          dumped = set()
+          for pc, slot in sorted(matches):
+              label = types[slot]
+              region = n.region(pc-0x40, label + " delegate constructor reference", 0xc0)
+              print("RF_EFFECT_TYPE_CONTEXT", json.dumps(region, separators=(",", ":")))
+              # A MethodDef reference loaded near a delegate constructor is
+              # a candidate. The call's input registers still need checking.
+              raw = n.read(pc-0x20, 0x80, True)
+              instructions = list(n.cs.disasm(raw, pc-0x20))
+              pages = {}
+              for ins in instructions:
+                  operands = ins.op_str.split(", ")
+                  if ins.mnemonic == "adrp":
+                      pages[operands[0]] = int(operands[1][1:], 0)
                       continue
-                  region = n.region(target, label + " direct callee", 0x140)
-                  print("RF_EFFECT_BOUND_CALLEE", json.dumps(region, separators=(",", ":")))
+                  if ins.mnemonic != "ldr" or not operands[0].startswith("x") or len(operands) != 3:
+                      continue
+                  base, offset = operands[1][1:], operands[2][1:-1]
+                  if base not in pages or not offset.startswith("0x"):
+                      continue
+                  got = pages[base]+int(offset,16)
+                  try:
+                      token = word(word(got))
+                      if token >> 29 != 3 or token & 1 == 0:
+                          continue
+                      if token not in resolved:
+                          image, name, index = method_from_token(token)
+                          module, address = code_module(image,index)
+                          resolved[token] = (image,name,index,hex(address))
+                      print("RF_EFFECT_SUBSCRIBER_METHOD", json.dumps([label,hex(pc),hex(ins.address),hex(got),*resolved[token]]))
+                      address = int(resolved[token][-1],16)
+                      if address not in default_methods and address not in dumped:
+                          dumped.add(address)
+                          candidate = n.region(address, label + " nearby method reference", 0x150)
+                          print("RF_EFFECT_SUBSCRIBER_BODY", json.dumps(candidate, separators=(",", ":")))
+                  except (AssertionError, ValueError, UnicodeError):
+                      continue
           PY
