@@ -253,6 +253,12 @@ def phys(s):
     i32::try_from(spec.midframes).ok()?!=clock.midframes||a.anim.source_clock().is_none(){return None}
  Some((spec,src.standard_node?))
 }
+/// Use the immediately preceding consumed physical pose for the
+/// original two-seed entry. A capture can be pending after advance();
+/// in that case previous_world is one physical step too old.
+fn regular_entry_previous(state:&MotionState)->Option<crate::transition::Pose>{
+ if state.advanced_since_capture{state.last_world}else{state.previous_world}
+}
 fn regular_for_step(a:&Actor,lib:&Library,old:crate::transition::Pose)->Option<crate::original_regular_transition::Regular>{
  let (spec,anchor)=regular_entry_spec(a,lib)?;
  let age=a.anim.source_clock()?.age();
@@ -264,7 +270,7 @@ fn regular_for_step(a:&Actor,lib:&Library,old:crate::transition::Pose)->Option<c
   if age>1{return None}
  }
  if age>1||a.motion.facing!=a.facing||a.motion.kinematic.is_none(){return None}
- let prev=a.motion.previous_world?;
+ let prev=regular_entry_previous(&a.motion)?;
  crate::original_regular_transition::Regular::prepare(a.clip(),spec,anchor,old,prev)
 }
 pub(crate) fn native_regular_finished(a:&Actor)->bool{
@@ -296,6 +302,32 @@ pub fn attacks(a:&Actor)->&'static [Attack]''')
  s+=r'''
 #[cfg(test)]mod native_regular_live_tests{
  use super::*;
+ #[test]fn regular_entry_history_tracks_consumed_pose_not_capture_cadence(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let previous=[Vec3::new(1.,2.,3.);crate::transition::N];
+  let last=[Vec3::new(4.,5.,6.);crate::transition::N];
+  let current=[Vec3::new(7.,8.,9.);crate::transition::N];
+  a.motion.previous_world=Some(previous);
+  a.motion.last_world=Some(last);
+  a.motion.advanced_since_capture=false;
+  assert_eq!(regular_entry_previous(&a.motion),Some(previous));
+  a.motion.advanced_since_capture=true;
+  let p=regular_entry_previous(&a.motion).unwrap();
+  assert_eq!(p,last);
+  let (seed0,seed1)=crate::original_regular_transition::entry_seeds(&current,&p,2).unwrap();
+  for i in 0..crate::transition::N{
+   assert_eq!(seed0[i],last[i]);
+   assert_eq!(seed1[i],current[i]+(current[i]-last[i]));
+  }
+  // With capture performed, the same immediately preceding pose must
+  // produce identical seeds. Never fabricate missing history.
+  a.motion.previous_world=Some(last);
+  a.motion.last_world=Some(current);
+  a.motion.advanced_since_capture=false;
+  assert_eq!(regular_entry_previous(&a.motion),Some(p));
+  a.motion.previous_world=None;
+  assert!(regular_entry_previous(&a.motion).is_none());
+ }
  #[test]fn real_punch_entry_uses_prepared_frames_not_legacy_blend(){
   use crate::assets::{ClipDb,Library};
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
