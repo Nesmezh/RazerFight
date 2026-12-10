@@ -276,7 +276,18 @@ def import_shop_entries():
             if not any(n.attrib=={"Player":"Parent","Name":name} for n in c.findall("./Conditions/CurrentAnimation")):continue
             if not any(n.attrib=={"Type":"Skeleton","SubType":"SkeletonMissile"} for n in c.findall("./Locks/Item")):continue
             if not any(n.attrib=={"Player":"Me","Event":"AnimationEnd"} for n in c.findall("./Actions/Delete")):continue
-            if any(n.tag!="Delete" for n in c.findall("./Actions/*")):continue
+            # Strike callbacks are dormant in a peaceful preview: there is no
+            # collision event. Do not reject an otherwise exact source child
+            # merely because its combat lifecycle also has strike audio.
+            def peaceful_child_action(n):
+                if n.tag=="Delete":
+                    return n.attrib in ({"Player":"Me","Event":"AnimationEnd"},{"Player":"Me","Event":"Strike"}) and not len(n)
+                if n.tag=="RandomSound":
+                    return n.attrib=={"Event":"Strike"} and len(n)>0 and all(
+                        sound.tag=="Sound" and set(sound.attrib)=={"Name"} and sound.get("Name") and not len(sound)
+                        for sound in n)
+                return False
+            if not all(peaceful_child_action(n) for n in c.findall("./Actions/*")):continue
             choices.append((c.get("Name"),track))
         if len(choices)!=1:continue
         child,track=choices[0]
