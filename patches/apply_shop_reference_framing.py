@@ -251,3 +251,167 @@ edit("src/menu.rs",[
     ('crate::original_dojo::shop_background(&mut cmd,background,&server);','crate::original_dojo::shop_background_fixed(&mut cmd,background,&server);'),
 ])
 print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":780/921,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source node 18 X, grounded idle, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
+
+
+# Keep shop texture handles alive across the dirty MenuRoot rebuild.
+# The scroll retains its original row count, selection and hit areas,
+# but only the first screen and nearby rows request image decoding.
+edit("src/menu_equipment.rs",[
+    (
+        'for &(i,it) in &list{let _chosen=selected==Some(i);',
+        'for (shop_row,&(i,it)) in list.iter().enumerate(){let _chosen=selected==Some(i);'
+    ),
+    (
+        'if let Some(path)=menu::item_icon(it){let mut image=ImageNode::new(server.load(path.clone()));let icon_node=if s.screen==Screen::Shop{shop_reference_icon_node(&path,&mut image)}else{shop_original_icon_node()};let icon=c.spawn((image,icon_node,bevy::ui::FocusPolicy::Pass)).id();attach(c,img_root,icon);if locked{c.entity(icon).insert(crate::original_ui_material::LockedItemGrayscale);}}',
+        'if let Some(path)=menu::item_icon(it){let deferred=s.screen==Screen::Shop&&shop_row>=SHOP_EAGER_ROWS;let mut image=if deferred{ImageNode{color:Color::NONE,..default()}}else{ImageNode::new(server.load(path.clone()))};let icon_node=if s.screen==Screen::Shop{shop_reference_icon_node(&path,&mut image)}else{shop_original_icon_node()};let icon=c.spawn((image,icon_node,bevy::ui::FocusPolicy::Pass)).id();attach(c,img_root,icon);if deferred{c.entity(icon).insert(ShopDeferredIcon{path,row:e,locked});}else if locked{c.entity(icon).insert(crate::original_ui_material::LockedItemGrayscale);}}'
+    ),
+],r'''
+const SHOP_EAGER_ROWS:usize=8;
+const SHOP_WARM_BYTES:u64=32*1024*1024;
+const SHOP_RECENT_BYTES:u64=16*1024*1024;
+const SHOP_LOADS_PER_FRAME:usize=4;
+#[derive(Resource,Default)]
+pub(crate) struct ShopTextureCache{
+ initialized:bool,
+ queue:std::collections::VecDeque<String>,
+ warm:std::collections::BTreeMap<String,Handle<Image>>,
+ recent:std::collections::VecDeque<(String,Handle<Image>,u64)>,
+ recent_bytes:u64,
+}
+fn shop_texture_dimensions()->&'static std::collections::BTreeMap<String,[u32;2]>{
+ static D:std::sync::OnceLock<std::collections::BTreeMap<String,[u32;2]>>=std::sync::OnceLock::new();
+ D.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_icon_dimensions.json")).expect("original item texture dimensions"))
+}
+fn shop_texture_bytes(path:&str)->u64{
+ shop_texture_dimensions().get(path).map(|[w,h]|u64::from(*w)*u64::from(*h)*4).unwrap_or(1024*1024)
+}
+fn shop_common_art(path:&str)->bool{
+ let Some(name)=path.strip_prefix("original_ui/")else{return false;};
+ ["CommonButtons.BtnWhite","CommonButtons.BtnGreen","CommonButtons.BtnDark","CommonButtons.BtnGold","ShopButtons1.","ShopButtons2.","ShopPieces.","CommonScrolls.","TopPanel.","MiscSprites.notification_circle","MiscSprites.star","MiscSprites.wear","MiscSprites.jackdaw_green"].iter().any(|prefix|name.starts_with(*prefix))
+}
+impl ShopTextureCache{
+ pub(crate) fn warm_step(&mut self,server:&AssetServer,content:&Content,p:&Profile){
+  if !self.initialized{
+   self.initialized=true;
+   // Critical button textures first; retain the exact paths used by draw.
+   let mut paths=vec!["original_ui/CommonButtons.BtnWhite.png".to_owned(),"original_ui/CommonButtons.BtnGreen.png".to_owned()];
+   paths.extend(shop_texture_dimensions().keys().filter(|path|shop_common_art(path)).cloned());
+   // First rows of every category, plus the equipped item and its neighbors.
+   // Round-robin categories so a cold entry does not favor weapons only.
+   let mut groups=Vec::new();
+   for kind in ["Weapon","Armor","Helm","Ranged","Magic","Other"]{
+    let items:Vec<_>=content.items.iter().filter(|it|val(&it.attrs,"ShopHide")==0&&(it.kind==kind||(kind=="Other"&&!["Weapon","Armor","Helm","Ranged","Magic"].contains(&it.kind.as_str())))).collect();
+    let mut group:Vec<String>=items.iter().take(SHOP_EAGER_ROWS).filter_map(|it|menu::item_icon(it)).collect();
+    if let Some(pos)=items.iter().position(|it|p.equipped.get(&it.kind)==Some(&it.id)){
+     group.extend(items.iter().skip(pos.saturating_sub(2)).take(5).filter_map(|it|menu::item_icon(it)));
+    }
+    groups.push(group);
+   }
+   for i in 0..SHOP_EAGER_ROWS+5{
+    for group in &groups{if let Some(path)=group.get(i){paths.push(path.clone());}}
+   }
+   let mut seen=std::collections::BTreeSet::new();
+   let mut bytes=0u64;
+   for path in paths{
+    if !shop_texture_dimensions().contains_key(&path)||!seen.insert(path.clone()){continue;}
+    let cost=shop_texture_bytes(&path);
+    if bytes.saturating_add(cost)>SHOP_WARM_BYTES{continue;}
+    bytes+=cost;
+    self.queue.push_back(path);
+   }
+  }
+  for _ in 0..SHOP_LOADS_PER_FRAME{
+   let Some(path)=self.queue.pop_front()else{break;};
+   let handle=server.load(path.clone());
+   self.warm.insert(path,handle);
+  }
+ }
+ fn visible_handle(&mut self,server:&AssetServer,path:&str)->Handle<Image>{
+  if let Some(handle)=self.warm.get(path){return handle.clone();}
+  if let Some(i)=self.recent.iter().position(|(key,_,_)|key==path){
+   let entry=self.recent.remove(i).unwrap();
+   let handle=entry.1.clone();
+   self.recent.push_back(entry);
+   return handle;
+  }
+  let handle=server.load(path.to_owned());
+  let cost=shop_texture_bytes(path);
+  if cost<=SHOP_RECENT_BYTES{
+   while self.recent_bytes.saturating_add(cost)>SHOP_RECENT_BYTES{
+    let Some((_,_,old))=self.recent.pop_front()else{break;};
+    self.recent_bytes=self.recent_bytes.saturating_sub(old);
+   }
+   self.recent_bytes+=cost;
+   self.recent.push_back((path.to_owned(),handle.clone(),cost));
+  }
+  handle
+ }
+}
+#[derive(Component)]
+pub(crate) struct ShopDeferredIcon{path:String,row:Entity,locked:bool}
+fn shop_row_distance(size:Vec2,center:Vec2,clip:bevy::math::Rect)->Option<f32>{
+ if size.x<=0.||size.y<=0.||clip.width()<=0.||clip.height()<=0.{return None;}
+ let half=size*0.5;
+ if center.x+half.x<clip.min.x||center.x-half.x>clip.max.x{return None;}
+ let distance=(clip.min.y-(center.y+half.y)).max(center.y-half.y-clip.max.y).max(0.);
+ (distance<=size.y*2.).then_some(distance)
+}
+pub(crate) fn shop_load_nearby_icons(
+ mut commands:Commands,server:Res<AssetServer>,mut cache:ResMut<ShopTextureCache>,
+ mut icons:Query<(Entity,&ShopDeferredIcon,&mut ImageNode)>,
+ rows:Query<(&ComputedNode,&GlobalTransform,&bevy::ui::CalculatedClip)>,
+){
+ let mut ready=Vec::new();
+ for (entity,pending,_) in &icons{
+  let Ok((node,transform,clip))=rows.get(pending.row)else{continue;};
+  if let Some(distance)=shop_row_distance(node.size(),transform.translation().truncate(),clip.clip){ready.push((distance,entity));}
+ }
+ // Visible rows precede the two-row prefetch margin; bound decoding work.
+ ready.sort_by(|a,b|a.0.total_cmp(&b.0));
+ for (_,entity) in ready.into_iter().take(SHOP_LOADS_PER_FRAME){
+  let Ok((_,pending,mut image))=icons.get_mut(entity)else{continue;};
+  image.image=cache.visible_handle(&server,&pending.path);
+  image.color=Color::WHITE;
+  let mut e=commands.entity(entity);
+  e.remove::<ShopDeferredIcon>();
+  if pending.locked{e.insert(crate::original_ui_material::LockedItemGrayscale);}
+ }
+}
+#[cfg(test)]mod shop_tab_texture_tests{
+ use super::*;
+ #[test]fn shop_prefetch_only_visible_and_nearby_rows(){
+  let clip=bevy::math::Rect::new(0.,0.,100.,200.);
+  let size=Vec2::new(100.,50.);
+  assert_eq!(shop_row_distance(size,Vec2::new(50.,100.),clip),Some(0.));
+  assert_eq!(shop_row_distance(size,Vec2::new(50.,250.),clip),Some(25.));
+  assert_eq!(shop_row_distance(size,Vec2::new(50.,400.),clip),None);
+  assert_eq!(shop_row_distance(Vec2::ZERO,Vec2::ZERO,clip),None);
+ }
+ #[test]fn original_action_textures_are_warmed(){
+  assert!(shop_common_art("original_ui/CommonButtons.BtnWhite.png"));
+  assert!(shop_common_art("original_ui/CommonButtons.BtnGreen.png"));
+  assert!(!shop_common_art("fight/dojo_bg.png"));
+ }
+}
+''')
+edit("src/menu.rs",[
+    (
+        'shop_backgrounds:Query<Entity,With<PersistentShopBackground>>,server:Res<AssetServer>',
+        'shop_backgrounds:Query<Entity,With<PersistentShopBackground>>,mut shop_textures:ResMut<crate::menu_equipment::ShopTextureCache>,server:Res<AssetServer>'
+    ),
+    (
+        'if !s.dirty{return}s.dirty=false;for e in &old{cmd.entity(e).despawn();}',
+        'if matches!(s.screen,Screen::Home|Screen::Shop){shop_textures.warm_step(&server,&c,&p);}\n if !s.dirty{return}s.dirty=false;for e in &old{cmd.entity(e).despawn();}'
+    ),
+    (
+        'Act::SetFilter(i)=>{s.filter=i;s.page=0;s.selected=usize::MAX;s.dirty=true;}',
+        'Act::SetFilter(i)=>{if s.screen!=Screen::Shop||s.filter!=i{s.filter=i;s.page=0;s.selected=usize::MAX;s.dirty=true;}}'
+    ),
+])
+edit("src/lib.rs",[
+    (
+        '.init_resource::<equipment_scroll::Scroll>()',
+        '.init_resource::<equipment_scroll::Scroll>()\n        .init_resource::<menu_equipment::ShopTextureCache>()\n        .add_systems(Update,menu_equipment::shop_load_nearby_icons.after(equipment_scroll::sync).before(menu_preview::render))'
+    ),
+])
+print("RF_SHOP_TAB_TEXTURE_CACHE",json.dumps({"eager_rows":8,"prefetch_rows":2,"loads_per_frame":4,"warm_budget_mib":32,"recent_budget_mib":16,"same_tab_rebuild":False,"original_textures":True,"limitations":"UI row entities remain retained by existing scroll; Android timing and GPU residency not yet measured"}))
