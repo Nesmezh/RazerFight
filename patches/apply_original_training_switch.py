@@ -14760,7 +14760,18 @@ def smooth_stance_physics(s):
  state.double_jump_rebind_flex=double_jump_landing;
  // Use the physical history itself, not the clamped release-velocity
  // helper (it discards the original large inter-frame displacements).
- let turn_previous=if state.advanced_since_capture{state.last_world}else{state.previous_world}.unwrap_or(old);
+ let previous=regular_entry_previous(state);
+ let turn_previous=previous.unwrap_or(old);
+ // Ordinary grounded walk/stance changes use the recovered source
+ // seed kernel when the full Regular controller cannot be prepared.
+ // This is a pose bridge only, never a movement admission timer.
+ let walk_swap=if !turning&&regular.is_none()&&state.kinematic.is_some()&&
+  state.ragdoll.is_none()&&a.reaction.is_none()&&a.hp>0.&&a.status.stun==0&&a.status.slow==0&&
+  state.elevation==0.&&state.vertical_speed==0.&&state.facing==a.facing&&previous.is_some()&&
+  walk_stance_change(state.sampled_action,action){
+  turn_spec.zip(turn_selector).filter(|(spec,_)|!spec.no_interpolation)
+   .and_then(|(spec,selector)|source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector))
+ }else{None};
  if regular.is_some(){state.blend=None;state.turn_handoff=None;state.turn_pair_swap=false;}
  else if double_jump_landing {
   state.turn_handoff=None;state.turn_pair_swap=false;
@@ -14770,6 +14781,11 @@ def smooth_stance_physics(s):
   // Seed the recovered native quadratic kernel from the consumed poses.
   state.blend=None;state.turn_pair_swap=false;
   state.turn_handoff=if turn_spec.is_some_and(|s|s.no_interpolation){None}else{NativeTurnHandoff::new(old,turn_previous,turn_mid)};
+ }
+ else if let Some(swap)=walk_swap{
+  state.blend=None;
+  state.turn_handoff=NativeTurnHandoff::new(old,turn_previous,turn_mid);
+  state.turn_pair_swap=swap;
  }
  else if entering_stance {
   state.turn_handoff=None;state.turn_pair_swap=false;
@@ -14798,7 +14814,7 @@ def smooth_stance_physics(s):
   }
   if state.turn_pair_swap{apply_turn_pair_swap(&mut target);}
   if let Some(turn)=state.turn_handoff.as_mut(){
-   let origin=if turning{stance_origin}else{Vec2::new(state.anchor_x,state.anchor_y)};
+   let origin=if turning||walk_swap.is_some(){stance_origin}else{Vec2::new(state.anchor_x,state.anchor_y)};
    turn.translate((Vec2::new(a.x,state.elevation)-origin).extend(0.));
    let sample=turn.consume(&target);
    if turn.finished(){state.turn_handoff=None;}
@@ -15303,6 +15319,11 @@ pub(crate) fn post_dash_step(a:&Actor)->bool{
  a.motion.sampled_action==Some(a.anim.action)&&a.motion.ragdoll.is_none()
 }
 fn stance_handoff_ticks(_midframes:Option<u32>,_previous:Option<Move>)->u32{0}
+/// Only a real change among the ordinary free locomotion identities.
+fn walk_stance_change(previous:Option<Move>,next:Move)->bool{
+ matches!(next,Move::Idle|Move::Forward|Move::Back)&&
+ previous.is_some_and(|p|p!=next&&matches!(p,Move::Idle|Move::Forward|Move::Back))
+}
 /// Exact SetDirectionIdleStance declarations observed in the original
 /// moves.xml, integration audit 47716834674. Select only the identical
 /// idle clip and uniquely imported descriptor; no guessed weapon alias.
@@ -15389,6 +15410,15 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
 }
 #[cfg(test)]mod stance_handoff_tests{
  use super::*;
+ #[test]fn locomotion_bridge_is_only_for_changed_ordinary_free_moves(){
+  for old in [Move::Idle,Move::Forward,Move::Back,Move::Punch,Move::Roll]{
+   for next in [Move::Idle,Move::Forward,Move::Back,Move::Punch,Move::Roll]{
+    assert_eq!(walk_stance_change(Some(old),next),old!=next&&
+     matches!(old,Move::Idle|Move::Forward|Move::Back)&&matches!(next,Move::Idle|Move::Forward|Move::Back));
+   }
+  }
+  assert!(!walk_stance_change(None,Move::Forward));
+ }
  #[test]fn stance_handoff_is_zero_ticks_for_all_movements(){
   for action in [Move::Forward,Move::Back,Move::Punch,Move::Kick,Move::Jump,Move::Duck,Move::Roll,Move::BackRoll,Move::FrontFlip,Move::BackFlip,Move::DoubleJumpKick,Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards,Move::WallDashForward50,Move::WallDashForward100]{
    for mid in [None,Some(0),Some(6),Some(12)]{assert_eq!(stance_handoff_ticks(mid,Some(action)),0);}
@@ -15895,6 +15925,8 @@ def preflight():
  assert "Blend::new(old,velocity,stance_ticks,false,0.)" in stance
  assert "translate_stance_seed(blend,delta);" in stance
  assert "NativeTurnHandoff::new(old,turn_previous,turn_mid)" in stance
+ assert "walk_stance_change(state.sampled_action,action)" in stance
+ assert "else if let Some(swap)=walk_swap" in stance
  assert "source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)" in stance
  assert "if state.turn_pair_swap{apply_turn_pair_swap(&mut target);}" in stance
  assert "fn stance_handoff_ticks(_midframes:Option<u32>,_previous:Option<Move>)->u32{0}" in stance
