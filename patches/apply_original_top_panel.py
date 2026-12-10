@@ -229,14 +229,9 @@ p.write_text(s,encoding="utf-8")
 p=R/"src/menu_fidelity.rs";s=p.read_text(encoding="utf-8")
 signature="pub fn header(c:&mut Commands,root:Entity,server:&AssetServer,p:&Profile,s:Screen){"
 s=replace(s,signature,signature+"""
- if s==Screen::Forge{return;}
- if matches!(s,Screen::Home|Screen::Shop|Screen::Inventory|Screen::Settings|Screen::Map){
+ if matches!(s,Screen::Home|Screen::Shop|Screen::Inventory|Screen::Forge|Screen::Settings|Screen::Map){
   crate::original_top_panel::draw(c,root,server,p,false);return;
  }""")
-p.write_text(s,encoding="utf-8")
-# Forge uses its own Back action; never mount the shared menu wheel or shade.
-p=R/"src/original_scroll.rs";s=p.read_text(encoding="utf-8")
-s=replace(s,"fn eligible(s:Screen)->bool{!matches!(s,Screen::Fight|","fn eligible(s:Screen)->bool{!matches!(s,Screen::Forge|Screen::Fight|")
 p.write_text(s,encoding="utf-8")
 p=R/"src/lib.rs";s=p.read_text(encoding="utf-8")
 s=replace(s,"mod original_map;","mod original_map;\nmod original_top_panel;")
@@ -248,8 +243,7 @@ report={"source_scene":scene,"catalog_sha256":sha(D/"original_ui_catalog.json"),
  "font_bindings":{k:p["label"] for k,p in parts.items() if p.get("label")},
  "reference_canvas":[2730,1536],"header_widths":widths,"money_widths":money,
  "max_level_reference_layout":max_layout,
- "screens":["Home","Map","Shop","Inventory","Settings"],
- "forge_excluded":True,
+ "screens":["Home","Map","Shop","Inventory","Forge","Settings"],
  "limitations":["Existing recovered Unity group sizing adapter retained; native MenuMoneyPanel runtime layout not yet verified.",
  "Non-max XP value and AddMoney local action retain existing behavior.",
  "Safe-area viewport fitting retained; exact original CanvasScaler and on-device pixel comparison pending."]}
