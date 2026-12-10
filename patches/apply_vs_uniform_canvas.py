@@ -526,6 +526,7 @@ def bind_intro_source():
             c=entries.get(side)
             if not c:continue
             c["native_intro"]=False
+            c["native_no_interp"]=False
             row={"family":family,"side":side,"name":c["name"],"clip":c["clip"],"legacy_first":c["first"],"legacy_mid":c["mid"]}
             matches=index.get((c["name"],side),[])
             # Deduplicate identical declarations from the mod/base trees,
@@ -558,12 +559,13 @@ def bind_intro_source():
             if len(timings)==1 and 1<=c["first"]<=c["end"]<=len(frames) and len(roots)==len(frames):
                 (first,mid),evidence=next(iter(timings.items()))
                 c["mid"]=mid;c["native_intro"]=True
-                row.update({"status":"bound","mid":mid,"interval_60hz":mid+1,"source":evidence})
+                c["native_no_interp"]=all(m["attributes"].get("NoInterpolationFrames")=="1" for m in evidence)
+                row.update({"status":"bound","mid":mid,"interval_60hz":mid+1,"no_interpolation_frames":c["native_no_interp"],"source":evidence})
             else:
                 row.update({"status":"unresolved","matching_declarations":len(matches),"timing_candidates":len(timings)})
             results.append(row)
     p.write_text(json.dumps(db,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
-    report={"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; native Lock and boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches; legacy pose blending and end-stage transitions remain."]}
+    report={"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches. Entry fade removed for exact NoInterpolationFrames=1; legacy exit blend and native pose interpolation still require restoration."]}
     (root/"analysis/fight_intro_source.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print("RF_ENTRY_INTRO_BINDINGS",json.dumps({"bound":report["bound"],"total":report["total"],"unresolved":[[r["family"],r["side"],r["name"],r["clip"]] for r in results if r["status"]!="bound"]},ensure_ascii=False))
     return {"bound":report["bound"],"total":report["total"],"report":"analysis/fight_intro_source.json"}
@@ -582,16 +584,49 @@ def replace_once(s,a,b):
 # not MidFrames. Keep victory and unresolved intro timings untouched.
 cinematic=replace_once(cinematic,
     "end:usize, mid:u32 }",
-    "end:usize, mid:u32, #[serde(default)] native_intro:bool }")
+    "end:usize, mid:u32, #[serde(default)] native_intro:bool, #[serde(default)] native_no_interp:bool }")
 cinematic=replace_once(cinematic,
     "fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*c.mid*2).max(1)}",
     """fn stride(c:&ClipRef)->u32{if c.native_intro{(c.mid+1)*2}else{c.mid*2}}
 fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*stride(c)).max(1)}""")
 cinematic=replace_once(cinematic,"/(2*c.mid) as f32","/stride(c).max(1) as f32")
 cinematic=replace_once(cinematic,"let stride=c.mid*2;let n=length(c);","let stride=stride(c).max(1);let n=length(c);")
+# The original fighters are hidden during ROUND. For an exact source entry
+# with NoInterpolationFrames=1, do not fade from the unrelated idle pose.
+# Keep the existing exit blend until the original handoff is recovered.
+cinematic=replace_once(cinematic,
+    "let mix=if enter{crate::transition::weight(age/BLEND as f32)*crate::transition::weight((length(c) as f32+BLEND as f32-age)/BLEND as f32)}else{crate::transition::weight(age/BLEND as f32)};",
+    "let mix=stage_mix(c,age,enter);")
+cinematic=replace_once(cinematic,"fn pose(c:&ClipRef,age:f32,base:&Frame,enter:bool)->(Frame,f32){", """fn stage_mix(c:&ClipRef,age:f32,enter:bool)->f32{
+ let start=if enter&&c.native_intro&&c.native_no_interp{1.}else{crate::transition::weight(age/BLEND as f32)};
+ if enter{start*crate::transition::weight((length(c) as f32+BLEND as f32-age)/BLEND as f32)}else{start}
+}
+fn pose(c:&ClipRef,age:f32,base:&Frame,enter:bool)->(Frame,f32){""")
+cinematic=replace_once(cinematic,
+    "fn intro(a:&Actor,i:usize)->Option<&'static ClipRef>{clip(a,if i==0{\"left\"}else{\"right\"})}",
+    """fn intro(a:&Actor,i:usize)->Option<&'static ClipRef>{clip(a,if i==0{"left"}else{"right"})}
+fn select_intro(f:&Fight,i:usize)->Option<&'static ClipRef>{
+ let c=intro(&f.actors[i],i)?;
+ if !c.native_intro{return Some(c)}
+ let side=if i==0{"StanceLeft"}else{"StanceRight"};
+ let result=crate::core::source_intro_registration(&f.actors[i],&f.actors[1-i],&c.name,&c.clip,side);
+ // Preserve the existing family mapping when native stage context is
+ // incomplete; reject only a definitively excluded exact declaration.
+ if result==Some(false){None}else{Some(c)}
+}
+fn selected_intro(f:&Fight,i:usize)->Option<&'static ClipRef>{
+ f.cinematic.intro_selection.map_or_else(||intro(&f.actors[i],i),|selected|selected[i])
+}""")
+cinematic=replace_once(cinematic,
+    "let end=f.actors.iter().enumerate().filter_map(|(i,a)|intro(a,i).map(length)).max().map_or(0,|t|t+BLEND);",
+    """if f.cinematic.intro_selection.is_none(){
+  f.cinematic.intro_selection=Some([select_intro(f,0),select_intro(f,1)]);
+ }
+ let end=(0..2).filter_map(|i|selected_intro(f,i).map(length)).max().map_or(0,|t|t+BLEND);""")
+cinematic=replace_once(cinematic,"if let Some(c)=intro(&f.actors[i],i){stage_audio","if let Some(c)=selected_intro(f,i){stage_audio")
 cinematic=replace_once(cinematic,
     "pub intro_age:Option<u32>,pub victory:",
-    "pub intro_age:Option<u32>,pub round_age:u32,pub round_done:bool,pub fight_banner_age:Option<u32>,pub victory:")
+    "pub intro_age:Option<u32>,intro_selection:Option<[Option<&'static ClipRef>;2]>,pub round_age:u32,pub round_done:bool,pub fight_banner_age:Option<u32>,pub victory:")
 cinematic=replace_once(cinematic,
     " let Some(age)=f.cinematic.intro_age else{return false};",
     """ let Some(age)=f.cinematic.intro_age else{return false};
@@ -615,7 +650,7 @@ cinematic=replace_once(cinematic,
  }""")
 cinematic=replace_once(cinematic,
     " if let Some(age)=f.cinematic.intro_age{if let Some(c)=intro(a,i)",
-    " if let Some(age)=f.cinematic.intro_age.filter(|_|!round_visible(f)&&f.cinematic.fight_banner_age.is_none()){if let Some(c)=intro(a,i)")
+    " if let Some(age)=f.cinematic.intro_age.filter(|_|!round_visible(f)&&f.cinematic.fight_banner_age.is_none()){if let Some(c)=selected_intro(f,i)")
 # Exercise the exact live gate without requiring animation assets.
 cinematic+="""
 /// ROUND begins immediately after VS, including rounds without a VS screen.
@@ -684,10 +719,14 @@ mod fight_entry_gate_tests{
  }
  #[test]fn source_intro_clock_uses_native_interval_without_changing_victory(){
   for mid in [0,1,2,3,6]{
-   let mut c=ClipRef{name:"test".into(),clip:"test".into(),first:2,end:5,mid,native_intro:true};
+   let mut c=ClipRef{name:"test".into(),clip:"test".into(),first:2,end:5,mid,native_intro:true,native_no_interp:true};
    assert_eq!(stride(&c)/2,mid+1);
    assert_eq!(length(&c),4*(mid+1)*2);
+   assert_eq!(stage_mix(&c,0.,true),1.);
+   assert_eq!(stage_mix(&c,(length(&c)+BLEND) as f32,true),0.);
+   assert_eq!(stage_mix(&c,0.,false),0.);
    c.native_intro=false;
+   assert_eq!(stage_mix(&c,0.,true),0.);
    assert_eq!(stride(&c),mid*2);
   }
  }
