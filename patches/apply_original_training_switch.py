@@ -4366,6 +4366,18 @@ pub(crate) struct Regular{
   let c=extra.frames.get(buffer.next)?;
   Some(std::array::from_fn(|i|w.vector(a[i],b[i],c[i])))
  }
+ #[cfg(test)]
+ pub(crate) fn assert_itu_chain_seeds(&self,current:Pose,previous:Pose,c:[Vec3;8],p:[Vec3;8],mid:u32){
+  let (a,b)=entry_seeds(&current,&previous,mid).expect("body seed");
+  let (x,y)=entry_seeds(&c,&p,mid).expect("extended seed");
+  assert_eq!(self.sample(0).unwrap().0,current);
+  assert_eq!(self.sample_itu(0),Some(c));
+  assert_eq!(self.frames[0],a);
+  assert_eq!(self.frames[1],b);
+  let extra=self.itu.as_ref().expect("extended Regular entry");
+  assert_eq!(extra.frames[0],x);
+  assert_eq!(extra.frames[1],y);
+ }
  pub(crate) fn with_clock(mut self,clock:crate::combat_timing::Clock)->Option<Self>{''')
  return s+r'''
 #[cfg(test)]mod itu_native_entry_tests{
@@ -4548,6 +4560,21 @@ fn itu_entry_history(a:&Actor,current:&crate::transition::Pose,previous:&crate::
  let p=if m.advanced_since_capture{m.itu_last}else{m.itu_previous};
  let previous=match p{Some(nodes)=>nodes,None=>itu_macro_nodes(previous)?};
  Some((c,previous))
+}
+#[cfg(test)]
+pub(crate) fn assert_itu_selected_chain_history(old:&Actor,next:&Actor,lib:&Library){
+ // The real selector admitted the next XML row; test the same prepared
+ // controller the next physics tick will consume, not a synthetic clip.
+ let current=current_world(old,lib);
+ let previous=regular_entry_previous(&old.motion).expect("old consumed body history");
+ let (c,p)=itu_entry_history(old,&current,&previous,
+  if old.motion.advanced_since_capture{current_itu_nodes(old,lib,&current)}else{None})
+  .expect("old consumed Itu history");
+ assert_eq!(current_world(next,lib),current);
+ assert_eq!(regular_entry_previous(&next.motion),Some(previous));
+ let (spec,_)=regular_entry_spec(next,lib).expect("selected Itu source spec");
+ let r=regular_for_step(next,lib,current).expect("selected Itu Regular must prepare");
+ r.assert_itu_chain_seeds(current,previous,c,p,spec.midframes);
 }
 #[cfg(test)]mod itu_native_capture_tests{
  use super::*;
@@ -7582,14 +7609,13 @@ fn source_armed_entry_for_order(a:&Actor,desired:Move,lib:&Library,b:Option<&Act
 /// Called only after a fresh physical press selected this exact move.
 /// Reset the Animator and native entry together, not the current pose.
 pub(crate) fn source_start_armed_entry(a:&mut Actor,desired:Move,entry:Option<crate::combat_timing::Window>){
- if desired==a.anim.action{
-  if entry.is_none(){return}
-  a.anim.set(Move::Idle);
- }
- a.anim.set(desired);
- // The old pose is still available for the native transition, but
- // its Regular cursor and pending events no longer own the new action.
+ if desired==a.anim.action&&entry.is_none(){return}
+ // Retire while the old logical identity still owns the consumed pose.
+ // In particular, preserve the uncaptured Itu weapon/sheath sample
+ // before changing its source clock. No temporary Idle identity is
+ // needed, even for an admitted same-attack restart.
  physics::invalidate_weapon_restart(a);
+ a.anim=Animator{action:desired,tick:0,connected:false,hit_mask:0,clock:None};
  if let Some(w)=entry{a.anim.begin_source(w);}
 }
 /// Direct admission of an already selected equipped declaration, without
@@ -11846,6 +11872,9 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
           }
           assert_eq!(probe.anim.action,selected,"armed chain {weapon} {seed:?} -> {selected:?}");
           assert_eq!(physics::source_move(&probe),Some(name.as_str()));
+          if weapon=="WPN_ITU_IPRAXHIM_MADE"&&entry.is_some(){
+           physics::assert_itu_selected_chain_history(&actor,&probe,&lib);
+          }
           if let Some(w)=entry{
            let expected=w.first;
            assert_eq!(crate::combat_timing::window(&probe,&lib).unwrap().first,expected,"shifted weapon clock handoff");
