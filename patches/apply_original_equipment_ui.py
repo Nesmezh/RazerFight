@@ -4355,7 +4355,20 @@ fn shop_effect_interval(e:&ShopEffect,fps:f32)->(f32,f32){
  (begin,natural.min(stop))
 }
 fn shop_effect_end(spec:&ShopEntrySpec,clip:&Clip,duration:f32,fit:Option<&Transform>)->f32{
- spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max)
+ let mut end=spec.effects.iter().map(|e|shop_effect_interval(e,clip.fps).1).filter(|v|v.is_finite()).fold(duration,f32::max);
+ // A detached one-shot can outlive its child and the parent animation.
+ for child in &spec.children{
+  if child.visuals.is_empty(){continue;}
+  let child_fps=shop_child_fps(child,clip.fps);
+  let visible=fit.map_or(child.points.len(),|fit|shop_child_visible_frames(child,fit));
+  let birth=child.birth as f32/clip.fps;
+  for visual in child.visuals.iter().filter(|v|!v.follow&&!v.looped){
+   if let Some((_,tail))=shop_child_visual_interval(visual,visible,child_fps){
+    end=end.max(birth+tail);
+   }
+  }
+ }
+ end
 }
 fn shop_effect_anchor(clip:&Clip,window:FrameWindow,birth:i32)->Frame{
  if birth<0{
