@@ -404,10 +404,16 @@ def replace_once(s,a,b):
     return s.replace(a,b,1)
 cinematic=replace_once(cinematic,
     "pub intro_age:Option<u32>,pub victory:",
-    "pub intro_age:Option<u32>,pub fight_banner_age:Option<u32>,pub victory:")
+    "pub intro_age:Option<u32>,pub round_age:u32,pub round_done:bool,pub fight_banner_age:Option<u32>,pub victory:")
 cinematic=replace_once(cinematic,
     " let Some(age)=f.cinematic.intro_age else{return false};",
     """ let Some(age)=f.cinematic.intro_age else{return false};
+ if f.start_banner&&!f.cinematic.round_done{
+  if f.cinematic.round_age+1<crate::prefight::ROUND_TICKS{
+   f.cinematic.round_age+=1;return true;
+  }
+  f.cinematic.round_done=true;
+ }
  if let Some(banner_age)=f.cinematic.fight_banner_age{
   if banner_age+1<crate::prefight::FIGHT_TICKS{
    f.cinematic.fight_banner_age=Some(banner_age+1);return true;
@@ -422,8 +428,15 @@ cinematic=replace_once(cinematic,
  }""")
 cinematic=replace_once(cinematic,
     " if let Some(age)=f.cinematic.intro_age{if let Some(c)=intro(a,i)",
-    " if let Some(age)=f.cinematic.intro_age.filter(|_|f.cinematic.fight_banner_age.is_none()){if let Some(c)=intro(a,i)")
+    " if let Some(age)=f.cinematic.intro_age.filter(|_|!round_visible(f)&&f.cinematic.fight_banner_age.is_none()){if let Some(c)=intro(a,i)")
 # Exercise the exact live gate without requiring animation assets.
+cinematic+="""
+/// ROUND begins immediately after VS, including rounds without a VS screen.
+/// Existing input guards remain active because intro_age is not consumed.
+pub(crate) fn round_visible(f:&Fight)->bool{
+ f.ready&&f.vs_left==0&&f.start_banner&&f.cinematic.intro_age.is_some()&&!f.cinematic.round_done&&!f.ended
+}
+""";
 cinematic+="""
 #[cfg(test)]
 mod fight_entry_gate_tests{
@@ -432,6 +445,7 @@ mod fight_entry_gate_tests{
   let mut f=Fight::default();
   f.start_banner=true;
   f.cinematic.intro_age=Some(u32::MAX);
+  f.cinematic.round_done=true;
   let remaining=f.remaining;
   assert!(intro_step(&mut f));
   assert_eq!(f.cinematic.fight_banner_age,Some(0));
@@ -446,6 +460,21 @@ mod fight_entry_gate_tests{
   assert!(!f.start_banner);
   assert_eq!(f.remaining,remaining);
   assert_eq!(f.ticks,0);
+ }
+ #[test]fn round_precedes_intro_and_fight(){
+  let mut f=Fight::default();
+  f.ready=true;f.start_banner=true;f.cinematic.intro_age=Some(u32::MAX);
+  f.vs_left=1;assert!(!round_visible(&f));f.vs_left=0;
+  let remaining=f.remaining;
+  for age in 1..crate::prefight::ROUND_TICKS{
+   assert!(round_visible(&f));assert!(intro_step(&mut f));
+   assert_eq!(f.cinematic.round_age,age);
+   assert!(f.cinematic.fight_banner_age.is_none());
+   assert_eq!(f.cinematic.intro_age,Some(u32::MAX));
+  }
+  assert!(intro_step(&mut f));assert!(!round_visible(&f));
+  assert_eq!(f.cinematic.fight_banner_age,Some(0));
+  assert_eq!(f.remaining,remaining);assert_eq!(f.ticks,0);
  }
  #[test]fn no_banner_for_training_without_intro(){
   let mut f=Fight::default();
@@ -463,7 +492,7 @@ report.setdefault("changes", []).append("VS stripe rectangles and parent scale c
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
-report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":False,"limitations":["ROUND sprite, number, darkening and fighter visibility still require source binding; FIGHT banner geometry remains previous layout."]}
+report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"limitations":["ROUND sprite, number, darkening and fighter visibility still require source binding; FIGHT banner geometry remains previous layout."]}
 report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
     report["limitations"].append("Stripped Image type trees: initial alpha and/or horizontal fill origin still use the explicitly reported compatibility values.")
