@@ -2831,7 +2831,7 @@ def recover_shop_partial_geometry():
     skeleton=ET.parse(directory/"mdl_skeleton.xml").getroot()
     base_nodes=list(skeleton.find("Nodes"))
     assert len(base_nodes)==67
-    overrides={};audit={}
+    overrides={};audit={};native_triangle_plans={}
     def vertex(g,i):
         return tuple(sorted((int(j),round(float(w),9)) for j,w in g["vertices"][i] if w!=0))
     def signatures(g):
@@ -2846,7 +2846,7 @@ def recover_shop_partial_geometry():
         return not (a-x or b-y) and all(z.get(k)==v for k,v in c.items())
     # Resolve original named LCC vertices independently of the importer's
     # ordering/filtering. No inferred coordinates or renumbered source names.
-    def direct_triangles(root,base,old,row):
+    def direct_triangles(root,base,old,row,allow_null=False):
         names=[n.tag for n in base]
         nodes=list(root.find("Nodes"))
         by_name={n.tag:n for n in nodes}
@@ -2878,7 +2878,7 @@ def recover_shop_partial_geometry():
             finally:visiting.remove(name)
         g=copy.deepcopy(old)
         g["vertices"]=[];g["triangles"]=[];g["capsules"]=[];g["edges"]={}
-        indices={};missing=[]
+        indices={};missing=[];triangle_rows=[];null_figures=[];other_errors=[]
         def index(name):
             resolve(name)
             if name not in indices:
@@ -2887,12 +2887,22 @@ def recover_shop_partial_geometry():
             return indices[name]
         for f in root.find("Figures"):
             if f.get("Type")!="Triangle":raise ValueError("unexpected figure: "+f.tag)
+            # Native 0x31fced8: ordered lookup, null returns at 0x31fd0e8.
+            # Missing attributes and invalid macro definitions are not null lookups.
+            slots=[None,None,None]
             try:
-                refs=[f.attrib["Node"+str(i)] for i in (1,2,3)]
-                for name in refs:resolve(name)
+                for i in range(3):
+                    name=f.attrib["Node"+str(i+1)]
+                    if allow_null and name not in memo and name not in by_name:
+                        null_figures.append([f.tag,i+1,name])
+                        missing.append([f.tag,"missing source node: "+name])
+                        break
+                    slots[i]=index(name)
+                triangle_rows.append(slots)
+                if None not in slots:g["triangles"].append(slots)
             except (ValueError,KeyError) as e:
-                missing.append([f.tag,str(e)]);continue
-            g["triangles"].append([index(n) for n in refs])
+                missing.append([f.tag,str(e)])
+                other_errors.append([f.tag,str(e)])
         for e in root.find("Edges"):
             try:
                 if e.get("Type")!="Edge" or e.tag in g["edges"]:
@@ -2900,217 +2910,20 @@ def recover_shop_partial_geometry():
                 g["edges"][e.tag]=[index(e.attrib["Node1"]),index(e.attrib["Node2"])]
             except (ValueError,KeyError) as err:
                 missing.append([e.tag,str(err)])
+                other_errors.append([e.tag,str(err)])
         row["direct_figures"]=len(g["triangles"])
         row["direct_edges"]=list(g["edges"])
         row["direct_missing"]=missing
         row["source_node_names"]=list(by_name)
+        if allow_null and not other_errors and null_figures:
+            row["native_null_figures"]=null_figures
+            row["native_triangle_rows"]=triangle_rows
+            g["total"]=len(g["triangles"])
+            return g
         if missing:return None
         g["total"]=len(root.find("Figures"))
         return g
-    def recover_knuckle_alias(root,base,old,row,target,source_path):
-        # The source model is missing both copies of six macro vertices.
-        # Another authored model may carry the same mesh under different
-        # names. Match its full ordered triangle graph and every surviving
-        # original node attribute before accepting any additional vertices.
-        original_nodes={n.tag:n for n in root.find("Nodes")}
-        base_names={n.tag for n in base}
-        figures=list(root.find("Figures"))
-        if len(figures)!=target or len(root.find("Edges")):return None
-        keys=("Node1","Node2","Node3")
-        required={f.attrib[k] for f in figures for k in keys}
-        missing=required-set(original_nodes)-base_names
-        if not missing:return None
-        found=[]
-        def original_alias_payloads():
-            # Include models outside the packaged equipment directory and
-            # original TextAssets omitted from that extracted inventory.
-            extracted=set()
-            for path in sorted((R/"source_data").rglob("*.xml")):
-                if path==source_path:continue
-                try:raw=path.read_bytes()
-                except OSError:continue
-                if b"<Nodes" not in raw or b"<Figures" not in raw:continue
-                if path.parent==directory:extracted.add(path.stem.casefold())
-                yield str(path.relative_to(R)),raw
-            if not apk.is_file():return
-            from probe import unpack
-            from serial import objects
-            from import_apk import text
-            from decode_models import from_apk as model_params, decode as decode_model
-            catalog=load("analysis/bundle_catalog.json")
-            counts=Counter(Path(o["name"]).stem.casefold() for bundle in catalog
-                           for o in bundle.get("text_assets",[]) if Path(o["name"]).stem.casefold().startswith("mdl_"))
-            def eligible(name):
-                stem=Path(name).stem.casefold()
-                return stem.startswith("mdl_") and (stem not in extracted or counts[stem]>1)
-            with zipfile.ZipFile(apk) as z:
-                try:params=model_params(z)
-                except (ValueError,LookupError,AssertionError,IndexError):params=None
-                entries=set(z.namelist())
-                seen=set()
-                for bundle in catalog:
-                    if bundle["name"] not in entries or not any(eligible(o["name"]) for o in bundle.get("text_assets",[])):continue
-                    try:
-                        data=z.read(bundle["name"])
-                        for cab,raw in (unpack(data) if data.startswith(b"UnityFS\\0") else [(b"",data)]):
-                            if len(raw)<48 or int.from_bytes(raw[8:12],"big")!=22:continue
-                            for pid,cl,obj in objects(raw):
-                                if cl!=49:continue
-                                name,payload=text(obj)
-                                if not eligible(name):continue
-                                digest=sha(payload)
-                                if digest in seen:continue
-                                seen.add(digest)
-                                try:
-                                    if b"<Nodes" in payload and b"<Figures" in payload:decoded=payload
-                                    elif params is not None:decoded=decode_model(payload,params)
-                                    else:continue
-                                    yield bundle["name"]+":"+name,decoded
-                                except (ET.ParseError,ValueError,LookupError,TypeError,AttributeError,AssertionError):continue
-                    except (OSError,ValueError,LookupError,TypeError,AttributeError,AssertionError,RuntimeError):continue
-        for origin,raw in original_alias_payloads():
-            try:
-                candidate=ET.fromstring(raw)
-                cn=candidate.find("Nodes");cf=candidate.find("Figures");ce=candidate.find("Edges")
-                if cn is None or cf is None or ce is None or len(cf)!=target or len(ce):continue
-                other={n.tag:n for n in cn}
-                if len(other)!=len(cn) or len(other)!=len(original_nodes)+len(missing):continue
-                mapping={n:n for n in base_names};inverse=dict(mapping)
-                valid=True
-                for a,b in zip(figures,cf):
-                    if {k:v for k,v in a.attrib.items() if k not in keys}!={k:v for k,v in b.attrib.items() if k not in keys}:
-                        valid=False;break
-                    for k in keys:
-                        x,y=a.attrib[k],b.attrib[k]
-                        if (x in mapping and mapping[x]!=y) or (y in inverse and inverse[y]!=x):
-                            valid=False;break
-                        mapping[x]=y;inverse[y]=x
-                    if not valid:break
-                if not valid or set(other)!={mapping.get(n) for n in set(original_nodes)|missing}:continue
-                def translated(node):
-                    attrs=dict(node.attrib)
-                    for k,v in list(attrs.items()):
-                        if k.startswith("ChildNode"):
-                            attrs[k]=inverse[v]
-                    return attrs
-                if any(translated(other[mapping[name]])!=n.attrib for name,n in original_nodes.items()):continue
-                additions={}
-                for name in sorted(missing):
-                    attrs=translated(other[mapping[name]])
-                    if attrs.get("Type")!="MacroNode":break
-                    additions[name]=attrs
-                if set(additions)!=missing:continue
-                reconstructed=copy.deepcopy(root)
-                for name,attrs in additions.items():
-                    reconstructed.find("Nodes").append(ET.Element(name,attrs))
-                extra={}
-                g=direct_triangles(reconstructed,base,old,extra)
-                if g is None or not compatible(g,old,target):continue
-                found.append((origin,sha(raw),additions,g))
-            except (OSError,ET.ParseError,UnicodeError,LookupError,ValueError,TypeError,AttributeError):
-                # Some unrelated source assets have obfuscated XML declarations.
-                # Reject only the unreadable candidate, not the whole overlay.
-                continue
-        if not found:return None
-        if any(entry[2]!=found[0][2] for entry in found):
-            row["alias_conflict"]=[entry[0] for entry in found]
-            return None
-        row["method"]="source alias with exact topology and surviving node attributes"
-        row["alias_sources"]=[{"source":entry[0],"sha256":entry[1]} for entry in found]
-        return found[0][3]
-    def recover_knuckle_apk(root,base,old,row,target):
-        # Only accept a separately authored copy with the exact same triangle
-        # and edge definitions. Never derive absent nodes from nearby vertices.
-        if not apk.is_file():return None
-        candidates=[];model_parameters=None
-        # Audit all original knuckle TextAssets, including the New Year
-        # model absent from the packaged equipment XML inventory.
-        def is_knuckle_model(name):
-            stem=Path(name).stem.casefold()
-            return stem.startswith("mdl_") and "knuck" in stem
-        with zipfile.ZipFile(apk) as z:
-            # The packaged Preview39 importer already implements the exact
-            # original model envelope with a verified ciphertext round trip.
-            # Do not log cryptographic parameters or reinterpret other assets.
-            try:
-                from decode_models import from_apk as model_params, decode as decode_model
-                model_parameters=model_params(z)
-            except (ImportError,ValueError,KeyError,IndexError,AssertionError) as e:
-                row["model_decoder_error"]=str(e)
-            for name in z.namelist():
-                if is_knuckle_model(name) and Path(name).suffix.casefold()==".xml":
-                    candidates.append((name,z.read(name)))
-            from probe import unpack
-            from serial import objects
-            from import_apk import text
-            for bundle in load("analysis/bundle_catalog.json"):
-                matches=[o for o in bundle.get("text_assets",[]) if is_knuckle_model(o["name"])]
-                if not matches or bundle["name"] not in z.namelist():continue
-                try:
-                    data=z.read(bundle["name"])
-                    for cab,raw in (unpack(data) if data.startswith(b"UnityFS\0") else [(b"",data)]):
-                        if len(raw)<48 or int.from_bytes(raw[8:12],"big")!=22:continue
-                        for pid,cl,obj in objects(raw):
-                            if cl!=49:continue
-                            name,b=text(obj)
-                            if is_knuckle_model(name) and any(
-                                Path(o["name"]).stem.casefold()==Path(name).stem.casefold()
-                                and len(b)==o["bytes"] and b[:12].hex()==o["magic"] for o in matches):
-                                candidates.append((bundle["name"]+":"+name,b))
-                except (ValueError,TypeError,KeyError,IndexError,AssertionError,RuntimeError) as e:
-                    row.setdefault("apk_errors",[]).append([bundle["name"],str(e)])
-        def sig(r,section):
-            return [(n.tag,sorted(n.attrib.items())) for n in r.find(section)]
-        original_nodes={n.tag:n.attrib for n in root.find("Nodes")}
-        row["apk_candidates"]=[]
-        missing_names={msg.split(": ",1)[1] for _,msg in row.get("direct_missing",[])
-                       if msg.startswith("missing source node: ")}
-        # Original named nodes may be accepted only as part of a complete
-        # source model with identical existing nodes, triangles and edges.
-        for origin,b in sorted(candidates,key=lambda x:(Path(x[0].split(":")[-1]).stem.casefold()!="mdl_weapon_knuckles",x[0])):
-            entry={"source":origin,"sha256":sha(b),"bytes":len(b),"prefix_hex":b[:96].hex()}
-            row["apk_candidates"].append(entry)
-            try:
-                try:
-                    candidate=ET.fromstring(b)
-                    entry["encoding"]="xml"
-                    decoded=b
-                except ET.ParseError:
-                    if model_parameters is None:raise
-                    decoded=decode_model(b,model_parameters)
-                    candidate=ET.fromstring(decoded)
-                    entry["encoding"]="original model envelope, round-trip verified"
-                entry["decoded_sha256"]=sha(decoded)
-                entry["matches_packaged_xml"]=entry["decoded_sha256"]==row["sha256"]
-                nodes={n.tag:n.attrib for n in candidate.find("Nodes")}
-                entry["nodes"]=len(nodes)
-                entry["original_nodes_present"]=sum(nodes.get(k)==v for k,v in original_nodes.items())
-                entry["missing_original_nodes_found"]=sorted(missing_names&set(nodes))
-                required={f.get("Node"+str(i)) for f in candidate.find("Figures") for i in range(1,4)}
-                entry["undefined_figure_nodes"]=sorted(required-set(nodes)-{n.tag for n in base}-{None})
-                if any(nodes.get(k)!=v for k,v in original_nodes.items()) or any(sig(candidate,k)!=sig(root,k) for k in ("Figures","Edges")):
-                    entry["reason"]="existing original definitions differ";continue
-                extra={}
-                g=direct_triangles(candidate,base,old,extra)
-                entry["direct_figures"]=extra.get("direct_figures")
-                if g is not None and compatible(g,old,target):
-                    row["method"]="complete exact APK model";row["recovered_source"]=entry
-                    return g
-                entry["reason"]="candidate not complete"
-            except (ET.ParseError,ValueError,TypeError,KeyError,AttributeError,IndexError) as e:
-                entry["reason"]=str(e)
-                if isinstance(e,ET.ParseError):
-                    line,column=e.position
-                    entry["parse_position"]=[line,column]
-                    raw_lines=b.splitlines()
-                    if 0<line<=len(raw_lines):
-                        entry["parse_context_hex"]=raw_lines[line-1][max(0,column-32):column+48].hex()
-                    # Record original missing names present in the raw payload
-                    # without treating an unparseable candidate as geometry.
-                    missing_names={msg.split(": ",1)[1] for _,msg in row.get("direct_missing",[])
-                                   if msg.startswith("missing source node: ")}
-                    entry["missing_name_occurrences"]={n:b.count(n.encode("utf-8")) for n in sorted(missing_names)}
-        return None
+    # Retired cross-model searches; use the exact bound XML only.
     mine_asset={}
     sys.path.insert(0,str(R/"tools"))
     try:
@@ -3120,8 +2933,6 @@ def recover_shop_partial_geometry():
             model=item.get("model")
             row={"item":item,"model":model,"recovered":False}
             audit[key]=row
-            candidates=sorted(p.name for p in directory.glob("*.xml") if ("knuck" if key=="WEAPON_KNUCKLES" else "mine") in p.stem.lower())
-            row["source_candidates"]=candidates
             if not model or not (directory/(model+".xml")).is_file():
                 row["reason"]="no exact bound model XML in equipment source; separate rig requires verification"
                 continue
@@ -3189,101 +3000,39 @@ def recover_shop_partial_geometry():
                 if not isinstance(baseline,dict) or signatures(baseline)!=signatures(old):
                     row["reason"]="converter does not reproduce packaged source geometry"
                     continue
-                direct=direct_triangles(root,base_nodes,old,row)
+                direct=direct_triangles(root,base_nodes,old,row,allow_null=True)
                 if direct is not None and compatible(direct,old,target):
                     overrides[key]=direct;row["recovered"]=True;row["figures"]=target
                     row["method"]="original named LCC graph";continue
-                apk_geometry=recover_knuckle_apk(root,base_nodes,old,row,target)
-                if apk_geometry is not None:
-                    overrides[key]=apk_geometry;row["recovered"]=True;row["figures"]=target;continue
-                alias_geometry=recover_knuckle_alias(root,base_nodes,old,row,target,p)
-                if alias_geometry is not None:
-                    overrides[key]=alias_geometry;row["recovered"]=True;row["figures"]=target;continue
-                # The exact APK TextAsset is incomplete. Search the already
-                # extracted original model XMLs for the missing definitions by
-                # exact node name, without importing unrelated variant meshes.
-                # A cross-file match is evidence only unless its provenance
-                # and model ownership are established.
-                missing_names={msg.split(": ",1)[1] for _,msg in row.get("direct_missing",[])
-                               if msg.startswith("missing source node: ")}
-                references={f.get("Node"+str(i)) for f in root.find("Figures") for i in (1,2,3)}
-                missing_names.update(references-{n.tag for n in nodes}-{n.tag for n in base_nodes}-{None})
-                matches=[]
-                tokens=[name.encode("utf-8") for name in sorted(missing_names)]
-                for source in sorted(directory.glob("*.xml")):
-                    if source==p:continue
-                    data=source.read_bytes()
-                    if not any(token in data for token in tokens):continue
-                    try:
-                        other=ET.fromstring(data)
-                    except ET.ParseError:continue
-                    definitions=[{"name":n.tag,"attrs":n.attrib}
-                                 for n in other.findall("./Nodes/*") if n.tag in missing_names]
-                    if definitions:
-                        matches.append({"source":source.name,"sha256":sha(data),"definitions":definitions})
-                row["missing_named_nodes"]=sorted(missing_names)
-                row["exact_cross_model_definitions"]=matches
-                print("RF_KNUCKLES_MISSING_NODES",json.dumps({
-                    "missing_names":sorted(missing_names),"matches":matches},ensure_ascii=True))
-                macros={n.tag:n for n in nodes if n.get("Type")=="MacroNode"}
-                if len(macros)!=sum(n.get("Type")=="MacroNode" for n in nodes):continue
-                pending=list(macros);ordered=[]
-                while pending:
-                    ready=[name for name in pending if not any(v in pending for k,v in macros[name].attrib.items() if k.startswith("ChildNode"))]
-                    if not ready:break
-                    ordered.extend(ready);pending=[n for n in pending if n not in ready]
-                row["macro_dependency_cycle"]=pending
-                if pending or not ordered:
-                    row["reason"]="no acyclic source macro ordering available";continue
-                order_iter=iter(ordered)
-                layouts=[
-                    [macros[next(order_iter)] if n.get("Type")=="MacroNode" else n for n in nodes],
-                    [n for n in nodes if n.get("Type")=="Node"]+[macros[n] for n in ordered]+[n for n in nodes if n.get("Type") not in ("Node","MacroNode")],
-                ]
-                row["attempts"]=[]
-                for layout in layouts:
-                    candidate=copy.deepcopy(root);c=candidate.find("Nodes")
-                    for n in list(c):c.remove(n)
-                    for n in layout:c.append(copy.deepcopy(n))
-                    g=convert(ET.tostring(candidate,encoding="utf-8"),copy.deepcopy(skeleton))
-                    count=len(g["triangles"])+len(g["capsules"]) if isinstance(g,dict) else 0
-                    row["attempts"].append(count)
-                    if compatible(g,old,target):
-                        overrides[key]=g;row["recovered"]=True;row["figures"]=count;break
-                if not row["recovered"]:row["reason"]="full source topology not recovered; original partial mesh retained"
+                rows=row.pop("native_triangle_rows",None)
+                skipped=row.get("native_null_figures",[])
+                row["missing_named_nodes"]=sorted({name for _,_,name in skipped})
+                if (direct is not None and rows is not None
+                    and len(rows)==target and len(skipped)==target-len(direct["triangles"])
+                    and signatures(direct)==signatures(old)):
+                    template=copy.deepcopy(direct)
+                    template["triangles"]=[]
+                    native_triangle_plans[key]={"geometry":template,"rows":rows}
+                    row["figures"]=len(direct["triangles"])
+                    row["native_null_policy_verified"]=True
+                    row["reason"]="original null lookup skips unresolved triangles; no replacement vertices"
+                    row["method"]="native ordered null-skip"
+                else:
+                    row["reason"]="native null policy known; exact source geometry comparison rejected, packaged mesh retained"
             except (ValueError,TypeError,KeyError,IndexError,AssertionError,AttributeError) as e:
                 row["reason"]="source conversion rejected: "+str(e)
     finally:sys.path.pop(0)
-    # Check the exact catalog binding and other original XML namespaces
-    # before treating a missing humanoid mesh as missing visible equipment.
+    # Use exact config bindings only; do not repeat retired model scans.
     missing_ids=("WEAPON_SHADOW_SF3","BlasterBullet","BlasterRedBullet",
                  "SkeletonCircularSaw","SkeletonTonfa","Fists","MAGIC_MINE")
-    missing_nodes=set(audit.get("WEAPON_KNUCKLES",{}).get("missing_named_nodes",[]))
     lookup={key:{"item":items.get(key),"source_refs":[]} for key in missing_ids}
     extra_nodes=[]
-    tokens={name:name.encode("utf-8") for name in (*missing_ids,*sorted(missing_nodes))}
-    for source in sorted((R/"source_data").rglob("*.xml")):
-        data=source.read_bytes()
-        matched={name for name,token in tokens.items() if token in data}
-        if not matched:continue
-        try:doc=ET.fromstring(data)
-        except ET.ParseError:continue
-        relative=str(source.relative_to(R))
-        for node in doc.iter():
-            if node.tag in missing_nodes and node.get("Type")=="MacroNode":
-                extra_nodes.append({"source":relative,"sha256":sha(data),"name":node.tag,"attrs":node.attrib})
-            for key in matched.intersection(missing_ids):
-                if node.tag!=key and key not in node.attrib.values():continue
-                refs=lookup[key]["source_refs"]
-                if len(refs)<30:
-                    refs.append({"source":relative,"tag":node.tag,"attrs":dict(node.attrib),
-                                 "children":[{"tag":child.tag,"attrs":dict(child.attrib)} for child in list(node)[:12]]})
     catalog_candidates=[]
-    for bundle in load("analysis/bundle_catalog.json"):
-        for obj in bundle.get("text_assets",[]):
-            name=Path(obj["name"]).stem.lower()
-            if name.startswith("mdl_") and any(t in name for t in ("shadow","sf3","knuck","mine","blaster","circular_saw","circularsaw","tonfa")):
-                catalog_candidates.append({"bundle":bundle["name"],"name":obj["name"],"bytes":obj["bytes"]})
+    for node in ET.parse(R/"source_data/config/list.xml").getroot().iter("Item"):
+        key=node.get("Name")
+        if key in lookup:
+            lookup[key]["source_refs"].append({"source":"source_data/config/list.xml",
+                "tag":node.tag,"attrs":dict(node.attrib),"children":[]})
     # A missing mesh on a source-hidden entry is not a missing shop demonstration.
     # Do not infer visibility from the imported item's renderable flag.
     for key,row in lookup.items():
@@ -3304,6 +3053,7 @@ def recover_shop_partial_geometry():
     save("assets/data/shop_missing_model_bindings.json",missing_model_audit)
     print("RF_SHOP_MISSING_MODEL_BINDINGS",json.dumps(missing_model_audit,ensure_ascii=True))
     save("assets/data/shop_recovered_geometry.json",overrides)
+    save("assets/data/shop_native_triangle_plans.json",native_triangle_plans)
     save("assets/data/shop_mine_geometry.json",mine_asset)
     # Inspect the actual magic shop controller database and source move
     # references. Do not select a clip from a name alone: its item lock,
@@ -3482,7 +3232,7 @@ preview_source+=r'''
    let name=actor.clip();let clip=&db.clips[name];let(w,looping)=idle_window(equipment::family(&actor),name,clip);
    let frame=sample_window(clip,0.,w,looping);
    let mut vertices=Vec::new();
-   if !item.renderable&&!shop_recovered_geometry().contains_key(&id){
+   if !item.renderable&&shop_source_geometry(&id).is_none(){
     missing+=1;
     shop_geometry(&actor,&frame,&mut vertices);
     let mut body_and_head=Vec::new();
@@ -3493,7 +3243,7 @@ preview_source+=r'''
     missing_ids.push(id);
     continue;
    }
-   if let Some(model)=shop_recovered_geometry().get(&id).or_else(||preview_weapon_model(&actor,&frame)){
+   if let Some(model)=shop_source_geometry(&id).or_else(||preview_weapon_model(&actor,&frame)){
     model.append(&frame,&mut vertices);
    }
    let triangles=vertices.len()/3;
@@ -5271,9 +5021,31 @@ fn shop_recovered_geometry()->&'static BTreeMap<String,equipment::Geometry>{
  static DB:OnceLock<BTreeMap<String,equipment::Geometry>>=OnceLock::new();
  DB.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_recovered_geometry.json")).expect("verified shop geometry"))
 }
+// 0x31fcf94 / 0x31fcfe8 / 0x31fd03c -> 0x31fd0e8 (ret).
+// Null aborts this figure, not the enclosing figure loop.
+fn shop_native_triangle(row:[Option<usize>;3])->Option<[usize;3]>{
+ Some([row[0]?,row[1]?,row[2]?])
+}
+fn shop_native_triangle_geometry()->&'static BTreeMap<String,equipment::Geometry>{
+ static DB:OnceLock<BTreeMap<String,equipment::Geometry>>=OnceLock::new();
+ DB.get_or_init(||{
+  #[derive(serde::Deserialize)]
+  struct Plan{geometry:serde_json::Value,rows:Vec<[Option<usize>;3]>}
+  let plans:BTreeMap<String,Plan>=serde_json::from_str(include_str!("../assets/data/shop_native_triangle_plans.json")).expect("original triangle lookup plans");
+  plans.into_iter().map(|(id,mut plan)|{
+   let triangles:Vec<[usize;3]>=plan.rows.into_iter().filter_map(shop_native_triangle).collect();
+   plan.geometry["triangles"]=serde_json::json!(triangles);
+   let geometry:equipment::Geometry=serde_json::from_value(plan.geometry).expect("native triangle geometry");
+   (id,geometry)
+  }).collect()
+ })
+}
+fn shop_source_geometry(id:&str)->Option<&'static equipment::Geometry>{
+ shop_recovered_geometry().get(id).or_else(||shop_native_triangle_geometry().get(id))
+}
 fn shop_geometry(a:&Actor,f:&Frame,out:&mut Vec<[f32;3]>){
  if f.points.len()>=67{
-  if let Some(model)=shop_recovered_geometry().get(&a.weapon_id){
+  if let Some(model)=shop_source_geometry(&a.weapon_id){
    if equipment::body_visible(a){equipment::body_model(a).append(f,out);}
    if equipment::head_visible(a){equipment::head_model(a).append(f,out);}
    model.append(f,out);
@@ -5285,7 +5057,7 @@ fn shop_geometry(a:&Actor,f:&Frame,out:&mut Vec<[f32;3]>){
 fn shop_itu_geometry()->Option<&'static equipment::Geometry>{''')
 preview_source=replace(preview_source,' let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);',r'''
  let mut verts=Vec::new();geometry(&fit.actor,&frame,&mut verts);
- if fit.selection.screen==Screen::Shop&&frame.points.len()>=67&&shop_recovered_geometry().contains_key(&fit.actor.weapon_id){
+ if fit.selection.screen==Screen::Shop&&frame.points.len()>=67&&shop_source_geometry(&fit.actor.weapon_id).is_some(){
   verts.clear();shop_geometry(&fit.actor,&frame,&mut verts);
  }''')
 preview_source+=r'''
@@ -6533,9 +6305,14 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
      assert!(recovered_mesh.len()>base_mesh.len(),"missing recovered triangles in {key}");
      assert_eq!(after.len(),before.len()-base_mesh.len()+recovered_mesh.len(),"shop draw path {key}");
      recovered_mesh.len()
-    }else{
-     assert_eq!(before,after);
-     base_mesh.len()
+    }else if let Some(model)=shop_native_triangle_geometry().get("WEAPON_KNUCKLES"){
+      let mut native_mesh=Vec::new();model.append(frame,&mut native_mesh);
+      assert_eq!(native_mesh.len(),base_mesh.len(),"native null skip changes visible count in {key}");
+      assert_eq!(after.len(),before.len(),"native shop draw path {key}");
+      native_mesh.len()
+     }else{
+      assert_eq!(before,after);
+      base_mesh.len()
     };
     assert!(weapon_vertices>0&&weapon_vertices%3==0,"invalid held mesh in {key}");
     let triangles=weapon_vertices/3;
@@ -7138,6 +6915,7 @@ report["changes"].append("Glaivebow and RifleShot: exact named child transitions
 report["unresolved"].append("The preview uses viewport exit and a safety-bounded flight rather than native arena wall/Strike deletion; velocity follows the existing port's 60 Hz conversion. Exact source payload/atlas coverage and device timing require verification.")
 report["changes"].append("FireBatonsFlame: source SkeletonMagic four-node track, parent Animation alignment, exact Birth and AnimationEnd lifetime; collision-only preview child with original parent flame atlas, no simulated damage. Add regression tests for all three projectile families and classify missing equipment by source visual status.")
 report["unresolved"].append("Native attachment rotation/size, shaders, conditional Hit effects and device playback require further verification. No replacement geometry is fabricated.")
+report["changes"].append("Shop triangle loader: original ordered Node1/Node2/Node3 null return; unresolved figures skipped without replacement geometry or cross-model scans.")
 if not report["shop_geometry_recovery"]["WEAPON_KNUCKLES"]["recovered"]:
     report["unresolved"].append("WEAPON_KNUCKLES: "+str(report["shop_geometry_recovery"]["WEAPON_KNUCKLES"]["reason"]))
 report["changes"].append("Ranged Mine: authored peaceful and TryOn child geometry replaces the legacy held sprite in Shop trials; geometry and item-specific clips remain separately audited.")
