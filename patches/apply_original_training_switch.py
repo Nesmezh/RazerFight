@@ -2463,14 +2463,13 @@ pub(crate) fn retain_source_advanced_events(c:&mut Controls,events:&[crate::orig
 impl Controls{
  /// Physical gesture identity and its snapshot are captured in render
  /// input; relative movement and equipment locks use the live fixed tick.
- /// Touch arbitration only: wait briefly for the finger to settle into
- /// an upper diagonal or for a combat button to arrive. This is a host
- /// latency accommodation, NOT an asserted native Unity timing constant.
+ /// Dispatch the physical direction in the current fixed tick. A combat
+ /// press in the same batch still takes precedence; no host settle wait.
  /// Native key records and their 15-tick sequence window are unchanged.
  pub(crate) fn settle_upper_touch(&mut self)->bool{
   use crate::original_stick::Sector;
-  const CARDINAL_SETTLE_TICKS:u8=8;
-  const DIAGONAL_SETTLE_TICKS:u8=4;
+  const CARDINAL_SETTLE_TICKS:u8=0;
+  const DIAGONAL_SETTLE_TICKS:u8=0;
   let upper=|s|matches!(s,Sector::Up|Sector::UpRight|Sector::UpLeft);
   let combat=self.punch||self.kick||self.grab||self.magic||self.ranged||self.super_attack||self.double||self.native_directional_attack_wait.is_some()||
    self.native_advanced_events.main.iter().any(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12));
@@ -3593,14 +3592,13 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    for facing in [1,-1]{assert!(source_advanced_attack_candidates(event,facing).contains(&winner));}
   }
  }
- #[test]fn touch_cardinal_waits_for_attack_without_repeating(){
+ #[test]fn touch_cardinal_dispatches_immediately_without_repeating(){
   for sector in [Up,Down]{
    let mut c=Controls::default();c.joystick_touch=Some(7);
    let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(7),true,sector);
    retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
-   assert!(c.settle_upper_touch());c.native_advanced_events.clear();
-   for _ in 0..6{assert!(c.settle_upper_touch());}
-   assert!(!c.settle_upper_touch());
+   assert!(!c.settle_upper_touch());c.native_advanced_events.clear();
+   assert!(c.native_upward_wait.is_none());
    assert_eq!(c.roll_tap,match sector{Up=>Some(Move::Jump),Down=>Some(Move::Duck),_=>None});
    c.roll_tap=None;assert!(!c.settle_upper_touch());assert!(c.roll_tap.is_none());
   }
@@ -3882,41 +3880,24 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    }
   }
  }
- #[test]fn upper_touch_quick_tap_and_direction_change_are_not_lost_or_replayed(){
+ #[test]fn upper_touch_quick_tap_is_not_lost_or_replayed(){
   let mut c=Controls::default();
   let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(7),true,Up);
   retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
   let _=update_sampled_stick_capture(&mut c,Some(7),None,false,Neutral);
-  assert!(c.settle_upper_touch());c.native_advanced_events.clear();
-  for _ in 0..6{assert!(c.settle_upper_touch());}
-  assert!(!c.settle_upper_touch());
+  assert!(!c.settle_upper_touch());c.native_advanced_events.clear();
   c.resolve_fixed_tick_stick_gesture(1.,false);
   assert_eq!(c.roll_tap,Some(Move::Jump));
   c.roll_tap=None;
   assert!(!c.settle_upper_touch());assert!(c.roll_tap.is_none());
-  let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(8),true,UpRight);
-  retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
-  assert!(c.settle_upper_touch());c.native_advanced_events.clear();
-  let (signals,events)=update_sampled_stick_capture(&mut c,Some(8),Some(8),false,Right);
-  retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
-  assert!(!c.settle_upper_touch());
-  assert!(c.native_upward_wait.is_none()&&c.native_stick_gesture.is_none()&&c.wall_tap.is_none());
  }
- #[test]fn upper_touch_settles_before_jump_or_flip_and_preserves_late_kick(){
-  use crate::original_key_buffer::{KeyCondition,SEQUENCE_RESET};
+ #[test]fn upper_diagonal_dispatches_now_and_same_batch_kick_wins(){
+  use crate::original_key_buffer::KeyCondition;
   for (sector,expected) in [(UpRight,Move::FrontFlip),(UpLeft,Move::BackFlip)]{
    let mut c=Controls::default();
-   let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(7),true,Up);
+   let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(7),true,sector);
    retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
-   assert!(c.settle_upper_touch());
-   c.native_advanced_events.clear();c.stick_history.advance();
-   let (signals,events)=update_sampled_stick_capture(&mut c,Some(7),Some(7),false,sector);
-   retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
-   assert!(c.settle_upper_touch());
-   c.native_advanced_events.clear();c.stick_history.advance();
-   assert!(c.wall_tap.is_none()&&c.native_stick_gesture.is_none());
-   for _ in 0..2{assert!(c.settle_upper_touch());c.stick_history.advance();}
-   assert!(!c.settle_upper_touch());
+   assert!(!c.settle_upper_touch());c.native_advanced_events.clear();
    c.resolve_fixed_tick_stick_gesture(1.,false);
    assert_eq!(c.roll_tap,Some(expected));
    assert!(c.native_upward_wait.is_none());
@@ -3928,9 +3909,6 @@ fn source_diagonal_tap(sector:crate::original_stick::Sector,facing:f32)->Option<
    let mut c=Controls::default();
    let (signals,events)=update_sampled_stick_capture(&mut c,None,Some(8),true,sector);
    retain_sampled_stick_gesture(&mut c,signals,events,1.,false);
-   assert!(c.settle_upper_touch());c.native_advanced_events.clear();
-   for _ in 0..2{c.stick_history.advance();assert!(c.settle_upper_touch());}
-   assert!(2<SEQUENCE_RESET);
    let events=feed_combat_history(&mut c,[false,true,false,false]);
    let kick=events.iter().find(|e|e.key==10).unwrap();
    assert!(KeyCondition::from_xml_keys(&[("Kick","Tap"),(xml,"Hold")],false).matches_context(&kick.snapshot,false,1,true));
@@ -8464,8 +8442,7 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
   return Move::Duck
  }
  // An upper diagonal is a discrete flip, not a continuous vertical
- // jump. During the short settling window leave attacks and horizontal
- // input alone; never let the intermediate Up sample start a jump.
+ // jump. Same-batch combat input wins; no artificial settling delay.
  if desired==Move::Duck{return Move::Idle}
  if settling_upper&&matches!(desired,Move::Jump|Move::Forward|Move::Back){return Move::Idle}
  if desired==Move::Jump&&((c.joystick_touch.is_some()||c.stick_history.is_pressed(1))&&c.roll_tap!=Some(Move::Jump)){
@@ -14392,7 +14369,7 @@ def install_dojo_new_home(root):
 def smooth_stance_physics(s):
  # Mark only the turn bridge; ordinary non-idle motion blends retain
  # their original root and loop handling.
- s=rep(s,"pub struct MotionState{","pub struct MotionState{turn_handoff:Option<NativeTurnHandoff>,turn_pair_swap:bool,double_jump_landing_ticks:u8,double_jump_rebind_flex:bool,movement_followup_ticks:u8,post_dash_step_ticks:u8,")
+ s=rep(s,"pub struct MotionState{","pub struct MotionState{turn_handoff:Option<NativeTurnHandoff>,turn_pair_swap:bool,double_jump_rebind_flex:bool,movement_followup_ticks:u8,post_dash_step_ticks:u8,")
  # Native Regular, paired and physical stand-up paths remain authoritative.
  # The legacy idle handoff used a capped (sometimes zero) destination
  # MidFrames value and restarted whenever the looping idle tick wrapped.
@@ -14420,17 +14397,15 @@ def smooth_stance_physics(s):
  // Airborne limb velocities and obsolete cloth pins must not be carried
  // into the grounded stance. Only this authored attack uses this bridge.
  let double_jump_landing=entering_stance&&state.sampled_action==Some(Move::DoubleJumpKick);
- if double_jump_landing{state.double_jump_landing_ticks=2;}
- if action!=Move::Idle{state.double_jump_landing_ticks=0;}
- state.double_jump_rebind_flex=state.double_jump_landing_ticks>0;
- state.double_jump_landing_ticks=state.double_jump_landing_ticks.saturating_sub(1);
+ // Rebind cloth once at the actual landing, without holding the body.
+ state.double_jump_rebind_flex=double_jump_landing;
  // Use the physical history itself, not the clamped release-velocity
  // helper (it discards the original large inter-frame displacements).
  let turn_previous=if state.advanced_since_capture{state.last_world}else{state.previous_world}.unwrap_or(old);
  if regular.is_some(){state.blend=None;state.turn_handoff=None;state.turn_pair_swap=false;}
  else if double_jump_landing {
   state.turn_handoff=None;state.turn_pair_swap=false;
-  state.blend=state.kinematic.is_some().then(||Blend::new(old,[Vec3::ZERO;crate::transition::N],2,false,0.));
+  state.blend=None;
  }
  else if turning {
   // Seed the recovered native quadratic kernel from the consumed poses.
@@ -14439,10 +14414,10 @@ def smooth_stance_physics(s):
  }
  else if entering_stance {
   state.turn_handoff=None;state.turn_pair_swap=false;
-  state.blend=state.kinematic.is_some().then(||Blend::new(old,velocity,stance_ticks,false,0.));
+  state.blend=if stance_ticks>0&&state.kinematic.is_some(){Some(Blend::new(old,velocity,stance_ticks,false,0.))}else{None};
  }else if changed&&action!=Move::Idle&&!(same_turn_identity&&(state.turn_handoff.is_some()||state.turn_pair_swap)){
   state.turn_handoff=None;state.turn_pair_swap=false;
-  state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};
+  state.blend=if !action.free()&&!discrete_movement_followup(action)&&state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};
  }
  // A loop wrap inside the same stance is not a new handoff.''')
  s=rep(s,"let mut p=target;",r'''// Keep the stored source pose in the moving actor's coordinate frame.
@@ -14477,9 +14452,8 @@ def smooth_stance_physics(s):
  let mut p=target;''')
  return s+r'''
 /// Host-only handoff tuning when exact original Regular is unavailable.
-/// Ordinary compatibility returns consume one fixed tick. The renderer
-/// still interpolates between captured poses. The dedicated airborne
-/// DoubleJumpKick landing keeps its two-tick anti-stretch bridge.
+/// Compatibility stance and movement entries add no delay. The renderer
+/// still interpolates captured poses; cloth is rebound once on landing.
 fn discrete_movement_followup(action:Move)->bool{
  action.horizontal_dash_name().is_some()||matches!(action,Move::WallDashForward50|Move::WallDashForward100)||
   matches!(action,Move::Jump|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::Duck)
@@ -14822,9 +14796,7 @@ pub(crate) fn post_dash_step(a:&Actor)->bool{
  matches!(a.anim.action,Move::Forward|Move::Back)&&a.motion.post_dash_step_ticks>0&&
  a.motion.sampled_action==Some(a.anim.action)&&a.motion.ragdoll.is_none()
 }
-fn stance_handoff_ticks(_midframes:Option<u32>,previous:Option<Move>)->u32{
- if previous==Some(Move::DoubleJumpKick){2}else{1}
-}
+fn stance_handoff_ticks(_midframes:Option<u32>,_previous:Option<Move>)->u32{0}
 /// Exact SetDirectionIdleStance declarations observed in the original
 /// moves.xml, integration audit 47716834674. Select only the identical
 /// idle clip and uniquely imported descriptor; no guessed weapon alias.
@@ -14911,19 +14883,11 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
 }
 #[cfg(test)]mod stance_handoff_tests{
  use super::*;
- #[test]fn ordinary_stance_handoff_is_one_fixed_tick(){
-  assert_eq!(stance_handoff_ticks(Some(0),Some(Move::Punch)),1);
-  assert_eq!(stance_handoff_ticks(Some(6),Some(Move::Kick)),1);
-  assert_eq!(stance_handoff_ticks(Some(12),Some(Move::Roll)),1);
-  assert_eq!(stance_handoff_ticks(None,None),1);
-  assert_eq!(stance_handoff_ticks(Some(12),Some(Move::DoubleJumpKick)),2);
- }
- #[test]fn horizontal_dash_handoff_is_shorter_without_zero_tick_snap(){
-  for action in [Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards,Move::WallDashForward50,Move::WallDashForward100]{
-   assert_eq!(stance_handoff_ticks(Some(0),Some(action)),1);
-   assert_eq!(stance_handoff_ticks(Some(12),Some(action)),1);
-   assert_eq!(stance_handoff_ticks(None,Some(action)),1);
+ #[test]fn stance_handoff_is_zero_ticks_for_all_movements(){
+  for action in [Move::Forward,Move::Back,Move::Punch,Move::Kick,Move::Jump,Move::Duck,Move::Roll,Move::BackRoll,Move::FrontFlip,Move::BackFlip,Move::DoubleJumpKick,Move::DoubleStepForward,Move::BackHandflip,Move::DashBackwards,Move::WallDashForward50,Move::WallDashForward100]{
+   for mid in [None,Some(0),Some(6),Some(12)]{assert_eq!(stance_handoff_ticks(mid,Some(action)),0);}
   }
+  assert_eq!(stance_handoff_ticks(None,None),0);
  }
  #[test]fn turn_handoff_starts_at_consumed_pose_in_both_directions(){
   use crate::assets::ClipDb;
@@ -15020,7 +14984,7 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
   assert_eq!(base.elapsed,moved.elapsed);
   assert_eq!(base.duration,moved.duration);
  }
- #[test]fn double_jump_landing_clears_airborne_velocity_in_two_ticks(){
+ #[test]fn double_jump_landing_rebinds_flex_without_stance_delay(){
   use crate::assets::ClipDb;
   use crate::inventory::Weapon;
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
@@ -15035,14 +14999,9 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
    advance(&mut a,true,&lib);
    assert!(a.motion.double_jump_rebind_flex);
    assert!(a.motion.turn_handoff.is_none());
-   let blend=a.motion.blend.as_ref().expect("landing uses short stance bridge");
-   assert_eq!(blend.duration,2);
-   assert!(blend.velocity.iter().all(|v|*v==Vec3::ZERO));
-   advance_flex(&mut a,&lib);capture(&mut a,&lib);
-   advance(&mut a,true,&lib);
-   assert!(a.motion.double_jump_rebind_flex);
    assert!(a.motion.blend.is_none());
    advance_flex(&mut a,&lib);capture(&mut a,&lib);
+   assert!(!a.motion.double_jump_rebind_flex);
    advance(&mut a,true,&lib);
    assert!(!a.motion.double_jump_rebind_flex);
    assert!(a.motion.blend.is_none());
@@ -15064,7 +15023,7 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
     let from=current_world(&a,&lib);
     a.anim.set(Move::Idle); // Explicit host fallback, no native clock.
     advance(&mut a,true,&lib);capture(&mut a,&lib);
-    assert!(a.motion.blend.is_none(),"ordinary action must finish stance handoff in one tick: {action:?} {facing}");
+    assert!(a.motion.blend.is_none(),"ordinary action must not create a stance blend: {action:?} {facing}");
     assert_eq!(a.anim.action,Move::Idle);
     let landed=current_world(&a,&lib);
     assert!(landed.iter().all(|p|p.is_finite()));
@@ -15263,7 +15222,6 @@ def duck_runtime(out,clip):
    assert!(lib.db.clips.contains_key(Move::Duck.clip(a.weapon)),"Duck original runtime frames missing");
    assert!(crate::original_regular_transition::spec("Duck",Move::Duck.clip(a.weapon)).is_some(),"Duck original transition missing");
    c.down=true;c.native_advanced_events.push(h.press_event(5).unwrap());
-   for _ in 0..7{assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Idle);}
    assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Duck);
    c.roll_tap=None;
    animate(&mut a,Move::Duck,&lib);
@@ -15273,7 +15231,6 @@ def duck_runtime(out,clip):
    let mut h=NativeKeyHistory::default();let press=h.press_event(5).unwrap();h.release_event(5);
    let mut c=Controls::default();c.native_advanced_events.push(press);
    let a=Actor::new(0.,facing,crate::inventory::Weapon::Fists);
-   for _ in 0..7{assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Idle);}
    assert_eq!(player_control_action(&mut c,&a,None,None,&lib),Move::Duck);
   }
  }
@@ -15373,13 +15330,13 @@ def preflight():
  assert "NativeTurnHandoff::new(old,turn_previous,turn_mid)" in stance
  assert "source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)" in stance
  assert "if state.turn_pair_swap{apply_turn_pair_swap(&mut target);}" in stance
- assert "if previous==Some(Move::DoubleJumpKick){2}else{1}" in stance
- assert "state.double_jump_landing_ticks=2" in stance
+ assert "fn stance_handoff_ticks(_midframes:Option<u32>,_previous:Option<Move>)->u32{0}" in stance
+ assert "state.double_jump_rebind_flex=double_jump_landing;" in stance
  assert "state.movement_followup_ticks=if state.sampled_action.is_some_and(discrete_movement_followup){u8::MAX}else{6}" in stance
  assert "state.sampled_action.is_some_and(action_followup)" in stance
  assert "fn ordinary_attack_end_ready" in stance
  assert "Move::Jump|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip|Move::Duck" in stance
- assert "Blend::new(old,[Vec3::ZERO;crate::transition::N],2,false,0.)" in stance
+ assert "Blend::new(old,[Vec3::ZERO;crate::transition::N],2,false,0.)" not in stance
  landing=double_jump_landing_runtime("pub fn advance_flex(a:&mut Actor,lib:&Library){original_body}")
  assert "crate::flex::rebind_landing(a,&previous,&current);" in landing
  assert "return_to_stance_uses_consumed_pose_and_survives_idle_loop" in stance
