@@ -144,14 +144,8 @@ edit("src/original_scroll.rs",[
     ('Text::new(content.tr("menu")),TextFont{font_size:l.font_size*UNIT,..default()},crate::fonts::SourceFont::new("ce025dc403a264824958785cdd7f8955:218",Some(l.font_size*UNIT))',
      'Text::new(content.tr("menu").to_uppercase()),TextFont{font_size:17.,..default()},crate::fonts::SourceFont::new("role:button",Some(17.))'),
 ])
-# Reference crop 3: the source MAX sprite and numeric level share a
-# common centerline, with a small gap after the two-digit level.
-edit("src/menu_fidelity.rs",[
-    ('text(c,level,[0.303,0.205,0.128,0.359],p.level.to_string(),16.,Color::WHITE);',
-     'text(c,level,[0.345,0.18,0.105,0.64],p.level.to_string(),16.,Color::WHITE);'),
-    ('art(c,level,server,"TopPanel.max",[0.431,0.33,0.17,0.31]);',
-     'art(c,level,server,"TopPanel.max",[0.46,0.33,0.17,0.34]);'),
-])
+# Level/MAX layout is owned by apply_shop_vs_reference.py.
+# Do not overwrite its reference coordinates or require obsolete anchors.
 
 edit("src/menu_preview.rs",[
     (
