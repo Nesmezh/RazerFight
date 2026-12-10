@@ -3,6 +3,7 @@
 from pathlib import Path
 import json
 import struct
+from PIL import Image
 
 R=Path.cwd()
 def edit(path, replacements, append=""):
@@ -18,20 +19,33 @@ def edit(path, replacements, append=""):
 # The shared box is estimated from the two 2048x921 reference screenshots.
 # Only headers are read: the original pixels are untouched.
 dimensions={}
+visible_rects={}
 for p in sorted((R/"assets").rglob("*.png")):
     with p.open("rb") as f:
         header=f.read(24)
     if len(header)==24 and header[:8]==b"\x89PNG\r\n\x1a\n" and header[12:16]==b"IHDR":
         w,h=struct.unpack(">II",header[16:24])
         if w and h:
-            dimensions[p.relative_to(R/"assets").as_posix()]=[w,h]
+            key=p.relative_to(R/"assets").as_posix()
+            dimensions[key]=[w,h]
+            # Read alpha only for textures of plausible item-icon size.
+            # Larger source textures keep the full rect, avoiding excessive
+            # decoding of scene atlases. No texture is rewritten.
+            if w<=2048 and h<=2048:
+                with Image.open(p) as im:
+                    if "A" in im.getbands() or "transparency" in im.info:
+                        alpha=im.getchannel("A") if "A" in im.getbands() else im.convert("RGBA").getchannel("A")
+                        box=alpha.getbbox()
+                        if box and box!=(0,0,w,h):
+                            visible_rects[key]=list(box)
 assert dimensions,"No original PNG dimensions available"
 (R/"assets/data/shop_icon_dimensions.json").write_text(json.dumps(dimensions,separators=(",",":"))+"\n",encoding="utf-8")
+(R/"assets/data/shop_icon_visible_rects.json").write_text(json.dumps(visible_rects,separators=(",",":"))+"\n",encoding="utf-8")
 
 edit("src/menu_equipment.rs",[
     (
         'if let Some(path)=menu::item_icon(it){let icon=c.spawn((ImageNode::new(server.load(path)),Node{height:Val::Percent(100.),max_width:Val::Percent(100.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,img_root,icon);if locked{c.entity(icon).insert(crate::original_ui_material::LockedItemGrayscale);}}',
-        'if let Some(path)=menu::item_icon(it){let icon_node=if s.screen==Screen::Shop{shop_reference_icon_node(&path)}else{shop_original_icon_node()};let icon=c.spawn((ImageNode::new(server.load(path)),icon_node,bevy::ui::FocusPolicy::Pass)).id();attach(c,img_root,icon);if locked{c.entity(icon).insert(crate::original_ui_material::LockedItemGrayscale);}}'
+        'if let Some(path)=menu::item_icon(it){let mut image=ImageNode::new(server.load(path.clone()));let icon_node=if s.screen==Screen::Shop{shop_reference_icon_node(&path,&mut image)}else{shop_original_icon_node()};let icon=c.spawn((image,icon_node,bevy::ui::FocusPolicy::Pass)).id();attach(c,img_root,icon);if locked{c.entity(icon).insert(crate::original_ui_material::LockedItemGrayscale);}}'
     ),
     (
         'let root=c.spawn((rect(center_x-w*0.5,84.-h,w,h),ZIndex(-1),bevy::ui::FocusPolicy::Pass)).id();',
@@ -48,12 +62,20 @@ fn shop_reference_icon_extent(w:u32,h:u32)->Option<(f32,f32)>{
  let k=(164./w).min(76./h);
  Some((w*k,h*k))
 }
-fn shop_reference_icon_node(path:&str)->Node{
+fn shop_reference_icon_node(path:&str,image:&mut ImageNode)->Node{
  static D:std::sync::OnceLock<std::collections::BTreeMap<String,[u32;2]>>=std::sync::OnceLock::new();
+ static R:std::sync::OnceLock<std::collections::BTreeMap<String,[u32;4]>>=std::sync::OnceLock::new();
  let d=D.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_icon_dimensions.json")).expect("original item texture dimensions"));
+ let r=R.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_icon_visible_rects.json")).expect("original item alpha bounds"));
  let Some([w,h])=d.get(path).copied()else{return shop_original_icon_node();};
+ let (w,h)=if let Some([x0,y0,x1,y1])=r.get(path).copied().filter(|[x0,y0,x1,y1]|x0<x1&&y0<y1&&*x1<=w&&*y1<=h){
+  image.rect=Some(bevy::math::Rect::new(x0 as f32,y0 as f32,x1 as f32,y1 as f32));
+  (x1-x0,y1-y0)
+ }else{(w,h)};
  let Some((w,h))=shop_reference_icon_extent(w,h)else{return shop_original_icon_node();};
- Node{width:Val::Px(w),height:Val::Px(h),max_width:Val::Percent(100.),max_height:Val::Percent(100.),flex_shrink:0.,align_self:AlignSelf::Center,..default()}
+ // Set the limiting axis and let the intrinsic ratio determine the other.
+ // The parent can constrain either dimension without stretching the image.
+ Node{width:Val::Px(w),height:Val::Auto,aspect_ratio:Some(w/h),max_width:Val::Percent(100.),max_height:Val::Px(h),flex_shrink:0.,align_self:AlignSelf::Center,..default()}
 }
 fn shop_preview_bottom(height:f32)->f32{
  // The private 512px target places the stance foot at y=-248, eight
@@ -85,13 +107,55 @@ edit("src/menu_preview.rs",[
     ),
     ('assert!((foot.x+head.x).abs()<0.001);','assert_eq!(t.translation.x,0.);'),
     ('let mut display_fit=fit.fit.clone();','let display_fit=fit.fit.clone();'),
-    ('if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','if let Some((from,_old_fit,elapsed_blend))=preview.transition.as_mut(){'),
-    ('  display_fit=blend_shop_fit(old_fit,&fit.fit,a);','  // Blend the authored pose, not the fixed shop presentation transform.'),
+    ('if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
+    ('  blend_shop_pose(from,&mut frame,a);\n  display_fit=blend_shop_fit(old_fit,&fit.fit,a);','  let aligned=shop_pose_in_fit(from,old_fit,&display_fit);\n  blend_shop_pose(&aligned,&mut frame,a);'),
+    ('let display_fit=fit.fit.clone();\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','let display_fit=fit.fit.clone();\n if fit.selection.screen==Screen::Shop&&!is_try&&preview.intro_elapsed.is_none(){shop_ground_idle(&fit.actor,&mut frame,&display_fit);}\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
     (
         'let preview_shake=authored.map(|(spec,clip,_,t)|shop_preview_shake(spec,t,clip.fps,display_fit.scale.x)).unwrap_or(Vec2::ZERO);',
         'let preview_shake=Vec2::ZERO; // Shop does not shake the fighter or detached effects.'
     ),
-])
+],r'''
+// Express the old displayed pose in the new fitting coordinates before
+// interpolation. Root transform stays fixed and the first blended frame
+// occupies the same screen position even when the previous floor offset differs.
+fn shop_pose_in_fit(from:&Frame,old:&Transform,new:&Transform)->Frame{
+ let mut aligned=from.clone();
+ if !old.scale.is_finite()||!new.scale.is_finite()||new.scale.x<=0.||new.scale.y<=0.{
+  return aligned;
+ }
+ for p in &mut aligned.points{
+  p[0]=(p[0]*old.scale.x+old.translation.x-new.translation.x)/new.scale.x;
+  p[1]=(p[1]*old.scale.y+old.translation.y-new.translation.y)/new.scale.y;
+ }
+ aligned
+}
+// Only peaceful idle is grounded. Authored entry and trial vertical
+// movement (including jumps) remains intact.
+fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
+ if !equipment::body_visible(actor)||!fit.scale.y.is_finite()||fit.scale.y<=0.{return;}
+ let mut body=Vec::new();
+ equipment::body_model(actor).append(frame,&mut body);
+ let low=body.iter().map(|p|p[1]).filter(|v|v.is_finite()).fold(f32::INFINITY,f32::min);
+ if !low.is_finite(){return;}
+ let dy=(-248.-fit.translation.y)/fit.scale.y-low;
+ if !dy.is_finite(){return;}
+ for p in &mut frame.points{p[1]+=dy;}
+}
+#[cfg(test)]mod shop_vertical_anchor_tests{
+ use super::*;
+ #[test]fn fitting_change_preserves_displayed_pose(){
+  let frame=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:vec![[2.,4.],[-5.,-12.]]};
+  let old=Transform::from_xyz(0.,-50.,0.).with_scale(Vec3::splat(2.));
+  let new=Transform::from_xyz(0.,-70.,0.).with_scale(Vec3::splat(2.));
+  let aligned=shop_pose_in_fit(&frame,&old,&new);
+  for (a,b) in frame.points.iter().zip(aligned.points.iter()){
+   let a=old.transform_point(Vec3::new(a[0],a[1],0.));
+   let b=new.transform_point(Vec3::new(b[0],b[1],0.));
+   assert!((a-b).length()<0.0001);
+  }
+ }
+}
+''')
 
 # Keep the persistent scenery and its original textures; do not touch Forge,
 # Home, or the battle scene. The floor is one continuous source-color strip,
@@ -109,4 +173,4 @@ pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetSer
 edit("src/menu.rs",[
     ('crate::original_dojo::shop_background(&mut cmd,background,&server);','crate::original_dojo::shop_background_fixed(&mut cmd,background,&server);'),
 ])
-print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":780/921,"floor_rgb":[40,20,11],"shade_alpha":0.12,"icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"root":"source node 18 X, fixed presentation transform, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
+print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":780/921,"floor_rgb":[40,20,11],"shade_alpha":0.12,"icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source node 18 X, grounded idle, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
