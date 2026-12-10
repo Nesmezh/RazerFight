@@ -183,7 +183,7 @@ patch("src/menu.rs",'else{cmd.entity(root).insert(ImageNode{color:Color::srgb(0.
 # The shop scenery is independent of the dirty/rebuilt MenuRoot. Preserve
 # original layer entities, image handles and fader clocks across item picks.
 patch("src/menu.rs",'#[derive(Component)]pub struct MenuRoot;', '''#[derive(Component)]pub struct MenuRoot;
-#[derive(Component)]struct PersistentShopBackground;''')
+#[derive(Component)]pub(crate) struct PersistentShopBackground;''')
 patch("src/menu.rs",'old:Query<Entity,With<MenuRoot>>,server:Res<AssetServer>',
       'old:Query<Entity,With<MenuRoot>>,shop_backgrounds:Query<Entity,With<PersistentShopBackground>>,server:Res<AssetServer>')
 patch("src/menu.rs",'{if !s.dirty{return}s.dirty=false;for e in &old{cmd.entity(e).despawn();}',
