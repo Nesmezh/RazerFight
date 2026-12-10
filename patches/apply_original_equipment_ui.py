@@ -6967,6 +6967,34 @@ preview_source=replace(preview_source,r''' if preview.try_attack{if is_shop{
    crate::audio::stop_shop_sounds(&mut commands,&mut preview.shop_audio_scope);
   }
   if let Some(spec)=fit.trial{''')
+# The previous fixture deliberately used june_h and its old 48..51 idle
+# window. The imported source now selects june_start_idle (2..42).
+# Exercise the packaged clip, window, loop and the obsolete clip fallback;
+# do not suppress a failed test or relax the current source expectation.
+if "june_start_idle" in load("assets/equipment/motion_index.json"):
+    import re
+    old_test=re.compile(r"\bfn\s+reused_ruinbringer_clip_loops_only_source_idle\s*\(\s*\)\s*\{")
+    matches=list(old_test.finditer(preview_source))
+    if len(matches)!=1:raise RuntimeError("Unexpected RuinBringer idle test anchor")
+    start=matches[0].start();end=matches[0].end();level=1
+    while end<len(preview_source) and level:
+        level+=(preview_source[end]=="{")-(preview_source[end]=="}")
+        end+=1
+    if level:raise RuntimeError("Unclosed RuinBringer idle test")
+    preview_source=preview_source[:start]+r'''fn reused_ruinbringer_clip_loops_only_source_idle(){
+  let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  equipment::add_clips(&mut db);
+  let clip=&db.clips["june_start_idle"];
+  let (w,looping)=idle_window("RuinBringer","june_start_idle",clip);
+  assert_eq!(w,FrameWindow{first:1,end:42});
+  assert!(w.valid(clip)&&looping);
+  assert_eq!(sample_window(clip,0.,w,false).points,clip.frames[1].points);
+  assert_eq!(sample_window(clip,10000.,w,false).points,clip.frames[41].points);
+  let old=&db.clips["june_h"];
+  let (old_w,old_loop)=idle_window("RuinBringer","june_h",old);
+  assert!(!old_loop);
+  assert_eq!(old_w,FrameWindow{first:old.frames.len()-1,end:old.frames.len()});
+ }'''+preview_source[end:]
 write(preview_path,preview_source)
 p="src/menu_equipment.rs";s=source(p)
 s=replace(s,'let [_,cat_h]=dimensions("category_bar");',
