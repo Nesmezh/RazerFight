@@ -14417,7 +14417,7 @@ def smooth_stance_physics(s):
   state.blend=if stance_ticks>0&&state.kinematic.is_some(){Some(Blend::new(old,velocity,stance_ticks,false,0.))}else{None};
  }else if changed&&action!=Move::Idle&&!(same_turn_identity&&(state.turn_handoff.is_some()||state.turn_pair_swap)){
   state.turn_handoff=None;state.turn_pair_swap=false;
-  state.blend=if !action.free()&&!discrete_movement_followup(action)&&state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};
+  state.blend=if !action.free()&&!discrete_movement_followup(action)&&action.wall_name().is_none()&&state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};
  }
  // A loop wrap inside the same stance is not a new handoff.''')
  s=rep(s,"let mut p=target;",r'''// Keep the stored source pose in the moving actor's coordinate frame.
@@ -15325,6 +15325,7 @@ def preflight():
  stance_fixture="pub struct MotionState{\nlet mid=motion(a).map(|m|m.midframes).unwrap_or(2).min(6);\nif regular.is_some(){state.blend=None;}else if changed {state.blend=if state.kinematic.is_some()&&mid>0{Some(Blend::new(old,velocity,mid*RATIO,false,0.))}else{None};}\nlet mut p=target;"
  stance=smooth_stance_physics(stance_fixture)
  assert "else if changed&&action!=Move::Idle" in stance
+ assert "!action.free()&&!discrete_movement_followup(action)&&action.wall_name().is_none()" in stance
  assert "Blend::new(old,velocity,stance_ticks,false,0.)" in stance
  assert "translate_stance_seed(blend,delta);" in stance
  assert "NativeTurnHandoff::new(old,turn_previous,turn_mid)" in stance
