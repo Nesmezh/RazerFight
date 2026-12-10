@@ -587,6 +587,34 @@ def bind_intro_source():
             else:
                 row.update({"status":"unresolved","matching_declarations":len(matches),"timing_candidates":len(timings)})
             results.append(row)
+    lynx_clip="lynx_st"
+    lynx_name="LynxStartStance-Right"
+    lynx_source=[row for row in index.get((lynx_name,"right"),[])
+                 if Path(row["attributes"]["FileName"]).stem.casefold()==lynx_clip]
+    lynx_expected={"FirstFrame":"4","MidFrames":"2","NoInterpolationFrames":"1","MirrorNode":"NHeel_1"}
+    def is_lynx_opponent(row):
+        attributes=row["attributes"]
+        if any(attributes.get(key)!=value for key,value in lynx_expected.items()) or attributes.get("EndFrame","0")!="0":
+            return False
+        groups={e.tag.rsplit("}",1)[-1]:e for e in map(ET.fromstring,row["locks"])}
+        locks=groups.get("Locks")
+        conditions=groups.get("Conditions")
+        return (locks is not None and conditions is not None
+                and {(e.get("Type"),e.get("SubType")) for e in locks.findall("Item")}
+                    =={("Weapon","Lynx"),("Skeleton","Skeleton")}
+                and len(locks)==2 and len(conditions)==1
+                and conditions[0].tag=="Player" and conditions[0].attrib=={"Number":"2"})
+    lynx_frames=db["clips"].get(lynx_clip,[])
+    lynx_roots=db["root_tracks"].get(lynx_clip,[])
+    lynx_bound=bool(lynx_source) and all(map(is_lynx_opponent,lynx_source)) and len(lynx_frames)==len(lynx_roots)==99
+    # The replay clip uses the source buffer origin. ClipRef's presentation
+    # coordinate is one-based, so raw index 4 is represented by 5 here.
+    db["lynx_replay_right"]={"name":lynx_name,"clip":lynx_clip,"first":5,"end":99,"mid":2,
+                             "native_intro":True,"native_no_interp":True} if lynx_bound else None
+    lynx_report={"bound":lynx_bound,"stage_alias":"BOSS_LYNX_SF3","stage_kind":"BOSSES_REPLAYABLE",
+                 "equipment":"WEAPON_NAMESTEALER","side":"right","raw_first":4,"raw_last":98,
+                 "source":lynx_source,"phase":"opening stance"}
+    print("RF_ENTRY_LYNX_REPLAY",json.dumps(lynx_report,ensure_ascii=False))
     # Itu's alternate 75-node stance is not a standard 67-node family
     # clip. Bind its original left declaration separately. The verified
     # raw pack (imported later in the build) must contain all 96 frames.
@@ -618,7 +646,7 @@ def bind_intro_source():
                 "scope":"left authored entry; runtime raw buffer and equipment identity required; authored EndsStage marks the fixed-step endpoint transfer in the port; host seam test tracks the declared heel; native EndsStage and MirrorNode alignment are unresolved"}
     print("RF_ENTRY_ITU_SOURCE",json.dumps(itu_report,ensure_ascii=False))
     p.write_text(json.dumps(db,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
-    report={"itu_intro":itu_report,"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches in the battle animation table, excluding credits. Explicit native EndFrame is checked against the retained window. Entry fade removed for exact NoInterpolationFrames=1. The left 75-node Itu entry can play StartIdleStance before transferring its terminal pose. The follow-up is placed by the resolved NHeel_2 node on X and Z. The shared stage controller, legacy exit blends and native pose interpolation remain partially implemented."]}
+    report={"itu_intro":itu_report,"lynx_replay":lynx_report,"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches in the battle animation table, excluding credits. Explicit native EndFrame is checked against the retained window. Entry fade removed for exact NoInterpolationFrames=1. The left 75-node Itu entry can play StartIdleStance before transferring its terminal pose. The follow-up is placed by the resolved NHeel_2 node on X and Z. The shared stage controller, legacy exit blends and native pose interpolation remain partially implemented."]}
     (root/"analysis/fight_intro_source.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print("RF_ENTRY_INTRO_BINDINGS",json.dumps({"bound":report["bound"],"total":report["total"],"unresolved":[[r["family"],r["side"],r["name"],r["clip"]] for r in results if r["status"]!="bound"]},ensure_ascii=False))
     return {"bound":report["bound"],"total":report["total"],"report":"analysis/fight_intro_source.json"}
@@ -640,7 +668,7 @@ cinematic=replace_once(cinematic,
     "end:usize, mid:u32, #[serde(default)] native_intro:bool, #[serde(default)] native_no_interp:bool, #[serde(default)] ends_stage:bool }")
 cinematic=replace_once(cinematic,
     "struct Data {",
-    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[serde(default)] itu_start_idle:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
+    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[serde(default)] lynx_replay_right:Option<ClipRef>, #[serde(default)] itu_start_idle:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
 cinematic=replace_once(cinematic,
     "fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*c.mid*2).max(1)}",
     """fn stride(c:&ClipRef)->u32{if c.native_intro{(c.mid+1)*2}else{c.mid*2}}
@@ -669,8 +697,20 @@ cinematic=replace_once(cinematic,
  }
  clip(a,if i==0{"left"}else{"right"})
 }
+pub(crate) fn bind_boss_replay_intro(f:&mut Fight,stage:Option<&crate::content::Stage>){
+ f.cinematic.lynx_replay=stage.is_some_and(|s|s.kind=="BOSSES_REPLAYABLE"&&
+  s.battle_attrs.get("Alias").is_some_and(|alias|alias=="BOSS_LYNX_SF3"));
+}
+fn round_intro(f:&Fight,i:usize)->Option<&'static ClipRef>{
+ let a=&f.actors[i];
+ if i==1&&f.cinematic.lynx_replay&&!a.dummy&&a.weapon.armed()&&a.weapon_id=="WEAPON_NAMESTEALER"&&
+    crate::equipment::static_model(&a.armor_id).is_none(){
+  if let Some(c)=data().lynx_replay_right.as_ref(){return Some(c)}
+ }
+ intro(a,i)
+}
 fn select_intro(f:&Fight,i:usize)->Option<&'static ClipRef>{
- let c=intro(&f.actors[i],i)?;
+ let c=round_intro(f,i)?;
  if !c.native_intro{return Some(c)}
  let side=if i==0{"StanceLeft"}else{"StanceRight"};
  let result=crate::core::source_intro_registration(&f.actors[i],&f.actors[1-i],&c.name,&c.clip,side);
@@ -679,7 +719,7 @@ fn select_intro(f:&Fight,i:usize)->Option<&'static ClipRef>{
  if result==Some(false){None}else{Some(c)}
 }
 fn selected_intro(f:&Fight,i:usize)->Option<&'static ClipRef>{
- f.cinematic.intro_selection.map_or_else(||intro(&f.actors[i],i),|selected|selected[i])
+ f.cinematic.intro_selection.map_or_else(||round_intro(f,i),|selected|selected[i])
 }""")
 step_definition=re.compile(r"(?m)^(?:pub(?:\([^)]*\))?\s+)?fn intro_step\s*\(\s*f\s*:\s*&mut\s+Fight\s*\)\s*->\s*bool\s*\{")
 assert len(step_definition.findall(cinematic))==1, "Fight entry tick definition missing"
@@ -694,7 +734,7 @@ cinematic=replace_once(cinematic,
 cinematic=replace_once(cinematic,"if let Some(c)=intro(&f.actors[i],i){stage_audio","if let Some(c)=selected_intro(f,i){stage_audio")
 cinematic=replace_once(cinematic,
     "pub intro_age:Option<u32>,pub victory:",
-    "pub intro_age:Option<u32>,intro_selection:Option<[Option<&'static ClipRef>;2]>,itu_handoff_done:bool,pub round_age:u32,pub round_done:bool,pub fight_banner_age:Option<u32>,pub victory:")
+    "pub intro_age:Option<u32>,intro_selection:Option<[Option<&'static ClipRef>;2]>,lynx_replay:bool,itu_handoff_done:bool,pub round_age:u32,pub round_done:bool,pub fight_banner_age:Option<u32>,pub victory:")
 cinematic=replace_once(cinematic,
     " let Some(age)=f.cinematic.intro_age else{return false};",
     """ let Some(age)=f.cinematic.intro_age else{return false};
@@ -1063,6 +1103,40 @@ cinematic+="""
 #[cfg(test)]
 mod fight_entry_gate_tests{
  use super::*;
+ #[test]fn lynx_sf3_replay_starts_on_its_right_source_frame(){
+   use crate::{campaign::Session,content::Content,input::Controls,profile::Profile};
+   let content=Content::load();
+   let index=content.fights.iter().position(|stage|stage.kind=="BOSSES_REPLAYABLE"&&
+    stage.battle_attrs.get("Alias").is_some_and(|alias|alias=="BOSS_LYNX_SF3"))
+    .expect("Lynx SF3 replay in the battle catalog");
+   let stage=&content.fights[index];
+   let mut session=Session::default();
+   let mut f=Fight::default();
+   let mut controls=Controls::default();
+   crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
+   assert!(f.cinematic.lynx_replay);
+   assert_eq!(f.actors[1].weapon_id,"WEAPON_NAMESTEALER");
+   f.cinematic.round_done=true;
+   assert!(intro_step(&mut f));
+   let c=selected_intro(&f,1).expect("right Lynx opening");
+   assert!(std::ptr::eq(c,data().lynx_replay_right.as_ref().expect("verified Lynx source")));
+   assert_eq!(c.first-1,4);
+   assert_eq!(c.end,99);
+   assert_eq!(stride(c),6);
+   let points=&data().clips[&c.clip];
+   assert_ne!(points[3],points[4]);
+   let base=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:vec![[0.;2];67]};
+   let (frame,_)=pose(c,0.,&base,true);
+   assert_eq!(frame.points.as_slice(),&points[4][..67]);
+   assert!(!round_intro(&f,0).is_some_and(|left|std::ptr::eq(left,c)));
+
+   bind_boss_replay_intro(&mut f,None);
+   let ordinary=round_intro(&f,1).expect("ordinary Lynx opening");
+   assert!(std::ptr::eq(ordinary,&data().families["Lynx"]["right"]));
+   crate::equipment::equip(&mut f.actors[1],"WEAPON_LYNX_CLAWS".into(),String::new(),String::new(),String::new());
+   bind_boss_replay_intro(&mut f,Some(stage));
+   assert_eq!(round_intro(&f,1).map(|c|c.name.as_str()),Some("ClawsStartStance-Right"));
+ }
  #[test]fn fight_banner_blocks_gameplay_until_native_duration(){
   let mut f=Fight::default();
   f.start_banner=true;
@@ -1134,6 +1208,12 @@ mod fight_entry_gate_tests{
 }
 """
 p.write_text(cinematic,encoding="utf-8")
+p=root/"src/campaign.rs"
+campaign=p.read_text(encoding="utf-8")
+screen_transition='s.screen=Screen::Fight;s.dirty=true;s.notice=crate::equipment::note(&f.actors[0]);'
+campaign=replace_once(campaign,screen_transition,
+    'crate::cinematic::bind_boss_replay_intro(f,s.stage.and_then(|i|c.fights.get(i)));'+screen_transition)
+p.write_text(campaign,encoding="utf-8")
 # The fixed-step controller is the only production caller of this live
 # handoff; unit tests for the generic stage gate retain the old signature.
 p=root/"src/core.rs"
