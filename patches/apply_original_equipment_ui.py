@@ -465,7 +465,7 @@ def import_shop_entries():
     # Missing or structurally invalid originals must never turn into a guessed clip.
     idx=load("assets/equipment/motion_index.json")
     blob=bytearray((R/"assets/equipment/motion.bin").read_bytes())
-    specs={}; written={}; depth={}; child_tracks={}
+    specs={}; written={}; depth={}; child_tracks={}; shop_root_tracks={}
     for k in ("shogun_wakidzashi","glaivebow_super_slash_arrow_start","glaivebow_super_slash_arrow_middle","kunai_fly","fire_sticks_maigc","shop_ranged_mine_weapon","mine_start",*(g["track"] for g in ranged_groups.values())):
         if k not in payloads:continue
         b,bundle=payloads[k]
@@ -2020,7 +2020,7 @@ def import_shop_entries():
         source_first,source_end=first,end
         if trial:
             # Trim a private alias, not the shared combat clip.
-            frames=frames[first-1:end];zframes=zframes[first-1:end]
+            frames=frames[first-1:end];zframes=zframes[first-1:end];root_x=root_x[first-1:end]
             count=len(frames);first,end=1,count
         name=("rf_shop_trial_"+k+"_"+str(source_first)+"_"+str(source_end)) if trial else "rf_shop_"+k
         if name not in written:
@@ -2030,7 +2030,7 @@ def import_shop_entries():
             for f in frames:
                 blob+=struct.pack("<H",len(f))
                 for x,y in f:blob+=struct.pack("<ff",x,y)
-            written[name]=sha(b);depth[name]=zframes
+            written[name]=sha(b);depth[name]=zframes;shop_root_tracks[name]=root_x
         else:assert written[name]==sha(b)
         specs[family]={"clip":name,"first_frame":first,"end_frame":end,"mid_frames":mid,
                        "source_move":move,"source_bundle":bundle,"sha256":sha(b),"nodes":len(frames[0]),
@@ -2770,6 +2770,7 @@ def import_shop_entries():
         print("::notice title=Shop audio coverage::"+audio_summary)
     save("assets/data/shop_entry_ranges.json",specs)
     save("assets/data/shop_entry_depth.json",depth)
+    save("assets/data/shop_root_tracks.json",shop_root_tracks)
     # Retain exact XML of the remaining child paths from the original
     # source package for the next source-bound integration. This is audit
     # output only: no synthetic child motion or hit dispatch.
@@ -3452,7 +3453,7 @@ preview_source=source(preview_path)
 preview_source=replace(preview_source,'fn fitting(lib:&Library,selection:Selection)->Option<Fitting>{',r'''// Use the same world-unit-to-screen-height ratio as the standard battle
 // camera. The square preview occupies a fixed fraction of the UI canvas.
 // Do not independently scale weapons, armor or the character rig.
-pub(crate) const SHOP_PREVIEW_FRACTION:f32=0.72;
+pub(crate) const SHOP_PREVIEW_FRACTION:f32=1.0;
 fn shop_stance_fit(lo:Vec2,hi:Vec2)->Option<Transform>{
  if !lo.is_finite()||!hi.is_finite()||hi.y-lo.y<=0.{return None;}
  let scale=512./(crate::cinematic::Rig::default().height*SHOP_PREVIEW_FRACTION);
