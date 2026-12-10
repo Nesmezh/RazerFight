@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Preserve original VS source proportions on every screen aspect ratio."""
 from pathlib import Path
-import json, os, struct, hashlib, math, zipfile
+import json, os, struct, hashlib, math, zipfile, re
 
 root = Path.cwd()
 
@@ -150,12 +150,48 @@ def source_round_art():
                 try:x,y,w,h=bounds(i)
                 except (KeyError,ValueError):continue
                 if not all(math.isfinite(v) for v in (x,y,w,h)) or min(w,h)<=0:continue
-                candidates.append({"scene":scene,"source":sc["source"],"sha256":sc["sha256"],"id":i,"file":file,"rect":[x,1536.-y-h,w,h]})
+                # ScreenFight.CreateRound (0x3163d3c) activates the same
+                # inscription image and a separate numeric Text component.
+                # Resolve only a unique numeric label in the local hierarchy.
+                def ancestors(k):
+                    result=[]
+                    while k in nodes and k not in result:
+                        result.append(k)
+                        parent=nodes[k]["parent"]
+                        if parent[0]!=0:break
+                        k=parent[1]
+                    return result
+                branch=ancestors(i)[:3]
+                labels=[];shades=[]
+                for j,other in nodes.items():
+                    if j==i or not set(branch).intersection(ancestors(j)[:3]):continue
+                    try:lx,ly,lw,lh=bounds(j)
+                    except (KeyError,ValueError):continue
+                    if not all(math.isfinite(v) for v in (lx,ly,lw,lh)) or min(lw,lh)<=0:continue
+                    rr=[lx,1536.-ly-lh,lw,lh]
+                    for comp in other["components"]:
+                        label=comp.get("label") or {}
+                        if label:
+                            name=re.sub(r"[^a-z0-9]","",other["name"].lower())
+                            value=str(label.get("text","")).strip()
+                            if name in {"roundnumber","roundnum","roundcount","numberround","roundindex"} or (name in {"number","num","count","round","roundtext","text","label"} and re.fullmatch(r"[0-9]+",value)):
+                                color=label.get("color");size=label.get("font_size")
+                                if isinstance(color,list) and len(color)==4 and isinstance(size,(int,float)) and size>0 and all(isinstance(v,(int,float)) and math.isfinite(v) for v in color):
+                                    labels.append({"id":j,"name":other["name"],"text":value,"binding":scene+":"+str(j),"rect":rr,"font_size":size,"color":color,"alignment":label.get("alignment")})
+                        im=comp.get("image") or {}
+                        name=re.sub(r"[^a-z0-9]","",other["name"].lower())
+                        color=im.get("color")
+                        if name in {"darken","darkening","blackout","fade","fadescreen","shade","darkbackground","darkenbackground","roundbackground","roundshade"} and isinstance(color,list) and len(color)==4 and all(isinstance(v,(int,float)) and math.isfinite(v) for v in color) and max(abs(v) for v in color[:3])<1e-5 and 0<color[3]<=1 and lx<=1 and ly<=1 and lx+lw>=2729 and ly+lh>=1535 and not im.get("file"):
+                            shades.append({"id":j,"name":other["name"],"color":color,"rect":rr})
+                print("RF_ROUND_RELATED",json.dumps({"scene":scene,"id":i,"labels":labels,"shades":shades,"branch":branch}))
+                candidates.append({"scene":scene,"source":sc["source"],"sha256":sc["sha256"],"id":i,"file":file,"rect":[x,1536.-y-h,w,h],"number":labels[0] if len(labels)==1 else None,"shade":shades[0] if len(shades)==1 else None})
     print("RF_ROUND_ART_CANDIDATES",json.dumps(candidates))
     return candidates[0] if len(candidates)==1 else None
 round_art=source_round_art()
 # Preserve the existing source catalog, and log any unresolved visual binding.
 source["round_art"]=round_art
+round_number=round_art.get("number") if round_art else None
+round_shade=round_art.get("shade") if round_art else None
 def rust_float(v): return repr(float(v)) + "f32"
 def rust_pair(v): return "["+", ".join(rust_float(x) for x in v)+"]"
 fields=source["fields"]
@@ -165,6 +201,8 @@ constants = "\n".join([
     "pub(crate) const ROUND_TICKS: u32 = "+str(math.ceil(source["round_seconds"]*60-0.0001))+";",
     "pub(crate) const FIGHT_TICKS: u32 = "+str(math.ceil(source["fight_seconds"]*60-0.0001))+";",
     "const ROUND_ART: Option<(&str,[f32;4])> = "+("Some(("+json.dumps(round_art["file"])+","+rust_pair(round_art["rect"])+"))" if round_art else "None")+";",
+    "const ROUND_NUMBER: Option<(&str,[f32;4],f32,[f32;4],u8)> = "+("Some(("+json.dumps(round_number["binding"])+","+rust_pair(round_number["rect"])+","+rust_float(round_number["font_size"])+","+rust_pair(round_number["color"])+","+str(round_number["alignment"])+"))" if round_number and isinstance(round_number["alignment"],int) and 0<=round_number["alignment"]<=8 else "None")+";",
+    "const ROUND_SHADE: Option<[f32;4]> = "+("Some("+rust_pair(round_shade["color"])+")" if round_shade else "None")+";",
     "const VS_MOVE: f32 = "+rust_float(fields[8])+";",
     "const VS_AFTER_MOVE: f32 = "+rust_float(fields[9])+";",
     "const VS_SCALE_TIME: f32 = "+rust_float(fields[10])+";",
@@ -206,6 +244,8 @@ const REF_H: f32 = 1536.0;
 #[derive(Component)] pub struct VsRoot;
 #[derive(Component)] pub struct VsCanvas;
 #[derive(Component)] pub struct FightBanner;
+#[derive(Component)] pub(crate) struct RoundNumber;
+#[derive(Component)] pub(crate) struct RoundShade;
 #[derive(Component)] pub struct Part(u8);
 #[derive(Component)] pub(crate) struct StripePart(u8);
 #[derive(Component)] pub(crate) struct NameText(u8);
@@ -290,6 +330,13 @@ pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, 
     name(&mut c, canvas, 0);
     name(&mut c, canvas, 1);
     c.spawn((FightBanner, rect([0.33, 0.42, 0.34, 0.143]), ImageNode::new(server.load("original_ui/FightUI.fight.png")), GlobalZIndex(16), Visibility::Hidden, bevy::ui::FocusPolicy::Pass));
+    if let Some((binding,_,size,color,alignment))=ROUND_NUMBER{
+        let justify=match alignment%3{0=>JustifyText::Left,1=>JustifyText::Center,_=>JustifyText::Right};
+        c.spawn((RoundNumber,Text::new(""),TextFont{font_size:size*scale,..default()},crate::fonts::SourceFont::new(binding,None),TextColor(Color::srgba(color[0],color[1],color[2],color[3])),TextLayout::new_with_justify(justify),px_rect(0.,0.,0.,0.),GlobalZIndex(17),Visibility::Hidden,bevy::ui::FocusPolicy::Pass));
+    }
+    if let Some(color)=ROUND_SHADE{
+        c.spawn((RoundShade,rect([0.,0.,1.,1.]),BackgroundColor(Color::srgba(color[0],color[1],color[2],color[3])),GlobalZIndex(1),Visibility::Hidden,bevy::ui::FocusPolicy::Pass));
+    }
 }
 fn portrait(avatar: &str) -> Option<&'static str> {
     let m: std::collections::BTreeMap<&str, &str> = serde_json::from_str(include_str!("../assets/data/prefight_portraits.json")).expect("original portrait map");
@@ -305,6 +352,8 @@ pub(crate) fn update(
     mut banner: Query<(&mut Visibility, &mut Node, &mut ImageNode), (With<FightBanner>, Without<Part>, Without<VsRoot>, Without<VsCanvas>, Without<StripePart>)>,
     mut parts: Query<(&Part, &mut Node, Option<&mut ImageNode>, &mut Visibility), (Without<FightBanner>, Without<VsRoot>, Without<VsCanvas>, Without<StripePart>)>,
     mut names: Query<(&NameText, &mut Text, &mut TextFont)>,
+    mut numbers: Query<(&mut Text,&mut TextFont,&mut Node,&mut Visibility),(With<RoundNumber>,Without<NameText>,Without<VsRoot>,Without<VsCanvas>,Without<Part>,Without<StripePart>,Without<FightBanner>)>,
+    mut shades: Query<&mut Visibility,(With<RoundShade>,Without<RoundNumber>,Without<VsRoot>,Without<Part>,Without<FightBanner>)>,
 ) {
     let (ww, wh) = windows.single().ok().map_or((640.0, 360.0), |w| (w.width(), w.height()));
     let (scale, left, top, cw, ch) = canvas_geometry(ww, wh);
@@ -326,6 +375,16 @@ pub(crate) fn update(
     for mut visibility in &mut roots { *visibility = if vs_active { Visibility::Inherited } else { Visibility::Hidden }; }
     let fight = s.active() && f.ready && f.start_banner && f.vs_left == 0 && f.cinematic.fight_banner_age.is_some() && !f.ended;
     let round=s.active()&&crate::cinematic::round_visible(&f);
+    for mut visibility in &mut shades{*visibility=if round{Visibility::Inherited}else{Visibility::Hidden};}
+    for (mut text,mut font,mut node,mut visibility) in &mut numbers{
+        *visibility=if round{Visibility::Inherited}else{Visibility::Hidden};
+        if let Some((_,r,size,_,_))=ROUND_NUMBER{
+            let value=(s.wins+s.losses+1).to_string();
+            if text.0!=value{**text=value;}
+            font.font_size=size*scale;
+            *node=px_rect(left+r[0]*scale,top+r[1]*scale,r[2]*scale,r[3]*scale);
+        }
+    }
     let aspect = ww / wh.max(1.0);
     for (mut visibility, mut node, mut img) in &mut banner {
         if let Some((file,r))=ROUND_ART.filter(|_|round){
@@ -523,6 +582,15 @@ mod fight_entry_gate_tests{
 """
 p.write_text(cinematic,encoding="utf-8")
 
+# Expose the actual live mesh/shadow visibility sites for the next source-bound
+# integration, without changing unrelated arena or shop layers.
+for name in ("src/rendering.rs","src/shadow_mask.rs"):
+    p=root/name
+    if not p.is_file():continue
+    for i,line in enumerate(p.read_text(encoding="utf-8").splitlines()):
+        if "Visibility" in line or "fn render(" in line or "battle_visible()" in line:
+            print("RF_ENTRY_RENDER_ANCHOR",name,i+1,line[:1600])
+
 report_path = root / "analysis/shop_vs_reference_report.json"
 report = json.loads(report_path.read_text(encoding="utf-8"))
 report.setdefault("changes", []).append("VS layout: source 2730x1536 canvas uses a uniform fit scale, preserving original VS and stripe proportions on ultrawide screens; the background remains full-screen.")
@@ -530,7 +598,7 @@ report.setdefault("changes", []).append("VS stripe rectangles and parent scale c
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
-report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"limitations":["ROUND number, darkening and fighter visibility still require source binding; FIGHT banner geometry remains previous layout."]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])}
+report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"limitations":["Fighter and shadow visibility still require integration; FIGHT banner geometry remains previous layout."]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
 report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
     report["limitations"].append("Stripped Image type trees: initial alpha and/or horizontal fill origin still use the explicitly reported compatibility values.")
