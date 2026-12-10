@@ -215,9 +215,10 @@ impl ShopBeastAxesSolver{
   settings:crate::original_training_solver::SolverRuntime)->Option<Self>{
   let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).ok()?;
   let configured=src["native_config_origin"]["pivot_name_origin"]["effective_name"].as_str()?;
-  let name=crate::menu_preview::beast_axes_select_native_pivot(raw,native_order,configured,cached)??;
-  let pivot=*raw.get(name)?;
-  Self::new_from_recentered_model(raw,pivot,target,nodes,links,settings)
+  let fields=crate::menu_preview::beast_axes_recenter_from_native_inputs(raw,native_order,configured,cached,target)?;
+  let graph=projectile_cloth_graph("RANGED_BEAST_AXES")?;
+  let rigid:Vec<_>=graph.binding.rig_order.iter().map(|name|fields.get(name).copied()).collect::<Option<Vec<_>>>()?;
+  Self::new(rigid.try_into().ok()?,|name|fields.get(name).copied(),nodes,links,settings)
  }
  // The caller schedules one step at 60 Hz. Reject duplicate and skipped
  // ticks, and leave the previous render sample intact on a solver error.
@@ -227,6 +228,21 @@ impl ShopBeastAxesSolver{
   let model=projectile_cloth_model("RANGED_BEAST_AXES")?;
   self.simulation.step(model,&anchors)?;
   self.rigid=rigid;self.tick=tick;Some(())
+ }
+ // Fixed-clock catch-up seam for shop playback. A producer supplies both
+ // native fields for each missed physical tick, never a repeated render
+ // pose. Reject rewinds; the owner recreates the solver at a new birth.
+ pub(crate) fn advance_to_tick(&mut self,target:u64,
+  mut rigid_at:impl FnMut(u64)->Option<[([f32;3],[f32;3]);4]>,
+  mut after_tick:impl FnMut(&Self)->Option<()>
+ )->Option<()>{
+  if target<self.tick{return None;}
+  while self.tick<target{
+   let next=self.tick.checked_add(1)?;
+   self.advance(next,rigid_at(next)?)?;
+   after_tick(self)?;
+  }
+  Some(())
  }
  // Pure rendering sample, in native coordinates. Projection is separate.
  pub(crate) fn sample(&self,alpha:f32)->Option<([[f32;3];4],Vec<[f32;3]>)>{
@@ -578,21 +594,41 @@ mod projectile_cloth_binding_tests{
   recentered.advance(1,recentered.rigid).unwrap();
   assert_eq!(recentered.render_vertices(1.,parent_root[0]).unwrap().len(),214*3);
   let mut reference=None;
+  let mut tick_mesh_reference:Vec<Vec<[f32;3]>>=Vec::new();
+  let root_at=|tick:usize|{
+   let i=(tick/mid).min(parent_root.len()-1);let j=(i+1).min(parent_root.len()-1);
+   parent_root[i]+(parent_root[j]-parent_root[i])*(tick%mid) as f32/mid as f32
+  };
   for fps in [30usize,60,120]{
-   let mut sim=ShopBeastAxesSolver::new_from_source(rigid(0),offset,offset,1,nodes.clone(),links.clone(),settings).unwrap();
+   // Use the complete model recenter constructor on every schedule.
+   // Native target and cached-order inputs remain explicit fixtures.
+   let mut sim=ShopBeastAxesSolver::new_from_native_model_order(&raw,&order,None,target,nodes.clone(),links.clone(),settings).unwrap();
+   let initial_rigid=sim.rigid;
+   let translated_rigid=|tick:usize|{
+    let r=rigid(tick);let base=rigid(0);
+    std::array::from_fn(|i| (
+     std::array::from_fn(|k|r[i].0[k]+(initial_rigid[i].0[k]-base[i].0[k])),
+     std::array::from_fn(|k|r[i].1[k]+(initial_rigid[i].1[k]-base[i].1[k]))
+    ))
+   };
+   assert_eq!(sim.render_vertices(1.,root_at(0)).unwrap().len(),214*3);
    let initial=sim.simulation.body.clone();
    assert!(sim.advance(2,rigid(2)).is_none());
    assert!(sim.sample(f32::NAN).is_none());
    let mut tick=0usize;
    for frame in 1..=fps{
     let target=frame*60/fps;
-    while tick<target{tick+=1;sim.advance(tick as u64,rigid(tick)).unwrap();}
+    sim.advance_to_tick(target as u64,|t|Some(translated_rigid(t as usize)),|state|{
+     let t=state.tick as usize;
+     let vertices=state.render_vertices(1.,root_at(t))?;
+     assert_eq!(vertices.len(),214*3);
+     if fps==30{tick_mesh_reference.push(vertices);}
+     else{assert_eq!(vertices,tick_mesh_reference[t-1],"mesh differs at physical tick {t}, {fps} FPS");}
+     Some(())
+    }).unwrap();
+    tick=target;
     let before=sim.simulation.body.clone();
     let alpha=(frame*60%fps) as f32/fps as f32;
-    let root_at=|tick:usize|{
-     let i=(tick/mid).min(parent_root.len()-1);let j=(i+1).min(parent_root.len()-1);
-     parent_root[i]+(parent_root[j]-parent_root[i])*(tick%mid) as f32/mid as f32
-    };
     let p=root_at(tick.saturating_sub(1));let q=root_at(tick);
     let verts=sim.render_vertices(alpha,p+(q-p)*alpha).unwrap();
     assert!(sim.render_vertices(alpha,f32::NAN).is_none());
@@ -602,6 +638,9 @@ mod projectile_cloth_binding_tests{
     assert!(sim.advance(tick as u64,rigid(tick)).is_none());
    }
    assert_eq!(tick,60);
+   assert_eq!(tick_mesh_reference.len(),60);
+   assert!(sim.advance_to_tick(59,|_|panic!("rewind requested pose"),|_|panic!("rewind advanced solver")).is_none());
+   assert!(sim.advance_to_tick(60,|_|panic!("same tick requested pose"),|_|panic!("same tick advanced solver")).is_some());
    assert_ne!(sim.simulation.body,initial);
    let root=parent_root[(60/mid).min(parent_root.len()-1)];
    let verts=sim.render_vertices(1.,root).unwrap();
