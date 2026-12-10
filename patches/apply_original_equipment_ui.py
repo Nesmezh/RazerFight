@@ -6795,7 +6795,12 @@ s=s[:a]+''' let left=7.;let pw=normal_x-left-1.;
  // canvas the left-column width determines its physical height, not
  // an unrelated 38-percent vertical cap. Keep the existing floor
  // baseline and use one rectangle for presentation and tap-to-trial.
- let (preview_y,preview_h)=if s.screen==Screen::Shop{
+ // Match the actual selected item, including the All category.
+ // A ranged selection keeps the original pre-enlargement rectangle.
+ let enlarge_preview=s.screen==Screen::Shop&&
+  selected.and_then(|i|content.items.get(i)).is_some_and(|it|
+   matches!(it.kind.as_str(),"Weapon"|"Armor"|"Helm"|"Magic"));
+ let (preview_y,preview_h)=if enlarge_preview{
   let h=pw*2730./1536.;(84.-h,h)
  }else{(46.,38.)};
  if !is_forge{preview(c,root,pv,left,preview_y,pw,preview_h);}
@@ -7121,7 +7126,7 @@ write(p,s)
 report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":585,"category_band_width":"full usable viewport","action_button_top_px":143,"action_button_height_px":50,"action_button_gap_px":14,"source_canvas":[2730,1536],"limitations":"Approximate screenshot measurements; source sprites unchanged; device comparison pending."}
 report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
-report["changes"].append("Shop preview: square target sized by left-column width on the 2730:1536 canvas, fixed feet anchor, same tap rectangle. Original geometry proportions, Home, Inventory and Fight framing unchanged.")
+report["changes"].append("Shop preview: enlarged square target for Weapon, Armor, Helm and Magic selections, fixed feet anchor and same tap rectangle. Ranged retains the pre-enlargement rectangle. Original geometry proportions, Home, Inventory and Fight framing unchanged.")
 report["changes"].append("Shop child playback: import source four-node tracks and child geometry; render finite Shogun and Glaivebow start stages with reconstructed parent Animation alignment; retain ShakeScreen parameters and kernel tests.")
 report["changes"].append("Shop demo: preview-local ShakeScreen decay applied to mesh and sprite layers, finite shake tails and reset of cue/flex state on selection. Glaivebow middle phase is imported only for an explicitly verified finite source successor in the same parent space; all other paths remain unresolved.")
 report["unresolved"].append("Native shop shake display factors/clock, exact child parent alignment, unsupported projectile graph and FireBatonsFlame still require original/device verification. See shop_entry_clips.unresolved for rejected arrow continuation. No guessed ballistic velocity or gameplay damage.")
