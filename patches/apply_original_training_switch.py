@@ -8689,7 +8689,10 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
  // the same per-direction single/double window as ordinary combat.
  // The dash window still controls animation admission, not tap counting.
  let horizontal_combo=dash_active||physics::horizontal_dash_handoff(a)||physics::post_dash_step(a);
- let immediate=!horizontal_combo&&physics::discrete_idle_handoff(a)&&c.native_directional_attack_wait.is_none();
+ // Itu's ordinary slash can be fully Uninterrupt. Do not flush a
+ // real first punch after a roll/flip/jump before its configured
+ // double-tap recognition window has expired. Zero wait remains zero.
+ let immediate=movement_handoff_immediate(c,a,horizontal_combo);
  c.dispatch_live_melee_combo(a.facing as i32,immediate);
  // A pending first press owns the melee intent. A stale movement retry
  // must not start a single animation while the combo window is open.
@@ -8932,6 +8935,12 @@ fn finish_discrete_movement_before_input(a:&mut Actor,lib:&Library){
  a.anim.set(Move::Idle);
  if let Some(w)=crate::combat_timing::window(a,lib){a.anim.begin_source(w);}
 }
+fn movement_handoff_immediate(c:&Controls,a:&Actor,horizontal_combo:bool)->bool{
+ let itu_punch=a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&a.weapon.armed()&&c.native_melee_combo_input&&
+  c.native_physical_batch.iter().any(|e|e.route.code==2&&!e.route.event_flag&&e.edge.key==9&&
+   e.edge.kind==crate::original_key_buffer::KeyEventKind::Pressed);
+ !horizontal_combo&&physics::discrete_idle_handoff(a)&&c.native_directional_attack_wait.is_none()&&!itu_punch
+}
 fn source_horizontal_followup(action:Move)->bool{
  action.horizontal_dash_name().is_some()||matches!(action,Move::WallDashForward50|Move::WallDashForward100)
 }
@@ -9007,6 +9016,35 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
 }
 #[cfg(test)]mod source_horizontal_dash_tests{
  use super::*;
+ #[test]fn itu_first_real_punch_after_discrete_handoff_keeps_configured_combo_window(){
+  use crate::assets::ClipDb;
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Handle::default(),front:Handle::default()};
+  for facing in [1.,-1.]{
+   let mut a=Actor::new(0.,facing,Weapon::Other);
+   a.weapon_id="WPN_ITU_IPRAXHIM_MADE".into();
+   a.anim.set(Move::Roll);
+   physics::advance(&mut a,true,&lib);physics::capture(&mut a,&lib);
+   physics::mark_discrete_followup(&mut a);
+   a.anim.set(Move::Idle);
+   assert!(physics::discrete_idle_handoff(&a));
+   let mut c=Controls::default();
+   crate::input::test_raw_horizontal_tap(&mut c,facing>0.,Some(9),facing);
+   assert!(!movement_handoff_immediate(&c,&a,false));
+   let (wait,_)=physics::configured_melee_ticks(9,0,facing as i32);
+   c.dispatch_live_melee_combo(facing as i32,false);
+   if wait>1{
+    assert!(c.native_directional_attack_wait.is_some());
+    assert!(!c.native_advanced_events.has_combat_press());
+    c.native_physical_batch.clear();
+    crate::input::test_raw_horizontal_tap(&mut c,facing>0.,Some(9),facing);
+    c.dispatch_live_melee_combo(facing as i32,false);
+    assert!(c.native_directional_attack_wait.is_none());
+    assert!(c.native_advanced_events.has_combat_press());
+   }
+  }
+ }
  #[test]fn completed_attack_idle_context_requires_committed_retirement(){
   let mut a=Actor::new(0.,1.,Weapon::Fists);
   // Mere Idle identity must not grant a retirement marker.
