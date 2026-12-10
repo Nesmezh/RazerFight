@@ -6514,6 +6514,36 @@ fn source_weapon_template_probes(table:&WeaponTemplateTable,name:&str,event:&cra
    priority,no_animation,direct_admission,merged_blocks,merged_conditions,merged_locks,lock_registration_pending,registration_admission:None,registration_event_membership:None,merged_key_event,inheritance_pending}
  }).collect())
 }
+/// Entry cinematics use the same source declaration merge and registration
+/// predicates as ordinary combat. No fabricated key event is supplied.
+/// A false result means every exact matching declaration was rejected;
+/// unknown is not a negative result and is never promoted to admission.
+pub(crate) fn source_intro_registration(a:&Actor,b:&Actor,name:&str,clip:&str,side:&str)->Option<bool>{
+ let table=source_weapon_template_table();
+ let rows=table.moves.get(name)?;
+ let mut matched=false;let mut unknown=false;
+ for row in rows{
+  let Some(attrs)=row.attrs.as_ref()else{unknown=true;continue};
+  if !attrs.get("FileName").is_some_and(|v|v.strip_suffix(".bytes").unwrap_or(v).eq_ignore_ascii_case(clip)){continue}
+  if !row.templates.iter().any(|t|t==side){continue}
+  matched=true;
+  let result=weapon_merged_blocks(table,row).and_then(|blocks|{
+   let locks=weapon_registration_locks_probe(&blocks.locks,&|node|{
+    if node.tag=="Screen"{weapon_screen_lock_probe(node,Some(10))}
+    else{weapon_lock_condition_with_enemy(node,a,Some(b))}
+   });
+   let admitted=weapon_registration_admission(locks,||weapon_registration_excluded_with_primary(
+    a.source_registration_filter.aliases.get(&row.order).map(Vec::as_slice),
+    source_primary_move_alias(row),&a.source_registration_filter.exclusions))?;
+   if !admitted{return Some(false)}
+   // Stage-specific conditions/events still need the native intro context.
+   // An empty Conditions list is the only proven unconditional case.
+   if blocks.conditions.is_empty(){Some(true)}else{None}
+  });
+  match result{Some(true)=>return Some(true),Some(false)=>{},None=>unknown=true}
+ }
+ if matched&&!unknown{Some(false)}else{None}
+}
 fn source_weapon_template_table()->&'static WeaponTemplateTable{
  static TABLE:std::sync::OnceLock<WeaponTemplateTable>=std::sync::OnceLock::new();
  TABLE.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_weapon_template_declarations.json"))
