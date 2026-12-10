@@ -2432,6 +2432,11 @@ impl NativePhysicalEventQueue{
  pub(crate) fn has_combat_press(&self)->bool{
   self.main.iter().any(|e|e.route.code==2&&!e.route.event_flag&&matches!(e.edge.key,9..=12))
  }
+ /// The unconsumed physical input queue, before selector batch capture.
+ pub(crate) fn has_punch_press(&self)->bool{
+  self.main.iter().any(|e|e.route.code==2&&!e.route.event_flag&&e.edge.key==9&&
+   e.edge.kind==crate::original_key_buffer::KeyEventKind::Pressed)
+ }
  #[cfg(test)] pub(crate) fn is_empty(&self)->bool{self.main.is_empty()}
  #[cfg(test)] pub(crate) fn pending(&self)->&[NativePhysicalSelectorEvent]{&self.main}
  /// Read the verified cardinal key subset and existing short-tap host bindings before draining.
@@ -9089,9 +9094,11 @@ fn finish_discrete_movement_before_input(a:&mut Actor,lib:&Library){
  if let Some(w)=crate::combat_timing::window(a,lib){a.anim.begin_source(w);}
 }
 fn movement_handoff_immediate(c:&Controls,a:&Actor,horizontal_combo:bool)->bool{
+ // At this point refresh_player_advanced_candidates has not drained
+ // the current input queue. native_physical_batch is the preceding
+ // selection, so consulting it can miss the first tap or reuse a stale one.
  let itu_punch=a.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&a.weapon.armed()&&c.native_melee_combo_input&&
-  c.native_physical_batch.iter().any(|e|e.route.code==2&&!e.route.event_flag&&e.edge.key==9&&
-   e.edge.kind==crate::original_key_buffer::KeyEventKind::Pressed);
+  c.native_advanced_events.has_punch_press();
  !horizontal_combo&&physics::discrete_idle_handoff(a)&&c.native_directional_attack_wait.is_none()&&!itu_punch
 }
 fn source_horizontal_followup(action:Move)->bool{
@@ -9184,18 +9191,35 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
    assert!(physics::discrete_idle_handoff(&a));
    let mut c=Controls::default();
    crate::input::test_raw_horizontal_tap(&mut c,facing>0.,Some(9),facing);
-   assert!(!movement_handoff_immediate(&c,&a,false));
+   assert!(c.native_melee_combo_input);
+   assert!(c.native_physical_batch.is_empty(),"selection has not consumed this tick");
+   assert!(c.native_advanced_events.has_punch_press());
+   let immediate=movement_handoff_immediate(&c,&a,false);
+   assert!(!immediate);
    let (wait,_)=physics::configured_melee_ticks(9,0,facing as i32);
-   c.dispatch_live_melee_combo(facing as i32,false);
+   c.dispatch_live_melee_combo(facing as i32,immediate);
    if wait>1{
     assert!(c.native_directional_attack_wait.is_some());
     assert!(!c.native_advanced_events.has_combat_press());
-    c.native_physical_batch.clear();
+    c.native_physical_batch=c.native_advanced_events.take_main();
     crate::input::test_raw_horizontal_tap(&mut c,facing>0.,Some(9),facing);
-    c.dispatch_live_melee_combo(facing as i32,false);
+    let immediate=movement_handoff_immediate(&c,&a,false);
+    c.dispatch_live_melee_combo(facing as i32,immediate);
     assert!(c.native_directional_attack_wait.is_none());
-    assert!(c.native_advanced_events.has_combat_press());
+    assert!(c.native_advanced_events.has_punch_press());
+    assert!(c.native_advanced_events.pending().iter().any(|e|
+     e.edge.key==9&&e.edge.kind==crate::original_key_buffer::KeyEventKind::Pressed&&
+     e.edge.snapshot.has_double_recent(9)));
    }
+   // A previous selected punch must not make an unrelated real kick
+   // use the Itu-specific first-punch accommodation.
+   let mut c=Controls::default();
+   crate::input::test_raw_horizontal_tap(&mut c,facing>0.,Some(9),facing);
+   c.native_physical_batch=c.native_advanced_events.take_main();
+   crate::input::test_raw_horizontal_tap(&mut c,facing>0.,Some(10),facing);
+   assert!(c.native_melee_combo_input);
+   assert!(!c.native_advanced_events.has_punch_press());
+   assert!(movement_handoff_immediate(&c,&a,false));
   }
  }
  #[test]fn completed_attack_idle_context_requires_committed_retirement(){
