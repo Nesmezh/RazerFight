@@ -4477,16 +4477,42 @@ fn itu_macro_nodes(pose:&crate::transition::Pose)->Option<[Vec3;8]>{
 }
 fn itu_entry_history(a:&Actor,current:&crate::transition::Pose,previous:&crate::transition::Pose)->Option<([Vec3;8],[Vec3;8])>{
  let m=&a.motion;
- let c=if let (Some(extra),Some(body))=(m.itu_last,m.last_world){
+ // Match the exact body history selected by regular_entry_previous.
+ // If advance has consumed a pose without capture, the last extended
+ // capture belongs to the previous body, not the current body.
+ let c=if m.advanced_since_capture{
+  if let Some((extra,body))=m.native_regular.as_ref().and_then(|r|Some((r.sample_itu(r.age)?,r.sample(r.age)?.0))){
+   extra.map(|p|p+current[18]-body[18])
+  }else{itu_macro_nodes(current)?}
+ }else if let (Some(extra),Some(body))=(m.itu_last,m.last_world){
   // Current world may include post-capture root/arena corrections.
   let correction=current[18]-body[18];
   extra.map(|p|p+correction)
  }else{itu_macro_nodes(current)?};
- let p=m.itu_previous.unwrap_or(itu_macro_nodes(previous)?);
- Some((c,p))
+ let p=if m.advanced_since_capture{m.itu_last}else{m.itu_previous};
+ Some((c,p.unwrap_or(itu_macro_nodes(previous)?)))
 }
 #[cfg(test)]mod itu_native_capture_tests{
  use super::*;
+ #[test]fn itu_uncaptured_entry_uses_last_extended_pose_as_previous(){
+  let mut a=Actor::new(0.,1.,crate::inventory::Weapon::Fists);
+  let body:crate::transition::Pose=std::array::from_fn(|i|Vec3::new(i as f32,2.,3.));
+  let prev=body.map(|v|v-Vec3::X);
+  let older=[Vec3::splat(1.);8];
+  let last=[Vec3::splat(2.);8];
+  a.motion.itu_previous=Some(older);
+  a.motion.itu_last=Some(last);
+  a.motion.last_world=Some(prev);
+  a.motion.advanced_since_capture=true;
+  let (current,previous)=itu_entry_history(&a,&body,&prev).unwrap();
+  assert_eq!(current,itu_macro_nodes(&body).unwrap());
+  assert_eq!(previous,last);
+  a.motion.advanced_since_capture=false;
+  let (current,previous)=itu_entry_history(&a,&body,&prev).unwrap();
+  assert_eq!(current,last.map(|p|p+Vec3::X));
+  assert_eq!(previous,older);
+ }
+
  #[test]fn native_extended_sample_receives_the_same_world_correction_as_body(){
   use crate::assets::{ClipDb,Library};
   let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
@@ -15659,6 +15685,10 @@ def apply(root):
  out["src/core.rs"]=clear_consumed_double(out["src/core.rs"])
  out["src/physics.rs"]=wall_intervals_physics(wall_runtime_physics(horizontal_dash_physics(itu_spin_physics(itu_regular_physics(itu_physics(flip_physics((root/"src/physics.rs").read_text(encoding="utf-8"))))))))
  out["src/physics.rs"]=double_jump_landing_runtime(smooth_stance_physics(frame_shift_physics(out["src/physics.rs"])))
+ # The same preceding consumed pose must authorize both the clock and
+ # the Regular buffer, even if capture has not yet run.
+ out["src/physics.rs"]=rep(out["src/physics.rs"],"if c.age()==0{return a.motion.kinematic.is_some()&&a.motion.previous_world.is_some()}",
+ "if c.age()==0{return a.motion.kinematic.is_some()&&regular_entry_previous(&a.motion).is_some()}")
  out["src/original_throw_controller.rs"]=wall_intervals_throw((root/"src/original_throw_controller.rs").read_text(encoding="utf-8"))
  out["src/original_regular_transition.rs"]=wall_regular(itu_regular((root/"src/original_regular_transition.rs").read_text(encoding="utf-8")))
  out["src/rendering.rs"]=itu_rendering((root/"src/rendering.rs").read_text(encoding="utf-8"))
