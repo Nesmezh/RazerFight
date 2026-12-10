@@ -133,6 +133,31 @@ write(menu_path,menu_source)
 def import_shop_entries():
     import math, struct, sys
     import xml.etree.ElementTree as ET
+    # The original attachment runtime 0x3565e1c reads Vector2 static
+    # +0x28, initialized at 0x3b777e4/0x3b777ec from 0xc67050.
+    # Read the exact float pair from the version-locked original ELF,
+    # rather than assuming a midpoint or endpoint.
+    attachment_basis=None
+    if apk.is_file():
+        with zipfile.ZipFile(apk) as z:
+            effect_native=z.read("lib/arm64-v8a/libil2cpp.so")
+        assert sha(effect_native)=="989303f321fc6abfc8dc4e7a15fb348b5038adc2a042b93aa7f7d36de98ed4d9"
+        def attachment_read(addr,size):
+            ph=struct.unpack_from("<Q",effect_native,32)[0]
+            es,ct=struct.unpack_from("<HH",effect_native,54)
+            for i in range(ct):
+                kind,flags,off,va,_,fs,_,_=struct.unpack_from("<IIQQQQQQ",effect_native,ph+i*es)
+                if kind==1 and va<=addr and addr+size<=va+fs:
+                    return effect_native[off+addr-va:off+addr-va+size]
+            raise ValueError(hex(addr))
+        basis=list(struct.unpack("<ff",attachment_read(0xc67050,8)))
+        factor,=struct.unpack("<f",attachment_read(0xc66ea4,4))
+        assert all(math.isfinite(v) for v in basis) and factor==57.295780181884766
+        attachment_basis=[*basis,factor]
+        del effect_native
+    save("assets/data/shop_attachment_basis.json",attachment_basis)
+    report["shop_attachment_basis"]=attachment_basis
+    print("RF_SHOP_ATTACHMENT_BASIS",json.dumps(attachment_basis))
     # Explicitly selected original XML moves and matching catalog bundles.
     entries={
       "Armor":("ShopArmor","shop_armor"),
@@ -1441,8 +1466,15 @@ def import_shop_entries():
                 root=nodes[anchor.get("Part")];tip=None;follow=anchor.get("Follow","0")=="1"
                 shift=[float(anchor.get("ShiftX","0")),float(anchor.get("ShiftY","0"))]
                 angle=0.
-            elif attach is not None and anchor is None and len(effect_parts)==1 and attach.get("Player")=="Me" and attach.get("RootPoint") in nodes and attach.get("AttachPoint") in nodes and attach.get("OffsetVector","0;0")=="0;0":
-                root=nodes[attach.get("RootPoint")];tip=nodes[attach.get("AttachPoint")];follow=True;shift=[0.,0.]
+            elif attach is not None and anchor is None and len(effect_parts)==1 and attach.get("Player")=="Me" and attach.get("RootPoint") in nodes and attach.get("AttachPoint") in nodes:
+                # The fixed authored shop pose does not expose a live
+                # native mirror-state transition. Do not silently treat
+                # IsMirrored as a flip of the sprite or of OffsetVector.
+                if attach.get("IsMirrored","0")!="0":continue
+                try:shift=list(map(float,attach.get("OffsetVector","0;0").split(";")))
+                except ValueError:continue
+                if len(shift)!=2 or (attachment_basis is None and shift!=[0.,0.]):continue
+                root=nodes[attach.get("RootPoint")];tip=nodes[attach.get("AttachPoint")];follow=True
                 angle=float(attach.get("StartRotAngle","0"))
             else:continue
             scale=[float(effect.get("ScaleX",effect.get("Scale","1"))),float(effect.get("ScaleY",effect.get("Scale","1")))]
@@ -4270,6 +4302,24 @@ fn shop_effect_anchor(clip:&Clip,window:FrameWindow,birth:i32)->Frame{
  }
  sample_window(clip,birth as f32/clip.fps,window,false)
 }
+// Original 0x3565e1c uses the planar difference of the two source
+// node positions, a static basis scaled by its length, and the local
+// XML offset (Y multiplied by the facing direction). The shop uses
+// the authored, unflipped pose (+1), not the live combat mirror state.
+fn shop_attachment_pose(root:Vec2,tip:Vec2,shift:Vec2,angle:f32)->(Vec2,f32){
+ static BASIS:OnceLock<Option<[f32;3]>>=OnceLock::new();
+ let d=tip-root;
+ let theta=d.y.atan2(d.x);
+ let Some([bx,by,factor])=*BASIS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_attachment_basis.json")).expect("original attachment basis"))else{
+  return (root,theta+angle.to_radians());
+ };
+ let length=(d.x*d.x+d.y*d.y).sqrt();
+ let x=shift.x+length*bx;
+ let y=shift.y+length*by;
+ let (sin,cos)=theta.sin_cos();
+ let position=root+Vec2::new(x*cos-y*sin,x*sin+y*cos);
+ (position,(theta*factor+angle).to_radians())
+}
 fn shop_effect_draws(server:&AssetServer,spec:&ShopEntrySpec,clip:&Clip,window:FrameWindow,elapsed:f32,frame:&Frame,fit:&Transform)->Vec<(Sprite,Transform)>{
  let mut out=Vec::new();
  for e in &spec.effects{
@@ -4281,11 +4331,10 @@ fn shop_effect_draws(server:&AssetServer,spec:&ShopEntrySpec,clip:&Clip,window:F
   // Original 0x3565e4c..0x3565e58 returns without updating
   // an attachment if either node is absent. Never substitute a
   // zero-angle one-node attachment for an unresolved two-node one.
-  let rotation=if let Some(i)=e.tip{
+  let (at,rotation)=if let Some(i)=e.tip{
    let Some(p)=f.points.get(i)else{continue;};
-   let d=Vec2::from_array(*p)-root;d.y.atan2(d.x)
-  }else{0.}+e.angle.to_radians();
-  let at=root+Vec2::from_array(e.shift);
+   shop_attachment_pose(root,Vec2::from_array(*p),Vec2::from_array(e.shift),e.angle)
+  }else{(root+Vec2::from_array(e.shift),e.angle.to_radians())};
   out.extend(crate::vfx::shop_effect_draw(server,&e.sequence,elapsed-birth,at,fit,e.scale,e.rate,e.looped,e.background,rotation));
  }
  out
