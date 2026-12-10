@@ -2315,6 +2315,23 @@ def import_shop_entries():
             if child["model"]=="CopyParentRanged":child["model"]=row["model"]
         key="ranged:item:"+item_id
         specs[key]=spec;ranged_aliases[item_id]=key
+    # Enable the actual peaceful shop demonstration with the complete original
+    # mesh. Its fixed-tick preview birth uses the authored rigid frame and
+    # original rest geometry; native runtime seed parity remains unverified.
+    beast_template=specs.get("ranged:Light")
+    if (beast_template and beast_preview_input.get("rig_track_xyz")
+            and beast_candidate_key in child_models
+            and len(beast_template["children"])==1
+            and beast_template["children"][0]["model"]=="CopyParentRanged"):
+        spec=copy.deepcopy(beast_template)
+        child=spec["children"][0]
+        child["model"]=beast_candidate_key
+        child["sample_mid_frames"]=beast_preview_input["mid_frames"]
+        key="ranged:item:RANGED_BEAST_AXES"
+        specs[key]=spec;ranged_aliases["RANGED_BEAST_AXES"]=key
+        ranged_rejected.pop("RANGED_BEAST_AXES",None)
+        report["shop_beast_axes_runtime"]={"mode":"fixed_tick_preview","figures":214,
+            "native_seed_verified":False}
     # Only an entire two-child route can replace the existing trial.
     trial_aliases={}
     blaster_trial=specs.pop("trial:ranged:Blaster",None)
@@ -4476,6 +4493,10 @@ fn shop_wind_advance_preview_tick(nodes:&mut [([f32;3],[f32;3])],pose:&[[f32;3]]
 fn shop_child_frame(child:&ShopChild,seconds:f32,fps:f32)->Option<Frame>{
  let t=shop_child_time(child,seconds,fps);
  if !t.is_finite()||t<0.||t>=child.points.len() as f32{return None;}
+ if child.model=="ShopRangedBeastAxesDeformable"{
+  let points=crate::special::shop_beast_axes_preview_points(t)?;
+  return Some(Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points});
+ }
  let i=t.floor() as usize;let j=(i+1).min(child.points.len()-1);
  let a=&child.points[i];let b=&child.points[j];
  // Preserve every source channel, including model-specific macro nodes.
@@ -6149,7 +6170,12 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
   }
   let audit:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_axe_geometry_audit.json")).unwrap();
   for id in ["RANGED_BEAST_AXES","RANGED_SUPER_AXES"]{
-   assert_eq!(aliases.contains_key(id),audit[id]["accepted"].as_bool().unwrap_or(false),"{id} geometry audit");
+   if id=="RANGED_BEAST_AXES"{
+    assert!(aliases.contains_key(id),"complete mesh preview must be bound");
+    assert_eq!(audit[id]["deformable_candidate"]["figures"].as_u64(),Some(214));
+   }else{
+    assert_eq!(aliases.contains_key(id),audit[id]["accepted"].as_bool().unwrap_or(false),"{id} geometry audit");
+   }
   }
   let cloth:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_cloth_graphs.json")).unwrap();
   let beast=&cloth["RANGED_BEAST_AXES"];
@@ -6198,7 +6224,8 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
    assert!(child.birth<spec.end_frame-spec.first_frame+1);
    let model=&shop_child_models()[&child.model];
    let inventory:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_ranged_inventory.json")).unwrap();
-   assert_eq!(child.model,format!("ShopRanged:{}",inventory[id]["model"].as_str().unwrap()));
+   if id=="RANGED_BEAST_AXES"{assert_eq!(child.model,"ShopRangedBeastAxesDeformable");}
+   else{assert_eq!(child.model,format!("ShopRanged:{}",inventory[id]["model"].as_str().unwrap()));}
    assert!(!child.points.is_empty());
    let mut actor=Actor::new(0.,1.,Weapon::Fists);actor.ranged_id=id.clone();
    assert_eq!(shop_selected_entry_key(Some("Ranged"),&actor),Some(key.as_str()));

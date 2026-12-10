@@ -272,6 +272,86 @@ impl ShopBeastAxesSolver{
   crate::menu_preview::beast_axes_render_vertices(&rigid,&local,parent_root_x)
  }
 }
+// The peaceful shop uses a deterministic authored trajectory. Rebuild the
+// eight free nodes in the birth rig basis, then solve once per 60 Hz tick.
+// This is a source-geometry preview initialization, not a native runtime
+// snapshot: the original factory's effective +0x88 target is not known.
+// Cache the immutable trajectory so rendering/reselection never adds steps.
+fn build_shop_beast_axes_preview()->Option<Vec<Vec<[f32;2]>>>{
+ use crate::original_training_solver::{NodeRuntime,SolverRuntime};
+ let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).ok()?;
+ let track:Vec<[[f32;3];4]>=serde_json::from_value(src["rig_track_xyz"].clone()).ok()?;
+ let roots:Vec<f32>=serde_json::from_value(src["parent_root_x"].clone()).ok()?;
+ let rest:Vec<[f32;3]>=serde_json::from_value(src["rest_xyz"].clone()).ok()?;
+ let mid=usize::try_from(src["mid_frames"].as_u64()?).ok()?;
+ let graph=projectile_cloth_graph("RANGED_BEAST_AXES")?;
+ let model=projectile_cloth_model("RANGED_BEAST_AXES")?;
+ if track.is_empty()||roots.len()!=track.len()||mid!=2||rest.len()!=14||
+    graph.binding.rig_order.len()!=4||graph.binding.local_order.len()!=10{return None;}
+ let sub=|a:[f32;3],b:[f32;3]|-> [f32;3]{std::array::from_fn(|k|a[k]-b[k])};
+ let dot=|a:[f32;3],b:[f32;3]|->f32{a[0]*b[0]+a[1]*b[1]+a[2]*b[2]};
+ let cross=|a:[f32;3],b:[f32;3]|-> [f32;3]{[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]};
+ let a=sub(rest[1],rest[0]);let b=sub(rest[2],rest[0]);let c=sub(rest[3],rest[0]);
+ let det=dot(a,cross(b,c));
+ if !det.is_finite()||det==0.{return None;}
+ let birth=track[0];
+ let axes=[sub(birth[1],birth[0]),sub(birth[2],birth[0]),sub(birth[3],birth[0])];
+ let mut fields=std::collections::BTreeMap::new();
+ for (name,p) in graph.binding.rig_order.iter().zip(birth){fields.insert(name.clone(),(p,p));}
+ for (i,name) in graph.binding.local_order.iter().enumerate(){
+  let node=model.nodes.iter().find(|n|n.name==name.as_str())?;
+  if node.attr("Cloth")!=Some("1"){continue;}
+  // Use the renderer/solver's up-positive XYZ convention, not the
+  // negated Y encoding of the native constructor fields.
+  let d=sub(rest[4+i],rest[0]);
+  let w=[dot(d,cross(b,c))/det,dot(a,cross(d,c))/det,dot(a,cross(b,d))/det];
+  let p=std::array::from_fn(|k|birth[0][k]+axes[0][k]*w[0]+axes[1][k]*w[1]+axes[2][k]*w[2]);
+  fields.insert(name.clone(),(p,p));
+ }
+ let nodes:Vec<_>=model.nodes.iter().map(|n|{
+  let cloth=n.attr("Cloth")==Some("1");
+  let runtime=NodeRuntime{type_zero:cloth,flag_a4:cloth,flag_a5:!cloth,flag_a9:false,
+   collisible:false,effective_mass:n.number("Mass")? as f32,attenuation:None};
+  if !cloth{return Some(runtime);}
+  let mut flags=crate::original_training_solver::OriginalNodeFlags::new_physical();
+  flags.set_cloth(cloth);flags.save_source_cloth();flags.set_fixed(n.attr("Fixed")==Some("1"));
+  flags.set_a9(ShopBeastAxesSolver::source_initial_a9(n.name)?);
+  flags.apply_to(runtime)
+ }).collect::<Option<Vec<_>>>()?;
+ // Same original global physics constants as the shared cloth solver;
+ // no arena contacts for this preview. Live original scene overrides
+ // have not been recovered.
+ let settings=SolverRuntime::from_original_physics(false,false,1,[0.,0.],None)?;
+ let mut solver=ShopBeastAxesSolver::new_from_world_model(&fields,nodes,vec![false;model.edges.len()],settings)?;
+ let pose=|tick:usize|->[[f32;3];4]{
+  let i=(tick/mid).min(track.len()-1);let j=(i+1).min(track.len()-1);
+  let alpha=(tick%mid) as f32/mid as f32;
+  std::array::from_fn(|n|std::array::from_fn(|k|track[i][n][k]+(track[j][n][k]-track[i][n][k])*alpha))
+ };
+ let mut frames=Vec::with_capacity(track.len().checked_mul(mid)?);
+ for tick in 0..track.len()*mid{
+  if tick>0{
+   let a=pose(tick);let b=pose(tick-1);
+   solver.advance(tick as u64,std::array::from_fn(|i|(a[i],b[i])))?;
+  }
+  let (rigid,local)=solver.sample(1.)?;
+  let i=(tick/mid).min(roots.len()-1);let j=(i+1).min(roots.len()-1);
+  let root=roots[i]+(roots[j]-roots[i])*(tick%mid) as f32/mid as f32;
+  let points:Vec<[f32;2]>=rigid.iter().chain(local.iter()).map(|p|[p[0]-root,p[1]]).collect();
+  if points.len()!=14||!points.iter().flatten().all(|v|v.is_finite()){return None;}
+  frames.push(points);
+ }
+ Some(frames)
+}
+pub(crate) fn shop_beast_axes_preview_points(source_frame:f32)->Option<Vec<[f32;2]>>{
+ static FRAMES:std::sync::OnceLock<Option<Vec<Vec<[f32;2]>>>>=std::sync::OnceLock::new();
+ if !source_frame.is_finite()||source_frame<0.{return None;}
+ let frames=FRAMES.get_or_init(build_shop_beast_axes_preview).as_ref()?;
+ let t=source_frame*2.;
+ let i=t.floor() as usize;
+ let a=frames.get(i)?;let b=frames.get((i+1).min(frames.len()-1))?;
+ Some(a.iter().zip(b).map(|(p,q)|std::array::from_fn(|k|p[k]+(q[k]-p[k])*t.fract())).collect())
+}
 impl Shot{
  // Native dispatcher must supply both seed fields for all local slots,
  // effective masses, flags and the runtime solver settings; initial attenuation
