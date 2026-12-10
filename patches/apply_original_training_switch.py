@@ -14855,10 +14855,20 @@ def smooth_stance_physics(s):
   a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"&&a.push==0.&&discrete_base_entry&&
   a.anim.source_clock().is_some_and(|c|c.age()<=1)&&state.sampled_source.is_some()&&
   state.blend.as_ref().is_none_or(|b|!b.recovery);
+ // The usual idle-to-strike entry must not fall through to Hermite
+ // merely because the full Regular buffer is unavailable.
+ let melee_idle=stance_melee_bridge_change(state.sampled_action,action)&&
+  a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"&&a.push==0.&&melee_base_entry&&
+  a.anim.source_clock().is_some_and(|c|c.age()<=1)&&state.sampled_source.is_some()&&
+  state.blend.as_ref().is_none_or(|b|!b.recovery);
+ let bridge_grounded=!turning&&regular.is_none()&&state.kinematic.is_some()&&
+  state.ragdoll.is_none()&&a.reaction.is_none()&&a.hp>0.&&a.status.stun==0&&a.status.slow==0&&
+  state.elevation==0.&&state.vertical_speed==0.&&state.facing==a.facing&&previous.is_some();
+ let no_interp_melee=bridge_grounded&&melee_idle&&turn_spec.is_some_and(|spec|spec.no_interpolation);
  let walk_swap=if !turning&&regular.is_none()&&state.kinematic.is_some()&&
   state.ragdoll.is_none()&&a.reaction.is_none()&&a.hp>0.&&a.status.stun==0&&a.status.slow==0&&
   state.elevation==0.&&state.vertical_speed==0.&&state.facing==a.facing&&previous.is_some()&&
-  (walk_stance_change(state.sampled_action,action)||melee_walk||melee_chain||movement_melee||melee_movement){
+  (walk_stance_change(state.sampled_action,action)||melee_walk||melee_chain||movement_melee||melee_movement||melee_idle){
   turn_spec.zip(turn_selector).filter(|(spec,_)|!spec.no_interpolation)
    .and_then(|(spec,selector)|source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector))
  }else{None};
@@ -14871,6 +14881,11 @@ def smooth_stance_physics(s):
   // Seed the recovered native quadratic kernel from the consumed poses.
   state.blend=None;state.turn_pair_swap=false;
   state.turn_handoff=if turn_spec.is_some_and(|s|s.no_interpolation){None}else{NativeTurnHandoff::new(old,turn_previous,turn_mid)};
+ }
+ else if no_interp_melee{
+  // An exact NoInterpolationFrames declaration must not be replaced
+  // with an invented Hermite transition when Regular cannot attach.
+  state.blend=None;state.turn_handoff=None;state.turn_pair_swap=false;
  }
  else if let Some(swap)=walk_swap{
   state.blend=None;
@@ -15434,6 +15449,9 @@ fn grounded_melee_walk_change(previous:Option<Move>,next:Move)->bool{
   (matches!(p,Move::Forward|Move::Back)&&grounded_melee_bridge_action(next))||
   (grounded_melee_bridge_action(p)&&matches!(next,Move::Forward|Move::Back)))
 }
+fn stance_melee_bridge_change(previous:Option<Move>,next:Move)->bool{
+ previous==Some(Move::Idle)&&grounded_melee_bridge_action(next)
+}
 fn grounded_melee_chain_change(previous:Option<Move>,next:Move)->bool{
  grounded_melee_bridge_action(next)&&previous.is_some_and(|p|p!=next&&grounded_melee_bridge_action(p))
 }
@@ -15557,6 +15575,19 @@ fn translate_stance_seed(blend:&mut crate::transition::Blend,delta:Vec2){
   }
   assert!(!grounded_melee_walk_change(None,Move::Punch));
   assert!(!grounded_melee_walk_change(Some(Move::Punch),Move::Punch));
+ }
+ #[test]fn stance_melee_bridge_only_accepts_ordinary_grounded_strikes(){
+  for next in [Move::Punch,Move::Heavy,Move::Upper,Move::Low,Move::Double,
+   Move::Kick,Move::LowKick,Move::HighKick,Move::Sweep,Move::SourceLowKick,Move::BackKick]{
+   assert!(stance_melee_bridge_change(Some(Move::Idle),next));
+   assert!(!stance_melee_bridge_change(Some(Move::Block),next));
+   assert!(!stance_melee_bridge_change(Some(next),Move::Idle));
+   assert!(!stance_melee_bridge_change(None,next));
+  }
+  for next in [Move::Idle,Move::Forward,Move::Spin,Move::Super,Move::Jump,
+   Move::AxeKick,Move::DoubleJumpKick,Move::Throw,Move::Hit,Move::Fall]{
+   assert!(!stance_melee_bridge_change(Some(Move::Idle),next));
+  }
  }
  #[test]fn grounded_chain_bridge_only_changes_distinct_ordinary_attacks(){
   let ordinary=[Move::Punch,Move::Heavy,Move::Upper,Move::Low,Move::Double,
@@ -16195,6 +16226,9 @@ def preflight():
  assert "||melee_chain||movement_melee||melee_movement" in stance
  assert "melee_discrete_bridge_change(state.sampled_action,action)" in stance
  assert "&&discrete_base_entry&&" in stance
+ assert "stance_melee_bridge_change(state.sampled_action,action)" in stance
+ assert "else if no_interp_melee" in stance
+ assert "||melee_movement||melee_idle" in stance
  assert "&&melee_base_entry&&" in stance
  assert "action.free()||grounded_melee_bridge_action(action)" in stance
  assert "source_turn_pair_swap(turn_clip,spec.first,&old,a.facing,selector)" in stance
