@@ -250,10 +250,14 @@ def vs_scene_evidence(z,out):
                 emit("VS_RECT",{"path":f["path"],"id":i,"name":name,"tree":q})
     # Resolve the seven exact VsScreen component references, including the
     # Image serialization payloads and their RectTransforms, not name matches.
+    exact=[]
     for f in files:
-        if f["path"]!="assets/bin/Data/sharedassets0.assets" or str(f["cab"])!="-4179219369991791152":continue
-        objects=f["objects"]; controller=objects[144]; raw=controller.get_raw_data()
-        assert sha(raw)=="ad0254b4b322fcb0a9f53576957dfdc7a67aa1794c7ef2fa912b075b2fbf05e7"
+        if f["path"]!="assets/bin/Data/sharedassets0.assets":continue
+        objects=f["objects"]; controller=objects.get(144)
+        if controller is None or controller.type.name!="MonoBehaviour":continue
+        raw=controller.get_raw_data()
+        if sha(raw)!="ad0254b4b322fcb0a9f53576957dfdc7a67aa1794c7ef2fa912b075b2fbf05e7":continue
+        exact.append(controller.path_id)
         for i,name in enumerate(("left_avatar","right_avatar","logo","left_stripe","right_stripe","left_name","right_name")):
             p=struct.unpack_from("<iq",raw,92+i*12);o=resolve(f,controller,p)
             assert o is not None
@@ -262,17 +266,21 @@ def vs_scene_evidence(z,out):
             try:t=tree(o)
             except Exception:t=None
             emit("VS_EXACT_REF",{"role":name,"id":o.path_id,"sha256":sha(b),"raw_hex":b.hex(),"tree":t,"rect":q["tree"] if q else None})
+    assert exact==[144],f"Unresolved stable VS component: {exact}"
     # DOTweenSettings is a ScriptableObject, not a scene component.
+    settings_count=0
     for f in files:
         for o in f["objects"].values():
             if o.type.name!="MonoBehaviour":continue
             raw=o.get_raw_data()
             if len(raw)<28:continue
             script=resolve(f,o,struct.unpack_from(o.reader.endian+"iq",raw,16))
-            if objname(script,"m_ClassName")!="DOTweenSettings":continue
+            if objname(script,"m_ClassName")!="DOTweenSettings" and b"DOTweenSettings" not in raw[:96]:continue
             try:t=tree(o)
             except Exception:t=None
+            settings_count+=1
             emit("VS_TWEEN_SETTINGS",{"path":f["path"],"id":o.path_id,"sha256":sha(raw),"raw_hex":raw.hex(),"tree":t})
+    emit("VS_TWEEN_SETTINGS_COUNT",settings_count)
     save(out,"vs_scene.json",{"objects":rows,"errors":errors})
     emit("VS_SCENE",{"containers":len(files),"objects":len(rows),"errors":len(errors),"scripts":sorted({r["script"] for r in rows if r["script"]})})
     for e in errors[:10]:emit("VS_SCENE_ERROR",e)
@@ -281,12 +289,14 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     elf=elf_path.read_bytes()
     assert elf[:6]==b"\x7fELF\x02\x01" and struct.unpack_from("<H",elf,18)[0]==183
     ph=struct.unpack_from("<Q",elf,32)[0]; es,ct=struct.unpack_from("<HH",elf,54)
-    seg=[]
+    seg=[]; data_seg=[]
     for i in range(ct):
         kind,flags,off,va,_,size,_,_=struct.unpack_from("<IIQQQQQQ",elf,ph+i*es)
-        if kind==1 and flags&1: seg.append((off,va,size))
-    def region(addr,size):
-        for off,va,fs in seg:
+        if kind==1:
+            data_seg.append((off,va,size))
+            if flags&1:seg.append((off,va,size))
+    def region(addr,size,code=True):
+        for off,va,fs in (seg if code else data_seg):
             if va<=addr and addr+size<=va+fs:return elf[off+addr-va:off+addr-va+size]
         return None
     methods=collections.defaultdict(list); owner=""; pending=None
@@ -307,7 +317,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         pending=None
     starts=sorted(methods)
     if vs_only:
-        raw=region(0xc66ca8,4)
+        raw=region(0xc66ca8,4,code=False)
         emit("VS_EXTRA_INTERVAL",{"address":"0xc66ca8","value":struct.unpack("<f",raw)[0] if raw else None})
         # The three delegates are metadata slots, not direct BL targets.
         # Keep raw values for later relocation/metadata resolution.
@@ -320,9 +330,16 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             emit("VS_CALLBACK_SLOT",{"address":hex(addr),"raw":value})
     # Select named original scene script classes and exact entry-related
     # method signatures; retain obfuscated one-hop callees as candidates.
+    # Move directly to the next entry phase while preserving the VS evidence.
+    round_classes={"PreFight","ScreenFight","IntroModule","StartBattleCommand"}
+    def round_seed(c,sig):
+        if c in round_classes or any(c.startswith(k+".") for k in round_classes):
+            if c=="PreFight":return bool(re.search(r"CreateRound|CreateFight\(|CreateVS|ClearInscription|InitPreFight|ViewerPlay|\.ctor",sig))
+            return True
+        return bool(re.search(r"CreateRound|CreateFight\(|StartBattle|RoundIntro|FightIntro|RoundStart|StartRound|FightStart|StartFight",sig.split("(",1)[0],re.I))
     def tween_seed(c,sig):
         return (c in {"DOTween","DOTweenSettings","DOTweenComponent","Sequence","Tween","Tweener"} and re.search(r"\.cctor\(|\.ctor\(|\bInit\(|\bApplySettings\(|\bCreateSequence\(|\bSetup\(|\bReset\(",sig))
-    seeds=[a for a in starts if any(((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint"} or tween_seed(c,sig)) if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
+    seeds=[a for a in starts if any(((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint"} or tween_seed(c,sig) or round_seed(c,sig)) if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
     cs=Cs(CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN)
     def decode(a):
         i=bisect.bisect_right(starts,a)
@@ -348,10 +365,13 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     for row in primary:
         emit("METHOD",{"address":row["address"],"metadata":row["metadata"],"size":row["size"],"calls":len(row["calls"])})
         if vs_only:
-            emit("VS_NATIVE",row)
+            emit("ROUND_NATIVE" if any(round_seed(c,sig) for c,sig in row["metadata"]) else "VS_NATIVE",row)
     if vs_only:
+        round_targets={int(c["target"],16) for row in primary if any(round_seed(k,sig) for k,sig in row["metadata"]) for c in row["calls"] if c["metadata"]}
         for row in secondary:
-            if any(re.search(r"tween|sequence|ease|delay|duration|animation|fade|append|join|insert|callback",c+" "+sig,re.I) for c,sig in row["metadata"]):
+            if int(row["address"],16) in round_targets:
+                emit("ROUND_CALLEE",row)
+            elif any(re.search(r"tween|sequence|ease|delay|duration|animation|fade|append|join|insert|callback",c+" "+sig,re.I) for c,sig in row["metadata"]):
                 emit("VS_CALLEE",{"address":row["address"],"metadata":row["metadata"],"calls":row["calls"]})
 def main():
     p=argparse.ArgumentParser()
