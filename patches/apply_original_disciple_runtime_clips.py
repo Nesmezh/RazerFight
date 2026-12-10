@@ -419,6 +419,39 @@ for name in ("NHeel_1","NHeel_2"):
     old=[last[i][0]-last[18][0],last[i][1],last[i][2]-last[18][2]]
     new=[first[i][0]-first[18][0],first[i][1],first[i][2]-first[18][2]]
     lynx_report["seam"]["candidate_heel_offsets"][name]=[x-y for x,y in zip(old,new)]
+
+# The earlier cinematic binder runs before these clips are extracted.
+# Resolve its pending descriptor only after raw import, verifying the
+# authored follow-up alignment rather than inferring it from MirrorNode.
+binding=read("analysis/fight_intro_source.json")
+idle=binding["lynx_replay"]["start_idle"]
+candidate=idle.get("candidate")
+align_node=None
+if idle.get("declaration_verified") and len(idle["source"])==1:
+    groups=[ET.fromstring(e) for e in idle["source"][0]["selectors"]]
+    align=[g for g in groups if g.tag=="Align"]
+    if len(align)==1 and align[0].attrib=={"Axis":"X|Z"}:
+        children=list(align[0])
+        if len(children)==2 and children[0].tag=="Pivot" and children[1].tag=="Position":
+            pivot=children[0].attrib
+            if (pivot.get("Part") in ("NHeel_1","NHeel_2") and
+                pivot=={"Object":"Nodes","Part":pivot["Part"]} and
+                children[1].attrib=={"Player":"Me","Object":"Pivot"}):
+                align_node=pivot["Part"]
+ready=bool(candidate and align_node and binding["lynx_replay"]["bound"] and
+    lynx_report["cinematic_reference_verified"] and lynx_report["cinematic_idle_frames"]>=41 and
+    all(lynx_report["clips"][key]["node_counts"]==[67] for key in lynx_keys))
+cinematic["lynx_start_idle"]=candidate if ready else None
+cinematic["lynx_idle_align_node"]=align_node if ready else None
+save("assets/data/cinematic.json",cinematic)
+lynx_report["source_alignment_node"]=align_node
+lynx_report["runtime_transition_enabled"]=ready
+idle.update({"cinematic_frames":lynx_report["cinematic_idle_frames"],
+    "root_frames":len(cinematic["root_tracks"].get("lynx_st_id",[])),
+    "battle_frames":len(lynx_frames["lynx_st_id"]),"runtime_enabled":ready,
+    "has_cinematic_range":lynx_report["cinematic_idle_frames"]>=41,
+    "status":"port_stage_chain_bound" if ready else "source_alignment_or_coordinate_gate_unresolved"})
+save("analysis/fight_intro_source.json",binding)
 save("analysis/lynx_sf3_entry_import.json",lynx_report)
 print("RF_LYNX_SF3_ENTRY_IMPORT",json.dumps(lynx_report),flush=True)
 

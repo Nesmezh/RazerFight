@@ -714,7 +714,7 @@ cinematic=replace_once(cinematic,
     "end:usize, mid:u32, #[serde(default)] native_intro:bool, #[serde(default)] native_no_interp:bool, #[serde(default)] ends_stage:bool }")
 cinematic=replace_once(cinematic,
     "struct Data {",
-    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[serde(default)] lynx_replay_right:Option<ClipRef>, #[serde(default)] itu_start_idle:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
+    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[serde(default)] lynx_replay_right:Option<ClipRef>, #[serde(default)] lynx_start_idle:Option<ClipRef>, #[serde(default)] lynx_idle_align_node:Option<String>, #[serde(default)] itu_start_idle:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
 cinematic=replace_once(cinematic,
     "fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*c.mid*2).max(1)}",
     """fn stride(c:&ClipRef)->u32{if c.native_intro{(c.mid+1)*2}else{c.mid*2}}
@@ -775,12 +775,12 @@ cinematic=replace_once(cinematic,
     """if f.cinematic.intro_selection.is_none(){
   f.cinematic.intro_selection=Some([select_intro(f,0),select_intro(f,1)]);
  }
- if let Some(lib)=lib{finish_itu_entry(f,lib,age);}
+ if let Some(lib)=lib{finish_itu_entry(f,lib,age);finish_lynx_entry(f,lib,age);}
  let end=(0..2).filter_map(|i|selected_intro(f,i).map(intro_end)).max().unwrap_or(0);""")
 cinematic=replace_once(cinematic,"if let Some(c)=intro(&f.actors[i],i){stage_audio","if let Some(c)=selected_intro(f,i){stage_audio")
 cinematic=replace_once(cinematic,
     "pub intro_age:Option<u32>,pub victory:",
-    "pub intro_age:Option<u32>,intro_selection:Option<[Option<&'static ClipRef>;2]>,lynx_replay:bool,itu_handoff_done:bool,pub round_age:u32,pub round_done:bool,pub fight_banner_age:Option<u32>,pub victory:")
+    "pub intro_age:Option<u32>,intro_selection:Option<[Option<&'static ClipRef>;2]>,lynx_replay:bool,lynx_handoff_done:bool,itu_handoff_done:bool,pub round_age:u32,pub round_done:bool,pub fight_banner_age:Option<u32>,pub victory:")
 cinematic=replace_once(cinematic,
     " let Some(age)=f.cinematic.intro_age else{return false};",
     """ let Some(age)=f.cinematic.intro_age else{return false};
@@ -807,7 +807,7 @@ cinematic=replace_once(cinematic,
     " if let Some(age)=f.cinematic.intro_age.filter(|_|!round_visible(f)&&f.cinematic.fight_banner_age.is_none()){if let Some(c)=selected_intro(f,i)")
 cinematic=replace_once(cinematic,
     "if let Some(c)=selected_intro(f,i){let (p,dx)=pose(c,age.saturating_sub(2) as f32+alpha*2.,&base,true);",
-    "if let Some(c)=selected_intro(f,i){if is_itu_intro(c){if let Some((frame,root,_))=itu_entry_sample(f,i,lib,alpha){return(frame,root,true)}return(base,x,false)}let (p,dx)=pose(c,age.saturating_sub(2) as f32+alpha*2.,&base,true);")
+    "if let Some(c)=selected_intro(f,i){if is_itu_intro(c){if let Some((frame,root,_))=itu_entry_sample(f,i,lib,alpha){return(frame,root,true)}return(base,x,false)}if lynx_follow_up(c).is_some(){if let Some((frame,root,_))=lynx_entry_sample(f,i,lib,alpha){return(frame,root,true)}return(base,x,false)}let (p,dx)=pose(c,age.saturating_sub(2) as f32+alpha*2.,&base,true);")
 cinematic+=r'''
 /// The dedicated original Itu entry uses the raw 75-node source, not the
 /// legacy 67-node cinematic cache. Raw XML FirstFrame=2 is index 2;
@@ -826,7 +826,71 @@ fn intro_end(c:&ClipRef)->u32{
  let duration=length(c);
  if is_itu_intro(c)&&c.ends_stage{
   duration+itu_follow_up(c).map_or(0,|(follow,_)|length(follow))
- }else{duration+BLEND}
+ }else if let Some((follow,_))=lynx_follow_up(c){duration+length(follow)}else{duration+BLEND}
+}
+
+ // This port-side stage chain is deliberately restricted to the exact
+ // replay declaration and a source-verified 67-node follow-up.
+fn lynx_follow_up(c:&ClipRef)->Option<(&'static ClipRef,usize)>{
+ let opening=data().lynx_replay_right.as_ref()?;
+ if !std::ptr::eq(opening,c)||c.ends_stage{return None}
+ let follow=data().lynx_start_idle.as_ref()?;
+ if !follow.ends_stage||follow.first!=2||follow.end!=41||
+    crate::original_absolute_pose::frame_count(&c.clip)!=Some(99)||
+    crate::original_absolute_pose::frame_count(&follow.clip)?<follow.end{return None}
+ let heel=crate::original_transition_xml::standard_node(data().lynx_idle_align_node.as_deref()?)?;
+ Some((follow,heel))
+}
+fn lynx_authored(c:&ClipRef,age:f32)->Option<Vec<Vec3>>{
+ let pos=((c.first-1) as f32+age.max(0.)/stride(c).max(1) as f32).min((c.end-1) as f32);
+ let lo=pos.floor() as usize;let hi=(lo+1).min(c.end-1);
+ let (_,a)=crate::original_absolute_pose::raw_frame(&c.clip,lo)?;
+ let (_,b)=crate::original_absolute_pose::raw_frame(&c.clip,hi)?;
+ if a.len()!=67||b.len()!=67{return None}
+ Some(a.iter().zip(&b).map(|(p,q)|p.lerp(*q,pos.fract())).collect())
+}
+fn lynx_entry_at(a:&Actor,c:&ClipRef,lib:&Library,age:f32,alpha:f32)->Option<(Frame,f32,Vec<Vec3>)>{
+ let (follow,heel)=lynx_follow_up(c)?;
+ let (mut base,x)=crate::physics::render_pose(a,lib,alpha);
+ let body=crate::physics::presented(a,lib,alpha);
+ let last=lynx_authored(c,length(c) as f32)?;
+ let (sample,origin)=if age>=length(c) as f32{
+  let first=lynx_authored(follow,0.)?;
+  let anchor=last[heel]-last[18];
+  let origin=anchor-first[heel];
+  (lynx_authored(follow,age-length(c) as f32)?,origin)
+ }else{
+  (lynx_authored(c,age)?,-last[18])
+ };
+ let pivot=sample[18];
+ let root=(x+(pivot.x+origin.x)*a.facing).clamp(-crate::ragdoll::WALL,crate::ragdoll::WALL);
+ let mut points=Vec::with_capacity(67);let mut world=Vec::with_capacity(67);
+ for p in &sample{
+  let xy=Vec2::new(p.x-pivot.x,-p.y);
+  points.push(xy.to_array());
+  world.push(Vec3::new(root+xy.x*a.facing,xy.y,p.z+origin.z+body[18].z));
+ }
+ if !world.iter().all(|p|p.is_finite()){return None}
+ base.points=points;Some((base,root,world))
+}
+fn lynx_entry_sample(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<(Frame,f32,Vec<Vec3>)>{
+ if i!=1||f.cinematic.lynx_handoff_done||!f.cinematic.lynx_replay{return None}
+ let age=f.cinematic.intro_age.filter(|_|!round_visible(f)&&f.cinematic.fight_banner_age.is_none())?;
+ let a=&f.actors[i];let c=selected_intro(f,i)?;
+ if a.weapon_id!="WEAPON_NAMESTEALER"||!a.weapon.armed(){return None}
+ lynx_entry_at(a,c,lib,age.saturating_sub(2) as f32+alpha.clamp(0.,1.)*2.,alpha)
+}
+fn finish_lynx_entry(f:&mut Fight,lib:&Library,age:u32){
+ if f.cinematic.lynx_handoff_done||!f.cinematic.lynx_replay{return}
+ let Some(c)=selected_intro(f,1) else{return};
+ let Some((follow,_))=lynx_follow_up(c) else{return};
+ let end=intro_end(c);
+ if age<end{return}
+ let a=&f.actors[1];
+ let samples=lynx_entry_at(a,c,lib,end as f32-2.,1.).zip(lynx_entry_at(a,c,lib,end as f32-4.,1.));
+ if let Some(((_,_,now),(_,_,prev)))=samples{
+  f.cinematic.lynx_handoff_done=crate::physics::consume_lynx_intro(&mut f.actors[1],&now,&prev,&follow.clip,follow.end-1);
+ }
 }
 fn itu_authored(c:&ClipRef,age:f32)->Option<(Vec<Vec3>,f32)>{
  if crate::original_absolute_pose::frame_count(&c.clip)?<c.end{return None}
@@ -1282,6 +1346,26 @@ physics+=r'''
 /// Source-bound endpoint transfer for the left Itu entry. This is the
 /// port's handoff, not a reconstruction of the native EndsStage executor.
 /// Keep all 75 world points, including the previous physical sample.
+
+ /// Transfer the exact last two samples of the Lynx replay follow-up.
+ /// This is a port-side endpoint transfer, not the native EndsStage executor.
+pub(crate) fn consume_lynx_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str,raw_last:usize)->bool{
+ if a.weapon_id!="WEAPON_NAMESTEALER"||!a.weapon.armed()||
+    a.motion.ragdoll.is_some()||now.len()!=67||prev.len()!=67||
+    !now.iter().chain(prev).all(|p|p.is_finite())||
+    (clip,raw_last)!=("lynx_st_id",40){return false}
+ let body:crate::transition::Pose=std::array::from_fn(|i|now[i]);
+ let previous:crate::transition::Pose=std::array::from_fn(|i|prev[i]);
+ a.x=body[18].x;
+ let m=&mut a.motion;
+ m.kinematic=Some(body);m.last_world=Some(body);m.previous_world=Some(previous);
+ m.anchor_x=a.x;m.anchor_y=m.elevation;m.facing=a.facing;
+ m.depth_offset=body[18].z;
+ m.clip=clip.into();m.sample_tick=(raw_last*2) as f32;
+ m.blend=None;m.native_regular=None;m.native_sample_root=None;
+ m.sampled_action=None;m.sampled_source=None;m.advanced_since_capture=false;
+ true
+}
 pub(crate) fn consume_itu_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str,raw_last:usize)->bool{
  if a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!a.weapon.armed()||
     a.motion.ragdoll.is_some()||now.len()!=75||prev.len()!=75||
