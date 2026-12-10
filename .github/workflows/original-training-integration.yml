@@ -764,6 +764,14 @@ jobs:
           echo 'Full source overlays and host unit tests completed; no APK packaging.' >> "$GITHUB_STEP_SUMMARY"
           df -h "$PWD" "$RUNNER_TEMP"
 
+      - name: Upload Itu first combat tick report
+        if: steps.prepare.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: itu-first-combat-tick
+          path: ${{ runner.temp }}/rf-itu-first-combat-tick.json
+          if-no-files-found: error
+
       - name: Report actual integration source anchors on failure
         if: failure() && steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
