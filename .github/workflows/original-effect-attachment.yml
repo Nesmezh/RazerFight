@@ -21,7 +21,7 @@ jobs:
         run: |
           python patches/download_release_verified.py --tag original-apk --repo "$GITHUB_REPOSITORY" --pattern SF2_mod.apk --dir "$RUNNER_TEMP/rf-effect" --jobs 2
           python -m pip install 'capstone==5.0.3' 'numpy>=2,<2.3' 'UnityPy==1.25.4'
-      - name: Extract the active effect stop operations
+      - name: Inspect how named effect state changes
         run: |
           PYTHONPATH=patches python -u - <<'PY'
           import json, os, zipfile
@@ -41,7 +41,10 @@ jobs:
           for name, listener, call, target in receivers:
               entry = n.region(listener, name + " listener", 0x40)
               assert {"pc":hex(call),"target":hex(target)} in entry["calls"]
-              row = n.region(target, name + " effect handler", 0x1b0)
+              assert name in ("StopEffect", "StopFollowEffect")
+              operation = 0x3533f38 if name == "StopEffect" else 0x353425c
+              assert any(line.endswith(f": b #{operation:#x}") for line in n.region(target, name + " forwarder", 0x20)["assembly"])
+              row = n.region(operation, name + " active effect operation", 0x190)
               print("RF_EFFECT_ACTIVE_BODY", json.dumps(row,separators=(",",":")))
               for address in dict.fromkeys(int(row["target"],16) for row in row["calls"]):
                   if 0x1a75300 <= address <= 0x1a75a00 or abs(address-target)<0x180:
