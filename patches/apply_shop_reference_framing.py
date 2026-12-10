@@ -148,6 +148,9 @@ edit("src/original_scroll.rs",[
 # Do not overwrite its reference coordinates or require obsolete anchors.
 
 edit("src/menu_preview.rs",[
+    ('shop_demo_held:bool,shop_demo_hold_age:f32,trial_cursor:', 'shop_scene_floor:Option<ShopSceneFloor>,shop_demo_held:bool,shop_demo_hold_age:f32,trial_cursor:'),
+    ('shop_demo_held:false,shop_demo_hold_age:0.,trial_cursor:', 'shop_scene_floor:None,shop_demo_held:false,shop_demo_hold_age:0.,trial_cursor:'),
+    ('preview.trial_cursor=None;preview.weapon_flex=Default::default();preview.shop_demo_held=false;', 'preview.trial_cursor=None;preview.weapon_flex=Default::default();preview.shop_scene_floor=None;preview.shop_demo_held=false;'),
     (
         ' let center=(lo.x+hi.x)*0.5;\n Some(Transform::from_xyz(-center*scale,-248.-lo.y*scale,0.).with_scale(Vec3::splat(scale)))',
         ' // Original shop clip X is already relative to source node 18.\n // Do not move that root when a new stance changes its visual bounds.\n Some(Transform::from_xyz(0.,-248.-lo.y*scale,0.).with_scale(Vec3::splat(scale)))'
@@ -157,7 +160,7 @@ edit("src/menu_preview.rs",[
     ('if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
     ('  if fit.actor.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&frame.points.len()==75&&from.points.len()==67{','  let aligned=shop_pose_in_fit(from,old_fit,&display_fit);\n  let from=&aligned;\n  if fit.actor.weapon_id=="WPN_ITU_IPRAXHIM_MADE"&&frame.points.len()==75&&from.points.len()==67{'),
     ('  display_fit=blend_shop_fit(old_fit,&fit.fit,a);','  // The old pose is already in the current fitting coordinates.'),
-    ('let display_fit=fit.fit.clone();\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','let display_fit=fit.fit.clone();\n if fit.selection.screen==Screen::Shop&&!is_try&&preview.intro_elapsed.is_none(){shop_ground_idle(&fit.actor,&mut frame,&display_fit);}\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
+    ('let display_fit=fit.fit.clone();\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){','let mut display_fit=fit.fit.clone();\n if fit.selection.screen==Screen::Shop{\n  let track=if is_try{fit.attack.and_then(|name|lib.db.clips.get(name).map(|clip|(name,clip,shop_trial_window(fit,clip),elapsed+pose_offset)))}else if let (Some(t),Some((name,w)))=(preview.intro_elapsed,fit.intro){lib.db.clips.get(name).map(|clip|(name,clip,w,t))}else{None};\n  if let Some((name,clip,w,t))=track{shop_scene_pose(&fit.actor,&frame,&mut display_fit,name,clip,w,t,&mut preview.shop_scene_floor);}else{shop_ground_idle(&fit.actor,&mut frame,&display_fit);}\n }\n if let Some((from,old_fit,elapsed_blend))=preview.transition.as_mut(){'),
     (
         'let preview_shake=authored.map(|(spec,clip,_,t)|shop_preview_shake(spec,t,clip.fps,display_fit.scale.x)).unwrap_or(Vec2::ZERO);',
         'let preview_shake=Vec2::ZERO; // Shop does not shake the fighter or detached effects.'
@@ -177,20 +180,71 @@ fn shop_pose_in_fit(from:&Frame,old:&Transform,new:&Transform)->Frame{
  }
  aligned
 }
-// Only peaceful idle is grounded. Authored entry and trial vertical
-// movement (including jumps) remains intact.
+// The scene and its UI floor share the same target-space plane.
+// Source clips were imported relative to NPivot in X, so reapply the
+// authored pivot displacement rather than pinning the fighter to the origin.
+const SHOP_GROUND_TARGET_Y:f32=-248.;
+struct ShopSceneFloor{clip:String,first:usize,end:usize,support:[f32;2]}
+fn shop_source_roots()->&'static std::collections::BTreeMap<String,Vec<f32>>{
+ static ROOTS:std::sync::OnceLock<std::collections::BTreeMap<String,Vec<f32>>>=std::sync::OnceLock::new();
+ ROOTS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_root_tracks.json")).expect("original shop pivot tracks"))
+}
+fn shop_body_low(actor:&Actor,frame:&Frame)->Option<f32>{
+ if !equipment::body_visible(actor){return None;}
+ let mut body=Vec::new();
+ equipment::body_model(actor).append(frame,&mut body);
+ let low=body.iter().map(|p|p[1]).filter(|v|v.is_finite()).fold(f32::INFINITY,f32::min);
+ low.is_finite().then_some(low)
+}
+fn shop_root_delta(roots:&[f32],w:FrameWindow,frame:f32)->Option<f32>{
+ if w.first>=w.end||w.end>roots.len()||!frame.is_finite(){return None;}
+ let t=frame.clamp(0.,(w.end-w.first-1) as f32);
+ let i=w.first+t.floor() as usize;let j=(i+1).min(w.end-1);
+ let x=roots[i]+(roots[j]-roots[i])*t.fract()-roots[w.first];
+ x.is_finite().then_some(x)
+}
+fn shop_scene_pose(actor:&Actor,frame:&Frame,fit:&mut Transform,name:&str,clip:&Clip,w:FrameWindow,seconds:f32,cache:&mut Option<ShopSceneFloor>){
+ if !w.valid(clip)||!clip.fps.is_finite()||clip.fps<=0.||!fit.scale.is_finite()||fit.scale.y<=0.{return;}
+ let last=(w.end-w.first-1) as f32;
+ let t=(seconds.max(0.)*clip.fps).clamp(0.,last);
+ if let Some(x)=shop_source_roots().get(name).and_then(|roots|shop_root_delta(roots,w,t)){
+  fit.translation.x+=x*fit.scale.x;
+ }
+ // Calibrate the imported source coordinate origin at the grounded
+ // entry and terminal poses once per fitting/clip. This is a presentation
+ // adapter, not a recovered Unity contact solver. Preserve intermediate
+ // vertical motion; correct only floor penetration.
+ if cache.as_ref().is_none_or(|c|c.clip!=name||c.first!=w.first||c.end!=w.end){
+  *cache=shop_body_low(actor,&clip.frames[w.first]).zip(shop_body_low(actor,&clip.frames[w.end-1]))
+   .map(|(a,b)|ShopSceneFloor{clip:name.to_owned(),first:w.first,end:w.end,support:[a,b]});
+ }
+ if let (Some(c),Some(low))=(cache.as_ref(),shop_body_low(actor,frame)){
+  let alpha=if last>0.{t/last}else{0.};
+  let baseline=c.support[0]+(c.support[1]-c.support[0])*alpha;
+  let support=baseline.min(low);
+  fit.translation.y=SHOP_GROUND_TARGET_Y-support*fit.scale.y;
+ }
+}
+// Idle uses the same scene floor, without applying root motion.
 fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
  if !equipment::body_visible(actor)||!fit.scale.y.is_finite()||fit.scale.y<=0.{return;}
  let mut body=Vec::new();
  equipment::body_model(actor).append(frame,&mut body);
  let low=body.iter().map(|p|p[1]).filter(|v|v.is_finite()).fold(f32::INFINITY,f32::min);
  if !low.is_finite(){return;}
- let dy=(-248.-fit.translation.y)/fit.scale.y-low;
+ let dy=(SHOP_GROUND_TARGET_Y-fit.translation.y)/fit.scale.y-low;
  if !dy.is_finite(){return;}
  for p in &mut frame.points{p[1]+=dy;}
 }
 #[cfg(test)]mod shop_vertical_anchor_tests{
  use super::*;
+ #[test]fn source_root_travel_preserves_direction_and_terminal_position(){
+  let w=FrameWindow{first:1,end:4};
+  let roots=[900.,100.,140.,80.,-500.];
+  assert_eq!(shop_root_delta(&roots,w,0.),Some(0.));
+  assert_eq!(shop_root_delta(&roots,w,0.5),Some(20.));
+  assert_eq!(shop_root_delta(&roots,w,100.),Some(-20.));
+ }
  #[test]fn fitting_change_preserves_displayed_pose(){
   let frame=Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points:vec![[2.,4.],[-5.,-12.]]};
   let old=Transform::from_xyz(0.,-50.,0.).with_scale(Vec3::splat(2.));
@@ -209,7 +263,7 @@ fn shop_ground_idle(actor:&Actor,frame:&mut Frame,fit:&Transform){
 # Home, or the battle scene. The floor is one continuous source-color strip,
 # aligned to the screenshot baseline, rather than multiple tiled quads.
 edit("src/original_dojo.rs",[],r'''
-pub(crate) const SHOP_FLOOR_Y:f32=780./921.;
+pub(crate) const SHOP_FLOOR_Y:f32=380./450.;
 fn shop_dimmed_data()->&'static Dojo{
  static D:OnceLock<Dojo>=OnceLock::new();
  D.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_reference_dimmed.json")).expect("dimmed original shop manifest"))
@@ -224,8 +278,13 @@ pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetSer
  scene(c,root,server,shop_dimmed_data(),None);
  // Explicit local stacking: the continuous reference floor must cover
  // the scenery canvas, while the independent shop UI stays above it.
- let floor=c.spawn((node([0.,SHOP_FLOOR_Y,1.,1.-SHOP_FLOOR_Y]),ZIndex(1),BackgroundColor(shop_reference_floor_color()),FocusPolicy::Pass)).id();
- attach(c,root,floor);
+ // Use the same centered 360-logical-pixel band as the equipment
+ // viewport. The full-width floor and the fighter now share a baseline
+ // even when the display has a different aspect ratio.
+ let band=c.spawn((Node{position_type:PositionType::Absolute,top:Val::Percent(50.),margin:UiRect::top(Val::Px(-180.)),width:Val::Percent(100.),height:Val::Px(360.),..default()},ZIndex(1),FocusPolicy::Pass)).id();
+ attach(c,root,band);
+ let floor=c.spawn((node([0.,SHOP_FLOOR_Y,1.,1.-SHOP_FLOOR_Y]),BackgroundColor(shop_reference_floor_color()),FocusPolicy::Pass)).id();
+ attach(c,band,floor);
 }
 #[cfg(test)]mod shop_lighting_reference_tests{
  use super::*;
@@ -244,7 +303,7 @@ pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetSer
 edit("src/menu.rs",[
     ('crate::original_dojo::shop_background(&mut cmd,background,&server);','crate::original_dojo::shop_background_fixed(&mut cmd,background,&server);'),
 ])
-print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":780/921,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source node 18 X, grounded idle, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
+print("RF_SHOP_REFERENCE_FRAMING",json.dumps({"reference":[2048,921],"floor_y":380/450,"floor_rgb":[40,20,11],"scene_rgb_multiplier":SHOP_SCENE_LIGHT,"preview_rgb_multiplier":SHOP_SCENE_LIGHT,"floor_stack":"above scenery canvas, below shop UI","icon_max_logical_px":[164,76],"texture_dimensions":len(dimensions),"alpha_rects":len(visible_rects),"root":"source NPivot X travel, clip endpoint floor calibration, no penetration, authored airborne motion, screen-space transition continuity, no shop ShakeScreen","limitations":"reference-derived layout, device verification pending; no claim of decoded original floor mesh"}))
 
 
 # Keep shop texture handles alive across the dirty MenuRoot rebuild.
