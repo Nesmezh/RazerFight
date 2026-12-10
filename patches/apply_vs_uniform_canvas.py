@@ -582,9 +582,11 @@ def bind_intro_source():
                  and m["attributes"].get("EndFrame","0")=="0" for m in itu_matches)
     db["itu_intro"]={"name":"LaidoKatanaStartStance-Left","clip":"laido_katana_stance_e",
                      "first":3,"end":96,"mid":1,"native_intro":True,"native_no_interp":True} if itu_bound else None
+    db["itu_mirror_node"]=itu_matches[0]["attributes"]["MirrorNode"] if itu_bound else None
     itu_report={"bound":itu_bound,"source":itu_matches,"raw_first":2,"raw_last":95,
                 "nodes":75,"raw_pack_sha256":"35c16baca11fdc91a9d92a70d7d2da04d8abdebcd5e13cdab98a8cf63db04a49",
-                "scope":"left authored entry; runtime raw buffer and equipment identity required; direct endpoint transfer in port without reserving an idle-blend tail; native EndsStage and NHeel_1 not yet verified; no invented right entry"}
+                "mirror_node":db.get("itu_mirror_node"),
+                "scope":"left authored entry; runtime raw buffer and equipment identity required; direct endpoint transfer in port without reserving an idle-blend tail; host seam test tracks the declared heel; native EndsStage and MirrorNode alignment are unresolved"}
     print("RF_ENTRY_ITU_SOURCE",json.dumps(itu_report,ensure_ascii=False))
     p.write_text(json.dumps(db,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
     report={"itu_intro":itu_report,"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches in the battle animation table, excluding credits. Explicit native EndFrame is checked against the retained window. Entry fade removed for exact NoInterpolationFrames=1. The left 75-node Itu entry transfers its authored endpoint to physical history without an idle fade; other legacy exit blends, native EndsStage execution, MirrorNode and native pose interpolation still require restoration."]}
@@ -609,7 +611,7 @@ cinematic=replace_once(cinematic,
     "end:usize, mid:u32, #[serde(default)] native_intro:bool, #[serde(default)] native_no_interp:bool }")
 cinematic=replace_once(cinematic,
     "struct Data {",
-    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>,")
+    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>,")
 cinematic=replace_once(cinematic,
     "fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*c.mid*2).max(1)}",
     """fn stride(c:&ClipRef)->u32{if c.native_intro{(c.mid+1)*2}else{c.mid*2}}
@@ -775,6 +777,40 @@ pub(crate) fn staged_itu_world(f:&Fight,i:usize,lib:&Library,alpha:f32)->Option<
   let (_,expected)=crate::original_absolute_pose::raw_frame(&c.clip,95).unwrap();
   assert_eq!(last,expected);assert_eq!(dx,0.);
   assert!((67..75).any(|j|first[j]!=last[j]));
+ }
+ #[test]fn declared_heel_remains_continuous_into_first_combat_step(){
+  use crate::assets::ClipDb;
+  let c=data().itu_intro.as_ref().expect("verified Itu left declaration");
+  let heel_name=data().itu_mirror_node.as_deref().expect("entry must declare MirrorNode");
+  let heel=crate::original_transition_xml::standard_node(heel_name).expect("named heel in fighter rig");
+  assert_eq!(heel_name,"NHeel_1");
+  assert_eq!(heel,31);
+
+  let mut db:ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+  crate::equipment::add_clips(&mut db);
+  crate::ragdoll::add_clips(&mut db);
+  let lib=Library{db,pages:vec![],bg:Default::default(),front:Default::default()};
+  let mut f=Fight::default();
+  f.actors[0]=Actor::new(0.,1.,crate::inventory::Weapon::Katana);
+  f.actors[0].weapon_id="WPN_ITU_IPRAXHIM_MADE".into();
+  f.cinematic.intro_selection=Some([Some(c),None]);
+  f.cinematic.intro_age=Some(length(c)-2);
+
+  let a=&f.actors[0];
+  let (_,_,authored)=itu_entry_at(a,c,&lib,length(c) as f32-2.,1.).expect("staged endpoint");
+  assert!(intro_step_live(&mut f,&lib));
+  assert!(f.cinematic.itu_handoff_done);
+  assert!(!intro_step_live(&mut f,&lib));
+  let a=&mut f.actors[0];
+  let held=crate::physics::presented(a,&lib,1.)[heel];
+  assert!(held.distance(authored[heel])<0.001,"heel at handoff: {held:?}, authored: {:?}",authored[heel]);
+
+  crate::physics::advance(a,true,&lib);
+  crate::physics::capture(a,&lib);
+  let first_start=crate::physics::presented(a,&lib,0.)[heel];
+  let first_end=crate::physics::presented(a,&lib,1.)[heel];
+  assert!(first_start.distance(held)<0.001,"heel at first step start: {first_start:?}, held: {held:?}");
+  assert!(first_end.is_finite(),"heel must stay finite on the first combat step");
  }
  #[test]fn direct_handoff_entry_does_not_wait_for_idle_blend(){
   let c=data().itu_intro.as_ref().expect("verified Itu left declaration");
