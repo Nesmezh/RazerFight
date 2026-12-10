@@ -533,6 +533,10 @@ cinematic+="""
 pub(crate) fn round_visible(f:&Fight)->bool{
  f.ready&&f.vs_left==0&&f.start_banner&&f.cinematic.intro_age.is_some()&&!f.cinematic.round_done&&!f.ended
 }
+/// Suppress presentation only. Preserve every pre-existing hidden state.
+pub(crate) fn entry_visibility(f:&Fight,base:Visibility)->Visibility{
+ if round_visible(f){Visibility::Hidden}else{base}
+}
 """;
 cinematic+="""
 #[cfg(test)]
@@ -573,6 +577,21 @@ mod fight_entry_gate_tests{
   assert_eq!(f.cinematic.fight_banner_age,Some(0));
   assert_eq!(f.remaining,remaining);assert_eq!(f.ticks,0);
  }
+ #[test]fn round_visibility_restores_existing_render_state(){
+  let mut f=Fight::default();
+  f.ready=true;f.start_banner=true;f.cinematic.intro_age=Some(0);
+  for base in [Visibility::Visible,Visibility::Inherited,Visibility::Hidden]{
+   assert_eq!(entry_visibility(&f,base),Visibility::Hidden);
+  }
+  f.cinematic.round_done=true;
+  for base in [Visibility::Visible,Visibility::Inherited,Visibility::Hidden]{
+   assert_eq!(entry_visibility(&f,base),base);
+  }
+  f.cinematic.round_done=false;f.vs_left=1;
+  assert_eq!(entry_visibility(&f,Visibility::Visible),Visibility::Visible);
+  f.vs_left=0;f.start_banner=false;
+  assert_eq!(entry_visibility(&f,Visibility::Visible),Visibility::Visible);
+ }
  #[test]fn no_banner_for_training_without_intro(){
   let mut f=Fight::default();
   assert!(!intro_step(&mut f));
@@ -582,14 +601,64 @@ mod fight_entry_gate_tests{
 """
 p.write_text(cinematic,encoding="utf-8")
 
-# Expose the actual live mesh/shadow visibility sites for the next source-bound
-# integration, without changing unrelated arena or shop layers.
-for name in ("src/rendering.rs","src/shadow_mask.rs"):
-    p=root/name
-    if not p.is_file():continue
-    for i,line in enumerate(p.read_text(encoding="utf-8").splitlines()):
-        if "Visibility" in line or "fn render(" in line or "battle_visible()" in line:
-            print("RF_ENTRY_RENDER_ANCHOR",name,i+1,line[:1600])
+# Gate only the existing battle render systems, not the camera, simulation,
+# arena layers, preview render targets or Home training. Preserve their
+# normal hidden/visible decisions and re-evaluate them every render update.
+# The complete Rust sources are extracted from the release during the workflow.
+# Report exact coverage rather than claiming that a missing anchor was patched.
+def bind_entry_render():
+    targets={"render","render_static","render_assistants","render_boss_geometry","render_dropped","render_shadows"}
+    p=root/"src/rendering.rs"
+    src=p.read_text(encoding="utf-8")
+    headers=list(re.finditer(r"(?m)^(?:pub(?:\([^)\n]*\))?\s+)?fn\s+(\w+)\s*\(",src))
+    # Scan balanced braces, skipping comments and Rust string literals.
+    token=re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|r(?P<hash>#{0,16})"[\s\S]*?"(?P=hash)|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])\'|[{}]')
+    edits=[];coverage={}
+    for m in headers:
+        name=m.group(1)
+        if name not in targets:continue
+        start=src.find("{",m.end())
+        if start<0:continue
+        depth=0;end=None
+        for t in token.finditer(src,start):
+            if t.group()=="{":depth+=1
+            elif t.group()=="}":
+                depth-=1
+                if depth==0:end=t.end();break
+        if end is None:
+            coverage[name]={"status":"unresolved function boundary"};continue
+        header=src[m.start():start]
+        body=src[start:end]
+        fight=re.search(r"\b(\w+)\s*:\s*Res(?:Mut)?\s*<\s*(?:crate::core::)?Fight\s*>",header)
+        if not fight:
+            coverage[name]={"status":"no existing Fight resource; not modified","signature":header[:500]};continue
+        var=fight.group(1)
+        # Match only assignments, if/else result expressions and explicit
+        # set_if_neq calls. Do not rewrite match patterns or comparisons.
+        visible=re.compile(r"(?P<prefix>(?<![=!<>])=(?!=)\s*|\{\s*|\.set_if_neq\(\s*)Visibility::(?P<state>Visible|Inherited)\b(?=\s*[;},)])")
+        body,n=visible.subn(lambda x:x.group("prefix")+"crate::cinematic::entry_visibility(&"+var+",Visibility::"+x.group("state")+")",body)
+        mode="visibility expressions"
+        # Some shadow renderers use a color/alpha gate rather than Visibility.
+        # Only bind the existing battle-visible condition when an explicit
+        # transparent branch is present. Never hide an entire arena.
+        if n==0 and name=="render_shadows" and "Color::NONE" in body:
+            body,n=re.subn(r"\b(\w+)\.battle_visible\(\)",lambda x:"("+x.group(0)+"&&!crate::cinematic::round_visible(&"+var+"))",body)
+            mode="existing transparent shadow branch"
+        coverage[name]={"status":"bound" if n else "unresolved visibility expression","sites":n,"mode":mode}
+        if n:edits.append((start,end,body))
+    for a,b,value in reversed(edits):src=src[:a]+value+src[b:]
+    if edits:p.write_text(src,encoding="utf-8")
+    for name in sorted(targets):coverage.setdefault(name,{"status":"function not found"})
+    # Retain exact anchors for unresolved render paths and shadow-mask helper.
+    for name in ("src/rendering.rs","src/shadow_mask.rs"):
+        p=root/name
+        if not p.is_file():continue
+        for i,line in enumerate(p.read_text(encoding="utf-8").splitlines()):
+            if "Visibility" in line or "fn render" in line or "battle_visible()" in line:
+                print("RF_ENTRY_RENDER_ANCHOR",name,i+1,line[:1600])
+    print("RF_ENTRY_RENDER_COVERAGE",json.dumps(coverage,sort_keys=True))
+    return coverage
+render_coverage=bind_entry_render()
 
 report_path = root / "analysis/shop_vs_reference_report.json"
 report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -598,7 +667,7 @@ report.setdefault("changes", []).append("VS stripe rectangles and parent scale c
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
-report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"limitations":["Fighter and shadow visibility still require integration; FIGHT banner geometry remains previous layout."]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
+report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"limitations":["FIGHT banner geometry remains previous layout; render visibility requires compiled and device verification."]+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
 report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
     report["limitations"].append("Stripped Image type trees: initial alpha and/or horizontal fill origin still use the explicitly reported compatibility values.")
