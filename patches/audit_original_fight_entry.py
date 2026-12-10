@@ -143,7 +143,115 @@ def unity_evidence(z,out):
                 if isinstance(tree,dict):
                     emit("CLIP_TIMING",{"name":row["name"],"id":row["id"],"sample_rate":tree.get("m_SampleRate"),"settings":tree.get("m_AnimationClipSettings")})
     return scripts
-def native_evidence(elf_path,dump_path,scripts,out):
+def vs_scene_evidence(z,out):
+    import UnityPy
+    # Index all serialized containers before resolving cross-file PPtrs.
+    # MonoBehaviour payloads can lack type trees in a player build.
+    files=[]; index={}; errors=[]; rows=[]
+    def base(name):return str(name).replace("\\","/").rsplit("/",1)[-1].lower()
+    def tree(o):
+        try:return o.read_typetree()
+        except Exception:return o.read_typetree(check_read=False)
+    for path in z.namelist():
+        if PurePosixPath(path).parent.as_posix()!="assets/bin/Data":continue
+        name=PurePosixPath(path).name
+        if not (re.fullmatch(r"level\d+",name) or name.endswith(".assets")):continue
+        try:
+            env=UnityPy.load(z.read(path)); groups=collections.defaultdict(dict)
+            for o in env.objects:groups[o.assets_file.name][o.path_id]=o
+            for cab,objects in groups.items():
+                entry={"path":path,"cab":cab,"objects":objects,"env":env}
+                files.append(entry)
+                for key in {base(cab),base(path)}:index.setdefault(key,[]).append(entry)
+        except Exception as exc:errors.append({"path":path,"error":str(exc)})
+    def ptr(v):
+        if not isinstance(v,dict):return None
+        return (v.get("m_FileID",0),v.get("m_PathID",0))
+    def resolve(owner,o,p):
+        if not p or not p[1]:return None
+        if p[0]==0:return owner["objects"].get(p[1])
+        ext=o.assets_file.externals
+        if not 0<p[0]<=len(ext):return None
+        key=base(getattr(ext[p[0]-1],"path",""))
+        candidates=[f["objects"][p[1]] for f in index.get(key,[]) if p[1] in f["objects"]]
+        return candidates[0] if len(candidates)==1 else None
+    def objname(o,key="m_Name"):
+        if o is None:return ""
+        try:return tree(o).get(key,"") or ""
+        except Exception:
+            try:return getattr(o.read(),key,"") or ""
+            except Exception:return ""
+    target=re.compile(r"(^\[?vs\]?$|vs.?screen|versus|vsstripe|vs.?fon|prefight|pvpvs|^stripe[._ ]|^vs[._ ])",re.I)
+    for f in files:
+        objects=f["objects"]; go_names={i:objname(o) for i,o in objects.items() if o.type.name=="GameObject"}
+        selected={i for i,n in go_names.items() if target.search(n)}
+        # Follow RectTransform/Transform descendants of the selected roots.
+        transforms={}
+        for i,o in objects.items():
+            if o.type.name not in {"RectTransform","Transform"}:continue
+            try:
+                q=tree(o); go=ptr(q.get("m_GameObject")); parent=ptr(q.get("m_Father"))
+                if go and go[0]==0:transforms[i]=(go[1],parent,q)
+            except Exception:continue
+        active={i for i,(g,_,_) in transforms.items() if g in selected}
+        while True:
+            new={i for i,(g,p,_) in transforms.items() if p and p[0]==0 and p[1] in active}
+            if new<=active:break
+            active|=new
+        selected|={transforms[i][0] for i in active}
+        for i,o in objects.items():
+            kind=o.type.name
+            if kind not in {"GameObject","RectTransform","Transform","MonoBehaviour","AnimationClip","AnimatorController","Animator"}:continue
+            raw=o.get_raw_data(); q=None; go=None; script=None; cls=""
+            if kind=="MonoBehaviour":
+                # Standard serialized MonoBehaviour header: PPtr<GameObject>,
+                # enabled byte + padding, PPtr<MonoScript>. Only accept a
+                # resolved pointer of the expected Unity object type.
+                try:q=tree(o)
+                except Exception:pass
+                if isinstance(q,dict):
+                    go=ptr(q.get("m_GameObject"));script=ptr(q.get("m_Script"))
+                if (not go or not script) and len(raw)>=28:
+                    endian=o.reader.endian
+                    go=struct.unpack_from(endian+"iq",raw,0)
+                    script=struct.unpack_from(endian+"iq",raw,16)
+                g=resolve(f,o,go); m=resolve(f,o,script)
+                if g is not None and g.type.name!="GameObject":g=None
+                if m is not None and m.type.name!="MonoScript":m=None
+                cls=objname(m,"m_ClassName")
+                name=objname(g)
+                if not ((go and go[0]==0 and go[1] in selected and g is not None) or target.search(cls) or target.search(name)):continue
+            elif kind=="GameObject":
+                if i not in selected:continue
+                name=go_names[i]
+            elif kind in {"RectTransform","Transform"}:
+                if i not in active:continue
+                g,_,q=transforms[i];name=go_names.get(g,"")
+            elif kind=="Animator":
+                try:q=tree(o);go=ptr(q.get("m_GameObject"))
+                except Exception:continue
+                if not go or go[0]!=0 or go[1] not in selected:continue
+                name=go_names.get(go[1],"")
+            else:
+                name=objname(o)
+                if not target.search(name):continue
+            if q is None:
+                try:q=tree(o)
+                except Exception as exc:errors.append({"path":f["path"],"id":i,"type":kind,"error":str(exc)})
+            row={"path":f["path"],"cab":f["cab"],"id":i,"type":kind,"name":name,"script":cls,"game_object_ptr":go,"script_ptr":script,"sha256":sha(raw),"size":len(raw),"tree":q}
+            if kind=="MonoBehaviour":
+                row["raw_hex"]=raw.hex() if len(raw)<=4096 else None
+            rows.append(row)
+            if kind=="MonoBehaviour" and target.search(cls):
+                emit("VS_COMPONENT",{k:v for k,v in row.items() if k!="tree"})
+            elif kind in {"AnimationClip","AnimatorController"}:
+                emit("VS_CLIP",{"path":f["path"],"id":i,"name":name,"type":kind,"tree":q if len(str(q))<10000 else None})
+            elif kind=="RectTransform" and target.search(name):
+                emit("VS_RECT",{"path":f["path"],"id":i,"name":name,"tree":q})
+    save(out,"vs_scene.json",{"objects":rows,"errors":errors})
+    emit("VS_SCENE",{"containers":len(files),"objects":len(rows),"errors":len(errors),"scripts":sorted({r["script"] for r in rows if r["script"]})})
+    for e in errors[:10]:emit("VS_SCENE_ERROR",e)
+def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     from capstone import Cs,CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN
     elf=elf_path.read_bytes()
     assert elf[:6]==b"\x7fELF\x02\x01" and struct.unpack_from("<H",elf,18)[0]==183
@@ -157,7 +265,13 @@ def native_evidence(elf_path,dump_path,scripts,out):
             if va<=addr and addr+size<=va+fs:return elf[off+addr-va:off+addr-va+size]
         return None
     methods=collections.defaultdict(list); owner=""; pending=None
-    for line in dump_path.read_text(encoding="utf-8").splitlines():
+    dump=dump_path.read_text(encoding="utf-8")
+    if vs_only:
+        for m in re.finditer(r"(?m)^[^\n]*\bclass\s+(?:VsScreen|PvpVsScreen|PvpVsScreenBossAbilityHint)\b[^\n]*\n\{",dump):
+            block=dump[m.start():dump.index("\n}",m.end())+2]
+            fields=block.split("// Methods",1)[0]
+            emit("VS_FIELDS",fields)
+    for line in dump.splitlines():
         c=re.search(r"\b(?:class|struct|interface|enum)\s+([\w.$<>]+)",line)
         if c and not line.lstrip().startswith("//") and not line.rstrip().endswith(";"): owner=c.group(1)
         m=re.search(r"//\s*RVA:\s*(0x[0-9a-fA-F]+|-1)\s+Offset:\s*\S+\s+VA:\s*(0x[0-9a-fA-F]+|-1)",line)
@@ -169,7 +283,7 @@ def native_evidence(elf_path,dump_path,scripts,out):
     starts=sorted(methods)
     # Select named original scene script classes and exact entry-related
     # method signatures; retain obfuscated one-hop callees as candidates.
-    seeds=[a for a in starts if any(c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0]) for c,sig in methods[a])]
+    seeds=[a for a in starts if any((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint"} if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
     cs=Cs(CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN)
     def decode(a):
         i=bisect.bisect_right(starts,a)
@@ -194,18 +308,29 @@ def native_evidence(elf_path,dump_path,scripts,out):
     emit("NATIVE",{"primary":len(primary),"one_hop":len(secondary),"unexpanded_targets":len(targets)-len(selected),"elf_sha256":sha(elf)})
     for row in primary:
         emit("METHOD",{"address":row["address"],"metadata":row["metadata"],"size":row["size"],"calls":len(row["calls"])})
+        if vs_only:
+            emit("VS_NATIVE",row)
+    if vs_only:
+        for row in secondary:
+            if any(re.search(r"tween|sequence|ease|delay|duration|animation|fade|append|join|insert|callback",c+" "+sig,re.I) for c,sig in row["metadata"]):
+                emit("VS_CALLEE",{"address":row["address"],"metadata":row["metadata"],"calls":row["calls"]})
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--apk",type=Path,required=True);p.add_argument("--elf",type=Path,required=True)
     p.add_argument("--dump",type=Path,required=True);p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--all",action="store_true",help="Repeat full entry inventory rather than targeted VS recovery")
     a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
     sample='<?xml version="1.0" encoding="WiHM_1-ows-1251"?><Root Name="Тень"/>'.encode("cp1251")
     root,normalized=parse_xml(sample)
     assert root.get("Name")=="Тень" and normalized
     assert parse_xml(b"<Root/>")[1] is None
     with zipfile.ZipFile(a.apk) as z:
-        xml_evidence(z,a.out)
-        scripts=unity_evidence(z,a.out)
-    native_evidence(a.elf,a.dump,scripts,a.out)
+        if a.all:
+            xml_evidence(z,a.out)
+            scripts=unity_evidence(z,a.out)
+        else:
+            vs_scene_evidence(z,a.out)
+            scripts=set()
+    native_evidence(a.elf,a.dump,scripts,a.out,vs_only=not a.all)
     emit("COMPLETE",{"reports":sorted(p.name for p in a.out.glob("*.json")),"runtime_verified":False})
 if __name__=="__main__":main()
