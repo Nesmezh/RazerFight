@@ -32,17 +32,21 @@ def source_vs():
         elf = z.read("lib/arm64-v8a/libil2cpp.so")
         if hashlib.sha256(elf).hexdigest() != "989303f321fc6abfc8dc4e7a15fb348b5038adc2a042b93aa7f7d36de98ed4d9":
             raise SystemExit("Original VS native source hash changed")
-        addr = 0xc66ca8
         ph = struct.unpack_from("<Q", elf, 32)[0]
         es, ct = struct.unpack_from("<HH", elf, 54)
-        extra = None
-        for i in range(ct):
-            kind, flags, off, va, _, size, _, _ = struct.unpack_from("<IIQQQQQQ", elf, ph+i*es)
-            if kind == 1 and va <= addr and addr+4 <= va+size:
-                extra = struct.unpack_from("<f", elf, off+addr-va)[0]
-                break
-        if extra is None or not math.isfinite(extra) or not 0 <= extra <= 60:
-            raise SystemExit("Unresolved original VS AppendInterval")
+        def native_seconds(addr):
+            for i in range(ct):
+                kind, flags, off, va, _, size, _, _ = struct.unpack_from("<IIQQQQQQ", elf, ph+i*es)
+                if kind == 1 and va <= addr and addr+4 <= va+size:
+                    v=struct.unpack_from("<f", elf, off+addr-va)[0]
+                    if math.isfinite(v) and 0<v<=60:return v
+                    break
+            raise SystemExit(f"Unresolved native inscription duration {addr:#x}")
+        extra=native_seconds(0xc66ca8)
+        # ScreenFight.CreateRound 0x3163ea0 / CreateFight 0x3163a34
+        # load these constants before calling the shared inscription timer.
+        round_seconds=native_seconds(0xc66cf8)
+        fight_seconds=native_seconds(0xc66e84)
         env = UnityPy.load(z.read("assets/bin/Data/sharedassets0.assets"))
         # UnityPy assigns a temporary name to an in-memory serialized file.
         # Bind to the stable APK member, path ID and payload digest instead.
@@ -63,7 +67,7 @@ def source_vs():
             rects[q["m_GameObject"]["m_PathID"]] = q
         def rect_data(q):
             def xy(key): return [q[key]["x"],q[key]["y"]]
-            return {"position":xy("m_LocalPosition"),"size":xy("m_SizeDelta"),"scale":xy("m_LocalScale"),"pivot":xy("m_Pivot"),"rotation":q["m_LocalRotation"]}
+            return {"position":xy("m_AnchoredPosition"),"size":xy("m_SizeDelta"),"scale":xy("m_LocalScale"),"pivot":xy("m_Pivot"),"rotation":q["m_LocalRotation"]}
         def component_rect(index):
             file_id, path_id = struct.unpack_from("<iq", raw, 92+index*12)
             if file_id != 0: raise SystemExit("Unexpected external VS component")
@@ -78,6 +82,27 @@ def source_vs():
             try: t = tree(component)
             except Exception: t = {}
             result["image_fields"] = {k:t[k] for k in ("m_Color","m_Type","m_FillMethod","m_FillAmount","m_FillOrigin") if k in t}
+            # Unity player strips inherited Image fields from the type tree.
+            # Audit 48624715721 recovered all three exact serialized payloads.
+            # The Graphic RGBA and Image fields below follow the serialized
+            # Unity UI base-class layout; require the full payload identity.
+            image_hashes={
+                2:"8b05ee10f8bd9fab098ace3c0eee4403f9715974765b4922c923c1bcd39e5c78",
+                3:"c66d9d1559c18945f3305f2b87d12e87dc520ccfa757d47fe249f8621179e4e2",
+                4:"ec9626e29f4879ab71dd60cd88c3c525d19d424b7d205d12df562c6f7bb2ae3a"}
+            if index in image_hashes:
+                b=component.get_raw_data()
+                if hashlib.sha256(b).hexdigest()!=image_hashes[index]:
+                    raise SystemExit("VS image payload identity changed")
+                im={"m_Color":dict(zip(("r","g","b","a"),struct.unpack_from("<4f",b,44))),
+                    "m_Type":struct.unpack_from("<i",b,100)[0],
+                    "m_FillMethod":struct.unpack_from("<i",b,112)[0],
+                    "m_FillAmount":struct.unpack_from("<f",b,116)[0],
+                    "m_FillOrigin":struct.unpack_from("<i",b,124)[0]}
+                for k,v in result["image_fields"].items():
+                    if im[k]!=v:raise SystemExit(f"VS image field mismatch: {k}")
+                result["image_fields"]=im
+                result["image_layout"]="hash-locked serialized Unity UI fields"
             return result
         rects_source = [component_rect(i) for i in range(7)]
         parent = rects_source[3]["parent"]
@@ -97,7 +122,7 @@ def source_vs():
             im=r["image_fields"]
             exact=im.get("m_Type")==3 and im.get("m_FillMethod")==0 and im.get("m_FillOrigin") in (0,1) and "m_FillAmount" in im
             fills.append({"source_bound":exact,"origin":int(im["m_FillOrigin"]) if exact else 1-i,"start":float(im["m_FillAmount"]) if exact else 0.})
-        result = {"fields":list(fields),"extra_interval":extra,"rects":rects_source,"stripe_parent":stripe_parent,"stripe_fills":fills,"logo_alpha_source_bound":logo_alpha is not None,"logo_alpha_start":float(logo_alpha) if logo_alpha is not None else 0.,"animation_seconds":sum(fields[8:]),"sequence_seconds":sum(fields[8:])+extra}
+        result = {"fields":list(fields),"extra_interval":extra,"round_seconds":round_seconds,"fight_seconds":fight_seconds,"rects":rects_source,"stripe_parent":stripe_parent,"stripe_fills":fills,"logo_alpha_source_bound":logo_alpha is not None,"logo_alpha_start":float(logo_alpha) if logo_alpha is not None else 0.,"animation_seconds":sum(fields[8:]),"sequence_seconds":sum(fields[8:])+extra}
         print("RF_VS_BOUND_SOURCE",json.dumps(result))
         return result
 
@@ -108,6 +133,8 @@ fields=source["fields"]
 rs=source["rects"]
 constants = "\n".join([
     "pub const VS_TICKS: u32 = "+str(math.ceil(source["sequence_seconds"]*60-0.0001))+";",
+    "pub(crate) const ROUND_TICKS: u32 = "+str(math.ceil(source["round_seconds"]*60-0.0001))+";",
+    "pub(crate) const FIGHT_TICKS: u32 = "+str(math.ceil(source["fight_seconds"]*60-0.0001))+";",
     "const VS_MOVE: f32 = "+rust_float(fields[8])+";",
     "const VS_AFTER_MOVE: f32 = "+rust_float(fields[9])+";",
     "const VS_SCALE_TIME: f32 = "+rust_float(fields[10])+";",
@@ -144,7 +171,6 @@ vs_source = r'''//! Original VS assets and imported Unity reference layout (shar
 use bevy::{prelude::*, window::PrimaryWindow};
 use crate::{campaign::Session, content::Content, core::Fight};
 // SOURCE_VS_CONSTANTS
-const FIGHT_TICKS: u64 = 45;
 const REF_W: f32 = 2730.0;
 const REF_H: f32 = 1536.0;
 #[derive(Component)] pub struct VsRoot;
@@ -268,14 +294,14 @@ pub(crate) fn update(
     }
     let vs_active = s.active() && f.ready && f.vs_left > 0;
     for mut visibility in &mut roots { *visibility = if vs_active { Visibility::Inherited } else { Visibility::Hidden }; }
-    let fight = s.active() && f.ready && f.start_banner && f.vs_left == 0 && f.cinematic.intro_age.is_none() && !f.ended && f.ticks < FIGHT_TICKS;
+    let fight = s.active() && f.ready && f.start_banner && f.vs_left == 0 && f.cinematic.fight_banner_age.is_some() && !f.ended;
     let aspect = ww / wh.max(1.0);
     for (mut visibility, mut node, mut img) in &mut banner {
         *visibility = if fight { Visibility::Inherited } else { Visibility::Hidden };
         let h = (0.34 * aspect / (830.0 / 196.0)).min(0.23);
         *node = rect([0.33, 0.5 - h * 0.5, 0.34, h]);
-        let fade = if f.ticks < 30 { 1.0 } else { (FIGHT_TICKS.saturating_sub(f.ticks) as f32 / 15.0).clamp(0.0, 1.0) };
-        img.color = Color::srgba(1.0, 1.0, 1.0, fade);
+        // ScreenFight activates the inscription and hides it on timer expiry.
+        img.color = Color::WHITE;
     }
     let warrior = s.stage.and_then(|i| content.fights.get(i)).and_then(|st| st.warriors.first());
     let left_name = content.profile.attrs.get("FirstName").map(|v| content.tr(v)).unwrap_or_else(|| "SHADOW".into());
@@ -289,7 +315,7 @@ pub(crate) fn update(
                 let is_left = part.0 == 0;
                 if let Some(mut img) = img {
                     let path = portrait(if is_left { left_avatar } else { right_avatar });
-                    if let Some(path) = path { let handle = server.load(path); if img.image != handle { img.image = handle; } img.color = Color::WHITE; }
+                    if let Some(path) = path { let handle = server.load(path); if img.image != handle { img.image = handle; } img.color = Color::WHITE; img.flip_x=is_left; }
                     else { img.color = Color::NONE; }
                 }
                 let i=part.0 as usize;
@@ -368,6 +394,68 @@ vs_source=vs_source.replace("// SOURCE_VS_CONSTANTS",constants,1)
 p = root / "src/prefight.rs"
 p.write_text(vs_source, encoding="utf-8")
 
+# Reuse the existing cinematic gate, which is already before gameplay,
+# input, damage and AI in the fixed-step controller. Keep intro_age set
+# until FIGHT has expired so existing input guards remain effective.
+p = root / "src/cinematic.rs"
+cinematic = p.read_text(encoding="utf-8")
+def replace_once(s,a,b):
+    if s.count(a)!=1:raise SystemExit("Fight entry anchor missing: "+a[:100])
+    return s.replace(a,b,1)
+cinematic=replace_once(cinematic,
+    "pub intro_age:Option<u32>,pub victory:",
+    "pub intro_age:Option<u32>,pub fight_banner_age:Option<u32>,pub victory:")
+cinematic=replace_once(cinematic,
+    " let Some(age)=f.cinematic.intro_age else{return false};",
+    """ let Some(age)=f.cinematic.intro_age else{return false};
+ if let Some(banner_age)=f.cinematic.fight_banner_age{
+  if banner_age+1<crate::prefight::FIGHT_TICKS{
+   f.cinematic.fight_banner_age=Some(banner_age+1);return true;
+  }
+  f.cinematic.fight_banner_age=None;f.cinematic.intro_age=None;f.start_banner=false;f.message.clear();return false;
+ }""")
+cinematic=replace_once(cinematic,
+    " if age>=end{f.cinematic.intro_age=None;f.message.clear();return false;}",
+    """ if age>=end{
+  if f.start_banner{f.cinematic.fight_banner_age=Some(0);return true;}
+  f.cinematic.intro_age=None;f.message.clear();return false;
+ }""")
+cinematic=replace_once(cinematic,
+    " if let Some(age)=f.cinematic.intro_age{if let Some(c)=intro(a,i)",
+    " if let Some(age)=f.cinematic.intro_age.filter(|_|f.cinematic.fight_banner_age.is_none()){if let Some(c)=intro(a,i)")
+# Exercise the exact live gate without requiring animation assets.
+cinematic+="""
+#[cfg(test)]
+mod fight_entry_gate_tests{
+ use super::*;
+ #[test]fn fight_banner_blocks_gameplay_until_native_duration(){
+  let mut f=Fight::default();
+  f.start_banner=true;
+  f.cinematic.intro_age=Some(u32::MAX);
+  let remaining=f.remaining;
+  assert!(intro_step(&mut f));
+  assert_eq!(f.cinematic.fight_banner_age,Some(0));
+  for age in 1..crate::prefight::FIGHT_TICKS{
+   assert!(intro_step(&mut f));
+   assert_eq!(f.cinematic.fight_banner_age,Some(age));
+   assert!(f.cinematic.intro_age.is_some());
+  }
+  assert!(!intro_step(&mut f));
+  assert!(f.cinematic.intro_age.is_none());
+  assert!(f.cinematic.fight_banner_age.is_none());
+  assert!(!f.start_banner);
+  assert_eq!(f.remaining,remaining);
+  assert_eq!(f.ticks,0);
+ }
+ #[test]fn no_banner_for_training_without_intro(){
+  let mut f=Fight::default();
+  assert!(!intro_step(&mut f));
+  assert!(f.cinematic.fight_banner_age.is_none());
+ }
+}
+"""
+p.write_text(cinematic,encoding="utf-8")
+
 report_path = root / "analysis/shop_vs_reference_report.json"
 report = json.loads(report_path.read_text(encoding="utf-8"))
 report.setdefault("changes", []).append("VS layout: source 2730x1536 canvas uses a uniform fit scale, preserving original VS and stripe proportions on ultrawide screens; the background remains full-screen.")
@@ -375,6 +463,7 @@ report.setdefault("changes", []).append("VS stripe rectangles and parent scale c
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
+report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":False,"limitations":["ROUND sprite, number, darkening and fighter visibility still require source binding; FIGHT banner geometry remains previous layout."]}
 report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
     report["limitations"].append("Stripped Image type trees: initial alpha and/or horizontal fill origin still use the explicitly reported compatibility values.")
