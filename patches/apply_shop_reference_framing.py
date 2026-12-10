@@ -117,6 +117,42 @@ fn shop_preview_bottom(height:f32)->f32{
 }
 ''')
 
+# Reference crop 1: the two original source sprites use the same
+# presentation rectangle, not the generic resizable button skin.
+edit("src/menu_equipment.rs",[
+    (
+        'fn action(c:&mut Commands,p:Entity,s:impl Into<String>,a:Act,green:bool,server:&AssetServer)->Entity{let height=if matches!(&a,Act::Equip(_)|Act::ForgeItem(_)){26.}else{29.};let skin=if green{"CommonButtons.BtnGreen"}else{"CommonButtons.BtnWhite"};let e=c.spawn((Button,OriginalIcon,a,Node{min_height:Val::Px(height),width:Val::Percent(100.),flex_shrink:0.,align_items:AlignItems::Center,justify_content:JustifyContent::Center,..default()},crate::menu_source::skin(server,skin))).id();attach(c,p,e);text(c,e,s,13.,ink());e}',
+        'fn action(c:&mut Commands,p:Entity,s:impl Into<String>,a:Act,green:bool,server:&AssetServer)->Entity{let pair=matches!(&a,Act::Equip(_)|Act::ForgeItem(_));let skin=if green{"CommonButtons.BtnGreen"}else{"CommonButtons.BtnWhite"};let e=if pair{c.spawn((Button,OriginalIcon,a,Node{width:Val::Percent(100.),height:Val::Px(26.4),min_height:Val::Px(26.4),max_height:Val::Px(26.4),flex_shrink:0.,align_items:AlignItems::Center,justify_content:JustifyContent::Center,..default()},ImageNode::new(server.load(format!("original_ui/{skin}.png"))))).id()}else{c.spawn((Button,OriginalIcon,a,Node{min_height:Val::Px(29.),width:Val::Percent(100.),flex_shrink:0.,align_items:AlignItems::Center,justify_content:JustifyContent::Center,..default()},crate::menu_source::skin(server,skin))).id()};attach(c,p,e);text(c,e,s,13.,ink());e}'
+    ),
+    (
+        'let [bw,bh]=dimensions("try");\n let (button_top,button_gap)=if s.screen==Screen::Shop{(20.7,7.)}else{(20.2,5.)};',
+        'let [bw,bh]=dimensions("try");\n let (bw,bh)=if s.screen==Screen::Shop{(17.8,26.4/3.6)}else{(bw,bh)};\n let (button_top,button_gap)=if s.screen==Screen::Shop{(20.7,6.6)}else{(20.2,5.)};'
+    ),
+    (
+        'let bg=c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id();attach(c,band,bg);',
+        'let bg=if s.screen==Screen::Shop{c.spawn((rect(0.,100.*crate::original_dojo::SHOP_FLOOR_Y,100.,100.*(1.-crate::original_dojo::SHOP_FLOOR_Y)),BackgroundColor(crate::original_dojo::shop_reference_floor_color()),bevy::ui::FocusPolicy::Pass)).id()}else{c.spawn((rect(0.,100.-cat_h,100.,cat_h),crate::original_ui_material::ShopFader,bevy::ui::FocusPolicy::Pass)).id()};attach(c,band,bg);'
+    ),
+])
+# Reference crop 2: resolve the original locale's ButtonFont role, not
+# the general content fallback used for LabelAlias. Keep the source
+# wheel geometry, translation and click behavior.
+edit("src/fonts.rs",[
+    (' let l=locale();\n if let Some(b)=key.and_then(|k|catalog().bindings.get(k)){',
+     ' let l=locale();\n if key==Some("role:button"){return (&l.button,1.,l.line_spacing);}\n if let Some(b)=key.and_then(|k|catalog().bindings.get(k)){'),
+])
+edit("src/original_scroll.rs",[
+    ('Text::new(content.tr("menu")),TextFont{font_size:l.font_size*UNIT,..default()},crate::fonts::SourceFont::new("ce025dc403a264824958785cdd7f8955:218",Some(l.font_size*UNIT))',
+     'Text::new(content.tr("menu").to_uppercase()),TextFont{font_size:17.,..default()},crate::fonts::SourceFont::new("role:button",Some(17.))'),
+])
+# Reference crop 3: the source MAX sprite and numeric level share a
+# common centerline, with a small gap after the two-digit level.
+edit("src/menu_fidelity.rs",[
+    ('text(c,level,[0.303,0.205,0.128,0.359],p.level.to_string(),16.,Color::WHITE);',
+     'text(c,level,[0.345,0.18,0.105,0.64],p.level.to_string(),16.,Color::WHITE);'),
+    ('art(c,level,server,"TopPanel.max",[0.431,0.33,0.17,0.31]);',
+     'art(c,level,server,"TopPanel.max",[0.46,0.33,0.17,0.34]);'),
+])
+
 edit("src/menu_preview.rs",[
     (
         ' let center=(lo.x+hi.x)*0.5;\n Some(Transform::from_xyz(-center*scale,-248.-lo.y*scale,0.).with_scale(Vec3::splat(scale)))',
@@ -184,6 +220,9 @@ fn shop_dimmed_data()->&'static Dojo{
  static D:OnceLock<Dojo>=OnceLock::new();
  D.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_reference_dimmed.json")).expect("dimmed original shop manifest"))
 }
+pub(crate) fn shop_reference_floor_color()->Color{
+ Color::srgb(40./255.,20./255.,11./255.)
+}
 pub(crate) fn shop_reference_preview_tint()->Color{
  Color::srgb(0.76,0.76,0.76)
 }
@@ -191,7 +230,7 @@ pub(crate) fn shop_background_fixed(c:&mut Commands,root:Entity,server:&AssetSer
  scene(c,root,server,shop_dimmed_data(),None);
  // Explicit local stacking: the continuous reference floor must cover
  // the scenery canvas, while the independent shop UI stays above it.
- let floor=c.spawn((node([0.,SHOP_FLOOR_Y,1.,1.-SHOP_FLOOR_Y]),ZIndex(1),BackgroundColor(Color::srgb(40./255.,20./255.,11./255.)),FocusPolicy::Pass)).id();
+ let floor=c.spawn((node([0.,SHOP_FLOOR_Y,1.,1.-SHOP_FLOOR_Y]),ZIndex(1),BackgroundColor(shop_reference_floor_color()),FocusPolicy::Pass)).id();
  attach(c,root,floor);
 }
 #[cfg(test)]mod shop_lighting_reference_tests{
