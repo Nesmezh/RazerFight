@@ -501,6 +501,7 @@ def bind_intro_source():
         candidates=sorted(apk.glob("*.apk"))
         if len(candidates)==1:apk=candidates[0]
     index={};sources=[]
+    lynx_idle_rows={}
     itu_stance_clips=("laido_katana_idle","laido_katana_stance_e_idle")
     itu_stance_moves={clip:[] for clip in itu_stance_clips}
     with zipfile.ZipFile(apk) as z:
@@ -519,6 +520,9 @@ def bind_intro_source():
                 if m.tag.rsplit("}",1)[-1]!="Move":continue
                 a=m.attrib;templates=a.get("Template","").split("|")
                 clip=Path(a.get("FileName","")).stem.casefold()
+                if clip=="lynx_st_id" and a.get("Name")=="LynxStartStanceIdle":
+                    row={"attributes":dict(a),"selectors":[ET.tostring(e,encoding="unicode") for e in m if e.tag.rsplit("}",1)[-1] in {"Locks","Conditions","Events","Align"}],"path":path,"sha256":digest}
+                    lynx_idle_rows[json.dumps(row,sort_keys=True)]=row
                 if clip in itu_stance_moves:
                     itu_stance_moves[clip].append({
                         "move":a.get("Name"),"template":a.get("Template"),
@@ -614,6 +618,48 @@ def bind_intro_source():
     lynx_report={"bound":lynx_bound,"stage_alias":"BOSS_LYNX_SF3","stage_kind":"BOSSES_REPLAYABLE",
                  "equipment":"WEAPON_NAMESTEALER","side":"right","raw_first":4,"raw_last":98,
                  "source":lynx_source,"phase":"opening stance"}
+    # Prepare the second stage from the exact authored declaration. The
+    # candidate is not a playable binding until the original pose and root
+    # tracks have been imported; never substitute a normal claws idle.
+    idle_clip="lynx_st_id"
+    idle_expected={"Name":"LynxStartStanceIdle","Template":"StartIdleStance|Stance",
+                   "FirstFrame":"1","EndFrame":"40","MidFrames":"2","Priority":"11",
+                   "EndsStage":"1","MirrorNode":"NHeel_1","TacticWeapon":"Claws"}
+    idle_rows=list(lynx_idle_rows.values())
+    def is_lynx_start_idle(row):
+        if any(row["attributes"].get(k)!=v for k,v in idle_expected.items()):
+            return False
+        groups={e.tag.rsplit("}",1)[-1]:e for e in map(ET.fromstring,row["selectors"])}
+        locks=groups.get("Locks")
+        conditions=groups.get("Conditions")
+        if locks is None or conditions is None or len(locks)!=2 or len(conditions)!=1:
+            return False
+        if {tuple(sorted(e.attrib.items())) for e in locks} != {
+            (("SubType","Lynx"),("Type","Weapon")),
+            (("SubType","Skeleton"),("Type","Skeleton"))} or any(e.tag!="Item" for e in locks):
+            return False
+        operator=conditions[0]
+        return (operator.tag=="Operator" and operator.attrib=={"Type":"Or"} and len(operator)==4
+                and all(e.tag=="CurrentAnimation" and set(e.attrib)=={"Name"} for e in operator)
+                and {e.get("Name") for e in operator}=={"StanceLeft","StanceRight","Win","$Move"})
+    idle_declared=len(idle_rows)==1 and is_lynx_start_idle(idle_rows[0])
+    idle_poses=db["clips"].get(idle_clip,[])
+    idle_roots=db["root_tracks"].get(idle_clip,[])
+    battle_clips=json.loads((root/"assets/fight/clips.json").read_text(encoding="utf-8"))["clips"]
+    idle_battle_frames=len(battle_clips.get(idle_clip,{}).get("frames",[]))
+    idle_candidate={"name":"LynxStartStanceIdle","clip":idle_clip,"first":2,"end":41,"mid":2,
+                    "native_intro":True,"native_no_interp":False,"ends_stage":True} if idle_declared else None
+    idle_has_data=len(idle_poses)==len(idle_roots) and len(idle_poses)>=41
+    # Keep the transition descriptor separate from the live clip binding.
+    # Seam alignment and native stage dispatch must be verified before use.
+    lynx_report["start_idle"]={"declaration_verified":idle_declared,"source":idle_rows,
+        "candidate":idle_candidate,"raw_first":1,"raw_last":40,"physical_ticks":120,
+        "cinematic_frames":len(idle_poses),"root_frames":len(idle_roots),
+        "battle_frames":idle_battle_frames,"has_cinematic_range":idle_has_data,
+        "runtime_enabled":False,
+        "status":"source_unresolved" if not idle_declared else
+                 "ready_for_seam_validation" if idle_has_data else "original_clip_import_required"}
+    print("RF_ENTRY_LYNX_START_IDLE",json.dumps(lynx_report["start_idle"],ensure_ascii=False))
     print("RF_ENTRY_LYNX_REPLAY",json.dumps(lynx_report,ensure_ascii=False))
     # Itu's alternate 75-node stance is not a standard 67-node family
     # clip. Bind its original left declaration separately. The verified
