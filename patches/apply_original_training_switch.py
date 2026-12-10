@@ -2617,8 +2617,9 @@ impl Controls{
   self.buffer_directional_touch_attacks(facing);
   self.flush_movement_followup_attack();
  }
- /// Real input gets the existing bounded first-press window. Do not
- /// delay the configured dash handoff or a non-host selector probe.
+ /// Real input gets the configured bounded first-press window,
+ /// including horizontal dash handoffs. Zero wait remains immediate.
+ /// Non-host selector probes and other immediate handoffs keep their path.
  pub(crate) fn dispatch_live_melee_combo(&mut self,facing:i32,immediate:bool){
   let physical=std::mem::take(&mut self.native_melee_combo_input);
   if !immediate&&(physical||self.native_directional_attack_wait.is_some()){
@@ -8466,12 +8467,17 @@ fn player_control_action_with_projectiles(c:&mut Controls,a:&Actor,b:Option<&Act
   (c.punch&&c.kick)||source_movement_state_blocked(a)||c.native_advanced_events.has_combat_press();
  let dash_active=source_horizontal_followup(a.anim.action);
  let dash_early=source_dash_attack_ready(a);
- // Give real melee input a short double-tap recognition window before
- // starting a single attack. Keep the separately tuned dash window and
- // immediate movement handoff; do not change native transition locks.
- let immediate=dash_active||physics::horizontal_dash_handoff(a)||physics::post_dash_step(a)||
-  physics::discrete_idle_handoff(a);
+ // Real taps during a horizontal dash and its completed handoff use
+ // the same per-direction single/double window as ordinary combat.
+ // The dash window still controls animation admission, not tap counting.
+ let horizontal_combo=dash_active||physics::horizontal_dash_handoff(a)||physics::post_dash_step(a);
+ let immediate=!horizontal_combo&&physics::discrete_idle_handoff(a)&&c.native_directional_attack_wait.is_none();
  c.dispatch_live_melee_combo(a.facing as i32,immediate);
+ // A pending first press owns the melee intent. A stale movement retry
+ // must not start a single animation while the combo window is open.
+ if c.native_directional_attack_wait.is_some(){
+  c.native_roll_followup=None;c.native_dash_attack_probe=false;
+ }
  let followup_ready=physics::movement_followup_ready(a)&&!source_movement_state_blocked(a);
  c.retain_movement_followup(dash_active||matches!(a.anim.action,Move::Jump|Move::Duck|Move::Roll|Move::BackRoll|Move::FrontFlip|Move::BackFlip),
   followup_ready,dash_early,source_movement_state_blocked(a)||pending.0||pending.1,a.facing as i32);
@@ -9007,9 +9013,35 @@ fn backward_wall_distance(heel:f32,left:f32,right:f32,facing:f32)->Option<f32>{
       tick(&mut c,&mut a);elapsed+=1;
      }
      assert!(elapsed<120,"dash stuck in controller");
+     // A real neutral tap after the dash must honor the configured
+     // recognition window, not force a single attack on the first tick.
      crate::input::test_raw_horizontal_tap(&mut c,right,Some(key),facing);
      tick(&mut c,&mut a);
-     assert!(a.anim.action.attack(),"raw physical swipe -> released tap failed: {dash:?} {key} {facing}");
+     let (wait,_)=physics::configured_melee_ticks(key,0,facing as i32);
+     if wait>1{
+      assert!(!a.anim.action.attack(),"single began before combo window");
+      assert!(c.native_directional_attack_wait.is_some());
+     }
+     if key==9&&wait>2{
+      // The second actual Android press is delivered on a later
+      // fixed tick; a same-render burst alone cannot prove this fix.
+      tick(&mut c,&mut a);
+      assert!(!a.anim.action.attack(),"single began before second tap");
+      crate::input::test_raw_horizontal_tap(&mut c,right,Some(key),facing);
+      let expected=resolve_shared_physical_attack(&a,Move::Double);
+      tick(&mut c,&mut a);
+      for _ in 0..120{
+       if a.anim.action.attack(){break}
+       tick(&mut c,&mut a);
+      }
+      assert_eq!(a.anim.action,expected,"two real taps after {dash:?}, facing {facing}");
+     }else{
+      for _ in 0..120{
+       if a.anim.action.attack(){break}
+       tick(&mut c,&mut a);
+      }
+      assert!(a.anim.action.attack(),"raw physical swipe -> released tap failed: {dash:?} {key} {facing}");
+     }
      assert!(c.native_roll_followup.is_none(),"only actual animation entry acknowledges the press");
      if key==9{assert!(a.clip().starts_with("laido_katana_"));}
     }
