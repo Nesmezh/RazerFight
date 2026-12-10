@@ -3247,11 +3247,13 @@ write(magic_vfx_path,magic_vfx)
 
 preview_path="src/menu_preview.rs"
 preview_source=source(preview_path)
-preview_source=replace(preview_source,'fn fitting(lib:&Library,selection:Selection)->Option<Fitting>{',r'''// Compatibility framing derived from the reference shop silhouette.
-// Stable body bounds exclude weapon reach and the one-shot trial.
+preview_source=replace(preview_source,'fn fitting(lib:&Library,selection:Selection)->Option<Fitting>{',r'''// Use the same world-unit-to-screen-height ratio as the standard battle
+// camera. The square preview occupies a fixed fraction of the UI canvas.
+// Do not independently scale weapons, armor or the character rig.
+pub(crate) const SHOP_PREVIEW_FRACTION:f32=0.72;
 fn shop_stance_fit(lo:Vec2,hi:Vec2)->Option<Transform>{
  if !lo.is_finite()||!hi.is_finite()||hi.y-lo.y<=0.{return None;}
- let scale=(420./(hi.y-lo.y)).min(1.5);
+ let scale=512./(crate::cinematic::Rig::default().height*SHOP_PREVIEW_FRACTION);
  let center=(lo.x+hi.x)*0.5;
  Some(Transform::from_xyz(-center*scale,-248.-lo.y*scale,0.).with_scale(Vec3::splat(scale)))
 }
@@ -3277,7 +3279,7 @@ preview_source+=r'''
    let foot=t.transform_point(Vec3::new(lo.x,lo.y,0.));
    let head=t.transform_point(Vec3::new(hi.x,hi.y,0.));
    assert!((foot.y+248.).abs()<0.001);
-   assert!((head.y-foot.y-420.).abs()<0.001);
+   assert!(((head.y-foot.y)*SHOP_PREVIEW_FRACTION-(hi.y-lo.y)*512./crate::cinematic::Rig::default().height).abs()<0.001);
    assert!((foot.x+head.x).abs()<0.001);
   }
   assert!(shop_stance_fit(Vec2::ZERO,Vec2::ZERO).is_none());
@@ -6803,7 +6805,12 @@ s=s[:a]+''' let left=7.;let pw=normal_x-left-1.;
  let (preview_y,preview_h)=if enlarge_preview{
   let h=pw*2730./1536.;(84.-h,h)
  }else{(46.,38.)};
- if !is_forge{preview(c,root,pv,left,preview_y,pw,preview_h);}
+ if s.screen==Screen::Shop{
+  // A larger transparent square allows the full-size fighter to move
+  // without clipping into the previous small image. It stays behind
+  // scrolls and controls and does not receive pointer input.
+  shop_battle_size_preview(c,root,pv,left+pw*0.5);
+ }else if !is_forge{preview(c,root,pv,left,preview_y,pw,preview_h);}
  // Keep the source silhouette visible; allow the existing finite trial
  // by tapping it instead of adding a non-reference text button.
  if s.screen==Screen::Shop&&selected.is_some(){
@@ -6903,11 +6910,18 @@ assert 'if !matches!(s.screen,Screen::Shop|Screen::Forge){let bg=' in s
 assert 'shop_items_source_rect()' in s
 assert s.count('forge_resource_values(c,strip,server,p.forge_materials);')==1
 assert s.index('forge_resource_values(c,strip,server,p.forge_materials);') < s.index('if let Some(i)=selected')
-assert 'if !is_forge{preview(c,root,pv,left,46.,pw,38.);}' in s
+assert 'shop_battle_size_preview(c,root,pv,left+pw*0.5);' in s
+assert 'else if !is_forge{preview(c,root,pv,left,preview_y,pw,preview_h);}' in s
 assert 'let controls=if is_forge{detail}else{' in s
 # Retain the exact source panel extent, not the current screen aspect.
 # The port uses a centered anchor and converts Unity's upward Y into UI Y.
 s += r'''
+fn shop_battle_size_preview(c:&mut Commands,p:Entity,pv:&Preview,center_x:f32){
+ let h=100.*crate::menu_preview::SHOP_PREVIEW_FRACTION;
+ let w=h*1536./2730.;
+ let root=c.spawn((rect(center_x-w*0.5,84.-h,w,h),ZIndex(-1),bevy::ui::FocusPolicy::Pass)).id();attach(c,p,root);
+ let image=c.spawn((PreviewView,ImageNode::new(pv.image.clone()),Node{width:Val::Percent(100.),height:Val::Percent(100.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,root,image);
+}
 fn shop_items_source_rect()->(f32,f32,f32,f32){
  let (cw,ch)=(2730.0,1536.0);
  let (w,h)=(850.0,1100.0);
@@ -7126,7 +7140,7 @@ write(p,s)
 report["shop_reference"]={"screenshot_pixels":[1536,691],"category_band_top_px":585,"category_band_width":"full usable viewport","action_button_top_px":143,"action_button_height_px":50,"action_button_gap_px":14,"source_canvas":[2730,1536],"limitations":"Approximate screenshot measurements; source sprites unchanged; device comparison pending."}
 report["changes"].append("Shop: original bottom fader spans the usable viewport behind the centered source canvas; action spacing follows the user reference.")
 report["changes"].append("Shop item scroll: explicit source panel extent and anchored offset on the uniform reference canvas; other equipment screens retain their previous layout.")
-report["changes"].append("Shop preview: enlarged square target for Weapon, Armor, Helm and Magic selections, fixed feet anchor and same tap rectangle. Ranged retains the pre-enlargement rectangle. Original geometry proportions, Home, Inventory and Fight framing unchanged.")
+report["changes"].append("Shop preview: standard battle world-unit scale on a larger transparent square, fixed feet anchor, unchanged item list and category-dependent tap rectangles. No per-equipment geometry multiplier; Home, Inventory and Fight unchanged.")
 report["changes"].append("Shop child playback: import source four-node tracks and child geometry; render finite Shogun and Glaivebow start stages with reconstructed parent Animation alignment; retain ShakeScreen parameters and kernel tests.")
 report["changes"].append("Shop demo: preview-local ShakeScreen decay applied to mesh and sprite layers, finite shake tails and reset of cue/flex state on selection. Glaivebow middle phase is imported only for an explicitly verified finite source successor in the same parent space; all other paths remain unresolved.")
 report["unresolved"].append("Native shop shake display factors/clock, exact child parent alignment, unsupported projectile graph and FireBatonsFlame still require original/device verification. See shop_entry_clips.unresolved for rejected arrow continuation. No guessed ballistic velocity or gameplay damage.")
