@@ -4354,10 +4354,20 @@ pub(crate) fn shop_effect_seconds(sequence:&str,rate:f32)->f32{
  if rate.is_finite()&&rate>0.{length(sequence) as f32/(120.*rate)}else{0.}
 }
 pub(crate) fn shop_effect_draw(server:&AssetServer,sequence:&str,elapsed:f32,at:Vec2,fit:&Transform,scale:[f32;2],rate:f32,looped:bool,background:bool,rotation:f32)->Vec<(Sprite,Transform)>{
+ if !elapsed.is_finite()||elapsed<0.||!rate.is_finite()||rate<=0.{return Vec::new();}
  if !looped&&elapsed>=shop_effect_seconds(sequence,rate){return Vec::new();}
- let profile=MagicVisualProfile{sequence:sequence.into(),scale,clock_rate:rate,looped};
- let mut draws=Vec::new();let ticks=elapsed.max(0.)*120.;
+ // Original CocosAnimation 0x34b28e8/0x34b293c advances an integer
+ // frame and carries the sub-frame remainder. 0x34b26f0 assigns a
+ // single sprite; it does not cross-fade consecutive atlas frames.
+ // The existing authored-frame cadence stays unchanged until the
+ // caller's frame-interval initialization is independently resolved.
+ let frame_ticks=crate::vfx_clock::SOURCE_FRAME_TICKS as f32;
+ let ticks=((elapsed*120.*rate)/frame_ticks).floor()*frame_ticks;
+ let profile=MagicVisualProfile{sequence:sequence.into(),scale,clock_rate:1.,looped};
+ let mut draws=Vec::new();
  add_profiled(&mut draws,server,sequence,ticks,ticks,looped,at,150.,1.,if background{0.8}else{4.},1.,Some(&profile));
+ // Keep only the selected source frame for this preview path.
+ for draw in &mut draws{draw.blend=None;}
  finish_draws(&mut draws,server);
  let size=fit.scale.x;let origin=fit.translation.truncate();
  draws.into_iter().map(|d|{
