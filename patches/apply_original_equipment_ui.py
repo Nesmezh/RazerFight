@@ -7084,12 +7084,9 @@ s=replace(s,'text(c,detail,content.tr(&it.id),16.,ink());if is_forge&&own{action
 # Keep the existing profile fields and format arguments verbatim.
 # Move their presentation out of the recipe scroll and into a shared
 # top strip, using an already imported original wood sprite.
-forge_strip_art="TopPanel.plank" if art_exists("TopPanel.plank") else "TopPanel.Top_Panel"
-require_art(forge_strip_art,"MiscSprites.forge_green","MiscSprites.forge_red","MiscSprites.forge_purple","Enchantments.EnchantmentBleeding")
+# The user explicitly excludes the top resource strip from Forge.
+require_art("MiscSprites.forge_green","MiscSprites.forge_red","MiscSprites.forge_purple","Enchantments.EnchantmentBleeding")
 s=replace(s,' if let Some(i)=selected',''' if s.screen==Screen::Forge{
-  let strip=c.spawn((rect(27.5,0.,28.8,10.6),GlobalZIndex(23),bevy::ui::FocusPolicy::Pass)).id();attach(c,root,strip);
-  let bg=c.spawn((rect(0.,0.,100.,100.),ImageNode::new(server.load("original_ui/'''+forge_strip_art+'''.png")),bevy::ui::FocusPolicy::Pass)).id();attach(c,strip,bg);
-  forge_resource_values(c,strip,server,p.forge_materials);
   let back=c.spawn((Button,OriginalIcon,Act::Go(Screen::Shop),Node{align_items:AlignItems::Center,justify_content:JustifyContent::Center,..rect(4.,82.,92.,13.)},crate::menu_source::skin(server,"CommonButtons.BtnDark"))).id();attach(c,detail,back);text(c,back,"НАЗАД",13.,ink());
  }
  if let Some(i)=selected''')
@@ -7111,8 +7108,7 @@ s=replace(s,'if own&&!opts.is_empty(){action(c,body,format!("{name} · {}",crate
   Ok(cost)=>{
    forge_recipe_requirements(c,body,server,p.forge_materials,cost);
    if own&&!opts.is_empty()&&crate::forge_economy::afford(p,cost).is_ok(){
-    let apply=c.spawn((Node{flex_direction:FlexDirection::Column,justify_content:JustifyContent::Center,..rect(4.,68.,92.,13.)},bevy::ui::FocusPolicy::Pass)).id();attach(c,detail,apply);
-    action(c,apply,"ПРИМЕНИТЬ",Act::EnchantTier(i,tier),false,server);
+    let apply=c.spawn((Button,OriginalIcon,Act::EnchantTier(i,tier),Node{align_items:AlignItems::Center,justify_content:JustifyContent::Center,..rect(4.,68.,92.,13.)},crate::menu_source::skin(server,"CommonButtons.BtnWhite"))).id();attach(c,detail,apply);text(c,apply,"ПРИМЕНИТЬ",13.,ink());
    }else if own&&!opts.is_empty(){text(c,body,"Недостаточно ресурсов",10.,ink());}
    else{text(c,body,"Недоступно",10.,ink());}
   }
@@ -7138,8 +7134,7 @@ assert 'attach(c,band,bg)' in s and 'attach(c,canvas_parent,canvas)' in s
 assert s.index('attach(c,band,bg)') < s.index('attach(c,canvas_parent,canvas)')
 assert 'if !matches!(s.screen,Screen::Shop|Screen::Forge){let bg=' in s
 assert 'shop_items_source_rect()' in s
-assert s.count('forge_resource_values(c,strip,server,p.forge_materials);')==1
-assert s.index('forge_resource_values(c,strip,server,p.forge_materials);') < s.index('if let Some(i)=selected')
+assert 'forge_resource_values(c,strip,server,p.forge_materials);' not in s
 assert 'shop_battle_size_preview(c,root,pv,left+pw*0.5);' in s
 assert 'else if !is_forge{preview(c,root,pv,left,preview_y,pw,preview_h);}' in s
 assert 'let controls=if is_forge{detail}else{' in s
@@ -7169,13 +7164,6 @@ const FORGE_RESOURCE_ICONS:[&str;3]=["MiscSprites.forge_green","MiscSprites.forg
 fn forge_resource_font(value:i64)->f32{
  (58./value.to_string().chars().count().max(1) as f32).clamp(4.5,11.)
 }
-fn forge_resource_values(c:&mut Commands,p:Entity,server:&AssetServer,balances:[i64;3]){
- for (i,(value,art)) in balances.into_iter().zip(FORGE_RESOURCE_ICONS).enumerate(){
-  let slot=c.spawn((Node{flex_direction:FlexDirection::Row,align_items:AlignItems::Center,justify_content:JustifyContent::Center,column_gap:Val::Px(2.),..rect(i as f32*100./3.,0.,100./3.,100.)},bevy::ui::FocusPolicy::Pass)).id();attach(c,p,slot);
-  let icon=c.spawn((Node{width:Val::Px(16.),height:Val::Px(16.),flex_shrink:0.,..default()},ImageNode::new(server.load(format!("original_ui/{art}.png"))),bevy::ui::FocusPolicy::Pass)).id();attach(c,slot,icon);
-  text(c,slot,value.to_string(),forge_resource_font(value),Color::WHITE);
- }
-}
 fn forge_selected_recipe(medium:bool)->&'static str{if medium{"Medium"}else{"Simple"}}
 fn forge_requirement_slots(balance:[i64;3],cost:[i64;3])->Vec<(usize,i64,bool)>{
  cost.into_iter().enumerate().filter(|(_,v)|*v!=0).map(|(i,v)|(i,v,v>=0&&balance[i]>=v)).collect()
@@ -7184,8 +7172,8 @@ fn forge_recipe_requirements(c:&mut Commands,p:Entity,server:&AssetServer,balanc
  let slots=forge_requirement_slots(balance,cost);
  if slots.is_empty(){text(c,p,"0",10.,ink());return}
  for (i,value,available) in slots{
-  let row=c.spawn((Node{width:Val::Percent(100.),flex_direction:FlexDirection::Row,align_items:AlignItems::Center,column_gap:Val::Px(3.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,p,row);
-  let icon=c.spawn((Node{width:Val::Px(16.),height:Val::Px(16.),flex_shrink:0.,..default()},ImageNode::new(server.load(format!("original_ui/{}.png",FORGE_RESOURCE_ICONS[i]))),bevy::ui::FocusPolicy::Pass)).id();attach(c,row,icon);
+  let row=c.spawn((Node{width:Val::Percent(100.),flex_direction:FlexDirection::Column,align_items:AlignItems::Center,justify_content:JustifyContent::Center,row_gap:Val::Px(2.),..default()},bevy::ui::FocusPolicy::Pass)).id();attach(c,p,row);
+  let icon=c.spawn((Node{width:Val::Px(18.5),height:Val::Px(18.5),flex_shrink:0.,..default()},ImageNode::new(server.load(format!("original_ui/{}.png",FORGE_RESOURCE_ICONS[i]))),bevy::ui::FocusPolicy::Pass)).id();attach(c,row,icon);
   text(c,row,value.to_string(),forge_resource_font(value),if available{ink()}else{Color::srgb(0.65,0.12,0.08)});
  }
 }
@@ -7237,14 +7225,14 @@ fn forge_properties(c:&mut Commands,panel:Entity,server:&AssetServer,p:&Profile,
  if let Some(id)=mythic{
   text(c,panel,format!("{} · {}/5",crate::mythic_forge::name(content,id),crate::mythic_forge::count(p,id)),11.,Color::srgb(0.35,0.12,0.5));shown=true;
  }
- if !shown{text(c,panel,"Отсутствуют",13.,ink());}
+ if !shown{let empty=c.spawn((Node{align_items:AlignItems::Center,justify_content:JustifyContent::Center,..rect(2.,33.,96.,16.)},bevy::ui::FocusPolicy::Pass)).id();attach(c,panel,empty);text(c,empty,"Отсутствуют",16.,ink());}
 }
 fn forge_reference_panels(list_x:f32)->([f32;4],[f32;4]){
  let detail_w=19.2;
  let detail_x=list_x-detail_w;
  let recipe_w=24.0;
- ([detail_x-recipe_w+0.5,17.8,recipe_w,59.0],
-  [detail_x,19.0,detail_w,56.4])
+ ([detail_x-recipe_w+0.5,17.9,recipe_w,58.9],
+  [detail_x,19.1,detail_w,56.3])
 }
 #[cfg(test)]
 mod shop_source_panel_tests{
@@ -7401,9 +7389,9 @@ report["changes"].append("Shop fitting: real-time 120 ms smoothstep between reta
 report["unresolved"].append("Shop blend curve is a native presentation approximation, not recovered Unity timing; actual model switching is immediate and original device parity remains unverified.")
 report["unresolved"].append("Shop preview framing and tap-to-trial are compatibility choices; original shop camera, exact trial trigger and clipping of very long weapon animations require device verification.")
 report["changes"].append("Equipment: original reference canvas and panel dimensions, no invented yellow cell background or duplicate name, original star and scroll sprites, separate actions and detail panel, six category graphics if retained.")
-report["forge_reference"]={"screenshot_pixels":[1536,691],"recipe_visible_bounds":[325,123,296,408],"properties_visible_bounds":[615,132,250,389],"item_scroll_visible_bounds":[849,79,380,496],"placement":"estimated from screenshots, centered 2730:1536 canvas; not recovered Animator curves"}
-report["forge_resource_strip"]={"art":forge_strip_art,"rect_percent":[27.5,0,28.8,10.6],"balances":"existing profile values, unchanged","icons":["MiscSprites.forge_green","MiscSprites.forge_red","MiscSprites.forge_purple"],"back":"existing Shop navigation action and original dark button skin"}
-report["changes"].append("Forge: typed profile balances with original material icons independent of selection, saved effect name and Aspect, confirmed bleeding icon, explicit empty state, one return button and separate real recipe requirements and apply labels. The shop-only preview and equipment action container are excluded from the three-panel forge view.")
+report["forge_reference"]={"screenshot_pixels":[1850,832],"recipe_visible_bounds":[389,149,360,490],"properties_visible_bounds":[748,159,286,469],"item_scroll_visible_bounds":[1023,95,458,598],"placement":"estimated from screenshot, centered 2730:1536 canvas; not recovered Animator curves","top_panel":False,"menu_wheel":False}
+report["forge_resource_strip"]={"visible":False,"balances":"existing profile values unchanged","back":"existing Shop navigation action and original dark button skin"}
+report["changes"].append("Forge: hide top material balance strip at user request; retain saved effect name and Aspect, confirmed bleeding icon, explicit empty state, one return button and separate real recipe requirements and apply labels. The shop-only preview and equipment action container are excluded from the three-panel forge view.")
 report["changes"].append("Forge recipe requirements: typed original XML prices with original material icons and affordability gating using the same economy methods as purchase. No price or RNG formula is modified.")
 report["changes"].append("Forge properties: saved ordinary effect replacement warning; regression covers successful replacement, preservation of mythic effects and unchanged state/RNG on rejected purchase.")
 report["changes"].append("Forge recipe selection is a transient Session field; only one ordinary recipe is shown, selecting its tier does not debit materials, and the apply action is located in the properties panel.")
