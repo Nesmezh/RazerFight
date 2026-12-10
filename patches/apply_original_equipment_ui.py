@@ -1609,6 +1609,10 @@ def import_shop_entries():
                 # This is a visual approximation of the native named-node seed,
                 # not a replacement for the live combat ShiftModelNode evaluator.
                 points=[]
+                # Keep the original depth and parent projection separate for
+                # the Beast Axes solver; the ordinary missile route is unchanged.
+                beast_trial_xyz=[];beast_trial_roots=[]
+                is_beast_route=extra_child=="RangedShurikenWeapon" and fly_name=="ShurikenFly"
                 start_poses=raw["points"][start-1:last]
                 for tick in range(len(start_poses)*2):
                     i=tick//2;j=min(i+1,len(start_poses)-1);alpha=(tick%2)/2
@@ -1617,6 +1621,9 @@ def import_shop_entries():
                     next_i=min(parent_i+1,len(root_x)-1)
                     root=root_x[parent_i]+(root_x[next_i]-root_x[parent_i])*alpha
                     points.append([[x-root,y] for x,y in (rotated_xy(p,pose[anchor],angle) for p in pose)])
+                    if is_beast_route:
+                        beast_trial_xyz.append([[*rotated_xy(p,pose[anchor],angle),p[2]] for p in pose])
+                        beast_trial_roots.append(root)
                 flight_start=len(points);origin=points[-1][anchor]
                 cycle=flight["points"];mid=flight["mid_frames"];base=cycle[0][anchor]
                 # The preview is finite and stops drawing at the actual viewport
@@ -1633,6 +1640,19 @@ def import_shop_entries():
                         row.append([origin[0]+x-base[0]+(drift[0]-base[0])*loops+flight["velocity"][0]*.5*tick,
                                     origin[1]+y-base[1]+(drift[1]-base[1])*loops+flight["velocity"][1]*.5*tick+flight["shift_y"]])
                     points.append(row)
+                    if is_beast_route:
+                        root=beast_trial_roots[flight_start-1]
+                        origin_z=beast_trial_xyz[flight_start-1][anchor][2]
+                        beast_trial_xyz.append([[xy[0]+root,xy[1],
+                            origin_z+p[2]-base[2]+(cycle[-1][anchor][2]-base[2])*loops+flight["velocity"][2]*.5*tick]
+                            for xy,p in zip(row,pose)])
+                        beast_trial_roots.append(root)
+                if is_beast_route:
+                    beast_preview_input["trial"]={"rig_track_xyz":beast_trial_xyz,
+                        "parent_root_x":beast_trial_roots,"mid_frames":1,
+                        "birth":birth,"flight_start":flight_start,
+                        "source_move":child_name,"flight_move":fly_name,
+                        "source_start_sha256":raw["sha256"],"source_flight_sha256":flight["sha256"]}
                 children.append({"model":"CopyParentRanged","birth":birth,"points":points,
                     "source_move":child_name,"source_clip":track,"sample_mid_frames":1,
                     "stages":[{"move":child_name,"clip":track,"first":start,"end":last},
@@ -2288,7 +2308,7 @@ def import_shop_entries():
         del native_blob
     assert isinstance(idx,dict),"shop animation index must survive native metadata extraction"
     save("assets/data/shop_beast_axes_preview_input.json",beast_preview_input)
-    print("RF_SHOP_BEAST_AXES_PREVIEW",json.dumps({k:v for k,v in beast_preview_input.items() if k not in ("rig_track_xyz","parent_root_x")},ensure_ascii=True))
+    print("RF_SHOP_BEAST_AXES_PREVIEW",json.dumps({k:v for k,v in beast_preview_input.items() if k not in ("rig_track_xyz","parent_root_x","trial")},ensure_ascii=True))
     # The source trajectory is shared; bind each alias to the exact selected
     # model. No generic/fallback geometry is admitted to these entries.
     import copy
@@ -2378,7 +2398,20 @@ def import_shop_entries():
             trial_child_status[item_id]={"status":"missing_parent","parent":name,"clip":clip};continue
         spec=copy.deepcopy(spec)
         model=pending_model_items.get(item_id)
-        if (model and len(spec["children"])==1 and spec["children"][0]["model"]=="CopyParentRanged"
+        beast_trial=beast_preview_input.get("trial")
+        if (item_id=="RANGED_BEAST_AXES" and beast_trial
+                and beast_candidate_key in child_models and len(spec["children"])==1
+                and spec["children"][0]["model"]=="CopyParentRanged"
+                and spec["children"][0]["source_move"]==beast_trial["source_move"]
+                and spec["children"][0]["flight_start"]==beast_trial["flight_start"]
+                and len(spec["children"][0]["points"])==len(beast_trial["rig_track_xyz"])):
+            c=spec["children"][0]
+            c["model"]=beast_candidate_key;restored_children.append(item_id)
+            trial_child_status[item_id]={"status":"source_flight","parent":name,"model":c["model"],
+                "source_move":c["source_move"],"flight_move":beast_trial["flight_move"],"subtype":subtype,
+                "birth":c["birth"],"flight_start":c["flight_start"],"samples":len(c["points"]),
+                "native_seed_verified":False}
+        elif (model and len(spec["children"])==1 and spec["children"][0]["model"]=="CopyParentRanged"
                 and subtype in extra_flights
                 and len(spec["children"][0]["stages"])==2
                 and spec["children"][0]["stages"][1]["move"]==extra_flights[subtype]
@@ -4494,7 +4527,7 @@ fn shop_child_frame(child:&ShopChild,seconds:f32,fps:f32)->Option<Frame>{
  let t=shop_child_time(child,seconds,fps);
  if !t.is_finite()||t<0.||t>=child.points.len() as f32{return None;}
  if child.model=="ShopRangedBeastAxesDeformable"{
-  let points=crate::special::shop_beast_axes_preview_points(t)?;
+  let points=crate::special::shop_beast_axes_preview_points(t,child.flight_start.is_some())?;
   return Some(Frame{page:0,rect:[0.;4],offset:[0.;2],size:[0.;2],points});
  }
  let i=t.floor() as usize;let j=(i+1).min(child.points.len()-1);
@@ -5065,7 +5098,7 @@ preview_source=replace(preview_source,r''' if is_try{
  }''')
 preview_source=replace(preview_source,' if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)', ' let mut draws=if is_try{let Some(clip)=fit.attack.and_then(|name|lib.db.clips.get(name))else{return};let at=frame.points.get(9)')
 preview_source=replace(preview_source,'let mut draws=match fit.selection.action{','match fit.selection.action{')
-preview_source=replace(preview_source,' Move::Ranged=>equipment::ranged(&fit.actor.ranged_id)',r''' Move::Ranged if fit.selection.screen==Screen::Shop&&fit.trial.is_some_and(|s|shop_has_authored_mine(Some(s))||s.children.iter().any(|c|(c.model.starts_with("ShopRanged:")||c.model=="ShopRangedWindDeformable")&&shop_child_models().contains_key(&c.model)))=>vec![],
+preview_source=replace(preview_source,' Move::Ranged=>equipment::ranged(&fit.actor.ranged_id)',r''' Move::Ranged if fit.selection.screen==Screen::Shop&&fit.trial.is_some_and(|s|shop_has_authored_mine(Some(s))||s.children.iter().any(|c|(c.model.starts_with("ShopRanged:")||c.model=="ShopRangedWindDeformable"||c.model=="ShopRangedBeastAxesDeformable")&&shop_child_models().contains_key(&c.model)))=>vec![],
  Move::Ranged=>equipment::ranged(&fit.actor.ranged_id)''')
 preview_source=replace(preview_source,'visual,shop_visual,clip)).unwrap_or_default(),_=>vec![]};','visual,shop_visual,clip)).unwrap_or_default(),_=>vec![]}}else{Vec::new()};')
 preview_source=replace(preview_source,r''' if let Some(spec)=fit.trial{
@@ -5695,7 +5728,8 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
        let key=&aliases[id];let spec=&shop_entry_specs()[key];assert!(spec.try_on_end);
        assert_eq!(spec.children.len(),1,"{id}");
        let c=&spec.children[0];let source=&raw_specs[key.as_str()]["children"][0];
-       assert_eq!(c.model,format!("ShopRanged:{}",inventory[id.as_str()]["model"].as_str().unwrap()));
+       if id=="RANGED_BEAST_AXES"{assert_eq!(c.model,"ShopRangedBeastAxesDeformable");}
+       else{assert_eq!(c.model,format!("ShopRanged:{}",inventory[id.as_str()]["model"].as_str().unwrap()));}
        assert_eq!(source["source_move"],row["source_move"]);
        assert_eq!(source["stages"][1]["move"],row["flight_move"]);
        let subtype=inventory[id.as_str()]["subtype"].as_str().unwrap();
@@ -5712,7 +5746,7 @@ fn shop_wind_shift_model_node(nodes:&mut [([f32;3],[f32;3])],reference_index:usi
        for i in 0..c.points.len(){
         let t=c.birth as f32/30.+(i as f32+0.001)/60.;
         let frame=shop_child_frame(c,t,30.).expect("source projectile sample");
-        assert_eq!(frame.points.len(),4,"{id}");
+        assert_eq!(frame.points.len(),if id=="RANGED_BEAST_AXES"{14}else{4},"{id}");
         let mut out=Vec::new();model.append(&frame,&mut out);
         assert!(!out.is_empty()&&out.iter().flatten().all(|v|v.is_finite()),"{id} tick {i}");
         if let Some(n)=count{assert_eq!(out.len(),n,"{id} topology");}else{count=Some(out.len());}

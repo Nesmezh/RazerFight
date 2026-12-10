@@ -277,16 +277,17 @@ impl ShopBeastAxesSolver{
 // This is a source-geometry preview initialization, not a native runtime
 // snapshot: the original factory's effective +0x88 target is not known.
 // Cache the immutable trajectory so rendering/reselection never adds steps.
-fn build_shop_beast_axes_preview()->Option<Vec<Vec<[f32;2]>>>{
+fn build_shop_beast_axes_preview(trial:bool)->Option<Vec<Vec<[f32;2]>>>{
  use crate::original_training_solver::{NodeRuntime,SolverRuntime};
  let src:serde_json::Value=serde_json::from_str(include_str!("../assets/data/shop_beast_axes_preview_input.json")).ok()?;
- let track:Vec<[[f32;3];4]>=serde_json::from_value(src["rig_track_xyz"].clone()).ok()?;
- let roots:Vec<f32>=serde_json::from_value(src["parent_root_x"].clone()).ok()?;
+ let route=if trial{src.get("trial")?}else{&src};
+ let track:Vec<[[f32;3];4]>=serde_json::from_value(route["rig_track_xyz"].clone()).ok()?;
+ let roots:Vec<f32>=serde_json::from_value(route["parent_root_x"].clone()).ok()?;
  let rest:Vec<[f32;3]>=serde_json::from_value(src["rest_xyz"].clone()).ok()?;
- let mid=usize::try_from(src["mid_frames"].as_u64()?).ok()?;
+ let mid=usize::try_from(route["mid_frames"].as_u64()?).ok()?;
  let graph=projectile_cloth_graph("RANGED_BEAST_AXES")?;
  let model=projectile_cloth_model("RANGED_BEAST_AXES")?;
- if track.is_empty()||roots.len()!=track.len()||mid!=2||rest.len()!=14||
+ if track.is_empty()||roots.len()!=track.len()||mid!=(if trial{1}else{2})||rest.len()!=14||
     graph.binding.rig_order.len()!=4||graph.binding.local_order.len()!=10{return None;}
  let sub=|a:[f32;3],b:[f32;3]|-> [f32;3]{std::array::from_fn(|k|a[k]-b[k])};
  let dot=|a:[f32;3],b:[f32;3]|->f32{a[0]*b[0]+a[1]*b[1]+a[2]*b[2]};
@@ -343,11 +344,12 @@ fn build_shop_beast_axes_preview()->Option<Vec<Vec<[f32;2]>>>{
  }
  Some(frames)
 }
-pub(crate) fn shop_beast_axes_preview_points(source_frame:f32)->Option<Vec<[f32;2]>>{
+pub(crate) fn shop_beast_axes_preview_points(source_frame:f32,trial:bool)->Option<Vec<[f32;2]>>{
  static FRAMES:std::sync::OnceLock<Option<Vec<Vec<[f32;2]>>>>=std::sync::OnceLock::new();
+ static TRIAL_FRAMES:std::sync::OnceLock<Option<Vec<Vec<[f32;2]>>>>=std::sync::OnceLock::new();
  if !source_frame.is_finite()||source_frame<0.{return None;}
- let frames=FRAMES.get_or_init(build_shop_beast_axes_preview).as_ref()?;
- let t=source_frame*2.;
+ let frames=if trial{&TRIAL_FRAMES}else{&FRAMES}.get_or_init(||build_shop_beast_axes_preview(trial)).as_ref()?;
+ let t=source_frame*(if trial{1.}else{2.});
  let i=t.floor() as usize;
  let a=frames.get(i)?;let b=frames.get((i+1).min(frames.len()-1))?;
  Some(a.iter().zip(b).map(|(p,q)|std::array::from_fn(|k|p[k]+(q[k]-p[k])*t.fract())).collect())
