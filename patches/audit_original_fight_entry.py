@@ -143,7 +143,7 @@ def unity_evidence(z,out):
                 if isinstance(tree,dict):
                     emit("CLIP_TIMING",{"name":row["name"],"id":row["id"],"sample_rate":tree.get("m_SampleRate"),"settings":tree.get("m_AnimationClipSettings")})
     return scripts
-def vs_scene_evidence(z,out):
+def vs_scene_evidence(z,out,index_path=None):
     import UnityPy
     # Index all serialized containers before resolving cross-file PPtrs.
     # MonoBehaviour payloads can lack type trees in a player build.
@@ -152,10 +152,24 @@ def vs_scene_evidence(z,out):
     def tree(o):
         try:return o.read_typetree()
         except Exception:return o.read_typetree(check_read=False)
+    selected=set()
+    if index_path:
+        import sqlite3
+        with sqlite3.connect(index_path) as db:
+            meta=json.loads(db.execute("SELECT value FROM metadata WHERE key='audit_summary'").fetchone()[0])
+            assert meta["apk_sha256"]=="d2cb0b20da2391e702bed71dea57fbeb1f69f809531f44bea69f9924348b0e88"
+            assert meta["archive_complete"] and meta["all_candidates_parsed"]
+            hits=db.execute("""SELECT DISTINCT a.path,o.name,o.type FROM objects o JOIN archive a USING(entry_id)
+                WHERE lower(o.name) LIKE '%prefight%' AND o.type IN ('GameObject','MonoScript','MonoBehaviour','RectTransform','Transform')
+                UNION SELECT DISTINCT a.path,s.alias,s.type FROM aliases s JOIN archive a USING(entry_id)
+                WHERE lower(s.alias) LIKE '%prefight%'""").fetchall()
+            selected={row[0] for row in hits}
+            emit("INDEX_PREFIGHT_TARGETS",{"paths":sorted(selected),"hits":hits})
+            save(out,"index_prefight_targets.json",{"paths":sorted(selected),"hits":hits})
     for path in z.namelist():
-        if PurePosixPath(path).parent.as_posix()!="assets/bin/Data":continue
         name=PurePosixPath(path).name
-        if not (re.fullmatch(r"level\d+",name) or name.endswith(".assets") or name=="7face4393a9ff8549b623e3cb44295e4"):continue
+        standard=PurePosixPath(path).parent.as_posix()=="assets/bin/Data" and (re.fullmatch(r"level\d+",name) or name.endswith(".assets") or name=="7face4393a9ff8549b623e3cb44295e4")
+        if not standard and path not in selected:continue
         try:
             env=UnityPy.load(z.read(path)); groups=collections.defaultdict(dict)
             for o in env.objects:groups[o.assets_file.name][o.path_id]=o
@@ -708,7 +722,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         return bool(re.search(r"CreateRound|CreateFight\(|StartBattle|RoundIntro|FightIntro|RoundStart|StartRound|FightStart|StartFight",sig.split("(",1)[0],re.I))
     def tween_seed(c,sig):
         return (c in {"DOTween","DOTweenSettings","DOTweenComponent","Sequence","Tween","Tweener"} and re.search(r"\.cctor\(|\.ctor\(|\bInit\(|\bApplySettings\(|\bCreateSequence\(|\bSetup\(|\bReset\(",sig))
-    seeds=[a for a in starts if any(((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint","ResolutionImage","ResolutionImageAvatar"} or (c=="CanvasScaler" and re.search(r"Handle|OnEnable|Update|SetScaleFactor|SetReferencePixelsPerUnit",sig)) or (c=="JPKHGABDLNC" and re.search(r"MBFJOALDOGD|JGEMFKNNLBK|LGLIEGDJMIP",sig)) or "UseHighModeOnly" in sig or tween_seed(c,sig) or round_seed(c,sig)) if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
+    seeds=[a for a in starts if any(((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint","ResolutionImage","ResolutionImageAvatar"} or (c=="CanvasScaler" and re.search(r"Handle|OnEnable|Update|SetScaleFactor|SetReferencePixelsPerUnit",sig)) or (c=="JPKHGABDLNC" and re.search(r"MBFJOALDOGD|JGEMFKNNLBK|LGLIEGDJMIP|MBCJIGLIINE|FLNFJFDFBDF",sig)) or "UseHighModeOnly" in sig or tween_seed(c,sig) or round_seed(c,sig)) if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
     cs=Cs(CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN)
     def decode(a):
         i=bisect.bisect_right(starts,a)
@@ -740,7 +754,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # Direct BL cross-references to the verified inscription methods:
         # recover the actual stage caller instead of guessing that snd_gong
         # is played by the UI. Decode only matching callers.
-        targets={0x3163930,0x31e4a0c,0x2a75580}
+        targets={0x3163930,0x31e4a0c,0x2a75580,0x31e2908}
         xrefs=[]
         owners=set()
         for off,va,size in seg:
@@ -917,6 +931,7 @@ def main():
     p.add_argument("--apk",type=Path,required=True);p.add_argument("--elf",type=Path,required=True)
     p.add_argument("--dump",type=Path,required=True);p.add_argument("--out",type=Path,required=True)
     p.add_argument("--all",action="store_true",help="Repeat full entry inventory rather than targeted VS recovery")
+    p.add_argument("--index",type=Path,help="Verified original SQLite resource index")
     a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
     sample='<?xml version="1.0" encoding="WiHM_1-ows-1251"?><Root Name="Тень"/>'.encode("cp1251")
     root,normalized=parse_xml(sample)
@@ -927,7 +942,7 @@ def main():
             xml_evidence(z,a.out)
             scripts=unity_evidence(z,a.out)
         else:
-            vs_scene_evidence(z,a.out)
+            vs_scene_evidence(z,a.out,a.index)
             vs_label_and_tween_evidence(z,a.out)
             # Full resource inventory and targeted SQLite index now retain portrait references.
             scripts=set()
