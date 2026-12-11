@@ -196,14 +196,62 @@ def recover_missing_vs_portraits():
     if apk.is_dir():
         files=sorted(apk.glob("*.apk"))
         if len(files)==1:apk=files[0]
+    # Resolve exact Users namespace keys regardless of how Unity serialized
+    # their path separators. Never strip arbitrary suffixes from avatar names.
+    def users_key(name):
+        name=str(name).replace("\\","/").lower()
+        if name.endswith((".png",".asset",".sprite")):name=name.rsplit(".",1)[0]
+        m=re.search(r"(?:^|/)(?:mod[./])?users[./]([a-z0-9_]+)$",name)
+        return m[1] if m else None
     def avatar_key(name):
-        name=str(name).lower()
-        for prefix in ("mod.users.","users."):
-            if name.startswith(prefix):return name[len(prefix):]
-        return name
+        return users_key(name) or str(name).lower()
+    assert users_key("Assets/Resources/Mod/Users/boss_lynx.png")=="boss_lynx"
+    assert users_key("mod.users.boss_lynx")=="boss_lynx"
+    assert users_key("Users/boss_lynx_hd.png")=="boss_lynx_hd"
+    assert users_key("unrelated/boss_lynx.png") is None
+    # Record possible variant names for unresolved entries, but do not
+    # import them until the original resource selector is recovered.
+    variant_evidence={}
+    def note_variant(name,path,obj_id=None):
+        n=avatar_key(name)
+        for k in missing:
+            if n==k:continue
+            if re.search(r"(?:^|[./_ -])"+re.escape(k)+r"(?:$|[./_ -])",n):
+                rows=variant_evidence.setdefault(k,[])
+                row={"name":str(name),"source":path,"id":obj_id}
+                if row not in rows and len(rows)<16:rows.append(row)
+    direct_images=[]
     if missing:
         with zipfile.ZipFile(apk) as z:
             for index,path in enumerate(z.namelist()):
+                note_variant(path,path)
+                # Some Unity projects keep unbundled Users textures in the
+                # APK. Only an exact namespaced PNG path is eligible.
+                key=users_key(path)
+                if key in missing and path.lower().endswith(".png"):
+                    try:
+                        from PIL import Image
+                        raw=z.read(path)
+                        with Image.open(BytesIO(raw)) as im:
+                            if im.format!="PNG":raise ValueError("not a PNG")
+                            image=im.convert("RGBA")
+                        w,h=image.size
+                        if min(w,h)<=0:raise ValueError("empty image")
+                        stream=BytesIO();image.save(stream,format="PNG")
+                        payload=stream.getvalue()
+                        row={"avatar":key,"source":path,"name":path,"size":[w,h],
+                             "object_type":"APK_PNG","source_key_bound":True,
+                             "png_sha256":hashlib.sha256(payload).hexdigest(),
+                             "source_sha256":hashlib.sha256(raw).hexdigest()}
+                        direct_images.append(row)
+                        rank=(1,w*h)
+                        rows=candidates.setdefault(key,[])
+                        if not rows or rank>=rows[0][0]:
+                            if rows and rank>rows[0][0]:rows.clear()
+                            if not any(r[1]["png_sha256"]==row["png_sha256"] for r in rows):
+                                rows.append((rank,row,payload))
+                    except Exception as exc:
+                        if len(errors)<40:errors.append({"source":path,"error":str(exc)})
                 if not path.startswith("assets/bin/Data/"):continue
                 basename=path.rsplit("/",1)[-1]
                 if not (re.fullmatch(r"[a-fA-F0-9]{32,64}",basename) or basename.endswith((".assets",".bundle",".unity3d",".assetbundle")) or re.fullmatch(r"level\d+",basename)):continue
@@ -215,16 +263,15 @@ def recover_missing_vs_portraits():
                     # from an arbitrary texture atlas.
                     resource_keys={}
                     for key,ptr in env.container.items():
-                        k=str(key).replace("\\","/").lower()
-                        if k.endswith((".png",".asset",".sprite")):k=k.rsplit(".",1)[0]
-                        match=re.search(r"(?:^|/)(?:mod[./])?users[./]([a-z0-9_]+)$",k)
-                        if not match or match[1] not in missing:continue
+                        note_variant(key,path)
+                        match=users_key(key)
+                        if match not in missing:continue
                         try:
                             obj=ptr.get_obj()
                             if obj is None:continue
                             if obj.type.name not in {"Sprite","Texture2D"}:continue
-                            resource_keys.setdefault((obj.assets_file.name,obj.path_id),set()).add(match[1])
-                            resource_candidates.append({"avatar":match[1],"resource":str(key),"source":path,"id":obj.path_id,"type":obj.type.name})
+                            resource_keys.setdefault((obj.assets_file.name,obj.path_id),set()).add(match)
+                            resource_candidates.append({"avatar":match,"resource":str(key),"source":path,"id":obj.path_id,"type":obj.type.name})
                         except Exception as exc:
                             if len(errors)<40:errors.append({"source":path,"resource":str(key),"error":str(exc)})
                     for o in env.objects:
@@ -236,9 +283,10 @@ def recover_missing_vs_portraits():
                         except Exception:
                             try:name=o.read().m_Name
                             except Exception:continue
+                        note_variant(name,path,o.path_id)
                         keys=set(resource_keys.get((o.assets_file.name,o.path_id),set()))
                         exact=avatar_key(name)
-                        if exact in missing and (o.type.name=="Sprite" or str(name).lower().startswith(("mod.users.","users."))):
+                        if exact in missing and (o.type.name=="Sprite" or users_key(name)==exact):
                             keys.add(exact)
                         # Conflicting name and resource key is not a match.
                         if len(keys)!=1:continue
@@ -284,6 +332,8 @@ def recover_missing_vs_portraits():
         "unmatched":sorted(wanted-set(mapping)),"stale_mapping":stale,"ambiguous":ambiguous,"errors":errors,
         "map_zone_wanted":len(used),"map_zone_mapped":len(used.intersection(mapping)),
         "map_zone_unmatched":sorted(used-set(mapping)),"exact_resource_candidates":resource_candidates,
+        "direct_original_png":direct_images,
+        "unresolved_variant_evidence":{k:v for k,v in sorted(variant_evidence.items()) if k not in mapping},
         "limitations":["Map zone coverage is not a guarantee of actual mode reachability.","Exact Users resource keys outrank bare names; largest candidate within the same evidence class is not yet proven to match original resolution-selection metadata."]}
     print("RF_VS_PORTRAIT_RECOVERY",json.dumps(report,ensure_ascii=False),flush=True)
     return report
