@@ -4134,6 +4134,24 @@ pub(crate) fn named_entry_weapon_seed(a:&Actor,model:&str)->Option<Vec<(&'static
  if a.motion.sample_tick!=(end*2) as f32||a.motion.advanced_since_capture{return None}
  rows.iter().map(|&(name,i)|Some((name,*now.get(i)?,*prev.get(i)?))).collect()
 }
+/// The retained idle endpoint is a physical sample, not a new animation.
+/// Never expose it once an ordinary move or a different model takes over.
+pub(crate) fn entry_weapon_endpoint_frame(a:&Actor,frame:&crate::assets::Frame,x:f32,alpha:f32)->Option<crate::assets::Frame>{
+ if a.anim.action!=crate::animation::Move::Idle||frame.points.len()<67||!x.is_finite()||!alpha.is_finite(){return None}
+ let key=crate::equipment::model_keys(a)[2]?;
+ let (now,prev):(&[Vec3],&[Vec3])=match key{
+  "mdl_weapon_power_fists"=>{named_entry_weapon_seed(a,entry_weapon_channels_generated::POWER_FISTS_MODEL)?;power_fists_entry_history(a)?},
+  "mdl_weapon_composite_staff"=>{named_entry_weapon_seed(a,entry_weapon_channels_generated::COMPOSITE_STAFF_MODEL)?;composite_staff_entry_history(a)?},
+  _=>return None,
+ };
+ let mut out=frame.clone();out.points.truncate(67);
+ for (p,q) in prev.iter().zip(now){
+  let v=p.lerp(*q,alpha.clamp(0.,1.));
+  if !v.is_finite(){return None}
+  out.points.push([(v.x-x)*a.facing,v.y]);
+ }
+ Some(out)
+}
 pub(crate) fn consume_fans_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str,raw_last:usize)->bool{
  if a.dummy||!matches!(crate::equipment::family(a),"Fans")||!a.weapon.armed()||a.motion.ragdoll.is_some()||
     now.len()!=67||prev.len()!=67||!now.iter().chain(prev).all(|p|p.is_finite())||
@@ -4350,6 +4368,18 @@ def bind_entry_weapon_surface():
     edits=[(signature.start(1),signature.end(1),signature.group(1)+",entry_weapon:Option<&'static equipment::Geometry>")]
     pos=src.index("equipment::weapon_model(a)",start,end)
     edits.append((pos,pos+len("equipment::weapon_model(a)"),"entry_weapon.or_else(||equipment::weapon_model(a))"))
+    # The extended geometry indexes the authored Frame, not the 67-node
+    # standard Pose. Bypass the generic depth/flex branch for this model.
+    loop_anchor="let Some(g)=g else{continue};"
+    if src[start:end].count(loop_anchor)!=1:return
+    loc=src.index(loop_anchor,start,end)
+    edits.append((loc,loc,'''if let Some(g)=g.filter(|g|entry_weapon.is_some_and(|w|std::ptr::eq(w,*g))){
+   let before=surface.positions.len();
+   g.append_flex(frame,&mut surface.positions,None,x,a.facing,alpha);
+   surface.normals.extend(std::iter::repeat_n([0.,0.,1.],surface.positions.len()-before));
+   continue;
+  }
+  '''))
     for call in calls:
         is_assistant=call.start()>src.index("pub fn render_assistants(")
         extra="None" if is_assistant else "entry_weapon"
@@ -4360,25 +4390,59 @@ def bind_entry_weapon_surface():
     # crossing the idle boundary cannot leave the wrong weapon on screen.
     gear_anchor='let gear=format!("{:?}|{}|{}|{}",a.weapon,a.weapon_id,a.armor_id,a.helm_id);'
     if src.count(gear_anchor)==1:
-        src=src.replace(gear_anchor,'let entry_weapon=entry_weapon_surface(&f,id.0,&frame);let gear=format!("{:?}|{}|{}|{}|{}",a.weapon,a.weapon_id,a.armor_id,a.helm_id,entry_weapon.is_some());',1)
+        src=src.replace(gear_anchor,'let mut frame=frame;let entry_weapon=entry_weapon_surface(&f,id.0,&mut frame,x,alpha);let gear=format!("{:?}|{}|{}|{}|{}",a.weapon,a.weapon_id,a.armor_id,a.helm_id,entry_weapon.is_some());',1)
     else:
         print("RF_ENTRY_WEAPON_SURFACE",json.dumps({"bound":False,"reason":"unmatched mesh cache key"}))
         return
     src+=r'''
-fn entry_weapon_surface(f:&Fight,i:usize,frame:&crate::assets::Frame)->Option<&'static equipment::Geometry>{
- if !crate::cinematic::entry_weapon_idle_active(f,i){return None}
- static FISTS:std::sync::OnceLock<Option<equipment::Geometry>>=std::sync::OnceLock::new();
- static STAFF:std::sync::OnceLock<Option<equipment::Geometry>>=std::sync::OnceLock::new();
- match (f.actors[i].weapon_id.as_str(),frame.points.len()){
-  ("WEAPON_POWER_FISTS",209)=>FISTS.get_or_init(||serde_json::from_str(include_str!("../assets/data/entry_power_fists_geometry.json")).ok().flatten()).as_ref(),
-  ("WEAPON_CYPHER",75)=>STAFF.get_or_init(||serde_json::from_str(include_str!("../assets/data/entry_composite_staff_geometry.json")).ok().flatten()).as_ref(),
+fn entry_weapon_surface(f:&Fight,i:usize,frame:&mut crate::assets::Frame,x:f32,alpha:f32)->Option<&'static equipment::Geometry>{
+ let a=&f.actors[i];
+ if crate::cinematic::entry_weapon_idle_active(f,i){
+  return equipment::entry_weapon_geometry(a,frame);
+ }
+ // Also retain the same geometry after EndsStage, during the FIGHT banner
+ // and before the first normal combat capture. No stale coordinates later.
+ if let Some(full)=crate::physics::entry_weapon_endpoint_frame(a,frame,x,alpha){
+  let g=equipment::entry_weapon_geometry(a,&full)?;
+  *frame=full;return Some(g)
+ }
+ None
+}
+'''
+    p.write_text(src,encoding="utf-8")
+    print("RF_ENTRY_WEAPON_SURFACE",json.dumps({"bound":True,"scope":"idle and retained physical endpoint; shared contact geometry"}))
+bind_entry_weapon_surface()
+
+# Share the exact extended geometry with the existing weapon contact path.
+# Keep the downstream Itu overlay's original append_flex anchor intact.
+equipment_path=root/"src/equipment.rs"
+equipment_source=equipment_path.read_text(encoding="utf-8")
+contact_anchor="let mut vertices=vec![];"
+contact_start=equipment_source.index("pub fn weapon_surface(")
+contact_end=equipment_source.index("\n}",contact_start)
+assert equipment_source[contact_start:contact_end].count(contact_anchor)==1
+contact_at=equipment_source.index(contact_anchor,contact_start,contact_end)+len(contact_anchor)
+equipment_source=equipment_source[:contact_at]+r'''
+ if let Some(full)=crate::physics::entry_weapon_endpoint_frame(a,&frame,x,1.){
+  if let Some(g)=entry_weapon_geometry(a,&full){
+   g.append_flex(&full,&mut vertices,None,x,a.facing,1.);
+   return vertices.chunks_exact(3).map(|t|std::array::from_fn(|i|Vec2::new(x+a.facing*t[i][0],t[i][1]))).collect();
+  }
+ }
+'''+equipment_source[contact_at:]
+equipment_source+=r'''
+/// Model-scoped source geometry shared by presentation and contact triangles.
+pub(crate) fn entry_weapon_geometry(a:&Actor,frame:&Frame)->Option<&'static Geometry>{
+ static FISTS:OnceLock<Option<Geometry>>=OnceLock::new();
+ static STAFF:OnceLock<Option<Geometry>>=OnceLock::new();
+ match (model_keys(a)[2]?,frame.points.len()){
+  ("mdl_weapon_power_fists",209)=>FISTS.get_or_init(||serde_json::from_str(include_str!("../assets/data/entry_power_fists_geometry.json")).ok().flatten()).as_ref(),
+  ("mdl_weapon_composite_staff",75)=>STAFF.get_or_init(||serde_json::from_str(include_str!("../assets/data/entry_composite_staff_geometry.json")).ok().flatten()).as_ref(),
   _=>None,
  }
 }
 '''
-    p.write_text(src,encoding="utf-8")
-    print("RF_ENTRY_WEAPON_SURFACE",json.dumps({"bound":True,"scope":"idle-only original geometry"}))
-bind_entry_weapon_surface()
+equipment_path.write_text(equipment_source,encoding="utf-8")
 
 report_path = root / "analysis/shop_vs_reference_report.json"
 report = json.loads(report_path.read_text(encoding="utf-8"))
