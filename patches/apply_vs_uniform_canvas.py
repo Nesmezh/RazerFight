@@ -219,7 +219,58 @@ def source_fight_art():
     print("RF_FIGHT_ART_CANDIDATES",json.dumps(candidates,ensure_ascii=False))
     return candidates[0] if len(candidates)==1 else None
 fight_art=source_fight_art()
+
+def source_shared_inscription():
+    # ScreenFight.CreateFight and CreateRound both address image +0x68.
+    # The retained prefab has a HorizontalLayoutGroup; the single active
+    # FIGHT child is centered, unlike the authored ROUND + number pair.
+    import UnityPy
+    apk=Path(os.environ.get("RF_ORIGINAL_APK",""))
+    if apk.is_dir():
+        candidates=sorted(apk.glob("*.apk"))
+        if len(candidates)==1:apk=candidates[0]
+    member="assets/bin/Data/7face4393a9ff8549b623e3cb44295e4"
+    with zipfile.ZipFile(apk) as z: raw=z.read(member)
+    if hashlib.sha256(raw).hexdigest()!="bbcaa4b828d4e2000d940d4c45191fb531f71232b1ed873aa61f1bddf15303fe":
+        raise SystemExit("Original shared inscription prefab identity changed")
+    env=UnityPy.load(raw)
+    objects={o.path_id:o for o in env.objects}
+    def locked(i,digest):
+        b=objects[i].get_raw_data()
+        if hashlib.sha256(b).hexdigest()!=digest:raise SystemExit(f"Inscription component {i} identity changed")
+        return b
+    locked(18,"5ff7d39310677f339affbaa99c157521a547aa44d3c855a58cf0da964040fc73")
+    group=locked(19,"00b7a945c80ff2acb8c640a547bf7ae9b71303fc63136394cd71dfcc2e890dd3")
+    shade=locked(26,"fd73a0ed635ae7137cec41589d06d1dd7ee9ca6c2a88d015d46a15ed6ec70903")
+    def tree(i):
+        try:return objects[i].read_typetree()
+        except Exception:return objects[i].read_typetree(check_read=False)
+    panel=tree(13); image=tree(16); root_rect=tree(15); bg=tree(12)
+    def xy(q,key):return [q[key]["x"],q[key]["y"]]
+    def stretched(q):
+        return xy(q,"m_AnchorMin")==[0,0] and xy(q,"m_AnchorMax")==[1,1] and xy(q,"m_SizeDelta")==[0,0] and xy(q,"m_AnchoredPosition")==[0,0]
+    assert stretched(panel) and stretched(root_rect) and stretched(bg)
+    assert image["m_Father"]["m_PathID"]==13
+    assert [p["m_PathID"] for p in panel["m_Children"]]==[16,17]
+    padding=list(struct.unpack_from("<4i",group,32))
+    alignment,spacing=struct.unpack_from("<if",group,48)
+    assert padding==[0,0,0,0] and alignment==4
+    color=list(struct.unpack_from("<4f",shade,44))
+    assert color[:3]==[0,0,0] and 0<=color[3]<=1
+    shade_active=bool(tree(4).get("m_IsActive",False))
+    go=image["m_GameObject"]["m_PathID"]
+    image_components=[p["component"]["m_PathID"] for p in tree(go)["m_Component"]]
+    component_ids=[i for i in image_components if objects[i].type.name=="MonoBehaviour"]
+    payloads=[{"id":i,"sha256":hashlib.sha256(objects[i].get_raw_data()).hexdigest(),"raw_hex":objects[i].get_raw_data().hex()} for i in component_ids]
+    result={"source":member,"panel":13,"rect":16,"image_game_object":go,
+        "image_components":payloads,"centered_single_child":True,"padding":padding,"spacing":spacing,
+        "layout_group_fields_hex":group[56:].hex(),"authored_size":xy(image,"m_SizeDelta"),
+        "shade":{"active":shade_active,"color":color}}
+    print("RF_FIGHT_SHARED_INSCRIPTION",json.dumps(result,ensure_ascii=False))
+    return result
+shared_inscription=source_shared_inscription()
 source["fight_art"]=fight_art
+source["shared_inscription"]=shared_inscription
 # Preserve the existing source catalog, and log any unresolved visual binding.
 source["round_art"]=round_art
 round_number=round_art.get("number") if round_art else None
@@ -233,6 +284,8 @@ constants = "\n".join([
     "pub(crate) const ROUND_TICKS: u32 = "+str(math.ceil(source["round_seconds"]*60-0.0001))+";",
     "pub(crate) const FIGHT_TICKS: u32 = "+str(math.ceil(source["fight_seconds"]*60-0.0001))+";",
     "const FIGHT_ART: Option<(&str,[f32;4])> = "+("Some(("+json.dumps(fight_art["file"])+","+rust_pair(fight_art["rect"])+"))" if fight_art else "None")+";",
+    "const FIGHT_SHARED_CENTER: bool = "+str(shared_inscription["centered_single_child"]).lower()+";",
+    "const FIGHT_SHARED_SHADE: Option<[f32;4]> = "+("Some("+rust_pair(shared_inscription["shade"]["color"])+")" if shared_inscription["shade"]["active"] else "None")+";",
     "const FIGHT_COLOR: Option<[f32;4]> = "+("Some("+rust_pair(fight_art["color"])+")" if fight_art and fight_art["color"] is not None else "None")+";",
     "const ROUND_ART: Option<(&str,[f32;4])> = "+("Some(("+json.dumps(round_art["file"])+","+rust_pair(round_art["rect"])+"))" if round_art else "None")+";",
     "const ROUND_NUMBER: Option<(&str,[f32;4],f32,[f32;4],u8)> = "+("Some(("+json.dumps(round_number["binding"])+","+rust_pair(round_number["rect"])+","+rust_float(round_number["font_size"])+","+rust_pair(round_number["color"])+","+str(round_number["alignment"])+"))" if round_number and isinstance(round_number["alignment"],int) and 0<=round_number["alignment"]<=8 else "None")+";",
@@ -372,7 +425,7 @@ pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, 
         let justify=match alignment%3{0=>JustifyText::Left,1=>JustifyText::Center,_=>JustifyText::Right};
         c.spawn((RoundNumber,Text::new(""),TextFont{font_size:size*scale,..default()},crate::fonts::SourceFont::new(binding,None),TextColor(Color::srgba(color[0],color[1],color[2],color[3])),TextLayout::new_with_justify(justify),px_rect(0.,0.,0.,0.),GlobalZIndex(17),Visibility::Hidden,bevy::ui::FocusPolicy::Pass));
     }
-    if let Some(color)=ROUND_SHADE{
+    if let Some(color)=ROUND_SHADE.or(FIGHT_SHARED_SHADE){
         c.spawn((RoundShade,rect([0.,0.,1.,1.]),BackgroundColor(Color::srgba(color[0],color[1],color[2],color[3])),GlobalZIndex(1),Visibility::Hidden,bevy::ui::FocusPolicy::Pass));
     }
 }
@@ -413,7 +466,9 @@ pub(crate) fn update(
     for mut visibility in &mut roots { *visibility = if vs_active { Visibility::Inherited } else { Visibility::Hidden }; }
     let fight = s.active() && f.ready && f.start_banner && f.vs_left == 0 && f.cinematic.fight_banner_age.is_some() && !f.ended;
     let round=s.active()&&crate::cinematic::round_visible(&f);
-    for mut visibility in &mut shades{*visibility=if round{Visibility::Inherited}else{Visibility::Hidden};}
+    for mut visibility in &mut shades{
+        *visibility=if (round&&(ROUND_SHADE.is_some()||FIGHT_SHARED_SHADE.is_some()))||(fight&&FIGHT_SHARED_SHADE.is_some()){Visibility::Inherited}else{Visibility::Hidden};
+    }
     for (mut text,mut font,mut node,mut visibility) in &mut numbers{
         *visibility=if round{Visibility::Inherited}else{Visibility::Hidden};
         if let Some((_,r,size,_,_))=ROUND_NUMBER{
@@ -441,7 +496,13 @@ pub(crate) fn update(
         }else{
             let handle=server.load("original_ui/FightUI.fight.png");if img.image!=handle{img.image=handle;}
             let h = (0.34 * aspect / (830.0 / 196.0)).min(0.23);
-            *node = rect([0.33, 0.5 - h * 0.5, 0.34, h]);
+            // The center is authored by the original HorizontalLayoutGroup.
+            // Size is still the compatibility value until preferred sprite
+            // size and pixels-per-unit are recovered from the original.
+            *node = if FIGHT_SHARED_CENTER{
+                let w=ww*0.34;let height=wh*h;
+                px_rect((ww-w)*0.5,(wh-height)*0.5,w,height)
+            }else{rect([0.33, 0.5 - h * 0.5, 0.34, h])};
             img.color=Color::WHITE;
         }
         // ScreenFight activates the inscription and hides it on timer expiry.
@@ -4543,7 +4604,7 @@ report.setdefault("changes", []).append("VS stripe rectangles and parent scale c
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
-report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"intro_source":intro_source,"fight_art":fight_art,"limitations":["FIGHT render visibility requires compiled and device verification."]+([] if fight_art else ["FIGHT art not uniquely resolved; previous layout retained explicitly as compatibility fallback."])+([] if fight_art and fight_art["color"] is not None else ["FIGHT original image color unresolved; white compatibility tint retained."])+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
+report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"intro_source":intro_source,"fight_art":fight_art,"shared_inscription":shared_inscription,"limitations":["FIGHT render visibility requires compiled and device verification."]+([] if fight_art else ["FIGHT standalone art not uniquely resolved; source-centered shared panel with previous compatibility size."])+([] if fight_art and fight_art["color"] is not None else ["FIGHT original image color unresolved; white compatibility tint retained."])+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
 report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
     report["limitations"].append("Stripped Image type trees: initial alpha and/or horizontal fill origin still use the explicitly reported compatibility values.")
