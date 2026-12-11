@@ -774,6 +774,11 @@ cinematic=replace_once(cinematic,
 fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*stride(c)).max(1)}""")
 cinematic=replace_once(cinematic,"/(2*c.mid) as f32","/stride(c).max(1) as f32")
 cinematic=replace_once(cinematic,"let stride=c.mid*2;let n=length(c);","let stride=stride(c).max(1);let n=length(c);")
+# These two imported ClipRefs explicitly convert raw FirstFrame to a
+# one-based presentation index. Audio index retains the raw XML Frame.
+cinematic=replace_once(cinematic,
+    "let frame=c.first as u32+age/stride;",
+    "let first=if power_fists_follow_up(c).is_some()||composite_staff_follow_up(c).is_some(){c.first.saturating_sub(1)}else{c.first};let frame=first as u32+age/stride;")
 # The original fighters are hidden during ROUND. For an exact source entry
 # with NoInterpolationFrames=1, do not fade from the unrelated idle pose.
 # Keep the existing exit blend until the original handoff is recovered.
@@ -4351,8 +4356,16 @@ def bind_entry_weapon_surface():
         edits.append((call.end()-1,call.end()-1,","+extra))
     if sum("entry_weapon_surface(&f" in v for _,_,v in edits)!=1:return
     for a,b,v in sorted(edits,reverse=True):src=src[:a]+v+src[b:]
+    # Include the exact geometry-selection state in the mesh cache key so
+    # crossing the idle boundary cannot leave the wrong weapon on screen.
+    gear_anchor='let gear=format!("{:?}|{}|{}|{}",a.weapon,a.weapon_id,a.armor_id,a.helm_id);'
+    if src.count(gear_anchor)==1:
+        src=src.replace(gear_anchor,'let gear=format!("{:?}|{}|{}|{}|{}",a.weapon,a.weapon_id,a.armor_id,a.helm_id,entry_weapon_surface(&f,id.0,&frame).is_some());',1)
+    else:
+        print("RF_ENTRY_WEAPON_SURFACE",json.dumps({"bound":False,"reason":"unmatched mesh cache key"}))
+        return
     src+=r'''
-fn entry_weapon_surface(f:&Fight,i:usize,frame:&Frame)->Option<&'static equipment::Geometry>{
+fn entry_weapon_surface(f:&Fight,i:usize,frame:&crate::assets::Frame)->Option<&'static equipment::Geometry>{
  if !crate::cinematic::entry_weapon_idle_active(f,i){return None}
  static FISTS:std::sync::OnceLock<Option<equipment::Geometry>>=std::sync::OnceLock::new();
  static STAFF:std::sync::OnceLock<Option<equipment::Geometry>>=std::sync::OnceLock::new();
