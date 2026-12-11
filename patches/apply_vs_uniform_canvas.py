@@ -115,17 +115,25 @@ def source_vs():
         assert root_tree["m_Father"]=={"m_FileID":0,"m_PathID":0}
         assert root_tree["m_AnchorMin"]=={"x":0.0,"y":0.0} and root_tree["m_AnchorMax"]=={"x":1.0,"y":1.0}
         assert root_tree["m_SizeDelta"]=={"x":0.0,"y":0.0}
-        root_canvas={"source":"sharedassets0.assets","rect_id":86,"game_object":10,"anchors":[[0.,0.],[1.,1.]],"size_delta":[0.,0.],"runtime_parent_verified":False,"current_scaling":"compatibility uniform fit, not verified original CanvasScaler"}
+        root_canvas={"source":"sharedassets0.assets","rect_id":86,"game_object":10,"anchors":[[0.,0.],[1.,1.]],"size_delta":[0.,0.],"runtime_parent_verified":False,"current_scaling":"fight scene height match; runtime parent and widescreen behavior pending device comparison"}
         print("RF_VS_ROOT_CANVAS",json.dumps(root_canvas))
-        # Bind the battle scene scaler from audit 16. The VS -> ScreenFight
-        # -> PreFight native SetParent calls are known; the final scene link
-        # is still being verified. Do not silently activate this candidate.
+        # Audit 23: FightScene and the scaler share GameObject 5 in level6.
+        # FightScene's serialized module reference points to PreFight.
+        # This is static source evidence; the device runtime remains unverified.
         fight_env=UnityPy.load(z.read("assets/bin/Data/level6"))
         scalers=[o for o in fight_env.objects if o.type.name=="MonoBehaviour" and o.path_id==28 and hashlib.sha256(o.get_raw_data()).hexdigest()=="63a5ee1adcacbe83ebde44f4da55cf06504cdc6820fa0781a59d7bd63865b9d5"]
         assert len(scalers)==1,"Battle CanvasScaler source identity changed"
         scaler=struct.unpack_from("<iffffif",scalers[0].get_raw_data(),32)
         assert scaler==(1,100.,1.,2048.,1536.,0,1.)
-        fight_canvas={"reference_resolution":[scaler[3],scaler[4]],"match_width_or_height":scaler[6],"screen_match_mode":scaler[5],"reference_ppu":scaler[1],"runtime_parent_verified":False}
+        scenes=[o for o in fight_env.objects if o.type.name=="MonoBehaviour" and o.path_id==29 and hashlib.sha256(o.get_raw_data()).hexdigest()=="fe85d60f9c04ee9236d29e17e5134343343d5894903e4603c677a642151b4747"]
+        assert len(scenes)==1,"FightScene source identity changed"
+        assert struct.unpack_from("<iq",scenes[0].get_raw_data(),0)==(0,5)
+        assert struct.unpack_from("<iq",scalers[0].get_raw_data(),0)==(0,5)
+        assert struct.unpack_from("<iq",scenes[0].get_raw_data(),48)==(5,3)
+        pre_env=UnityPy.load(z.read("assets/bin/Data/f4e7c67db3e479543b3d2409dd5829af"))
+        pre=[o for o in pre_env.objects if o.type.name=="MonoBehaviour" and o.path_id==3 and hashlib.sha256(o.get_raw_data()).hexdigest()=="65937812567c4b5d5356a9f6375029b33f71e2d455e373e9275001cb99bfbd1b"]
+        assert len(pre)==1,"PreFight source identity changed"
+        fight_canvas={"reference_resolution":[scaler[3],scaler[4]],"match_width_or_height":scaler[6],"screen_match_mode":scaler[5],"reference_ppu":scaler[1],"fight_scene_id":29,"owner_id":5,"prefight_ref":[5,3],"static_binding_verified":True,"runtime_parent_verified":False}
         print("RF_VS_FIGHT_CANVAS_CANDIDATE",json.dumps(fight_canvas))
         # Audit 14 resolved the actual DOTweenSettings asset and both
         # LabelAlias components. Lock their original payloads rather than
@@ -904,10 +912,10 @@ fn px_rect(x: f32, y: f32, w: f32, h: f32) -> Node {
     Node { position_type: PositionType::Absolute, left: Val::Px(x), top: Val::Px(y), width: Val::Px(w), height: Val::Px(h), ..default() }
 }
 // Original CanvasScaler.HandleScaleWithScreenSize, 0x3db3928.
-// The battle scene candidate uses MatchWidthOrHeight=1 and a stretched
-// VS root. Keep this separate until the final parent is source-bound.
-#[cfg(test)]
-fn fight_canvas_candidate_geometry(w:f32,h:f32)->(f32,f32,f32,f32,f32){
+// FightScene shares its CanvasScaler and has a serialized PreFight reference.
+// Use this geometry for VS only; keep legacy ROUND/FIGHT geometry separate.
+// Runtime WideScreenController behavior still requires device comparison.
+fn vs_canvas_geometry(w:f32,h:f32)->(f32,f32,f32,f32,f32){
     let log_w=(w/2048.).log2();
     let log_h=(h/1536.).log2();
     let scale=(log_w+(log_h-log_w)*1.).exp2();
@@ -1130,7 +1138,7 @@ fn preload_vs(server:&AssetServer)->VsPreloaded{
 pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, With<PrimaryWindow>>) {
     c.insert_resource(preload_vs(&server));
     let (ww, wh) = windows.single().ok().map_or((640.0, 360.0), |w| (w.width(), w.height()));
-    let (scale, left, top, cw, ch) = canvas_geometry(ww, wh);
+    let (scale, left, top, cw, ch) = vs_canvas_geometry(ww, wh);
     let root = c.spawn((VsRoot, rect([0.0, 0.0, 1.0, 1.0]), BackgroundColor(Color::BLACK), GlobalZIndex(16), Visibility::Hidden)).id();
     let bg = c.spawn((rect([0.0, 0.0, 1.0, 1.0]), ImageNode::new(server.load("original_ui/VS_Fon.img.png")), bevy::ui::FocusPolicy::Pass)).id();
     c.entity(root).add_child(bg);
@@ -1160,6 +1168,7 @@ pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, 
     name(&mut c, canvas, 1);
     c.spawn((FightBanner, px_rect(0.,0.,0.,0.), ImageNode::new(server.load("original_ui/FightUI.fight.png")), GlobalZIndex(16), Visibility::Hidden, bevy::ui::FocusPolicy::Pass));
     if let Some((binding,_,size,color,alignment))=ROUND_NUMBER{
+        let (scale,_,_,_,_)=canvas_geometry(ww,wh);
         let justify=match alignment%3{0=>JustifyText::Left,1=>JustifyText::Center,_=>JustifyText::Right};
         c.spawn((RoundNumber,Text::new(""),TextFont{font_size:size*scale,..default()},crate::fonts::SourceFont::new(binding,None),TextColor(Color::srgba(color[0],color[1],color[2],color[3])),TextLayout::new_with_justify(justify),px_rect(0.,0.,0.,0.),GlobalZIndex(17),Visibility::Hidden,bevy::ui::FocusPolicy::Pass));
     }
@@ -1189,14 +1198,14 @@ pub(crate) fn update(
     mut shades: Query<(&mut Visibility,&mut BackgroundColor),(With<RoundShade>,Without<RoundNumber>,Without<VsRoot>,Without<Part>,Without<FightBanner>)>,
 ) {
     let (ww, wh) = windows.single().ok().map_or((640.0, 360.0), |w| (w.width(), w.height()));
-    let (scale, left, top, cw, ch) = canvas_geometry(ww, wh);
+    let (vs_scale, left, top, cw, ch) = vs_canvas_geometry(ww, wh);
     for mut node in &mut canvases { *node = px_rect(left, top, cw, ch); }
     let seconds=vs_render_seconds(f.vs_left,fixed_time.overstep_fraction());
     let sample=vs_sample(seconds);
     for (stripe, mut node, mut img) in &mut stripe_nodes {
         let i=stripe.0 as usize;
         let fill=sample.stripe[i].clamp(0.,1.);
-        let (geometry,shift)=stripe_geometry(i,fill,scale,cw,ch);
+        let (geometry,shift)=stripe_geometry(i,fill,vs_scale,cw,ch);
         *node=geometry;
         img.color=if fill>0. && images.get(&img.image).is_some(){Color::WHITE}else{Color::NONE};
         img.rect=images.get(&img.image).map(|image|{
@@ -1206,6 +1215,7 @@ pub(crate) fn update(
     }
     let vs_active = vs_visible(&f,s.active());
     for mut visibility in &mut roots { *visibility = if vs_active { Visibility::Inherited } else { Visibility::Hidden }; }
+    let (scale,_,_,_,_)=canvas_geometry(ww,wh);
     let phase=inscription_phase(&f,s.active());
     let fight=phase==InscriptionPhase::Fight;
     let round=phase==InscriptionPhase::Round;
@@ -1255,6 +1265,7 @@ pub(crate) fn update(
         // ScreenFight activates the inscription and hides it on timer expiry.
     }
     if !vs_active{return;}
+    let scale=vs_scale;
     // Identity is captured at round creation from the same Warrior used
     // for equipment and damage stats, never re-selected during presentation.
     let opponent = f.cinematic.opponent_identity.as_ref();
@@ -1404,7 +1415,7 @@ mod tests {
                 assert_eq!(vs_visible(&f,true),tick<VS_TICKS);
                 assert_eq!(inscription_phase(&f,true)==InscriptionPhase::Round,tick==VS_TICKS);
                 for (w,h) in [(2730.,1536.),(1920.,1080.),(2160.,1080.),(2400.,1080.),(2520.,1080.),(1440.,1080.)]{
-                    let (scale,_,_,cw,ch)=canvas_geometry(w,h);
+                    let (scale,_,_,cw,ch)=vs_canvas_geometry(w,h);
                     let (n,_)=logo_geometry(sample,scale,cw,ch);
                     assert!((px(n.left)+px(n.width)*VS_IMAGE_PIVOT[0]-cw*0.5-VS_IMAGE_POS[0]*scale).abs()<0.1);
                     assert!((px(n.top)+px(n.height)*(1.-VS_IMAGE_PIVOT[1])-ch*0.5+VS_IMAGE_POS[1]*scale).abs()<0.1);
@@ -1416,15 +1427,20 @@ mod tests {
         }
     }
     #[test]
-    fn original_fight_canvas_candidate_aspect_matrix(){
+    fn active_vs_canvas_aspect_matrix(){
         for (w,h) in [(2048.,1536.),(1920.,1080.),(2160.,1080.),(2400.,1080.),(2520.,1080.),(1024.,768.)]{
-            let (s,x,y,cw,ch)=fight_canvas_candidate_geometry(w,h);
+            let (s,x,y,cw,ch)=vs_canvas_geometry(w,h);
             assert!((s-h/1536.).abs()<1e-6);
             assert_eq!((x,y,cw,ch),(0.,0.,w,h));
             assert!((1024.*s-h*2./3.).abs()<0.001);
+            for i in 0..2 {
+                let n=source_rect(VS_AVATAR_END[i],VS_AVATAR_SIZE[i],VS_AVATAR_PIVOT[i],s,cw,ch);
+                assert_eq!(n.width,Val::Px(1024.*s));
+                assert_eq!(n.height,Val::Px(1024.*s));
+            }
         }
         let (old,_,_,_,_)=canvas_geometry(1024.,768.);
-        assert!(old<fight_canvas_candidate_geometry(1024.,768.).0);
+        assert!(old<vs_canvas_geometry(1024.,768.).0);
     }
     #[test]
     fn vs_compatibility_canvas_aspect_matrix(){
