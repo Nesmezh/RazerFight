@@ -699,9 +699,94 @@ for m in moves.iter("Move"):
                for e in m.findall("./Locks//Item")):continue
     nonna_rows.append({"attributes":dict(m.attrib),"selectors":[ET.tostring(e,encoding="unicode")
         for e in m if e.tag in {"Locks","Conditions","Events","Align","Actions","SetDirection"}]})
+# Nonna's opening aligns NHeel_1 while its idle aligns NHeel_2.
+# The opening also has a nested Screen gate and three stage events.
+def nonna_verified(row, opening):
+    a=row["attributes"]
+    name="TwoHandedAxeStartStance-Right" if opening else "TwoHandedAxeStartStanceIdle"
+    key="nonna_start" if opening else "nonna_idle"
+    phase="StanceRight" if opening else "StartIdleStance"
+    if (a.get("Name")!=name or Path(a.get("FileName","")).stem.casefold()!=key or
+        phase not in a.get("Template","").split("|") or
+        any(a.get(k)!=v for k,v in {"FirstFrame":"1","MidFrames":"1","Priority":"12" if opening else "11",
+            "EndsStage":"1","MirrorNode":"NHeel_1"}.items()) or a.get("EndFrame","0")!="0"):
+        return False
+    groups={e.tag:e for e in map(ET.fromstring,row["selectors"])}
+    align=groups.get("Align")
+    target={"Player":"Me","Object":"Pivot"}
+    if opening:target["ShiftX"]="-50"
+    if align is None or align.attrib!={"Axis":"X|Z"} or [(e.tag,e.attrib) for e in align]!=[
+        ("Pivot",{"Object":"Nodes","Part":"NHeel_1" if opening else "NHeel_2"}),("Position",target)]:
+        return False
+    locks=groups.get("Locks")
+    expected=[("Operator",{"Type":"Or"},[("Item",{"Type":"Weapon","SubType":"TwoHandedAxe"})])]
+    if opening:expected.append(("Operator",{"Type":"Or"},[("Screen",{"Name":n}) for n in ("ShopWeapon","Profile","Fight")]))
+    expected.append(("Item",{"Type":"Skeleton","SubType":"Skeleton"},[]))
+    if locks is None or [(e.tag,e.attrib,[(c.tag,c.attrib) for c in e]) for e in locks]!=expected:return False
+    cond=groups.get("Conditions");events=groups.get("Events")
+    if cond is None or events is None or len(cond)!=1:return False
+    if opening:
+        return (a.get("NoInterpolationFrames")=="1" and a.get("CameraCOMAlignStage")=="StartStance" and
+            cond[0].tag=="Player" and cond[0].attrib=={"Number":"2"} and
+            [(e.tag,e.attrib) for e in events]==[("RoundStageStart",{"Name":n}) for n in
+                ("StartStance","PeacefulStart","PeacefulRestore")])
+    return (len(events)==1 and events[0].tag=="AnimationEnd" and not events[0].attrib and
+        cond[0].tag=="Operator" and cond[0].attrib=={"Type":"Or"} and len(cond[0])==4 and
+        {e.get("Name") for e in cond[0] if e.tag=="CurrentAnimation" and set(e.attrib)=={"Name"}}==
+        {"StanceLeft","StanceRight","Win","$Move"})
+nonna_frames={};nonna_roots={}
+nonna_report={"source_declarations":nonna_rows,"clips":{},"runtime_transition_enabled":False}
+for key in ("nonna_start","nonna_idle"):
+    frames,roots=parse(key)
+    nonna_frames[key]=frames;nonna_roots[key]=roots
+    if key in clips["clips"]:
+        old=clips["clips"][key]["frames"]
+        assert len(old)==len(frames) and all(same_points(f["points"],p) for f,p in zip(old,frames)),(key,"point conflict")
+    else:
+        clips["clips"][key]={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,
+            "offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
+            "source":key+".bytes","armed":True}
+    if key in phys["tracks"]:assert phys["tracks"][key]==roots,(key,"root conflict")
+    phys["tracks"][key]=roots
+    nonna_report["clips"][key]={"frames":len(frames),"node_counts":sorted(set(map(len,frames))),
+        "sha256":raw[key]["sha256"],"source":raw[key]["source"],"depth_frames":depth[key]["frames"]}
+opening=cinematic["clips"].get("nonna_start",[])
+opening_roots=cinematic["root_tracks"].get("nonna_start",[])
+nonna_open_count=len(nonna_frames["nonna_start"]);nonna_idle_count=len(nonna_frames["nonna_idle"])
+nonna_report["cinematic_reference_verified"]=(nonna_open_count>1 and len(opening)==nonna_open_count and
+    all(len(p)>=67 and len(p)<=len(q) and same_points(p,q[:len(p)]) for p,q in zip(opening,nonna_frames["nonna_start"])) and
+    len(opening_roots)==nonna_open_count and all(math.isclose(x,y,abs_tol=1e-5,rel_tol=0.)
+    for x,y in zip(opening_roots,nonna_roots["nonna_start"])))
+right=[row for row in nonna_rows if nonna_verified(row,True)]
+idle=[row for row in nonna_rows if nonna_verified(row,False)]
+nonna_ready=(nonna_report["cinematic_reference_verified"] and len(right)==len(idle)==1 and nonna_idle_count>1 and
+    all(v["node_counts"]==[67] for v in nonna_report["clips"].values()))
+cinematic["nonna_intro_right"]={"name":"TwoHandedAxeStartStance-Right","clip":"nonna_start","first":2,"end":nonna_open_count,
+    "mid":1,"native_intro":True,"native_no_interp":True,"ends_stage":True} if nonna_ready else None
+cinematic["nonna_start_idle"]={"name":"TwoHandedAxeStartStanceIdle","clip":"nonna_idle","first":2,
+    "end":nonna_idle_count,"mid":1,"native_intro":True,"native_no_interp":False,"ends_stage":True} if nonna_ready else None
+save("assets/data/cinematic.json",cinematic)
+nonna_report.update({"source_declarations_verified":len(right)==len(idle)==1,
+    "runtime_transition_enabled":nonna_ready,"opening_align":{"node":"NHeel_1","axis":"X|Z","shift_x":-50},
+    "idle_align":{"node":"NHeel_2","axis":"X|Z","shift_x":0}})
 binding["nonna_candidates"]=nonna_rows
-save("analysis/nonna_entry_source.json",{"source_declarations":nonna_rows,"runtime_transition_enabled":False})
-print("RF_NONNA_ENTRY_SOURCE",json.dumps(nonna_rows),flush=True)
+binding["nonna_import"]=nonna_report
+save("analysis/nonna_entry_source.json",nonna_report)
+print("RF_NONNA_ENTRY_SOURCE",json.dumps(nonna_report),flush=True)
+# Shadow SF3 has its own weapon, not the knuckles Shadow replay.
+shadow_rows=[]
+for m in moves.iter("Move"):
+    if m.get("Name") not in {"shadStartStance-Right","shadStartStanceIdle"}:continue
+    if not any(e.get("Type")=="Weapon" and e.get("SubType")=="ShadowLegacy" and e.get("Not")!="1"
+               for e in m.findall("./Locks//Item")):continue
+    key=Path(m.get("FileName","")).stem.casefold()
+    shadow_rows.append({"attributes":dict(m.attrib),"selectors":[ET.tostring(e,encoding="unicode")
+        for e in m if e.tag in {"Locks","Conditions","Events","Align","Actions","SetDirection"}],
+        "clip":key,"raw_frames":len(raw.get(key,{}).get("frames",[])),
+        "battle_frames":len(clips["clips"].get(key,{}).get("frames",[]))})
+binding["shadow_sf3_candidates"]=shadow_rows
+save("analysis/shadow_sf3_entry_source.json",{"source_declarations":shadow_rows,"runtime_transition_enabled":False})
+print("RF_SHADOW_SF3_ENTRY_SOURCE",json.dumps(shadow_rows),flush=True)
 binding["june_import"]=june_report
 save("analysis/fight_intro_source.json",binding)
 save("analysis/june_entry_import.json",june_report)
