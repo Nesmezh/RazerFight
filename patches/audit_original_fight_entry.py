@@ -258,6 +258,52 @@ def vs_scene_evidence(z,out):
         raw=controller.get_raw_data()
         if sha(raw)!="ad0254b4b322fcb0a9f53576957dfdc7a67aa1794c7ef2fa912b075b2fbf05e7":continue
         exact.append(controller.path_id)
+        # Walk the actual controller owner's ancestor chain, including external
+        # transforms. The prefab's local reference size is not a CanvasScaler.
+        def owner_file(obj):
+            return next((row for row in files if row["objects"].get(obj.path_id) is obj),None)
+        go=struct.unpack_from("<iq",raw,0)
+        owner=resolve(f,controller,go)
+        chain=[];seen=set()
+        current=owner
+        while current is not None:
+            current_file=owner_file(current)
+            if current_file is None:break
+            identity=(current_file["path"],current_file["cab"],current.path_id)
+            if identity in seen:break
+            seen.add(identity)
+            components=[];transform=None
+            for obj in current_file["objects"].values():
+                if obj.type.name not in {"RectTransform","Transform","Canvas","MonoBehaviour"}:continue
+                b=obj.get_raw_data()
+                if len(b)<12 or struct.unpack_from(obj.reader.endian+"iq",b,0)!=(0,current.path_id):continue
+                kind=obj.type.name
+                if kind in {"RectTransform","Transform"}:
+                    transform=obj
+                script=resolve(current_file,obj,struct.unpack_from(obj.reader.endian+"iq",b,16)) if kind=="MonoBehaviour" and len(b)>=28 else None
+                cls=objname(script,"m_ClassName") or kind
+                try:q=tree(obj)
+                except Exception:q=None
+                row={"id":obj.path_id,"type":cls,"sha256":sha(b),"tree":q,"raw_hex":b.hex() if len(b)<=512 else None}
+                if cls=="CanvasScaler" and len(b)>=60:
+                    mode,ppu,factor,rw,rh,match_mode,ratio=struct.unpack_from(obj.reader.endian+"iffffif",b,32)
+                    row["serialized_scaler"]={"mode":mode,"reference_ppu":ppu,"scale_factor":factor,"reference_resolution":[rw,rh],"screen_match_mode":match_mode,"match_width_or_height":ratio}
+                components.append(row)
+            chain.append({"path":current_file["path"],"cab":str(current_file["cab"]),"game_object":current.path_id,"name":objname(current),"components":components})
+            if transform is None:break
+            try:parent=ptr(tree(transform).get("m_Father"))
+            except Exception:break
+            parent_transform=resolve(current_file,transform,parent)
+            if parent_transform is None:break
+            parent_file=owner_file(parent_transform)
+            if parent_file is None:break
+            try:current=resolve(parent_file,parent_transform,ptr(tree(parent_transform).get("m_GameObject")))
+            except Exception:break
+        canvas_found=any(c["type"]=="Canvas" for row in chain for c in row["components"])
+        scaler_found=any(c["type"]=="CanvasScaler" for row in chain for c in row["components"])
+        ancestry={"controller":controller.path_id,"chain":chain,"serialized_canvas_found":canvas_found,"serialized_scaler_found":scaler_found,"runtime_parent_verified":False}
+        save(out,"vs_canvas_ancestry.json",ancestry)
+        emit("VS_CANVAS_ANCESTRY",ancestry)
         for i,name in enumerate(("left_avatar","right_avatar","logo","left_stripe","right_stripe","left_name","right_name")):
             p=struct.unpack_from("<iq",raw,92+i*12);o=resolve(f,controller,p)
             assert o is not None
@@ -773,6 +819,43 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 emit("ROUND_CALLEE",row)
             elif any(re.search(r"tween|sequence|ease|delay|duration|animation|fade|append|join|insert|callback",c+" "+sig,re.I) for c,sig in row["metadata"]):
                 emit("VS_CALLEE",{"address":row["address"],"metadata":row["metadata"],"calls":row["calls"]})
+def vs_portrait_reference_evidence(z,out):
+    """Find source references for known unresolved map keys; never import by similarity."""
+    import UnityPy,gc
+    missing=set("boss_arkhos boss_arrow boss_blackness boss_butcher boss_crystal boss_fatum boss_gatekeeper boss_hermit boss_hunger boss_huntress boss_jaguar boss_jingle_belle boss_kenado boss_mushroom boss_nebiri_1 boss_saturn boss_shogun boss_titan boss_war boss_wasp character_ancient character_cypher character_justice_2 character_kali character_thief hunter_raid sfs_girl_claws".split())
+    pattern=re.compile(rb"(?<![a-z0-9_])(?:"+b"|".join(k.encode() for k in sorted(missing))+rb")(?![a-z0-9_])",re.I)
+    refs=[];unusual=[];errors=[]
+    for info in z.infolist():
+        path=info.filename
+        if not path.startswith("assets/") or info.is_dir():continue
+        basename=PurePosixPath(path).name
+        known=bool(re.fullmatch(r"[a-fA-F0-9]{32,64}|level\d+",basename) or basename.lower().endswith((".assets",".bundle",".unity3d",".assetbundle")))
+        with z.open(info) as stream:header=stream.read(16)
+        bundle=header.startswith((b"UnityFS",b"UnityRaw",b"UnityWeb"))
+        if bundle and not known:
+            unusual.append(path)
+            try:
+                env=UnityPy.load(z.read(path))
+                for obj in env.objects:
+                    if obj.type.name not in {"Sprite","Texture2D"}:continue
+                    try:name=obj.peek_name()
+                    except Exception:continue
+                    if not isinstance(name,str):continue
+                    if pattern.search(name.encode("utf-8")):
+                        refs.append({"source":path,"kind":"unusual_bundle_object","id":obj.path_id,"type":obj.type.name,"name":name,"sha256":sha(obj.get_raw_data())})
+                del env
+            except Exception as exc:errors.append({"source":path,"error":str(exc)})
+        # Bounded scan of loose data and catalog files, including extensionless
+        # data. Hits are references only, not proof of an image identity.
+        if bundle or known or info.file_size>16*1024*1024:continue
+        raw=z.read(path)
+        matches=list(pattern.finditer(raw))[:40]
+        for m in matches:
+            refs.append({"source":path,"kind":"literal_reference","avatar":m.group().decode("ascii").lower(),"offset":m.start(),"sha256":sha(raw),"context_hex":raw[max(0,m.start()-24):m.end()+24].hex()})
+    report={"missing_keys":sorted(missing),"unusual_bundle_paths":unusual,"references":refs,"errors":errors,"imported":0}
+    save(out,"vs_portrait_reference_evidence.json",report)
+    emit("VS_PORTRAIT_REFERENCE_RESULT",{"keys":len(missing),"unusual_bundles":len(unusual),"references":len(refs),"errors":errors[:10]})
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--apk",type=Path,required=True);p.add_argument("--elf",type=Path,required=True)
@@ -790,6 +873,7 @@ def main():
         else:
             vs_scene_evidence(z,a.out)
             vs_label_and_tween_evidence(z,a.out)
+            vs_portrait_reference_evidence(z,a.out)
             scripts=set()
     native_evidence(a.elf,a.dump,scripts,a.out,vs_only=not a.all)
     emit("COMPLETE",{"reports":sorted(p.name for p in a.out.glob("*.json")),"runtime_verified":False})
