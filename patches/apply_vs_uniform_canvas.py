@@ -286,9 +286,13 @@ def recover_missing_vs_portraits():
                                 rows.append((rank,row,payload))
                     except Exception as exc:
                         if len(errors)<40:errors.append({"source":path,"error":str(exc)})
-                if not path.startswith("assets/bin/Data/"):continue
                 basename=path.rsplit("/",1)[-1]
-                if not (re.fullmatch(r"[a-fA-F0-9]{32,64}",basename) or basename.endswith((".assets",".bundle",".unity3d",".assetbundle")) or re.fullmatch(r"level\d+",basename)):continue
+                unity_ext=basename.lower().endswith((".assets",".bundle",".unity3d",".assetbundle"))
+                in_data=path.startswith("assets/bin/Data/")
+                # Some Unity resource bundles can be placed in StreamingAssets
+                # or other APK asset directories, not only bin/Data.
+                if not (in_data or (path.startswith("assets/") and unity_ext)):continue
+                if not (re.fullmatch(r"[a-fA-F0-9]{32,64}",basename) or unity_ext or re.fullmatch(r"level\d+",basename)):continue
                 try:
                     env=UnityPy.load(z.read(path))
                     # Resource paths may identify portraits even if the
@@ -683,7 +687,8 @@ def source_shared_inscription():
             for o in bundle.objects:
                 if o.type.name!="Sprite":continue
                 try:
-                    q=o.read_typetree()
+                    try:q=o.read_typetree()
+                    except Exception:q=o.read_typetree(check_read=False)
                     if q.get("m_Name")!="FightUI.round":continue
                     dims=[float(q["m_Rect"][k]) for k in ("width","height")]
                     ppu=float(q["m_PixelsToUnits"])
@@ -694,7 +699,7 @@ def source_shared_inscription():
     round_render_size=None
     if round_art:
         art_bytes=(root/"assets"/round_art["file"]).read_bytes()
-        if art_bytes[:8]==b"\\x89PNG\\r\\n\\x1a\\n":
+        if art_bytes[:8]==bytes.fromhex("89504e470d0a1a0a"):
             packaged_size=list(struct.unpack_from(">2I",art_bytes,16))
             exact=[row for row in round_variants if row["size"]==packaged_size]
             # Multiple exact candidates must agree on PPU and dimensions.
@@ -3230,6 +3235,13 @@ cinematic+="""
 pub(crate) fn round_visible(f:&Fight)->bool{
  f.ready&&f.vs_left==0&&f.start_banner&&f.cinematic.intro_age.is_some()&&!f.cinematic.round_done&&!f.ended
 }
+/// Consume exactly one fixed tick of the VS interval. The core returns on
+/// the last VS tick too, so ROUND is visible immediately at its boundary.
+pub(crate) fn advance_vs(f:&mut Fight)->bool{
+ if f.vs_left==0{return false;}
+ f.vs_left-=1;
+ true
+}
 /// Suppress presentation only. Preserve every pre-existing hidden state.
 pub(crate) fn entry_visibility(f:&Fight,base:Visibility)->Visibility{
  if round_visible(f){Visibility::Hidden}else{base}
@@ -4698,6 +4710,51 @@ mod fight_entry_gate_tests{
   assert_eq!(f.cinematic.fight_banner_age,Some(0));
   assert_eq!(f.remaining,remaining);assert_eq!(f.ticks,0);
  }
+ #[test]fn entire_entry_chain_consumes_only_authored_intervals(){
+  let itu=data().itu_intro.as_ref().expect("verified Itu left declaration");
+  for clip in [None,Some(itu)]{
+   for with_vs in [false,true]{
+    let mut f=Fight::default();
+    f.ready=true;f.start_banner=true;f.cinematic.intro_age=Some(0);
+    f.cinematic.intro_selection=Some([clip,None]);
+    f.vs_left=if with_vs{crate::prefight::VS_TICKS}else{0};
+    let remaining=f.remaining;
+    let vs=f.vs_left;
+    for _ in 0..vs{
+     assert!(!round_visible(&f));
+     assert!(advance_vs(&mut f));
+     assert_eq!(f.cinematic.intro_age,Some(0));
+    }
+    assert!(!advance_vs(&mut f));
+    assert!(round_visible(&f));
+    for age in 1..crate::prefight::ROUND_TICKS{
+     assert!(intro_step(&mut f));
+     assert!(round_visible(&f));
+     assert_eq!(f.cinematic.round_age,age);
+     assert_eq!(f.cinematic.intro_age,Some(0));
+    }
+    let intro_ticks=clip.map_or(0,|c|(intro_end(c)+1)/2);
+    for tick in 1..=intro_ticks{
+     assert!(intro_step(&mut f));
+     assert!(!round_visible(&f));
+     assert!(f.cinematic.fight_banner_age.is_none());
+     assert_eq!(f.cinematic.intro_age,Some(tick*2));
+    }
+    assert!(intro_step(&mut f));
+    assert_eq!(f.cinematic.fight_banner_age,Some(0));
+    for age in 1..crate::prefight::FIGHT_TICKS{
+     assert!(intro_step(&mut f));
+     assert_eq!(f.cinematic.fight_banner_age,Some(age));
+    }
+    assert!(!intro_step(&mut f));
+    assert!(!f.start_banner);
+    assert!(f.cinematic.intro_age.is_none());
+    assert_eq!(f.remaining,remaining);
+    assert_eq!(f.ticks,0);
+    println!("RF_ENTRY_CHAIN_TICKS vs={} round={} intro={} fight={}",vs,crate::prefight::ROUND_TICKS,intro_ticks,crate::prefight::FIGHT_TICKS);
+   }
+  }
+ }
  #[test]fn round_visibility_restores_existing_render_state(){
   let mut f=Fight::default();
   f.ready=true;f.start_banner=true;f.cinematic.intro_age=Some(0);
@@ -4844,6 +4901,7 @@ p.write_text(campaign,encoding="utf-8")
 # handoff; unit tests for the generic stage gate retain the old signature.
 p=root/"src/core.rs"
 core=p.read_text(encoding="utf-8")
+core=replace_once(core,"if f.vs_left>0{f.vs_left-=1;*c=default();return;}","if crate::cinematic::advance_vs(&mut f){*c=default();return;}")
 core=replace_once(core,"crate::cinematic::intro_step(&mut f)","crate::cinematic::intro_step_live(&mut f,&lib)")
 core+=r'''
 #[cfg(test)]
