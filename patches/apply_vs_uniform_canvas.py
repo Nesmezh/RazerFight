@@ -314,16 +314,37 @@ def source_shared_inscription():
     v=layout[0]
     assert not v["ignore"] and v["priority"]>0 and all(math.isfinite(n) and n>0 for n in v["min"]) and all(n<=0 for n in v["flexible"])
     minimum=v["min"]
-    # Canvas reference PPU 100 is the current HD port assumption, NOT yet
-    # a verified original CanvasScaler field. Record it explicitly.
-    reference_ppu=100.0
+    # Audit 10 resolved CanvasScaler MonoScript 176 in globalgamemanagers.assets.
+    # All 23 recovered scalers agree on serialized reference PPU. Verify a
+    # representative set of both reference-resolution families directly from
+    # the APK each build. This does not identify ScreenFight's runtime parent.
+    scaler_sources=[]
+    with zipfile.ZipFile(apk) as z:
+        for member_name,component,digest in (
+            ("level4",341,"b89f269dd97b6fd5454021bf4246aab317d0dd5762509d717beed3e937d99310"),
+            ("level6",28,"63a5ee1adcacbe83ebde44f4da55cf06504cdc6820fa0781a59d7bd63865b9d5"),
+            ("level7",445,"20f109cddc2e617ff0be648de26fd6af0043262835993c53f43bd7ef0a54859b"),
+            ("9ed2eda0e2018e34e80cfbdc348285e4",395,"8a29cd8fecd28978d8d68c460ab34a9cf15d4af939ca463c03e7b6727bfc539c")):
+            path="assets/bin/Data/"+member_name
+            bundle=UnityPy.load(z.read(path))
+            matches=[o for o in bundle.objects if o.type.name=="MonoBehaviour" and o.path_id==component and hashlib.sha256(o.get_raw_data()).hexdigest()==digest]
+            assert len(matches)==1, f"Original CanvasScaler identity changed: {path}/{component}"
+            raw=matches[0].get_raw_data()
+            assert len(raw)>=80 and struct.unpack_from("<iq",raw,16)==(1,176)
+            mode,ppu,factor,rw,rh,match_mode,match_ratio=struct.unpack_from("<iffffif",raw,32)
+            assert mode==1 and math.isfinite(ppu) and ppu>0
+            scaler_sources.append({"source":path,"id":component,"sha256":digest,"reference_ppu":ppu,
+                "reference_resolution":[rw,rh],"scale_factor":factor,"screen_match_mode":match_mode,"match_width_or_height":match_ratio})
+    ppus={row["reference_ppu"] for row in scaler_sources}
+    assert len(ppus)==1, "Original CanvasScaler reference PPU differs between verified sources"
+    reference_ppu=ppus.pop()
     sprite_preferred=[n*reference_ppu/hd["ppu"] for n in hd["size"]]
     preferred=[max(lo,override if override>=0 else base) for lo,override,base in zip(minimum,v["preferred"],sprite_preferred)]
     render_size=preferred
     result={"source":member,"panel":13,"rect":16,"image_game_object":go,
         "image_components":payloads,"centered_single_child":True,"padding":padding,"spacing":spacing,
         "layout_group_fields_hex":group[56:].hex(),"authored_size":xy(image,"m_SizeDelta"),
-        "image_color":image_color,"image_type":image_type,"preserve_aspect":preserve_aspect,"art_size":art_size,"layout_elements":layout,"preferred_size":preferred,"minimum_size":minimum,"render_size":render_size,"size_status":"native_preferred_formula_hd_reference_ppu_unverified","sprite_variants":variants,"canvas_reference_ppu_assumption":reference_ppu,"sprite_preferred":sprite_preferred,
+        "image_color":image_color,"image_type":image_type,"preserve_aspect":preserve_aspect,"art_size":art_size,"layout_elements":layout,"preferred_size":preferred,"minimum_size":minimum,"render_size":render_size,"size_status":"native_preferred_formula_hd_common_source_ppu_parent_unverified","sprite_variants":variants,"canvas_reference_ppu":reference_ppu,"canvas_reference_ppu_sources":scaler_sources,"sprite_preferred":sprite_preferred,
         "shade":{"active":shade_active,"color":color}}
     print("RF_FIGHT_SHARED_INSCRIPTION",json.dumps(result,ensure_ascii=False))
     return result
