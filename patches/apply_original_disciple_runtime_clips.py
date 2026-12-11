@@ -2124,7 +2124,94 @@ def audit_entry_macro_channels(model_rows, keys, expected_count):
             "candidate_count":len(unique),"native_order_verified":False,
             "xml_order_agreement":sum(unique.get(name)==67+i for i,name in enumerate(names))})
     return result
+# Resolve nested LCC relations using actual serialized parent positions, not
+# flattened base-body coefficients: an authored parent may move independently.
+# Separate idle-only evidence from cross-clip validation and reject collisions.
+def audit_layered_entry_channels(model_rows, keys, expected_count):
+    result=[]
+    samples={}
+    for key in keys:
+        if key not in raw or not (R/raw[key]["source"]).is_file():continue
+        parse(key)
+        b=(R/raw[key]["source"]).read_bytes()
+        n,=struct.unpack_from("<I",b)
+        off=4;frames=[]
+        for _ in range(n):
+            marker,count=struct.unpack_from("<BI",b,off);off+=5
+            if count!=67+expected_count:break
+            frames.append(list(struct.iter_unpack("<fff",b[off:off+count*12])))
+            off+=count*12
+        if n and len(frames)==n:samples[key]=frames
+    if len(samples)!=len(keys):return result
+    for row in model_rows:
+        names=[n["tag"] for n in row["nodes"]]
+        base={name:i for i,name in enumerate(standard)}
+        if len(set(names))!=len(names) or set(names)&set(base):continue
+        graph={}
+        for node in row["nodes"]:
+            a=node["attributes"]
+            try:
+                n=int(a["NodesCount"])
+                if a.get("Type")!="MacroNode" or n<=0:continue
+                pairs=[(a["ChildNode"+str(i)],float(a["LCC"+str(i)])) for i in range(1,n+1)]
+                if all(math.isfinite(v) for _,v in pairs):graph[node["tag"]]=pairs
+            except (KeyError,ValueError,TypeError):continue
+        resolved=dict(base);evidence={};rejected={};layers=[]
+        # Idle provides a reference even for independently animated opening
+        # anchors. Such anchors remain labelled idle-only until verified.
+        idle=keys[-1]
+        def scores(frames,w,channels):
+            predicted=[tuple(sum(f[j][axis]*v for j,v in w) for axis in range(3)) for f in frames]
+            values=[]
+            for channel in channels:
+                errs=[math.dist(p,f[channel]) for p,f in zip(predicted,frames)]
+                values.append((math.sqrt(sum(v*v for v in errs)/len(errs)),channel,max(errs)))
+            return sorted(values)
+        channels=list(range(67,67+expected_count))
+        for _ in range(len(graph)):
+            ready={name:[(resolved[c],v) for c,v in w] for name,w in graph.items()
+                if name not in resolved and all(c in resolved for c,_ in w)}
+            proposals={}
+            occupied=set(resolved.values())-set(base.values())
+            for name,w in ready.items():
+                ranks={key:scores(frames,w,channels) for key,frames in samples.items()}
+                matches={key:{i for rms,i,peak in values if peak<1.0} for key,values in ranks.items()}
+                common=set.intersection(*matches.values())
+                # Do not let an occupied channel turn an ambiguous match into a unique one.
+                candidates=common if len(common)==1 else matches[idle] if not common and len(matches[idle])==1 else set()
+                if len(candidates)!=1:
+                    rejected[name]={"reason":"ambiguous_or_no_match","matches":{k:sorted(v) for k,v in matches.items()}}
+                    continue
+                i=next(iter(candidates))
+                if i in occupied:
+                    rejected[name]={"reason":"occupied_channel","channel":i}
+                    continue
+                proposals[name]={"channel":i,"support":"both_clips" if common=={i} else "idle_only",
+                    "parent_channels":[j for j,_ in w],
+                    "residuals":{key:{"rms":rms,"max":peak} for key,values in ranks.items() for rms,j,peak in values if j==i}}
+            # Two named nodes competing for one serialized position remain unresolved.
+            accepted={name:p for name,p in proposals.items()
+                if sum(q["channel"]==p["channel"] for q in proposals.values())==1}
+            for name,p in proposals.items():
+                if name not in accepted:rejected[name]={"reason":"competing_name","channel":p["channel"]}
+            if not accepted:break
+            layers.append(sorted(accepted))
+            for name,p in accepted.items():
+                resolved[name]=p["channel"];evidence[name]=p;rejected.pop(name,None)
+        for name,w in graph.items():
+            if name not in resolved and name not in rejected:
+                rejected[name]={"reason":"unresolved_parent","parents":[c for c,_ in w if c not in resolved]}
+        result.append({"source":row["source"],"model_nodes":len(names),"animated_channels":expected_count,
+            "graph_nodes":len(graph),"layers":layers,"evidence":evidence,
+            "cross_clip_count":sum(p["support"]=="both_clips" for p in evidence.values()),
+            "idle_only_count":sum(p["support"]=="idle_only" for p in evidence.values()),
+            "unassigned_channels":sorted(set(channels)-{p["channel"] for p in evidence.values()}),
+            "rejected":rejected,"native_order_verified":False,
+            "xml_order_agreement":sum(evidence.get(name,{}).get("channel")==67+i for i,name in enumerate(names))})
+    return result
 power_fists_report["model_binding"]["macro_channel_diagnostic"]=audit_entry_macro_channels(
+    power_fists_models,("power_fists_stance","power_fists_stance_idle"),142)
+power_fists_report["model_binding"]["layered_channel_diagnostic"]=audit_layered_entry_channels(
     power_fists_models,("power_fists_stance","power_fists_stance_idle"),142)
 power_fists_report["extended_history_seeded"]=power_fists_ready
 power_fists_report["scope"]="209 authored nodes retained; both 142-node weapon samples seeded in MotionState; live extended solver and model mapping pending"
@@ -2752,6 +2839,8 @@ for model_path in sorted((R/"source_data/equipment").glob("*.xml")):
 composite_staff_report["model_binding"]={"models":composite_staff_models,
     "macro_channel_diagnostic":audit_entry_macro_channels(composite_staff_models,
         ("composite_staff_stance","composite_staff_stance_idle"),8),"native_order_verified":False}
+composite_staff_report["model_binding"]["layered_channel_diagnostic"]=audit_layered_entry_channels(
+    composite_staff_models,("composite_staff_stance","composite_staff_stance_idle"),8)
 binding["shared_composite_staff_import"]=composite_staff_report
 save("analysis/shared_composite_staff_entry_source.json",composite_staff_report)
 print("RF_SHARED_COMPOSITE_STAFF_ENTRY_SOURCE",json.dumps(composite_staff_report),flush=True)
