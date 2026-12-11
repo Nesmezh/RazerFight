@@ -333,7 +333,9 @@ def recover_missing_vs_portraits():
                         match=users_key(key)
                         if match not in missing:continue
                         try:
-                            obj=ptr.get_obj()
+                            # UnityPy 1.25 PPtr uses deref(), not get_obj().
+                            obj=ptr.deref() if hasattr(ptr,"deref") else ptr if hasattr(ptr,"get_raw_data") else None
+                            if obj is None:raise ValueError("unresolved container PPtr")
                             if obj is None:continue
                             if obj.type.name not in {"Sprite","Texture2D"}:continue
                             resource_keys.setdefault((obj.assets_file.name,obj.path_id),set()).add(match)
@@ -415,8 +417,14 @@ def recover_missing_vs_portraits():
                             area=(int(row["source_key_bound"]),w*h)
                             if rows and area<rows[0][0]:continue
                             if rows and area>rows[0][0]:rows.clear()
-                            if not any(r[1]["png_sha256"]==row["png_sha256"] for r in rows):
+                            same=next((i for i,r in enumerate(rows) if r[1]["png_sha256"]==row["png_sha256"]),None)
+                            if same is None:
                                 rows.append((area,row,payload))
+                            elif row["object_type"]=="Sprite" and rows[same][1]["object_type"]!="Sprite":
+                                # The original high-mode loader returns Sprite.
+                                # Prefer a Sprite only when decoded pixels are identical;
+                                # never resolve conflicting images by this preference.
+                                rows[same]=(area,row,payload)
                         except Exception as exc:
                             if len(errors)<40:errors.append({"source":path,"name":name,"error":str(exc)})
                     del env
