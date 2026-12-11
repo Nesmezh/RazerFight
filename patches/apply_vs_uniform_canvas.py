@@ -288,8 +288,9 @@ source["portrait_recovery"]=recover_missing_vs_portraits()
 
 def recover_vs_font_metrics():
     # Measure the actual localized source font in normalized canvas units.
-    # This is a glyph-advance approximation, not Unity TextGenerator parity:
-    # kerning, multiline wrapping and dynamic localization remain separate.
+    # The font's measured advances and pair adjustments are used for
+    # a bounded word-wrap fit. Unity TextGenerator parity still requires
+    # device comparison, especially shaping and locale scaling.
     from PIL import ImageFont
     catalog=json.loads((root/"assets/data/original_font_bindings.json").read_text(encoding="utf-8"))
     locale=catalog["locales"][catalog["language"]]
@@ -306,11 +307,20 @@ def recover_vs_font_metrics():
             for x in v:visit(x)
     visit(db)
     advances={str(ord(c)):font.getlength(c)/256.0 for c in sorted(chars)}
+    # Cover Latin and Russian names without measuring the Cartesian
+    # product of every unrelated character in the content database.
+    alphabet=sorted(c for c in chars if c==" " or c.isalpha() and (ord(c)<128 or 0x400<=ord(c)<0x450 or c in "Ёё"))
+    adjustments={}
+    for a in alphabet:
+        for b in alphabet:
+            delta=font.getlength(a+b)/256.0-advances[str(ord(a))]-advances[str(ord(b))]
+            if abs(delta)>1e-5:
+                adjustments[a+b]=delta
     metrics={"source":locale["content"],"font_sha256":hashlib.sha256(font_path.read_bytes()).hexdigest(),
         "language":catalog["language"],"locale_scale":locale["scale"],"line_spacing":locale["line_spacing"],
-        "advances":advances,"missing_advance":font.getlength("\ufffd")/256.0}
+        "advances":advances,"pair_adjustments":adjustments,"missing_advance":font.getlength("\ufffd")/256.0}
     (root/"assets/data/vs_font_metrics.json").write_text(json.dumps(metrics,ensure_ascii=False),encoding="utf-8")
-    print("RF_VS_FONT_METRICS",json.dumps({k:v for k,v in metrics.items() if k!="advances"}|{"glyphs":len(advances)}))
+    print("RF_VS_FONT_METRICS",json.dumps({k:v for k,v in metrics.items() if k not in {"advances","pair_adjustments"}}|{"glyphs":len(advances),"pairs_measured":len(alphabet)**2,"nonzero_pair_adjustments":len(adjustments)}))
     return {"source":metrics["source"],"glyphs":len(advances),"language":metrics["language"]}
 source["font_metrics"]=recover_vs_font_metrics()
 
@@ -699,18 +709,54 @@ fn stripe_geometry(i:usize,fill:f32,scale:f32,cw:f32,ch:f32)->(Node,f32){
 #[derive(serde::Deserialize)]
 struct VsFontMetrics{
     advances:std::collections::BTreeMap<u32,f32>,
+    pair_adjustments:std::collections::BTreeMap<String,f32>,
     missing_advance:f32,
+    line_spacing:f32,
 }
 fn vs_font_metrics()->&'static VsFontMetrics{
     static METRICS:std::sync::OnceLock<VsFontMetrics>=std::sync::OnceLock::new();
     METRICS.get_or_init(||serde_json::from_str(include_str!("../assets/data/vs_font_metrics.json")).expect("original VS font metrics"))
 }
-fn vs_name_fit(value:&str,i:usize)->f32{
+fn vs_text_advance(value:&str,m:&VsFontMetrics)->f32{
+    let mut previous=None;
+    let mut width=0.;
+    let mut pair=String::with_capacity(8);
+    for c in value.chars(){
+        width+=m.advances.get(&(c as u32)).copied().unwrap_or(m.missing_advance);
+        if let Some(p)=previous{
+            pair.clear();pair.push(p);pair.push(c);
+            width+=m.pair_adjustments.get(&pair).copied().unwrap_or(0.);
+        }
+        previous=Some(c);
+    }
+    width.max(0.)
+}
+fn vs_name_fits(value:&str,i:usize,size:f32)->bool{
     let m=vs_font_metrics();
-    let width=value.lines().map(|line|line.chars().map(|c|m.advances.get(&(c as u32)).copied().unwrap_or(m.missing_advance)).sum::<f32>()).fold(0.,f32::max);
-    // Compare normalized glyph advances to the authored label box.
-    // Unity's exact kerning and TextGenerator best-fit are not yet bound.
-    (VS_NAME_SIZE[i][0]/width.max(0.001)).floor().clamp(VS_NAME_MIN[i],VS_NAME_MAX[i]).min(VS_NAME_FONT[i])
+    let limit=VS_NAME_SIZE[i][0]/size;
+    let mut lines=0usize;
+    for paragraph in value.split('\n'){
+        lines+=1;
+        let mut line=String::new();
+        for word in paragraph.split_whitespace(){
+            if vs_text_advance(word,m)>limit+1e-5{return false;}
+            let mut candidate=line.clone();
+            if !candidate.is_empty(){candidate.push(' ');}
+            candidate.push_str(word);
+            if !line.is_empty()&&vs_text_advance(&candidate,m)>limit+1e-5{
+                lines+=1;line=word.to_owned();
+            }else{line=candidate;}
+        }
+    }
+    lines as f32*size*m.line_spacing<=VS_NAME_SIZE[i][1]+0.001
+}
+fn vs_name_fit(value:&str,i:usize)->f32{
+    // Largest integral size in the authored BestFit range that fits
+    // both the label width and height. Measured kerning and word wrapping
+    // improve the previous width-only estimate; not exact TextGenerator.
+    let lo=VS_NAME_MIN[i] as u32;
+    let hi=VS_NAME_FONT[i].min(VS_NAME_MAX[i]) as u32;
+    (lo..=hi).rev().find(|&size|vs_name_fits(value,i,size as f32)).unwrap_or(lo) as f32
 }
 fn name(c: &mut Commands, parent: Entity, index: u8) {
     let mut node = px_rect(0.0, 0.0, 0.0, 0.0);
@@ -720,7 +766,7 @@ fn name(c: &mut Commands, parent: Entity, index: u8) {
     c.entity(parent).add_child(e);
     let i=index as usize;let color=VS_NAME_COLOR[i];
     let shadow=VS_NAME_SHADOW_COLOR[i];let offset=VS_NAME_SHADOW_OFFSET[i];
-    c.entity(e).with_child((NameText(index), Text::new(""), TextFont { font_size: VS_NAME_FONT[i], ..default() }, crate::fonts::SourceFont::new(if index == 0 { "sharedassets0.assets:91" } else { "sharedassets0.assets:84" }, None), TextColor(Color::srgba(color[0],color[1],color[2],color[3])),TextLayout::new_with_justify(JustifyText::Center),
+    c.entity(e).with_child((NameText(index), Node{width:Val::Percent(100.),..default()}, Text::new(""), TextFont { font_size: VS_NAME_FONT[i], ..default() }, crate::fonts::SourceFont::new(if index == 0 { "sharedassets0.assets:91" } else { "sharedassets0.assets:84" }, None), TextColor(Color::srgba(color[0],color[1],color[2],color[3])),TextLayout::new_with_justify(JustifyText::Center),
         bevy::ui::TextShadow{color:Color::srgba(shadow[0],shadow[1],shadow[2],shadow[3]*color[3]),offset:Vec2::new(offset[0],-offset[1])}));
 }
 pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, With<PrimaryWindow>>) {
@@ -904,6 +950,10 @@ mod tests {
         assert_eq!(vs_name_fit("Иту",0),150.);
         let long=vs_name_fit("РАЗРУШИТЕЛЬ ДЖУН",1);
         assert!((90. ..=150.).contains(&long));
+        if long>90.{assert!(vs_name_fits("РАЗРУШИТЕЛЬ ДЖУН",1,long));}
+        if long<150.&&vs_name_fits("РАЗРУШИТЕЛЬ ДЖУН",1,long){assert!(!vs_name_fits("РАЗРУШИТЕЛЬ ДЖУН",1,long+1.));}
+        assert!(!vs_name_fits("Иту\nИту\nИту",0,150.));
+        assert!(vs_name_fit("Иту\nИту\nИту",0)<150.);
     }
     #[test]
     fn original_portrait_geometry_and_missing_lookup(){
