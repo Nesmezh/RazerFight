@@ -55,6 +55,8 @@ if disciple:
     # Shared Claws entry is not in the prepacked native catalogue (host run 712).
     # Recover both exact source buffers through the original APK loader.
     required_names+=("ClawsStartStance-Right","ClawsStartStanceIdle")
+    # Actual playable Axes-family encounters share these original clips.
+    required_names+=("AxesStartStance-Right","AxesStartStanceIdle")
 raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
 report_name="native_disciple_raw_frame_report.json" if disciple else "native_throw_raw_frame_report.json"
 clips={}
@@ -74,7 +76,17 @@ for name in required_names:
                   "shadStartStanceIdle":("real_startid","StartIdleStance")}
     claws_names={"ClawsStartStance-Right":("claws_stance","StanceRight"),
                  "ClawsStartStanceIdle":("claws_stance_idle","StartIdleStance")}
-    if disciple and name in claws_names:
+    axes_names={"AxesStartStance-Right":("axe_stance","StanceRight"),
+                "AxesStartStanceIdle":("axe_stance_idle","StartIdleStance")}
+    if disciple and name in axes_names:
+        key,phase=axes_names[name]
+        assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
+                            and phase in m.get("Template","").split("|") for m in rows),(
+                                "shared Axes source Move identity",name,len(rows))
+        expected={"Axes","ButcherKnives","DoubleScythe","ElectroHammers"}
+        assert any({e.get("SubType") for e in m.findall("./Locks//Item")
+                    if e.get("Type")=="Weapon" and e.get("Not")!="1"}==expected for m in rows),name
+    elif disciple and name in claws_names:
         key,phase=claws_names[name]
         assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
                             and phase in m.get("Template","").split("|") for m in rows),(
