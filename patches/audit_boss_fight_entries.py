@@ -164,6 +164,22 @@ def main():
                                        template_index | templates(document), cinematic, entries))
             inputs.append(str(path.relative_to(project)))
 
+    # Emit the actual encounter-to-equipment mapping, not guesses based on
+    # English boss names. Keep the candidate selectors for the next binding.
+    distinct={}
+    butcher={}
+    for row in rows:
+        for loadout in row["loadouts"]:
+            identity={k:row[k] for k in ("source","alias","battle","mode","warrior_template")}
+            identity.update({"weapon":loadout["weapon"],"subtype":loadout["subtype"],
+                             "family_entry":loadout["family_entry"]})
+            key=json.dumps(identity,sort_keys=True)
+            distinct[key]=identity
+            if any("butcher" in str(v).casefold() for v in identity.values()):
+                butcher[key]={**identity,"source_candidates":loadout["source_candidates"]}
+    print("RF_BOSS_ENTRY_LOADOUTS",json.dumps(list(distinct.values()),ensure_ascii=False,separators=(",",":")))
+    print("RF_BUTCHER_ENTRY_SOURCE",json.dumps(list(butcher.values()),ensure_ascii=False,separators=(",",":")))
+
     counts = collections.Counter()
     for row in rows:
         counts[row["source"], row["mode"]] += 1

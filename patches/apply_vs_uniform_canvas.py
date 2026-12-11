@@ -656,6 +656,16 @@ def bind_intro_source():
     idle_poses=db["clips"].get(idle_clip,[])
     idle_roots=db["root_tracks"].get(idle_clip,[])
     battle_clips=json.loads((root/"assets/fight/clips.json").read_text(encoding="utf-8"))["clips"]
+    # Resolve exact HermitSwords equipment identifiers from the original item
+    # table (ChineseSwords is the base-source spelling used by the boss audit).
+    hermit_weapon_ids=set()
+    for path in [root/"source_data/config/list.xml",*sorted((root/"source_data/base_config").glob("list*.xml"))]:
+        if not path.is_file():continue
+        for item in ET.parse(path).getroot().findall("./Items/Item"):
+            if item.get("Type")=="Weapon" and item.get("SubType") in {"HermitSwords","ChineseSwords"} and item.get("Name"):
+                hermit_weapon_ids.add(item.get("Name"))
+    db["hermit_weapon_ids"]=sorted(hermit_weapon_ids)
+    print("RF_ENTRY_HERMIT_WEAPONS",json.dumps(db["hermit_weapon_ids"],ensure_ascii=False))
     hermit_report=[]
     for row in hermit_entry_rows.values():
         clip=row["clip"]
@@ -757,7 +767,7 @@ cinematic=replace_once(cinematic,
     "end:usize, mid:u32, #[serde(default)] native_intro:bool, #[serde(default)] native_no_interp:bool, #[serde(default)] ends_stage:bool }")
 cinematic=replace_once(cinematic,
     "struct Data {",
-    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[serde(default)] hermit_intro_right:Option<ClipRef>, #[serde(default)] hermit_start_idle:Option<ClipRef>, #[serde(default)] lynx_replay_right:Option<ClipRef>, #[serde(default)] lynx_start_idle:Option<ClipRef>, #[serde(default)] lynx_idle_align_node:Option<String>, #[serde(default)] itu_start_idle:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
+    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[cfg(test)] #[serde(default)] hermit_weapon_ids:Vec<String>, #[serde(default)] hermit_intro_right:Option<ClipRef>, #[serde(default)] hermit_start_idle:Option<ClipRef>, #[serde(default)] lynx_replay_right:Option<ClipRef>, #[serde(default)] lynx_start_idle:Option<ClipRef>, #[serde(default)] lynx_idle_align_node:Option<String>, #[serde(default)] itu_start_idle:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
 cinematic=replace_once(cinematic,
     "fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*c.mid*2).max(1)}",
     """fn stride(c:&ClipRef)->u32{if c.native_intro{(c.mid+1)*2}else{c.mid*2}}
@@ -1435,6 +1445,80 @@ mod fight_entry_gate_tests{
     assert!(actual.distance(*expected)<0.001,"Hermit endpoint node {node}");
    }
    println!("RF_HERMIT_ENTRY_HANDOFF nodes=67 seam={:?} physical_ticks={}",delta,end/2);
+ }
+ #[test]fn hermit_campaign_right_entry_and_first_combat_ticks(){
+   use crate::{campaign::Session,content::Content,input::Controls,profile::Profile};
+   let content=Content::load();
+   let source=data().hermit_intro_right.as_ref().expect("verified Hermit source");
+   let (follow,heel)=hermit_follow_up(source).unwrap();
+   assert!(!data().hermit_weapon_ids.is_empty(),"no original HermitSwords equipment IDs");
+   let mut candidates=Vec::new();
+   let mut selected=None;
+   for (index,stage) in content.fights.iter().enumerate(){
+    if !matches!(stage.kind.as_str(),"BOSS"|"BOSSES"|"BOSSES_REPLAYABLE"){continue}
+    let mut session=Session::default();
+    let mut f=Fight::default();
+    let mut controls=Controls::default();
+    crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
+    let id=f.actors[1].weapon_id.clone();
+    if !data().hermit_weapon_ids.contains(&id){continue}
+    let alias=stage.battle_attrs.get("Alias").cloned().unwrap_or_default();
+    let legacy=intro(&f.actors[1],1).map(|c|c.name.clone());
+    let resolved=select_intro(&f,1);
+    let bound=resolved.is_some_and(|c|std::ptr::eq(c,source));
+    candidates.push(serde_json::json!({"index":index,"alias":alias,"kind":stage.kind,
+      "weapon":id,"legacy":legacy,"selected":resolved.map(|c|c.name.as_str()),"bound":bound}));
+    if bound&&selected.is_none(){selected=Some((index,f));}
+   }
+   println!("RF_HERMIT_CAMPAIGN_SELECTION {}",serde_json::json!({"candidates":candidates}));
+   let (index,mut f)=selected.expect("at least one actual boss encounter with verified HermitSwords entry");
+   let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+   crate::equipment::add_clips(&mut db);
+   crate::ragdoll::add_clips(&mut db);
+   crate::magic_casts::add_clips(&mut db);
+   let lib=Library{db,pages:vec![],bg:Default::default(),front:Default::default()};
+   f.cinematic.round_done=true;
+   // Let the production selector freeze the entry instead of injecting a clip.
+   assert!(intro_step_live(&mut f,&lib));
+   assert!(selected_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)));
+   let end=intro_end(source);
+   let (_,_,now)=standard_entry_at(&f.actors[1],source,follow,heel,&lib,end as f32-2.,1.).unwrap();
+   let (_,_,prev)=standard_entry_at(&f.actors[1],source,follow,heel,&lib,end as f32-4.,1.).unwrap();
+   while f.cinematic.intro_age.is_some_and(|age|age<end){
+    assert!(intro_step_live(&mut f,&lib));
+   }
+   let _=intro_step_live(&mut f,&lib);
+   assert!(f.cinematic.hermit_handoff_done);
+   assert!(crate::physics::lynx_intro_history_matches(&f.actors[1],&now,&prev));
+   // The other fighter may have a longer introduction. Drain the actual
+   // remaining stage gate and FIGHT banner before advancing combat physics.
+   for _ in 0..2000{
+    if !intro_step_live(&mut f,&lib){break}
+   }
+   assert!(f.cinematic.intro_age.is_none());
+   let a=&mut f.actors[1];
+   let pivot=crate::original_transition_xml::standard_node("NPivot").unwrap();
+   let other_heel=crate::original_transition_xml::standard_node("NHeel_1").unwrap();
+   let mut prior=crate::physics::presented(a,&lib,1.);
+   let mut trace=Vec::new();
+   for tick in 1..=12{
+    crate::core::step_idle_animation_for_test(a,&lib);
+    crate::physics::advance(a,true,&lib);
+    crate::physics::capture(a,&lib);
+    let start=crate::physics::presented(a,&lib,0.);
+    let world=crate::physics::presented(a,&lib,1.);
+    let max_start_error=start.iter().zip(&prior).map(|(p,q)|p.distance(*q)).fold(0.,f32::max);
+    if tick==1{assert!(max_start_error<0.001,"Hermit first combat sample reset: {max_start_error}");}
+    assert!(start.iter().chain(&world).all(|p|p.is_finite()),"nonfinite Hermit pose at tick {tick}");
+    let heel_delta=world[heel]-prior[heel];
+    let max_shape_delta=world.iter().zip(&prior).map(|(p,q)|(*p-*q-heel_delta).length()).fold(0.,f32::max);
+    trace.push(serde_json::json!({"tick":tick,"clip":a.clip(),"source_move":crate::physics::source_move(a),
+      "sampled_frame":crate::physics::sampled_move_frame(a),"max_start_error":max_start_error,
+      "pivot_delta":(world[pivot]-prior[pivot]).to_array(),"heel_2_delta":heel_delta.to_array(),
+      "heel_1_delta":(world[other_heel]-prior[other_heel]).to_array(),"max_shape_delta":max_shape_delta}));
+    prior=world;
+   }
+   println!("RF_HERMIT_CAMPAIGN_FIRST_TICKS {}",serde_json::json!({"index":index,"weapon":a.weapon_id,"nodes":67,"trace":trace}));
  }
  #[test]fn fight_banner_blocks_gameplay_until_native_duration(){
   let mut f=Fight::default();
