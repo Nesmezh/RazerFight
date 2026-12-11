@@ -180,6 +180,27 @@ def main():
     print("RF_BOSS_ENTRY_LOADOUTS",json.dumps(list(distinct.values()),ensure_ascii=False,separators=(",",":")))
     print("RF_BUTCHER_ENTRY_SOURCE",json.dumps(list(butcher.values()),ensure_ascii=False,separators=(",",":")))
 
+    # Only encounters actually reachable from the generated game map are
+    # restoration targets. Keep the base XML rows as reference evidence,
+    # never as a list of new campaign tasks.
+    map_data=json.loads((project/"assets/data/original_map_port.json").read_text(encoding="utf-8"))
+    content=json.loads((project/"assets/data/content.json").read_text(encoding="utf-8"))
+    visible={}
+    for page in map_data["pages"]:
+        for marker in page["markers"]:
+            st=content["fights"][marker["stage"]]
+            alias=st["battle_attrs"].get("Alias",st["battle"])
+            key=(st["zone"],st["battle"],alias)
+            visible[key]={"zone":st["zone"],"battle":st["battle"],"alias":alias,
+                          "stage_index":marker["stage"],"title":marker["title"]}
+    active=[r for r in rows if r["source"].startswith("mod/") and
+            (r["zone"],r["battle"],r["alias"]) in visible]
+    print("RF_PLAYABLE_BOSS_ENTRIES",json.dumps([
+        {**identity,"loadouts":sorted({l["weapon"] for r in active
+          if (r["zone"],r["battle"],r["alias"])==key for l in r["loadouts"]})}
+        for key,identity in visible.items()
+        if any((r["zone"],r["battle"],r["alias"])==key for r in active)
+    ],ensure_ascii=False,separators=(",",":")))
     counts = collections.Counter()
     for row in rows:
         counts[row["source"], row["mode"]] += 1
@@ -194,6 +215,8 @@ def main():
         "rows_with_entry_candidate": sum(any(loadout["source_candidates"] for loadout in row["loadouts"])
                                          for row in rows),
         "encounters": rows,
+        "playable_map_encounters": active,
+        "restoration_scope": "Playable mod map markers only; base storyline rows are reference only.",
         "scope": "Stage entries from both sources are compared against the prepared mod move table. "
                  "A candidate has a matching positive weapon lock. Its complete selectors are recorded "
                  "for inspection. Clip counts describe the prepared data. Runtime stage selection and "

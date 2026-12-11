@@ -545,18 +545,17 @@ save("analysis/fight_intro_source.json",binding)
 save("analysis/hermit_entry_import.json",hermit_report)
 print("RF_HERMIT_ENTRY_IMPORT",json.dumps(hermit_report),flush=True)
 
-# Recover the two exact clips declared for ButcherKnives in the original
-# boss catalogue. Do not bind variants with different weapons to these clips.
-butcher_keys=("axe_stance","axe_stance_idle")
-butcher_frames={}
-butcher_roots={}
-butcher_report={"clips":{},"runtime_transition_enabled":False}
-for key in butcher_keys:
+# June is an actual boss in the mod's replay map. Recover both original
+# buffers, preserving their full rig even if it is larger than 67 nodes.
+june_keys=("june_start","june_start_idle")
+june_frames={}
+june_roots={}
+june_report={"clips":{},"runtime_transition_enabled":False}
+for key in june_keys:
     frames,roots=parse(key)
-    assert all(len(p)==67 for p in frames),(key,"standard skeleton")
-    assert len(frames)==36 if key=="axe_stance" else len(frames)>=42,(key,len(frames))
-    butcher_frames[key]=frames
-    butcher_roots[key]=roots
+    assert len(frames)==118 if key=="june_start" else len(frames)>2,(key,len(frames))
+    june_frames[key]=frames
+    june_roots[key]=roots
     if key in clips["clips"]:
         old=clips["clips"][key]["frames"]
         assert len(old)==len(frames) and all(same_points(f["points"],p) for f,p in zip(old,frames)),(key,"point conflict")
@@ -566,37 +565,35 @@ for key in butcher_keys:
             "source":key+".bytes","armed":True}
     if key in phys["tracks"]:assert phys["tracks"][key]==roots,(key,"root conflict")
     phys["tracks"][key]=roots
-    butcher_report["clips"][key]={"frames":len(frames),"nodes":67,
+    june_report["clips"][key]={"frames":len(frames),"node_counts":sorted(set(map(len,frames))),
         "sha256":raw[key]["sha256"],"source":raw[key]["source"],"depth_frames":depth[key]["frames"]}
-opening=cinematic["clips"].get("axe_stance",[])
-opening_roots=cinematic["root_tracks"].get("axe_stance",[])
-butcher_report["cinematic_reference_verified"]=(len(opening)==36 and
-    all(same_points(p,q[:len(p)]) for p,q in zip(opening,butcher_frames["axe_stance"])) and
-    len(opening_roots)==36 and all(math.isclose(x,y,abs_tol=1e-5,rel_tol=0.)
-    for x,y in zip(opening_roots,butcher_roots["axe_stance"])))
-# Preserve full XML selectors, including alignment and event dispatch, for
-# subsequent source-gated playback. The published raw endpoints are inclusive.
+opening=cinematic["clips"].get("june_start",[])
+opening_roots=cinematic["root_tracks"].get("june_start",[])
+june_report["cinematic_reference_verified"]=(len(opening)==118 and
+    all(same_points(p,q[:len(p)]) for p,q in zip(opening,june_frames["june_start"])) and
+    len(opening_roots)==118 and all(math.isclose(x,y,abs_tol=1e-5,rel_tol=0.)
+    for x,y in zip(opening_roots,june_roots["june_start"])))
 moves=ET.parse(R/"source_data/config/animations/moves.xml").getroot()
-butcher_rows=[]
+june_rows=[]
 for m in moves.iter("Move"):
-    if m.get("Name") not in {"AxesStartStance-Left","AxesStartStance-Right","AxesStartStanceIdle"}:continue
-    if not any(e.get("Type")=="Weapon" and e.get("SubType")=="ButcherKnives" and e.get("Not")!="1"
+    if m.get("Name") not in {"RuinBringerStartStance-Left","RuinBringerStartStance-Right","RuinBringerStartStanceIdle"}:continue
+    if not any(e.get("Type")=="Weapon" and e.get("SubType")=="RuinBringer" and e.get("Not")!="1"
                for e in m.findall("./Locks//Item")):continue
-    butcher_rows.append({"attributes":dict(m.attrib),"selectors":[ET.tostring(e,encoding="unicode")
-        for e in m if e.tag in {"Locks","Conditions","Events","Align"}]})
-butcher_report["source_declarations"]=butcher_rows
-last=absolute_nodes("axe_stance",35)
-first=absolute_nodes("axe_stance_idle",2)
-butcher_report["seam"]={"opening_raw_index":35,"idle_raw_index":2,"candidate_heel_offsets":{}}
+    june_rows.append({"attributes":dict(m.attrib),"selectors":[ET.tostring(e,encoding="unicode")
+        for e in m if e.tag in {"Locks","Conditions","Events","Align","Actions"}]})
+june_report["source_declarations"]=june_rows
+last=absolute_nodes("june_start",117)
+first=absolute_nodes("june_start_idle",2)
+june_report["seam"]={"opening_raw_index":117,"idle_raw_index":2,"candidate_heel_offsets":{}}
 for name in ("NHeel_1","NHeel_2"):
     i=standard.index(name)
     old=[last[i][0]-last[18][0],last[i][1],last[i][2]-last[18][2]]
     new=[first[i][0]-first[18][0],first[i][1],first[i][2]-first[18][2]]
-    butcher_report["seam"]["candidate_heel_offsets"][name]=[x-y for x,y in zip(old,new)]
-binding["butcher_import"]=butcher_report
+    june_report["seam"]["candidate_heel_offsets"][name]=[x-y for x,y in zip(old,new)]
+binding["june_import"]=june_report
 save("analysis/fight_intro_source.json",binding)
-save("analysis/butcher_entry_import.json",butcher_report)
-print("RF_BUTCHER_ENTRY_IMPORT",json.dumps(butcher_report),flush=True)
+save("analysis/june_entry_import.json",june_report)
+print("RF_JUNE_ENTRY_IMPORT",json.dumps(june_report),flush=True)
 
 save("assets/fight/clips.json",clips)
 save("assets/equipment/physics.json",phys)
