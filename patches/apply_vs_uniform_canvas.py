@@ -317,9 +317,10 @@ def recover_missing_vs_portraits():
                     # Never resolve an external PPtr by path ID alone.
                     local_objects={(o.assets_file.name,o.path_id):o for o in env.objects}
                     for manager in env.objects:
-                        if manager.type.name!="ResourceManager":continue
+                        if manager.type.name not in {"ResourceManager","AssetBundle"}:continue
                         try:
-                            tree=manager.read_typetree()
+                            try:tree=manager.read_typetree()
+                            except Exception:tree=manager.read_typetree(check_read=False)
                             entries=tree.get("m_Container",[])
                             if isinstance(entries,dict):entries=entries.items()
                             for entry in entries:
@@ -330,13 +331,24 @@ def recover_missing_vs_portraits():
                                 else:continue
                                 match=users_key(key)
                                 if match not in missing or not isinstance(ptr,dict):continue
+                                # AssetBundle.m_Container stores AssetInfo;
+                                # ResourceManager.m_Container stores a PPtr.
+                                ptr=ptr.get("asset",ptr)
+                                if not isinstance(ptr,dict):continue
                                 fid,pid=ptr.get("m_FileID"),ptr.get("m_PathID")
                                 row={"avatar":match,"resource":str(key),"source":path,
-                                     "manager_id":manager.path_id,"file_id":fid,"path_id":pid}
+                                     "manager_type":manager.type.name,"manager_id":manager.path_id,"file_id":fid,"path_id":pid}
                                 obj=local_objects.get((manager.assets_file.name,pid)) if fid==0 else None
                                 if obj is not None and obj.type.name in {"Sprite","Texture2D"}:
                                     resource_keys.setdefault((obj.assets_file.name,obj.path_id),set()).add(match)
                                     row["resolved_type"]=obj.type.name
+                                if fid and isinstance(fid,int) and fid>0:
+                                    externals=getattr(manager.assets_file,"externals",[])
+                                    if fid<=len(externals):
+                                        external=externals[fid-1]
+                                        row["external_path"]=str(getattr(external,"path",""))
+                                        guid=getattr(external,"guid",None)
+                                        if isinstance(guid,bytes):row["external_guid"]=guid.hex()
                                 resource_manager_evidence.append(row)
                         except Exception as exc:
                             if len(errors)<40:errors.append({"source":path,"manager":manager.path_id,"error":str(exc)})
@@ -696,6 +708,14 @@ def source_shared_inscription():
                     round_variants.append({"quality":variant["quality"],"source":path,"id":o.path_id,
                         "sha256":hashlib.sha256(o.get_raw_data()).hexdigest(),"size":dims,"ppu":ppu})
                 except Exception:continue
+    # CI 781 resolved both exact original ROUND sprite objects. Preserve
+    # their identity and PPU so later imports cannot silently regress.
+    expected_round={
+        "HD":(31,"6b1b13e1f314af314e54426d86c383aedb9b55e817e86bfe62f1554d29e43e85",[733,155],100.),
+        "SD":(31,"0a7268b77e3e2249edf998bdca2abe5fe57c4c043cb4c2ada76609a38aa75312",[367,78],100.)}
+    for quality,(pid,digest,dims,ppu) in expected_round.items():
+        matches=[row for row in round_variants if row["quality"]==quality and row["id"]==pid and row["sha256"]==digest and row["size"]==dims and row["ppu"]==ppu]
+        assert len(matches)==1, f"Original ROUND {quality} sprite identity changed"
     round_render_size=None
     if round_art:
         art_bytes=(root/"assets"/round_art["file"]).read_bytes()
@@ -708,6 +728,7 @@ def source_shared_inscription():
                 dims,ppu=pairs.pop()
                 round_render_size=[max(lo,override if override>=0 else n*reference_ppu/ppu)
                     for lo,override,n in zip(minimum,v["preferred"],dims)]
+    assert round_render_size==[733.,155.], "Verified original ROUND HD preferred layout missing"
     result={"source":member,"panel":13,"rect":16,"image_game_object":go,
         "image_components":payloads,"centered_single_child":True,"padding":padding,"spacing":spacing,
         "layout_group_fields_hex":group[56:].hex(),"authored_size":xy(image,"m_SizeDelta"),
@@ -1373,6 +1394,10 @@ mod tests {
     }
     #[test]
     fn round_number_width_retains_source_minimum_and_expands(){
+        assert_eq!(ROUND_RENDER_SIZE,Some([733.,155.]));
+        assert!(ROUND_ART.is_some() && ROUND_NUMBER.is_some());
+        assert!(ROUND_DIGIT_ADVANCES.is_some());
+        assert!(ROUND_SHADE.or(FIGHT_SHARED_SHADE).is_some());
         if let Some((_,r,size,_,_))=ROUND_NUMBER{
             for value in ["1","2","5","10","99"]{
                 let got=round_number_rect(r,value,size);
