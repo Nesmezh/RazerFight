@@ -4352,15 +4352,15 @@ def bind_entry_weapon_surface():
     edits.append((pos,pos+len("equipment::weapon_model(a)"),"entry_weapon.or_else(||equipment::weapon_model(a))"))
     for call in calls:
         is_assistant=call.start()>src.index("pub fn render_assistants(")
-        extra="None" if is_assistant else "entry_weapon_surface(&f,id.0,&frame)"
+        extra="None" if is_assistant else "entry_weapon"
         edits.append((call.end()-1,call.end()-1,","+extra))
-    if sum("entry_weapon_surface(&f" in v for _,_,v in edits)!=1:return
+    if sum(v==",entry_weapon" for _,_,v in edits)!=1:return
     for a,b,v in sorted(edits,reverse=True):src=src[:a]+v+src[b:]
     # Include the exact geometry-selection state in the mesh cache key so
     # crossing the idle boundary cannot leave the wrong weapon on screen.
     gear_anchor='let gear=format!("{:?}|{}|{}|{}",a.weapon,a.weapon_id,a.armor_id,a.helm_id);'
     if src.count(gear_anchor)==1:
-        src=src.replace(gear_anchor,'let gear=format!("{:?}|{}|{}|{}|{}",a.weapon,a.weapon_id,a.armor_id,a.helm_id,entry_weapon_surface(&f,id.0,&frame).is_some());',1)
+        src=src.replace(gear_anchor,'let entry_weapon=entry_weapon_surface(&f,id.0,&frame);let gear=format!("{:?}|{}|{}|{}|{}",a.weapon,a.weapon_id,a.armor_id,a.helm_id,entry_weapon.is_some());',1)
     else:
         print("RF_ENTRY_WEAPON_SURFACE",json.dumps({"bound":False,"reason":"unmatched mesh cache key"}))
         return
