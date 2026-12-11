@@ -160,9 +160,9 @@ def vs_scene_evidence(z,out,index_path=None):
             assert meta["apk_sha256"]=="d2cb0b20da2391e702bed71dea57fbeb1f69f809531f44bea69f9924348b0e88"
             assert meta["archive_complete"] and meta["all_candidates_parsed"]
             hits=db.execute("""SELECT DISTINCT a.path,o.name,o.type FROM objects o JOIN archive a USING(entry_id)
-                WHERE lower(o.name) LIKE '%prefight%' AND o.type IN ('GameObject','MonoScript','MonoBehaviour','RectTransform','Transform')
+                WHERE (lower(o.name) LIKE '%prefight%' OR lower(o.name) LIKE '%fightscene%') AND o.type IN ('GameObject','MonoScript','MonoBehaviour','RectTransform','Transform')
                 UNION SELECT DISTINCT a.path,s.alias,s.type FROM aliases s JOIN archive a USING(entry_id)
-                WHERE lower(s.alias) LIKE '%prefight%'""").fetchall()
+                WHERE lower(s.alias) LIKE '%prefight%' OR lower(s.alias) LIKE '%fightscene%'""").fetchall()
             selected={row[0] for row in hits}
             emit("INDEX_PREFIGHT_TARGETS",{"paths":sorted(selected),"hits":hits})
             save(out,"index_prefight_targets.json",{"paths":sorted(selected),"hits":hits})
@@ -329,7 +329,7 @@ def vs_scene_evidence(z,out,index_path=None):
     assert exact==[144],f"Unresolved stable VS component: {exact}"
     # ScreenFight owns the dynamically instantiated VS prefab. Recover its
     # serialized scene parents and compare against all actual CanvasScalers.
-    scene_canvas=[];screen_owners=[];prefight_owners=[]
+    scene_canvas=[];screen_owners=[];prefight_owners=[];fight_scene_owners=[]
     for f in files:
         for obj in f["objects"].values():
             if obj.type.name!="MonoBehaviour":continue
@@ -338,7 +338,7 @@ def vs_scene_evidence(z,out,index_path=None):
             endian=obj.reader.endian
             script=resolve(f,obj,struct.unpack_from(endian+"iq",b,16))
             cls=objname(script,"m_ClassName")
-            if cls not in {"CanvasScaler","ScreenFight","PreFight"}:continue
+            if cls not in {"CanvasScaler","ScreenFight","PreFight","FightScene"}:continue
             g=resolve(f,obj,struct.unpack_from(endian+"iq",b,0))
             row={"path":f["path"],"cab":str(f["cab"]),"id":obj.path_id,"class":cls,"owner":g.path_id if g else None,"owner_name":objname(g),"raw_hex":b.hex(),"sha256":sha(b)}
             if cls=="CanvasScaler":
@@ -376,13 +376,33 @@ def vs_scene_evidence(z,out,index_path=None):
                 except Exception:break
             row["parent_chain"]=chain
             if cls=="PreFight":prefight_owners.append(row)
+            elif cls=="FightScene":
+                # Record only actually resolvable PPtr-shaped fields.
+                # Offsets are candidate serialized fields, not CLR offsets.
+                refs=[]
+                for off in range(32,len(b)-11,4):
+                    p=struct.unpack_from(endian+"iq",b,off)
+                    if p[0]<0 or not p[1]:continue
+                    target=resolve(f,obj,p)
+                    if target is None:continue
+                    typ=target.type.name
+                    name=objname(target)
+                    if typ=="MonoBehaviour":
+                        raw=target.get_raw_data()
+                        target_owner=next((x for x in files if x["objects"].get(target.path_id) is target),None)
+                        if target_owner and len(raw)>=28:
+                            name=objname(resolve(target_owner,target,struct.unpack_from(target.reader.endian+"iq",raw,16)),"m_ClassName")
+                    refs.append({"offset":off,"file_id":p[0],"path_id":str(p[1]),"type":typ,"name":name})
+                row["candidate_refs"]=refs
+                fight_scene_owners.append(row)
             else:screen_owners.append(row)
-    report={"screen_fight":screen_owners,"pre_fight":prefight_owners,"canvas_scalers":scene_canvas,"runtime_parent_verified":False}
+    report={"screen_fight":screen_owners,"pre_fight":prefight_owners,"fight_scene":fight_scene_owners,"canvas_scalers":scene_canvas,"runtime_parent_verified":False}
     save(out,"screen_fight_canvas_candidates.json",report)
     for row in screen_owners:emit("SCREEN_FIGHT_PARENT",row)
     for row in prefight_owners:emit("PRE_FIGHT_PARENT",row)
+    for row in fight_scene_owners:emit("FIGHT_SCENE_PARENT",row)
     for row in scene_canvas:emit("SCENE_CANVAS_SCALER",row)
-    emit("SCREEN_FIGHT_CANVAS_RESULT",{"screen_fight":len(screen_owners),"pre_fight":len(prefight_owners),"canvas_scalers":len(scene_canvas),"runtime_parent_verified":False})
+    emit("SCREEN_FIGHT_CANVAS_RESULT",{"screen_fight":len(screen_owners),"pre_fight":len(prefight_owners),"fight_scene":len(fight_scene_owners),"canvas_scalers":len(scene_canvas),"runtime_parent_verified":False})
     # DOTweenSettings is a ScriptableObject, not a scene component.
     settings_count=0
     for f in files:
@@ -681,7 +701,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     methods=collections.defaultdict(list); owner=""; pending=None
     dump=dump_path.read_text(encoding="utf-8")
     if vs_only:
-        for m in re.finditer(r"(?m)^[^\n]*\bclass\s+(?:VsScreen|PvpVsScreen|PvpVsScreenBossAbilityHint|DOTween|DOTweenSettings|Graphic|MaskableGraphic|Image|ResolutionImage|ResolutionImageAvatar|ScreenFight|CanvasScaler|Canvas)\b[^\n]*\n\{",dump):
+        for m in re.finditer(r"(?m)^[^\n]*\bclass\s+(?:VsScreen|PvpVsScreen|PvpVsScreenBossAbilityHint|DOTween|DOTweenSettings|Graphic|MaskableGraphic|Image|ResolutionImage|ResolutionImageAvatar|ScreenFight|PreFight|FightScene|CanvasScaler|Canvas)\b[^\n]*\n\{",dump):
             block=dump[m.start():dump.index("\n}",m.end())+2]
             fields=block.split("// Methods",1)[0]
             emit("VS_FIELDS",fields)
@@ -713,7 +733,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     # Select named original scene script classes and exact entry-related
     # method signatures; retain obfuscated one-hop callees as candidates.
     # Move directly to the next entry phase while preserving the VS evidence.
-    round_classes={"PreFight","ScreenFight","IntroModule","StartBattleCommand"}
+    round_classes={"PreFight","ScreenFight","FightScene","IntroModule","StartBattleCommand"}
     def round_seed(c,sig):
         if c=="ViewerFight":return bool(re.search(r"\b(?:Play|Reset|PreInit)\(",sig))
         if c in round_classes or any(c.startswith(k+".") for k in round_classes):
@@ -779,18 +799,32 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             a=0x3098274
             i=bisect.bisect_right(starts,a)
             # Bound this evidence window; it is not a verified method size.
-            size=min(1024,starts[i]-a) if i<len(starts) else 1024
+            size=min(0x4c,starts[i]-a) if i<len(starts) else 0x4c
             size-=size%4
             raw=region(a,size)
             if raw:
                 instructions=list(cs.disasm(raw,a))
                 row={"address":hex(a),"size":size,"bounded_window":True,"sha256":sha(raw),
-                     "metadata":generic_matches,
+                     "metadata":[r for r in generic_matches if str(r.get("Address"))==str(a)],
                      "instructions":[f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in instructions],
                      "calls":[{"pc":hex(x.address),"target":x.op_str[1:],"metadata":methods.get(int(x.op_str[1:],16),[])} for x in instructions if x.mnemonic in ("b","bl") and x.op_str.startswith("#0x")]}
                 loaded.append(row)
                 emit("VS_RESOURCE_GENERIC_WINDOW",row)
         save(out,"vs_resource_loader.json",{"methods":loaded,"generic_metadata":generic_matches,"limitations":["Bundle order must be resolved from actual resource registration, not texture size.","Generic raw window is not a verified function boundary."]})
+    if vs_only:
+        # The 0x3098274 wrapper returns a custom-loader result if non-null,
+        # otherwise tail-calls the original fallback at 0x1f208c8.
+        # Keep distinct bounded windows rather than conflating adjacent methods.
+        windows=[]
+        for addr,limit in ((0x3098154,0x120),(0x1f208c8,0xc4),(0x1ec9f3c,0x100)):
+            raw=region(addr,limit)
+            if raw is None:continue
+            ins=list(cs.disasm(raw,addr))
+            row={"address":hex(addr),"bounded_window":True,"size":limit,"sha256":sha(raw),
+                 "instructions":[f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in ins],
+                 "calls":[{"pc":hex(x.address),"target":x.op_str[1:],"metadata":methods.get(int(x.op_str[1:],16),[])} for x in ins if x.mnemonic in ("b","bl") and x.op_str.startswith("#0x")]}
+            windows.append(row);emit("VS_LOADER_AND_COMPONENT_WINDOWS",row)
+        save(out,"vs_loader_and_component_windows.json",{"windows":windows,"limitations":["Raw bounded windows do not prove generic method identity or runtime resource registration."]})
     # CreateFight and CreateRound both set SpriteName on ScreenFight+0x68
     # then invoke the same virtual slot. The original sprite-dependent
     # sizing and inscription event subscribers need independent evidence.
