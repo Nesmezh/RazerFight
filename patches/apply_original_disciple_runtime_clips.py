@@ -3170,6 +3170,93 @@ for symbol,report,source,count in entry_seed_specs:
     report["model_binding"]["named_idle_seed_count"]=len(rows)
     print("RF_ENTRY_NAMED_IDLE_SEED",json.dumps({"model":source,"mapped":len(rows),"channels":count}),flush=True)
 (R/"src/entry_weapon_channels_generated.rs").write_text("\n".join(entry_seed_rs)+"\n",encoding="utf-8")
+# Build original geometry with only the eight independently animated direct
+# anchors promoted into the skeleton. All other macro nodes still use their
+# authored model relations, so coincident serialized channels need not be guessed.
+def build_entry_weapon_geometry(report, model_path, count):
+    import ast, copy, sys
+    candidates=[m for m in report["model_binding"]["layered_channel_diagnostic"]
+                if m["source"]==model_path and m["animated_channels"]==count]
+    if len(candidates)!=1 or not report.get("extended_history_seeded"):return None
+    evidence=candidates[0]["evidence"]
+    anchors=sorted((p["channel"],name) for name,p in evidence.items()
+                   if p["support"]=="idle_only" and p["parent_channels"]
+                   and all(j<67 for j in p["parent_channels"]))
+    if len(anchors)!=8 or len({i for i,_ in anchors})!=8:return None
+    skeleton=ET.parse(R/"source_data/equipment/mdl_skeleton.xml").getroot()
+    model_bytes=(R/model_path).read_bytes()
+    model=ET.fromstring(model_bytes)
+    assert [n.tag for n in skeleton.find("Nodes")]==standard
+    nodes={n.tag:n for n in model.find("Nodes")}
+    weights=[]
+    for _,name in anchors:
+        n=nodes[name]
+        weights.append([(standard.index(n.get("ChildNode"+str(i))),float(n.get("LCC"+str(i))))
+                        for i in range(1,int(n.get("NodesCount"))+1)])
+    converter=R/"tools/import_equipment.py"
+    source=ast.parse(converter.read_text(encoding="utf-8"),filename=str(converter))
+    allowed=[]
+    for node in source.body:
+        if isinstance(node,(ast.Import,ast.ImportFrom,ast.FunctionDef,ast.ClassDef)):
+            allowed.append(node)
+        elif isinstance(node,(ast.Assign,ast.AnnAssign)):
+            try:ast.literal_eval(node.value)
+            except (ValueError,TypeError,SyntaxError):continue
+            allowed.append(node)
+    scope={"__file__":str(converter),"__name__":"entry_source_geometry"}
+    sys.path.insert(0,str(converter.parent))
+    try:exec(compile(ast.Module(body=allowed,type_ignores=[]),str(converter),"exec"),scope)
+    finally:sys.path.pop(0)
+    def geometry(value):
+        if isinstance(value,dict) and {"vertices","triangles","edges","capsules"}<=set(value):
+            return {k:value[k] for k in ("vertices","triangles","edges","capsules")}
+        if isinstance(value,(tuple,list)):
+            for v in value:
+                found=geometry(v)
+                if found is not None:return found
+        return None
+    convert=scope["geometry"]
+    old=geometry(convert(model_bytes,skeleton))
+    packaged=read("assets/equipment/geometry.json").get(Path(model_path).stem)
+    if old is None or packaged is None or json.loads(json.dumps(old))!={k:packaged.get(k) for k in old}:return None
+    extended_skeleton=copy.deepcopy(skeleton)
+    extended_model=copy.deepcopy(model)
+    sknodes=extended_skeleton.find("Nodes");mnodes=extended_model.find("Nodes")
+    for _,name in anchors:
+        n=mnodes.find(name)
+        sknodes.append(copy.deepcopy(n));mnodes.remove(n)
+    extended=geometry(convert(ET.tostring(extended_model,encoding="utf-8"),extended_skeleton))
+    if extended is None:return None
+    if (len(old["triangles"])!=len(extended["triangles"]) or len(old["capsules"])!=len(extended["capsules"])
+        or set(old["edges"])!=set(extended["edges"])):return None
+    def flatten(vertex,extra):
+        out=[0.0]*67
+        for j,w in vertex:
+            if j<67:out[j]+=w
+            elif extra and j<75:
+                for i,k in weights[j-67]:out[i]+=w*k
+            else:raise ValueError("invalid geometry anchor")
+        return out
+    before=[flatten(v,False) for v in old["vertices"]]
+    after=[flatten(v,True) for v in extended["vertices"]]
+    def match(a,b):return max(abs(x-y) for x,y in zip(before[a],after[b]))<0.0002
+    if not all(match(i,j) for a,b in zip(old["triangles"],extended["triangles"]) for i,j in zip(a,b)):return None
+    if not all(len(e)==len(extended["edges"][name]) and all(match(i,j) for i,j in zip(e,extended["edges"][name])) for name,e in old["edges"].items()):return None
+    if not all(match(a[0],b[0]) and match(a[1],b[1]) and a[2:]==b[2:] for a,b in zip(old["capsules"],extended["capsules"])):return None
+    used={j for v in extended["vertices"] for j,w in v if w!=0 and j>=67}
+    if not used:return None
+    extended["vertices"]=[[[anchors[j-67][0] if j>=67 else j,w] for j,w in v] for v in extended["vertices"]]
+    report["model_binding"]["entry_geometry"]={"triangles":len(extended["triangles"]),"capsules":len(extended["capsules"]),
+        "anchors":anchors,"used_channels":sorted(anchors[j-67][0] for j in used),"scope":"original idle phase only"}
+    return extended
+for symbol,report,source,count in entry_seed_specs:
+    try:geo=build_entry_weapon_geometry(report,source,count)
+    except (ValueError,KeyError,IndexError,TypeError,AttributeError,AssertionError) as exc:
+        geo=None
+        report["model_binding"]["entry_geometry_error"]=str(exc)
+    save("assets/data/entry_"+symbol.lower()+"_geometry.json",geo)
+    print("RF_ENTRY_WEAPON_GEOMETRY",json.dumps({"model":source,"accepted":geo is not None,
+        "details":report["model_binding"].get("entry_geometry"),"error":report["model_binding"].get("entry_geometry_error")}),flush=True)
 save("assets/data/cinematic.json",cinematic)
 binding["june_import"]=june_report
 save("analysis/fight_intro_source.json",binding)

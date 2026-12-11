@@ -3711,6 +3711,17 @@ mod fight_entry_gate_tests{
  }
 }
 """
+cinematic+=r'''
+/// Only the idle section has an independently confirmed model-channel map.
+pub(crate) fn entry_weapon_idle_active(f:&Fight,i:usize)->bool{
+ if i!=1||round_visible(f)||f.cinematic.fight_banner_age.is_some(){return false}
+ let Some(c)=selected_intro(f,i)else{return false};
+ let Some(age)=f.cinematic.intro_age else{return false};
+ if age.saturating_sub(2)<length(c)||age>=intro_end(c){return false}
+ (f.actors[i].weapon_id=="WEAPON_POWER_FISTS"&&!f.cinematic.power_fists_handoff_done&&power_fists_follow_up(c).is_some())||
+ (f.actors[i].weapon_id=="WEAPON_CYPHER"&&!f.cinematic.composite_staff_handoff_done&&composite_staff_follow_up(c).is_some())
+}
+'''
 p.write_text(cinematic,encoding="utf-8")
 # June intro uses the existing original-atlas effect player while the
 # normal battle effects are suppressed by intro_age. Do not mutate shop state.
@@ -4315,6 +4326,46 @@ def bind_entry_render():
     print("RF_ENTRY_RENDER_COVERAGE",json.dumps(coverage,sort_keys=True))
     return coverage
 render_coverage=bind_entry_render()
+# Use the confirmed original model only for its own authored idle frames.
+# The complete Rust sources are unpacked by the workflow: guard the exact
+# shared surface call and keep ordinary geometry if its signature differs.
+def bind_entry_weapon_surface():
+    p=root/"src/rendering.rs"
+    src=p.read_text(encoding="utf-8")
+    signature=re.search(r"(?m)^(?:pub(?:\([^)]*\))?\s+)?fn actor_surface\(([^\n]*?)\)\s*->",src)
+    calls=list(re.finditer(r"actor_surface\(a,\s*&pose,\s*&frame,\s*x,\s*alpha,\s*([^(),\n]+)\)",src))
+    if signature is None or len(calls)!=2 or src.count("actor_surface(")!=3:
+        print("RF_ENTRY_WEAPON_SURFACE",json.dumps({"bound":False,"reason":"unmatched surface call","anchors":[l[:1800] for l in src.splitlines() if "actor_surface(" in l or "weapon_model(" in l]}))
+        return
+    start=signature.end()
+    end=src.find("\n}",start)
+    if end<0 or src[start:end].count("equipment::weapon_model(a)")!=1:
+        print("RF_ENTRY_WEAPON_SURFACE",json.dumps({"bound":False,"reason":"unmatched weapon model call","anchors":[l[:1800] for l in src.splitlines() if "actor_surface(" in l or "weapon_model(" in l]}))
+        return
+    edits=[(signature.start(1),signature.end(1),signature.group(1)+",entry_weapon:Option<&'static equipment::Geometry>")]
+    pos=src.index("equipment::weapon_model(a)",start,end)
+    edits.append((pos,pos+len("equipment::weapon_model(a)"),"entry_weapon.or_else(||equipment::weapon_model(a))"))
+    for call in calls:
+        is_assistant=call.start()>src.index("pub fn render_assistants(")
+        extra="None" if is_assistant else "entry_weapon_surface(&f,id.0,&frame)"
+        edits.append((call.end()-1,call.end()-1,","+extra))
+    if sum("entry_weapon_surface(&f" in v for _,_,v in edits)!=1:return
+    for a,b,v in sorted(edits,reverse=True):src=src[:a]+v+src[b:]
+    src+=r'''
+fn entry_weapon_surface(f:&Fight,i:usize,frame:&Frame)->Option<&'static equipment::Geometry>{
+ if !crate::cinematic::entry_weapon_idle_active(f,i){return None}
+ static FISTS:std::sync::OnceLock<Option<equipment::Geometry>>=std::sync::OnceLock::new();
+ static STAFF:std::sync::OnceLock<Option<equipment::Geometry>>=std::sync::OnceLock::new();
+ match (f.actors[i].weapon_id.as_str(),frame.points.len()){
+  ("WEAPON_POWER_FISTS",209)=>FISTS.get_or_init(||serde_json::from_str(include_str!("../assets/data/entry_power_fists_geometry.json")).ok().flatten()).as_ref(),
+  ("WEAPON_CYPHER",75)=>STAFF.get_or_init(||serde_json::from_str(include_str!("../assets/data/entry_composite_staff_geometry.json")).ok().flatten()).as_ref(),
+  _=>None,
+ }
+}
+'''
+    p.write_text(src,encoding="utf-8")
+    print("RF_ENTRY_WEAPON_SURFACE",json.dumps({"bound":True,"scope":"idle-only original geometry"}))
+bind_entry_weapon_surface()
 
 report_path = root / "analysis/shop_vs_reference_report.json"
 report = json.loads(report_path.read_text(encoding="utf-8"))
