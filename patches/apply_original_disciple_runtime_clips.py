@@ -2137,6 +2137,108 @@ glaive_report.update({"runtime_transition_enabled":glaive_ready,"opening_align":
 binding["shared_glaive_import"]=glaive_report
 save("analysis/shared_glaive_entry_source.json",glaive_report)
 print("RF_SHARED_GLAIVE_ENTRY_SOURCE",json.dumps(glaive_report),flush=True)
+knives_rows=[]
+for m in moves.iter("Move"):
+    if not set(m.get("Template","").split("|")).intersection({"StanceRight","StartIdleStance"}):continue
+    if not any(e.get("Type")=="Weapon" and e.get("Not")!="1" and
+            "Knives" in e.get("SubType","").split("|") for e in m.findall("./Locks//Item")):continue
+    key=Path(m.get("FileName","")).stem.casefold()
+    if not key:continue
+    knives_rows.append({"attributes":dict(m.attrib),"clip":key,
+        "selectors":[entry_action_tree(e) for e in m if e.tag in
+            {"Locks","Conditions","Events","Align","Actions","SetDirection"}]})
+knives_rows=list({json.dumps(row,sort_keys=True):row for row in knives_rows}.values())
+knives_report={"subtype":"Knives","source_declarations":knives_rows,"clips":{},
+    "runtime_transition_enabled":False}
+for key in sorted({row["clip"] for row in knives_rows}):
+    info=raw.get(key)
+    if info is None or key not in depth or not (R/info["source"]).is_file():
+        knives_report["clips"][key]={"status":"original_buffer_required"}
+        continue
+    frames,roots=parse(key)
+    counts=sorted(set(map(len,frames)))
+    record={"frames":len(frames),"node_counts":counts,"sha256":info["sha256"],
+        "source":info["source"],"depth_frames":depth[key]["frames"]}
+    old=clips["clips"].get(key)
+    if old is not None and (len(old["frames"])!=len(frames) or
+            not all(same_points(f["points"],p) for f,p in zip(old["frames"],frames))):
+        knives_report["clips"][key]={**record,"status":"existing_point_conflict"}
+        continue
+    if key in phys["tracks"] and phys["tracks"][key]!=roots:
+        knives_report["clips"][key]={**record,"status":"existing_root_conflict"}
+        continue
+    if not frames or counts!=[67]:
+        knives_report["clips"][key]={**record,"status":"unsupported_rig"}
+        continue
+    if old is None:
+        clips["clips"][key]={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,
+            "offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
+            "source":key+".bytes","armed":True}
+    phys["tracks"][key]=roots
+    knives_report["clips"][key]={**record,"status":"verified_runtime_buffer"}
+# Use the actual original declaration, including its opening shift and heel.
+def knives_verified(row, opening):
+    a=row["attributes"]
+    name="KnivesStartStance-Right" if opening else "KnivesStartStanceIdle"
+    key="knives_stance" if opening else "knives_stance_idle"
+    phase="StanceRight" if opening else "StartIdleStance"
+    if a.get("Name")!=name or row["clip"]!=key or phase not in a.get("Template","").split("|"):return None
+    expected={"FirstFrame":"4" if opening else "2","MidFrames":"2",
+        "Priority":"12" if opening else "11","EndsStage":"1","MirrorNode":"NHeel_1"}
+    if any(a.get(k)!=v for k,v in expected.items()) or a.get("EndFrame","0")!=("0" if opening else "53"):return None
+    groups={e["tag"]:e for e in row["selectors"]}
+    def node(tag,attributes=None,children=None):
+        return {"tag":tag,"attributes":attributes or {},"children":children or []}
+    align=groups.get("Align",{})
+    children=align.get("children",[])
+    if align.get("attributes")!={"Axis":"X|Z"} or len(children)!=2:return None
+    heel=children[0].get("attributes",{}).get("Part")
+    if heel not in ("NHeel_1","NHeel_2") or children[0]!=node("Pivot",{"Object":"Nodes","Part":heel}):return None
+    target=children[1].get("attributes",{})
+    if children[1]!=node("Position",target) or set(target)-{"Player","Object","ShiftX"} or target.get("Player")!="Me" or target.get("Object")!="Pivot":return None
+    try:shift=float(target.get("ShiftX","0"))
+    except ValueError:return None
+    if not math.isfinite(shift) or (not opening and shift!=0):return None
+    locks=groups.get("Locks",{})
+    lock_children=locks.get("children",[])
+    if locks.get("attributes")!={} or len(lock_children)!=2:return None
+    alternatives=next((x for x in lock_children if x.get("tag")=="Operator"),{})
+    if alternatives.get("attributes")!={"Type":"Or"} or node("Item",{"Type":"Skeleton","SubType":"Skeleton"}) not in lock_children:return None
+    expected=[node("Item",{"Type":"Weapon","SubType":k})
+            for k in ("Knives","Keris")]
+    if sorted(map(lambda v:json.dumps(v,sort_keys=True),alternatives.get("children",[])))!=sorted(map(lambda v:json.dumps(v,sort_keys=True),expected)):return None
+    if opening:
+        if not (a.get("NoInterpolationFrames")=="1" and a.get("CameraCOMAlignStage")=="StartStance"
+            and groups.get("Conditions")==node("Conditions",{},[node("Player",{"Number":"2"})])
+            and groups.get("Events")==node("Events",{},[node("RoundStageStart",{"Name":"StartStance"})])
+            and ("SetDirection" not in groups or groups.get("SetDirection")==node("SetDirection",{},[
+                node("From",{"Player":"Me","Object":"Nodes","Part":"NPivot"}),
+                node("To",{"Player":"Enemy","Object":"Nodes","Part":"NPivot"})]))):return None
+    elif not (groups.get("Events")==node("Events",{},[node("AnimationEnd")])
+        and groups.get("Conditions")==node("Conditions",{},[node("Operator",{"Type":"Or"},
+            [node("CurrentAnimation",{"Name":k}) for k in ("StanceLeft","StanceRight","Win","$Move")])])):return None
+    return {"heel":heel,"shift_x":shift}
+knives_right=[v for row in knives_rows if (v:=knives_verified(row,True)) is not None]
+knives_idle=[v for row in knives_rows if (v:=knives_verified(row,False)) is not None]
+knives_open=knives_report["clips"].get("knives_stance",{})
+knives_follow=knives_report["clips"].get("knives_stance_idle",{})
+knives_ready=(len(knives_right)==len(knives_idle)==1
+    and knives_open.get("status")==knives_follow.get("status")=="verified_runtime_buffer"
+    and knives_open.get("frames",0)>4 and knives_follow.get("frames",0)>=54)
+cinematic["knives_intro_right"]={"name":"KnivesStartStance-Right","clip":"knives_stance",
+    "first":5,"end":knives_open["frames"],"mid":2,"native_intro":True,"native_no_interp":True,
+    "ends_stage":True} if knives_ready else None
+cinematic["knives_start_idle"]={"name":"KnivesStartStanceIdle","clip":"knives_stance_idle",
+    "first":3,"end":54,"mid":2,"native_intro":True,"native_no_interp":False,
+    "ends_stage":True} if knives_ready else None
+cinematic["knives_open_heel"]=knives_right[0]["heel"] if knives_ready else None
+cinematic["knives_idle_heel"]=knives_idle[0]["heel"] if knives_ready else None
+cinematic["knives_open_shift_x"]=knives_right[0]["shift_x"] if knives_ready else None
+knives_report.update({"runtime_transition_enabled":knives_ready,"opening_align":knives_right,
+                    "idle_align":knives_idle,"scope":"physical entrance and idle handoff only; source actions retained for audit"})
+binding["shared_knives_import"]=knives_report
+save("analysis/shared_knives_entry_source.json",knives_report)
+print("RF_SHARED_KNIVES_ENTRY_SOURCE",json.dumps(knives_report),flush=True)
 scythe_rows=[]
 for m in moves.iter("Move"):
     if not set(m.get("Template","").split("|")).intersection({"StanceRight","StartIdleStance"}):continue
