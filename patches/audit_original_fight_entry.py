@@ -571,6 +571,30 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         subscribers=[r for a in subscriber_addrs if (r:=decode(a))]
         for row in subscribers:emit("FIGHT_EVENT_TYPED_SUBSCRIBER",row)
         save(out,"fight_event_subscribers.json",{"enum":blocks,"methods":subscribers,"limitations":["A typed parameter alone does not establish registration or audio playback."]})
+        # Audit 11: TYPE_INFO_FIGHT=5 reaches POJKDIODJLA from the
+        # typed stage-stop subscriber. Follow named calls within the
+        # battle controller and original audio services, keeping each
+        # edge and exact native instructions. This is not a sound binding.
+        stage_roots=(0x34f231c,0x34ec7f4,0x34e9ed4,0x34f1664,0x34f2178)
+        stage_seen=set(); stage_rows=[]; pending=collections.deque((a,0) for a in stage_roots)
+        audio_pattern=re.compile(r"audio|sound|music|gong|playclip|playsfx|playeffect",re.I)
+        while pending and len(stage_seen)<120:
+            address,depth=pending.popleft()
+            if address in stage_seen:continue
+            stage_seen.add(address)
+            row=decode(address)
+            if not row:continue
+            row["depth"]=depth
+            stage_rows.append(row);emit("FIGHT_STAGE_CHAIN",row)
+            if depth>=3:continue
+            for call in row["calls"]:
+                target=int(call["target"],16)
+                if any(c=="CPPLNBDPBGM" or c in {"PreFight","StartBattleCommand","IntroModule"} or audio_pattern.search(c+" "+sig) for c,sig in call["metadata"]):
+                    pending.append((target,depth+1))
+        audio_methods=[{"address":hex(a),"metadata":methods[a]} for a in starts if any(audio_pattern.search(c+" "+sig) and re.search(r"gong|startbattle|fightstart|startfight|roundstart|startround|playsound",c+" "+sig,re.I) for c,sig in methods[a])]
+        for row in audio_methods:emit("FIGHT_AUDIO_METHOD",row)
+        save(out,"fight_stage_chain.json",{"roots":[hex(a) for a in stage_roots],"rows":stage_rows,"audio_methods":audio_methods,
+            "remaining_queue":len(pending),"limitations":["Named call graph depth three; indirect or obfuscated audio calls and string arguments require separate confirmation."]})
         callback=0x2a75580
         raw=region(callback,0x250)
         emit("FIGHT_INSCRIPTION_EVENT",{"address":hex(callback),"metadata":methods.get(callback,[]),
