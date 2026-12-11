@@ -784,9 +784,77 @@ for m in moves.iter("Move"):
         for e in m if e.tag in {"Locks","Conditions","Events","Align","Actions","SetDirection"}],
         "clip":key,"raw_frames":len(raw.get(key,{}).get("frames",[])),
         "battle_frames":len(clips["clips"].get(key,{}).get("frames",[]))})
+# ShadowLegacy declares no Skeleton lock; do not silently add one.
+# Check the actual rig size separately before using the 67-node handoff.
+def shadow_verified(row, opening):
+    a=row["attributes"]
+    name="shadStartStance-Right" if opening else "shadStartStanceIdle"
+    key="shadow_real_start" if opening else "real_startid"
+    phase="StanceRight" if opening else "StartIdleStance"
+    if (a.get("Name")!=name or Path(a.get("FileName","")).stem.casefold()!=key or
+        phase not in a.get("Template","").split("|") or
+        any(a.get(k)!=v for k,v in {"FirstFrame":"2","MidFrames":"1" if opening else "6",
+            "Priority":"12" if opening else "11","EndsStage":"1","MirrorNode":"NHeel_1"}.items()) or
+        a.get("EndFrame","0")!="0"):
+        return False
+    groups={e.tag:e for e in map(ET.fromstring,row["selectors"])}
+    align=groups.get("Align")
+    target={"Player":"Me","Object":"Pivot"}
+    if opening:target["ShiftX"]="-30"
+    if align is None or align.attrib!={"Axis":"X|Z"} or [(e.tag,e.attrib) for e in align]!=[
+        ("Pivot",{"Object":"Nodes","Part":"NHeel_2"}),("Position",target)]:
+        return False
+    locks=groups.get("Locks")
+    if locks is None or [(e.tag,e.attrib) for e in locks]!=[("Item",{"Type":"Weapon","SubType":"ShadowLegacy"})]:return False
+    cond=groups.get("Conditions");events=groups.get("Events")
+    if cond is None or events is None or len(cond)!=1 or len(events)!=1:return False
+    if opening:
+        return (a.get("NoInterpolationFrames")=="1" and a.get("CameraCOMAlignStage")=="StartStance" and
+            cond[0].tag=="Player" and cond[0].attrib=={"Number":"2"} and
+            events[0].tag=="RoundStageStart" and events[0].attrib=={"Name":"StartStance"})
+    return (events[0].tag=="AnimationEnd" and not events[0].attrib and
+        cond[0].tag=="Operator" and cond[0].attrib=={"Type":"Or"} and len(cond[0])==4 and
+        {e.get("Name") for e in cond[0] if e.tag=="CurrentAnimation" and set(e.attrib)=={"Name"}}==
+        {"StanceLeft","StanceRight","Win","$Move"})
+shadow_frames={};shadow_roots={}
+shadow_report={"source_declarations":shadow_rows,"clips":{},"runtime_transition_enabled":False}
+for key in ("shadow_real_start","real_startid"):
+    frames,roots=parse(key)
+    shadow_frames[key]=frames;shadow_roots[key]=roots
+    if key in clips["clips"]:
+        old=clips["clips"][key]["frames"]
+        assert len(old)==len(frames) and all(same_points(f["points"],p) for f,p in zip(old,frames)),(key,"point conflict")
+    else:
+        clips["clips"][key]={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,
+            "offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
+            "source":key+".bytes","armed":True}
+    if key in phys["tracks"]:assert phys["tracks"][key]==roots,(key,"root conflict")
+    phys["tracks"][key]=roots
+    shadow_report["clips"][key]={"frames":len(frames),"node_counts":sorted(set(map(len,frames))),
+        "sha256":raw[key]["sha256"],"source":raw[key]["source"],"depth_frames":depth[key]["frames"]}
+opening=cinematic["clips"].get("shadow_real_start",[])
+opening_roots=cinematic["root_tracks"].get("shadow_real_start",[])
+shadow_open_count=len(shadow_frames["shadow_real_start"]);shadow_idle_count=len(shadow_frames["real_startid"])
+shadow_report["cinematic_reference_verified"]=(shadow_open_count>2 and len(opening)==shadow_open_count and
+    all(len(p)>=67 and len(p)<=len(q) and same_points(p,q[:len(p)]) for p,q in zip(opening,shadow_frames["shadow_real_start"])) and
+    len(opening_roots)==shadow_open_count and all(math.isclose(x,y,abs_tol=1e-5,rel_tol=0.)
+    for x,y in zip(opening_roots,shadow_roots["shadow_real_start"])))
+right=[row for row in shadow_rows if shadow_verified(row,True)]
+idle=[row for row in shadow_rows if shadow_verified(row,False)]
+shadow_ready=(shadow_report["cinematic_reference_verified"] and len(right)==len(idle)==1 and shadow_idle_count>2 and
+    all(v["node_counts"]==[67] for v in shadow_report["clips"].values()))
+cinematic["shadow_sf3_intro_right"]={"name":"shadStartStance-Right","clip":"shadow_real_start","first":3,"end":shadow_open_count,
+    "mid":1,"native_intro":True,"native_no_interp":True,"ends_stage":True} if shadow_ready else None
+cinematic["shadow_sf3_start_idle"]={"name":"shadStartStanceIdle","clip":"real_startid","first":3,
+    "end":shadow_idle_count,"mid":6,"native_intro":True,"native_no_interp":False,"ends_stage":True} if shadow_ready else None
+save("assets/data/cinematic.json",cinematic)
+shadow_report.update({"source_declarations_verified":len(right)==len(idle)==1,
+    "runtime_transition_enabled":shadow_ready,"opening_align":{"node":"NHeel_2","axis":"X|Z","shift_x":-30},
+    "idle_align":{"node":"NHeel_2","axis":"X|Z","shift_x":0}})
 binding["shadow_sf3_candidates"]=shadow_rows
-save("analysis/shadow_sf3_entry_source.json",{"source_declarations":shadow_rows,"runtime_transition_enabled":False})
-print("RF_SHADOW_SF3_ENTRY_SOURCE",json.dumps(shadow_rows),flush=True)
+binding["shadow_sf3_import"]=shadow_report
+save("analysis/shadow_sf3_entry_source.json",shadow_report)
+print("RF_SHADOW_SF3_ENTRY_SOURCE",json.dumps(shadow_report),flush=True)
 binding["june_import"]=june_report
 save("analysis/fight_intro_source.json",binding)
 save("analysis/june_entry_import.json",june_report)

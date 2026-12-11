@@ -51,6 +51,7 @@ if disciple:
     # Kibo uses the source LightKatana family, with a distinct idle window.
     required_names+=("LightKatanaStartStance-Right","LightKatanaStartStanceIdle")
     required_names+=("TwoHandedAxeStartStance-Right","TwoHandedAxeStartStanceIdle")
+    required_names+=("shadStartStance-Right","shadStartStanceIdle")
 raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
 report_name="native_disciple_raw_frame_report.json" if disciple else "native_throw_raw_frame_report.json"
 clips={}
@@ -66,7 +67,16 @@ for name in required_names:
                 "LightKatanaStartStanceIdle":("katana_stance_idle","StartIdleStance")}
     nonna_names={"TwoHandedAxeStartStance-Right":("nonna_start","StanceRight"),
                  "TwoHandedAxeStartStanceIdle":("nonna_idle","StartIdleStance")}
-    if disciple and name in nonna_names:
+    shadow_names={"shadStartStance-Right":("shadow_real_start","StanceRight"),
+                  "shadStartStanceIdle":("real_startid","StartIdleStance")}
+    if disciple and name in shadow_names:
+        key,phase=shadow_names[name]
+        assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
+                            and phase in m.get("Template","").split("|") for m in rows),(
+                                "Shadow SF3 source Move identity",name,len(rows))
+        assert any(e.get("Type")=="Weapon" and e.get("SubType")=="ShadowLegacy" and e.get("Not")!="1"
+                   for m in rows for e in m.findall("./Locks//Item")),name
+    elif disciple and name in nonna_names:
         key,phase=nonna_names[name]
         assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
                             and phase in m.get("Template","").split("|") for m in rows),(
