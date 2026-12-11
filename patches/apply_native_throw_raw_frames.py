@@ -62,6 +62,7 @@ if disciple:
     required_names+=("SwordsStartStance-Right","SwordsStartStanceIdle")
     required_names+=("BatonsStartStance-Right","BatonsStartStanceIdle")
     required_names+=("TonfaStartStance-Right","TonfaStartStanceIdle")
+    required_names+=("PowerFistsStartStance-Right","PowerFistsStartStanceIdle")
     required_names+=("KnucklesStartStance-Right","KnucklesStartStanceIdle")
 raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
 report_name="native_disciple_raw_frame_report.json" if disciple else "native_throw_raw_frame_report.json"
@@ -94,6 +95,8 @@ for name in required_names:
                   "BatonsStartStanceIdle":("sticks_stance_idle","StartIdleStance")}
     tonfa_names={"TonfaStartStance-Right":("tonfa_stance","StanceRight"),
                   "TonfaStartStanceIdle":("tonfa_stance_idle","StartIdleStance")}
+    power_fists_names={"PowerFistsStartStance-Right":("power_fists_stance","StanceRight"),
+                  "PowerFistsStartStanceIdle":("power_fists_stance_idle","StartIdleStance")}
     knuckles_names={"KnucklesStartStance-Right":("knuckles_stance","StanceRight"),
                   "KnucklesStartStanceIdle":("knuckles_stance_idle","StartIdleStance")}
     if disciple and name in knuckles_names:
@@ -102,6 +105,14 @@ for name in required_names:
                             and phase in m.get("Template","").split("|") for m in rows),(
                                 "shared Knuckles source Move identity",name,len(rows))
         expected={"Knuckles","CrescentKnives","Katars","MonkKatars"}
+        assert any({e.get("SubType") for e in m.findall("./Locks//Item")
+                    if e.get("Type")=="Weapon" and e.get("Not")!="1"}==expected for m in rows),name
+    elif disciple and name in power_fists_names:
+        key,phase=power_fists_names[name]
+        assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
+                            and phase in m.get("Template","").split("|") for m in rows),(
+                                "shared PowerFists source Move identity",name,len(rows))
+        expected={"PowerFists","PowerFistsPrometheus"}
         assert any({e.get("SubType") for e in m.findall("./Locks//Item")
                     if e.get("Type")=="Weapon" and e.get("Not")!="1"}==expected for m in rows),name
     elif disciple and name in tonfa_names:
