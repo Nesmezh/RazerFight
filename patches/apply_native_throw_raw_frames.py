@@ -66,6 +66,7 @@ if disciple:
     required_names+=("GlaiveStartStance-Right","GlaiveStartStanceIdle")
     required_names+=("StaffStartStance-Right","StaffStartStanceIdle")
     required_names+=("KnivesStartStance-Right","KnivesStartStanceIdle")
+    required_names+=("OneHandedSwordStartStance-Right","OnehandedSwordStartStanceIdle")
     required_names+=("ScytheStartStance-Right","ScytheStartStanceIdle")
     required_names+=("KnucklesStartStance-Right","KnucklesStartStanceIdle")
 raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
@@ -107,6 +108,8 @@ for name in required_names:
                   "StaffStartStanceIdle":("staff_stance_idle","StartIdleStance")}
     knives_names={"KnivesStartStance-Right":("knives_stance","StanceRight"),
                   "KnivesStartStanceIdle":("knives_stance_idle","StartIdleStance")}
+    one_handed_sword_names={"OneHandedSwordStartStance-Right":("one_handed_sword_stance","StanceRight"),
+                  "OnehandedSwordStartStanceIdle":("one_handed_sword_stance_idle","StartIdleStance")}
     scythe_names={"ScytheStartStance-Right":("scythe_stance","StanceRight"),
                   "ScytheStartStanceIdle":("scythe_stance_idle","StartIdleStance")}
     knuckles_names={"KnucklesStartStance-Right":("knuckles_stance","StanceRight"),
@@ -125,6 +128,22 @@ for name in required_names:
                             and phase in m.get("Template","").split("|") for m in rows),(
                                 "shared Scythe source Move identity",name,len(rows))
         expected={"Scythe"}
+        assert any({e.get("SubType") for e in m.findall("./Locks//Item")
+                    if e.get("Type")=="Weapon" and e.get("Not")!="1"}==expected for m in rows),name
+    elif disciple and name in one_handed_sword_names:
+        key,phase=one_handed_sword_names[name]
+        assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
+                            and phase in m.get("Template","").split("|") for m in rows),(
+                                "shared OneHandedSword source Move identity",name,len(rows))
+        expected={"OneHandedSword"} if phase=="StanceRight" else {"OneHandedSword","OneHandedSawblade"}
+        assert any({e.get("SubType") for e in m.findall("./Locks//Item")
+                    if e.get("Type")=="Weapon" and e.get("Not")!="1"}==expected for m in rows),name
+    elif disciple and name in staff_names:
+        key,phase=staff_names[name]
+        assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
+                            and phase in m.get("Template","").split("|") for m in rows),(
+                                "shared Staff source Move identity",name,len(rows))
+        expected={"Staff","WandererStaff"}
         assert any({e.get("SubType") for e in m.findall("./Locks//Item")
                     if e.get("Type")=="Weapon" and e.get("Not")!="1"}==expected for m in rows),name
     elif disciple and name in knives_names:
