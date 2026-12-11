@@ -188,6 +188,27 @@ def recover_missing_vs_portraits():
     # A catalog key is not coverage if its packaged image is missing.
     stale=sorted(k for k,v in mapping.items() if not (root/"assets"/v).is_file())
     for key in stale:del mapping[key]
+    # Reuse exact, already imported Users bindings from the source import
+    # manifest. The filename alone is not proof of a portrait's identity.
+    manifest_reused=[]
+    manifest_path=root/"analysis/ui_import_report.json"
+    if manifest_path.is_file():
+        sprite_rows=json.loads(manifest_path.read_text(encoding="utf-8")).get("sprites",{})
+        exact_manifest={}
+        for name,row in sprite_rows.items():
+            match=re.fullmatch(r"mod\.Users\.([a-z0-9_]+)",name,re.IGNORECASE)
+            if not match or not isinstance(row,dict):continue
+            key=match[1].lower()
+            file=row.get("file")
+            if key not in wanted or key in mapping or not isinstance(file,str):continue
+            asset=root/"assets"/file
+            if not asset.is_file() or asset.suffix.lower()!=".png":continue
+            exact_manifest.setdefault(key,set()).add(file)
+        for key,files in sorted(exact_manifest.items()):
+            if len(files)!=1:continue
+            file=next(iter(files))
+            mapping[key]=file
+            manifest_reused.append({"avatar":key,"file":file,"sha256":hashlib.sha256((root/"assets"/file).read_bytes()).hexdigest()})
     missing=wanted-set(mapping)
     candidates={}
     resource_candidates=[]
@@ -372,7 +393,7 @@ def recover_missing_vs_portraits():
     report={"wanted":len(wanted),"mapped":len(wanted.intersection(mapping)),"imported":imported,
         "unmatched":sorted(wanted-set(mapping)),"stale_mapping":stale,"ambiguous":ambiguous,"errors":errors,
         "map_zone_wanted":len(used),"map_zone_mapped":len(used.intersection(mapping)),
-        "map_zone_unmatched":sorted(used-set(mapping)),"exact_resource_candidates":resource_candidates,
+        "map_zone_unmatched":sorted(used-set(mapping)),"manifest_reused":manifest_reused,"exact_resource_candidates":resource_candidates,
         "direct_original_png":direct_images,"resource_manager_evidence":resource_manager_evidence,
         "catalog_evidence":catalog_evidence,
         "map_zone_coverage":{zone:{"wanted":sorted(keys),"missing":sorted(keys-set(mapping))}
@@ -760,20 +781,24 @@ fn vs_render_seconds(left:u32,fraction:f32)->f32{
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InscriptionPhase { Hidden, Round, Fight }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EntryPresentation { Hidden, Vs, Round, Fight }
+fn entry_presentation(f:&Fight,active:bool)->EntryPresentation{
+    if !active || !f.ready || f.ended{return EntryPresentation::Hidden;}
+    if f.vs_left>0{return EntryPresentation::Vs;}
+    if !f.start_banner{return EntryPresentation::Hidden;}
+    if f.cinematic.fight_banner_age.is_some(){EntryPresentation::Fight}
+    else if crate::cinematic::round_visible(f){EntryPresentation::Round}
+    else{EntryPresentation::Hidden}
+}
 fn vs_visible(f:&Fight,active:bool)->bool{
-    active && f.ready && !f.ended && f.vs_left>0
+    entry_presentation(f,active)==EntryPresentation::Vs
 }
 fn inscription_phase(f:&Fight,active:bool)->InscriptionPhase{
-    if !active || !f.ready || f.ended || f.vs_left!=0 || !f.start_banner{
-        return InscriptionPhase::Hidden;
-    }
-    // A single phase controls all parts of the shared ScreenFight UI.
-    if f.cinematic.fight_banner_age.is_some(){
-        InscriptionPhase::Fight
-    }else if crate::cinematic::round_visible(f){
-        InscriptionPhase::Round
-    }else{
-        InscriptionPhase::Hidden
+    match entry_presentation(f,active){
+        EntryPresentation::Round=>InscriptionPhase::Round,
+        EntryPresentation::Fight=>InscriptionPhase::Fight,
+        _=>InscriptionPhase::Hidden,
     }
 }
 fn inscription_shade(phase:InscriptionPhase)->Option<[f32;4]>{
@@ -943,7 +968,7 @@ fn portrait_map()->&'static std::collections::BTreeMap<&'static str,&'static str
     static MAP:std::sync::OnceLock<std::collections::BTreeMap<&'static str,&'static str>>=std::sync::OnceLock::new();
     MAP.get_or_init(||serde_json::from_str(include_str!("../assets/data/prefight_portraits.json")).expect("original portrait map"))
 }
-fn portrait(avatar: &str) -> Option<&'static str> {
+pub(crate) fn portrait(avatar: &str) -> Option<&'static str> {
     portrait_map().get(avatar.to_ascii_lowercase().as_str()).copied()
 }
 pub(crate) fn update(
@@ -1024,11 +1049,13 @@ pub(crate) fn update(
         // ScreenFight activates the inscription and hides it on timer expiry.
     }
     if !vs_active{return;}
-    let warrior = s.stage.and_then(|i| content.fights.get(i)).and_then(|st| st.warriors.first());
+    // Identity is captured at round creation from the same Warrior used
+    // for equipment and damage stats, never re-selected during presentation.
+    let opponent = f.cinematic.opponent_identity.as_ref();
     let left_name = content.profile.attrs.get("FirstName").map(|v| content.tr(v)).unwrap_or_else(|| "SHADOW".into());
-    let right_name = warrior.and_then(|w| w.attrs.get("FirstName")).map(|v| content.tr(v)).unwrap_or_else(|| "RIVAL".into());
+    let right_name = opponent.and_then(|w| w.first_name.as_ref()).map(|v| content.tr(v)).unwrap_or_else(|| "RIVAL".into());
     let left_avatar = content.profile.attrs.get("Avatar").map(String::as_str).unwrap_or("avatar_hero");
-    let right_avatar = warrior.and_then(|w| w.attrs.get("Avatar")).map(String::as_str).unwrap_or("");
+    let right_avatar = opponent.and_then(|w| w.avatar.as_deref()).unwrap_or("");
     for (part, mut node, img, mut visibility) in &mut parts {
         *visibility=if matches!(part.0,2|3)&&!sample.names{Visibility::Hidden}else{Visibility::Inherited};
         match part.0 {
@@ -1281,6 +1308,22 @@ mod tests {
         assert_eq!(inscription_shade(InscriptionPhase::Fight),FIGHT_SHARED_SHADE);
         assert_eq!(inscription_shade(InscriptionPhase::Round),ROUND_SHADE.or(FIGHT_SHARED_SHADE));
         assert_eq!(inscription_shade(InscriptionPhase::Hidden),None);
+    }
+    #[test]
+    fn entry_presentation_is_atomic_at_vs_boundary(){
+        let mut f=Fight::default();
+        f.ready=true;f.start_banner=true;f.cinematic.intro_age=Some(0);
+        f.vs_left=1;
+        assert_eq!(entry_presentation(&f,true),EntryPresentation::Vs);
+        f.vs_left-=1;
+        assert_eq!(entry_presentation(&f,true),EntryPresentation::Round);
+        f.cinematic.round_done=true;
+        assert_eq!(entry_presentation(&f,true),EntryPresentation::Hidden);
+        f.cinematic.fight_banner_age=Some(0);
+        assert_eq!(entry_presentation(&f,true),EntryPresentation::Fight);
+        assert_eq!(entry_presentation(&f,false),EntryPresentation::Hidden);
+        f.ended=true;
+        assert_eq!(entry_presentation(&f,true),EntryPresentation::Hidden);
     }
     #[test]
     fn vs_update_system_initializes_without_query_conflicts() {
@@ -1747,7 +1790,7 @@ cinematic=replace_once(cinematic,
 cinematic=replace_once(cinematic,"if let Some(c)=intro(&f.actors[i],i){stage_audio","if let Some(c)=selected_intro(f,i){stage_audio")
 cinematic=replace_once(cinematic,
     "pub intro_age:Option<u32>,pub victory:",
-    "pub intro_age:Option<u32>,intro_selection:Option<[Option<&'static ClipRef>;2]>,lynx_replay:bool,june_replay:bool,june_handoff_done:bool,kibo_replay:bool,kibo_handoff_done:bool,nonna_replay:bool,nonna_handoff_done:bool,shadow_sf3_replay:bool,shadow_sf3_handoff_done:bool,claws_handoff_done:bool,axes_handoff_done:bool,spear_handoff_done:bool,two_handed_handoff_done:bool,katana_handoff_done:bool,hunter_claws_handoff_done:bool,swords_handoff_done:bool,batons_handoff_done:bool,tonfa_handoff_done:bool,power_fists_handoff_done:bool,glaive_handoff_done:bool,staff_handoff_done:bool,knives_handoff_done:bool,one_handed_sword_handoff_done:bool,scythe_handoff_done:bool,composite_staff_handoff_done:bool,fans_handoff_done:bool,titan_giant_sword_handoff_done:bool,knuckles_handoff_done:bool,lynx_handoff_done:bool,hermit_handoff_done:bool,itu_handoff_done:bool,pub round_age:u32,pub round_done:bool,pub fight_banner_age:Option<u32>,pub victory:")
+    "pub intro_age:Option<u32>,pub(crate) opponent_identity:Option<crate::campaign::OpponentIdentity>,intro_selection:Option<[Option<&'static ClipRef>;2]>,lynx_replay:bool,june_replay:bool,june_handoff_done:bool,kibo_replay:bool,kibo_handoff_done:bool,nonna_replay:bool,nonna_handoff_done:bool,shadow_sf3_replay:bool,shadow_sf3_handoff_done:bool,claws_handoff_done:bool,axes_handoff_done:bool,spear_handoff_done:bool,two_handed_handoff_done:bool,katana_handoff_done:bool,hunter_claws_handoff_done:bool,swords_handoff_done:bool,batons_handoff_done:bool,tonfa_handoff_done:bool,power_fists_handoff_done:bool,glaive_handoff_done:bool,staff_handoff_done:bool,knives_handoff_done:bool,one_handed_sword_handoff_done:bool,scythe_handoff_done:bool,composite_staff_handoff_done:bool,fans_handoff_done:bool,titan_giant_sword_handoff_done:bool,knuckles_handoff_done:bool,lynx_handoff_done:bool,hermit_handoff_done:bool,itu_handoff_done:bool,pub round_age:u32,pub round_done:bool,pub fight_banner_age:Option<u32>,pub victory:")
 cinematic=replace_once(cinematic,
     " let Some(age)=f.cinematic.intro_age else{return false};",
     """ let Some(age)=f.cinematic.intro_age else{return false};
@@ -4578,8 +4621,60 @@ june_vfx_path.write_text(june_vfx,encoding="utf-8")
 p=root/"src/campaign.rs"
 campaign=p.read_text(encoding="utf-8")
 screen_transition='s.screen=Screen::Fight;s.dirty=true;s.notice=crate::equipment::note(&f.actors[0]);'
+# Keep the current deterministic stage ordering until the source selector
+# for multiple Warriors is independently recovered. Resolve exactly once.
+campaign=replace_once(campaign,"let tactic=crate::ai::opponent_tactic(s.stage.and_then(|i|c.fights.get(i)));",
+    "let selected=resolve_opponent(s.stage.and_then(|i|c.fights.get(i)));let tactic=crate::ai::opponent_tactic(s.stage.and_then(|i|c.fights.get(i)));")
+campaign=replace_once(campaign,"if let Some(w)=st.warriors.first(){","if let Some(w)=selected{")
+campaign=replace_once(campaign,"s.stage.and_then(|i|c.fights.get(i)).and_then(|st|st.warriors.first()).and_then(|w|crate::damage::enemy(w,c))",
+    "selected.and_then(|w|crate::damage::enemy(w,c))")
 campaign=replace_once(campaign,screen_transition,
-    'crate::cinematic::bind_boss_replay_intro(f,s.stage.and_then(|i|c.fights.get(i)));'+screen_transition)
+    'f.cinematic.opponent_identity=selected.map(OpponentIdentity::from_warrior);crate::cinematic::bind_boss_replay_intro(f,s.stage.and_then(|i|c.fights.get(i)));'+screen_transition)
+campaign+=r'''
+/// The exact Warrior used to create the opponent is the only identity source.
+pub(crate) fn resolve_opponent(stage:Option<&crate::content::Stage>)->Option<&crate::content::Warrior>{
+    stage.and_then(|st|st.warriors.first())
+}
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub(crate) struct OpponentIdentity{
+    pub(crate) first_name:Option<String>,
+    pub(crate) avatar:Option<String>,
+}
+impl OpponentIdentity{
+    fn from_warrior(w:&crate::content::Warrior)->Self{
+        Self{first_name:w.attrs.get("FirstName").cloned(),avatar:w.attrs.get("Avatar").cloned()}
+    }
+}
+#[cfg(test)]
+mod opponent_identity_tests{
+    use super::*;
+    #[test]
+    fn exact_stage_identity_and_empty_stage(){
+        let c=crate::content::Content::load();
+        assert!(resolve_opponent(None).is_none());
+        let mut count=0;
+        for st in &c.fights{
+            match resolve_opponent(Some(st)){
+                Some(w)=>{
+                    assert!(std::ptr::eq(w,&st.warriors[0]));
+                    let id=OpponentIdentity::from_warrior(w);
+                    assert_eq!(id.first_name.as_ref(),w.attrs.get("FirstName"));
+                    assert_eq!(id.avatar.as_ref(),w.attrs.get("Avatar"));
+                    count+=1;
+                },
+                None=>assert!(st.warriors.is_empty()),
+            }
+        }
+        assert!(count>0);
+        let mut f=crate::core::Fight::default();
+        let st=c.fights.iter().find(|st|!st.warriors.is_empty()).unwrap();
+        f.cinematic.opponent_identity=resolve_opponent(Some(st)).map(OpponentIdentity::from_warrior);
+        assert!(f.cinematic.opponent_identity.is_some());
+        f=crate::core::Fight::default();
+        assert!(f.cinematic.opponent_identity.is_none());
+    }
+}
+'''
 p.write_text(campaign,encoding="utf-8")
 # The fixed-step controller is the only production caller of this live
 # handoff; unit tests for the generic stage gate retain the old signature.

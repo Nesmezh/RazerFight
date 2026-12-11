@@ -200,16 +200,16 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
  s=line_remove(s,' for id in [ControlId::Roll,ControlId::Grab]')
  s=rep(s,'**text=if f.ended{f.message.clone()}else if f.ready{f.message.clone()}else{String::new()};','text.0.clear();')
  # The original source includes actual player/boss avatars; do not choose a generic portrait when absent.
- s=rep(s,'pub fn control_art(','''pub fn original_identity(s:Res<crate::campaign::Session>,c:Res<crate::content::Content>,server:Res<AssetServer>,mut names:Query<&mut Text,With<PlayerName>>,mut portraits:Query<(&Portrait,&mut ImageNode,&mut Node)>,mut health:Query<(&Health,&mut ImageNode),Without<Portrait>>){
+ s=rep(s,'pub fn control_art(','''pub fn original_identity(s:Res<crate::campaign::Session>,c:Res<crate::content::Content>,f:Res<crate::core::Fight>,server:Res<AssetServer>,mut names:Query<&mut Text,With<PlayerName>>,mut portraits:Query<(&Portrait,&mut ImageNode,&mut Node)>,mut health:Query<(&Health,&mut ImageNode),Without<Portrait>>){
  if !s.is_changed()&&!c.is_changed(){return;}
  let data=source();
  for mut t in &mut names{**t=c.tr(&data.player_name);}
  let stage=s.stage.and_then(|i|c.fights.get(i));
- let opponent=stage.and_then(|f|f.warriors.first()).and_then(|w|w.attrs.get("Avatar")).map(String::as_str);
+ let opponent=f.cinematic.opponent_identity.as_ref().and_then(|w|w.avatar.as_deref());
  for (p,mut img,mut n) in &mut portraits{
   let key=if p.0==0{Some(data.player_avatar.as_str())}else{opponent};
-  let file=key.and_then(|k|data.avatars.get(k));
-  n.display=if let Some(file)=file{img.image=server.load(file.clone());Display::Flex}else{Display::None};
+  let file=key.and_then(|k|data.avatars.get(k).map(String::as_str).or_else(||crate::prefight::portrait(k)));
+  n.display=if let Some(file)=file{img.image=server.load(file.to_owned());Display::Flex}else{Display::None};
  }
  for (h,mut img) in &mut health{let blue=h.0==1&&stage.is_some_and(|f|f.kind=="BOSSES_REPLAYABLE");let file=if blue{"original_ui/FightUI.HealthBarBlue_Full.png"}else{"original_ui/FightUI.HealthBar_Full.png"};img.image=server.load(file);}
 }
