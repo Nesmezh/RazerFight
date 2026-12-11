@@ -52,6 +52,9 @@ if disciple:
     required_names+=("LightKatanaStartStance-Right","LightKatanaStartStanceIdle")
     required_names+=("TwoHandedAxeStartStance-Right","TwoHandedAxeStartStanceIdle")
     required_names+=("shadStartStance-Right","shadStartStanceIdle")
+    # Shared Claws entry is not in the prepacked native catalogue (host run 712).
+    # Recover both exact source buffers through the original APK loader.
+    required_names+=("ClawsStartStance-Right","ClawsStartStanceIdle")
 raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
 report_name="native_disciple_raw_frame_report.json" if disciple else "native_throw_raw_frame_report.json"
 clips={}
@@ -69,7 +72,16 @@ for name in required_names:
                  "TwoHandedAxeStartStanceIdle":("nonna_idle","StartIdleStance")}
     shadow_names={"shadStartStance-Right":("shadow_real_start","StanceRight"),
                   "shadStartStanceIdle":("real_startid","StartIdleStance")}
-    if disciple and name in shadow_names:
+    claws_names={"ClawsStartStance-Right":("claws_stance","StanceRight"),
+                 "ClawsStartStanceIdle":("claws_stance_idle","StartIdleStance")}
+    if disciple and name in claws_names:
+        key,phase=claws_names[name]
+        assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
+                            and phase in m.get("Template","").split("|") for m in rows),(
+                                "shared Claws source Move identity",name,len(rows))
+        assert any(e.get("Type")=="Weapon" and e.get("SubType")=="Claws" and e.get("Not")!="1"
+                   for m in rows for e in m.findall("./Locks//Item")),name
+    elif disciple and name in shadow_names:
         key,phase=shadow_names[name]
         assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
                             and phase in m.get("Template","").split("|") for m in rows),(
