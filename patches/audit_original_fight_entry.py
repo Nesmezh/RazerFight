@@ -155,7 +155,7 @@ def vs_scene_evidence(z,out):
     for path in z.namelist():
         if PurePosixPath(path).parent.as_posix()!="assets/bin/Data":continue
         name=PurePosixPath(path).name
-        if not (re.fullmatch(r"level\d+",name) or name.endswith(".assets")):continue
+        if not (re.fullmatch(r"level\d+",name) or name.endswith(".assets") or name=="7face4393a9ff8549b623e3cb44295e4"):continue
         try:
             env=UnityPy.load(z.read(path)); groups=collections.defaultdict(dict)
             for o in env.objects:groups[o.assets_file.name][o.path_id]=o
@@ -300,8 +300,9 @@ def vs_scene_evidence(z,out):
     # Capture the actual parent chain of the known authored inscription.
     # Parent bounds and CanvasScaler are necessary to interpret its local
     # coordinates. Do not equate this prefab's root with the VS canvas.
-    for f in files:
-        if f["path"]!="assets/bin/Data/7face4393a9ff8549b623e3cb44295e4":continue
+    inscription_files=[f for f in files if f["path"]=="assets/bin/Data/7face4393a9ff8549b623e3cb44295e4"]
+    emit("FIGHT_INSCRIPTION_CONTAINER",{"containers":len(inscription_files),"objects":sum(len(f["objects"]) for f in inscription_files)})
+    for f in inscription_files:
         objects=f["objects"]; go_names={i:objname(o) for i,o in objects.items() if o.type.name=="GameObject"}
         transforms={}
         for i,o in objects.items():
@@ -311,7 +312,7 @@ def vs_scene_evidence(z,out):
                 if go and go[0]==0:transforms[i]=(go[1],q)
             except Exception:continue
         for i,(g,q) in transforms.items():
-            if not re.search(r"round|fight|inscription",go_names.get(g,""),re.I):continue
+            if g!=16 and not re.search(r"round|fight|inscription",go_names.get(g,""),re.I):continue
             chain=[];seen=set();k=i
             while k in transforms and k not in seen:
                 seen.add(k);g,q=transforms[k]
@@ -413,7 +414,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     # then invoke the same virtual slot. The original sprite-dependent
     # sizing and inscription event subscribers need independent evidence.
     if vs_only:
-        exact_ui=[a for a in starts if any(c=="ResolutionImage" for c,_ in methods[a])]
+        exact_ui=[a for a in starts if any(c=="ResolutionImage" or (c=="Image" and re.search(r"set_sprite\(|SetNativeSize\(",sig)) for c,sig in methods[a])]
         ui_rows=[r for a in exact_ui if (r:=decode(a))]
         for row in ui_rows:
             emit("FIGHT_RESOLUTION_IMAGE",row)
