@@ -592,12 +592,12 @@ for name in ("NHeel_1","NHeel_2"):
     june_report["seam"]["candidate_heel_offsets"][name]=[x-y for x,y in zip(old,new)]
 # Source-verified June right entry: its authored opening Align differs from
 # the unshifted idle Align. Do not copy the Sai/Hermit root origin.
-def june_verified(row, name, key, first, phase, priority, shift):
+def june_verified(row, name, key, first, phase, priority, shift, weapon="RuinBringer", end="0"):
     a=row["attributes"]
     if (a.get("Name")!=name or Path(a.get("FileName","")).stem.casefold()!=key or
         phase not in a.get("Template","").split("|") or
         any(a.get(k)!=v for k,v in {"FirstFrame":str(first),"MidFrames":"2","Priority":str(priority),
-            "EndsStage":"1","MirrorNode":"NHeel_1"}.items()) or a.get("EndFrame","0")!="0"):
+            "EndsStage":"1","MirrorNode":"NHeel_1"}.items()) or a.get("EndFrame","0")!=end):
         return False
     groups={e.tag:e for e in map(ET.fromstring,row["selectors"])}
     align=groups.get("Align")
@@ -608,7 +608,7 @@ def june_verified(row, name, key, first, phase, priority, shift):
         return False
     locks=groups.get("Locks")
     if locks is None or len(locks)!=2 or {tuple(sorted(e.attrib.items())) for e in locks if e.tag=="Item"}!={
-        (("SubType","RuinBringer"),("Type","Weapon")),(("SubType","Skeleton"),("Type","Skeleton"))}:
+        (("SubType",weapon),("Type","Weapon")),(("SubType","Skeleton"),("Type","Skeleton"))}:
         return False
     cond=groups.get("Conditions"); events=groups.get("Events")
     if cond is None or events is None or len(cond)!=1 or len(events)!=1:return False
@@ -646,9 +646,62 @@ for m in moves.iter("Move"):
         for e in m if e.tag in {"Locks","Conditions","Events","Align","Actions","SetDirection"}],
         "clip":key,"raw_frames":len(raw.get(key,{}).get("frames",[])),
         "battle_frames":len(clips["clips"].get(key,{}).get("frames",[]))})
+# Import the raw opening and idle even when a legacy 2D clip is already
+# present. An explicit native EndFrame=39 is inclusive, hence ClipRef.end=40.
+kibo_keys=("katana_stance","katana_stance_idle")
+kibo_frames={};kibo_roots={}
+kibo_report={"source_declarations":kibo_rows,"clips":{},"runtime_transition_enabled":False}
+for key in kibo_keys:
+    frames,roots=parse(key)
+    kibo_frames[key]=frames;kibo_roots[key]=roots
+    if key in clips["clips"]:
+        old=clips["clips"][key]["frames"]
+        assert len(old)==len(frames) and all(same_points(f["points"],p) for f,p in zip(old,frames)),(key,"point conflict")
+    else:
+        clips["clips"][key]={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,
+            "offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
+            "source":key+".bytes","armed":True}
+    if key in phys["tracks"]:assert phys["tracks"][key]==roots,(key,"root conflict")
+    phys["tracks"][key]=roots
+    kibo_report["clips"][key]={"frames":len(frames),"node_counts":sorted(set(map(len,frames))),
+        "sha256":raw[key]["sha256"],"source":raw[key]["source"],"depth_frames":depth[key]["frames"]}
+opening=cinematic["clips"].get("katana_stance",[])
+opening_roots=cinematic["root_tracks"].get("katana_stance",[])
+kibo_open_count=len(kibo_frames["katana_stance"])
+kibo_report["cinematic_reference_verified"]=(kibo_open_count>4 and len(opening)==kibo_open_count and
+    all(len(p)>=67 and len(p)<=len(q) and same_points(p,q[:len(p)]) for p,q in zip(opening,kibo_frames["katana_stance"])) and
+    len(opening_roots)==kibo_open_count and all(math.isclose(x,y,abs_tol=1e-5,rel_tol=0.)
+    for x,y in zip(opening_roots,kibo_roots["katana_stance"])))
+right=[row for row in kibo_rows if june_verified(row,"LightKatanaStartStance-Right","katana_stance",4,"StanceRight",12,0,"LightKatana")]
+idle=[row for row in kibo_rows if june_verified(row,"LightKatanaStartStanceIdle","katana_stance_idle",2,"StartIdleStance",11,0,"LightKatana","39")]
+kibo_ready=(kibo_report["cinematic_reference_verified"] and len(right)==len(idle)==1 and
+    len(kibo_frames["katana_stance_idle"])>=40 and
+    all(kibo_report["clips"][key]["node_counts"]==[67] for key in kibo_keys))
+cinematic["kibo_intro_right"]={"name":"LightKatanaStartStance-Right","clip":"katana_stance","first":5,"end":kibo_open_count,
+    "mid":2,"native_intro":True,"native_no_interp":True,"ends_stage":True} if kibo_ready else None
+cinematic["kibo_start_idle"]={"name":"LightKatanaStartStanceIdle","clip":"katana_stance_idle","first":3,
+    "end":40,"mid":2,"native_intro":True,"native_no_interp":False,"ends_stage":True} if kibo_ready else None
+save("assets/data/cinematic.json",cinematic)
+kibo_report.update({"source_declarations_verified":len(right)==len(idle)==1,
+    "runtime_transition_enabled":kibo_ready,"idle_raw_range":[2,39],
+    "opening_align":{"node":"NHeel_2","axis":"X|Z","shift_x":0},
+    "idle_align":{"node":"NHeel_2","axis":"X|Z","shift_x":0}})
 binding["kibo_candidates"]=kibo_rows
-save("analysis/kibo_entry_source.json",{"source_declarations":kibo_rows,"runtime_transition_enabled":False})
-print("RF_KIBO_ENTRY_SOURCE",json.dumps(kibo_rows),flush=True)
+binding["kibo_import"]=kibo_report
+save("analysis/kibo_entry_source.json",kibo_report)
+print("RF_KIBO_ENTRY_SOURCE",json.dumps(kibo_report),flush=True)
+# Next target is Nonna, but only collect the actual source declarations
+# here; no unverified axe animation is registered for the encounter.
+nonna_rows=[]
+for m in moves.iter("Move"):
+    if not any(t in m.get("Template","").split("|") for t in ("StanceRight","StartIdleStance")):continue
+    if not any(e.get("Type")=="Weapon" and e.get("SubType")=="TwoHandedAxe" and e.get("Not")!="1"
+               for e in m.findall("./Locks//Item")):continue
+    nonna_rows.append({"attributes":dict(m.attrib),"selectors":[ET.tostring(e,encoding="unicode")
+        for e in m if e.tag in {"Locks","Conditions","Events","Align","Actions","SetDirection"}]})
+binding["nonna_candidates"]=nonna_rows
+save("analysis/nonna_entry_source.json",{"source_declarations":nonna_rows,"runtime_transition_enabled":False})
+print("RF_NONNA_ENTRY_SOURCE",json.dumps(nonna_rows),flush=True)
 binding["june_import"]=june_report
 save("analysis/fight_intro_source.json",binding)
 save("analysis/june_entry_import.json",june_report)

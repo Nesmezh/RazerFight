@@ -48,6 +48,8 @@ if disciple:
     required_names+=("SaiStartStance-Right","SaiStartStanceIdle")
     # The playable mod map includes BOSS_JUNE in ZONE_BOSSES_RF2_3.
     required_names+=("RuinBringerStartStance-Right","RuinBringerStartStanceIdle")
+    # Kibo uses the source LightKatana family, with a distinct idle window.
+    required_names+=("LightKatanaStartStance-Right","LightKatanaStartStanceIdle")
 raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
 report_name="native_disciple_raw_frame_report.json" if disciple else "native_throw_raw_frame_report.json"
 clips={}
@@ -59,7 +61,16 @@ for name in required_names:
                   "SaiStartStanceIdle":("sai_stance_idle","StartIdleStance")}
     june_names={"RuinBringerStartStance-Right":("june_start","StanceRight"),
                 "RuinBringerStartStanceIdle":("june_start_idle","StartIdleStance")}
-    if disciple and name in june_names:
+    kibo_names={"LightKatanaStartStance-Right":("katana_stance","StanceRight"),
+                "LightKatanaStartStanceIdle":("katana_stance_idle","StartIdleStance")}
+    if disciple and name in kibo_names:
+        key,phase=kibo_names[name]
+        assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
+                            and phase in m.get("Template","").split("|") for m in rows),(
+                                "Kibo source Move identity",name,len(rows))
+        assert any(e.get("Type")=="Weapon" and e.get("SubType")=="LightKatana" and e.get("Not")!="1"
+                   for m in rows for e in m.findall("./Locks//Item")),name
+    elif disciple and name in june_names:
         key,phase=june_names[name]
         assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
                             and phase in m.get("Template","").split("|") for m in rows),(
