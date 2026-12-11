@@ -46,6 +46,9 @@ if disciple:
     required_names+=("LynxStartStance-Right","LynxStartStanceIdle")
     # HermitSwords explicitly shares the original Sai entry family.
     required_names+=("SaiStartStance-Right","SaiStartStanceIdle")
+    # Verified from the original boss encounter audit: ButcherKnives
+    # uses the shared Axes opening and StartIdleStance declarations.
+    required_names+=("AxesStartStance-Right","AxesStartStanceIdle")
 raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
 report_name="native_disciple_raw_frame_report.json" if disciple else "native_throw_raw_frame_report.json"
 clips={}
@@ -55,7 +58,16 @@ for name in required_names:
                 "LynxStartStanceIdle":("lynx_st_id","StartIdleStance")}
     hermit_names={"SaiStartStance-Right":("sai_stance","StanceRight"),
                   "SaiStartStanceIdle":("sai_stance_idle","StartIdleStance")}
-    if disciple and name in hermit_names:
+    butcher_names={"AxesStartStance-Right":("axe_stance","StanceRight"),
+                   "AxesStartStanceIdle":("axe_stance_idle","StartIdleStance")}
+    if disciple and name in butcher_names:
+        key,phase=butcher_names[name]
+        assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
+                            and phase in m.get("Template","").split("|") for m in rows),(
+                                "Butcher source Move identity",name,len(rows))
+        assert any(e.get("Type")=="Weapon" and e.get("SubType")=="ButcherKnives" and e.get("Not")!="1"
+                   for m in rows for e in m.findall("./Locks//Item")),name
+    elif disciple and name in hermit_names:
         key,phase=hermit_names[name]
         assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
                             and phase in m.get("Template","").split("|") for m in rows),(
