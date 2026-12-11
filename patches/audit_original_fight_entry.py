@@ -336,6 +336,81 @@ def vs_scene_evidence(z,out):
     save(out,"vs_scene.json",{"objects":rows,"errors":errors})
     emit("VS_SCENE",{"containers":len(files),"objects":len(rows),"errors":len(errors),"scripts":sorted({r["script"] for r in rows if r["script"]})})
     for e in errors[:10]:emit("VS_SCENE_ERROR",e)
+def fight_atlas_evidence(z,out):
+    """Scan original bundles one at a time; retain metadata, not image/audio bytes."""
+    import UnityPy,gc
+    sprite_names=re.compile(r"^(?:fightui[._/])?(?:fight|round)(?:[._ ](?:hd|sd|1|2|3))?$",re.I)
+    audio_names=re.compile(r"fight|round|announc|start.?battle|battle.?start|gong|bell",re.I)
+    atlas_names=re.compile(r"fightui|ui[/\\]atlases",re.I)
+    sprites=[];audio=[];atlases=[];scalers=[];errors=[];count=0
+    def name(o):
+        try:
+            n=o.peek_name()
+            if isinstance(n,str) and n:return n
+        except Exception:pass
+        try:return getattr(o.read(),"m_Name","") or ""
+        except Exception:return ""
+    def fields(o):
+        try:return o.read_typetree()
+        except Exception:
+            try:return o.read_typetree(check_read=False)
+            except Exception:return {}
+    def small(v):
+        if isinstance(v,dict):return {k:small(x) for k,x in v.items() if not isinstance(x,(bytes,bytearray)) and not (isinstance(x,list) and len(x)>100)}
+        if isinstance(v,list):return [small(x) for x in v[:100]]
+        return v
+    for p in z.namelist():
+        if not p.startswith("assets/") or p.endswith("/"):continue
+        n=PurePosixPath(p).name
+        if audio_names.search(n) and re.search(r"\.(?:ogg|wav|mp3|aac|bank|fsb)$",n,re.I):
+            audio.append({"path":p,"kind":"file","name":n,"size":z.getinfo(p).file_size})
+        # The source prefab and atlas may use extensionless hash names.
+        # Inspect actual Unity bundle/serialized members, not every loose asset.
+        is_data=PurePosixPath(p).parent.as_posix()=="assets/bin/Data"
+        is_bundle=bool(re.fullmatch(r"[a-fA-F0-9]{32,64}",n) or n.lower().endswith((".assets",".bundle",".unity3d",".assetbundle")) or re.fullmatch(r"level\d+",n))
+        if not (is_data and is_bundle or is_bundle and p.startswith("assets/")):continue
+        try:
+            env=UnityPy.load(z.read(p))
+            count+=1
+            for key,ptr in env.container.items():
+                if atlas_names.search(str(key)):
+                    atlases.append({"path":p,"container_key":str(key),"id":getattr(ptr,"path_id",None)})
+            for o in env.objects:
+                kind=o.type.name
+                if kind not in {"Sprite","SpriteAtlas","AudioClip","MonoBehaviour"}:continue
+                if kind=="MonoBehaviour":
+                    # CanvasScaler can be stripped; resolve its script when available.
+                    try:
+                        data=o.read(); script=data.m_Script.read()
+                        cls=getattr(script,"m_ClassName","")
+                    except Exception:continue
+                    if cls!="CanvasScaler":continue
+                    q=fields(o)
+                    scalers.append({"path":p,"id":o.path_id,"fields":small(q),"raw_hex":o.get_raw_data().hex() if len(o.get_raw_data())<=512 else None})
+                    continue
+                n0=name(o)
+                if kind=="AudioClip" and audio_names.search(n0):
+                    q=fields(o)
+                    audio.append({"path":p,"kind":kind,"id":o.path_id,"name":n0,
+                        "sha256":sha(o.get_raw_data()),"length":q.get("m_Length"),"frequency":q.get("m_Frequency")})
+                elif kind=="Sprite" and (sprite_names.fullmatch(n0) or re.search(r"fightui[._/]?(fight|round)",n0,re.I)):
+                    q=fields(o)
+                    row={"path":p,"id":o.path_id,"name":n0,"sha256":sha(o.get_raw_data()),
+                        "rect":q.get("m_Rect"),"pixels_per_unit":q.get("m_PixelsToUnits"),"border":q.get("m_Border"),"atlas":q.get("m_SpriteAtlas")}
+                    sprites.append(row);emit("FIGHT_SPRITE_METRICS",row)
+                elif kind=="SpriteAtlas" and atlas_names.search(n0):
+                    q=fields(o)
+                    atlases.append({"path":p,"kind":kind,"id":o.path_id,"name":n0,"fields":small(q)})
+            del env
+        except Exception as exc:
+            if len(errors)<100:errors.append({"path":p,"error":str(exc)})
+        if count%32==0:gc.collect()
+    report={"containers":count,"sprites":sprites,"atlases":atlases,"audio_candidates":audio,"canvas_scalers":scalers,"errors":errors,
+        "limitations":["Audio names are candidates only; event binding must be confirmed from original handlers.","Sprite PPU alone does not establish Canvas reference PPU."]}
+    save(out,"fight_atlas_audio.json",report)
+    for row in audio:emit("FIGHT_AUDIO_CANDIDATE",row)
+    emit("FIGHT_ATLAS_RESULT",{"containers":count,"sprites":sprites,"atlases":len(atlases),"audio":len(audio),"canvas_scalers":len(scalers),"errors":errors[:8]})
+
 def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     from capstone import Cs,CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN
     elf=elf_path.read_bytes()
@@ -414,7 +489,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     # then invoke the same virtual slot. The original sprite-dependent
     # sizing and inscription event subscribers need independent evidence.
     if vs_only:
-        exact_ui=[a for a in starts if any(c=="ResolutionImage" or (c=="Image" and re.search(r"set_sprite\(|SetNativeSize\(",sig)) for c,sig in methods[a])]
+        exact_ui=[a for a in starts if any(c=="ResolutionImage" or (c=="Image" and re.search(r"set_sprite\(|SetNativeSize\(|get_preferredWidth\(|get_preferredHeight\(|get_pixelsPerUnit\(",sig)) for c,sig in methods[a])]
         ui_rows=[r for a in exact_ui if (r:=decode(a))]
         for row in ui_rows:
             emit("FIGHT_RESOLUTION_IMAGE",row)
@@ -467,6 +542,7 @@ def main():
             scripts=unity_evidence(z,a.out)
         else:
             vs_scene_evidence(z,a.out)
+            fight_atlas_evidence(z,a.out)
             scripts=set()
     native_evidence(a.elf,a.dump,scripts,a.out,vs_only=not a.all)
     emit("COMPLETE",{"reports":sorted(p.name for p in a.out.glob("*.json")),"runtime_verified":False})
