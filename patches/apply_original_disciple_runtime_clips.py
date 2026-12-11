@@ -921,6 +921,53 @@ for key in sorted({row["clip"] for row in claws_rows}):
             "source":key+".bytes","armed":True}
     phys["tracks"][key]=roots
     claws_report["clips"][key]={**record,"status":"verified_runtime_buffer"}
+# The exact source declaration is pinned by the moves.xml digest. Activate
+# only the two verified 67-node buffers, with the explicit idle endpoint.
+def claws_verified(row, opening):
+    a=row["attributes"]
+    name="ClawsStartStance-Right" if opening else "ClawsStartStanceIdle"
+    key="claws_stance" if opening else "claws_stance_idle"
+    phase="StanceRight" if opening else "StartIdleStance"
+    if a.get("Name")!=name or row["clip"]!=key or phase not in a.get("Template","").split("|"):return False
+    expected={"FirstFrame":"4" if opening else "3","MidFrames":"2",
+        "Priority":"12" if opening else "11","EndsStage":"1","MirrorNode":"NHeel_1"}
+    if any(a.get(k)!=v for k,v in expected.items()) or a.get("EndFrame","0")!=("0" if opening else "47"):return False
+    groups={e["tag"]:e for e in row["selectors"]}
+    def node(tag,attributes=None,children=None):
+        return {"tag":tag,"attributes":attributes or {},"children":children or []}
+    target={"Player":"Me","Object":"Pivot"}
+    if opening:target["ShiftX"]="-20"
+    if groups.get("Align")!=node("Align",{"Axis":"X|Z"},[
+        node("Pivot",{"Object":"Nodes","Part":"NHeel_2"}),node("Position",target)]):return False
+    if groups.get("Locks")!=node("Locks",{},[
+        node("Operator",{"Type":"Or"},[node("Item",{"Type":"Weapon","SubType":k})
+            for k in ("Claws","SteelClaws","ShockerClaws")]),
+        node("Item",{"Type":"Skeleton","SubType":"Skeleton"})]):return False
+    if opening:
+        return (a.get("NoInterpolationFrames")=="1" and a.get("CameraCOMAlignStage")=="StartStance"
+            and groups.get("Conditions")==node("Conditions",{},[node("Player",{"Number":"2"})])
+            and groups.get("Events")==node("Events",{},[node("RoundStageStart",{"Name":"StartStance"})])
+            and groups.get("SetDirection")==node("SetDirection",{},[
+                node("From",{"Player":"Me","Object":"Nodes","Part":"NPivot"}),
+                node("To",{"Player":"Enemy","Object":"Nodes","Part":"NPivot"})]))
+    return (groups.get("Events")==node("Events",{},[node("AnimationEnd")])
+        and groups.get("Conditions")==node("Conditions",{},[node("Operator",{"Type":"Or"},
+            [node("CurrentAnimation",{"Name":k}) for k in ("StanceLeft","StanceRight","Win","$Move")])]))
+claws_right=[row for row in claws_rows if claws_verified(row,True)]
+claws_idle=[row for row in claws_rows if claws_verified(row,False)]
+claws_open=claws_report["clips"].get("claws_stance",{})
+claws_follow=claws_report["clips"].get("claws_stance_idle",{})
+claws_ready=(len(claws_right)==len(claws_idle)==1
+    and claws_open.get("status")==claws_follow.get("status")=="verified_runtime_buffer"
+    and claws_open.get("frames",0)>4 and claws_follow.get("frames",0)>=48)
+cinematic["claws_intro_right"]={"name":"ClawsStartStance-Right","clip":"claws_stance",
+    "first":5,"end":claws_open["frames"],"mid":2,"native_intro":True,"native_no_interp":True,
+    "ends_stage":True} if claws_ready else None
+cinematic["claws_start_idle"]={"name":"ClawsStartStanceIdle","clip":"claws_stance_idle",
+    "first":4,"end":48,"mid":2,"native_intro":True,"native_no_interp":False,
+    "ends_stage":True} if claws_ready else None
+claws_report["runtime_transition_enabled"]=claws_ready
+claws_report["source_declarations_verified"]=len(claws_right)==len(claws_idle)==1
 binding["shared_claws_import"]=claws_report
 save("analysis/shared_claws_entry_source.json",claws_report)
 print("RF_SHARED_CLAWS_ENTRY_SOURCE",json.dumps(claws_report),flush=True)
