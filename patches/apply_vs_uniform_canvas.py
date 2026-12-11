@@ -4141,7 +4141,11 @@ pub(crate) fn entry_weapon_endpoint_frame(a:&Actor,frame:&crate::assets::Frame,x
  let key=crate::equipment::model_keys(a)[2]?;
  let (now,prev):(&[Vec3],&[Vec3])=match key{
   "mdl_weapon_power_fists"=>{named_entry_weapon_seed(a,entry_weapon_channels_generated::POWER_FISTS_MODEL)?;power_fists_entry_history(a)?},
-  "mdl_weapon_composite_staff"=>{named_entry_weapon_seed(a,entry_weapon_channels_generated::COMPOSITE_STAFF_MODEL)?;composite_staff_entry_history(a)?},
+  "mdl_weapon_composite_staff"=>{
+   named_entry_weapon_seed(a,entry_weapon_channels_generated::COMPOSITE_STAFF_MODEL)?;
+   let (now,prev)=composite_staff_entry_history(a)?;
+   (&now[..],&prev[..])
+  },
   _=>return None,
  };
  let mut out=frame.clone();out.points.truncate(67);
