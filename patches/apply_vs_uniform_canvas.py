@@ -502,6 +502,7 @@ def bind_intro_source():
         if len(candidates)==1:apk=candidates[0]
     index={};sources=[]
     lynx_idle_rows={}
+    hermit_entry_rows={}
     itu_stance_clips=("laido_katana_idle","laido_katana_stance_e_idle")
     itu_stance_moves={clip:[] for clip in itu_stance_clips}
     with zipfile.ZipFile(apk) as z:
@@ -520,6 +521,15 @@ def bind_intro_source():
                 if m.tag.rsplit("}",1)[-1]!="Move":continue
                 a=m.attrib;templates=a.get("Template","").split("|")
                 clip=Path(a.get("FileName","")).stem.casefold()
+                if set(templates).intersection({"StanceLeft","StanceRight","StartIdleStance","TitanStartIdleStance"}) and clip:
+                    selectors=[ET.tostring(e,encoding="unicode") for e in m if e.tag.rsplit("}",1)[-1] in {"Locks","Conditions","Events","Align"}]
+                    hermit_lock=any(e.get("Type")=="Weapon" and e.get("Not")!="1" and
+                        ("hermit" in e.get("Name","").casefold() or
+                         set(e.get("SubType","").casefold().split("|")).intersection({"hermitswords","chineseswords","hermit"}))
+                        for group in m if group.tag.rsplit("}",1)[-1]=="Locks" for e in group.iter())
+                    if hermit_lock or "hermit" in a.get("Name","").casefold() or "hermit" in clip:
+                        row={"attributes":dict(a),"selectors":selectors,"clip":clip,"path":path,"sha256":digest}
+                        hermit_entry_rows[json.dumps(row,sort_keys=True)]=row
                 if clip=="lynx_st_id" and a.get("Name")=="LynxStartStanceIdle":
                     row={"attributes":dict(a),"selectors":[ET.tostring(e,encoding="unicode") for e in m if e.tag.rsplit("}",1)[-1] in {"Locks","Conditions","Events","Align"}],"path":path,"sha256":digest}
                     lynx_idle_rows[json.dumps(row,sort_keys=True)]=row
@@ -646,6 +656,13 @@ def bind_intro_source():
     idle_poses=db["clips"].get(idle_clip,[])
     idle_roots=db["root_tracks"].get(idle_clip,[])
     battle_clips=json.loads((root/"assets/fight/clips.json").read_text(encoding="utf-8"))["clips"]
+    hermit_report=[]
+    for row in hermit_entry_rows.values():
+        clip=row["clip"]
+        hermit_report.append({**row,"cinematic_frames":len(db["clips"].get(clip,[])),
+            "root_frames":len(db["root_tracks"].get(clip,[])),
+            "battle_frames":len(battle_clips.get(clip,{}).get("frames",[]))})
+    print("RF_ENTRY_HERMIT_SOURCE",json.dumps({"candidates":hermit_report,"runtime_enabled":False},ensure_ascii=False))
     idle_battle_frames=len(battle_clips.get(idle_clip,{}).get("frames",[]))
     idle_candidate={"name":"LynxStartStanceIdle","clip":idle_clip,"first":2,"end":41,"mid":2,
                     "native_intro":True,"native_no_interp":False,"ends_stage":True} if idle_declared else None
@@ -692,7 +709,7 @@ def bind_intro_source():
                 "scope":"left authored entry; runtime raw buffer and equipment identity required; authored EndsStage marks the fixed-step endpoint transfer in the port; host seam test tracks the declared heel; native EndsStage and MirrorNode alignment are unresolved"}
     print("RF_ENTRY_ITU_SOURCE",json.dumps(itu_report,ensure_ascii=False))
     p.write_text(json.dumps(db,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
-    report={"itu_intro":itu_report,"lynx_replay":lynx_report,"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches in the battle animation table, excluding credits. Explicit native EndFrame is checked against the retained window. Entry fade removed for exact NoInterpolationFrames=1. The left 75-node Itu entry can play StartIdleStance before transferring its terminal pose. The follow-up is placed by the resolved NHeel_2 node on X and Z. The shared stage controller, legacy exit blends and native pose interpolation remain partially implemented."]}
+    report={"itu_intro":itu_report,"lynx_replay":lynx_report,"hermit_candidates":hermit_report,"sources":sources,"entries":results,"bound":sum(r["status"]=="bound" for r in results),"total":len(results),"limitations":["Existing family selection retained; definitive native registration rejection suppresses the matching entry; unknown stage conditions preserve legacy selection. Boss-specific stage selection not yet reproduced.","Native regular interval used only for exact source matches in the battle animation table, excluding credits. Explicit native EndFrame is checked against the retained window. Entry fade removed for exact NoInterpolationFrames=1. The left 75-node Itu entry can play StartIdleStance before transferring its terminal pose. The follow-up is placed by the resolved NHeel_2 node on X and Z. The shared stage controller, legacy exit blends and native pose interpolation remain partially implemented."]}
     (root/"analysis/fight_intro_source.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print("RF_ENTRY_INTRO_BINDINGS",json.dumps({"bound":report["bound"],"total":report["total"],"unresolved":[[r["family"],r["side"],r["name"],r["clip"]] for r in results if r["status"]!="bound"]},ensure_ascii=False))
     return {"bound":report["bound"],"total":report["total"],"report":"analysis/fight_intro_source.json"}
@@ -1306,6 +1323,36 @@ mod fight_entry_gate_tests{
     assert!(actual.distance(*wanted)<0.001,"Lynx handoff node {node}: {actual:?} != {wanted:?}");
    }
    assert!(previous.iter().all(|p|p.is_finite()));
+    assert!(crate::physics::lynx_intro_history_matches(&f.actors[1],&expected,&previous));
+    if start_banner{
+     for _ in 1..crate::prefight::FIGHT_TICKS{
+      assert!(intro_step_live(&mut f,&lib));
+     }
+     assert!(!intro_step_live(&mut f,&lib));
+    }
+    let pivot=crate::original_transition_xml::standard_node("NPivot").unwrap();
+    let other_heel=crate::original_transition_xml::standard_node("NHeel_1").unwrap();
+    let a=&mut f.actors[1];
+    let mut trace=Vec::new();
+    let mut prior=held;
+    for tick in 1..=12{
+     crate::core::step_idle_animation_for_test(a,&lib);
+     crate::physics::advance(a,true,&lib);
+     crate::physics::capture(a,&lib);
+     let start=crate::physics::presented(a,&lib,0.);
+     let world=crate::physics::presented(a,&lib,1.);
+     let max_start_error=start.iter().zip(&prior).map(|(p,q)|p.distance(*q)).fold(0.,f32::max);
+     if tick==1{assert!(max_start_error<0.001,"Lynx first combat sample reset: {max_start_error}");}
+     assert!(start.iter().chain(&world).all(|p|p.is_finite()),"nonfinite Lynx pose at tick {tick}");
+     let heel_delta=world[heel]-prior[heel];
+     let max_shape_delta=world.iter().zip(&prior).map(|(p,q)|(*p-*q-heel_delta).length()).fold(0.,f32::max);
+     trace.push(serde_json::json!({"tick":tick,"clip":a.clip(),"source_move":crate::physics::source_move(a),
+      "sampled_frame":crate::physics::sampled_move_frame(a),"max_start_error":max_start_error,
+      "pivot_delta":(world[pivot]-prior[pivot]).to_array(),"heel_2_delta":heel_delta.to_array(),
+      "heel_1_delta":(world[other_heel]-prior[other_heel]).to_array(),"max_shape_delta":max_shape_delta}));
+     prior=world;
+    }
+    println!("RF_LYNX_SF3_FIRST_TICKS {}",serde_json::json!({"fight_banner":start_banner,"nodes":67,"trace":trace}));
    println!("RF_LYNX_SF3_HANDOFF nodes=67 seam={:?} physical_ticks={}",delta,intro_end(c)/2);
 
    bind_boss_replay_intro(&mut f,None);
@@ -1433,6 +1480,14 @@ pub(crate) fn consume_lynx_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str
  m.blend=None;m.native_regular=None;m.native_sample_root=None;
  m.sampled_action=None;m.sampled_source=None;m.advanced_since_capture=false;
  true
+}
+#[cfg(test)]
+pub(crate) fn lynx_intro_history_matches(a:&Actor,now:&[Vec3],prev:&[Vec3])->bool{
+ let m=&a.motion;
+ m.kinematic.as_ref().is_some_and(|p|p.as_slice()==now)&&
+ m.last_world.as_ref().is_some_and(|p|p.as_slice()==now)&&
+ m.previous_world.as_ref().is_some_and(|p|p.as_slice()==prev)&&
+ m.depth_offset==now[18].z
 }
 pub(crate) fn consume_itu_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str,raw_last:usize)->bool{
  if a.weapon_id!="WPN_ITU_IPRAXHIM_MADE"||!a.weapon.armed()||
