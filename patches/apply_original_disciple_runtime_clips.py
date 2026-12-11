@@ -2062,6 +2062,70 @@ for model_path in sorted((R/"source_data/equipment").glob("*.xml")):
         "nodes":[entry_action_tree(n) for n in nodes]})
 power_fists_report["model_binding"]={"item_declarations":power_fists_items,
     "model_candidates":power_fists_models,"native_order_verified":False}
+# Compare named source LCCs against all serialized extended channels.
+# This is a geometric correspondence diagnostic, not native-order proof.
+def audit_entry_macro_channels(model_rows, keys, expected_count):
+    result=[]
+    for row in model_rows:
+        names=[n["tag"] for n in row["nodes"]]
+        index={name:i for i,name in enumerate(standard)}
+        if len(names)!=expected_count or len(set(names))!=len(names) or set(names)&set(index):continue
+        weights={}
+        unresolved=[]
+        for n in row["nodes"]:
+            a=n["attributes"]
+            try:
+                count=int(a["NodesCount"])
+                if a.get("Type")!="MacroNode" or count<=0:raise ValueError("not a direct macro")
+                w=[(index[a["ChildNode"+str(i)]],float(a["LCC"+str(i)])) for i in range(1,count+1)]
+                if not all(math.isfinite(v) for _,v in w):raise ValueError("nonfinite LCC")
+                weights[n["tag"]]=w
+            except (KeyError,ValueError,TypeError):
+                unresolved.append(n["tag"])
+        per_clip={}
+        for key in keys:
+            if key not in raw or not (R/raw[key]["source"]).is_file():continue
+            # Validate the original payload and its manifest before evaluating raw XYZ.
+            parse(key)
+            b=(R/raw[key]["source"]).read_bytes()
+            n,=struct.unpack_from("<I",b)
+            off=4;frames=[]
+            for _ in range(n):
+                marker,count=struct.unpack_from("<BI",b,off);off+=5
+                if count!=67+expected_count:break
+                frames.append(list(struct.iter_unpack("<fff",b[off:off+count*12])))
+                off+=count*12
+            if len(frames)!=n:continue
+            # Whole-clip RMS ranks, plus peak residual for the best channel.
+            # A one-unit diagnostic tolerance is shared with the Itu rig audit.
+            matches={}
+            for name,w in weights.items():
+                predicted=[tuple(sum(f[j][axis]*v for j,v in w) for axis in range(3)) for f in frames]
+                costs=[]
+                for channel in range(67,67+expected_count):
+                    residuals=[math.dist(p,f[channel]) for p,f in zip(predicted,frames)]
+                    costs.append((math.sqrt(sum(v*v for v in residuals)/n),channel,max(residuals)))
+                costs.sort()
+                best=costs[0]
+                matches[name]={"channel":best[1],"rms":best[0],"max":best[2],
+                    "second_rms":costs[1][0] if len(costs)>1 else None,
+                    "within_tolerance":[c for rms,c,peak in costs if peak<1.0]}
+            per_clip[key]=matches
+        consensus={}
+        if len(per_clip)==len(keys):
+            for name in weights:
+                sets=[set(rows[name]["within_tolerance"]) for rows in per_clip.values()]
+                common=set.intersection(*sets)
+                if len(common)==1:consensus[name]=next(iter(common))
+        # Exclude collisions even when individual matches are unique.
+        unique={name:i for name,i in consensus.items() if list(consensus.values()).count(i)==1}
+        result.append({"source":row["source"],"direct_lcc_nodes":len(weights),"unresolved_nodes":unresolved,
+            "per_clip":per_clip,"unique_geometric_candidates":unique,
+            "candidate_count":len(unique),"native_order_verified":False,
+            "xml_order_agreement":sum(unique.get(name)==67+i for i,name in enumerate(names))})
+    return result
+power_fists_report["model_binding"]["macro_channel_diagnostic"]=audit_entry_macro_channels(
+    power_fists_models,("power_fists_stance","power_fists_stance_idle"),142)
 power_fists_report["extended_history_seeded"]=power_fists_ready
 power_fists_report["scope"]="209 authored nodes retained; both 142-node weapon samples seeded in MotionState; live extended solver and model mapping pending"
 binding["shared_power_fists_import"]=power_fists_report
@@ -2669,6 +2733,25 @@ cinematic["composite_staff_idle_heel"]=composite_staff_idle[0]["heel"] if compos
 cinematic["composite_staff_open_shift_x"]=composite_staff_right[0]["shift_x"] if composite_staff_ready else None
 composite_staff_report.update({"runtime_transition_enabled":composite_staff_ready,"opening_align":composite_staff_right,
                     "idle_align":composite_staff_idle,"authored_nodes":75,"live_body_nodes":67,"extended_history_seeded":composite_staff_ready,"full_extended_handoff":False,"scope":"75 authored nodes retained; both 8-node weapon samples seeded in MotionState; live extended solver and model mapping pending"})
+# Resolve Cypher's actual source model via the selected item, not the family name.
+composite_staff_models=[]
+composite_staff_refs=set()
+for config_dir in (R/"source_data/config",R/"source_data/base_config"):
+    for list_path in sorted(config_dir.glob("list*.xml")):
+        try:catalog=ET.parse(list_path).getroot()
+        except ET.ParseError:continue
+        for item in catalog.findall("./Items/Item"):
+            if item.get("Name")=="WEAPON_CYPHER" and item.get("Type")=="Weapon" and item.get("Model"):
+                composite_staff_refs.add(Path(item.get("Model")).stem.casefold())
+for model_path in sorted((R/"source_data/equipment").glob("*.xml")):
+    if model_path.stem.casefold() not in composite_staff_refs:continue
+    nodes=ET.parse(model_path).getroot().find("Nodes")
+    if nodes is None:continue
+    composite_staff_models.append({"source":model_path.relative_to(R).as_posix(),
+        "sha256":hashlib.sha256(model_path.read_bytes()).hexdigest(),"nodes":[entry_action_tree(n) for n in nodes]})
+composite_staff_report["model_binding"]={"models":composite_staff_models,
+    "macro_channel_diagnostic":audit_entry_macro_channels(composite_staff_models,
+        ("composite_staff_stance","composite_staff_stance_idle"),8),"native_order_verified":False}
 binding["shared_composite_staff_import"]=composite_staff_report
 save("analysis/shared_composite_staff_entry_source.json",composite_staff_report)
 print("RF_SHARED_COMPOSITE_STAFF_ENTRY_SOURCE",json.dumps(composite_staff_report),flush=True)
