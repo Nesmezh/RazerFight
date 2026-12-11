@@ -106,6 +106,17 @@ def source_vs():
                 result["image_layout"]="hash-locked serialized Unity UI fields"
             return result
         rects_source = [component_rect(i) for i in range(7)]
+        # Audit 15: the VS root stretches to its dynamically assigned parent;
+        # it is not itself a Canvas and has no serialized CanvasScaler.
+        vs_root=objects[86]
+        assert hashlib.sha256(vs_root.get_raw_data()).hexdigest()=="a14fccbb0a91454db88d0b3c5c7b4473baeeb8d6456c3c2449b3f89febfbd681"
+        root_tree=tree(vs_root)
+        assert root_tree["m_GameObject"]=={"m_FileID":0,"m_PathID":10}
+        assert root_tree["m_Father"]=={"m_FileID":0,"m_PathID":0}
+        assert root_tree["m_AnchorMin"]=={"x":0.0,"y":0.0} and root_tree["m_AnchorMax"]=={"x":1.0,"y":1.0}
+        assert root_tree["m_SizeDelta"]=={"x":0.0,"y":0.0}
+        root_canvas={"source":"sharedassets0.assets","rect_id":86,"game_object":10,"anchors":[[0.,0.],[1.,1.]],"size_delta":[0.,0.],"runtime_parent_verified":False,"current_scaling":"compatibility uniform fit, not verified original CanvasScaler"}
+        print("RF_VS_ROOT_CANVAS",json.dumps(root_canvas))
         # Audit 14 resolved the actual DOTweenSettings asset and both
         # LabelAlias components. Lock their original payloads rather than
         # relying on constructor defaults or manually selected font sizes.
@@ -162,6 +173,7 @@ def source_vs():
             exact=im.get("m_Type")==3 and im.get("m_FillMethod")==0 and im.get("m_FillOrigin") in (0,1) and "m_FillAmount" in im
             fills.append({"source_bound":exact,"origin":int(im["m_FillOrigin"]) if exact else 1-i,"start":float(im["m_FillAmount"]) if exact else 0.})
         result = {"fields":list(fields),"extra_interval":extra,"round_seconds":round_seconds,"fight_seconds":fight_seconds,"rects":rects_source,"stripe_parent":stripe_parent,"stripe_fills":fills,"logo_alpha_source_bound":logo_alpha is not None,"logo_alpha_start":float(logo_alpha) if logo_alpha is not None else 0.,"animation_seconds":sum(fields[8:]),"sequence_seconds":sum(fields[8:])+extra}
+        result["root_canvas"]=root_canvas
         result["labels"]=labels
         result["tween_settings"]=tween_settings
         print("RF_VS_BOUND_SOURCE",json.dumps(result))
@@ -242,6 +254,7 @@ def recover_missing_vs_portraits():
                 row={"name":str(name),"source":path,"id":obj_id}
                 if row not in rows and len(rows)<16:rows.append(row)
     direct_images=[]
+    magic_bundle_paths=[]
     resource_manager_evidence=[]
     catalog_evidence=[]
     if missing:
@@ -291,8 +304,12 @@ def recover_missing_vs_portraits():
                 in_data=path.startswith("assets/bin/Data/")
                 # Some Unity resource bundles can be placed in StreamingAssets
                 # or other APK asset directories, not only bin/Data.
-                if not (in_data or (path.startswith("assets/") and unity_ext)):continue
-                if not (re.fullmatch(r"[a-fA-F0-9]{32,64}",basename) or unity_ext or re.fullmatch(r"level\d+",basename)):continue
+                known=(in_data or (path.startswith("assets/") and unity_ext)) and bool(re.fullmatch(r"[a-fA-F0-9]{32,64}",basename) or unity_ext or re.fullmatch(r"level\d+",basename))
+                if not known:
+                    if not path.startswith("assets/") or path.endswith("/"):continue
+                    with z.open(path) as stream:header=stream.read(16)
+                    if not header.startswith((b"UnityFS",b"UnityRaw",b"UnityWeb")):continue
+                    magic_bundle_paths.append(path)
                 try:
                     env=UnityPy.load(z.read(path))
                     # Resource paths may identify portraits even if the
@@ -411,7 +428,7 @@ def recover_missing_vs_portraits():
         "map_zone_wanted":len(used),"map_zone_mapped":len(used.intersection(mapping)),
         "map_zone_unmatched":sorted(used-set(mapping)),"manifest_reused":manifest_reused,"exact_resource_candidates":resource_candidates,
         "direct_original_png":direct_images,"resource_manager_evidence":resource_manager_evidence,
-        "catalog_evidence":catalog_evidence,
+        "catalog_evidence":catalog_evidence,"magic_discovered_bundles":magic_bundle_paths,
         "map_zone_coverage":{zone:{"wanted":sorted(keys),"missing":sorted(keys-set(mapping))}
             for zone in sorted(playable_zones)
             for keys in [{w["attrs"].get("Avatar","").lower() for st in db["fights"] if st.get("zone")==zone for w in st["warriors"]}&wanted]},
@@ -1339,7 +1356,7 @@ mod tests {
                 for i in 0..2{assert!(sample.stripe[i]>=prev.stripe[i]);}
                 assert_eq!(vs_visible(&f,true),tick<VS_TICKS);
                 assert_eq!(inscription_phase(&f,true)==InscriptionPhase::Round,tick==VS_TICKS);
-                for (w,h) in [(2730.,1536.),(2400.,1080.),(1440.,1080.)]{
+                for (w,h) in [(2730.,1536.),(1920.,1080.),(2160.,1080.),(2400.,1080.),(2520.,1080.),(1440.,1080.)]{
                     let (scale,_,_,cw,ch)=canvas_geometry(w,h);
                     let (n,_)=logo_geometry(sample,scale,cw,ch);
                     assert!((px(n.left)+px(n.width)*VS_IMAGE_PIVOT[0]-cw*0.5-VS_IMAGE_POS[0]*scale).abs()<0.1);
@@ -1349,6 +1366,17 @@ mod tests {
             }
             assert!(prev.names);
             assert!((prev.logo-1.).abs()<1e-5);
+        }
+    }
+    #[test]
+    fn vs_compatibility_canvas_aspect_matrix(){
+        // This verifies the current port's geometry, not the runtime Unity parent.
+        for (w,h) in [(1920.,1080.),(2160.,1080.),(2400.,1080.),(2520.,1080.)]{
+            let (s,x,y,cw,ch)=canvas_geometry(w,h);
+            assert!(s>0. && x>=-0.01 && y>=-0.01);
+            assert!((x*2.+cw-w).abs()<0.01 && (y*2.+ch-h).abs()<0.01);
+            assert!((cw/ch-REF_W/REF_H).abs()<1e-5);
+            assert!((cw-w).abs()<0.01 || (ch-h).abs()<0.01);
         }
     }
     #[test]
