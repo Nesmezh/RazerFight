@@ -313,6 +313,60 @@ def vs_scene_evidence(z,out):
             except Exception:t=None
             emit("VS_EXACT_REF",{"role":name,"id":o.path_id,"sha256":sha(b),"raw_hex":b.hex(),"tree":t,"rect":q["tree"] if q else None})
     assert exact==[144],f"Unresolved stable VS component: {exact}"
+    # ScreenFight owns the dynamically instantiated VS prefab. Recover its
+    # serialized scene parents and compare against all actual CanvasScalers.
+    scene_canvas=[];screen_owners=[]
+    for f in files:
+        for obj in f["objects"].values():
+            if obj.type.name!="MonoBehaviour":continue
+            b=obj.get_raw_data()
+            if len(b)<28:continue
+            endian=obj.reader.endian
+            script=resolve(f,obj,struct.unpack_from(endian+"iq",b,16))
+            cls=objname(script,"m_ClassName")
+            if cls not in {"CanvasScaler","ScreenFight"}:continue
+            g=resolve(f,obj,struct.unpack_from(endian+"iq",b,0))
+            row={"path":f["path"],"cab":str(f["cab"]),"id":obj.path_id,"class":cls,"owner":g.path_id if g else None,"owner_name":objname(g),"raw_hex":b.hex(),"sha256":sha(b)}
+            if cls=="CanvasScaler":
+                if len(b)>=60:
+                    mode,ppu,factor,rw,rh,match_mode,ratio=struct.unpack_from(endian+"iffffif",b,32)
+                    row["serialized_scaler"]={"mode":mode,"reference_ppu":ppu,"scale_factor":factor,"reference_resolution":[rw,rh],"screen_match_mode":match_mode,"match_width_or_height":ratio}
+                scene_canvas.append(row)
+                continue
+            chain=[];seen=set()
+            while g is not None:
+                owner=next((x for x in files if x["objects"].get(g.path_id) is g),None)
+                if owner is None:break
+                key=(owner["path"],str(owner["cab"]),g.path_id)
+                if key in seen:break
+                seen.add(key)
+                components=[]
+                transform=None
+                for candidate in owner["objects"].values():
+                    if candidate.type.name not in {"Transform","RectTransform","Canvas","MonoBehaviour"}:continue
+                    raw=candidate.get_raw_data()
+                    if len(raw)<12 or struct.unpack_from(candidate.reader.endian+"iq",raw,0)!=(0,g.path_id):continue
+                    kind=candidate.type.name
+                    if kind in {"Transform","RectTransform"}:transform=candidate
+                    elif kind=="MonoBehaviour" and len(raw)>=28:
+                        kind=objname(resolve(owner,candidate,struct.unpack_from(candidate.reader.endian+"iq",raw,16)),"m_ClassName") or kind
+                    components.append({"id":candidate.path_id,"type":kind})
+                chain.append({"path":owner["path"],"cab":str(owner["cab"]),"id":g.path_id,"name":objname(g),"components":components})
+                if transform is None:break
+                try:parent=resolve(owner,transform,ptr(tree(transform).get("m_Father")))
+                except Exception:break
+                if parent is None:break
+                parent_owner=next((x for x in files if x["objects"].get(parent.path_id) is parent),None)
+                if parent_owner is None:break
+                try:g=resolve(parent_owner,parent,ptr(tree(parent).get("m_GameObject")))
+                except Exception:break
+            row["parent_chain"]=chain
+            screen_owners.append(row)
+    report={"screen_fight":screen_owners,"canvas_scalers":scene_canvas,"runtime_parent_verified":False}
+    save(out,"screen_fight_canvas_candidates.json",report)
+    for row in screen_owners:emit("SCREEN_FIGHT_PARENT",row)
+    for row in scene_canvas:emit("SCENE_CANVAS_SCALER",row)
+    emit("SCREEN_FIGHT_CANVAS_RESULT",{"screen_fight":len(screen_owners),"canvas_scalers":len(scene_canvas),"runtime_parent_verified":False})
     # DOTweenSettings is a ScriptableObject, not a scene component.
     settings_count=0
     for f in files:
@@ -652,7 +706,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         return bool(re.search(r"CreateRound|CreateFight\(|StartBattle|RoundIntro|FightIntro|RoundStart|StartRound|FightStart|StartFight",sig.split("(",1)[0],re.I))
     def tween_seed(c,sig):
         return (c in {"DOTween","DOTweenSettings","DOTweenComponent","Sequence","Tween","Tweener"} and re.search(r"\.cctor\(|\.ctor\(|\bInit\(|\bApplySettings\(|\bCreateSequence\(|\bSetup\(|\bReset\(",sig))
-    seeds=[a for a in starts if any(((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint"} or tween_seed(c,sig) or round_seed(c,sig)) if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
+    seeds=[a for a in starts if any(((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint","ResolutionImage","ResolutionImageAvatar"} or (c=="CanvasScaler" and re.search(r"Handle|OnEnable|Update|SetScaleFactor|SetReferencePixelsPerUnit",sig)) or "UseHighModeOnly" in sig or tween_seed(c,sig) or round_seed(c,sig)) if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
     cs=Cs(CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN)
     def decode(a):
         i=bisect.bisect_right(starts,a)
@@ -873,7 +927,7 @@ def main():
         else:
             vs_scene_evidence(z,a.out)
             vs_label_and_tween_evidence(z,a.out)
-            vs_portrait_reference_evidence(z,a.out)
+            # Full resource inventory and targeted SQLite index now retain portrait references.
             scripts=set()
     native_evidence(a.elf,a.dump,scripts,a.out,vs_only=not a.all)
     emit("COMPLETE",{"reports":sorted(p.name for p in a.out.glob("*.json")),"runtime_verified":False})
