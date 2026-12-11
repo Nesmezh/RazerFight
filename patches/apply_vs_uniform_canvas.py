@@ -988,6 +988,7 @@ struct VsFontMetrics{
     pair_adjustments:std::collections::BTreeMap<String,f32>,
     missing_advance:f32,
     line_spacing:f32,
+    locale_scale:f32,
 }
 fn vs_font_metrics()->&'static VsFontMetrics{
     static METRICS:std::sync::OnceLock<VsFontMetrics>=std::sync::OnceLock::new();
@@ -1009,7 +1010,10 @@ fn vs_text_advance(value:&str,m:&VsFontMetrics)->f32{
 }
 fn vs_name_fits(value:&str,i:usize,size:f32)->bool{
     let m=vs_font_metrics();
-    let limit=VS_NAME_SIZE[i][0]/size;
+    // LabelAlias uses the source locale scale. The best-fit search and
+    // rendered TextFont must use the same effective size.
+    let effective_size=size*m.locale_scale;
+    let limit=VS_NAME_SIZE[i][0]/effective_size;
     let mut lines=0usize;
     for paragraph in value.split('\n'){
         lines+=1;
@@ -1024,7 +1028,7 @@ fn vs_name_fits(value:&str,i:usize,size:f32)->bool{
             }else{line=candidate;}
         }
     }
-    lines as f32*size*m.line_spacing<=VS_NAME_SIZE[i][1]+0.001
+    lines as f32*effective_size*m.line_spacing<=VS_NAME_SIZE[i][1]+0.001
 }
 fn vs_name_fit(value:&str,i:usize)->f32{
     // Largest integral size in the authored BestFit range that fits
@@ -1042,7 +1046,7 @@ fn name(c: &mut Commands, parent: Entity, index: u8) {
     c.entity(parent).add_child(e);
     let i=index as usize;let color=VS_NAME_COLOR[i];
     let shadow=VS_NAME_SHADOW_COLOR[i];let offset=VS_NAME_SHADOW_OFFSET[i];
-    c.entity(e).with_child((NameText(index), Node{width:Val::Percent(100.),..default()}, Text::new(""), TextFont { font_size: VS_NAME_FONT[i], ..default() }, crate::fonts::SourceFont::new(if index == 0 { "sharedassets0.assets:91" } else { "sharedassets0.assets:84" }, None), TextColor(Color::srgba(color[0],color[1],color[2],color[3])),TextLayout::new_with_justify(JustifyText::Center),
+    c.entity(e).with_child((NameText(index), Node{width:Val::Percent(100.),..default()}, Text::new(""), TextFont { font_size: VS_NAME_FONT[i]*vs_font_metrics().locale_scale, ..default() }, crate::fonts::SourceFont::new(if index == 0 { "sharedassets0.assets:91" } else { "sharedassets0.assets:84" }, None), TextColor(Color::srgba(color[0],color[1],color[2],color[3])),TextLayout::new_with_justify(JustifyText::Center),
         bevy::ui::TextShadow{color:Color::srgba(shadow[0],shadow[1],shadow[2],shadow[3]*color[3]),offset:Vec2::new(offset[0],-offset[1])}));
 }
 #[derive(Resource)]
@@ -1226,7 +1230,7 @@ pub(crate) fn update(
         let value = if name.0 == 0 { &left_name } else { &right_name };
         if text.0 != *value { **text = value.clone(); }
         let i=name.0 as usize;
-        let size=vs_name_fit(value,i)*scale;
+        let size=vs_name_fit(value,i)*vs_font_metrics().locale_scale*scale;
         if (font.font_size - size).abs() > 0.1 { font.font_size = size; }
         let offset=VS_NAME_SHADOW_OFFSET[i];
         let offset=Vec2::new(offset[0]*scale,-offset[1]*scale);
@@ -1249,7 +1253,9 @@ mod tests {
         assert_eq!(VS_NAME_COLOR[0],VS_NAME_COLOR[1]);
         assert_eq!(VS_NAME_SHADOW_COLOR[0],[0.,0.,0.,0.5]);
         assert_eq!(VS_NAME_SHADOW_OFFSET[0],[3.,-5.]);
+        assert!((vs_font_metrics().locale_scale-0.69).abs()<0.0001);
         assert_eq!(vs_name_fit("Иту",0),150.);
+        assert!((vs_name_fit("Иту",0)*vs_font_metrics().locale_scale-103.5).abs()<0.001);
         let long=vs_name_fit("РАЗРУШИТЕЛЬ ДЖУН",1);
         assert!((90. ..=150.).contains(&long));
         if long>90.{assert!(vs_name_fits("РАЗРУШИТЕЛЬ ДЖУН",1,long));}
@@ -5629,7 +5635,8 @@ report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_heigh
 report["vs_source"]["native_sequence"] = source
 report["vs_source"]["round_group_layout"] = {"alignment":"middle center","spacing":shared_inscription["spacing"],"dimensions":"source sprite PPU when resolved; measured digit advances with authored minimum","limitations":["Unity TextGenerator preferred metrics and numeric LayoutElement override, runtime Canvas parent and Android visual parity remain unverified."]}
 report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"intro_source":intro_source,"fight_art":fight_art,"shared_inscription":shared_inscription,"limitations":["FIGHT render visibility requires compiled and device verification."]+([] if fight_art else ["FIGHT uses the original shared panel and HD sprite preferred-size formula with common source CanvasScaler reference PPU."])+([] if fight_art else ["FIGHT runtime parent Canvas, resolution selection and exact screen scaling remain unverified."])+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
-report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
+report["vs_source"]["name_layout"]={"font":source["font_metrics"]["source"],"locale_scale_applied":True,"fit_measurement":"same locale-scaled size as renderer","limitations":["Unity TextGenerator shaping and exact best-fit order need device comparison."]}
+report.setdefault("limitations", []).append("VS native durations, endpoints and DOTween global OutQuad setting are source-bound; per-tween overrides and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
     report["limitations"].append("Stripped Image type trees: initial alpha and/or horizontal fill origin still use the explicitly reported compatibility values.")
 report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
