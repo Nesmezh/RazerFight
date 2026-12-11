@@ -590,6 +590,65 @@ for name in ("NHeel_1","NHeel_2"):
     old=[last[i][0]-last[18][0],last[i][1],last[i][2]-last[18][2]]
     new=[first[i][0]-first[18][0],first[i][1],first[i][2]-first[18][2]]
     june_report["seam"]["candidate_heel_offsets"][name]=[x-y for x,y in zip(old,new)]
+# Source-verified June right entry: its authored opening Align differs from
+# the unshifted idle Align. Do not copy the Sai/Hermit root origin.
+def june_verified(row, name, key, first, phase, priority, shift):
+    a=row["attributes"]
+    if (a.get("Name")!=name or Path(a.get("FileName","")).stem.casefold()!=key or
+        phase not in a.get("Template","").split("|") or
+        any(a.get(k)!=v for k,v in {"FirstFrame":str(first),"MidFrames":"2","Priority":str(priority),
+            "EndsStage":"1","MirrorNode":"NHeel_1"}.items()) or a.get("EndFrame","0")!="0"):
+        return False
+    groups={e.tag:e for e in map(ET.fromstring,row["selectors"])}
+    align=groups.get("Align")
+    target={"Player":"Me","Object":"Pivot"}
+    if shift:target["ShiftX"]=str(shift)
+    if align is None or align.attrib!={"Axis":"X|Z"} or [(e.tag,e.attrib) for e in align]!=[
+        ("Pivot",{"Object":"Nodes","Part":"NHeel_2"}),("Position",target)]:
+        return False
+    locks=groups.get("Locks")
+    if locks is None or len(locks)!=2 or {tuple(sorted(e.attrib.items())) for e in locks if e.tag=="Item"}!={
+        (("SubType","RuinBringer"),("Type","Weapon")),(("SubType","Skeleton"),("Type","Skeleton"))}:
+        return False
+    cond=groups.get("Conditions"); events=groups.get("Events")
+    if cond is None or events is None or len(cond)!=1 or len(events)!=1:return False
+    if phase=="StanceRight":
+        return (a.get("NoInterpolationFrames")=="1" and a.get("CameraCOMAlignStage")=="StartStance" and
+            cond[0].tag=="Player" and cond[0].attrib=={"Number":"2"} and
+            events[0].tag=="RoundStageStart" and events[0].attrib=={"Name":"StartStance"})
+    return (events[0].tag=="AnimationEnd" and not events[0].attrib and
+        cond[0].tag=="Operator" and cond[0].attrib=={"Type":"Or"} and len(cond[0])==4 and
+        {e.get("Name") for e in cond[0] if e.tag=="CurrentAnimation" and set(e.attrib)=={"Name"}}==
+        {"StanceLeft","StanceRight","Win","$Move"})
+june_right=[r for r in june_rows if june_verified(r,"RuinBringerStartStance-Right","june_start",4,"StanceRight",12,-180)]
+june_idle=[r for r in june_rows if june_verified(r,"RuinBringerStartStanceIdle","june_start_idle",2,"StartIdleStance",11,0)]
+june_ready=(june_report["cinematic_reference_verified"] and len(june_right)==len(june_idle)==1 and
+    all(june_report["clips"][key]["node_counts"]==[67] for key in june_keys))
+cinematic["june_intro_right"]={"name":"RuinBringerStartStance-Right","clip":"june_start","first":5,"end":118,"mid":2,
+    "native_intro":True,"native_no_interp":True,"ends_stage":True} if june_ready else None
+cinematic["june_start_idle"]={"name":"RuinBringerStartStanceIdle","clip":"june_start_idle","first":3,
+    "end":len(june_frames["june_start_idle"]),"mid":2,"native_intro":True,"native_no_interp":False,"ends_stage":True} if june_ready else None
+cinematic["june_open_shift_x"]=-180.0 if june_ready else None
+save("assets/data/cinematic.json",cinematic)
+june_report.update({"source_declarations_verified":len(june_right)==len(june_idle)==1,
+    "runtime_transition_enabled":june_ready,"opening_align":{"node":"NHeel_2","axis":"X|Z","shift_x":-180},
+    "idle_align":{"node":"NHeel_2","axis":"X|Z","shift_x":0},
+    "scope":"body physics; source effect actions are not dispatched by this binding"})
+# Next playable replay: preserve Kibo's exact selectors and identify native
+# buffers already available; never alias its idle window to June's.
+kibo_rows=[]
+for m in moves.iter("Move"):
+    if m.get("Name") not in {"LightKatanaStartStance-Right","LightKatanaStartStanceIdle"}:continue
+    if not any(e.get("Type")=="Weapon" and e.get("SubType")=="LightKatana" and e.get("Not")!="1"
+               for e in m.findall("./Locks//Item")):continue
+    key=Path(m.get("FileName","")).stem.casefold()
+    kibo_rows.append({"attributes":dict(m.attrib),"selectors":[ET.tostring(e,encoding="unicode")
+        for e in m if e.tag in {"Locks","Conditions","Events","Align","Actions","SetDirection"}],
+        "clip":key,"raw_frames":len(raw.get(key,{}).get("frames",[])),
+        "battle_frames":len(clips["clips"].get(key,{}).get("frames",[]))})
+binding["kibo_candidates"]=kibo_rows
+save("analysis/kibo_entry_source.json",{"source_declarations":kibo_rows,"runtime_transition_enabled":False})
+print("RF_KIBO_ENTRY_SOURCE",json.dumps(kibo_rows),flush=True)
 binding["june_import"]=june_report
 save("analysis/fight_intro_source.json",binding)
 save("analysis/june_entry_import.json",june_report)
