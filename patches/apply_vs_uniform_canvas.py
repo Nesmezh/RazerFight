@@ -2044,7 +2044,7 @@ mod fight_entry_gate_tests{
 p.write_text(cinematic,encoding="utf-8")
 # June intro uses the existing original-atlas effect player while the
 # normal battle effects are suppressed by intro_age. Do not mutate shop state.
-june_vfx_path=R/"src/vfx.rs"
+june_vfx_path=root/"src/vfx.rs"
 june_vfx=june_vfx_path.read_text(encoding="utf-8")
 june_vfx=replace_once(june_vfx,
     " draw_controller(&mut out,&server,&f.vfx.detached,None,f.physics_ticks,alpha);",
