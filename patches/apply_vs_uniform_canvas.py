@@ -709,6 +709,32 @@ def replace_once(s,a,b):
 # The cinematic clock advances by two legacy 120-unit ticks per fixed
 # 60-Hz update. Native regular playback uses MidFrames+1 physical ticks,
 # not MidFrames. Keep victory and unresolved intro timings untouched.
+# Preserve the legacy 46-clip catalogue invariant, accounting only for
+# the newly imported source idle. Do not remove the count assertion.
+legacy_test=re.compile(r"(?m)^[^\n]*\bfn original_parameters\s*\(\s*\)[^\n]*")
+legacy_match=legacy_test.search(cinematic)
+assert legacy_match is not None,"original_parameters test missing"
+start=legacy_match.start()
+# The original compact test occupies one line; also allow multiline formatting.
+fn_start=cinematic.index("{",start)
+depth_count=1
+fn_end=fn_start+1
+while depth_count and fn_end<len(cinematic):
+    ch=cinematic[fn_end]
+    if ch=="{":depth_count+=1
+    elif ch=="}":depth_count-=1
+    fn_end+=1
+assert depth_count==0,"original_parameters test boundary"
+original_test=cinematic[start:fn_end]
+updated_test,count=re.subn(r"(assert_eq!\s*\(\s*[^;\n]*?\.clips\.len\(\)\s*,\s*)46\b",
+    r'\g<1>46+usize::from(data().clips.contains_key("lynx_st_id"))',original_test)
+if count==0:
+    # The original uses a compact local alias for the data, so identify
+    # the single 46-valued collection-size expectation within this test.
+    updated_test,count=re.subn(r"(assert_eq!\s*\(\s*[^;\n]*?\.len\(\)\s*,\s*)46\b",
+        r'\g<1>46+usize::from(data().clips.contains_key("lynx_st_id"))',original_test)
+assert count==1,("original clip-count assertion",original_test)
+cinematic=cinematic[:start]+updated_test+cinematic[fn_end:]
 cinematic=replace_once(cinematic,
     "end:usize, mid:u32 }",
     "end:usize, mid:u32, #[serde(default)] native_intro:bool, #[serde(default)] native_no_interp:bool, #[serde(default)] ends_stage:bool }")
@@ -1239,6 +1265,48 @@ mod fight_entry_gate_tests{
    let (frame,_)=pose(c,0.,&base,true);
    assert_eq!(frame.points.as_slice(),&points[4][..67]);
    assert!(!round_intro(&f,0).is_some_and(|left|std::ptr::eq(left,c)));
+
+   // Require the original 41-frame follow-up and verify the actual
+   // endpoint transfer, not merely the presence of the source metadata.
+   let (follow,heel)=lynx_follow_up(c).expect("source-verified Lynx idle binding");
+   assert_eq!(follow.clip,"lynx_st_id");
+   assert_eq!(crate::original_absolute_pose::frame_count(&follow.clip),Some(41));
+   assert_eq!(heel,crate::original_transition_xml::standard_node("NHeel_2").unwrap());
+   assert_eq!(length(c),570);
+   assert_eq!(length(follow),240);
+   assert_eq!(intro_end(c),810);
+   let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+   crate::equipment::add_clips(&mut db);
+   crate::ragdoll::add_clips(&mut db);
+   crate::magic_casts::add_clips(&mut db);
+   let lib=Library{db,pages:vec![],bg:Default::default(),front:Default::default()};
+   // Use an interior root to isolate the authored X/Z seam from arena clamping.
+   f.actors[1].x=0.;
+   f.cinematic.intro_selection=Some([None,Some(c)]);
+   f.cinematic.intro_age=Some(length(c)-2);
+   let a=&f.actors[1];
+   let (_,_,last)=lynx_entry_at(a,c,&lib,length(c) as f32-2.,1.).expect("opening terminal pose");
+   let (_,_,first)=lynx_entry_at(a,c,&lib,length(c) as f32,1.).expect("idle initial pose");
+   let delta=first[heel]-last[heel];
+   assert!(delta.x.abs()<0.001&&delta.z.abs()<0.001,"Lynx seam: {delta:?}");
+   let end=intro_end(c);
+   let (_,_,expected)=lynx_entry_at(a,c,&lib,end as f32-2.,1.).unwrap();
+   let (_,_,previous)=lynx_entry_at(a,c,&lib,end as f32-4.,1.).unwrap();
+   for _ in (length(c)-2..end).step_by(2){
+    assert!(intro_step_live(&mut f,&lib));
+    assert!(!f.cinematic.lynx_handoff_done);
+   }
+   assert_eq!(f.cinematic.intro_age,Some(end));
+   let start_banner=f.start_banner;
+   assert_eq!(intro_step_live(&mut f,&lib),start_banner);
+   assert!(f.cinematic.lynx_handoff_done);
+   let held=crate::physics::presented(&f.actors[1],&lib,1.);
+   assert_eq!(expected.len(),67);
+   for (node,(actual,wanted)) in held.iter().zip(&expected).enumerate(){
+    assert!(actual.distance(*wanted)<0.001,"Lynx handoff node {node}: {actual:?} != {wanted:?}");
+   }
+   assert!(previous.iter().all(|p|p.is_finite()));
+   println!("RF_LYNX_SF3_HANDOFF nodes=67 seam={:?} physical_ticks={}",delta,intro_end(c)/2);
 
    bind_boss_replay_intro(&mut f,None);
    let ordinary=round_intro(&f,1).expect("ordinary Lynx opening");
