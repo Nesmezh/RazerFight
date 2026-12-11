@@ -673,11 +673,42 @@ def source_shared_inscription():
     sprite_preferred=[n*reference_ppu/hd["ppu"] for n in hd["size"]]
     preferred=[max(lo,override if override>=0 else base) for lo,override,base in zip(minimum,v["preferred"],sprite_preferred)]
     render_size=preferred
+    # ROUND uses the very same Image and LayoutElement. Recover its own
+    # sprite metrics independently, without borrowing FIGHT dimensions.
+    round_variants=[]
+    with zipfile.ZipFile(apk) as z:
+        for variant in variants:
+            path=variant["source"]
+            bundle=UnityPy.load(z.read(path))
+            for o in bundle.objects:
+                if o.type.name!="Sprite":continue
+                try:
+                    q=o.read_typetree()
+                    if q.get("m_Name")!="FightUI.round":continue
+                    dims=[float(q["m_Rect"][k]) for k in ("width","height")]
+                    ppu=float(q["m_PixelsToUnits"])
+                    if not all(math.isfinite(n) and n>0 for n in dims+[ppu]):continue
+                    round_variants.append({"quality":variant["quality"],"source":path,"id":o.path_id,
+                        "sha256":hashlib.sha256(o.get_raw_data()).hexdigest(),"size":dims,"ppu":ppu})
+                except Exception:continue
+    round_render_size=None
+    if round_art:
+        art_bytes=(root/"assets"/round_art["file"]).read_bytes()
+        if art_bytes[:8]==b"\\x89PNG\\r\\n\\x1a\\n":
+            packaged_size=list(struct.unpack_from(">2I",art_bytes,16))
+            exact=[row for row in round_variants if row["size"]==packaged_size]
+            # Multiple exact candidates must agree on PPU and dimensions.
+            pairs={(tuple(row["size"]),row["ppu"]) for row in exact}
+            if len(pairs)==1:
+                dims,ppu=pairs.pop()
+                round_render_size=[max(lo,override if override>=0 else n*reference_ppu/ppu)
+                    for lo,override,n in zip(minimum,v["preferred"],dims)]
     result={"source":member,"panel":13,"rect":16,"image_game_object":go,
         "image_components":payloads,"centered_single_child":True,"padding":padding,"spacing":spacing,
         "layout_group_fields_hex":group[56:].hex(),"authored_size":xy(image,"m_SizeDelta"),
         "image_color":image_color,"image_type":image_type,"preserve_aspect":preserve_aspect,"art_size":art_size,"layout_elements":layout,"preferred_size":preferred,"minimum_size":minimum,"render_size":render_size,"size_status":"native_preferred_formula_hd_common_source_ppu_parent_unverified","sprite_variants":variants,"canvas_reference_ppu":reference_ppu,"canvas_reference_ppu_sources":scaler_sources,"sprite_preferred":sprite_preferred,
-        "shade":{"active":shade_active,"color":color}}
+        "shade":{"active":shade_active,"color":color},
+        "round_sprite_variants":round_variants,"round_render_size":round_render_size}
     print("RF_FIGHT_SHARED_INSCRIPTION",json.dumps(result,ensure_ascii=False))
     return result
 shared_inscription=source_shared_inscription()
@@ -687,6 +718,29 @@ source["shared_inscription"]=shared_inscription
 source["round_art"]=round_art
 round_number=round_art.get("number") if round_art else None
 round_shade=round_art.get("shade") if round_art else None
+def source_round_digit_metrics():
+    # Match the actual bound source font; do not silently substitute the
+    # VS name font when the ROUND Text binding is unresolved.
+    if not round_number:return None
+    from PIL import ImageFont
+    catalog=json.loads((root/"assets/data/original_font_bindings.json").read_text(encoding="utf-8"))
+    binding=catalog["bindings"].get(round_number["binding"])
+    if not binding:return None
+    scale=1.
+    file=binding.get("file")
+    if binding.get("script")=="LabelAlias":
+        locale=catalog["locales"][catalog["language"]]
+        file=locale["content"];scale=float(locale["scale"])
+    if not file or not (root/"assets"/file).is_file():return None
+    font=ImageFont.truetype(str(root/"assets"/file),size=256)
+    advances=[font.getlength(str(d))/256. for d in range(10)]
+    pairs=[[font.getlength(str(a)+str(b))/256.-advances[a]-advances[b] for b in range(10)] for a in range(10)]
+    result={"file":file,"font_sha256":hashlib.sha256((root/"assets"/file).read_bytes()).hexdigest(),
+        "binding":round_number["binding"],"scale":scale,"advances":advances,"pairs":pairs}
+    print("RF_ROUND_DIGIT_METRICS",json.dumps(result))
+    return result
+round_digits=source_round_digit_metrics()
+source["round_digit_metrics"]=round_digits
 def rust_float(v): return repr(float(v)) + "f32"
 def rust_pair(v): return "["+", ".join(rust_float(x) for x in v)+"]"
 fields=source["fields"]
@@ -705,6 +759,10 @@ constants = "\n".join([
     "const ROUND_ART: Option<(&str,[f32;4])> = "+("Some(("+json.dumps(round_art["file"])+","+rust_pair(round_art["rect"])+"))" if round_art else "None")+";",
     "const ROUND_NUMBER: Option<(&str,[f32;4],f32,[f32;4],u8)> = "+("Some(("+json.dumps(round_number["binding"])+","+rust_pair(round_number["rect"])+","+rust_float(round_number["font_size"])+","+rust_pair(round_number["color"])+","+str(round_number["alignment"])+"))" if round_number and isinstance(round_number["alignment"],int) and 0<=round_number["alignment"]<=8 else "None")+";",
     "const ROUND_GROUP_SPACING: f32 = "+rust_float(shared_inscription["spacing"])+";",
+    "const ROUND_RENDER_SIZE: Option<[f32;2]> = "+("Some("+rust_pair(shared_inscription["round_render_size"])+")" if shared_inscription["round_render_size"] else "None")+";",
+    "const ROUND_DIGIT_ADVANCES: Option<[f32;10]> = "+("Some("+rust_pair(round_digits["advances"])+")" if round_digits else "None")+";",
+    "const ROUND_DIGIT_PAIRS: [[f32;10];10] = "+("["+", ".join(rust_pair(row) for row in round_digits["pairs"])+"]" if round_digits else "[[0.;10];10]")+";",
+    "const ROUND_DIGIT_SCALE: f32 = "+rust_float(round_digits["scale"] if round_digits else 1.)+";",
     "const ROUND_SHADE: Option<[f32;4]> = "+("Some("+rust_pair(round_shade["color"])+")" if round_shade else "None")+";",
     "const VS_MOVE: f32 = "+rust_float(fields[8])+";",
     "const VS_AFTER_MOVE: f32 = "+rust_float(fields[9])+";",
@@ -839,6 +897,27 @@ fn fight_shared_rect(ww:f32,wh:f32,scale:f32)->Node{
 /// The retained ROUND rectangles are local to the prefab, not to the
 /// 2730x1536 screen. Recenter the pair using its authored child dimensions
 /// and the original HorizontalLayoutGroup middle-center alignment.
+fn round_art_rect(mut art:[f32;4])->[f32;4]{
+    if let Some(size)=ROUND_RENDER_SIZE{art[2]=size[0];art[3]=size[1];}
+    art
+}
+fn round_number_rect(mut r:[f32;4],value:&str,size:f32)->[f32;4]{
+    if let Some(advances)=ROUND_DIGIT_ADVANCES{
+        let mut width=0.;
+        let mut prev:Option<usize>=None;
+        for c in value.bytes(){
+            if !c.is_ascii_digit(){return r;}
+            let d=(c-b'0') as usize;
+            width+=advances[d];
+            if let Some(p)=prev{width+=ROUND_DIGIT_PAIRS[p][d];}
+            prev=Some(d);
+        }
+        // Preserve the serialized child width as the minimum until its
+        // Text LayoutElement override semantics are fully verified.
+        r[2]=r[2].max(width*size*ROUND_DIGIT_SCALE);
+    }
+    r
+}
 fn round_group_rects(art:[f32;4],number:Option<[f32;4]>,ww:f32,wh:f32,scale:f32)->(Node,Option<Node>){
     let aw=art[2]*scale;let ah=art[3]*scale;
     let nw=number.map_or(0.,|r|r[2]*scale);
@@ -1045,21 +1124,22 @@ pub(crate) fn update(
             *visibility=Visibility::Hidden;
         }
     }
+    let round_value=(s.wins+s.losses+1).to_string();
+    let number_rect=ROUND_NUMBER.map(|(_,r,size,_,_)|round_number_rect(r,&round_value,size));
     for (mut text,mut font,mut node,mut visibility) in &mut numbers{
         *visibility=if round{Visibility::Inherited}else{Visibility::Hidden};
         if let Some((_,r,size,_,_))=ROUND_NUMBER{
-            let value=(s.wins+s.losses+1).to_string();
-            if text.0!=value{**text=value;}
-            font.font_size=size*scale;
+            if text.0!=round_value{**text=round_value.clone();}
+            font.font_size=size*scale*ROUND_DIGIT_SCALE;
             *node=if let Some((_,art))=ROUND_ART{
-                round_group_rects(art,Some(r),ww,wh,scale).1.expect("round numeral")
-            }else{inscription_rect(r,ww,wh)};
+                round_group_rects(round_art_rect(art),number_rect,ww,wh,scale).1.expect("round numeral")
+            }else{inscription_rect(number_rect.unwrap_or(r),ww,wh)};
         }
     }
     for (mut visibility, mut node, mut img) in &mut banner {
         if let Some((_,r))=ROUND_ART.filter(|_|round){
             *visibility=Visibility::Inherited;
-            *node=round_group_rects(r,ROUND_NUMBER.map(|(_,r,_,_,_)|r),ww,wh,scale).0;
+            *node=round_group_rects(round_art_rect(r),number_rect,ww,wh,scale).0;
             if let Some(handle)=preloaded.round.as_ref(){if &img.image!=handle{img.image=handle.clone();}}
             img.color=Color::WHITE;continue;
         }
@@ -1283,6 +1363,19 @@ mod tests {
             }else{
                 assert!((px(part.left)-px(full.left)).abs()<0.001);
                 assert_eq!(shift,0.);
+            }
+        }
+    }
+    #[test]
+    fn round_number_width_retains_source_minimum_and_expands(){
+        if let Some((_,r,size,_,_))=ROUND_NUMBER{
+            for value in ["1","2","5","10","99"]{
+                let got=round_number_rect(r,value,size);
+                assert!(got[2]>=r[2] && got[2].is_finite());
+                assert_eq!(got[3],r[3]);
+            }
+            if ROUND_DIGIT_ADVANCES.is_some(){
+                assert!(round_number_rect(r,"9999",size)[2]>=round_number_rect(r,"9",size)[2]);
             }
         }
     }
@@ -5451,7 +5544,7 @@ report.setdefault("changes", []).append("VS stripe rectangles and parent scale c
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
-report["vs_source"]["round_group_layout"] = {"alignment":"middle center","spacing":shared_inscription["spacing"],"dimensions":"authored prefab child rectangles","limitations":["Dynamic preferred text and sprite dimensions, runtime Canvas parent and Android visual parity remain unverified."]}
+report["vs_source"]["round_group_layout"] = {"alignment":"middle center","spacing":shared_inscription["spacing"],"dimensions":"source sprite PPU when resolved; measured digit advances with authored minimum","limitations":["Unity TextGenerator preferred metrics and numeric LayoutElement override, runtime Canvas parent and Android visual parity remain unverified."]}
 report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"intro_source":intro_source,"fight_art":fight_art,"shared_inscription":shared_inscription,"limitations":["FIGHT render visibility requires compiled and device verification."]+([] if fight_art else ["FIGHT uses the original shared panel and HD sprite preferred-size formula with common source CanvasScaler reference PPU."])+([] if fight_art else ["FIGHT runtime parent Canvas, resolution selection and exact screen scaling remain unverified."])+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
 report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
