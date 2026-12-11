@@ -929,7 +929,7 @@ for cue in june_actions:
     if not all(standard.count(name)==1 for name in names) or not all(map(math.isfinite,weights)) or not math.isclose(sum(weights),1.,abs_tol=1e-6,rel_tol=0.):
         june_macro_report[part]={"status":"unresolved_child_or_weights"}
         continue
-    binding=[[standard.index(name),weight] for name,weight in zip(names,weights)]
+    macro_binding=[[standard.index(name),weight] for name,weight in zip(names,weights)]
     june_macro_report[part]={"status":"verified_macro_binding","children":names,"weights":weights,
         "source_sha256":hashlib.sha256(model_path.read_bytes()).hexdigest()}
     if "mgc_glow" not in june_atlas:continue
@@ -937,7 +937,7 @@ for cue in june_actions:
     # birth age rather than relocating the cue to FirstFrame. This is a
     # port-side timing choice pending native stage dispatcher verification.
     june_glow.append({"ordinal":cue["ordinal"],"raw_frame":frame,"root":0,"tip":0,
-        "macro_weights":binding,"sequence":a["Sequence"],"scale":[0.55,0.55],
+        "macro_weights":macro_binding,"sequence":a["Sequence"],"scale":[0.55,0.55],
         "rate":3.,"angle":0.,"looped":True,"background":True})
 cinematic["june_entry_effects"]=(june_effects+june_glow) if june_effects_ready else []
 june_report["right_entry_actions"]["macro_bindings"]=june_macro_report
