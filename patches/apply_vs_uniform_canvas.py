@@ -222,9 +222,21 @@ def recover_missing_vs_portraits():
                 if row not in rows and len(rows)<16:rows.append(row)
     direct_images=[]
     resource_manager_evidence=[]
+    catalog_evidence=[]
     if missing:
         with zipfile.ZipFile(apk) as z:
             for index,path in enumerate(z.namelist()):
+                # Separate resource-catalog evidence from direct image imports.
+                # A manifest hit is not a portrait until its target is resolved.
+                base=path.rsplit("/",1)[-1].lower()
+                if re.search(r"catalog|manifest|resource|assetbundle|addressable",base) and base.endswith((".json",".xml",".txt",".bytes",".bin")):
+                    info=z.getinfo(path)
+                    if info.file_size<=16*1024*1024:
+                        raw=z.read(path)
+                        for m in re.finditer(rb"(?i)(?:mod[./\\])?users[./\\]([a-z0-9_]+)",raw):
+                            key=m[1].decode("ascii").lower()
+                            if key in missing and len(catalog_evidence)<256:
+                                catalog_evidence.append({"avatar":key,"source":path,"offset":m.start(),"key":m[0].decode("ascii"),"sha256":hashlib.sha256(raw).hexdigest()})
                 note_variant(path,path)
                 # Some Unity projects keep unbundled Users textures in the
                 # APK. Only an exact namespaced PNG path is eligible.
@@ -362,6 +374,10 @@ def recover_missing_vs_portraits():
         "map_zone_wanted":len(used),"map_zone_mapped":len(used.intersection(mapping)),
         "map_zone_unmatched":sorted(used-set(mapping)),"exact_resource_candidates":resource_candidates,
         "direct_original_png":direct_images,"resource_manager_evidence":resource_manager_evidence,
+        "catalog_evidence":catalog_evidence,
+        "map_zone_coverage":{zone:{"wanted":sorted(keys),"missing":sorted(keys-set(mapping))}
+            for zone in sorted(playable_zones)
+            for keys in [{w["attrs"].get("Avatar","").lower() for st in db["fights"] if st.get("zone")==zone for w in st["warriors"]}&wanted]},
         "unresolved_variant_evidence":{k:v for k,v in sorted(variant_evidence.items()) if k not in mapping},
         "limitations":["Map zone coverage is not a guarantee of actual mode reachability.","Exact Users resource keys outrank bare names; largest candidate within the same evidence class is not yet proven to match original resolution-selection metadata."]}
     print("RF_VS_PORTRAIT_RECOVERY",json.dumps(report,ensure_ascii=False),flush=True)
@@ -734,6 +750,14 @@ fn vs_sample(seconds:f32)->VsSample {
         stripe:[VS_FILL_START[0]+vs_ease((seconds-stripe_start)/half)*(VS_FILL_END-VS_FILL_START[0]),VS_FILL_START[1]+vs_ease((seconds-stripe_start-half)/half)*(VS_FILL_END-VS_FILL_START[1])],
         names:seconds+0.00001>=name_start}
 }
+// Presentation can sample the original curve between 60 Hz simulation
+// ticks. Visibility and the ROUND transition still use integer ticks.
+// Keep the first VS tick at its authored initial state.
+fn vs_render_seconds(left:u32,fraction:f32)->f32{
+    let ticks=VS_TICKS.saturating_sub(left);
+    let extra=if ticks==0||left==0{0.}else{fraction.clamp(0.,1.)};
+    (ticks as f32+extra).min(VS_TICKS as f32)/60.
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InscriptionPhase { Hidden, Round, Fight }
 fn vs_visible(f:&Fight,active:bool)->bool{
@@ -926,6 +950,7 @@ pub(crate) fn update(
     f: Res<Fight>, s: Res<Session>, content: Res<Content>, preloaded: Res<VsPreloaded>,
     windows: Query<&Window, With<PrimaryWindow>>,
     images: Res<Assets<Image>>,
+    fixed_time: Res<Time<Fixed>>,
     mut roots: Query<&mut Visibility, (With<VsRoot>, Without<FightBanner>)>,
     mut canvases: Query<&mut Node, (With<VsCanvas>, Without<FightBanner>)>,
     mut stripe_nodes: Query<(&StripePart, &mut Node, &mut ImageNode), (Without<VsCanvas>, Without<Part>, Without<FightBanner>)>,
@@ -938,7 +963,7 @@ pub(crate) fn update(
     let (ww, wh) = windows.single().ok().map_or((640.0, 360.0), |w| (w.width(), w.height()));
     let (scale, left, top, cw, ch) = canvas_geometry(ww, wh);
     for mut node in &mut canvases { *node = px_rect(left, top, cw, ch); }
-    let seconds=VS_TICKS.saturating_sub(f.vs_left) as f32/60.;
+    let seconds=vs_render_seconds(f.vs_left,fixed_time.overstep_fraction());
     let sample=vs_sample(seconds);
     for (stripe, mut node, mut img) in &mut stripe_nodes {
         let i=stripe.0 as usize;
@@ -1137,7 +1162,8 @@ mod tests {
             for frame in 0..=frames{
                 let tick=(frame*60/fps).min(VS_TICKS);
                 f.vs_left=VS_TICKS-tick;
-                let sample=vs_sample(tick as f32/60.);
+                let fraction=(frame*60%fps) as f32/fps as f32;
+                let sample=vs_sample(vs_render_seconds(f.vs_left,fraction));
                 assert!(sample.logo>=prev.logo && sample.avatar>=prev.avatar);
                 for i in 0..2{assert!(sample.stripe[i]>=prev.stripe[i]);}
                 assert_eq!(vs_visible(&f,true),tick<VS_TICKS);
@@ -1153,6 +1179,37 @@ mod tests {
             assert!(prev.names);
             assert!((prev.logo-1.).abs()<1e-5);
         }
+    }
+    #[test]
+    fn vs_subtick_render_is_smooth_without_advancing_phase(){
+        assert_eq!(vs_render_seconds(VS_TICKS,0.5),0.);
+        assert_eq!(vs_render_seconds(0,0.5),VS_TICKS as f32/60.);
+        let left=VS_TICKS-12;
+        let a=vs_sample(vs_render_seconds(left,0.));
+        let b=vs_sample(vs_render_seconds(left,0.5));
+        let c=vs_sample(vs_render_seconds(left-1,0.));
+        assert!(a.avatar<b.avatar && b.avatar<c.avatar);
+        let logo_tick=((VS_MOVE+VS_AFTER_MOVE)*60.).round() as u32+2;
+        let left=VS_TICKS-logo_tick;
+        let a=vs_sample(vs_render_seconds(left,0.));
+        let b=vs_sample(vs_render_seconds(left,0.5));
+        let c=vs_sample(vs_render_seconds(left-1,0.));
+        assert!(a.logo<b.logo && b.logo<c.logo);
+        let stripe_tick=((VS_MOVE+VS_AFTER_MOVE+VS_SCALE_TIME+VS_AFTER_SCALE)*60.).round() as u32+2;
+        let left=VS_TICKS-stripe_tick;
+        let a=vs_sample(vs_render_seconds(left,0.));
+        let b=vs_sample(vs_render_seconds(left,0.5));
+        let c=vs_sample(vs_render_seconds(left-1,0.));
+        assert!(a.stripe[0]<b.stripe[0] && b.stripe[0]<c.stripe[0]);
+        let mut f=Fight::default();
+        f.ready=true;f.ended=false;f.start_banner=true;
+        f.cinematic.intro_age=Some(0);f.cinematic.round_done=false;f.cinematic.fight_banner_age=None;
+        f.vs_left=1;
+        assert!(vs_visible(&f,true));
+        assert_eq!(inscription_phase(&f,true),InscriptionPhase::Hidden);
+        f.vs_left=0;
+        assert!(!vs_visible(&f,true));
+        assert_eq!(inscription_phase(&f,true),InscriptionPhase::Round);
     }
     #[test]
     fn stripe_crop_preserves_source_edge(){
