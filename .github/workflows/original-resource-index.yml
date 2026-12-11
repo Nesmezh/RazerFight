@@ -1,0 +1,36 @@
+name: Index verified original APK inventory (no APK build)
+on:
+  push:
+    branches: [preview39-original-map]
+    paths:
+      - '.github/workflows/original-resource-index.yml'
+      - 'patches/index_original_apk_inventory.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  index:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch verified audit artifact instead of rescanning APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 48836388965 --repo "$GITHUB_REPOSITORY" --name original-apk-complete-bundle-inventory --dir "$RUNNER_TEMP/rf-inventory"
+      - name: Build and verify SQLite index
+        run: |
+          set -euo pipefail
+          python -m py_compile patches/index_original_apk_inventory.py
+          python -u patches/index_original_apk_inventory.py --source "$RUNNER_TEMP/rf-inventory" --out "$RUNNER_TEMP/rf-index"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: original-resource-search-index
+          path: ${{ runner.temp }}/rf-index/
+          retention-days: 90
