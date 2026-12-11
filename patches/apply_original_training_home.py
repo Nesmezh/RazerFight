@@ -152,7 +152,13 @@ pub(crate) fn home_spawn_x()->f32{
 def rendering(s):
     # Reuse the exact live actor surface, including depth and flexible gear.
     if "fn actor_surface(" not in s or "fn update_surface(" not in s:raise RuntimeError("Live actor mesh pipeline missing")
-    return s+r'''
+    # Home is installed after the entry geometry patch but before the Itu
+    # overlay. Pass None for the optional entry geometry when present; the
+    # downstream Itu overlay appends its own argument to all existing calls.
+    sig=re.search(r"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?fn actor_surface\(([^\n)]*)\)",s)
+    if sig is None:raise RuntimeError("Live actor surface signature missing")
+    extra=",None" if "entry_weapon:Option" in sig.group(1) else ""
+    home=r'''
 pub(crate) fn render_home_actor(meshes:&mut Assets<Mesh>,h:&Mesh2d,t:&mut Transform,
  a:&crate::core::Actor,lib:&Library)->f32{
  let (frame,x)=crate::physics::render_pose(a,lib,1.);
@@ -164,6 +170,8 @@ pub(crate) fn render_home_actor(meshes:&mut Assets<Mesh>,h:&Mesh2d,t:&mut Transf
  x
 }
 '''
+    home=rep(home,"actor_surface(a,&pose,&frame,x,1.,false)","actor_surface(a,&pose,&frame,x,1.,false"+extra+")")
+    return s+home
 
 PATCH={"src/core.rs":core,"src/input.rs":input_patch,"src/ui.rs":ui,
        "src/menu_preview.rs":preview,"src/original_dojo.rs":dojo,"src/rendering.rs":rendering}
@@ -195,6 +203,13 @@ def preflight():
     assert "layout.pick_for(t.position()/scale,scale.x/scale.y)" in patched
     assert patched.index("if home&&!matches!(id")<patched.index("c.touch_targets.insert(t.id(),id);")
     assert "home_control" in ui(endless_ui(data["src/ui.rs"]["content"]))
+    # Exercise both source variants independently of the live game compile.
+    render_base=data["src/rendering.rs"]["content"]
+    assert "actor_surface(a,&pose,&frame,x,1.,false)" in rendering(render_base)
+    surface_sig=re.search(r"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?fn actor_surface\(([^\n)]*)\)",render_base)
+    assert surface_sig is not None
+    extended=render_base[:surface_sig.end(1)]+",entry_weapon:Option<&'static equipment::Geometry>"+render_base[surface_sig.end(1):]
+    assert "actor_surface(a,&pose,&frame,x,1.,false,None)" in rendering(extended)
     print("Home core/input/HUD anchor preflight passed against post-VS source; not a full Rust compile")
 
 if __name__=="__main__":
