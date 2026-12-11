@@ -960,7 +960,7 @@ def june_original_macro(part):
         for member in sorted(members & names):
             try:
                 blob=z.read(member);inspected.append(member)
-                containers=unpack(blob) if blob.startswith(b"UnityFS\\0") else [(b"",blob)]
+                containers=unpack(blob) if blob.startswith(b"UnityFS\0") else [(b"",blob)]
                 for cab,data in containers:
                     if len(data)<48 or struct.unpack_from(">I",data,8)[0]!=22:continue
                     for pid,kind,payload in objects(data):
