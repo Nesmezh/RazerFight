@@ -1211,7 +1211,7 @@ pub(crate) fn june_entry_effect_draws(f:&Fight,lib:&Library,alpha:f32)->Vec<(&'s
   if clock<born{continue}
   let (at,rotation)=if !cue.macro_weights.is_empty(){
    let point=cue.macro_weights.iter().try_fold(Vec3::ZERO,|sum,(index,weight)|
-      world.get(*index).map(|p|sum+*p**weight));
+      world.get(*index).map(|p|sum+*p * *weight));
    let Some(point)=point else{continue};
    (point.truncate(),cue.angle.to_radians())
   }else{
@@ -1812,6 +1812,60 @@ mod fight_entry_gate_tests{
     prior=world;
    }
    println!("RF_HERMIT_CAMPAIGN_FIRST_TICKS {}",serde_json::json!({"index":index,"weapon":a.weapon_id,"nodes":67,"trace":trace}));
+ }
+ #[test]fn shared_claws_replay_handoff_preserves_live_history(){
+   use crate::{campaign::Session,content::Content,input::Controls,profile::Profile};
+   let source=data().claws_intro_right.as_ref().expect("verified Claws right declaration");
+   let (follow,heel)=claws_follow_up(source).expect("verified Claws idle declaration");
+   assert_eq!((source.first,source.end,source.mid,follow.first,follow.end,follow.mid),(5,47,2,4,48,2));
+   let content=Content::load();
+   let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
+   crate::equipment::add_clips(&mut db);crate::ragdoll::add_clips(&mut db);crate::magic_casts::add_clips(&mut db);
+   let lib=Library{db,pages:vec![],bg:Default::default(),front:Default::default()};
+   for (alias,weapon) in [
+    ("BOSS_NIGHTMARE_OF_THE_FOREST","WEAPON_BP_S1_GUARDIAN"),
+    ("BOSS_JAGUAR_RF2","WEAPON_JAGUAR_CLAWS"),
+    ("BOSS_TZIMITZIL","WEAPON_TZIMITZIL_CLAWS"),
+    ("BOSS_LYNX","WEAPON_LYNX_CLAWS"),
+    ("BLACKNESS","WEAPON_REAL_CLAWS"),
+    ("RAIDBOSS_Tenebris","WEAPON_LYNX_CLAWS"),
+   ]{
+    let mut matched=None;
+    for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
+     let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
+     crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
+     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+    }
+    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Claws loadout {alias} {weapon}"));
+    assert!(matches!(crate::equipment::family(&f.actors[1]),"Claws"|"SteelClaws"|"ShockerClaws"));
+    assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
+    f.cinematic.round_done=true;
+    assert!(intro_step_live(&mut f,&lib));
+    let end=intro_end(source);
+    let (_,_,last)=claws_entry_at(&f.actors[1],source,&lib,length(source) as f32-2.,1.).unwrap();
+    let (_,_,first)=claws_entry_at(&f.actors[1],source,&lib,length(source) as f32,1.).unwrap();
+    let seam=first[heel]-last[heel];
+    assert!(seam.x.abs()<0.001&&seam.z.abs()<0.001,"{alias} X/Z seam: {seam:?}");
+    let (_,_,now)=claws_entry_at(&f.actors[1],source,&lib,end as f32-2.,1.).unwrap();
+    let (_,_,prev)=claws_entry_at(&f.actors[1],source,&lib,end as f32-4.,1.).unwrap();
+    while f.cinematic.intro_age.is_some_and(|age|age<end){assert!(intro_step_live(&mut f,&lib));}
+    let _=intro_step_live(&mut f,&lib);
+    assert!(f.cinematic.claws_handoff_done,"{alias} no handoff");
+    assert!(crate::physics::lynx_intro_history_matches(&f.actors[1],&now,&prev),"{alias} history mismatch");
+    for _ in 0..2000{if !intro_step_live(&mut f,&lib){break}}
+    assert!(f.cinematic.intro_age.is_none());
+    let a=&mut f.actors[1];
+    let mut prior=crate::physics::presented(a,&lib,1.);
+    for tick in 1..=12{
+     crate::core::step_idle_animation_for_test(a,&lib);crate::physics::advance(a,true,&lib);crate::physics::capture(a,&lib);
+     let start=crate::physics::presented(a,&lib,0.);let world=crate::physics::presented(a,&lib,1.);
+     let err=start.iter().zip(&prior).map(|(p,q)|p.distance(*q)).fold(0.,f32::max);
+     if tick==1{assert!(err<0.001,"{alias} first combat sample reset: {err}");}
+     assert!(start.iter().chain(&world).all(|p|p.is_finite()));
+     prior=world;
+    }
+    println!("RF_SHARED_CLAWS_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
+   }
  }
  #[test]fn june_replay_handoff_and_first_combat_ticks(){
    use crate::{campaign::Session,content::Content,input::Controls,profile::Profile};
