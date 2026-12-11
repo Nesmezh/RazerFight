@@ -767,7 +767,7 @@ cinematic=replace_once(cinematic,
     "end:usize, mid:u32, #[serde(default)] native_intro:bool, #[serde(default)] native_no_interp:bool, #[serde(default)] ends_stage:bool }")
 cinematic=replace_once(cinematic,
     "struct Data {",
-    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[cfg(test)] #[serde(default)] hermit_weapon_ids:Vec<String>, #[serde(default)] claws_intro_right:Option<ClipRef>, #[serde(default)] claws_start_idle:Option<ClipRef>, #[serde(default)] shadow_sf3_intro_right:Option<ClipRef>, #[serde(default)] shadow_sf3_start_idle:Option<ClipRef>, #[serde(default)] nonna_intro_right:Option<ClipRef>, #[serde(default)] nonna_start_idle:Option<ClipRef>, #[serde(default)] kibo_intro_right:Option<ClipRef>, #[serde(default)] kibo_start_idle:Option<ClipRef>, #[serde(default)] june_entry_effects:Vec<JuneEntryEffect>, #[serde(default)] june_intro_right:Option<ClipRef>, #[serde(default)] june_start_idle:Option<ClipRef>, #[serde(default)] june_open_shift_x:Option<f32>, #[serde(default)] hermit_intro_right:Option<ClipRef>, #[serde(default)] hermit_start_idle:Option<ClipRef>, #[serde(default)] lynx_replay_right:Option<ClipRef>, #[serde(default)] lynx_start_idle:Option<ClipRef>, #[serde(default)] lynx_idle_align_node:Option<String>, #[serde(default)] itu_start_idle:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
+    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[cfg(test)] #[serde(default)] hermit_weapon_ids:Vec<String>, #[serde(default)] claws_intro_right:Option<ClipRef>, #[serde(default)] claws_start_idle:Option<ClipRef>, #[serde(default)] shadow_sf3_intro_right:Option<ClipRef>, #[serde(default)] shadow_sf3_start_idle:Option<ClipRef>, #[serde(default)] nonna_intro_right:Option<ClipRef>, #[serde(default)] nonna_start_idle:Option<ClipRef>, #[serde(default)] kibo_intro_right:Option<ClipRef>, #[serde(default)] kibo_start_idle:Option<ClipRef>, #[serde(default)] june_entry_effects:Vec<JuneEntryEffect>, #[serde(default)] june_entry_persistent:bool, #[serde(default)] june_intro_right:Option<ClipRef>, #[serde(default)] june_start_idle:Option<ClipRef>, #[serde(default)] june_open_shift_x:Option<f32>, #[serde(default)] hermit_intro_right:Option<ClipRef>, #[serde(default)] hermit_start_idle:Option<ClipRef>, #[serde(default)] lynx_replay_right:Option<ClipRef>, #[serde(default)] lynx_start_idle:Option<ClipRef>, #[serde(default)] lynx_idle_align_node:Option<String>, #[serde(default)] itu_start_idle:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
 cinematic=replace_once(cinematic,
     "fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*c.mid*2).max(1)}",
     """fn stride(c:&ClipRef)->u32{if c.native_intro{(c.mid+1)*2}else{c.mid*2}}
@@ -1171,7 +1171,7 @@ fn finish_shadow_sf3_entry(f:&mut Fight,lib:&Library,age:u32){
 #[derive(Deserialize)]
 pub(crate) struct JuneEntryEffect{
  pub(crate) ordinal:usize,pub(crate) raw_frame:usize,
- root:usize,tip:usize,pub(crate) sequence:String,pub(crate) scale:[f32;2],
+ root:usize,tip:usize,#[serde(default)] macro_weights:Vec<(usize,f32)>,pub(crate) sequence:String,pub(crate) scale:[f32;2],
  pub(crate) rate:f32,pub(crate) angle:f32,pub(crate) looped:bool,pub(crate) background:bool,
 }
 /// Sample the same physical pose and stage clock that the body renderer
@@ -1179,22 +1179,47 @@ pub(crate) struct JuneEntryEffect{
 pub(crate) fn june_entry_effect_draws(f:&Fight,lib:&Library,alpha:f32)->Vec<(&'static JuneEntryEffect,Vec2,f32,f32)>{
  let Some(c)=selected_intro(f,1) else{return Vec::new()};
  if june_follow_up(c).is_none()||f.actors[1].weapon_id!="WEAPON_JUNE"||!f.cinematic.june_replay{return Vec::new()}
- let Some(age)=f.cinematic.intro_age.filter(|_|!round_visible(f)&&f.cinematic.fight_banner_age.is_none()) else{return Vec::new()};
- let Some((_,_,world))=june_entry_sample(f,1,lib,alpha) else{return Vec::new()};
+ if !f.actors[1].weapon.armed()||round_visible(f)||f.cinematic.intro_selection.is_none(){return Vec::new()}
+ let fraction=alpha.clamp(0.,1.)*2.;
+ // Until the physical handoff, use exactly the rendered entry pose.
+ // Afterwards use the live owner pose and keep the same clock origin.
+ let (world,clock)=if !f.cinematic.june_handoff_done{
+  let Some(age)=f.cinematic.intro_age else{return Vec::new()};
+  let Some((_,_,world))=june_entry_sample(f,1,lib,alpha) else{return Vec::new()};
+  (world,age.saturating_sub(2) as f32+fraction)
+ }else{
+  if !data().june_entry_persistent{return Vec::new()}
+  let a=&f.actors[1];
+  let world=crate::physics::presented(a,lib,alpha).to_vec();
+  let end=(0..2).filter_map(|i|selected_intro(f,i).map(intro_end)).max().unwrap_or(0);
+  let clock=if let Some(age)=f.cinematic.fight_banner_age{
+   end as f32+age as f32*2.+fraction
+  }else if let Some(age)=f.cinematic.intro_age{
+   age.saturating_sub(2) as f32+fraction
+  }else{
+   end as f32+if f.start_banner{0.}else{crate::prefight::FIGHT_TICKS as f32*2.}
+      +f.physics_ticks.saturating_sub(2) as f32+fraction
+  };
+  (world,clock)
+ };
  static BASIS:OnceLock<Option<[f32;3]>>=OnceLock::new();
  let Some([bx,by,factor])=*BASIS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_attachment_basis.json")).expect("original attachment basis")) else{return Vec::new()};
  if ![bx,by,factor].iter().all(|v|v.is_finite()){return Vec::new()}
- let clock=age.saturating_sub(2) as f32+alpha.clamp(0.,1.)*2.;
  let mut out=Vec::new();
  for cue in &data().june_entry_effects{
-  let Some(offset)=cue.raw_frame.checked_sub(c.first-1) else{continue};
-  let born=offset as f32*stride(c) as f32;
+  let born=(cue.raw_frame as f32-(c.first-1) as f32)*stride(c) as f32;
   if clock<born{continue}
-  let (Some(root),Some(tip))=(world.get(cue.root),world.get(cue.tip)) else{continue};
-  let root=root.truncate();let delta=tip.truncate()-root;let theta=delta.y.atan2(delta.x);
-  let length=delta.length();let (sin,cos)=theta.sin_cos();
-  let at=root+Vec2::new(length*(bx*cos-by*sin),length*(bx*sin+by*cos));
-  let rotation=(theta*factor+cue.angle).to_radians();
+  let (at,rotation)=if !cue.macro_weights.is_empty(){
+   let point=cue.macro_weights.iter().try_fold(Vec3::ZERO,|sum,(index,weight)|
+      world.get(*index).map(|p|sum+*p**weight));
+   let Some(point)=point else{continue};
+   (point.truncate(),cue.angle.to_radians())
+  }else{
+   let (Some(root),Some(tip))=(world.get(cue.root),world.get(cue.tip)) else{continue};
+   let root=root.truncate();let delta=tip.truncate()-root;let theta=delta.y.atan2(delta.x);
+   let length=delta.length();let (sin,cos)=theta.sin_cos();
+   (root+Vec2::new(length*(bx*cos-by*sin),length*(bx*sin+by*cos)),(theta*factor+cue.angle).to_radians())
+  };
   if at.is_finite()&&rotation.is_finite(){
    out.push((cue,at,rotation,(clock-born)/120.));
   }
@@ -1207,9 +1232,13 @@ pub(crate) fn june_entry_effect_draws(f:&Fight,lib:&Library,alpha:f32)->Vec<(&'s
 fn june_entry_effect_ordinals_remain_distinct(){
  let cues=&data().june_entry_effects;
  if cues.is_empty(){return}
- assert_eq!(cues.len(),8);
+ assert_eq!(cues.iter().filter(|cue|cue.macro_weights.is_empty()).count(),8);
  let mut ordinals:Vec<_>=cues.iter().map(|cue|cue.ordinal).collect();ordinals.sort_unstable();ordinals.dedup();
- assert_eq!(ordinals.len(),8);
+ assert_eq!(ordinals.len(),cues.len());
+ for glow in cues.iter().filter(|cue|!cue.macro_weights.is_empty()){
+  assert_eq!(glow.raw_frame,2);assert_eq!(glow.sequence,"mgc_glow");assert_eq!(glow.macro_weights.len(),4);
+  assert!((glow.macro_weights.iter().map(|(_,w)|w).sum::<f32>()-1.).abs()<1e-6);
+ }
  for frame in [30,40,50,60]{
   let pair:Vec<_>=cues.iter().filter(|cue|cue.raw_frame==frame).collect();
   assert_eq!(pair.len(),2);assert_ne!(pair[0].root,pair[1].root);assert_ne!(pair[0].tip,pair[1].tip);
@@ -1827,6 +1856,18 @@ mod fight_entry_gate_tests{
     assert!(start.iter().chain(&world).all(|p|p.is_finite()));
     prior=world;
    }
+   if data().june_entry_persistent{
+    let first=june_entry_effect_draws(&f,&lib,1.);
+    assert_eq!(first.len(),data().june_entry_effects.len());
+    assert!(first.iter().all(|(_,at,rotation,age)|at.is_finite()&&rotation.is_finite()&&*age>=0.));
+    let before=first.iter().map(|(_,_,_,age)|*age).collect::<Vec<_>>();
+    f.physics_ticks+=120;
+    let after=june_entry_effect_draws(&f,&lib,1.);
+    assert_eq!(after.len(),before.len());
+    assert!(after.iter().zip(before).all(|((_,_,_,age),old)|(*age-old-1.).abs()<0.02));
+    f.actors[1].weapon_id.clear();
+    assert!(june_entry_effect_draws(&f,&lib,1.).is_empty());
+   }
    println!("RF_JUNE_ENTRY_HANDOFF nodes=67 seam={:?} physical_ticks={} idle_frames={} combat_ticks=12",seam,end/2,follow.end);
  }
  #[test]fn nonna_replay_handoff_and_first_combat_ticks(){
@@ -2049,7 +2090,7 @@ june_vfx=june_vfx_path.read_text(encoding="utf-8")
 june_vfx=replace_once(june_vfx,
     " draw_controller(&mut out,&server,&f.vfx.detached,None,f.physics_ticks,alpha);",
     r''' // Authored June attachments are sampled against the physical entry pose.
- if f.cinematic.intro_age.is_some(){
+ {
   let fit=Transform::from_xyz(0.,-174.,0.);
   for (cue,at,rotation,elapsed) in crate::cinematic::june_entry_effect_draws(&f,&lib,alpha){
    let sprites=shop_effect_draw(&server,&cue.sequence,elapsed,at,&fit,cue.scale,cue.rate,cue.looped,cue.background,rotation);

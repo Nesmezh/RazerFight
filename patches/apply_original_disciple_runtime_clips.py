@@ -633,7 +633,7 @@ save("assets/data/cinematic.json",cinematic)
 june_report.update({"source_declarations_verified":len(june_right)==len(june_idle)==1,
     "runtime_transition_enabled":june_ready,"opening_align":{"node":"NHeel_2","axis":"X|Z","shift_x":-180},
     "idle_align":{"node":"NHeel_2","axis":"X|Z","shift_x":0},
-    "scope":"body physics; source effect actions are not dispatched by this binding"})
+    "scope":"body physics plus scoped entry VFX; see right_entry_actions for unresolved native semantics"})
 # Next playable replay: preserve Kibo's exact selectors and identify native
 # buffers already available; never alias its idle window to June's.
 kibo_rows=[]
@@ -901,13 +901,66 @@ june_effects_ready=(june_ready and len(june_effects)==8 and
     sorted(e["raw_frame"] for e in june_effects)==[30,30,40,40,50,50,60,60]
     and all(len({(e["root"],e["tip"]) for e in june_effects if e["raw_frame"]==f})==2
         for f in (30,40,50,60)))
-cinematic["june_entry_effects"]=june_effects if june_effects_ready else []
+# Resolve weapon macro nodes from the actual equipped model, not an
+# assumed mirrored body index. Keep exact LCC coefficients and source names.
+june_macro_report={}
+june_glow=[]
+model_path=R/"source_data/equipment/june_wpn.xml"
+model_nodes=ET.parse(model_path).getroot().find("Nodes") if model_path.is_file() else None
+for cue in june_actions:
+    e=cue["action"];a=e["attributes"];frame=cue["source_frame"]
+    if not cue["before_declared_first"] or e["tag"]!="Effect":continue
+    if a!={"Name":"FireBatonsSuper","Sequence":"mgc_glow","Scale":"0.55",
+            "TimeScale":"3","Looped":"1","OnBackground":"1","Frame":"2"}:continue
+    if len(e["children"])!=1:continue
+    position=e["children"][0];p=position["attributes"];part=p.get("Part","")
+    if position["tag"]!="Position" or position["children"] or p!={"Player":"Me","Object":"Nodes",
+            "Part":part,"Follow":"1","ShiftX":"0","ShiftY":"0"}:continue
+    hits=[n for n in model_nodes if n.tag==part] if model_nodes is not None else []
+    if len(hits)!=1:
+        june_macro_report[part]={"status":"missing_or_ambiguous_model_node","matches":len(hits)}
+        continue
+    n=hits[0]
+    if n.get("Type")!="MacroNode" or n.get("NodesCount")!="4":
+        june_macro_report[part]={"status":"unsupported_macro_layout"}
+        continue
+    names=[n.get(f"ChildNode{i}","") for i in range(1,5)]
+    weights=[float(n.get(f"LCC{i}","nan")) for i in range(1,5)]
+    if not all(standard.count(name)==1 for name in names) or not all(map(math.isfinite,weights)) or not math.isclose(sum(weights),1.,abs_tol=1e-6,rel_tol=0.):
+        june_macro_report[part]={"status":"unresolved_child_or_weights"}
+        continue
+    binding=[[standard.index(name),weight] for name,weight in zip(names,weights)]
+    june_macro_report[part]={"status":"verified_macro_binding","children":names,"weights":weights,
+        "source_sha256":hashlib.sha256(model_path.read_bytes()).hexdigest()}
+    if "mgc_glow" not in june_atlas:continue
+    # Match the existing shop pre-window convention: preserve negative
+    # birth age rather than relocating the cue to FirstFrame. This is a
+    # port-side timing choice pending native stage dispatcher verification.
+    june_glow.append({"ordinal":cue["ordinal"],"raw_frame":frame,"root":0,"tip":0,
+        "macro_weights":binding,"sequence":a["Sequence"],"scale":[0.55,0.55],
+        "rate":3.,"angle":0.,"looped":True,"background":True})
+cinematic["june_entry_effects"]=(june_effects+june_glow) if june_effects_ready else []
+june_report["right_entry_actions"]["macro_bindings"]=june_macro_report
+june_report["right_entry_actions"]["pre_window_bound_count"]=len(june_glow) if june_effects_ready else 0
+june_report["right_entry_actions"]["pre_window_timing"]="shop-compatible negative birth age; native stage behavior not yet verified"
+# None of the RuinBringer-locked moves contains a stop for these two
+# names. Persist the entry-owned instances on the actor through FIGHT
+# and combat; the round reset/owner-weapon removal ends their ownership.
+june_lifetime_stops=[]
+for move in moves.iter("Move"):
+    if not any(item.get("Type")=="Weapon" and item.get("SubType")=="RuinBringer" and item.get("Not")!="1" for item in move.findall("./Locks//Item")):continue
+    for action in move.findall("./Actions/*"):
+        if action.tag in ("StopEffect","StopFollowEffect") and action.get("Name") in ("FireBatonsSuper","SaturnBlasterHold"):
+            june_lifetime_stops.append({"move":move.get("Name"),"action":entry_action_tree(action)})
+cinematic["june_entry_persistent"]=june_effects_ready and not june_lifetime_stops
+june_report["right_entry_actions"]["matching_weapon_stop_actions"]=june_lifetime_stops
+june_report["right_entry_actions"]["post_handoff_enabled"]=cinematic["june_entry_persistent"]
 june_report["right_entry_actions"]["in_window_dispatch_enabled"]=june_effects_ready
-june_report["right_entry_actions"]["bound_effect_count"]=len(june_effects) if june_effects_ready else 0
+june_report["right_entry_actions"]["bound_effect_count"]=len(june_effects)+len(june_glow) if june_effects_ready else 0
 june_report["right_entry_actions"]["deferred_pre_window_count"]=sum(
-    e["before_declared_first"] and e["action"]["tag"]=="Effect" for e in june_actions)
-# Full dispatch remains false: pre-window weapon attachments and
-# post-handoff lifetime are not established by this scoped renderer.
+    e["before_declared_first"] and e["action"]["tag"]=="Effect" for e in june_actions)-len(june_glow)
+# Full dispatch remains false until the missing macro and native
+# pre-window behavior are independently established.
 cinematic["june_right_entry_actions"]=june_report["right_entry_actions"]
 print("RF_JUNE_RIGHT_ENTRY_ACTIONS",json.dumps(june_report["right_entry_actions"]),flush=True)
 
