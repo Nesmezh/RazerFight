@@ -545,7 +545,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         owners=set()
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
-                if word>>26!=0b100101:continue
+                if word>>26 not in (0b100101,0b000101):continue
                 pc=va+i*4
                 delta=word&0x3ffffff
                 if delta&0x2000000:delta-=0x4000000
@@ -553,13 +553,24 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 if target not in targets:continue
                 j=bisect.bisect_right(starts,pc)-1
                 owner=starts[j] if j>=0 else None
-                row={"pc":hex(pc),"target":hex(target),"owner":hex(owner) if owner else None,"metadata":methods.get(owner,[])}
+                row={"pc":hex(pc),"branch":"bl" if word>>26==0b100101 else "b","target":hex(target),"owner":hex(owner) if owner else None,"metadata":methods.get(owner,[])}
                 xrefs.append(row)
                 if owner is not None and pc-owner<8192:owners.add(owner)
         caller_rows=[r for a in sorted(owners) if (r:=decode(a))]
         for row in xrefs:emit("FIGHT_EVENT_XREF",row)
         for row in caller_rows:emit("FIGHT_EVENT_CALLER",row)
-        save(out,"fight_event_callers.json",{"xrefs":xrefs,"callers":caller_rows,"limitations":["Direct BL only; indirect delegate targets require separate evidence."]})
+        save(out,"fight_event_callers.json",{"xrefs":xrefs,"callers":caller_rows,"limitations":["Direct B/BL only; the generic UnityEvent dispatch is shared with unrelated UI and is not evidence of sound playback."]})
+        # OnStartScreen and OnStopScreen are serialized UnityEvents. The
+        # shared dispatcher also appears in shop UI, so do not equate it
+        # with audio. Record enum and typed subscriber/registration methods.
+        blocks=[]
+        for m in re.finditer(r"(?m)^[^\n]*\b(?:enum|class)\s+JLOBCNMNEAB\b[^\n]*\n\{",dump):
+            blocks.append(dump[m.start():dump.index("\n}",m.end())+2])
+        for block in blocks:emit("FIGHT_EVENT_ENUM",block)
+        subscriber_addrs=[a for a in starts if any("JLOBCNMNEAB" in sig and c not in {"ScreenFight","ScreenFight.GBNINPOLBLM"} for c,sig in methods[a])]
+        subscribers=[r for a in subscriber_addrs if (r:=decode(a))]
+        for row in subscribers:emit("FIGHT_EVENT_TYPED_SUBSCRIBER",row)
+        save(out,"fight_event_subscribers.json",{"enum":blocks,"methods":subscribers,"limitations":["A typed parameter alone does not establish registration or audio playback."]})
         callback=0x2a75580
         raw=region(callback,0x250)
         emit("FIGHT_INSCRIPTION_EVENT",{"address":hex(callback),"metadata":methods.get(callback,[]),
