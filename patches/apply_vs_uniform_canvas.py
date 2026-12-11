@@ -106,6 +106,37 @@ def source_vs():
                 result["image_layout"]="hash-locked serialized Unity UI fields"
             return result
         rects_source = [component_rect(i) for i in range(7)]
+        # Audit 14 resolved the actual DOTweenSettings asset and both
+        # LabelAlias components. Lock their original payloads rather than
+        # relying on constructor defaults or manually selected font sizes.
+        settings_path="assets/bin/Data/3118b91750be54c12a6c1832b0cfdff5"
+        settings_env=UnityPy.load(z.read(settings_path))
+        settings=[o for o in settings_env.objects if o.type.name=="MonoBehaviour" and o.path_id==1 and hashlib.sha256(o.get_raw_data()).hexdigest()=="d93a6ecb77854c1105ad069481ea44873b5c37441948fd72ad008bbac20c4f47"]
+        assert len(settings)==1,"Original DOTweenSettings identity changed"
+        settings_raw=settings[0].get_raw_data()
+        assert tree(settings[0])["m_Name"]=="DOTweenSettings"
+        ease=struct.unpack_from("<i",settings_raw,108)[0]
+        assert ease==6,"Original DOTweenSettings ease no longer OutQuad"
+        labels=[]
+        for slot,cid,digest,shadow_id,shadow_hash in (
+            (5,135,"8c64019945c292fb0ca273e0508dd510b1a25ab4c0605710637020b0be0374f5",137,"0303cc5dba3d162af46ebec6b923a864d49ce62fddca2813446d00ebe729fe8e"),
+            (6,131,"4b77c3bdc9ef820cdd7f4c245353361a68c103c975c984737ff06c44f4646b1e",132,"7d1d3de94aa4c75a51fab45a9d78b2ff81d1ff515ef2cbb8d0e9a2bab77d11b3")):
+            assert struct.unpack_from("<iq",raw,92+slot*12)==(0,cid)
+            b=objects[cid].get_raw_data()
+            assert hashlib.sha256(b).hexdigest()==digest and struct.unpack_from("<iq",b,16)==(1,156)
+            color=list(struct.unpack_from("<4f",b,44))
+            size=struct.unpack_from("<i",b,100)[0]
+            best_fit,minimum,maximum,alignment=struct.unpack_from("<4i",b,108)
+            assert all(math.isfinite(v) and 0<=v<=1 for v in color)
+            assert best_fit==1 and 0<minimum<=size<=maximum and alignment==4
+            shadow=objects[shadow_id].get_raw_data()
+            assert hashlib.sha256(shadow).hexdigest()==shadow_hash
+            labels.append({"component":cid,"sha256":digest,"color":color,"font_size":size,
+                "best_fit":bool(best_fit),"min_size":minimum,"max_size":maximum,"alignment":alignment,
+                "effect_component":shadow_id,"effect_raw":shadow.hex()})
+        tween_settings={"source":settings_path,"id":1,"sha256":hashlib.sha256(settings_raw).hexdigest(),"default_ease":ease,"ease_name":"OutQuad"}
+        print("RF_VS_LABEL_SOURCE",json.dumps(labels))
+        print("RF_VS_TWEEN_SOURCE",json.dumps(tween_settings))
         parent = rects_source[3]["parent"]
         if parent != rects_source[4]["parent"] or parent["m_FileID"]!=0:
             raise SystemExit("Unexpected VS stripe hierarchy")
@@ -124,6 +155,8 @@ def source_vs():
             exact=im.get("m_Type")==3 and im.get("m_FillMethod")==0 and im.get("m_FillOrigin") in (0,1) and "m_FillAmount" in im
             fills.append({"source_bound":exact,"origin":int(im["m_FillOrigin"]) if exact else 1-i,"start":float(im["m_FillAmount"]) if exact else 0.})
         result = {"fields":list(fields),"extra_interval":extra,"round_seconds":round_seconds,"fight_seconds":fight_seconds,"rects":rects_source,"stripe_parent":stripe_parent,"stripe_fills":fills,"logo_alpha_source_bound":logo_alpha is not None,"logo_alpha_start":float(logo_alpha) if logo_alpha is not None else 0.,"animation_seconds":sum(fields[8:]),"sequence_seconds":sum(fields[8:])+extra}
+        result["labels"]=labels
+        result["tween_settings"]=tween_settings
         print("RF_VS_BOUND_SOURCE",json.dumps(result))
         return result
 
@@ -483,6 +516,11 @@ constants = "\n".join([
     "const VS_STRIPE_POS: [[f32;2];2] = ["+", ".join(rust_pair(r["position"]) for r in rs[3:5])+"];",
     "const VS_STRIPE_SIZE: [[f32;2];2] = ["+", ".join(rust_pair([r["size"][i]*r["scale"][i] for i in range(2)]) for r in rs[3:5])+"];",
     "const VS_STRIPE_PIVOT: [[f32;2];2] = ["+", ".join(rust_pair(r["pivot"]) for r in rs[3:5])+"];",
+    "const VS_DEFAULT_EASE: i32 = "+str(source["tween_settings"]["default_ease"])+";",
+    "const VS_NAME_FONT: [f32;2] = "+rust_pair([r["font_size"] for r in source["labels"]])+";",
+    "const VS_NAME_MIN: [f32;2] = "+rust_pair([r["min_size"] for r in source["labels"]])+";",
+    "const VS_NAME_MAX: [f32;2] = "+rust_pair([r["max_size"] for r in source["labels"]])+";",
+    "const VS_NAME_COLOR: [[f32;4];2] = ["+", ".join(rust_pair(r["color"]) for r in source["labels"])+"];",
     "const VS_NAME_POS: [[f32;2];2] = ["+", ".join(rust_pair(r["position"]) for r in rs[5:7])+"];",
     "const VS_NAME_SIZE: [[f32;2];2] = ["+", ".join(rust_pair([r["size"][i]*r["scale"][i] for i in range(2)]) for r in rs[5:7])+"];",
     "const VS_NAME_PIVOT: [[f32;2];2] = ["+", ".join(rust_pair(r["pivot"]) for r in rs[5:7])+"];",
@@ -518,7 +556,8 @@ fn canvas_geometry(w: f32, h: f32) -> (f32, f32, f32, f32, f32) {
 #[derive(Clone, Copy, Debug)]
 struct VsSample { avatar:f32, logo:f32, stripe:[f32;2], names:bool }
 fn vs_ease(t:f32)->f32 {
-    // DOTween standard OutQuad; global source override not yet verified.
+    // DOTweenSettings.defaultEaseType=6, verified from the original asset.
+    debug_assert_eq!(VS_DEFAULT_EASE,6);
     let t=t.clamp(0.,1.); 1.-(1.-t)*(1.-t)
 }
 fn vs_sample(seconds:f32)->VsSample {
@@ -592,7 +631,8 @@ fn name(c: &mut Commands, parent: Entity, index: u8) {
     node.justify_content = JustifyContent::Center;
     let e = c.spawn((node, Part(2 + index), GlobalZIndex(20))).id();
     c.entity(parent).add_child(e);
-    c.entity(e).with_child((NameText(index), Text::new(""), TextFont { font_size: 40.0, ..default() }, crate::fonts::SourceFont::new(if index == 0 { "sharedassets0.assets:91" } else { "sharedassets0.assets:84" }, None), TextColor(Color::srgb(1.0, 0.85098, 0.62745))));
+    let i=index as usize;let color=VS_NAME_COLOR[i];
+    c.entity(e).with_child((NameText(index), Text::new(""), TextFont { font_size: VS_NAME_FONT[i], ..default() }, crate::fonts::SourceFont::new(if index == 0 { "sharedassets0.assets:91" } else { "sharedassets0.assets:84" }, None), TextColor(Color::srgba(color[0],color[1],color[2],color[3])),TextLayout::new_with_justify(JustifyText::Center)));
 }
 pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, With<PrimaryWindow>>) {
     let (ww, wh) = windows.single().ok().map_or((640.0, 360.0), |w| (w.width(), w.height()));
@@ -749,7 +789,12 @@ pub(crate) fn update(
         let value = if name.0 == 0 { &left_name } else { &right_name };
         if text.0 != *value { **text = value.clone(); }
         let len = value.chars().count();
-        let size = (scale * 80.0).min(ch * 0.52 / len.max(1) as f32).max(12.0);
+        let i=name.0 as usize;
+        // The original label uses Best Fit. Until glyph measurement parity
+        // is restored, retain the length estimate but clamp it to the
+        // exact source bounds in reference canvas units.
+        let size = (scale*VS_NAME_FONT[i]).min(ch*0.52/len.max(1) as f32)
+            .clamp(scale*VS_NAME_MIN[i],scale*VS_NAME_MAX[i]);
         if (font.font_size - size).abs() > 0.1 { font.font_size = size; }
     }
 }
@@ -759,6 +804,15 @@ mod tests {
     use super::*;
     use bevy::ecs::system::{IntoSystem, System};
 
+    #[test]
+    fn original_vs_label_and_ease_parameters(){
+        assert_eq!(VS_DEFAULT_EASE,6);
+        assert!((vs_ease(0.5)-0.75).abs()<1e-6);
+        assert_eq!(VS_NAME_FONT,[150.,150.]);
+        assert_eq!(VS_NAME_MIN,[90.,90.]);
+        assert_eq!(VS_NAME_MAX,[150.,150.]);
+        assert_eq!(VS_NAME_COLOR[0],VS_NAME_COLOR[1]);
+    }
     #[test]
     fn original_portrait_geometry_and_missing_lookup(){
         fn px(v:Val)->f32{if let Val::Px(x)=v{x}else{panic!("expected px")}}
