@@ -336,6 +336,77 @@ def vs_scene_evidence(z,out):
     save(out,"vs_scene.json",{"objects":rows,"errors":errors})
     emit("VS_SCENE",{"containers":len(files),"objects":len(rows),"errors":len(errors),"scripts":sorted({r["script"] for r in rows if r["script"]})})
     for e in errors[:10]:emit("VS_SCENE_ERROR",e)
+def vs_label_and_tween_evidence(z,out):
+    import UnityPy,gc
+    import math
+    # The original VS prefab controller has exactly seven serialized UI
+    # references. Resolve the name components from those pointers, not
+    # from approximate scene positions or guessed font sizes.
+    member="assets/bin/Data/sharedassets0.assets"
+    env=UnityPy.load(z.read(member))
+    controllers=[o for o in env.objects if o.type.name=="MonoBehaviour" and o.path_id==144 and sha(o.get_raw_data())=="ad0254b4b322fcb0a9f53576957dfdc7a67aa1794c7ef2fa912b075b2fbf05e7"]
+    assert len(controllers)==1
+    controller=controllers[0]
+    objects={o.path_id:o for o in env.objects if o.assets_file is controller.assets_file}
+    def tree(o):
+        try:return o.read_typetree()
+        except Exception:
+            try:return o.read_typetree(check_read=False)
+            except Exception:return {}
+    labels=[]
+    for i in (0,1,5,6):
+        fid,cid=struct.unpack_from("<iq",controller.get_raw_data(),92+i*12)
+        assert fid==0
+        component=objects[cid]
+        go_file,go=struct.unpack_from("<iq",component.get_raw_data(),0)
+        assert go_file==0
+        rows=[]
+        for item in tree(objects[go]).get("m_Component",[]):
+            oid=item["component"]["m_PathID"]
+            o=objects[oid];raw=o.get_raw_data();row={"id":oid,"type":o.type.name,"sha256":sha(raw),"fields":tree(o)}
+            if len(raw)<=4096:row["raw_hex"]=raw.hex()
+            if o.type.name=="MonoBehaviour" and len(raw)>=28:
+                sf,si=struct.unpack_from("<iq",raw,16)
+                ext=o.assets_file.externals
+                row["script_pointer"]=[sf,si]
+                row["script_source"]=getattr(ext[sf-1],"path","") if 0<sf<=len(ext) else o.assets_file.name
+                try:row["script_class"]=o.read().m_Script.read().m_ClassName
+                except Exception:pass
+            rows.append(row)
+        row={"source":member,"slot":i,"component":cid,"game_object":go,"components":rows}
+        labels.append(row);emit("VS_EXACT_COMPONENTS",row)
+    del env,objects,controller,controllers
+    gc.collect()
+    # Settings are an actual ScriptableObject loaded by DOTween.Init.
+    # Scan only original serialized containers and retain exact named
+    # settings payloads. Do not equate the constructor default with a
+    # settings asset override.
+    settings=[];errors=[]
+    for index,path in enumerate(z.namelist()):
+        if not path.startswith("assets/bin/Data/"):continue
+        n=PurePosixPath(path).name
+        if not (re.fullmatch(r"[a-fA-F0-9]{32,64}",n) or n.endswith((".assets",".bundle",".unity3d",".assetbundle")) or re.fullmatch(r"level\d+",n)):continue
+        try:
+            e=UnityPy.load(z.read(path))
+            for o in e.objects:
+                if o.type.name!="MonoBehaviour":continue
+                try:name=o.peek_name()
+                except Exception:name=""
+                if name!="DOTweenSettings":
+                    try:
+                        q=o.read();name=getattr(q,"m_Name","")
+                    except Exception:continue
+                if name!="DOTweenSettings":continue
+                raw=o.get_raw_data()
+                row={"source":path,"id":o.path_id,"sha256":sha(raw),"fields":tree(o),"raw_hex":raw.hex() if len(raw)<=4096 else None}
+                settings.append(row);emit("VS_DOTWEEN_SETTINGS",row)
+            del e
+        except Exception as exc:
+            if len(errors)<20:errors.append({"source":path,"error":str(exc)})
+        if index%32==0:gc.collect()
+    save(out,"vs_label_tween.json",{"components":labels,"settings":settings,"errors":errors})
+    emit("VS_LABEL_TWEEN_RESULT",{"components":len(labels),"settings":len(settings),"errors":errors})
+
 def fight_atlas_evidence(z,out):
     """Scan original bundles one at a time; retain metadata, not image/audio bytes."""
     import UnityPy,gc
@@ -591,7 +662,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # shared dispatcher also appears in shop UI, so do not equate it
         # with audio. Record enum and typed subscriber/registration methods.
         blocks=[]
-        for m in re.finditer(r"(?m)^[^\n]*\b(?:enum|class)\s+JLOBCNMNEAB\b[^\n]*\n\{",dump):
+        for m in re.finditer(r"(?m)^[^\n]*\b(?:enum|class)\s+(?:JLOBCNMNEAB|Ease)\b[^\n]*\n\{",dump):
             blocks.append(dump[m.start():dump.index("\n}",m.end())+2])
         for block in blocks:emit("FIGHT_EVENT_ENUM",block)
         subscriber_addrs=[a for a in starts if any("JLOBCNMNEAB" in sig and c not in {"ScreenFight","ScreenFight.GBNINPOLBLM"} for c,sig in methods[a])]
@@ -718,8 +789,7 @@ def main():
             scripts=unity_evidence(z,a.out)
         else:
             vs_scene_evidence(z,a.out)
-            fight_atlas_evidence(z,a.out)
-            fight_audio_config(z,a.out)
+            vs_label_and_tween_evidence(z,a.out)
             scripts=set()
     native_evidence(a.elf,a.dump,scripts,a.out,vs_only=not a.all)
     emit("COMPLETE",{"reports":sorted(p.name for p in a.out.glob("*.json")),"runtime_verified":False})
