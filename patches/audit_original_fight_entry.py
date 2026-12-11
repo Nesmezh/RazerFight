@@ -329,7 +329,7 @@ def vs_scene_evidence(z,out,index_path=None):
     assert exact==[144],f"Unresolved stable VS component: {exact}"
     # ScreenFight owns the dynamically instantiated VS prefab. Recover its
     # serialized scene parents and compare against all actual CanvasScalers.
-    scene_canvas=[];screen_owners=[];prefight_owners=[];fight_scene_owners=[]
+    scene_canvas=[];screen_owners=[];prefight_owners=[];fight_scene_owners=[];wide_owners=[]
     for f in files:
         for obj in f["objects"].values():
             if obj.type.name!="MonoBehaviour":continue
@@ -338,7 +338,7 @@ def vs_scene_evidence(z,out,index_path=None):
             endian=obj.reader.endian
             script=resolve(f,obj,struct.unpack_from(endian+"iq",b,16))
             cls=objname(script,"m_ClassName")
-            if cls not in {"CanvasScaler","ScreenFight","PreFight","FightScene"}:continue
+            if cls not in {"CanvasScaler","ScreenFight","PreFight","FightScene","WideScreenController"}:continue
             g=resolve(f,obj,struct.unpack_from(endian+"iq",b,0))
             row={"path":f["path"],"cab":str(f["cab"]),"id":obj.path_id,"class":cls,"owner":g.path_id if g else None,"owner_name":objname(g),"raw_hex":b.hex(),"sha256":sha(b)}
             if cls=="CanvasScaler":
@@ -376,7 +376,7 @@ def vs_scene_evidence(z,out,index_path=None):
                 except Exception:break
             row["parent_chain"]=chain
             if cls=="PreFight":prefight_owners.append(row)
-            elif cls=="FightScene":
+            elif cls in {"FightScene","WideScreenController"}:
                 # Record only actually resolvable PPtr-shaped fields.
                 # Offsets are candidate serialized fields, not CLR offsets.
                 refs=[]
@@ -394,13 +394,34 @@ def vs_scene_evidence(z,out,index_path=None):
                             name=objname(resolve(target_owner,target,struct.unpack_from(target.reader.endian+"iq",raw,16)),"m_ClassName")
                     refs.append({"offset":off,"file_id":p[0],"path_id":str(p[1]),"type":typ,"name":name})
                 row["candidate_refs"]=refs
-                fight_scene_owners.append(row)
+                if cls=="FightScene":
+                    fight_scene_owners.append(row)
+                else:
+                    # Preserve full serialized rects for the actual referenced
+                    # border/canvas objects, rather than inventing aspect cutoffs.
+                    row["rects"]=[]
+                    for ref in refs:
+                        target=resolve(f,obj,(ref["file_id"],int(ref["path_id"])))
+                        if target is None:continue
+                        owner=next((x for x in files if x["objects"].get(target.path_id) is target),None)
+                        if owner is None:continue
+                        if target.type.name=="RectTransform":
+                            rects=[target]
+                        elif target.type.name=="GameObject":
+                            rects=[x for x in owner["objects"].values() if x.type.name=="RectTransform" and len(x.get_raw_data())>=12 and struct.unpack_from(x.reader.endian+"iq",x.get_raw_data(),0)==(0,target.path_id)]
+                        else:rects=[]
+                        for rect in rects:
+                            try:q=tree(rect)
+                            except Exception:q=None
+                            row["rects"].append({"ref_offset":ref["offset"],"path":owner["path"],"id":rect.path_id,"sha256":sha(rect.get_raw_data()),"tree":q})
+                    wide_owners.append(row)
             else:screen_owners.append(row)
-    report={"screen_fight":screen_owners,"pre_fight":prefight_owners,"fight_scene":fight_scene_owners,"canvas_scalers":scene_canvas,"runtime_parent_verified":False}
+    report={"screen_fight":screen_owners,"pre_fight":prefight_owners,"fight_scene":fight_scene_owners,"wide_screen":wide_owners,"canvas_scalers":scene_canvas,"runtime_parent_verified":False}
     save(out,"screen_fight_canvas_candidates.json",report)
     for row in screen_owners:emit("SCREEN_FIGHT_PARENT",row)
     for row in prefight_owners:emit("PRE_FIGHT_PARENT",row)
     for row in fight_scene_owners:emit("FIGHT_SCENE_PARENT",row)
+    for row in wide_owners:emit("WIDE_SCREEN_SOURCE",row)
     for row in scene_canvas:emit("SCENE_CANVAS_SCALER",row)
     emit("SCREEN_FIGHT_CANVAS_RESULT",{"screen_fight":len(screen_owners),"pre_fight":len(prefight_owners),"fight_scene":len(fight_scene_owners),"canvas_scalers":len(scene_canvas),"runtime_parent_verified":False})
     # DOTweenSettings is a ScriptableObject, not a scene component.
@@ -701,7 +722,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     methods=collections.defaultdict(list); owner=""; pending=None
     dump=dump_path.read_text(encoding="utf-8")
     if vs_only:
-        for m in re.finditer(r"(?m)^[^\n]*\bclass\s+(?:VsScreen|PvpVsScreen|PvpVsScreenBossAbilityHint|DOTween|DOTweenSettings|Graphic|MaskableGraphic|Image|ResolutionImage|ResolutionImageAvatar|ScreenFight|PreFight|FightScene|CanvasScaler|Canvas)\b[^\n]*\n\{",dump):
+        for m in re.finditer(r"(?m)^[^\n]*\bclass\s+(?:VsScreen|PvpVsScreen|PvpVsScreenBossAbilityHint|DOTween|DOTweenSettings|Graphic|MaskableGraphic|Image|ResolutionImage|ResolutionImageAvatar|ScreenFight|PreFight|FightScene|WideScreenController|UIModule|CanvasScaler|Canvas)\b[^\n]*\n\{",dump):
             block=dump[m.start():dump.index("\n}",m.end())+2]
             fields=block.split("// Methods",1)[0]
             emit("VS_FIELDS",fields)
@@ -733,7 +754,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     # Select named original scene script classes and exact entry-related
     # method signatures; retain obfuscated one-hop callees as candidates.
     # Move directly to the next entry phase while preserving the VS evidence.
-    round_classes={"PreFight","ScreenFight","FightScene","IntroModule","StartBattleCommand"}
+    round_classes={"PreFight","ScreenFight","FightScene","WideScreenController","IntroModule","StartBattleCommand"}
     def round_seed(c,sig):
         if c=="ViewerFight":return bool(re.search(r"\b(?:Play|Reset|PreInit)\(",sig))
         if c in round_classes or any(c.startswith(k+".") for k in round_classes):
@@ -757,6 +778,15 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 target=int(op.op_str[1:],16)
                 calls.append({"pc":hex(op.address),"target":hex(target),"metadata":methods.get(target,[])})
         return {"address":hex(a),"metadata":methods[a],"size":size,"next_method_distance":bound,"truncated":size<bound,"sha256":sha(raw),"calls":calls,"instructions":[f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in ins]}
+    if vs_only:
+        wide=[]
+        for a in starts:
+            if not any(c=="WideScreenController" for c,sig in methods[a]):continue
+            row=decode(a)
+            if row:
+                wide.append(row);emit("WIDE_SCREEN_NATIVE",row)
+        save(out,"wide_screen_native.json",{"methods":wide,"runtime_verified":False})
+        emit("WIDE_SCREEN_RESULT",{"methods":len(wide)})
     if vs_only:
         # The battle controller stores PreFight at +0x198 (audit 19).
         # Find writers to that field, not more readers of InitPreFight.
