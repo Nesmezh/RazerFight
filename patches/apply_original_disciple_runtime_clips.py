@@ -498,6 +498,48 @@ for row in binding.get("hermit_candidates",[]):
     if row["clip"] in hermit_frames:
         row["battle_frames"]=len(hermit_frames[row["clip"]])
         row["raw_imported"]=True
+# Gate playback on the exact right-side and follow-up declarations.
+def hermit_verified(row, name, key, first, phase, priority):
+    a=row["attributes"]
+    if (a.get("Name")!=name or row["clip"]!=key or phase not in a.get("Template","").split("|") or
+        any(a.get(k)!=v for k,v in {"FirstFrame":str(first),"MidFrames":"2","Priority":str(priority),
+            "EndsStage":"1","MirrorNode":"NHeel_1"}.items()) or a.get("EndFrame","0")!="0"):
+        return False
+    groups={e.tag:e for e in map(ET.fromstring,row["selectors"])}
+    align=groups.get("Align")
+    locks=groups.get("Locks")
+    cond=groups.get("Conditions")
+    events=groups.get("Events")
+    if align is None or align.attrib!={"Axis":"X|Z"} or [(e.tag,e.attrib) for e in align]!=[
+        ("Pivot",{"Object":"Nodes","Part":"NHeel_2"}),("Position",{"Player":"Me","Object":"Pivot"})]:
+        return False
+    if locks is None or len(locks)!=2 or not any(e.tag=="Item" and e.attrib=={"Type":"Skeleton","SubType":"Skeleton"} for e in locks):
+        return False
+    op=next((e for e in locks if e.tag=="Operator" and e.attrib=={"Type":"Or"}),None)
+    if op is None or len(op)!=2 or {tuple(sorted(e.attrib.items())) for e in op if e.tag=="Item"}!={
+        (("SubType","Sai"),("Type","Weapon")),(("SubType","HermitSwords"),("Type","Weapon"))}:
+        return False
+    if cond is None or events is None or len(cond)!=1 or len(events)!=1:return False
+    if phase=="StanceRight":
+        return (a.get("NoInterpolationFrames")=="1" and a.get("CameraCOMAlignStage")=="StartStance" and
+            cond[0].tag=="Player" and cond[0].attrib=={"Number":"2"} and
+            events[0].tag=="RoundStageStart" and events[0].attrib=={"Name":"StartStance"})
+    return (events[0].tag=="AnimationEnd" and not events[0].attrib and
+        cond[0].tag=="Operator" and cond[0].attrib=={"Type":"Or"} and len(cond[0])==4 and
+        {e.get("Name") for e in cond[0] if e.tag=="CurrentAnimation" and set(e.attrib)=={"Name"}}==
+        {"StanceLeft","StanceRight","Win","$Move"})
+rows=binding.get("hermit_candidates",[])
+right=[r for r in rows if hermit_verified(r,"SaiStartStance-Right","sai_stance",4,"StanceRight",12)]
+idle_rows=[r for r in rows if hermit_verified(r,"SaiStartStanceIdle","sai_stance_idle",3,"StartIdleStance",11)]
+hermit_ready=(hermit_report["cinematic_reference_verified"] and len(right)==len(idle_rows)==1 and
+    len(hermit_frames["sai_stance"])==40 and len(hermit_frames["sai_stance_idle"])==44)
+cinematic["hermit_intro_right"]={"name":"SaiStartStance-Right","clip":"sai_stance","first":5,"end":40,"mid":2,
+    "native_intro":True,"native_no_interp":True,"ends_stage":True} if hermit_ready else None
+cinematic["hermit_start_idle"]={"name":"SaiStartStanceIdle","clip":"sai_stance_idle","first":4,"end":44,"mid":2,
+    "native_intro":True,"native_no_interp":False,"ends_stage":True} if hermit_ready else None
+save("assets/data/cinematic.json",cinematic)
+hermit_report["runtime_transition_enabled"]=hermit_ready
+hermit_report["source_declarations_verified"]=len(right)==len(idle_rows)==1
 binding["hermit_import"]=hermit_report
 save("analysis/fight_intro_source.json",binding)
 save("analysis/hermit_entry_import.json",hermit_report)
