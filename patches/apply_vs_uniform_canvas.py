@@ -221,6 +221,7 @@ def recover_missing_vs_portraits():
                 row={"name":str(name),"source":path,"id":obj_id}
                 if row not in rows and len(rows)<16:rows.append(row)
     direct_images=[]
+    resource_manager_evidence=[]
     if missing:
         with zipfile.ZipFile(apk) as z:
             for index,path in enumerate(z.namelist()):
@@ -274,6 +275,34 @@ def recover_missing_vs_portraits():
                             resource_candidates.append({"avatar":match,"resource":str(key),"source":path,"id":obj.path_id,"type":obj.type.name})
                         except Exception as exc:
                             if len(errors)<40:errors.append({"source":path,"resource":str(key),"error":str(exc)})
+                    # Inspect the original ResourceManager itself: its exact
+                    # local PPtrs may not be exposed by env.container.
+                    # Never resolve an external PPtr by path ID alone.
+                    local_objects={(o.assets_file.name,o.path_id):o for o in env.objects}
+                    for manager in env.objects:
+                        if manager.type.name!="ResourceManager":continue
+                        try:
+                            tree=manager.read_typetree()
+                            entries=tree.get("m_Container",[])
+                            if isinstance(entries,dict):entries=entries.items()
+                            for entry in entries:
+                                if isinstance(entry,dict):
+                                    key,ptr=entry.get("first"),entry.get("second")
+                                elif isinstance(entry,(tuple,list)) and len(entry)==2:
+                                    key,ptr=entry
+                                else:continue
+                                match=users_key(key)
+                                if match not in missing or not isinstance(ptr,dict):continue
+                                fid,pid=ptr.get("m_FileID"),ptr.get("m_PathID")
+                                row={"avatar":match,"resource":str(key),"source":path,
+                                     "manager_id":manager.path_id,"file_id":fid,"path_id":pid}
+                                obj=local_objects.get((manager.assets_file.name,pid)) if fid==0 else None
+                                if obj is not None and obj.type.name in {"Sprite","Texture2D"}:
+                                    resource_keys.setdefault((obj.assets_file.name,obj.path_id),set()).add(match)
+                                    row["resolved_type"]=obj.type.name
+                                resource_manager_evidence.append(row)
+                        except Exception as exc:
+                            if len(errors)<40:errors.append({"source":path,"manager":manager.path_id,"error":str(exc)})
                     for o in env.objects:
                         if o.type.name not in {"Sprite","Texture2D"}:continue
                         try:
@@ -332,7 +361,7 @@ def recover_missing_vs_portraits():
         "unmatched":sorted(wanted-set(mapping)),"stale_mapping":stale,"ambiguous":ambiguous,"errors":errors,
         "map_zone_wanted":len(used),"map_zone_mapped":len(used.intersection(mapping)),
         "map_zone_unmatched":sorted(used-set(mapping)),"exact_resource_candidates":resource_candidates,
-        "direct_original_png":direct_images,
+        "direct_original_png":direct_images,"resource_manager_evidence":resource_manager_evidence,
         "unresolved_variant_evidence":{k:v for k,v in sorted(variant_evidence.items()) if k not in mapping},
         "limitations":["Map zone coverage is not a guarantee of actual mode reachability.","Exact Users resource keys outrank bare names; largest candidate within the same evidence class is not yet proven to match original resolution-selection metadata."]}
     print("RF_VS_PORTRAIT_RECOVERY",json.dumps(report,ensure_ascii=False),flush=True)
@@ -751,6 +780,12 @@ fn source_rect(pos:[f32;2],size:[f32;2],pivot:[f32;2],scale:f32,cw:f32,ch:f32)->
 fn lerp_pair(a:[f32;2],b:[f32;2],t:f32)->[f32;2]{
     [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]
 }
+fn logo_geometry(sample:VsSample,scale:f32,cw:f32,ch:f32)->(Node,Color){
+    let z=lerp_pair(VS_IMAGE_START,VS_IMAGE_END,sample.logo);
+    let alpha=VS_ALPHA_START+sample.logo*(VS_ALPHA_END-VS_ALPHA_START);
+    (source_rect(VS_IMAGE_POS,[VS_IMAGE_SIZE[0]*z[0],VS_IMAGE_SIZE[1]*z[1]],VS_IMAGE_PIVOT,scale,cw,ch),
+        Color::srgba(1.,1.,1.,alpha))
+}
 // Crop in the already-scaled source rectangle, before the parent rotation.
 // This keeps the original fixed edge stationary throughout the fill.
 fn stripe_geometry(i:usize,fill:f32,scale:f32,cw:f32,ch:f32)->(Node,f32){
@@ -856,7 +891,10 @@ pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, 
     c.entity(stripes).add_child(left_stripe);
     let right_stripe = c.spawn((stripe_geometry(1,VS_FILL_START[1],scale,cw,ch).0, ImageNode::new(server.load("original_ui/ui3/Stripe.right.png")), StripePart(1), bevy::ui::FocusPolicy::Pass)).id();
     c.entity(stripes).add_child(right_stripe);
-    let vs = c.spawn((px_rect(965.0 * scale, -70.0 * scale, 730.0 * scale, 1536.0 * scale), ImageNode::new(server.load("original_ui/VSScreen.VS.png")), Part(4), GlobalZIndex(18), bevy::ui::FocusPolicy::Pass)).id();
+    let (logo_node,logo_color)=logo_geometry(vs_sample(0.),scale,cw,ch);
+    let mut logo_image=ImageNode::new(server.load("original_ui/VSScreen.VS.png"));
+    logo_image.color=logo_color;
+    let vs = c.spawn((logo_node, logo_image, Part(4), GlobalZIndex(18), bevy::ui::FocusPolicy::Pass)).id();
     c.entity(canvas).add_child(vs);
     for i in 0..2{
         let mut image=ImageNode::default();
@@ -987,9 +1025,9 @@ pub(crate) fn update(
                 node.justify_content=JustifyContent::Center;
             }
             4 => {
-                let z=lerp_pair(VS_IMAGE_START,VS_IMAGE_END,sample.logo);
-                *node=source_rect(VS_IMAGE_POS,[VS_IMAGE_SIZE[0]*z[0],VS_IMAGE_SIZE[1]*z[1]],VS_IMAGE_PIVOT,scale,cw,ch);
-                if let Some(mut img)=img{img.color=Color::srgba(1.,1.,1.,VS_ALPHA_START+sample.logo*(VS_ALPHA_END-VS_ALPHA_START));}
+                let (geometry,color)=logo_geometry(sample,scale,cw,ch);
+                *node=geometry;
+                if let Some(mut img)=img{img.color=color;}
             }
             _ => {}
         }
@@ -1086,6 +1124,35 @@ mod tests {
         f.ended=true;f.vs_left=1;
         assert!(!vs_visible(&f,true));
         assert_eq!(inscription_phase(&f,true),InscriptionPhase::Hidden);
+    }
+    #[test]
+    fn vs_render_sampling_at_30_60_120_fps(){
+        fn px(v:Val)->f32{if let Val::Px(x)=v{x}else{panic!("expected px")}}
+        for fps in [30u32,60,120]{
+            let frames=VS_TICKS*fps/60;
+            let mut f=Fight::default();
+            f.ready=true;f.ended=false;f.start_banner=true;
+            f.cinematic.intro_age=Some(0);f.cinematic.round_done=false;f.cinematic.fight_banner_age=None;
+            let mut prev=vs_sample(0.);
+            for frame in 0..=frames{
+                let tick=(frame*60/fps).min(VS_TICKS);
+                f.vs_left=VS_TICKS-tick;
+                let sample=vs_sample(tick as f32/60.);
+                assert!(sample.logo>=prev.logo && sample.avatar>=prev.avatar);
+                for i in 0..2{assert!(sample.stripe[i]>=prev.stripe[i]);}
+                assert_eq!(vs_visible(&f,true),tick<VS_TICKS);
+                assert_eq!(inscription_phase(&f,true)==InscriptionPhase::Round,tick==VS_TICKS);
+                for (w,h) in [(2730.,1536.),(2400.,1080.),(1440.,1080.)]{
+                    let (scale,_,_,cw,ch)=canvas_geometry(w,h);
+                    let (n,_)=logo_geometry(sample,scale,cw,ch);
+                    assert!((px(n.left)+px(n.width)*VS_IMAGE_PIVOT[0]-cw*0.5-VS_IMAGE_POS[0]*scale).abs()<0.1);
+                    assert!((px(n.top)+px(n.height)*(1.-VS_IMAGE_PIVOT[1])-ch*0.5+VS_IMAGE_POS[1]*scale).abs()<0.1);
+                }
+                prev=sample;
+            }
+            assert!(prev.names);
+            assert!((prev.logo-1.).abs()<1e-5);
+        }
     }
     #[test]
     fn stripe_crop_preserves_source_edge(){
