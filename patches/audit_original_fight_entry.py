@@ -722,7 +722,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         return bool(re.search(r"CreateRound|CreateFight\(|StartBattle|RoundIntro|FightIntro|RoundStart|StartRound|FightStart|StartFight",sig.split("(",1)[0],re.I))
     def tween_seed(c,sig):
         return (c in {"DOTween","DOTweenSettings","DOTweenComponent","Sequence","Tween","Tweener"} and re.search(r"\.cctor\(|\.ctor\(|\bInit\(|\bApplySettings\(|\bCreateSequence\(|\bSetup\(|\bReset\(",sig))
-    seeds=[a for a in starts if any(((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint","ResolutionImage","ResolutionImageAvatar"} or (c=="CanvasScaler" and re.search(r"Handle|OnEnable|Update|SetScaleFactor|SetReferencePixelsPerUnit",sig)) or (c=="JPKHGABDLNC" and re.search(r"MBFJOALDOGD|JGEMFKNNLBK|LGLIEGDJMIP|MBCJIGLIINE|FLNFJFDFBDF",sig)) or "UseHighModeOnly" in sig or tween_seed(c,sig) or round_seed(c,sig)) if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
+    seeds=[a for a in starts if any(((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint","ResolutionImage","ResolutionImageAvatar"} or (c=="CanvasScaler" and re.search(r"Handle|OnEnable|Update|SetScaleFactor|SetReferencePixelsPerUnit",sig)) or (c=="JPKHGABDLNC" and re.search(r"MBFJOALDOGD|JGEMFKNNLBK|LGLIEGDJMIP|MBCJIGLIINE|FLNFJFDFBDF|HBELDHICGEO|LOHCKJNBAIN",sig)) or "UseHighModeOnly" in sig or tween_seed(c,sig) or round_seed(c,sig)) if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
     cs=Cs(CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN)
     def decode(a):
         i=bisect.bisect_right(starts,a)
@@ -737,6 +737,21 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 target=int(op.op_str[1:],16)
                 calls.append({"pc":hex(op.address),"target":hex(target),"metadata":methods.get(target,[])})
         return {"address":hex(a),"metadata":methods[a],"size":size,"next_method_distance":bound,"truncated":size<bound,"sha256":sha(raw),"calls":calls,"instructions":[f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in ins]}
+    if vs_only:
+        # The battle controller stores PreFight at +0x198 (audit 19).
+        # Find writers to that field, not more readers of InitPreFight.
+        field_writers=[]
+        for a in starts:
+            if not any(c=="CPPLNBDPBGM" for c,sig in methods[a]):continue
+            row=decode(a)
+            if not row:continue
+            hits=[i for i in row["instructions"] if re.search(r"\b(?:str|stur|stp) x\d+, \[x\d+, #0x198\]|\badd x\d+, x\d+, #0x198",i)]
+            if hits:
+                row["field_hits"]=hits
+                field_writers.append(row)
+                emit("PREFIGHT_FIELD_WRITER",row)
+        save(out,"prefight_field_writers.json",{"field":"0x198","methods":field_writers,"limitation":"Field-offset matches require register provenance; not all stores are necessarily PreFight."})
+        emit("PREFIGHT_FIELD_WRITER_RESULT",{"methods":len(field_writers)})
     # CreateFight and CreateRound both set SpriteName on ScreenFight+0x68
     # then invoke the same virtual slot. The original sprite-dependent
     # sizing and inscription event subscribers need independent evidence.
@@ -926,6 +941,29 @@ def vs_portrait_reference_evidence(z,out):
     save(out,"vs_portrait_reference_evidence.json",report)
     emit("VS_PORTRAIT_REFERENCE_RESULT",{"keys":len(missing),"unusual_bundles":len(unusual),"references":len(refs),"errors":errors[:10]})
 
+def jingle_belle_bundle_evidence(z,out):
+    import UnityPy
+    rows=[]
+    for path in ("assets/sfml_data/gamedata/bundles/ADDITIONAL/baron","assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/EXTRAS_2"):
+        env=UnityPy.load(z.read(path))
+        names=[];managers=[];portraits=[]
+        for o in env.objects:
+            if o.type.name in {"Sprite","Texture2D"}:
+                name=o.peek_name()
+                if isinstance(name,str):
+                    names.append(name)
+                    if name.lower()=="boss_jingle_belle":
+                        data=o.read();image=data.image.convert("RGBA")
+                        portraits.append({"type":o.type.name,"id":str(o.path_id),"name":name,"size":list(image.size),"rgba_sha256":sha(image.tobytes()),"raw_sha256":sha(o.get_raw_data())})
+            elif o.type.name=="AssetBundle":
+                try:q=o.read_typetree()
+                except Exception:q=o.read_typetree(check_read=False)
+                managers.append({"id":str(o.path_id),"name":q.get("m_Name"),"bundle_name":q.get("m_AssetBundleName"),"dependencies":q.get("m_Dependencies"),"container_keys":[str(k) for k,v in (q.get("m_Container",{}).items() if isinstance(q.get("m_Container"),dict) else [])]})
+        row={"source":path,"portraits":portraits,"manager":managers,"image_names":sorted(set(names))}
+        rows.append(row)
+        emit("JINGLE_BELLE_BUNDLE",row)
+    save(out,"jingle_belle_bundle_evidence.json",{"sources":rows,"runtime_selection_verified":False})
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--apk",type=Path,required=True);p.add_argument("--elf",type=Path,required=True)
@@ -944,6 +982,7 @@ def main():
         else:
             vs_scene_evidence(z,a.out,a.index)
             vs_label_and_tween_evidence(z,a.out)
+            jingle_belle_bundle_evidence(z,a.out)
             # Full resource inventory and targeted SQLite index now retain portrait references.
             scripts=set()
     native_evidence(a.elf,a.dump,scripts,a.out,vs_only=not a.all)
