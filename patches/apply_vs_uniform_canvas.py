@@ -4098,6 +4098,26 @@ pub(crate) fn composite_staff_entry_history(a:&Actor)->Option<(&[Vec3;8],&[Vec3;
     crate::equipment::family(a)!="CompositeStaff"{return None}
  Some((now,prev))
 }
+// Named access to the original extended idle samples. Model identity is
+// explicit: a shared move family alone does not establish a model binding.
+mod entry_weapon_channels_generated { include!("entry_weapon_channels_generated.rs"); }
+pub(crate) fn named_entry_weapon_seed(a:&Actor,model:&str)->Option<Vec<(&'static str,Vec3,Vec3)>>{
+ use self::entry_weapon_channels_generated as map;
+ let (rows,now,prev):(&[(&'static str,usize)],&[Vec3],&[Vec3])=
+  if model==map::POWER_FISTS_MODEL && a.motion.clip=="power_fists_stance_idle" {
+   let (now,prev)=power_fists_entry_history(a)?;
+   (map::POWER_FISTS,now,prev)
+  }else if model==map::COMPOSITE_STAFF_MODEL && a.motion.clip=="composite_staff_stance_idle" {
+   let (now,prev)=composite_staff_entry_history(a)?;
+   (map::COMPOSITE_STAFF,now,prev)
+  }else{return None};
+ if rows.is_empty(){return None}
+ // The seed is valid only at the retained endpoint, never during a
+ // subsequent move or after its animation clock has advanced.
+ let end=crate::original_absolute_pose::frame_count(&a.motion.clip)?.checked_sub(1)?;
+ if a.motion.sample_tick!=(end*2) as f32||a.motion.advanced_since_capture{return None}
+ rows.iter().map(|&(name,i)|Some((name,*now.get(i)?,*prev.get(i)?))).collect()
+}
 pub(crate) fn consume_fans_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str,raw_last:usize)->bool{
  if a.dummy||!matches!(crate::equipment::family(a),"Fans")||!a.weapon.armed()||a.motion.ragdoll.is_some()||
     now.len()!=67||prev.len()!=67||!now.iter().chain(prev).all(|p|p.is_finite())||

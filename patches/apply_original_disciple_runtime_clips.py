@@ -3142,6 +3142,34 @@ knuckles_report.update({"runtime_transition_enabled":knuckles_ready,"opening_ali
 binding["shared_knuckles_import"]=knuckles_report
 save("analysis/shared_knuckles_entry_source.json",knuckles_report)
 print("RF_SHARED_KNUCKLES_ENTRY_SOURCE",json.dumps(knuckles_report),flush=True)
+# Export named endpoint seeds from the actual source-model evidence, rather
+# than making the solver assume that the extra buffer follows XML order.
+# These names are supported in the idle clip only; do not use this table to
+# infer native indices for other animations or models.
+def entry_seed_table(report, expected_source, count):
+    if not report.get("extended_history_seeded"):return []
+    models=[m for m in report["model_binding"]["layered_channel_diagnostic"]
+            if m["source"]==expected_source and m["animated_channels"]==count]
+    if len(models)!=1:return []
+    evidence=models[0]["evidence"]
+    rows=[(name,p["channel"]-67) for name,p in evidence.items()
+          if p["support"] in ("both_clips","idle_only") and 67<=p["channel"]<67+count]
+    if len({i for _,i in rows})!=len(rows):return []
+    return sorted(rows)
+entry_seed_specs=(
+    ("POWER_FISTS",power_fists_report,"source_data/equipment/mdl_weapon_power_fists.xml",142),
+    ("COMPOSITE_STAFF",composite_staff_report,"source_data/equipment/mdl_weapon_composite_staff.xml",8),
+)
+entry_seed_rs=["// Generated from original model and idle clip evidence. Do not edit."]
+for symbol,report,source,count in entry_seed_specs:
+    rows=entry_seed_table(report,source,count)
+    entry_seed_rs.append("pub(super) const "+symbol+"_MODEL: &str = "+json.dumps(source)+";")
+    entry_seed_rs.append("pub(super) const "+symbol+": &[(&str, usize)] = &[")
+    entry_seed_rs.extend("    ("+json.dumps(name)+", "+str(i)+")," for name,i in rows)
+    entry_seed_rs.append("];")
+    report["model_binding"]["named_idle_seed_count"]=len(rows)
+    print("RF_ENTRY_NAMED_IDLE_SEED",json.dumps({"model":source,"mapped":len(rows),"channels":count}),flush=True)
+(R/"src/entry_weapon_channels_generated.rs").write_text("\n".join(entry_seed_rs)+"\n",encoding="utf-8")
 save("assets/data/cinematic.json",cinematic)
 binding["june_import"]=june_report
 save("analysis/fight_intro_source.json",binding)
