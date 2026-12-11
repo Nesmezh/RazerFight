@@ -117,6 +117,16 @@ def source_vs():
         assert root_tree["m_SizeDelta"]=={"x":0.0,"y":0.0}
         root_canvas={"source":"sharedassets0.assets","rect_id":86,"game_object":10,"anchors":[[0.,0.],[1.,1.]],"size_delta":[0.,0.],"runtime_parent_verified":False,"current_scaling":"compatibility uniform fit, not verified original CanvasScaler"}
         print("RF_VS_ROOT_CANVAS",json.dumps(root_canvas))
+        # Bind the battle scene scaler from audit 16. The VS -> ScreenFight
+        # -> PreFight native SetParent calls are known; the final scene link
+        # is still being verified. Do not silently activate this candidate.
+        fight_env=UnityPy.load(z.read("assets/bin/Data/level6"))
+        scalers=[o for o in fight_env.objects if o.type.name=="MonoBehaviour" and o.path_id==28 and hashlib.sha256(o.get_raw_data()).hexdigest()=="63a5ee1adcacbe83ebde44f4da55cf06504cdc6820fa0781a59d7bd63865b9d5"]
+        assert len(scalers)==1,"Battle CanvasScaler source identity changed"
+        scaler=struct.unpack_from("<iffffif",scalers[0].get_raw_data(),32)
+        assert scaler==(1,100.,1.,2048.,1536.,0,1.)
+        fight_canvas={"reference_resolution":[scaler[3],scaler[4]],"match_width_or_height":scaler[6],"screen_match_mode":scaler[5],"reference_ppu":scaler[1],"runtime_parent_verified":False}
+        print("RF_VS_FIGHT_CANVAS_CANDIDATE",json.dumps(fight_canvas))
         # Audit 14 resolved the actual DOTweenSettings asset and both
         # LabelAlias components. Lock their original payloads rather than
         # relying on constructor defaults or manually selected font sizes.
@@ -174,6 +184,7 @@ def source_vs():
             fills.append({"source_bound":exact,"origin":int(im["m_FillOrigin"]) if exact else 1-i,"start":float(im["m_FillAmount"]) if exact else 0.})
         result = {"fields":list(fields),"extra_interval":extra,"round_seconds":round_seconds,"fight_seconds":fight_seconds,"rects":rects_source,"stripe_parent":stripe_parent,"stripe_fills":fills,"logo_alpha_source_bound":logo_alpha is not None,"logo_alpha_start":float(logo_alpha) if logo_alpha is not None else 0.,"animation_seconds":sum(fields[8:]),"sequence_seconds":sum(fields[8:])+extra}
         result["root_canvas"]=root_canvas
+        result["fight_canvas_candidate"]=fight_canvas
         result["labels"]=labels
         result["tween_settings"]=tween_settings
         print("RF_VS_BOUND_SOURCE",json.dumps(result))
@@ -866,6 +877,16 @@ fn rect(r: [f32; 4]) -> Node {
 fn px_rect(x: f32, y: f32, w: f32, h: f32) -> Node {
     Node { position_type: PositionType::Absolute, left: Val::Px(x), top: Val::Px(y), width: Val::Px(w), height: Val::Px(h), ..default() }
 }
+// Original CanvasScaler.HandleScaleWithScreenSize, 0x3db3928.
+// The battle scene candidate uses MatchWidthOrHeight=1 and a stretched
+// VS root. Keep this separate until the final parent is source-bound.
+#[cfg(test)]
+fn fight_canvas_candidate_geometry(w:f32,h:f32)->(f32,f32,f32,f32,f32){
+    let log_w=(w/2048.).log2();
+    let log_h=(h/1536.).log2();
+    let scale=(log_w+(log_h-log_w)*1.).exp2();
+    (scale,0.,0.,w,h)
+}
 fn canvas_geometry(w: f32, h: f32) -> (f32, f32, f32, f32, f32) {
     let scale = (w / REF_W).min(h / REF_H);
     let cw = REF_W * scale;
@@ -1367,6 +1388,17 @@ mod tests {
             assert!(prev.names);
             assert!((prev.logo-1.).abs()<1e-5);
         }
+    }
+    #[test]
+    fn original_fight_canvas_candidate_aspect_matrix(){
+        for (w,h) in [(2048.,1536.),(1920.,1080.),(2160.,1080.),(2400.,1080.),(2520.,1080.),(1024.,768.)]{
+            let (s,x,y,cw,ch)=fight_canvas_candidate_geometry(w,h);
+            assert!((s-h/1536.).abs()<1e-6);
+            assert_eq!((x,y,cw,ch),(0.,0.,w,h));
+            assert!((1024.*s-h*2./3.).abs()<0.001);
+        }
+        let (old,_,_,_,_)=canvas_geometry(1024.,768.);
+        assert!(old<fight_canvas_candidate_geometry(1024.,768.).0);
     }
     #[test]
     fn vs_compatibility_canvas_aspect_matrix(){
