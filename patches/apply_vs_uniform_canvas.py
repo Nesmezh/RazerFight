@@ -400,8 +400,22 @@ def recover_missing_vs_portraits():
                         if len(keys)!=1:continue
                         key=next(iter(keys))
                         if key not in missing:continue
+                        if key=="boss_jingle_belle":
+                            # Audit 20: high-only loader returns Sprite, not Texture2D.
+                            # The baron texture is 512x512 but its actual Sprite is 356x356.
+                            # Prefer the largest exact bound Sprite for the HD port.
+                            # Bundle precedence in the live original remains unverified.
+                            if o.type.name!="Sprite":continue
+                            expected={
+                                "assets/sfml_data/gamedata/bundles/ADDITIONAL/baron":("c5db80e707746b95bea786b3833f9940566d010869b12030f489dafb252a6fe7",(356,356)),
+                                "assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/EXTRAS_2":("2615491b7c15ba6936621edb3e84f3d32eab99b7acd0d3f0c6fc28e4b52f482c",(512,512)),
+                            }
+                            if path not in expected or key not in resource_keys.get((o.assets_file.name,o.path_id),set()):
+                                raise SystemExit("Unverified Jingle Belle Sprite candidate")
+                            assert hashlib.sha256(o.get_raw_data()).hexdigest()==expected[path][0]
                         try:
                             image=o.read().image.convert("RGBA")
+                            if key=="boss_jingle_belle":assert image.size==expected[path][1]
                             w,h=image.size
                             if min(w,h)<=0:continue
                             stream=BytesIO();image.save(stream,format="PNG")
@@ -441,6 +455,10 @@ def recover_missing_vs_portraits():
         dest.write_bytes(payload)
         mapping[key]=dest.relative_to(root/"assets").as_posix()
         imported.append(row)
+    for row in imported:
+        if row["avatar"]=="boss_jingle_belle":
+            assert row["source"]=="assets/sfml_data/gamedata/bundles/RAIDS V3 CONTENT/EXTRAS_2" and row["size"]==[512,512] and row["object_type"]=="Sprite"
+            row["selection_policy"]="largest exact original Sprite for high-only VS; live bundle precedence unverified"
     mapping_path.write_text(json.dumps(mapping,sort_keys=True),encoding="utf-8")
     report={"wanted":len(wanted),"mapped":len(wanted.intersection(mapping)),"imported":imported,
         "unmatched":sorted(wanted-set(mapping)),"stale_mapping":stale,"ambiguous":ambiguous,"errors":errors,
