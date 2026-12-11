@@ -63,6 +63,7 @@ if disciple:
     required_names+=("BatonsStartStance-Right","BatonsStartStanceIdle")
     required_names+=("TonfaStartStance-Right","TonfaStartStanceIdle")
     required_names+=("PowerFistsStartStance-Right","PowerFistsStartStanceIdle")
+    required_names+=("GlaiveStartStance-Right","GlaiveStartStanceIdle")
     required_names+=("ScytheStartStance-Right","ScytheStartStanceIdle")
     required_names+=("KnucklesStartStance-Right","KnucklesStartStanceIdle")
 raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
@@ -98,6 +99,8 @@ for name in required_names:
                   "TonfaStartStanceIdle":("tonfa_stance_idle","StartIdleStance")}
     power_fists_names={"PowerFistsStartStance-Right":("power_fists_stance","StanceRight"),
                   "PowerFistsStartStanceIdle":("power_fists_stance_idle","StartIdleStance")}
+    glaive_names={"GlaiveStartStance-Right":("glaive_stance","StanceRight"),
+                  "GlaiveStartStanceIdle":("glaive_stance_idle","StartIdleStance")}
     scythe_names={"ScytheStartStance-Right":("scythe_stance","StanceRight"),
                   "ScytheStartStanceIdle":("scythe_stance_idle","StartIdleStance")}
     knuckles_names={"KnucklesStartStance-Right":("knuckles_stance","StanceRight"),
@@ -116,6 +119,14 @@ for name in required_names:
                             and phase in m.get("Template","").split("|") for m in rows),(
                                 "shared Scythe source Move identity",name,len(rows))
         expected={"Scythe"}
+        assert any({e.get("SubType") for e in m.findall("./Locks//Item")
+                    if e.get("Type")=="Weapon" and e.get("Not")!="1"}==expected for m in rows),name
+    elif disciple and name in glaive_names:
+        key,phase=glaive_names[name]
+        assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
+                            and phase in m.get("Template","").split("|") for m in rows),(
+                                "shared Glaive source Move identity",name,len(rows))
+        expected={"Glaive","SilverGlaive"}
         assert any({e.get("SubType") for e in m.findall("./Locks//Item")
                     if e.get("Type")=="Weapon" and e.get("Not")!="1"}==expected for m in rows),name
     elif disciple and name in power_fists_names:
