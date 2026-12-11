@@ -297,6 +297,41 @@ def vs_scene_evidence(z,out):
                 except Exception:continue
             if isinstance(name,str) and re.search(r"fightui|^round(?:[._ ]|$)|^fight!?$",name,re.I):
                 emit("ROUND_ASSET",{"path":f["path"],"id":o.path_id,"name":name,"type":o.type.name})
+    # Capture the actual parent chain of the known authored inscription.
+    # Parent bounds and CanvasScaler are necessary to interpret its local
+    # coordinates. Do not equate this prefab's root with the VS canvas.
+    for f in files:
+        if f["path"]!="assets/bin/Data/7face4393a9ff8549b623e3cb44295e4":continue
+        objects=f["objects"]; go_names={i:objname(o) for i,o in objects.items() if o.type.name=="GameObject"}
+        transforms={}
+        for i,o in objects.items():
+            if o.type.name not in {"RectTransform","Transform"}:continue
+            try:
+                q=tree(o);go=ptr(q.get("m_GameObject"))
+                if go and go[0]==0:transforms[i]=(go[1],q)
+            except Exception:continue
+        for i,(g,q) in transforms.items():
+            if not re.search(r"round|fight|inscription",go_names.get(g,""),re.I):continue
+            chain=[];seen=set();k=i
+            while k in transforms and k not in seen:
+                seen.add(k);g,q=transforms[k]
+                components=[]
+                for cid,o in objects.items():
+                    if o.type.name not in {"MonoBehaviour","Canvas"}:continue
+                    try:
+                        b=o.get_raw_data()
+                        if len(b)<12 or struct.unpack_from(o.reader.endian+"iq",b,0)!=(0,g):continue
+                        script=resolve(f,o,struct.unpack_from(o.reader.endian+"iq",b,16)) if o.type.name=="MonoBehaviour" and len(b)>=28 else None
+                        cls=objname(script,"m_ClassName") or o.type.name
+                        try:t=tree(o)
+                        except Exception:t=None
+                        components.append({"id":cid,"type":cls,"sha256":sha(b),"raw_hex":b.hex() if len(b)<=4096 else None,"tree":t})
+                    except Exception:continue
+                chain.append({"id":k,"name":go_names.get(g,""),"game_object":g,"transform":q,"components":components})
+                parent=ptr(q.get("m_Father"))
+                if not parent or parent[0]!=0:break
+                k=parent[1]
+            emit("FIGHT_INSCRIPTION_HIERARCHY",{"path":f["path"],"chain":chain})
     save(out,"vs_scene.json",{"objects":rows,"errors":errors})
     emit("VS_SCENE",{"containers":len(files),"objects":len(rows),"errors":len(errors),"scripts":sorted({r["script"] for r in rows if r["script"]})})
     for e in errors[:10]:emit("VS_SCENE_ERROR",e)
@@ -318,7 +353,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     methods=collections.defaultdict(list); owner=""; pending=None
     dump=dump_path.read_text(encoding="utf-8")
     if vs_only:
-        for m in re.finditer(r"(?m)^[^\n]*\bclass\s+(?:VsScreen|PvpVsScreen|PvpVsScreenBossAbilityHint|DOTween|DOTweenSettings|Graphic|MaskableGraphic|Image|ResolutionImage|ResolutionImageAvatar)\b[^\n]*\n\{",dump):
+        for m in re.finditer(r"(?m)^[^\n]*\bclass\s+(?:VsScreen|PvpVsScreen|PvpVsScreenBossAbilityHint|DOTween|DOTweenSettings|Graphic|MaskableGraphic|Image|ResolutionImage|ResolutionImageAvatar|ScreenFight)\b[^\n]*\n\{",dump):
             block=dump[m.start():dump.index("\n}",m.end())+2]
             fields=block.split("// Methods",1)[0]
             emit("VS_FIELDS",fields)
@@ -374,6 +409,28 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 target=int(op.op_str[1:],16)
                 calls.append({"pc":hex(op.address),"target":hex(target),"metadata":methods.get(target,[])})
         return {"address":hex(a),"metadata":methods[a],"size":size,"next_method_distance":bound,"truncated":size<bound,"sha256":sha(raw),"calls":calls,"instructions":[f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in ins]}
+    # CreateFight and CreateRound both set SpriteName on ScreenFight+0x68
+    # then invoke the same virtual slot. The original sprite-dependent
+    # sizing and inscription event subscribers need independent evidence.
+    if vs_only:
+        exact_ui=[a for a in starts if any(c=="ResolutionImage" for c,_ in methods[a])]
+        ui_rows=[r for a in exact_ui if (r:=decode(a))]
+        for row in ui_rows:
+            emit("FIGHT_RESOLUTION_IMAGE",row)
+        save(out,"fight_resolution_image.json",{"methods":ui_rows,"shared_image_field":"0x68",
+            "sprite_name_field":"0x118","virtual_refresh_slot":"0x408",
+            "limitations":["Virtual dispatch target must be resolved from type metadata or method implementation; do not assume ROUND dimensions are FIGHT dimensions."]})
+        # The original start/end handlers dispatch a stage value to the
+        # shared event at this address. Record bounded raw instructions
+        # even if metadata does not name this generic method.
+        callback=0x2a75580
+        raw=region(callback,128)
+        emit("FIGHT_INSCRIPTION_EVENT",{"address":hex(callback),"metadata":methods.get(callback,[]),
+            "instructions":[f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in cs.disasm(raw,callback)] if raw else [],
+            "scope":"bounded instruction sample; not an established method boundary"})
+        emit("FIGHT_SPRITE_METADATA_SLOTS",{"fight":"0x40c5410","round":"0x40c5428",
+            "raw":{hex(a):region(a,8,code=False).hex() if region(a,8,code=False) else None for a in (0x40c5410,0x40c5428)},
+            "scope":"raw slots, not resolved strings"})
     primary=[r for a in seeds if (r:=decode(a))]
     seedset=set(seeds)
     targets=collections.Counter(int(c["target"],16) for row in primary for c in row["calls"] if c["metadata"] and int(c["target"],16) not in seedset)
