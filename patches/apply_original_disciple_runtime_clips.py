@@ -875,6 +875,39 @@ if june_ready:
 june_report["right_entry_actions"]={"move":"RuinBringerStartStance-Right",
     "clip":"june_start","source_first":4,"source_last":117,"mid_frames":2,
     "actions":june_actions,"dispatch_enabled":False}
+# Dispatch only the verified in-window, two-standard-node Attach cues.
+# The two earlier weapon-node Position cues are retained verbatim, but
+# require the original pre-window dispatcher and active weapon-node map.
+june_effects=[]
+june_atlas=read("assets/data/vfx18.json").get("sequences",{})
+for cue in june_actions:
+    e=cue["action"];a=e["attributes"];frame=cue["source_frame"]
+    if cue["before_declared_first"] or e["tag"]!="Effect":continue
+    if a!={"Name":"SaturnBlasterHold","Sequence":"mgc_effect_purple_acid",
+            "ScaleY":"0.5","ScaleX":"0.5","TimeScale":"2","Looped":"1","Frame":str(frame)}:continue
+    if frame not in (30,40,50,60) or len(e["children"])!=1:continue
+    attach=e["children"][0];p=attach["attributes"]
+    if attach["tag"]!="Attach" or attach["children"]:continue
+    for side in (1,2):
+        root=f"NElbow_{side}";tip=f"NFingertipsS_{side}"
+        if p!={"Player":"Me","RootPoint":root,"AttachPoint":tip,
+               "OffsetVector":"0;0","StartRotAngle":"90"}:continue
+        if standard.count(root)!=1 or standard.count(tip)!=1 or a["Sequence"] not in june_atlas:continue
+        june_effects.append({"ordinal":cue["ordinal"],"raw_frame":frame,
+            "root":standard.index(root),"tip":standard.index(tip),"sequence":a["Sequence"],
+            "scale":[float(a["ScaleX"]),float(a["ScaleY"])],"rate":float(a["TimeScale"]),
+            "angle":float(p["StartRotAngle"]),"looped":True,"background":False})
+june_effects_ready=(june_ready and len(june_effects)==8 and
+    sorted(e["raw_frame"] for e in june_effects)==[30,30,40,40,50,50,60,60]
+    and all(len({(e["root"],e["tip"]) for e in june_effects if e["raw_frame"]==f})==2
+        for f in (30,40,50,60)))
+cinematic["june_entry_effects"]=june_effects if june_effects_ready else []
+june_report["right_entry_actions"]["in_window_dispatch_enabled"]=june_effects_ready
+june_report["right_entry_actions"]["bound_effect_count"]=len(june_effects) if june_effects_ready else 0
+june_report["right_entry_actions"]["deferred_pre_window_count"]=sum(
+    e["before_declared_first"] and e["action"]["tag"]=="Effect" for e in june_actions)
+# Full dispatch remains false: pre-window weapon attachments and
+# post-handoff lifetime are not established by this scoped renderer.
 cinematic["june_right_entry_actions"]=june_report["right_entry_actions"]
 print("RF_JUNE_RIGHT_ENTRY_ACTIONS",json.dumps(june_report["right_entry_actions"]),flush=True)
 

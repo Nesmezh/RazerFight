@@ -767,7 +767,7 @@ cinematic=replace_once(cinematic,
     "end:usize, mid:u32, #[serde(default)] native_intro:bool, #[serde(default)] native_no_interp:bool, #[serde(default)] ends_stage:bool }")
 cinematic=replace_once(cinematic,
     "struct Data {",
-    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[cfg(test)] #[serde(default)] hermit_weapon_ids:Vec<String>, #[serde(default)] claws_intro_right:Option<ClipRef>, #[serde(default)] claws_start_idle:Option<ClipRef>, #[serde(default)] shadow_sf3_intro_right:Option<ClipRef>, #[serde(default)] shadow_sf3_start_idle:Option<ClipRef>, #[serde(default)] nonna_intro_right:Option<ClipRef>, #[serde(default)] nonna_start_idle:Option<ClipRef>, #[serde(default)] kibo_intro_right:Option<ClipRef>, #[serde(default)] kibo_start_idle:Option<ClipRef>, #[serde(default)] june_intro_right:Option<ClipRef>, #[serde(default)] june_start_idle:Option<ClipRef>, #[serde(default)] june_open_shift_x:Option<f32>, #[serde(default)] hermit_intro_right:Option<ClipRef>, #[serde(default)] hermit_start_idle:Option<ClipRef>, #[serde(default)] lynx_replay_right:Option<ClipRef>, #[serde(default)] lynx_start_idle:Option<ClipRef>, #[serde(default)] lynx_idle_align_node:Option<String>, #[serde(default)] itu_start_idle:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
+    "struct Data { #[serde(default)] itu_intro:Option<ClipRef>, #[cfg(test)] #[serde(default)] hermit_weapon_ids:Vec<String>, #[serde(default)] claws_intro_right:Option<ClipRef>, #[serde(default)] claws_start_idle:Option<ClipRef>, #[serde(default)] shadow_sf3_intro_right:Option<ClipRef>, #[serde(default)] shadow_sf3_start_idle:Option<ClipRef>, #[serde(default)] nonna_intro_right:Option<ClipRef>, #[serde(default)] nonna_start_idle:Option<ClipRef>, #[serde(default)] kibo_intro_right:Option<ClipRef>, #[serde(default)] kibo_start_idle:Option<ClipRef>, #[serde(default)] june_entry_effects:Vec<JuneEntryEffect>, #[serde(default)] june_intro_right:Option<ClipRef>, #[serde(default)] june_start_idle:Option<ClipRef>, #[serde(default)] june_open_shift_x:Option<f32>, #[serde(default)] hermit_intro_right:Option<ClipRef>, #[serde(default)] hermit_start_idle:Option<ClipRef>, #[serde(default)] lynx_replay_right:Option<ClipRef>, #[serde(default)] lynx_start_idle:Option<ClipRef>, #[serde(default)] lynx_idle_align_node:Option<String>, #[serde(default)] itu_start_idle:Option<ClipRef>, #[cfg(test)] #[serde(default)] itu_mirror_node:Option<String>, #[cfg(test)] #[serde(default)] itu_stance_moves:serde_json::Value,")
 cinematic=replace_once(cinematic,
     "fn length(c:&ClipRef)->u32{((c.end-c.first+1) as u32*c.mid*2).max(1)}",
     """fn stride(c:&ClipRef)->u32{if c.native_intro{(c.mid+1)*2}else{c.mid*2}}
@@ -1164,6 +1164,56 @@ fn finish_shadow_sf3_entry(f:&mut Fight,lib:&Library,age:u32){
  let samples=shadow_sf3_entry_at(a,c,lib,end as f32-2.,1.).zip(shadow_sf3_entry_at(a,c,lib,end as f32-4.,1.));
  if let Some(((_,_,now),(_,_,prev)))=samples{
   f.cinematic.shadow_sf3_handoff_done=crate::physics::consume_shadow_sf3_intro(&mut f.actors[1],&now,&prev,&follow.clip,follow.end-1);
+ }
+}
+/// Exact, source-indexed attached effect cues. Ordinals remain independent
+/// so repeated names on two arms are never coalesced by the frame renderer.
+#[derive(Deserialize)]
+pub(crate) struct JuneEntryEffect{
+ pub(crate) ordinal:usize,pub(crate) raw_frame:usize,
+ root:usize,tip:usize,pub(crate) sequence:String,pub(crate) scale:[f32;2],
+ pub(crate) rate:f32,pub(crate) angle:f32,pub(crate) looped:bool,pub(crate) background:bool,
+}
+/// Sample the same physical pose and stage clock that the body renderer
+/// uses. Intro-local elapsed time does not advance the battle clock.
+pub(crate) fn june_entry_effect_draws(f:&Fight,lib:&Library,alpha:f32)->Vec<(&'static JuneEntryEffect,Vec2,f32,f32)>{
+ let Some(c)=selected_intro(f,1) else{return Vec::new()};
+ if june_follow_up(c).is_none()||f.actors[1].weapon_id!="WEAPON_JUNE"||!f.cinematic.june_replay{return Vec::new()}
+ let Some(age)=f.cinematic.intro_age.filter(|_|!round_visible(f)&&f.cinematic.fight_banner_age.is_none()) else{return Vec::new()};
+ let Some((_,_,world))=june_entry_sample(f,1,lib,alpha) else{return Vec::new()};
+ static BASIS:OnceLock<Option<[f32;3]>>=OnceLock::new();
+ let Some([bx,by,factor])=*BASIS.get_or_init(||serde_json::from_str(include_str!("../assets/data/shop_attachment_basis.json")).expect("original attachment basis")) else{return Vec::new()};
+ if ![bx,by,factor].iter().all(|v|v.is_finite()){return Vec::new()}
+ let clock=age.saturating_sub(2) as f32+alpha.clamp(0.,1.)*2.;
+ let mut out=Vec::new();
+ for cue in &data().june_entry_effects{
+  let Some(offset)=cue.raw_frame.checked_sub(c.first-1) else{continue};
+  let born=offset as f32*stride(c) as f32;
+  if clock<born{continue}
+  let (Some(root),Some(tip))=(world.get(cue.root),world.get(cue.tip)) else{continue};
+  let root=root.truncate();let delta=tip.truncate()-root;let theta=delta.y.atan2(delta.x);
+  let length=delta.length();let (sin,cos)=theta.sin_cos();
+  let at=root+Vec2::new(length*(bx*cos-by*sin),length*(bx*sin+by*cos));
+  let rotation=(theta*factor+cue.angle).to_radians();
+  if at.is_finite()&&rotation.is_finite(){
+   out.push((cue,at,rotation,(clock-born)/120.));
+  }
+ }
+ out.sort_by_key(|(cue,_,_,_)|cue.ordinal);
+ out
+}
+#[cfg(test)]
+#[test]
+fn june_entry_effect_ordinals_remain_distinct(){
+ let cues=&data().june_entry_effects;
+ if cues.is_empty(){return}
+ assert_eq!(cues.len(),8);
+ let mut ordinals:Vec<_>=cues.iter().map(|cue|cue.ordinal).collect();ordinals.sort_unstable();ordinals.dedup();
+ assert_eq!(ordinals.len(),8);
+ for frame in [30,40,50,60]{
+  let pair:Vec<_>=cues.iter().filter(|cue|cue.raw_frame==frame).collect();
+  assert_eq!(pair.len(),2);assert_ne!(pair[0].root,pair[1].root);assert_ne!(pair[0].tip,pair[1].tip);
+  assert!(pair.iter().all(|cue|cue.sequence=="mgc_effect_purple_acid"&&cue.scale==[0.5,0.5]&&cue.rate==2.&&cue.looped));
  }
 }
 fn claws_follow_up(c:&ClipRef)->Option<(&'static ClipRef,usize)>{
@@ -1992,6 +2042,23 @@ mod fight_entry_gate_tests{
 }
 """
 p.write_text(cinematic,encoding="utf-8")
+# June intro uses the existing original-atlas effect player while the
+# normal battle effects are suppressed by intro_age. Do not mutate shop state.
+june_vfx_path=R/"src/vfx.rs"
+june_vfx=june_vfx_path.read_text(encoding="utf-8")
+june_vfx=replace_once(june_vfx,
+    " draw_controller(&mut out,&server,&f.vfx.detached,None,f.physics_ticks,alpha);",
+    r''' // Authored June attachments are sampled against the physical entry pose.
+ if f.cinematic.intro_age.is_some(){
+  let fit=Transform::from_xyz(0.,-174.,0.);
+  for (cue,at,rotation,elapsed) in crate::cinematic::june_entry_effect_draws(&f,&lib,alpha){
+   let sprites=shop_effect_draw(&server,&cue.sequence,elapsed,at,&fit,cue.scale,cue.rate,cue.looped,cue.background,rotation);
+   let free=MAX_SPRITES.saturating_sub(out.len());
+   out.extend(sprites.into_iter().take(free).map(|(sprite,transform)|Draw{sprite,transform,blend:None,decoration:None}));
+  }
+ }
+ draw_controller(&mut out,&server,&f.vfx.detached,None,f.physics_ticks,alpha);''')
+june_vfx_path.write_text(june_vfx,encoding="utf-8")
 p=root/"src/campaign.rs"
 campaign=p.read_text(encoding="utf-8")
 screen_transition='s.screen=Screen::Fight;s.dirty=true;s.notice=crate::equipment::note(&f.actors[0]);'
