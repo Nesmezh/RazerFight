@@ -1230,6 +1230,103 @@ axes_report.update({"runtime_transition_enabled":axes_ready,"opening_align":axes
 binding["shared_axes_import"]=axes_report
 save("analysis/shared_axes_entry_source.json",axes_report)
 print("RF_SHARED_AXES_ENTRY_SOURCE",json.dumps(axes_report),flush=True)
+hunter_claws_rows=[]
+for m in moves.iter("Move"):
+    if not set(m.get("Template","").split("|")).intersection({"StanceRight","StartIdleStance"}):continue
+    if not any(e.get("Type")=="Weapon" and e.get("Not")!="1" and
+            "HunterClaws" in e.get("SubType","").split("|") for e in m.findall("./Locks//Item")):continue
+    key=Path(m.get("FileName","")).stem.casefold()
+    if not key:continue
+    hunter_claws_rows.append({"attributes":dict(m.attrib),"clip":key,
+        "selectors":[entry_action_tree(e) for e in m if e.tag in
+            {"Locks","Conditions","Events","Align","Actions","SetDirection"}]})
+hunter_claws_rows=list({json.dumps(row,sort_keys=True):row for row in hunter_claws_rows}.values())
+hunter_claws_report={"subtype":"HunterClaws","source_declarations":hunter_claws_rows,"clips":{},
+    "runtime_transition_enabled":False}
+for key in sorted({row["clip"] for row in hunter_claws_rows}):
+    info=raw.get(key)
+    if info is None or key not in depth or not (R/info["source"]).is_file():
+        hunter_claws_report["clips"][key]={"status":"original_buffer_required"}
+        continue
+    frames,roots=parse(key)
+    counts=sorted(set(map(len,frames)))
+    record={"frames":len(frames),"node_counts":counts,"sha256":info["sha256"],
+        "source":info["source"],"depth_frames":depth[key]["frames"]}
+    old=clips["clips"].get(key)
+    if old is not None and (len(old["frames"])!=len(frames) or
+            not all(same_points(f["points"],p) for f,p in zip(old["frames"],frames))):
+        hunter_claws_report["clips"][key]={**record,"status":"existing_point_conflict"}
+        continue
+    if key in phys["tracks"] and phys["tracks"][key]!=roots:
+        hunter_claws_report["clips"][key]={**record,"status":"existing_root_conflict"}
+        continue
+    if not frames or counts!=[67]:
+        hunter_claws_report["clips"][key]={**record,"status":"unsupported_rig"}
+        continue
+    if old is None:
+        clips["clips"][key]={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,
+            "offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
+            "source":key+".bytes","armed":True}
+    phys["tracks"][key]=roots
+    hunter_claws_report["clips"][key]={**record,"status":"verified_runtime_buffer"}
+# Use the actual original declaration, including its opening shift and heel.
+def hunter_claws_verified(row, opening):
+    a=row["attributes"]
+    name="HunterClawsStartStance-Right" if opening else "HunterClawsStartStanceIdle"
+    key="claws_stance" if opening else "claws_stance_idle"
+    phase="StanceRight" if opening else "StartIdleStance"
+    if a.get("Name")!=name or row["clip"]!=key or phase not in a.get("Template","").split("|"):return None
+    expected={"FirstFrame":"4" if opening else "3","MidFrames":"2",
+        "Priority":"12" if opening else "11","EndsStage":"1","MirrorNode":"NHeel_1"}
+    if any(a.get(k)!=v for k,v in expected.items()) or a.get("EndFrame","0")!=("0" if opening else "47"):return None
+    groups={e["tag"]:e for e in row["selectors"]}
+    def node(tag,attributes=None,children=None):
+        return {"tag":tag,"attributes":attributes or {},"children":children or []}
+    align=groups.get("Align",{})
+    children=align.get("children",[])
+    if align.get("attributes")!={"Axis":"X|Z"} or len(children)!=2:return None
+    heel=children[0].get("attributes",{}).get("Part")
+    if heel not in ("NHeel_1","NHeel_2") or children[0]!=node("Pivot",{"Object":"Nodes","Part":heel}):return None
+    target=children[1].get("attributes",{})
+    if children[1]!=node("Position",target) or set(target)-{"Player","Object","ShiftX"} or target.get("Player")!="Me" or target.get("Object")!="Pivot":return None
+    try:shift=float(target.get("ShiftX","0"))
+    except ValueError:return None
+    if not math.isfinite(shift) or (not opening and shift!=0):return None
+    if groups.get("Locks")!=node("Locks",{},[
+        node("Item",{"Type":"Weapon","SubType":"HunterClaws"}),
+        node("Item",{"Type":"Skeleton","SubType":"Skeleton"})]):return None
+    if opening:
+        if not (a.get("NoInterpolationFrames")=="1" and a.get("CameraCOMAlignStage")=="StartStance"
+            and groups.get("Conditions")==node("Conditions",{},[node("Player",{"Number":"2"})])
+            and groups.get("Events")==node("Events",{},[node("RoundStageStart",{"Name":"StartStance"})])
+            and groups.get("SetDirection")==node("SetDirection",{},[
+                node("From",{"Player":"Me","Object":"Nodes","Part":"NPivot"}),
+                node("To",{"Player":"Enemy","Object":"Nodes","Part":"NPivot"})])):return None
+    elif not (groups.get("Events")==node("Events",{},[node("AnimationEnd")])
+        and groups.get("Conditions")==node("Conditions",{},[node("Operator",{"Type":"Or"},
+            [node("CurrentAnimation",{"Name":k}) for k in ("StanceLeft","StanceRight","Win","$Move")])])):return None
+    return {"heel":heel,"shift_x":shift}
+hunter_claws_right=[v for row in hunter_claws_rows if (v:=hunter_claws_verified(row,True)) is not None]
+hunter_claws_idle=[v for row in hunter_claws_rows if (v:=hunter_claws_verified(row,False)) is not None]
+hunter_claws_open=hunter_claws_report["clips"].get("claws_stance",{})
+hunter_claws_follow=hunter_claws_report["clips"].get("claws_stance_idle",{})
+hunter_claws_ready=(len(hunter_claws_right)==len(hunter_claws_idle)==1
+    and hunter_claws_open.get("status")==hunter_claws_follow.get("status")=="verified_runtime_buffer"
+    and hunter_claws_open.get("frames",0)>4 and hunter_claws_follow.get("frames",0)>=48)
+cinematic["hunter_claws_intro_right"]={"name":"HunterClawsStartStance-Right","clip":"claws_stance",
+    "first":5,"end":hunter_claws_open["frames"],"mid":2,"native_intro":True,"native_no_interp":True,
+    "ends_stage":True} if hunter_claws_ready else None
+cinematic["hunter_claws_start_idle"]={"name":"HunterClawsStartStanceIdle","clip":"claws_stance_idle",
+    "first":4,"end":48,"mid":2,"native_intro":True,"native_no_interp":False,
+    "ends_stage":True} if hunter_claws_ready else None
+cinematic["hunter_claws_open_heel"]=hunter_claws_right[0]["heel"] if hunter_claws_ready else None
+cinematic["hunter_claws_idle_heel"]=hunter_claws_idle[0]["heel"] if hunter_claws_ready else None
+cinematic["hunter_claws_open_shift_x"]=hunter_claws_right[0]["shift_x"] if hunter_claws_ready else None
+hunter_claws_report.update({"runtime_transition_enabled":hunter_claws_ready,"opening_align":hunter_claws_right,
+                    "idle_align":hunter_claws_idle,"scope":"physical entrance and idle handoff only; source actions retained for audit"})
+binding["shared_hunter_claws_import"]=hunter_claws_report
+save("analysis/shared_hunter_claws_entry_source.json",hunter_claws_report)
+print("RF_SHARED_HUNTER_CLAWS_ENTRY_SOURCE",json.dumps(hunter_claws_report),flush=True)
 swords_rows=[]
 for m in moves.iter("Move"):
     if not set(m.get("Template","").split("|")).intersection({"StanceRight","StartIdleStance"}):continue
