@@ -185,6 +185,9 @@ def recover_missing_vs_portraits():
     used={w["attrs"].get("Avatar","").lower() for st in db["fights"] if st.get("zone") in playable_zones for w in st["warriors"]}
     used.add(db["profile"]["attrs"].get("Avatar","avatar_hero").lower())
     used=used&wanted
+    # A catalog key is not coverage if its packaged image is missing.
+    stale=sorted(k for k,v in mapping.items() if not (root/"assets"/v).is_file())
+    for key in stale:del mapping[key]
     missing=wanted-set(mapping)
     candidates={}
     resource_candidates=[]
@@ -251,10 +254,11 @@ def recover_missing_vs_portraits():
                                  "object_type":o.type.name,"source_key_bound":key in resource_keys.get((o.assets_file.name,o.path_id),set()),
                                  "sprite_sha256":hashlib.sha256(o.get_raw_data()).hexdigest(),
                                  "png_sha256":hashlib.sha256(payload).hexdigest()}
-                            # Keep only the largest exact-name candidates.
-                            # Distinct same-resolution art is ambiguous.
+                            # Exact Users resource paths outrank bare names.
+                            # Within the same evidence class, retain the HD candidate.
+                            # Distinct equally ranked images remain ambiguous.
                             rows=candidates.setdefault(key,[])
-                            area=w*h
+                            area=(int(row["source_key_bound"]),w*h)
                             if rows and area<rows[0][0]:continue
                             if rows and area>rows[0][0]:rows.clear()
                             if not any(r[1]["png_sha256"]==row["png_sha256"] for r in rows):
@@ -277,10 +281,10 @@ def recover_missing_vs_portraits():
         imported.append(row)
     mapping_path.write_text(json.dumps(mapping,sort_keys=True),encoding="utf-8")
     report={"wanted":len(wanted),"mapped":len(wanted.intersection(mapping)),"imported":imported,
-        "unmatched":sorted(wanted-set(mapping)),"ambiguous":ambiguous,"errors":errors,
+        "unmatched":sorted(wanted-set(mapping)),"stale_mapping":stale,"ambiguous":ambiguous,"errors":errors,
         "map_zone_wanted":len(used),"map_zone_mapped":len(used.intersection(mapping)),
         "map_zone_unmatched":sorted(used-set(mapping)),"exact_resource_candidates":resource_candidates,
-        "limitations":["Map zone coverage is not a guarantee of actual mode reachability.","Largest exact-name sprite or exact Users resource is an HD candidate; original resolution-selection metadata is not yet resolved."]}
+        "limitations":["Map zone coverage is not a guarantee of actual mode reachability.","Exact Users resource keys outrank bare names; largest candidate within the same evidence class is not yet proven to match original resolution-selection metadata."]}
     print("RF_VS_PORTRAIT_RECOVERY",json.dumps(report,ensure_ascii=False),flush=True)
     return report
 
@@ -653,6 +657,9 @@ fn vs_sample(seconds:f32)->VsSample {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum InscriptionPhase { Hidden, Round, Fight }
+fn vs_visible(f:&Fight,active:bool)->bool{
+    active && f.ready && !f.ended && f.vs_left>0
+}
 fn inscription_phase(f:&Fight,active:bool)->InscriptionPhase{
     if !active || !f.ready || f.ended || f.vs_left!=0 || !f.start_banner{
         return InscriptionPhase::Hidden;
@@ -769,7 +776,22 @@ fn name(c: &mut Commands, parent: Entity, index: u8) {
     c.entity(e).with_child((NameText(index), Node{width:Val::Percent(100.),..default()}, Text::new(""), TextFont { font_size: VS_NAME_FONT[i], ..default() }, crate::fonts::SourceFont::new(if index == 0 { "sharedassets0.assets:91" } else { "sharedassets0.assets:84" }, None), TextColor(Color::srgba(color[0],color[1],color[2],color[3])),TextLayout::new_with_justify(JustifyText::Center),
         bevy::ui::TextShadow{color:Color::srgba(shadow[0],shadow[1],shadow[2],shadow[3]*color[3]),offset:Vec2::new(offset[0],-offset[1])}));
 }
+#[derive(Resource)]
+pub(crate) struct VsPreloaded {
+    // Strong handles retain original art across the whole VS -> ROUND handoff.
+    portraits:std::collections::BTreeMap<&'static str,Handle<Image>>,
+    round:Option<Handle<Image>>,
+    fight:Handle<Image>,
+}
+fn preload_vs(server:&AssetServer)->VsPreloaded{
+    VsPreloaded{
+        portraits:portrait_map().values().map(|&path|(path,server.load(path))).collect(),
+        round:ROUND_ART.map(|(path,_)|server.load(path)),
+        fight:server.load(FIGHT_ART.map_or("original_ui/FightUI.fight.png",|(path,_)|path)),
+    }
+}
 pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, With<PrimaryWindow>>) {
+    c.insert_resource(preload_vs(&server));
     let (ww, wh) = windows.single().ok().map_or((640.0, 360.0), |w| (w.width(), w.height()));
     let (scale, left, top, cw, ch) = canvas_geometry(ww, wh);
     let root = c.spawn((VsRoot, rect([0.0, 0.0, 1.0, 1.0]), BackgroundColor(Color::BLACK), GlobalZIndex(16), Visibility::Hidden)).id();
@@ -805,13 +827,15 @@ pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, 
         c.spawn((RoundShade,rect([0.,0.,1.,1.]),BackgroundColor(Color::srgba(color[0],color[1],color[2],color[3])),GlobalZIndex(1),Visibility::Hidden,bevy::ui::FocusPolicy::Pass));
     }
 }
-fn portrait(avatar: &str) -> Option<&'static str> {
+fn portrait_map()->&'static std::collections::BTreeMap<&'static str,&'static str>{
     static MAP:std::sync::OnceLock<std::collections::BTreeMap<&'static str,&'static str>>=std::sync::OnceLock::new();
-    let m=MAP.get_or_init(||serde_json::from_str(include_str!("../assets/data/prefight_portraits.json")).expect("original portrait map"));
-    m.get(avatar.to_ascii_lowercase().as_str()).copied()
+    MAP.get_or_init(||serde_json::from_str(include_str!("../assets/data/prefight_portraits.json")).expect("original portrait map"))
+}
+fn portrait(avatar: &str) -> Option<&'static str> {
+    portrait_map().get(avatar.to_ascii_lowercase().as_str()).copied()
 }
 pub(crate) fn update(
-    f: Res<Fight>, s: Res<Session>, content: Res<Content>, server: Res<AssetServer>,
+    f: Res<Fight>, s: Res<Session>, content: Res<Content>, preloaded: Res<VsPreloaded>,
     windows: Query<&Window, With<PrimaryWindow>>,
     images: Res<Assets<Image>>,
     mut roots: Query<&mut Visibility, (With<VsRoot>, Without<FightBanner>)>,
@@ -839,7 +863,7 @@ pub(crate) fn update(
             Rect::new(size.x*shift,0.,size.x*(shift+fill),size.y)
         });
     }
-    let vs_active = s.active() && f.ready && f.vs_left > 0;
+    let vs_active = vs_visible(&f,s.active());
     for mut visibility in &mut roots { *visibility = if vs_active { Visibility::Inherited } else { Visibility::Hidden }; }
     let phase=inscription_phase(&f,s.active());
     let fight=phase==InscriptionPhase::Fight;
@@ -863,10 +887,10 @@ pub(crate) fn update(
         }
     }
     for (mut visibility, mut node, mut img) in &mut banner {
-        if let Some((file,r))=ROUND_ART.filter(|_|round){
+        if let Some((_,r))=ROUND_ART.filter(|_|round){
             *visibility=Visibility::Inherited;
             *node=px_rect(left+r[0]*scale,top+r[1]*scale,r[2]*scale,r[3]*scale);
-            let handle=server.load(file);if img.image!=handle{img.image=handle;}
+            if let Some(handle)=preloaded.round.as_ref(){if &img.image!=handle{img.image=handle.clone();}}
             img.color=Color::WHITE;continue;
         }
         *visibility = if fight { Visibility::Inherited } else { Visibility::Hidden };
@@ -874,12 +898,12 @@ pub(crate) fn update(
         if !fight{continue;}
         // Use the original FIGHT RectTransform when uniquely identified.
         // Otherwise use the confirmed shared layout and original HD artwork.
-        if let Some((file,r))=FIGHT_ART{
+        if let Some((_,r))=FIGHT_ART{
             *node=inscription_rect(r,ww,wh);
-            let handle=server.load(file);if img.image!=handle{img.image=handle;}
+            if img.image!=preloaded.fight{img.image=preloaded.fight.clone();}
             img.color=FIGHT_COLOR.map_or(Color::WHITE,|c|Color::srgba(c[0],c[1],c[2],c[3]));
         }else{
-            let handle=server.load("original_ui/FightUI.fight.png");if img.image!=handle{img.image=handle;}
+            if img.image!=preloaded.fight{img.image=preloaded.fight.clone();}
             *node = fight_shared_rect(ww,wh,scale);
             let c=FIGHT_SHARED_COLOR;
             img.color=Color::srgba(c[0],c[1],c[2],c[3]);
@@ -899,7 +923,7 @@ pub(crate) fn update(
                 let is_left = part.0 == 0;
                 if let Some(mut img) = img {
                     let path = portrait(if is_left { left_avatar } else { right_avatar });
-                    if let Some(path) = path { let handle = server.load(path); if img.image != handle { img.image = handle; } img.color = Color::WHITE; img.flip_x=is_left; }
+                    if let Some(handle) = path.and_then(|path|preloaded.portraits.get(path)) { if &img.image != handle { img.image = handle.clone(); } img.color = if images.get(handle).is_some(){Color::WHITE}else{Color::NONE}; img.flip_x=is_left; }
                     else { img.color = Color::NONE; }
                 }
                 let i=part.0 as usize;
@@ -984,6 +1008,34 @@ mod tests {
         assert!(vs_sample(names).names);
         let end=names+VS_NAME_HOLD+VS_EXTRA;
         assert!((VS_TICKS as f32/60.-end).abs()<1./60.+1e-5);
+    }
+    #[test]
+    fn vs_every_tick_and_round_handoff(){
+        let mut f=Fight::default();
+        f.ready=true;f.ended=false;f.start_banner=true;
+        f.cinematic.intro_age=Some(0);f.cinematic.round_done=false;f.cinematic.fight_banner_age=None;
+        let mut previous=vs_sample(0.);
+        for left in (1..=VS_TICKS).rev(){
+            f.vs_left=left;
+            assert!(vs_visible(&f,true));
+            assert!(!vs_visible(&f,false));
+            assert_eq!(inscription_phase(&f,true),InscriptionPhase::Hidden);
+            let now=vs_sample((VS_TICKS-left) as f32/60.);
+            assert!(now.avatar>=previous.avatar && now.logo>=previous.logo);
+            for i in 0..2{assert!(now.stripe[i]>=previous.stripe[i]);}
+            assert!(!previous.names||now.names);
+            previous=now;
+        }
+        assert!(previous.names);
+        assert!((previous.logo-1.).abs()<1e-5);
+        assert!((previous.stripe[0]-VS_FILL_END).abs()<1e-5);
+        assert!((previous.stripe[1]-VS_FILL_END).abs()<1e-5);
+        f.vs_left=0;
+        assert!(!vs_visible(&f,true));
+        assert_eq!(inscription_phase(&f,true),InscriptionPhase::Round);
+        f.ended=true;f.vs_left=1;
+        assert!(!vs_visible(&f,true));
+        assert_eq!(inscription_phase(&f,true),InscriptionPhase::Hidden);
     }
     #[test]
     fn stripe_crop_preserves_source_edge(){
