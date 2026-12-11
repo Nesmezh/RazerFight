@@ -755,7 +755,19 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     if vs_only:
         # Exact high-quality single-Sprite path calls the generic resource
         # loader at 0x3098274, with name normalization bypassed.
-        roots=(0x3098274,0x332b32c,0x332b8a4,0x315d24c)
+        roots=(0x3098274,0x332b32c,0x332b8a4,0x315d24c,0x315d704)
+        # 0x3098274 is a generic method instance absent from dump.cs.
+        # Resolve its identity from the companion Il2CppDumper script.json.
+        script_json=dump_path.with_name("script.json")
+        generic_matches=[]
+        if script_json.is_file():
+            for record in json.loads(script_json.read_text(encoding="utf-8")).get("ScriptMethod",[]):
+                address=record.get("Address")
+                try:address=int(address,0) if isinstance(address,str) else int(address)
+                except (TypeError,ValueError):continue
+                if address in roots:
+                    generic_matches.append(record)
+        emit("VS_RESOURCE_GENERIC_METADATA",generic_matches)
         loaded=[]
         for address in roots:
             if address in methods:
@@ -763,7 +775,22 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 if row:
                     loaded.append(row)
                     emit("VS_RESOURCE_LOADER",row)
-        save(out,"vs_resource_loader.json",{"methods":loaded,"limitations":["Bundle order must be resolved from actual resource registration, not texture size."]})
+        if 0x3098274 not in methods:
+            a=0x3098274
+            i=bisect.bisect_right(starts,a)
+            # Bound this evidence window; it is not a verified method size.
+            size=min(1024,starts[i]-a) if i<len(starts) else 1024
+            size-=size%4
+            raw=region(a,size)
+            if raw:
+                instructions=list(cs.disasm(raw,a))
+                row={"address":hex(a),"size":size,"bounded_window":True,"sha256":sha(raw),
+                     "metadata":generic_matches,
+                     "instructions":[f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in instructions],
+                     "calls":[{"pc":hex(x.address),"target":x.op_str[1:],"metadata":methods.get(int(x.op_str[1:],16),[])} for x in instructions if x.mnemonic in ("b","bl") and x.op_str.startswith("#0x")]}
+                loaded.append(row)
+                emit("VS_RESOURCE_GENERIC_WINDOW",row)
+        save(out,"vs_resource_loader.json",{"methods":loaded,"generic_metadata":generic_matches,"limitations":["Bundle order must be resolved from actual resource registration, not texture size.","Generic raw window is not a verified function boundary."]})
     # CreateFight and CreateRound both set SpriteName on ScreenFight+0x68
     # then invoke the same virtual slot. The original sprite-dependent
     # sizing and inscription event subscribers need independent evidence.
@@ -781,7 +808,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # Direct BL cross-references to the verified inscription methods:
         # recover the actual stage caller instead of guessing that snd_gong
         # is played by the UI. Decode only matching callers.
-        targets={0x3163930,0x31e4a0c,0x2a75580,0x31e2908,0x34e4f38}
+        targets={0x3163930,0x31e4a0c,0x2a75580,0x31e2908,0x34e4f38,0x33c4fe0,0x31e28e4}
         xrefs=[]
         owners=set()
         for off,va,size in seg:
