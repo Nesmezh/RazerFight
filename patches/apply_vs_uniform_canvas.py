@@ -179,8 +179,15 @@ def recover_missing_vs_portraits():
     wanted={w["attrs"].get("Avatar","").lower() for st in db["fights"] for w in st["warriors"]}
     wanted.add(db["profile"]["attrs"].get("Avatar","avatar_hero").lower())
     wanted={n for n in wanted if re.fullmatch(r"[a-z0-9_]+",n)}
+    # The full source database also contains unused story opponents.
+    # Report the map's actual zone families separately from that inventory.
+    playable_zones={"ZONE_1","ZONE_RAIDDEMONS"}|{"ZONE_BOSSES_RF2_"+str(i) for i in range(1,7)}
+    used={w["attrs"].get("Avatar","").lower() for st in db["fights"] if st.get("zone") in playable_zones for w in st["warriors"]}
+    used.add(db["profile"]["attrs"].get("Avatar","avatar_hero").lower())
+    used=used&wanted
     missing=wanted-set(mapping)
     candidates={}
+    resource_candidates=[]
     errors=[]
     apk=Path(os.environ["RF_ORIGINAL_APK"])
     if apk.is_dir():
@@ -199,8 +206,26 @@ def recover_missing_vs_portraits():
                 if not (re.fullmatch(r"[a-fA-F0-9]{32,64}",basename) or basename.endswith((".assets",".bundle",".unity3d",".assetbundle")) or re.fullmatch(r"level\d+",basename)):continue
                 try:
                     env=UnityPy.load(z.read(path))
+                    # Resource paths may identify portraits even if the
+                    # Sprite's internal name is different. Only accept an
+                    # exact original Users resource key, never a basename
+                    # from an arbitrary texture atlas.
+                    resource_keys={}
+                    for key,ptr in env.container.items():
+                        k=str(key).replace("\\","/").lower()
+                        if k.endswith((".png",".asset",".sprite")):k=k.rsplit(".",1)[0]
+                        match=re.search(r"(?:^|/)(?:mod[./])?users[./]([a-z0-9_]+)$",k)
+                        if not match or match[1] not in missing:continue
+                        try:
+                            obj=ptr.get_obj()
+                            if obj is None:continue
+                            if obj.type.name not in {"Sprite","Texture2D"}:continue
+                            resource_keys.setdefault((obj.assets_file.name,obj.path_id),set()).add(match[1])
+                            resource_candidates.append({"avatar":match[1],"resource":str(key),"source":path,"id":obj.path_id,"type":obj.type.name})
+                        except Exception as exc:
+                            if len(errors)<40:errors.append({"source":path,"resource":str(key),"error":str(exc)})
                     for o in env.objects:
-                        if o.type.name!="Sprite":continue
+                        if o.type.name not in {"Sprite","Texture2D"}:continue
                         try:
                             name=o.peek_name()
                             if not isinstance(name,str):
@@ -208,7 +233,13 @@ def recover_missing_vs_portraits():
                         except Exception:
                             try:name=o.read().m_Name
                             except Exception:continue
-                        key=avatar_key(name)
+                        keys=set(resource_keys.get((o.assets_file.name,o.path_id),set()))
+                        exact=avatar_key(name)
+                        if exact in missing and (o.type.name=="Sprite" or str(name).lower().startswith(("mod.users.","users."))):
+                            keys.add(exact)
+                        # Conflicting name and resource key is not a match.
+                        if len(keys)!=1:continue
+                        key=next(iter(keys))
                         if key not in missing:continue
                         try:
                             image=o.read().image.convert("RGBA")
@@ -217,6 +248,7 @@ def recover_missing_vs_portraits():
                             stream=BytesIO();image.save(stream,format="PNG")
                             payload=stream.getvalue()
                             row={"avatar":key,"source":path,"id":o.path_id,"name":name,"size":[w,h],
+                                 "object_type":o.type.name,"source_key_bound":key in resource_keys.get((o.assets_file.name,o.path_id),set()),
                                  "sprite_sha256":hashlib.sha256(o.get_raw_data()).hexdigest(),
                                  "png_sha256":hashlib.sha256(payload).hexdigest()}
                             # Keep only the largest exact-name candidates.
@@ -246,7 +278,9 @@ def recover_missing_vs_portraits():
     mapping_path.write_text(json.dumps(mapping,sort_keys=True),encoding="utf-8")
     report={"wanted":len(wanted),"mapped":len(wanted.intersection(mapping)),"imported":imported,
         "unmatched":sorted(wanted-set(mapping)),"ambiguous":ambiguous,"errors":errors,
-        "limitations":["Largest exact-name sprite is an HD candidate; original resolution-selection metadata is not yet resolved."]}
+        "map_zone_wanted":len(used),"map_zone_mapped":len(used.intersection(mapping)),
+        "map_zone_unmatched":sorted(used-set(mapping)),"exact_resource_candidates":resource_candidates,
+        "limitations":["Map zone coverage is not a guarantee of actual mode reachability.","Largest exact-name sprite or exact Users resource is an HD candidate; original resolution-selection metadata is not yet resolved."]}
     print("RF_VS_PORTRAIT_RECOVERY",json.dumps(report,ensure_ascii=False),flush=True)
     return report
 
