@@ -907,6 +907,75 @@ june_macro_report={}
 june_glow=[]
 model_path=R/"source_data/equipment/june_wpn.xml"
 model_nodes=ET.parse(model_path).getroot().find("Nodes") if model_path.is_file() else None
+# The equipped XML has gNode17 but may be a reduced model export.
+# Recover the missing exact name only from an original TextAsset of the
+# same model identity and with the same already verified anchor declaration.
+# Never infer the missing anchor by mirroring a weapon node or its weights.
+def june_original_macro(part):
+    import os,sys,zipfile
+    if model_nodes is None:return None,{"status":"missing_equipped_model"}
+    anchors=[n for n in model_nodes if n.tag=="gNode17"]
+    if len(anchors)!=1:return None,{"status":"missing_equipped_anchor"}
+    anchor=anchors[0]
+    def signature(n):
+        return (n.get("Type"),n.get("NodesCount"),tuple(
+            (n.get(f"ChildNode{i}"),n.get(f"LCC{i}")) for i in range(1,5)))
+    model_names={model_path.stem.casefold()}
+    members=set()
+    apk_report=R/"analysis/apk_report.json"
+    if apk_report.is_file():
+        for row in json.loads(apk_report.read_text(encoding="utf-8")).get("text_assets",[]):
+            if Path(str(row.get("name","")).replace("\\","/")).stem.casefold() in model_names:
+                members.add(str(row.get("source","")).split(":")[0])
+    bundle_report=R/"analysis/bundle_catalog.json"
+    if bundle_report.is_file():
+        for bundle in json.loads(bundle_report.read_text(encoding="utf-8")):
+            if any(Path(str(a.get("name","")).replace("\\","/")).stem.casefold() in model_names
+                   for a in bundle.get("text_assets",[])):
+                members.add(bundle.get("name",""))
+    apk_root=Path(os.environ.get("RF_ORIGINAL_APK",""))
+    apks=[apk_root] if apk_root.is_file() else list(apk_root.glob("*.apk")) if apk_root.is_dir() else []
+    if len(apks)!=1:return None,{"status":"original_apk_unavailable"}
+    sys.path.insert(0,str(R/"tools"))
+    from probe import unpack
+    from serial import objects
+    from import_apk import text as text_asset
+    found={}; inspected=[]; errors=[]
+    def inspect(payload,source):
+        try: nodes=ET.fromstring(payload).find("Nodes")
+        except (ET.ParseError,ValueError):return
+        if nodes is None:return
+        known=[n for n in nodes if n.tag=="gNode17"]
+        if len(known)!=1 or signature(known[0])!=signature(anchor):return
+        hits=[n for n in nodes if n.tag==part]
+        if len(hits)!=1:return
+        n=hits[0];sig=signature(n)
+        found.setdefault(sig,(n,source,hashlib.sha256(payload).hexdigest()))
+    with zipfile.ZipFile(apks[0]) as z:
+        names=set(z.namelist())
+        assert hashlib.sha256(z.read("assets/sfml_data/mod/gamedata/animations/moves.xml")).hexdigest()==hashlib.sha256((R/"source_data/config/animations/moves.xml").read_bytes()).hexdigest()
+        for member in sorted(names):
+            if Path(member).stem.casefold() in model_names and not member.endswith("/"):
+                inspect(z.read(member),member)
+        for member in sorted(members & names):
+            try:
+                blob=z.read(member);inspected.append(member)
+                containers=unpack(blob) if blob.startswith(b"UnityFS\\0") else [(b"",blob)]
+                for cab,data in containers:
+                    if len(data)<48 or struct.unpack_from(">I",data,8)[0]!=22:continue
+                    for pid,kind,payload in objects(data):
+                        if kind!=49:continue
+                        try:name,native=text_asset(payload)
+                        except (ValueError,AssertionError,struct.error,UnicodeError):continue
+                        if Path(str(name).replace("\\","/")).stem.casefold() in model_names:
+                            inspect(native,f"{member}:{cab!r}:{pid}")
+            except (OSError,ValueError,AssertionError,RuntimeError,struct.error,zipfile.BadZipFile) as exc:
+                errors.append({"member":member,"reason":str(exc)[:300]})
+    if len(found)!=1:
+        return None,{"status":"missing_or_ambiguous_original_macro","candidates":len(found),
+                     "inspected_members":inspected,"errors":errors}
+    node,source,digest=next(iter(found.values()))
+    return node,{"source":source,"source_sha256":digest,"matching_equipped_anchor":"gNode17"}
 for cue in june_actions:
     e=cue["action"];a=e["attributes"];frame=cue["source_frame"]
     if not cue["before_declared_first"] or e["tag"]!="Effect":continue
@@ -917,10 +986,16 @@ for cue in june_actions:
     if position["tag"]!="Position" or position["children"] or p!={"Player":"Me","Object":"Nodes",
             "Part":part,"Follow":"1","ShiftX":"0","ShiftY":"0"}:continue
     hits=[n for n in model_nodes if n.tag==part] if model_nodes is not None else []
-    if len(hits)!=1:
+    provenance={"source":model_path.relative_to(R).as_posix(),"source_sha256":hashlib.sha256(model_path.read_bytes()).hexdigest()} if model_path.is_file() else {}
+    if not hits and part=="JuneDagger-MacroNode141_1":
+        n,provenance=june_original_macro(part)
+        if n is None:
+            june_macro_report[part]=provenance
+            continue
+    elif len(hits)!=1:
         june_macro_report[part]={"status":"missing_or_ambiguous_model_node","matches":len(hits)}
         continue
-    n=hits[0]
+    else:n=hits[0]
     if n.get("Type")!="MacroNode" or n.get("NodesCount")!="4":
         june_macro_report[part]={"status":"unsupported_macro_layout"}
         continue
@@ -931,7 +1006,7 @@ for cue in june_actions:
         continue
     macro_binding=[[standard.index(name),weight] for name,weight in zip(names,weights)]
     june_macro_report[part]={"status":"verified_macro_binding","children":names,"weights":weights,
-        "source_sha256":hashlib.sha256(model_path.read_bytes()).hexdigest()}
+        **provenance}
     if "mgc_glow" not in june_atlas:continue
     # Match the existing shop pre-window convention: preserve negative
     # birth age rather than relocating the cue to FirstFrame. This is a
