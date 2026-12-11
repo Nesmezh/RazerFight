@@ -3514,6 +3514,7 @@ mod fight_entry_gate_tests{
     assert!(start.iter().chain(&world).all(|p|p.is_finite()));
     prior=world;
    }
+   report_handoff_case(index,&f.actors[1].weapon_id);
    if data().june_entry_persistent{
     let first=june_entry_effect_draws(&f,&lib,1.);
     assert_eq!(first.len(),data().june_entry_effects.len());
@@ -3526,7 +3527,6 @@ mod fight_entry_gate_tests{
     f.actors[1].weapon_id.clear();
     assert!(june_entry_effect_draws(&f,&lib,1.).is_empty());
    }
-   report_handoff_case(index,&f.actors[1].weapon_id);
    println!("RF_JUNE_ENTRY_HANDOFF nodes=67 seam={:?} physical_ticks={} idle_frames={} combat_ticks=12",seam,end/2,follow.end);
  }
  #[test]fn nonna_replay_handoff_and_first_combat_ticks(){
