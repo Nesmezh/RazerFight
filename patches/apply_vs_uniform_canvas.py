@@ -129,6 +129,89 @@ def source_vs():
 
 source = source_vs()
 
+def recover_missing_vs_portraits():
+    """Import missing exact-name original sprites, never a lookalike."""
+    import UnityPy,gc
+    from io import BytesIO
+    mapping_path=root/"assets/data/prefight_portraits.json"
+    mapping=json.loads(mapping_path.read_text(encoding="utf-8"))
+    db=json.loads((root/"assets/data/content.json").read_text(encoding="utf-8"))
+    wanted={w["attrs"].get("Avatar","").lower() for st in db["fights"] for w in st["warriors"]}
+    wanted.add(db["profile"]["attrs"].get("Avatar","avatar_hero").lower())
+    wanted={n for n in wanted if re.fullmatch(r"[a-z0-9_]+",n)}
+    missing=wanted-set(mapping)
+    candidates={}
+    errors=[]
+    apk=Path(os.environ["RF_ORIGINAL_APK"])
+    if apk.is_dir():
+        files=sorted(apk.glob("*.apk"))
+        if len(files)==1:apk=files[0]
+    def avatar_key(name):
+        name=str(name).lower()
+        for prefix in ("mod.users.","users."):
+            if name.startswith(prefix):return name[len(prefix):]
+        return name
+    if missing:
+        with zipfile.ZipFile(apk) as z:
+            for index,path in enumerate(z.namelist()):
+                if not path.startswith("assets/bin/Data/"):continue
+                basename=path.rsplit("/",1)[-1]
+                if not (re.fullmatch(r"[a-fA-F0-9]{32,64}",basename) or basename.endswith((".assets",".bundle",".unity3d",".assetbundle")) or re.fullmatch(r"level\d+",basename)):continue
+                try:
+                    env=UnityPy.load(z.read(path))
+                    for o in env.objects:
+                        if o.type.name!="Sprite":continue
+                        try:
+                            name=o.peek_name()
+                            if not isinstance(name,str):
+                                name=o.read().m_Name
+                        except Exception:
+                            try:name=o.read().m_Name
+                            except Exception:continue
+                        key=avatar_key(name)
+                        if key not in missing:continue
+                        try:
+                            image=o.read().image.convert("RGBA")
+                            w,h=image.size
+                            if min(w,h)<=0:continue
+                            stream=BytesIO();image.save(stream,format="PNG")
+                            payload=stream.getvalue()
+                            row={"avatar":key,"source":path,"id":o.path_id,"name":name,"size":[w,h],
+                                 "sprite_sha256":hashlib.sha256(o.get_raw_data()).hexdigest(),
+                                 "png_sha256":hashlib.sha256(payload).hexdigest()}
+                            # Keep only the largest exact-name candidates.
+                            # Distinct same-resolution art is ambiguous.
+                            rows=candidates.setdefault(key,[])
+                            area=w*h
+                            if rows and area<rows[0][0]:continue
+                            if rows and area>rows[0][0]:rows.clear()
+                            if not any(r[1]["png_sha256"]==row["png_sha256"] for r in rows):
+                                rows.append((area,row,payload))
+                        except Exception as exc:
+                            if len(errors)<40:errors.append({"source":path,"name":name,"error":str(exc)})
+                    del env
+                except Exception as exc:
+                    if len(errors)<40:errors.append({"source":path,"error":str(exc)})
+                if index%32==0:gc.collect()
+    imported=[];ambiguous=[]
+    for key,rows in sorted(candidates.items()):
+        if len(rows)!=1:
+            ambiguous.append({"avatar":key,"candidates":[r[1] for r in rows]});continue
+        _,row,payload=rows[0]
+        dest=root/"assets/original_ui/prefight"/(key+".png")
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        dest.write_bytes(payload)
+        mapping[key]=dest.relative_to(root/"assets").as_posix()
+        imported.append(row)
+    mapping_path.write_text(json.dumps(mapping,sort_keys=True),encoding="utf-8")
+    report={"wanted":len(wanted),"mapped":len(wanted.intersection(mapping)),"imported":imported,
+        "unmatched":sorted(wanted-set(mapping)),"ambiguous":ambiguous,"errors":errors,
+        "limitations":["Largest exact-name sprite is an HD candidate; original resolution-selection metadata is not yet resolved."]}
+    print("RF_VS_PORTRAIT_RECOVERY",json.dumps(report,ensure_ascii=False),flush=True)
+    return report
+
+source["portrait_recovery"]=recover_missing_vs_portraits()
+
 # The retained source catalog includes UI prefabs stored in separate bundles,
 # which are not part of sharedassets0.assets. Bind only a unique exact
 # FightUI.round sprite reference; never substitute a round-win marker.
@@ -528,11 +611,14 @@ pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, 
     c.entity(stripes).add_child(right_stripe);
     let vs = c.spawn((px_rect(965.0 * scale, -70.0 * scale, 730.0 * scale, 1536.0 * scale), ImageNode::new(server.load("original_ui/VSScreen.VS.png")), Part(4), GlobalZIndex(18), bevy::ui::FocusPolicy::Pass)).id();
     c.entity(canvas).add_child(vs);
-    let avatar_size = wh * 0.42;
-    let left_avatar = c.spawn((px_rect(ww * 0.29 - avatar_size * 0.5, wh * 0.33, avatar_size, avatar_size), ImageNode::new(server.load("original_ui/ui3/avatar_hero.png")), Part(0), GlobalZIndex(19), bevy::ui::FocusPolicy::Pass)).id();
-    c.entity(canvas).add_child(left_avatar);
-    let right_avatar = c.spawn((px_rect(ww * 0.68 - avatar_size * 0.5, wh * 0.12, avatar_size, avatar_size), ImageNode::new(server.load("original_ui/ui3/avatar_hero.png")), Part(1), GlobalZIndex(19), bevy::ui::FocusPolicy::Pass)).id();
-    c.entity(canvas).add_child(right_avatar);
+    for i in 0..2{
+        let mut image=ImageNode::default();
+        image.color=Color::NONE;
+        image.flip_x=i==0;
+        let avatar=c.spawn((source_rect(VS_AVATAR_START[i],VS_AVATAR_SIZE[i],VS_AVATAR_PIVOT[i],scale,cw,ch),
+            image,Part(i as u8),GlobalZIndex(19),bevy::ui::FocusPolicy::Pass)).id();
+        c.entity(canvas).add_child(avatar);
+    }
     name(&mut c, canvas, 0);
     name(&mut c, canvas, 1);
     c.spawn((FightBanner, px_rect(0.,0.,0.,0.), ImageNode::new(server.load("original_ui/FightUI.fight.png")), GlobalZIndex(16), Visibility::Hidden, bevy::ui::FocusPolicy::Pass));
@@ -545,7 +631,8 @@ pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, 
     }
 }
 fn portrait(avatar: &str) -> Option<&'static str> {
-    let m: std::collections::BTreeMap<&str, &str> = serde_json::from_str(include_str!("../assets/data/prefight_portraits.json")).expect("original portrait map");
+    static MAP:std::sync::OnceLock<std::collections::BTreeMap<&'static str,&'static str>>=std::sync::OnceLock::new();
+    let m=MAP.get_or_init(||serde_json::from_str(include_str!("../assets/data/prefight_portraits.json")).expect("original portrait map"));
     m.get(avatar.to_ascii_lowercase().as_str()).copied()
 }
 pub(crate) fn update(
@@ -624,6 +711,7 @@ pub(crate) fn update(
         }
         // ScreenFight activates the inscription and hides it on timer expiry.
     }
+    if !vs_active{return;}
     let warrior = s.stage.and_then(|i| content.fights.get(i)).and_then(|st| st.warriors.first());
     let left_name = content.profile.attrs.get("FirstName").map(|v| content.tr(v)).unwrap_or_else(|| "SHADOW".into());
     let right_name = warrior.and_then(|w| w.attrs.get("FirstName")).map(|v| content.tr(v)).unwrap_or_else(|| "RIVAL".into());
@@ -671,6 +759,20 @@ mod tests {
     use super::*;
     use bevy::ecs::system::{IntoSystem, System};
 
+    #[test]
+    fn original_portrait_geometry_and_missing_lookup(){
+        fn px(v:Val)->f32{if let Val::Px(x)=v{x}else{panic!("expected px")}}
+        assert!(portrait("avatar_hero").is_some());
+        assert_eq!(portrait("AVATAR_HERO"),portrait("avatar_hero"));
+        assert!(portrait("__unmapped_original_avatar__").is_none());
+        for i in 0..2{
+            let n=source_rect(VS_AVATAR_END[i],VS_AVATAR_SIZE[i],VS_AVATAR_PIVOT[i],1.,REF_W,REF_H);
+            assert_eq!(px(n.width),1024.);
+            assert_eq!(px(n.height),1024.);
+            assert!((px(n.left)+512.-REF_W*0.5-VS_AVATAR_END[i][0]).abs()<0.001);
+            assert!((px(n.top)+512.-REF_H*0.5+VS_AVATAR_END[i][1]).abs()<0.001);
+        }
+    }
     #[test]
     fn native_vs_sequence_boundaries(){
         assert_eq!(vs_sample(0.).avatar,0.);
