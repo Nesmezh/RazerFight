@@ -58,6 +58,7 @@ if disciple:
     # Actual playable Axes-family encounters share these original clips.
     required_names+=("AxesStartStance-Right","AxesStartStanceIdle")
     required_names+=("SpearStartStance-Right","SpearStartStanceIdle")
+    required_names+=("TwoHandedStartStance-Right","TwoHandedStartStanceIdle")
     required_names+=("SwordsStartStance-Right","SwordsStartStanceIdle")
     required_names+=("KnucklesStartStance-Right","KnucklesStartStanceIdle")
 raw_folder="native_disciple_raw" if disciple else "native_throw_raw"
@@ -83,6 +84,8 @@ for name in required_names:
                 "AxesStartStanceIdle":("axe_stance_idle","StartIdleStance")}
     spear_names={"SpearStartStance-Right":("spear_stance","StanceRight"),
                 "SpearStartStanceIdle":("spear_stance_idle","StartIdleStance")}
+    two_handed_names={"TwoHandedStartStance-Right":("two_hand_stance","StanceRight"),
+                "TwoHandedStartStanceIdle":("two_hand_stance_idle","StartIdleStance")}
     swords_names={"SwordsStartStance-Right":("stance_weapon_1","StanceRight"),
                   "SwordsStartStanceIdle":("swords_stance_idle","StartIdleStance")}
     knuckles_names={"KnucklesStartStance-Right":("knuckles_stance","StanceRight"),
@@ -101,6 +104,14 @@ for name in required_names:
                             and phase in m.get("Template","").split("|") for m in rows),(
                                 "shared Swords source Move identity",name,len(rows))
         expected={"Swords","ShuangGou","ChineseSabers","BigSwords","Sickles","Machete","Wakidzashi"}
+        assert any({e.get("SubType") for e in m.findall("./Locks//Item")
+                    if e.get("Type")=="Weapon" and e.get("Not")!="1"}==expected for m in rows),name
+    elif disciple and name in two_handed_names:
+        key,phase=two_handed_names[name]
+        assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
+                            and phase in m.get("Template","").split("|") for m in rows),(
+                                "shared TwoHanded source Move identity",name,len(rows))
+        expected={"TwoHanded","TwoHandedBlunt","Cudgel"}
         assert any({e.get("SubType") for e in m.findall("./Locks//Item")
                     if e.get("Type")=="Weapon" and e.get("Not")!="1"}==expected for m in rows),name
     elif disciple and name in spear_names:
