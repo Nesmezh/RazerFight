@@ -2738,6 +2738,104 @@ fans_report.update({"runtime_transition_enabled":fans_ready,"opening_align":fans
 binding["shared_fans_import"]=fans_report
 save("analysis/shared_fans_entry_source.json",fans_report)
 print("RF_SHARED_FANS_ENTRY_SOURCE",json.dumps(fans_report),flush=True)
+titan_giant_sword_rows=[]
+for m in moves.iter("Move"):
+    if not set(m.get("Template","").split("|")).intersection({"StanceRight","TitanStartIdleStance"}):continue
+    if not any(e.get("Type")=="Weapon" and e.get("Not")!="1" and
+            "TitanGiantSword" in e.get("SubType","").split("|") for e in m.findall("./Locks//Item")):continue
+    key=Path(m.get("FileName","")).stem.casefold()
+    if not key:continue
+    titan_giant_sword_rows.append({"attributes":dict(m.attrib),"clip":key,
+        "selectors":[entry_action_tree(e) for e in m if e.tag in
+            {"Locks","Conditions","Events","Align","Actions","SetDirection"}]})
+titan_giant_sword_rows=list({json.dumps(row,sort_keys=True):row for row in titan_giant_sword_rows}.values())
+titan_giant_sword_report={"subtype":"TitanGiantSword","source_declarations":titan_giant_sword_rows,"clips":{},
+    "runtime_transition_enabled":False}
+for key in sorted({row["clip"] for row in titan_giant_sword_rows}):
+    info=raw.get(key)
+    if info is None or key not in depth or not (R/info["source"]).is_file():
+        titan_giant_sword_report["clips"][key]={"status":"original_buffer_required"}
+        continue
+    frames,roots=parse(key)
+    counts=sorted(set(map(len,frames)))
+    record={"frames":len(frames),"node_counts":counts,"sha256":info["sha256"],
+        "source":info["source"],"depth_frames":depth[key]["frames"]}
+    old=clips["clips"].get(key)
+    if old is not None and (len(old["frames"])!=len(frames) or
+            not all(same_points(f["points"],p) for f,p in zip(old["frames"],frames))):
+        titan_giant_sword_report["clips"][key]={**record,"status":"existing_point_conflict"}
+        continue
+    if key in phys["tracks"] and phys["tracks"][key]!=roots:
+        titan_giant_sword_report["clips"][key]={**record,"status":"existing_root_conflict"}
+        continue
+    if not frames or counts!=[67]:
+        titan_giant_sword_report["clips"][key]={**record,"status":"unsupported_rig"}
+        continue
+    if old is None:
+        clips["clips"][key]={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,
+            "offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
+            "source":key+".bytes","armed":True}
+    phys["tracks"][key]=roots
+    titan_giant_sword_report["clips"][key]={**record,"status":"verified_runtime_buffer"}
+# Use the actual original declaration, including its opening shift and heel.
+def titan_giant_sword_verified(row, opening):
+    a=row["attributes"]
+    name="TitanGiantSwordStartStance-Right" if opening else "TitanGiantSwordStartStanceIdle"
+    key="titan_giant_sword_stance" if opening else "titan_giant_sword_idle"
+    phase="StanceRight" if opening else "TitanStartIdleStance"
+    if a.get("Name")!=name or row["clip"]!=key or phase not in a.get("Template","").split("|"):return None
+    expected={"FirstFrame":"4" if opening else "2","MidFrames":"2",
+        "Priority":"12" if opening else "11","EndsStage":"1","MirrorNode":"NHeel_1"}
+    if any(a.get(k)!=v for k,v in expected.items()) or a.get("EndFrame","0")!=("0"):return None
+    groups={e["tag"]:e for e in row["selectors"]}
+    def node(tag,attributes=None,children=None):
+        return {"tag":tag,"attributes":attributes or {},"children":children or []}
+    align=groups.get("Align",{})
+    children=align.get("children",[])
+    if align.get("attributes")!={"Axis":"X|Z"} or len(children)!=2:return None
+    heel=children[0].get("attributes",{}).get("Part")
+    if heel not in ("NHeel_1","NHeel_2") or children[0]!=node("Pivot",{"Object":"Nodes","Part":heel}):return None
+    target=children[1].get("attributes",{})
+    if children[1]!=node("Position",target) or set(target)-{"Player","Object","ShiftX"} or target.get("Player")!="Me" or target.get("Object")!="Pivot":return None
+    try:shift=float(target.get("ShiftX","0"))
+    except ValueError:return None
+    if not math.isfinite(shift) or (not opening and shift!=0):return None
+    locks=groups.get("Locks",{})
+    lock_children=locks.get("children",[])
+    if locks.get("attributes")!={} or len(lock_children)!=2:return None
+    if node("Item",{"Type":"Weapon","SubType":"TitanGiantSword"}) not in lock_children or node("Item",{"Type":"Skeleton","SubType":"Skeleton"}) not in lock_children:return None
+    if opening:
+        if not (a.get("NoInterpolationFrames")=="1" and a.get("CameraCOMAlignStage")=="StartStance"
+            and groups.get("Conditions")==node("Conditions",{},[node("Player",{"Number":"2"})])
+            and groups.get("Events")==node("Events",{},[node("RoundStageStart",{"Name":"StartStance"})])
+            and ("SetDirection" not in groups or groups.get("SetDirection")==node("SetDirection",{},[
+                node("From",{"Player":"Me","Object":"Nodes","Part":"NPivot"}),
+                node("To",{"Player":"Enemy","Object":"Nodes","Part":"NPivot"})]))):return None
+    elif not (groups.get("Events")==node("Events",{},[node("AnimationEnd")])
+        and groups.get("Conditions")==node("Conditions",{},[node("Operator",{"Type":"Or"},
+            [node("CurrentAnimation",{"Name":k}) for k in ("StanceLeft","StanceRight","$Move")])])):return None
+    return {"heel":heel,"shift_x":shift}
+titan_giant_sword_right=[v for row in titan_giant_sword_rows if (v:=titan_giant_sword_verified(row,True)) is not None]
+titan_giant_sword_idle=[v for row in titan_giant_sword_rows if (v:=titan_giant_sword_verified(row,False)) is not None]
+titan_giant_sword_open=titan_giant_sword_report["clips"].get("titan_giant_sword_stance",{})
+titan_giant_sword_follow=titan_giant_sword_report["clips"].get("titan_giant_sword_idle",{})
+titan_giant_sword_ready=(len(titan_giant_sword_right)==len(titan_giant_sword_idle)==1
+    and titan_giant_sword_open.get("status")==titan_giant_sword_follow.get("status")=="verified_runtime_buffer"
+    and titan_giant_sword_open.get("frames",0)>4 and titan_giant_sword_follow.get("frames",0)>2)
+cinematic["titan_giant_sword_intro_right"]={"name":"TitanGiantSwordStartStance-Right","clip":"titan_giant_sword_stance",
+    "first":5,"end":titan_giant_sword_open["frames"],"mid":2,"native_intro":True,"native_no_interp":True,
+    "ends_stage":True} if titan_giant_sword_ready else None
+cinematic["titan_giant_sword_start_idle"]={"name":"TitanGiantSwordStartStanceIdle","clip":"titan_giant_sword_idle",
+    "first":3,"end":titan_giant_sword_follow["frames"],"mid":2,"native_intro":True,"native_no_interp":False,
+    "ends_stage":True} if titan_giant_sword_ready else None
+cinematic["titan_giant_sword_open_heel"]=titan_giant_sword_right[0]["heel"] if titan_giant_sword_ready else None
+cinematic["titan_giant_sword_idle_heel"]=titan_giant_sword_idle[0]["heel"] if titan_giant_sword_ready else None
+cinematic["titan_giant_sword_open_shift_x"]=titan_giant_sword_right[0]["shift_x"] if titan_giant_sword_ready else None
+titan_giant_sword_report.update({"runtime_transition_enabled":titan_giant_sword_ready,"opening_align":titan_giant_sword_right,
+                    "idle_align":titan_giant_sword_idle,"scope":"physical entrance and idle handoff only; source actions retained for audit"})
+binding["shared_titan_giant_sword_import"]=titan_giant_sword_report
+save("analysis/shared_titan_giant_sword_entry_source.json",titan_giant_sword_report)
+print("RF_SHARED_TITAN_GIANT_SWORD_ENTRY_SOURCE",json.dumps(titan_giant_sword_report),flush=True)
 knuckles_rows=[]
 for m in moves.iter("Move"):
     if not set(m.get("Template","").split("|")).intersection({"StanceRight","StartIdleStance"}):continue
