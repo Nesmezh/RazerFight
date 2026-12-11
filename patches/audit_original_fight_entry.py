@@ -315,7 +315,7 @@ def vs_scene_evidence(z,out):
     assert exact==[144],f"Unresolved stable VS component: {exact}"
     # ScreenFight owns the dynamically instantiated VS prefab. Recover its
     # serialized scene parents and compare against all actual CanvasScalers.
-    scene_canvas=[];screen_owners=[]
+    scene_canvas=[];screen_owners=[];prefight_owners=[]
     for f in files:
         for obj in f["objects"].values():
             if obj.type.name!="MonoBehaviour":continue
@@ -324,7 +324,7 @@ def vs_scene_evidence(z,out):
             endian=obj.reader.endian
             script=resolve(f,obj,struct.unpack_from(endian+"iq",b,16))
             cls=objname(script,"m_ClassName")
-            if cls not in {"CanvasScaler","ScreenFight"}:continue
+            if cls not in {"CanvasScaler","ScreenFight","PreFight"}:continue
             g=resolve(f,obj,struct.unpack_from(endian+"iq",b,0))
             row={"path":f["path"],"cab":str(f["cab"]),"id":obj.path_id,"class":cls,"owner":g.path_id if g else None,"owner_name":objname(g),"raw_hex":b.hex(),"sha256":sha(b)}
             if cls=="CanvasScaler":
@@ -361,12 +361,14 @@ def vs_scene_evidence(z,out):
                 try:g=resolve(parent_owner,parent,ptr(tree(parent).get("m_GameObject")))
                 except Exception:break
             row["parent_chain"]=chain
-            screen_owners.append(row)
-    report={"screen_fight":screen_owners,"canvas_scalers":scene_canvas,"runtime_parent_verified":False}
+            if cls=="PreFight":prefight_owners.append(row)
+            else:screen_owners.append(row)
+    report={"screen_fight":screen_owners,"pre_fight":prefight_owners,"canvas_scalers":scene_canvas,"runtime_parent_verified":False}
     save(out,"screen_fight_canvas_candidates.json",report)
     for row in screen_owners:emit("SCREEN_FIGHT_PARENT",row)
+    for row in prefight_owners:emit("PRE_FIGHT_PARENT",row)
     for row in scene_canvas:emit("SCENE_CANVAS_SCALER",row)
-    emit("SCREEN_FIGHT_CANVAS_RESULT",{"screen_fight":len(screen_owners),"canvas_scalers":len(scene_canvas),"runtime_parent_verified":False})
+    emit("SCREEN_FIGHT_CANVAS_RESULT",{"screen_fight":len(screen_owners),"pre_fight":len(prefight_owners),"canvas_scalers":len(scene_canvas),"runtime_parent_verified":False})
     # DOTweenSettings is a ScriptableObject, not a scene component.
     settings_count=0
     for f in files:
@@ -706,7 +708,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         return bool(re.search(r"CreateRound|CreateFight\(|StartBattle|RoundIntro|FightIntro|RoundStart|StartRound|FightStart|StartFight",sig.split("(",1)[0],re.I))
     def tween_seed(c,sig):
         return (c in {"DOTween","DOTweenSettings","DOTweenComponent","Sequence","Tween","Tweener"} and re.search(r"\.cctor\(|\.ctor\(|\bInit\(|\bApplySettings\(|\bCreateSequence\(|\bSetup\(|\bReset\(",sig))
-    seeds=[a for a in starts if any(((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint","ResolutionImage","ResolutionImageAvatar"} or (c=="CanvasScaler" and re.search(r"Handle|OnEnable|Update|SetScaleFactor|SetReferencePixelsPerUnit",sig)) or "UseHighModeOnly" in sig or tween_seed(c,sig) or round_seed(c,sig)) if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
+    seeds=[a for a in starts if any(((c in {"VsScreen","PvpVsScreen","PvpVsScreenBossAbilityHint","ResolutionImage","ResolutionImageAvatar"} or (c=="CanvasScaler" and re.search(r"Handle|OnEnable|Update|SetScaleFactor|SetReferencePixelsPerUnit",sig)) or (c=="JPKHGABDLNC" and re.search(r"MBFJOALDOGD|JGEMFKNNLBK|LGLIEGDJMIP",sig)) or "UseHighModeOnly" in sig or tween_seed(c,sig) or round_seed(c,sig)) if vs_only else c in scripts or ENTRY.search(c) or ENTRY.search(sig.split("(",1)[0])) for c,sig in methods[a])]
     cs=Cs(CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN)
     def decode(a):
         i=bisect.bisect_right(starts,a)
