@@ -745,6 +745,10 @@ jobs:
             test_log="$RUNNER_TEMP/$suite.log"
             if ! cargo test --lib "$suite" -- --show-output 2>&1 | tee "$test_log"; then
               tail -n 100 "$test_log" > "$RUNNER_TEMP/rf-targeted-host-failure.txt"
+              diagnostic=$(awk '/^error(\[|:)|panicked at/ {print; exit}' "$test_log")
+              if [[ -n "$diagnostic" ]]; then
+                printf '::error title=Host tests (%s)::%s\n' "$suite" "${diagnostic//%/%25}"
+              fi
               exit 1
             fi
             test_count=$(awk '/^running [1-9][0-9]* tests?$/ { print $2 }' "$test_log")
