@@ -239,7 +239,7 @@ def source_shared_inscription():
         b=objects[i].get_raw_data()
         if hashlib.sha256(b).hexdigest()!=digest:raise SystemExit(f"Inscription component {i} identity changed")
         return b
-    locked(18,"5ff7d39310677f339affbaa99c157521a547aa44d3c855a58cf0da964040fc73")
+    controller=locked(18,"5ff7d39310677f339affbaa99c157521a547aa44d3c855a58cf0da964040fc73")
     group=locked(19,"00b7a945c80ff2acb8c640a547bf7ae9b71303fc63136394cd71dfcc2e890dd3")
     shade=locked(26,"fd73a0ed635ae7137cec41589d06d1dd7ee9ca6c2a88d015d46a15ed6ec70903")
     def tree(i):
@@ -262,9 +262,41 @@ def source_shared_inscription():
     image_components=[p["component"]["m_PathID"] for p in tree(go)["m_Component"]]
     component_ids=[i for i in image_components if objects[i].type.name=="MonoBehaviour"]
     payloads=[{"id":i,"sha256":hashlib.sha256(objects[i].get_raw_data()).hexdigest(),"raw_hex":objects[i].get_raw_data().hex()} for i in component_ids]
+    # The serialized ScreenFight image PPtr resolves to component 24.
+    # All component bytes are covered by the original prefab digest.
+    assert struct.unpack_from("<iq",controller,72)==(0,24) and 24 in component_ids
+    image_raw=objects[24].get_raw_data()
+    assert struct.unpack_from("<iq",image_raw,0)==(0,go) and len(image_raw)>=136
+    image_color=list(struct.unpack_from("<4f",image_raw,44))
+    assert all(math.isfinite(v) and 0<=v<=1 for v in image_color)
+    image_type=struct.unpack_from("<i",image_raw,100)[0]
+    preserve_aspect=bool(image_raw[104])
+    # Match LayoutElement by the exact original MonoScript PPtr.
+    layout_script=struct.unpack_from("<iq",objects[21].get_raw_data(),16)
+    layout=[]
+    for i in component_ids:
+        b=objects[i].get_raw_data()
+        if len(b)==64 and struct.unpack_from("<iq",b,16)==layout_script:
+            layout.append({"id":i,"ignore":bool(b[32]),"min":list(struct.unpack_from("<2f",b,36)),
+                "preferred":list(struct.unpack_from("<2f",b,44)),"flexible":list(struct.unpack_from("<2f",b,52)),
+                "priority":struct.unpack_from("<i",b,60)[0]})
+    # PNG header verifies artwork aspect only, not Unity pixels-per-unit.
+    art=(root/"assets/original_ui/FightUI.fight.png").read_bytes()
+    assert hashlib.sha256(art).hexdigest()=="f38557e5a057fbd24465dfca8d479dd1d1deecd66ea44d3a4cc8e42f75b59679"
+    assert art[:8]==b"\x89PNG\r\n\x1a\n"
+    art_size=list(struct.unpack_from(">2I",art,16))
+    assert min(art_size)>0
+    controls=tuple(struct.unpack_from("<7i",group,56))
+    assert controls==(0,0,1,1,0,0,0)
+    preferred=None
+    if len(layout)==1:
+        v=layout[0]
+        if not v["ignore"] and v["priority"]>0 and all(math.isfinite(n) and n>0 for n in v["min"]+v["preferred"]) and all(n<=0 for n in v["flexible"]):
+            preferred=[max(a,b) for a,b in zip(v["min"],v["preferred"])]
     result={"source":member,"panel":13,"rect":16,"image_game_object":go,
         "image_components":payloads,"centered_single_child":True,"padding":padding,"spacing":spacing,
         "layout_group_fields_hex":group[56:].hex(),"authored_size":xy(image,"m_SizeDelta"),
+        "image_color":image_color,"image_type":image_type,"preserve_aspect":preserve_aspect,"art_size":art_size,"layout_elements":layout,"preferred_size":preferred,
         "shade":{"active":shade_active,"color":color}}
     print("RF_FIGHT_SHARED_INSCRIPTION",json.dumps(result,ensure_ascii=False))
     return result
@@ -284,6 +316,10 @@ constants = "\n".join([
     "pub(crate) const ROUND_TICKS: u32 = "+str(math.ceil(source["round_seconds"]*60-0.0001))+";",
     "pub(crate) const FIGHT_TICKS: u32 = "+str(math.ceil(source["fight_seconds"]*60-0.0001))+";",
     "const FIGHT_ART: Option<(&str,[f32;4])> = "+("Some(("+json.dumps(fight_art["file"])+","+rust_pair(fight_art["rect"])+"))" if fight_art else "None")+";",
+    "const FIGHT_SHARED_SIZE: Option<[f32;2]> = "+("Some("+rust_pair(shared_inscription["preferred_size"])+")" if shared_inscription["preferred_size"] else "None")+";",
+    "const FIGHT_ART_SIZE: [f32;2] = "+rust_pair(shared_inscription["art_size"])+";",
+    "const FIGHT_SHARED_COLOR: [f32;4] = "+rust_pair(shared_inscription["image_color"])+";",
+    "const FIGHT_PRESERVE_ASPECT: bool = "+str(shared_inscription["preserve_aspect"]).lower()+";",
     "const FIGHT_SHARED_CENTER: bool = "+str(shared_inscription["centered_single_child"]).lower()+";",
     "const FIGHT_SHARED_SHADE: Option<[f32;4]> = "+("Some("+rust_pair(shared_inscription["shade"]["color"])+")" if shared_inscription["shade"]["active"] else "None")+";",
     "const FIGHT_COLOR: Option<[f32;4]> = "+("Some("+rust_pair(fight_art["color"])+")" if fight_art and fight_art["color"] is not None else "None")+";",
@@ -495,15 +531,23 @@ pub(crate) fn update(
             img.color=FIGHT_COLOR.map_or(Color::WHITE,|c|Color::srgba(c[0],c[1],c[2],c[3]));
         }else{
             let handle=server.load("original_ui/FightUI.fight.png");if img.image!=handle{img.image=handle;}
-            let h = (0.34 * aspect / (830.0 / 196.0)).min(0.23);
+            let h = (0.34 * aspect / (FIGHT_ART_SIZE[0] / FIGHT_ART_SIZE[1])).min(0.23);
             // The center is authored by the original HorizontalLayoutGroup.
             // Size is still the compatibility value until preferred sprite
             // size and pixels-per-unit are recovered from the original.
-            *node = if FIGHT_SHARED_CENTER{
+            *node = if let Some(size)=FIGHT_SHARED_SIZE{
+                let mut w=size[0]*scale;let mut height=size[1]*scale;
+                if FIGHT_PRESERVE_ASPECT{
+                    let fit=(w/FIGHT_ART_SIZE[0]).min(height/FIGHT_ART_SIZE[1]);
+                    w=FIGHT_ART_SIZE[0]*fit;height=FIGHT_ART_SIZE[1]*fit;
+                }
+                px_rect((ww-w)*0.5,(wh-height)*0.5,w,height)
+            }else if FIGHT_SHARED_CENTER{
                 let w=ww*0.34;let height=wh*h;
                 px_rect((ww-w)*0.5,(wh-height)*0.5,w,height)
             }else{rect([0.33, 0.5 - h * 0.5, 0.34, h])};
-            img.color=Color::WHITE;
+            let c=FIGHT_SHARED_COLOR;
+            img.color=Color::srgba(c[0],c[1],c[2],c[3]);
         }
         // ScreenFight activates the inscription and hides it on timer expiry.
     }
@@ -4604,7 +4648,7 @@ report.setdefault("changes", []).append("VS stripe rectangles and parent scale c
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
-report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"intro_source":intro_source,"fight_art":fight_art,"shared_inscription":shared_inscription,"limitations":["FIGHT render visibility requires compiled and device verification."]+([] if fight_art else ["FIGHT standalone art not uniquely resolved; source-centered shared panel with previous compatibility size."])+([] if fight_art and fight_art["color"] is not None else ["FIGHT original image color unresolved; white compatibility tint retained."])+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
+report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"intro_source":intro_source,"fight_art":fight_art,"shared_inscription":shared_inscription,"limitations":["FIGHT render visibility requires compiled and device verification."]+([] if fight_art else ["FIGHT standalone art not uniquely resolved; shared panel uses explicit preferred size when available, otherwise compatibility size."])+([] if fight_art or shared_inscription["preferred_size"] else ["FIGHT preferred sprite size requires original pixels-per-unit and layout arbitration."])+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
 report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
     report["limitations"].append("Stripped Image type trees: initial alpha and/or horizontal fill origin still use the explicitly reported compatibility values.")
