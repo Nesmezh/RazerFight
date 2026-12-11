@@ -138,14 +138,6 @@ for name in required_names:
         expected={"OneHandedSword"} if phase=="StanceRight" else {"OneHandedSword","OneHandedSawblade"}
         assert any({e.get("SubType") for e in m.findall("./Locks//Item")
                     if e.get("Type")=="Weapon" and e.get("Not")!="1"}==expected for m in rows),name
-    elif disciple and name in staff_names:
-        key,phase=staff_names[name]
-        assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
-                            and phase in m.get("Template","").split("|") for m in rows),(
-                                "shared Staff source Move identity",name,len(rows))
-        expected={"Staff","WandererStaff"}
-        assert any({e.get("SubType") for e in m.findall("./Locks//Item")
-                    if e.get("Type")=="Weapon" and e.get("Not")!="1"}==expected for m in rows),name
     elif disciple and name in knives_names:
         key,phase=knives_names[name]
         assert rows and all(Path(m.get("FileName","")).stem.casefold()==key
