@@ -455,6 +455,54 @@ save("analysis/fight_intro_source.json",binding)
 save("analysis/lynx_sf3_entry_import.json",lynx_report)
 print("RF_LYNX_SF3_ENTRY_IMPORT",json.dumps(lynx_report),flush=True)
 
+# Import HermitSwords' actual shared Sai entry assets without changing the
+# runtime stage selector yet. Verify the existing cinematic opening against
+# the recovered native buffer, and record the precise authored seam.
+hermit_keys=("sai_stance","sai_stance_idle")
+hermit_report={"clips":{},"runtime_transition_enabled":False}
+hermit_frames={}
+hermit_roots={}
+for key in hermit_keys:
+    frames,roots=parse(key)
+    assert all(len(p)==67 for p in frames),(key,"expected standard skeleton")
+    assert len(frames)==40 if key=="sai_stance" else len(frames)>3,(key,len(frames))
+    hermit_frames[key]=frames
+    hermit_roots[key]=roots
+    if key in clips["clips"]:
+        old=clips["clips"][key]["frames"]
+        assert len(old)==len(frames) and all(same_points(f["points"],p) for f,p in zip(old,frames)),(key,"point conflict")
+    else:
+        clips["clips"][key]={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,
+            "offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
+            "source":key+".bytes","armed":True}
+    if key in phys["tracks"]:assert phys["tracks"][key]==roots,(key,"root conflict")
+    phys["tracks"][key]=roots
+    hermit_report["clips"][key]={"frames":len(frames),"nodes":67,
+        "sha256":raw[key]["sha256"],"source":raw[key]["source"],"depth_frames":depth[key]["frames"]}
+opening=cinematic["clips"].get("sai_stance",[])
+opening_roots=cinematic["root_tracks"].get("sai_stance",[])
+hermit_report["cinematic_reference_verified"]=(len(opening)==40 and
+    all(same_points(p,q[:len(p)]) for p,q in zip(opening,hermit_frames["sai_stance"])) and
+    len(opening_roots)==40 and all(math.isclose(x,y,abs_tol=1e-5,rel_tol=0.)
+    for x,y in zip(opening_roots,hermit_roots["sai_stance"])))
+last=absolute_nodes("sai_stance",39)
+first=absolute_nodes("sai_stance_idle",3)
+hermit_report["seam"]={"opening_raw_index":39,"idle_raw_index":3,"alignment_node":"NHeel_2","axis":"X|Z",
+    "candidate_heel_offsets":{}}
+for name in ("NHeel_1","NHeel_2"):
+    i=standard.index(name)
+    old=[last[i][0]-last[18][0],last[i][1],last[i][2]-last[18][2]]
+    new=[first[i][0]-first[18][0],first[i][1],first[i][2]-first[18][2]]
+    hermit_report["seam"]["candidate_heel_offsets"][name]=[x-y for x,y in zip(old,new)]
+for row in binding.get("hermit_candidates",[]):
+    if row["clip"] in hermit_frames:
+        row["battle_frames"]=len(hermit_frames[row["clip"]])
+        row["raw_imported"]=True
+binding["hermit_import"]=hermit_report
+save("analysis/fight_intro_source.json",binding)
+save("analysis/hermit_entry_import.json",hermit_report)
+print("RF_HERMIT_ENTRY_IMPORT",json.dumps(hermit_report),flush=True)
+
 save("assets/fight/clips.json",clips)
 save("assets/equipment/physics.json",phys)
 save("analysis/native_disciple_runtime_clips.json",{"reference_clips":references,"clips":report})
