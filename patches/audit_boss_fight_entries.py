@@ -3,6 +3,7 @@
 import argparse
 import collections
 import json
+import os
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -129,12 +130,66 @@ def encounter_rows(document, origin, catalog, template_catalog, cinematic, entri
                     yield row
 
 
+def battle_key(row):
+    return row["zone"], row["battle"], row["alias"]
+
+
+def host_coverage(markers, fights, log):
+    tested = collections.defaultdict(lambda: collections.defaultdict(set))
+    for line in log.splitlines():
+        prefix, _, payload = line.partition(" ")
+        if prefix != "RF_BOSS_ENTRY_TESTED":
+            continue
+        index, weapon = json.loads(payload)
+        if not 0 <= index < len(fights) or not weapon:
+            raise ValueError(f"Invalid boss entry test record: {payload}")
+        stage = fights[index]
+        alias = stage["battle_attrs"].get("Alias", stage["battle"])
+        tested[(stage["zone"], stage["battle"], alias)][weapon].add(index)
+    if not tested:
+        raise ValueError("No boss entry test records in the successful host run")
+
+    cases = []
+    for marker in markers:
+        declared = set(marker["loadouts"])
+        observed = tested[battle_key(marker)]
+        cases.append({**marker,
+                      "tested_loadouts": {weapon: sorted(indices) for weapon, indices in sorted(observed.items())},
+                      "untested_declared_loadouts": sorted(declared - observed.keys())})
+    return {
+        "markers": len(cases),
+        "markers_with_host_test": sum(bool(case["tested_loadouts"]) for case in cases),
+        "declared_loadouts": sum(len(case["loadouts"]) for case in cases),
+        "tested_declared_loadouts": sum(len(case["loadouts"]) - len(case["untested_declared_loadouts"])
+                                        for case in cases),
+        "cases": cases,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--host-log", type=Path, help="Add coverage from a passed Rust host suite")
     args = parser.parse_args()
     project = args.project
+    if args.host_log:
+        report = json.loads(args.out.read_text(encoding="utf-8"))
+        fights = json.loads((project / "assets/data/content.json").read_text(encoding="utf-8"))["fights"]
+        coverage = host_coverage(report["playable_map_markers"], fights, args.host_log.read_text(encoding="utf-8"))
+        report["host_coverage"] = coverage
+        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        summary = (f"Host handoffs at {coverage['markers_with_host_test']}/{coverage['markers']} map markers; "
+                   f"{coverage['tested_declared_loadouts']}/{coverage['declared_loadouts']} declared marker/loadout pairs.")
+        print(f"::notice title=Boss entry host coverage::{summary}")
+        untested = [f"{case['zone']}/{case['alias']}" for case in coverage["cases"] if not case["tested_loadouts"]]
+        if untested:
+            print(f"::notice title=Playable boss markers without host handoffs::{', '.join(untested)}")
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+                out.write(f"\n## Boss entry host coverage\n\n{summary}\n\n")
+                out.write("The boss-fight-entry-audit artifact lists the exact tested stage indices and untested loadouts.\n")
+        return
     config = project / "source_data/config"
     base = project / "source_data/base_config"
     main_stages = parse(config / "stages.xml")
@@ -193,14 +248,13 @@ def main():
             key=(st["zone"],st["battle"],alias)
             visible[key]={"zone":st["zone"],"battle":st["battle"],"alias":alias,
                           "stage_index":marker["stage"],"title":marker["title"]}
-    active=[r for r in rows if r["source"].startswith("mod/") and
-            (r["zone"],r["battle"],r["alias"]) in visible]
-    print("RF_PLAYABLE_BOSS_ENTRIES",json.dumps([
-        {**identity,"loadouts":sorted({l["weapon"] for r in active
-          if (r["zone"],r["battle"],r["alias"])==key for l in r["loadouts"]})}
-        for key,identity in visible.items()
-        if any((r["zone"],r["battle"],r["alias"])==key for r in active)
-    ],ensure_ascii=False,separators=(",",":")))
+    active = [r for r in rows if r["source"].startswith("mod/") and battle_key(r) in visible]
+    declared_loadouts = collections.defaultdict(set)
+    for row in active:
+        declared_loadouts[battle_key(row)].update(loadout["weapon"] for loadout in row["loadouts"])
+    playable_markers = [{**identity, "loadouts": sorted(declared_loadouts[key])}
+                        for key, identity in visible.items() if key in declared_loadouts]
+    print("RF_PLAYABLE_BOSS_ENTRIES", json.dumps(playable_markers, ensure_ascii=False, separators=(",", ":")))
     counts = collections.Counter()
     for row in rows:
         counts[row["source"], row["mode"]] += 1
@@ -216,6 +270,7 @@ def main():
                                          for row in rows),
         "encounters": rows,
         "playable_map_encounters": active,
+        "playable_map_markers": playable_markers,
         "restoration_scope": "Playable mod map markers only; base storyline rows are reference only.",
         "scope": "Stage entries from both sources are compared against the prepared mod move table. "
                  "A candidate has a matching positive weapon lock. Its complete selectors are recorded "

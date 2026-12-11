@@ -2250,6 +2250,9 @@ cinematic+="""
 #[cfg(test)]
 mod fight_entry_gate_tests{
  use super::*;
+ fn report_handoff_case(index:usize,weapon:&str){
+  println!("RF_BOSS_ENTRY_TESTED {}",serde_json::json!([index,weapon]));
+ }
  #[test]fn lynx_sf3_replay_starts_on_its_right_source_frame(){
    use crate::{campaign::Session,content::Content,input::Controls,profile::Profile};
    let content=Content::load();
@@ -2347,6 +2350,7 @@ mod fight_entry_gate_tests{
      prior=world;
     }
     println!("RF_LYNX_SF3_FIRST_TICKS {}",serde_json::json!({"fight_banner":start_banner,"nodes":67,"trace":trace}));
+   report_handoff_case(index,&f.actors[1].weapon_id);
    println!("RF_LYNX_SF3_HANDOFF nodes=67 seam={:?} physical_ticks={}",delta,intro_end(c)/2);
 
    bind_boss_replay_intro(&mut f,None);
@@ -2465,6 +2469,7 @@ mod fight_entry_gate_tests{
       "heel_1_delta":(world[other_heel]-prior[other_heel]).to_array(),"max_shape_delta":max_shape_delta}));
     prior=world;
    }
+   report_handoff_case(index,&a.weapon_id);
    println!("RF_HERMIT_CAMPAIGN_FIRST_TICKS {}",serde_json::json!({"index":index,"weapon":a.weapon_id,"nodes":67,"trace":trace}));
  }
  #[test]fn shared_claws_replay_handoff_preserves_live_history(){
@@ -2488,9 +2493,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Claws loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Claws loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Claws"|"SteelClaws"|"ShockerClaws"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -2518,6 +2523,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_CLAWS_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -2540,9 +2546,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Axes loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Axes loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Axes"|"ButcherKnives"|"DoubleScythe"|"ElectroHammers"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -2570,6 +2576,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_AXES_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -2592,9 +2599,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Spear loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Spear loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Spear"|"Naginata"|"Trident"|"MagariYari"|"GuanDao"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -2622,6 +2629,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_SPEAR_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -2644,9 +2652,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared TwoHanded loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared TwoHanded loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"TwoHanded"|"TwoHandedBlunt"|"Cudgel"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -2674,6 +2682,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_TWO_HANDED_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -2696,9 +2705,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Katana loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Katana loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Katana"|"NinjaSword"|"ShogunKatana"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -2726,6 +2735,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_KATANA_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -2746,9 +2756,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared HunterClaws loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared HunterClaws loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"HunterClaws"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -2776,6 +2786,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_HUNTER_CLAWS_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -2799,9 +2810,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Swords loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Swords loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Swords"|"ShuangGou"|"ChineseSabers"|"BigSwords"|"Sickles"|"Machete"|"Wakidzashi"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -2829,6 +2840,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_SWORDS_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -2851,9 +2863,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Batons loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Batons loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Batons"|"BattleHammers"|"FireBatons"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -2881,6 +2893,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_BATONS_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -2902,9 +2915,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Tonfa loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Tonfa loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Tonfa"|"TonfaGuns"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -2932,6 +2945,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_TONFA_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -2952,9 +2966,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared PowerFists loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared PowerFists loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"PowerFists"|"PowerFistsPrometheus"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -2985,6 +2999,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_POWER_FISTS_LIVE_HANDOFF alias={alias} weapon={weapon} authored_nodes=209 live_body_nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -3005,9 +3020,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Glaive loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Glaive loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Glaive"|"SilverGlaive"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -3035,6 +3050,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_GLAIVE_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -3055,9 +3071,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Staff loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Staff loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Staff"|"WandererStaff"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -3085,6 +3101,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_STAFF_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -3106,9 +3123,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Knives loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Knives loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Knives"|"Keris"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -3136,6 +3153,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_KNIVES_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -3157,9 +3175,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared OneHandedSword loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared OneHandedSword loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"OneHandedSword"|"OneHandedSawblade"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -3187,6 +3205,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_ONE_HANDED_SWORD_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -3207,9 +3226,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Scythe loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Scythe loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Scythe"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -3237,6 +3256,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_SCYTHE_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -3257,9 +3277,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared CompositeStaff loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared CompositeStaff loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"CompositeStaff"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -3290,6 +3310,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_COMPOSITE_STAFF_LIVE_HANDOFF alias={alias} weapon={weapon} authored_nodes=75 live_body_nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -3310,9 +3331,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Fans loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Fans loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Fans"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -3340,6 +3361,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_FANS_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -3360,9 +3382,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared TitanGiantSword loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared TitanGiantSword loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"TitanGiantSword"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -3390,6 +3412,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_TITAN_GIANT_SWORD_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -3414,9 +3437,9 @@ mod fight_entry_gate_tests{
     for (index,stage) in content.fights.iter().enumerate().filter(|(_,s)|s.battle_attrs.get("Alias").is_some_and(|v|v==alias)){
      let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
      crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-     if f.actors[1].weapon_id==weapon{matched=Some(f);break}
+     if f.actors[1].weapon_id==weapon{matched=Some((index,f));break}
     }
-    let mut f=matched.unwrap_or_else(||panic!("missing playable shared Knuckles loadout {alias} {weapon}"));
+    let (index,mut f)=matched.unwrap_or_else(||panic!("missing playable shared Knuckles loadout {alias} {weapon}"));
     assert!(matches!(crate::equipment::family(&f.actors[1]),"Knuckles"|"CrescentKnives"|"Katars"|"MonkKatars"));
     assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"{alias} selected another entry");
     f.cinematic.round_done=true;
@@ -3444,6 +3467,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
+    report_handoff_case(index,weapon);
     println!("RF_SHARED_KNUCKLES_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
@@ -3502,6 +3526,7 @@ mod fight_entry_gate_tests{
     f.actors[1].weapon_id.clear();
     assert!(june_entry_effect_draws(&f,&lib,1.).is_empty());
    }
+   report_handoff_case(index,&f.actors[1].weapon_id);
    println!("RF_JUNE_ENTRY_HANDOFF nodes=67 seam={:?} physical_ticks={} idle_frames={} combat_ticks=12",seam,end/2,follow.end);
  }
  #[test]fn nonna_replay_handoff_and_first_combat_ticks(){
@@ -3548,6 +3573,7 @@ mod fight_entry_gate_tests{
     assert!(start.iter().chain(&world).all(|p|p.is_finite()));
     prior=world;
    }
+   report_handoff_case(index,&a.weapon_id);
    println!("RF_NONNA_ENTRY_HANDOFF nodes=67 seam={:?} physical_ticks={} idle_frames={} combat_ticks=12",seam,end/2,follow.end);
  }
  #[test]fn shadow_sf3_replay_handoff_and_first_combat_ticks(){
@@ -3561,10 +3587,10 @@ mod fight_entry_gate_tests{
      s.battle_attrs.get("Alias").is_some_and(|alias|alias=="BOSS_SHADOW")){
     let mut session=Session::default();let mut f=Fight::default();let mut controls=Controls::default();
     crate::campaign::begin(&mut session,&Profile::default(),&content,&mut f,&mut controls,Some(index),&stage.kind);
-    if f.actors[1].weapon_id=="WEAPON_SHADOW_SF3"{selected=Some(f);break;}
+    if f.actors[1].weapon_id=="WEAPON_SHADOW_SF3"{selected=Some((index,f));break;}
     assert!(!select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)),"ordinary Shadow must not use SF3 entry");
    }
-   let mut f=selected.expect("playable Shadow SF3 encounter and exact weapon");
+   let (index,mut f)=selected.expect("playable Shadow SF3 encounter and exact weapon");
    assert!(f.cinematic.shadow_sf3_replay);
    assert!(select_intro(&f,1).is_some_and(|c|std::ptr::eq(c,source)));
    let mut db:crate::assets::ClipDb=serde_json::from_str(include_str!("../assets/fight/clips.json")).unwrap();
@@ -3598,6 +3624,7 @@ mod fight_entry_gate_tests{
     assert!(start.iter().chain(&world).all(|p|p.is_finite()));
     prior=world;
    }
+   report_handoff_case(index,&a.weapon_id);
    println!("RF_SHADOW_SF3_ENTRY_HANDOFF nodes=67 seam={:?} physical_ticks={} idle_frames={} combat_ticks=12",seam,end/2,follow.end);
  }
  #[test]fn kibo_replay_handoff_and_first_combat_ticks(){
@@ -3644,6 +3671,7 @@ mod fight_entry_gate_tests{
     assert!(start.iter().chain(&world).all(|p|p.is_finite()));
     prior=world;
    }
+   report_handoff_case(index,&a.weapon_id);
    println!("RF_KIBO_ENTRY_HANDOFF nodes=67 seam={:?} physical_ticks={} idle_frames={} combat_ticks=12",seam,end/2,follow.end);
  }
  #[test]fn fight_banner_blocks_gameplay_until_native_duration(){

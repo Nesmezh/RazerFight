@@ -692,14 +692,6 @@ jobs:
         working-directory: ${{ steps.prepare.outputs.dir }}
         run: python3 "$GITHUB_WORKSPACE/patches/audit_boss_fight_entries.py" --project . --out "$RUNNER_TEMP/rf-boss-entrances.json"
 
-      - name: Upload boss entrance audit
-        if: steps.prepare.outputs.ready == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: boss-fight-entry-audit
-          path: ${{ runner.temp }}/rf-boss-entrances.json
-          if-no-files-found: error
-
       - name: Run equipment demonstration tests and remaining host tests
         if: steps.prepare.outputs.ready == 'true'
         working-directory: ${{ steps.prepare.outputs.dir }}
@@ -779,10 +771,20 @@ jobs:
               print "::notice title=Shop mine rendered frames::" stage " " $2
             }' "$test_log"
           done
-          time cargo test --lib -- --show-output --skip shop_demo_lifecycle_tests --skip shop_geometry_recovery_tests --skip shop_weapon_catalog_geometry_audit --skip itu_fight_entry_tests
+          host_log="$RUNNER_TEMP/rf-host-tests.log"
+          time cargo test --color never --lib -- --show-output --skip shop_demo_lifecycle_tests --skip shop_geometry_recovery_tests --skip shop_weapon_catalog_geometry_audit --skip itu_fight_entry_tests | tee "$host_log"
+          python3 "$GITHUB_WORKSPACE/patches/audit_boss_fight_entries.py" --project . --out "$RUNNER_TEMP/rf-boss-entrances.json" --host-log "$host_log"
           if command -v sccache >/dev/null && [[ -n "${RUSTC_WRAPPER:-}" ]]; then sccache --show-stats || true; fi
           echo 'Full source overlays and host unit tests completed; no APK packaging.' >> "$GITHUB_STEP_SUMMARY"
           df -h "$PWD" "$RUNNER_TEMP"
+
+      - name: Upload boss entrance audit
+        if: always() && steps.prepare.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: boss-fight-entry-audit
+          path: ${{ runner.temp }}/rf-boss-entrances.json
+          if-no-files-found: ignore
 
       - name: Upload Itu first combat tick report
         if: steps.prepare.outputs.ready == 'true'
