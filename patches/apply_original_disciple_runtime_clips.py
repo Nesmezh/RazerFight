@@ -1963,7 +1963,7 @@ for key in sorted({row["clip"] for row in power_fists_rows}):
     if key in phys["tracks"] and phys["tracks"][key]!=roots:
         power_fists_report["clips"][key]={**record,"status":"existing_root_conflict"}
         continue
-    if not frames or counts!=[67]:
+    if not frames or counts!=[209]:
         power_fists_report["clips"][key]={**record,"status":"unsupported_rig"}
         continue
     if old is None:
@@ -2030,8 +2030,8 @@ cinematic["power_fists_start_idle"]={"name":"PowerFistsStartStanceIdle","clip":"
 cinematic["power_fists_open_heel"]=power_fists_right[0]["heel"] if power_fists_ready else None
 cinematic["power_fists_idle_heel"]=power_fists_idle[0]["heel"] if power_fists_ready else None
 cinematic["power_fists_open_shift_x"]=power_fists_right[0]["shift_x"] if power_fists_ready else None
-power_fists_report.update({"runtime_transition_enabled":power_fists_ready,"opening_align":power_fists_right,
-                    "idle_align":power_fists_idle,"scope":"physical entrance and idle handoff only; source actions retained for audit"})
+power_fists_report.update({"runtime_transition_enabled":power_fists_ready,"full_extended_handoff":False,"authored_nodes":209,"live_body_nodes":67,"opening_align":power_fists_right,
+                    "idle_align":power_fists_idle,"scope":"209 authored nodes retained; standard 67-node body handoff only; extended weapon state and source actions pending"})
 binding["shared_power_fists_import"]=power_fists_report
 save("analysis/shared_power_fists_entry_source.json",power_fists_report)
 print("RF_SHARED_POWER_FISTS_ENTRY_SOURCE",json.dumps(power_fists_report),flush=True)
@@ -2137,6 +2137,108 @@ glaive_report.update({"runtime_transition_enabled":glaive_ready,"opening_align":
 binding["shared_glaive_import"]=glaive_report
 save("analysis/shared_glaive_entry_source.json",glaive_report)
 print("RF_SHARED_GLAIVE_ENTRY_SOURCE",json.dumps(glaive_report),flush=True)
+staff_rows=[]
+for m in moves.iter("Move"):
+    if not set(m.get("Template","").split("|")).intersection({"StanceRight","StartIdleStance"}):continue
+    if not any(e.get("Type")=="Weapon" and e.get("Not")!="1" and
+            "Staff" in e.get("SubType","").split("|") for e in m.findall("./Locks//Item")):continue
+    key=Path(m.get("FileName","")).stem.casefold()
+    if not key:continue
+    staff_rows.append({"attributes":dict(m.attrib),"clip":key,
+        "selectors":[entry_action_tree(e) for e in m if e.tag in
+            {"Locks","Conditions","Events","Align","Actions","SetDirection"}]})
+staff_rows=list({json.dumps(row,sort_keys=True):row for row in staff_rows}.values())
+staff_report={"subtype":"Staff","source_declarations":staff_rows,"clips":{},
+    "runtime_transition_enabled":False}
+for key in sorted({row["clip"] for row in staff_rows}):
+    info=raw.get(key)
+    if info is None or key not in depth or not (R/info["source"]).is_file():
+        staff_report["clips"][key]={"status":"original_buffer_required"}
+        continue
+    frames,roots=parse(key)
+    counts=sorted(set(map(len,frames)))
+    record={"frames":len(frames),"node_counts":counts,"sha256":info["sha256"],
+        "source":info["source"],"depth_frames":depth[key]["frames"]}
+    old=clips["clips"].get(key)
+    if old is not None and (len(old["frames"])!=len(frames) or
+            not all(same_points(f["points"],p) for f,p in zip(old["frames"],frames))):
+        staff_report["clips"][key]={**record,"status":"existing_point_conflict"}
+        continue
+    if key in phys["tracks"] and phys["tracks"][key]!=roots:
+        staff_report["clips"][key]={**record,"status":"existing_root_conflict"}
+        continue
+    if not frames or counts!=[67]:
+        staff_report["clips"][key]={**record,"status":"unsupported_rig"}
+        continue
+    if old is None:
+        clips["clips"][key]={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,
+            "offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
+            "source":key+".bytes","armed":True}
+    phys["tracks"][key]=roots
+    staff_report["clips"][key]={**record,"status":"verified_runtime_buffer"}
+# Use the actual original declaration, including its opening shift and heel.
+def staff_verified(row, opening):
+    a=row["attributes"]
+    name="StaffStartStance-Right" if opening else "StaffStartStanceIdle"
+    key="staff_stance" if opening else "staff_stance_idle"
+    phase="StanceRight" if opening else "StartIdleStance"
+    if a.get("Name")!=name or row["clip"]!=key or phase not in a.get("Template","").split("|"):return None
+    expected={"FirstFrame":"4" if opening else "2","MidFrames":"2",
+        "Priority":"12" if opening else "11","EndsStage":"1","MirrorNode":"NHeel_1"}
+    if any(a.get(k)!=v for k,v in expected.items()) or a.get("EndFrame","0")!=("0"):return None
+    groups={e["tag"]:e for e in row["selectors"]}
+    def node(tag,attributes=None,children=None):
+        return {"tag":tag,"attributes":attributes or {},"children":children or []}
+    align=groups.get("Align",{})
+    children=align.get("children",[])
+    if align.get("attributes")!={"Axis":"X|Z"} or len(children)!=2:return None
+    heel=children[0].get("attributes",{}).get("Part")
+    if heel not in ("NHeel_1","NHeel_2") or children[0]!=node("Pivot",{"Object":"Nodes","Part":heel}):return None
+    target=children[1].get("attributes",{})
+    if children[1]!=node("Position",target) or set(target)-{"Player","Object","ShiftX"} or target.get("Player")!="Me" or target.get("Object")!="Pivot":return None
+    try:shift=float(target.get("ShiftX","0"))
+    except ValueError:return None
+    if not math.isfinite(shift) or (not opening and shift!=0):return None
+    locks=groups.get("Locks",{})
+    lock_children=locks.get("children",[])
+    if locks.get("attributes")!={} or len(lock_children)!=2:return None
+    alternatives=next((x for x in lock_children if x.get("tag")=="Operator"),{})
+    if alternatives.get("attributes")!={"Type":"Or"} or node("Item",{"Type":"Skeleton","SubType":"Skeleton"}) not in lock_children:return None
+    expected=[node("Item",{"Type":"Weapon","SubType":k})
+            for k in ("Staff","WandererStaff")]
+    if sorted(map(lambda v:json.dumps(v,sort_keys=True),alternatives.get("children",[])))!=sorted(map(lambda v:json.dumps(v,sort_keys=True),expected)):return None
+    if opening:
+        if not (a.get("NoInterpolationFrames")=="1" and a.get("CameraCOMAlignStage")=="StartStance"
+            and groups.get("Conditions")==node("Conditions",{},[node("Player",{"Number":"2"})])
+            and groups.get("Events")==node("Events",{},[node("RoundStageStart",{"Name":"StartStance"})])
+            and ("SetDirection" not in groups or groups.get("SetDirection")==node("SetDirection",{},[
+                node("From",{"Player":"Me","Object":"Nodes","Part":"NPivot"}),
+                node("To",{"Player":"Enemy","Object":"Nodes","Part":"NPivot"})]))):return None
+    elif not (groups.get("Events")==node("Events",{},[node("AnimationEnd")])
+        and groups.get("Conditions")==node("Conditions",{},[node("Operator",{"Type":"Or"},
+            [node("CurrentAnimation",{"Name":k}) for k in ("StanceLeft","StanceRight","Win","$Move")])])):return None
+    return {"heel":heel,"shift_x":shift}
+staff_right=[v for row in staff_rows if (v:=staff_verified(row,True)) is not None]
+staff_idle=[v for row in staff_rows if (v:=staff_verified(row,False)) is not None]
+staff_open=staff_report["clips"].get("staff_stance",{})
+staff_follow=staff_report["clips"].get("staff_stance_idle",{})
+staff_ready=(len(staff_right)==len(staff_idle)==1
+    and staff_open.get("status")==staff_follow.get("status")=="verified_runtime_buffer"
+    and staff_open.get("frames",0)>4 and staff_follow.get("frames",0)>2)
+cinematic["staff_intro_right"]={"name":"StaffStartStance-Right","clip":"staff_stance",
+    "first":5,"end":staff_open["frames"],"mid":2,"native_intro":True,"native_no_interp":True,
+    "ends_stage":True} if staff_ready else None
+cinematic["staff_start_idle"]={"name":"StaffStartStanceIdle","clip":"staff_stance_idle",
+    "first":3,"end":staff_follow["frames"],"mid":2,"native_intro":True,"native_no_interp":False,
+    "ends_stage":True} if staff_ready else None
+cinematic["staff_open_heel"]=staff_right[0]["heel"] if staff_ready else None
+cinematic["staff_idle_heel"]=staff_idle[0]["heel"] if staff_ready else None
+cinematic["staff_open_shift_x"]=staff_right[0]["shift_x"] if staff_ready else None
+staff_report.update({"runtime_transition_enabled":staff_ready,"opening_align":staff_right,
+                    "idle_align":staff_idle,"scope":"physical entrance and idle handoff only; source actions retained for audit"})
+binding["shared_staff_import"]=staff_report
+save("analysis/shared_staff_entry_source.json",staff_report)
+print("RF_SHARED_STAFF_ENTRY_SOURCE",json.dumps(staff_report),flush=True)
 knives_rows=[]
 for m in moves.iter("Move"):
     if not set(m.get("Template","").split("|")).intersection({"StanceRight","StartIdleStance"}):continue
