@@ -2965,6 +2965,8 @@ mod fight_entry_gate_tests{
     let _=intro_step_live(&mut f,&lib);
     assert!(f.cinematic.power_fists_handoff_done,"{alias} no handoff");
     assert_eq!((now.len(),prev.len()),(209,209));
+    let (extra,extra_prev)=crate::physics::power_fists_entry_history(&f.actors[1]).expect("extended physical seed");
+    assert_eq!(extra,&now[67..]);assert_eq!(extra_prev,&prev[67..]);
     assert!(crate::physics::lynx_intro_history_matches(&f.actors[1],&now[..67],&prev[..67]),"{alias} history mismatch");
     for _ in 0..2000{if !intro_step_live(&mut f,&lib){break}}
     assert!(f.cinematic.intro_age.is_none());
@@ -3748,6 +3750,8 @@ p.write_text(core,encoding="utf-8")
 # existing regular transitions consume the physical history normally.
 p=root/"src/physics.rs"
 physics=p.read_text(encoding="utf-8")
+physics=replace_once(physics,"pub struct MotionState{",
+    "pub struct MotionState{\n power_fists_entry_history:Option<(String,Vec<Vec3>,Vec<Vec3>)>,")
 physics+=r'''
 /// Source-bound endpoint transfer for the left Itu entry. This is the
 /// port's handoff, not a reconstruction of the native EndsStage executor.
@@ -3976,12 +3980,22 @@ pub(crate) fn consume_power_fists_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],cl
  let previous:crate::transition::Pose=std::array::from_fn(|i|prev[i]);
  a.x=body[18].x;
  let m=&mut a.motion;
+ m.power_fists_entry_history=Some((a.weapon_id.clone(),now[67..].to_vec(),prev[67..].to_vec()));
  m.kinematic=Some(body);m.last_world=Some(body);m.previous_world=Some(previous);
  m.anchor_x=a.x;m.anchor_y=m.elevation;m.facing=a.facing;m.depth_offset=body[18].z;
  m.clip=clip.into();m.sample_tick=(raw_last*2) as f32;
  m.blend=None;m.native_regular=None;m.native_sample_root=None;
  m.sampled_action=None;m.sampled_source=None;m.advanced_since_capture=false;
  true
+}
+/// Exact original extended endpoint, scoped to the equipped weapon identity.
+/// This is a seed for the weapon solver, not a replacement for live macro evaluation.
+pub(crate) fn power_fists_entry_history(a:&Actor)->Option<(&[Vec3],&[Vec3])>{
+ let (weapon,now,prev)=a.motion.power_fists_entry_history.as_ref()?;
+ if a.weapon_id!=*weapon||!a.weapon.armed()||a.motion.ragdoll.is_some()||
+    !matches!(crate::equipment::family(a),"PowerFists"|"PowerFistsPrometheus")||
+    now.len()!=142||prev.len()!=142{return None}
+ Some((now.as_slice(),prev.as_slice()))
 }
 pub(crate) fn consume_glaive_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str,raw_last:usize)->bool{
  if a.dummy||!matches!(crate::equipment::family(a),"Glaive"|"SilverGlaive")||!a.weapon.armed()||a.motion.ragdoll.is_some()||

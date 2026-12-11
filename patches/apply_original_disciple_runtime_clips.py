@@ -2032,6 +2032,38 @@ cinematic["power_fists_idle_heel"]=power_fists_idle[0]["heel"] if power_fists_re
 cinematic["power_fists_open_shift_x"]=power_fists_right[0]["shift_x"] if power_fists_ready else None
 power_fists_report.update({"runtime_transition_enabled":power_fists_ready,"full_extended_handoff":False,"authored_nodes":209,"live_body_nodes":67,"opening_align":power_fists_right,
                     "idle_align":power_fists_idle,"scope":"209 authored nodes retained; standard 67-node body handoff only; extended weapon state and source actions pending"})
+# Resolve model references from the actual equipped item declarations.
+# Do not assume that XML order equals a native animation point index.
+power_fists_model_refs=set()
+power_fists_items=[]
+for config_dir in (R/"source_data/config",R/"source_data/base_config"):
+    for list_path in sorted(config_dir.glob("list*.xml")):
+        try: catalog=ET.parse(list_path).getroot()
+        except ET.ParseError: continue
+        for item in catalog.findall("./Items/Item"):
+            if item.get("Name")!="WEAPON_POWER_FISTS" or item.get("Type")!="Weapon":continue
+            power_fists_items.append({"source":list_path.relative_to(R).as_posix(),"item":entry_action_tree(item)})
+            for e in item.iter():
+                for v in e.attrib.values():
+                    for token in v.split("|"):
+                        key=Path(token.replace(chr(92),"/")).stem.casefold()
+                        if key:power_fists_model_refs.add(key)
+power_fists_models=[]
+for model_path in sorted((R/"source_data/equipment").glob("*.xml")):
+    if model_path.stem.casefold() not in power_fists_model_refs:continue
+    try:model=ET.parse(model_path).getroot()
+    except ET.ParseError:continue
+    nodes=model.find("Nodes")
+    if nodes is None:continue
+    names=[n.tag for n in nodes]
+    power_fists_models.append({"source":model_path.relative_to(R).as_posix(),
+        "sha256":hashlib.sha256(model_path.read_bytes()).hexdigest(),"node_count":len(names),
+        "unique_names":len(set(names)),"standard_prefix":names[:67]==standard,
+        "nodes":[entry_action_tree(n) for n in nodes]})
+power_fists_report["model_binding"]={"item_declarations":power_fists_items,
+    "model_candidates":power_fists_models,"native_order_verified":False}
+power_fists_report["extended_history_seeded"]=power_fists_ready
+power_fists_report["scope"]="209 authored nodes retained; both 142-node weapon samples seeded in MotionState; live extended solver and model mapping pending"
 binding["shared_power_fists_import"]=power_fists_report
 save("analysis/shared_power_fists_entry_source.json",power_fists_report)
 print("RF_SHARED_POWER_FISTS_ENTRY_SOURCE",json.dumps(power_fists_report),flush=True)
