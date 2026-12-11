@@ -203,13 +203,18 @@ def preflight():
     assert "layout.pick_for(t.position()/scale,scale.x/scale.y)" in patched
     assert patched.index("if home&&!matches!(id")<patched.index("c.touch_targets.insert(t.id(),id);")
     assert "home_control" in ui(endless_ui(data["src/ui.rs"]["content"]))
-    # Exercise both source variants independently of the live game compile.
-    render_base=data["src/rendering.rs"]["content"]
-    assert "actor_surface(a,&pose,&frame,x,1.,false)" in rendering(render_base)
-    surface_sig=re.search(r"(?m)^\s*(?:pub(?:\([^)]*\))?\s+)?fn actor_surface\(([^\n)]*)\)",render_base)
-    assert surface_sig is not None
-    extended=render_base[:surface_sig.end(1)]+",entry_weapon:Option<&'static equipment::Geometry>"+render_base[surface_sig.end(1):]
-    assert "actor_surface(a,&pose,&frame,x,1.,false,None)" in rendering(extended)
+    # The post-VS snapshot contains core/input/UI. Exercise the renderer's
+    # two supported signatures with a small fixture, without the source pack.
+    for parameter, argument in (
+        ("", ""),
+        (",entry_weapon:Option<&'static equipment::Geometry>", ",None"),
+    ):
+        render_base = (
+            "fn actor_surface(a:&Actor,pose:&Pose,frame:&Frame,x:f32,alpha:f32,"
+            f"staged:bool{parameter}) -> Surface {{ todo!() }}\n"
+            "fn update_surface() {}\n"
+        )
+        assert f"actor_surface(a,&pose,&frame,x,1.,false{argument})" in rendering(render_base)
     print("Home core/input/HUD anchor preflight passed against post-VS source; not a full Rust compile")
 
 if __name__=="__main__":
