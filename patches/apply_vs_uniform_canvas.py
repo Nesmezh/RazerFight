@@ -1006,7 +1006,7 @@ fn lynx_authored(c:&ClipRef,age:f32)->Option<Vec<Vec3>>{
  let lo=pos.floor() as usize;let hi=(lo+1).min(c.end-1);
  let (_,a)=crate::original_absolute_pose::raw_frame(&c.clip,lo)?;
  let (_,b)=crate::original_absolute_pose::raw_frame(&c.clip,hi)?;
- let count=if matches!(c.clip.as_str(),"power_fists_stance"|"power_fists_stance_idle"){209}else{67};
+ let count=match c.clip.as_str(){"power_fists_stance"|"power_fists_stance_idle"=>209,"composite_staff_stance"|"composite_staff_stance_idle"=>75,_=>67};
  if a.len()!=count||b.len()!=count{return None}
  Some(a.iter().zip(&b).map(|(p,q)|p.lerp(*q,pos.fract())).collect())
 }
@@ -3269,7 +3269,10 @@ mod fight_entry_gate_tests{
     while f.cinematic.intro_age.is_some_and(|age|age<end){assert!(intro_step_live(&mut f,&lib));}
     let _=intro_step_live(&mut f,&lib);
     assert!(f.cinematic.composite_staff_handoff_done,"{alias} no handoff");
-    assert!(crate::physics::lynx_intro_history_matches(&f.actors[1],&now,&prev),"{alias} history mismatch");
+    assert_eq!((now.len(),prev.len()),(75,75));
+    let (extra,extra_prev)=crate::physics::composite_staff_entry_history(&f.actors[1]).expect("extended physical seed");
+    assert_eq!(extra.as_slice(),&now[67..]);assert_eq!(extra_prev.as_slice(),&prev[67..]);
+    assert!(crate::physics::lynx_intro_history_matches(&f.actors[1],&now[..67],&prev[..67]),"{alias} history mismatch");
     for _ in 0..2000{if !intro_step_live(&mut f,&lib){break}}
     assert!(f.cinematic.intro_age.is_none());
     let a=&mut f.actors[1];
@@ -3282,7 +3285,7 @@ mod fight_entry_gate_tests{
      assert!(start.iter().chain(&world).all(|p|p.is_finite()));
      prior=world;
     }
-    println!("RF_SHARED_COMPOSITE_STAFF_LIVE_HANDOFF alias={alias} weapon={weapon} nodes=67 seam={seam:?} combat_ticks=12");
+    println!("RF_SHARED_COMPOSITE_STAFF_LIVE_HANDOFF alias={alias} weapon={weapon} authored_nodes=75 live_body_nodes=67 seam={seam:?} combat_ticks=12");
    }
  }
  #[test]fn shared_fans_replay_handoff_preserves_live_history(){
@@ -3751,7 +3754,7 @@ p.write_text(core,encoding="utf-8")
 p=root/"src/physics.rs"
 physics=p.read_text(encoding="utf-8")
 physics=replace_once(physics,"pub struct MotionState{",
-    "pub struct MotionState{\n power_fists_entry_history:Option<(String,Vec<Vec3>,Vec<Vec3>)>,")
+    "pub struct MotionState{\n power_fists_entry_history:Option<(String,Vec<Vec3>,Vec<Vec3>)>,\n composite_staff_entry_history:Option<(String,[Vec3;8],[Vec3;8])>,")
 physics+=r'''
 /// Source-bound endpoint transfer for the left Itu entry. This is the
 /// port's handoff, not a reconstruction of the native EndsStage executor.
@@ -4074,18 +4077,26 @@ pub(crate) fn consume_scythe_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&s
 }
 pub(crate) fn consume_composite_staff_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str,raw_last:usize)->bool{
  if a.dummy||!matches!(crate::equipment::family(a),"CompositeStaff")||!a.weapon.armed()||a.motion.ragdoll.is_some()||
-    now.len()!=67||prev.len()!=67||!now.iter().chain(prev).all(|p|p.is_finite())||
+    now.len()!=75||prev.len()!=75||!now.iter().chain(prev).all(|p|p.is_finite())||
     clip!="composite_staff_stance_idle"||crate::original_absolute_pose::frame_count(clip)!=raw_last.checked_add(1){return false}
  let body:crate::transition::Pose=std::array::from_fn(|i|now[i]);
  let previous:crate::transition::Pose=std::array::from_fn(|i|prev[i]);
  a.x=body[18].x;
  let m=&mut a.motion;
+ m.composite_staff_entry_history=Some((a.weapon_id.clone(),std::array::from_fn(|i|now[67+i]),std::array::from_fn(|i|prev[67+i])));
  m.kinematic=Some(body);m.last_world=Some(body);m.previous_world=Some(previous);
  m.anchor_x=a.x;m.anchor_y=m.elevation;m.facing=a.facing;m.depth_offset=body[18].z;
  m.clip=clip.into();m.sample_tick=(raw_last*2) as f32;
  m.blend=None;m.native_regular=None;m.native_sample_root=None;
  m.sampled_action=None;m.sampled_source=None;m.advanced_since_capture=false;
  true
+}
+/// Preserve the source endpoint for a future CompositeStaff weapon solver.
+pub(crate) fn composite_staff_entry_history(a:&Actor)->Option<(&[Vec3;8],&[Vec3;8])>{
+ let (weapon,now,prev)=a.motion.composite_staff_entry_history.as_ref()?;
+ if a.weapon_id!=*weapon||!a.weapon.armed()||a.motion.ragdoll.is_some()||
+    crate::equipment::family(a)!="CompositeStaff"{return None}
+ Some((now,prev))
 }
 pub(crate) fn consume_fans_intro(a:&mut Actor,now:&[Vec3],prev:&[Vec3],clip:&str,raw_last:usize)->bool{
  if a.dummy||!matches!(crate::equipment::family(a),"Fans")||!a.weapon.armed()||a.motion.ragdoll.is_some()||

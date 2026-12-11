@@ -2604,7 +2604,7 @@ for key in sorted({row["clip"] for row in composite_staff_rows}):
     if key in phys["tracks"] and phys["tracks"][key]!=roots:
         composite_staff_report["clips"][key]={**record,"status":"existing_root_conflict"}
         continue
-    if not frames or counts!=[67]:
+    if not frames or counts!=[75]:
         composite_staff_report["clips"][key]={**record,"status":"unsupported_rig"}
         continue
     if old is None:
@@ -2668,7 +2668,7 @@ cinematic["composite_staff_open_heel"]=composite_staff_right[0]["heel"] if compo
 cinematic["composite_staff_idle_heel"]=composite_staff_idle[0]["heel"] if composite_staff_ready else None
 cinematic["composite_staff_open_shift_x"]=composite_staff_right[0]["shift_x"] if composite_staff_ready else None
 composite_staff_report.update({"runtime_transition_enabled":composite_staff_ready,"opening_align":composite_staff_right,
-                    "idle_align":composite_staff_idle,"scope":"physical entrance and idle handoff only; source actions retained for audit"})
+                    "idle_align":composite_staff_idle,"authored_nodes":75,"live_body_nodes":67,"extended_history_seeded":composite_staff_ready,"full_extended_handoff":False,"scope":"75 authored nodes retained; both 8-node weapon samples seeded in MotionState; live extended solver and model mapping pending"})
 binding["shared_composite_staff_import"]=composite_staff_report
 save("analysis/shared_composite_staff_entry_source.json",composite_staff_report)
 print("RF_SHARED_COMPOSITE_STAFF_ENTRY_SOURCE",json.dumps(composite_staff_report),flush=True)
