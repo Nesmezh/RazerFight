@@ -448,6 +448,28 @@ fn vs_sample(seconds:f32)->VsSample {
         stripe:[VS_FILL_START[0]+vs_ease((seconds-stripe_start)/half)*(VS_FILL_END-VS_FILL_START[0]),VS_FILL_START[1]+vs_ease((seconds-stripe_start-half)/half)*(VS_FILL_END-VS_FILL_START[1])],
         names:seconds+0.00001>=name_start}
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InscriptionPhase { Hidden, Round, Fight }
+fn inscription_phase(f:&Fight,active:bool)->InscriptionPhase{
+    if !active || !f.ready || f.ended || f.vs_left!=0 || !f.start_banner{
+        return InscriptionPhase::Hidden;
+    }
+    // A single phase controls all parts of the shared ScreenFight UI.
+    if f.cinematic.fight_banner_age.is_some(){
+        InscriptionPhase::Fight
+    }else if crate::cinematic::round_visible(f){
+        InscriptionPhase::Round
+    }else{
+        InscriptionPhase::Hidden
+    }
+}
+fn inscription_shade(phase:InscriptionPhase)->Option<[f32;4]>{
+    match phase{
+        InscriptionPhase::Round=>ROUND_SHADE.or(FIGHT_SHARED_SHADE),
+        InscriptionPhase::Fight=>FIGHT_SHARED_SHADE,
+        InscriptionPhase::Hidden=>None,
+    }
+}
 fn fight_shared_rect(ww:f32,wh:f32,scale:f32)->Node{
     let mut w=FIGHT_SHARED_SIZE[0]*scale;
     let mut h=FIGHT_SHARED_SIZE[1]*scale;
@@ -537,7 +559,7 @@ pub(crate) fn update(
     mut parts: Query<(&Part, &mut Node, Option<&mut ImageNode>, &mut Visibility), (Without<FightBanner>, Without<VsRoot>, Without<VsCanvas>, Without<StripePart>)>,
     mut names: Query<(&NameText, &mut Text, &mut TextFont)>,
     mut numbers: Query<(&mut Text,&mut TextFont,&mut Node,&mut Visibility),(With<RoundNumber>,Without<NameText>,Without<VsRoot>,Without<VsCanvas>,Without<Part>,Without<StripePart>,Without<FightBanner>)>,
-    mut shades: Query<&mut Visibility,(With<RoundShade>,Without<RoundNumber>,Without<VsRoot>,Without<Part>,Without<FightBanner>)>,
+    mut shades: Query<(&mut Visibility,&mut BackgroundColor),(With<RoundShade>,Without<RoundNumber>,Without<VsRoot>,Without<Part>,Without<FightBanner>)>,
 ) {
     let (ww, wh) = windows.single().ok().map_or((640.0, 360.0), |w| (w.width(), w.height()));
     let (scale, left, top, cw, ch) = canvas_geometry(ww, wh);
@@ -557,10 +579,17 @@ pub(crate) fn update(
     }
     let vs_active = s.active() && f.ready && f.vs_left > 0;
     for mut visibility in &mut roots { *visibility = if vs_active { Visibility::Inherited } else { Visibility::Hidden }; }
-    let fight = s.active() && f.ready && f.start_banner && f.vs_left == 0 && f.cinematic.fight_banner_age.is_some() && !f.ended;
-    let round=s.active()&&crate::cinematic::round_visible(&f);
-    for mut visibility in &mut shades{
-        *visibility=if (round&&(ROUND_SHADE.is_some()||FIGHT_SHARED_SHADE.is_some()))||(fight&&FIGHT_SHARED_SHADE.is_some()){Visibility::Inherited}else{Visibility::Hidden};
+    let phase=inscription_phase(&f,s.active());
+    let fight=phase==InscriptionPhase::Fight;
+    let round=phase==InscriptionPhase::Round;
+    for (mut visibility,mut background) in &mut shades{
+        if let Some(c)=inscription_shade(phase){
+            *visibility=Visibility::Inherited;
+            let color=Color::srgba(c[0],c[1],c[2],c[3]);
+            if background.0!=color{background.0=color;}
+        }else{
+            *visibility=Visibility::Hidden;
+        }
     }
     for (mut text,mut font,mut node,mut visibility) in &mut numbers{
         *visibility=if round{Visibility::Inherited}else{Visibility::Hidden};
@@ -579,8 +608,10 @@ pub(crate) fn update(
             img.color=Color::WHITE;continue;
         }
         *visibility = if fight { Visibility::Inherited } else { Visibility::Hidden };
+        // Do not change the shared sprite when there is no visible FIGHT.
+        if !fight{continue;}
         // Use the original FIGHT RectTransform when uniquely identified.
-        // Keep the existing visual only as an explicitly reported fallback.
+        // Otherwise use the confirmed shared layout and original HD artwork.
         if let Some((file,r))=FIGHT_ART{
             *node=inscription_rect(r,ww,wh);
             let handle=server.load(file);if img.image!=handle{img.image=handle;}
@@ -699,6 +730,33 @@ mod tests {
             assert!((px(n.width)/px(n.height)-r[2]/r[3]).abs()<0.001);
             assert!((px(n.width)-r[2]*scale).abs()<0.001);
         }
+    }
+    #[test]
+    fn shared_inscription_phases_are_exclusive_and_reset(){
+        let mut f=Fight::default();
+        f.ready=true;f.start_banner=true;f.ended=false;
+        f.cinematic.intro_age=Some(0);
+        f.cinematic.round_done=false;
+        f.cinematic.fight_banner_age=None;
+        f.vs_left=1;
+        assert_eq!(inscription_phase(&f,true),InscriptionPhase::Hidden);
+        f.vs_left=0;
+        assert_eq!(inscription_phase(&f,true),InscriptionPhase::Round);
+        f.cinematic.round_done=true;
+        assert_eq!(inscription_phase(&f,true),InscriptionPhase::Hidden);
+        f.cinematic.fight_banner_age=Some(0);
+        assert_eq!(inscription_phase(&f,true),InscriptionPhase::Fight);
+        assert_eq!(inscription_phase(&f,false),InscriptionPhase::Hidden);
+        // Even a stale ROUND flag cannot display its number over FIGHT.
+        f.cinematic.round_done=false;
+        assert_eq!(inscription_phase(&f,true),InscriptionPhase::Fight);
+        f.ended=true;
+        assert_eq!(inscription_phase(&f,true),InscriptionPhase::Hidden);
+        f.ended=false;f.start_banner=false;
+        assert_eq!(inscription_phase(&f,true),InscriptionPhase::Hidden);
+        assert_eq!(inscription_shade(InscriptionPhase::Fight),FIGHT_SHARED_SHADE);
+        assert_eq!(inscription_shade(InscriptionPhase::Round),ROUND_SHADE.or(FIGHT_SHARED_SHADE));
+        assert_eq!(inscription_shade(InscriptionPhase::Hidden),None);
     }
     #[test]
     fn vs_update_system_initializes_without_query_conflicts() {
