@@ -343,6 +343,8 @@ def fight_atlas_evidence(z,out):
     audio_names=re.compile(r"fight|round|announc|start.?battle|battle.?start|gong|bell",re.I)
     atlas_names=re.compile(r"fightui|ui[/\\]atlases",re.I)
     sprites=[];audio=[];atlases=[];scalers=[];errors=[];count=0
+    script_index=collections.defaultdict(set); canvas_components=[]; canvas_records=[]
+    def key(n):return str(n).replace("\\","/").rsplit("/",1)[-1].lower()
     def name(o):
         try:
             n=o.peek_name()
@@ -375,10 +377,35 @@ def fight_atlas_evidence(z,out):
             for key,ptr in env.container.items():
                 if atlas_names.search(str(key)):
                     atlases.append({"path":p,"container_key":str(key),"id":getattr(ptr,"path_id",None)})
+            canvas_owners=set()
+            for o in env.objects:
+                if o.type.name=="MonoScript":
+                    try:
+                        q=o.read(); cls=getattr(q,"m_ClassName","")
+                        for alias in {key(p),key(o.assets_file.name)}:
+                            script_index[(alias,o.path_id)].add(cls)
+                    except Exception:pass
+                elif o.type.name=="Canvas":
+                    raw=o.get_raw_data()
+                    if len(raw)<12:continue
+                    file_id,go=struct.unpack_from(o.reader.endian+"iq",raw,0)
+                    if file_id!=0:continue
+                    canvas_owners.add((o.assets_file.name,go))
+                    canvas_records.append({"path":p,"cab":o.assets_file.name,"id":o.path_id,"go":go,"fields":small(fields(o)),"sha256":sha(raw)})
             for o in env.objects:
                 kind=o.type.name
                 if kind not in {"Sprite","SpriteAtlas","AudioClip","MonoBehaviour"}:continue
                 if kind=="MonoBehaviour":
+                    # Retain exact script pointers on Canvas game objects even
+                    # when the cross-bundle MonoScript cannot be resolved yet.
+                    raw=o.get_raw_data()
+                    if len(raw)>=28:
+                        go_file,go=struct.unpack_from(o.reader.endian+"iq",raw,0)
+                        sf,si=struct.unpack_from(o.reader.endian+"iq",raw,16)
+                        if go_file==0 and (o.assets_file.name,go) in canvas_owners:
+                            ext=o.assets_file.externals
+                            target=key(o.assets_file.name) if sf==0 else key(getattr(ext[sf-1],"path","")) if 0<sf<=len(ext) else ""
+                            canvas_components.append({"path":p,"cab":o.assets_file.name,"id":o.path_id,"go":go,"script_key":target,"script_id":si,"fields":small(fields(o)),"raw_hex":raw.hex() if len(raw)<=512 else None,"sha256":sha(raw)})
                     # CanvasScaler can be stripped; resolve its script when available.
                     try:
                         data=o.read(); script=data.m_Script.read()
@@ -405,6 +432,17 @@ def fight_atlas_evidence(z,out):
         except Exception as exc:
             if len(errors)<100:errors.append({"path":p,"error":str(exc)})
         if count%32==0:gc.collect()
+    for row in canvas_components:
+        names=sorted(script_index.get((row["script_key"],row["script_id"]),set()))
+        row["resolved_classes"]=names
+        if names==["CanvasScaler"]:
+            scalers.append(row)
+            emit("FIGHT_CANVAS_SCALER",row)
+    # Canvas ownership is evidence, not proof that a particular Canvas
+    # hosts the dynamically instantiated ScreenFight prefab.
+    save(out,"fight_canvas_inventory.json",{"canvases":canvas_records,"components":canvas_components,"resolved_scalers":scalers})
+    for row in canvas_records:
+        emit("FIGHT_CANVAS",{"path":row["path"],"cab":row["cab"],"id":row["id"],"go":row["go"],"fields":row["fields"]})
     report={"containers":count,"sprites":sprites,"atlases":atlases,"audio_candidates":audio,"canvas_scalers":scalers,"errors":errors,
         "limitations":["Audio names are candidates only; event binding must be confirmed from original handlers.","Sprite PPU alone does not establish Canvas reference PPU."]}
     save(out,"fight_atlas_audio.json",report)
@@ -429,7 +467,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     methods=collections.defaultdict(list); owner=""; pending=None
     dump=dump_path.read_text(encoding="utf-8")
     if vs_only:
-        for m in re.finditer(r"(?m)^[^\n]*\bclass\s+(?:VsScreen|PvpVsScreen|PvpVsScreenBossAbilityHint|DOTween|DOTweenSettings|Graphic|MaskableGraphic|Image|ResolutionImage|ResolutionImageAvatar|ScreenFight)\b[^\n]*\n\{",dump):
+        for m in re.finditer(r"(?m)^[^\n]*\bclass\s+(?:VsScreen|PvpVsScreen|PvpVsScreenBossAbilityHint|DOTween|DOTweenSettings|Graphic|MaskableGraphic|Image|ResolutionImage|ResolutionImageAvatar|ScreenFight|CanvasScaler|Canvas)\b[^\n]*\n\{",dump):
             block=dump[m.start():dump.index("\n}",m.end())+2]
             fields=block.split("// Methods",1)[0]
             emit("VS_FIELDS",fields)
@@ -489,7 +527,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     # then invoke the same virtual slot. The original sprite-dependent
     # sizing and inscription event subscribers need independent evidence.
     if vs_only:
-        exact_ui=[a for a in starts if any(c=="ResolutionImage" or (c=="Image" and re.search(r"set_sprite\(|SetNativeSize\(|get_preferredWidth\(|get_preferredHeight\(|get_pixelsPerUnit\(",sig)) for c,sig in methods[a])]
+        exact_ui=[a for a in starts if any(c=="ResolutionImage" or (c=="Image" and re.search(r"set_sprite\(|SetNativeSize\(|get_preferredWidth\(|get_preferredHeight\(|get_pixelsPerUnit\(",sig)) or (c=="CanvasScaler" and re.search(r"Handle|SetReferencePixelsPerUnit|OnEnable|\.ctor\(",sig)) for c,sig in methods[a])]
         ui_rows=[r for a in exact_ui if (r:=decode(a))]
         for row in ui_rows:
             emit("FIGHT_RESOLUTION_IMAGE",row)
@@ -499,8 +537,31 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # The original start/end handlers dispatch a stage value to the
         # shared event at this address. Record bounded raw instructions
         # even if metadata does not name this generic method.
+        # Direct BL cross-references to the verified inscription methods:
+        # recover the actual stage caller instead of guessing that snd_gong
+        # is played by the UI. Decode only matching callers.
+        targets={0x3163930,0x31e4a0c,0x2a75580}
+        xrefs=[]
+        owners=set()
+        for off,va,size in seg:
+            for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
+                if word>>26!=0b100101:continue
+                pc=va+i*4
+                delta=word&0x3ffffff
+                if delta&0x2000000:delta-=0x4000000
+                target=pc+delta*4
+                if target not in targets:continue
+                j=bisect.bisect_right(starts,pc)-1
+                owner=starts[j] if j>=0 else None
+                row={"pc":hex(pc),"target":hex(target),"owner":hex(owner) if owner else None,"metadata":methods.get(owner,[])}
+                xrefs.append(row)
+                if owner is not None and pc-owner<8192:owners.add(owner)
+        caller_rows=[r for a in sorted(owners) if (r:=decode(a))]
+        for row in xrefs:emit("FIGHT_EVENT_XREF",row)
+        for row in caller_rows:emit("FIGHT_EVENT_CALLER",row)
+        save(out,"fight_event_callers.json",{"xrefs":xrefs,"callers":caller_rows,"limitations":["Direct BL only; indirect delegate targets require separate evidence."]})
         callback=0x2a75580
-        raw=region(callback,128)
+        raw=region(callback,0x250)
         emit("FIGHT_INSCRIPTION_EVENT",{"address":hex(callback),"metadata":methods.get(callback,[]),
             "instructions":[f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in cs.disasm(raw,callback)] if raw else [],
             "scope":"bounded instruction sample; not an established method boundary"})
