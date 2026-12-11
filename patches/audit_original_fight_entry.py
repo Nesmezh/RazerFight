@@ -449,6 +449,33 @@ def fight_atlas_evidence(z,out):
     for row in audio:emit("FIGHT_AUDIO_CANDIDATE",row)
     emit("FIGHT_ATLAS_RESULT",{"containers":count,"sprites":sprites,"atlases":len(atlases),"audio":len(audio),"canvas_scalers":len(scalers),"errors":errors[:8]})
 
+def fight_audio_config(z,out):
+    # A named clip is not a playback event. Retain the actual authored
+    # references (including enclosing XML elements) rather than inferring
+    # a sound from the asset name.
+    rows=[]
+    for p in z.namelist():
+        if not p.startswith("assets/") or not p.lower().endswith((".xml",".json",".txt",".csv")):continue
+        raw=z.read(p)
+        if b"snd_gong" not in raw.lower():continue
+        if p.lower().endswith(".xml"):
+            try:
+                root,_=parse_xml(raw)
+                parents={child:parent for parent in root.iter() for child in parent}
+                for e in root.iter():
+                    if "snd_gong" not in (attrs_text(e)+" "+(e.text or "")).lower():continue
+                    par=parents.get(e)
+                    row={"source":p,"sha256":sha(raw),"tag":tag(e),"attributes":e.attrib,"text":e.text,
+                         "parent":None if par is None else {"tag":tag(par),"attributes":par.attrib}}
+                    rows.append(row);emit("FIGHT_GONG_XML_REF",row)
+                continue
+            except Exception:pass
+        for match in re.finditer(br"snd_gong",raw,re.I):
+            row={"source":p,"sha256":sha(raw),"offset":match.start(),"context":raw[max(0,match.start()-120):match.end()+120].decode("utf-8",errors="replace")}
+            rows.append(row);emit("FIGHT_GONG_TEXT_REF",row)
+    save(out,"fight_gong_config.json",{"references":rows})
+    emit("FIGHT_GONG_CONFIG_RESULT",{"references":len(rows)})
+
 def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
     from capstone import Cs,CS_ARCH_ARM64,CS_MODE_LITTLE_ENDIAN
     elf=elf_path.read_bytes()
@@ -595,6 +622,59 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         for row in audio_methods:emit("FIGHT_AUDIO_METHOD",row)
         save(out,"fight_stage_chain.json",{"roots":[hex(a) for a in stage_roots],"rows":stage_rows,"audio_methods":audio_methods,
             "remaining_queue":len(pending),"limitations":["Named call graph depth three; indirect or obfuscated audio calls and string arguments require separate confirmation."]})
+        # Resolve the original managed string literal slots using the
+        # Il2CppDumper export, then scan executable ARM64 segments for
+        # ADRP+LDR/ADD address references. This finds obfuscated callers
+        # without requiring their method names to contain "sound".
+        script_path=dump_path.with_name("script.json")
+        script=json.loads(script_path.read_text(encoding="utf-8-sig"))
+        literals={}
+        for item in script.get("ScriptString",[]):
+            value=item.get("Value","")
+            if not isinstance(value,str) or not re.search(r"(^|[/_.])(?:snd_)?gong(?:$|[./_])|^snd_(?:fight|round|battle_start|start_battle)$",value,re.I):continue
+            addr=item.get("Address")
+            if isinstance(addr,str):addr=int(addr,0)
+            if isinstance(addr,int):
+                literals[addr]=value
+                emit("FIGHT_AUDIO_LITERAL",{"address":hex(addr),"value":value})
+        pages={a&~0xfff for a in literals}
+        string_refs=[];ref_owners=set()
+        if pages:
+            for off,va,size in seg:
+                view=memoryview(elf)[off:off+size-size%4]
+                for i,(word,) in enumerate(struct.iter_unpack("<I",view)):
+                    if word&0x9f000000!=0x90000000:continue # ADRP
+                    pc=va+i*4
+                    imm=((word>>5)&0x7ffff)<<2 | ((word>>29)&3)
+                    if imm&(1<<20):imm-=1<<21
+                    page=(pc&~0xfff)+(imm<<12)
+                    if page not in pages:continue
+                    reg=word&31
+                    # A bounded nearby-use window. Restrict to exact
+                    # 64-bit unsigned LDR or immediate ADD with the
+                    # ADRP register as base, not general data flow.
+                    for j in range(i+1,min(i+9,len(view)//4)):
+                        w=struct.unpack_from("<I",view,j*4)[0]
+                        if (w>>5)&31!=reg:continue
+                        if w&0xffc00000==0xf9400000:
+                            dest=page+((w>>10)&0xfff)*8;kind="adrp_ldr"
+                        elif w&0xffc00000==0x91000000:
+                            dest=page+(((w>>10)&0xfff)<<(12 if w&(1<<22) else 0));kind="adrp_add"
+                        else:continue
+                        if dest not in literals:continue
+                        use_pc=va+j*4
+                        idx=bisect.bisect_right(starts,use_pc)-1
+                        owner=starts[idx] if idx>=0 else None
+                        if owner is not None and owner<=pc and use_pc-owner<8192:
+                            ref_owners.add(owner)
+                        row={"adrp_pc":hex(pc),"use_pc":hex(use_pc),"kind":kind,
+                             "slot":hex(dest),"value":literals[dest],"owner":hex(owner) if owner else None,"metadata":methods.get(owner,[])}
+                        string_refs.append(row);emit("FIGHT_AUDIO_LITERAL_REF",row)
+        ref_rows=[r for a in sorted(ref_owners) if (r:=decode(a))]
+        for row in ref_rows:emit("FIGHT_AUDIO_LITERAL_CALLER",row)
+        save(out,"fight_audio_literal_refs.json",{"literals":{hex(a):v for a,v in literals.items()},"references":string_refs,"callers":ref_rows,
+            "limitations":["Nearby ADRP use is a candidate reference, not a fully validated register dataflow or playback call.","Indirect resource keys may not have a managed literal."]})
+        emit("FIGHT_AUDIO_LITERAL_RESULT",{"literals":len(literals),"refs":len(string_refs),"callers":len(ref_rows)})
         callback=0x2a75580
         raw=region(callback,0x250)
         emit("FIGHT_INSCRIPTION_EVENT",{"address":hex(callback),"metadata":methods.get(callback,[]),
@@ -639,6 +719,7 @@ def main():
         else:
             vs_scene_evidence(z,a.out)
             fight_atlas_evidence(z,a.out)
+            fight_audio_config(z,a.out)
             scripts=set()
     native_evidence(a.elf,a.dump,scripts,a.out,vs_only=not a.all)
     emit("COMPLETE",{"reports":sorted(p.name for p in a.out.glob("*.json")),"runtime_verified":False})
