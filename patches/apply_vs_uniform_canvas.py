@@ -35,13 +35,15 @@ def source_vs():
             raise SystemExit("Original VS native source hash changed")
         ph = struct.unpack_from("<Q", elf, 32)[0]
         es, ct = struct.unpack_from("<HH", elf, 54)
-        def native_seconds(addr):
+        def native_bytes(addr,count):
             for i in range(ct):
                 kind, flags, off, va, _, size, _, _ = struct.unpack_from("<IIQQQQQQ", elf, ph+i*es)
-                if kind == 1 and va <= addr and addr+4 <= va+size:
-                    v=struct.unpack_from("<f", elf, off+addr-va)[0]
-                    if math.isfinite(v) and 0<v<=60:return v
-                    break
+                if kind == 1 and va <= addr and addr+count <= va+size:
+                    return elf[off+addr-va:off+addr-va+count]
+            raise SystemExit(f"Unresolved native source {addr:#x}")
+        def native_seconds(addr):
+            v=struct.unpack("<f",native_bytes(addr,4))[0]
+            if math.isfinite(v) and 0<v<=60:return v
             raise SystemExit(f"Unresolved native inscription duration {addr:#x}")
         extra=native_seconds(0xc66ca8)
         # ScreenFight.CreateRound 0x3163ea0 / CreateFight 0x3163a34
@@ -135,6 +137,30 @@ def source_vs():
         assert len(pre)==1,"PreFight source identity changed"
         fight_canvas={"reference_resolution":[scaler[3],scaler[4]],"match_width_or_height":scaler[6],"screen_match_mode":scaler[5],"reference_ppu":scaler[1],"fight_scene_id":29,"owner_id":5,"prefight_ref":[5,3],"static_binding_verified":True,"runtime_parent_verified":False}
         print("RF_VS_FIGHT_CANVAS_CANDIDATE",json.dumps(fight_canvas))
+        # Audit 24: this exact APK returns immediately from the wide-screen
+        # child-offset setter and visible-width limiter. Do not revive the
+        # unreachable 16:9 restriction from the instructions after RET.
+        ret=bytes.fromhex("c0035fd6")
+        assert native_bytes(0x30e3958,4)==ret
+        assert native_bytes(0x30e3bc0,4)==ret
+        assert hashlib.sha256(native_bytes(0x30e3958,84)).hexdigest()=="ec8b6af85d81f4609cddae3b24cfc76fbf5a2610231f96c73f6caf400acc05cb"
+        assert hashlib.sha256(native_bytes(0x30e3bc0,28)).hexdigest()=="889a0869b08a285dbc1afd031631a9dcf2d84d8d3c9483e465fef0f55ff5376a"
+        wide=[o for o in fight_env.objects if o.type.name=="MonoBehaviour" and o.path_id==24 and hashlib.sha256(o.get_raw_data()).hexdigest()=="89a486a98464d41ca5eb3221e7720b6086cd8d794e41dd0b9a513e7ebc25a8ea"]
+        assert len(wide)==1,"WideScreenController source identity changed"
+        wide_raw=wide[0].get_raw_data()
+        assert struct.unpack_from("<iq",wide_raw,32)==(0,4)
+        assert struct.unpack_from("<iq",wide_raw,44)==(0,6)
+        borders=[]
+        for rid,gid,digest in ((19,4,"a7bc46449052750713d88556327772ab7bdca0ba7bbd20709b2e5ea7ffb5ac10"),(21,6,"8838dfeb89295b2d34f42a879997021bbf6fc59aed2f8494afa5ced044c2274e")):
+            matches=[o for o in fight_env.objects if o.type.name=="RectTransform" and o.path_id==rid and hashlib.sha256(o.get_raw_data()).hexdigest()==digest]
+            assert len(matches)==1
+            q=tree(matches[0])
+            assert q["m_GameObject"]=={"m_FileID":0,"m_PathID":gid}
+            assert q["m_LocalScale"]=={"x":0.0,"y":0.0,"z":0.0}
+            borders.append({"id":rid,"game_object":gid,"scale":[0,0,0],"serialized_position":q["m_AnchoredPosition"],"serialized_size":q["m_SizeDelta"]})
+        wide_screen={"offset_setter_entry":"RET","visible_width_entry":"RET","borders":borders,"aspect_threshold":struct.unpack("<f",native_bytes(0xc66d78,4))[0],"runtime_verified":False}
+        assert abs(wide_screen["aspect_threshold"]-16/9)<1e-6
+        print("RF_VS_WIDE_SCREEN_SOURCE",json.dumps(wide_screen))
         # Audit 14 resolved the actual DOTweenSettings asset and both
         # LabelAlias components. Lock their original payloads rather than
         # relying on constructor defaults or manually selected font sizes.
@@ -193,6 +219,7 @@ def source_vs():
         result = {"fields":list(fields),"extra_interval":extra,"round_seconds":round_seconds,"fight_seconds":fight_seconds,"rects":rects_source,"stripe_parent":stripe_parent,"stripe_fills":fills,"logo_alpha_source_bound":logo_alpha is not None,"logo_alpha_start":float(logo_alpha) if logo_alpha is not None else 0.,"animation_seconds":sum(fields[8:]),"sequence_seconds":sum(fields[8:])+extra}
         result["root_canvas"]=root_canvas
         result["fight_canvas_candidate"]=fight_canvas
+        result["wide_screen"]=wide_screen
         result["labels"]=labels
         result["tween_settings"]=tween_settings
         print("RF_VS_BOUND_SOURCE",json.dumps(result))
@@ -835,6 +862,8 @@ fields=source["fields"]
 rs=source["rects"]
 constants = "\n".join([
     "pub const VS_TICKS: u32 = "+str(math.ceil(source["sequence_seconds"]*60-0.0001))+";",
+    "const VS_CANVAS_REFERENCE: [f32;2] = "+rust_pair(source["fight_canvas_candidate"]["reference_resolution"])+";",
+    "const VS_CANVAS_MATCH: f32 = "+rust_float(source["fight_canvas_candidate"]["match_width_or_height"])+";",
     "pub(crate) const ROUND_TICKS: u32 = "+str(math.ceil(source["round_seconds"]*60-0.0001))+";",
     "pub(crate) const FIGHT_TICKS: u32 = "+str(math.ceil(source["fight_seconds"]*60-0.0001))+";",
     "const FIGHT_ART: Option<(&str,[f32;4])> = "+("Some(("+json.dumps(fight_art["file"])+","+rust_pair(fight_art["rect"])+"))" if fight_art else "None")+";",
@@ -914,11 +943,14 @@ fn px_rect(x: f32, y: f32, w: f32, h: f32) -> Node {
 // Original CanvasScaler.HandleScaleWithScreenSize, 0x3db3928.
 // FightScene shares its CanvasScaler and has a serialized PreFight reference.
 // Use this geometry for VS only; keep legacy ROUND/FIGHT geometry separate.
-// Runtime WideScreenController behavior still requires device comparison.
+// In the exact source APK the WideScreenController child-offset setter and
+// visible-width limiter return immediately (audit 24). Keep the whole canvas;
+// do not clamp to 16:9. The source border transforms have zero scale.
+// Actual scene rendering still requires device comparison.
 fn vs_canvas_geometry(w:f32,h:f32)->(f32,f32,f32,f32,f32){
-    let log_w=(w/2048.).log2();
-    let log_h=(h/1536.).log2();
-    let scale=(log_w+(log_h-log_w)*1.).exp2();
+    let log_w=(w/VS_CANVAS_REFERENCE[0]).log2();
+    let log_h=(h/VS_CANVAS_REFERENCE[1]).log2();
+    let scale=(log_w+(log_h-log_w)*VS_CANVAS_MATCH).exp2();
     (scale,0.,0.,w,h)
 }
 fn canvas_geometry(w: f32, h: f32) -> (f32, f32, f32, f32, f32) {
@@ -1441,6 +1473,27 @@ mod tests {
         }
         let (old,_,_,_,_)=canvas_geometry(1024.,768.);
         assert!(old<vs_canvas_geometry(1024.,768.).0);
+    }
+    #[test]
+    fn vs_wide_screen_noop_and_comparison_geometry(){
+        fn px(v:Val)->f32{if let Val::Px(x)=v{x}else{panic!("expected px")}}
+        for (w,h) in [(1440.,1080.),(1920.,1080.),(1921.,1080.),(2160.,1080.),(2400.,1080.),(2520.,1080.)]{
+            let (s,x,y,cw,ch)=vs_canvas_geometry(w,h);
+            assert_eq!((x,y,cw,ch),(0.,0.,w,h));
+            assert!((s-h/VS_CANVAS_REFERENCE[1]).abs()<1e-6);
+            let final_sample=vs_sample(VS_TICKS as f32/60.);
+            let logo=logo_geometry(final_sample,s,cw,ch).0;
+            let avatars:Vec<[f32;4]>=(0..2).map(|i|{
+                let n=source_rect(VS_AVATAR_END[i],VS_AVATAR_SIZE[i],VS_AVATAR_PIVOT[i],s,cw,ch);
+                [px(n.left),px(n.top),px(n.width),px(n.height)]
+            }).collect();
+            let names:Vec<[f32;4]>=(0..2).map(|i|{
+                let n=source_rect(VS_NAME_POS[i],VS_NAME_SIZE[i],VS_NAME_PIVOT[i],s,cw,ch);
+                [px(n.left),px(n.top),px(n.width),px(n.height)]
+            }).collect();
+            assert!(avatars.iter().flatten().chain(names.iter().flatten()).all(|v|v.is_finite()));
+            println!("RF_VS_VISUAL_GEOMETRY {}x{} scale={} logo={:?} avatars={:?} names={:?}",w,h,s,[px(logo.left),px(logo.top),px(logo.width),px(logo.height)],avatars,names);
+        }
     }
     #[test]
     fn vs_compatibility_canvas_aspect_matrix(){
