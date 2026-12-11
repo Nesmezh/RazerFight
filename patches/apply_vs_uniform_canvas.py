@@ -189,6 +189,37 @@ def source_round_art():
     print("RF_ROUND_ART_CANDIDATES",json.dumps(candidates))
     return candidates[0] if len(candidates)==1 else None
 round_art=source_round_art()
+
+# Resolve the authored FIGHT sprite independently of ROUND. Do not treat
+# the old 34%-of-window layout as original, or infer a shared transform
+# just because ScreenFight uses the same inscription timer.
+def source_fight_art():
+    catalog=json.loads((root/"assets/data/original_ui_catalog.json").read_text())
+    candidates=[]
+    for scene,sc in catalog["scenes"].items():
+        nodes={n["path_id"]:n for n in sc["nodes"]}
+        def bounds(i,seen=()):
+            if i in seen:raise ValueError("cyclic RectTransform")
+            n=nodes[i];p=n["parent"]
+            x,y,pw,ph=bounds(p[1],seen+(i,)) if p[0]==0 and p[1] in nodes else (0.,0.,2730.,1536.)
+            a,b,v,o,d=[n[k] for k in ("anchor_min","anchor_max","pivot","anchored_position","size_delta")]
+            w=pw*(b[0]-a[0])+d[0];h=ph*(b[1]-a[1])+d[1]
+            return x+pw*(a[0]+(b[0]-a[0])*v[0])+o[0]-w*v[0],y+ph*(a[1]+(b[1]-a[1])*v[1])+o[1]-h*v[1],w,h
+        for i,n in nodes.items():
+            for c in n["components"]:
+                im=c.get("image") or {};file=im.get("file") or ""
+                if Path(file).name.lower()!="fightui.fight.png" or not (root/"assets"/file).is_file():continue
+                try:x,y,w,h=bounds(i)
+                except (KeyError,ValueError):continue
+                if not all(math.isfinite(v) for v in (x,y,w,h)) or min(w,h)<=0:continue
+                color=im.get("color")
+                if not (isinstance(color,list) and len(color)==4 and all(isinstance(v,(int,float)) and math.isfinite(v) and 0<=v<=1 for v in color)):
+                    color=None
+                candidates.append({"scene":scene,"source":sc["source"],"sha256":sc["sha256"],"id":i,"file":file,"rect":[x,1536.-y-h,w,h],"color":color})
+    print("RF_FIGHT_ART_CANDIDATES",json.dumps(candidates,ensure_ascii=False))
+    return candidates[0] if len(candidates)==1 else None
+fight_art=source_fight_art()
+source["fight_art"]=fight_art
 # Preserve the existing source catalog, and log any unresolved visual binding.
 source["round_art"]=round_art
 round_number=round_art.get("number") if round_art else None
@@ -201,6 +232,8 @@ constants = "\n".join([
     "pub const VS_TICKS: u32 = "+str(math.ceil(source["sequence_seconds"]*60-0.0001))+";",
     "pub(crate) const ROUND_TICKS: u32 = "+str(math.ceil(source["round_seconds"]*60-0.0001))+";",
     "pub(crate) const FIGHT_TICKS: u32 = "+str(math.ceil(source["fight_seconds"]*60-0.0001))+";",
+    "const FIGHT_ART: Option<(&str,[f32;4])> = "+("Some(("+json.dumps(fight_art["file"])+","+rust_pair(fight_art["rect"])+"))" if fight_art else "None")+";",
+    "const FIGHT_COLOR: Option<[f32;4]> = "+("Some("+rust_pair(fight_art["color"])+")" if fight_art and fight_art["color"] is not None else "None")+";",
     "const ROUND_ART: Option<(&str,[f32;4])> = "+("Some(("+json.dumps(round_art["file"])+","+rust_pair(round_art["rect"])+"))" if round_art else "None")+";",
     "const ROUND_NUMBER: Option<(&str,[f32;4],f32,[f32;4],u8)> = "+("Some(("+json.dumps(round_number["binding"])+","+rust_pair(round_number["rect"])+","+rust_float(round_number["font_size"])+","+rust_pair(round_number["color"])+","+str(round_number["alignment"])+"))" if round_number and isinstance(round_number["alignment"],int) and 0<=round_number["alignment"]<=8 else "None")+";",
     "const ROUND_SHADE: Option<[f32;4]> = "+("Some("+rust_pair(round_shade["color"])+")" if round_shade else "None")+";",
@@ -278,6 +311,10 @@ fn vs_sample(seconds:f32)->VsSample {
         logo:vs_ease((seconds-logo_start)/VS_SCALE_TIME),
         stripe:[VS_FILL_START[0]+vs_ease((seconds-stripe_start)/half)*(VS_FILL_END-VS_FILL_START[0]),VS_FILL_START[1]+vs_ease((seconds-stripe_start-half)/half)*(VS_FILL_END-VS_FILL_START[1])],
         names:seconds+0.00001>=name_start}
+}
+fn inscription_rect(r:[f32;4],ww:f32,wh:f32)->Node {
+    let (scale,left,top,_,_)=canvas_geometry(ww,wh);
+    px_rect(left+r[0]*scale,top+r[1]*scale,r[2]*scale,r[3]*scale)
 }
 fn source_rect(pos:[f32;2],size:[f32;2],pivot:[f32;2],scale:f32,cw:f32,ch:f32)->Node {
     px_rect(cw*0.5+(pos[0]-size[0]*pivot[0])*scale,
@@ -395,11 +432,19 @@ pub(crate) fn update(
             img.color=Color::WHITE;continue;
         }
         *visibility = if fight { Visibility::Inherited } else { Visibility::Hidden };
-        let handle=server.load("original_ui/FightUI.fight.png");if img.image!=handle{img.image=handle;}
-        let h = (0.34 * aspect / (830.0 / 196.0)).min(0.23);
-        *node = rect([0.33, 0.5 - h * 0.5, 0.34, h]);
+        // Use the original FIGHT RectTransform when uniquely identified.
+        // Keep the existing visual only as an explicitly reported fallback.
+        if let Some((file,r))=FIGHT_ART{
+            *node=inscription_rect(r,ww,wh);
+            let handle=server.load(file);if img.image!=handle{img.image=handle;}
+            img.color=FIGHT_COLOR.map_or(Color::WHITE,|c|Color::srgba(c[0],c[1],c[2],c[3]));
+        }else{
+            let handle=server.load("original_ui/FightUI.fight.png");if img.image!=handle{img.image=handle;}
+            let h = (0.34 * aspect / (830.0 / 196.0)).min(0.23);
+            *node = rect([0.33, 0.5 - h * 0.5, 0.34, h]);
+            img.color=Color::WHITE;
+        }
         // ScreenFight activates the inscription and hides it on timer expiry.
-        img.color = Color::WHITE;
     }
     let warrior = s.stage.and_then(|i| content.fights.get(i)).and_then(|st| st.warriors.first());
     let left_name = content.profile.attrs.get("FirstName").map(|v| content.tr(v)).unwrap_or_else(|| "SHADOW".into());
@@ -478,6 +523,21 @@ mod tests {
                 assert!((px(part.left)-px(full.left)).abs()<0.001);
                 assert_eq!(shift,0.);
             }
+        }
+    }
+    #[test]
+    fn fight_art_preserves_authored_rect_across_aspects(){
+        fn px(v:Val)->f32{if let Val::Px(x)=v{x}else{panic!("expected px")}}
+        // The synthetic rectangle verifies the geometry algorithm even when
+        // the retained catalog has no unique original FIGHT entry.
+        let r=FIGHT_ART.map_or([950.,670.,830.,196.],|(_,r)|r);
+        for (ww,wh) in [(2730.,1536.),(2400.,1080.),(1920.,1080.),(1440.,1080.)]{
+            let (scale,left,top,_,_)=canvas_geometry(ww,wh);
+            let n=inscription_rect(r,ww,wh);
+            assert!((px(n.left)-left-r[0]*scale).abs()<0.001);
+            assert!((px(n.top)-top-r[1]*scale).abs()<0.001);
+            assert!((px(n.width)/px(n.height)-r[2]/r[3]).abs()<0.001);
+            assert!((px(n.width)-r[2]*scale).abs()<0.001);
         }
     }
     #[test]
@@ -4483,7 +4543,7 @@ report.setdefault("changes", []).append("VS stripe rectangles and parent scale c
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
-report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"intro_source":intro_source,"limitations":["FIGHT banner geometry remains previous layout; render visibility requires compiled and device verification."]+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
+report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"intro_source":intro_source,"fight_art":fight_art,"limitations":["FIGHT render visibility requires compiled and device verification."]+([] if fight_art else ["FIGHT art not uniquely resolved; previous layout retained explicitly as compatibility fallback."])+([] if fight_art and fight_art["color"] is not None else ["FIGHT original image color unresolved; white compatibility tint retained."])+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
 report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
     report["limitations"].append("Stripped Image type trees: initial alpha and/or horizontal fill origin still use the explicitly reported compatibility values.")
