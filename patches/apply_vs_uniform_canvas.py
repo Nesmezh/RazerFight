@@ -288,19 +288,42 @@ def source_shared_inscription():
     assert min(art_size)>0
     controls=tuple(struct.unpack_from("<7i",group,56))
     assert controls==(0,0,1,1,0,0,0)
-    # The source LayoutElement sets a minimum, not a preferred size.
-    # Until Image.preferredWidth/Height (sprite PPU) is recovered, use
-    # the verified lower bound instead of a guessed viewport percentage.
+    # Audit 9 resolved both original atlas variants. The packaged PNG is HD.
+    # Verify the original sprite object itself before using Unity Image's
+    # preferred dimension formula: rect / (sprite PPU / canvas reference PPU).
+    variants=[]
+    with zipfile.ZipFile(apk) as z:
+        for quality,member_name,digest in (
+            ("HD","dcb2e1eee7245544cb45281e1f5188b6","5b60962af5505669ac66f9edc08f8f2fda396a119ffd02877fdc4919bf5af41f"),
+            ("SD","588a165a3d6e9ea4a8f91fd00f9ae75c","dacc0437882074815bad1cc18a98335e6aeaecf0613aa170016859a2e8f903f3")):
+            bundle_path="assets/bin/Data/"+member_name
+            bundle=UnityPy.load(z.read(bundle_path))
+            matches=[o for o in bundle.objects if o.type.name=="Sprite" and o.path_id==16 and hashlib.sha256(o.get_raw_data()).hexdigest()==digest]
+            assert len(matches)==1, f"Original FIGHT {quality} sprite identity changed"
+            try:q=matches[0].read_typetree()
+            except Exception:q=matches[0].read_typetree(check_read=False)
+            assert q["m_Name"]=="FightUI.fight"
+            dims=[q["m_Rect"]["width"],q["m_Rect"]["height"]]
+            ppu=float(q["m_PixelsToUnits"])
+            assert all(math.isfinite(n) and n>0 for n in dims+[ppu])
+            variants.append({"quality":quality,"source":bundle_path,"id":16,"sha256":digest,"size":dims,"ppu":ppu})
+    hd,sd=variants
+    assert hd["size"]==art_size and hd["ppu"]==sd["ppu"] and hd["size"]==[2*n for n in sd["size"]]
+    assert image_type==0 # Unity Image.Type.Simple
     assert len(layout)==1
     v=layout[0]
     assert not v["ignore"] and v["priority"]>0 and all(math.isfinite(n) and n>0 for n in v["min"]) and all(n<=0 for n in v["flexible"])
     minimum=v["min"]
-    preferred=[max(a,b) for a,b in zip(minimum,v["preferred"])] if all(math.isfinite(n) and n>0 for n in v["preferred"]) else None
-    render_size=preferred or minimum
+    # Canvas reference PPU 100 is the current HD port assumption, NOT yet
+    # a verified original CanvasScaler field. Record it explicitly.
+    reference_ppu=100.0
+    sprite_preferred=[n*reference_ppu/hd["ppu"] for n in hd["size"]]
+    preferred=[max(lo,override if override>=0 else base) for lo,override,base in zip(minimum,v["preferred"],sprite_preferred)]
+    render_size=preferred
     result={"source":member,"panel":13,"rect":16,"image_game_object":go,
         "image_components":payloads,"centered_single_child":True,"padding":padding,"spacing":spacing,
         "layout_group_fields_hex":group[56:].hex(),"authored_size":xy(image,"m_SizeDelta"),
-        "image_color":image_color,"image_type":image_type,"preserve_aspect":preserve_aspect,"art_size":art_size,"layout_elements":layout,"preferred_size":preferred,"minimum_size":minimum,"render_size":render_size,"size_status":"explicit_preferred" if preferred else "original_minimum_only",
+        "image_color":image_color,"image_type":image_type,"preserve_aspect":preserve_aspect,"art_size":art_size,"layout_elements":layout,"preferred_size":preferred,"minimum_size":minimum,"render_size":render_size,"size_status":"native_preferred_formula_hd_reference_ppu_unverified","sprite_variants":variants,"canvas_reference_ppu_assumption":reference_ppu,"sprite_preferred":sprite_preferred,
         "shade":{"active":shade_active,"color":color}}
     print("RF_FIGHT_SHARED_INSCRIPTION",json.dumps(result,ensure_ascii=False))
     return result
@@ -627,6 +650,19 @@ mod tests {
                 assert_eq!(shift,0.);
             }
         }
+    }
+    #[test]
+    fn fight_shared_hd_size_and_center(){
+        fn px(v:Val)->f32{if let Val::Px(x)=v{x}else{panic!("expected px")}}
+        for (ww,wh) in [(2730.,1536.),(2400.,1080.),(1920.,1080.),(1440.,1080.)]{
+            let (scale,_,_,_,_)=canvas_geometry(ww,wh);
+            let n=fight_shared_rect(ww,wh,scale);
+            assert!((px(n.width)-FIGHT_SHARED_SIZE[0]*scale).abs()<0.001);
+            assert!((px(n.height)-FIGHT_SHARED_SIZE[1]*scale).abs()<0.001);
+            assert!((px(n.left)+px(n.width)*0.5-ww*0.5).abs()<0.001);
+            assert!((px(n.top)+px(n.height)*0.5-wh*0.5).abs()<0.001);
+        }
+        assert_eq!(FIGHT_SHARED_SIZE,FIGHT_ART_SIZE);
     }
     #[test]
     fn fight_art_preserves_authored_rect_across_aspects(){
@@ -4646,7 +4682,7 @@ report.setdefault("changes", []).append("VS stripe rectangles and parent scale c
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
-report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"intro_source":intro_source,"fight_art":fight_art,"shared_inscription":shared_inscription,"limitations":["FIGHT render visibility requires compiled and device verification."]+([] if fight_art else ["FIGHT uses original shared panel and original LayoutElement minimum if preferred size is unavailable."])+([] if fight_art or shared_inscription["preferred_size"] else ["FIGHT preferred sprite size requires original pixels-per-unit and layout arbitration."])+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
+report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"intro_source":intro_source,"fight_art":fight_art,"shared_inscription":shared_inscription,"limitations":["FIGHT render visibility requires compiled and device verification."]+([] if fight_art else ["FIGHT uses the original shared panel and HD sprite preferred-size formula; Canvas reference PPU 100 remains a port assumption."])+([] if fight_art else ["FIGHT original Canvas reference PPU and runtime resolution selection remain unverified."])+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
 report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
     report["limitations"].append("Stripped Image type trees: initial alpha and/or horizontal fill origin still use the explicitly reported compatibility values.")
