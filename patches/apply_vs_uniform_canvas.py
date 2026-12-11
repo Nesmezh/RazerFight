@@ -401,6 +401,23 @@ def recover_missing_vs_portraits():
             for keys in [{w["attrs"].get("Avatar","").lower() for st in db["fights"] if st.get("zone")==zone for w in st["warriors"]}&wanted]},
         "unresolved_variant_evidence":{k:v for k,v in sorted(variant_evidence.items()) if k not in mapping},
         "limitations":["Map zone coverage is not a guarantee of actual mode reachability.","Exact Users resource keys outrank bare names; largest candidate within the same evidence class is not yet proven to match original resolution-selection metadata."]}
+    # Report the exact current selector's first Warrior separately from
+    # every catalog entry. Map zone membership alone is not reachability.
+    selected_by_mode={}
+    for st in db["fights"]:
+        if st.get("zone") not in playable_zones or not st["warriors"]:continue
+        avatar=st["warriors"][0]["attrs"].get("Avatar","").lower()
+        mode=st.get("kind") or st.get("battle") or "unknown"
+        row=selected_by_mode.setdefault(mode,{"stages":0,"missing_avatar_stages":0,"keys":set()})
+        row["stages"]+=1
+        if avatar:row["keys"].add(avatar)
+        else:row["missing_avatar_stages"]+=1
+    selected_keys=set()
+    for row in selected_by_mode.values():
+        keys=row.pop("keys")
+        selected_keys.update(keys)
+        row.update({"wanted":sorted(keys),"mapped":sorted(keys.intersection(mapping)),"missing":sorted(keys-set(mapping))})
+    report["current_selector_map_zone"]={"wanted":len(selected_keys),"mapped":len(selected_keys.intersection(mapping)),"missing":sorted(selected_keys-set(mapping)),"by_mode":selected_by_mode}
     print("RF_VS_PORTRAIT_RECOVERY",json.dumps(report,ensure_ascii=False),flush=True)
     return report
 
@@ -687,6 +704,7 @@ constants = "\n".join([
     "const FIGHT_COLOR: Option<[f32;4]> = "+("Some("+rust_pair(fight_art["color"])+")" if fight_art and fight_art["color"] is not None else "None")+";",
     "const ROUND_ART: Option<(&str,[f32;4])> = "+("Some(("+json.dumps(round_art["file"])+","+rust_pair(round_art["rect"])+"))" if round_art else "None")+";",
     "const ROUND_NUMBER: Option<(&str,[f32;4],f32,[f32;4],u8)> = "+("Some(("+json.dumps(round_number["binding"])+","+rust_pair(round_number["rect"])+","+rust_float(round_number["font_size"])+","+rust_pair(round_number["color"])+","+str(round_number["alignment"])+"))" if round_number and isinstance(round_number["alignment"],int) and 0<=round_number["alignment"]<=8 else "None")+";",
+    "const ROUND_GROUP_SPACING: f32 = "+rust_float(shared_inscription["spacing"])+";",
     "const ROUND_SHADE: Option<[f32;4]> = "+("Some("+rust_pair(round_shade["color"])+")" if round_shade else "None")+";",
     "const VS_MOVE: f32 = "+rust_float(fields[8])+";",
     "const VS_AFTER_MOVE: f32 = "+rust_float(fields[9])+";",
@@ -818,6 +836,18 @@ fn fight_shared_rect(ww:f32,wh:f32,scale:f32)->Node{
     px_rect((ww-w)*0.5,(wh-h)*0.5,w,h)
 }
 
+/// The retained ROUND rectangles are local to the prefab, not to the
+/// 2730x1536 screen. Recenter the pair using its authored child dimensions
+/// and the original HorizontalLayoutGroup middle-center alignment.
+fn round_group_rects(art:[f32;4],number:Option<[f32;4]>,ww:f32,wh:f32,scale:f32)->(Node,Option<Node>){
+    let aw=art[2]*scale;let ah=art[3]*scale;
+    let nw=number.map_or(0.,|r|r[2]*scale);
+    let gap=if number.is_some(){ROUND_GROUP_SPACING*scale}else{0.};
+    let x=(ww-aw-gap-nw)*0.5;
+    let artwork=px_rect(x,(wh-ah)*0.5,aw,ah);
+    let numeral=number.map(|r|px_rect(x+aw+gap,(wh-r[3]*scale)*0.5,nw,r[3]*scale));
+    (artwork,numeral)
+}
 fn inscription_rect(r:[f32;4],ww:f32,wh:f32)->Node {
     let (scale,left,top,_,_)=canvas_geometry(ww,wh);
     px_rect(left+r[0]*scale,top+r[1]*scale,r[2]*scale,r[3]*scale)
@@ -1021,13 +1051,15 @@ pub(crate) fn update(
             let value=(s.wins+s.losses+1).to_string();
             if text.0!=value{**text=value;}
             font.font_size=size*scale;
-            *node=px_rect(left+r[0]*scale,top+r[1]*scale,r[2]*scale,r[3]*scale);
+            *node=if let Some((_,art))=ROUND_ART{
+                round_group_rects(art,Some(r),ww,wh,scale).1.expect("round numeral")
+            }else{inscription_rect(r,ww,wh)};
         }
     }
     for (mut visibility, mut node, mut img) in &mut banner {
         if let Some((_,r))=ROUND_ART.filter(|_|round){
             *visibility=Visibility::Inherited;
-            *node=px_rect(left+r[0]*scale,top+r[1]*scale,r[2]*scale,r[3]*scale);
+            *node=round_group_rects(r,ROUND_NUMBER.map(|(_,r,_,_,_)|r),ww,wh,scale).0;
             if let Some(handle)=preloaded.round.as_ref(){if &img.image!=handle{img.image=handle.clone();}}
             img.color=Color::WHITE;continue;
         }
@@ -1251,6 +1283,25 @@ mod tests {
             }else{
                 assert!((px(part.left)-px(full.left)).abs()<0.001);
                 assert_eq!(shift,0.);
+            }
+        }
+    }
+    #[test]
+    fn round_pair_is_centered_on_every_aspect(){
+        fn px(v:Val)->f32{if let Val::Px(x)=v{x}else{panic!("expected px")}}
+        if let (Some((_,art)),Some((_,number,_,_,_)))=(ROUND_ART,ROUND_NUMBER){
+            for (ww,wh) in [(2730.,1536.),(2400.,1080.),(1920.,1080.),(1440.,1080.)]{
+                let (scale,_,_,_,_)=canvas_geometry(ww,wh);
+                let (a,b)=round_group_rects(art,Some(number),ww,wh,scale);
+                let b=b.unwrap();
+                assert!((px(b.left)-px(a.left)-px(a.width)-ROUND_GROUP_SPACING*scale).abs()<0.01);
+                assert!(((px(a.left)+px(b.left)+px(b.width))*0.5-ww*0.5).abs()<0.01);
+                for n in [&a,&b]{
+                    assert!((px(n.top)+px(n.height)*0.5-wh*0.5).abs()<0.01);
+                }
+                let (solo,absent)=round_group_rects(art,None,ww,wh,scale);
+                assert!(absent.is_none());
+                assert!((px(solo.left)+px(solo.width)*0.5-ww*0.5).abs()<0.01);
             }
         }
     }
@@ -4673,6 +4724,26 @@ mod opponent_identity_tests{
         f=crate::core::Fight::default();
         assert!(f.cinematic.opponent_identity.is_none());
     }
+    #[test]
+    fn live_round_binds_identity_for_map_zone_stages(){
+        let c=crate::content::Content::load();
+        let p=crate::profile::Profile::default();
+        let mut f=crate::core::Fight::default();
+        let mut session=Session::default();
+        let mut controls=crate::input::Controls::default();
+        let mut count=0;
+        for (index,st) in c.fights.iter().enumerate(){
+            if !(st.zone=="ZONE_1"||st.zone=="ZONE_RAIDDEMONS"||st.zone.starts_with("ZONE_BOSSES_RF2_")){continue;}
+            let expected=resolve_opponent(Some(st)).map(OpponentIdentity::from_warrior);
+            begin(&mut session,&p,&c,&mut f,&mut controls,Some(index),&st.kind);
+            assert_eq!(f.cinematic.opponent_identity,expected,"stage {}",st.id);
+            count+=1;
+        }
+        assert!(count>0);
+        begin(&mut session,&p,&c,&mut f,&mut controls,None,"Training");
+        assert!(f.cinematic.opponent_identity.is_none());
+        assert_eq!(f.vs_left,0);
+    }
 }
 '''
 p.write_text(campaign,encoding="utf-8")
@@ -5380,6 +5451,7 @@ report.setdefault("changes", []).append("VS stripe rectangles and parent scale c
 report.setdefault("vs_source", {})["canvas_reference"] = [2730, 1536]
 report["vs_source"]["canvas_fit"] = "uniform min(window_width/2730, window_height/1536)"
 report["vs_source"]["native_sequence"] = source
+report["vs_source"]["round_group_layout"] = {"alignment":"middle center","spacing":shared_inscription["spacing"],"dimensions":"authored prefab child rectangles","limitations":["Dynamic preferred text and sprite dimensions, runtime Canvas parent and Android visual parity remain unverified."]}
 report["fight_entry"]={"round_duration_seconds":source["round_seconds"],"fight_duration_seconds":source["fight_seconds"],"fight_gate":"cinematic fixed-step before gameplay","round_gate_connected":True,"round_art":round_art,"round_number":round_number,"round_shade":round_shade,"render_visibility":render_coverage,"intro_source":intro_source,"fight_art":fight_art,"shared_inscription":shared_inscription,"limitations":["FIGHT render visibility requires compiled and device verification."]+([] if fight_art else ["FIGHT uses the original shared panel and HD sprite preferred-size formula with common source CanvasScaler reference PPU."])+([] if fight_art else ["FIGHT runtime parent Canvas, resolution selection and exact screen scaling remain unverified."])+["Unresolved battle render path: "+name for name,value in render_coverage.items() if value["status"]!="bound"]+([] if round_art else ["ROUND art not uniquely resolved from retained catalog; no substitute used."])+([] if round_number else ["ROUND number not uniquely resolved; no substitute used."])+([] if round_shade else ["ROUND shade not uniquely resolved; no substitute opacity used."])}
 report.setdefault("limitations", []).append("VS native durations and endpoints are source-bound; DOTween global easing and PvP-specific callback binding remain to be verified.")
 if not source["logo_alpha_source_bound"] or not all(r["source_bound"] for r in source["stripe_fills"]):
