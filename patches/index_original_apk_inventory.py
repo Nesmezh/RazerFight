@@ -36,7 +36,12 @@ def build(source,out):
         con.execute("INSERT INTO metadata VALUES(?,?)",("audit_summary",json.dumps(summary)))
         counts={}
         for table,(schema,columns) in TABLES.items():
-            con.execute(f"CREATE TABLE {table}({schema},raw_json TEXT NOT NULL)")
+            # Table constraints must follow all column definitions.
+            columns_schema, sep, constraint = schema.partition(",PRIMARY KEY(")
+            definition = columns_schema + ",raw_json TEXT NOT NULL"
+            if sep:
+                definition += sep + constraint
+            con.execute(f"CREATE TABLE {table}({definition})")
             q=f"INSERT INTO {table} VALUES({','.join('?' for _ in range(len(columns)+1))})"
             def data():
                 for row in rows(source/f"{table}.jsonl"):
