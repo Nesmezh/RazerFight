@@ -131,7 +131,14 @@ def source_vs():
             assert best_fit==1 and 0<minimum<=size<=maximum and alignment==4
             shadow=objects[shadow_id].get_raw_data()
             assert hashlib.sha256(shadow).hexdigest()==shadow_hash
+            assert struct.unpack_from("<iq",shadow,16)==(1,3025) and len(shadow)==60
+            shadow_color=list(struct.unpack_from("<4f",shadow,32))
+            shadow_offset=list(struct.unpack_from("<2f",shadow,48))
+            assert all(math.isfinite(v) and 0<=v<=1 for v in shadow_color)
+            assert all(math.isfinite(v) for v in shadow_offset)
+            assert struct.unpack_from("<i",shadow,56)[0]==1
             labels.append({"component":cid,"sha256":digest,"color":color,"font_size":size,
+                "shadow_color":shadow_color,"shadow_offset":shadow_offset,"shadow_use_graphic_alpha":True,
                 "best_fit":bool(best_fit),"min_size":minimum,"max_size":maximum,"alignment":alignment,
                 "effect_component":shadow_id,"effect_raw":shadow.hex()})
         tween_settings={"source":settings_path,"id":1,"sha256":hashlib.sha256(settings_raw).hexdigest(),"default_ease":ease,"ease_name":"OutQuad"}
@@ -244,6 +251,34 @@ def recover_missing_vs_portraits():
     return report
 
 source["portrait_recovery"]=recover_missing_vs_portraits()
+
+def recover_vs_font_metrics():
+    # Measure the actual localized source font in normalized canvas units.
+    # This is a glyph-advance approximation, not Unity TextGenerator parity:
+    # kerning, multiline wrapping and dynamic localization remain separate.
+    from PIL import ImageFont
+    catalog=json.loads((root/"assets/data/original_font_bindings.json").read_text(encoding="utf-8"))
+    locale=catalog["locales"][catalog["language"]]
+    font_path=root/"assets"/locale["content"]
+    font=ImageFont.truetype(str(font_path),size=256)
+    db=json.loads((root/"assets/data/content.json").read_text(encoding="utf-8"))
+    # Include the localized alphabet and all printable characters in content.
+    chars=set(chr(n) for a,b in ((32,127),(160,256),(0x400,0x530)) for n in range(a,b))
+    def visit(v):
+        if isinstance(v,str):chars.update(c for c in v if c.isprintable())
+        elif isinstance(v,dict):
+            for x in v.values():visit(x)
+        elif isinstance(v,list):
+            for x in v:visit(x)
+    visit(db)
+    advances={str(ord(c)):font.getlength(c)/256.0 for c in sorted(chars)}
+    metrics={"source":locale["content"],"font_sha256":hashlib.sha256(font_path.read_bytes()).hexdigest(),
+        "language":catalog["language"],"locale_scale":locale["scale"],"line_spacing":locale["line_spacing"],
+        "advances":advances,"missing_advance":font.getlength("\ufffd")/256.0}
+    (root/"assets/data/vs_font_metrics.json").write_text(json.dumps(metrics,ensure_ascii=False),encoding="utf-8")
+    print("RF_VS_FONT_METRICS",json.dumps({k:v for k,v in metrics.items() if k!="advances"}|{"glyphs":len(advances)}))
+    return {"source":metrics["source"],"glyphs":len(advances),"language":metrics["language"]}
+source["font_metrics"]=recover_vs_font_metrics()
 
 # The retained source catalog includes UI prefabs stored in separate bundles,
 # which are not part of sharedassets0.assets. Bind only a unique exact
@@ -520,6 +555,8 @@ constants = "\n".join([
     "const VS_NAME_FONT: [f32;2] = "+rust_pair([r["font_size"] for r in source["labels"]])+";",
     "const VS_NAME_MIN: [f32;2] = "+rust_pair([r["min_size"] for r in source["labels"]])+";",
     "const VS_NAME_MAX: [f32;2] = "+rust_pair([r["max_size"] for r in source["labels"]])+";",
+    "const VS_NAME_SHADOW_COLOR: [[f32;4];2] = ["+", ".join(rust_pair(r["shadow_color"]) for r in source["labels"])+"];",
+    "const VS_NAME_SHADOW_OFFSET: [[f32;2];2] = ["+", ".join(rust_pair(r["shadow_offset"]) for r in source["labels"])+"];",
     "const VS_NAME_COLOR: [[f32;4];2] = ["+", ".join(rust_pair(r["color"]) for r in source["labels"])+"];",
     "const VS_NAME_POS: [[f32;2];2] = ["+", ".join(rust_pair(r["position"]) for r in rs[5:7])+"];",
     "const VS_NAME_SIZE: [[f32;2];2] = ["+", ".join(rust_pair([r["size"][i]*r["scale"][i] for i in range(2)]) for r in rs[5:7])+"];",
@@ -625,6 +662,22 @@ fn stripe_geometry(i:usize,fill:f32,scale:f32,cw:f32,ch:f32)->(Node,f32){
     let y=ch*0.5-(pos[1]+size[1]*(1.-pivot[1]))*scale;
     (px_rect(x,y,size[0]*scale*fill,size[1]*scale),shift)
 }
+#[derive(serde::Deserialize)]
+struct VsFontMetrics{
+    advances:std::collections::BTreeMap<u32,f32>,
+    missing_advance:f32,
+}
+fn vs_font_metrics()->&'static VsFontMetrics{
+    static METRICS:std::sync::OnceLock<VsFontMetrics>=std::sync::OnceLock::new();
+    METRICS.get_or_init(||serde_json::from_str(include_str!("../assets/data/vs_font_metrics.json")).expect("original VS font metrics"))
+}
+fn vs_name_fit(value:&str,i:usize)->f32{
+    let m=vs_font_metrics();
+    let width=value.lines().map(|line|line.chars().map(|c|m.advances.get(&(c as u32)).copied().unwrap_or(m.missing_advance)).sum::<f32>()).fold(0.,f32::max);
+    // Compare normalized glyph advances to the authored label box.
+    // Unity's exact kerning and TextGenerator best-fit are not yet bound.
+    (VS_NAME_SIZE[i][0]/width.max(0.001)).floor().clamp(VS_NAME_MIN[i],VS_NAME_MAX[i]).min(VS_NAME_FONT[i])
+}
 fn name(c: &mut Commands, parent: Entity, index: u8) {
     let mut node = px_rect(0.0, 0.0, 0.0, 0.0);
     node.align_items = AlignItems::Center;
@@ -632,7 +685,9 @@ fn name(c: &mut Commands, parent: Entity, index: u8) {
     let e = c.spawn((node, Part(2 + index), GlobalZIndex(20))).id();
     c.entity(parent).add_child(e);
     let i=index as usize;let color=VS_NAME_COLOR[i];
-    c.entity(e).with_child((NameText(index), Text::new(""), TextFont { font_size: VS_NAME_FONT[i], ..default() }, crate::fonts::SourceFont::new(if index == 0 { "sharedassets0.assets:91" } else { "sharedassets0.assets:84" }, None), TextColor(Color::srgba(color[0],color[1],color[2],color[3])),TextLayout::new_with_justify(JustifyText::Center)));
+    let shadow=VS_NAME_SHADOW_COLOR[i];let offset=VS_NAME_SHADOW_OFFSET[i];
+    c.entity(e).with_child((NameText(index), Text::new(""), TextFont { font_size: VS_NAME_FONT[i], ..default() }, crate::fonts::SourceFont::new(if index == 0 { "sharedassets0.assets:91" } else { "sharedassets0.assets:84" }, None), TextColor(Color::srgba(color[0],color[1],color[2],color[3])),TextLayout::new_with_justify(JustifyText::Center),
+        bevy::ui::widget::TextShadow{color:Color::srgba(shadow[0],shadow[1],shadow[2],shadow[3]*color[3]),offset:Vec2::new(offset[0],-offset[1])}));
 }
 pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, With<PrimaryWindow>>) {
     let (ww, wh) = windows.single().ok().map_or((640.0, 360.0), |w| (w.width(), w.height()));
@@ -684,7 +739,7 @@ pub(crate) fn update(
     mut stripe_nodes: Query<(&StripePart, &mut Node, &mut ImageNode), (Without<VsCanvas>, Without<Part>, Without<FightBanner>)>,
     mut banner: Query<(&mut Visibility, &mut Node, &mut ImageNode), (With<FightBanner>, Without<Part>, Without<VsRoot>, Without<VsCanvas>, Without<StripePart>)>,
     mut parts: Query<(&Part, &mut Node, Option<&mut ImageNode>, &mut Visibility), (Without<FightBanner>, Without<VsRoot>, Without<VsCanvas>, Without<StripePart>)>,
-    mut names: Query<(&NameText, &mut Text, &mut TextFont)>,
+    mut names: Query<(&NameText, &mut Text, &mut TextFont, &mut bevy::ui::widget::TextShadow)>,
     mut numbers: Query<(&mut Text,&mut TextFont,&mut Node,&mut Visibility),(With<RoundNumber>,Without<NameText>,Without<VsRoot>,Without<VsCanvas>,Without<Part>,Without<StripePart>,Without<FightBanner>)>,
     mut shades: Query<(&mut Visibility,&mut BackgroundColor),(With<RoundShade>,Without<RoundNumber>,Without<VsRoot>,Without<Part>,Without<FightBanner>)>,
 ) {
@@ -785,17 +840,15 @@ pub(crate) fn update(
             _ => {}
         }
     }
-    for (name, mut text, mut font) in &mut names {
+    for (name, mut text, mut font, mut shadow) in &mut names {
         let value = if name.0 == 0 { &left_name } else { &right_name };
         if text.0 != *value { **text = value.clone(); }
-        let len = value.chars().count();
         let i=name.0 as usize;
-        // The original label uses Best Fit. Until glyph measurement parity
-        // is restored, retain the length estimate but clamp it to the
-        // exact source bounds in reference canvas units.
-        let size = (scale*VS_NAME_FONT[i]).min(ch*0.52/len.max(1) as f32)
-            .clamp(scale*VS_NAME_MIN[i],scale*VS_NAME_MAX[i]);
+        let size=vs_name_fit(value,i)*scale;
         if (font.font_size - size).abs() > 0.1 { font.font_size = size; }
+        let offset=VS_NAME_SHADOW_OFFSET[i];
+        let offset=Vec2::new(offset[0]*scale,-offset[1]*scale);
+        if shadow.offset!=offset{shadow.offset=offset;}
     }
 }
 
@@ -812,6 +865,11 @@ mod tests {
         assert_eq!(VS_NAME_MIN,[90.,90.]);
         assert_eq!(VS_NAME_MAX,[150.,150.]);
         assert_eq!(VS_NAME_COLOR[0],VS_NAME_COLOR[1]);
+        assert_eq!(VS_NAME_SHADOW_COLOR[0],[0.,0.,0.,0.5]);
+        assert_eq!(VS_NAME_SHADOW_OFFSET[0],[3.,-5.]);
+        assert_eq!(vs_name_fit("Иту",0),150.);
+        let long=vs_name_fit("РАЗРУШИТЕЛЬ ДЖУН",1);
+        assert!((90. ..=150.).contains(&long));
     }
     #[test]
     fn original_portrait_geometry_and_missing_lookup(){
