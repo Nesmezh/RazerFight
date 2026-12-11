@@ -855,6 +855,76 @@ binding["shadow_sf3_candidates"]=shadow_rows
 binding["shadow_sf3_import"]=shadow_report
 save("analysis/shadow_sf3_entry_source.json",shadow_report)
 print("RF_SHADOW_SF3_ENTRY_SOURCE",json.dumps(shadow_report),flush=True)
+# Preserve the exact right-entry cue list for the battle effect dispatcher.
+# The opening starts at raw index 4; frame-2 cues are deliberately retained,
+# not moved to frame 4 or silently discarded. Native pre-window dispatch
+# semantics must be established before activating the battle renderer.
+def entry_action_tree(e):
+    return {"tag":e.tag,"attributes":dict(e.attrib),
+            "children":[entry_action_tree(c) for c in e]}
+june_actions=[]
+if june_ready:
+    for xml in june_right[0]["selectors"]:
+        group=ET.fromstring(xml)
+        if group.tag!="Actions":continue
+        for ordinal,e in enumerate(group):
+            frame=int(e.get("Frame","0"))
+            june_actions.append({"ordinal":ordinal,"source_frame":frame,
+                "before_declared_first":frame<int(june_right[0]["attributes"]["FirstFrame"]),
+                "action":entry_action_tree(e)})
+june_report["right_entry_actions"]={"move":"RuinBringerStartStance-Right",
+    "clip":"june_start","source_first":4,"source_last":117,"mid_frames":2,
+    "actions":june_actions,"dispatch_enabled":False}
+cinematic["june_right_entry_actions"]=june_report["right_entry_actions"]
+print("RF_JUNE_RIGHT_ENTRY_ACTIONS",json.dumps(june_report["right_entry_actions"]),flush=True)
+
+# Claws is a shared source family on the actual mod map. Import each
+# distinct candidate buffer once, rather than copying the SF3 Lynx clip
+# or duplicating the same pose data for every encounter. Retain all
+# selectors, including negative/nested conditions, for runtime resolution.
+claws_rows=[]
+for m in moves.iter("Move"):
+    if not set(m.get("Template","").split("|")).intersection({"StanceRight","StartIdleStance"}):continue
+    if not any(e.get("Type")=="Weapon" and e.get("Not")!="1" and
+            "Claws" in e.get("SubType","").split("|") for e in m.findall("./Locks//Item")):continue
+    key=Path(m.get("FileName","")).stem.casefold()
+    if not key:continue
+    claws_rows.append({"attributes":dict(m.attrib),"clip":key,
+        "selectors":[entry_action_tree(e) for e in m if e.tag in
+            {"Locks","Conditions","Events","Align","Actions","SetDirection"}]})
+claws_rows=list({json.dumps(row,sort_keys=True):row for row in claws_rows}.values())
+claws_report={"subtype":"Claws","source_declarations":claws_rows,"clips":{},
+    "runtime_transition_enabled":False}
+for key in sorted({row["clip"] for row in claws_rows}):
+    info=raw.get(key)
+    if info is None or key not in depth or not (R/info["source"]).is_file():
+        claws_report["clips"][key]={"status":"original_buffer_required"}
+        continue
+    frames,roots=parse(key)
+    counts=sorted(set(map(len,frames)))
+    record={"frames":len(frames),"node_counts":counts,"sha256":info["sha256"],
+        "source":info["source"],"depth_frames":depth[key]["frames"]}
+    old=clips["clips"].get(key)
+    if old is not None and (len(old["frames"])!=len(frames) or
+            not all(same_points(f["points"],p) for f,p in zip(old["frames"],frames))):
+        claws_report["clips"][key]={**record,"status":"existing_point_conflict"}
+        continue
+    if key in phys["tracks"] and phys["tracks"][key]!=roots:
+        claws_report["clips"][key]={**record,"status":"existing_root_conflict"}
+        continue
+    if not frames or counts!=[67]:
+        claws_report["clips"][key]={**record,"status":"unsupported_rig"}
+        continue
+    if old is None:
+        clips["clips"][key]={"fps":30.0,"frames":[{"page":0,"rect":[0.]*4,
+            "offset":[0.]*2,"size":[0.]*2,"points":p} for p in frames],
+            "source":key+".bytes","armed":True}
+    phys["tracks"][key]=roots
+    claws_report["clips"][key]={**record,"status":"verified_runtime_buffer"}
+binding["shared_claws_import"]=claws_report
+save("analysis/shared_claws_entry_source.json",claws_report)
+print("RF_SHARED_CLAWS_ENTRY_SOURCE",json.dumps(claws_report),flush=True)
+save("assets/data/cinematic.json",cinematic)
 binding["june_import"]=june_report
 save("analysis/fight_intro_source.json",binding)
 save("analysis/june_entry_import.json",june_report)
