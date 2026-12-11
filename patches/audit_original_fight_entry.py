@@ -752,6 +752,18 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 emit("PREFIGHT_FIELD_WRITER",row)
         save(out,"prefight_field_writers.json",{"field":"0x198","methods":field_writers,"limitation":"Field-offset matches require register provenance; not all stores are necessarily PreFight."})
         emit("PREFIGHT_FIELD_WRITER_RESULT",{"methods":len(field_writers)})
+    if vs_only:
+        # Exact high-quality single-Sprite path calls the generic resource
+        # loader at 0x3098274, with name normalization bypassed.
+        roots=(0x3098274,0x332b32c,0x332b8a4,0x315d24c)
+        loaded=[]
+        for address in roots:
+            if address in methods:
+                row=decode(address)
+                if row:
+                    loaded.append(row)
+                    emit("VS_RESOURCE_LOADER",row)
+        save(out,"vs_resource_loader.json",{"methods":loaded,"limitations":["Bundle order must be resolved from actual resource registration, not texture size."]})
     # CreateFight and CreateRound both set SpriteName on ScreenFight+0x68
     # then invoke the same virtual slot. The original sprite-dependent
     # sizing and inscription event subscribers need independent evidence.
@@ -769,7 +781,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # Direct BL cross-references to the verified inscription methods:
         # recover the actual stage caller instead of guessing that snd_gong
         # is played by the UI. Decode only matching callers.
-        targets={0x3163930,0x31e4a0c,0x2a75580,0x31e2908}
+        targets={0x3163930,0x31e4a0c,0x2a75580,0x31e2908,0x34e4f38}
         xrefs=[]
         owners=set()
         for off,va,size in seg:
