@@ -721,7 +721,7 @@ fn name(c: &mut Commands, parent: Entity, index: u8) {
     let i=index as usize;let color=VS_NAME_COLOR[i];
     let shadow=VS_NAME_SHADOW_COLOR[i];let offset=VS_NAME_SHADOW_OFFSET[i];
     c.entity(e).with_child((NameText(index), Text::new(""), TextFont { font_size: VS_NAME_FONT[i], ..default() }, crate::fonts::SourceFont::new(if index == 0 { "sharedassets0.assets:91" } else { "sharedassets0.assets:84" }, None), TextColor(Color::srgba(color[0],color[1],color[2],color[3])),TextLayout::new_with_justify(JustifyText::Center),
-        bevy::ui::widget::TextShadow{color:Color::srgba(shadow[0],shadow[1],shadow[2],shadow[3]*color[3]),offset:Vec2::new(offset[0],-offset[1])}));
+        bevy::ui::TextShadow{color:Color::srgba(shadow[0],shadow[1],shadow[2],shadow[3]*color[3]),offset:Vec2::new(offset[0],-offset[1])}));
 }
 pub fn setup(mut c: Commands, server: Res<AssetServer>, windows: Query<&Window, With<PrimaryWindow>>) {
     let (ww, wh) = windows.single().ok().map_or((640.0, 360.0), |w| (w.width(), w.height()));
@@ -773,7 +773,7 @@ pub(crate) fn update(
     mut stripe_nodes: Query<(&StripePart, &mut Node, &mut ImageNode), (Without<VsCanvas>, Without<Part>, Without<FightBanner>)>,
     mut banner: Query<(&mut Visibility, &mut Node, &mut ImageNode), (With<FightBanner>, Without<Part>, Without<VsRoot>, Without<VsCanvas>, Without<StripePart>)>,
     mut parts: Query<(&Part, &mut Node, Option<&mut ImageNode>, &mut Visibility), (Without<FightBanner>, Without<VsRoot>, Without<VsCanvas>, Without<StripePart>)>,
-    mut names: Query<(&NameText, &mut Text, &mut TextFont, &mut bevy::ui::widget::TextShadow)>,
+    mut names: Query<(&NameText, &mut Text, &mut TextFont, &mut bevy::ui::TextShadow)>,
     mut numbers: Query<(&mut Text,&mut TextFont,&mut Node,&mut Visibility),(With<RoundNumber>,Without<NameText>,Without<VsRoot>,Without<VsCanvas>,Without<Part>,Without<StripePart>,Without<FightBanner>)>,
     mut shades: Query<(&mut Visibility,&mut BackgroundColor),(With<RoundShade>,Without<RoundNumber>,Without<VsRoot>,Without<Part>,Without<FightBanner>)>,
 ) {
