@@ -1138,7 +1138,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             emit("PERK_ITEM_METHOD",{k:row[k] for k in ("address","metadata","size","truncated","calls")})
             for offset in range(0,len(row["instructions"]),48):
                 emit("PERK_ITEM_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
-        ctor_targets={0x32740f8,0x3273e30,0x3457fe4,0x3271760,0x3271ee4,0x33a8194,0x34e97a4,0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
+        ctor_targets={0x34e7408,0x32740f8,0x3273e30,0x3457fe4,0x3271760,0x3271ee4,0x33a8194,0x34e97a4,0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
         caller_hits=collections.defaultdict(list)
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
@@ -1175,6 +1175,32 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         alternate={16+i:hex(0x3274230+4*b) for i,b in enumerate(alt_table)} if valid else {}
         emit("PERK_ALT_SWITCH",{"verified":valid,"targets":alternate,
              "icon_types":([1]+[k for k,v in alternate.items() if v=="0x3274264"]) if valid else []})
+        # Include indirect stores after advancing a descriptor pointer.
+        # Limit the scan to a single basic block; report candidates for review.
+        def shifted_stores(lines):
+            bases={}
+            for line in lines:
+                pc,op,args=(line.split(" ",2)+[""])[:3]
+                if op in ("ret","b","br","cbz","cbnz","tbz","tbnz") or op.startswith("b."):
+                    bases.clear();continue
+                if op in ("bl","blr"):
+                    bases={k:v for k,v in bases.items() if 19<=k<=28}
+                    continue
+                m=re.fullmatch(r"(x\d+)(?:, x\d+)?, \[x(\d+), #(0x[\da-f]+|\d+)\](!?)",args)
+                if m and op in ("str","stur","stp"):
+                    reg=int(m[2]); off=int(m[3],0)
+                    origin,delta=bases.get(reg,(None,0))
+                    if origin and delta+off in ([56,64] if op=="stp" else [64]):
+                        yield [origin,line]
+                    if m[4]:bases[reg]=(origin or line,delta+off)
+                    continue
+                m=re.fullmatch(r"x(\d+), x(\d+)(?:, #(0x[\da-f]+|\d+))?",args)
+                if m and op in ("mov","add"):
+                    origin,delta=bases.get(int(m[2]),(None,0))
+                    bases[int(m[1])]=(origin or line,delta+int(m[3] or "0",0))
+                elif not op.startswith(("st","cmp","tst")):
+                    for dst in args.split(", ")[:2 if op=="ldp" else 1]:
+                        if re.fullmatch(r"[wx]\d+",dst):bases.pop(int(dst[1:]),None)
         probes=[]
         for addr in starts:
             if not any(c in {"DDLDDJPDPHJ","LCMMHPGEJPF","NONJPPFLMJJ","ActivePerkItemContainer"} or
@@ -1188,6 +1214,8 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                     if re.search(r"\b(?:ldr|ldur|ldp|str|stp|stur|add)\w* .*x\d+, #0x2[04]\b",line):hits.append(line)
                 elif re.search(r"\b(?:str|stur|stp|add)\w* .*x\d+, #0x40\b|\bstp x\d+, x\d+, \[x\d+, #0x38\]",line):
                     hits.append(line)
+            indirect=list(shifted_stores(row["instructions"]))
+            if indirect:emit("PERK_SHIFTED_STORES",{"address":hex(addr),"pairs":indirect})
             probes.append((row["address"],row["truncated"],hits))
             if hits:emit("PERK_FIELD_PROBE",{"address":row["address"],"class":methods[addr][0][0],"hits":hits})
         emit("PERK_FIELD_COVERAGE",{"methods":len(probes),"truncated":[a for a,t,_ in probes if t]})
@@ -1204,7 +1232,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             writers.append(entry)
             emit("PERK_STACK_WRITER_CANDIDATE",{"address":row["address"],"metadata":row["metadata"],
                 "refs":refs,"stores":stores,"truncated":row["truncated"]})
-            if stores or any(ref["target"] in {"0x32740f8","0x3273e30","0x3457fe4","0x3271760","0x3271ee4","0x33a8194","0x3458900","0x345902c","0x34e97a4","0x336c41c","0x336b6c8","0x336bb48","0x336c6dc","0x336cae4"} for ref in refs):
+            if stores or any(ref["target"] in {"0x34e7408","0x32740f8","0x3273e30","0x3457fe4","0x3271760","0x3271ee4","0x33a8194","0x3458900","0x345902c","0x34e97a4","0x336c41c","0x336b6c8","0x336bb48","0x336c6dc","0x336cae4"} for ref in refs):
                 for offset in range(0,len(row["instructions"]),48):
                     emit("PERK_STACK_WRITER_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
         save(out,"perk_stack_layout_source.json",{"item_methods":item_methods,"descriptor_caller_candidates":writers,
@@ -1360,6 +1388,13 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             if caller:
                 site["window"]=[i for i in caller["instructions"] if pc-64<=int(i.split()[0],16)<=pc+16]
         emit("HEALTH_BAR_CLOCK_CALL_SITES",clock_sites)
+        for addr in (0x34e7408,0x33c4a68,0x315b6ec,0x336bce8,0x31e34f0):
+            if addr not in methods:continue
+            row=decode(addr)
+            if row:
+                emit("HUD_CLOCK_PATH",{"address":hex(addr),"metadata":row["metadata"],
+                    "calls":[[x["pc"],x["target"]] for x in row["calls"] if x["metadata"]],
+                    "code":row["instructions"][:64] if addr in (0x34e7408,0x33c4a68) else []})
         # 0x33c7820..0x33c7834 initializes CBLNLGPKBKA and
         # NAKEMEFNEJC together from the actual original ELF literal.
         clock_raw=region(0xc67218,8,code=False)
