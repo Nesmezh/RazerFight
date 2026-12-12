@@ -1463,6 +1463,23 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             for i,line in enumerate(lines):
                 if re.search(r"\b(?:strb|strh|str|stur|sturb|sturh) .*?\[x\d+, #0x14[189]\]",line):
                     emit("LIFE_MODE_WRITE",{"address":hex(addr),"site":line,"context":lines[max(0,i-5):i+2]})
+        # Resolve the battle object at +0x30, then its +0x18 discriminator.
+        def life_field(owner,offset):
+            m=re.search(r"(?m)^[^\n]*\b(?:class|struct)\s+"+re.escape(owner)+r"\b[^\n]*\n\{",dump)
+            if not m:return None
+            body=dump[m.start():dump.find("\n}",m.end())].split("// Methods",1)[0]
+            line=next((x for x in body.splitlines() if x.strip().lower().endswith("// "+hex(offset))),None)
+            if not line:return None
+            emit("LIFE_OWNER_FIELD",{"owner":owner,"field":line.strip()})
+            return line.split(";")[0].split()[-2]
+        owner=life_field("CPPLNBDPBGM",0x30)
+        discriminator=life_field(owner,0x18) if owner else None
+        if discriminator:
+            m=re.search(r"(?m)^[^\n]*\benum\s+"+re.escape(discriminator)+r"\b[^\n]*\n\{",dump)
+            if m:
+                emit("LIFE_KIND_ENUM",dump[m.start():dump.find("\n}",m.end())][:3000])
+        life_field("CPPLNBDPBGM",0x70)
+        for offset in (0x21c,0x22c):life_field("EFPINIIBPLJ",offset)
         # Exact actor HP storage used by PlayerLifeBar. Retain the class
         # metadata, not a guessed mapping to Rust normalized HP.
         for match in re.finditer(r"(?m)^[^\n]*\bclass\s+EFPINIIBPLJ\b[^\n]*\n\{",dump):
@@ -1794,6 +1811,11 @@ def main():
                 try:root,_=parse_xml(z.read(path))
                 except (ET.ParseError,LookupError,UnicodeError,ValueError):continue
                 for el in root.iter():
+                    if el.get("Alias") in {"BOSS_LYNX_SF3","BOSS_JUNE","BOSS_KIBO","BOSS_NONNA","BOSS_SHADOW"}:
+                        emit("LIFE_BOSS_SOURCE",{"path":path,"alias":el.get("Alias"),"tag":tag(el),
+                            "health":[[tag(ch),k,v] for ch in el.iter() for k,v in ch.attrib.items()
+                                if re.search(r"health|life|hp|barcount|hitpoints",k,re.I)],
+                            "fields":sorted(set(k for ch in el.iter() for k in ch.attrib))[:90]})
                     if "BOSSES_REPLAYABLE" in el.attrib.values():
                         replayable.append((path,tag(el),el.get("Name"),[(tag(ch),ch.get("Name"),ch.get("Avatar")) for ch in el.iter() if ch.get("Avatar")][:12]))
                     for key,v in el.attrib.items():
