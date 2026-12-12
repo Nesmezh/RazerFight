@@ -997,6 +997,9 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         screen_render=decode(0x336bce8) if 0x336bce8 in methods else None
         clock_targets={0x315b6ec,0x33c275c,0x336bce8,0x33c4a68,0x31e34f0,0x34eeeac}
         notice_targets={0x333bfcc,0x333c3b8,0x333c438,0x333c4b4,0x315cc0c}
+        # ActivePerkItem setters are often inlined. Keep direct caller
+        # evidence and distinguish stack/pulse updates from plain additions.
+        notice_targets.update({0x3532de0,0x3532620,0x3533384,0x2fe2e80,0x2fe32a0})
         notice_targets.update({0x336b6c8,0x336bb48,0x336c6dc,0x336cae4})
         notice_targets.update(a for a in starts if any(c=="ViewerFight" and re.search("Shock|Critical|FirstStrike|HeadStrike",sig) for c,sig in methods[a]))
         notice_refs=[]
@@ -1361,6 +1364,7 @@ def main():
         else:
             # Match the source rules to the live damage controller. Only
             # retain style and combo fields, never the whole configuration.
+            stack_events=[]
             perk_config=[]
             perks=[]
             for path in z.namelist():
@@ -1371,6 +1375,11 @@ def main():
                     perk_config.append(["PerkIcons",[(tag(c),c.attrib) for c in block.iter()]])
                 for perk in root.iter("Perk"):
                     icons=[e.attrib for e in perk.iter("ModIcon")]
+                    for trigger in perk.findall("Trigger"):
+                        actions=[(tag(e),e.attrib) for e in trigger.findall("Actions/*")
+                                 if re.search("Icon|Stack|Pulse",tag(e),re.I)]
+                        if actions:
+                            stack_events.append([perk.get("Name"),[(tag(e),e.attrib) for e in trigger.findall("Events/*")],actions])
                     if not icons:continue
                     perk_config.append([perk.get("Name"),[e.attrib for e in perk.findall("Set")],icons])
                 for e in root.iter():
@@ -1378,6 +1387,7 @@ def main():
                         re.search("perk|enchant|bonus|effect",path+" "+tag(e)+" "+e.get("Name",""),re.I)
                         and any(re.search("icon|image|sprite",k,re.I) for k in e.attrib)):
                         perks.append([PurePosixPath(path).name,tag(e),e.attrib])
+            save(a.out,"perk_stack_events.json",stack_events)
             save(a.out,"perk_config.json",perk_config)
             save(a.out,"perk_icons.json",perks)
             settings=[]
