@@ -303,6 +303,38 @@ mod original_life_bar {
         }
     }
 
+    // Native 0x3005058..0x30050b8: valid level count and maximum HP
+    // determine the size of one layer; invalid metadata falls back to one
+    // level whose size is max(initial life, 1). Keep HP in source units.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct HealthLevels {
+        pub count: i32,
+        pub maximum: i32,
+        pub width: f32,
+    }
+    impl HealthLevels {
+        pub fn from_source(count:i32,maximum:i32,initial_life:f32)->Self {
+            if count>=1 && maximum>=1 {
+                Self{count,maximum,width:maximum as f32/count as f32}
+            } else {
+                Self{count:1,maximum:1,width:initial_life.max(1.)}
+            }
+        }
+        // 0x3004cc0..0x3004ce0 and 0x3005750..0x3005770:
+        // the selected level is supplied by DefineLevelNumber. Its exact
+        // boundary/remainder helper is audited separately; do not guess it.
+        pub fn fill_at_level(&self,life:f32,level:i32)->f32 {
+            (life-self.width*(level-1) as f32)/self.width
+        }
+        // 0x300540c: lower clamp at zero; upper clamp only for positive
+        // original maximum HP. This uses the actor's actual max, not the
+        // fallback bookkeeping value written by the initializer.
+        pub fn clamp_displayed_life(life:f32,actor_max:i32)->f32 {
+            let value=life.max(0.);
+            if actor_max>=1 {value.min(actor_max as f32)} else {value}
+        }
+    }
+
     // Audit 27: 0x3005350 and 0x30052a0. Keep native HP units;
     // 0.01 is a source threshold, not 1% of the Rust actor's maximum HP.
     pub const DAMAGE_THRESHOLD: f32 = 0.01;
@@ -387,6 +419,23 @@ mod original_life_bar {
             hit.set(value.target,DAMAGE_HIT_STEPS);
             for _ in 0..DAMAGE_HIT_STEPS {hit.hit_step();}
             assert_eq!(hit.displayed,0.5);
+        }
+        #[test]
+        fn native_health_level_width_and_fallback() {
+            let v=HealthLevels::from_source(4,1000,1000.);
+            assert_eq!(v.width,250.);
+            assert_eq!(v.fill_at_level(625.,3),0.5);
+            assert_eq!(v.fill_at_level(750.,3),1.);
+            assert_eq!(v.fill_at_level(0.,1),0.);
+            let fallback=HealthLevels::from_source(0,0,120.);
+            assert_eq!(fallback,HealthLevels{count:1,maximum:1,width:120.});
+            assert_eq!(HealthLevels::from_source(-1,20,0.).width,1.);
+        }
+        #[test]
+        fn native_health_display_clamp_uses_actor_maximum() {
+            for (life,max,expected) in [(-3.,100,0.),(130.,100,100.),(50.,100,50.),(130.,0,130.)] {
+                assert_eq!(HealthLevels::clamp_displayed_life(life,max),expected);
+            }
         }
         #[test]
         fn source_projected_fill_preserves_pivot_and_uvs() {
