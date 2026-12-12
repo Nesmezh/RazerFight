@@ -172,6 +172,9 @@ def vs_scene_evidence(z,out,index_path=None):
             selected.update(h[0] for h in hud_hits)
             icons=db.execute("""SELECT DISTINCT a.path,o.name FROM objects o JOIN archive a USING(entry_id)
                 WHERE o.type='Sprite' AND (lower(o.name) LIKE '%perk%' OR lower(o.name) LIKE '%enchant%' OR lower(o.name) LIKE '%buff%')""").fetchall()
+            effect_paths=db.execute("""SELECT DISTINCT a.path FROM objects o JOIN archive a USING(entry_id)
+                WHERE o.type='Sprite' AND (o.name LIKE 'SkillsEnch01.%' OR o.name LIKE 'SkillsEnch02.%' OR o.name='Icons01.IconExpiration')""").fetchall()
+            selected.update(row[0] for row in effect_paths)
             save(out,"perk_atlases.json",icons)
             save(out,"hud_resource_index_hits.json",{"hits":hud_hits,"paths":sorted({h[0] for h in hud_hits})})
             emit("HUD_INDEX_RESULT",{"hits":len(hud_hits),"paths":len({h[0] for h in hud_hits})})
@@ -284,11 +287,15 @@ def vs_scene_evidence(z,out,index_path=None):
     round_aliases={"FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done",
                    "FightUI.Round_Undone_Right","FightUI.Round_Done_Right","FightUI.RoundBlue_Done_Right"}
     style_aliases={"FightUI."+x for x in ("Hard","Brutal","Aggressive","Crazy","Fantastic","Combo","First_Strike","Head_Hit","Critical","shock")}
+    perk_sprites=[]
     round_sprites=[]
     for f in files:
         for i,o in f["objects"].items():
             if o.type.name!="Sprite":continue
             name=objname(o)
+            if name.startswith(("SkillsEnch01.","SkillsEnch02.","Icons01.IconExpiration")):
+                q=tree(o)
+                perk_sprites.append([f["path"],name,q.get("m_Rect")])
             if name not in round_aliases|style_aliases:continue
             try:
                 q=tree(o)
@@ -297,6 +304,7 @@ def vs_scene_evidence(z,out,index_path=None):
                     "pivot":q.get("m_Pivot"),"border":q.get("m_Border"),"offset":q.get("m_Offset")})
             except Exception as exc:
                 errors.append({"path":f["path"],"id":i,"type":"RoundSprite","error":str(exc)})
+    save(out,"perk_sprites.json",perk_sprites)
     save(out,"style_sprite_metrics.json",[r for r in round_sprites if r["name"] in style_aliases])
     round_sprites=[r for r in round_sprites if r["name"] in round_aliases]
     save(out,"round_marker_source.json",{"sprites":round_sprites,"components":[r for r in hud_rows if r["name"] in {"RoundsPanel_left","RoundsPanel_right"}],"runtime_verified":False})
@@ -1353,16 +1361,24 @@ def main():
         else:
             # Match the source rules to the live damage controller. Only
             # retain style and combo fields, never the whole configuration.
+            perk_config=[]
             perks=[]
             for path in z.namelist():
                 if not path.startswith("assets/sfml_data/") or not path.lower().endswith(".xml"):continue
                 try:root,_=parse_xml(z.read(path))
                 except (ET.ParseError,LookupError,UnicodeError,ValueError):continue
+                for block in root.iter("PerkIcons"):
+                    perk_config.append(["PerkIcons",[(tag(c),c.attrib) for c in block.iter()]])
+                for perk in root.iter("Perk"):
+                    icons=[e.attrib for e in perk.iter("ModIcon")]
+                    if not icons:continue
+                    perk_config.append([perk.get("Name"),[e.attrib for e in perk.findall("Set")],icons])
                 for e in root.iter():
                     if re.search("activeperk|showperk|perkicon|showeffect",tag(e),re.I) or (
                         re.search("perk|enchant|bonus|effect",path+" "+tag(e)+" "+e.get("Name",""),re.I)
                         and any(re.search("icon|image|sprite",k,re.I) for k in e.attrib)):
                         perks.append([PurePosixPath(path).name,tag(e),e.attrib])
+            save(a.out,"perk_config.json",perk_config)
             save(a.out,"perk_icons.json",perks)
             settings=[]
             for path in z.namelist():
