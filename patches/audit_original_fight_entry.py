@@ -958,7 +958,8 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                    "value":struct.unpack("<f",raw)[0] if raw else None}
         # Trace direct call sites of ViewerFight.RenderComboModel and
         # ComboModel.Render; do not infer render cadence from method names.
-        combo_render_targets={0x315bf4c,0x333ba90}
+        # Audit 50 establishes PreFight as the upstream direct wrapper.
+        combo_render_targets={0x31e4934,0x315bf4c,0x333ba90}
         for address,signatures in methods.items():
             if any(c=="ScreenModel" and "RenderComboModel(" in sig for c,sig in signatures):
                 combo_render_targets.add(address)
@@ -983,6 +984,24 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             for offset in range(0,len(row["instructions"]),48):
                 emit("COMBO_RENDER_CODE",{"address":row["address"],"offset":offset,
                      "instructions":row["instructions"][offset:offset+48]})
+        # Include relevant upstream virtual update entry points as well:
+        # a call through an interface or vtable will not appear as a BL
+        # to PreFight.RenderComboModel. Log candidates, not proven cadence.
+        upstream=[]
+        for address,signatures in methods.items():
+            if not any(c in {"PreFight","FightScene","ViewerFight","GameController"}
+                       and re.search(r"\b(?:FixedUpdate|LateUpdate|Update|Render|RenderComboModel)\(",sig)
+                       for c,sig in signatures):continue
+            row=decode(address)
+            if not row:continue
+            upstream.append(row)
+            emit("COMBO_UPSTREAM_METHOD",{k:row[k] for k in ("address","metadata","size","truncated","calls")})
+            for offset in range(0,len(row["instructions"]),48):
+                emit("COMBO_UPSTREAM_CODE",{"address":row["address"],"offset":offset,
+                     "instructions":row["instructions"][offset:offset+48]})
+        emit("COMBO_UPSTREAM_COVERAGE",{"methods":len(upstream),
+             "truncated":[row["address"] for row in upstream if row["truncated"]]})
+        save(out,"combo_upstream_render.json",{"methods":upstream,"runtime_cadence_verified":False})
         save(out,"combo_render_cadence.json",{"tolerance":tolerance,"callers":render_rows,
              "runtime_cadence_verified":False})
         emit("COMBO_MOVE_TOLERANCE",tolerance)
