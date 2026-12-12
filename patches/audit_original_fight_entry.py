@@ -1376,7 +1376,7 @@ def main():
                 for perk in root.iter("Perk"):
                     icons=[e.attrib for e in perk.iter("ModIcon")]
                     for trigger in perk.findall("Trigger"):
-                        actions=[(tag(e),e.attrib) for e in trigger.findall("Actions/*")
+                        actions=[(tag(e),e.attrib) for e in trigger.findall("Actions//*")
                                  if re.search(r"Icon|Stack|^Pulse|EffectPerk",tag(e)+" "+str(e.attrib),re.I)
                                  or re.search("WARLOCK_SET|GUST_SET|KARCER_HUNGER|ARCANE_MARTIAL|CORDYCEPS_FUNGUS|MAGMA_VOLCANO",perk.get("Name",""))]
                         if actions:
