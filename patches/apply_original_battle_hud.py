@@ -1022,8 +1022,81 @@ pub(crate) mod original_perks {
     pub const COUNT:usize=26;
     // Only aliases targeted by ApplyModEffect Type=Stack need a text entity.
     pub fn numbered(index:usize)->bool {matches!(index,11|14|15|17|18|23)}
+    // Legacy live fallback. Audit 44 shows the original is a list of Stack
+    // containers, NOT a five-column grid. Do not remove the fallback until
+    // the descriptor stack keys and spacing are bound to live mod events.
     const CAPACITY:usize=5;
     const PITCH:f32=60.+190.*0.5*0.5;
+    // 0x30154a0: move the container in local X before rendering its items.
+    // 0x3532ff8: after deletion, compute next targets from actual rect width
+    // times local scale times .5, plus the model's X spacing.
+    fn native_container_step(x:f32,target:f32)->f32 {
+        if x==target {return x;}
+        let next=x+if target<x {-10.}else{10.};
+        if (target<x)!=(target>=next) {next}else{target}
+    }
+    #[cfg(test)]
+    mod native_container {
+        #[derive(Debug,Default)]
+        pub struct Container {
+            pub key:String,pub items:Vec<usize>,pub x:f32,pub target:f32,
+            pub rect_width:f32,pub local_scale:f32,
+        }
+        #[derive(Debug,Default)]
+        pub struct Model {pub containers:Vec<Container>}
+        impl Model {
+            // 0x353262c: only a nonempty Stack string searches the existing
+            // list. Otherwise append a new container. Width is supplied by
+            // the actual item RectTransform as in 0x301586c.
+            pub fn add(&mut self,key:&str,id:usize,width:f32,scale:f32){
+                let found=if key.is_empty(){None}else{
+                    self.containers.iter().position(|c|c.key==key)
+                };
+                let idx=found.unwrap_or_else(||{
+                    self.containers.push(Container{key:key.to_owned(),local_scale:scale,..Default::default()});
+                    self.containers.len()-1
+                });
+                let c=&mut self.containers[idx];
+                c.items.push(id);c.rect_width=width;
+            }
+            // 0x3533220: render containers, remove deleted items/empty
+            // containers, then recompute FinishPosX for the next render.
+            pub fn render(&mut self,deleted:&[usize],spacing:f32){
+                for c in &mut self.containers {
+                    c.x=super::native_container_step(c.x,c.target);
+                    c.items.retain(|id|!deleted.contains(id));
+                }
+                self.containers.retain(|c|!c.items.is_empty());
+                let mut x=0.;
+                for c in &mut self.containers {
+                    c.target=x;
+                    x+=spacing;
+                    x+=c.rect_width*c.local_scale*0.5;
+                }
+            }
+        }
+        #[test]
+        fn empty_keys_allocate_separate_containers_and_nonempty_keys_share(){
+            let mut m=Model::default();
+            m.add("",0,100.,0.5);m.add("a",1,100.,0.5);
+            m.add("",2,100.,0.5);m.add("a",3,120.,0.5);
+            assert_eq!(m.containers.len(),3);
+            assert_eq!(m.containers[1].items,[1,3]);
+            m.render(&[],60.);
+            assert_eq!(m.containers.iter().map(|c|c.target).collect::<Vec<_>>(),[0.,85.,175.]);
+            for _ in 0..18 {m.render(&[],60.);}
+            assert_eq!(m.containers[2].x,175.);
+            m.render(&[1],60.);
+            assert_eq!(m.containers[1].items,[3]);
+            m.render(&[3],60.);
+            assert_eq!(m.containers.len(),2);
+            assert_eq!((m.containers[1].x,m.containers[1].target),(175.,85.));
+            m.render(&[],60.);
+            assert_eq!(m.containers[1].x,165.);
+            for _ in 0..10 {m.render(&[],60.);}
+            assert_eq!(m.containers[1].x,85.);
+        }
+    }
     // Port-only text panel, not part of the source ActivePerkItemContainer.
     // Reserve the outer gutter; even a 1.75x pulse must stay clear of it.
     pub const BADGE_MARGIN:f32=0.03;
@@ -1234,7 +1307,7 @@ pub(crate) mod original_perks {
                 if !slot.visible(){continue;}
                 let pos=order.iter().filter(|&&v|v!=0 && v<slot.order).count();
                 let target=(pos%CAPACITY) as f32*PITCH;
-                slot.x+=(target-slot.x).clamp(-10.,10.);
+                slot.x=native_container_step(slot.x,target);
                 slot.y=(pos/CAPACITY) as f32*PITCH;
             }
         }
@@ -2099,7 +2172,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"simultaneous_order":"atlas fallback pending native audit 44","runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":false},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
