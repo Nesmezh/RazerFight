@@ -269,12 +269,25 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
  s=rep(s,'commands.spawn((FightUi,StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));commands.spawn((FightUi,StyleNameHud(i),ImageNode{color:Color::NONE,..ImageNode::new(server.load("original_ui/FightUI.Hard.png"))},layout::node(&format!("style_name_{side}"))));commands.spawn((FightUi,ComboHud(i),Text::new(""),TextFont{font_size:22.,..default()},TextColor(Color::WHITE),layout::node(&format!("combo_{side}"))));','spawn_style(&mut commands,&server,&mut health_materials,i);spawn_combo(&mut commands,&server,i);spawn_perks(&mut commands,&server,&mut health_materials,i);')
  s=line_remove(s,'pub fn combat_status(')
  s+=r'''
-#[derive(Component)]pub(crate) struct PerkRow(usize,original_perks::Row);
+#[derive(Component)]pub(crate) struct PerkRow(usize,original_perks::Row,original_perks::Badges);
 #[derive(Component)]pub(crate) struct PerkArt(usize,usize,bool);
 #[derive(Component)]pub(crate) struct PerkCount(usize,usize);
 #[derive(Component)]pub(crate) struct PerkValue(usize,usize);
+#[derive(Component)]pub(crate) struct PerkBadges(usize,original_perks::Badges);
 fn spawn_perks(commands:&mut Commands,server:&AssetServer,materials:&mut Assets<HealthMaterial>,side:usize){
- commands.spawn(PerkRow(side,default()));
+ commands.spawn(PerkRow(side,default(),default()));
+ let mut panel=Node{
+  display:Display::None,position_type:PositionType::Absolute,
+  top:Val::Percent(32.),padding:UiRect::all(Val::Px(6.)),..default()
+ };
+ if side==0 {panel.left=Val::Percent(3.);} else {panel.right=Val::Percent(3.);}
+ commands.spawn((
+  FightUi,PerkBadges(side,default()),panel,Text::new(""),
+  TextFont{font_size:14.,..default()},TextColor(Color::srgb_u8(224,251,248)),
+  BackgroundColor(Color::srgba(0.04,0.16,0.17,0.88)),
+  bevy::ui::FocusPolicy::Pass,
+  TextLayout::new_with_justify(if side==0 {JustifyText::Left}else{JustifyText::Right}),
+ ));
  for (i,&file) in PERK_IMAGES.iter().enumerate(){
   for expiration in [false,true] {
    let path=if expiration {PERK_EXPIRATION}else{file};
@@ -296,7 +309,8 @@ fn spawn_perks(commands:&mut Commands,server:&AssetServer,materials:&mut Assets<
 pub fn perk_update(windows:Query<&Window,With<PrimaryWindow>>,rows:Query<&PerkRow>,
  mut nodes:Query<(&PerkArt,&MaterialNode<HealthMaterial>,&mut Node)>,mut mats:ResMut<Assets<HealthMaterial>>,
  mut counts:Query<(&PerkCount,&mut Node),Without<PerkArt>>,
- mut labels:Query<(&PerkValue,&mut Text,&mut TextFont,&mut TextColor)>){
+ mut labels:Query<(&PerkValue,&mut Text,&mut TextFont,&mut TextColor)>,
+ mut badges:Query<(&mut PerkBadges,&mut Node,&mut Text,&mut TextFont),(Without<PerkArt>,Without<PerkCount>,Without<PerkValue>)>){
  let a=aspect(&windows);
  for (art,handle,mut node) in &mut nodes {
   let Some(row)=rows.iter().find(|r|r.0==art.0) else{continue};
@@ -311,7 +325,22 @@ pub fn perk_update(windows:Query<&Window,With<PrimaryWindow>>,rows:Query<&PerkRo
   }
  }
  let Ok(window)=windows.single() else{return};
- let size=50.*original_round_timer::LOCALE_SCALE*original_round_timer::canvas_scale(window.width(),window.height());
+ let canvas=original_round_timer::canvas_scale(window.width(),window.height());
+ let size=50.*original_round_timer::LOCALE_SCALE*canvas;
+ for (mut key,mut node,mut text,mut font) in &mut badges {
+  let Some(row)=rows.iter().find(|row|row.0==key.0) else{continue};
+  if row.2.is_empty(){
+   if node.display!=Display::None {node.display=Display::None;}
+   continue;
+  }
+  if node.display!=Display::Flex {node.display=Display::Flex;}
+  if key.1!=row.2 {
+   text.0=row.2.description();
+   key.1=row.2;
+  }
+  let px=(36.*canvas).clamp(11.,22.);
+  if font.font_size!=px {font.font_size=px;}
+ }
  for (key,mut node) in &mut counts {
   let Some(row)=rows.iter().find(|r|r.0==key.0) else{continue};
   let icon=row.1.icons[key.1];
@@ -440,12 +469,32 @@ pub fn control_art(''')
   let st=&actor.status;
   let clock=actor.damage_state.notices.clock;
   let mut effects=[Effect::default();COUNT];
+  let mut badges=original_perks::Badges::default();
   if actor.hp>0. {
    let x=&st.extra;
-   let incoming=&f.actors[1-row.0].status.extra.warlock;
+   let enemy=&f.actors[1-row.0];
+   let incoming=&enemy.status.extra.warlock;
+   let volcano=active(actor,Kind::Magma).is_some();
+   let in_own_zone=volcano && crate::mythic_extra::magma_contains(actor,actor);
+   let enemy_exposed=volcano && crate::mythic_extra::magma_contains(actor,enemy);
+   let exposed=active(enemy,Kind::Magma).is_some() && crate::mythic_extra::magma_contains(enemy,actor);
+   let (monk,sentinel,guardian)=crate::enchant::mythic_presentation(actor);
+   badges=original_perks::Badges {
+    shield:crate::enchant::titan_shield_ready(actor),
+    guardian,
+    monk_ready:active(actor,Kind::Monk).is_some_and(|effect|monk>=effect.n("Limit3",0.6)-1e-6),
+    sentinel_ready:active(actor,Kind::Sentinel).is_some_and(|effect|sentinel>=effect.n("Limit3",0.7)-1e-6),
+    revival:if st.mythic.revival.left>0 {st.mythic.revival.step}else{0},
+    skanda_ready:x.skanda.ready,
+    zone_guard:in_own_zone,
+    zone_strike:enemy_exposed,
+    zone_critical:crate::mythic_extra::magma_critical_shift(actor,enemy)>0.,
+    zone_exposed:exposed,
+   };
    effects[..9].copy_from_slice(&[st.bleed,st.poison,st.regen,st.shield,st.frenzy,st.overheat,st.weak,st.stun,st.bomb].map(Effect::timed));
-   for name in ["IsSlowedDown","ItuCutSlowed"] {
-    if st.native_clock.local_mod_exists(name){effects[9].join(Effect::timed(st.slow));}
+   // Both registry names refer to the same slow state and timer.
+   if ["IsSlowedDown","ItuCutSlowed"].into_iter().any(|name|st.native_clock.local_mod_exists(name)) {
+    effects[9]=Effect::timed(st.slow);
    }
    if st.native_clock.local_mod_exists("SlowedCD"){effects[10]=Effect::timed(x.time.cooldown);}
    let limit=active(actor,Kind::Hunger).map_or(0,|e|e.n("HitsBeforBite",4.) as u32);
@@ -460,7 +509,10 @@ pub fn control_art(''')
    };
    effects[11..].copy_from_slice(&state.icons());
   }
-  row.1.sample_effects(clock,effects);
+  if row.1.last_sample()!=Some(clock) {
+   row.1.sample_effects(clock,effects);
+   row.2=badges;
+  }
  }
 
  let scale=windows.single().ok().map_or(0.,|w|original_round_timer::canvas_scale(w.width(),w.height()));
@@ -993,11 +1045,49 @@ pub(crate) mod original_perks {
         fn with_pulse(mut self)->Self {self.pulse_on_change=true;self}
         fn event(mut self,id:u32)->Self {self.event_id=id;self}
         pub fn number(mut self,n:u32)->Self {self.count=n;self}
-        pub fn join(&mut self,other:Self) {
+        #[cfg(test)]
+        fn join(&mut self,other:Self) {
             if other.members==0 {return;}
-            let n=self.members+other.members;
-            if other.persistent || (!self.persistent && other.left>=self.left) {*self=other;}
+            let n=self.members.saturating_add(other.members);
+            if self.members==0 || (!self.persistent && (other.persistent || other.left>self.left)) {
+                *self=other;
+            }
             self.members=n;
+        }
+    }
+    #[derive(Debug,Clone,Copy,Default,PartialEq,Eq)]
+    pub struct Badges {
+        pub shield:bool,
+        pub guardian:u8,
+        pub monk_ready:bool,
+        pub sentinel_ready:bool,
+        pub revival:u32,
+        pub skanda_ready:bool,
+        pub zone_guard:bool,
+        pub zone_strike:bool,
+        pub zone_critical:bool,
+        pub zone_exposed:bool,
+    }
+    impl Badges {
+        pub fn is_empty(self)->bool { self==Self::default() }
+
+        pub fn description(self)->String {
+            let mut lines=Vec::new();
+            for (show,label) in [
+                (self.shield,"Щит готов"),
+                (self.monk_ready,"Усиленный удар готов"),
+                (self.sentinel_ready,"Ответный урон готов"),
+                (self.skanda_ready,"Бонус серии готов"),
+                (self.zone_guard,"Защита в зоне Вулкана"),
+                (self.zone_strike,"Бонус урона по цели в зоне"),
+                (self.zone_critical,"Повышен шанс критического удара"),
+                (self.zone_exposed,"Уязвимость в зоне соперника"),
+            ] {
+                if show {lines.push(label.to_owned());}
+            }
+            if self.guardian>0 {lines.push(format!("Заряды защиты · {}",self.guardian));}
+            if self.revival>0 {lines.push(format!("Восстановление · {}",self.revival));}
+            lines.join("\n")
         }
     }
     // Source order matches the atlas table. Countdown and accumulation are
@@ -1072,6 +1162,7 @@ pub(crate) mod original_perks {
     #[derive(Default,Debug)]
     pub struct Row {pub icons:[Icon;COUNT],sequence:u64,last:Option<u64>}
     impl Row {
+        pub fn last_sample(&self)->Option<u64> {self.last}
         // Timers are snapshots after the combat tick. Repeated presentation
         // samples never advance the fade or re-register the same effect.
         #[cfg(test)]
@@ -1163,6 +1254,36 @@ pub(crate) mod original_perks {
             for t in 6..9 {r.sample(t,[0;COUNT]);}
             assert!(!r.icons[15].visible());assert_eq!(r.icons[15].count,0);
             assert_eq!(r.icons[15].scale(),1.);
+        }
+        #[test]
+        fn multiple_effects_and_volcano_badges_can_coexist() {
+            let mut row=Row::default();
+            let mut effects=[Effect::default();COUNT];
+            effects[0]=Effect::timed(120);
+            effects[9]=Effect::timed(30);
+            effects[9].join(Effect::timed(60));
+            row.sample_effects(1,effects);
+
+            let mut badges=Badges{
+                shield:true, guardian:2, revival:1, skanda_ready:true,
+                zone_guard:true, zone_strike:true, zone_critical:true, zone_exposed:true,
+                ..Badges::default()
+            };
+            let active=badges.description();
+            assert_eq!(active.lines().count(),8);
+            assert_eq!(row.icons.iter().filter(|icon|icon.visible()).count(),2);
+
+            effects[0]=Effect::timed(119);
+            effects[9]=Effect::timed(59);
+            row.sample_effects(2,effects);
+            badges.zone_guard=false;
+            badges.zone_critical=false;
+            let remaining=badges.description();
+            assert_eq!(remaining.lines().count(),6);
+            assert!(remaining.contains("Уязвимость"));
+            assert!(remaining.contains("Щит готов"));
+            assert_eq!(row.icons[9].left,59);
+            assert!(Badges::default().is_empty());
         }
         #[test]
         fn sixth_item_returns_to_first_row_after_fade_and_restarts_cleanly(){
@@ -1824,7 +1945,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"runtime_verified":False},
+ "active_perks":{"additional_panel":"text badges for gameplay state","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
