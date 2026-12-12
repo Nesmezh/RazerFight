@@ -809,6 +809,41 @@ mod original_life_bar {
         }
     }
 
+    // Audit 73, serialized PlayerLifeBar ids 131 and 154: both use
+    // RGBA f32 bits 3f34b4b5,3f34b4b5,3f34b4b5,3f800000 at
+    // the color field; the native layer transition tweens to white.
+    pub const SOURCE_LAYER_BASE:[f32;4]=[f32::from_bits(0x3f34b4b5),
+        f32::from_bits(0x3f34b4b5),f32::from_bits(0x3f34b4b5),1.];
+    pub const SOURCE_LAYER_WHITE:[f32;4]=[1.;4];
+    pub const SOURCE_LAYER_TWEEN_SECONDS:f32=1.;
+    // The four aliases are in serialized field order. Native constructor
+    // 0x3004d10 uses fight kind 17 and the positive layer-count predicate;
+    // no port battle-mode mapping is inferred from the aliases.
+    #[derive(Clone,Copy,Debug,PartialEq,Eq)]
+    pub struct NativeLayerSprites {
+        pub ordinary_value:&'static str,
+        pub raid_value:&'static str,
+        pub positive_count_value:&'static str,
+        pub hit:&'static str,
+    }
+    pub fn native_layer_sprites(side:usize)->NativeLayerSprites{
+        NativeLayerSprites{
+            ordinary_value:"FightUI.HealthBar_Full",
+            raid_value:"FightUI.Raid_HealthBar_Full",
+            positive_count_value:if side==1{"FightUI.HealthBarBlue_Full"}else{"FightUI.HealthBar_Full"},
+            hit:if side==1{"FightUI.HealthBarBlue_Hit"}else{"FightUI.HealthBar_Hit"},
+        }
+    }
+    // Preserve the actual actor setter's upper bound at +0xf4,
+    // separate from the HUD metadata maximum at +0x21c.
+    // 0x3168b04: +0x24c selects the upper bound directly.
+    pub fn native_actor_life_set(requested:f32,actor_f4:f32,force_bound:bool)->f32{
+        if force_bound {actor_f4}
+        else if requested<0. {0.}
+        else if actor_f4<requested {actor_f4}
+        else {requested}
+    }
+
     // Audit 68, PlayerLifeBar 0x3004b54 / 0x30055e4:
     // each channel hides its previous current and underlay objects,
     // enables its new current and underlay, and applies the exact fill.
@@ -821,6 +856,33 @@ mod original_life_bar {
         pub underlay:Option<i32>,
         pub fill:f32,
         pub tween_to_white:bool,
+    }
+    // One transition yields the original ordered rendering commands.
+    // Explicit color commands avoid inventing a DOTween easing curve.
+    #[derive(Clone,Copy,Debug,PartialEq)]
+    pub enum LayerCommand {
+        Hide(i32),
+        SetColor(i32,[f32;4]),
+        TweenColor(i32,[f32;4],f32),
+        Show(i32),
+        SetFill(i32,f32),
+    }
+    impl LayerTransition{
+        pub fn commands(self)->Vec<LayerCommand>{
+            let mut out=Vec::with_capacity(8);
+            for index in self.hide.into_iter().flatten(){out.push(LayerCommand::Hide(index));}
+            if self.tween_to_white{
+                out.push(LayerCommand::SetColor(self.current,SOURCE_LAYER_BASE));
+                out.push(LayerCommand::TweenColor(self.current,SOURCE_LAYER_WHITE,SOURCE_LAYER_TWEEN_SECONDS));
+            }
+            out.push(LayerCommand::Show(self.current));
+            if let Some(index)=self.underlay{
+                out.push(LayerCommand::SetColor(index,SOURCE_LAYER_BASE));
+                out.push(LayerCommand::Show(index));
+            }
+            out.push(LayerCommand::SetFill(self.current,self.fill));
+            out
+        }
     }
     pub fn layer_transition(levels:HealthLevels,previous:f32,life:f32,actor_max:i32,value_channel:bool)->LayerTransition{
         let life=HealthLevels::clamp_displayed_life(life,actor_max);
@@ -1388,6 +1450,29 @@ mod original_life_bar {
             assert_eq!(battle.mode,LifeMode::default());
         }
         #[test]
+        fn native_layer_color_commands_follow_source_order(){
+            let levels=HealthLevels::from_source(3,300,300.);
+            let commands=layer_transition(levels,300.,175.,300,true).commands();
+            assert_eq!(commands,vec![
+                LayerCommand::Hide(5),LayerCommand::Hide(3),
+                LayerCommand::SetColor(3,SOURCE_LAYER_BASE),
+                LayerCommand::TweenColor(3,[1.;4],1.),
+                LayerCommand::Show(3),LayerCommand::SetColor(1,SOURCE_LAYER_BASE),
+                LayerCommand::Show(1),LayerCommand::SetFill(3,0.75)]);
+            assert_eq!(SOURCE_LAYER_BASE[0].to_bits(),0x3f34b4b5);
+            let unchanged=layer_transition(levels,175.,160.,300,true).commands();
+            assert!(!unchanged.iter().any(|c|matches!(c,LayerCommand::TweenColor(..))));
+            assert_eq!(native_layer_sprites(0).hit,"FightUI.HealthBar_Hit");
+            assert_eq!(native_layer_sprites(1).positive_count_value,"FightUI.HealthBarBlue_Full");
+        }
+        #[test]
+        fn native_actor_setter_distinguishes_bound_from_hud_max(){
+            assert_eq!(native_actor_life_set(500.,300.,false),300.);
+            assert_eq!(native_actor_life_set(-1.,300.,false),0.);
+            assert_eq!(native_actor_life_set(175.,300.,false),175.);
+            assert_eq!(native_actor_life_set(175.,300.,true),300.);
+        }
+        #[test]
         fn native_constructor_preserves_integer_division_and_layer_disable(){
             let init=NativeLifeInit::from_controller(true,4,1001,4,None).unwrap();
             assert_eq!(init.layer_count,-1);
@@ -1407,11 +1492,14 @@ mod original_life_bar {
             clock.sample_round(true,0,3600,300.,false);
             clock.sample_round(true,1,3599,175.,false);
             assert_eq!(clock.bar.value.target,175.);
+            assert_eq!(clock.layers(init.levels()),[(3,0.875),(3,1.)]);
+            // Native value channel interpolates for ten Render calls.
+            for tick in 2..=10 {clock.sample_round(true,tick,3600-tick as u32,175.,false);}
             assert_eq!(clock.layers(init.levels()),[(2,0.75),(3,1.)]);
-            clock.sample_round(true,1,3599,150.,true);
+            clock.sample_round(true,10,3590,150.,true);
             assert_eq!(clock.bar.value.target,150.);
             assert!(clock.locked);
-            clock.sample_round(true,2,3600,300.,false);
+            clock.sample_round(true,11,3600,300.,false);
             assert!(!clock.locked);
             assert_eq!(clock.source,Some(init));
             assert_eq!(clock.bar.value.target,300.);
