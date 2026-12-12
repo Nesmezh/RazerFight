@@ -794,7 +794,40 @@ mod original_life_bar {
         pub hold:bool,
         pub pending:bool,
     }
+    // Audit 67, 0x34eb120: the pending flag is set only after every
+    // native gate passes. Unknown runtime predicates stay unknown; do
+    // not substitute perk slowdown or normalized actor HP for them.
+    #[derive(Clone,Copy,Debug,Default,PartialEq)]
+    pub struct PendingLifeModeInput {
+        pub controller_58_20:Option<bool>,
+        pub fight_kind:Option<i32>,
+        pub excluded_move:Option<bool>,
+        pub fighter_3397e00:Option<bool>,
+        pub move_kind:Option<i32>,
+        pub target_life:Option<f32>,
+        pub predicted_damage:Option<f32>,
+        pub override_flag_1a:Option<bool>,
+    }
     impl LifeMode {
+        pub fn queue_from_native_hit(&mut self,input:PendingLifeModeInput)->bool{
+            if input.controller_58_20!=Some(true)
+                || !input.fight_kind.is_some_and(|kind|kind!=0)
+                || input.excluded_move!=Some(false)
+                || self.alternate || self.pending
+                || input.fighter_3397e00!=Some(true)
+                || input.move_kind!=Some(4) {return false;}
+            let (Some(life),Some(damage))=(input.target_life,input.predicted_damage) else{return false;};
+            // FCMP; B.LS admits ordered life <= damage. Otherwise
+            // the source checks the explicit override byte.
+            if !(life<=damage) && input.override_flag_1a!=Some(true){return false;}
+            self.pending=true;
+            true
+        }
+        // 0x34eaf60: when alternate mode is active, end of a
+        // kind-4 move requests normal mode, respecting the hold flag.
+        pub fn finish_native_move(&mut self,move_kind:i32){
+            if self.alternate && move_kind==4 {self.request(false,false);}
+        }
         pub fn request(&mut self,enabled:bool,force:bool){
             if self.alternate==enabled {return;}
             self.alternate=enabled || (self.hold && !force);
@@ -1113,6 +1146,51 @@ mod original_life_bar {
             clock.sample(true,0,3600,100.);
             assert_eq!(clock.mode,LifeMode::default());
             assert!(!clock.locked);
+        }
+        #[test]
+        fn native_pending_hit_requires_all_gates_and_preserves_deferred_activation(){
+            let valid=PendingLifeModeInput{controller_58_20:Some(true),fight_kind:Some(2),
+                excluded_move:Some(false),fighter_3397e00:Some(true),move_kind:Some(4),
+                target_life:Some(40.),predicted_damage:Some(40.),override_flag_1a:Some(false)};
+            let rejected=[
+                PendingLifeModeInput{controller_58_20:None,..valid},
+                PendingLifeModeInput{controller_58_20:Some(false),..valid},
+                PendingLifeModeInput{fight_kind:Some(0),..valid},
+                PendingLifeModeInput{excluded_move:Some(true),..valid},
+                PendingLifeModeInput{fighter_3397e00:Some(false),..valid},
+                PendingLifeModeInput{move_kind:Some(3),..valid},
+                PendingLifeModeInput{target_life:None,..valid},
+                PendingLifeModeInput{predicted_damage:Some(39.),..valid},
+                PendingLifeModeInput{predicted_damage:Some(f32::NAN),..valid},
+            ];
+            let mut mode=LifeMode::default();
+            for hit in rejected{assert!(!mode.queue_from_native_hit(hit));assert!(!mode.pending);}
+            assert!(mode.queue_from_native_hit(valid));
+            assert!(mode.pending && !mode.alternate);
+            assert_eq!(mode.divisor(),1);
+            assert!(!mode.queue_from_native_hit(valid));
+            mode.apply_pending();
+            assert!(mode.alternate && !mode.pending);
+            assert_eq!(mode.divisor(),10);
+            assert!(!mode.queue_from_native_hit(valid));
+            mode.finish_native_move(3);
+            assert!(mode.alternate);
+            mode.finish_native_move(4);
+            assert_eq!(mode.divisor(),1);
+        }
+        #[test]
+        fn native_pending_override_and_move_end_respect_hold(){
+            let mut mode=LifeMode::default();
+            let input=PendingLifeModeInput{controller_58_20:Some(true),fight_kind:Some(10),
+                excluded_move:Some(false),fighter_3397e00:Some(true),move_kind:Some(4),
+                target_life:Some(90.),predicted_damage:Some(10.),override_flag_1a:Some(true)};
+            assert!(mode.queue_from_native_hit(input));
+            mode.apply_pending();
+            mode.set_hold(true);
+            mode.finish_native_move(4);
+            assert!(mode.alternate && mode.hold);
+            mode.set_hold(false);
+            assert!(!mode.alternate && !mode.hold);
         }
         #[test]
         fn native_hold_setter_changes_mode_only_on_edge(){
