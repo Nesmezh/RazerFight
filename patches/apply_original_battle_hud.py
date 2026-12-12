@@ -1959,21 +1959,23 @@ pub(crate) mod original_combo {
             } else {
                 self.settled=false;
                 self.inset=move_axis(self.inset,-self.width,STEP);
-                if self.inset<=-self.width {self.order=0;self.count=0;self.y=None;}
+                if self.inset== -self.width {self.order=0;self.count=0;self.y=None;}
             }
         }
     }
     // MoveTo 0x333b5e8: signed step toward destination; clamp on
-    // overshoot. Zero speed is an immediate snap in the vertical pass.
+    // overshoot. A zero step leaves the coordinate unchanged.
     fn move_axis(current:f32,target:f32,speed:f32)->f32{
         if current==target{return current;}
-        if (target-current).abs()<=speed.abs() || speed==0. {return target;}
+        if (target-current).abs()<=speed.abs() {return target;}
         current+if target>current {speed.abs()}else{-speed.abs()}
     }
     // ComboModel 0x333c0f0: new row starts below the last actual row
     // using both RectTransform half-heights and the source 40-unit gap.
-    // 0x333b378: arrived rows are snapped to the running layout cursor;
-    // entering/exiting rows instead contribute their current position.
+    // 0x333b378: arrived rows request the running layout cursor at speed 0.
+    // The native MoveTo leaves the coordinate unchanged at zero speed.
+    // Entering/exiting rows instead contribute their current position.
+    // Do not infer a snap or a positive speed from this call.
     // Work in local coordinates relative to the source anchor (300).
     pub fn reflow(rows:&mut [Motion;6]){
         let mut kinds=TYPES;
@@ -2019,7 +2021,7 @@ pub(crate) mod original_combo {
             assert_eq!(move_axis(-600.,245.,30.),-570.);
             assert_eq!(move_axis(240.,245.,30.),245.);
             assert_eq!(move_axis(245.,-402.,30.),215.);
-            assert_eq!(move_axis(260.,224.,0.),224.);
+            assert_eq!(move_axis(260.,224.,0.),260.);
             let mut rows=[Motion::default();6];
             rows[SHOCK]=Motion{order:1,..Default::default()};
             rows[COMBO]=Motion{order:2,..Default::default()};
@@ -2027,22 +2029,37 @@ pub(crate) mod original_combo {
             assert_eq!((rows[SHOCK].y,rows[COMBO].y),(Some(260.),Some(150.)));
             rows[SHOCK].settled=true;rows[COMBO].settled=true;
             reflow(&mut rows);
-            assert_eq!((rows[SHOCK].y,rows[COMBO].y),(Some(224.),Some(114.)));
+            assert_eq!((rows[SHOCK].y,rows[COMBO].y),(Some(260.),Some(150.)));
             rows[SHOCK].settled=false;
             reflow(&mut rows);
-            assert_eq!(rows[COMBO].y,Some(114.));
+            assert_eq!(rows[COMBO].y,Some(150.));
             rows[SHOCK].order=0;
             reflow(&mut rows);
-            assert_eq!(rows[COMBO].y,Some(226.));
+            assert_eq!(rows[COMBO].y,Some(150.));
             rows[HEAD]=Motion{order:3,..Default::default()};
             reflow(&mut rows);
-            assert_eq!(rows[HEAD].y,Some(118.));
+            assert_eq!(rows[HEAD].y,Some(42.));
             rows[COMBO].order=0;
             reflow(&mut rows);
-            assert_eq!(rows[HEAD].y,Some(118.));
+            assert_eq!(rows[HEAD].y,Some(42.));
             rows[HEAD].settled=true;
             reflow(&mut rows);
-            assert_eq!(rows[HEAD].y,Some(226.));
+            assert_eq!(rows[HEAD].y,Some(42.));
+        }
+        #[test]
+        fn early_cancel_on_outer_side_moves_to_exit_target_before_removal(){
+            let mut b=Board::default();let mut m=Motion::default();
+            b.combo(3,3,90);m.sample(&b,COMBO,0.);
+            b.tick();m.sample(&b,COMBO,402.);
+            assert_eq!(m.inset,-570.);
+            b.slots[COMBO].left=0;
+            for expected in [-540.,-510.,-480.,-450.,-420.] {
+                b.tick();m.sample(&b,COMBO,402.);
+                assert_eq!(m.inset,expected);
+                assert_ne!(m.order,0);
+            }
+            b.tick();m.sample(&b,COMBO,402.);
+            assert_eq!((m.order,m.inset),(0,-402.));
         }
         #[test]
         fn combo_label_uses_prefab_label_alias_not_hotground_override(){
@@ -2627,7 +2644,7 @@ edit("src/lib.rs",register_hud)
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
  "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
- "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count; normalize against same layout height; clear text on completed exit","joint_notice_test":"five kinds, exit compaction and repeated samples; native reflow model 0x333b378/0x333c0f0 with source half-heights and stationary unsettled rows","label_source":{"prefab":"e834d1c7452cdd44ca2058ee3605e4f1","object":14,"rgb":[254,253,131],"font_size":90,"hotground_override_excluded":True},"native_timer":"0x333bbcbc..0x333bcfc: live Motion owns display duration, decrements after reaching horizontal target; combat combo timer separate; native distance tolerance and render cadence pending; live axis clamp and vertical snap/reflow connected","runtime_verified":False},
+ "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count; normalize against same layout height; clear text on completed exit","joint_notice_test":"five kinds, exit compaction and repeated samples; native layout model 0x333b378/0x333c0f0 with source half-heights; literal zero-speed MoveTo leaves positions unchanged","label_source":{"prefab":"e834d1c7452cdd44ca2058ee3605e4f1","object":14,"rgb":[254,253,131],"font_size":90,"hotground_override_excluded":True},"native_timer":"0x333bbcbc..0x333bcfc: live Motion owns display duration, decrements after reaching horizontal target; combat combo timer separate; native distance tolerance and render cadence pending; live axis clamp, exact exit target and zero-speed vertical pass; visual reflow not confirmed","runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
  "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":True,"hd_sprite_size":[66,48],"sd_sprite_size":[33,24],"slot_limit_port":5,"layout_spacing":0,"device_verified":False,"pvp_mode_mapping_verified":False},
  "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"font_size":200,"label_rgba":[255,217,160,255],"shadow_rgba":[0,0,0,0.5],"shadow_offset_unity":[2,-3],"special_mode_text_verified":False,"android_verified":False},
