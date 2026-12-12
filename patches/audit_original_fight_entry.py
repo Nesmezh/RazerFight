@@ -989,7 +989,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             emit("PERK_ITEM_METHOD",{k:row[k] for k in ("address","metadata","size","truncated","calls")})
             for offset in range(0,len(row["instructions"]),48):
                 emit("PERK_ITEM_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
-        ctor_targets={0x3458900,0x345902c,0x3532620,0x353262c}
+        ctor_targets={0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
         caller_hits=collections.defaultdict(list)
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
@@ -1005,12 +1005,16 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         for address,refs in sorted(caller_hits.items()):
             row=decode(address)
             if not row:continue
-            stores=[ins for ins in row["instructions"] if re.search(r"\b(?:str|stur|stp)\s.*#0x40\]",ins)]
+            # Exclude ARM64 stack saves and include address materialization
+            # used by IL2CPP reference writes (add x0, xN, #0x40; str...).
+            stores=[ins for ins in row["instructions"]
+                    if re.search(r"\b(?:str|stur|stp)\s.*\[(?:x[0-9]+), #0x40\]!?",ins)
+                    or re.search(r"\badd\s+x[0-9]+, x[0-9]+, #0x40\b",ins)]
             entry={"method":row,"refs":refs,"offset_40_store_candidates":stores}
             writers.append(entry)
             emit("PERK_STACK_WRITER_CANDIDATE",{"address":row["address"],"metadata":row["metadata"],
                 "refs":refs,"stores":stores,"truncated":row["truncated"]})
-            if stores:
+            if stores or any(ref["target"] in {"0x336c41c","0x336b6c8","0x336bb48","0x336c6dc","0x336cae4"} for ref in refs):
                 for offset in range(0,len(row["instructions"]),48):
                     emit("PERK_STACK_WRITER_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
         save(out,"perk_stack_layout_source.json",{"item_methods":item_methods,"descriptor_caller_candidates":writers,
