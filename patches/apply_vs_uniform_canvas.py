@@ -1712,6 +1712,15 @@ mod tests {
 }
 '''
 vs_source=vs_source.replace("// SOURCE_VS_CONSTANTS",constants,1)
+# CI builds an unpacked release in a separate working directory. Stage
+# the tracked fixture beside generated src/prefight.rs for include_str!.
+fixture_source=Path(__file__).resolve().parent.parent/"tests/fixtures/vs_source_geometry.json"
+fixture_bytes=fixture_source.read_bytes()
+fixture=json.loads(fixture_bytes)
+assert fixture["schema"]==1 and len(fixture["frames"])==96
+fixture_target=root/"tests/fixtures/vs_source_geometry.json"
+fixture_target.parent.mkdir(parents=True,exist_ok=True)
+fixture_target.write_bytes(fixture_bytes)
 p = root / "src/prefight.rs"
 p.write_text(vs_source, encoding="utf-8")
 
