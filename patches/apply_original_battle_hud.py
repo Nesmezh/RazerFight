@@ -1064,11 +1064,18 @@ pub(crate) mod original_perks {
         assert_eq!((PULSE_EXTRA,EXPIRATION_OPACITY,FONT_SCALE),(0.75,0.5,50.));
         assert_eq!((PITCH,ROW_PITCH),(107.5,107.5));
     }
+    // ActivePerkItem.CompareTo 0x2fe2a78/0x2fe2a98:
+    // load the descriptor's current and total frame fields as signed i32.
+    // ARM64 SUB w uses wrapping 32-bit arithmetic.
+    #[cfg(test)]
+    fn native_remaining(current:i32,total:i32)->i32 {
+        total.wrapping_sub(current)
+    }
     #[cfg(test)]
     mod native_container {
         #[derive(Debug)]
         pub struct Member {
-            pub id:usize,pub remaining:i32,pub pulse:super::Pulse,
+            pub id:usize,pub current:i32,pub total:i32,pub pulse:super::Pulse,
         }
         #[derive(Debug,Default)]
         pub struct Container {
@@ -1094,12 +1101,24 @@ pub(crate) mod original_perks {
                 // (0x2fe2a08) compares total minus current frames. Sort
                 // on insertion, then 0x30159c0 increments the last member.
                 // Equal-key ordering in the original List.Sort is unverified.
-                c.items.push(Member{id,remaining,pulse:super::Pulse::default()});
-                c.items.sort_by_key(|item|item.remaining);
+                c.items.push(Member{id,current:0,total:remaining,pulse:super::Pulse::default()});
+                c.items.sort_by_key(|item|super::native_remaining(item.current,item.total));
                 if let Some(last)=c.items.last_mut(){
                     last.pulse.pending=last.pulse.pending.saturating_add(1);
                 }
                 c.rect_width=width;
+            }
+            // Descriptors remain mutable throughout the effect lifetime.
+            // CompareTo rereads those fields on insertion; do not cache the
+            // remaining duration or reorder the list merely on a timer update.
+            pub fn update_timer(&mut self,id:usize,current:i32,total:i32)->bool {
+                for c in &mut self.containers {
+                    if let Some(item)=c.items.iter_mut().find(|i|i.id==id) {
+                        item.current=current;item.total=total;
+                        return true;
+                    }
+                }
+                false
             }
             // 0x3533220: render containers, remove deleted items/empty
             // containers, then recompute FinishPosX for the next render.
@@ -1139,6 +1158,23 @@ pub(crate) mod original_perks {
             m.add("shared",5,240,190.,0.5);
             assert_eq!(m.containers[0].items.last().unwrap().id,5);
             assert_eq!(m.containers[0].items.last().unwrap().pulse.pending,1);
+        }
+        #[test]
+        fn insertion_reads_mutable_descriptor_timers_and_does_not_sort_on_refresh(){
+            let mut m=Model::default();
+            m.add("shared",1,100,190.,0.5);
+            m.add("shared",2,300,190.,0.5);
+            assert!(m.update_timer(2,290,300));
+            assert!(m.update_timer(1,10,100));
+            assert!(!m.update_timer(99,0,100));
+            assert_eq!(m.containers[0].items.iter().map(|i|i.id).collect::<Vec<_>>(),[1,2]);
+            m.add("shared",3,50,190.,0.5);
+            let c=&m.containers[0];
+            assert_eq!(c.items.iter().map(|i|i.id).collect::<Vec<_>>(),[2,3,1]);
+            assert_eq!(c.items.iter().map(|i|i.pulse.pending).collect::<Vec<_>>(),[1,0,2]);
+            assert_eq!(super::native_remaining(120,100),-20);
+            assert_eq!(super::native_remaining(-1,0),1);
+            assert_eq!(super::native_remaining(i32::MIN,i32::MAX),-1);
         }
         #[test]
         fn empty_keys_allocate_separate_containers_and_nonempty_keys_share(){
@@ -2341,7 +2377,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 remaining frames on insert; increment last pulse at 0x30159c0; tested model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
