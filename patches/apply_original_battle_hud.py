@@ -538,23 +538,20 @@ pub fn control_art(''')
  // previous completed layout, so associate its width with the text it drew.
  let mut displayed=[None;2];
  for (label,text) in &combo_labels {displayed[label.0]=text.0.parse::<u32>().ok();}
- for (mut row,node) in &mut notices{
-  let kind=row.1;
-  let side=row.0;
-  let board=&f.actors[side].damage_state.notices;
-  // Both dimensions come from the same completed layout. Dividing by
-  // the current window's canvas scale would mix two different frames
-  // during a resize or DPI change.
-  let width=if kind==original_combo::COMBO {
-   let measured=original_combo::source_layout_width(node.size().x,node.size().y);
-   original_combo::matching_width(board.slots[kind],row.2.count,displayed[side],measured)
-  }else{0.};
-  row.2.sample(board,kind,width);
- }
- // Native Render moves/removes items before its vertical layout pass.
  let mut motions=[[original_combo::Motion::default();6];2];
- for (row,_) in &mut notices {motions[row.0][row.1]=row.2;}
- for side in 0..2 {original_combo::reflow(&mut motions[side]);}
+ let mut widths=[0.;2];
+ for (row,node) in &mut notices{
+  let side=row.0;
+  motions[side][row.1]=row.2;
+  if row.1==original_combo::COMBO {
+   // Keep width and height from the same completed layout across DPI changes.
+   widths[side]=original_combo::source_layout_width(node.size().x,node.size().y);
+  }
+ }
+ for side in 0..2 {
+  original_combo::sample_rows(&mut motions[side],&f.actors[side].damage_state.notices,
+                              displayed[side],widths[side]);
+ }
  for (mut row,_) in &mut notices {let side=row.0;let kind=row.1;row.2=motions[side][kind];}
  let active=s.active()&&f.ready&&f.vs_left==0;
  for mut root in &mut roots{
@@ -2002,6 +1999,30 @@ pub(crate) mod original_combo {
         if (target-current).abs()<=speed.abs() {return target;}
         current+if target>current {speed.abs()}else{-speed.abs()}
     }
+    // Each simulation step moves all notices, then lays out the surviving
+    // rows. A row inserted on step one retains its position even if the
+    // preceding notice disappears on step two.
+    pub fn sample_rows(rows:&mut [Motion;6],board:&Board,displayed:Option<u32>,measured:f32){
+        let mut replayed=false;
+        for kind in TYPES {
+            let item=&mut rows[kind];
+            if board.clock.checked_sub(item.clock)==Some(2) {
+                let prior=board.previous[kind];
+                let width=if kind==COMBO {matching_width(prior,item.count,displayed,measured)}else{0.};
+                item.apply_signal(prior,board.clock-1,kind,width);
+                replayed=true;
+            }
+        }
+        if replayed {reflow(rows);}
+        for kind in TYPES {
+            let item=&mut rows[kind];
+            let width=if kind==COMBO {
+                matching_width(board.slots[kind],item.count,displayed,measured)
+            }else{0.};
+            item.sample(board,kind,width);
+        }
+        reflow(rows);
+    }
     // ComboModel 0x333c0f0: new row starts below the last actual row
     // using both RectTransform half-heights and the source 40-unit gap.
     // 0x333b378: arrived rows request the running layout cursor at speed 0.
@@ -2266,6 +2287,40 @@ pub(crate) mod original_combo {
                 // A new round must not retain an old counter or order.
                 for kind in TYPES {motion[kind].sample(&Board::default(),kind,0.);}
                 assert!(motion.iter().all(|m|m.order==0 && m.count==0));
+            }
+        }
+        #[test]
+        fn paired_layout_keeps_first_step_positions_when_leading_notice_exits(){
+            for insert in [1,2] {
+                let mut board=Board::default();
+                board.combo(3,3,90);
+                let mut single=[Motion::default();6];
+                sample_rows(&mut single,&board,Some(3),402.);
+                for _ in 0..138 {
+                    board.tick();
+                    sample_rows(&mut single,&board,Some(3),402.);
+                }
+                assert_eq!(single[COMBO].inset,-355.);
+                let mut paired=single;
+                for step in 1..=2 {
+                    board.tick();
+                    if step==insert {
+                        board.shock(60);
+                        board.show(CRITICAL,60,0);
+                        board.show(HEAD,60,0);
+                    }
+                    sample_rows(&mut single,&board,Some(3),402.);
+                }
+                sample_rows(&mut paired,&board,Some(3),402.);
+                assert_eq!(paired[COMBO].order,0);
+                let top=if insert==1 {150.}else{260.};
+                assert_eq!(paired[SHOCK].y,Some(top));
+                assert_eq!(paired[CRITICAL].y,Some(top-110.));
+                assert_eq!(paired[HEAD].y,Some(top-218.));
+                let state=|m:Motion|(m.order,m.y,m.inset,m.remaining,m.count);
+                assert_eq!(single.map(state),paired.map(state));
+                sample_rows(&mut paired,&board,Some(3),402.);
+                assert_eq!(single.map(state),paired.map(state));
             }
         }
         #[test]
