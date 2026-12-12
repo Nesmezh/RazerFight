@@ -905,6 +905,21 @@ mod original_life_bar {
             self.layers(HealthLevels::from_source(1,100,100.)).map(|(_,f)|f)
         }
     }
+    // Audit 66: ViewerFight::SetLockLifeUpdate (0x315bb40) selects
+    // the +0x58 screen on true and +0x60 on false. ScreenModel
+    // (0x336c914) writes PlayerLifeBar+0xa8 if the bar exists.
+    pub fn set_viewer_life_lock(bars:&mut [Option<&mut LiveClock>;2],first:bool,locked:bool){
+        if let Some(bar)=bars[usize::from(!first)].as_deref_mut(){bar.locked=locked;}
+    }
+    // CPPLNBDPBGM 0x34f2660 dispatches true then false after its
+    // native fight-kind and viewer checks. Pass the confirmed guard
+    // explicitly; do not infer it from normalized HP or round outcome.
+    pub fn set_pair_life_lock(bars:&mut [Option<&mut LiveClock>;2],guard:bool,locked:bool){
+        if !guard{return;}
+        set_viewer_life_lock(bars,true,locked);
+        set_viewer_life_lock(bars,false,locked);
+    }
+
     // Outer clip shrinks but the nested image's screen width stays constant.
     // Avoid division by zero for a hidden empty layer.
     pub fn clip_widths(f:f32)->(f32,f32) {
@@ -1114,6 +1129,45 @@ mod original_life_bar {
             assert!(!mode.hold && !mode.alternate && mode.pending);
             mode.apply_pending();
             assert!(mode.alternate && !mode.pending);
+        }
+        #[test]
+        fn native_viewer_lock_routes_to_selected_side_and_skips_missing_bar(){
+            let mut first=LiveClock::new();
+            let mut second=LiveClock::new();
+            set_viewer_life_lock(&mut [Some(&mut first),Some(&mut second)],true,true);
+            assert!(first.locked && !second.locked);
+            set_viewer_life_lock(&mut [Some(&mut first),Some(&mut second)],false,true);
+            assert!(first.locked && second.locked);
+            set_viewer_life_lock(&mut [Some(&mut first),None],false,false);
+            assert!(first.locked);
+            set_viewer_life_lock(&mut [Some(&mut first),None],true,false);
+            assert!(!first.locked && second.locked);
+        }
+        #[test]
+        fn native_pair_lock_obeys_guard_and_preserves_channel_animation(){
+            let mut first=LiveClock::new();
+            let mut second=LiveClock::new();
+            first.sample(true,0,3600,100.);
+            second.sample(true,0,3600,100.);
+            first.sample(true,1,3599,70.);
+            second.sample(true,1,3599,80.);
+            set_pair_life_lock(&mut [Some(&mut first),Some(&mut second)],false,true);
+            assert!(!first.locked && !second.locked);
+            set_pair_life_lock(&mut [Some(&mut first),Some(&mut second)],true,true);
+            assert!(first.locked && second.locked);
+            first.sample(true,10,3590,20.);
+            second.sample(true,10,3590,30.);
+            assert_eq!(first.bar.value.displayed,70.);
+            assert_eq!(second.bar.value.displayed,80.);
+            assert_eq!(first.bar.delay,50.);
+            assert_eq!(second.bar.delay,50.);
+            set_pair_life_lock(&mut [Some(&mut first),Some(&mut second)],false,false);
+            assert!(first.locked && second.locked);
+            set_pair_life_lock(&mut [Some(&mut first),Some(&mut second)],true,false);
+            first.sample(true,11,3589,20.);
+            second.sample(true,11,3589,30.);
+            assert_eq!(first.bar.value.target,20.);
+            assert_eq!(second.bar.value.target,30.);
         }
         #[test]
         fn live_clock_catches_up_without_backdating_new_damage() {

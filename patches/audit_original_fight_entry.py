@@ -1379,6 +1379,8 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         notice_targets.update(a for a in starts if any(c=="ViewerFight" and re.search("Shock|Critical|FirstStrike|HeadStrike",sig) for c,sig in methods[a]))
         notice_refs=[]
         clock_refs=[]
+        life_targets={0x34f2660,0x315bb40,0x336c914,0x34f0d0c,0x34e7408,0x34eb120}
+        life_refs=[]
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
                 if word>>26 not in (0b000101,0b100101):continue
@@ -1389,6 +1391,9 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 if target in notice_targets:
                     idx=bisect.bisect_right(starts,pc)-1
                     if idx>=0:notice_refs.append((starts[idx],pc,target))
+                if target in life_targets:
+                    idx=bisect.bisect_right(starts,pc)-1
+                    if idx>=0:life_refs.append((starts[idx],pc,target))
                 if target not in clock_targets:continue
                 idx=bisect.bisect_right(starts,pc)-1
                 caller=starts[idx] if idx>=0 else None
@@ -1465,7 +1470,9 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                     emit("LIFE_MODE_WRITE",{"address":hex(addr),"site":line,"context":lines[max(0,i-5):i+2]})
         # Resolve the battle object at +0x30, then its +0x18 discriminator.
         def life_field(owner,offset):
-            matches=re.finditer(r"(?m)^[^\n]*\b(?:class|struct)\s+"+re.escape(owner)+r"\b[^\n]*\n\{",dump)
+            # A word boundary also matches CPPLNBDPBGM.<iterator>.
+            # Only accept a complete type identifier, never a nested prefix.
+            matches=re.finditer(r"(?m)^[^\n]*\b(?:class|struct)\s+"+re.escape(owner)+r"(?=[ \t:]|\n)[^\n]*\n\{",dump)
             for m in matches:
                 body=dump[m.start():dump.find("\n}",m.end())].split("// Methods",1)[0]
                 line=next((x for x in body.splitlines() if re.search(r"//\s*"+hex(offset)+r"\b",x,re.I)),None)
@@ -1477,11 +1484,27 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         owner=life_field("CPPLNBDPBGM",0x30)
         discriminator=life_field(owner,0x18) if owner else None
         if discriminator:
-            matches=re.finditer(r"(?m)^[^\n]*\benum\s+"+re.escape(discriminator)+r"\b[^\n]*\n\{",dump)
+            matches=re.finditer(r"(?m)^[^\n]*\benum\s+"+re.escape(discriminator)+r"(?=[ \t:]|\n)[^\n]*\n\{",dump)
             for m in matches:
                 emit("LIFE_KIND_ENUM",dump[m.start():dump.find("\n}",m.end())][:3000])
         life_field("CPPLNBDPBGM",0x70)
         for offset in (0x21c,0x22c):life_field("EFPINIIBPLJ",offset)
+        # Keep the complete guard and each call-site argument window.
+        life_routes=[]
+        for addr in sorted(life_targets|{a for a,_,_ in life_refs}):
+            if addr not in methods:continue
+            row=decode(addr)
+            if not row:continue
+            refs=[{"pc":hex(pc),"target":hex(target),
+                "window":[line for line in row["instructions"] if pc-48<=int(line.split()[0],16)<=pc+12]}
+                for a,pc,target in life_refs if a==addr]
+            life_routes.append({"method":row,"refs":refs})
+            emit("LIFE_ROUTE",{"address":hex(addr),"metadata":row["metadata"],"refs":refs})
+            if addr in life_targets:
+                for offset in range(0,len(row["instructions"]),48):
+                    emit("LIFE_ROUTE_CODE",{"address":hex(addr),"offset":offset,
+                        "instructions":row["instructions"][offset:offset+48]})
+        save(out,"health_life_routes.json",{"routes":life_routes,"runtime_verified":False})
         # Exact actor HP storage used by PlayerLifeBar. Retain the class
         # metadata, not a guessed mapping to Rust normalized HP.
         for match in re.finditer(r"(?m)^[^\n]*\bclass\s+EFPINIIBPLJ\b[^\n]*\n\{",dump):
