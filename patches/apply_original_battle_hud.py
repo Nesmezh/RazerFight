@@ -1044,6 +1044,8 @@ pub(crate) mod original_perks {
     const PULSE_IN:u8=15;
     const PULSE_OUT:u8=30;
     const PULSE_EXTRA:f32=1.75-1.;
+    const PULSE_ACCEL_IN:f32=1.;
+    const PULSE_ACCEL_OUT:f32=0.;
     pub const EXPIRATION_OPACITY:f32=0.5;
     pub const FONT_SCALE:f32=50.;
     // 0x30154a0: move the container in local X before rendering its items.
@@ -1191,8 +1193,15 @@ pub(crate) mod original_perks {
                 self.rising=!self.rising;
             }
             let t=self.tick as f32;
-            self.extra=if self.rising {PULSE_EXTRA*(t/PULSE_IN as f32).powi(2)}else{PULSE_EXTRA*(1.-t/PULSE_OUT as f32)};
-            if !self.rising && self.tick==PULSE_OUT {self.pending-=1;}
+            // 0x2fe2858..0x2fe28c8: preserve operation order in native f32,
+            // including the linear/quadratic interpolation coefficients.
+            let (duration,accel)=if self.rising {(PULSE_IN as f32,PULSE_ACCEL_IN)}
+                else {(PULSE_OUT as f32,PULSE_ACCEL_OUT)};
+            let weighted=(accel*(t*t))/duration+(1.-accel)*t;
+            let delta=(PULSE_EXTRA/duration)*weighted;
+            let scale=if self.rising {1.+delta}else{1.+PULSE_EXTRA-delta};
+            self.extra=scale-1.;
+            if !self.rising && scale<=1. {self.pending-=1;}
             self.tick+=1;
         }
     }
@@ -1387,6 +1396,24 @@ pub(crate) mod original_perks {
     #[cfg(test)]
     mod tests {
         use super::*;
+        #[test]
+        fn native_pulse_operation_order_matches_f32_at_every_phase_tick(){
+            let mut p=Pulse::default();
+            for tick in 0..=77u32 {
+                p.advance(if tick==0 {2}else{0});
+                let (rising,t)=if tick<=30 {(false,tick as f32)}
+                    else if tick<=46 {(true,(tick-31) as f32)}
+                    else {(false,(tick-47) as f32)};
+                let expected=if rising {
+                    let quadratic=(t*t)/15f32;
+                    (0.75f32/15f32)*quadratic+1f32
+                } else {
+                    1.75f32-(0.75f32/30f32)*t
+                };
+                assert_eq!((1.+p.extra).to_bits(),expected.to_bits(),"tick {tick}");
+            }
+            assert_eq!(p.pending,0);
+        }
         #[test]
         fn first_pulse_falls_then_queued_pulse_rises_quadratically(){
             for repeats in [1,2,4] {
@@ -2314,7 +2341,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 remaining frames on insert; increment last pulse at 0x30159c0; tested model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 remaining frames on insert; increment last pulse at 0x30159c0; tested model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
