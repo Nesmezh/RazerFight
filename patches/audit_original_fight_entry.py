@@ -1405,6 +1405,45 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # Record the exact target bytes for independent symbol resolution.
         level_helper=region(0x3e1f120,16)
         emit("HEALTH_BAR_LEVEL_HELPER",{"address":"0x3e1f120","raw_hex":level_helper.hex() if level_helper else None})
+        # Resolve the level helper through the AArch64 PLT and DT_JMPREL.
+        def level_symbol():
+            if not level_helper or len(level_helper)!=16:return None
+            page,load,_,_=struct.unpack("<4I",level_helper)
+            if page&0x9f00001f!=0x90000010 or load&0xffc003ff!=0xf9400211:return None
+            imm=((page>>29)&3)|(((page>>5)&0x7ffff)<<2)
+            if imm&0x100000:imm-=0x200000
+            got=(0x3e1f120&~4095)+imm*4096+((load>>10)&4095)*8
+            tags={}
+            for i in range(ct):
+                kind,_,off,_,_,size,_,_=struct.unpack_from("<IIQQQQQQ",elf,ph+i*es)
+                if kind!=2:continue
+                for pos in range(off,off+size,16):
+                    tag,value=struct.unpack_from("<QQ",elf,pos)
+                    if not tag:break
+                    tags[tag]=value
+            if not all(t in tags for t in (2,5,6,23)):return None
+            rel=region(tags[23],tags[2],False)
+            if not rel or len(rel)%24:return None
+            for slot,info,_ in struct.iter_unpack("<QQq",rel):
+                if slot!=got:continue
+                symbol=region(tags[6]+(info>>32)*tags.get(11,24),4,False)
+                if symbol:
+                    name=region(tags[5]+int.from_bytes(symbol,"little"),64,False)
+                    if name:return name.split(b"\0",1)[0].decode("ascii","replace")
+        emit("LIFE_LEVEL_SYMBOL",{"name":level_symbol()})
+        emit("LIFE_LOCK_FIELDS",[x.strip() for x in dump.splitlines() if "locklife" in x.lower()][:30])
+        for method in health_methods:
+            if int(method["address"],16) in (0x300496c,0x30052a0,0x3005350,0x3004b54,0x30055e4,0x300551c):
+                emit("LIFE_METHOD_CODE",{"address":method["address"],"instructions":method["instructions"],
+                    "calls":[c for c in method["calls"] if c["metadata"]]})
+        for addr in starts:
+            if not any(c=="CPPLNBDPBGM" for c,_ in methods[addr]):continue
+            method=decode(addr)
+            if not method:continue
+            lines=method["instructions"]
+            for i,line in enumerate(lines):
+                if re.search(r"\b(?:strb|strh|str|stur|sturb|sturh) .*?\[x\d+, #0x14[189]\]",line):
+                    emit("LIFE_MODE_WRITE",{"address":hex(addr),"site":line,"context":lines[max(0,i-5):i+2]})
         # Exact actor HP storage used by PlayerLifeBar. Retain the class
         # metadata, not a guessed mapping to Rust normalized HP.
         for match in re.finditer(r"(?m)^[^\n]*\bclass\s+EFPINIIBPLJ\b[^\n]*\n\{",dump):
