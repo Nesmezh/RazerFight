@@ -190,7 +190,7 @@ def battle(s):
  s=rep(s,"#[derive(Component)]pub struct Health",'''#[derive(Deserialize)]struct BattleSource{avatars:BTreeMap<String,String>,player_name:String,player_avatar:String,portrait_rects:[[f32;4];2],timer_rect:[f32;4]}
 fn source()->&'static BattleSource{static D:OnceLock<BattleSource>=OnceLock::new();D.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_battle_hud.json")).expect("original battle HUD source"))}
 #[derive(Component)]pub struct HudRect([f32;4]);
-#[derive(Component)]pub struct Portrait(usize);
+#[derive(Component)]pub struct Portrait(usize,Option<String>);
 #[derive(Component)]pub struct PlayerName;
 #[derive(Component)]pub(crate) struct RoundTimerShadowOffset;
 pub fn timer_metrics(w:Query<&Window,With<PrimaryWindow>>,mut text:Query<&mut TextFont,With<Timer>>,mut shadow:Query<&mut Node,With<RoundTimerShadowOffset>>){
@@ -432,7 +432,7 @@ pub fn combat_status(windows:Query<&Window,With<PrimaryWindow>>,
 '''
  s=rep(s,'label(&mut commands,"SHADOW","name_left",20.);','''let mut player_node=layout::node("name_left");player_node.justify_content=JustifyContent::Center;player_node.align_items=AlignItems::Center;
  commands.spawn((FightUi,HudRect(layout::rect("name_left")),player_node)).with_child((PlayerName,Text::new(""),TextFont{font_size:20.,..default()},crate::fonts::SourceFont::new("b11ce08164ff9cc48bb528b55f14a4fa:90",None),TextColor(Color::WHITE)));
- for (i,r) in source().portrait_rects.iter().copied().enumerate(){let mut n=cl::node(r);n.display=Display::None;commands.spawn((FightUi,HudRect(r),Portrait(i),n,ImageNode::default(),GlobalZIndex(2),bevy::ui::FocusPolicy::Pass));}''')
+ for (i,r) in source().portrait_rects.iter().copied().enumerate(){let mut n=cl::node(r);n.display=Display::None;commands.spawn((FightUi,HudRect(r),Portrait(i,None),n,ImageNode::default(),GlobalZIndex(2),bevy::ui::FocusPolicy::Pass));}''')
  s=rep(s,'commands.spawn((FightUi,name_node))','commands.spawn((FightUi,HudRect(layout::rect("name_right")),name_node))')
  s=rep(s,'commands.spawn((FightUi,timer_node))','{let r=source().timer_rect;let mut timer_node=timer_node;cl::apply(&mut timer_node,r);timer_node.justify_content=JustifyContent::Center;timer_node.align_items=AlignItems::Center;commands.spawn((FightUi,HudRect(r),timer_node))}')
  s=rep(s,'.with_child((Timer,Text::new("60"),TextFont{font_size:34.,..default()},crate::fonts::SourceFont::new("b11ce08164ff9cc48bb528b55f14a4fa:75",None),TextColor(Color::WHITE)))', '''.with_children(|p|{
@@ -443,18 +443,41 @@ pub fn combat_status(windows:Query<&Window,With<PrimaryWindow>>,
  s=line_remove(s,' commands.spawn((FightUi,Node{position_type:PositionType::Absolute,left:Val::Percent(35.)')
  s=line_remove(s,' for id in [ControlId::Roll,ControlId::Grab]')
  s=rep(s,'**text=if f.ended{f.message.clone()}else if f.ready{f.message.clone()}else{String::new()};','text.0.clear();')
+ # Use the same warrior snapshot as VS, including round changes within a stage.
+ old_note=next(line for line in s.splitlines() if line.startswith("pub fn arena_note("))
+ assert old_note.endswith("}") and "With<Opponent>" in old_note
+ s=rep(s,old_note,'''pub fn arena_note(f:Res<crate::core::Fight>,c:Res<crate::content::Content>,
+ mut last:Local<Option<String>>,mut q:Query<&mut Text,With<Opponent>>){
+ let key=original_identity_keys::name(f.cinematic.opponent_identity.as_ref().and_then(|w|w.first_name.as_deref()),"RIVAL");
+ let changed=original_identity_keys::replace_key(&mut *last,Some(key)) || c.is_changed();
+ for mut t in &mut q {
+  if changed || t.is_added() {let name=c.tr(key);if t.0!=name {t.0=name;}}
+ }
+}''')
  # The original source includes actual player/boss avatars; do not choose a generic portrait when absent.
- s=rep(s,'pub fn control_art(','''pub fn original_identity(s:Res<crate::campaign::Session>,c:Res<crate::content::Content>,f:Res<crate::core::Fight>,server:Res<AssetServer>,mut names:Query<&mut Text,With<PlayerName>>,mut portraits:Query<(&Portrait,&mut ImageNode,&mut Node)>,mut health:Query<(&Health,&mut ImageNode),Without<Portrait>>){
- if !s.is_changed()&&!c.is_changed(){return;}
+ s=rep(s,'pub fn control_art(','''pub fn original_identity(s:Res<crate::campaign::Session>,c:Res<crate::content::Content>,f:Res<crate::core::Fight>,server:Res<AssetServer>,mut names:Query<&mut Text,With<PlayerName>>,mut portraits:Query<(&mut Portrait,&mut ImageNode,&mut Node)>,mut health:Query<(&Health,&mut ImageNode),Without<Portrait>>){
  let data=source();
- for mut t in &mut names{**t=c.tr(&data.player_name);}
+ let profile=&c.profile.attrs;
+ for mut t in &mut names{
+  if c.is_changed() || t.is_added(){
+   let key=original_identity_keys::name(profile.get("FirstName").map(String::as_str),&data.player_name);
+   let name=c.tr(key);if t.0!=name {t.0=name;}
+  }
+ }
  let stage=s.stage.and_then(|i|c.fights.get(i));
  let opponent=f.cinematic.opponent_identity.as_ref().and_then(|w|w.avatar.as_deref());
- for (p,mut img,mut n) in &mut portraits{
-  let key=if p.0==0{Some(data.player_avatar.as_str())}else{opponent};
-  let file=key.and_then(|k|data.avatars.get(k).map(String::as_str).or_else(||crate::prefight::portrait(k)));
-  n.display=if let Some(file)=file{img.image=server.load(file.to_owned());Display::Flex}else{Display::None};
+ let player=original_identity_keys::name(profile.get("Avatar").map(String::as_str),&data.player_avatar);
+ let mut rebuilt=false;
+ for (mut p,mut img,mut n) in &mut portraits{
+  rebuilt|=p.is_added();
+  let key=if p.0==0 {Some(player)}else{opponent.filter(|v|!v.trim().is_empty())};
+  let file=key.and_then(|k|crate::prefight::portrait(k).or_else(||data.avatars.get(k).map(String::as_str)));
+  if p.1.as_deref()==file {continue;}
+  original_identity_keys::replace_key(&mut p.1,file);
+  if let Some(path)=file {img.image=server.load(path.to_owned());n.display=Display::Flex;}
+  else {img.image=default();n.display=Display::None;}
  }
+ if !s.is_changed() && !c.is_changed() && !rebuilt {return;}
  for (h,mut img) in &mut health{let blue=h.0==1&&stage.is_some_and(|f|f.kind=="BOSSES_REPLAYABLE");let file=if blue{"original_ui/FightUI.HealthBarBlue_Full.png"}else{"original_ui/FightUI.HealthBar_Full.png"};img.image=server.load(file);}
 }
 pub fn control_art(''')
@@ -581,6 +604,35 @@ edit("src/ui.rs",battle)
 # Live UI material reproduces source projected skew and UV clipping.
 # Original Render cadence and on-device raster still require validation.
 life_bar_kernel=r'''
+mod original_identity_keys {
+    pub fn name<'a>(key:Option<&'a str>,fallback:&'a str)->&'a str{
+        key.filter(|s|!s.trim().is_empty()).unwrap_or(fallback)
+    }
+    pub fn replace_key(last:&mut Option<String>,key:Option<&str>)->bool {
+        if last.as_deref()==key {return false;}
+        *last=key.map(str::to_owned);
+        true
+    }
+    #[test]
+    fn same_stage_switch_and_round_reset_drop_stale_portraits(){
+        let mut path=None;
+        assert!(replace_key(&mut path,Some("a.png")));
+        assert!(!replace_key(&mut path,Some("a.png")));
+        assert!(replace_key(&mut path,Some("b.png")));
+        assert!(replace_key(&mut path,None));
+        assert!(path.is_none());
+        assert!(!replace_key(&mut path,None));
+        assert!(replace_key(&mut path,Some("a.png")));
+    }
+    #[test]
+    fn missing_names_do_not_leak_the_previous_round(){
+        let mut last=None;
+        for (input,expected) in [(Some("A"),"A"),(Some("B"),"B"),(None,"RIVAL"),(Some("  "),"RIVAL")] {
+            replace_key(&mut last,Some(name(input,"RIVAL")));
+            assert_eq!(last.as_deref(),Some(expected));
+        }
+    }
+}
 #[allow(dead_code)]
 mod original_life_bar {
     pub const SOURCE_SIZE: [f32;2] = [564.,43.];
