@@ -280,12 +280,13 @@ def vs_scene_evidence(z,out,index_path=None):
     # from each source bundle rather than treating the prefab width as fixed.
     round_aliases={"FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done",
                    "FightUI.Round_Undone_Right","FightUI.Round_Done_Right","FightUI.RoundBlue_Done_Right"}
+    style_aliases={"FightUI."+x for x in ("Hard","Brutal","Aggressive","Crazy","Fantastic","Combo")}
     round_sprites=[]
     for f in files:
         for i,o in f["objects"].items():
             if o.type.name!="Sprite":continue
             name=objname(o)
-            if name not in round_aliases:continue
+            if name not in round_aliases|style_aliases:continue
             try:
                 q=tree(o)
                 round_sprites.append({"path":f["path"],"cab":str(f["cab"]),"id":i,"name":name,
@@ -293,6 +294,8 @@ def vs_scene_evidence(z,out,index_path=None):
                     "pivot":q.get("m_Pivot"),"border":q.get("m_Border"),"offset":q.get("m_Offset")})
             except Exception as exc:
                 errors.append({"path":f["path"],"id":i,"type":"RoundSprite","error":str(exc)})
+    save(out,"style_sprite_metrics.json",[r for r in round_sprites if r["name"] in style_aliases])
+    round_sprites=[r for r in round_sprites if r["name"] in round_aliases]
     save(out,"round_marker_source.json",{"sprites":round_sprites,"components":[r for r in hud_rows if r["name"] in {"RoundsPanel_left","RoundsPanel_right"}],"runtime_verified":False})
     emit("ROUND_MARKER_SPRITES",round_sprites)
     # Follow the actual PlayerLifeBar owner hierarchy, not fuzzy names.
@@ -896,6 +899,34 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # StyleBarStrip is instantiated dynamically and absent from prefab
         # MonoBehaviour discovery. Include exact methods, serialized fields,
         # and call sites from the original viewer and style-panel controllers.
+        # Rank factor getter, style row parser and dynamically created combo item.
+        targets={"POLPNOCDGOH","JJKPCAPGLBN","ComboItem","NHKIKEOOILC"}
+        detail=[decode(a) for a in starts if any(c in targets for c,_ in methods[a])]
+        fields={}
+        for match in re.finditer(r"(?m)^[^\n]*\bclass\s+([\w.$<>]+)\b[^\n]*\n\{",dump):
+            if match[1] in targets:
+                fields[match[1]]=dump[match.start():dump.find("\n}",match.end())].split("// Methods",1)[0]
+        # Resolve the math call through the ELF jump slot.
+        imports=[]
+        stub=region(0x3e1f1d0,16)
+        if stub:
+            old_detail=cs.detail;cs.detail=True
+            ops=list(cs.disasm(stub,0x3e1f1d0))
+            if len(ops)>=2 and ops[0].mnemonic=="adrp" and ops[1].mnemonic=="ldr":
+                slot=ops[0].operands[1].imm+ops[1].operands[1].mem.disp
+                sh=struct.unpack_from("<Q",elf,40)[0]
+                stride,count=struct.unpack_from("<HH",elf,58)
+                sections=[struct.unpack_from("<IIQQQQIIQQ",elf,sh+i*stride) for i in range(count)]
+                for sec in sections:
+                    if sec[1]!=4 or sec[9]!=24:continue
+                    for off in range(sec[4],sec[4]+sec[5],24):
+                        ptr,info=struct.unpack_from("<QQ",elf,off)
+                        if ptr!=slot:continue
+                        sym=sections[sec[6]]
+                        name=struct.unpack_from("<I",elf,sym[4]+(info>>32)*sym[9])[0]+sections[sym[6]][4]
+                        imports.append(elf[name:elf.index(b"\0",name)].decode())
+            cs.detail=old_detail
+        save(out,"style_combo_methods.json",{"methods":detail,"fields":fields,"math":imports})
         style_classes={"StyleBar","StylePanel","StyleBarStrip"}
         style_methods=[row for row in hud_native if any(c in style_classes for c,sig in row["metadata"])]
         for address in starts:
@@ -1299,6 +1330,18 @@ def main():
             xml_evidence(z,a.out)
             scripts=unity_evidence(z,a.out)
         else:
+            # Match the source rules to the live damage controller. Only
+            # retain style and combo fields, never the whole configuration.
+            settings=[]
+            for path in z.namelist():
+                if PurePosixPath(path).name.lower()!="internalsettings.xml":continue
+                root,_=parse_xml(z.read(path))
+                for e in root.iter():
+                    attrs={k:v for k,v in e.attrib.items() if re.search("style|combo",k,re.I)}
+                    if re.search("style|combo",tag(e),re.I) or "BarImage" in e.attrib:
+                        attrs=dict(e.attrib)
+                    if attrs:settings.append([tag(e),attrs])
+            save(a.out,"style_settings.json",settings)
             vs_scene_evidence(z,a.out,a.index)
             vs_label_and_tween_evidence(z,a.out)
             jingle_belle_bundle_evidence(z,a.out)
