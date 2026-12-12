@@ -1264,11 +1264,11 @@ pub(crate) mod original_perks {
     }
     #[derive(Default,Debug,Clone,Copy)]
     pub struct Icon {
-        pub left:u32,total:u32,order:u64,alpha_steps:u8,pulse:Pulse,pub count:u32,members:u32,event_id:u32,x:f32,target_x:f32,y:f32,
+        pub left:u32,total:u32,order:u64,opacity:f32,pulse:Pulse,pub count:u32,members:u32,event_id:u32,x:f32,target_x:f32,y:f32,
     }
     impl Icon {
         pub fn visible(self)->bool {self.order!=0}
-        pub fn alpha(self)->f32 {self.alpha_steps as f32/FADE_IN as f32}
+        pub fn alpha(self)->f32 {self.opacity}
         pub fn expiration_visible(self,index:usize)->bool {
             self.visible() && SHOW_EXPIRATION[index] && self.total>0
         }
@@ -1328,11 +1328,13 @@ pub(crate) mod original_perks {
                     let explicit=changed && (!added || (e.left>0 && e.count>0));
                     slot.pulse.advance(u32::from(added)+u32::from(explicit || refresh || periodic));
                     slot.count=e.count;slot.event_id=e.event_id;
-                    slot.alpha_steps=(slot.alpha_steps+1).min(FADE_IN);
+                    // 0x2fe2c78: add the float32 reciprocal, then clamp.
+                    slot.opacity=(slot.opacity+1./FADE_IN as f32).min(1.);
                 } else {
                     slot.pulse.advance(0);
-                    slot.alpha_steps=slot.alpha_steps.saturating_sub(FADE_IN/FADE_OUT);
-                    if slot.alpha_steps==0 {*slot=Icon::default();}
+                    // 0x2fe2d6c: native fade-out uses a negative reciprocal.
+                    slot.opacity=(slot.opacity+(-1./FADE_OUT as f32)).max(0.);
+                    if slot.opacity==0. {*slot=Icon::default();}
                 }
                 slot.left=n;slot.members=e.members;
             }
@@ -1493,7 +1495,7 @@ pub(crate) mod original_perks {
             let alpha=player.icons[0].alpha();
             player.sample_effects(71,a);
             assert_eq!(player.icons[0].alpha(),alpha);
-            assert_eq!(opponent.icons[1].alpha(),1.);
+            assert!((opponent.icons[1].alpha()-1.).abs()<1e-6);
             assert!(!opponent.icons[0].visible());
             player.sample_effects(0,[Effect::default();COUNT]);
             assert!(player.icons.iter().all(|i|!i.visible()));
@@ -1506,7 +1508,7 @@ pub(crate) mod original_perks {
         fn full_row_compaction_and_reactivation_ignore_render_sampling_rate(){
             // Fixed combat snapshots are always 60 Hz. Simulate display
             // sampling at 30, 60 and 120 Hz without advancing the combat clock.
-            fn run(fps:u32)->Vec<[(u64,u32,u32,u32,u8,f32,f32,f32);COUNT]> {
+            fn run(fps:u32)->Vec<[(u64,u32,u32,u32,f32,f32,f32,f32);COUNT]> {
                 let mut row=Row::default();
                 let mut history=Vec::new();
                 for tick in 0..180u64 {
@@ -1536,7 +1538,7 @@ pub(crate) mod original_perks {
                         assert_eq!(row.icons[3].y,4.*PITCH);
                     }
                     history.push(row.icons.map(|i|(i.order,i.left,i.total,i.count,
-                        i.alpha_steps,i.x,i.y,i.scale())));
+                        i.opacity,i.x,i.y,i.scale())));
                 }
                 assert_eq!((row.icons[5].x,row.icons[5].y),(3.*PITCH,0.));
                 assert_eq!((row.icons[25].x,row.icons[25].y),(PITCH,4.*PITCH));
@@ -1654,11 +1656,33 @@ pub(crate) mod original_perks {
             assert_eq!(r.icons[0].order,1);
         }
         #[test]
+        fn fade_uses_native_float32_accumulation_and_clamping(){
+            let mut r=Row::default();
+            let mut t=[0;COUNT];t[0]=300;
+            let mut expected=0f32;
+            for k in 1..=61 {
+                expected=(expected+1f32/60f32).min(1.);
+                r.sample(k,t);
+                assert_eq!(r.icons[0].alpha().to_bits(),expected.to_bits());
+                r.sample(k,t);
+                assert_eq!(r.icons[0].alpha().to_bits(),expected.to_bits());
+            }
+            assert_eq!(r.icons[0].alpha(),1.);
+            t[0]=0;
+            for k in 62..=91 {
+                expected=(expected+(-1f32/30f32)).max(0.);
+                r.sample(k,t);
+                assert_eq!(r.icons[0].alpha().to_bits(),expected.to_bits());
+                assert_eq!(r.icons[0].visible(),expected>0.);
+            }
+            assert!(!r.icons[0].visible());
+        }
+        #[test]
         fn fade_and_expiry_are_fixed_tick_only(){
             for repeats in [1,2,4] {
                 let mut r=Row::default();
                 for tick in 1..=60 {for _ in 0..repeats {r.sample(tick,[301-tick as u32;COUNT]);}}
-                assert_eq!(r.icons[0].alpha(),1.);
+                assert!((r.icons[0].alpha()-1.).abs()<1e-6);
                 for tick in 61..90 {r.sample(tick,[0;COUNT]);}
                 assert!(r.icons[0].visible());assert_eq!(r.icons[0].elapsed(),1.);
                 r.sample(90,[0;COUNT]);assert!(r.icons.iter().all(|i|!i.visible()));
@@ -2254,7 +2278,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
