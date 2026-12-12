@@ -76,8 +76,13 @@ def campaign(s):
     return s
 
 def ui(s):
-    s=rep(s,'**t=format!("{:02}",f.remaining.div_ceil(60));',
-        '**t=if f.actors.iter().all(|a|a.training_immortal){String::new()}else{format!("{:02}",f.remaining.div_ceil(60))};')
+    native='let next=original_round_timer::display(f.remaining);if t.0!=next{t.0=next;}'
+    if native in s:
+        s=rep(s,native,'let next=if f.actors.iter().all(|a|a.training_immortal){String::new()}else{original_round_timer::display(f.remaining)};if t.0!=next{t.0=next;}')
+    else:
+        # Keep the older post-VS source preflight supported.
+        s=rep(s,'**t=format!("{:02}",f.remaining.div_ceil(60));',
+            '**t=if f.actors.iter().all(|a|a.training_immortal){String::new()}else{format!("{:02}",f.remaining.div_ceil(60))};')
     s=rep(s,"let visible=m.1<count;",
         "let visible=!crate::original_training_tick::endless_training(s.stage,&s.mode)&&m.1<count;")
     return s
