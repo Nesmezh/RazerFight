@@ -240,6 +240,34 @@ mod original_life_bar {
     pub const EMPTY_SPRITE: &str = "FightUI.HealthBar_Empty";
     pub const VALUE_SPRITE: &str = "FightUI.HealthBar_Full";
     pub const HIT_SPRITE: &str = "FightUI.HealthBar_Hit";
+    // Audit 28: original RectTransform 78/105; right is a Y-axis
+    // quaternion, not an exact 180-degree horizontal mirror.
+    pub const SOURCE_ROTATION_YW: [[f32;2];2] = [[0.,1.],[0.9999845623970032,0.005555470008403063]];
+    // Serialized component ids in background, damage, current-health order.
+    pub const SOURCE_LAYER_IDS: [[u32;3];2] = [[123,138,114],[147,111,127]];
+
+    pub fn layer_position(side:usize, local:[f32;2])->[f32;3] {
+        let [y,w]=SOURCE_ROTATION_YW[side];
+        let [x0,y0]=SOURCE_ANCHORED_POS[side];
+        [x0+(1.-2.*y*y)*local[0],y0+local[1],-2.*y*w*local[0]]
+    }
+
+    // Unity Image horizontal/right filled quad, expressed in unrotated
+    // source coordinates. Each entry carries a matching UV; clipping never
+    // stretches the artwork. Apply the original skew to the triangle stream
+    // before projecting through the root quaternion.
+    pub fn filled_layer_stream(side:usize,fraction:f32)->Option<([[f32;3];6],[[f32;2];6])> {
+        let [lo,hi]=source_fill_interval(fraction);
+        // Unity Image skips almost empty Filled images; keep this helper
+        // restricted to exact zero until the Image cutoff is verified.
+        if hi==lo {return None;}
+        let [width,height]=SOURCE_SIZE;
+        let x0=lo*width;let x1=hi*width;let y0=-height/2.;let y1=height/2.;
+        let mut p=[[x0,y0],[x0,y1],[x1,y1],[x1,y1],[x1,y0],[x0,y0]];
+        let uv=[[lo,0.],[lo,1.],[hi,1.],[hi,1.],[hi,0.],[lo,0.]];
+        skew_triangle_stream(&mut p,height,SOURCE_SKEW_FIELD*std::f32::consts::PI/180.);
+        Some((p.map(|v|layer_position(side,v)),uv))
+    }
 
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub struct Channel {
@@ -359,6 +387,22 @@ mod original_life_bar {
             hit.set(value.target,DAMAGE_HIT_STEPS);
             for _ in 0..DAMAGE_HIT_STEPS {hit.hit_step();}
             assert_eq!(hit.displayed,0.5);
+        }
+        #[test]
+        fn source_projected_fill_preserves_pivot_and_uvs() {
+            assert_eq!(layer_position(0,[0.,0.]),[-670.,585.,0.]);
+            assert_eq!(layer_position(1,[0.,0.]),[670.00183,585.,0.]);
+            for side in 0..2 {
+                assert!(filled_layer_stream(side,0.).is_none());
+                for f in [0.25,0.5,0.75,1.] {
+                    let (p,uv)=filled_layer_stream(side,f).unwrap();
+                    assert_eq!(uv[0],[1.-f,0.]);
+                    assert_eq!(uv[2],[1.,1.]);
+                    assert!(p.iter().flatten().all(|v|v.is_finite()));
+                    assert_eq!(p[1][1]-p[0][1],43.);
+                }
+            }
+            assert!(layer_position(1,[564.,0.])[2].abs()>6.);
         }
         #[test]
         fn native_delay_selects_by_damage_not_displayed_life() {
