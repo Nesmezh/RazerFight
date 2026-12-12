@@ -981,6 +981,8 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         screen_render=decode(0x336bce8) if 0x336bce8 in methods else None
         clock_targets={0x315b6ec,0x33c275c,0x336bce8,0x33c4a68,0x31e34f0,0x34eeeac}
         notice_targets={0x333bfcc,0x333c3b8,0x333c438,0x333c4b4,0x315cc0c}
+        notice_targets.update({0x336b6c8,0x336bb48,0x336c6dc,0x336cae4})
+        notice_targets.update(a for a in starts if any(c=="ViewerFight" and re.search("Shock|Critical|FirstStrike|HeadStrike",sig) for c,sig in methods[a]))
         notice_refs=[]
         clock_refs=[]
         for off,va,size in seg:
