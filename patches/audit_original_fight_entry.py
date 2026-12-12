@@ -166,10 +166,13 @@ def vs_scene_evidence(z,out,index_path=None):
                 WHERE lower(s.alias) LIKE '%prefight%' OR lower(s.alias) LIKE '%fightscene%'""").fetchall()
             selected.update(row[0] for row in hits)
             hud_hits=db.execute("""SELECT DISTINCT a.path,o.name,o.type FROM objects o JOIN archive a USING(entry_id)
-                WHERE (lower(o.name) LIKE '%viewerfight%' OR lower(o.name) LIKE '%healthbar%' OR lower(o.name) LIKE '%comboitem%' OR lower(o.name) LIKE '%crazybar%' OR lower(o.name) LIKE '%fightui%')
+                WHERE (lower(o.name) LIKE '%viewerfight%' OR lower(o.name) LIKE '%healthbar%' OR lower(o.name) LIKE '%activeperk%' OR lower(o.name) LIKE '%comboitem%' OR lower(o.name) LIKE '%crazybar%' OR lower(o.name) LIKE '%fightui%')
                 UNION SELECT DISTINCT a.path,s.alias,s.type FROM aliases s JOIN archive a USING(entry_id)
-                WHERE lower(s.alias) LIKE '%viewerfight%' OR lower(s.alias) LIKE '%healthbar%' OR lower(s.alias) LIKE '%comboitem%' OR lower(s.alias) LIKE '%crazybar%' OR lower(s.alias) LIKE '%fightui%'""").fetchall()
+                WHERE lower(s.alias) LIKE '%viewerfight%' OR lower(s.alias) LIKE '%healthbar%' OR lower(s.alias) LIKE '%activeperk%' OR lower(s.alias) LIKE '%comboitem%' OR lower(s.alias) LIKE '%crazybar%' OR lower(s.alias) LIKE '%fightui%'""").fetchall()
             selected.update(h[0] for h in hud_hits)
+            icons=db.execute("""SELECT DISTINCT a.path,o.name FROM objects o JOIN archive a USING(entry_id)
+                WHERE o.type='Sprite' AND (lower(o.name) LIKE '%perk%' OR lower(o.name) LIKE '%enchant%' OR lower(o.name) LIKE '%buff%')""").fetchall()
+            save(out,"perk_atlases.json",icons)
             save(out,"hud_resource_index_hits.json",{"hits":hud_hits,"paths":sorted({h[0] for h in hud_hits})})
             emit("HUD_INDEX_RESULT",{"hits":len(hud_hits),"paths":len({h[0] for h in hud_hits})})
             emit("INDEX_PREFIGHT_TARGETS",{"paths":sorted(selected),"hits":hits})
@@ -203,7 +206,7 @@ def vs_scene_evidence(z,out,index_path=None):
         except Exception:
             try:return getattr(o.read(),key,"") or ""
             except Exception:return ""
-    target=re.compile(r"(^\\[?vs\\]?$|vs.?screen|versus|vsstripe|vs.?fon|prefight|pvpvs|^stripe[._ ]|^vs[._ ]|screenfight|comboitem|fightui|^round(?:[._ ]|$)|^fight!?$|^inscription|^fade.?screen|^darken)",re.I)
+    target=re.compile(r"(^\\[?vs\\]?$|vs.?screen|versus|vsstripe|vs.?fon|prefight|pvpvs|^stripe[._ ]|^vs[._ ]|screenfight|activeperk|comboitem|fightui|^round(?:[._ ]|$)|^fight!?$|^inscription|^fade.?screen|^darken)",re.I)
     for f in files:
         objects=f["objects"]; go_names={i:objname(o) for i,o in objects.items() if o.type.name=="GameObject"}
         selected=set(go_names) if f["path"] in hud_members else {i for i,n in go_names.items() if target.search(n)}
@@ -904,6 +907,11 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                          for name,addr in (("speed",0xc67920),("origin",0xc67690))}
         combo_getters=[decode(a) for a in (0x33cb624,0x33c2194,0x33c030c) if a in methods]
         save(out,"combo_timing.json",{"constants":combo_constants,"getters":combo_getters})
+        classes={"ActivePerkItem","ActivePerkItemContainer","DCCDOKEMMHL","LCMMHPGEJPF.DCCDOKEMMHL"}
+        perk_fields={}
+        for m in re.finditer(r"(?m)^[^\n]*\b(?:class|struct)\s+([\w.$<>]+)\b[^\n]*\n\{",dump):
+            if m[1] in classes:perk_fields[m[1]]=dump[m.start():dump.find("\n}",m.end())].split("// Methods",1)[0]
+        save(out,"perk_methods.json",{"fields":perk_fields,"methods":[decode(a) for a in starts if any(c in classes for c,_ in methods[a])]})
         # Rank factor getter, style row parser and dynamically created combo item.
         targets={"POLPNOCDGOH","JJKPCAPGLBN","ComboItem","NHKIKEOOILC"}
         detail=[decode(a) for a in starts if any(c in targets for c,_ in methods[a])]
@@ -1345,6 +1353,17 @@ def main():
         else:
             # Match the source rules to the live damage controller. Only
             # retain style and combo fields, never the whole configuration.
+            perks=[]
+            for path in z.namelist():
+                if not path.startswith("assets/sfml_data/") or not path.lower().endswith(".xml"):continue
+                try:root,_=parse_xml(z.read(path))
+                except (ET.ParseError,LookupError,UnicodeError,ValueError):continue
+                for e in root.iter():
+                    if re.search("activeperk|showperk|perkicon|showeffect",tag(e),re.I) or (
+                        re.search("perk|enchant|bonus|effect",path+" "+tag(e)+" "+e.get("Name",""),re.I)
+                        and any(re.search("icon|image|sprite",k,re.I) for k in e.attrib)):
+                        perks.append([PurePosixPath(path).name,tag(e),e.attrib])
+            save(a.out,"perk_icons.json",perks)
             settings=[]
             for path in z.namelist():
                 if PurePosixPath(path).name.lower()!="internalsettings.xml":continue
