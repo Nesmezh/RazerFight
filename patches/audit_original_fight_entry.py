@@ -935,6 +935,52 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 emit("PERK_CONTAINER_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
         emit("PERK_CONTAINER_COVERAGE",{"classes":sorted(container_classes),
              "method_count":len(container_methods),"truncated":[row["address"] for row in container_methods if row["truncated"]]})
+        # Audit 44: AddActivePerkItem reads descriptor +0x40 (Stack).
+        # ActivePerkModel.Init reads a vector at static +0x18; new
+        # containers read static +0x2c/+0x30 from the same type slot.
+        # Resolve the original metadata instead of assuming 60-unit spacing.
+        script=json.loads(dump_path.with_name("script.json").read_text(encoding="utf-8-sig"))
+        slot_addresses={0x40b7960,0x408bef8,0x40e36a0,0x40e3698,0x40e36c0,
+                        0x40b9a38,0x40b9a40}
+        def record_address(record):
+            value=record.get("Address")
+            try:return int(value,0) if isinstance(value,str) else int(value)
+            except (TypeError,ValueError):return None
+        slot_rows=[]
+        for section in ("ScriptMetadata","ScriptMetadataMethod","ScriptString","ScriptMethod"):
+            for record in script.get(section,[]):
+                if record_address(record) in slot_addresses:
+                    slot_rows.append({"section":section,"record":record})
+        for row in slot_rows:emit("PERK_DESCRIPTOR_SLOT",row)
+        names=set()
+        for row in slot_rows:
+            if record_address(row["record"])!=0x40b7960:continue
+            name=row["record"].get("Name","")
+            if isinstance(name,str):
+                name=name.split("_TypeInfo",1)[0].split("$",1)[0]
+                names.add(re.split(r"[./+]",name)[-1])
+        descriptor_classes={"DCCDOKEMMHL","LCMMHPGEJPF.DCCDOKEMMHL"}
+        targets=descriptor_classes|{name for name in names if name}
+        fields={}
+        for match in re.finditer(r"(?m)^[^\n]*\b(?:class|struct)\s+([\w.$<>]+)\b[^\n]*\n\{",dump):
+            if match[1] in targets:
+                end=dump.find("\n}",match.end())
+                if end!=-1:fields[match[1]]=dump[match.start():end].split("// Methods",1)[0]
+        for cls,field_text in fields.items():
+            emit("PERK_DESCRIPTOR_FIELDS",{"class":cls,"fields":field_text})
+        descriptor_methods=[]
+        for address in starts:
+            if not any(c in descriptor_classes or (c in targets and re.search(r"\.cctor\(|\.ctor\(|\bInit\(",sig))
+                       for c,sig in methods[address]):continue
+            row=decode(address)
+            if not row:continue
+            descriptor_methods.append(row)
+            emit("PERK_DESCRIPTOR_METHOD",{k:row[k] for k in ("address","metadata","size","truncated","calls")})
+            for offset in range(0,len(row["instructions"]),48):
+                emit("PERK_DESCRIPTOR_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
+        save(out,"perk_descriptor_source.json",{"slots":slot_rows,"fields":fields,"methods":descriptor_methods,
+             "spacing_source_resolved":False,"stack_mapping_verified":False})
+        emit("PERK_DESCRIPTOR_COVERAGE",{"slots":len(slot_rows),"classes":sorted(fields),"methods":len(descriptor_methods)})
         # Rank factor getter, style row parser and dynamically created combo item.
         targets={"POLPNOCDGOH","JJKPCAPGLBN","ComboItem","NHKIKEOOILC"}
         detail=[decode(a) for a in starts if any(c in targets for c,_ in methods[a])]
@@ -1387,7 +1433,10 @@ def main():
                 try:root,_=parse_xml(z.read(path))
                 except (ET.ParseError,LookupError,UnicodeError,ValueError):continue
                 for block in root.iter("PerkIcons"):
-                    perk_config.append(["PerkIcons",[(tag(c),c.attrib) for c in block.iter()]])
+                    entries=[(tag(c),c.attrib) for c in block.iter()]
+                    perk_config.append(["PerkIcons",entries])
+                    for i,(kind,attrs) in enumerate(entries):
+                        emit("PERK_ICON_REGISTRY",{"source":path,"index":i,"tag":kind,"attrs":attrs})
                 for perk in root.iter("Perk"):
                     icons=[e.attrib for e in perk.iter("ModIcon")]
                     for trigger in perk.findall("Trigger"):
@@ -1397,7 +1446,9 @@ def main():
                         if actions:
                             stack_events.append([perk.get("Name"),[(tag(e),e.attrib) for e in trigger.findall("Events/*")],actions])
                     if not icons:continue
-                    perk_config.append([perk.get("Name"),[e.attrib for e in perk.findall("Set")],icons])
+                    sets=[e.attrib for e in perk.findall("Set")]
+                    perk_config.append([perk.get("Name"),sets,icons])
+                    emit("PERK_ICON_BINDINGS",{"source":path,"name":perk.get("Name"),"sets":sets,"icons":icons})
                 for e in root.iter():
                     if re.search("activeperk|showperk|perkicon|showeffect",tag(e),re.I) or (
                         re.search("perk|enchant|bonus|effect",path+" "+tag(e)+" "+e.get("Name",""),re.I)
