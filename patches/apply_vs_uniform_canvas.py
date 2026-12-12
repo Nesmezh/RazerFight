@@ -1496,6 +1496,49 @@ mod tests {
         }
     }
     #[test]
+    fn vs_source_checkpoint_fixture_matches_render_geometry(){
+        fn px(v:Val)->f32{if let Val::Px(x)=v{x}else{panic!("expected px")}}
+        fn scalar(v:&serde_json::Value)->f32{v.as_f64().expect("fixture number") as f32}
+        fn check(actual:f32,expected:&serde_json::Value,tolerance:f32){
+            assert!((actual-scalar(expected)).abs()<=tolerance,"actual {actual}, source fixture {expected}");
+        }
+        fn check_rect(n:Node,r:&serde_json::Value){
+            for (i,v) in [n.left,n.top,n.width,n.height].into_iter().enumerate(){check(px(v),&r[i],0.05);}
+        }
+        let fixture:serde_json::Value=serde_json::from_str(include_str!("../tests/fixtures/vs_source_geometry.json")).expect("source VS checkpoints");
+        assert_eq!(fixture["schema"].as_u64(),Some(1));
+        assert_eq!(fixture["vs_ticks"].as_u64(),Some(VS_TICKS as u64));
+        assert_eq!(fixture["round_ticks"].as_u64(),Some(ROUND_TICKS as u64));
+        assert_eq!(fixture["fight_ticks"].as_u64(),Some(FIGHT_TICKS as u64));
+        check(VS_STRIPE_ANGLE,&fixture["stripe_parent_angle"],0.00001);
+        for i in 0..2{check(VS_STRIPE_PARENT_SCALE[i],&fixture["stripe_parent_scale"][i],0.00001);}
+        let frames=fixture["frames"].as_array().expect("checkpoints");
+        assert_eq!(frames.len(),96);
+        for row in frames{
+            let (w,h)=(scalar(&row["w"]),scalar(&row["h"]));
+            let tick=row["tick"].as_u64().unwrap() as u32;
+            let (scale,x,y,cw,ch)=vs_canvas_geometry(w,h);
+            assert_eq!((x,y,cw,ch),(0.,0.,w,h));
+            check(scale,&row["scale"],0.00001);
+            let mut f=Fight::default();
+            f.ready=true;f.ended=false;f.start_banner=true;
+            f.cinematic.intro_age=Some(0);f.cinematic.round_done=false;f.cinematic.fight_banner_age=None;
+            f.vs_left=VS_TICKS-tick;
+            let sample=vs_sample(vs_render_seconds(f.vs_left,0.));
+            assert_eq!(vs_visible(&f,true),row["vs_visible"].as_bool().unwrap());
+            assert_eq!(sample.names,row["names_visible"].as_bool().unwrap());
+            let (logo,color)=logo_geometry(sample,scale,cw,ch);
+            check_rect(logo,&row["logo"]);
+            check(color.to_srgba().alpha,&row["logo_alpha"],0.00001);
+            for i in 0..2{
+                check_rect(source_rect(lerp_pair(VS_AVATAR_START[i],VS_AVATAR_END[i],sample.avatar),VS_AVATAR_SIZE[i],VS_AVATAR_PIVOT[i],scale,cw,ch),&row["avatars"][i]);
+                check_rect(stripe_geometry(i,sample.stripe[i],scale,cw,ch).0,&row["stripes"][i]);
+                check_rect(source_rect(VS_NAME_POS[i],VS_NAME_SIZE[i],VS_NAME_PIVOT[i],scale,cw,ch),&row["names"][i]);
+            }
+        }
+        println!("RF_VS_SOURCE_CHECKPOINTS {} passed (computed source geometry, not runtime screenshots)",frames.len());
+    }
+    #[test]
     fn vs_compatibility_canvas_aspect_matrix(){
         // This verifies the current port's geometry, not the runtime Unity parent.
         for (w,h) in [(1920.,1080.),(2160.,1080.),(2400.,1080.),(2520.,1080.)]{
