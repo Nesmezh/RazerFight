@@ -1138,7 +1138,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             emit("PERK_ITEM_METHOD",{k:row[k] for k in ("address","metadata","size","truncated","calls")})
             for offset in range(0,len(row["instructions"]),48):
                 emit("PERK_ITEM_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
-        ctor_targets={0x33a8194,0x34e97a4,0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
+        ctor_targets={0x3271760,0x3271ee4,0x33a8194,0x34e97a4,0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
         caller_hits=collections.defaultdict(list)
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
@@ -1150,6 +1150,18 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 if target not in ctor_targets:continue
                 idx=bisect.bisect_right(starts,pc)-1
                 if idx>=0:caller_hits[starts[idx]].append({"pc":hex(pc),"target":hex(target)})
+        # Dispatch uses the descriptor list enumerator and a byte jump table.
+        # Verify the source instruction sequence before interpreting the table.
+        dispatch=decode(0x3271760)
+        table=region(0xd0d716,33)
+        checks=["0x32718b0 adrp x20, #0xd0d000","0x32718b4 add x20, x20, #0x716",
+                "0x3271918 sub w8, w0, #1","0x327191c cmp w8, #0x20",
+                "0x3271924 adr x9, #0x3271934","0x3271928 ldrb w10, [x20, x8]",
+                "0x327192c add x9, x9, x10, lsl #2","0x3271940 bl #0x3271ee4"]
+        verified=bool(dispatch and table and len(table)==33 and all(x in dispatch["instructions"] for x in checks))
+        routes_by_type={i+1:hex(0x3271934+4*b) for i,b in enumerate(table)} if verified else {}
+        emit("PERK_DISPATCH_TABLE",{"verified":verified,"targets":routes_by_type,
+            "icon_types":[k for k,v in routes_by_type.items() if v=="0x3271934"]})
         writers=[]
         for address,refs in sorted(caller_hits.items()):
             row=decode(address)
@@ -1163,7 +1175,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             writers.append(entry)
             emit("PERK_STACK_WRITER_CANDIDATE",{"address":row["address"],"metadata":row["metadata"],
                 "refs":refs,"stores":stores,"truncated":row["truncated"]})
-            if stores or any(ref["target"] in {"0x33a8194","0x3458900","0x345902c","0x34e97a4","0x336c41c","0x336b6c8","0x336bb48","0x336c6dc","0x336cae4"} for ref in refs):
+            if stores or any(ref["target"] in {"0x3271760","0x3271ee4","0x33a8194","0x3458900","0x345902c","0x34e97a4","0x336c41c","0x336b6c8","0x336bb48","0x336c6dc","0x336cae4"} for ref in refs):
                 for offset in range(0,len(row["instructions"]),48):
                     emit("PERK_STACK_WRITER_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
         save(out,"perk_stack_layout_source.json",{"item_methods":item_methods,"descriptor_caller_candidates":writers,
