@@ -1381,6 +1381,11 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         clock_refs=[]
         life_targets={0x34f2660,0x315bb40,0x336c914,0x34f0d0c,0x34e7408,0x34eb120}
         life_refs=[]
+        # The initializer reads +0x22c as layer count, +0x21c as maximum.
+        # Trace the actor setters and the attack eligibility setter rather
+        # than inferring boss metadata from XML names.
+        health_input_targets={0x316dddc,0x3171010,0x339cb78}
+        health_input_refs=[]
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
                 if word>>26 not in (0b000101,0b100101):continue
@@ -1394,6 +1399,9 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 if target in life_targets:
                     idx=bisect.bisect_right(starts,pc)-1
                     if idx>=0:life_refs.append((starts[idx],pc,target))
+                if target in health_input_targets:
+                    idx=bisect.bisect_right(starts,pc)-1
+                    if idx>=0:health_input_refs.append((starts[idx],pc,target))
                 if target not in clock_targets:continue
                 idx=bisect.bisect_right(starts,pc)-1
                 caller=starts[idx] if idx>=0 else None
@@ -1549,11 +1557,32 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             if not any(c in ("EFPINIIBPLJ","NJBJOBKIPLM") for c,_ in methods[addr]):continue
             row=decode(addr)
             if not row:continue
-            offsets="(?:21c|22c)" if any(c=="EFPINIIBPLJ" for c,_ in methods[addr]) else "15c"
+            offsets="(?:21c|22c)" if any(c=="EFPINIIBPLJ" for c,_ in methods[addr]) else "(?:15c|170|184)"
             hits=[i for i,line in enumerate(row["instructions"]) if re.search(r"#0x"+offsets+r"\b",line)]
             if hits:
                 emit("LIFE_METADATA_ACCESS",{"address":hex(addr),"metadata":row["metadata"],
-                    "windows":[row["instructions"][max(0,i-5):i+5] for i in hits]})
+                    "windows":[row["instructions"][max(0,i-24):i+9] for i in hits]})
+        input_routes=[]
+        for addr in sorted({a for a,_,_ in health_input_refs}):
+            row=decode(addr)
+            if not row:continue
+            refs=[{"pc":hex(pc),"target":hex(target),
+                "window":[line for line in row["instructions"] if pc-96<=int(line.split()[0],16)<=pc+20]}
+                for a,pc,target in health_input_refs if a==addr]
+            input_routes.append({"method":row,"refs":refs})
+            emit("LIFE_INPUT_WRITER",{"address":hex(addr),"metadata":row["metadata"],"refs":refs})
+        save(out,"health_input_writers.json",{"routes":input_routes,"runtime_verified":False})
+        # The pending-hit exclusion compares a move string to a metadata
+        # slot. Resolve only exact companion-dump addresses; no name guess.
+        script_json=dump_path.with_name("script.json")
+        if script_json.is_file():
+            records=json.loads(script_json.read_text(encoding="utf-8")).get("ScriptString",[])
+            for record in records:
+                address=record.get("Address")
+                try:address=int(address,0) if isinstance(address,str) else int(address)
+                except (TypeError,ValueError):continue
+                if address==0x40e1a78:
+                    emit("LIFE_EXCLUDED_MOVE_STRING",record)
         save(out,"health_pending_callees.json",{"methods":pending_callees,"runtime_verified":False})
         save(out,"health_life_routes.json",{"routes":life_routes,"runtime_verified":False})
         # Exact actor HP storage used by PlayerLifeBar. Retain the class
