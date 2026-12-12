@@ -1153,7 +1153,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # Dispatch uses the descriptor list enumerator and a byte jump table.
         # Verify the source instruction sequence before interpreting the table.
         dispatch=decode(0x3271760)
-        table=region(0xd0d716,33)
+        table=region(0xd0d716,33,code=False)
         checks=["0x32718b0 adrp x20, #0xd0d000","0x32718b4 add x20, x20, #0x716",
                 "0x3271918 sub w8, w0, #1","0x327191c cmp w8, #0x20",
                 "0x3271924 adr x9, #0x3271934","0x3271928 ldrb w10, [x20, x8]",
