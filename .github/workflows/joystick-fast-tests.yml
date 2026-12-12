@@ -13,7 +13,6 @@ on:
       - 'patches/apply_source_physics_state_throw.py'
       - 'patches/apply_source_throw_pair.py'
       - 'patches/apply_native_complete_throw_controller.py'
-      - 'patches/apply_original_battle_hud.py'
       - 'patches/apply_original_stick.py'
       - 'patches/apply_original_training_home.py'
   workflow_dispatch:
