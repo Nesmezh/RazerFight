@@ -53,6 +53,7 @@ assert hud[75]["anchored_position"]==[0,-110]
 assert hud[89]["name"]=="RoundsPanel_left" and hud[73]["name"]=="RoundsPanel_right"
 assert hud[89]["size_delta"]==hud[73]["size_delta"]==[132,48]
 assert hud[89]["pivot"]==hud[73]["pivot"]==[1,0.5]
+assert hud[94]["name"]=="ActivePerkModel_left" and hud[77]["name"]=="ActivePerkModel_right"
 assert hud[86]["name"]==hud[96]["name"]=="StyleBar"
 assert hud[86]["size_delta"]==hud[96]["size_delta"]==[358,43]
 assert hud[102]["size_delta"]==hud[103]["size_delta"]==[358,100]
@@ -265,9 +266,38 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
  # Keep existing bounded round pool and training visibility anchor until
  # native ResolutionImage dimensions and mode-17 mapping are resolved.
  s=line_remove(s,' for (i,id) in [(0,"health_left"),(1,"health_right")]{let [x,y,w,h]')
- s=rep(s,'commands.spawn((FightUi,StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));commands.spawn((FightUi,StyleNameHud(i),ImageNode{color:Color::NONE,..ImageNode::new(server.load("original_ui/FightUI.Hard.png"))},layout::node(&format!("style_name_{side}"))));commands.spawn((FightUi,ComboHud(i),Text::new(""),TextFont{font_size:22.,..default()},TextColor(Color::WHITE),layout::node(&format!("combo_{side}"))));','spawn_style(&mut commands,&server,&mut health_materials,i);spawn_combo(&mut commands,&server,i);')
+ s=rep(s,'commands.spawn((FightUi,StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));commands.spawn((FightUi,StyleNameHud(i),ImageNode{color:Color::NONE,..ImageNode::new(server.load("original_ui/FightUI.Hard.png"))},layout::node(&format!("style_name_{side}"))));commands.spawn((FightUi,ComboHud(i),Text::new(""),TextFont{font_size:22.,..default()},TextColor(Color::WHITE),layout::node(&format!("combo_{side}"))));','spawn_style(&mut commands,&server,&mut health_materials,i);spawn_combo(&mut commands,&server,i);spawn_perks(&mut commands,&server,&mut health_materials,i);')
  s=line_remove(s,'pub fn combat_status(')
  s+=r'''
+#[derive(Component)]pub(crate) struct PerkRow(usize,original_perks::Row);
+#[derive(Component)]pub(crate) struct PerkArt(usize,usize,bool);
+fn spawn_perks(commands:&mut Commands,server:&AssetServer,materials:&mut Assets<HealthMaterial>,side:usize){
+ commands.spawn(PerkRow(side,default()));
+ for (i,&file) in PERK_IMAGES.iter().enumerate(){
+  for expiration in [false,true] {
+   let path=if expiration {PERK_EXPIRATION}else{file};
+   let material=materials.add(HealthMaterial{params:Vec4::ZERO,art:server.load(path)});
+   commands.spawn((FightUi,PerkArt(side,i,expiration),MaterialNode(material),
+    Node{display:Display::None,position_type:PositionType::Absolute,..default()},bevy::ui::FocusPolicy::Pass));
+  }
+ }
+}
+pub fn perk_update(windows:Query<&Window,With<PrimaryWindow>>,rows:Query<&PerkRow>,
+ mut nodes:Query<(&PerkArt,&MaterialNode<HealthMaterial>,&mut Node)>,mut mats:ResMut<Assets<HealthMaterial>>){
+ let a=aspect(&windows);
+ for (art,handle,mut node) in &mut nodes {
+  let Some(row)=rows.iter().find(|r|r.0==art.0) else{continue};
+  let icon=row.1.icons[art.1];
+  if !icon.visible(){if node.display!=Display::None {node.display=Display::None;}continue;}
+  let rect=cl::responsive(icon.rect(art.0,art.2),a,0.5,0.);
+  node.display=Display::Flex;cl::apply(&mut node,rect);
+  let params=if art.2 {Vec4::new(icon.elapsed(),icon.alpha()*0.5,0.,3.)}
+             else {Vec4::new(1.,icon.alpha(),0.,2.)};
+  if mats.get(&handle.0).is_some_and(|m|m.params!=params){
+   if let Some(mat)=mats.get_mut(&handle.0){mat.params=params;}
+  }
+ }
+}
 #[derive(Component)]pub(crate) struct ComboRow(usize,usize,original_combo::Motion);
 fn spawn_combo(commands:&mut Commands,server:&AssetServer,side:usize){
  for kind in original_combo::TYPES {
@@ -370,7 +400,20 @@ pub fn control_art(''')
  s=rep(s,'for (h,mut img) in &mut health{','for (h,img) in &health{')
  s=rep(s,'let file=if blue{"original_ui/FightUI.HealthBarBlue_Full.png"}else{"original_ui/FightUI.HealthBar_Full.png"};img.image=server.load(file);','let file=match (blue,h.1){(_,0)=>"original_ui/FightUI.HealthBar_Empty.png",(true,1)=>"original_ui/FightUI.HealthBarBlue_Hit.png",(true,_)=>"original_ui/FightUI.HealthBarBlue_Full.png",(false,1)=>"original_ui/FightUI.HealthBar_Hit.png",(false,_)=>"original_ui/FightUI.HealthBar_Full.png"};if let Some(mat)=health_materials.get_mut(&img.0){let art=server.load(file);if mat.art!=art{mat.art=art;}}')
  s=rep(s,'pub fn update(f:Res<Fight>,mut bars:Query<(&Health,&mut Node)>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){for (h,mut node) in &mut bars{node.width=Val::Percent(f.actors[h.0].hp.clamp(0.,100.));}', '''pub fn health_fixed(s:Res<crate::campaign::Session>,f:Res<Fight>,mut roots:Query<&mut HealthRoot>,
- windows:Query<&Window,With<PrimaryWindow>>,mut notices:Query<(&mut ComboRow,&ComputedNode)>){
+ windows:Query<&Window,With<PrimaryWindow>>,mut notices:Query<(&mut ComboRow,&ComputedNode)>,mut perks:Query<&mut PerkRow>){
+ for mut row in &mut perks {
+  let actor=&f.actors[row.0];
+  let st=&actor.status;
+  let clock=actor.damage_state.notices.clock;
+  let slow=st.native_clock.local_mod_exists("IsSlowedDown")||st.native_clock.local_mod_exists("ItuCutSlowed");
+  let cooldown=st.native_clock.local_mod_exists("SlowedCD");
+  let timers=if actor.hp<=0. {[0;original_perks::COUNT]}else{
+   [st.bleed,st.poison,st.regen,st.shield,st.frenzy,st.overheat,st.weak,st.stun,st.bomb,
+    if slow {st.slow}else{0},if cooldown {st.extra.time.cooldown}else{0}]
+  };
+  row.1.sample(clock,timers);
+ }
+
  let scale=windows.single().ok().map_or(0.,|w|original_round_timer::canvas_scale(w.width(),w.height()));
  for (mut row,node) in &mut notices{
   let kind=row.1;
@@ -865,6 +908,104 @@ mod original_life_bar {
 // clamps displayed seconds at zero and prefixes one zero below ten.
 // The Rust fight remains the authority for round expiration; this
 // module never advances or changes its gameplay counter.
+pub(crate) mod original_perks {
+    // Audits 39/40. RectTransforms 94/77, ActivePerkItemContainer scale .5.
+    pub const COUNT:usize=11;
+    const CAPACITY:usize=5;
+    const PITCH:f32=60.+190.*0.5*0.5;
+    #[derive(Default,Debug,Clone,Copy)]
+    pub struct Icon {
+        pub left:u32,total:u32,order:u64,alpha_steps:u8,x:f32,y:f32,
+    }
+    impl Icon {
+        pub fn visible(self)->bool {self.order!=0}
+        pub fn alpha(self)->f32 {self.alpha_steps as f32/60.}
+        pub fn elapsed(self)->f32 {
+            if self.total==0 {0.}else{(self.total-self.left) as f32/self.total as f32}
+        }
+        pub fn rect(self,side:usize,expiration:bool)->[f32;4] {
+            let sign=if side==0 {1.}else{-1.};
+            let origin=if side==0 {-604.99994}else{605.006};
+            let (dx,dy,size)=if expiration {(-0.45,1.1,97.)}else{(0.,0.,95.)};
+            let x=origin+sign*(self.x+dx);
+            [(1365.+x-size*0.5)/2730.,(768.-420.+self.y-dy)/1536.,size/2730.,size/1536.]
+        }
+    }
+    #[derive(Default,Debug)]
+    pub struct Row {pub icons:[Icon;COUNT],sequence:u64,last:Option<u64>}
+    impl Row {
+        // Timers are snapshots after the combat tick. Repeated presentation
+        // samples never advance the fade or re-register the same effect.
+        pub fn sample(&mut self,clock:u64,left:[u32;COUNT]) {
+            if self.last==Some(clock){return;}
+            if self.last.is_some_and(|t|clock<t){*self=Self::default();}
+            self.last=Some(clock);
+            for (slot,n) in self.icons.iter_mut().zip(left){
+                if n>0 {
+                    if !slot.visible(){self.sequence+=1;slot.order=self.sequence;}
+                    if n>slot.left {slot.total=n;}
+                    slot.alpha_steps=(slot.alpha_steps+1).min(60);
+                } else {
+                    slot.alpha_steps=slot.alpha_steps.saturating_sub(2);
+                    if slot.alpha_steps==0 {*slot=Icon::default();}
+                }
+                slot.left=n;
+            }
+            let order=self.icons.map(|i|i.order);
+            for slot in &mut self.icons {
+                if !slot.visible(){continue;}
+                let pos=order.iter().filter(|&&v|v!=0 && v<slot.order).count();
+                let target=(pos%CAPACITY) as f32*PITCH;
+                slot.x+=(target-slot.x).clamp(-10.,10.);
+                slot.y=(pos/CAPACITY) as f32*PITCH;
+            }
+        }
+    }
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn expiry_uses_elapsed_fraction_and_reapplication_resets_it(){
+            let mut r=Row::default();let mut t=[0;COUNT];t[0]=300;
+            r.sample(1,t);assert_eq!(r.icons[0].elapsed(),0.);
+            t[0]=150;r.sample(2,t);assert_eq!(r.icons[0].elapsed(),0.5);
+            t[0]=300;r.sample(3,t);assert_eq!(r.icons[0].elapsed(),0.);
+            assert_eq!(r.icons[0].order,1);
+        }
+        #[test]
+        fn fade_and_expiry_are_fixed_tick_only(){
+            for repeats in [1,2,4] {
+                let mut r=Row::default();
+                for tick in 1..=60 {for _ in 0..repeats {r.sample(tick,[301-tick as u32;COUNT]);}}
+                assert_eq!(r.icons[0].alpha(),1.);
+                for tick in 61..90 {r.sample(tick,[0;COUNT]);}
+                assert!(r.icons[0].visible());assert_eq!(r.icons[0].elapsed(),1.);
+                r.sample(90,[0;COUNT]);assert!(r.icons.iter().all(|i|!i.visible()));
+            }
+        }
+        #[test]
+        fn mirrored_positions_and_ring_pivot(){
+            let mut r=Row::default();
+            for tick in 0..60 {r.sample(tick,[120;COUNT]);}
+            let i=r.icons[1];assert_eq!(i.x,107.5);assert_eq!(r.icons[5].y,107.5);
+            let l=i.rect(0,false);let right=i.rect(1,false);
+            assert!((l[0]+right[0]+l[2]-1.).abs()<0.00001);
+            assert!((l[1]*1536.-348.).abs()<0.001);
+            assert!((i.rect(0,true)[1]*1536.-346.9).abs()<0.001);
+        }
+        #[test]
+        fn slots_follow_registration_and_compact_after_fade(){
+            let mut r=Row::default();let mut t=[0;COUNT];t[8]=120;
+            r.sample(1,t);t[0]=300;
+            for k in 2..62 {r.sample(k,t);}
+            assert_eq!(r.icons[8].x,0.);assert_eq!(r.icons[0].x,107.5);
+            t[8]=0;for k in 62..92{r.sample(k,t);}
+            assert_eq!(r.icons[0].x,97.5);
+            r.sample(0,[0;COUNT]);assert!(!r.icons[0].visible());
+        }
+    }
+}
+
 pub(crate) mod original_combo {
     // ComboModel.ctor, MoveTo and Render. Work in source units per fixed step.
     pub const WIDTH:f32=275.;
@@ -1377,6 +1518,15 @@ shader.write_text(r'''
 @group(1) @binding(2) var art_sampler: sampler;
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
+    // Icon and radial expiration share the UI texture binding. Sample before
+    // branching to keep implicit derivatives valid on mobile GPU backends.
+    if params.w >= 2.0 {
+        let texel = textureSampleLevel(art, art_sampler, in.uv, 0.0);
+        let delta = in.uv - vec2<f32>(0.5);
+        let turn = fract(atan2(delta.x, -delta.y + 0.0000001) / 6.28318530718 + 1.0);
+        let covered = params.w < 3.0 || (params.x > 0.0 && turn <= params.x);
+        return vec4<f32>(texel.rgb, select(0.0,texel.a * params.y,covered));
+    }
     let x = select(in.uv.x, 1.0-in.uv.x, params.y > 0.5);
     let u = x*(1.0+params.z)-params.z+params.z*in.uv.y;
     let color = textureSample(art, art_sampler, vec2<f32>(clamp(u,0.0,1.0),in.uv.y));
@@ -1406,7 +1556,7 @@ edit("src/control_layout.rs",lambda s:rep(s,"pub fn center(r:[f32;4])->Vec2",'''
 }
 pub fn center(r:[f32;4])->Vec2'''))
 def register_hud(s):
- s=rep(s,"ui::control_positions,ui::joystick_art","ui::control_positions,ui::joystick_art,ui::responsive_hud,ui::timer_metrics,ui::original_identity,ui::style_update")
+ s=rep(s,"ui::control_positions,ui::joystick_art","ui::control_positions,ui::joystick_art,ui::responsive_hud,ui::timer_metrics,ui::original_identity,ui::style_update,ui::perk_update")
  # Keep the original scheduler anchor for apply_autumn_dojo_leaf_camera.py
  # and other downstream overlays. Bevy's explicit dependency orders health
  # sampling after core::tick even when those overlays extend the chain.
@@ -1415,6 +1565,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
+ "active_perks":{"rect_ids":[94,77],"timers":11,"capacity":5,"fade_ticks":[60,30],"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
@@ -1531,4 +1682,36 @@ assert [float(style_rules[k]) for k in ("style_gain","style_decay","style_penalt
 assert (style_rules["combo_min"],style_rules["combo_time"])==(3,90)
 assert style_factors==[1.0]*6
 edit("src/damage.rs",style_damage)
-edit("src/ui.rs",lambda s:s+style_table)
+# ModIcon names and atlas path verified by original fight-entry audit 40.
+def perk_assets(root,apk):
+ from PIL import Image
+ aliases=["SkillsEnch01.Enchantment"+n for n in (
+    "Bleeding_Red","Intoxication_Red","Regeneration_Blue","Shielding_Blue","Frenzy_Blue",
+    "Overheat_Blue","Weakness_Red","Stun_Red","TimeBomb_Red")]
+ aliases+=["SkillsEnch02.TimeShift_active","SkillsEnch02.TimeShift_Cooldown","Icons01.IconExpiration"]
+ paths={n:"original_ui/"+n+".png" for n in aliases}
+ def valid(n):
+    path=root/"assets"/paths[n]
+    if not path.is_file():return False
+    with Image.open(path) as im:return im.size==(190,190)
+ missing={n for n in aliases if not valid(n)}
+ if missing:
+    import UnityPy
+    if apk.is_dir():apk=apk/"SF2_mod.apk"
+    with zipfile.ZipFile(apk) as z:
+        env=UnityPy.load(z.read("assets/sfml_data/gamedata/bundles/ZONES/ZONE_1"))
+    for obj in env.objects:
+        if obj.type.name!="Sprite":continue
+        sprite=obj.read()
+        n=sprite.m_Name
+        if n not in missing or sprite.m_Rect.width!=190 or sprite.m_Rect.height!=190:continue
+        # Do not replace a lower resolution file shared by other screens.
+        paths[n]="original_ui/hud_"+n+".png"
+        sprite.image.save(root/"assets"/paths[n])
+        missing.remove(n)
+        if not missing:break
+ assert not missing and all(valid(n) for n in aliases),sorted(missing)
+ return ('\nconst PERK_IMAGES:[&str;original_perks::COUNT]='+json.dumps([paths[n] for n in aliases[:-1]])+
+         ';\nconst PERK_EXPIRATION:&str='+json.dumps(paths[aliases[-1]])+';\n')
+perk_table=perk_assets(R,Path(os.environ.get("RF_ORIGINAL_APK","")))
+edit("src/ui.rs",lambda s:s+style_table+perk_table)
