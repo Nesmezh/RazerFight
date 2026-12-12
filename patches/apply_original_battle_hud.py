@@ -279,7 +279,7 @@ fn spawn_perks(commands:&mut Commands,server:&AssetServer,materials:&mut Assets<
  commands.spawn((FightUi,PerkRow(side,default(),default())));
  let mut panel=Node{
   display:Display::None,position_type:PositionType::Absolute,
-  top:Val::Percent(32.),width:Val::Percent(original_perks::BADGE_WIDTH*100.),
+  top:Val::Percent(original_perks::BADGE_TOP*100.),width:Val::Percent(original_perks::BADGE_WIDTH*100.),
   padding:UiRect::all(Val::Px(6.)),..default()
  };
  let margin=Val::Percent(original_perks::BADGE_MARGIN*100.);
@@ -315,7 +315,8 @@ pub fn perk_update(windows:Query<&Window,With<PrimaryWindow>>,rows:Query<&PerkRo
  mut nodes:Query<(&PerkArt,&MaterialNode<HealthMaterial>,&mut Node)>,mut mats:ResMut<Assets<HealthMaterial>>,
  mut counts:Query<(&PerkCount,&mut Node),Without<PerkArt>>,
  mut labels:Query<(&PerkValue,&mut Text,&mut TextFont,&mut TextColor)>,
- mut badges:Query<(&mut PerkBadges,&mut Node,&mut Text,&mut TextFont),(Without<PerkArt>,Without<PerkCount>,Without<PerkValue>)>){
+ mut badges:Query<(&mut PerkBadges,&mut Node,&mut Text,&mut TextFont),(Without<PerkArt>,Without<PerkCount>,Without<PerkValue>)>,
+ notices:Query<&ComboRow>){
  let a=aspect(&windows);
  for (art,handle,mut node) in &mut nodes {
   let Some(row)=rows.iter().find(|r|r.0==art.0) else{continue};
@@ -332,9 +333,17 @@ pub fn perk_update(windows:Query<&Window,With<PrimaryWindow>>,rows:Query<&PerkRo
  let Ok(window)=windows.single() else{return};
  let canvas=original_round_timer::canvas_scale(window.width(),window.height());
  let size=50.*original_round_timer::LOCALE_SCALE*canvas;
+ let mut orders=[[0u64;6];2];
+ for row in &notices {orders[row.0][row.1]=row.2.order;}
+ let mut blocked=[false;2];
+ for row in &notices {
+  blocked[row.0]|=original_perks::notice_crosses_badge_gutter(
+   &row.2,row.1,&orders[row.0],window.width(),window.height(),canvas);
+ }
  for (mut key,mut node,mut text,mut font) in &mut badges {
   let Some(row)=rows.iter().find(|row|row.0==key.0) else{continue};
-  if row.2.is_empty(){
+  // Original animated notices take precedence over the optional port-only panel.
+  if row.2.is_empty() || blocked[key.0]{
    if node.display!=Display::None {node.display=Display::None;}
    continue;
   }
@@ -1019,6 +1028,19 @@ pub(crate) mod original_perks {
     // Reserve the outer gutter; even a 1.75x pulse must stay clear of it.
     pub const BADGE_MARGIN:f32=0.03;
     pub const BADGE_WIDTH:f32=0.21;
+    pub const BADGE_TOP:f32=0.32;
+    // Same edge-relative coordinates as combat_status, for either fighter.
+    // Reserve the entire gutter below BADGE_TOP, conservatively, since the
+    // optional multiline text has no fixed height and may wrap on Android.
+    pub fn notice_crosses_badge_gutter(item:&super::original_combo::Motion,kind:usize,
+        orders:&[u64;6],w:f32,h:f32,scale:f32)->bool {
+        if item.order==0 || w<=0. || h<=0. || scale<=0. {return false;}
+        let (_,sprite_width,height)=super::original_combo::sprite(kind);
+        let left=item.inset*scale;
+        let right=left+item.width.max(sprite_width)*scale;
+        let bottom=h*0.5-(super::original_combo::center(orders,kind)-height*0.5)*scale;
+        left < (BADGE_MARGIN+BADGE_WIDTH)*w && right > BADGE_MARGIN*w && bottom > BADGE_TOP*h
+    }
     // ActivePerkItem 0x2fe2764. A new item starts in the falling phase.
     // The endpoints belong to the phase; only the following tick flips it.
     #[derive(Default,Debug,Clone,Copy)]
@@ -1263,6 +1285,28 @@ pub(crate) mod original_perks {
             for t in 6..9 {r.sample(t,[0;COUNT]);}
             assert!(!r.icons[15].visible());assert_eq!(r.icons[15].count,0);
             assert_eq!(r.icons[15].scale(),1.);
+        }
+        #[test]
+        fn optional_badges_yield_to_notice_entry_hold_and_exit(){
+            use super::super::original_combo::{Board,Motion,COMBO,CRITICAL};
+            for (w,h) in [(2730.,1536.),(1920.,1080.),(2400.,1080.),(1440.,1080.)] {
+                let scale=super::super::original_round_timer::canvas_scale(w,h);
+                let mut b=Board::default();let mut other=Board::default();
+                b.hit(&mut other,false,true,false,true,60);
+                b.combo(3,3,90);
+                let mut crit=Motion::default();
+                let mut combo=Motion::default();
+                crit.sample(&b,CRITICAL,386.);combo.sample(&b,COMBO,380.);
+                let mut orders=[0;6];orders[CRITICAL]=crit.order;orders[COMBO]=combo.order;
+                assert!(!notice_crosses_badge_gutter(&crit,CRITICAL,&orders,w,h,scale));
+                for _ in 0..30 {b.tick();crit.sample(&b,CRITICAL,386.);combo.sample(&b,COMBO,380.);}
+                assert!(notice_crosses_badge_gutter(&crit,CRITICAL,&orders,w,h,scale));
+                assert!(notice_crosses_badge_gutter(&combo,COMBO,&orders,w,h,scale));
+                for _ in 0..120 {b.tick();crit.sample(&b,CRITICAL,386.);combo.sample(&b,COMBO,380.);}
+                assert!(!notice_crosses_badge_gutter(&crit,CRITICAL,&orders,w,h,scale));
+                assert!(!notice_crosses_badge_gutter(&combo,COMBO,&orders,w,h,scale));
+                assert!(!notice_crosses_badge_gutter(&Motion::default(),COMBO,&orders,w,h,scale));
+            }
         }
         #[test]
         fn badge_gutter_stays_outside_all_pulsing_icon_and_count_rects(){
@@ -2008,7 +2052,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
