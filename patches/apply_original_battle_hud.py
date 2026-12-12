@@ -218,7 +218,10 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
 #[derive(Component)]pub struct Health''')
  s=rep(s,'commands.spawn((FightUi,n,ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))))','commands.spawn((FightUi,HudRect(original_life_bar::reference_rect(i)),{let mut n=n;cl::apply(&mut n,original_life_bar::reference_rect(i));n},ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))}))')
  s=rep(s,'ImageNode::new(server.load("original_ui/FightUI.HealthBar_Full.png")),Health(i)','ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Full.png"))},Health(i)')
- s=rep(s,'FightUi,RoundHud(i),layout::node(id)','FightUi,HudRect(original_round_markers::panel_rect(i)),RoundHud(i),cl::node(original_round_markers::panel_rect(i))')
+ s=rep(s,'FightUi,RoundHud(i),layout::node(id)','FightUi,HudRect(original_round_markers::panel_rect(i,2)),RoundHud(i),cl::node(original_round_markers::panel_rect(i,2))')
+ s=rep(s,'mut containers:Query<(&RoundHud,&mut Node),Without<RoundMarker>>','w:Query<&Window,With<PrimaryWindow>>,mut containers:Query<(&RoundHud,&mut HudRect,&mut Node),Without<RoundMarker>>')
+ s=rep(s,'for (r,mut n) in &mut containers{n.flex_direction=if r.0==0{FlexDirection::RowReverse}else{FlexDirection::Row};}', 'for (r,mut rect,mut n) in &mut containers{rect.0=original_round_markers::panel_rect(r.0,count);cl::apply(&mut n,cl::responsive(rect.0,aspect(&w),0.5,0.));n.flex_direction=if r.0==0{FlexDirection::Row}else{FlexDirection::RowReverse};}')
+ s=rep(s,'n.width=Val::Percent(100./count.max(2) as f32);','n.width=Val::Percent(original_round_markers::slot_width(count));')
  s=rep(s,'ImageNode::new(server.load(if i==0{"original_ui/FightUI.Round_Undone.png"}else{"original_ui/FightUI.Round_Undone_Right.png"}))','ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.Round_Undone.png"))}')
  s=rep(s,'let name=match(m.0,m.1<(won as usize)){(0,true)=>"FightUI.Round_Done",(0,false)=>"FightUI.Round_Undone",(_,true)=>"FightUI.Round_Done_Right",(_,false)=>"FightUI.Round_Undone_Right"};', 'let name=original_round_markers::sprite_alias(m.0,m.1,won as usize,false);')
  # Keep existing bounded round pool and training visibility anchor until
@@ -767,13 +770,17 @@ mod original_life_bar {
 mod original_round_markers {
     // ViewerFight RectTransforms 89/73; right uses the same Y quaternion
     // as PlayerLifeBar. The serialized panel has pivot (1,.5).
-    pub const PANEL_SIZE:[f32;2]=[132.,48.];
-    pub fn panel_rect(side:usize)->[f32;4] {
+    // Audit 33: each HD source Sprite 32/33/40 is 66x48;
+    // SD is 33x24, and the SF3 remaster variants are also 66x48.
+    // Init (0x341db04..0x341db18) sums widths and takes max height.
+    pub const SLOT_SIZE:[f32;2]=[66.,48.];
+    pub fn slot_width(count:usize)->f32 {if count==0{0.}else{100./count as f32}}
+    pub fn panel_rect(side:usize,count:usize)->[f32;4] {
         let pivot=if side==0{-125.}else{125.0355224609375};
         let qy=super::original_life_bar::SOURCE_ROTATION_YW[side][0];
-        let other=pivot-(1.-2.*qy*qy)*PANEL_SIZE[0];
+        let other=pivot-(1.-2.*qy*qy)*SLOT_SIZE[0]*count as f32;
         [(1365.+pivot.min(other))/2730.,(768.-540.-24.)/1536.,
-         (other-pivot).abs()/2730.,48./1536.]
+         (other-pivot).abs()/2730.,if count==0{0.}else{SLOT_SIZE[1]/1536.}]
     }
     // Serialized RoundsPanel 142 (left), 135 (right). Same aliases
     // for both sides, with the original root projection applied separately.
@@ -789,13 +796,32 @@ mod original_round_markers {
         use super::*;
         #[test]
         fn source_round_panels_keep_inner_pivot_and_projection() {
-            let l=panel_rect(0);let r=panel_rect(1);
+            let l=panel_rect(0,2);let r=panel_rect(1,2);
             assert!((l[0]*2730.-1108.).abs()<0.001);
             assert!(((l[0]+l[2])*2730.-1240.).abs()<0.001);
             assert!((r[0]*2730.-1490.0355).abs()<0.001);
             assert!((l[1]*1536.-204.).abs()<0.001);
             assert_eq!(l[1],r[1]);assert_eq!(l[3],r[3]);
             assert!(r[2]<l[2]);
+        }
+        #[test]
+        fn dynamic_round_panels_keep_sprite_size_for_every_supported_count() {
+            for side in 0..2 {
+                let pivot=if side==0{1240.}else{1490.0355};
+                let qy=super::super::original_life_bar::SOURCE_ROTATION_YW[side][0];
+                let projected=(1.-2.*qy*qy).abs()*66.;
+                for count in 0..=5 {
+                    let r=panel_rect(side,count);
+                    let edge=if side==0{r[0]+r[2]}else{r[0]};
+                    assert!((edge*2730.-pivot).abs()<0.001);
+                    if count==0 {assert_eq!(r[2],0.);assert_eq!(r[3],0.);}
+                    else {
+                        assert!((r[2]*2730.-projected*count as f32).abs()<0.001);
+                        assert!((r[2]*2730.*slot_width(count)/100.-projected).abs()<0.001);
+                        assert!((r[3]*1536.-48.).abs()<0.001);
+                    }
+                }
+            }
         }
         #[test]
         fn source_round_victory_aliases_cover_counts_and_reset() {
@@ -908,7 +934,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":False,"pvp_mode_mapping_verified":False},
+ "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":True,"hd_sprite_size":[66,48],"sd_sprite_size":[33,24],"slot_limit_port":5,"layout_spacing":0,"device_verified":False,"pvp_mode_mapping_verified":False},
  "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"font_size":200,"label_rgba":[255,217,160,255],"shadow_rgba":[0,0,0,0.5],"shadow_offset_unity":[2,-3],"special_mode_text_verified":False,"android_verified":False},
  "mod_vs_portraits":mod_vs_portraits,
  "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","no in-fight status/combo/style-name/mythic-name overlays","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
