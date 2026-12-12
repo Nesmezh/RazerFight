@@ -183,9 +183,9 @@ fn source()->&'static BattleSource{static D:OnceLock<BattleSource>=OnceLock::new
 #[derive(Component)]pub struct HudRect([f32;4]);
 #[derive(Component)]pub struct Portrait(usize);
 #[derive(Component)]pub struct PlayerName;
-#[derive(Component)]struct HealthRoot(usize,original_life_bar::LiveClock);
-#[derive(Component)]struct HealthClip(usize,bool);
-#[derive(Component)]struct HealthArt(usize,bool);
+#[derive(Component)]pub(crate) struct HealthRoot(usize,original_life_bar::LiveClock);
+#[derive(Component)]pub(crate) struct HealthClip(usize,bool);
+#[derive(Component)]pub(crate) struct HealthArt(usize,bool);
 fn aspect(w:&Query<&Window,With<PrimaryWindow>>)->f32{w.single().ok().filter(|w|w.height()>0.).map(|w|w.width()/w.height()).unwrap_or(cl::SOURCE_ASPECT)}
 pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect,&mut Node)>){let a=aspect(&w);for (r,mut n) in &mut q{cl::apply(&mut n,cl::responsive(r.0,a,0.5,0.));}}
 #[derive(Component)]pub struct Health''')
@@ -713,7 +713,13 @@ edit("src/control_layout.rs",lambda s:rep(s,"pub fn center(r:[f32;4])->Vec2",'''
  a+(p-a)/Vec2::new((SOURCE_ASPECT/aspect).min(1.),(aspect/SOURCE_ASPECT).min(1.))
 }
 pub fn center(r:[f32;4])->Vec2'''))
-edit("src/lib.rs",lambda s:rep(rep(s,"ui::control_positions,ui::joystick_art","ui::control_positions,ui::joystick_art,ui::responsive_hud,ui::original_identity"),".add_systems(FixedUpdate, core::tick)",".add_systems(FixedUpdate, (core::tick, ui::health_fixed).chain())"))
+def register_hud(s):
+ s=rep(s,"ui::control_positions,ui::joystick_art","ui::control_positions,ui::joystick_art,ui::responsive_hud,ui::original_identity")
+ # Keep the original scheduler anchor for apply_autumn_dojo_leaf_camera.py
+ # and other downstream overlays. Bevy's explicit dependency orders health
+ # sampling after core::tick even when those overlays extend the chain.
+ return rep(s,".add_systems(FixedUpdate, core::tick)",".add_systems(FixedUpdate, core::tick)\n        .add_systems(FixedUpdate, ui::health_fixed.after(core::tick))")
+edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
