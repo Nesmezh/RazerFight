@@ -280,7 +280,7 @@ def vs_scene_evidence(z,out,index_path=None):
     # from each source bundle rather than treating the prefab width as fixed.
     round_aliases={"FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done",
                    "FightUI.Round_Undone_Right","FightUI.Round_Done_Right","FightUI.RoundBlue_Done_Right"}
-    style_aliases={"FightUI."+x for x in ("Hard","Brutal","Aggressive","Crazy","Fantastic","Combo")}
+    style_aliases={"FightUI."+x for x in ("Hard","Brutal","Aggressive","Crazy","Fantastic","Combo","First_Strike","Head_Hit","Critical","shock")}
     round_sprites=[]
     for f in files:
         for i,o in f["objects"].items():
@@ -980,6 +980,8 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 clock_methods.append({"method":row,"offset_hits":hits})
         screen_render=decode(0x336bce8) if 0x336bce8 in methods else None
         clock_targets={0x315b6ec,0x33c275c,0x336bce8,0x33c4a68,0x31e34f0,0x34eeeac}
+        notice_targets={0x333bfcc,0x333c3b8,0x333c438,0x333c4b4,0x315cc0c}
+        notice_refs=[]
         clock_refs=[]
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
@@ -988,10 +990,14 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 imm=word&0x3ffffff
                 if imm&0x2000000:imm-=0x4000000
                 target=pc+imm*4
+                if target in notice_targets:
+                    idx=bisect.bisect_right(starts,pc)-1
+                    if idx>=0:notice_refs.append((starts[idx],pc,target))
                 if target not in clock_targets:continue
                 idx=bisect.bisect_right(starts,pc)-1
                 caller=starts[idx] if idx>=0 else None
                 clock_refs.append({"pc":hex(pc),"target":hex(target),"caller":hex(caller) if caller is not None else None,"metadata":methods.get(caller,[])})
+        save(out,"notice_sources.json",{"refs":notice_refs,"methods":[decode(a) for a in sorted({r[0] for r in notice_refs})]})
         callers=[]
         for caller in sorted({int(x["caller"],16) for x in clock_refs if x["caller"] and int(x["target"],16) in {0x315b6ec,0x33c4a68,0x31e34f0,0x34eeeac}}):
             row=decode(caller)
@@ -1342,8 +1348,8 @@ def main():
                 if PurePosixPath(path).name.lower()!="internalsettings.xml":continue
                 root,_=parse_xml(z.read(path))
                 for e in root.iter():
-                    attrs={k:v for k,v in e.attrib.items() if re.search("style|combo",k,re.I)}
-                    if re.search("style|combo",tag(e),re.I) or "BarImage" in e.attrib:
+                    attrs={k:v for k,v in e.attrib.items() if re.search("style|combo|announcement|notification",k,re.I)}
+                    if re.search("style|combo|announcement|notification|firststrike|headhit",tag(e),re.I) or "BarImage" in e.attrib:
                         attrs=dict(e.attrib)
                     if attrs:settings.append([tag(e),attrs])
             save(a.out,"style_settings.json",settings)
