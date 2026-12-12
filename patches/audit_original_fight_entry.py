@@ -236,8 +236,8 @@ def vs_scene_evidence(z,out,index_path=None):
                 owner,parent,q=transforms[node]
                 pid=parent[1] if parent and parent[0]==0 else None
                 children=transforms[pid][2].get("m_Children") or [] if pid in transforms else []
-                index=next((k for k,child in enumerate(children) if ptr(child)==(0,node)),None)
-                chain.append({"id":node,"name":go_names.get(owner,""),"index":index})
+                sibling_index=next((k for k,child in enumerate(children) if ptr(child)==(0,node)),None)
+                chain.append({"id":node,"name":go_names.get(owner,""),"index":sibling_index})
                 node=pid
             if len(chain)>1:
                 emit("HUD_SIBLING_PATH",{"source":f["path"],"cab":str(f["cab"]),
