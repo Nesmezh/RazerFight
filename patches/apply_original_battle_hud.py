@@ -975,11 +975,22 @@ mod original_life_bar {
     // The original controller sets one shared static divisor (0x33c4a68);
     // neither PlayerLifeBar owns its own alternate-mode flags. Keep the
     // mode and round epoch at fight scope, even if a UI entity is replaced.
-    #[derive(Clone,Copy,Debug,Default,PartialEq)]
+    #[derive(Clone,Copy,Debug,PartialEq)]
     pub struct BattleLifeClock {
         pub mode:LifeMode,
         last:Option<(u64,u32)>,
         last_finished:Option<u64>,
+        // Source round initializer 0x34eba3c / 0x34ebb30 enables
+        // both actor flags. These flags concern the cinematic eligibility,
+        // never the ordinary attack-input admission.
+        pub eligibility:[bool;2],
+        pub recovery:Option<(usize,EligibilityRecovery)>,
+    }
+    impl Default for BattleLifeClock{
+        fn default()->Self{
+            Self{mode:LifeMode::default(),last:None,last_finished:None,
+                 eligibility:[true;2],recovery:None}
+        }
     }
     impl BattleLifeClock {
         pub fn begin_tick(&mut self,active:bool,tick:u64,remaining:u32)->u32{
@@ -988,11 +999,38 @@ mod original_life_bar {
                 return self.mode.divisor();
             }
             if self.last.is_some_and(|(old,old_remaining)|tick<old||remaining>old_remaining){
-                self.mode=LifeMode::default();
-                self.last_finished=None;
+                *self=Self::default();
             }
             self.last=Some((tick,remaining));
             self.mode.divisor()
+        }
+        // 0x34eb120 clears the selected actor flag before setting pending
+        // and replacing the single stored eligibility coroutine. All
+        // external source predicates are still required at this boundary.
+        pub fn queue_native_attack(&mut self,side:usize,mut hit:PendingLifeModeInput,
+                                   matches_class_170:bool)->bool{
+            if side>=2 || !self.eligibility[side]{return false;}
+            if hit.fighter_3397e00!=Some(true){return false;}
+            hit.fighter_3397e00=Some(self.eligibility[side]);
+            if !self.mode.queue_from_native_hit(hit){return false;}
+            self.eligibility[side]=false;
+            let mut recovery=EligibilityRecovery::from_native_class(matches_class_170);
+            // Initial MoveNext yields WaitForEndOfFrame immediately.
+            recovery.resume(0.,false,self.mode.alternate);
+            self.recovery=Some((side,recovery));
+            true
+        }
+        // 0x34ef208 / 0x34ef500: separate from event admission.
+        pub fn apply_pending_at_controller_phase(&mut self){self.mode.apply_pending();}
+        // 0x34f6728 uses unscaled presentation-frame delta; never infer
+        // that delta from the physics tick or a slowdown multiplier.
+        pub fn resume_eligibility_at_frame_end(&mut self,delta:f32,controller_19:bool)->Option<usize>{
+            let (side,recovery)=self.recovery.as_mut()?;
+            if !recovery.resume(delta,controller_19,self.mode.alternate){return None;}
+            let side=*side;
+            self.eligibility[side]=true;
+            self.recovery=None;
+            Some(side)
         }
         // Native timeout follows both bars' render phase, not each bar.
         // Deduplicate repeated observations of the same physical tick.
@@ -1012,9 +1050,10 @@ mod original_life_bar {
         pub bar: LifeBar,
         pub locked: bool,
         last: Option<(u64,u32)>,
+        last_divisor:u32,
     }
     impl LiveClock {
-        pub fn new()->Self {Self{bar:LifeBar::new(100.),locked:false,last:None}}
+        pub fn new()->Self {Self{bar:LifeBar::new(100.),locked:false,last:None,last_divisor:INITIAL_RENDER_DIVISOR}}
         pub fn sample(&mut self,active:bool,tick:u64,remaining:u32,hp:f32) {
             self.sample_with_divisor(active,tick,remaining,hp,INITIAL_RENDER_DIVISOR);
         }
@@ -1033,17 +1072,19 @@ mod original_life_bar {
                 },
                 Some((old,_)) if tick>old=>{
                     // Only the final tick has a new HP observation. Advance
-                    // pending interpolation and delay without backdating damage.
+                    // pending interpolation and delay without backdating damage
+                    // or a newly observed mode change to unsampled ticks.
                     for _ in old+1..tick {
                         if self.bar.delay<=0. && self.bar.value.displayed==self.bar.value.target
                             && self.bar.hit.displayed==self.bar.hit.target {break;}
-                        self.bar.render_step(hp,true,divisor);
+                        self.bar.render_step(hp,true,self.last_divisor);
                     }
                     self.bar.render_step(hp,self.locked,divisor);
                 }
                 _=>{}
             }
             self.last=Some((tick,remaining));
+            self.last_divisor=divisor;
         }
         // Audit 67: 0x34f12f8 calls 0x34f2660(true) during result
         // handling. The port observes the result after core::tick, so
@@ -1299,6 +1340,50 @@ mod original_life_bar {
             battle.mode.set_hold(true);
             assert_eq!(battle.begin_tick(false,3,3600),1);
             assert_eq!(battle.mode,LifeMode::default());
+        }
+        #[test]
+        fn source_event_controller_separates_admission_activation_and_recovery(){
+            let mut battle=BattleLifeClock::default();
+            battle.begin_tick(true,0,3600);
+            let hit=PendingLifeModeInput{controller_58_20:Some(true),fight_kind:Some(2),
+                excluded_move:Some(false),fighter_3397e00:Some(true),move_kind:Some(INTERVAL_ATTACK),
+                target_life:Some(40.),predicted_damage:Some(50.),override_flag_1a:Some(false)};
+            assert!(!battle.queue_native_attack(2,hit,false));
+            assert!(battle.queue_native_attack(0,hit,false));
+            assert_eq!(battle.eligibility,[false,true]);
+            assert!(battle.mode.pending && !battle.mode.alternate);
+            assert!(!battle.queue_native_attack(1,hit,true));
+            battle.apply_pending_at_controller_phase();
+            assert_eq!(battle.mode.divisor(),10);
+            assert_eq!(battle.resume_eligibility_at_frame_end(10.,false),None);
+            battle.mode.finish_native_move(INTERVAL_ATTACK);
+            assert_eq!(battle.mode.divisor(),1);
+            assert!(!battle.queue_native_attack(0,hit,false));
+            assert_eq!(battle.resume_eligibility_at_frame_end(2.,true),None);
+            assert_eq!(battle.resume_eligibility_at_frame_end(2.,false),None);
+            assert_eq!(battle.resume_eligibility_at_frame_end(0.,false),Some(0));
+            assert_eq!(battle.eligibility,[true,true]);
+            assert!(battle.recovery.is_none());
+            assert!(battle.queue_native_attack(1,hit,true));
+            battle.begin_tick(true,1,3600);
+            battle.begin_tick(true,2,3599);
+            battle.begin_tick(true,3,3600);
+            assert_eq!(battle.eligibility,[true,true]);
+            assert!(battle.recovery.is_none() && !battle.mode.pending);
+        }
+        #[test]
+        fn sparse_clock_does_not_backdate_new_divisor_to_unsampled_ticks(){
+            let mut dense=LiveClock::new();
+            let mut sparse=LiveClock::new();
+            for bar in [&mut dense,&mut sparse]{
+                bar.sample_with_divisor(true,0,3600,100.,1);
+                bar.sample_with_divisor(true,1,3599,70.,1);
+            }
+            for tick in 2..10 {dense.sample_with_divisor(true,tick,3600-tick as u32,70.,1);}
+            dense.sample_with_divisor(true,10,3590,70.,10);
+            sparse.sample_with_divisor(true,10,3590,70.,10);
+            assert_eq!(dense,sparse);
+            assert!((sparse.bar.delay-50.9).abs()<0.001);
         }
         #[test]
         fn shared_timeout_advances_once_after_both_bars_and_preserves_hold(){

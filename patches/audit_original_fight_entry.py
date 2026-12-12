@@ -1595,7 +1595,25 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 for a,pc,store,offset in health_inline_refs if a==addr]
             inline_routes.append({"method":row,"refs":refs})
             emit("LIFE_INLINE_INPUT_WRITER",{"address":hex(addr),"metadata":row["metadata"],"refs":refs})
-        save(out,"health_input_writers.json",{"routes":input_routes,"inline_candidates":inline_routes,"runtime_verified":False})
+        # Audit 71 isolated actual actor metadata assignments in the
+        # battle constructor and a loader. The constructor exceeds decode's
+        # 8192-byte cap, so capture its exact bounded tail separately.
+        life_field("PreFight",0x24)
+        life_field("DNCGJIDCJOJ",0x20)
+        metadata_windows=[]
+        for addr,size in ((0x34e6268,0x98),(0x30ae10c,0x170)):
+            raw=region(addr,size)
+            if raw:
+                instructions=list(cs.disasm(raw,addr))
+                row={"address":hex(addr),"sha256":sha(raw),"instructions":[
+                    f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in instructions],
+                    "calls":[{"pc":hex(x.address),"target":x.op_str[1:],
+                        "metadata":methods.get(int(x.op_str[1:],16),[])}
+                        for x in instructions if x.mnemonic in ("b","bl") and x.op_str.startswith("#0x")]}
+                metadata_windows.append(row)
+                emit("LIFE_METADATA_TAIL",row)
+        save(out,"health_input_writers.json",{"routes":input_routes,"inline_candidates":inline_routes,
+            "metadata_windows":metadata_windows,"runtime_verified":False})
         # The pending-hit exclusion compares a move string to a metadata
         # slot. Resolve only exact companion-dump addresses; no name guess.
         script_json=dump_path.with_name("script.json")
