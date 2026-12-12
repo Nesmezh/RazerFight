@@ -271,6 +271,8 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
  s+=r'''
 #[derive(Component)]pub(crate) struct PerkRow(usize,original_perks::Row);
 #[derive(Component)]pub(crate) struct PerkArt(usize,usize,bool);
+#[derive(Component)]pub(crate) struct PerkCount(usize,usize);
+#[derive(Component)]pub(crate) struct PerkValue(usize,usize);
 fn spawn_perks(commands:&mut Commands,server:&AssetServer,materials:&mut Assets<HealthMaterial>,side:usize){
  commands.spawn(PerkRow(side,default()));
  for (i,&file) in PERK_IMAGES.iter().enumerate(){
@@ -280,10 +282,21 @@ fn spawn_perks(commands:&mut Commands,server:&AssetServer,materials:&mut Assets<
    commands.spawn((FightUi,PerkArt(side,i,expiration),MaterialNode(material),
     Node{display:Display::None,position_type:PositionType::Absolute,..default()},bevy::ui::FocusPolicy::Pass));
   }
+  if !original_perks::numbered(i){continue;}
+  commands.spawn((FightUi,PerkCount(side,i),Node{
+   display:Display::None,position_type:PositionType::Absolute,
+   align_items:AlignItems::End,justify_content:JustifyContent::End,..default()
+  },bevy::ui::FocusPolicy::Pass)).with_child((
+   PerkValue(side,i),Text::new(""),TextFont::default(),
+   crate::fonts::SourceFont::new("19577770dbb41a74f99d89a7eb404d15:12",None),
+   TextLayout::new_with_justify(JustifyText::Right),TextColor(Color::BLACK),
+   bevy::ui::FocusPolicy::Pass));
  }
 }
 pub fn perk_update(windows:Query<&Window,With<PrimaryWindow>>,rows:Query<&PerkRow>,
- mut nodes:Query<(&PerkArt,&MaterialNode<HealthMaterial>,&mut Node)>,mut mats:ResMut<Assets<HealthMaterial>>){
+ mut nodes:Query<(&PerkArt,&MaterialNode<HealthMaterial>,&mut Node)>,mut mats:ResMut<Assets<HealthMaterial>>,
+ mut counts:Query<(&PerkCount,&mut Node),Without<PerkArt>>,
+ mut labels:Query<(&PerkValue,&mut Text,&mut TextFont,&mut TextColor)>){
  let a=aspect(&windows);
  for (art,handle,mut node) in &mut nodes {
   let Some(row)=rows.iter().find(|r|r.0==art.0) else{continue};
@@ -296,6 +309,25 @@ pub fn perk_update(windows:Query<&Window,With<PrimaryWindow>>,rows:Query<&PerkRo
   if mats.get(&handle.0).is_some_and(|m|m.params!=params){
    if let Some(mat)=mats.get_mut(&handle.0){mat.params=params;}
   }
+ }
+ let Ok(window)=windows.single() else{return};
+ let size=50.*original_round_timer::LOCALE_SCALE*original_round_timer::canvas_scale(window.width(),window.height());
+ for (key,mut node) in &mut counts {
+  let Some(row)=rows.iter().find(|r|r.0==key.0) else{continue};
+  let icon=row.1.icons[key.1];
+  if !icon.has_number(){if node.display!=Display::None{node.display=Display::None;}continue;}
+  node.display=Display::Flex;
+  cl::apply(&mut node,cl::responsive(icon.count_rect(key.0),a,0.5,0.));
+ }
+ for (key,mut text,mut font,mut color) in &mut labels {
+  let Some(row)=rows.iter().find(|r|r.0==key.0) else{continue};
+  let icon=row.1.icons[key.1];
+  if !icon.has_number(){continue;}
+  if text.0.parse::<u32>()!=Ok(icon.count){text.0=icon.count.to_string();}
+  let px=size*icon.scale();
+  if (font.font_size-px).abs()>0.001{font.font_size=px;}
+  let tint=Color::srgba(0.,0.,0.,icon.alpha());
+  if color.0!=tint {color.0=tint;}
  }
 }
 #[derive(Component)]pub(crate) struct ComboRow(usize,usize,original_combo::Motion);
@@ -402,16 +434,33 @@ pub fn control_art(''')
  s=rep(s,'pub fn update(f:Res<Fight>,mut bars:Query<(&Health,&mut Node)>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){for (h,mut node) in &mut bars{node.width=Val::Percent(f.actors[h.0].hp.clamp(0.,100.));}', '''pub fn health_fixed(s:Res<crate::campaign::Session>,f:Res<Fight>,mut roots:Query<&mut HealthRoot>,
  windows:Query<&Window,With<PrimaryWindow>>,mut notices:Query<(&mut ComboRow,&ComputedNode)>,mut perks:Query<&mut PerkRow>){
  for mut row in &mut perks {
+  use crate::enchant::{active,Kind};
+  use original_perks::{Effect,Mythic,COUNT};
   let actor=&f.actors[row.0];
   let st=&actor.status;
   let clock=actor.damage_state.notices.clock;
-  let slow=st.native_clock.local_mod_exists("IsSlowedDown")||st.native_clock.local_mod_exists("ItuCutSlowed");
-  let cooldown=st.native_clock.local_mod_exists("SlowedCD");
-  let timers=if actor.hp<=0. {[0;original_perks::COUNT]}else{
-   [st.bleed,st.poison,st.regen,st.shield,st.frenzy,st.overheat,st.weak,st.stun,st.bomb,
-    if slow {st.slow}else{0},if cooldown {st.extra.time.cooldown}else{0}]
-  };
-  row.1.sample(clock,timers);
+  let mut effects=[Effect::default();COUNT];
+  if actor.hp>0. {
+   let x=&st.extra;
+   let incoming=&f.actors[1-row.0].status.extra.warlock;
+   effects[..9].copy_from_slice(&[st.bleed,st.poison,st.regen,st.shield,st.frenzy,st.overheat,st.weak,st.stun,st.bomb].map(Effect::timed));
+   for name in ["IsSlowedDown","ItuCutSlowed"] {
+    if st.native_clock.local_mod_exists(name){effects[9].join(Effect::timed(st.slow));}
+   }
+   if st.native_clock.local_mod_exists("SlowedCD"){effects[10]=Effect::timed(x.time.cooldown);}
+   let limit=active(actor,Kind::Hunger).map_or(0,|e|e.n("HitsBeforBite",4.) as u32);
+   let state=Mythic{
+    arcane:(x.arcane.stacks,x.arcane.ready,x.arcane.timer,x.arcane.cooldown),
+    curse:(incoming.stacks,incoming.timer),
+    magma:(active(actor,Kind::Magma).is_some(),x.magma.stacks,x.magma.ready,x.magma.timer),
+    hunger:(limit,x.hunger.stacks,x.hunger.orb),
+    wind:(x.gust.stacks,x.gust.cooldown),
+    director:(x.director.orb,x.director.ready,x.director.timer,x.director.cooldown),
+    fungus:(active(actor,Kind::Fungus).is_some(),x.fungus.charge as u32,x.fungus.timer,x.fungus.cooldown,x.fungus.pulses),
+   };
+   effects[11..].copy_from_slice(&state.icons());
+  }
+  row.1.sample_effects(clock,effects);
  }
 
  let scale=windows.single().ok().map_or(0.,|w|original_round_timer::canvas_scale(w.width(),w.height()));
@@ -902,20 +951,99 @@ mod original_life_bar {
     }
 }
 
-// Source audit 32: ViewerFight::Reset at 0x315b450 initializes
-// total_seconds*60+1, then invokes LOFDANPEJFB once. 0x315b578
-// decrements the frame counter, divides by 60 (signed truncation),
-// clamps displayed seconds at zero and prefixes one zero below ten.
-// The Rust fight remains the authority for round expiration; this
-// module never advances or changes its gameplay counter.
 pub(crate) mod original_perks {
-    // Audits 39/40. RectTransforms 94/77, ActivePerkItemContainer scale .5.
-    pub const COUNT:usize=11;
+    // Audits 39–43. RectTransforms 94/77, ActivePerkItemContainer scale .5.
+    pub const COUNT:usize=26;
+    // Only aliases targeted by ApplyModEffect Type=Stack need a text entity.
+    pub fn numbered(index:usize)->bool {matches!(index,11|14|15|17|18|23)}
     const CAPACITY:usize=5;
     const PITCH:f32=60.+190.*0.5*0.5;
+    // ActivePerkItem 0x2fe2764. A new item starts in the falling phase.
+    // The endpoints belong to the phase; only the following tick flips it.
+    #[derive(Default,Debug,Clone,Copy)]
+    struct Pulse {pending:u32,tick:u8,rising:bool,extra:f32}
+    impl Pulse {
+        fn advance(&mut self,enqueue:u32) {
+            self.pending=self.pending.saturating_add(enqueue);
+            if self.pending==0 {return;}
+            let end=if self.rising {15}else{30};
+            if self.tick>end {
+                self.tick=0;
+                self.rising=!self.rising;
+            }
+            let t=self.tick as f32;
+            self.extra=if self.rising {0.75*(t/15.).powi(2)}else{0.75*(1.-t/30.)};
+            if !self.rising && self.tick==30 {self.pending-=1;}
+            self.tick+=1;
+        }
+    }
+
+    // One snapshot per combat tick. A persistent icon has no expiration mask.
+    // Fold simultaneous sources into the longest remaining member, as in
+    // AddActivePerk (0x301586c). Counts are absolute writes, never hit deltas.
+    #[derive(Default,Debug,Clone,Copy)]
+    pub struct Effect {left:u32,count:u32,persistent:bool,members:u32,pulse_on_change:bool,event_id:u32}
+    impl Effect {
+        pub fn timed(left:u32)->Self {
+            Self{left,members:u32::from(left>0),..Self::default()}
+        }
+        pub fn persistent(show:bool)->Self {
+            Self{persistent:show,members:u32::from(show),..Self::default()}
+        }
+        fn with_pulse(mut self)->Self {self.pulse_on_change=true;self}
+        fn event(mut self,id:u32)->Self {self.event_id=id;self}
+        pub fn number(mut self,n:u32)->Self {self.count=n;self}
+        pub fn join(&mut self,other:Self) {
+            if other.members==0 {return;}
+            let n=self.members+other.members;
+            if other.persistent || (!self.persistent && other.left>=self.left) {*self=other;}
+            self.members=n;
+        }
+    }
+    // Source order matches the atlas table. Countdown and accumulation are
+    // separate: Karcer writes HitsLeft, whereas Volcano writes StrikeCount.
+    #[derive(Debug,Clone,Copy,Default)]
+    pub struct Mythic {
+        pub arcane:(u32,bool,u32,u32), // stacks, ready, timer, cooldown
+        pub curse:(u32,u32),           // incoming stacks and remaining frames
+        pub magma:(bool,u32,bool,u32),
+        pub hunger:(u32,u32,bool),     // limit, contacts, orb
+        pub wind:(u32,u32),
+        pub director:(bool,bool,u32,u32),
+        pub fungus:(bool,u32,u32,u32,u32),
+    }
+    impl Mythic {
+        pub fn icons(self)->[Effect;15] {
+            use Effect as E;
+            let (stacks,ready,time,cd)=self.arcane;
+            let (curse,duration)=self.curse;
+            let (equipped,strikes,zone,reset)=self.magma;
+            let (limit,contacts,orb)=self.hunger;
+            let left=limit.saturating_sub(contacts);
+            let (wind,wind_cd)=self.wind;
+            let (armed,stolen,buff,steal_cd)=self.director;
+            let (fungus,charge,active,recovery,pulses)=self.fungus;
+            [
+                E::timed(if stacks>0 && !ready && cd==0 {time}else{0}).number(stacks).with_pulse(),
+                E::persistent(ready && cd==0),E::timed(cd),
+                E::timed(if curse>0 {duration}else{0}).number(curse),
+                if equipped && !zone && strikes>0 {E::timed(reset).number(strikes).with_pulse()}
+                    else {E::persistent(equipped && !zone).with_pulse()},
+                E::timed(if zone {reset}else{0}),
+                E::persistent(!orb && left>0).number(left),
+                E::persistent(wind>0).number(wind).with_pulse(),E::timed(wind_cd),
+                E::timed(if stolen {buff}else{0}),E::timed(steal_cd),
+                E::persistent(armed && !stolen && steal_cd==0),
+                E::persistent(fungus && active==0 && recovery==0).number(charge),
+                E::timed(active).event(pulses),
+                // The combat state counts active and recovery time together.
+                E::timed(if active==0 {recovery}else{0}),
+            ]
+        }
+    }
     #[derive(Default,Debug,Clone,Copy)]
     pub struct Icon {
-        pub left:u32,total:u32,order:u64,alpha_steps:u8,x:f32,y:f32,
+        pub left:u32,total:u32,order:u64,alpha_steps:u8,pulse:Pulse,pub count:u32,members:u32,event_id:u32,x:f32,y:f32,
     }
     impl Icon {
         pub fn visible(self)->bool {self.order!=0}
@@ -923,12 +1051,22 @@ pub(crate) mod original_perks {
         pub fn elapsed(self)->f32 {
             if self.total==0 {0.}else{(self.total-self.left) as f32/self.total as f32}
         }
+        pub fn scale(self)->f32 {1.+self.pulse.extra}
+        pub fn has_number(self)->bool {self.visible() && self.count>0}
+        pub fn count_rect(self,side:usize)->[f32;4] {
+            // StackCount, RectTransform 12. Offset -8 and size 180 at half scale.
+            let r=self.rect(side,false);
+            let scale=self.scale();
+            [r[0]-1.5*scale/2730.,r[1],90.*scale/2730.,90.*scale/1536.]
+        }
         pub fn rect(self,side:usize,expiration:bool)->[f32;4] {
             let sign=if side==0 {1.}else{-1.};
             let origin=if side==0 {-604.99994}else{605.006};
             let (dx,dy,size)=if expiration {(-0.45,1.1,97.)}else{(0.,0.,95.)};
-            let x=origin+sign*(self.x+dx);
-            [(1365.+x-size*0.5)/2730.,(768.-420.+self.y-dy)/1536.,size/2730.,size/1536.]
+            let scale=self.scale();
+            let size=size*scale;
+            let x=origin+sign*(self.x+dx*scale);
+            [(1365.+x-size*0.5)/2730.,(768.-420.+self.y-dy*scale)/1536.,size/2730.,size/1536.]
         }
     }
     #[derive(Default,Debug)]
@@ -936,20 +1074,35 @@ pub(crate) mod original_perks {
     impl Row {
         // Timers are snapshots after the combat tick. Repeated presentation
         // samples never advance the fade or re-register the same effect.
-        pub fn sample(&mut self,clock:u64,left:[u32;COUNT]) {
+        #[cfg(test)]
+        fn sample(&mut self,clock:u64,left:[u32;COUNT]) {
+            self.sample_effects(clock,left.map(Effect::timed));
+        }
+        pub fn sample_effects(&mut self,clock:u64,effects:[Effect;COUNT]) {
             if self.last==Some(clock){return;}
             if self.last.is_some_and(|t|clock<t){*self=Self::default();}
             self.last=Some(clock);
-            for (slot,n) in self.icons.iter_mut().zip(left){
-                if n>0 {
+            for (slot,e) in self.icons.iter_mut().zip(effects){
+                let n=e.left;
+                if e.members>0 {
                     if !slot.visible(){self.sequence+=1;slot.order=self.sequence;}
-                    if n>slot.left {slot.total=n;}
+                    if e.persistent || n>slot.left {slot.total=n;}
+                    let added=e.members>slot.members;
+                    let changed=e.pulse_on_change && slot.count!=e.count;
+                    // Neo Wanderer refreshes its timer even without a new stack.
+                    // Its first Stack also issues an explicit Pulse after AddActivePerk.
+                    let refresh=!e.pulse_on_change && n>slot.left && !added;
+                    let periodic=!added && slot.event_id!=e.event_id;
+                    let explicit=changed && (!added || (e.left>0 && e.count>0));
+                    slot.pulse.advance(u32::from(added)+u32::from(explicit || refresh || periodic));
+                    slot.count=e.count;slot.event_id=e.event_id;
                     slot.alpha_steps=(slot.alpha_steps+1).min(60);
                 } else {
+                    slot.pulse.advance(0);
                     slot.alpha_steps=slot.alpha_steps.saturating_sub(2);
                     if slot.alpha_steps==0 {*slot=Icon::default();}
                 }
-                slot.left=n;
+                slot.left=n;slot.members=e.members;
             }
             let order=self.icons.map(|i|i.order);
             for slot in &mut self.icons {
@@ -964,6 +1117,106 @@ pub(crate) mod original_perks {
     #[cfg(test)]
     mod tests {
         use super::*;
+        #[test]
+        fn first_pulse_falls_then_queued_pulse_rises_quadratically(){
+            for repeats in [1,2,4] {
+                let mut r=Row::default();
+                for tick in 0..=77 {
+                    let mut e=[Effect::default();COUNT];
+                    e[0]=Effect::timed(if tick==0 {80}else{200-tick as u32});
+                    for _ in 0..repeats {r.sample_effects(tick,e);}
+                    let i=r.icons[0];
+                    let expected=match tick {
+                        0|46|47=>1.75,15=>1.375,30|31|77=>1.,36=>1.+0.75/9.,_=>continue,
+                    };
+                    assert!((i.scale()-expected).abs()<0.00001);
+                    assert!((i.rect(0,false)[2]*2730.-95.*expected).abs()<0.001);
+                    assert!((i.count_rect(1)[2]*2730.-90.*expected).abs()<0.001);
+                }
+                assert_eq!(r.icons[0].pulse.pending,0);
+            }
+        }
+        #[test]
+        fn equal_effects_take_one_slot_and_survive_shorter_source_exit(){
+            let mut r=Row::default();
+            let mut e=[Effect::default();COUNT];
+            e[9]=Effect::timed(40);e[9].join(Effect::timed(120));
+            r.sample_effects(0,e);
+            assert_eq!(r.icons.iter().filter(|i|i.visible()).count(),1);
+            assert_eq!(r.icons[9].left,120);
+            assert!(!r.icons[9].has_number());
+            e[9]=Effect::timed(119);r.sample_effects(1,e);
+            assert_eq!(r.icons[9].order,1);
+            assert_eq!(r.icons[9].pulse.pending,1);
+            assert_eq!(r.icons[9].total,120);
+        }
+        #[test]
+        fn absolute_stack_writes_include_one_hide_zero_and_reset_on_removal(){
+            let mut r=Row::default();let mut e=[Effect::default();COUNT];
+            for (tick,n) in [1,1,3,2,0,1].into_iter().enumerate() {
+                e[15]=Effect::persistent(true).number(n);
+                r.sample_effects(tick as u64,e);
+                let i=r.icons[15];assert_eq!(i.has_number(),n>0);
+                assert_eq!(i.count,n);assert_eq!(i.elapsed(),0.);
+                assert_eq!(i.pulse.pending,1);
+            }
+            for t in 6..9 {r.sample(t,[0;COUNT]);}
+            assert!(!r.icons[15].visible());assert_eq!(r.icons[15].count,0);
+            assert_eq!(r.icons[15].scale(),1.);
+        }
+        #[test]
+        fn sixth_item_returns_to_first_row_after_fade_and_restarts_cleanly(){
+            let mut r=Row::default();let mut t=[0;COUNT];t[..6].fill(200);
+            for k in 0..60{r.sample(k,t);}
+            t[2]=0;
+            for k in 60..89{r.sample(k,t);}
+            assert_eq!(r.icons[5].y,PITCH);
+            for k in 89..135{r.sample(k,t);}
+            assert_eq!(r.icons[5].y,0.);assert_eq!(r.icons[5].x,4.*PITCH);
+            r.sample(0,t);assert_eq!(r.icons[5].order,5);assert_eq!(r.icons[5].scale(),1.75);
+        }
+        #[test]
+        fn mythic_counters_follow_distinct_xml_actions(){
+            let mut s=Mythic::default();
+            assert!(s.icons().iter().all(|i|i.members==0));
+            s.curse=(2,300);s.wind=(3,0);s.hunger=(4,1,false);
+            s.magma=(true,1,false,600);s.fungus=(true,34,0,0,0);
+            let e=s.icons();
+            for (i,item) in e.iter().enumerate(){
+                if item.count>0 {assert!(numbered(i+11));}
+            }
+            assert_eq!([e[3].count,e[4].count,e[6].count,e[7].count,e[12].count],[2,1,3,3,34]);
+            assert!(!e[6].pulse_on_change && e[7].pulse_on_change);
+            s.hunger=(4,4,true);s.magma=(true,0,true,450);s.wind=(0,300);
+            let e=s.icons();
+            assert_eq!(e[4].members+e[6].members+e[7].members,0);
+            assert_eq!((e[5].left,e[8].left),(450,300));
+        }
+        #[test]
+        fn arcane_pulses_on_stack_writes_but_not_timer_only_refreshes(){
+            let mut r=Row::default();let mut e=[Effect::default();COUNT];
+            for (tick,(n,t,queued)) in [(1,300,2),(1,299,2),(1,300,2),(2,300,3)].into_iter().enumerate(){
+                let state=Mythic{arcane:(n,false,t,0),..Default::default()};
+                e[11..].copy_from_slice(&state.icons());
+                r.sample_effects(tick as u64,e);
+                assert_eq!(r.icons[11].pulse.pending,queued);
+                assert_eq!(r.icons[11].count,n);
+            }
+        }
+        #[test]
+        fn active_and_cooldown_art_do_not_share_timers(){
+            let mut s=Mythic::default();
+            s.fungus=(true,0,250,550,4);s.arcane=(4,true,0,0);
+            s.director=(false,true,120,0);
+            let e=s.icons();
+            assert_eq!(e[13].left,250);assert_eq!(e[14].members,0);
+            assert!(e[1].persistent);assert_eq!(e[9].left,120);
+            s.fungus=(true,0,0,300,0);s.arcane=(0,false,130,300);
+            s.director=(false,false,0,600);
+            let e=s.icons();
+            assert_eq!(e[0].members+e[1].members+e[9].members+e[13].members,0);
+            assert_eq!((e[2].left,e[10].left,e[14].left),(300,600,300));
+        }
         #[test]
         fn expiry_uses_elapsed_fraction_and_reapplication_resets_it(){
             let mut r=Row::default();let mut t=[0;COUNT];t[0]=300;
@@ -1463,6 +1716,12 @@ mod original_round_markers {
     }
 }
 
+// Source audit 32: ViewerFight::Reset at 0x315b450 initializes
+// total_seconds*60+1, then invokes LOFDANPEJFB once. 0x315b578
+// decrements the frame counter, divides by 60 (signed truncation),
+// clamps displayed seconds at zero and prefixes one zero below ten.
+// The Rust fight remains the authority for round expiration; this
+// module never advances or changes its gameplay counter.
 mod original_round_timer {
     pub const SOURCE_RECT:[f32;4]=[1265./2730.,-40./1536.,200./2730.,300./1536.];
     // RoundTimer LabelAlias 146, SHA256 452a87bd93c6aaf4530a3b08804c3239238a07896467eb56467a4e447c22c594:
@@ -1565,7 +1824,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"rect_ids":[94,77],"timers":11,"capacity":5,"fade_ticks":[60,30],"runtime_verified":False},
+ "active_perks":{"rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
@@ -1688,7 +1947,14 @@ def perk_assets(root,apk):
  aliases=["SkillsEnch01.Enchantment"+n for n in (
     "Bleeding_Red","Intoxication_Red","Regeneration_Blue","Shielding_Blue","Frenzy_Blue",
     "Overheat_Blue","Weakness_Red","Stun_Red","TimeBomb_Red")]
- aliases+=["SkillsEnch02.TimeShift_active","SkillsEnch02.TimeShift_Cooldown","Icons01.IconExpiration"]
+ aliases+=["SkillsEnch02.TimeShift_active","SkillsEnch02.TimeShift_Cooldown",
+    "SkillsEnch02.NeoWanderer_Stack","SkillsEnch02.NeoWanderer_Active","SkillsEnch02.NeoWanderer_CD",
+    "SkillsEnch01.EnchantmentWarlock_Full","SkillsEnch02.magma_base","SkillsEnch02.magma_active",
+    "SkillsEnch02.EnchantmentKarcerHunger","SkillsEnch02.WindMaker_Effect","SkillsEnch02.WindMaker_Cooldown",
+    "SkillsEnch02.PlotTwist_Stolen","SkillsEnch02.PlotTwist_CoolDown","SkillsEnch02.PlotTwist_Ready",
+    "SkillsEnch01.enchantment_cordyceps_charging","SkillsEnch01.enchantment_cordyceps_active",
+    "SkillsEnch01.enchantment_cd","Icons01.IconExpiration"]
+ assert len(set(aliases))==len(aliases)==27
  paths={n:"original_ui/"+n+".png" for n in aliases}
  def valid(n):
     path=root/"assets"/paths[n]
