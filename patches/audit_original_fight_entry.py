@@ -1504,6 +1504,27 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 for offset in range(0,len(row["instructions"]),48):
                     emit("LIFE_ROUTE_CODE",{"address":hex(addr),"offset":offset,
                         "instructions":row["instructions"][offset:offset+48]})
+        # Resolve the original hit prediction and move-kind predicates before
+        # connecting deferred mode to the Rust hit event. Preserve unknown
+        # type/member names rather than assuming a perk or animation category.
+        pending_callees=[]
+        for addr in (0x339aca8,0x2d0db3c,0x3397e00,0x30d8de4,0x33a03a4,
+                     0x339cb78,0x34f54e8,0x34eeeac,0x34ef500,0x34eaf60):
+            row=decode(addr) if addr in methods else None
+            if row:
+                pending_callees.append(row)
+                emit("LIFE_PENDING_CALLEE",{"address":hex(addr),"metadata":row["metadata"],
+                    "calls":[c for c in row["calls"] if c["metadata"]]})
+                for offset in range(0,len(row["instructions"]),48):
+                    emit("LIFE_PENDING_CODE",{"address":hex(addr),"offset":offset,
+                        "instructions":row["instructions"][offset:offset+48]})
+            else:
+                emit("LIFE_PENDING_CALLEE_UNRESOLVED",{"address":hex(addr)})
+        for offset in (0x58,0x141,0x144,0x148,0x149,0x150):
+            life_field("CPPLNBDPBGM",offset)
+        for offset in (0x10,0x18,0x20):
+            life_field("HPDIKFPFIEI.JPBPBNDDGKJ",offset)
+        save(out,"health_pending_callees.json",{"methods":pending_callees,"runtime_verified":False})
         save(out,"health_life_routes.json",{"routes":life_routes,"runtime_verified":False})
         # Exact actor HP storage used by PlayerLifeBar. Retain the class
         # metadata, not a guessed mapping to Rust normalized HP.
