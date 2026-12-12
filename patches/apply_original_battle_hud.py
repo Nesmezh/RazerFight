@@ -1064,8 +1064,8 @@ pub(crate) mod original_perks {
     ];
     // Audit 45, internalSettings.xml/PerkIcons: RowCapacity=5,
     // Spacing X=60 Y=60. Native model uses Stack containers (audit 44).
-    // Keep the grid fallback until descriptor keys and native row semantics
-    // have been verified.
+    // Apply grid capacity to containers. Unresolved descriptors keep
+    // empty keys and therefore occupy individual slots.
     const CAPACITY:usize=5;
     const SPACING_X:f32=60.;
     const SPACING_Y:f32=60.;
@@ -1099,11 +1099,9 @@ pub(crate) mod original_perks {
     // ActivePerkItem.CompareTo 0x2fe2a78/0x2fe2a98:
     // load the descriptor's current and total frame fields as signed i32.
     // ARM64 SUB w uses wrapping 32-bit arithmetic.
-    #[cfg(test)]
     fn native_remaining(current:i32,total:i32)->i32 {
         total.wrapping_sub(current)
     }
-    #[cfg(test)]
     mod native_container {
         #[derive(Debug)]
         pub struct Member {
@@ -1162,7 +1160,8 @@ pub(crate) mod original_perks {
                 }
                 self.containers.retain(|c|!c.items.is_empty());
                 let mut x=0.;
-                for c in &mut self.containers {
+                for (pos,c) in self.containers.iter_mut().enumerate() {
+                    if pos%super::CAPACITY==0 {x=0.;}
                     c.target=x;
                     x+=spacing;
                     x+=c.rect_width*c.local_scale*0.5;
@@ -1276,10 +1275,10 @@ pub(crate) mod original_perks {
     }
 
     // One snapshot per combat tick. A persistent icon has no expiration mask.
-    // Fold simultaneous sources into the longest remaining member, as in
-    // AddActivePerk (0x301586c). Counts are absolute writes, never hit deltas.
+    // Only a descriptor-provided, nonempty Stack may group separate IDs.
+    // Counts are absolute writes, never grouping keys or hit deltas.
     #[derive(Default,Debug,Clone,Copy)]
-    pub struct Effect {left:u32,count:u32,persistent:bool,members:u32,pulse_on_change:bool,event_id:u32}
+    pub struct Effect {stack:&'static str,left:u32,count:u32,persistent:bool,members:u32,pulse_on_change:bool,event_id:u32}
     impl Effect {
         pub fn timed(left:u32)->Self {
             Self{left,members:u32::from(left>0),..Self::default()}
@@ -1411,7 +1410,7 @@ pub(crate) mod original_perks {
         }
     }
     #[derive(Default,Debug)]
-    pub struct Row {pub icons:[Icon;COUNT],sequence:u64,last:Option<u64>}
+    pub struct Row {groups:native_container::Model,pub icons:[Icon;COUNT],sequence:u64,last:Option<u64>}
     impl Row {
         pub fn last_sample(&self)->Option<u64> {self.last}
         // Timers are snapshots after the combat tick. Repeated presentation
@@ -1421,20 +1420,36 @@ pub(crate) mod original_perks {
             self.sample_effects(clock,left.map(Effect::timed));
         }
         pub fn sample_effects(&mut self,clock:u64,effects:[Effect;COUNT]) {
+            self.sample_ordered(clock,effects,&[]);
+        }
+        // Explicit arrivals precede unsequenced snapshots. Repeated IDs
+        // refresh the same live descriptor without allocating another slot.
+        pub fn sample_ordered(&mut self,clock:u64,effects:[Effect;COUNT],arrivals:&[usize]){
             if self.last==Some(clock){return;}
             if self.last.is_some_and(|t|clock<t){*self=Self::default();}
             self.last=Some(clock);
-            // Distinct ticks preserve first activation order. Simultaneous new
-            // effects currently fall back to atlas order: the native cross-trigger
-            // event order is not yet verified (source audit 44).
-            for (slot,e) in self.icons.iter_mut().zip(effects){
-                // 0x3015560 calls the position step before rendering/removing
-                // items. 0x3533220 computes new FinishPosX only afterwards.
-                // Preserve this phase order even in the temporary grid layout.
-                if slot.visible(){slot.x=native_container_step(slot.x,slot.target_x);}
+            // Refresh every member before comparing it with any insertion.
+            for c in &mut self.groups.containers {
+                for m in &mut c.items {
+                    m.total=effects[m.id].left as i32;
+                    m.current=0;
+                }
+            }
+            let mut inserted=[false;COUNT];
+            for id in arrivals.iter().copied().chain(0..COUNT) {
+                if id>=COUNT || self.icons[id].visible() || effects[id].members==0 {continue;}
+                let e=effects[id];
+                self.sequence+=1;
+                self.icons[id].order=self.sequence;
+                self.groups.add(e.stack,id,e.left as i32,190.,0.5);
+                inserted[id]=true;
+            }
+            let mut extra=[0u32;COUNT];
+            let mut deleted=[0usize;COUNT];
+            let mut removed=0;
+            for (id,(slot,e)) in self.icons.iter_mut().zip(effects).enumerate(){
                 let n=e.left;
                 if e.members>0 {
-                    if !slot.visible(){self.sequence+=1;slot.order=self.sequence;}
                     if e.persistent || n>slot.left {slot.total=n;}
                     let added=e.members>slot.members;
                     let changed=e.pulse_on_change && slot.count!=e.count;
@@ -1443,25 +1458,35 @@ pub(crate) mod original_perks {
                     let refresh=!e.pulse_on_change && n>slot.left && !added;
                     let periodic=!added && slot.event_id!=e.event_id;
                     let explicit=changed && (!added || (e.left>0 && e.count>0));
-                    slot.pulse.advance(u32::from(added)+u32::from(explicit || refresh || periodic));
+                    // Model::add already queued one pulse on the sorted tail.
+                    extra[id]=u32::from(added && !inserted[id])+u32::from(explicit || refresh || periodic);
                     slot.count=e.count;slot.event_id=e.event_id;
                     // 0x2fe2c78: add the float32 reciprocal, then clamp.
                     slot.opacity=(slot.opacity+1./FADE_IN as f32).min(1.);
                 } else {
-                    slot.pulse.advance(0);
                     // 0x2fe2d6c: native fade-out uses a negative reciprocal.
                     slot.opacity=(slot.opacity+(-1./FADE_OUT as f32)).max(0.);
-                    if slot.opacity==0. {*slot=Icon::default();}
+                    if slot.opacity==0. && slot.visible(){
+                        deleted[removed]=id;removed+=1;
+                        *slot=Icon::default();
+                    }
                 }
                 slot.left=n;slot.members=e.members;
             }
-            let order=self.icons.map(|i|i.order);
-            for slot in &mut self.icons {
-                if !slot.visible(){continue;}
-                let pos=order.iter().filter(|&&v|v!=0 && v<slot.order).count();
-                let target=(pos%CAPACITY) as f32*PITCH;
-                slot.target_x=target;
-                slot.y=(pos/CAPACITY) as f32*ROW_PITCH;
+            for c in &mut self.groups.containers {
+                for m in &mut c.items {
+                    m.pulse.pending=m.pulse.pending.saturating_add(extra[m.id]);
+                }
+            }
+            self.groups.render(&deleted[..removed],SPACING_X);
+            for (pos,c) in self.groups.containers.iter().enumerate(){
+                for m in &c.items {
+                    let slot=&mut self.icons[m.id];
+                    slot.pulse=m.pulse;
+                    slot.x=c.x;
+                    slot.target_x=c.target;
+                    slot.y=(pos/CAPACITY) as f32*ROW_PITCH;
+                }
             }
         }
     }
@@ -1822,6 +1847,39 @@ pub(crate) mod original_perks {
                 assert!(r.icons[0].visible());assert_eq!(r.icons[0].elapsed(),1.);
                 r.sample(90,[0;COUNT]);assert!(r.icons.iter().all(|i|!i.visible()));
             }
+        }
+        #[test]
+        fn live_groups_sort_on_insertion_and_retire_together(){
+            let mut row=Row::default();
+            let mut e=[Effect::default();COUNT];
+            let keyed=|n,key:&'static str|Effect{stack:key,..Effect::timed(n)};
+            e[7]=keyed(90,"a");e[2]=keyed(20,"a");
+            e[4]=keyed(40,"b");e[9]=keyed(80,"b");
+            e[0]=Effect::timed(600);e[1]=Effect::timed(600);
+            row.sample_ordered(1,e,&[7,4,2,9,7]);
+            let ids=|row:&Row|row.groups.containers.iter().map(|c|
+                c.items.iter().map(|m|m.id).collect::<Vec<_>>()).collect::<Vec<_>>();
+            assert_eq!(ids(&row),vec![vec![2,7],vec![4,9],vec![0],vec![1]]);
+            assert_eq!(row.icons[7].pulse.pending,2);
+            assert_eq!(row.icons[2].pulse.pending,0);
+            e[7].left=5;
+            row.sample_effects(2,e);
+            assert_eq!(ids(&row)[0],vec![2,7]);
+            e[5]=keyed(10,"a");
+            row.sample_effects(3,e);
+            assert_eq!(ids(&row)[0],vec![7,5,2]);
+            for tick in 4..=65 {row.sample_effects(tick,e);}
+            assert_eq!(row.icons[9].x,PITCH);
+            for id in [2,4,5,7,9] {e[id]=Effect::default();}
+            for tick in 66..95 {row.sample_effects(tick,e);}
+            assert_eq!(row.groups.containers.len(),4);
+            row.sample_effects(95,e);
+            assert_eq!(ids(&row),vec![vec![0],vec![1]]);
+            assert_eq!((row.icons[0].x,row.icons[0].target_x),(2.*PITCH,0.));
+            row.sample_effects(96,e);
+            assert_eq!(row.icons[0].x,2.*PITCH-10.);
+            row.sample_effects(0,[Effect::default();COUNT]);
+            assert!(row.groups.containers.is_empty());
         }
         #[test]
         fn zone_registration_keeps_xml_order_and_deduplicates_refresh(){
@@ -2953,7 +3011,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":30,"optional_zone_slots":[26,27,28,29],"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":30,"optional_zone_slots":[26,27,28,29],"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":True,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; explicit keys only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count; normalize against same layout height; clear text on completed exit","joint_notice_test":"five kinds, exit compaction and repeated samples; native layout model 0x333b378/0x333c0f0 with source half-heights; literal zero-speed MoveTo leaves positions unchanged","label_source":{"prefab":"e834d1c7452cdd44ca2058ee3605e4f1","object":14,"rgb":[254,253,131],"font_size":90,"hotground_override_excluded":True},"native_timer":"0x333bbcbc..0x333bcfc: live Motion owns display duration, decrements after reaching horizontal target; combat combo timer separate; native squared-distance tolerance 0xc66bd4 = f32 bits 0x2edbe6fe, strict post-step comparison; live axis clamp and zero-speed vertical pass; audit 53: fixed dispatch path confirmed, paired ticks replay previous and current signals; runtime cadence and visual reflow unverified","fixed_fps_model":"30/60/120 presentation frames; 60 fixed ticks; both sides and live reflow; equal source-width input; no device claim","runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
