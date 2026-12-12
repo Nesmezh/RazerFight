@@ -477,7 +477,8 @@ pub fn control_art(''')
  s=rep(s,'for (h,mut img) in &mut health{','for (h,img) in &health{')
  s=rep(s,'let file=if blue{"original_ui/FightUI.HealthBarBlue_Full.png"}else{"original_ui/FightUI.HealthBar_Full.png"};img.image=server.load(file);','let file=match (blue,h.1){(_,0)=>"original_ui/FightUI.HealthBar_Empty.png",(true,1)=>"original_ui/FightUI.HealthBarBlue_Hit.png",(true,_)=>"original_ui/FightUI.HealthBarBlue_Full.png",(false,1)=>"original_ui/FightUI.HealthBar_Hit.png",(false,_)=>"original_ui/FightUI.HealthBar_Full.png"};if let Some(mat)=health_materials.get_mut(&img.0){let art=server.load(file);if mat.art!=art{mat.art=art;}}')
  s=rep(s,'pub fn update(f:Res<Fight>,mut bars:Query<(&Health,&mut Node)>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){for (h,mut node) in &mut bars{node.width=Val::Percent(f.actors[h.0].hp.clamp(0.,100.));}', '''pub fn health_fixed(s:Res<crate::campaign::Session>,f:Res<Fight>,mut roots:Query<&mut HealthRoot>,
- windows:Query<&Window,With<PrimaryWindow>>,mut notices:Query<(&mut ComboRow,&ComputedNode)>,mut perks:Query<&mut PerkRow>){
+ windows:Query<&Window,With<PrimaryWindow>>,mut notices:Query<(&mut ComboRow,&ComputedNode)>,mut perks:Query<&mut PerkRow>,
+ combo_labels:Query<(&ComboHud,&Text)>){
  for mut row in &mut perks {
   use crate::enchant::{active,Kind};
   use original_perks::{Effect,Mythic,COUNT};
@@ -532,10 +533,18 @@ pub fn control_art(''')
  }
 
  let scale=windows.single().ok().map_or(0.,|w|original_round_timer::canvas_scale(w.width(),w.height()));
+ // FixedUpdate precedes UI presentation. The ComputedNode belongs to the
+ // previous completed layout, so associate its width with the text it drew.
+ let mut displayed=[None;2];
+ for (label,text) in &combo_labels {displayed[label.0]=text.0.parse::<u32>().ok();}
  for (mut row,node) in &mut notices{
   let kind=row.1;
-  let board=&f.actors[row.0].damage_state.notices;
+  let side=row.0;
+  let board=&f.actors[side].damage_state.notices;
   let width=if scale>0. {node.size().x*node.inverse_scale_factor()/scale} else {0.};
+  let width=if kind==original_combo::COMBO {
+   original_combo::matching_width(board.slots[kind],row.2.count,displayed[side],width)
+  }else{width};
   row.2.sample(board,kind,width);
  }
  let active=s.active()&&f.ready&&f.vs_left==0;
@@ -1878,6 +1887,14 @@ pub(crate) mod original_combo {
             for x in &mut self.slots {x.left=x.left.saturating_sub(1);}
         }
     }
+    // Bevy layout may lag behind a new combat count by a presentation frame.
+    // On exit retain the last displayed number, even after the timer expires.
+    pub fn matching_width(signal:Signal,previous_count:u32,displayed:Option<u32>,width:f32)->f32{
+        let expected=if signal.left>0 {signal.count}else{previous_count};
+        if expected>0 && displayed==Some(expected) && width.is_finite() && width>=WIDTH {
+            width
+        }else{0.}
+    }
     // Rendering state stays outside the combat model. Only the combo label
     // needs a measured width, since it includes a changing number of digits.
     #[derive(Debug,Clone,Copy,Default)]
@@ -1967,6 +1984,30 @@ pub(crate) mod original_combo {
                 for _ in 0..30 {a.tick();m.sample(&a,COMBO,width);}
                 assert_eq!((m.order,m.inset),(0,-width));
             }
+        }
+        #[test]
+        fn combo_width_ignores_stale_layout_across_digit_boundaries(){
+            let mut a=Board::default();let mut m=Motion::default();
+            a.combo(9,3,90);m.sample(&a,COMBO,0.);
+            a.tick();m.sample(&a,COMBO,matching_width(a.slots[COMBO],m.count,Some(9),340.));
+            assert_eq!(m.width,340.);
+            a.combo(10,3,90);
+            for _ in 0..3 {
+                a.tick();
+                let width=matching_width(a.slots[COMBO],m.count,Some(9),340.);
+                assert_eq!(width,0.);
+                m.sample(&a,COMBO,width);
+                assert_eq!((m.count,m.width),(10,340.));
+            }
+            // Layout for the new label arrives without advancing combat time.
+            m.sample(&a,COMBO,matching_width(a.slots[COMBO],m.count,Some(10),402.));
+            assert_eq!(m.width,402.);
+            a.slots[COMBO].left=0;
+            assert_eq!(matching_width(a.slots[COMBO],m.count,Some(10),402.),402.);
+            assert_eq!(matching_width(a.slots[COMBO],m.count,Some(9),340.),0.);
+            assert_eq!(matching_width(a.slots[COMBO],m.count,Some(10),f32::NAN),0.);
+            for _ in 0..40 {a.tick();m.sample(&a,COMBO,0.);}
+            assert_eq!((m.order,m.inset),(0,-402.));
         }
         #[test]
         fn shock_and_combo_interruption_are_independent(){
@@ -2379,7 +2420,7 @@ edit("src/lib.rs",register_hud)
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
  "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
- "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
+ "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count","runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
  "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":True,"hd_sprite_size":[66,48],"sd_sprite_size":[33,24],"slot_limit_port":5,"layout_spacing":0,"device_verified":False,"pvp_mode_mapping_verified":False},
  "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"font_size":200,"label_rgba":[255,217,160,255],"shadow_rgba":[0,0,0,0.5],"shadow_offset_unity":[2,-3],"special_mode_text_verified":False,"android_verified":False},
