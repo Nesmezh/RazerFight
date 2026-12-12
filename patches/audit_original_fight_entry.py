@@ -1524,6 +1524,36 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             life_field("CPPLNBDPBGM",offset)
         for offset in (0x10,0x18,0x20):
             life_field("HPDIKFPFIEI.JPBPBNDDGKJ",offset)
+        # Resolve timeout literal, static config field, move enum, controller
+        # gates and actual actor metadata writers together in one source run.
+        timeout_raw=region(0xc66e7c,4,code=False)
+        emit("LIFE_TIMEOUT_STEP",{"address":"0xc66e7c","raw":timeout_raw.hex() if timeout_raw else None,
+            "value":struct.unpack("<f",timeout_raw)[0] if timeout_raw else None})
+        for owner,offsets in (("GNCICMKMPFD",(0x20,)),("HPDIKFPFIEI",(0x270,0x290,0x308)),
+                              ("IADCIOMJMEI",(0x68,)),("EFPINIIBPLJ",(0x208,0x21c,0x22c))):
+            for offset in offsets:life_field(owner,offset)
+        for match in re.finditer(r"(?m)^[^\n]*\benum\s+MHGFFEDNJDM\.FJLONGLCHAM(?=[ \t:]|\n)[^\n]*\n\{",dump):
+            emit("LIFE_MOVE_KIND_ENUM",dump[match.start():dump.find("\n}",match.end())][:5000])
+        for owner in ("CPPLNBDPBGM.LKLACDJKBJD","PlayerLifeBar"):
+            for addr in starts:
+                if not any(c==owner for c,_ in methods[addr]):continue
+                row=decode(addr)
+                if not row:continue
+                if owner=="PlayerLifeBar" and addr not in (0x3004d10,0x3005498):continue
+                emit("LIFE_LAYER_OR_COROUTINE",{"address":hex(addr),"metadata":row["metadata"],
+                    "calls":[c for c in row["calls"] if c["metadata"]]})
+                for offset in range(0,len(row["instructions"]),48):
+                    emit("LIFE_LAYER_OR_COROUTINE_CODE",{"address":hex(addr),"offset":offset,
+                        "instructions":row["instructions"][offset:offset+48]})
+        for addr in starts:
+            if not any(c in ("EFPINIIBPLJ","NJBJOBKIPLM") for c,_ in methods[addr]):continue
+            row=decode(addr)
+            if not row:continue
+            offsets="(?:21c|22c)" if any(c=="EFPINIIBPLJ" for c,_ in methods[addr]) else "15c"
+            hits=[i for i,line in enumerate(row["instructions"]) if re.search(r"#0x"+offsets+r"\b",line)]
+            if hits:
+                emit("LIFE_METADATA_ACCESS",{"address":hex(addr),"metadata":row["metadata"],
+                    "windows":[row["instructions"][max(0,i-5):i+5] for i in hits]})
         save(out,"health_pending_callees.json",{"methods":pending_callees,"runtime_verified":False})
         save(out,"health_life_routes.json",{"routes":life_routes,"runtime_verified":False})
         # Exact actor HP storage used by PlayerLifeBar. Retain the class

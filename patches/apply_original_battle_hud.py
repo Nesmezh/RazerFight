@@ -778,6 +778,34 @@ mod original_life_bar {
         }
     }
 
+    // Audit 68, PlayerLifeBar 0x3004b54 / 0x30055e4:
+    // each channel hides its previous current and underlay objects,
+    // enables its new current and underlay, and applies the exact fill.
+    // The current layer starts a white one-second color tween on a
+    // level change; the underlay takes the native base color.
+    #[derive(Clone,Copy,Debug,PartialEq)]
+    pub struct LayerTransition {
+        pub hide:[Option<i32>;2],
+        pub current:i32,
+        pub underlay:Option<i32>,
+        pub fill:f32,
+        pub tween_to_white:bool,
+    }
+    pub fn layer_transition(levels:HealthLevels,previous:f32,life:f32,actor_max:i32,value_channel:bool)->LayerTransition{
+        let life=HealthLevels::clamp_displayed_life(life,actor_max);
+        let old=levels.level_number(previous);
+        let new=levels.level_number(life);
+        let offset=if value_channel{1}else{2};
+        let index=|level:i32|level*2-offset;
+        LayerTransition{
+            hide:[Some(index(old)),(old>=2).then(||index(old-1))],
+            current:index(new),
+            underlay:(new>=2).then(||index(new-1)),
+            fill:levels.fill_at_level(life,new).clamp(0.,1.),
+            tween_to_white:old!=new,
+        }
+    }
+
     // Audit 27: 0x3005350 and 0x30052a0. Keep native HP units;
     // 0.01 is a source threshold, not 1% of the Rust actor's maximum HP.
     pub const DAMAGE_THRESHOLD: f32 = 0.01;
@@ -788,11 +816,12 @@ mod original_life_bar {
     pub const ALTERNATE_RENDER_DIVISOR: u32 = 10;
 
     // CPPLNBDPBGM 0x34e7408: +141 current, +148 hold, +149 pending.
-    #[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
+    #[derive(Clone,Copy,Debug,Default,PartialEq)]
     pub struct LifeMode {
         pub alternate:bool,
         pub hold:bool,
         pub pending:bool,
+        pub elapsed:f32,
     }
     // Audit 67, 0x34eb120: the pending flag is set only after every
     // native gate passes. Unknown runtime predicates stay unknown; do
@@ -832,6 +861,21 @@ mod original_life_bar {
             if self.alternate==enabled {return;}
             self.alternate=enabled || (self.hold && !force);
             if self.alternate {self.pending=false;}
+            self.elapsed=0.;
+        }
+        // Audit 68, 0x34ef388..0x34ef3f8: after the controller's
+        // render phase, advance the alternate-mode timer, force normal
+        // at the original threshold (even while held), or clear elapsed
+        // in normal mode. Source literal and configured limit are inputs.
+        pub fn advance_native_timeout(&mut self,step:f32,limit:f32){
+            if !self.alternate {self.elapsed=0.;return;}
+            self.elapsed+=step;
+            if self.elapsed>=limit {self.request(false,true);}
+        }
+        // 0x34edec4 clears hold directly, then requests normal mode.
+        pub fn clear_hold_and_request_normal(&mut self){
+            self.hold=false;
+            self.request(false,false);
         }
         // Audit 66, 0x34f0d0c: compare +0x148, store only on change,
         // then tail-call the mode setter with force=false.
@@ -1146,6 +1190,63 @@ mod original_life_bar {
             clock.sample(true,0,3600,100.);
             assert_eq!(clock.mode,LifeMode::default());
             assert!(!clock.locked);
+        }
+        #[test]
+        fn native_timeout_forces_normal_even_when_hold_is_set(){
+            let mut mode=LifeMode::default();
+            mode.set_hold(true);
+            mode.advance_native_timeout(0.25,0.5);
+            assert_eq!(mode.elapsed,0.25);
+            mode.request(true,false);
+            assert_eq!(mode.elapsed,0.25);
+            mode.advance_native_timeout(0.25,0.5);
+            assert!(!mode.alternate && mode.hold);
+            assert_eq!(mode.divisor(),1);
+            assert_eq!(mode.elapsed,0.);
+            mode.clear_hold_and_request_normal();
+            assert!(!mode.hold);
+        }
+        #[test]
+        fn native_timeout_resets_on_mode_setter_path_but_not_early_return(){
+            let mut mode=LifeMode::default();
+            mode.set_hold(true);
+            mode.advance_native_timeout(0.25,1.);
+            mode.request(false,false);
+            assert!(mode.alternate && mode.hold);
+            assert_eq!(mode.elapsed,0.);
+            mode.advance_native_timeout(0.25,1.);
+            mode.clear_hold_and_request_normal();
+            assert!(!mode.alternate && !mode.hold);
+            assert_eq!(mode.elapsed,0.);
+        }
+        #[test]
+        fn native_multi_level_channels_select_distinct_indices_and_underlay(){
+            let levels=HealthLevels::from_source(3,300,300.);
+            let value=layer_transition(levels,300.,175.,300,true);
+            assert_eq!(value.hide,[Some(5),Some(3)]);
+            assert_eq!(value.current,3);
+            assert_eq!(value.underlay,Some(1));
+            assert_eq!(value.fill,0.75);
+            assert!(value.tween_to_white);
+            let hit=layer_transition(levels,300.,175.,300,false);
+            assert_eq!(hit.hide,[Some(4),Some(2)]);
+            assert_eq!(hit.current,2);
+            assert_eq!(hit.underlay,Some(0));
+            assert_eq!(hit.fill,0.75);
+            let boundary=layer_transition(levels,175.,100.,300,true);
+            assert_eq!(boundary.current,1);
+            assert_eq!(boundary.underlay,None);
+            assert_eq!(boundary.fill,1.);
+            assert!(boundary.tween_to_white);
+            let same=layer_transition(levels,100.,0.,300,true);
+            assert_eq!(same.hide,[Some(1),None]);
+            assert_eq!(same.current,1);
+            assert_eq!(same.fill,0.);
+            assert!(!same.tween_to_white);
+            let heal=layer_transition(levels,0.,400.,300,false);
+            assert_eq!(heal.current,4);
+            assert_eq!(heal.fill,1.);
+            assert!(heal.tween_to_white);
         }
         #[test]
         fn native_pending_hit_requires_all_gates_and_preserves_deferred_activation(){
