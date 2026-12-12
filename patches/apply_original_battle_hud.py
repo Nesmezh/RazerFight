@@ -279,12 +279,16 @@ fn spawn_perks(commands:&mut Commands,server:&AssetServer,materials:&mut Assets<
  commands.spawn((FightUi,PerkRow(side,default(),default())));
  let mut panel=Node{
   display:Display::None,position_type:PositionType::Absolute,
-  top:Val::Percent(32.),padding:UiRect::all(Val::Px(6.)),..default()
+  top:Val::Percent(32.),width:Val::Percent(original_perks::BADGE_WIDTH*100.),
+  padding:UiRect::all(Val::Px(6.)),..default()
  };
- if side==0 {panel.left=Val::Percent(3.);} else {panel.right=Val::Percent(3.);}
+ let margin=Val::Percent(original_perks::BADGE_MARGIN*100.);
+ if side==0 {panel.left=margin;} else {panel.right=margin;}
  commands.spawn((
   FightUi,PerkBadges(side,default()),panel,Text::new(""),
-  TextFont{font_size:14.,..default()},TextColor(Color::srgb_u8(224,251,248)),
+  TextFont{font_size:14.,..default()},
+  crate::fonts::SourceFont::new("b11ce08164ff9cc48bb528b55f14a4fa:90",None),
+  TextColor(Color::srgb_u8(224,251,248)),
   BackgroundColor(Color::srgba(0.04,0.16,0.17,0.88)),
   bevy::ui::FocusPolicy::Pass,
   TextLayout::new_with_justify(if side==0 {JustifyText::Left}else{JustifyText::Right}),
@@ -1011,6 +1015,10 @@ pub(crate) mod original_perks {
     pub fn numbered(index:usize)->bool {matches!(index,11|14|15|17|18|23)}
     const CAPACITY:usize=5;
     const PITCH:f32=60.+190.*0.5*0.5;
+    // Port-only text panel, not part of the source ActivePerkItemContainer.
+    // Reserve the outer gutter; even a 1.75x pulse must stay clear of it.
+    pub const BADGE_MARGIN:f32=0.03;
+    pub const BADGE_WIDTH:f32=0.21;
     // ActivePerkItem 0x2fe2764. A new item starts in the falling phase.
     // The endpoints belong to the phase; only the following tick flips it.
     #[derive(Default,Debug,Clone,Copy)]
@@ -1255,6 +1263,27 @@ pub(crate) mod original_perks {
             for t in 6..9 {r.sample(t,[0;COUNT]);}
             assert!(!r.icons[15].visible());assert_eq!(r.icons[15].count,0);
             assert_eq!(r.icons[15].scale(),1.);
+        }
+        #[test]
+        fn badge_gutter_stays_outside_all_pulsing_icon_and_count_rects(){
+            // Worst-case pulse, all 26 icons, both sides and common screen aspects.
+            let outer=BADGE_MARGIN+BADGE_WIDTH;
+            for aspect in [4./3.,16./9.,20./9.,21./9.] {
+                let sx=(2730_f32/1536./aspect).min(1.);
+                for side in 0..2 {
+                    for i in 0..COUNT {
+                        let icon=Icon{x:(i%CAPACITY) as f32*PITCH,
+                            y:(i/CAPACITY) as f32*PITCH,
+                            pulse:Pulse{extra:0.75,..Default::default()},..Default::default()};
+                        for r in [icon.rect(side,false),icon.rect(side,true),icon.count_rect(side)] {
+                            let left=0.5+(r[0]-0.5)*sx;
+                            let right=left+r[2]*sx;
+                            if side==0 {assert!(left>outer,"{aspect} {i} {left}");}
+                            else {assert!(right<1.-outer,"{aspect} {i} {right}");}
+                        }
+                    }
+                }
+            }
         }
         #[test]
         fn multiple_effects_and_volcano_badges_can_coexist() {
@@ -1979,14 +2008,14 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"text badges for gameplay state","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
  "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":True,"hd_sprite_size":[66,48],"sd_sprite_size":[33,24],"slot_limit_port":5,"layout_spacing":0,"device_verified":False,"pvp_mode_mapping_verified":False},
  "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"font_size":200,"label_rgba":[255,217,160,255],"shadow_rgba":[0,0,0,0.5],"shadow_offset_unity":[2,-3],"special_mode_text_verified":False,"android_verified":False},
  "mod_vs_portraits":mod_vs_portraits,
- "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","no in-fight status/mythic-name overlays","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
+ "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","legacy status/mythic-name overlays removed; separate port-only state panel retained","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
  "limitations":["Native joystick gesture timing not recovered: diagonal down movement and close directional punch are port bindings","Avatar matching requires an exact source Avatar key","Raid charge action and native progress animations are not recovered in this overlay","No Android screenshot comparison yet"]
 },ensure_ascii=False,indent=2),encoding="utf-8")
 # Report actual packaged sprites without claiming missing assets exist.
