@@ -960,7 +960,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # ComboModel.Render; do not infer render cadence from method names.
         # Audit 50 establishes PreFight as the upstream direct wrapper.
         # Audit 51: CPPLNBDPBGM.DBLPPCDLFKE wrapper and the FixedUpdate delegate.
-        combo_render_targets={0x34e92e8,0x34ec2e4,0x31e4934,0x315bf4c,0x333ba90}
+        combo_render_targets={0x34eee70,0x34e92e8,0x34ec2e4,0x31e4934,0x315bf4c,0x333ba90}
         for address,signatures in methods.items():
             if any(c=="ScreenModel" and "RenderComboModel(" in sig for c,sig in signatures):
                 combo_render_targets.add(address)
@@ -985,6 +985,40 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             for offset in range(0,len(row["instructions"]),48):
                 emit("COMBO_RENDER_CODE",{"address":row["address"],"offset":offset,
                      "instructions":row["instructions"][offset:offset+48]})
+        # Audit 52: distinguish a fixed update from an individual simulation step.
+        # Only count call sites actually decoded within the enclosing method.
+        edges={(r["method"]["address"],c["target"]) for r in render_rows
+               for c in r["method"]["calls"]}
+        chain=[0x34ec2e4,0x34eee70,0x34e92e8,0x31e4934,0x315bf4c,0x336bef4,0x333ba90]
+        paths={}
+        for scene,start in (("FightScene",0x3234c50),("DojoScene",0x3108844),("FightHolder",0x3085f14)):
+            route=list(map(hex,[start]+chain))
+            missing=[pair for pair in zip(route,route[1:]) if pair not in edges]
+            paths[scene]={"route":route,"missing":missing}
+        # Search for byte and packed stores overlapping pause or the HUD flags.
+        # Other objects can share these offsets, so retain context for review.
+        stores=[]
+        widths={"strb":1,"sturb":1,"strh":2,"sturh":2,"str":4,"stur":4,"stp":8}
+        for address,signatures in sorted(methods.items()):
+            if not any(c=="CPPLNBDPBGM" for c,_ in signatures):continue
+            row=decode(address)
+            if not row:continue
+            lines=row["instructions"]
+            for i,line in enumerate(lines):
+                m=re.search(r" (strb|sturb|strh|sturh|str|stur|stp) ([wx])\w+.*\[x\d+, #(0x[\da-f]+|\d+)\]$",line)
+                if not m:continue
+                op,reg,offset=m.groups()
+                lo=int(offset,0)
+                hi=lo+widths[op]*(2 if reg=="x" else 1)
+                flags=[hex(n) for n in (0x19,0x61,0x62) if lo<=n<hi]
+                if not flags:continue
+                candidate={"address":hex(address),"metadata":signatures,"flags":flags,
+                           "store":line,"context":lines[max(0,i-5):i+3]}
+                stores.append(candidate)
+                emit("COMBO_FLAG_STORE_CANDIDATE",candidate)
+        emit("COMBO_FIXED_PATHS",{"paths":paths,"candidate_stores":len(stores)})
+        save(out,"combo_fixed_paths.json",{"paths":paths,"candidate_stores":stores,
+             "runtime_cadence_verified":False})
         # Include relevant upstream virtual update entry points as well:
         # a call through an interface or vtable will not appear as a BL
         # to PreFight.RenderComboModel. Log candidates, not proven cadence.
