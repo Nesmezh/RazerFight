@@ -800,6 +800,13 @@ mod original_life_bar {
             self.alternate=enabled || (self.hold && !force);
             if self.alternate {self.pending=false;}
         }
+        // Audit 66, 0x34f0d0c: compare +0x148, store only on change,
+        // then tail-call the mode setter with force=false.
+        pub fn set_hold(&mut self,enabled:bool){
+            if self.hold==enabled {return;}
+            self.hold=enabled;
+            self.request(enabled,false);
+        }
         pub fn apply_pending(&mut self){
             if self.pending {self.request(true,false);}
         }
@@ -1077,6 +1084,36 @@ mod original_life_bar {
             clock.sample(true,0,3600,100.);
             assert_eq!(clock.mode,LifeMode::default());
             assert!(!clock.locked);
+        }
+        #[test]
+        fn native_hold_setter_changes_mode_only_on_edge(){
+            let mut mode=LifeMode::default();
+            mode.pending=true;
+            mode.set_hold(false);
+            assert!(mode.pending);
+            assert_eq!(mode.divisor(),1);
+            mode.set_hold(true);
+            assert!(mode.hold && mode.alternate && !mode.pending);
+            assert_eq!(mode.divisor(),10);
+            mode.request(false,false);
+            assert_eq!(mode.divisor(),10);
+            mode.set_hold(false);
+            assert!(!mode.hold && !mode.alternate);
+            assert_eq!(mode.divisor(),1);
+        }
+        #[test]
+        fn native_hold_repeat_does_not_override_forced_mode(){
+            let mut mode=LifeMode::default();
+            mode.set_hold(true);
+            mode.request(false,true);
+            assert!(mode.hold && !mode.alternate);
+            mode.pending=true;
+            mode.set_hold(true);
+            assert!(mode.hold && !mode.alternate && mode.pending);
+            mode.set_hold(false);
+            assert!(!mode.hold && !mode.alternate && mode.pending);
+            mode.apply_pending();
+            assert!(mode.alternate && !mode.pending);
         }
         #[test]
         fn live_clock_catches_up_without_backdating_new_damage() {
