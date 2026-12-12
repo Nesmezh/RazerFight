@@ -1140,7 +1140,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 emit("PERK_ITEM_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
         ctor_targets={0x34e7408,0x32740f8,0x3273e30,0x3457fe4,0x3271760,0x3271ee4,0x33a8194,0x34e97a4,0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
         life_setters={addr for addr,sigs in methods.items() if any("SetLockLifeUpdate(" in sig for _,sig in sigs)}
-        life_targets=life_setters|{0x34eb120,0x34f0d0c,0x34f2660,0x34eafe0}
+        life_targets=life_setters|{0x34f12f8,0x34ef534,0x34f1d44,0x34eb120,0x34f0d0c,0x34f2660,0x34eafe0}
         ctor_targets.update(life_targets)
         caller_hits=collections.defaultdict(list)
         for off,va,size in seg:
@@ -1153,13 +1153,21 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 if target not in ctor_targets:continue
                 idx=bisect.bisect_right(starts,pc)-1
                 if idx>=0:caller_hits[starts[idx]].append({"pc":hex(pc),"target":hex(target)})
+        for addr in starts:
+            if not any(c in {"ScreenModel","ViewerFight","PlayerLifeBar","CPPLNBDPBGM"} for c,_ in methods[addr]):continue
+            item=decode(addr)
+            if not item:continue
+            for i,line in enumerate(item["instructions"]):
+                if re.search(r"\b(?:strb|sturb|strh|str) .*\[x\d+, #0xa8\]",line):
+                    emit("LIFE_LOCK_STORE",{"address":hex(addr),"type":methods[addr][0][0],
+                        "code":item["instructions"][max(i-4,0):i+2]})
         for addr in sorted(life_targets|{a for a,refs in caller_hits.items() if any(int(r["target"],16) in life_targets for r in refs)}):
             if addr not in methods:continue
             row=decode(addr)
             if not row:continue
             sites=[int(r["pc"],16) for r in caller_hits.get(addr,[]) if int(r["target"],16) in life_targets]
             emit("LIFE_SWITCH_SOURCE",{"address":hex(addr),"metadata":row["metadata"],"truncated":row["truncated"],
-                "instructions":[i for i in row["instructions"] if addr in life_setters or addr==0x34eb120 or any(p-80<=int(i.split()[0],16)<=p+8 for p in sites)],
+                "instructions":[i for i in row["instructions"] if addr in life_setters or addr in (0x34eb120,0x34f12f8,0x34f1d44) or any(p-80<=int(i.split()[0],16)<=p+8 for p in sites)],
                 "calls":[[x["pc"],x["metadata"][0]] for x in row["calls"] if x["metadata"] and addr in life_targets]})
         # Dispatch uses the descriptor list enumerator and a byte jump table.
         # Verify the source instruction sequence before interpreting the table.
@@ -1777,6 +1785,7 @@ def main():
         else:
             # Match the source rules to the live damage controller. Only
             # retain style and combo fields, never the whole configuration.
+            health_keys=collections.Counter(); health_examples={}; replayable=[]
             stack_events=[]
             perk_config=[]
             perks=[]
@@ -1784,6 +1793,15 @@ def main():
                 if not path.startswith("assets/sfml_data/") or not path.lower().endswith(".xml"):continue
                 try:root,_=parse_xml(z.read(path))
                 except (ET.ParseError,LookupError,UnicodeError,ValueError):continue
+                for el in root.iter():
+                    if "BOSSES_REPLAYABLE" in el.attrib.values():
+                        replayable.append((path,tag(el),el.get("Name"),[(tag(ch),ch.get("Name"),ch.get("Avatar")) for ch in el.iter() if ch.get("Avatar")][:12]))
+                    for key,v in el.attrib.items():
+                        if not re.search("life|health|hitpoints|^hp$|^hpbar|^maxhp",key,re.I):continue
+                        label=tag(el)+"."+key
+                        health_keys[label]+=1
+                        if len(health_examples.setdefault(label,[]))<3:
+                            health_examples[label].append([PurePosixPath(path).name,el.get("Name"),v[:80]])
                 for block in root.iter("PerkIcons"):
                     entries=[(tag(c),c.attrib) for c in block.iter()]
                     perk_config.append(["PerkIcons",entries])
@@ -1806,6 +1824,9 @@ def main():
                         re.search("perk|enchant|bonus|effect",path+" "+tag(e)+" "+e.get("Name",""),re.I)
                         and any(re.search("icon|image|sprite",k,re.I) for k in e.attrib)):
                         perks.append([PurePosixPath(path).name,tag(e),e.attrib])
+            emit("LIFE_REPLAYABLE",{"count":len(replayable),"examples":replayable[:8]})
+            for key,n in sorted(health_keys.items()):
+                emit("LIFE_XML_KEY",{"key":key,"count":n,"examples":health_examples[key]})
             save(a.out,"perk_stack_events.json",stack_events)
             # Do not sort XML actions by atlas index: document order is evidence
             # for individual triggers, not a proof of cross-trigger dispatch order.
