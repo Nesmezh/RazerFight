@@ -321,7 +321,9 @@ pub fn perk_update(windows:Query<&Window,With<PrimaryWindow>>,rows:Query<&PerkRo
  for (art,handle,mut node) in &mut nodes {
   let Some(row)=rows.iter().find(|r|r.0==art.0) else{continue};
   let icon=row.1.icons[art.1];
-  if !icon.visible(){if node.display!=Display::None {node.display=Display::None;}continue;}
+  if !icon.visible() || (art.2 && !icon.expiration_visible(art.1)){
+   if node.display!=Display::None {node.display=Display::None;}continue;
+  }
   let rect=cl::responsive(icon.rect(art.0,art.2),a,0.5,0.);
   node.display=Display::Flex;cl::apply(&mut node,rect);
   let params=if art.2 {Vec4::new(icon.elapsed(),icon.alpha()*original_perks::EXPIRATION_OPACITY,0.,3.)}
@@ -1022,6 +1024,12 @@ pub(crate) mod original_perks {
     pub const COUNT:usize=26;
     // Only aliases targeted by ApplyModEffect Type=Stack need a text entity.
     pub fn numbered(index:usize)->bool {matches!(index,11|14|15|17|18|23)}
+    // Audit 45: ShowExpiration on the actual ModIcon definitions used by
+    // these combat states, not unrelated effects sharing an atlas alias.
+    const SHOW_EXPIRATION:[bool;COUNT]=[
+        true,true,true,true,true,true,true,true,true,true,true,
+        true,false,true,true,true,true,true,false,true,true,true,false,false,true,true,
+    ];
     // Audit 45, internalSettings.xml/PerkIcons: RowCapacity=5,
     // Spacing X=60 Y=60. Native model uses Stack containers (audit 44).
     // Keep the grid fallback until descriptor keys and native row semantics
@@ -1261,6 +1269,9 @@ pub(crate) mod original_perks {
     impl Icon {
         pub fn visible(self)->bool {self.order!=0}
         pub fn alpha(self)->f32 {self.alpha_steps as f32/FADE_IN as f32}
+        pub fn expiration_visible(self,index:usize)->bool {
+            self.visible() && SHOW_EXPIRATION[index] && self.total>0
+        }
         pub fn elapsed(self)->f32 {
             if self.total==0 {0.}else{(self.total-self.left) as f32/self.total as f32}
         }
@@ -1536,6 +1547,31 @@ pub(crate) mod original_perks {
             let baseline=run(60);
             assert_eq!(run(30),baseline);
             assert_eq!(run(120),baseline);
+        }
+        #[test]
+        fn source_show_expiration_and_persistent_icons_do_not_draw_extra_rings(){
+            let mut r=Row::default();
+            r.sample(0,[120;COUNT]);
+            for i in 0..COUNT {
+                assert_eq!(r.icons[i].expiration_visible(i),!matches!(i,12|18|22|23));
+            }
+            let mut e=[Effect::default();COUNT];
+            e[15]=Effect::persistent(true);
+            e[17]=Effect::persistent(true).number(4);
+            e[23]=Effect::persistent(true).number(90);
+            e[16]=Effect::timed(120);
+            for tick in 1..=60 {r.sample_effects(tick,e);}
+            for i in [15,17,23] {
+                assert!(r.icons[i].visible());
+                assert!(!r.icons[i].expiration_visible(i));
+            }
+            assert!(r.icons[16].expiration_visible(16));
+            e[16]=Effect::default();
+            r.sample_effects(61,e);
+            assert!(r.icons[16].expiration_visible(16));
+            assert_eq!(r.icons[16].elapsed(),1.);
+            for tick in 62..=90 {r.sample_effects(tick,e);}
+            assert!(!r.icons[16].expiration_visible(16));
         }
         #[test]
         fn horizontal_target_is_consumed_on_next_render_not_current_sample(){
@@ -2218,7 +2254,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"fade_ticks":[60,30],"simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
