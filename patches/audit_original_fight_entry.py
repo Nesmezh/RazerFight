@@ -981,6 +981,42 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         save(out,"perk_descriptor_source.json",{"slots":slot_rows,"fields":fields,"methods":descriptor_methods,
              "spacing_source_resolved":False,"stack_mapping_verified":False})
         emit("PERK_DESCRIPTOR_COVERAGE",{"slots":len(slot_rows),"classes":sorted(fields),"methods":len(descriptor_methods)})
+        # Audit 45: the XML confirms StackShiftX/Y but not the local
+        # transform application or the descriptor writer. Expose item methods
+        # and callers of descriptor construction, including exact field stores.
+        item_methods=[row for row in perk_methods if any(c=="ActivePerkItem" for c,_ in row["metadata"])]
+        for row in item_methods:
+            emit("PERK_ITEM_METHOD",{k:row[k] for k in ("address","metadata","size","truncated","calls")})
+            for offset in range(0,len(row["instructions"]),48):
+                emit("PERK_ITEM_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
+        ctor_targets={0x3458900,0x345902c,0x3532620,0x353262c}
+        caller_hits=collections.defaultdict(list)
+        for off,va,size in seg:
+            for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
+                if word>>26 not in (0b000101,0b100101):continue
+                pc=va+i*4
+                imm=word&0x3ffffff
+                if imm&0x2000000:imm-=0x4000000
+                target=pc+imm*4
+                if target not in ctor_targets:continue
+                idx=bisect.bisect_right(starts,pc)-1
+                if idx>=0:caller_hits[starts[idx]].append({"pc":hex(pc),"target":hex(target)})
+        writers=[]
+        for address,refs in sorted(caller_hits.items()):
+            row=decode(address)
+            if not row:continue
+            stores=[ins for ins in row["instructions"] if re.search(r"\b(?:str|stur|stp)\s.*#0x40\]",ins)]
+            entry={"method":row,"refs":refs,"offset_40_store_candidates":stores}
+            writers.append(entry)
+            emit("PERK_STACK_WRITER_CANDIDATE",{"address":row["address"],"metadata":row["metadata"],
+                "refs":refs,"stores":stores,"truncated":row["truncated"]})
+            if stores:
+                for offset in range(0,len(row["instructions"]),48):
+                    emit("PERK_STACK_WRITER_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
+        save(out,"perk_stack_layout_source.json",{"item_methods":item_methods,"descriptor_caller_candidates":writers,
+             "stack_mapping_verified":False})
+        emit("PERK_STACK_LAYOUT_COVERAGE",{"item_methods":len(item_methods),"caller_candidates":len(writers),
+             "store_candidates":sum(bool(row["offset_40_store_candidates"]) for row in writers)})
         # Rank factor getter, style row parser and dynamically created combo item.
         targets={"POLPNOCDGOH","JJKPCAPGLBN","ComboItem","NHKIKEOOILC"}
         detail=[decode(a) for a in starts if any(c in targets for c,_ in methods[a])]
