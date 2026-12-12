@@ -848,6 +848,19 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         save(out,"battle_hud_native.json",{"classes":sorted(hud_classes),"fields":hud_fields,"methods":hud_native,"runtime_verified":False})
         emit("HUD_NATIVE_RESULT",{"classes":sorted(hud_classes),"methods":len(hud_native),"fields":sorted(hud_fields)})
         health_methods=[row for row in hud_native if any(c=="PlayerLifeBar" for c,sig in row["metadata"])]
+        # Literal loads in PlayerLifeBar::MAAMINLIICH recovered in audit 26.
+        # Decode bytes from the original ELF, not from guessed timing values.
+        health_literals={}
+        for address,fmt,label in ((0xc67618,"<2i","heal_step_counters"),(0xc66e04,"<f","damage_delay_threshold")):
+            raw=region(address,struct.calcsize(fmt),code=False)
+            if raw is not None:
+                health_literals[label]={"address":hex(address),"raw_hex":raw.hex(),"value":list(struct.unpack(fmt,raw))}
+        save(out,"health_bar_literals.json",health_literals)
+        emit("HEALTH_BAR_LITERALS",health_literals)
+        skew_methods=[decode(a) for a in starts if any(c=="ResolutionImageSkew" for c,sig in methods[a])]
+        skew_methods=[row for row in skew_methods if row]
+        save(out,"health_bar_skew_native.json",{"methods":skew_methods,"runtime_verified":False})
+        emit("HEALTH_BAR_SKEW",{"methods":len(skew_methods),"signatures":[row["metadata"] for row in skew_methods]})
         save(out,"health_bar_native.json",{"fields":hud_fields.get("PlayerLifeBar"),"methods":health_methods,"runtime_verified":False})
         emit("HEALTH_BAR_NATIVE_RESULT",{"methods":len(health_methods),
             "signatures":[{"address":row["address"],"metadata":row["metadata"],"truncated":row["truncated"]} for row in health_methods]})
