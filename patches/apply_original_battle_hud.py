@@ -265,7 +265,47 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
  # Keep existing bounded round pool and training visibility anchor until
  # native ResolutionImage dimensions and mode-17 mapping are resolved.
  s=line_remove(s,' for (i,id) in [(0,"health_left"),(1,"health_right")]{let [x,y,w,h]')
- s=rep(s,'commands.spawn((FightUi,StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));commands.spawn((FightUi,StyleNameHud(i),ImageNode{color:Color::NONE,..ImageNode::new(server.load("original_ui/FightUI.Hard.png"))},layout::node(&format!("style_name_{side}"))));commands.spawn((FightUi,ComboHud(i),Text::new(""),TextFont{font_size:22.,..default()},TextColor(Color::WHITE),layout::node(&format!("combo_{side}"))));','spawn_style(&mut commands,&server,&mut health_materials,i);')
+ s=rep(s,'commands.spawn((FightUi,StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));commands.spawn((FightUi,StyleNameHud(i),ImageNode{color:Color::NONE,..ImageNode::new(server.load("original_ui/FightUI.Hard.png"))},layout::node(&format!("style_name_{side}"))));commands.spawn((FightUi,ComboHud(i),Text::new(""),TextFont{font_size:22.,..default()},TextColor(Color::WHITE),layout::node(&format!("combo_{side}"))));','spawn_style(&mut commands,&server,&mut health_materials,i);spawn_combo(&mut commands,&server,i);')
+ s=line_remove(s,'pub fn combat_status(')
+ s+=r'''
+#[derive(Component)]pub(crate) struct ComboRow(usize);
+fn spawn_combo(commands:&mut Commands,server:&AssetServer,side:usize){
+ commands.spawn((FightUi,ComboRow(side),Node{
+  display:Display::None,position_type:PositionType::Absolute,
+  align_items:AlignItems::Center,flex_direction:FlexDirection::Row,
+  ..default()
+ },bevy::ui::FocusPolicy::Pass)).with_children(|row|{
+  row.spawn((ImageNode::new(server.load("original_ui/FightUI.Combo.png")),
+   Node{height:Val::Percent(100.),aspect_ratio:Some(original_combo::WIDTH/original_combo::HEIGHT),flex_shrink:0.,..default()},
+   bevy::ui::FocusPolicy::Pass));
+  row.spawn((ComboHud(side),Text::new(""),TextFont::default(),
+   crate::fonts::SourceFont::new("e834d1c7452cdd44ca2058ee3605e4f1:9",None),
+   TextColor(Color::srgb_u8(254,253,131)),Node{flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass));
+ });
+}
+pub fn combat_status(f:Res<Fight>,windows:Query<&Window,With<PrimaryWindow>>,
+ mut rows:Query<(&ComboRow,&mut Node)>,mut labels:Query<(&ComboHud,&mut Text,&mut TextFont)>){
+ let Ok(window)=windows.single() else{return};
+ let scale=original_round_timer::canvas_scale(window.width(),window.height());
+ for (row,mut node) in &mut rows{
+  let item=&f.actors[row.0].damage_state.combo_item;
+  if item.count==0 {if node.display!=Display::None{node.display=Display::None;}continue;}
+  node.display=Display::Flex;
+  node.height=Val::Px(original_combo::HEIGHT*scale);
+  node.column_gap=Val::Px(original_combo::GAP*scale);
+  node.top=Val::Px(window.height()*0.5-(original_combo::CENTER_Y+original_combo::HEIGHT*0.5)*scale);
+  let edge=Val::Px(item.inset*scale);
+  if row.0==0 {node.left=edge;} else {node.right=edge;}
+ }
+ for (label,mut text,mut font) in &mut labels{
+  let n=f.actors[label.0].damage_state.combo_item.count;
+  if n==0{continue;}
+  if text.0.parse::<u32>()!=Ok(n){text.0=n.to_string();}
+  let size=original_combo::FONT_SIZE*original_round_timer::LOCALE_SCALE*scale;
+  if (font.font_size-size).abs()>0.001{font.font_size=size;}
+ }
+}
+'''
  s=rep(s,'label(&mut commands,"SHADOW","name_left",20.);','''let mut player_node=layout::node("name_left");player_node.justify_content=JustifyContent::Center;player_node.align_items=AlignItems::Center;
  commands.spawn((FightUi,HudRect(layout::rect("name_left")),player_node)).with_child((PlayerName,Text::new(""),TextFont{font_size:20.,..default()},crate::fonts::SourceFont::new("b11ce08164ff9cc48bb528b55f14a4fa:90",None),TextColor(Color::WHITE)));
  for (i,r) in source().portrait_rects.iter().copied().enumerate(){let mut n=cl::node(r);n.display=Display::None;commands.spawn((FightUi,HudRect(r),Portrait(i),n,ImageNode::default(),GlobalZIndex(2),bevy::ui::FocusPolicy::Pass));}''')
@@ -805,6 +845,65 @@ mod original_life_bar {
 // clamps displayed seconds at zero and prefixes one zero below ten.
 // The Rust fight remains the authority for round expiration; this
 // module never advances or changes its gameplay counter.
+pub(crate) mod original_combo {
+    // ComboModel.ctor, MoveTo and Render. Work in source units per fixed step.
+    pub const WIDTH:f32=275.;
+    pub const HEIGHT:f32=68.;
+    pub const GAP:f32=20.;
+    pub const FONT_SIZE:f32=90.;
+    pub const START:f32=-600.;
+    pub const TARGET:f32=245.;
+    pub const STEP:f32=30.;
+    // Edge anchors 84/107 at y=300, first item y=-40.
+    pub const CENTER_Y:f32=300.-40.;
+    #[derive(Debug,Clone,Default)]
+    pub struct Item {pub count:u32,pub inset:f32}
+    impl Item {
+        pub fn update(&mut self,count:u32,minimum:u32) {
+            if count<minimum{return;}
+            if self.count==0 {self.inset=START;}
+            self.count=count;
+        }
+        pub fn tick(&mut self,active:bool) {
+            if self.count==0{return;}
+            if active {self.inset=(self.inset+STEP).min(TARGET);}
+            else {
+                self.inset=(self.inset-STEP).max(START);
+                if self.inset==START {*self=Self::default();}
+            }
+        }
+    }
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn third_hit_shows_one_item_and_repeats_reuse_it(){
+            let mut item=Item::default();
+            for n in 1..3 {item.update(n,3);item.tick(true);assert_eq!(item.count,0);}
+            item.update(3,3);
+            for _ in 0..28 {item.tick(true);}
+            assert_eq!(item.inset,240.);
+            item.update(4,3);
+            assert_eq!((item.count,item.inset),(4,240.));
+            item.tick(true);assert_eq!(item.inset,TARGET);
+            for _ in 0..90 {item.tick(true);}
+            assert_eq!(item.inset,TARGET);
+            for _ in 0..29 {item.tick(false);}
+            assert_eq!(item.count,0);
+        }
+        #[test]
+        fn combo_exit_can_reverse_and_sides_are_independent(){
+            let mut a=Item::default();let b=Item::default();
+            a.update(3,3);
+            for _ in 0..30 {a.tick(true);}
+            a.tick(false);assert_eq!(a.inset,215.);
+            a.update(3,3);a.tick(true);
+            assert_eq!((a.count,a.inset),(3,TARGET));
+            assert_eq!(b.count,0);
+        }
+    }
+}
+
 pub(crate) mod original_style_bar {
     pub const WIDTH:f32=358.;
     pub const HEIGHT:f32=43.;
@@ -908,6 +1007,7 @@ pub(crate) mod original_style_bar {
         pub fn tick(&mut self,decay:f32) {
             if let Some(p)=&mut self.panel {p.decay(decay,1);}
         }
+        // 0x3e1f1d0 resolves to powf via the original ELF jump slot.
         // 0x341d144: global gain * current rank * repeat power * attack.
         pub fn hit(&mut self,count:usize,key:(&str,&str),base:f32,level:f32,penalty:f32,attack:f32) {
             if count==0 || !attack.is_finite() || attack<0. {return;}
@@ -924,6 +1024,19 @@ pub(crate) mod original_style_bar {
     #[cfg(test)]
     mod tests {
         use super::*;
+        #[test]
+        fn original_repeat_sequence_and_fixed_second() {
+            let mut state=Controller::default();
+            for expected in [0.5,0.75,0.875,0.9375] {
+                state.hit(6,("a","x"),0.5,1.,2.,1.);
+                assert_eq!(state.value(),expected);
+            }
+            for _ in 0..60 {state.tick(0.08);}
+            assert!((state.value()-0.8575).abs()<0.00001);
+            state.hit(6,("b","x"),0.5,1.,2.,1.);
+            assert_eq!(state.rank(),1);
+            assert!((state.fill(1)-0.3575).abs()<0.00001);
+        }
         #[test]
         fn confirmed_hits_are_scoped_by_actor_move_and_attack() {
             let mut a=Controller::default();
@@ -1154,11 +1267,12 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_scoring_verified":False},
+ "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
+ "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
  "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":True,"hd_sprite_size":[66,48],"sd_sprite_size":[33,24],"slot_limit_port":5,"layout_spacing":0,"device_verified":False,"pvp_mode_mapping_verified":False},
  "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"font_size":200,"label_rgba":[255,217,160,255],"shadow_rgba":[0,0,0,0.5],"shadow_offset_unity":[2,-3],"special_mode_text_verified":False,"android_verified":False},
  "mod_vs_portraits":mod_vs_portraits,
- "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","no in-fight status/combo/mythic-name overlays","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
+ "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","no in-fight status/mythic-name overlays","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
  "limitations":["Native joystick gesture timing not recovered: diagonal down movement and close directional punch are port bindings","Avatar matching requires an exact source Avatar key","Raid charge action and native progress animations are not recovered in this overlay","No Android screenshot comparison yet"]
 },ensure_ascii=False,indent=2),encoding="utf-8")
 # Report actual packaged sprites without claiming missing assets exist.
@@ -1198,6 +1312,11 @@ print("RF_HEALTH_RUNTIME_ANCHORS "+json.dumps(runtime,ensure_ascii=False))
 print("Applied original battle HUD geometry, source portraits, and consolidated controls")
 
 def style_damage(s):
+ # Reuse the game's confirmed, unblocked combo count. Keep the HUD clock
+ # in the same fixed tick as the hit window, including hitstop and pause.
+ s=rep(s,"pub combo_left:u32,","pub combo_left:u32,pub(crate) combo_item:crate::ui::original_combo::Item,")
+ s=rep(s,"a.damage_state.combo_left=r.combo_time;","a.damage_state.combo_left=r.combo_time;a.damage_state.combo_item.update(a.damage_state.combo,r.combo_min);")
+ s=rep(s,"if s.combo_left==0{s.combo=0;}","if s.combo_left==0{s.combo=0;}s.combo_item.tick(s.combo>=r.combo_min);")
  s=rep(s,'pub style:f32,','pub style:f32,pub(crate) style_controller:crate::ui::original_style_bar::Controller,')
  s=rep(s,'s.style=(s.style-r.style_decay/60.).max(0.);','s.style_controller.tick(r.style_decay);s.style=s.style_controller.value();')
  s=rep(s,'(a.damage_state.style.floor() as usize).min(rules().styles.len()-1)','a.damage_state.style_controller.rank()')
@@ -1218,25 +1337,34 @@ def style_damage(s):
 # Use the supplied level order and the actual sprite dimensions for each caption.
 def style_assets(rows):
  import struct,math
- assert rows,"missing style rows"
+ # Original HD Sprite rectangles on the 2730 x 1536 canvas. The packed
+ # PNG can come from the SD atlas, so pixel dimensions are not layout units.
+ labels={"":(0,0),"FightUI.Hard":(226,71),"FightUI.Brutal":(320,74),
+         "FightUI.Aggressive":(531,77),"FightUI.Crazy":(350,92),"FightUI.Fantastic":(559,93)}
+ assert [row.get("TextImage","") for row in rows]==list(labels),"style rank order changed"
  factors=[];art=[]
  for row in rows:
     bar=row["BarImage"];label=row.get("TextImage") or ""
-    width=height=0
+    width,height=labels[label]
     for alias in (bar,label):
         if not alias:continue
         assert re.fullmatch(r"[\w.\-]+",alias),alias
         path=R/"assets/original_ui"/(alias+".png")
         with path.open("rb") as f:header=f.read(24)
         assert header[:8]==b"\x89PNG\r\n\x1a\n",path
-        if alias==label:width,height=struct.unpack(">II",header[16:24])
+        assert min(struct.unpack(">II",header[16:24]))>0,path
     art.append('('+json.dumps(bar)+','+json.dumps(label)+f',{width}.,{height}.)')
-    candidates=[float(v) for k,v in row.items() if "factor" in k.lower() and v!=""]
-    assert len(candidates)<=1,(row,"ambiguous style factor")
-    factor=candidates[0] if candidates else 1.0
+    # Audit 35: 0x30e1234 reads the StyleMultiplier float at row+0x28.
+    # An absent field indicates a schema change, never assume a unit multiplier.
+    factor=float(row["StyleMultiplier"])
     assert math.isfinite(factor) and factor>=0
     factors.append(factor)
  return factors,"\nconst STYLE_ART:&[(&str,&str,f32,f32)]=&["+','.join(art)+"];\n"
+assert (R/"assets/original_ui/FightUI.Combo.png").is_file(),"missing Combo sprite"
 style_factors,style_table=style_assets(style_rows)
+# Reject drift between the packaged data and internalSettings.xml (audit 35).
+assert [float(style_rules[k]) for k in ("style_gain","style_decay","style_penalty")]==[0.5,0.08,2.0]
+assert (style_rules["combo_min"],style_rules["combo_time"])==(3,90)
+assert style_factors==[1.0]*6
 edit("src/damage.rs",style_damage)
 edit("src/ui.rs",lambda s:s+style_table)
