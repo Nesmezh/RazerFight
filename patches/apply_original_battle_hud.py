@@ -534,7 +534,7 @@ pub fn control_art(''')
       std::array::from_fn(|i|!PERK_IMAGES[26+i].is_empty()));
   }
   if row.1.last_sample()!=Some(clock) {
-   row.1.sample_effects(clock,effects);
+   row.1.sample_observed(clock,effects,&actor.damage_state.perk_arrivals);
    row.2=badges;
   }
  }
@@ -1409,8 +1409,24 @@ pub(crate) mod original_perks {
             [(1365.+x-size*0.5)/2730.,(768.-420.+self.y-dy*scale)/1536.,size/2730.,size/1536.]
         }
     }
+    // Record first observations, not timer values as a proxy for priority.
+    // Equal stamps retain atlas order when a contact changes multiple timers.
+    #[derive(Default,Debug,Clone,Copy)]
+    pub struct Arrivals {serial:u64,stamp:[u64;9]}
+    impl Arrivals {
+        pub fn observe(&mut self,timers:[u32;9]){
+            let mut fresh=false;
+            for (stamp,left) in self.stamp.iter_mut().zip(timers){
+                if left==0 {*stamp=0;}
+                else if *stamp==0 {
+                    if !fresh {self.serial+=1;fresh=true;}
+                    *stamp=self.serial;
+                }
+            }
+        }
+    }
     #[derive(Default,Debug)]
-    pub struct Row {groups:native_container::Model,pub icons:[Icon;COUNT],sequence:u64,last:Option<u64>}
+    pub struct Row {observed:u64,groups:native_container::Model,pub icons:[Icon;COUNT],sequence:u64,last:Option<u64>}
     impl Row {
         pub fn last_sample(&self)->Option<u64> {self.last}
         // Timers are snapshots after the combat tick. Repeated presentation
@@ -1418,6 +1434,20 @@ pub(crate) mod original_perks {
         #[cfg(test)]
         fn sample(&mut self,clock:u64,left:[u32;COUNT]) {
             self.sample_effects(clock,left.map(Effect::timed));
+        }
+        pub fn sample_observed(&mut self,clock:u64,effects:[Effect;COUNT],events:&Arrivals){
+            if self.last==Some(clock){return;}
+            let last=if self.last.is_some_and(|t|clock<t) || events.serial<self.observed {0}else{self.observed};
+            let mut ids=[0usize;9];
+            let mut n=0;
+            if events.serial!=last {
+                for (id,&stamp) in events.stamp.iter().enumerate(){
+                    if stamp>last && effects[id].members>0 {ids[n]=id;n+=1;}
+                }
+                ids[..n].sort_unstable_by_key(|&id|(events.stamp[id],id));
+            }
+            self.sample_ordered(clock,effects,&ids[..n]);
+            self.observed=events.serial;
         }
         pub fn sample_effects(&mut self,clock:u64,effects:[Effect;COUNT]) {
             self.sample_ordered(clock,effects,&[]);
@@ -1847,6 +1877,33 @@ pub(crate) mod original_perks {
                 assert!(r.icons[0].visible());assert_eq!(r.icons[0].elapsed(),1.);
                 r.sample(90,[0;COUNT]);assert!(r.icons.iter().all(|i|!i.visible()));
             }
+        }
+        #[test]
+        fn observed_contacts_preserve_order_without_stale_or_duplicate_slots(){
+            let mut row=Row::default();
+            let mut arrivals=Arrivals::default();
+            let mut times=[0u32;9];
+            times[8]=40;arrivals.observe(times);
+            times[8]=80;times[4]=60;times[6]=10;arrivals.observe(times);
+            times[0]=200;times[6]=0;arrivals.observe(times);
+            let mut e=[Effect::default();COUNT];
+            e[..9].copy_from_slice(&times.map(Effect::timed));
+            row.sample_observed(1,e,&arrivals);
+            assert_eq!(row.icons[8].order,1);
+            assert_eq!(row.icons[4].order,2);
+            assert_eq!(row.icons[0].order,3);
+            assert!(!row.icons[6].visible());
+            times[5]=20;times[2]=30;arrivals.observe(times);
+            e[..9].copy_from_slice(&times.map(Effect::timed));
+            row.sample_observed(1,e,&arrivals);
+            assert_eq!(row.sequence,3);
+            row.sample_observed(2,e,&arrivals);
+            assert_eq!((row.icons[2].order,row.icons[5].order),(4,5));
+            row.sample_observed(3,e,&arrivals);
+            assert_eq!(row.sequence,5);
+            row.sample_observed(0,[Effect::default();COUNT],&Arrivals::default());
+            assert_eq!(row.sequence,0);
+            assert_eq!(row.observed,0);
         }
         #[test]
         fn live_groups_sort_on_insertion_and_retire_together(){
@@ -3011,7 +3068,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":30,"optional_zone_slots":[26,27,28,29],"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":True,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; explicit keys only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":30,"optional_zone_slots":[26,27,28,29],"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"first observed contact for nine timed effects; atlas fallback for ties and unsampled sources","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":True,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; explicit keys only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count; normalize against same layout height; clear text on completed exit","joint_notice_test":"five kinds, exit compaction and repeated samples; native layout model 0x333b378/0x333c0f0 with source half-heights; literal zero-speed MoveTo leaves positions unchanged","label_source":{"prefab":"e834d1c7452cdd44ca2058ee3605e4f1","object":14,"rgb":[254,253,131],"font_size":90,"hotground_override_excluded":True},"native_timer":"0x333bbcbc..0x333bcfc: live Motion owns display duration, decrements after reaching horizontal target; combat combo timer separate; native squared-distance tolerance 0xc66bd4 = f32 bits 0x2edbe6fe, strict post-step comparison; live axis clamp and zero-speed vertical pass; audit 53: fixed dispatch path confirmed, paired ticks replay previous and current signals; runtime cadence and visual reflow unverified","fixed_fps_model":"30/60/120 presentation frames; 60 fixed ticks; both sides and live reflow; equal source-width input; no device claim","runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
@@ -3060,13 +3117,21 @@ print("Applied original battle HUD geometry, source portraits, and consolidated 
 def style_damage(s):
  # Reuse the game's confirmed, unblocked combo count. Keep the HUD clock
  # in the same fixed tick as the hit window, including hitstop and pause.
- s=rep(s,"pub combo_left:u32,","pub combo_left:u32,pub(crate) notices:crate::ui::original_combo::Board,")
+ s=rep(s,"pub combo_left:u32,","pub combo_left:u32,pub(crate) notices:crate::ui::original_combo::Board,pub(crate) perk_arrivals:crate::ui::original_perks::Arrivals,")
  s=rep(s,"if s.combo_left==0{s.combo=0;}","if s.combo_left==0{s.combo=0;}s.notices.tick();")
  # Observe the actual transition into shock; do not roll chance a second time.
  signature="pub fn on_damage(a:&mut Actor,b:&mut Actor,actual:f32,source:Source,blocked:bool,head:bool,critical:bool,seed:&mut u64){"
  s=rep(s,signature,signature+'''
+ // Observe both sides at contact boundaries. Combat remains the only writer of timers.
+ fn observe_perks(actor:&mut Actor){
+  let st=&actor.status;
+  let timers=[st.bleed,st.poison,st.regen,st.shield,st.frenzy,st.overheat,st.weak,st.stun,st.bomb];
+  actor.damage_state.perk_arrivals.observe(timers);
+ }
+ observe_perks(a);observe_perks(b);
  let was_loose=b.damage_state.loosen>0;
  apply_damage_state(a,b,actual,source,blocked,head,critical,seed);
+ observe_perks(a);observe_perks(b);
  if actual>0. {
   let shock=!was_loose && b.damage_state.loosen>0;
   let cfg=rules();
