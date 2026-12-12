@@ -1140,7 +1140,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 emit("PERK_ITEM_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
         ctor_targets={0x34e7408,0x32740f8,0x3273e30,0x3457fe4,0x3271760,0x3271ee4,0x33a8194,0x34e97a4,0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
         life_setters={addr for addr,sigs in methods.items() if any("SetLockLifeUpdate(" in sig for _,sig in sigs)}
-        life_targets=life_setters|{0x34eb120,0x34f0d0c}
+        life_targets=life_setters|{0x34eb120,0x34f0d0c,0x34f2660,0x34eafe0}
         ctor_targets.update(life_targets)
         caller_hits=collections.defaultdict(list)
         for off,va,size in seg:
@@ -1159,7 +1159,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             if not row:continue
             sites=[int(r["pc"],16) for r in caller_hits.get(addr,[]) if int(r["target"],16) in life_targets]
             emit("LIFE_SWITCH_SOURCE",{"address":hex(addr),"metadata":row["metadata"],"truncated":row["truncated"],
-                "instructions":[i for i in row["instructions"] if addr in life_setters or any(p-40<=int(i.split()[0],16)<=p+4 for p in sites)],
+                "instructions":[i for i in row["instructions"] if addr in life_setters or addr==0x34eb120 or any(p-80<=int(i.split()[0],16)<=p+8 for p in sites)],
                 "calls":[[x["pc"],x["metadata"][0]] for x in row["calls"] if x["metadata"] and addr in life_targets]})
         # Dispatch uses the descriptor list enumerator and a byte jump table.
         # Verify the source instruction sequence before interpreting the table.
