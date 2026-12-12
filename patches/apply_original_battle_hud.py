@@ -584,7 +584,7 @@ pub fn control_art(''')
  let active=s.active()&&f.ready&&f.vs_left==0;
  for mut root in &mut roots{
   let side=root.0;
-  root.1.sample(active,f.physics_ticks,f.remaining,f.actors[side].hp);
+  root.1.sample_round(active,f.physics_ticks,f.remaining,f.actors[side].hp,f.ended);
  }
 }
 pub fn update(f:Res<Fight>,roots:Query<&HealthRoot>,images:Query<(&HealthArt,&MaterialNode<HealthMaterial>)>,mut health_materials:ResMut<Assets<HealthMaterial>>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){
@@ -893,6 +893,20 @@ mod original_life_bar {
             }
             self.last=Some((tick,remaining));
         }
+        // Audit 67: 0x34f12f8 calls 0x34f2660(true) during result
+        // handling. The port observes the result after core::tick, so
+        // accept that tick's terminal HP before freezing new observations.
+        // On a repeated tick, accept the final value without advancing
+        // the render interpolation a second time.
+        pub fn sample_round(&mut self,active:bool,tick:u64,remaining:u32,hp:f32,ended:bool){
+            let same_tick=self.last.is_some_and(|(old,old_remaining)|old==tick && remaining<=old_remaining);
+            self.sample(active,tick,remaining,hp);
+            if active && ended && !self.locked {
+                if same_tick {self.bar.accept_life(hp.clamp(0.,100.));}
+                self.set_life_lock(true);
+            }
+        }
+        fn set_life_lock(&mut self,locked:bool){self.locked=locked;}
         pub fn layers(&self,levels:HealthLevels)->[(i32,f32);2] {
             [self.bar.value.displayed,self.bar.hit.displayed].map(|life|{
                 let level=levels.level_number(life);
@@ -909,11 +923,11 @@ mod original_life_bar {
     // the +0x58 screen on true and +0x60 on false. ScreenModel
     // (0x336c914) writes PlayerLifeBar+0xa8 if the bar exists.
     pub fn set_viewer_life_lock(bars:&mut [Option<&mut LiveClock>;2],first:bool,locked:bool){
-        if let Some(bar)=bars[usize::from(!first)].as_deref_mut(){bar.locked=locked;}
+        if let Some(bar)=bars[usize::from(!first)].as_deref_mut(){bar.set_life_lock(locked);}
     }
     // CPPLNBDPBGM 0x34f2660 dispatches true then false after its
-    // native fight-kind and viewer checks. Pass the confirmed guard
-    // explicitly; do not infer it from normalized HP or round outcome.
+    // PreFight and ViewerFight existence checks (audit 67). The guard
+    // does not inspect the fight-kind discriminator.
     pub fn set_pair_life_lock(bars:&mut [Option<&mut LiveClock>;2],guard:bool,locked:bool){
         if !guard{return;}
         set_viewer_life_lock(bars,true,locked);
@@ -1168,6 +1182,47 @@ mod original_life_bar {
             second.sample(true,11,3589,30.);
             assert_eq!(first.bar.value.target,20.);
             assert_eq!(second.bar.value.target,30.);
+        }
+        #[test]
+        fn live_round_result_accepts_terminal_hp_then_locks_until_reset(){
+            let mut first=LiveClock::new();
+            let mut second=LiveClock::new();
+            first.sample_round(true,0,3600,100.,false);
+            second.sample_round(true,0,3600,100.,false);
+            first.sample_round(true,1,3599,70.,false);
+            second.sample_round(true,1,3599,90.,false);
+            first.sample_round(true,2,3598,0.,true);
+            second.sample_round(true,2,3598,90.,true);
+            assert!(first.locked && second.locked);
+            assert_eq!(first.bar.value.target,0.);
+            assert_eq!(second.bar.value.target,90.);
+            first.sample_round(true,20,3598,100.,true);
+            second.sample_round(true,20,3598,100.,true);
+            assert_eq!(first.bar.value.displayed,0.);
+            assert_eq!(second.bar.value.displayed,90.);
+            assert!(first.bar.delay<59.);
+            first.sample_round(true,21,3600,100.,false);
+            second.sample_round(true,21,3600,100.,false);
+            assert!(!first.locked && !second.locked);
+            assert_eq!(first.fractions(),[1.,1.]);
+            assert_eq!(second.fractions(),[1.,1.]);
+        }
+        #[test]
+        fn live_round_result_on_same_tick_preserves_final_damage_without_double_step(){
+            let mut live=LiveClock::new();
+            live.sample_round(true,0,3600,100.,false);
+            live.sample_round(true,1,3599,80.,false);
+            let displayed=live.bar.value.displayed;
+            live.sample_round(true,1,3599,0.,true);
+            assert!(live.locked);
+            assert_eq!(live.bar.value.target,0.);
+            assert_eq!(live.bar.value.displayed,displayed);
+            assert_eq!(live.bar.delay,LONG_DELAY);
+            let snapshot=live;
+            live.sample_round(true,1,3599,50.,true);
+            assert_eq!(live,snapshot);
+            live.sample_round(false,1,3599,0.,true);
+            assert!(!live.locked);
         }
         #[test]
         fn live_clock_catches_up_without_backdating_new_damage() {
