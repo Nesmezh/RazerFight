@@ -705,9 +705,15 @@ mod original_life_bar {
                 Self{count:1,maximum:1,width:initial_life.max(1.)}
             }
         }
-        // 0x3004cc0..0x3004ce0 and 0x3005750..0x3005770:
-        // the selected level is supplied by DefineLevelNumber. Its exact
-        // boundary/remainder helper is audited separately; do not guess it.
+        // Audit 61, 0x300496c: add one before truncation and subtract
+        // one only for an exact, nonzero fmodf boundary.
+        pub fn level_number(&self,life:f32)->i32 {
+            if self.count<1 || self.maximum<1 || self.width<=0. {return 1;}
+            let n=life/self.width+1.;
+            let base=if n==f32::INFINITY {i32::MIN}else{n as i32};
+            base.wrapping_sub(i32::from(life!=0. && life%self.width==0.)).clamp(1,self.count)
+        }
+        // 0x3004cc0..0x3004ce0 and 0x3005750..0x3005770.
         pub fn fill_at_level(&self,life:f32,level:i32)->f32 {
             (life-self.width*(level-1) as f32)/self.width
         }
@@ -728,6 +734,27 @@ mod original_life_bar {
     // Audit 32, ELF literal 0xc67218 and battle setter 0x33c4a68.
     pub const INITIAL_RENDER_DIVISOR: u32 = 1;
     pub const ALTERNATE_RENDER_DIVISOR: u32 = 10;
+
+    // CPPLNBDPBGM 0x34e7408: +141 current, +148 hold, +149 pending.
+    #[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
+    pub struct LifeMode {
+        pub alternate:bool,
+        pub hold:bool,
+        pub pending:bool,
+    }
+    impl LifeMode {
+        pub fn request(&mut self,enabled:bool,force:bool){
+            if self.alternate==enabled {return;}
+            self.alternate=enabled || (self.hold && !force);
+            if self.alternate {self.pending=false;}
+        }
+        pub fn apply_pending(&mut self){
+            if self.pending {self.request(true,false);}
+        }
+        pub fn divisor(self)->u32 {
+            if self.alternate {ALTERNATE_RENDER_DIVISOR} else {INITIAL_RENDER_DIVISOR}
+        }
+    }
 
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub struct LifeBar {
@@ -752,7 +779,7 @@ mod original_life_bar {
             }
         }
         // Execute exactly one native Render invocation. The positive divisor
-        // is supplied by the caller, pending recovery of 0x33c275c cadence.
+        // comes from the current battle mode (0x33c275c).
         // LockLifeUpdate stops sampling, not interpolation or countdown.
         pub fn render_step(&mut self,health:f32,locked:bool,divisor:u32) {
             assert!(divisor>0);
@@ -774,36 +801,49 @@ mod original_life_bar {
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub struct LiveClock {
         pub bar: LifeBar,
+        pub mode: LifeMode,
+        pub locked: bool,
         last: Option<(u64,u32)>,
     }
     impl LiveClock {
-        pub fn new()->Self {Self{bar:LifeBar::new(100.),last:None}}
+        pub fn new()->Self {Self{bar:LifeBar::new(100.),mode:LifeMode::default(),locked:false,last:None}}
         pub fn sample(&mut self,active:bool,tick:u64,remaining:u32,hp:f32) {
             let hp=hp.clamp(0.,100.);
             if !active {
+                *self=Self::new();
                 self.bar=LifeBar::new(hp);
-                self.last=None;
                 return;
             }
             match self.last {
                 None=>self.bar=LifeBar::new(hp),
-                Some((old,old_remaining)) if tick<old||remaining>old_remaining=>self.bar=LifeBar::new(hp),
+                Some((old,old_remaining)) if tick<old||remaining>old_remaining=>{
+                    *self=Self::new();
+                    self.bar=LifeBar::new(hp);
+                },
                 Some((old,_)) if tick>old=>{
                     // Only the final tick has a new HP observation. Advance
                     // pending interpolation and delay without backdating damage.
                     for _ in old+1..tick {
                         if self.bar.delay<=0. && self.bar.value.displayed==self.bar.value.target
                             && self.bar.hit.displayed==self.bar.hit.target {break;}
-                        self.bar.render_step(hp,true,INITIAL_RENDER_DIVISOR);
+                        self.bar.render_step(hp,true,self.mode.divisor());
                     }
-                    self.bar.render_step(hp,false,INITIAL_RENDER_DIVISOR);
+                    self.bar.render_step(hp,self.locked,self.mode.divisor());
                 }
                 _=>{}
             }
             self.last=Some((tick,remaining));
         }
+        pub fn layers(&self,levels:HealthLevels)->[(i32,f32);2] {
+            [self.bar.value.displayed,self.bar.hit.displayed].map(|life|{
+                let level=levels.level_number(life);
+                (level,levels.fill_at_level(life,level).clamp(0.,1.))
+            })
+        }
         pub fn fractions(&self)->[f32;2] {
-            [self.bar.value.displayed/100.,self.bar.hit.displayed/100.].map(|v|v.clamp(0.,1.))
+            // Live Actor.hp is normalized. Do not assign arbitrary layer
+            // counts to fighters without original level metadata.
+            self.layers(HealthLevels::from_source(1,100,100.)).map(|(_,f)|f)
         }
     }
     // Outer clip shrinks but the nested image's screen width stays constant.
@@ -852,6 +892,24 @@ mod original_life_bar {
             hit.set(value.target,DAMAGE_HIT_STEPS);
             for _ in 0..DAMAGE_HIT_STEPS {hit.hit_step();}
             assert_eq!(hit.displayed,0.5);
+        }
+        #[test]
+        fn level_boundaries_keep_full_segment_and_split_damage_channels(){
+            let levels=HealthLevels::from_source(4,1000,1000.);
+            for (hp,n) in [(0.,1),(249.99,1),(250.,1),(250.01,2),(500.,2),
+                           (500.01,3),(750.,3),(750.01,4),(1000.,4),(1010.,4)] {
+                assert_eq!(levels.level_number(hp),n);
+            }
+            let mut clock=LiveClock::new();
+            clock.bar=LifeBar::new(750.);
+            clock.bar.render_step(125.,false,1);
+            for _ in 1..10 {clock.bar.render_step(0.,true,1);}
+            assert_eq!(clock.layers(levels),[(1,0.5),(3,1.)]);
+            for _ in 10..90 {clock.bar.render_step(0.,true,1);}
+            assert_eq!(clock.layers(levels),[(1,0.5),(1,0.5)]);
+            let fractional=HealthLevels::from_source(4,101,101.);
+            assert_eq!(fractional.level_number(50.5),2);
+            assert_eq!(fractional.level_number(50.51),3);
         }
         #[test]
         fn native_health_level_width_and_fallback() {
@@ -934,6 +992,39 @@ mod original_life_bar {
             let trace=simulate(60);
             assert!(trace.iter().any(|f|f[0]<f[1]));
             assert_eq!(*trace.last().unwrap(),[0.4,0.4]);
+        }
+        #[test]
+        fn mode_switch_hold_and_lock_keep_the_two_channels_independent(){
+            let mut clock=LiveClock::new();
+            clock.sample(true,0,3600,100.);
+            clock.mode.pending=true;
+            clock.mode.apply_pending();
+            assert!(!clock.mode.pending);
+            assert_eq!(clock.mode.divisor(),10);
+            clock.sample(true,1,3599,70.);
+            let after=clock.bar.delay;
+            assert_eq!(after,60.-0.1);
+            clock.locked=true;
+            clock.mode.hold=true;
+            clock.mode.request(false,false);
+            assert_eq!(clock.mode.divisor(),10);
+            clock.sample(true,10,3590,25.);
+            assert_eq!(clock.bar.value.displayed,70.);
+            assert_eq!(clock.bar.hit.displayed,100.);
+            assert!((clock.bar.delay-59.).abs()<0.001);
+            clock.mode.request(false,true);
+            assert_eq!(clock.mode.divisor(),1);
+            clock.sample(true,11,3589,25.);
+            assert!((clock.bar.delay-58.).abs()<0.001);
+            clock.locked=false;
+            clock.sample(true,12,3588,25.);
+            assert_eq!(clock.bar.value.target,25.);
+            assert_eq!(clock.bar.delay,59.);
+            clock.mode.request(true,false);
+            clock.locked=true;
+            clock.sample(true,0,3600,100.);
+            assert_eq!(clock.mode,LifeMode::default());
+            assert!(!clock.locked);
         }
         #[test]
         fn live_clock_catches_up_without_backdating_new_damage() {
