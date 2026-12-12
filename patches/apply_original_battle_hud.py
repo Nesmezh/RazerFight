@@ -781,6 +781,34 @@ mod original_life_bar {
         }
     }
 
+    // Audit 72, CPPLNBDPBGM constructor tail 0x34e6268..0x34e62fc.
+    // The branch at +0x198/+0x24 sets layer count to -1 and initializes
+    // life from signed integer division of actor +0x21c by +0x23c.
+    // The other branch calls 0x334c900 and preserves the actor count.
+    // Both branches call the same actor life setter 0x3168b04.
+    #[derive(Clone,Copy,Debug,PartialEq)]
+    pub struct NativeLifeInit {
+        pub layer_count:i32,
+        pub maximum:i32,
+        pub initial_life:f32,
+    }
+    impl NativeLifeInit {
+        pub fn from_controller(disable_layers:bool,layer_count:i32,maximum:i32,
+                               actor_23c:i32,normal_life:Option<f32>)->Option<Self>{
+            if disable_layers {
+                // AArch64 SDIV returns zero for a zero divisor and
+                // wraps INT_MIN / -1. Preserve the integer stage.
+                let life=if actor_23c==0{0}else{maximum.wrapping_div(actor_23c)};
+                Some(Self{layer_count:-1,maximum,initial_life:life as f32})
+            }else{
+                Some(Self{layer_count,maximum,initial_life:normal_life?})
+            }
+        }
+        pub fn levels(self)->HealthLevels{
+            HealthLevels::from_source(self.layer_count,self.maximum,self.initial_life)
+        }
+    }
+
     // Audit 68, PlayerLifeBar 0x3004b54 / 0x30055e4:
     // each channel hides its previous current and underlay objects,
     // enables its new current and underlay, and applies the exact fill.
@@ -1051,24 +1079,40 @@ mod original_life_bar {
         pub locked: bool,
         last: Option<(u64,u32)>,
         last_divisor:u32,
+        source:Option<NativeLifeInit>,
     }
     impl LiveClock {
-        pub fn new()->Self {Self{bar:LifeBar::new(100.),locked:false,last:None,last_divisor:INITIAL_RENDER_DIVISOR}}
+        pub fn new()->Self {Self{bar:LifeBar::new(100.),locked:false,last:None,last_divisor:INITIAL_RENDER_DIVISOR,source:None}}
+        // Keep native samples in native units; a normalized actor sample
+        // is not a valid substitute for actual source HP.
+        pub fn from_native(source:NativeLifeInit)->Self{
+            Self{bar:LifeBar::new(source.initial_life),source:Some(source),..Self::new()}
+        }
+        fn reset_observation(&mut self,hp:f32){
+            let source=self.source;
+            *self=Self::new();
+            self.source=source;
+            self.bar=LifeBar::new(hp);
+        }
+        fn clamp_sample(&self,hp:f32)->f32{
+            match self.source{
+                Some(source)=>HealthLevels::clamp_displayed_life(hp,source.maximum),
+                None=>hp.clamp(0.,100.),
+            }
+        }
         pub fn sample(&mut self,active:bool,tick:u64,remaining:u32,hp:f32) {
             self.sample_with_divisor(active,tick,remaining,hp,INITIAL_RENDER_DIVISOR);
         }
         pub fn sample_with_divisor(&mut self,active:bool,tick:u64,remaining:u32,hp:f32,divisor:u32) {
-            let hp=hp.clamp(0.,100.);
+            let hp=self.clamp_sample(hp);
             if !active {
-                *self=Self::new();
-                self.bar=LifeBar::new(hp);
+                self.reset_observation(hp);
                 return;
             }
             match self.last {
                 None=>self.bar=LifeBar::new(hp),
                 Some((old,old_remaining)) if tick<old||remaining>old_remaining=>{
-                    *self=Self::new();
-                    self.bar=LifeBar::new(hp);
+                    self.reset_observation(hp);
                 },
                 Some((old,_)) if tick>old=>{
                     // Only the final tick has a new HP observation. Advance
@@ -1098,7 +1142,7 @@ mod original_life_bar {
             let same_tick=self.last.is_some_and(|(old,old_remaining)|old==tick && remaining<=old_remaining);
             self.sample_with_divisor(active,tick,remaining,hp,divisor);
             if active && ended && !self.locked {
-                if same_tick {self.bar.accept_life(hp.clamp(0.,100.));}
+                if same_tick {self.bar.accept_life(self.clamp_sample(hp));}
                 self.set_life_lock(true);
             }
         }
@@ -1112,7 +1156,9 @@ mod original_life_bar {
         pub fn fractions(&self)->[f32;2] {
             // Live Actor.hp is normalized. Do not assign arbitrary layer
             // counts to fighters without original level metadata.
-            self.layers(HealthLevels::from_source(1,100,100.)).map(|(_,f)|f)
+            let levels=self.source.map(NativeLifeInit::levels)
+                .unwrap_or_else(||HealthLevels::from_source(1,100,100.));
+            self.layers(levels).map(|(_,f)|f)
         }
     }
     // Audit 66: ViewerFight::SetLockLifeUpdate (0x315bb40) selects
@@ -1340,6 +1386,36 @@ mod original_life_bar {
             battle.mode.set_hold(true);
             assert_eq!(battle.begin_tick(false,3,3600),1);
             assert_eq!(battle.mode,LifeMode::default());
+        }
+        #[test]
+        fn native_constructor_preserves_integer_division_and_layer_disable(){
+            let init=NativeLifeInit::from_controller(true,4,1001,4,None).unwrap();
+            assert_eq!(init.layer_count,-1);
+            assert_eq!(init.initial_life,250.);
+            assert_eq!(init.levels().count,1);
+            assert_eq!(init.levels().width,250.);
+            assert_eq!(NativeLifeInit::from_controller(true,4,1001,0,None).unwrap().initial_life,0.);
+            let normal=NativeLifeInit::from_controller(false,4,1001,4,Some(900.)).unwrap();
+            assert_eq!(normal.layer_count,4);
+            assert_eq!(normal.levels().width,250.25);
+            assert!(NativeLifeInit::from_controller(false,4,1001,4,None).is_none());
+        }
+        #[test]
+        fn native_clock_keeps_absolute_hp_and_metadata_through_round_reset(){
+            let init=NativeLifeInit::from_controller(false,3,300,1,Some(300.)).unwrap();
+            let mut clock=LiveClock::from_native(init);
+            clock.sample_round(true,0,3600,300.,false);
+            clock.sample_round(true,1,3599,175.,false);
+            assert_eq!(clock.bar.value.target,175.);
+            assert_eq!(clock.layers(init.levels()),[(2,0.75),(3,1.)]);
+            clock.sample_round(true,1,3599,150.,true);
+            assert_eq!(clock.bar.value.target,150.);
+            assert!(clock.locked);
+            clock.sample_round(true,2,3600,300.,false);
+            assert!(!clock.locked);
+            assert_eq!(clock.source,Some(init));
+            assert_eq!(clock.bar.value.target,300.);
+            assert_eq!(clock.fractions(),[1.,1.]);
         }
         #[test]
         fn source_event_controller_separates_admission_activation_and_recovery(){

@@ -403,6 +403,13 @@ def vs_scene_evidence(z,out,index_path=None):
     save(out,"health_bar_source.json",{"bars":health_reports,"runtime_verified":False})
     locked_layers=[i["hash_locked_serialization"] for b in health_reports for i in b["images"] if i["hash_locked_serialization"] is not None]
     emit("HEALTH_BAR_LOCKED_LAYERS",{"count":len(locked_layers),"layers":locked_layers})
+    # Controller serialization contains the exact layer color and sprite
+    # references; retain raw bytes and typed fields, if present, for both sides.
+    for bar in health_reports:
+        controller=bar["controller"]
+        emit("HEALTH_CONTROLLER_SERIALIZATION",{"path":bar["path"],"id":controller["id"],
+            "sha256":controller.get("sha256"),"raw_hex":controller.get("raw_hex"),
+            "tree":controller.get("tree")})
     emit("HEALTH_BAR_SOURCE_RESULT",{"bars":len(health_reports),
         "transforms":sum(len(b["transforms"]) for b in health_reports),
         "images":sum(len(b["images"]) for b in health_reports),
@@ -1598,8 +1605,21 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # Audit 71 isolated actual actor metadata assignments in the
         # battle constructor and a loader. The constructor exceeds decode's
         # 8192-byte cap, so capture its exact bounded tail separately.
+        # Resolve the battle object, the source config and the divisor.
+        # 0x30ae10c writes the flag into GCLPFGGMKCI+0x198,
+        # not directly into the scene MonoBehaviour.
         life_field("PreFight",0x24)
-        life_field("DNCGJIDCJOJ",0x20)
+        for owner,offsets in (("GCLPFGGMKCI",(0x198,0x128)),("LNLMKKDPHAO",(0x1c,0x20)),
+                              ("DNCGJIDCJOJ",(0x20,)),("EFPINIIBPLJ",(0x23c,))):
+            for offset in offsets:life_field(owner,offset)
+        for addr in (0x3135790,0x33c045c,0x334c900,0x3168b04,0x334c534):
+            if addr not in methods:continue
+            row=decode(addr)
+            if not row:continue
+            emit("LIFE_INIT_PRODUCER",{"address":hex(addr),"metadata":row["metadata"],"calls":row["calls"]})
+            for offset in range(0,len(row["instructions"]),48):
+                emit("LIFE_INIT_PRODUCER_CODE",{"address":hex(addr),"offset":offset,
+                    "instructions":row["instructions"][offset:offset+48]})
         metadata_windows=[]
         for addr,size in ((0x34e6268,0x98),(0x30ae10c,0x170)):
             raw=region(addr,size)
