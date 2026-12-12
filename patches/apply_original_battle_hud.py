@@ -1064,9 +1064,13 @@ pub(crate) mod original_perks {
     }
     #[cfg(test)]
     mod native_container {
+        #[derive(Debug)]
+        pub struct Member {
+            pub id:usize,pub remaining:i32,pub pulse:super::Pulse,
+        }
         #[derive(Debug,Default)]
         pub struct Container {
-            pub key:String,pub items:Vec<usize>,pub x:f32,pub target:f32,
+            pub key:String,pub items:Vec<Member>,pub x:f32,pub target:f32,
             pub rect_width:f32,pub local_scale:f32,
         }
         #[derive(Debug,Default)]
@@ -1075,7 +1079,7 @@ pub(crate) mod original_perks {
             // 0x353262c: only a nonempty Stack string searches the existing
             // list. Otherwise append a new container. Width is supplied by
             // the actual item RectTransform as in 0x301586c.
-            pub fn add(&mut self,key:&str,id:usize,width:f32,scale:f32){
+            pub fn add(&mut self,key:&str,id:usize,remaining:i32,width:f32,scale:f32){
                 let found=if key.is_empty(){None}else{
                     self.containers.iter().position(|c|c.key==key)
                 };
@@ -1084,14 +1088,24 @@ pub(crate) mod original_perks {
                     self.containers.len()-1
                 });
                 let c=&mut self.containers[idx];
-                c.items.push(id);c.rect_width=width;
+                // 0x3015914 resets the new item's PulseCount. CompareTo
+                // (0x2fe2a08) compares total minus current frames. Sort
+                // on insertion, then 0x30159c0 increments the last member.
+                // Equal-key ordering in the original List.Sort is unverified.
+                c.items.push(Member{id,remaining,pulse:super::Pulse::default()});
+                c.items.sort_by_key(|item|item.remaining);
+                if let Some(last)=c.items.last_mut(){
+                    last.pulse.pending=last.pulse.pending.saturating_add(1);
+                }
+                c.rect_width=width;
             }
             // 0x3533220: render containers, remove deleted items/empty
             // containers, then recompute FinishPosX for the next render.
             pub fn render(&mut self,deleted:&[usize],spacing:f32){
                 for c in &mut self.containers {
                     c.x=super::native_container_step(c.x,c.target);
-                    c.items.retain(|id|!deleted.contains(id));
+                    for item in &mut c.items {item.pulse.advance(0);}
+                    c.items.retain(|item|!deleted.contains(&item.id));
                 }
                 self.containers.retain(|c|!c.items.is_empty());
                 let mut x=0.;
@@ -1103,18 +1117,40 @@ pub(crate) mod original_perks {
             }
         }
         #[test]
+        fn add_sorts_by_remaining_and_pulses_only_the_last_member(){
+            let mut m=Model::default();
+            m.add("shared",1,300,190.,0.5);
+            m.add("shared",2,60,190.,0.5);
+            m.add("shared",3,180,190.,0.5);
+            m.add("other",4,600,190.,0.5);
+            let c=&m.containers[0];
+            assert_eq!(c.items.iter().map(|i|i.id).collect::<Vec<_>>(),[2,3,1]);
+            assert_eq!(c.items.iter().map(|i|i.pulse.pending).collect::<Vec<_>>(),[0,0,3]);
+            assert_eq!(m.containers[1].items[0].pulse.pending,1);
+            m.render(&[],60.);
+            assert_eq!(m.containers[0].items[2].pulse.extra,0.75);
+            assert_eq!(m.containers[0].items[0].pulse.extra,0.);
+            // Removing the final member does not enqueue a new pulse.
+            m.render(&[1],60.);
+            assert_eq!(m.containers[0].items.len(),2);
+            assert!(m.containers[0].items.iter().all(|i|i.pulse.pending==0));
+            m.add("shared",5,240,190.,0.5);
+            assert_eq!(m.containers[0].items.last().unwrap().id,5);
+            assert_eq!(m.containers[0].items.last().unwrap().pulse.pending,1);
+        }
+        #[test]
         fn empty_keys_allocate_separate_containers_and_nonempty_keys_share(){
             let mut m=Model::default();
-            m.add("",0,100.,0.5);m.add("a",1,100.,0.5);
-            m.add("",2,100.,0.5);m.add("a",3,120.,0.5);
+            m.add("",0,100,100.,0.5);m.add("a",1,100,100.,0.5);
+            m.add("",2,100,100.,0.5);m.add("a",3,120,120.,0.5);
             assert_eq!(m.containers.len(),3);
-            assert_eq!(m.containers[1].items,[1,3]);
+            assert_eq!(m.containers[1].items.iter().map(|i|i.id).collect::<Vec<_>>(),[1,3]);
             m.render(&[],60.);
             assert_eq!(m.containers.iter().map(|c|c.target).collect::<Vec<_>>(),[0.,85.,175.]);
             for _ in 0..18 {m.render(&[],60.);}
             assert_eq!(m.containers[2].x,175.);
             m.render(&[1],60.);
-            assert_eq!(m.containers[1].items,[3]);
+            assert_eq!(m.containers[1].items.iter().map(|i|i.id).collect::<Vec<_>>(),[3]);
             m.render(&[3],60.);
             assert_eq!(m.containers.len(),2);
             assert_eq!((m.containers[1].x,m.containers[1].target),(175.,85.));
@@ -2278,7 +2314,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 remaining frames on insert; increment last pulse at 0x30159c0; tested model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
