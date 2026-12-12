@@ -173,7 +173,7 @@ def vs_scene_evidence(z,out,index_path=None):
             icons=db.execute("""SELECT DISTINCT a.path,o.name FROM objects o JOIN archive a USING(entry_id)
                 WHERE o.type='Sprite' AND (lower(o.name) LIKE '%perk%' OR lower(o.name) LIKE '%enchant%' OR lower(o.name) LIKE '%buff%')""").fetchall()
             effect_paths=db.execute("""SELECT DISTINCT a.path FROM objects o JOIN archive a USING(entry_id)
-                WHERE o.type='Sprite' AND (o.name LIKE 'SkillsEnch01.%' OR o.name LIKE 'SkillsEnch02.%' OR o.name='Icons01.IconExpiration')""").fetchall()
+                WHERE o.type='Sprite' AND (o.name LIKE 'SkillsEnch01.%' OR o.name LIKE 'SkillsEnch02.%' OR o.name='Icons01.IconExpiration' OR o.name='Icons02.IconBlockBreaker')""").fetchall()
             selected.update(row[0] for row in effect_paths)
             save(out,"perk_atlases.json",icons)
             save(out,"hud_resource_index_hits.json",{"hits":hud_hits,"paths":sorted({h[0] for h in hud_hits})})
@@ -317,12 +317,17 @@ def vs_scene_evidence(z,out,index_path=None):
     round_aliases={"FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done",
                    "FightUI.Round_Undone_Right","FightUI.Round_Done_Right","FightUI.RoundBlue_Done_Right"}
     style_aliases={"FightUI."+x for x in ("Hard","Brutal","Aggressive","Crazy","Fantastic","Combo","First_Strike","Head_Hit","Critical","shock")}
+    zone_icons={n:[] for n in ("SkillsEnch01.IconAdamantiumArmor","SkillsEnch02.EmpoweredConterAttack",
+                                "SkillsEnch01.IconCriticalChance","Icons02.IconBlockBreaker")}
     perk_sprites=[]
     round_sprites=[]
     for f in files:
         for i,o in f["objects"].items():
             if o.type.name!="Sprite":continue
             name=objname(o)
+            if name in zone_icons:
+                sprite=o.read()
+                zone_icons[name].append([f["path"],sprite.m_Rect.width,sprite.m_Rect.height])
             if name.startswith(("SkillsEnch01.","SkillsEnch02.","Icons01.IconExpiration")):
                 q=tree(o)
                 perk_sprites.append([f["path"],name,q.get("m_Rect")])
@@ -334,6 +339,7 @@ def vs_scene_evidence(z,out,index_path=None):
                     "pivot":q.get("m_Pivot"),"border":q.get("m_Border"),"offset":q.get("m_Offset")})
             except Exception as exc:
                 errors.append({"path":f["path"],"id":i,"type":"RoundSprite","error":str(exc)})
+    emit("ZONE_ICON_SOURCES",zone_icons)
     save(out,"perk_sprites.json",perk_sprites)
     save(out,"style_sprite_metrics.json",[r for r in round_sprites if r["name"] in style_aliases])
     round_sprites=[r for r in round_sprites if r["name"] in round_aliases]
@@ -1132,7 +1138,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             emit("PERK_ITEM_METHOD",{k:row[k] for k in ("address","metadata","size","truncated","calls")})
             for offset in range(0,len(row["instructions"]),48):
                 emit("PERK_ITEM_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
-        ctor_targets={0x34e97a4,0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
+        ctor_targets={0x33a8194,0x34e97a4,0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
         caller_hits=collections.defaultdict(list)
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
@@ -1157,7 +1163,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             writers.append(entry)
             emit("PERK_STACK_WRITER_CANDIDATE",{"address":row["address"],"metadata":row["metadata"],
                 "refs":refs,"stores":stores,"truncated":row["truncated"]})
-            if stores or any(ref["target"] in {"0x3458900","0x345902c","0x34e97a4","0x336c41c","0x336b6c8","0x336bb48","0x336c6dc","0x336cae4"} for ref in refs):
+            if stores or any(ref["target"] in {"0x33a8194","0x3458900","0x345902c","0x34e97a4","0x336c41c","0x336b6c8","0x336bb48","0x336c6dc","0x336cae4"} for ref in refs):
                 for offset in range(0,len(row["instructions"]),48):
                     emit("PERK_STACK_WRITER_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
         save(out,"perk_stack_layout_source.json",{"item_methods":item_methods,"descriptor_caller_candidates":writers,
