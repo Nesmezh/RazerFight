@@ -588,6 +588,7 @@ pub fn control_art(''')
   let side=root.0;
   root.1.sample_round_with_divisor(active,f.physics_ticks,f.remaining,f.actors[side].hp,f.ended,divisor);
  }
+ mode.0.finish_tick(active,f.physics_ticks);
 }
 pub fn update(f:Res<Fight>,roots:Query<&HealthRoot>,images:Query<(&HealthArt,&MaterialNode<HealthMaterial>)>,mut health_materials:ResMut<Assets<HealthMaterial>>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){
  let mut fill=[[1.;2];2];
@@ -816,6 +817,14 @@ mod original_life_bar {
     // Audit 32, ELF literal 0xc67218 and battle setter 0x33c4a68.
     pub const INITIAL_RENDER_DIVISOR: u32 = 1;
     pub const ALTERNATE_RENDER_DIVISOR: u32 = 10;
+    // Audit 69/70: original ELF literal 0xc66e7c, and static
+    // initializer 0x33c736c..0x33c73b0 (+0x15c).
+    pub const NATIVE_TIMEOUT_STEP:f32=f32::from_bits(0x3c888889);
+    pub const NATIVE_TIMEOUT_LIMIT:f32=100.;
+    pub const INTERVAL_ATTACK:i32=4;
+    // 0x33c73b8 / 0x33c73e8, consumed by 0x34f6728.
+    pub const ELIGIBILITY_DELAY_170:f32=4.;
+    pub const ELIGIBILITY_DELAY_184:f32=2.;
 
     // CPPLNBDPBGM 0x34e7408: +141 current, +148 hold, +149 pending.
     #[derive(Clone,Copy,Debug,Default,PartialEq)]
@@ -846,7 +855,7 @@ mod original_life_bar {
                 || input.excluded_move!=Some(false)
                 || self.alternate || self.pending
                 || input.fighter_3397e00!=Some(true)
-                || input.move_kind!=Some(4) {return false;}
+                || input.move_kind!=Some(INTERVAL_ATTACK) {return false;}
             let (Some(life),Some(damage))=(input.target_life,input.predicted_damage) else{return false;};
             // FCMP; B.LS admits ordered life <= damage. Otherwise
             // the source checks the explicit override byte.
@@ -857,7 +866,7 @@ mod original_life_bar {
         // 0x34eaf60: when alternate mode is active, end of a
         // kind-4 move requests normal mode, respecting the hold flag.
         pub fn finish_native_move(&mut self,move_kind:i32){
-            if self.alternate && move_kind==4 {self.request(false,false);}
+            if self.alternate && move_kind==INTERVAL_ATTACK {self.request(false,false);}
         }
         pub fn request(&mut self,enabled:bool,force:bool){
             if self.alternate==enabled {return;}
@@ -891,6 +900,36 @@ mod original_life_bar {
         }
         pub fn divisor(self)->u32 {
             if self.alternate {ALTERNATE_RENDER_DIVISOR} else {INITIAL_RENDER_DIVISOR}
+        }
+    }
+
+    // The eligibility coroutine has its own unscaled frame clock.
+    // 0x34f67bc yields before counting; 0x34f6830 checks the threshold
+    // before accumulation, and 0x34f6840/48 suspend accumulation.
+    // Keep this separate from the 60 Hz render-controller timeout.
+    #[derive(Clone,Copy,Debug,PartialEq)]
+    pub struct EligibilityRecovery {
+        pub elapsed:f32,
+        pub duration:f32,
+        first_resume:bool,
+        pub complete:bool,
+    }
+    impl EligibilityRecovery {
+        pub fn from_native_class(matches_170:bool)->Self{
+            Self{elapsed:0.,duration:if matches_170{ELIGIBILITY_DELAY_170}else{ELIGIBILITY_DELAY_184},
+                first_resume:true,complete:false}
+        }
+        // Returns true exactly once when the source would restore the
+        // fighter's +0x308 eligibility flag and clear the coroutine.
+        pub fn resume(&mut self,unscaled_delta:f32,controller_19:bool,alternate:bool)->bool{
+            if self.complete{return false;}
+            if self.first_resume {self.first_resume=false;return false;}
+            if self.elapsed>=self.duration {
+                self.complete=true;
+                return true;
+            }
+            if !controller_19 && !alternate {self.elapsed+=unscaled_delta;}
+            false
         }
     }
 
@@ -940,6 +979,7 @@ mod original_life_bar {
     pub struct BattleLifeClock {
         pub mode:LifeMode,
         last:Option<(u64,u32)>,
+        last_finished:Option<u64>,
     }
     impl BattleLifeClock {
         pub fn begin_tick(&mut self,active:bool,tick:u64,remaining:u32)->u32{
@@ -949,9 +989,18 @@ mod original_life_bar {
             }
             if self.last.is_some_and(|(old,old_remaining)|tick<old||remaining>old_remaining){
                 self.mode=LifeMode::default();
+                self.last_finished=None;
             }
             self.last=Some((tick,remaining));
             self.mode.divisor()
+        }
+        // Native timeout follows both bars' render phase, not each bar.
+        // Deduplicate repeated observations of the same physical tick.
+        pub fn finish_tick(&mut self,active:bool,tick:u64){
+            if !active || self.last.map(|(t,_)|t)!=Some(tick)
+                || self.last_finished==Some(tick){return;}
+            self.mode.advance_native_timeout(NATIVE_TIMEOUT_STEP,NATIVE_TIMEOUT_LIMIT);
+            self.last_finished=Some(tick);
         }
     }
 
@@ -1250,6 +1299,46 @@ mod original_life_bar {
             battle.mode.set_hold(true);
             assert_eq!(battle.begin_tick(false,3,3600),1);
             assert_eq!(battle.mode,LifeMode::default());
+        }
+        #[test]
+        fn shared_timeout_advances_once_after_both_bars_and_preserves_hold(){
+            let mut battle=BattleLifeClock::default();
+            battle.begin_tick(true,0,3600);
+            battle.mode.set_hold(true);
+            battle.mode.elapsed=99.99;
+            assert_eq!(battle.begin_tick(true,1,3599),10);
+            battle.finish_tick(true,1);
+            assert_eq!(battle.mode.divisor(),1);
+            assert!(battle.mode.hold);
+            assert_eq!(battle.mode.elapsed,0.);
+            battle.mode.request(true,false);
+            battle.finish_tick(true,1);
+            assert_eq!(battle.mode.elapsed,0.);
+            battle.begin_tick(true,2,3598);
+            battle.finish_tick(true,2);
+            assert_eq!(battle.mode.elapsed,NATIVE_TIMEOUT_STEP);
+            battle.finish_tick(true,2);
+            assert_eq!(battle.mode.elapsed,NATIVE_TIMEOUT_STEP);
+            battle.begin_tick(true,3,3600);
+            battle.finish_tick(true,3);
+            assert_eq!(battle.mode,LifeMode::default());
+        }
+        #[test]
+        fn native_eligibility_coroutine_waits_and_pauses_in_both_source_states(){
+            for (class,duration) in [(true,4.),(false,2.)]{
+                let mut recovery=EligibilityRecovery::from_native_class(class);
+                assert_eq!(recovery.duration,duration);
+                assert!(!recovery.resume(1.,false,false));
+                assert_eq!(recovery.elapsed,0.);
+                assert!(!recovery.resume(1.,true,false));
+                assert!(!recovery.resume(1.,false,true));
+                assert_eq!(recovery.elapsed,0.);
+                assert!(!recovery.resume(duration,false,false));
+                assert_eq!(recovery.elapsed,duration);
+                assert!(recovery.resume(0.,false,false));
+                assert!(recovery.complete);
+                assert!(!recovery.resume(10.,false,false));
+            }
         }
         #[test]
         fn native_timeout_forces_normal_even_when_hold_is_set(){

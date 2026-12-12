@@ -1386,8 +1386,23 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # than inferring boss metadata from XML names.
         health_input_targets={0x316dddc,0x3171010,0x339cb78}
         health_input_refs=[]
+        # Setters have no direct callers in audit 70; find inlined ADD
+        # of actor metadata offsets followed by an integer pair store.
+        # These are candidates, not verified actor-object provenance.
+        health_inline_refs=[]
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
+                if word&0xffc00000==0x91000000 and (word>>10)&0xfff in (0x21c,0x22c):
+                    reg=word&31
+                    for j in range(1,9):
+                        if (i+j)*4+4>size:break
+                        store=struct.unpack_from("<I",elf,off+(i+j)*4)[0]
+                        # STP Xn,Xm,[Xreg,#imm], signed offset form.
+                        if store&0xffc00000==0xa9000000 and (store>>5)&31==reg:
+                            pc=va+i*4
+                            idx=bisect.bisect_right(starts,pc)-1
+                            if idx>=0:health_inline_refs.append((starts[idx],pc,va+(i+j)*4,(word>>10)&0xfff))
+                            break
                 if word>>26 not in (0b000101,0b100101):continue
                 pc=va+i*4
                 imm=word&0x3ffffff
@@ -1571,7 +1586,16 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 for a,pc,target in health_input_refs if a==addr]
             input_routes.append({"method":row,"refs":refs})
             emit("LIFE_INPUT_WRITER",{"address":hex(addr),"metadata":row["metadata"],"refs":refs})
-        save(out,"health_input_writers.json",{"routes":input_routes,"runtime_verified":False})
+        inline_routes=[]
+        for addr in sorted({a for a,_,_,_ in health_inline_refs}):
+            row=decode(addr)
+            if not row:continue
+            refs=[{"pc":hex(pc),"store":hex(store),"offset":hex(offset),
+                "window":[line for line in row["instructions"] if pc-64<=int(line.split()[0],16)<=store+16]}
+                for a,pc,store,offset in health_inline_refs if a==addr]
+            inline_routes.append({"method":row,"refs":refs})
+            emit("LIFE_INLINE_INPUT_WRITER",{"address":hex(addr),"metadata":row["metadata"],"refs":refs})
+        save(out,"health_input_writers.json",{"routes":input_routes,"inline_candidates":inline_routes,"runtime_verified":False})
         # The pending-hit exclusion compares a move string to a metadata
         # slot. Resolve only exact companion-dump addresses; no name guess.
         script_json=dump_path.with_name("script.json")
