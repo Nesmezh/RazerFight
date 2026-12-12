@@ -1869,6 +1869,7 @@ pub(crate) mod original_combo {
     #[derive(Debug,Clone,Default)]
     pub struct Board {
         pub slots:[Signal;6],pub clock:u64,sequence:u64,first_taken:bool,
+        previous:[Signal;6],
     }
     impl Board {
         fn show(&mut self,kind:usize,time:u32,count:u32) {
@@ -1898,6 +1899,7 @@ pub(crate) mod original_combo {
         pub fn tick(&mut self){
             // The combat combo timer is separate (damage_state.combo_left).
             // Display duration is consumed by Motion after reaching TARGET.
+            self.previous=self.slots;
             self.clock+=1;
         }
     }
@@ -1927,15 +1929,26 @@ pub(crate) mod original_combo {
     impl Motion {
         pub fn sample(&mut self,b:&Board,kind:usize,measured:f32){
             let signal=b.slots[kind];
-            if signal.order==0 || b.clock<self.clock {*self=Self::default();}
-            if signal.order==0{return;}
             // Audit 53: a dispatcher may execute two simulation steps.
-            // Count elapsed board ticks only for a continuous signal.
-            // A replacement or cancellation has no substep timestamp.
-            let elapsed=b.clock-self.clock;
+            // Replay the first tick before applying the second tick's event.
+            if b.clock.checked_sub(self.clock)==Some(2) {
+                let prior=b.previous[kind];
+                let width=if prior.count==signal.count {measured}else{0.};
+                self.apply_signal(prior,b.clock-1,kind,width);
+            }
+            self.apply_signal(signal,b.clock,kind,measured);
+        }
+        fn apply_signal(&mut self,signal:Signal,clock:u64,kind:usize,measured:f32){
+            if clock<self.clock {*self=Self::default();}
+            if signal.order==0 {
+                *self=Self{clock,..Default::default()};
+                return;
+            }
+            // For a longer gap we cannot date a replacement within it.
+            let elapsed=clock-self.clock;
             let changed=signal.order!=self.seen || (signal.left==0 && self.remaining>0);
             let steps=if changed {elapsed.min(1)}else{elapsed};
-            self.clock=b.clock;
+            self.clock=clock;
             if signal.order!=self.seen {
                 self.seen=signal.order;
                 self.remaining=signal.left;
@@ -2253,6 +2266,39 @@ pub(crate) mod original_combo {
                 // A new round must not retain an old counter or order.
                 for kind in TYPES {motion[kind].sample(&Board::default(),kind,0.);}
                 assert!(motion.iter().all(|m|m.order==0 && m.count==0));
+            }
+        }
+        #[test]
+        fn paired_combo_events_match_each_tick_through_refresh_cancel_and_exit(){
+            for event_tick in [1,2] {
+                let mut a=Board::default();
+                let mut b=Board::default();
+                let mut single=Motion::default();
+                let mut paired=Motion::default();
+                let state=|m:Motion|(m.order,m.seen,m.count,m.inset.to_bits(),m.remaining,m.settled,m.width.to_bits());
+                for pair in 0..130 {
+                    for sub in 1..=2 {
+                        a.tick();
+                        if sub==event_tick {
+                            match pair {
+                                3=>a.combo(3,3,90),
+                                6=>a.combo(4,3,90),
+                                22=>a.combo(5,3,90),
+                                24|31=>b.hit(&mut a,false,false,false,false,60),
+                                26=>a.combo(6,3,90),
+                                47=>a.combo(7,3,90),
+                                _=>{}
+                            }
+                        }
+                        single.sample(&a,COMBO,402.);
+                    }
+                    paired.sample(&a,COMBO,402.);
+                    assert_eq!(state(single),state(paired),"event={event_tick} pair={pair}");
+                    if pair==24 {assert_eq!(paired.remaining,0);}
+                    if pair==26 {assert_eq!(paired.count,6);}
+                    if pair==46 {assert_eq!(paired.order,0);}
+                }
+                assert_eq!(paired.order,0);
             }
         }
         #[test]
@@ -2761,7 +2807,7 @@ edit("src/lib.rs",register_hud)
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
  "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
- "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count; normalize against same layout height; clear text on completed exit","joint_notice_test":"five kinds, exit compaction and repeated samples; native layout model 0x333b378/0x333c0f0 with source half-heights; literal zero-speed MoveTo leaves positions unchanged","label_source":{"prefab":"e834d1c7452cdd44ca2058ee3605e4f1","object":14,"rgb":[254,253,131],"font_size":90,"hotground_override_excluded":True},"native_timer":"0x333bbcbc..0x333bcfc: live Motion owns display duration, decrements after reaching horizontal target; combat combo timer separate; native squared-distance tolerance 0xc66bd4 = f32 bits 0x2edbe6fe, strict post-step comparison; live axis clamp and zero-speed vertical pass; audit 53: fixed dispatch path confirmed, unchanged notices consume elapsed board ticks; runtime cadence and visual reflow unverified","fixed_fps_model":"30/60/120 presentation frames; 60 fixed ticks; both sides and live reflow; equal source-width input; no device claim","runtime_verified":False},
+ "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count; normalize against same layout height; clear text on completed exit","joint_notice_test":"five kinds, exit compaction and repeated samples; native layout model 0x333b378/0x333c0f0 with source half-heights; literal zero-speed MoveTo leaves positions unchanged","label_source":{"prefab":"e834d1c7452cdd44ca2058ee3605e4f1","object":14,"rgb":[254,253,131],"font_size":90,"hotground_override_excluded":True},"native_timer":"0x333bbcbc..0x333bcfc: live Motion owns display duration, decrements after reaching horizontal target; combat combo timer separate; native squared-distance tolerance 0xc66bd4 = f32 bits 0x2edbe6fe, strict post-step comparison; live axis clamp and zero-speed vertical pass; audit 53: fixed dispatch path confirmed, paired ticks replay previous and current signals; runtime cadence and visual reflow unverified","fixed_fps_model":"30/60/120 presentation frames; 60 fixed ticks; both sides and live reflow; equal source-width input; no device claim","runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
  "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":True,"hd_sprite_size":[66,48],"sd_sprite_size":[33,24],"slot_limit_port":5,"layout_spacing":0,"device_verified":False,"pvp_mode_mapping_verified":False},
  "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"font_size":200,"label_rgba":[255,217,160,255],"shadow_rgba":[0,0,0,0.5],"shadow_offset_unity":[2,-3],"special_mode_text_verified":False,"android_verified":False},
