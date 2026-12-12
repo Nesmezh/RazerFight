@@ -390,7 +390,7 @@ fn spawn_combo(commands:&mut Commands,server:&AssetServer,side:usize){
    if kind==original_combo::COMBO {
     row.spawn((ComboHud(side),Text::new(""),TextFont::default(),
      crate::fonts::SourceFont::new("e834d1c7452cdd44ca2058ee3605e4f1:9",None),
-     TextColor(Color::srgb_u8(254,253,131)),Node{flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass));
+     TextColor(Color::srgb_u8(original_combo::LABEL_RGB[0],original_combo::LABEL_RGB[1],original_combo::LABEL_RGB[2])),Node{flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass));
    }
   });
  }
@@ -1830,7 +1830,12 @@ pub(crate) mod original_combo {
     pub const WIDTH:f32=275.;
     pub const HEIGHT:f32=68.;
     pub const GAP:f32=20.;
+    // Audit 49: prefab e834d1c7452cdd44ca2058ee3605e4f1,
+    // LabelAlias object 14 contains the original combo tint and size.
+    // ComboItem object 15's #FFB739/120 override is HotGround only
+    // (Init 0x353b724 checks type 4 before setting color and font).
     pub const FONT_SIZE:f32=90.;
+    pub const LABEL_RGB:[u8;3]=[254,253,131];
     pub const START:f32=-600.;
     pub const TARGET:f32=245.;
     pub const STEP:f32=30.;
@@ -1953,6 +1958,14 @@ pub(crate) mod original_combo {
     #[cfg(test)]
     mod tests {
         use super::*;
+        #[test]
+        fn combo_label_uses_prefab_label_alias_not_hotground_override(){
+            let source=[0x3f7efeffu32,0x3f7dfdfe,0x3f038384];
+            let rgb=source.map(|bits|(f32::from_bits(bits)*255.).round() as u8);
+            assert_eq!(rgb,LABEL_RGB);
+            assert_eq!(FONT_SIZE,90.);
+            assert_ne!(LABEL_RGB,[255,183,57]);
+        }
         #[test]
         fn strike_order_and_block_gate(){
             let (mut a,mut b)=(Board::default(),Board::default());
@@ -2500,7 +2513,7 @@ edit("src/lib.rs",register_hud)
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
  "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
- "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count; normalize against same layout height; clear text on completed exit","joint_notice_test":"five kinds, exit compaction and repeated samples; native vertical interpolation unverified","runtime_verified":False},
+ "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count; normalize against same layout height; clear text on completed exit","joint_notice_test":"five kinds, exit compaction and repeated samples; native vertical interpolation unverified","label_source":{"prefab":"e834d1c7452cdd44ca2058ee3605e4f1","object":14,"rgb":[254,253,131],"font_size":90,"hotground_override_excluded":True},"native_timer_pending":"0x333bbcbc..0x333bcfc: decrement duration only after MoveTo reports target reached; port currently decrements on combat tick","runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
  "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":True,"hd_sprite_size":[66,48],"sd_sprite_size":[33,24],"slot_limit_port":5,"layout_spacing":0,"device_verified":False,"pvp_mode_mapping_verified":False},
  "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"font_size":200,"label_rgba":[255,217,160,255],"shadow_rgba":[0,0,0,0.5],"shadow_offset_unity":[2,-3],"special_mode_text_verified":False,"android_verified":False},
