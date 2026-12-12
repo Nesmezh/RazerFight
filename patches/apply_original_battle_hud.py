@@ -294,6 +294,7 @@ fn spawn_perks(commands:&mut Commands,server:&AssetServer,materials:&mut Assets<
   TextLayout::new_with_justify(if side==0 {JustifyText::Left}else{JustifyText::Right}),
  ));
  for (i,&file) in PERK_IMAGES.iter().enumerate(){
+  if file.is_empty(){continue;}
   for expiration in [false,true] {
    let path=if expiration {PERK_EXPIRATION}else{file};
    let material=materials.add(HealthMaterial{params:Vec4::ZERO,art:server.load(path)});
@@ -528,7 +529,9 @@ pub fn control_art(''')
     director:(x.director.orb,x.director.ready,x.director.timer,x.director.cooldown),
     fungus:(active(actor,Kind::Fungus).is_some(),x.fungus.charge as u32,x.fungus.timer,x.fungus.cooldown,x.fungus.pulses),
    };
-   effects[11..].copy_from_slice(&state.icons());
+   effects[11..26].copy_from_slice(&state.icons());
+   original_perks::register_zone(&mut effects,&mut badges,
+      std::array::from_fn(|i|!PERK_IMAGES[26+i].is_empty()));
   }
   if row.1.last_sample()!=Some(clock) {
    row.1.sample_effects(clock,effects);
@@ -1038,7 +1041,18 @@ mod original_life_bar {
 
 pub(crate) mod original_perks {
     // Audits 39–43. RectTransforms 94/77, ActivePerkItemContainer scale .5.
-    pub const COUNT:usize=26;
+    pub const COUNT:usize=30;
+    // PERK_MAGMA_VOLCANO_SET: AreaEnter(Me) lists armor, damage, crit;
+    // AreaEnter(Enemy) owns the vulnerability icon. Preserve the combat
+    // predicates and fall back per missing sprite, without double labels.
+    pub fn register_zone(effects:&mut [Effect;COUNT],badges:&mut Badges,available:[bool;4]){
+        let flags=[&mut badges.zone_guard,&mut badges.zone_strike,
+                   &mut badges.zone_critical,&mut badges.zone_exposed];
+        for (i,flag) in flags.into_iter().enumerate(){
+            effects[26+i]=Effect::persistent(available[i] && *flag);
+            if available[i] {*flag=false;}
+        }
+    }
     // Only aliases targeted by ApplyModEffect Type=Stack need a text entity.
     pub fn numbered(index:usize)->bool {matches!(index,11|14|15|17|18|23)}
     // Audit 45: ShowExpiration on the actual ModIcon definitions used by
@@ -1046,6 +1060,7 @@ pub(crate) mod original_perks {
     const SHOW_EXPIRATION:[bool;COUNT]=[
         true,true,true,true,true,true,true,true,true,true,true,
         true,false,true,true,true,true,true,false,true,true,true,false,false,true,true,
+        false,false,false,false,
     ];
     // Audit 45, internalSettings.xml/PerkIcons: RowCapacity=5,
     // Spacing X=60 Y=60. Native model uses Stack containers (audit 44).
@@ -1542,7 +1557,7 @@ pub(crate) mod original_perks {
         }
         #[test]
         fn badge_gutter_stays_outside_all_pulsing_icon_and_count_rects(){
-            // Worst-case pulse, all 26 icons, both sides and common screen aspects.
+            // Worst-case pulse, all 30 icons, both sides and common screen aspects.
             let outer=BADGE_MARGIN+BADGE_WIDTH;
             for aspect in [4./3.,16./9.,20./9.,21./9.] {
                 let sx=(2730_f32/1536./aspect).min(1.);
@@ -1641,7 +1656,7 @@ pub(crate) mod original_perks {
                     let reads=match fps {30=>u32::from(tick%2==1),60=>1,120=>2,_=>unreachable!()};
                     for _ in 0..reads {row.sample_effects(tick,e);}
                     if tick==59 {
-                        assert_eq!(row.icons.iter().filter(|i|i.visible()).count(),26);
+                        assert_eq!(row.icons.iter().filter(|i|i.visible()).count(),COUNT);
                         assert_eq!((row.icons[25].x,row.icons[25].y),(0.,5.*PITCH));
                     }
                     if tick==88 {assert!(row.icons[3].visible());assert_eq!(row.icons[5].y,PITCH);}
@@ -1653,17 +1668,17 @@ pub(crate) mod original_perks {
                     }
                     if tick==90 {assert_eq!(row.icons[5].x,10.);}
                     if tick==120 {
-                        assert_eq!(row.icons[3].order,27);
+                        assert_eq!(row.icons[3].order,COUNT as u64+1);
                         assert_eq!(row.icons[3].elapsed(),0.);
-                        assert_eq!(row.icons[3].y,4.*PITCH);
+                        assert_eq!(row.icons[3].y,5.*PITCH);
                     }
                     history.push(row.icons.map(|i|(i.order,i.left,i.total,i.count,
                         i.opacity,i.x,i.y,i.scale())));
                 }
                 assert_eq!((row.icons[5].x,row.icons[5].y),(3.*PITCH,0.));
                 assert_eq!((row.icons[25].x,row.icons[25].y),(PITCH,4.*PITCH));
-                assert_eq!((row.icons[3].x,row.icons[3].y),(2.*PITCH,4.*PITCH));
-                assert_eq!(row.icons.iter().filter(|i|i.visible()).count(),23);
+                assert_eq!((row.icons[3].x,row.icons[3].y),(PITCH,5.*PITCH));
+                assert_eq!(row.icons.iter().filter(|i|i.visible()).count(),COUNT-3);
                 history
             }
             let baseline=run(60);
@@ -1675,7 +1690,7 @@ pub(crate) mod original_perks {
             let mut r=Row::default();
             r.sample(0,[120;COUNT]);
             for i in 0..COUNT {
-                assert_eq!(r.icons[i].expiration_visible(i),!matches!(i,12|18|22|23));
+                assert_eq!(r.icons[i].expiration_visible(i),!matches!(i,12|18|22|23|26..=29));
             }
             let mut e=[Effect::default();COUNT];
             e[15]=Effect::persistent(true);
@@ -1747,7 +1762,7 @@ pub(crate) mod original_perks {
             let mut r=Row::default();let mut e=[Effect::default();COUNT];
             for (tick,(n,t,queued)) in [(1,300,2),(1,299,2),(1,300,2),(2,300,3)].into_iter().enumerate(){
                 let state=Mythic{arcane:(n,false,t,0),..Default::default()};
-                e[11..].copy_from_slice(&state.icons());
+                e[11..26].copy_from_slice(&state.icons());
                 r.sample_effects(tick as u64,e);
                 assert_eq!(r.icons[11].pulse.pending,queued);
                 assert_eq!(r.icons[11].count,n);
@@ -1807,6 +1822,35 @@ pub(crate) mod original_perks {
                 assert!(r.icons[0].visible());assert_eq!(r.icons[0].elapsed(),1.);
                 r.sample(90,[0;COUNT]);assert!(r.icons.iter().all(|i|!i.visible()));
             }
+        }
+        #[test]
+        fn zone_registration_keeps_xml_order_and_deduplicates_refresh(){
+            let mut row=Row::default();
+            let mut effects=[Effect::default();COUNT];
+            let source=Badges{zone_guard:true,zone_strike:true,zone_critical:true,..Default::default()};
+            for tick in 0..60 {
+                let mut badges=source;
+                register_zone(&mut effects,&mut badges,[true;4]);
+                assert!(badges.is_empty());
+                row.sample_effects(tick,effects);
+                assert_eq!(row.sequence,3);
+                for i in 26..29 {
+                    assert_eq!(row.icons[i].order,(i-25) as u64);
+                    assert!(!row.icons[i].expiration_visible(i));
+                }
+                assert!(!row.icons[29].visible());
+            }
+            let mut enemy=Badges{zone_exposed:true,..Default::default()};
+            register_zone(&mut effects,&mut enemy,[true;4]);
+            assert_eq!(effects[29].members,1);
+            assert!(effects[26..29].iter().all(|e|e.members==0));
+            let mut fallback=source;
+            register_zone(&mut effects,&mut fallback,[true,false,true,true]);
+            assert!(fallback.zone_strike && !fallback.zone_guard && !fallback.zone_critical);
+            assert_eq!(effects[27].members,0);
+            register_zone(&mut effects,&mut Badges::default(),[true;4]);
+            for tick in 60..90 {row.sample_effects(tick,effects);}
+            assert!(row.icons.iter().all(|i|!i.visible()));
         }
         #[test]
         fn both_sides_mirror_every_perk_ring_and_stack_count(){
@@ -2909,7 +2953,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":30,"optional_zone_slots":[26,27,28,29],"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count; normalize against same layout height; clear text on completed exit","joint_notice_test":"five kinds, exit compaction and repeated samples; native layout model 0x333b378/0x333c0f0 with source half-heights; literal zero-speed MoveTo leaves positions unchanged","label_source":{"prefab":"e834d1c7452cdd44ca2058ee3605e4f1","object":14,"rgb":[254,253,131],"font_size":90,"hotground_override_excluded":True},"native_timer":"0x333bbcbc..0x333bcfc: live Motion owns display duration, decrements after reaching horizontal target; combat combo timer separate; native squared-distance tolerance 0xc66bd4 = f32 bits 0x2edbe6fe, strict post-step comparison; live axis clamp and zero-speed vertical pass; audit 53: fixed dispatch path confirmed, paired ticks replay previous and current signals; runtime cadence and visual reflow unverified","fixed_fps_model":"30/60/120 presentation frames; 60 fixed ticks; both sides and live reflow; equal source-width input; no device claim","runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
@@ -3038,15 +3082,18 @@ def perk_assets(root,apk):
     "SkillsEnch02.EnchantmentKarcerHunger","SkillsEnch02.WindMaker_Effect","SkillsEnch02.WindMaker_Cooldown",
     "SkillsEnch02.PlotTwist_Stolen","SkillsEnch02.PlotTwist_CoolDown","SkillsEnch02.PlotTwist_Ready",
     "SkillsEnch01.enchantment_cordyceps_charging","SkillsEnch01.enchantment_cordyceps_active",
-    "SkillsEnch01.enchantment_cd","Icons01.IconExpiration"]
- assert len(set(aliases))==len(aliases)==27
+    "SkillsEnch01.enchantment_cd"]
+ zone=["SkillsEnch01.IconAdamantiumArmor","SkillsEnch02.EmpoweredConterAttack",
+       "SkillsEnch01.IconCriticalChance","Icons02.IconBlockBreaker"]
+ aliases+=zone+["Icons01.IconExpiration"]
+ assert len(set(aliases))==len(aliases)==31
  paths={n:"original_ui/"+n+".png" for n in aliases}
  def valid(n):
     path=root/"assets"/paths[n]
     if not path.is_file():return False
     with Image.open(path) as im:return im.size==(190,190)
  missing={n for n in aliases if not valid(n)}
- if missing:
+ if missing and (missing-set(zone) or apk.is_file() or (apk/"SF2_mod.apk").is_file()):
     import UnityPy
     if apk.is_dir():apk=apk/"SF2_mod.apk"
     with zipfile.ZipFile(apk) as z:
@@ -3061,7 +3108,9 @@ def perk_assets(root,apk):
         sprite.image.save(root/"assets"/paths[n])
         missing.remove(n)
         if not missing:break
- assert not missing and all(valid(n) for n in aliases),sorted(missing)
+ assert missing<=set(zone) and all(valid(n) for n in aliases if n not in missing),sorted(missing)
+ print("RF_ZONE_ICONS "+json.dumps({n:n not in missing for n in zone}))
+ for n in missing:paths[n]=""
  return ('\nconst PERK_IMAGES:[&str;original_perks::COUNT]='+json.dumps([paths[n] for n in aliases[:-1]])+
          ';\nconst PERK_EXPIRATION:&str='+json.dumps(paths[aliases[-1]])+';\n')
 # Audit 45 recovered the complete PerkIcons block from the mod APK.
