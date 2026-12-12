@@ -906,7 +906,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             if hits or any(".cctor(" in sig for c,sig in row["metadata"]):
                 clock_methods.append({"method":row,"offset_hits":hits})
         screen_render=decode(0x336bce8) if 0x336bce8 in methods else None
-        clock_targets={0x315b6ec,0x33c275c,0x336bce8}
+        clock_targets={0x315b6ec,0x33c275c,0x336bce8,0x33c4a68,0x31e34f0}
         clock_refs=[]
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
@@ -920,9 +920,26 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 caller=starts[idx] if idx>=0 else None
                 clock_refs.append({"pc":hex(pc),"target":hex(target),"caller":hex(caller) if caller is not None else None,"metadata":methods.get(caller,[])})
         callers=[]
-        for caller in sorted({int(x["caller"],16) for x in clock_refs if x["caller"] and int(x["target"],16)==0x315b6ec}):
+        for caller in sorted({int(x["caller"],16) for x in clock_refs if x["caller"] and int(x["target"],16) in {0x315b6ec,0x33c4a68,0x31e34f0}}):
             row=decode(caller)
             if row:callers.append(row)
+        clock_sites=[x for x in clock_refs if x["target"] in {"0x33c4a68","0x31e34f0"}]
+        # Capture the instructions feeding the setter and the parent render
+        # call, with full method evidence retained in the report.
+        for site in clock_sites:
+            pc=int(site["pc"],16)
+            caller=next((x for x in callers if x["address"]==site["caller"]),None)
+            if caller:
+                site["window"]=[i for i in caller["instructions"] if pc-64<=int(i.split()[0],16)<=pc+16]
+        emit("HEALTH_BAR_CLOCK_CALL_SITES",clock_sites)
+        # Exact actor HP storage used by PlayerLifeBar. Retain the class
+        # metadata, not a guessed mapping to Rust normalized HP.
+        for match in re.finditer(r"(?m)^[^\n]*\bclass\s+EFPINIIBPLJ\b[^\n]*\n\{",dump):
+            end=dump.find("\n}",match.end())
+            if end!=-1:
+                fields=dump[match.start():end+2].split("// Methods",1)[0]
+                save(out,"health_bar_actor_fields.json",{"fields":fields,"offsets":["0x208","0x21c","0x22c"]})
+                emit("HEALTH_BAR_ACTOR_FIELDS",[line.strip() for line in fields.splitlines() if re.search(r"// 0x(?:208|21C|22C)\b",line,re.I)])
         save(out,"health_bar_clock_provenance.json",{"fields":clock_fields,"clock_methods":clock_methods,"screen_render":screen_render,"direct_refs":clock_refs,"viewer_callers":callers,"runtime_verified":False})
         emit("HEALTH_BAR_CLOCK_PROVENANCE",{"field_metadata":clock_fields,"candidate_writers":[{"address":x["method"]["address"],"metadata":x["method"]["metadata"],"offset_hits":x["offset_hits"]} for x in clock_methods],"viewer_refs":[x for x in clock_refs if x["target"]=="0x315b6ec"],"screen_render_calls":screen_render["calls"] if screen_render else []})
         save(out,"health_bar_render_cadence.json",{"divisor_getter":cadence,"viewer_render_methods":viewer_render,"runtime_verified":False})
