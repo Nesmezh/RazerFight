@@ -50,6 +50,9 @@ assert all(control[i]["size_delta"][0]==control[i]["size_delta"][1] for i in [44
 assert hud[85]["name"]=="Avatar_right" and hud[100]["name"]=="Avatar_left"
 assert hud[75]["name"]=="RoundTimer" and hud[75]["size_delta"]==[200,300]
 assert hud[75]["anchored_position"]==[0,-110]
+assert hud[89]["name"]=="RoundsPanel_left" and hud[73]["name"]=="RoundsPanel_right"
+assert hud[89]["size_delta"]==hud[73]["size_delta"]==[132,48]
+assert hud[89]["pivot"]==hud[73]["pivot"]==[1,0.5]
 W,H=2730.,1536.
 def bounds(group,i):
  x=group[i];p=x["parent"]
@@ -215,7 +218,11 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
 #[derive(Component)]pub struct Health''')
  s=rep(s,'commands.spawn((FightUi,n,ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))))','commands.spawn((FightUi,HudRect(original_life_bar::reference_rect(i)),{let mut n=n;cl::apply(&mut n,original_life_bar::reference_rect(i));n},ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))}))')
  s=rep(s,'ImageNode::new(server.load("original_ui/FightUI.HealthBar_Full.png")),Health(i)','ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Full.png"))},Health(i)')
- s=rep(s,'FightUi,RoundHud(i),layout::node(id)','FightUi,HudRect(layout::rect(id)),RoundHud(i),layout::node(id)')
+ s=rep(s,'FightUi,RoundHud(i),layout::node(id)','FightUi,HudRect(original_round_markers::panel_rect(i)),RoundHud(i),cl::node(original_round_markers::panel_rect(i))')
+ s=rep(s,'ImageNode::new(server.load(if i==0{"original_ui/FightUI.Round_Undone.png"}else{"original_ui/FightUI.Round_Undone_Right.png"}))','ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.Round_Undone.png"))}')
+ s=rep(s,'let name=match(m.0,m.1<(won as usize)){(0,true)=>"FightUI.Round_Done",(0,false)=>"FightUI.Round_Undone",(_,true)=>"FightUI.Round_Done_Right",(_,false)=>"FightUI.Round_Undone_Right"};', 'let name=original_round_markers::sprite_alias(m.0,m.1,won as usize,false);')
+ # Keep existing bounded round pool and training visibility anchor until
+ # native ResolutionImage dimensions and mode-17 mapping are resolved.
  s=line_remove(s,' for (i,id) in [(0,"health_left"),(1,"health_right")]{let [x,y,w,h]')
  s=rep(s,'commands.spawn((FightUi,StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));commands.spawn((FightUi,StyleNameHud(i),ImageNode{color:Color::NONE,..ImageNode::new(server.load("original_ui/FightUI.Hard.png"))},layout::node(&format!("style_name_{side}"))));commands.spawn((FightUi,ComboHud(i),Text::new(""),TextFont{font_size:22.,..default()},TextColor(Color::WHITE),layout::node(&format!("combo_{side}"))));','commands.spawn((FightUi,HudRect(layout::rect(&format!("style_{side}"))),StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));')
  s=rep(s,'label(&mut commands,"SHADOW","name_left",20.);','''let mut player_node=layout::node("name_left");player_node.justify_content=JustifyContent::Center;player_node.align_items=AlignItems::Center;
@@ -757,6 +764,57 @@ mod original_life_bar {
 // clamps displayed seconds at zero and prefixes one zero below ten.
 // The Rust fight remains the authority for round expiration; this
 // module never advances or changes its gameplay counter.
+mod original_round_markers {
+    // ViewerFight RectTransforms 89/73; right uses the same Y quaternion
+    // as PlayerLifeBar. The serialized panel has pivot (1,.5).
+    pub const PANEL_SIZE:[f32;2]=[132.,48.];
+    pub fn panel_rect(side:usize)->[f32;4] {
+        let pivot=if side==0{-125.}else{125.0355224609375};
+        let qy=super::original_life_bar::SOURCE_ROTATION_YW[side][0];
+        let other=pivot-(1.-2.*qy*qy)*PANEL_SIZE[0];
+        [(1365.+pivot.min(other))/2730.,(768.-540.-24.)/1536.,
+         (other-pivot).abs()/2730.,48./1536.]
+    }
+    // Serialized RoundsPanel 142 (left), 135 (right). Same aliases
+    // for both sides, with the original root projection applied separately.
+    // The native mode==17 selects _pvpRoundDone; its port mapping is not
+    // yet verified, so the current live caller explicitly requests story.
+    pub fn sprite_alias(side:usize,index:usize,wins:usize,pvp:bool)->&'static str {
+        if index>=wins {"FightUI.Round_Undone"}
+        else if pvp&&side==0 {"FightUI.RoundBlue_Done"}
+        else {"FightUI.Round_Done"}
+    }
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn source_round_panels_keep_inner_pivot_and_projection() {
+            let l=panel_rect(0);let r=panel_rect(1);
+            assert!((l[0]*2730.-1108.).abs()<0.001);
+            assert!(((l[0]+l[2])*2730.-1240.).abs()<0.001);
+            assert!((r[0]*2730.-1490.0355).abs()<0.001);
+            assert!((l[1]*1536.-204.).abs()<0.001);
+            assert_eq!(l[1],r[1]);assert_eq!(l[3],r[3]);
+            assert!(r[2]<l[2]);
+        }
+        #[test]
+        fn source_round_victory_aliases_cover_counts_and_reset() {
+            for side in 0..2 {
+                for count in 0..=5 {
+                    for wins in 0..=count+1 {
+                        for i in 0..count {
+                            assert_eq!(sprite_alias(side,i,wins,false),if i<wins{"FightUI.Round_Done"}else{"FightUI.Round_Undone"});
+                        }
+                    }
+                    for i in 0..count {assert_eq!(sprite_alias(side,i,0,true),"FightUI.Round_Undone");}
+                }
+            }
+            assert_eq!(sprite_alias(0,0,1,true),"FightUI.RoundBlue_Done");
+            assert_eq!(sprite_alias(1,0,1,true),"FightUI.Round_Done");
+        }
+    }
+}
+
 mod original_round_timer {
     pub const SOURCE_RECT:[f32;4]=[1265./2730.,-40./1536.,200./2730.,300./1536.];
     // RoundTimer LabelAlias 146, SHA256 452a87bd93c6aaf4530a3b08804c3239238a07896467eb56467a4e447c22c594:
@@ -850,6 +908,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
+ "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":False,"pvp_mode_mapping_verified":False},
  "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"font_size":200,"label_rgba":[255,217,160,255],"shadow_rgba":[0,0,0,0.5],"shadow_offset_unity":[2,-3],"special_mode_text_verified":False,"android_verified":False},
  "mod_vs_portraits":mod_vs_portraits,
  "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","no in-fight status/combo/style-name/mythic-name overlays","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
