@@ -268,37 +268,49 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
  s=rep(s,'commands.spawn((FightUi,StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));commands.spawn((FightUi,StyleNameHud(i),ImageNode{color:Color::NONE,..ImageNode::new(server.load("original_ui/FightUI.Hard.png"))},layout::node(&format!("style_name_{side}"))));commands.spawn((FightUi,ComboHud(i),Text::new(""),TextFont{font_size:22.,..default()},TextColor(Color::WHITE),layout::node(&format!("combo_{side}"))));','spawn_style(&mut commands,&server,&mut health_materials,i);spawn_combo(&mut commands,&server,i);')
  s=line_remove(s,'pub fn combat_status(')
  s+=r'''
-#[derive(Component)]pub(crate) struct ComboRow(usize);
+#[derive(Component)]pub(crate) struct ComboRow(usize,usize,original_combo::Motion);
 fn spawn_combo(commands:&mut Commands,server:&AssetServer,side:usize){
- commands.spawn((FightUi,ComboRow(side),Node{
-  display:Display::None,position_type:PositionType::Absolute,
-  align_items:AlignItems::Center,flex_direction:FlexDirection::Row,
-  ..default()
- },bevy::ui::FocusPolicy::Pass)).with_children(|row|{
-  row.spawn((ImageNode::new(server.load("original_ui/FightUI.Combo.png")),
-   Node{height:Val::Percent(100.),aspect_ratio:Some(original_combo::WIDTH/original_combo::HEIGHT),flex_shrink:0.,..default()},
-   bevy::ui::FocusPolicy::Pass));
-  row.spawn((ComboHud(side),Text::new(""),TextFont::default(),
-   crate::fonts::SourceFont::new("e834d1c7452cdd44ca2058ee3605e4f1:9",None),
-   TextColor(Color::srgb_u8(254,253,131)),Node{flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass));
- });
+ for kind in original_combo::TYPES {
+  let (alias,w,h)=original_combo::sprite(kind);
+  commands.spawn((FightUi,ComboRow(side,kind,default()),Node{
+   display:Display::None,position_type:PositionType::Absolute,
+   align_items:AlignItems::Center,flex_direction:FlexDirection::Row,
+   ..default()
+  },bevy::ui::FocusPolicy::Pass)).with_children(|row|{
+   row.spawn((ImageNode::new(server.load(format!("original_ui/{alias}.png"))),
+    Node{height:Val::Percent(100.),aspect_ratio:Some(w/h),flex_shrink:0.,..default()},
+    bevy::ui::FocusPolicy::Pass));
+   if kind==original_combo::COMBO {
+    row.spawn((ComboHud(side),Text::new(""),TextFont::default(),
+     crate::fonts::SourceFont::new("e834d1c7452cdd44ca2058ee3605e4f1:9",None),
+     TextColor(Color::srgb_u8(254,253,131)),Node{flex_shrink:0.,..default()},bevy::ui::FocusPolicy::Pass));
+   }
+  });
+ }
 }
-pub fn combat_status(f:Res<Fight>,windows:Query<&Window,With<PrimaryWindow>>,
+pub fn combat_status(windows:Query<&Window,With<PrimaryWindow>>,
  mut rows:Query<(&ComboRow,&mut Node)>,mut labels:Query<(&ComboHud,&mut Text,&mut TextFont)>){
  let Ok(window)=windows.single() else{return};
  let scale=original_round_timer::canvas_scale(window.width(),window.height());
+ let mut orders=[[0u64;6];2];let mut counts=[0u32;2];
+ for (row,_) in rows.iter(){
+  orders[row.0][row.1]=row.2.order;
+  if row.1==original_combo::COMBO {counts[row.0]=row.2.count;}
+ }
  for (row,mut node) in &mut rows{
-  let item=&f.actors[row.0].damage_state.combo_item;
-  if item.count==0 {if node.display!=Display::None{node.display=Display::None;}continue;}
+  let item=&row.2;
+  if item.order==0 {if node.display!=Display::None{node.display=Display::None;}continue;}
+  let (_,_,height)=original_combo::sprite(row.1);
+  let y=original_combo::center(&orders[row.0],row.1);
   node.display=Display::Flex;
-  node.height=Val::Px(original_combo::HEIGHT*scale);
+  node.height=Val::Px(height*scale);
   node.column_gap=Val::Px(original_combo::GAP*scale);
-  node.top=Val::Px(window.height()*0.5-(original_combo::CENTER_Y+original_combo::HEIGHT*0.5)*scale);
+  node.top=Val::Px(window.height()*0.5-(y+height*0.5)*scale);
   let edge=Val::Px(item.inset*scale);
   if row.0==0 {node.left=edge;} else {node.right=edge;}
  }
  for (label,mut text,mut font) in &mut labels{
-  let n=f.actors[label.0].damage_state.combo_item.count;
+  let n=counts[label.0];
   if n==0{continue;}
   if text.0.parse::<u32>()!=Ok(n){text.0=n.to_string();}
   let size=original_combo::FONT_SIZE*original_round_timer::LOCALE_SCALE*scale;
@@ -357,7 +369,15 @@ pub fn control_art(''')
  s=rep(s,'mut health:Query<(&Health,&mut ImageNode),Without<Portrait>>','health:Query<(&HealthArt,&MaterialNode<HealthMaterial>)>,mut health_materials:ResMut<Assets<HealthMaterial>>')
  s=rep(s,'for (h,mut img) in &mut health{','for (h,img) in &health{')
  s=rep(s,'let file=if blue{"original_ui/FightUI.HealthBarBlue_Full.png"}else{"original_ui/FightUI.HealthBar_Full.png"};img.image=server.load(file);','let file=match (blue,h.1){(_,0)=>"original_ui/FightUI.HealthBar_Empty.png",(true,1)=>"original_ui/FightUI.HealthBarBlue_Hit.png",(true,_)=>"original_ui/FightUI.HealthBarBlue_Full.png",(false,1)=>"original_ui/FightUI.HealthBar_Hit.png",(false,_)=>"original_ui/FightUI.HealthBar_Full.png"};if let Some(mat)=health_materials.get_mut(&img.0){let art=server.load(file);if mat.art!=art{mat.art=art;}}')
- s=rep(s,'pub fn update(f:Res<Fight>,mut bars:Query<(&Health,&mut Node)>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){for (h,mut node) in &mut bars{node.width=Val::Percent(f.actors[h.0].hp.clamp(0.,100.));}', '''pub fn health_fixed(s:Res<crate::campaign::Session>,f:Res<Fight>,mut roots:Query<&mut HealthRoot>){
+ s=rep(s,'pub fn update(f:Res<Fight>,mut bars:Query<(&Health,&mut Node)>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){for (h,mut node) in &mut bars{node.width=Val::Percent(f.actors[h.0].hp.clamp(0.,100.));}', '''pub fn health_fixed(s:Res<crate::campaign::Session>,f:Res<Fight>,mut roots:Query<&mut HealthRoot>,
+ windows:Query<&Window,With<PrimaryWindow>>,mut notices:Query<(&mut ComboRow,&ComputedNode)>){
+ let scale=windows.single().ok().map_or(0.,|w|original_round_timer::canvas_scale(w.width(),w.height()));
+ for (mut row,node) in &mut notices{
+  let kind=row.1;
+  let board=&f.actors[row.0].damage_state.notices;
+  let width=if scale>0. {node.size().x*node.inverse_scale_factor()/scale} else {0.};
+  row.2.sample(board,kind,width);
+ }
  let active=s.active()&&f.ready&&f.vs_left==0;
  for mut root in &mut roots{
   let side=root.0;
@@ -856,50 +876,178 @@ pub(crate) mod original_combo {
     pub const STEP:f32=30.;
     // Edge anchors 84/107 at y=300, first item y=-40.
     pub const CENTER_Y:f32=300.-40.;
-    #[derive(Debug,Clone,Default)]
-    pub struct Item {pub count:u32,pub inset:f32}
-    impl Item {
-        pub fn update(&mut self,count:u32,minimum:u32) {
-            if count<minimum{return;}
-            if self.count==0 {self.inset=START;}
-            self.count=count;
+    // Native ComboItem numbers. Type 4 belongs to HotGround, outside this HUD.
+    pub const FIRST:usize=0;
+    pub const HEAD:usize=1;
+    pub const CRITICAL:usize=2;
+    pub const COMBO:usize=3;
+    pub const SHOCK:usize=5;
+    pub const TYPES:[usize;5]=[FIRST,HEAD,CRITICAL,COMBO,SHOCK];
+    pub fn sprite(kind:usize)->(&'static str,f32,f32){
+        match kind {
+            FIRST=>("FightUI.First_Strike",470.,68.),
+            HEAD=>("FightUI.Head_Hit",349.,68.),
+            CRITICAL=>("FightUI.Critical",386.,68.),
+            COMBO=>("FightUI.Combo",WIDTH,HEIGHT),
+            SHOCK=>("FightUI.shock",270.,72.),
+            _=>unreachable!(),
         }
-        pub fn tick(&mut self,active:bool) {
-            if self.count==0{return;}
-            if active {self.inset=(self.inset+STEP).min(TARGET);}
+    }
+    #[derive(Debug,Clone,Copy,Default)]
+    pub struct Signal {pub order:u64,pub left:u32,pub count:u32}
+    #[derive(Debug,Clone,Default)]
+    pub struct Board {
+        pub slots:[Signal;6],pub clock:u64,sequence:u64,first_taken:bool,
+    }
+    impl Board {
+        fn show(&mut self,kind:usize,time:u32,count:u32) {
+            let item=&mut self.slots[kind];
+            if item.left==0 {
+                self.sequence+=1;
+                item.order=self.sequence;
+            }
+            item.left=time;
+            item.count=count;
+        }
+        // ViewerFight.Strike (0x315c18c) orders shock and critical before
+        // the block branch, then first strike and head hit on contact. Mark both actors
+        // immediately, including when a second contact lands on this tick.
+        pub fn hit(&mut self,other:&mut Self,head:bool,critical:bool,shock:bool,blocked:bool,time:u32){
+            if shock {self.shock(time);}
+            if critical {self.show(CRITICAL,time,0);}
+            if blocked{return;}
+            if !self.first_taken && !other.first_taken {self.show(FIRST,time,0);}
+            self.first_taken=true;
+            other.first_taken=true;
+            if head {self.show(HEAD,time,0);}
+            other.slots[COMBO].left=0;
+        }
+        pub fn shock(&mut self,time:u32){self.show(SHOCK,time,0);}
+        pub fn combo(&mut self,count:u32,minimum:u32,time:u32){
+            if count>=minimum {self.show(COMBO,time,count);}
+        }
+        pub fn tick(&mut self){
+            self.clock+=1;
+            for x in &mut self.slots {x.left=x.left.saturating_sub(1);}
+        }
+    }
+    // Rendering state stays outside the combat model. Only the combo label
+    // needs a measured width, since it includes a changing number of digits.
+    #[derive(Debug,Clone,Copy,Default)]
+    pub struct Motion {
+        pub inset:f32,pub count:u32,pub order:u64,pub width:f32,clock:u64,
+    }
+    impl Motion {
+        pub fn sample(&mut self,b:&Board,kind:usize,measured:f32){
+            let signal=b.slots[kind];
+            if signal.order==0 || b.clock<self.clock {*self=Self::default();}
+            if signal.order==0{return;}
+            let step=b.clock!=self.clock;
+            self.clock=b.clock;
+            if signal.left>0 {
+                if self.order==0 {
+                    self.order=signal.order;
+                    self.count=signal.count;
+                    self.width=sprite(kind).1;
+                    self.inset=START;
+                    return;
+                }
+                self.count=signal.count;
+                self.order=signal.order;
+            }
+            if self.order==0{return;}
+            if kind==COMBO && measured.is_finite() && measured>=WIDTH {self.width=measured;}
+            if !step{return;}
+            if signal.left>0 {self.inset=(self.inset+STEP).min(TARGET);}
             else {
-                self.inset=(self.inset-STEP).max(START);
-                if self.inset==START {*self=Self::default();}
+                self.inset=(self.inset-STEP).max(-self.width);
+                if self.inset<=-self.width {self.order=0;self.count=0;}
             }
         }
+    }
+    // Preserve insertion order while an expired row slides out. Compact
+    // only after it has actually cleared the viewport.
+    pub fn center(orders:&[u64;6],kind:usize)->f32{
+        let mut y=CENTER_Y;
+        for i in TYPES {
+            if orders[i]>0 && orders[i]<orders[kind] {y-=sprite(i).2+40.;}
+        }
+        y
     }
     #[cfg(test)]
     mod tests {
         use super::*;
         #[test]
-        fn third_hit_shows_one_item_and_repeats_reuse_it(){
-            let mut item=Item::default();
-            for n in 1..3 {item.update(n,3);item.tick(true);assert_eq!(item.count,0);}
-            item.update(3,3);
-            for _ in 0..28 {item.tick(true);}
-            assert_eq!(item.inset,240.);
-            item.update(4,3);
-            assert_eq!((item.count,item.inset),(4,240.));
-            item.tick(true);assert_eq!(item.inset,TARGET);
-            for _ in 0..90 {item.tick(true);}
-            assert_eq!(item.inset,TARGET);
-            for _ in 0..29 {item.tick(false);}
-            assert_eq!(item.count,0);
+        fn strike_order_and_block_gate(){
+            let (mut a,mut b)=(Board::default(),Board::default());
+            b.combo(3,3,90);
+            a.hit(&mut b,true,true,false,true,60);
+            assert_eq!(a.slots[FIRST].left,0);
+            assert_eq!(a.slots[HEAD].left,0);
+            assert_eq!(a.slots[CRITICAL].left,60);
+            assert_eq!(b.slots[COMBO].left,90);
+            b.hit(&mut a,true,true,true,false,60);
+            let orders=b.slots.map(|x|x.order);
+            assert!(orders[SHOCK]<orders[CRITICAL] && orders[CRITICAL]<orders[FIRST] && orders[FIRST]<orders[HEAD]);
         }
         #[test]
-        fn combo_exit_can_reverse_and_sides_are_independent(){
-            let mut a=Item::default();let b=Item::default();
-            a.update(3,3);
-            for _ in 0..30 {a.tick(true);}
-            a.tick(false);assert_eq!(a.inset,215.);
-            a.update(3,3);a.tick(true);
-            assert_eq!((a.count,a.inset),(3,TARGET));
-            assert_eq!(b.count,0);
+        fn first_strike_once_for_both_sides_and_combined_hit(){
+            let (mut a,mut b)=(Board::default(),Board::default());
+            a.hit(&mut b,true,true,false,false,60);
+            b.hit(&mut a,false,false,false,false,60);
+            assert_eq!(a.slots[FIRST].left,60);
+            assert_eq!(b.slots[FIRST].order,0);
+            let orders=a.slots.map(|s|s.order);
+            assert_eq!([center(&orders,FIRST),center(&orders,HEAD),center(&orders,CRITICAL)],[152.,44.,260.]);
+            for _ in 0..60{a.tick();}
+            a.hit(&mut b,true,false,false,false,60);
+            assert_eq!(a.slots[FIRST].left,0);
+            assert_eq!(a.slots[HEAD].left,60);
+        }
+        #[test]
+        fn third_hit_updates_existing_count_and_exits_by_actual_width(){
+            for width in [340.,402.] {
+                let mut a=Board::default();
+                let mut m=Motion::default();
+                for n in 1..3 {a.combo(n,3,90);assert_eq!(a.slots[COMBO].order,0);}
+                a.combo(3,3,90);m.sample(&a,COMBO,0.);
+                for _ in 0..28 {a.tick();m.sample(&a,COMBO,width);}
+                assert_eq!(m.inset,240.);
+                a.combo(4,3,90);m.sample(&a,COMBO,width);
+                assert_eq!((m.count,m.inset),(4,240.));
+                for _ in 0..89 {a.tick();m.sample(&a,COMBO,width);}
+                assert_eq!(m.inset,TARGET);
+                for _ in 0..30 {a.tick();m.sample(&a,COMBO,width);}
+                assert_eq!((m.order,m.inset),(0,-width));
+            }
+        }
+        #[test]
+        fn shock_and_combo_interruption_are_independent(){
+            let (mut a,mut b)=(Board::default(),Board::default());
+            a.combo(3,3,90);
+            let mut m=Motion::default();m.sample(&a,COMBO,0.);
+            for _ in 0..30 {a.tick();m.sample(&a,COMBO,350.);}
+            b.hit(&mut a,false,false,false,false,60);b.shock(60);
+            a.tick();m.sample(&a,COMBO,350.);
+            assert_eq!(m.inset,215.);
+            a.combo(3,3,90);a.tick();m.sample(&a,COMBO,350.);
+            assert_eq!(m.inset,TARGET);
+            assert_eq!((a.slots[SHOCK].left,b.slots[SHOCK].left),(0,60));
+            m.sample(&Board::default(),COMBO,350.);assert_eq!(m.order,0);
+        }
+        #[test]
+        fn pause_reflow_and_sprite_only_exit(){
+            let mut b=Board::default();b.shock(60);
+            let mut m=Motion::default();m.sample(&b,SHOCK,0.);
+            for _ in 0..30 {b.tick();m.sample(&b,SHOCK,0.);}
+            for _ in 0..120 {m.sample(&b,SHOCK,0.);}
+            assert_eq!((m.inset,b.slots[SHOCK].left),(TARGET,30));
+            b.combo(3,3,90);
+            let mut orders=b.slots.map(|v|v.order);
+            assert_eq!(center(&orders,COMBO),148.);
+            for _ in 0..48 {b.tick();m.sample(&b,SHOCK,0.);}
+            orders[SHOCK]=m.order;
+            assert_eq!((m.inset,center(&orders,COMBO)),(-270.,CENTER_Y));
         }
     }
 }
@@ -1267,6 +1415,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
+ "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
  "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":True,"hd_sprite_size":[66,48],"sd_sprite_size":[33,24],"slot_limit_port":5,"layout_spacing":0,"device_verified":False,"pvp_mode_mapping_verified":False},
@@ -1314,9 +1463,22 @@ print("Applied original battle HUD geometry, source portraits, and consolidated 
 def style_damage(s):
  # Reuse the game's confirmed, unblocked combo count. Keep the HUD clock
  # in the same fixed tick as the hit window, including hitstop and pause.
- s=rep(s,"pub combo_left:u32,","pub combo_left:u32,pub(crate) combo_item:crate::ui::original_combo::Item,")
- s=rep(s,"a.damage_state.combo_left=r.combo_time;","a.damage_state.combo_left=r.combo_time;a.damage_state.combo_item.update(a.damage_state.combo,r.combo_min);")
- s=rep(s,"if s.combo_left==0{s.combo=0;}","if s.combo_left==0{s.combo=0;}s.combo_item.tick(s.combo>=r.combo_min);")
+ s=rep(s,"pub combo_left:u32,","pub combo_left:u32,pub(crate) notices:crate::ui::original_combo::Board,")
+ s=rep(s,"if s.combo_left==0{s.combo=0;}","if s.combo_left==0{s.combo=0;}s.notices.tick();")
+ # Observe the actual transition into shock; do not roll chance a second time.
+ signature="pub fn on_damage(a:&mut Actor,b:&mut Actor,actual:f32,source:Source,blocked:bool,head:bool,critical:bool,seed:&mut u64){"
+ s=rep(s,signature,signature+'''
+ let was_loose=b.damage_state.loosen>0;
+ apply_damage_state(a,b,actual,source,blocked,head,critical,seed);
+ if actual>0. {
+  let shock=!was_loose && b.damage_state.loosen>0;
+  let cfg=rules();
+  let state=&mut a.damage_state;
+  state.notices.hit(&mut b.damage_state.notices,head,critical,shock,blocked,cfg.announcement);
+  if !blocked {state.notices.combo(state.combo,cfg.combo_min,cfg.combo_time);}
+ }
+}
+'''+signature.replace("pub fn on_damage","fn apply_damage_state"))
  s=rep(s,'pub style:f32,','pub style:f32,pub(crate) style_controller:crate::ui::original_style_bar::Controller,')
  s=rep(s,'s.style=(s.style-r.style_decay/60.).max(0.);','s.style_controller.tick(r.style_decay);s.style=s.style_controller.value();')
  s=rep(s,'(a.damage_state.style.floor() as usize).min(rules().styles.len()-1)','a.damage_state.style_controller.rank()')
@@ -1360,7 +1522,9 @@ def style_assets(rows):
     assert math.isfinite(factor) and factor>=0
     factors.append(factor)
  return factors,"\nconst STYLE_ART:&[(&str,&str,f32,f32)]=&["+','.join(art)+"];\n"
-assert (R/"assets/original_ui/FightUI.Combo.png").is_file(),"missing Combo sprite"
+for alias in ("Combo","First_Strike","Head_Hit","Critical","shock"):
+ assert (R/"assets/original_ui"/("FightUI."+alias+".png")).is_file(),alias
+assert style_rules["announcement"]==60
 style_factors,style_table=style_assets(style_rows)
 # Reject drift between the packaged data and internalSettings.xml (audit 35).
 assert [float(style_rules[k]) for k in ("style_gain","style_decay","style_penalty")]==[0.5,0.08,2.0]
