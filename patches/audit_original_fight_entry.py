@@ -906,7 +906,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             if hits or any(".cctor(" in sig for c,sig in row["metadata"]):
                 clock_methods.append({"method":row,"offset_hits":hits})
         screen_render=decode(0x336bce8) if 0x336bce8 in methods else None
-        clock_targets={0x315b6ec,0x33c275c,0x336bce8,0x33c4a68,0x31e34f0}
+        clock_targets={0x315b6ec,0x33c275c,0x336bce8,0x33c4a68,0x31e34f0,0x34eeeac}
         clock_refs=[]
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
@@ -920,10 +920,10 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 caller=starts[idx] if idx>=0 else None
                 clock_refs.append({"pc":hex(pc),"target":hex(target),"caller":hex(caller) if caller is not None else None,"metadata":methods.get(caller,[])})
         callers=[]
-        for caller in sorted({int(x["caller"],16) for x in clock_refs if x["caller"] and int(x["target"],16) in {0x315b6ec,0x33c4a68,0x31e34f0}}):
+        for caller in sorted({int(x["caller"],16) for x in clock_refs if x["caller"] and int(x["target"],16) in {0x315b6ec,0x33c4a68,0x31e34f0,0x34eeeac}}):
             row=decode(caller)
             if row:callers.append(row)
-        clock_sites=[x for x in clock_refs if x["target"] in {"0x33c4a68","0x31e34f0"}]
+        clock_sites=[x for x in clock_refs if x["target"] in {"0x33c4a68","0x31e34f0","0x34eeeac"}]
         # Capture the instructions feeding the setter and the parent render
         # call, with full method evidence retained in the report.
         for site in clock_sites:
@@ -932,6 +932,16 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             if caller:
                 site["window"]=[i for i in caller["instructions"] if pc-64<=int(i.split()[0],16)<=pc+16]
         emit("HEALTH_BAR_CLOCK_CALL_SITES",clock_sites)
+        # 0x33c7820..0x33c7834 initializes CBLNLGPKBKA and
+        # NAKEMEFNEJC together from the actual original ELF literal.
+        clock_raw=region(0xc67218,8,code=False)
+        clock_defaults=None if clock_raw is None else {"address":"0xc67218","raw_hex":clock_raw.hex(),"static_0x2a4_0x2a8":list(struct.unpack("<2i",clock_raw))}
+        save(out,"health_bar_clock_defaults.json",clock_defaults)
+        emit("HEALTH_BAR_CLOCK_DEFAULTS",clock_defaults)
+        # Native level calculation calls a libm-style remainder helper.
+        # Record the exact target bytes for independent symbol resolution.
+        level_helper=region(0x3e1f120,16)
+        emit("HEALTH_BAR_LEVEL_HELPER",{"address":"0x3e1f120","raw_hex":level_helper.hex() if level_helper else None})
         # Exact actor HP storage used by PlayerLifeBar. Retain the class
         # metadata, not a guessed mapping to Rust normalized HP.
         for match in re.finditer(r"(?m)^[^\n]*\bclass\s+EFPINIIBPLJ\b[^\n]*\n\{",dump):
