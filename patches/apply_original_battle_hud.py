@@ -1866,13 +1866,11 @@ pub(crate) mod original_combo {
     }
     impl Board {
         fn show(&mut self,kind:usize,time:u32,count:u32) {
-            let item=&mut self.slots[kind];
-            if item.left==0 {
-                self.sequence+=1;
-                item.order=self.sequence;
-            }
-            item.left=time;
-            item.count=count;
+            // Mailbox: each notification update has a new serial, even if
+            // the requested count and duration are identical. Motion owns
+            // the actual display timer and keeps its insertion order.
+            self.sequence+=1;
+            self.slots[kind]=Signal{order:self.sequence,left:time,count};
         }
         // ViewerFight.Strike (0x315c18c) orders shock and critical before
         // the block branch, then first strike and head hit on contact. Mark both actors
@@ -1892,8 +1890,9 @@ pub(crate) mod original_combo {
             if count>=minimum {self.show(COMBO,time,count);}
         }
         pub fn tick(&mut self){
+            // The combat combo timer is separate (damage_state.combo_left).
+            // Display duration is consumed by Motion after reaching TARGET.
             self.clock+=1;
-            for x in &mut self.slots {x.left=x.left.saturating_sub(1);}
         }
     }
     // The combo row has an explicit source height of HEIGHT. The physical
@@ -1917,6 +1916,7 @@ pub(crate) mod original_combo {
     #[derive(Debug,Clone,Copy,Default)]
     pub struct Motion {
         pub inset:f32,pub count:u32,pub order:u64,pub width:f32,clock:u64,
+        seen:u64,pub remaining:u32,
     }
     impl Motion {
         pub fn sample(&mut self,b:&Board,kind:usize,measured:f32){
@@ -1925,22 +1925,30 @@ pub(crate) mod original_combo {
             if signal.order==0{return;}
             let step=b.clock!=self.clock;
             self.clock=b.clock;
-            if signal.left>0 {
-                if self.order==0 {
-                    self.order=signal.order;
+            if signal.order!=self.seen {
+                self.seen=signal.order;
+                self.remaining=signal.left;
+                if signal.left>0 {
                     self.count=signal.count;
-                    self.width=sprite(kind).1;
-                    self.inset=START;
-                    return;
+                    if self.order==0 {
+                        self.order=signal.order;
+                        self.width=sprite(kind).1;
+                        self.inset=START;
+                        return;
+                    }
                 }
-                self.count=signal.count;
-                self.order=signal.order;
             }
+            // Existing explicit combat cancellation remains immediate.
+            if signal.left==0 {self.remaining=0;}
             if self.order==0{return;}
             if kind==COMBO && measured.is_finite() && measured>=WIDTH {self.width=measured;}
             if !step{return;}
-            if signal.left>0 {self.inset=(self.inset+STEP).min(TARGET);}
-            else {
+            if self.remaining>0 {
+                self.inset=(self.inset+STEP).min(TARGET);
+                // 0x333bcbc..0x333bcfc: decrease display duration only
+                // after MoveTo reaches its destination; exit next step.
+                if self.inset==TARGET {self.remaining-=1;}
+            } else {
                 self.inset=(self.inset-STEP).max(-self.width);
                 if self.inset<=-self.width {self.order=0;self.count=0;}
             }
@@ -1988,9 +1996,13 @@ pub(crate) mod original_combo {
             assert_eq!(b.slots[FIRST].order,0);
             let orders=a.slots.map(|s|s.order);
             assert_eq!([center(&orders,FIRST),center(&orders,HEAD),center(&orders,CRITICAL)],[152.,44.,260.]);
-            for _ in 0..60{a.tick();}
+            let original=a.slots[FIRST].order;
+            let mut first=Motion::default();
+            first.sample(&a,FIRST,0.);
+            for _ in 0..120{a.tick();first.sample(&a,FIRST,0.);}
+            assert_eq!(first.order,0);
             a.hit(&mut b,true,false,false,false,60);
-            assert_eq!(a.slots[FIRST].left,0);
+            assert_eq!(a.slots[FIRST].order,original);
             assert_eq!(a.slots[HEAD].left,60);
         }
         #[test]
@@ -2084,7 +2096,7 @@ pub(crate) mod original_combo {
                 a.combo(9,3,90);
                 let mut motion=[Motion::default();6];
                 let mut states=Vec::new();
-                for tick in 0..=120 {
+                for tick in 0..=140 {
                     if tick>0 {a.tick();}
                     if tick==10 {a.combo(10,3,80);}
                     for _ in 0..samples {
@@ -2096,15 +2108,15 @@ pub(crate) mod original_combo {
                     let order=motion.map(|m|m.order);
                     let y=center(&order,COMBO);
                     match tick {
-                        1|30|59|76=>assert_eq!(y,-176.),
-                        77|78=>assert_eq!(y,-64.),
-                        79|80=>assert_eq!(y,44.),
-                        81|82=>assert_eq!(y,152.),
-                        83|89|90=>assert_eq!(y,260.),
+                        1|30|59|105=>assert_eq!(y,-176.),
+                        106|107=>assert_eq!(y,-64.),
+                        108|109=>assert_eq!(y,44.),
+                        110|111=>assert_eq!(y,152.),
+                        112|120=>assert_eq!(y,260.),
                         _=>{}
                     }
                     if tick==89 {assert_eq!(motion[COMBO].count,10);}
-                    if tick==111 {assert_eq!((motion[COMBO].order,motion[COMBO].inset),(0,-402.));}
+                    if tick==130 {assert_eq!((motion[COMBO].order,motion[COMBO].inset),(0,-402.));}
                     states.push((motion.map(|m|(m.order,m.inset,m.count)),y));
                 }
                 if let Some(expected)=&reference {assert_eq!(&states,expected);}
@@ -2117,16 +2129,40 @@ pub(crate) mod original_combo {
             }
         }
         #[test]
+        fn native_hold_starts_at_target_and_repeated_events_refresh_without_reordering(){
+            let mut b=Board::default();let mut m=Motion::default();
+            b.combo(3,3,90);m.sample(&b,COMBO,0.);
+            let first_order=m.order;
+            for _ in 0..28 {b.tick();m.sample(&b,COMBO,402.);}
+            assert_eq!((m.inset,m.remaining),(240.,90));
+            b.tick();m.sample(&b,COMBO,402.);
+            assert_eq!((m.inset,m.remaining),(TARGET,89));
+            for _ in 0..5 {m.sample(&b,COMBO,402.);}
+            assert_eq!(m.remaining,89);
+            b.combo(3,3,90);m.sample(&b,COMBO,402.);
+            assert_eq!((m.remaining,m.order),(90,first_order));
+            for _ in 0..90 {b.tick();m.sample(&b,COMBO,402.);}
+            assert_eq!((m.inset,m.remaining),(TARGET,0));
+            b.tick();m.sample(&b,COMBO,402.);
+            assert_eq!(m.inset,TARGET-STEP);
+            for _ in 0..21 {b.tick();m.sample(&b,COMBO,402.);}
+            assert_eq!((m.order,m.count),(0,0));
+            b.tick();m.sample(&b,COMBO,402.);assert_eq!(m.order,0);
+            b.combo(3,3,90);m.sample(&b,COMBO,402.);
+            assert!(m.order>first_order);
+            assert_eq!((m.inset,m.remaining),(START,90));
+        }
+        #[test]
         fn pause_reflow_and_sprite_only_exit(){
             let mut b=Board::default();b.shock(60);
             let mut m=Motion::default();m.sample(&b,SHOCK,0.);
             for _ in 0..30 {b.tick();m.sample(&b,SHOCK,0.);}
             for _ in 0..120 {m.sample(&b,SHOCK,0.);}
-            assert_eq!((m.inset,b.slots[SHOCK].left),(TARGET,30));
+            assert_eq!((m.inset,m.remaining),(TARGET,58));
             b.combo(3,3,90);
             let mut orders=b.slots.map(|v|v.order);
             assert_eq!(center(&orders,COMBO),148.);
-            for _ in 0..48 {b.tick();m.sample(&b,SHOCK,0.);}
+            for _ in 0..76 {b.tick();m.sample(&b,SHOCK,0.);}
             orders[SHOCK]=m.order;
             assert_eq!((m.inset,center(&orders,COMBO)),(-270.,CENTER_Y));
         }
@@ -2513,7 +2549,7 @@ edit("src/lib.rs",register_hud)
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
  "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; model only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
- "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count; normalize against same layout height; clear text on completed exit","joint_notice_test":"five kinds, exit compaction and repeated samples; native vertical interpolation unverified","label_source":{"prefab":"e834d1c7452cdd44ca2058ee3605e4f1","object":14,"rgb":[254,253,131],"font_size":90,"hotground_override_excluded":True},"native_timer_pending":"0x333bbcbc..0x333bcfc: decrement duration only after MoveTo reports target reached; port currently decrements on combat tick","runtime_verified":False},
+ "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count; normalize against same layout height; clear text on completed exit","joint_notice_test":"five kinds, exit compaction and repeated samples; native vertical interpolation unverified","label_source":{"prefab":"e834d1c7452cdd44ca2058ee3605e4f1","object":14,"rgb":[254,253,131],"font_size":90,"hotground_override_excluded":True},"native_timer":"0x333bbcbc..0x333bcfc: live Motion owns display duration, decrements after reaching horizontal target; combat combo timer separate; native distance tolerance and render cadence pending","runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
  "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":True,"hd_sprite_size":[66,48],"sd_sprite_size":[33,24],"slot_limit_port":5,"layout_spacing":0,"device_verified":False,"pvp_mode_mapping_verified":False},
  "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"font_size":200,"label_rgba":[255,217,160,255],"shadow_rgba":[0,0,0,0.5],"shadow_offset_unity":[2,-3],"special_mode_text_verified":False,"android_verified":False},
