@@ -788,7 +788,16 @@ mod original_life_bar {
             match self.last {
                 None=>self.bar=LifeBar::new(hp),
                 Some((old,old_remaining)) if tick<old||remaining>old_remaining=>self.bar=LifeBar::new(hp),
-                Some((old,_)) if tick!=old=>self.bar.render_step(hp,false,INITIAL_RENDER_DIVISOR),
+                Some((old,_)) if tick>old=>{
+                    // Only the final tick has a new HP observation. Advance
+                    // pending interpolation and delay without backdating damage.
+                    for _ in old+1..tick {
+                        if self.bar.delay<=0. && self.bar.value.displayed==self.bar.value.target
+                            && self.bar.hit.displayed==self.bar.hit.target {break;}
+                        self.bar.render_step(hp,true,INITIAL_RENDER_DIVISOR);
+                    }
+                    self.bar.render_step(hp,false,INITIAL_RENDER_DIVISOR);
+                }
                 _=>{}
             }
             self.last=Some((tick,remaining));
@@ -925,6 +934,25 @@ mod original_life_bar {
             let trace=simulate(60);
             assert!(trace.iter().any(|f|f[0]<f[1]));
             assert_eq!(*trace.last().unwrap(),[0.4,0.4]);
+        }
+        #[test]
+        fn live_clock_catches_up_without_backdating_new_damage() {
+            let mut reference=LiveClock::new();
+            let mut sparse=LiveClock::new();
+            for tick in 0..=210u64 {
+                let hp=match tick {0=>100.,1..=64=>70.,65..=90=>45.,_=>63.};
+                let remaining=3600-tick as u32;
+                reference.sample(true,tick,remaining,hp);
+                if [0,1,3,10,59,61,65,68,90,91,117,125,155,210].contains(&tick){
+                    sparse.sample(true,tick,remaining,hp);
+                    assert_eq!(sparse,reference,"tick={tick}");
+                    sparse.sample(true,tick,remaining,hp);
+                    assert_eq!(sparse,reference);
+                }
+            }
+            sparse.sample(true,1_000_000,1,20.);
+            assert_eq!(sparse.bar.delay,LONG_DELAY-1.);
+            assert_eq!(sparse.bar.value.remaining,DAMAGE_VALUE_STEPS-1);
         }
         #[test]
         fn live_clock_deduplicates_ticks_and_resets_rounds() {
@@ -1064,8 +1092,8 @@ pub(crate) mod original_perks {
     ];
     // Audit 45, internalSettings.xml/PerkIcons: RowCapacity=5,
     // Spacing X=60 Y=60. Native model uses Stack containers (audit 44).
-    // Apply grid capacity to containers. Unresolved descriptors keep
-    // empty keys and therefore occupy individual slots.
+    // RowCapacity is serialized, but 0x35330c0..0x3533164 advances a
+    // single X cursor. 0x301550c preserves local Y during movement.
     const CAPACITY:usize=5;
     const SPACING_X:f32=60.;
     const SPACING_Y:f32=60.;
@@ -1160,8 +1188,7 @@ pub(crate) mod original_perks {
                 }
                 self.containers.retain(|c|!c.items.is_empty());
                 let mut x=0.;
-                for (pos,c) in self.containers.iter_mut().enumerate() {
-                    if pos%super::CAPACITY==0 {x=0.;}
+                for c in &mut self.containers {
                     c.target=x;
                     x+=spacing;
                     x+=c.rect_width*c.local_scale*0.5;
@@ -1509,13 +1536,13 @@ pub(crate) mod original_perks {
                 }
             }
             self.groups.render(&deleted[..removed],SPACING_X);
-            for (pos,c) in self.groups.containers.iter().enumerate(){
+            for c in &self.groups.containers {
                 for m in &c.items {
                     let slot=&mut self.icons[m.id];
                     slot.pulse=m.pulse;
                     slot.x=c.x;
                     slot.target_x=c.target;
-                    slot.y=(pos/CAPACITY) as f32*ROW_PITCH;
+                    // Keep the existing local Y while groups slide and compact.
                 }
             }
         }
@@ -1618,8 +1645,8 @@ pub(crate) mod original_perks {
                 let sx=(2730_f32/1536./aspect).min(1.);
                 for side in 0..2 {
                     for i in 0..COUNT {
-                        let icon=Icon{x:(i%CAPACITY) as f32*PITCH,
-                            y:(i/CAPACITY) as f32*PITCH,
+                        let icon=Icon{x:i as f32*PITCH,
+                            y:0.,
                             pulse:Pulse{extra:0.75,..Default::default()},..Default::default()};
                         for r in [icon.rect(side,false),icon.rect(side,true),icon.count_rect(side)] {
                             let left=0.5+(r[0]-0.5)*sx;
@@ -1701,38 +1728,39 @@ pub(crate) mod original_perks {
             fn run(fps:u32)->Vec<[(u64,u32,u32,u32,f32,f32,f32,f32);COUNT]> {
                 let mut row=Row::default();
                 let mut history=Vec::new();
-                for tick in 0..180u64 {
-                    let mut e=[Effect::timed(300-tick as u32);COUNT];
+                for tick in 0..420u64 {
+                    let mut e=[Effect::timed(600-tick as u32);COUNT];
                     if tick>=60 {
                         for i in [0,3,8,12] {e[i]=Effect::default();}
                     }
-                    if tick>=120 {e[3]=Effect::timed(300-tick as u32);}
+                    if tick>=120 {e[3]=Effect::timed(600-tick as u32);}
                     row.sample_effects(tick,e);
                     let reads=match fps {30=>u32::from(tick%2==1),60=>1,120=>2,_=>unreachable!()};
                     for _ in 0..reads {row.sample_effects(tick,e);}
                     if tick==59 {
                         assert_eq!(row.icons.iter().filter(|i|i.visible()).count(),COUNT);
-                        assert_eq!((row.icons[25].x,row.icons[25].y),(0.,5.*PITCH));
+                        assert_eq!((row.icons[25].x,row.icons[25].y),(590.,0.));
+                        assert_eq!(row.icons[25].target_x,25.*PITCH);
                     }
-                    if tick==88 {assert!(row.icons[3].visible());assert_eq!(row.icons[5].y,PITCH);}
+                    if tick==88 {assert!(row.icons[3].visible());assert_eq!(row.icons[5].y,0.);}
                     if tick==89 {
                         assert!(!row.icons[3].visible());
-                        assert_eq!((row.icons[5].x,row.icons[5].y),(0.,0.));
+                        assert_eq!((row.icons[5].x,row.icons[5].y),(5.*PITCH,0.));
                         assert_eq!(row.icons[5].target_x,3.*PITCH);
-                        assert_eq!(row.icons[25].y,4.*PITCH);
+                        assert_eq!(row.icons[25].target_x,21.*PITCH);
                     }
-                    if tick==90 {assert_eq!(row.icons[5].x,10.);}
+                    if tick==90 {assert_eq!(row.icons[5].x,5.*PITCH-10.);}
                     if tick==120 {
                         assert_eq!(row.icons[3].order,COUNT as u64+1);
                         assert_eq!(row.icons[3].elapsed(),0.);
-                        assert_eq!(row.icons[3].y,5.*PITCH);
+                        assert_eq!(row.icons[3].target_x,26.*PITCH);
                     }
                     history.push(row.icons.map(|i|(i.order,i.left,i.total,i.count,
                         i.opacity,i.x,i.y,i.scale())));
                 }
                 assert_eq!((row.icons[5].x,row.icons[5].y),(3.*PITCH,0.));
-                assert_eq!((row.icons[25].x,row.icons[25].y),(PITCH,4.*PITCH));
-                assert_eq!((row.icons[3].x,row.icons[3].y),(PITCH,5.*PITCH));
+                assert_eq!((row.icons[25].x,row.icons[25].y),(21.*PITCH,0.));
+                assert_eq!((row.icons[3].x,row.icons[3].y),(26.*PITCH,0.));
                 assert_eq!(row.icons.iter().filter(|i|i.visible()).count(),COUNT-3);
                 history
             }
@@ -1785,12 +1813,19 @@ pub(crate) mod original_perks {
             r.sample(90,t);assert_eq!(r.icons[1].x,PITCH-10.);
         }
         #[test]
-        fn sixth_item_returns_to_first_row_after_fade_and_restarts_cleanly(){
+        fn sixth_item_continues_horizontal_cursor_and_compacts_after_fade(){
             let mut r=Row::default();let mut t=[0;COUNT];t[..6].fill(200);
             for k in 0..60{r.sample(k,t);}
             t[2]=0;
             for k in 60..89{r.sample(k,t);}
-            assert_eq!(r.icons[5].y,PITCH);
+            assert_eq!((r.icons[5].x,r.icons[5].y),(537.5,0.));
+            for side in 0..2 {
+                let fifth=r.icons[4].rect(side,false);
+                let sixth=r.icons[5].rect(side,false);
+                let delta=(sixth[0]-fifth[0])*2730.;
+                assert!((delta-if side==0 {107.5}else{-107.5}).abs()<0.001);
+                assert_eq!(fifth[1],sixth[1]);
+            }
             for k in 89..135{r.sample(k,t);}
             assert_eq!(r.icons[5].y,0.);assert_eq!(r.icons[5].x,4.*PITCH);
             r.sample(0,t);assert_eq!(r.icons[5].order,5);assert_eq!(r.icons[5].scale(),1.75);
@@ -1971,8 +2006,8 @@ pub(crate) mod original_perks {
         fn both_sides_mirror_every_perk_ring_and_stack_count(){
             for i in 0..COUNT {
                 for extra in [0.,0.375,0.75] {
-                    let icon=Icon{x:(i%CAPACITY) as f32*PITCH,
-                        y:(i/CAPACITY) as f32*PITCH,
+                    let icon=Icon{x:i as f32*PITCH,
+                        y:0.,
                         pulse:Pulse{extra,..Default::default()},..Default::default()};
                     for (left,right) in [(icon.rect(0,false),icon.rect(1,false)),
                                          (icon.rect(0,true),icon.rect(1,true)),
@@ -1988,15 +2023,15 @@ pub(crate) mod original_perks {
         fn first_strike_can_cross_the_perk_column_on_both_sides(){
             use super::super::original_combo::{sprite,FIRST,TARGET,CENTER_Y};
             let (_,width,height)=sprite(FIRST);
-            for (w,h,expected) in [(2048.,1536.,true),(2730.,1536.,true),
+            for (w,h,expected) in [(2048.,1536.,false),(2730.,1536.,true),
                                   (3200.,1440.,false),(3360.,1440.,false)] {
                 let scale=super::super::original_round_timer::canvas_scale(w,h);
                 for side in 0..2 {
                     for extra in [0.,0.75] {
                         let mut intersects=false;
                         for i in 0..COUNT {
-                            let icon=Icon{x:(i%CAPACITY) as f32*PITCH,
-                                y:(i/CAPACITY) as f32*PITCH,
+                            let icon=Icon{x:i as f32*PITCH,
+                                y:0.,
                                 pulse:Pulse{extra,..Default::default()},..Default::default()};
                             let [x,y,iw,ih]=icon.rect(side,false);
                             let left=w*0.5+(x-0.5)*2730.*scale;
@@ -2006,7 +2041,7 @@ pub(crate) mod original_perks {
                             intersects|=left<nx+width*scale && left+iw*2730.*scale>nx
                                 && top<ny+height*scale && top+ih*1536.*scale>ny;
                         }
-                        assert_eq!(intersects,expected,"w={w} side={side} extra={extra}");
+                        assert_eq!(intersects,expected && extra>0.,"w={w} side={side} extra={extra}");
                     }
                 }
             }
@@ -2015,7 +2050,7 @@ pub(crate) mod original_perks {
         fn mirrored_positions_and_ring_pivot(){
             let mut r=Row::default();
             for tick in 0..60 {r.sample(tick,[120;COUNT]);}
-            let i=r.icons[1];assert_eq!(i.x,107.5);assert_eq!(r.icons[5].y,107.5);
+            let i=r.icons[1];assert_eq!(i.x,107.5);assert_eq!(r.icons[5].y,0.);
             let l=i.rect(0,false);let right=i.rect(1,false);
             assert!((l[0]+right[0]+l[2]-1.).abs()<0.00001);
             assert!((l[1]*1536.-348.).abs()<0.001);
@@ -3068,7 +3103,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":30,"optional_zone_slots":[26,27,28,29],"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"first observed contact for nine timed effects; atlas fallback for ties and unsampled sources","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":True,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; explicit keys only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":30,"optional_zone_slots":[26,27,28,29],"mythic_sets_added":7,"pulse_ticks":[15,30],"pulse_kernel":"native f32 interpolation order 0x2fe2858..0x2fe28c8","stack_label":12,"capacity":5,"capacity_source":"serialized PerkIcons.RowCapacity; native 0x3532ff8 uses continuous horizontal spacing","spacing":[60,60],"stack_shift":[-6,6],"expiration_visibility":"source ModIcon ShowExpiration plus finite active timer; audit 45","fade_ticks":[60,30],"fade_kernel":"native float32 reciprocal accumulation 0x2fe2c78/0x2fe2d6c","simultaneous_order":"first observed contact for nine timed effects; atlas fallback for ties and unsampled sources","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":True,"group_sort":"0x2fe2a08 rereads mutable signed descriptor fields +0x30/+0x34 on insert; increment last pulse at 0x30159c0; explicit keys only","live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"width_binding":"only measured layout matching displayed combat count; normalize against same layout height; clear text on completed exit","joint_notice_test":"five kinds, exit compaction and repeated samples; native layout model 0x333b378/0x333c0f0 with source half-heights; literal zero-speed MoveTo leaves positions unchanged","label_source":{"prefab":"e834d1c7452cdd44ca2058ee3605e4f1","object":14,"rgb":[254,253,131],"font_size":90,"hotground_override_excluded":True},"native_timer":"0x333bbcbc..0x333bcfc: live Motion owns display duration, decrements after reaching horizontal target; combat combo timer separate; native squared-distance tolerance 0xc66bd4 = f32 bits 0x2edbe6fe, strict post-step comparison; live axis clamp and zero-speed vertical pass; audit 53: fixed dispatch path confirmed, paired ticks replay previous and current signals; runtime cadence and visual reflow unverified","fixed_fps_model":"30/60/120 presentation frames; 60 fixed ticks; both sides and live reflow; equal source-width input; no device claim","runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
