@@ -1465,18 +1465,20 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                     emit("LIFE_MODE_WRITE",{"address":hex(addr),"site":line,"context":lines[max(0,i-5):i+2]})
         # Resolve the battle object at +0x30, then its +0x18 discriminator.
         def life_field(owner,offset):
-            m=re.search(r"(?m)^[^\n]*\b(?:class|struct)\s+"+re.escape(owner)+r"\b[^\n]*\n\{",dump)
-            if not m:return None
-            body=dump[m.start():dump.find("\n}",m.end())].split("// Methods",1)[0]
-            line=next((x for x in body.splitlines() if x.strip().lower().endswith("// "+hex(offset))),None)
-            if not line:return None
-            emit("LIFE_OWNER_FIELD",{"owner":owner,"field":line.strip()})
-            return line.split(";")[0].split()[-2]
+            matches=re.finditer(r"(?m)^[^\n]*\b(?:class|struct)\s+"+re.escape(owner)+r"\b[^\n]*\n\{",dump)
+            for m in matches:
+                body=dump[m.start():dump.find("\n}",m.end())].split("// Methods",1)[0]
+                line=next((x for x in body.splitlines() if re.search(r"//\s*"+hex(offset)+r"\b",x,re.I)),None)
+                if line:
+                    emit("LIFE_OWNER_FIELD",{"owner":owner,"field":line.strip()})
+                    return line.split(";")[0].split()[-2]
+            emit("LIFE_FIELD_UNRESOLVED",{"owner":owner,"offset":hex(offset)})
+            return None
         owner=life_field("CPPLNBDPBGM",0x30)
         discriminator=life_field(owner,0x18) if owner else None
         if discriminator:
-            m=re.search(r"(?m)^[^\n]*\benum\s+"+re.escape(discriminator)+r"\b[^\n]*\n\{",dump)
-            if m:
+            matches=re.finditer(r"(?m)^[^\n]*\benum\s+"+re.escape(discriminator)+r"\b[^\n]*\n\{",dump)
+            for m in matches:
                 emit("LIFE_KIND_ENUM",dump[m.start():dump.find("\n}",m.end())][:3000])
         life_field("CPPLNBDPBGM",0x70)
         for offset in (0x21c,0x22c):life_field("EFPINIIBPLJ",offset)
