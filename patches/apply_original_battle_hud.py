@@ -184,8 +184,19 @@ fn source()->&'static BattleSource{static D:OnceLock<BattleSource>=OnceLock::new
 #[derive(Component)]pub struct Portrait(usize);
 #[derive(Component)]pub struct PlayerName;
 #[derive(Component)]pub(crate) struct HealthRoot(usize,original_life_bar::LiveClock);
-#[derive(Component)]pub(crate) struct HealthClip(usize,bool);
-#[derive(Component)]pub(crate) struct HealthArt(usize,bool);
+#[derive(Component)]pub(crate) struct HealthArt(usize,u8);
+#[derive(bevy::render::render_resource::AsBindGroup,Asset,bevy::reflect::TypePath,Debug,Clone)]
+pub(crate) struct HealthMaterial {
+ #[uniform(0)] params:Vec4,
+ #[texture(1)]
+ #[sampler(2)]
+ art:Handle<Image>,
+}
+impl UiMaterial for HealthMaterial {
+ fn fragment_shader()->bevy::render::render_resource::ShaderRef {
+  "shaders/rf_health_skew.wgsl".into()
+ }
+}
 fn aspect(w:&Query<&Window,With<PrimaryWindow>>)->f32{w.single().ok().filter(|w|w.height()>0.).map(|w|w.width()/w.height()).unwrap_or(cl::SOURCE_ASPECT)}
 pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect,&mut Node)>){let a=aspect(&w);for (r,mut n) in &mut q{cl::apply(&mut n,cl::responsive(r.0,a,0.5,0.));}}
 #[derive(Component)]pub struct Health''')
@@ -225,24 +236,21 @@ pub fn control_art(''')
  s=rep(s,'d.rect(a.0)','d.rect_for(a.0,aspect(&w))')
  # Do not show artificial charge percentages; the original assets supply the ready icon.
  s=rep(s,'**t=format!("{}%",f.actors[0].charge*100/360);','t.0.clear();')
+ s=rep(s,'pub fn setup(mut commands:Commands,server:Res<AssetServer>){','pub fn setup(mut commands:Commands,server:Res<AssetServer>,mut health_materials:ResMut<Assets<HealthMaterial>>){')
  # Replace the exact live code from integration 797, not the reference kernel.
  s=rep(s,' for (i,id) in [(0,"health_left"),(1,"health_right")]{let mut n=layout::node(id);if i==1{n.justify_content=JustifyContent::End;}commands.spawn((FightUi,HudRect(original_life_bar::reference_rect(i)),{let mut n=n;cl::apply(&mut n,original_life_bar::reference_rect(i));n},ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))})).with_child((Node{width:Val::Percent(100.),height:Val::Percent(100.),..default()},ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Full.png"))},Health(i)));}', ''' for i in 0..2 {
-  let r=original_life_bar::reference_rect(i);
-  commands.spawn((FightUi,HudRect(r),HealthRoot(i,original_life_bar::LiveClock::new()),cl::node(r),ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))})).with_children(|p|{
-   // Both Filled layers are clipped against the same full-size source image.
-   // Their local right origin becomes a screen left origin on the mirrored side.
-   for hit in [true,false] {
-    let edge=if i==0{(Val::Auto,Val::Px(0.))}else{(Val::Px(0.),Val::Auto)};
-    p.spawn((HealthClip(i,hit),Node{position_type:PositionType::Absolute,left:edge.0,right:edge.1,top:Val::Px(0.),width:Val::Percent(100.),height:Val::Percent(100.),overflow:Overflow::clip(),..default()},bevy::ui::FocusPolicy::Pass)).with_children(|q|{
-     let file=if hit{"original_ui/FightUI.HealthBar_Hit.png"}else{"original_ui/FightUI.HealthBar_Full.png"};
-     let mut image=q.spawn((HealthArt(i,hit),Node{position_type:PositionType::Absolute,left:edge.0,right:edge.1,top:Val::Px(0.),width:Val::Percent(100.),height:Val::Percent(100.),flex_shrink:0.,..default()},ImageNode{flip_x:i==1,..ImageNode::new(server.load(file))},bevy::ui::FocusPolicy::Pass));
-     if !hit {image.insert(Health(i));}
-    });
+  let r=original_life_bar::skewed_reference_rect(i);
+  commands.spawn((FightUi,HudRect(r),HealthRoot(i,original_life_bar::LiveClock::new()),cl::node(r),bevy::ui::FocusPolicy::Pass)).with_children(|p|{
+   for (layer,file) in [(0,"original_ui/FightUI.HealthBar_Empty.png"),(1,"original_ui/FightUI.HealthBar_Hit.png"),(2,"original_ui/FightUI.HealthBar_Full.png")] {
+    let material=health_materials.add(HealthMaterial{params:Vec4::new(1.,i as f32,original_life_bar::skew_ratio(),0.),art:server.load(file)});
+    let mut image=p.spawn((HealthArt(i,layer),Node{position_type:PositionType::Absolute,left:Val::Px(0.),top:Val::Px(0.),width:Val::Percent(100.),height:Val::Percent(100.),..default()},MaterialNode(material),bevy::ui::FocusPolicy::Pass));
+    if layer==2 {image.insert(Health(i));}
    }
   });
  }''')
- s=rep(s,'mut health:Query<(&Health,&mut ImageNode),Without<Portrait>>','mut health:Query<(&HealthArt,&mut ImageNode),Without<Portrait>>')
- s=rep(s,'let file=if blue{"original_ui/FightUI.HealthBarBlue_Full.png"}else{"original_ui/FightUI.HealthBar_Full.png"};img.image=server.load(file);','let file=match (blue,h.1){(true,true)=>"original_ui/FightUI.HealthBarBlue_Hit.png",(true,false)=>"original_ui/FightUI.HealthBarBlue_Full.png",(false,true)=>"original_ui/FightUI.HealthBar_Hit.png",(false,false)=>"original_ui/FightUI.HealthBar_Full.png"};img.image=server.load(file);')
+ s=rep(s,'mut health:Query<(&Health,&mut ImageNode),Without<Portrait>>','health:Query<(&HealthArt,&MaterialNode<HealthMaterial>)>,mut health_materials:ResMut<Assets<HealthMaterial>>')
+ s=rep(s,'for (h,mut img) in &mut health{','for (h,img) in &health{')
+ s=rep(s,'let file=if blue{"original_ui/FightUI.HealthBarBlue_Full.png"}else{"original_ui/FightUI.HealthBar_Full.png"};img.image=server.load(file);','let file=match (blue,h.1){(_,0)=>"original_ui/FightUI.HealthBar_Empty.png",(true,1)=>"original_ui/FightUI.HealthBarBlue_Hit.png",(true,_)=>"original_ui/FightUI.HealthBarBlue_Full.png",(false,1)=>"original_ui/FightUI.HealthBar_Hit.png",(false,_)=>"original_ui/FightUI.HealthBar_Full.png"};if let Some(mat)=health_materials.get_mut(&img.0){let art=server.load(file);if mat.art!=art{mat.art=art;}}')
  s=rep(s,'pub fn update(f:Res<Fight>,mut bars:Query<(&Health,&mut Node)>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){for (h,mut node) in &mut bars{node.width=Val::Percent(f.actors[h.0].hp.clamp(0.,100.));}', '''pub fn health_fixed(s:Res<crate::campaign::Session>,f:Res<Fight>,mut roots:Query<&mut HealthRoot>){
  let active=s.active()&&f.ready&&f.vs_left==0;
  for mut root in &mut roots{
@@ -250,25 +258,21 @@ pub fn control_art(''')
   root.1.sample(active,f.physics_ticks,f.remaining,f.actors[side].hp);
  }
 }
-pub fn update(f:Res<Fight>,roots:Query<&HealthRoot>,mut clips:Query<(&HealthClip,&mut Node),Without<HealthArt>>,mut images:Query<(&HealthArt,&mut Node),Without<HealthClip>>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){
+pub fn update(f:Res<Fight>,roots:Query<&HealthRoot>,images:Query<(&HealthArt,&MaterialNode<HealthMaterial>)>,mut health_materials:ResMut<Assets<HealthMaterial>>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){
  let mut fill=[[1.;2];2];
  for root in &roots{fill[root.0]=root.1.fractions();}
- for (h,mut n) in &mut clips{
-  let fraction=fill[h.0][if h.1{1}else{0}];
-  let (outer,_)=original_life_bar::clip_widths(fraction);
-  n.width=Val::Percent(outer);
-  n.display=if outer>0.{Display::Flex}else{Display::None};
- }
- for (h,mut n) in &mut images{
-  let fraction=fill[h.0][if h.1{1}else{0}];
-  let (_,inner)=original_life_bar::clip_widths(fraction);
-  n.width=Val::Percent(inner);
+ for (h,material) in &images{
+  let fraction=match h.1 {0=>1.,1=>fill[h.0][1],_=>fill[h.0][0]};
+  if let Some(mat)=health_materials.get(&material.0){
+   if mat.params.x==fraction {continue;}
+  }
+  if let Some(mat)=health_materials.get_mut(&material.0){mat.params.x=fraction;}
  }''')
  return s
 edit("src/ui.rs",battle)
 # Source audit 26: PlayerLifeBar independent value/hit channels.
-# Live rectangular clipping now uses the reference kernel. Source mesh and
-# original Render cadence still require separate device validation.
+# Live UI material reproduces source projected skew and UV clipping.
+# Original Render cadence and on-device raster still require validation.
 life_bar_kernel=r'''
 #[allow(dead_code)]
 mod original_life_bar {
@@ -305,6 +309,25 @@ mod original_life_bar {
         let b=layer_position(side,[w,h/2.]);
         [(1365.+a[0].min(b[0]))/2730.,(768.-a[1].max(b[1]))/1536.,
          (b[0]-a[0]).abs()/2730.,h/1536.]
+    }
+
+    // Full expanded quad bounds for the shader, from the exact source stream.
+    pub fn skew_ratio()->f32 {
+        SOURCE_SIZE[1]*SOURCE_SKEW_FIELD.to_radians().tan()/SOURCE_SIZE[0]
+    }
+    pub fn skewed_reference_rect(side:usize)->[f32;4] {
+        let (points,_)=filled_layer_stream(side,1.).unwrap();
+        let min=points.iter().map(|p|p[0]).fold(f32::INFINITY,f32::min);
+        let max=points.iter().map(|p|p[0]).fold(f32::NEG_INFINITY,f32::max);
+        let r=reference_rect(side);
+        [(1365.+min)/2730.,r[1],(max-min)/2730.,r[3]]
+    }
+    // CPU reference of the shader's inverse parallelogram map. v is down
+    // in the renderer; source Unity v runs from bottom to top.
+    pub fn shader_source_uv(side:usize,uv:[f32;2])->[f32;2] {
+        let x=if side==0{uv[0]}else{1.-uv[0]};
+        let k=skew_ratio();
+        [x*(1.+k)-k+k*uv[1],uv[1]]
     }
 
     // Unity Image horizontal/right filled quad, expressed in unrotated
@@ -544,6 +567,22 @@ mod original_life_bar {
             assert!(right[2]<left[2]);
         }
         #[test]
+        fn shader_inverse_matches_all_native_stream_vertices() {
+            for side in 0..2 {
+                let r=skewed_reference_rect(side);
+                for f in [0.01,0.25,0.5,0.75,1.] {
+                    let (p,uv)=filled_layer_stream(side,f).unwrap();
+                    for i in 0..6 {
+                        let x=((p[i][0]+1365.)/2730.-r[0])/r[2];
+                        let y=((768.-p[i][1])/1536.-r[1])/r[3];
+                        let recovered=shader_source_uv(side,[x,y]);
+                        assert!((recovered[0]-uv[i][0]).abs()<2e-5,"{side} {f} {i}");
+                        assert!((recovered[1]-(1.-uv[i][1])).abs()<2e-5);
+                    }
+                }
+            }
+        }
+        #[test]
         fn source_projected_fill_preserves_pivot_and_uvs() {
             assert_eq!(layer_position(0,[0.,0.]),[-670.,585.,0.]);
             assert_eq!(layer_position(1,[0.,0.]),[670.00183,585.,SOURCE_ROOT_Z[1]]);
@@ -694,6 +733,27 @@ mod original_life_bar {
 }
 '''
 edit("src/ui.rs",lambda s:s+life_bar_kernel)
+# Bevy 0.16.1 UiMaterial: rasterize the native skewed quad by its inverse
+# affine map. The original sprite stays unchanged; UV clipping is applied
+# only after undoing the skew and right-side root projection.
+shader=R/"assets/shaders/rf_health_skew.wgsl"
+shader.parent.mkdir(parents=True,exist_ok=True)
+shader.write_text(r'''
+#import bevy_ui::ui_vertex_output::UiVertexOutput
+@group(1) @binding(0) var<uniform> params: vec4<f32>;
+@group(1) @binding(1) var art: texture_2d<f32>;
+@group(1) @binding(2) var art_sampler: sampler;
+@fragment
+fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
+    let x = select(in.uv.x, 1.0-in.uv.x, params.y > 0.5);
+    let u = x*(1.0+params.z)-params.z+params.z*in.uv.y;
+    let color = textureSample(art, art_sampler, vec2<f32>(clamp(u,0.0,1.0),in.uv.y));
+    if params.x <= 0.0 || u < 1.0-params.x || u > 1.0 {
+        return vec4<f32>(0.0);
+    }
+    return color;
+}
+''',encoding="utf-8")
 def editor(s):
  s=rep(s,"e.draft.pick(local)","e.draft.pick_for(local,size.x*VIEW[2]/(size.y*VIEW[3]))")
  s=rep(s,"pub fn sync(s:Res<Session>","pub fn sync(w:Query<&Window,With<PrimaryWindow>>,s:Res<Session>")
@@ -718,7 +778,7 @@ def register_hud(s):
  # Keep the original scheduler anchor for apply_autumn_dojo_leaf_camera.py
  # and other downstream overlays. Bevy's explicit dependency orders health
  # sampling after core::tick even when those overlays extend the chain.
- return rep(s,".add_systems(FixedUpdate, core::tick)",".add_systems(FixedUpdate, core::tick)\n        .add_systems(FixedUpdate, ui::health_fixed.after(core::tick))")
+ return rep(s,".add_systems(FixedUpdate, core::tick)",".add_plugins(UiMaterialPlugin::<ui::HealthMaterial>::default())\n        .add_systems(FixedUpdate, core::tick)\n        .add_systems(FixedUpdate, ui::health_fixed.after(core::tick))")
 edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
