@@ -185,6 +185,17 @@ fn source()->&'static BattleSource{static D:OnceLock<BattleSource>=OnceLock::new
 #[derive(Component)]pub struct HudRect([f32;4]);
 #[derive(Component)]pub struct Portrait(usize);
 #[derive(Component)]pub struct PlayerName;
+#[derive(Component)]pub(crate) struct RoundTimerShadowOffset;
+pub fn timer_metrics(w:Query<&Window,With<PrimaryWindow>>,mut text:Query<&mut TextFont,With<Timer>>,mut shadow:Query<&mut Node,With<RoundTimerShadowOffset>>){
+ let Ok(window)=w.single() else{return};
+ let scale=original_round_timer::canvas_scale(window.width(),window.height());
+ let size=original_round_timer::SOURCE_FONT_SIZE*original_round_timer::LOCALE_SCALE*scale;
+ for mut font in &mut text {if (font.font_size-size).abs()>0.001{font.font_size=size;}}
+ for mut node in &mut shadow{
+  let [x,y]=original_round_timer::shadow_offset(scale);
+  node.left=Val::Px(x);node.top=Val::Px(y);
+ }
+}
 #[derive(Component)]pub(crate) struct HealthRoot(usize,original_life_bar::LiveClock);
 #[derive(Component)]pub(crate) struct HealthArt(usize,u8);
 #[derive(bevy::render::render_resource::AsBindGroup,Asset,bevy::reflect::TypePath,Debug,Clone)]
@@ -212,6 +223,11 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
  for (i,r) in source().portrait_rects.iter().copied().enumerate(){let mut n=cl::node(r);n.display=Display::None;commands.spawn((FightUi,HudRect(r),Portrait(i),n,ImageNode::default(),GlobalZIndex(2),bevy::ui::FocusPolicy::Pass));}''')
  s=rep(s,'commands.spawn((FightUi,name_node))','commands.spawn((FightUi,HudRect(layout::rect("name_right")),name_node))')
  s=rep(s,'commands.spawn((FightUi,timer_node))','{let r=source().timer_rect;let mut timer_node=timer_node;cl::apply(&mut timer_node,r);timer_node.justify_content=JustifyContent::Center;timer_node.align_items=AlignItems::Center;commands.spawn((FightUi,HudRect(r),timer_node))}')
+ s=rep(s,'.with_child((Timer,Text::new("60"),TextFont{font_size:34.,..default()},crate::fonts::SourceFont::new("b11ce08164ff9cc48bb528b55f14a4fa:75",None),TextColor(Color::WHITE)))', '''.with_children(|p|{
+  p.spawn((RoundTimerShadowOffset,Node{position_type:PositionType::Absolute,width:Val::Percent(100.),height:Val::Percent(100.),justify_content:JustifyContent::Center,align_items:AlignItems::Center,..default()},bevy::ui::FocusPolicy::Pass)).with_child((
+   Timer,Text::new("60"),TextFont{font_size:34.,..default()},crate::fonts::SourceFont::new("b11ce08164ff9cc48bb528b55f14a4fa:75",None),TextColor(Color::srgba(0.,0.,0.,0.5)),TextLayout::new_with_justify(JustifyText::Center)));
+  p.spawn((Timer,Text::new("60"),TextFont{font_size:34.,..default()},crate::fonts::SourceFont::new("b11ce08164ff9cc48bb528b55f14a4fa:75",None),TextColor(Color::srgb_u8(255,217,160)),TextLayout::new_with_justify(JustifyText::Center)));
+ })''')
  s=line_remove(s,' commands.spawn((FightUi,Node{position_type:PositionType::Absolute,left:Val::Percent(35.)')
  s=line_remove(s,' for id in [ControlId::Roll,ControlId::Grab]')
  s=rep(s,'**text=if f.ended{f.message.clone()}else if f.ready{f.message.clone()}else{String::new()};','text.0.clear();')
@@ -743,10 +759,28 @@ mod original_life_bar {
 // module never advances or changes its gameplay counter.
 mod original_round_timer {
     pub const SOURCE_RECT:[f32;4]=[1265./2730.,-40./1536.,200./2730.,300./1536.];
+    // RoundTimer LabelAlias 146, SHA256 452a87bd93c6aaf4530a3b08804c3239238a07896467eb56467a4e447c22c594:
+    // serialized base size 200, RGBA (255,217,160,255), middle center.
+    // Shadow 141, SHA256 8814d2a6f17a7d52d36d51a5210e3b4857ec312fa8d7a306aaad075d10f615e4:
+    // black alpha .5, Unity offset (2,-3). Bevy Y increases downward.
+    pub const SOURCE_FONT_SIZE:f32=200.;
+    // Russian LabelAlias locale scale from the original localization.xml.
+    pub const LOCALE_SCALE:f32=0.69;
+    pub fn canvas_scale(w:f32,h:f32)->f32 {(w/2730.).min(h/1536.).max(0.)}
+    pub fn shadow_offset(scale:f32)->[f32;2] {[2.*scale,3.*scale]}
     pub fn display(remaining:u32)->String {format!("{:02}",remaining/60)}
     #[cfg(test)]
     mod tests {
         use super::*;
+        #[test]
+        fn source_timer_metrics_follow_uniform_canvas_scale() {
+            assert_eq!(canvas_scale(2730.,1536.),1.);
+            assert_eq!(canvas_scale(1365.,768.),0.5);
+            assert_eq!(canvas_scale(2000.,768.),0.5);
+            assert_eq!(shadow_offset(0.5),[1.,1.5]);
+            assert_eq!(shadow_offset(1.),[2.,3.]);
+            assert!((SOURCE_FONT_SIZE*LOCALE_SCALE-138.).abs()<1e-5);
+        }
         #[test]
         fn source_timer_boundary_checkpoints() {
             for (ticks,want) in [(0,"00"),(1,"00"),(59,"00"),(60,"01"),(61,"01"),
@@ -807,7 +841,7 @@ edit("src/control_layout.rs",lambda s:rep(s,"pub fn center(r:[f32;4])->Vec2",'''
 }
 pub fn center(r:[f32;4])->Vec2'''))
 def register_hud(s):
- s=rep(s,"ui::control_positions,ui::joystick_art","ui::control_positions,ui::joystick_art,ui::responsive_hud,ui::original_identity")
+ s=rep(s,"ui::control_positions,ui::joystick_art","ui::control_positions,ui::joystick_art,ui::responsive_hud,ui::timer_metrics,ui::original_identity")
  # Keep the original scheduler anchor for apply_autumn_dojo_leaf_camera.py
  # and other downstream overlays. Bevy's explicit dependency orders health
  # sampling after core::tick even when those overlays extend the chain.
@@ -816,7 +850,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"special_mode_text_verified":False,"android_verified":False},
+ "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"font_size":200,"label_rgba":[255,217,160,255],"shadow_rgba":[0,0,0,0.5],"shadow_offset_unity":[2,-3],"special_mode_text_verified":False,"android_verified":False},
  "mod_vs_portraits":mod_vs_portraits,
  "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","no in-fight status/combo/style-name/mythic-name overlays","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
  "limitations":["Native joystick gesture timing not recovered: diagonal down movement and close directional punch are port bindings","Avatar matching requires an exact source Avatar key","Raid charge action and native progress animations are not recovered in this overlay","No Android screenshot comparison yet"]
