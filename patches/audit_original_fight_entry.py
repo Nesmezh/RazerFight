@@ -1138,7 +1138,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             emit("PERK_ITEM_METHOD",{k:row[k] for k in ("address","metadata","size","truncated","calls")})
             for offset in range(0,len(row["instructions"]),48):
                 emit("PERK_ITEM_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
-        ctor_targets={0x3271760,0x3271ee4,0x33a8194,0x34e97a4,0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
+        ctor_targets={0x32740f8,0x3273e30,0x3457fe4,0x3271760,0x3271ee4,0x33a8194,0x34e97a4,0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
         caller_hits=collections.defaultdict(list)
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
@@ -1162,6 +1162,35 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         routes_by_type={i+1:hex(0x3271934+4*b) for i,b in enumerate(table)} if verified else {}
         emit("PERK_DISPATCH_TABLE",{"verified":verified,"targets":routes_by_type,
             "icon_types":[k for k,v in routes_by_type.items() if v=="0x3271934"]})
+        # A visible StackCount does not imply a non-empty descriptor Stack.
+        # Check both direct handlers, including the second switch (16..33).
+        alt=decode(0x32740f8)
+        alt_table=region(0xd0d737,18,code=False)
+        expected=["0x327420c sub w8, w0, #0x10","0x3274210 cmp w8, #0x11",
+                  "0x3274218 adrp x9, #0xd0d000","0x327421c add x9, x9, #0x737",
+                  "0x3274220 adr x10, #0x3274230","0x3274224 ldrb w11, [x9, x8]",
+                  "0x3274228 add x10, x10, x11, lsl #2","0x3274240 cmp w0, #1",
+                  "0x3274244 b.eq #0x3274264","0x3274264 mov w2, #1","0x3274270 bl #0x3271ee4"]
+        valid=bool(alt and alt_table and len(alt_table)==18 and all(x in alt["instructions"] for x in expected))
+        alternate={16+i:hex(0x3274230+4*b) for i,b in enumerate(alt_table)} if valid else {}
+        emit("PERK_ALT_SWITCH",{"verified":valid,"targets":alternate,
+             "icon_types":([1]+[k for k,v in alternate.items() if v=="0x3274264"]) if valid else []})
+        probes=[]
+        for addr in starts:
+            if not any(c in {"DDLDDJPDPHJ","LCMMHPGEJPF","NONJPPFLMJJ","ActivePerkItemContainer"} or
+                       c in descriptor_classes or "DCCDOKEMMHL" in sig for c,sig in methods[addr]):continue
+            row=decode(addr)
+            if not row:continue
+            is_container=any(c=="ActivePerkItemContainer" for c,_ in methods[addr])
+            hits=[]
+            for line in row["instructions"]:
+                if is_container:
+                    if re.search(r"\b(?:ldr|ldur|ldp|str|stp|stur|add)\w* .*x\d+, #0x2[04]\b",line):hits.append(line)
+                elif re.search(r"\b(?:str|stur|stp|add)\w* .*x\d+, #0x40\b|\bstp x\d+, x\d+, \[x\d+, #0x38\]",line):
+                    hits.append(line)
+            probes.append((row["address"],row["truncated"],hits))
+            if hits:emit("PERK_FIELD_PROBE",{"address":row["address"],"class":methods[addr][0][0],"hits":hits})
+        emit("PERK_FIELD_COVERAGE",{"methods":len(probes),"truncated":[a for a,t,_ in probes if t]})
         writers=[]
         for address,refs in sorted(caller_hits.items()):
             row=decode(address)
@@ -1175,7 +1204,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             writers.append(entry)
             emit("PERK_STACK_WRITER_CANDIDATE",{"address":row["address"],"metadata":row["metadata"],
                 "refs":refs,"stores":stores,"truncated":row["truncated"]})
-            if stores or any(ref["target"] in {"0x3271760","0x3271ee4","0x33a8194","0x3458900","0x345902c","0x34e97a4","0x336c41c","0x336b6c8","0x336bb48","0x336c6dc","0x336cae4"} for ref in refs):
+            if stores or any(ref["target"] in {"0x32740f8","0x3273e30","0x3457fe4","0x3271760","0x3271ee4","0x33a8194","0x3458900","0x345902c","0x34e97a4","0x336c41c","0x336b6c8","0x336bb48","0x336c6dc","0x336cae4"} for ref in refs):
                 for offset in range(0,len(row["instructions"]),48):
                     emit("PERK_STACK_WRITER_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
         save(out,"perk_stack_layout_source.json",{"item_methods":item_methods,"descriptor_caller_candidates":writers,
