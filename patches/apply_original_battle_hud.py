@@ -1204,6 +1204,9 @@ pub(crate) mod original_perks {
             if self.last==Some(clock){return;}
             if self.last.is_some_and(|t|clock<t){*self=Self::default();}
             self.last=Some(clock);
+            // Distinct ticks preserve first activation order. Simultaneous new
+            // effects currently fall back to atlas order: the native cross-trigger
+            // event order is not yet verified (source audit 44).
             for (slot,e) in self.icons.iter_mut().zip(effects){
                 let n=e.left;
                 if e.members>0 {
@@ -1391,6 +1394,50 @@ pub(crate) mod original_perks {
             assert!(opponent.icons[1].visible());
             opponent.sample_effects(0,[Effect::default();COUNT]);
             assert!(opponent.icons.iter().all(|i|!i.visible()));
+        }
+        #[test]
+        fn full_row_compaction_and_reactivation_ignore_render_sampling_rate(){
+            // Fixed combat snapshots are always 60 Hz. Simulate display
+            // sampling at 30, 60 and 120 Hz without advancing the combat clock.
+            fn run(fps:u32)->Vec<[(u64,u32,u32,u32,u8,f32,f32,f32);COUNT]> {
+                let mut row=Row::default();
+                let mut history=Vec::new();
+                for tick in 0..180u64 {
+                    let mut e=[Effect::timed(300-tick as u32);COUNT];
+                    if tick>=60 {
+                        for i in [0,3,8,12] {e[i]=Effect::default();}
+                    }
+                    if tick>=120 {e[3]=Effect::timed(300-tick as u32);}
+                    row.sample_effects(tick,e);
+                    let reads=match fps {30=>u32::from(tick%2==1),60=>1,120=>2,_=>unreachable!()};
+                    for _ in 0..reads {row.sample_effects(tick,e);}
+                    if tick==59 {
+                        assert_eq!(row.icons.iter().filter(|i|i.visible()).count(),26);
+                        assert_eq!((row.icons[25].x,row.icons[25].y),(0.,5.*PITCH));
+                    }
+                    if tick==88 {assert!(row.icons[3].visible());assert_eq!(row.icons[5].y,PITCH);}
+                    if tick==89 {
+                        assert!(!row.icons[3].visible());
+                        assert_eq!((row.icons[5].x,row.icons[5].y),(10.,0.));
+                        assert_eq!(row.icons[25].y,4.*PITCH);
+                    }
+                    if tick==120 {
+                        assert_eq!(row.icons[3].order,27);
+                        assert_eq!(row.icons[3].elapsed(),0.);
+                        assert_eq!(row.icons[3].y,4.*PITCH);
+                    }
+                    history.push(row.icons.map(|i|(i.order,i.left,i.total,i.count,
+                        i.alpha_steps,i.x,i.y,i.scale())));
+                }
+                assert_eq!((row.icons[5].x,row.icons[5].y),(3.*PITCH,0.));
+                assert_eq!((row.icons[25].x,row.icons[25].y),(PITCH,4.*PITCH));
+                assert_eq!((row.icons[3].x,row.icons[3].y),(2.*PITCH,4.*PITCH));
+                assert_eq!(row.icons.iter().filter(|i|i.visible()).count(),23);
+                history
+            }
+            let baseline=run(60);
+            assert_eq!(run(30),baseline);
+            assert_eq!(run(120),baseline);
         }
         #[test]
         fn sixth_item_returns_to_first_row_after_fade_and_restarts_cleanly(){
@@ -2052,7 +2099,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"simultaneous_order":"atlas fallback pending native audit 44","runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
