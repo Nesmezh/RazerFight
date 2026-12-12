@@ -891,6 +891,41 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         viewer_render=[row for row in hud_native if any(c=="ViewerFight" and "Render" in sig for c,sig in row["metadata"])]
         # Keep virtual dispatch and cadence distinct: the divisor getter alone
         # does not prove how often the controller is called on a device.
+        # The divisor getter reads an ObscuredInt at static +0xf0. Find
+        # its initialization/writers and the actual ViewerFight call sites.
+        clock_methods=[]
+        clock_fields=None
+        for match in re.finditer(r"(?m)^[^\n]*\bclass\s+NJBJOBKIPLM\b[^\n]*\n\{",dump):
+            end=dump.find("\n}",match.end())
+            if end!=-1:clock_fields=dump[match.start():end+2].split("// Methods",1)[0]
+        for address in starts:
+            if not any(c=="NJBJOBKIPLM" for c,sig in methods[address]):continue
+            row=decode(address)
+            if row is None:continue
+            hits=[i for i in row["instructions"] if re.search(r"#0xf0\]|#0xf0\b|#0xf8\]",i)]
+            if hits or any(".cctor(" in sig for c,sig in row["metadata"]):
+                clock_methods.append({"method":row,"offset_hits":hits})
+        screen_render=decode(0x336bce8) if 0x336bce8 in methods else None
+        clock_targets={0x315b6ec,0x33c275c,0x336bce8}
+        clock_refs=[]
+        import bisect
+        for off,va,size in seg:
+            for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
+                if word>>26 not in (0b000101,0b100101):continue
+                pc=va+i*4
+                imm=word&0x3ffffff
+                if imm&0x2000000:imm-=0x4000000
+                target=pc+imm*4
+                if target not in clock_targets:continue
+                idx=bisect.bisect_right(starts,pc)-1
+                caller=starts[idx] if idx>=0 else None
+                clock_refs.append({"pc":hex(pc),"target":hex(target),"caller":hex(caller) if caller is not None else None,"metadata":methods.get(caller,[])})
+        callers=[]
+        for caller in sorted({int(x["caller"],16) for x in clock_refs if x["caller"] and int(x["target"],16)==0x315b6ec}):
+            row=decode(caller)
+            if row:callers.append(row)
+        save(out,"health_bar_clock_provenance.json",{"fields":clock_fields,"clock_methods":clock_methods,"screen_render":screen_render,"direct_refs":clock_refs,"viewer_callers":callers,"runtime_verified":False})
+        emit("HEALTH_BAR_CLOCK_PROVENANCE",{"field_metadata":clock_fields,"candidate_writers":[{"address":x["method"]["address"],"metadata":x["method"]["metadata"],"offset_hits":x["offset_hits"]} for x in clock_methods],"viewer_refs":[x for x in clock_refs if x["target"]=="0x315b6ec"],"screen_render_calls":screen_render["calls"] if screen_render else []})
         save(out,"health_bar_render_cadence.json",{"divisor_getter":cadence,"viewer_render_methods":viewer_render,"runtime_verified":False})
         emit("HEALTH_BAR_CADENCE",{"divisor_getter":cadence,"viewer_render_methods":[{"address":row["address"],"metadata":row["metadata"]} for row in viewer_render]})
         save(out,"health_bar_native.json",{"fields":hud_fields.get("PlayerLifeBar"),"methods":health_methods,"runtime_verified":False})
