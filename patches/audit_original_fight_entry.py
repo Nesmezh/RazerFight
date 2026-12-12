@@ -275,6 +275,26 @@ def vs_scene_evidence(z,out,index_path=None):
     hud_classes=sorted({row["script"] for row in hud_rows if row["script"]})
     save(out,"battle_hud_source.json",{"rows":hud_rows,"classes":hud_classes,"runtime_verified":False})
     emit("HUD_PREFAB_RESULT",{"objects":len(hud_rows),"rects":sum(r["type"]=="RectTransform" for r in hud_rows),"classes":hud_classes,"paths":sorted({r["path"] for r in hud_rows})})
+    # RoundsPanel.Init creates one ResolutionImage per requested victory,
+    # sums actual width and takes maximum height. Preserve Sprite metadata
+    # from each source bundle rather than treating the prefab width as fixed.
+    round_aliases={"FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done",
+                   "FightUI.Round_Undone_Right","FightUI.Round_Done_Right","FightUI.RoundBlue_Done_Right"}
+    round_sprites=[]
+    for f in files:
+        for i,o in f["objects"].items():
+            if o.type.name!="Sprite":continue
+            name=objname(o)
+            if name not in round_aliases:continue
+            try:
+                q=tree(o)
+                round_sprites.append({"path":f["path"],"cab":str(f["cab"]),"id":i,"name":name,
+                    "sha256":sha(o.get_raw_data()),"rect":q.get("m_Rect"),"pixels_to_units":q.get("m_PixelsToUnits"),
+                    "pivot":q.get("m_Pivot"),"border":q.get("m_Border"),"offset":q.get("m_Offset")})
+            except Exception as exc:
+                errors.append({"path":f["path"],"id":i,"type":"RoundSprite","error":str(exc)})
+    save(out,"round_marker_source.json",{"sprites":round_sprites,"components":[r for r in hud_rows if r["name"] in {"RoundsPanel_left","RoundsPanel_right"}],"runtime_verified":False})
+    emit("ROUND_MARKER_SPRITES",round_sprites)
     # Follow the actual PlayerLifeBar owner hierarchy, not fuzzy names.
     # Preserve the source image serialization and resolved sprite identities;
     # missing type trees or external references remain explicit unresolved data.
