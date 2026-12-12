@@ -301,12 +301,38 @@ def vs_scene_evidence(z,out,index_path=None):
                 obj=f["objects"].get(row["id"])
                 sprite=resolve(f,obj,sprite_ptr) if obj is not None and sprite_ptr else None
                 if sprite is not None and sprite.type.name!="Sprite":sprite=None
-                images.append({"component":row,"sprite_ptr":sprite_ptr,
+                # Audit 26/27: exact 184-byte ResolutionImageSkew payloads.
+                # Unity strips inherited fields; decode only known hashes.
+                locked_images={
+                    111:"ed9b0223ce7845245cc88f1a00b803b993a44e1d62397460b117e1db8ce03fc3",
+                    127:"1791d38261aaf5bc6d8dbeed5bcae2d0dd41f8e298725788fd36dabcd39505d9",
+                    147:"5737c83dfb7960abb0904d6225c4992da98f5a87682d633da454d6ec70e7877d",
+                    114:"2c23ff5f2696f36c464b3ab63d2b1752a76121a846418fd16bbb488c843bbc92",
+                    123:"7f06538c6c7b6f6d31ae1bac5b0d958706ebd649d80c7dd98804e39febeaf0ac",
+                    138:"14499079e08df3ec62b7970e51e53f69eb0a4430bbdd705e8f323279cd756c85"}
+                serialized=None
+                if row["script"]=="ResolutionImageSkew" and row["id"] in locked_images and row["sha256"]==locked_images[row["id"]]:
+                    b=bytes.fromhex(row["raw_hex"])
+                    assert len(b)==184 and sha(b)==row["sha256"]
+                    def read_string(offset):
+                        size=struct.unpack_from("<I",b,offset)[0]
+                        end=offset+4+size
+                        assert end<=len(b)
+                        return b[offset+4:end].decode("utf-8"),(end+3)&~3
+                    atlas,next_offset=read_string(136)
+                    alias,next_offset=read_string(next_offset)
+                    assert next_offset==180
+                    serialized={"m_Type":struct.unpack_from("<i",b,100)[0],"m_FillMethod":struct.unpack_from("<i",b,112)[0],
+                        "m_FillAmount":struct.unpack_from("<f",b,116)[0],"m_FillOrigin":struct.unpack_from("<i",b,124)[0],
+                        "atlas":atlas,"alias":alias,"skew_angle":struct.unpack_from("<f",b,180)[0]}
+                images.append({"component":row,"sprite_ptr":sprite_ptr,"hash_locked_serialization":serialized,
                     "sprite":None if sprite is None else {"id":sprite.path_id,"name":objname(sprite),"sha256":sha(sprite.get_raw_data())},
                     "serialized_image_fields":{k:q[k] for k in ("m_Type","m_FillMethod","m_FillOrigin","m_FillAmount","m_FillClockwise","m_PreserveAspect","m_Color","m_Sprite") if k in q}})
             health_reports.append({"path":f["path"],"cab":str(f["cab"]),"controller":bar,
                 "root_transforms":sorted(roots),"transforms":[rects[i] for i in sorted(active)],"images":images})
     save(out,"health_bar_source.json",{"bars":health_reports,"runtime_verified":False})
+    locked_layers=[i["hash_locked_serialization"] for b in health_reports for i in b["images"] if i["hash_locked_serialization"] is not None]
+    emit("HEALTH_BAR_LOCKED_LAYERS",{"count":len(locked_layers),"layers":locked_layers})
     emit("HEALTH_BAR_SOURCE_RESULT",{"bars":len(health_reports),
         "transforms":sum(len(b["transforms"]) for b in health_reports),
         "images":sum(len(b["images"]) for b in health_reports),
@@ -851,7 +877,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # Literal loads in PlayerLifeBar::MAAMINLIICH recovered in audit 26.
         # Decode bytes from the original ELF, not from guessed timing values.
         health_literals={}
-        for address,fmt,label in ((0xc67618,"<2i","heal_step_counters"),(0xc66e04,"<f","damage_delay_threshold")):
+        for address,fmt,label in ((0xc67618,"<2i","heal_step_counters"),(0xc66e04,"<f","damage_delay_threshold"),(0xc66bf0,"<f","skew_degree_multiplier")):
             raw=region(address,struct.calcsize(fmt),code=False)
             if raw is not None:
                 health_literals[label]={"address":hex(address),"raw_hex":raw.hex(),"value":list(struct.unpack(fmt,raw))}
@@ -861,6 +887,12 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         skew_methods=[row for row in skew_methods if row]
         save(out,"health_bar_skew_native.json",{"methods":skew_methods,"runtime_verified":False})
         emit("HEALTH_BAR_SKEW",{"methods":len(skew_methods),"signatures":[row["metadata"] for row in skew_methods]})
+        cadence=decode(0x33c275c) if 0x33c275c in methods else None
+        viewer_render=[row for row in hud_native if any(c=="ViewerFight" and "Render" in sig for c,sig in row["metadata"])]
+        # Keep virtual dispatch and cadence distinct: the divisor getter alone
+        # does not prove how often the controller is called on a device.
+        save(out,"health_bar_render_cadence.json",{"divisor_getter":cadence,"viewer_render_methods":viewer_render,"runtime_verified":False})
+        emit("HEALTH_BAR_CADENCE",{"divisor_getter":cadence,"viewer_render_methods":[{"address":row["address"],"metadata":row["metadata"]} for row in viewer_render]})
         save(out,"health_bar_native.json",{"fields":hud_fields.get("PlayerLifeBar"),"methods":health_methods,"runtime_verified":False})
         emit("HEALTH_BAR_NATIVE_RESULT",{"methods":len(health_methods),
             "signatures":[{"address":row["address"],"metadata":row["metadata"],"truncated":row["truncated"]} for row in health_methods]})
