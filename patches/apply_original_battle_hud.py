@@ -224,6 +224,105 @@ pub fn control_art(''')
  s=rep(s,'**t=format!("{}%",f.actors[0].charge*100/360);','t.0.clear();')
  return s
 edit("src/ui.rs",battle)
+# Source audit 26: PlayerLifeBar independent value/hit channels.
+# Keep the kernel separate from live HUD until the source delay threshold,
+# render cadence and ResolutionImageSkew mesh are resolved.
+life_bar_kernel=r'''
+#[allow(dead_code)]
+mod original_life_bar {
+    pub const SOURCE_SIZE: [f32;2] = [564.,43.];
+    pub const SOURCE_PANEL_HEIGHT: f32 = 100.;
+    pub const SOURCE_ANCHORED_POS: [[f32;2];2] = [[-670.,585.],[670.00183,585.]];
+    pub const SOURCE_LOCAL_FILL_ORIGIN: u8 = 1;
+    pub const SOURCE_SKEW_FIELD: f32 = 25.;
+    pub const DAMAGE_VALUE_STEPS: i32 = 10;
+    pub const DAMAGE_HIT_STEPS: i32 = 30;
+    pub const EMPTY_SPRITE: &str = "FightUI.HealthBar_Empty";
+    pub const VALUE_SPRITE: &str = "FightUI.HealthBar_Full";
+    pub const HIT_SPRITE: &str = "FightUI.HealthBar_Hit";
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct Channel {
+        pub target: f32,
+        pub displayed: f32,
+        pub remaining: i32,
+    }
+    impl Channel {
+        pub fn new(value:f32)->Self {
+            Self{target:value,displayed:value,remaining:0}
+        }
+        // 0x30051f8 / 0x300520c: zero steps apply the target immediately.
+        pub fn set(&mut self,target:f32,steps:i32) {
+            self.target=target;
+            self.remaining=steps;
+            if steps==0 {self.displayed=target;}
+        }
+        // 0x3004b04: preserve native subtraction order for the value channel.
+        pub fn value_step(&mut self) {
+            if self.displayed==self.target{return;}
+            self.displayed=if self.remaining>=1 {
+                self.displayed-(self.displayed-self.target)/self.remaining as f32
+            } else {self.target};
+            self.remaining-=1;
+        }
+        // 0x30053bc: native addition order for the hit channel.
+        pub fn hit_step(&mut self) {
+            if self.displayed==self.target{return;}
+            self.displayed=if self.remaining>=1 {
+                self.displayed+(self.target-self.displayed)/self.remaining as f32
+            } else {self.target};
+            self.remaining-=1;
+        }
+    }
+
+    // Local horizontal Image fill with origin Right. This is the unclipped
+    // image's normalized interval, not a rescaled texture or a skew mesh.
+    // The right-side controller's own rotation is applied later by rendering.
+    pub fn source_fill_interval(fraction:f32)->[f32;2] {
+        [1.-fraction.clamp(0.,1.),1.]
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn source_fill_checkpoints_keep_right_edge_and_original_width() {
+            for (f,width) in [(0.,0.),(0.25,141.),(0.5,282.),(0.75,423.),(1.,564.)] {
+                let [lo,hi]=source_fill_interval(f);
+                assert_eq!(hi,1.);
+                assert_eq!((hi-lo)*SOURCE_SIZE[0],width);
+            }
+        }
+        #[test]
+        fn native_damage_value_and_hit_are_separate_channels() {
+            let mut value=Channel::new(1.);
+            let mut hit=Channel::new(1.);
+            value.set(0.5,DAMAGE_VALUE_STEPS);
+            for _ in 0..DAMAGE_VALUE_STEPS {value.value_step();}
+            assert_eq!(value.displayed,0.5);
+            assert_eq!(hit.displayed,1.);
+            hit.set(value.target,DAMAGE_HIT_STEPS);
+            for _ in 0..DAMAGE_HIT_STEPS {hit.hit_step();}
+            assert_eq!(hit.displayed,0.5);
+        }
+        #[test]
+        fn native_retarget_uses_current_displayed_value() {
+            let mut c=Channel::new(1.);
+            c.set(0.5,10);
+            c.value_step();
+            assert!((c.displayed-0.95).abs()<1e-6);
+            c.set(0.25,10);
+            c.value_step();
+            assert!((c.displayed-0.88).abs()<1e-6);
+            for _ in 0..9{c.value_step();}
+            assert_eq!(c.displayed,0.25);
+            c.set(1.,0);
+            assert_eq!(c.displayed,1.);
+        }
+    }
+}
+'''
+edit("src/ui.rs",lambda s:s+life_bar_kernel)
 def editor(s):
  s=rep(s,"e.draft.pick(local)","e.draft.pick_for(local,size.x*VIEW[2]/(size.y*VIEW[3]))")
  s=rep(s,"pub fn sync(s:Res<Session>","pub fn sync(w:Query<&Window,With<PrimaryWindow>>,s:Res<Session>")
