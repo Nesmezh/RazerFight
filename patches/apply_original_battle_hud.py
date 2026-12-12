@@ -1237,7 +1237,7 @@ pub(crate) mod original_perks {
     }
     #[derive(Default,Debug,Clone,Copy)]
     pub struct Icon {
-        pub left:u32,total:u32,order:u64,alpha_steps:u8,pulse:Pulse,pub count:u32,members:u32,event_id:u32,x:f32,y:f32,
+        pub left:u32,total:u32,order:u64,alpha_steps:u8,pulse:Pulse,pub count:u32,members:u32,event_id:u32,x:f32,target_x:f32,y:f32,
     }
     impl Icon {
         pub fn visible(self)->bool {self.order!=0}
@@ -1281,6 +1281,10 @@ pub(crate) mod original_perks {
             // effects currently fall back to atlas order: the native cross-trigger
             // event order is not yet verified (source audit 44).
             for (slot,e) in self.icons.iter_mut().zip(effects){
+                // 0x3015560 calls the position step before rendering/removing
+                // items. 0x3533220 computes new FinishPosX only afterwards.
+                // Preserve this phase order even in the temporary grid layout.
+                if slot.visible(){slot.x=native_container_step(slot.x,slot.target_x);}
                 let n=e.left;
                 if e.members>0 {
                     if !slot.visible(){self.sequence+=1;slot.order=self.sequence;}
@@ -1307,7 +1311,7 @@ pub(crate) mod original_perks {
                 if !slot.visible(){continue;}
                 let pos=order.iter().filter(|&&v|v!=0 && v<slot.order).count();
                 let target=(pos%CAPACITY) as f32*PITCH;
-                slot.x=native_container_step(slot.x,target);
+                slot.target_x=target;
                 slot.y=(pos/CAPACITY) as f32*PITCH;
             }
         }
@@ -1491,9 +1495,11 @@ pub(crate) mod original_perks {
                     if tick==88 {assert!(row.icons[3].visible());assert_eq!(row.icons[5].y,PITCH);}
                     if tick==89 {
                         assert!(!row.icons[3].visible());
-                        assert_eq!((row.icons[5].x,row.icons[5].y),(10.,0.));
+                        assert_eq!((row.icons[5].x,row.icons[5].y),(0.,0.));
+                        assert_eq!(row.icons[5].target_x,3.*PITCH);
                         assert_eq!(row.icons[25].y,4.*PITCH);
                     }
+                    if tick==90 {assert_eq!(row.icons[5].x,10.);}
                     if tick==120 {
                         assert_eq!(row.icons[3].order,27);
                         assert_eq!(row.icons[3].elapsed(),0.);
@@ -1511,6 +1517,25 @@ pub(crate) mod original_perks {
             let baseline=run(60);
             assert_eq!(run(30),baseline);
             assert_eq!(run(120),baseline);
+        }
+        #[test]
+        fn horizontal_target_is_consumed_on_next_render_not_current_sample(){
+            let mut r=Row::default();
+            let mut t=[0;COUNT];t[0]=100;t[1]=100;
+            r.sample(0,t);
+            assert_eq!((r.icons[1].x,r.icons[1].target_x),(0.,PITCH));
+            r.sample(0,t);
+            assert_eq!(r.icons[1].x,0.);
+            r.sample(1,t);
+            assert_eq!(r.icons[1].x,10.);
+            for tick in 2..60 {r.sample(tick,t);}
+            assert_eq!(r.icons[1].x,PITCH);
+            t[0]=0;
+            for tick in 60..90 {r.sample(tick,t);}
+            assert!(!r.icons[0].visible());
+            assert_eq!((r.icons[1].x,r.icons[1].target_x),(PITCH,0.));
+            r.sample(89,t);assert_eq!(r.icons[1].x,PITCH);
+            r.sample(90,t);assert_eq!(r.icons[1].x,PITCH-10.);
         }
         #[test]
         fn sixth_item_returns_to_first_row_after_fade_and_restarts_cleanly(){
@@ -1601,7 +1626,9 @@ pub(crate) mod original_perks {
             for k in 2..62 {r.sample(k,t);}
             assert_eq!(r.icons[8].x,0.);assert_eq!(r.icons[0].x,107.5);
             t[8]=0;for k in 62..92{r.sample(k,t);}
-            assert_eq!(r.icons[0].x,97.5);
+            assert_eq!(r.icons[0].x,107.5);
+            assert_eq!(r.icons[0].target_x,0.);
+            r.sample(92,t);assert_eq!(r.icons[0].x,97.5);
             r.sample(0,[0;COUNT]);assert!(!r.icons[0].visible());
         }
     }
@@ -2172,7 +2199,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":false},"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":false,"live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
