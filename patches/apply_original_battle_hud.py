@@ -303,11 +303,12 @@ fn spawn_perks(commands:&mut Commands,server:&AssetServer,materials:&mut Assets<
   if !original_perks::numbered(i){continue;}
   commands.spawn((FightUi,PerkCount(side,i),Node{
    display:Display::None,position_type:PositionType::Absolute,
-   align_items:AlignItems::End,justify_content:JustifyContent::End,..default()
+   align_items:AlignItems::End,
+   justify_content:if side==0 {JustifyContent::End}else{JustifyContent::Start},..default()
   },bevy::ui::FocusPolicy::Pass)).with_child((
    PerkValue(side,i),Text::new(""),TextFont::default(),
    crate::fonts::SourceFont::new("19577770dbb41a74f99d89a7eb404d15:12",None),
-   TextLayout::new_with_justify(JustifyText::Right),TextColor(Color::BLACK),
+   TextLayout::new_with_justify(if side==0 {JustifyText::Right}else{JustifyText::Left}),TextColor(Color::BLACK),
    bevy::ui::FocusPolicy::Pass));
  }
 }
@@ -379,7 +380,8 @@ pub fn perk_update(windows:Query<&Window,With<PrimaryWindow>>,rows:Query<&PerkRo
 fn spawn_combo(commands:&mut Commands,server:&AssetServer,side:usize){
  for kind in original_combo::TYPES {
   let (alias,w,h)=original_combo::sprite(kind);
-  commands.spawn((FightUi,ComboRow(side,kind,default()),Node{
+  // Keep notices readable where a pulsing perk reaches the outer column.
+  commands.spawn((FightUi,ComboRow(side,kind,default()),bevy::ui::ZIndex(1),Node{
    display:Display::None,position_type:PositionType::Absolute,
    align_items:AlignItems::Center,flex_direction:FlexDirection::Row,
    ..default()
@@ -1378,7 +1380,10 @@ pub(crate) mod original_perks {
             // StackCount, RectTransform 12. Offset -8 and size 180 at half scale.
             let r=self.rect(side,false);
             let scale=self.scale();
-            [r[0]-1.5*scale/2730.,r[1],90.*scale/2730.,90.*scale/1536.]
+            let width=90.*scale/2730.;
+            let offset=1.5*scale/2730.;
+            let x=if side==0 {r[0]-offset}else{r[0]+r[2]-width+offset};
+            [x,r[1],width,90.*scale/1536.]
         }
         pub fn rect(self,side:usize,expiration:bool)->[f32;4] {
             let sign=if side==0 {1.}else{-1.};
@@ -1801,6 +1806,50 @@ pub(crate) mod original_perks {
                 for tick in 61..90 {r.sample(tick,[0;COUNT]);}
                 assert!(r.icons[0].visible());assert_eq!(r.icons[0].elapsed(),1.);
                 r.sample(90,[0;COUNT]);assert!(r.icons.iter().all(|i|!i.visible()));
+            }
+        }
+        #[test]
+        fn both_sides_mirror_every_perk_ring_and_stack_count(){
+            for i in 0..COUNT {
+                for extra in [0.,0.375,0.75] {
+                    let icon=Icon{x:(i%CAPACITY) as f32*PITCH,
+                        y:(i/CAPACITY) as f32*PITCH,
+                        pulse:Pulse{extra,..Default::default()},..Default::default()};
+                    for (left,right) in [(icon.rect(0,false),icon.rect(1,false)),
+                                         (icon.rect(0,true),icon.rect(1,true)),
+                                         (icon.count_rect(0),icon.count_rect(1))] {
+                        // Source pivots differ by 0.006 units.
+                        assert!(((left[0]+right[0]+left[2]-1.)*2730.).abs()<0.01);
+                        assert_eq!(left[1..],right[1..]);
+                    }
+                }
+            }
+        }
+        #[test]
+        fn first_strike_can_cross_the_perk_column_on_both_sides(){
+            use super::super::original_combo::{sprite,FIRST,TARGET,CENTER_Y};
+            let (_,width,height)=sprite(FIRST);
+            for (w,h,expected) in [(2048.,1536.,true),(2730.,1536.,true),
+                                  (3200.,1440.,false),(3360.,1440.,false)] {
+                let scale=super::super::original_round_timer::canvas_scale(w,h);
+                for side in 0..2 {
+                    for extra in [0.,0.75] {
+                        let mut intersects=false;
+                        for i in 0..COUNT {
+                            let icon=Icon{x:(i%CAPACITY) as f32*PITCH,
+                                y:(i/CAPACITY) as f32*PITCH,
+                                pulse:Pulse{extra,..Default::default()},..Default::default()};
+                            let [x,y,iw,ih]=icon.rect(side,false);
+                            let left=w*0.5+(x-0.5)*2730.*scale;
+                            let top=y*1536.*scale;
+                            let nx=if side==0 {TARGET*scale}else{w-(TARGET+width)*scale};
+                            let ny=h*0.5-(CENTER_Y+height*0.5)*scale;
+                            intersects|=left<nx+width*scale && left+iw*2730.*scale>nx
+                                && top<ny+height*scale && top+ih*1536.*scale>ny;
+                        }
+                        assert_eq!(intersects,expected,"w={w} side={side} extra={extra}");
+                    }
+                }
             }
         }
         #[test]
