@@ -1,0 +1,31 @@
+name: Targeted health HUD regression (no APK or full source)
+on:
+  push:
+    branches: [preview39-original-map]
+    paths:
+      - 'patches/apply_original_battle_hud.py'
+      - '.github/workflows/health-hud-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  health:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and test actual health controller kernel
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile patches/apply_original_battle_hud.py
+          python3 - <<'PY'
+          import ast, pathlib, os
+          source=ast.parse(pathlib.Path("patches/apply_original_battle_hud.py").read_text())
+          matches=[n.value for n in source.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=="life_bar_kernel" for t in n.targets)]
+          assert len(matches)==1
+          rust=ast.literal_eval(matches[0])
+          pathlib.Path(os.environ["RUNNER_TEMP"],"rf-life-bar.rs").write_text(rust)
+          PY
+          rustc --edition=2021 --test "$RUNNER_TEMP/rf-life-bar.rs" -o "$RUNNER_TEMP/rf-life-bar-tests"
+          "$RUNNER_TEMP/rf-life-bar-tests" --nocapture
