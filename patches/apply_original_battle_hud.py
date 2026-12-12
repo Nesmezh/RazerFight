@@ -183,6 +183,9 @@ fn source()->&'static BattleSource{static D:OnceLock<BattleSource>=OnceLock::new
 #[derive(Component)]pub struct HudRect([f32;4]);
 #[derive(Component)]pub struct Portrait(usize);
 #[derive(Component)]pub struct PlayerName;
+#[derive(Component)]struct HealthRoot(usize,original_life_bar::LiveClock);
+#[derive(Component)]struct HealthClip(usize,bool);
+#[derive(Component)]struct HealthArt(usize,bool);
 fn aspect(w:&Query<&Window,With<PrimaryWindow>>)->f32{w.single().ok().filter(|w|w.height()>0.).map(|w|w.width()/w.height()).unwrap_or(cl::SOURCE_ASPECT)}
 pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect,&mut Node)>){let a=aspect(&w);for (r,mut n) in &mut q{cl::apply(&mut n,cl::responsive(r.0,a,0.5,0.));}}
 #[derive(Component)]pub struct Health''')
@@ -222,11 +225,50 @@ pub fn control_art(''')
  s=rep(s,'d.rect(a.0)','d.rect_for(a.0,aspect(&w))')
  # Do not show artificial charge percentages; the original assets supply the ready icon.
  s=rep(s,'**t=format!("{}%",f.actors[0].charge*100/360);','t.0.clear();')
+ # Replace the exact live code from integration 797, not the reference kernel.
+ s=rep(s,' for (i,id) in [(0,"health_left"),(1,"health_right")]{let mut n=layout::node(id);if i==1{n.justify_content=JustifyContent::End;}commands.spawn((FightUi,HudRect(original_life_bar::reference_rect(i)),{let mut n=n;cl::apply(&mut n,original_life_bar::reference_rect(i));n},ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))})).with_child((Node{width:Val::Percent(100.),height:Val::Percent(100.),..default()},ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Full.png"))},Health(i)));}', ''' for i in 0..2 {
+  let r=original_life_bar::reference_rect(i);
+  commands.spawn((FightUi,HudRect(r),HealthRoot(i,original_life_bar::LiveClock::new()),cl::node(r),ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))})).with_children(|p|{
+   // Both Filled layers are clipped against the same full-size source image.
+   // Their local right origin becomes a screen left origin on the mirrored side.
+   for hit in [true,false] {
+    let edge=if i==0{(Val::Auto,Val::Px(0.))}else{(Val::Px(0.),Val::Auto)};
+    p.spawn((HealthClip(i,hit),Node{position_type:PositionType::Absolute,left:edge.0,right:edge.1,top:Val::Px(0.),width:Val::Percent(100.),height:Val::Percent(100.),overflow:Overflow::clip(),..default()},bevy::ui::FocusPolicy::Pass)).with_children(|q|{
+     let file=if hit{"original_ui/FightUI.HealthBar_Hit.png"}else{"original_ui/FightUI.HealthBar_Full.png"};
+     let mut image=q.spawn((HealthArt(i,hit),Node{position_type:PositionType::Absolute,left:edge.0,right:edge.1,top:Val::Px(0.),width:Val::Percent(100.),height:Val::Percent(100.),flex_shrink:0.,..default()},ImageNode{flip_x:i==1,..ImageNode::new(server.load(file))},bevy::ui::FocusPolicy::Pass));
+     if !hit {image.insert(Health(i));}
+    });
+   }
+  });
+ }''')
+ s=rep(s,'mut health:Query<(&Health,&mut ImageNode),Without<Portrait>>','mut health:Query<(&HealthArt,&mut ImageNode),Without<Portrait>>')
+ s=rep(s,'let file=if blue{"original_ui/FightUI.HealthBarBlue_Full.png"}else{"original_ui/FightUI.HealthBar_Full.png"};img.image=server.load(file);','let file=match (blue,h.1){(true,true)=>"original_ui/FightUI.HealthBarBlue_Hit.png",(true,false)=>"original_ui/FightUI.HealthBarBlue_Full.png",(false,true)=>"original_ui/FightUI.HealthBar_Hit.png",(false,false)=>"original_ui/FightUI.HealthBar_Full.png"};img.image=server.load(file);')
+ s=rep(s,'pub fn update(f:Res<Fight>,mut bars:Query<(&Health,&mut Node)>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){for (h,mut node) in &mut bars{node.width=Val::Percent(f.actors[h.0].hp.clamp(0.,100.));}', '''pub fn health_fixed(s:Res<crate::campaign::Session>,f:Res<Fight>,mut roots:Query<&mut HealthRoot>){
+ let active=s.active()&&f.ready&&f.vs_left==0;
+ for mut root in &mut roots{
+  let side=root.0;
+  root.1.sample(active,f.physics_ticks,f.remaining,f.actors[side].hp);
+ }
+}
+pub fn update(f:Res<Fight>,roots:Query<&HealthRoot>,mut clips:Query<(&HealthClip,&mut Node),Without<HealthArt>>,mut images:Query<(&HealthArt,&mut Node),Without<HealthClip>>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){
+ let mut fill=[[1.;2];2];
+ for root in &roots{fill[root.0]=root.1.fractions();}
+ for (h,mut n) in &mut clips{
+  let fraction=fill[h.0][if h.1{1}else{0}];
+  let (outer,_)=original_life_bar::clip_widths(fraction);
+  n.width=Val::Percent(outer);
+  n.display=if outer>0.{Display::Flex}else{Display::None};
+ }
+ for (h,mut n) in &mut images{
+  let fraction=fill[h.0][if h.1{1}else{0}];
+  let (_,inner)=original_life_bar::clip_widths(fraction);
+  n.width=Val::Percent(inner);
+ }''')
  return s
 edit("src/ui.rs",battle)
 # Source audit 26: PlayerLifeBar independent value/hit channels.
-# Keep the kernel separate from live HUD until the source delay threshold,
-# render cadence and ResolutionImageSkew mesh are resolved.
+# Live rectangular clipping now uses the reference kernel. Source mesh and
+# original Render cadence still require separate device validation.
 life_bar_kernel=r'''
 #[allow(dead_code)]
 mod original_life_bar {
@@ -396,6 +438,42 @@ mod original_life_bar {
         }
     }
 
+    // The port stores Actor.hp in 0..100. Use its observed fixed-tick clock
+    // and source normal divisor, not render FPS. Original alternate-mode
+    // trigger and native cadence remain unverified on Android.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct LiveClock {
+        pub bar: LifeBar,
+        last: Option<(u64,u32)>,
+    }
+    impl LiveClock {
+        pub fn new()->Self {Self{bar:LifeBar::new(100.),last:None}}
+        pub fn sample(&mut self,active:bool,tick:u64,remaining:u32,hp:f32) {
+            let hp=hp.clamp(0.,100.);
+            if !active {
+                self.bar=LifeBar::new(hp);
+                self.last=None;
+                return;
+            }
+            match self.last {
+                None=>self.bar=LifeBar::new(hp),
+                Some((old,old_remaining)) if tick<old||remaining>old_remaining=>self.bar=LifeBar::new(hp),
+                Some((old,_)) if tick!=old=>self.bar.render_step(hp,false,INITIAL_RENDER_DIVISOR),
+                _=>{}
+            }
+            self.last=Some((tick,remaining));
+        }
+        pub fn fractions(&self)->[f32;2] {
+            [self.bar.value.displayed/100.,self.bar.hit.displayed/100.].map(|v|v.clamp(0.,1.))
+        }
+    }
+    // Outer clip shrinks but the nested image's screen width stays constant.
+    // Avoid division by zero for a hidden empty layer.
+    pub fn clip_widths(f:f32)->(f32,f32) {
+        let f=f.clamp(0.,1.);
+        if f<=0. {(0.,100.)}else{(100.*f,100./f)}
+    }
+
     // 0x34fe840: the native method modifies stream vertices 0,4,5 only.
     // Unity-space coordinates; no mesh change for a stream of fewer than 6.
     // Angle is supplied in radians so the native degree conversion can be
@@ -480,6 +558,49 @@ mod original_life_bar {
                 }
             }
             assert!(layer_position(1,[564.,0.])[2].abs()>6.);
+        }
+        #[test]
+        fn live_clock_is_independent_of_presentation_rate() {
+            let simulate=|fps:u32|{
+                let mut live=LiveClock::new();
+                live.sample(true,0,3600,100.);
+                let mut trace=Vec::new();
+                for tick in 1..=120_u64 {
+                    let hp=if tick<10{100.}else if tick<30{65.}else{40.};
+                    live.sample(true,tick,3600-tick as u32,hp);
+                    // Extra presentation calls cannot advance the controller.
+                    for _ in 0..(fps/60) {let _=live.fractions();}
+                    if tick%2==0 {trace.push(live.fractions());}
+                }
+                trace
+            };
+            assert_eq!(simulate(30),simulate(60));
+            assert_eq!(simulate(60),simulate(120));
+            let trace=simulate(60);
+            assert!(trace.iter().any(|f|f[0]<f[1]));
+            assert_eq!(*trace.last().unwrap(),[0.4,0.4]);
+        }
+        #[test]
+        fn live_clock_deduplicates_ticks_and_resets_rounds() {
+            let mut live=LiveClock::new();
+            live.sample(true,0,3600,100.);
+            live.sample(true,1,3599,50.);
+            let first=live;
+            live.sample(true,1,3599,50.);
+            assert_eq!(live,first);
+            live.sample(true,2,3600,100.);
+            assert_eq!(live.fractions(),[1.,1.]);
+            live.sample(false,2,3600,0.);
+            live.sample(true,0,3600,100.);
+            assert_eq!(live.fractions(),[1.,1.]);
+        }
+        #[test]
+        fn clipped_image_stays_at_full_original_width() {
+            for f in [0.25,0.5,0.75,1.] {
+                let (outer,inner)=clip_widths(f);
+                assert!((outer*inner/100.-100.).abs()<1e-4);
+            }
+            assert_eq!(clip_widths(0.),(0.,100.));
         }
         #[test]
         fn source_clock_modes_count_down_without_changing_channel_steps() {
@@ -592,7 +713,7 @@ edit("src/control_layout.rs",lambda s:rep(s,"pub fn center(r:[f32;4])->Vec2",'''
  a+(p-a)/Vec2::new((SOURCE_ASPECT/aspect).min(1.),(aspect/SOURCE_ASPECT).min(1.))
 }
 pub fn center(r:[f32;4])->Vec2'''))
-edit("src/lib.rs",lambda s:rep(s,"ui::control_positions,ui::joystick_art","ui::control_positions,ui::joystick_art,ui::responsive_hud,ui::original_identity"))
+edit("src/lib.rs",lambda s:rep(rep(s,"ui::control_positions,ui::joystick_art","ui::control_positions,ui::joystick_art,ui::responsive_hud,ui::original_identity"),".add_systems(FixedUpdate, core::tick)",".add_systems(FixedUpdate, (core::tick, ui::health_fixed).chain())"))
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
