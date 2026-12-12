@@ -166,9 +166,9 @@ def vs_scene_evidence(z,out,index_path=None):
                 WHERE lower(s.alias) LIKE '%prefight%' OR lower(s.alias) LIKE '%fightscene%'""").fetchall()
             selected.update(row[0] for row in hits)
             hud_hits=db.execute("""SELECT DISTINCT a.path,o.name,o.type FROM objects o JOIN archive a USING(entry_id)
-                WHERE (lower(o.name) LIKE '%viewerfight%' OR lower(o.name) LIKE '%healthbar%' OR lower(o.name) LIKE '%crazybar%' OR lower(o.name) LIKE '%fightui%')
+                WHERE (lower(o.name) LIKE '%viewerfight%' OR lower(o.name) LIKE '%healthbar%' OR lower(o.name) LIKE '%comboitem%' OR lower(o.name) LIKE '%crazybar%' OR lower(o.name) LIKE '%fightui%')
                 UNION SELECT DISTINCT a.path,s.alias,s.type FROM aliases s JOIN archive a USING(entry_id)
-                WHERE lower(s.alias) LIKE '%viewerfight%' OR lower(s.alias) LIKE '%healthbar%' OR lower(s.alias) LIKE '%crazybar%' OR lower(s.alias) LIKE '%fightui%'""").fetchall()
+                WHERE lower(s.alias) LIKE '%viewerfight%' OR lower(s.alias) LIKE '%healthbar%' OR lower(s.alias) LIKE '%comboitem%' OR lower(s.alias) LIKE '%crazybar%' OR lower(s.alias) LIKE '%fightui%'""").fetchall()
             selected.update(h[0] for h in hud_hits)
             save(out,"hud_resource_index_hits.json",{"hits":hud_hits,"paths":sorted({h[0] for h in hud_hits})})
             emit("HUD_INDEX_RESULT",{"hits":len(hud_hits),"paths":len({h[0] for h in hud_hits})})
@@ -203,7 +203,7 @@ def vs_scene_evidence(z,out,index_path=None):
         except Exception:
             try:return getattr(o.read(),key,"") or ""
             except Exception:return ""
-    target=re.compile(r"(^\\[?vs\\]?$|vs.?screen|versus|vsstripe|vs.?fon|prefight|pvpvs|^stripe[._ ]|^vs[._ ]|screenfight|fightui|^round(?:[._ ]|$)|^fight!?$|^inscription|^fade.?screen|^darken)",re.I)
+    target=re.compile(r"(^\\[?vs\\]?$|vs.?screen|versus|vsstripe|vs.?fon|prefight|pvpvs|^stripe[._ ]|^vs[._ ]|screenfight|comboitem|fightui|^round(?:[._ ]|$)|^fight!?$|^inscription|^fade.?screen|^darken)",re.I)
     for f in files:
         objects=f["objects"]; go_names={i:objname(o) for i,o in objects.items() if o.type.name=="GameObject"}
         selected=set(go_names) if f["path"] in hud_members else {i for i,n in go_names.items() if target.search(n)}
@@ -899,6 +899,11 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # StyleBarStrip is instantiated dynamically and absent from prefab
         # MonoBehaviour discovery. Include exact methods, serialized fields,
         # and call sites from the original viewer and style-panel controllers.
+        # ComboModel.ctor reads pairs of f32 at 0x333b328/0x333b32c.
+        combo_constants={name:struct.unpack("<ff",region(addr,8,code=False))
+                         for name,addr in (("speed",0xc67920),("origin",0xc67690))}
+        combo_getters=[decode(a) for a in (0x33cb624,0x33c2194,0x33c030c) if a in methods]
+        save(out,"combo_timing.json",{"constants":combo_constants,"getters":combo_getters})
         # Rank factor getter, style row parser and dynamically created combo item.
         targets={"POLPNOCDGOH","JJKPCAPGLBN","ComboItem","NHKIKEOOILC"}
         detail=[decode(a) for a in starts if any(c in targets for c,_ in methods[a])]
