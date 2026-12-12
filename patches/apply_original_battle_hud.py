@@ -324,7 +324,7 @@ pub fn perk_update(windows:Query<&Window,With<PrimaryWindow>>,rows:Query<&PerkRo
   if !icon.visible(){if node.display!=Display::None {node.display=Display::None;}continue;}
   let rect=cl::responsive(icon.rect(art.0,art.2),a,0.5,0.);
   node.display=Display::Flex;cl::apply(&mut node,rect);
-  let params=if art.2 {Vec4::new(icon.elapsed(),icon.alpha()*0.5,0.,3.)}
+  let params=if art.2 {Vec4::new(icon.elapsed(),icon.alpha()*original_perks::EXPIRATION_OPACITY,0.,3.)}
              else {Vec4::new(1.,icon.alpha(),0.,2.)};
   if mats.get(&handle.0).is_some_and(|m|m.params!=params){
    if let Some(mat)=mats.get_mut(&handle.0){mat.params=params;}
@@ -332,7 +332,7 @@ pub fn perk_update(windows:Query<&Window,With<PrimaryWindow>>,rows:Query<&PerkRo
  }
  let Ok(window)=windows.single() else{return};
  let canvas=original_round_timer::canvas_scale(window.width(),window.height());
- let size=50.*original_round_timer::LOCALE_SCALE*canvas;
+ let size=original_perks::FONT_SCALE*original_round_timer::LOCALE_SCALE*canvas;
  let mut orders=[[0u64;6];2];
  for row in &notices {orders[row.0][row.1]=row.2.order;}
  let mut blocked=[false;2];
@@ -1022,11 +1022,22 @@ pub(crate) mod original_perks {
     pub const COUNT:usize=26;
     // Only aliases targeted by ApplyModEffect Type=Stack need a text entity.
     pub fn numbered(index:usize)->bool {matches!(index,11|14|15|17|18|23)}
-    // Legacy live fallback. Audit 44 shows the original is a list of Stack
-    // containers, NOT a five-column grid. Do not remove the fallback until
-    // the descriptor stack keys and spacing are bound to live mod events.
+    // Audit 45, internalSettings.xml/PerkIcons: RowCapacity=5,
+    // Spacing X=60 Y=60. Native model uses Stack containers (audit 44).
+    // Keep the grid fallback until descriptor keys and native row semantics
+    // have been verified.
     const CAPACITY:usize=5;
-    const PITCH:f32=60.+190.*0.5*0.5;
+    const SPACING_X:f32=60.;
+    const SPACING_Y:f32=60.;
+    const PITCH:f32=SPACING_X+190.*0.5*0.5;
+    const ROW_PITCH:f32=SPACING_Y+190.*0.5*0.5;
+    const FADE_IN:u8=60;
+    const FADE_OUT:u8=30;
+    const PULSE_IN:u8=15;
+    const PULSE_OUT:u8=30;
+    const PULSE_EXTRA:f32=1.75-1.;
+    pub const EXPIRATION_OPACITY:f32=0.5;
+    pub const FONT_SCALE:f32=50.;
     // 0x30154a0: move the container in local X before rendering its items.
     // 0x3532ff8: after deletion, compute next targets from actual rect width
     // times local scale times .5, plus the model's X spacing.
@@ -1034,6 +1045,14 @@ pub(crate) mod original_perks {
         if x==target {return x;}
         let next=x+if target<x {-10.}else{10.};
         if (target<x)!=(target>=next) {next}else{target}
+    }
+    #[cfg(test)]
+    #[test]
+    fn original_xml_perk_config_matches_live_constants(){
+        assert_eq!((CAPACITY,SPACING_X,SPACING_Y),(5,60.,60.));
+        assert_eq!((FADE_IN,FADE_OUT,PULSE_IN,PULSE_OUT),(60,30,15,30));
+        assert_eq!((PULSE_EXTRA,EXPIRATION_OPACITY,FONT_SCALE),(0.75,0.5,50.));
+        assert_eq!((PITCH,ROW_PITCH),(107.5,107.5));
     }
     #[cfg(test)]
     mod native_container {
@@ -1122,14 +1141,14 @@ pub(crate) mod original_perks {
         fn advance(&mut self,enqueue:u32) {
             self.pending=self.pending.saturating_add(enqueue);
             if self.pending==0 {return;}
-            let end=if self.rising {15}else{30};
+            let end=if self.rising {PULSE_IN}else{PULSE_OUT};
             if self.tick>end {
                 self.tick=0;
                 self.rising=!self.rising;
             }
             let t=self.tick as f32;
-            self.extra=if self.rising {0.75*(t/15.).powi(2)}else{0.75*(1.-t/30.)};
-            if !self.rising && self.tick==30 {self.pending-=1;}
+            self.extra=if self.rising {PULSE_EXTRA*(t/PULSE_IN as f32).powi(2)}else{PULSE_EXTRA*(1.-t/PULSE_OUT as f32)};
+            if !self.rising && self.tick==PULSE_OUT {self.pending-=1;}
             self.tick+=1;
         }
     }
@@ -1241,7 +1260,7 @@ pub(crate) mod original_perks {
     }
     impl Icon {
         pub fn visible(self)->bool {self.order!=0}
-        pub fn alpha(self)->f32 {self.alpha_steps as f32/60.}
+        pub fn alpha(self)->f32 {self.alpha_steps as f32/FADE_IN as f32}
         pub fn elapsed(self)->f32 {
             if self.total==0 {0.}else{(self.total-self.left) as f32/self.total as f32}
         }
@@ -1298,10 +1317,10 @@ pub(crate) mod original_perks {
                     let explicit=changed && (!added || (e.left>0 && e.count>0));
                     slot.pulse.advance(u32::from(added)+u32::from(explicit || refresh || periodic));
                     slot.count=e.count;slot.event_id=e.event_id;
-                    slot.alpha_steps=(slot.alpha_steps+1).min(60);
+                    slot.alpha_steps=(slot.alpha_steps+1).min(FADE_IN);
                 } else {
                     slot.pulse.advance(0);
-                    slot.alpha_steps=slot.alpha_steps.saturating_sub(2);
+                    slot.alpha_steps=slot.alpha_steps.saturating_sub(FADE_IN/FADE_OUT);
                     if slot.alpha_steps==0 {*slot=Icon::default();}
                 }
                 slot.left=n;slot.members=e.members;
@@ -1312,7 +1331,7 @@ pub(crate) mod original_perks {
                 let pos=order.iter().filter(|&&v|v!=0 && v<slot.order).count();
                 let target=(pos%CAPACITY) as f32*PITCH;
                 slot.target_x=target;
-                slot.y=(pos/CAPACITY) as f32*PITCH;
+                slot.y=(pos/CAPACITY) as f32*ROW_PITCH;
             }
         }
     }
@@ -2199,7 +2218,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"fade_ticks":[60,30],"simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
+ "active_perks":{"additional_panel":"port-only text badges, reserved outer gutter; original name font; suppressed during intersecting original notices","rect_ids":[94,77],"icons":26,"mythic_sets_added":7,"pulse_ticks":[15,30],"stack_label":12,"capacity":5,"capacity_source":"audit 45 PerkIcons.RowCapacity","spacing":[60,60],"stack_shift":[-6,6],"fade_ticks":[60,30],"simultaneous_order":"atlas fallback; audit 44 confirms Stack containers, live descriptor mapping pending","native_container":{"step_address":"0x30154a0","step":10,"layout_address":"0x3532ff8","render_address":"0x3533220","group_address":"0x353262c","group_layout_live":False,"live_step_phase":"previous target before item update; next target after deletion"},"runtime_verified":False},
  "notices":{"strike_order":["shock","Critical","First_Strike","Head_Hit"],"duration":60,"gap":40,"runtime_verified":False},
  "combo":{"rect_ids":[84,107],"sprite":"FightUI.Combo","size":[275,68],"min_hits":3,"time":90,"step":30,"runtime_verified":False},
  "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_settings_verified":True,"style_scoring_verified":False},
@@ -2354,5 +2373,26 @@ def perk_assets(root,apk):
  assert not missing and all(valid(n) for n in aliases),sorted(missing)
  return ('\nconst PERK_IMAGES:[&str;original_perks::COUNT]='+json.dumps([paths[n] for n in aliases[:-1]])+
          ';\nconst PERK_EXPIRATION:&str='+json.dumps(paths[aliases[-1]])+';\n')
+# Audit 45 recovered the complete PerkIcons block from the mod APK.
+def verify_perk_config(apk):
+ from audit_original_fight_entry import parse_xml
+ if apk.is_dir():apk=apk/"SF2_mod.apk"
+ if not apk.is_file():
+    print("RF_PERK_CONFIG source unavailable; using audit 45 constants")
+    return
+ with zipfile.ZipFile(apk) as z:
+    raw=z.read("assets/sfml_data/mod/gamedata/internalSettings.xml")
+ root,_=parse_xml(raw)
+ blocks=list(root.iter("PerkIcons"))
+ assert len(blocks)==1,len(blocks)
+ actual={e.tag:dict(e.attrib) for e in blocks[0]}
+ expected={"FadeFrames":{"In":"60","Out":"30"},"PulseAmp":{"Value":"1.75"},
+    "PulseAccel":{"In":"1","Out":"0"},"PulseFrames":{"In":"15","Out":"30"},
+    "RowCapacity":{"Value":"5"},"Spacing":{"X":"60","Y":"60"},
+    "ExpirationOpacity":{"Value":"0.5"},"StackShiftX":{"Value":"-6"},
+    "StackShiftY":{"Value":"6"},"FontScale":{"Value":"50"}}
+ assert actual==expected,actual
+ print("RF_PERK_CONFIG "+json.dumps({"sha256":hashlib.sha256(raw).hexdigest(),"settings":actual},sort_keys=True))
+verify_perk_config(Path(os.environ.get("RF_ORIGINAL_APK","")))
 perk_table=perk_assets(R,Path(os.environ.get("RF_ORIGINAL_APK","")))
 edit("src/ui.rs",lambda s:s+style_table+perk_table)
