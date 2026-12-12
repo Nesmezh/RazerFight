@@ -959,7 +959,8 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # Trace direct call sites of ViewerFight.RenderComboModel and
         # ComboModel.Render; do not infer render cadence from method names.
         # Audit 50 establishes PreFight as the upstream direct wrapper.
-        combo_render_targets={0x31e4934,0x315bf4c,0x333ba90}
+        # Audit 51: CPPLNBDPBGM.DBLPPCDLFKE wrapper and the FixedUpdate delegate.
+        combo_render_targets={0x34e92e8,0x34ec2e4,0x31e4934,0x315bf4c,0x333ba90}
         for address,signatures in methods.items():
             if any(c=="ScreenModel" and "RenderComboModel(" in sig for c,sig in signatures):
                 combo_render_targets.add(address)
@@ -989,7 +990,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         # to PreFight.RenderComboModel. Log candidates, not proven cadence.
         upstream=[]
         for address,signatures in methods.items():
-            if not any(c in {"PreFight","FightScene","ViewerFight","GameController"}
+            if address not in {0x34e92e8,0x34ec2e4,0x30bd5cc} and not any(c in {"PreFight","FightScene","ViewerFight","GameController"}
                        and re.search(r"\b(?:FixedUpdate|LateUpdate|Update|Render|RenderComboModel)\(",sig)
                        for c,sig in signatures):continue
             row=decode(address)
