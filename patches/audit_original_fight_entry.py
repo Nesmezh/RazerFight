@@ -152,7 +152,8 @@ def vs_scene_evidence(z,out,index_path=None):
     def tree(o):
         try:return o.read_typetree()
         except Exception:return o.read_typetree(check_read=False)
-    selected=set()
+    hud_members={"assets/bin/Data/b11ce08164ff9cc48bb528b55f14a4fa","assets/bin/Data/417ae4247a7074cffa8214cf1165bb6b"}
+    selected=set(hud_members)
     if index_path:
         import sqlite3
         with sqlite3.connect(index_path) as db:
@@ -163,7 +164,13 @@ def vs_scene_evidence(z,out,index_path=None):
                 WHERE (lower(o.name) LIKE '%prefight%' OR lower(o.name) LIKE '%fightscene%') AND o.type IN ('GameObject','MonoScript','MonoBehaviour','RectTransform','Transform')
                 UNION SELECT DISTINCT a.path,s.alias,s.type FROM aliases s JOIN archive a USING(entry_id)
                 WHERE lower(s.alias) LIKE '%prefight%' OR lower(s.alias) LIKE '%fightscene%'""").fetchall()
-            selected={row[0] for row in hits}
+            selected.update(row[0] for row in hits)
+            hud_hits=db.execute("""SELECT DISTINCT a.path,o.name,o.type FROM objects o JOIN archive a USING(entry_id)
+                WHERE (lower(o.name) LIKE '%viewerfight%' OR lower(o.name) LIKE '%healthbar%' OR lower(o.name) LIKE '%crazybar%' OR lower(o.name) LIKE '%fightui%')
+                UNION SELECT DISTINCT a.path,s.alias,s.type FROM aliases s JOIN archive a USING(entry_id)
+                WHERE lower(s.alias) LIKE '%viewerfight%' OR lower(s.alias) LIKE '%healthbar%' OR lower(s.alias) LIKE '%crazybar%' OR lower(s.alias) LIKE '%fightui%'""").fetchall()
+            save(out,"hud_resource_index_hits.json",{"hits":hud_hits,"paths":sorted({h[0] for h in hud_hits})})
+            emit("HUD_INDEX_RESULT",{"hits":len(hud_hits),"paths":len({h[0] for h in hud_hits})})
             emit("INDEX_PREFIGHT_TARGETS",{"paths":sorted(selected),"hits":hits})
             save(out,"index_prefight_targets.json",{"paths":sorted(selected),"hits":hits})
     for path in z.namelist():
@@ -198,7 +205,7 @@ def vs_scene_evidence(z,out,index_path=None):
     target=re.compile(r"(^\\[?vs\\]?$|vs.?screen|versus|vsstripe|vs.?fon|prefight|pvpvs|^stripe[._ ]|^vs[._ ]|screenfight|fightui|^round(?:[._ ]|$)|^fight!?$|^inscription|^fade.?screen|^darken)",re.I)
     for f in files:
         objects=f["objects"]; go_names={i:objname(o) for i,o in objects.items() if o.type.name=="GameObject"}
-        selected={i for i,n in go_names.items() if target.search(n)}
+        selected=set(go_names) if f["path"] in hud_members else {i for i,n in go_names.items() if target.search(n)}
         # Follow RectTransform/Transform descendants of the selected roots.
         transforms={}
         for i,o in objects.items():
@@ -262,6 +269,11 @@ def vs_scene_evidence(z,out,index_path=None):
                 emit("VS_CLIP",{"path":f["path"],"id":i,"name":name,"type":kind,"tree":q if len(str(q))<10000 else None})
             elif kind=="RectTransform" and target.search(name):
                 emit("VS_RECT",{"path":f["path"],"id":i,"name":name,"tree":q})
+    # Retain exact HUD prefab fields and links separately from VS evidence.
+    hud_rows=[row for row in rows if row["path"] in hud_members]
+    hud_classes=sorted({row["script"] for row in hud_rows if row["script"]})
+    save(out,"battle_hud_source.json",{"rows":hud_rows,"classes":hud_classes,"runtime_verified":False})
+    emit("HUD_PREFAB_RESULT",{"objects":len(hud_rows),"rects":sum(r["type"]=="RectTransform" for r in hud_rows),"classes":hud_classes,"paths":sorted({r["path"] for r in hud_rows})})
     # Resolve the seven exact VsScreen component references, including the
     # Image serialization payloads and their RectTransforms, not name matches.
     exact=[]
@@ -778,6 +790,25 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                 target=int(op.op_str[1:],16)
                 calls.append({"pc":hex(op.address),"target":hex(target),"metadata":methods.get(target,[])})
         return {"address":hex(a),"metadata":methods[a],"size":size,"next_method_distance":bound,"truncated":size<bound,"sha256":sha(raw),"calls":calls,"instructions":[f"{x.address:#x} {x.mnemonic} {x.op_str}" for x in ins]}
+    if vs_only:
+        hud_classes={"ViewerFight"}
+        hud_report=out/"battle_hud_source.json"
+        if hud_report.is_file():
+            hud_classes.update(json.loads(hud_report.read_text(encoding="utf-8"))["classes"])
+        # Avoid dumping generic Unity engine and text/image classes in full.
+        hud_classes={c for c in hud_classes if re.search(r"ViewerFight|Health|Life|Timer|Round|Crazy|Style|Combo|Buff|Perk|Indicator|Avatar|FightHUD|FightUI",c,re.I)}
+        hud_fields={}
+        for m in re.finditer(r"(?m)^[^\n]*\bclass\s+([\w.$<>]+)\b[^\n]*\n\{",dump):
+            if m.group(1) in hud_classes:
+                end=dump.find("\n}",m.end())
+                if end!=-1:hud_fields[m.group(1)]=dump[m.start():end+2].split("// Methods",1)[0]
+        hud_native=[]
+        for a in starts:
+            if not any(c in hud_classes for c,sig in methods[a]):continue
+            row=decode(a)
+            if row:hud_native.append(row)
+        save(out,"battle_hud_native.json",{"classes":sorted(hud_classes),"fields":hud_fields,"methods":hud_native,"runtime_verified":False})
+        emit("HUD_NATIVE_RESULT",{"classes":sorted(hud_classes),"methods":len(hud_native),"fields":sorted(hud_fields)})
     if vs_only:
         wide=[]
         for a in starts:
