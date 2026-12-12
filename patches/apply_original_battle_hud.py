@@ -217,6 +217,41 @@ impl UiMaterial for HealthMaterial {
  }
 }
 fn aspect(w:&Query<&Window,With<PrimaryWindow>>)->f32{w.single().ok().filter(|w|w.height()>0.).map(|w|w.width()/w.height()).unwrap_or(cl::SOURCE_ASPECT)}
+#[derive(Component)]pub(crate) struct StyleStrip(usize,usize);
+#[derive(Component)]pub(crate) struct StyleLabel(usize,usize);
+fn spawn_style(commands:&mut Commands,server:&AssetServer,materials:&mut Assets<HealthMaterial>,side:usize){
+ let rect=original_style_bar::bounds(side);
+ commands.spawn((FightUi,HudRect(rect),cl::node(rect),bevy::ui::FocusPolicy::Pass)).with_children(|p|{
+  for (index,file) in std::iter::once(original_style_bar::BACKGROUND).chain(STYLE_ART.iter().map(|row|row.0)).enumerate(){
+   let fill=if index==0 {1.}else{0.};
+   let mat=materials.add(HealthMaterial{
+    params:Vec4::new(fill,side as f32,original_style_bar::skew_ratio(),1.),
+    art:server.load(format!("original_ui/{file}.png")),
+   });
+   let mut item=p.spawn((Node{position_type:PositionType::Absolute,left:Val::Px(0.),top:Val::Px(0.),width:Val::Percent(100.),height:Val::Percent(100.),..default()},MaterialNode(mat),bevy::ui::FocusPolicy::Pass));
+   if index>0 {item.insert(StyleStrip(side,index-1));}
+  }
+ });
+ for (rank,&(_,text,w,h)) in STYLE_ART.iter().enumerate(){
+  if text.is_empty(){continue;}
+  let r=original_style_bar::label(side,w,h);
+  let mut node=cl::node(r);node.display=Display::None;
+  commands.spawn((FightUi,HudRect(r),StyleLabel(side,rank),node,ImageNode::new(server.load(format!("original_ui/{text}.png"))),bevy::ui::FocusPolicy::Pass));
+ }
+}
+pub fn style_update(f:Res<Fight>,strips:Query<(&StyleStrip,&MaterialNode<HealthMaterial>)>,mut labels:Query<(&StyleLabel,&mut Node)>,mut mats:ResMut<Assets<HealthMaterial>>){
+ for (strip,handle) in &strips {
+  let fill=f.actors[strip.0].damage_state.style_controller.fill(strip.1);
+  if mats.get(&handle.0).is_some_and(|m|m.params.x!=fill) {
+   if let Some(m)=mats.get_mut(&handle.0){m.params.x=fill;}
+  }
+ }
+ for (label,mut node) in &mut labels {
+  let rank=f.actors[label.0].damage_state.style_controller.rank();
+  let display=if rank==label.1 {Display::Flex}else{Display::None};
+  if node.display!=display{node.display=display;}
+ }
+}
 pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect,&mut Node)>){let a=aspect(&w);for (r,mut n) in &mut q{cl::apply(&mut n,cl::responsive(r.0,a,0.5,0.));}}
 #[derive(Component)]pub struct Health''')
  s=rep(s,'commands.spawn((FightUi,n,ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))))','commands.spawn((FightUi,HudRect(original_life_bar::reference_rect(i)),{let mut n=n;cl::apply(&mut n,original_life_bar::reference_rect(i));n},ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))}))')
@@ -230,7 +265,7 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
  # Keep existing bounded round pool and training visibility anchor until
  # native ResolutionImage dimensions and mode-17 mapping are resolved.
  s=line_remove(s,' for (i,id) in [(0,"health_left"),(1,"health_right")]{let [x,y,w,h]')
- s=rep(s,'commands.spawn((FightUi,StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));commands.spawn((FightUi,StyleNameHud(i),ImageNode{color:Color::NONE,..ImageNode::new(server.load("original_ui/FightUI.Hard.png"))},layout::node(&format!("style_name_{side}"))));commands.spawn((FightUi,ComboHud(i),Text::new(""),TextFont{font_size:22.,..default()},TextColor(Color::WHITE),layout::node(&format!("combo_{side}"))));','commands.spawn((FightUi,HudRect(original_style_bar::base_rect(i)),StyleHud(i),ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png"))},cl::node(original_style_bar::base_rect(i))));')
+ s=rep(s,'commands.spawn((FightUi,StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));commands.spawn((FightUi,StyleNameHud(i),ImageNode{color:Color::NONE,..ImageNode::new(server.load("original_ui/FightUI.Hard.png"))},layout::node(&format!("style_name_{side}"))));commands.spawn((FightUi,ComboHud(i),Text::new(""),TextFont{font_size:22.,..default()},TextColor(Color::WHITE),layout::node(&format!("combo_{side}"))));','spawn_style(&mut commands,&server,&mut health_materials,i);')
  s=rep(s,'label(&mut commands,"SHADOW","name_left",20.);','''let mut player_node=layout::node("name_left");player_node.justify_content=JustifyContent::Center;player_node.align_items=AlignItems::Center;
  commands.spawn((FightUi,HudRect(layout::rect("name_left")),player_node)).with_child((PlayerName,Text::new(""),TextFont{font_size:20.,..default()},crate::fonts::SourceFont::new("b11ce08164ff9cc48bb528b55f14a4fa:90",None),TextColor(Color::WHITE)));
  for (i,r) in source().portrait_rects.iter().copied().enumerate(){let mut n=cl::node(r);n.display=Display::None;commands.spawn((FightUi,HudRect(r),Portrait(i),n,ImageNode::default(),GlobalZIndex(2),bevy::ui::FocusPolicy::Pass));}''')
@@ -770,7 +805,7 @@ mod original_life_bar {
 // clamps displayed seconds at zero and prefixes one zero below ten.
 // The Rust fight remains the authority for round expiration; this
 // module never advances or changes its gameplay counter.
-mod original_style_bar {
+pub(crate) mod original_style_bar {
     pub const WIDTH:f32=358.;
     pub const HEIGHT:f32=43.;
     pub const SKEW_DEG:f32=25.;
@@ -842,13 +877,81 @@ mod original_style_bar {
         }
     }
     // 0x341d144: the first occurrence stores zero; repeats use -(old+1).
-    // The source helper at 0x3e1f1d0 and config factors are not yet bound.
     pub fn repetition_exponent(previous:Option<i32>)->i32 {
         previous.filter(|n|*n>=0).map_or(0,|n|!n)
+    }
+    pub fn skew_ratio()->f32 { HEIGHT*SKEW_DEG.to_radians().tan()/WIDTH }
+    pub fn bounds(side:usize)->[f32;4] {
+        let mut r=base_rect(side);
+        let extension=r[2]*skew_ratio();
+        if side==0 { r[0]-=extension; }
+        r[2]+=extension;
+        r
+    }
+    pub fn label(side:usize,width:f32,height:f32)->[f32;4] {
+        let w=if side==0 {width} else {width*(1.-2.*0.00555547_f32.powi(2))};
+        let x=if side==0 {-637.99994} else {638.0039-w};
+        [(1365.+x)/2730.,(768.-478.-height/2.)/1536.,w/2730.,height/1536.]
+    }
+
+    #[derive(Debug,Clone,Default)]
+    pub struct Controller {
+        panel:Option<Panel>,
+        repeats:std::collections::BTreeMap<(String,String),i32>,
+    }
+    impl Controller {
+        pub fn rank(&self)->usize { self.panel.as_ref().map_or(0,|p|p.current) }
+        pub fn fill(&self,index:usize)->f32 {
+            self.panel.as_ref().and_then(|p|p.strips.get(index)).map_or(0.,Strip::fill)
+        }
+        pub fn value(&self)->f32 { self.rank() as f32+self.fill(self.rank()) }
+        pub fn tick(&mut self,decay:f32) {
+            if let Some(p)=&mut self.panel {p.decay(decay,1);}
+        }
+        // 0x341d144: global gain * current rank * repeat power * attack.
+        pub fn hit(&mut self,count:usize,key:(&str,&str),base:f32,level:f32,penalty:f32,attack:f32) {
+            if count==0 || !attack.is_finite() || attack<0. {return;}
+            let n=self.repeats.entry((key.0.to_owned(),key.1.to_owned())).or_insert(-1);
+            let exponent=repetition_exponent(Some(*n));
+            *n=n.saturating_add(1);
+            let power=if penalty>0. {penalty.powf(exponent as f32)} else {1.};
+            let gain=base*level*power*attack;
+            if gain.is_finite() && gain>0. {
+                self.panel.get_or_insert_with(||Panel::new(count)).increase(gain);
+            }
+        }
     }
     #[cfg(test)]
     mod tests {
         use super::*;
+        #[test]
+        fn confirmed_hits_are_scoped_by_actor_move_and_attack() {
+            let mut a=Controller::default();
+            let b=Controller::default();
+            for (key,expected) in [(("a","x"),0.5),(("a","x"),0.75),(("b","x"),1.25),(("a","y"),1.75)] {
+                a.hit(3,key,0.5,0.5,2.,2.);
+                assert_eq!(a.value(),expected);
+            }
+            assert_eq!(b.value(),0.);
+            a.tick(60.);
+            assert_eq!(a.value(),1.);
+            assert_eq!([a.fill(0),a.fill(1),a.fill(2)],[1.,0.,0.]);
+            a.hit(3,("a","x"),0.5,1.,2.,1.);
+            assert_eq!(a.value(),1.125);
+            a.hit(3,("a","z"),5.,1.,2.,1.);
+            assert_eq!(a.rank(),2);
+            assert_eq!(a.fill(2),1.);
+        }
+        #[test]
+        fn style_bounds_keep_inner_edge_and_label_pivot() {
+            for i in 0..2 {
+                let b=base_rect(i);let r=bounds(i);
+                assert!(((r[2]/b[2]-1.)-skew_ratio()).abs()<1e-6);
+                assert!(((r[0]-b[0])+(r[2]-b[2])*(1-i) as f32).abs()<1e-6);
+                let l=label(i,128.,48.);
+                assert!((((l[0]+l[2]*i as f32)*2730.-1365.).abs()-638.).abs()<0.01);
+            }
+        }
         #[test]
         fn source_strip_interpolation_and_instant_set() {
             let mut s=Strip::new(0.);s.set(1.,4);
@@ -1042,7 +1145,7 @@ edit("src/control_layout.rs",lambda s:rep(s,"pub fn center(r:[f32;4])->Vec2",'''
 }
 pub fn center(r:[f32;4])->Vec2'''))
 def register_hud(s):
- s=rep(s,"ui::control_positions,ui::joystick_art","ui::control_positions,ui::joystick_art,ui::responsive_hud,ui::timer_metrics,ui::original_identity")
+ s=rep(s,"ui::control_positions,ui::joystick_art","ui::control_positions,ui::joystick_art,ui::responsive_hud,ui::timer_metrics,ui::original_identity,ui::style_update")
  # Keep the original scheduler anchor for apply_autumn_dojo_leaf_camera.py
  # and other downstream overlays. Bevy's explicit dependency orders health
  # sampling after core::tick even when those overlays extend the chain.
@@ -1051,11 +1154,11 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
- "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"base_rect_only","style_scoring_verified":False},
+ "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"confirmed_hit_layers","label_ids":[76,104],"style_scoring_verified":False},
  "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":True,"hd_sprite_size":[66,48],"sd_sprite_size":[33,24],"slot_limit_port":5,"layout_spacing":0,"device_verified":False,"pvp_mode_mapping_verified":False},
  "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"font_size":200,"label_rgba":[255,217,160,255],"shadow_rgba":[0,0,0,0.5],"shadow_offset_unity":[2,-3],"special_mode_text_verified":False,"android_verified":False},
  "mod_vs_portraits":mod_vs_portraits,
- "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","no in-fight status/combo/style-name/mythic-name overlays","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
+ "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","no in-fight status/combo/mythic-name overlays","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
  "limitations":["Native joystick gesture timing not recovered: diagonal down movement and close directional punch are port bindings","Avatar matching requires an exact source Avatar key","Raid charge action and native progress animations are not recovered in this overlay","No Android screenshot comparison yet"]
 },ensure_ascii=False,indent=2),encoding="utf-8")
 # Report actual packaged sprites without claiming missing assets exist.
@@ -1093,3 +1196,47 @@ runtime={
 runtime["ui"]=[r for r in runtime["ui"] if r["line"] < (R/"src/ui.rs").read_text(encoding="utf-8").split("mod original_life_bar {",1)[0].count("\n")+1]
 print("RF_HEALTH_RUNTIME_ANCHORS "+json.dumps(runtime,ensure_ascii=False))
 print("Applied original battle HUD geometry, source portraits, and consolidated controls")
+
+def style_damage(s):
+ s=rep(s,'pub style:f32,','pub style:f32,pub(crate) style_controller:crate::ui::original_style_bar::Controller,')
+ s=rep(s,'s.style=(s.style-r.style_decay/60.).max(0.);','s.style_controller.tick(r.style_decay);s.style=s.style_controller.value();')
+ s=rep(s,'(a.damage_state.style.floor() as usize).min(rules().styles.len()-1)','a.damage_state.style_controller.rank()')
+ s=rep(s,'a.damage_state.style=(a.damage_state.style+r.style_gain).min((r.styles.len()-1) as f32);','')
+ s=rep(s,'b.damage_state.style=(b.damage_state.style-r.style_penalty).max(0.);','')
+ s=rep(s,'let before=a.damage_state.style;on_damage(a,b,result,source,blocked,head,critical,seed);if result>0.&&!blocked{if let Some(r)=rule{a.damage_state.style=(before+rules().style_gain*r.style_factor.max(0.)).min((rules().styles.len()-1) as f32);}}result',
+ '''if result>0. && !blocked {
+     let cfg=rules();
+     let clip=a.clip();
+     let (id,attack)=rule.map_or(("",1.),|r|(r.attack_id.as_str(),r.style_factor));
+     let state=&mut a.damage_state;
+     let level=STYLE_LEVEL_FACTORS[state.style_controller.rank()];
+     state.style_controller.hit(cfg.styles.len(),(clip,id),cfg.style_gain,level,cfg.style_penalty,attack);
+     state.style=state.style_controller.value();
+ }
+ on_damage(a,b,result,source,blocked,head,critical,seed);result''')
+ return s+'\nconst STYLE_LEVEL_FACTORS:&[f32]=&'+json.dumps(style_factors)+';\n'
+# Use the supplied level order and the actual sprite dimensions for each caption.
+def style_assets(rows):
+ import struct,math
+ assert rows,"missing style rows"
+ factors=[];art=[]
+ for row in rows:
+    bar=row["BarImage"];label=row.get("TextImage") or ""
+    width=height=0
+    for alias in (bar,label):
+        if not alias:continue
+        assert re.fullmatch(r"[\w.\-]+",alias),alias
+        path=R/"assets/original_ui"/(alias+".png")
+        with path.open("rb") as f:header=f.read(24)
+        assert header[:8]==b"\x89PNG\r\n\x1a\n",path
+        if alias==label:width,height=struct.unpack(">II",header[16:24])
+    art.append('('+json.dumps(bar)+','+json.dumps(label)+f',{width}.,{height}.)')
+    candidates=[float(v) for k,v in row.items() if "factor" in k.lower() and v!=""]
+    assert len(candidates)<=1,(row,"ambiguous style factor")
+    factor=candidates[0] if candidates else 1.0
+    assert math.isfinite(factor) and factor>=0
+    factors.append(factor)
+ return factors,"\nconst STYLE_ART:&[(&str,&str,f32,f32)]=&["+','.join(art)+"];\n"
+style_factors,style_table=style_assets(style_rows)
+edit("src/damage.rs",style_damage)
+edit("src/ui.rs",lambda s:s+style_table)
