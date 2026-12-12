@@ -952,6 +952,42 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
              "color_binding_verified":False,"runtime_verified":False})
         emit("COMBO_NATIVE_COVERAGE",{"classes":sorted(combo_fields),"methods":len(combo_methods),
              "truncated":[row["address"] for row in combo_methods if row["truncated"]]})
+        # MoveTo 0x333b6ec loads the squared-distance tolerance from ELF.
+        raw=region(0xc66bd4,4,code=False)
+        tolerance={"address":"0xc66bd4","raw_hex":raw.hex() if raw else None,
+                   "value":struct.unpack("<f",raw)[0] if raw else None}
+        # Trace direct call sites of ViewerFight.RenderComboModel and
+        # ComboModel.Render; do not infer render cadence from method names.
+        combo_render_targets={0x315bf4c,0x333ba90}
+        for address,signatures in methods.items():
+            if any(c=="ScreenModel" and "RenderComboModel(" in sig for c,sig in signatures):
+                combo_render_targets.add(address)
+        render_callers=collections.defaultdict(list)
+        for off,va,size in seg:
+            for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
+                if word>>26 not in (0b000101,0b100101):continue
+                pc=va+i*4
+                imm=word&0x3ffffff
+                if imm&0x2000000:imm-=0x4000000
+                target=pc+imm*4
+                if target not in combo_render_targets:continue
+                idx=bisect.bisect_right(starts,pc)-1
+                if idx>=0:render_callers[starts[idx]].append({"pc":hex(pc),"target":hex(target)})
+        render_rows=[]
+        for address,refs in sorted(render_callers.items()):
+            row=decode(address)
+            if not row:continue
+            render_rows.append({"method":row,"refs":refs})
+            emit("COMBO_RENDER_CALLER",{"address":row["address"],"metadata":row["metadata"],
+                 "refs":refs,"truncated":row["truncated"]})
+            for offset in range(0,len(row["instructions"]),48):
+                emit("COMBO_RENDER_CODE",{"address":row["address"],"offset":offset,
+                     "instructions":row["instructions"][offset:offset+48]})
+        save(out,"combo_render_cadence.json",{"tolerance":tolerance,"callers":render_rows,
+             "runtime_cadence_verified":False})
+        emit("COMBO_MOVE_TOLERANCE",tolerance)
+        emit("COMBO_RENDER_COVERAGE",{"targets":sorted(map(hex,combo_render_targets)),
+             "callers":len(render_rows),"truncated":[row["method"]["address"] for row in render_rows if row["method"]["truncated"]]})
         classes={"ActivePerkItem","ActivePerkItemContainer","ActivePerkModel","DCCDOKEMMHL","LCMMHPGEJPF.DCCDOKEMMHL"}
         perk_fields={}
         for m in re.finditer(r"(?m)^[^\n]*\b(?:class|struct)\s+([\w.$<>]+)\b[^\n]*\n\{",dump):
