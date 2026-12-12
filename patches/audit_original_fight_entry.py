@@ -915,11 +915,26 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                          for name,addr in (("speed",0xc67920),("origin",0xc67690))}
         combo_getters=[decode(a) for a in (0x33cb624,0x33c2194,0x33c030c) if a in methods]
         save(out,"combo_timing.json",{"constants":combo_constants,"getters":combo_getters})
-        classes={"ActivePerkItem","ActivePerkItemContainer","DCCDOKEMMHL","LCMMHPGEJPF.DCCDOKEMMHL"}
+        classes={"ActivePerkItem","ActivePerkItemContainer","ActivePerkModel","DCCDOKEMMHL","LCMMHPGEJPF.DCCDOKEMMHL"}
         perk_fields={}
         for m in re.finditer(r"(?m)^[^\n]*\b(?:class|struct)\s+([\w.$<>]+)\b[^\n]*\n\{",dump):
             if m[1] in classes:perk_fields[m[1]]=dump[m.start():dump.find("\n}",m.end())].split("// Methods",1)[0]
-        save(out,"perk_methods.json",{"fields":perk_fields,"methods":[decode(a) for a in starts if any(c in classes for c,_ in methods[a])]})
+        perk_methods=[row for a in starts if any(c in classes for c,_ in methods[a])
+                      if (row:=decode(a)) is not None]
+        save(out,"perk_methods.json",{"fields":perk_fields,"methods":perk_methods})
+        # The full evidence archive is retained, but expose the container and
+        # model methods in the audit log as well for direct source comparison.
+        # Keep instruction order and raw addresses, including unknown callees.
+        container_classes={"ActivePerkItemContainer","ActivePerkModel"}
+        container_methods=[row for row in perk_methods if any(c in container_classes for c,_ in row["metadata"])]
+        for cls in sorted(container_classes):
+            if cls in perk_fields:emit("PERK_CONTAINER_FIELDS",{"class":cls,"fields":perk_fields[cls]})
+        for row in container_methods:
+            emit("PERK_CONTAINER_METHOD",{k:row[k] for k in ("address","metadata","size","truncated","sha256","calls")})
+            for offset in range(0,len(row["instructions"]),48):
+                emit("PERK_CONTAINER_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
+        emit("PERK_CONTAINER_COVERAGE",{"classes":sorted(container_classes),
+             "method_count":len(container_methods),"truncated":[row["address"] for row in container_methods if row["truncated"]]})
         # Rank factor getter, style row parser and dynamically created combo item.
         targets={"POLPNOCDGOH","JJKPCAPGLBN","ComboItem","NHKIKEOOILC"}
         detail=[decode(a) for a in starts if any(c in targets for c,_ in methods[a])]
@@ -1389,6 +1404,13 @@ def main():
                         and any(re.search("icon|image|sprite",k,re.I) for k in e.attrib)):
                         perks.append([PurePosixPath(path).name,tag(e),e.attrib])
             save(a.out,"perk_stack_events.json",stack_events)
+            # Do not sort XML actions by atlas index: document order is evidence
+            # for individual triggers, not a proof of cross-trigger dispatch order.
+            for name,events,actions in stack_events:
+                relevant=[(i,kind,attrs) for i,(kind,attrs) in enumerate(actions)
+                          if re.search(r"Icon|Stack|Pulse|EffectPerk",kind+" "+str(attrs),re.I)]
+                if relevant:
+                    emit("PERK_XML_ACTION_ORDER",{"perk":name,"events":events,"actions":relevant})
             save(a.out,"perk_config.json",perk_config)
             save(a.out,"perk_icons.json",perks)
             settings=[]
