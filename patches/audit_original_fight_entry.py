@@ -893,6 +893,23 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             if row:hud_native.append(row)
         save(out,"battle_hud_native.json",{"classes":sorted(hud_classes),"fields":hud_fields,"methods":hud_native,"runtime_verified":False})
         emit("HUD_NATIVE_RESULT",{"classes":sorted(hud_classes),"methods":len(hud_native),"fields":sorted(hud_fields)})
+        # StyleBarStrip is instantiated dynamically and absent from prefab
+        # MonoBehaviour discovery. Include exact methods, serialized fields,
+        # and call sites from the original viewer and style-panel controllers.
+        style_classes={"StyleBar","StylePanel","StyleBarStrip"}
+        style_methods=[row for row in hud_native if any(c in style_classes for c,sig in row["metadata"])]
+        for address in starts:
+            if any(c=="StyleBarStrip" for c,sig in methods[address]):
+                row=decode(address)
+                if row:style_methods.append(row)
+        style_fields={k:v for k,v in hud_fields.items() if k in style_classes}
+        for match in re.finditer(r"(?m)^[^\n]*\bclass\s+StyleBarStrip\b[^\n]*\n\{",dump):
+            end=dump.find("\n}",match.end())
+            if end!=-1:style_fields["StyleBarStrip"]=dump[match.start():end+2].split("// Methods",1)[0]
+        style_calls=[{"caller":row["address"],"metadata":row["metadata"],"calls":[call for call in row["calls"] if any(c in style_classes for c,sig in call["metadata"])]} for row in hud_native]
+        style_calls=[row for row in style_calls if row["calls"]]
+        save(out,"style_bar_native.json",{"fields":style_fields,"methods":style_methods,"callers":style_calls,"runtime_verified":False})
+        emit("STYLE_BAR_NATIVE",{"methods":len(style_methods),"fields":sorted(style_fields),"callers":len(style_calls),"truncated":[row["address"] for row in style_methods if row["truncated"]]})
         health_methods=[row for row in hud_native if any(c=="PlayerLifeBar" for c,sig in row["metadata"])]
         # Literal loads in PlayerLifeBar::MAAMINLIICH recovered in audit 26.
         # Decode bytes from the original ELF, not from guessed timing values.
