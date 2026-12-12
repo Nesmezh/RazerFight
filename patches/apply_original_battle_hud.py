@@ -204,6 +204,7 @@ pub fn timer_metrics(w:Query<&Window,With<PrimaryWindow>>,mut text:Query<&mut Te
  }
 }
 #[derive(Component)]pub(crate) struct HealthRoot(usize,original_life_bar::LiveClock);
+#[derive(Resource,Default)]pub(crate) struct HealthModeState(pub(crate) original_life_bar::BattleLifeClock);
 #[derive(Component)]pub(crate) struct HealthArt(usize,u8);
 #[derive(bevy::render::render_resource::AsBindGroup,Asset,bevy::reflect::TypePath,Debug,Clone)]
 pub(crate) struct HealthMaterial {
@@ -504,7 +505,7 @@ pub fn control_art(''')
  s=rep(s,'mut health:Query<(&Health,&mut ImageNode),Without<Portrait>>','health:Query<(&HealthArt,&MaterialNode<HealthMaterial>)>,mut health_materials:ResMut<Assets<HealthMaterial>>')
  s=rep(s,'for (h,mut img) in &mut health{','for (h,img) in &health{')
  s=rep(s,'let file=if blue{"original_ui/FightUI.HealthBarBlue_Full.png"}else{"original_ui/FightUI.HealthBar_Full.png"};img.image=server.load(file);','let file=match (blue,h.1){(_,0)=>"original_ui/FightUI.HealthBar_Empty.png",(true,1)=>"original_ui/FightUI.HealthBarBlue_Hit.png",(true,_)=>"original_ui/FightUI.HealthBarBlue_Full.png",(false,1)=>"original_ui/FightUI.HealthBar_Hit.png",(false,_)=>"original_ui/FightUI.HealthBar_Full.png"};if let Some(mat)=health_materials.get_mut(&img.0){let art=server.load(file);if mat.art!=art{mat.art=art;}}')
- s=rep(s,'pub fn update(f:Res<Fight>,mut bars:Query<(&Health,&mut Node)>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){for (h,mut node) in &mut bars{node.width=Val::Percent(f.actors[h.0].hp.clamp(0.,100.));}', '''pub fn health_fixed(s:Res<crate::campaign::Session>,f:Res<Fight>,mut roots:Query<&mut HealthRoot>,
+ s=rep(s,'pub fn update(f:Res<Fight>,mut bars:Query<(&Health,&mut Node)>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){for (h,mut node) in &mut bars{node.width=Val::Percent(f.actors[h.0].hp.clamp(0.,100.));}', '''pub fn health_fixed(s:Res<crate::campaign::Session>,f:Res<Fight>,mut mode:ResMut<HealthModeState>,mut roots:Query<&mut HealthRoot>,
  mut notices:Query<(&mut ComboRow,&ComputedNode)>,mut perks:Query<&mut PerkRow>,
  combo_labels:Query<(&ComboHud,&Text)>){
  for mut row in &mut perks {
@@ -582,9 +583,10 @@ pub fn control_art(''')
  }
  for (mut row,_) in &mut notices {let side=row.0;let kind=row.1;row.2=motions[side][kind];}
  let active=s.active()&&f.ready&&f.vs_left==0;
+ let divisor=mode.0.begin_tick(active,f.physics_ticks,f.remaining);
  for mut root in &mut roots{
   let side=root.0;
-  root.1.sample_round(active,f.physics_ticks,f.remaining,f.actors[side].hp,f.ended);
+  root.1.sample_round_with_divisor(active,f.physics_ticks,f.remaining,f.actors[side].hp,f.ended,divisor);
  }
 }
 pub fn update(f:Res<Fight>,roots:Query<&HealthRoot>,images:Query<(&HealthArt,&MaterialNode<HealthMaterial>)>,mut health_materials:ResMut<Assets<HealthMaterial>>,mut labels:Query<&mut Text,With<Status>>,mut timer:Query<&mut Text,(With<Timer>,Without<Status>)>){
@@ -931,19 +933,43 @@ mod original_life_bar {
         }
     }
 
+    // The original controller sets one shared static divisor (0x33c4a68);
+    // neither PlayerLifeBar owns its own alternate-mode flags. Keep the
+    // mode and round epoch at fight scope, even if a UI entity is replaced.
+    #[derive(Clone,Copy,Debug,Default,PartialEq)]
+    pub struct BattleLifeClock {
+        pub mode:LifeMode,
+        last:Option<(u64,u32)>,
+    }
+    impl BattleLifeClock {
+        pub fn begin_tick(&mut self,active:bool,tick:u64,remaining:u32)->u32{
+            if !active {
+                *self=Self::default();
+                return self.mode.divisor();
+            }
+            if self.last.is_some_and(|(old,old_remaining)|tick<old||remaining>old_remaining){
+                self.mode=LifeMode::default();
+            }
+            self.last=Some((tick,remaining));
+            self.mode.divisor()
+        }
+    }
+
     // The port stores Actor.hp in 0..100. Use its observed fixed-tick clock
     // and source normal divisor, not render FPS. Original alternate-mode
     // trigger and native cadence remain unverified on Android.
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub struct LiveClock {
         pub bar: LifeBar,
-        pub mode: LifeMode,
         pub locked: bool,
         last: Option<(u64,u32)>,
     }
     impl LiveClock {
-        pub fn new()->Self {Self{bar:LifeBar::new(100.),mode:LifeMode::default(),locked:false,last:None}}
+        pub fn new()->Self {Self{bar:LifeBar::new(100.),locked:false,last:None}}
         pub fn sample(&mut self,active:bool,tick:u64,remaining:u32,hp:f32) {
+            self.sample_with_divisor(active,tick,remaining,hp,INITIAL_RENDER_DIVISOR);
+        }
+        pub fn sample_with_divisor(&mut self,active:bool,tick:u64,remaining:u32,hp:f32,divisor:u32) {
             let hp=hp.clamp(0.,100.);
             if !active {
                 *self=Self::new();
@@ -962,9 +988,9 @@ mod original_life_bar {
                     for _ in old+1..tick {
                         if self.bar.delay<=0. && self.bar.value.displayed==self.bar.value.target
                             && self.bar.hit.displayed==self.bar.hit.target {break;}
-                        self.bar.render_step(hp,true,self.mode.divisor());
+                        self.bar.render_step(hp,true,divisor);
                     }
-                    self.bar.render_step(hp,self.locked,self.mode.divisor());
+                    self.bar.render_step(hp,self.locked,divisor);
                 }
                 _=>{}
             }
@@ -976,8 +1002,11 @@ mod original_life_bar {
         // On a repeated tick, accept the final value without advancing
         // the render interpolation a second time.
         pub fn sample_round(&mut self,active:bool,tick:u64,remaining:u32,hp:f32,ended:bool){
+            self.sample_round_with_divisor(active,tick,remaining,hp,ended,INITIAL_RENDER_DIVISOR);
+        }
+        pub fn sample_round_with_divisor(&mut self,active:bool,tick:u64,remaining:u32,hp:f32,ended:bool,divisor:u32){
             let same_tick=self.last.is_some_and(|(old,old_remaining)|old==tick && remaining<=old_remaining);
-            self.sample(active,tick,remaining,hp);
+            self.sample_with_divisor(active,tick,remaining,hp,divisor);
             if active && ended && !self.locked {
                 if same_tick {self.bar.accept_life(hp.clamp(0.,100.));}
                 self.set_life_lock(true);
@@ -1161,35 +1190,66 @@ mod original_life_bar {
         #[test]
         fn mode_switch_hold_and_lock_keep_the_two_channels_independent(){
             let mut clock=LiveClock::new();
-            clock.sample(true,0,3600,100.);
-            clock.mode.pending=true;
-            clock.mode.apply_pending();
-            assert!(!clock.mode.pending);
-            assert_eq!(clock.mode.divisor(),10);
-            clock.sample(true,1,3599,70.);
-            let after=clock.bar.delay;
-            assert_eq!(after,60.-0.1);
+            let mut battle=BattleLifeClock::default();
+            clock.sample_with_divisor(true,0,3600,100.,battle.begin_tick(true,0,3600));
+            battle.mode.pending=true;
+            battle.mode.apply_pending();
+            assert!(!battle.mode.pending);
+            assert_eq!(battle.mode.divisor(),10);
+            clock.sample_with_divisor(true,1,3599,70.,battle.begin_tick(true,1,3599));
+            assert_eq!(clock.bar.delay,60.-0.1);
             clock.locked=true;
-            clock.mode.hold=true;
-            clock.mode.request(false,false);
-            assert_eq!(clock.mode.divisor(),10);
-            clock.sample(true,10,3590,25.);
+            battle.mode.hold=true;
+            battle.mode.request(false,false);
+            assert_eq!(battle.mode.divisor(),10);
+            clock.sample_with_divisor(true,10,3590,25.,battle.begin_tick(true,10,3590));
             assert_eq!(clock.bar.value.displayed,70.);
             assert_eq!(clock.bar.hit.displayed,100.);
             assert!((clock.bar.delay-59.).abs()<0.001);
-            clock.mode.request(false,true);
-            assert_eq!(clock.mode.divisor(),1);
-            clock.sample(true,11,3589,25.);
+            battle.mode.request(false,true);
+            assert_eq!(battle.mode.divisor(),1);
+            clock.sample_with_divisor(true,11,3589,25.,battle.begin_tick(true,11,3589));
             assert!((clock.bar.delay-58.).abs()<0.001);
             clock.locked=false;
-            clock.sample(true,12,3588,25.);
+            clock.sample_with_divisor(true,12,3588,25.,battle.begin_tick(true,12,3588));
             assert_eq!(clock.bar.value.target,25.);
             assert_eq!(clock.bar.delay,59.);
-            clock.mode.request(true,false);
+            battle.mode.request(true,false);
             clock.locked=true;
-            clock.sample(true,0,3600,100.);
-            assert_eq!(clock.mode,LifeMode::default());
+            clock.sample_with_divisor(true,0,3600,100.,battle.begin_tick(true,0,3600));
+            assert_eq!(battle.mode,LifeMode::default());
             assert!(!clock.locked);
+        }
+        #[test]
+        fn shared_battle_divisor_synchronizes_both_bars_and_resets_once(){
+            let mut battle=BattleLifeClock::default();
+            let mut bars=[LiveClock::new(),LiveClock::new()];
+            let divisor=battle.begin_tick(true,0,3600);
+            for bar in &mut bars{bar.sample_round_with_divisor(true,0,3600,100.,false,divisor);}
+            battle.mode.request(true,false);
+            let divisor=battle.begin_tick(true,1,3599);
+            assert_eq!(divisor,10);
+            bars[0].sample_round_with_divisor(true,1,3599,70.,false,divisor);
+            bars[1].sample_round_with_divisor(true,1,3599,80.,false,divisor);
+            assert_eq!(bars[0].bar.delay,bars[1].bar.delay);
+            assert_eq!(bars[0].bar.delay,59.9);
+            bars[0].locked=true;
+            let divisor=battle.begin_tick(true,2,3598);
+            bars[0].sample_round_with_divisor(true,2,3598,50.,false,divisor);
+            bars[1].sample_round_with_divisor(true,2,3598,50.,false,divisor);
+            assert_eq!(bars[0].bar.value.target,70.);
+            assert_eq!(bars[1].bar.value.target,50.);
+            let divisor=battle.begin_tick(true,3,3600);
+            assert_eq!(divisor,1);
+            for bar in &mut bars{
+                bar.sample_round_with_divisor(true,3,3600,100.,false,divisor);
+                assert!(!bar.locked);
+                assert_eq!(bar.fractions(),[1.,1.]);
+            }
+            assert_eq!(battle.mode,LifeMode::default());
+            battle.mode.set_hold(true);
+            assert_eq!(battle.begin_tick(false,3,3600),1);
+            assert_eq!(battle.mode,LifeMode::default());
         }
         #[test]
         fn native_timeout_forces_normal_even_when_hold_is_set(){
@@ -3566,7 +3626,7 @@ def register_hud(s):
  # Keep the original scheduler anchor for apply_autumn_dojo_leaf_camera.py
  # and other downstream overlays. Bevy's explicit dependency orders health
  # sampling after core::tick even when those overlays extend the chain.
- return rep(s,".add_systems(FixedUpdate, core::tick)",".add_plugins(UiMaterialPlugin::<ui::HealthMaterial>::default())\n        .add_systems(FixedUpdate, core::tick)\n        .add_systems(FixedUpdate, ui::health_fixed.after(core::tick))")
+ return rep(s,".add_systems(FixedUpdate, core::tick)",".add_plugins(UiMaterialPlugin::<ui::HealthMaterial>::default())\n        .init_resource::<ui::HealthModeState>()\n        .add_systems(FixedUpdate, core::tick)\n        .add_systems(FixedUpdate, ui::health_fixed.after(core::tick))")
 edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
