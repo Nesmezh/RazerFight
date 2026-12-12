@@ -1021,6 +1021,43 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
              "stack_mapping_verified":False})
         emit("PERK_STACK_LAYOUT_COVERAGE",{"item_methods":len(item_methods),"caller_candidates":len(writers),
              "store_candidates":sum(bool(row["offset_40_store_candidates"]) for row in writers)})
+        # Audit 47: the direct callers of the constructors do not set Stack.
+        # Follow the descriptor type through signatures, including callbacks
+        # and interface implementations which do not directly call .ctor().
+        # Also inspect the original modifier class held at descriptor +0x28.
+        descriptor_type="DCCDOKEMMHL"
+        modifier_type="LHNAALOCIOA"
+        source_fields={}
+        for match in re.finditer(r"(?m)^[^\n]*\b(?:class|struct|interface)\s+([\w.$<>]+)\b[^\n]*\n\{",dump):
+            if match[1] not in {modifier_type,"LCMMHPGEJPF","NONJPPFLMJJ"}:continue
+            end=dump.find("\n}",match.end())
+            if end!=-1:
+                source_fields[match[1]]=dump[match.start():end].split("// Methods",1)[0]
+                emit("PERK_MODIFIER_FIELDS",{"class":match[1],"fields":source_fields[match[1]]})
+        routes=[]
+        for address in starts:
+            signatures=methods[address]
+            if not any(descriptor_type in sig or c==modifier_type for c,sig in signatures):continue
+            row=decode(address)
+            if not row:continue
+            candidates=[ins for ins in row["instructions"]
+                        if re.search(r"\b(?:str|stur|stp)\s.*\[x[0-9]+, #0x40\]!?",ins)
+                        or re.search(r"\badd\s+x[0-9]+, x[0-9]+, #0x40\b",ins)]
+            entry={"method":row,"offset_40_candidates":candidates}
+            routes.append(entry)
+            emit("PERK_MODIFIER_ROUTE",{"address":row["address"],"metadata":row["metadata"],
+                  "candidates":candidates,"truncated":row["truncated"]})
+            # These are candidates, not proven descriptor stores. Retain the
+            # surrounding instructions so the object register can be traced.
+            if candidates:
+                for offset in range(0,len(row["instructions"]),48):
+                    emit("PERK_MODIFIER_CODE",{"address":row["address"],"offset":offset,
+                         "instructions":row["instructions"][offset:offset+48]})
+        save(out,"perk_modifier_routes.json",{"fields":source_fields,"routes":routes,
+             "stack_mapping_verified":False})
+        emit("PERK_MODIFIER_COVERAGE",{"classes":sorted(source_fields),"routes":len(routes),
+             "candidate_methods":sum(bool(r["offset_40_candidates"]) for r in routes),
+             "truncated":[r["method"]["address"] for r in routes if r["method"]["truncated"]]})
         # Rank factor getter, style row parser and dynamically created combo item.
         targets={"POLPNOCDGOH","JJKPCAPGLBN","ComboItem","NHKIKEOOILC"}
         detail=[decode(a) for a in starts if any(c in targets for c,_ in methods[a])]
