@@ -48,6 +48,8 @@ hud=groups["b11ce08164ff9cc48bb528b55f14a4fa"]
 assert control[49]["size_delta"]==[620,620] and control[46]["size_delta"]==[300,300]
 assert all(control[i]["size_delta"][0]==control[i]["size_delta"][1] for i in [44,48,55,57,60])
 assert hud[85]["name"]=="Avatar_right" and hud[100]["name"]=="Avatar_left"
+assert hud[75]["name"]=="RoundTimer" and hud[75]["size_delta"]==[200,300]
+assert hud[75]["anchored_position"]==[0,-110]
 W,H=2730.,1536.
 def bounds(group,i):
  x=group[i];p=x["parent"]
@@ -67,7 +69,7 @@ sprites=report["sprites"]
 mod_vs_portraits=import_mod_vs_portraits(R,Path(os.environ.get("RF_ORIGINAL_APK","")),sprites)
 avatars={k[len("mod.Users."):]:v["file"] for k,v in sprites.items() if k.startswith("mod.Users.") and (R/"assets"/v["file"]).is_file()}
 assert avatars and player.get("Avatar") in avatars
-assets={"avatars":avatars,"player_name":player.get("FirstName"),"player_avatar":player.get("Avatar"),"portrait_rects":[rect(hud,100),rect(hud,85)]}
+assets={"avatars":avatars,"player_name":player.get("FirstName"),"player_avatar":player.get("Avatar"),"portrait_rects":[rect(hud,100),rect(hud,85)],"timer_rect":rect(hud,75)}
 (R/"assets/data/original_battle_hud.json").write_text(json.dumps(assets,ensure_ascii=False,indent=2),encoding="utf-8")
 def geometry(s):
  s=rep(s,"pub const ALL: [Self; 8] = [Self::Joystick, Self::Punch, Self::Kick, Self::Ranged, Self::Magic, Self::Pause, Self::Roll, Self::Grab];","pub const ALL: [Self; 6] = [Self::Joystick, Self::Punch, Self::Kick, Self::Ranged, Self::Magic, Self::Pause];\n    const LEGACY: [Self; 8] = [Self::Joystick, Self::Punch, Self::Kick, Self::Ranged, Self::Magic, Self::Pause, Self::Roll, Self::Grab];")
@@ -178,7 +180,7 @@ def input_patch(s):
 edit("src/input.rs",input_patch)
 def battle(s):
  s=rep(s,"use bevy::prelude::*;","use bevy::{prelude::*,window::PrimaryWindow};\nuse serde::Deserialize;\nuse std::{collections::BTreeMap,sync::OnceLock};")
- s=rep(s,"#[derive(Component)]pub struct Health",'''#[derive(Deserialize)]struct BattleSource{avatars:BTreeMap<String,String>,player_name:String,player_avatar:String,portrait_rects:[[f32;4];2]}
+ s=rep(s,"#[derive(Component)]pub struct Health",'''#[derive(Deserialize)]struct BattleSource{avatars:BTreeMap<String,String>,player_name:String,player_avatar:String,portrait_rects:[[f32;4];2],timer_rect:[f32;4]}
 fn source()->&'static BattleSource{static D:OnceLock<BattleSource>=OnceLock::new();D.get_or_init(||serde_json::from_str(include_str!("../assets/data/original_battle_hud.json")).expect("original battle HUD source"))}
 #[derive(Component)]pub struct HudRect([f32;4]);
 #[derive(Component)]pub struct Portrait(usize);
@@ -209,7 +211,7 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
  commands.spawn((FightUi,HudRect(layout::rect("name_left")),player_node)).with_child((PlayerName,Text::new(""),TextFont{font_size:20.,..default()},crate::fonts::SourceFont::new("b11ce08164ff9cc48bb528b55f14a4fa:90",None),TextColor(Color::WHITE)));
  for (i,r) in source().portrait_rects.iter().copied().enumerate(){let mut n=cl::node(r);n.display=Display::None;commands.spawn((FightUi,HudRect(r),Portrait(i),n,ImageNode::default(),GlobalZIndex(2),bevy::ui::FocusPolicy::Pass));}''')
  s=rep(s,'commands.spawn((FightUi,name_node))','commands.spawn((FightUi,HudRect(layout::rect("name_right")),name_node))')
- s=rep(s,'commands.spawn((FightUi,timer_node))','commands.spawn((FightUi,HudRect([layout::rect("timer")[0],0.,layout::rect("timer")[2],0.10]),timer_node))')
+ s=rep(s,'commands.spawn((FightUi,timer_node))','{let r=source().timer_rect;let mut timer_node=timer_node;cl::apply(&mut timer_node,r);timer_node.justify_content=JustifyContent::Center;timer_node.align_items=AlignItems::Center;commands.spawn((FightUi,HudRect(r),timer_node))}')
  s=line_remove(s,' commands.spawn((FightUi,Node{position_type:PositionType::Absolute,left:Val::Percent(35.)')
  s=line_remove(s,' for id in [ControlId::Roll,ControlId::Grab]')
  s=rep(s,'**text=if f.ended{f.message.clone()}else if f.ready{f.message.clone()}else{String::new()};','text.0.clear();')
@@ -268,6 +270,7 @@ pub fn update(f:Res<Fight>,roots:Query<&HealthRoot>,images:Query<(&HealthArt,&Ma
   }
   if let Some(mat)=health_materials.get_mut(&material.0){mat.params.x=fraction;}
  }''')
+ s=rep(s,'**t=format!("{:02}",f.remaining.div_ceil(60));','let next=original_round_timer::display(f.remaining);if t.0!=next{t.0=next;}')
  return s
 edit("src/ui.rs",battle)
 # Source audit 26: PlayerLifeBar independent value/hit channels.
@@ -731,6 +734,36 @@ mod original_life_bar {
         }
     }
 }
+
+// Source audit 32: ViewerFight::Reset at 0x315b450 initializes
+// total_seconds*60+1, then invokes LOFDANPEJFB once. 0x315b578
+// decrements the frame counter, divides by 60 (signed truncation),
+// clamps displayed seconds at zero and prefixes one zero below ten.
+// The Rust fight remains the authority for round expiration; this
+// module never advances or changes its gameplay counter.
+mod original_round_timer {
+    pub const SOURCE_RECT:[f32;4]=[1265./2730.,-40./1536.,200./2730.,300./1536.];
+    pub fn display(remaining:u32)->String {format!("{:02}",remaining/60)}
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn source_timer_boundary_checkpoints() {
+            for (ticks,want) in [(0,"00"),(1,"00"),(59,"00"),(60,"01"),(61,"01"),
+                (599,"09"),(600,"10"),(3599,"59"),(3600,"60"),(5940,"99"),(6000,"100")] {
+                assert_eq!(display(ticks),want,"{ticks}");
+            }
+        }
+        #[test]
+        fn source_timer_reset_and_first_step() {
+            for seconds in [1,9,10,60,99] {
+                let initial=seconds*60+1;
+                assert_eq!(display(initial-1),format!("{seconds:02}"));
+                assert_eq!(display(initial-2),format!("{:02}",seconds-1));
+            }
+        }
+    }
+}
 '''
 edit("src/ui.rs",lambda s:s+life_bar_kernel)
 # Bevy 0.16.1 UiMaterial: rasterize the native skewed quad by its inverse
@@ -783,6 +816,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
+ "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"special_mode_text_verified":False,"android_verified":False},
  "mod_vs_portraits":mod_vs_portraits,
  "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","no in-fight status/combo/style-name/mythic-name overlays","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
  "limitations":["Native joystick gesture timing not recovered: diagonal down movement and close directional punch are port bindings","Avatar matching requires an exact source Avatar key","Raid charge action and native progress animations are not recovered in this overlay","No Android screenshot comparison yet"]
