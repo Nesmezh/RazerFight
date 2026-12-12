@@ -275,6 +275,61 @@ mod original_life_bar {
         }
     }
 
+    // Audit 27: 0x3005350 and 0x30052a0. Keep native HP units;
+    // 0.01 is a source threshold, not 1% of the Rust actor's maximum HP.
+    pub const DAMAGE_THRESHOLD: f32 = 0.01;
+    pub const SHORT_DELAY: f32 = 1.;
+    pub const LONG_DELAY: f32 = 60.;
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct LifeBar {
+        pub value: Channel,
+        pub hit: Channel,
+        pub delay: f32,
+    }
+    impl LifeBar {
+        pub fn new(health:f32)->Self {
+            Self{value:Channel::new(health),hit:Channel::new(health),delay:0.}
+        }
+        // MAAMINLIICH compares against the previous target, not the
+        // displayed value. Healing updates both targets and preserves delay.
+        pub fn accept_life(&mut self,health:f32) {
+            let change=health-self.value.target;
+            if change>0. {
+                self.value.set(health,DAMAGE_VALUE_STEPS);
+                self.hit.set(health,DAMAGE_HIT_STEPS);
+            } else if change<0. {
+                self.value.set(health,DAMAGE_VALUE_STEPS);
+                self.delay=if change.abs()<DAMAGE_THRESHOLD {SHORT_DELAY}else{LONG_DELAY};
+            }
+        }
+        // Execute exactly one native Render invocation. The positive divisor
+        // is supplied by the caller, pending recovery of 0x33c275c cadence.
+        // LockLifeUpdate stops sampling, not interpolation or countdown.
+        pub fn render_step(&mut self,health:f32,locked:bool,divisor:u32) {
+            assert!(divisor>0);
+            if !locked {self.accept_life(health);}
+            self.value.value_step();
+            self.hit.hit_step();
+            if self.delay>0. {
+                self.delay+=-1./divisor as f32;
+                if self.delay<=0. {
+                    self.hit.set(self.value.target,DAMAGE_HIT_STEPS);
+                }
+            }
+        }
+    }
+
+    // 0x34fe840: the native method modifies stream vertices 0,4,5 only.
+    // Unity-space coordinates; no mesh change for a stream of fewer than 6.
+    // Angle is supplied in radians so the native degree conversion can be
+    // byte-verified independently. UVs, colors and all other vertices stay.
+    pub fn skew_triangle_stream(positions:&mut [[f32;2]],height:f32,radians:f32) {
+        if positions.len()<6 {return;}
+        let offset=height*radians.tan();
+        for i in [0,4,5] {positions[i][0]-=offset;}
+    }
+
     // Local horizontal Image fill with origin Right. This is the unclipped
     // image's normalized interval, not a rescaled texture or a skew mesh.
     // The right-side controller's own rotation is applied later by rendering.
@@ -304,6 +359,57 @@ mod original_life_bar {
             hit.set(value.target,DAMAGE_HIT_STEPS);
             for _ in 0..DAMAGE_HIT_STEPS {hit.hit_step();}
             assert_eq!(hit.displayed,0.5);
+        }
+        #[test]
+        fn native_delay_selects_by_damage_not_displayed_life() {
+            let mut b=LifeBar::new(1.);
+            b.accept_life(0.995);
+            assert_eq!(b.delay,SHORT_DELAY);
+            b.accept_life(0.9);
+            assert_eq!(b.delay,LONG_DELAY);
+            assert_eq!(b.hit.target,1.);
+            assert_eq!(b.value.target,0.9);
+        }
+        #[test]
+        fn native_expiry_schedules_hit_after_interpolation() {
+            let mut b=LifeBar::new(1.);
+            b.accept_life(0.995);
+            b.render_step(0.995,false,1);
+            assert_eq!(b.delay,0.);
+            assert_eq!(b.hit.displayed,1.);
+            assert_eq!(b.hit.remaining,DAMAGE_HIT_STEPS);
+            b.render_step(0.5,true,1);
+            assert_eq!(b.value.target,0.995);
+            assert!(b.hit.displayed<1.);
+            assert_eq!(b.hit.remaining,29);
+        }
+        #[test]
+        fn native_healing_and_repeated_damage_preserve_source_order() {
+            let mut b=LifeBar::new(1.);
+            b.render_step(0.5,false,60);
+            b.render_step(0.3,false,60);
+            assert_eq!(b.value.target,0.3);
+            assert_eq!(b.hit.target,1.);
+            let delay=b.delay;
+            b.accept_life(0.8);
+            assert_eq!(b.delay,delay);
+            assert_eq!(b.value.target,0.8);
+            assert_eq!(b.hit.target,0.8);
+            assert_eq!(b.value.remaining,10);
+            assert_eq!(b.hit.remaining,30);
+        }
+        #[test]
+        fn skew_changes_only_source_triangle_stream_indices() {
+            let mut verts=[[10.,20.];6];
+            skew_triangle_stream(&mut verts,43.,25_f32.to_radians());
+            for i in 0..6 {
+                let x=if [0,4,5].contains(&i){10.-43.*25_f32.to_radians().tan()}else{10.};
+                assert!((verts[i][0]-x).abs()<1e-5);
+                assert_eq!(verts[i][1],20.);
+            }
+            let mut short=[[10.,20.];5];
+            skew_triangle_stream(&mut short,43.,25_f32.to_radians());
+            assert_eq!(short,[[10.,20.];5]);
         }
         #[test]
         fn native_retarget_uses_current_displayed_value() {
