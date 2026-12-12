@@ -226,6 +226,22 @@ def vs_scene_evidence(z,out,index_path=None):
             new={i for i,(g,p,_) in transforms.items() if p and p[0]==0 and p[1] in active}
             if new<=active:break
             active|=new
+        # Resolve serialized sibling order from the parent's actual child list.
+        # Keep the whole path: the anchors need not share an immediate parent.
+        for anchor in (77,94,84,107):
+            if anchor not in active:continue
+            chain=[]; seen=set(); node=anchor
+            while node in transforms and node not in seen:
+                seen.add(node)
+                owner,parent,q=transforms[node]
+                pid=parent[1] if parent and parent[0]==0 else None
+                children=transforms[pid][2].get("m_Children") or [] if pid in transforms else []
+                index=next((k for k,child in enumerate(children) if ptr(child)==(0,node)),None)
+                chain.append({"id":node,"name":go_names.get(owner,""),"index":index})
+                node=pid
+            if len(chain)>1:
+                emit("HUD_SIBLING_PATH",{"source":f["path"],"cab":str(f["cab"]),
+                    "anchor":anchor,"path":chain[::-1]})
         selected|={transforms[i][0] for i in active}
         for i,o in objects.items():
             kind=o.type.name
@@ -1116,7 +1132,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             emit("PERK_ITEM_METHOD",{k:row[k] for k in ("address","metadata","size","truncated","calls")})
             for offset in range(0,len(row["instructions"]),48):
                 emit("PERK_ITEM_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
-        ctor_targets={0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
+        ctor_targets={0x34e97a4,0x3458900,0x345902c,0x3532620,0x353262c,0x336c41c,0x336b6c8,0x336bb48,0x336c6dc,0x336cae4}
         caller_hits=collections.defaultdict(list)
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
@@ -1141,7 +1157,7 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             writers.append(entry)
             emit("PERK_STACK_WRITER_CANDIDATE",{"address":row["address"],"metadata":row["metadata"],
                 "refs":refs,"stores":stores,"truncated":row["truncated"]})
-            if stores or any(ref["target"] in {"0x336c41c","0x336b6c8","0x336bb48","0x336c6dc","0x336cae4"} for ref in refs):
+            if stores or any(ref["target"] in {"0x3458900","0x345902c","0x34e97a4","0x336c41c","0x336b6c8","0x336bb48","0x336c6dc","0x336cae4"} for ref in refs):
                 for offset in range(0,len(row["instructions"]),48):
                     emit("PERK_STACK_WRITER_CODE",{"address":row["address"],"offset":offset,"instructions":row["instructions"][offset:offset+48]})
         save(out,"perk_stack_layout_source.json",{"item_methods":item_methods,"descriptor_caller_candidates":writers,
