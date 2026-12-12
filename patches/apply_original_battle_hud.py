@@ -186,7 +186,7 @@ fn source()->&'static BattleSource{static D:OnceLock<BattleSource>=OnceLock::new
 fn aspect(w:&Query<&Window,With<PrimaryWindow>>)->f32{w.single().ok().filter(|w|w.height()>0.).map(|w|w.width()/w.height()).unwrap_or(cl::SOURCE_ASPECT)}
 pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect,&mut Node)>){let a=aspect(&w);for (r,mut n) in &mut q{cl::apply(&mut n,cl::responsive(r.0,a,0.5,0.));}}
 #[derive(Component)]pub struct Health''')
- s=rep(s,'commands.spawn((FightUi,n,ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))))','commands.spawn((FightUi,HudRect(layout::rect(id)),n,ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))}))')
+ s=rep(s,'commands.spawn((FightUi,n,ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))))','commands.spawn((FightUi,HudRect(original_life_bar::reference_rect(i)),{let mut n=n;cl::apply(&mut n,original_life_bar::reference_rect(i));n},ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Empty.png"))}))')
  s=rep(s,'ImageNode::new(server.load("original_ui/FightUI.HealthBar_Full.png")),Health(i)','ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.HealthBar_Full.png"))},Health(i)')
  s=rep(s,'FightUi,RoundHud(i),layout::node(id)','FightUi,HudRect(layout::rect(id)),RoundHud(i),layout::node(id)')
  s=line_remove(s,' for (i,id) in [(0,"health_left"),(1,"health_right")]{let [x,y,w,h]')
@@ -243,13 +243,26 @@ mod original_life_bar {
     // Audit 28: original RectTransform 78/105; right is a Y-axis
     // quaternion, not an exact 180-degree horizontal mirror.
     pub const SOURCE_ROTATION_YW: [[f32;2];2] = [[0.,1.],[0.9999845623970032,0.005555470008403063]];
+    pub const SOURCE_ROOT_Z: [f32;2] = [0.,-0.33332306146621704];
     // Serialized component ids in background, damage, current-health order.
     pub const SOURCE_LAYER_IDS: [[u32;3];2] = [[123,138,114],[147,111,127]];
 
     pub fn layer_position(side:usize, local:[f32;2])->[f32;3] {
         let [y,w]=SOURCE_ROTATION_YW[side];
         let [x0,y0]=SOURCE_ANCHORED_POS[side];
-        [x0+(1.-2.*y*y)*local[0],y0+local[1],-2.*y*w*local[0]]
+        [x0+(1.-2.*y*y)*local[0],y0+local[1],SOURCE_ROOT_Z[side]-2.*y*w*local[0]]
+    }
+
+    // RectTransform 78/105 (zero X pivot, centered anchors), in the
+    // existing 2730x1536 ViewerFight reference canvas. Use the projected
+    // source base rectangle in the live rectangular HUD; skewed mesh
+    // rendering will replace this compatibility path separately.
+    pub fn reference_rect(side:usize)->[f32;4] {
+        let [w,h]=SOURCE_SIZE;
+        let a=layer_position(side,[0.,-h/2.]);
+        let b=layer_position(side,[w,h/2.]);
+        [(1365.+a[0].min(b[0]))/2730.,(768.-a[1].max(b[1]))/1536.,
+         (b[0]-a[0]).abs()/2730.,h/1536.]
     }
 
     // Unity Image horizontal/right filled quad, expressed in unrotated
@@ -438,9 +451,21 @@ mod original_life_bar {
             }
         }
         #[test]
+        fn source_live_base_rects_preserve_centered_anchor_and_zero_pivot() {
+            let left=reference_rect(0);
+            let right=reference_rect(1);
+            assert!((left[0]*2730.-695.).abs()<0.001);
+            assert!((left[1]*1536.-161.5).abs()<0.001);
+            assert!((left[2]*2730.-564.).abs()<0.001);
+            assert!((right[0]*2730.+right[2]*2730.-2035.0018).abs()<0.001);
+            assert!((right[1]*1536.-161.5).abs()<0.001);
+            assert!((right[3]*1536.-43.).abs()<0.001);
+            assert!(right[2]<left[2]);
+        }
+        #[test]
         fn source_projected_fill_preserves_pivot_and_uvs() {
             assert_eq!(layer_position(0,[0.,0.]),[-670.,585.,0.]);
-            assert_eq!(layer_position(1,[0.,0.]),[670.00183,585.,0.]);
+            assert_eq!(layer_position(1,[0.,0.]),[670.00183,585.,SOURCE_ROOT_Z[1]]);
             for side in 0..2 {
                 assert!(filled_layer_stream(side,0.).is_none());
                 for f in [0.25,0.5,0.75,1.] {
@@ -549,4 +574,10 @@ edit("src/lib.rs",lambda s:rep(s,"ui::control_positions,ui::joystick_art","ui::c
  "changes":["original anchor-based uniform pixel scaling for artwork and touch targets","legacy roll/grab slots retained for old saves but not displayed or picked","no in-fight status/combo/style-name/mythic-name overlays","original name font bindings","original profile and opponent avatar references","preserve separate VS/FIGHT"],
  "limitations":["Native joystick gesture timing not recovered: diagonal down movement and close directional punch are port bindings","Avatar matching requires an exact source Avatar key","Raid charge action and native progress animations are not recovered in this overlay","No Android screenshot comparison yet"]
 },ensure_ascii=False,indent=2),encoding="utf-8")
+# Report actual packaged sprites without claiming missing assets exist.
+health_art={}
+for name in ("HealthBar_Empty","HealthBar_Full","HealthBar_Hit","HealthBarBlue_Full","HealthBarBlue_Hit","Raid_HealthBar_Full"):
+    p=R/"assets"/"original_ui"/("FightUI."+name+".png")
+    health_art[name]={"exists":p.is_file(),"sha256":hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None}
+print("RF_HEALTH_PACKAGED_SPRITES "+json.dumps(health_art,sort_keys=True))
 print("Applied original battle HUD geometry, source portraits, and consolidated controls")
