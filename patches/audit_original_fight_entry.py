@@ -908,7 +908,6 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
         screen_render=decode(0x336bce8) if 0x336bce8 in methods else None
         clock_targets={0x315b6ec,0x33c275c,0x336bce8}
         clock_refs=[]
-        import bisect
         for off,va,size in seg:
             for i,(word,) in enumerate(struct.iter_unpack("<I",memoryview(elf)[off:off+size-size%4])):
                 if word>>26 not in (0b000101,0b100101):continue
