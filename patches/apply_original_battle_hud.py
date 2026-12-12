@@ -275,7 +275,8 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
 #[derive(Component)]pub(crate) struct PerkValue(usize,usize);
 #[derive(Component)]pub(crate) struct PerkBadges(usize,original_perks::Badges);
 fn spawn_perks(commands:&mut Commands,server:&AssetServer,materials:&mut Assets<HealthMaterial>,side:usize){
- commands.spawn(PerkRow(side,default(),default()));
+ // The model must be removed with its visual entities when the fight UI is rebuilt.
+ commands.spawn((FightUi,PerkRow(side,default(),default())));
  let mut panel=Node{
   display:Display::None,position_type:PositionType::Absolute,
   top:Val::Percent(32.),padding:UiRect::all(Val::Px(6.)),..default()
@@ -1284,6 +1285,39 @@ pub(crate) mod original_perks {
             assert!(remaining.contains("Щит готов"));
             assert_eq!(row.icons[9].left,59);
             assert!(Badges::default().is_empty());
+        }
+        #[test]
+        fn reapplied_effect_and_new_round_do_not_leak_between_sides(){
+            let (mut player,mut opponent)=(Row::default(),Row::default());
+            let mut a=[Effect::default();COUNT];
+            let mut b=[Effect::default();COUNT];
+            a[0]=Effect::timed(120);
+            a[15]=Effect::persistent(true).number(2);
+            b[1]=Effect::timed(200);
+            for tick in 1..=60 {
+                player.sample_effects(tick,a);
+                opponent.sample_effects(tick,b);
+            }
+            let order=player.icons[0].order;
+            a[0]=Effect::default();
+            for tick in 61..=70 {player.sample_effects(tick,a);}
+            assert!(player.icons[0].visible());
+            assert!(player.icons[0].alpha()<1.);
+            a[0]=Effect::timed(240);
+            player.sample_effects(71,a);
+            assert_eq!(player.icons[0].order,order);
+            assert_eq!(player.icons[0].elapsed(),0.);
+            let alpha=player.icons[0].alpha();
+            player.sample_effects(71,a);
+            assert_eq!(player.icons[0].alpha(),alpha);
+            assert_eq!(opponent.icons[1].alpha(),1.);
+            assert!(!opponent.icons[0].visible());
+            player.sample_effects(0,[Effect::default();COUNT]);
+            assert!(player.icons.iter().all(|i|!i.visible()));
+            assert_eq!(player.icons[15].count,0);
+            assert!(opponent.icons[1].visible());
+            opponent.sample_effects(0,[Effect::default();COUNT]);
+            assert!(opponent.icons.iter().all(|i|!i.visible()));
         }
         #[test]
         fn sixth_item_returns_to_first_row_after_fade_and_restarts_cleanly(){
