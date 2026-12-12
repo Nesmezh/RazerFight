@@ -169,6 +169,7 @@ def vs_scene_evidence(z,out,index_path=None):
                 WHERE (lower(o.name) LIKE '%viewerfight%' OR lower(o.name) LIKE '%healthbar%' OR lower(o.name) LIKE '%crazybar%' OR lower(o.name) LIKE '%fightui%')
                 UNION SELECT DISTINCT a.path,s.alias,s.type FROM aliases s JOIN archive a USING(entry_id)
                 WHERE lower(s.alias) LIKE '%viewerfight%' OR lower(s.alias) LIKE '%healthbar%' OR lower(s.alias) LIKE '%crazybar%' OR lower(s.alias) LIKE '%fightui%'""").fetchall()
+            selected.update(h[0] for h in hud_hits)
             save(out,"hud_resource_index_hits.json",{"hits":hud_hits,"paths":sorted({h[0] for h in hud_hits})})
             emit("HUD_INDEX_RESULT",{"hits":len(hud_hits),"paths":len({h[0] for h in hud_hits})})
             emit("INDEX_PREFIGHT_TARGETS",{"paths":sorted(selected),"hits":hits})
@@ -274,6 +275,43 @@ def vs_scene_evidence(z,out,index_path=None):
     hud_classes=sorted({row["script"] for row in hud_rows if row["script"]})
     save(out,"battle_hud_source.json",{"rows":hud_rows,"classes":hud_classes,"runtime_verified":False})
     emit("HUD_PREFAB_RESULT",{"objects":len(hud_rows),"rects":sum(r["type"]=="RectTransform" for r in hud_rows),"classes":hud_classes,"paths":sorted({r["path"] for r in hud_rows})})
+    # Follow the actual PlayerLifeBar owner hierarchy, not fuzzy names.
+    # Preserve the source image serialization and resolved sprite identities;
+    # missing type trees or external references remain explicit unresolved data.
+    health_reports=[]
+    for f in files:
+        if f["path"] not in hud_members:continue
+        local=[r for r in hud_rows if r["path"]==f["path"] and str(r["cab"])==str(f["cab"])]
+        rects={r["id"]:r for r in local if r["type"] in {"RectTransform","Transform"} and isinstance(r["tree"],dict)}
+        for bar in local:
+            if bar["script"]!="PlayerLifeBar":continue
+            go=bar["game_object_ptr"]
+            roots={i for i,r in rects.items() if ptr(r["tree"].get("m_GameObject"))==go}
+            active=set(roots)
+            while True:
+                children={i for i,r in rects.items() if ptr(r["tree"].get("m_Father")) in {(0,j) for j in active}}
+                if children<=active:break
+                active.update(children)
+            owners={ptr(rects[i]["tree"].get("m_GameObject")) for i in active}
+            images=[]
+            for row in local:
+                if row["game_object_ptr"] not in owners or row["script"] not in {"Image","ResolutionImage","ResolutionImageSkew","ResolutionImageAvatar"}:continue
+                q=row["tree"] if isinstance(row["tree"],dict) else {}
+                sprite_ptr=ptr(q.get("m_Sprite"))
+                obj=f["objects"].get(row["id"])
+                sprite=resolve(f,obj,sprite_ptr) if obj is not None and sprite_ptr else None
+                if sprite is not None and sprite.type.name!="Sprite":sprite=None
+                images.append({"component":row,"sprite_ptr":sprite_ptr,
+                    "sprite":None if sprite is None else {"id":sprite.path_id,"name":objname(sprite),"sha256":sha(sprite.get_raw_data())},
+                    "serialized_image_fields":{k:q[k] for k in ("m_Type","m_FillMethod","m_FillOrigin","m_FillAmount","m_FillClockwise","m_PreserveAspect","m_Color","m_Sprite") if k in q}})
+            health_reports.append({"path":f["path"],"cab":str(f["cab"]),"controller":bar,
+                "root_transforms":sorted(roots),"transforms":[rects[i] for i in sorted(active)],"images":images})
+    save(out,"health_bar_source.json",{"bars":health_reports,"runtime_verified":False})
+    emit("HEALTH_BAR_SOURCE_RESULT",{"bars":len(health_reports),
+        "transforms":sum(len(b["transforms"]) for b in health_reports),
+        "images":sum(len(b["images"]) for b in health_reports),
+        "resolved_sprites":sum(i["sprite"] is not None for b in health_reports for i in b["images"]),
+        "serialized_fill_fields":sum("m_FillAmount" in i["serialized_image_fields"] for b in health_reports for i in b["images"])})
     # Resolve the seven exact VsScreen component references, including the
     # Image serialization payloads and their RectTransforms, not name matches.
     exact=[]
@@ -809,6 +847,10 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
             if row:hud_native.append(row)
         save(out,"battle_hud_native.json",{"classes":sorted(hud_classes),"fields":hud_fields,"methods":hud_native,"runtime_verified":False})
         emit("HUD_NATIVE_RESULT",{"classes":sorted(hud_classes),"methods":len(hud_native),"fields":sorted(hud_fields)})
+        health_methods=[row for row in hud_native if any(c=="PlayerLifeBar" for c,sig in row["metadata"])]
+        save(out,"health_bar_native.json",{"fields":hud_fields.get("PlayerLifeBar"),"methods":health_methods,"runtime_verified":False})
+        emit("HEALTH_BAR_NATIVE_RESULT",{"methods":len(health_methods),
+            "signatures":[{"address":row["address"],"metadata":row["metadata"],"truncated":row["truncated"]} for row in health_methods]})
     if vs_only:
         wide=[]
         for a in starts:
