@@ -53,6 +53,9 @@ assert hud[75]["anchored_position"]==[0,-110]
 assert hud[89]["name"]=="RoundsPanel_left" and hud[73]["name"]=="RoundsPanel_right"
 assert hud[89]["size_delta"]==hud[73]["size_delta"]==[132,48]
 assert hud[89]["pivot"]==hud[73]["pivot"]==[1,0.5]
+assert hud[86]["name"]==hud[96]["name"]=="StyleBar"
+assert hud[86]["size_delta"]==hud[96]["size_delta"]==[358,43]
+assert hud[102]["size_delta"]==hud[103]["size_delta"]==[358,100]
 W,H=2730.,1536.
 def bounds(group,i):
  x=group[i];p=x["parent"]
@@ -227,7 +230,7 @@ pub fn responsive_hud(w:Query<&Window,With<PrimaryWindow>>,mut q:Query<(&HudRect
  # Keep existing bounded round pool and training visibility anchor until
  # native ResolutionImage dimensions and mode-17 mapping are resolved.
  s=line_remove(s,' for (i,id) in [(0,"health_left"),(1,"health_right")]{let [x,y,w,h]')
- s=rep(s,'commands.spawn((FightUi,StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));commands.spawn((FightUi,StyleNameHud(i),ImageNode{color:Color::NONE,..ImageNode::new(server.load("original_ui/FightUI.Hard.png"))},layout::node(&format!("style_name_{side}"))));commands.spawn((FightUi,ComboHud(i),Text::new(""),TextFont{font_size:22.,..default()},TextColor(Color::WHITE),layout::node(&format!("combo_{side}"))));','commands.spawn((FightUi,HudRect(layout::rect(&format!("style_{side}"))),StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));')
+ s=rep(s,'commands.spawn((FightUi,StyleHud(i),ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png")),layout::node(&format!("style_{side}"))));commands.spawn((FightUi,StyleNameHud(i),ImageNode{color:Color::NONE,..ImageNode::new(server.load("original_ui/FightUI.Hard.png"))},layout::node(&format!("style_name_{side}"))));commands.spawn((FightUi,ComboHud(i),Text::new(""),TextFont{font_size:22.,..default()},TextColor(Color::WHITE),layout::node(&format!("combo_{side}"))));','commands.spawn((FightUi,HudRect(original_style_bar::base_rect(i)),StyleHud(i),ImageNode{flip_x:i==1,..ImageNode::new(server.load("original_ui/FightUI.CrazyBar_0_Start.png"))},cl::node(original_style_bar::base_rect(i))));')
  s=rep(s,'label(&mut commands,"SHADOW","name_left",20.);','''let mut player_node=layout::node("name_left");player_node.justify_content=JustifyContent::Center;player_node.align_items=AlignItems::Center;
  commands.spawn((FightUi,HudRect(layout::rect("name_left")),player_node)).with_child((PlayerName,Text::new(""),TextFont{font_size:20.,..default()},crate::fonts::SourceFont::new("b11ce08164ff9cc48bb528b55f14a4fa:90",None),TextColor(Color::WHITE)));
  for (i,r) in source().portrait_rects.iter().copied().enumerate(){let mut n=cl::node(r);n.display=Display::None;commands.spawn((FightUi,HudRect(r),Portrait(i),n,ImageNode::default(),GlobalZIndex(2),bevy::ui::FocusPolicy::Pass));}''')
@@ -767,6 +770,120 @@ mod original_life_bar {
 // clamps displayed seconds at zero and prefixes one zero below ten.
 // The Rust fight remains the authority for round expiration; this
 // module never advances or changes its gameplay counter.
+mod original_style_bar {
+    pub const WIDTH:f32=358.;
+    pub const HEIGHT:f32=43.;
+    pub const SKEW_DEG:f32=25.;
+    pub const BACKGROUND:&str="FightUI.HealthBar_Empty";
+    // Source RectTransforms 86/96 nested within 102/103, pivot
+    // of the parent is zero on X. Preserve right Y-axis projection.
+    pub fn base_rect(side:usize)->[f32;4] {
+        let qy=super::original_life_bar::SOURCE_ROTATION_YW[side][0];
+        let pivot=super::original_life_bar::SOURCE_ANCHORED_POS[side][0];
+        let other=pivot+(1.-2.*qy*qy)*WIDTH;
+        [(1365.+pivot.min(other))/2730.,(768.-540.-HEIGHT/2.)/1536.,
+          (other-pivot).abs()/2730.,HEIGHT/1536.]
+    }
+    // StyleBarStrip 0x345c894 / 0x345c8e4 / 0x345c904.
+    // Preserve native subtraction order and <=0 immediate update.
+    // The Image getter returns clamped fill, unlike raw internal fields.
+    #[derive(Debug,Clone,Copy,PartialEq)]
+    pub struct Strip {pub displayed:f32,pub target:f32,pub remaining:i32}
+    impl Strip {
+        pub fn new(value:f32)->Self {Self{displayed:value,target:value,remaining:0}}
+        pub fn set(&mut self,value:f32,steps:i32) {
+            self.target=value;self.remaining=steps;
+            if steps<=0 {self.displayed=value;}
+        }
+        pub fn render(&mut self) {
+            if self.displayed==self.target{return;}
+            self.displayed=if self.remaining>=1 {
+                self.displayed-(self.displayed-self.target)/self.remaining as f32
+            }else{self.target};
+            self.remaining-=1;
+        }
+        pub fn fill(&self)->f32 {self.displayed.clamp(0.,1.)}
+    }
+    // StylePanel 0x341d58c: for finite nonnegative style gains, add
+    // the whole part to the current rank and retain the remainder.
+    // At the last rank, saturate to one. Lower ranks fill immediately.
+    // Keep greatest attained rank separately; ResetStyle preserves it.
+    #[derive(Debug,Clone,PartialEq)]
+    pub struct Panel {pub strips:Vec<Strip>,pub current:usize,pub maximum:usize}
+    impl Panel {
+        pub fn new(count:usize)->Self {
+            assert!(count>0);Self{strips:vec![Strip::new(0.);count],current:0,maximum:0}
+        }
+        pub fn reset(&mut self){
+            self.current=0;
+            for strip in &mut self.strips {strip.set(0.,0);}
+        }
+        pub fn increase(&mut self,gain:f32) {
+            assert!(gain.is_finite()&&gain>=0.);
+            let total=self.strips[self.current].fill()+gain;
+            let whole=total.trunc() as usize;
+            let next=self.current.saturating_add(whole);
+            let (rank,fraction)=if next>=self.strips.len(){(self.strips.len()-1,1.)}
+                else{(next,total%1.)};
+            if rank!=self.current {
+                for strip in &mut self.strips[..rank]{strip.set(1.,0);}
+                self.maximum=self.maximum.max(rank);
+                self.current=rank;
+            }
+            self.strips[rank].set(fraction,0);
+        }
+        // StylePanel.Render 0x341d2f4: current strip only, never
+        // demote a completed rank. Configured decay is per second.
+        pub fn decay(&mut self,per_second:f32,divisor:u32) {
+            assert!(divisor>0);
+            let delta=(per_second/-60.)/divisor as f32;
+            let strip=&mut self.strips[self.current];
+            strip.set((strip.fill()+delta).max(0.),0);
+        }
+    }
+    // 0x341d144: the first occurrence stores zero; repeats use -(old+1).
+    // The source helper at 0x3e1f1d0 and config factors are not yet bound.
+    pub fn repetition_exponent(previous:Option<i32>)->i32 {
+        previous.filter(|n|*n>=0).map_or(0,|n|!n)
+    }
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        #[test]
+        fn source_strip_interpolation_and_instant_set() {
+            let mut s=Strip::new(0.);s.set(1.,4);
+            for expected in [0.25,0.5,0.75,1.] {s.render();assert_eq!(s.fill(),expected);}
+            s.set(0.25,-1);assert_eq!(s.fill(),0.25);
+            s.set(1.5,0);assert_eq!(s.displayed,1.5);assert_eq!(s.fill(),1.);
+        }
+        #[test]
+        fn native_rank_carry_saturates_and_reset_retains_peak() {
+            let mut p=Panel::new(4);p.increase(0.75);p.increase(0.5);
+            assert_eq!(p.current,1);assert_eq!(p.strips[0].fill(),1.);assert_eq!(p.strips[1].fill(),0.25);
+            p.increase(10.);assert_eq!(p.current,3);assert!(p.strips.iter().all(|s|s.fill()==1.));
+            p.reset();assert_eq!(p.current,0);assert_eq!(p.maximum,3);
+            assert!(p.strips.iter().all(|s|s.fill()==0.));
+        }
+        #[test]
+        fn native_decay_does_not_demote_and_repeats_are_negative() {
+            let mut p=Panel::new(3);p.increase(1.25);
+            p.decay(15.,1);assert_eq!(p.strips[1].fill(),0.);assert_eq!(p.current,1);
+            assert_eq!(p.strips[0].fill(),1.);
+            assert_eq!(repetition_exponent(None),0);
+            assert_eq!(repetition_exponent(Some(0)),-1);
+            assert_eq!(repetition_exponent(Some(1)),-2);
+        }
+        #[test]
+        fn source_style_rect_is_separate_from_health() {
+            let l=base_rect(0);let r=base_rect(1);
+            assert!((l[0]*2730.-695.).abs()<0.001);
+            assert!((l[1]*1536.-206.5).abs()<0.001);
+            assert!((l[2]*2730.-358.).abs()<0.001);
+            assert!(((r[0]+r[2])*2730.-2035.0018).abs()<0.001);
+        }
+    }
+}
+
 mod original_round_markers {
     // ViewerFight RectTransforms 89/73; right uses the same Y quaternion
     // as PlayerLifeBar. The serialized panel has pivot (1,.5).
@@ -934,6 +1051,7 @@ edit("src/lib.rs",register_hud)
 (R/"analysis/original_battle_hud_report.json").write_text(json.dumps({
  "source_controller":"417ae4247a7074cffa8214cf1165bb6b","source_hud":"b11ce08164ff9cc48bb528b55f14a4fa",
  "source_player":assets["player_name"],"source_avatar":assets["player_avatar"],"retained_avatar_count":len(avatars),
+ "style_bar":{"rect_ids":[86,96],"panel_ids":[102,103],"background_ids":[130,132],"background":"FightUI.HealthBar_Empty","width":358,"height":43,"skew":25,"native_kernel":"StyleBarStrip/StylePanel","live_binding":"base_rect_only","style_scoring_verified":False},
  "round_markers":{"rect_ids":[89,73],"controller_ids":[142,135],"layout_ids":[145,115],"init":"0x341d938","update":"0x341d83c","source_aliases":["FightUI.Round_Undone","FightUI.Round_Done","FightUI.RoundBlue_Done"],"native_dynamic_dimensions_verified":True,"hd_sprite_size":[66,48],"sd_sprite_size":[33,24],"slot_limit_port":5,"layout_spacing":0,"device_verified":False,"pvp_mode_mapping_verified":False},
  "round_timer":{"rect_id":75,"label_id":146,"shadow_id":141,"rect":assets["timer_rect"],"native_update":"0x315b578","native_reset":"0x315b450","display_seconds_divisor":60,"font_size":200,"label_rgba":[255,217,160,255],"shadow_rgba":[0,0,0,0.5],"shadow_offset_unity":[2,-3],"special_mode_text_verified":False,"android_verified":False},
  "mod_vs_portraits":mod_vs_portraits,
@@ -946,6 +1064,16 @@ for name in ("HealthBar_Empty","HealthBar_Full","HealthBar_Hit","HealthBarBlue_F
     p=R/"assets"/"original_ui"/("FightUI."+name+".png")
     health_art[name]={"exists":p.is_file(),"sha256":hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None}
 print("RF_HEALTH_PACKAGED_SPRITES "+json.dumps(health_art,sort_keys=True))
+style_rules=json.loads((R/"assets/data/combat_rules_preview11.json").read_text(encoding="utf-8"))
+style_rows=style_rules.get("styles",[])
+style_art={}
+for row in style_rows:
+    for key in ("BarImage","TextImage"):
+        alias=row.get(key)
+        if alias:
+            p=R/"assets/original_ui"/(alias+".png")
+            style_art[alias]={"exists":p.is_file(),"sha256":hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None}
+print("RF_STYLE_CONFIG "+json.dumps({"rows":style_rows,"factors":{k:v for k,v in style_rules.items() if k.startswith("style_")},"art":style_art},ensure_ascii=False,sort_keys=True))
 # Expose the exact live code anchors needed to replace the existing renderer.
 # The complete Rust sources are staged from the verified release by CI.
 # Do not infer the live health/max fields, scheduler or Bevy ImageNode API
