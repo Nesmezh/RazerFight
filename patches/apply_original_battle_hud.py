@@ -353,6 +353,9 @@ mod original_life_bar {
     pub const DAMAGE_THRESHOLD: f32 = 0.01;
     pub const SHORT_DELAY: f32 = 1.;
     pub const LONG_DELAY: f32 = 60.;
+    // Audit 32, ELF literal 0xc67218 and battle setter 0x33c4a68.
+    pub const INITIAL_RENDER_DIVISOR: u32 = 1;
+    pub const ALTERNATE_RENDER_DIVISOR: u32 = 10;
 
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub struct LifeBar {
@@ -479,6 +482,29 @@ mod original_life_bar {
             assert!(layer_position(1,[564.,0.])[2].abs()>6.);
         }
         #[test]
+        fn source_clock_modes_count_down_without_changing_channel_steps() {
+            for divisor in [INITIAL_RENDER_DIVISOR,ALTERNATE_RENDER_DIVISOR] {
+                let mut b=LifeBar::new(1.);
+                b.accept_life(0.5);
+                b.render_step(0.5,true,divisor);
+                assert!((b.delay-(LONG_DELAY-1./divisor as f32)).abs()<1e-5);
+                for _ in 1..DAMAGE_VALUE_STEPS {b.render_step(0.5,true,divisor);}
+                assert_eq!(b.value.displayed,0.5);
+                assert_eq!(b.hit.displayed,1.);
+                let mut calls=DAMAGE_VALUE_STEPS;
+                while b.delay>0. {
+                    b.render_step(0.5,true,divisor);
+                    calls+=1;
+                    assert!(calls<=60*divisor as i32+1);
+                }
+                // Native uses float accumulation; allow its one-step drift.
+                assert!((calls-60*divisor as i32).abs()<=1);
+                assert_eq!(b.hit.remaining,DAMAGE_HIT_STEPS);
+                for _ in 0..DAMAGE_HIT_STEPS {b.render_step(0.5,true,divisor);}
+                assert_eq!(b.hit.displayed,0.5);
+            }
+        }
+        #[test]
         fn native_delay_selects_by_damage_not_displayed_life() {
             let mut b=LifeBar::new(1.);
             b.accept_life(0.995);
@@ -580,4 +606,22 @@ for name in ("HealthBar_Empty","HealthBar_Full","HealthBar_Hit","HealthBarBlue_F
     p=R/"assets"/"original_ui"/("FightUI."+name+".png")
     health_art[name]={"exists":p.is_file(),"sha256":hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None}
 print("RF_HEALTH_PACKAGED_SPRITES "+json.dumps(health_art,sort_keys=True))
+# Expose the exact live code anchors needed to replace the existing renderer.
+# The complete Rust sources are staged from the verified release by CI.
+# Do not infer the live health/max fields, scheduler or Bevy ImageNode API
+# from the pure reference kernel.
+def health_runtime_windows(path,pattern,radius=5):
+    lines=(R/path).read_text(encoding="utf-8").splitlines()
+    hits=[i for i,line in enumerate(lines) if re.search(pattern,line)]
+    indices=sorted({j for i in hits for j in range(max(0,i-radius),min(len(lines),i+radius+1))})
+    return [{"line":i+1,"text":lines[i]} for i in indices]
+runtime={
+    "ui":health_runtime_windows("src/ui.rs",r"\bHealth\b|HealthBar_Empty|HealthBar_Full",5),
+    "schedule":health_runtime_windows("src/lib.rs",r"ui::|FixedUpdate|Time::<Fixed>",3),
+    "actor":health_runtime_windows("src/core.rs",r"\b(?:pub\s+)?(?:hp|max_hp|hp_max|maxhp|health|max_health)\s*:",3) if (R/"src/core.rs").is_file() else [],
+    "manifest":health_runtime_windows("Cargo.toml",r"^bevy\s*=",1),
+}
+# Exclude appended pure reference module from the live source windows.
+runtime["ui"]=[r for r in runtime["ui"] if r["line"] < (R/"src/ui.rs").read_text(encoding="utf-8").split("mod original_life_bar {",1)[0].count("\n")+1]
+print("RF_HEALTH_RUNTIME_ANCHORS "+json.dumps(runtime,ensure_ascii=False))
 print("Applied original battle HUD geometry, source portraits, and consolidated controls")
