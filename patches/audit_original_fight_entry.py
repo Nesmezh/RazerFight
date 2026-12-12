@@ -276,6 +276,20 @@ def vs_scene_evidence(z,out,index_path=None):
                 emit("VS_CLIP",{"path":f["path"],"id":i,"name":name,"type":kind,"tree":q if len(str(q))<10000 else None})
             elif kind=="RectTransform" and target.search(name):
                 emit("VS_RECT",{"path":f["path"],"id":i,"name":name,"tree":q})
+    # ComboItem's child label and sprite have independent serialized
+    # components. Do not equate its custom Color field with label tint
+    # until the native setter and actual Text component are inspected.
+    combo_path="assets/bin/Data/e834d1c7452cdd44ca2058ee3605e4f1"
+    combo_rows=[row for row in rows if row["path"]==combo_path]
+    for row in combo_rows:
+        emit("COMBO_PREFAB_OBJECT",row)
+        if row["script"]=="ComboItem" and row.get("raw_hex"):
+            raw=bytes.fromhex(row["raw_hex"])
+            if len(raw)>=52:
+                emit("COMBO_PREFAB_COLOR_CANDIDATE",{"id":row["id"],
+                     "offset":32,"rgba":list(struct.unpack_from("<4f",raw,32)),
+                     "raw_hex":raw[32:48].hex(),"field_verified":False})
+    save(out,"combo_prefab_source.json",{"rows":combo_rows,"color_field_verified":False})
     # Retain exact HUD prefab fields and links separately from VS evidence.
     hud_rows=[row for row in rows if row["path"] in hud_members]
     hud_classes=sorted({row["script"] for row in hud_rows if row["script"]})
@@ -915,6 +929,29 @@ def native_evidence(elf_path,dump_path,scripts,out,vs_only=False):
                          for name,addr in (("speed",0xc67920),("origin",0xc67690))}
         combo_getters=[decode(a) for a in (0x33cb624,0x33c2194,0x33c030c) if a in methods]
         save(out,"combo_timing.json",{"constants":combo_constants,"getters":combo_getters})
+        combo_classes={"ComboItem","ComboModel"}
+        combo_fields={}
+        for match in re.finditer(r"(?m)^[^\n]*\bclass\s+([\w.$<>]+)\b[^\n]*\n\{",dump):
+            if match[1] not in combo_classes:continue
+            end=dump.find("\n}",match.end())
+            if end!=-1:
+                combo_fields[match[1]]=dump[match.start():end].split("// Methods",1)[0]
+                emit("COMBO_NATIVE_FIELDS",{"class":match[1],"fields":combo_fields[match[1]]})
+        combo_methods=[]
+        for address in starts:
+            if not any(c in combo_classes or (c=="ViewerFight" and "RenderComboModel" in sig)
+                       for c,sig in methods[address]):continue
+            row=decode(address)
+            if not row:continue
+            combo_methods.append(row)
+            emit("COMBO_NATIVE_METHOD",{k:row[k] for k in ("address","metadata","size","truncated","calls")})
+            for offset in range(0,len(row["instructions"]),48):
+                emit("COMBO_NATIVE_CODE",{"address":row["address"],"offset":offset,
+                     "instructions":row["instructions"][offset:offset+48]})
+        save(out,"combo_native_source.json",{"fields":combo_fields,"methods":combo_methods,
+             "color_binding_verified":False,"runtime_verified":False})
+        emit("COMBO_NATIVE_COVERAGE",{"classes":sorted(combo_fields),"methods":len(combo_methods),
+             "truncated":[row["address"] for row in combo_methods if row["truncated"]]})
         classes={"ActivePerkItem","ActivePerkItemContainer","ActivePerkModel","DCCDOKEMMHL","LCMMHPGEJPF.DCCDOKEMMHL"}
         perk_fields={}
         for m in re.finditer(r"(?m)^[^\n]*\b(?:class|struct)\s+([\w.$<>]+)\b[^\n]*\n\{",dump):
